@@ -1,0 +1,70 @@
+package httpapi
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
+)
+
+// Pinger is what the readiness check needs from the database pool.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
+// Deps is everything the router needs. A nil DB means no DATABASE_URL is set.
+type Deps struct {
+	Env             string
+	Version         string
+	CORSOrigins     []string
+	RateLimitPerMin int
+	RequestTimeout  time.Duration
+	DB              Pinger
+	Started         time.Time
+	// Mount adds the domain routes under /v1.
+	Mount func(r chi.Router)
+}
+
+// NewRouter builds the chain in the order from CLAUDE.md: request ID, logger
+// and recover (one middleware), security headers, CORS, body limit, timeout,
+// rate limit. Health checks sit before the rate limit so the keep warm ping
+// and Cloud Run probes are never refused.
+func NewRouter(d Deps) http.Handler {
+	logging.PanicBody = func(w http.ResponseWriter, requestID string) {
+		JSON(w, http.StatusInternalServerError, ErrorBody{Error: ErrorDetail{
+			Code: "INTERNAL", Message: "Something went wrong on our side. Please try again.", RequestID: requestID,
+		}})
+	}
+	r := chi.NewRouter()
+	r.Use(logging.Middleware)
+	r.Use(securityHeaders(d.Env != "development"))
+	r.Use(corsHandler(d.CORSOrigins))
+	r.Use(bodyLimit)
+	r.Use(middleware.Timeout(d.RequestTimeout))
+
+	h := health{db: d.DB, version: d.Version, started: d.Started}
+	r.Get("/healthz", h.live)
+	r.Head("/healthz", h.live)
+	r.Get("/readyz", h.ready)
+
+	r.Group(func(r chi.Router) {
+		r.Use(rateLimit(d.RateLimitPerMin))
+		r.Route("/v1", func(r chi.Router) {
+			if d.Mount != nil {
+				d.Mount(r)
+			}
+		})
+	})
+
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		Error(w, r, http.StatusNotFound, "NOT_FOUND", "This address does not exist.", nil)
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		Error(w, r, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "This method is not allowed here.", nil)
+	})
+	return r
+}
