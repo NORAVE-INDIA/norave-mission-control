@@ -194,10 +194,18 @@ func quietPath(method, path string) bool {
 	return method == http.MethodOptions || path == "/healthz" || path == "/readyz"
 }
 
-// ClientIP returns the caller's address. Behind Cloudflare it trusts
+// EdgeClientIPHeader carries the shopper's address, set by our Cloudflare
+// Worker. It is only trustworthy because the origin lock refuses every
+// request that did not come through that Worker.
+const EdgeClientIPHeader = "X-Norave-Client-IP"
+
+// ClientIP returns the caller's address: the edge header first, then
 // CF-Connecting-IP, then the first X-Forwarded-For hop, then the socket.
 func ClientIP(r *http.Request) string {
-	raw := strings.TrimSpace(r.Header.Get("CF-Connecting-IP"))
+	raw := strings.TrimSpace(r.Header.Get(EdgeClientIPHeader))
+	if raw == "" {
+		raw = strings.TrimSpace(r.Header.Get("CF-Connecting-IP"))
+	}
 	if raw == "" {
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 			first, _, _ := strings.Cut(xff, ",")

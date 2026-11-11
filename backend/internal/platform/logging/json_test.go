@@ -45,4 +45,8 @@ func TestClientIPPrefersCloudflareHeader(t *testing.T) {
 	if got := ClientIP(r); got != "1.1.1.1" {
 		t.Errorf("cf: got %s", got)
 	}
+	r.Header.Set(EdgeClientIPHeader, "3.3.3.3")
+	if got := ClientIP(r); got != "3.3.3.3" {
+		t.Errorf("edge: got %s", got)
+	}
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { env } from "@/lib/env";
+import { apiUrl } from "@/lib/api/client";
 
 export type LatencyPoint = { time: number; value: number };
 
@@ -26,7 +26,7 @@ export function useApiLatency({ intervalMs = 2000, maxPoints = 60 }: Options = {
 
   useEffect(() => {
     let stopped = false;
-    const url = new URL("/healthz", env.NEXT_PUBLIC_API_URL).toString();
+    const url = apiUrl("/healthz");
 
     async function sample() {
       if (stopped || document.hidden || inFlight.current) return;

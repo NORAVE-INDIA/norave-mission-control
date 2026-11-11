@@ -42,6 +42,8 @@ func TestLoadRejectsBadValues(t *testing.T) {
 		{"prod needs https", map[string]string{"APP_ENV": "production", "DATABASE_URL": "postgres://x/y", "CORS_ALLOWED_ORIGINS": "http://norave.in"}, "https"},
 		{"db scheme", map[string]string{"DATABASE_URL": "mysql://x/y"}, "postgres://"},
 		{"rate limit", map[string]string{"RATE_LIMIT_PER_MIN": "0"}, "RATE_LIMIT_PER_MIN"},
+		{"staging needs origin secret", map[string]string{"APP_ENV": "staging", "DATABASE_URL": "postgres://x/y"}, "ORIGIN_SECRET"},
+		{"origin secret too short", map[string]string{"ORIGIN_SECRET": "short"}, "ORIGIN_SECRET"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -56,5 +58,16 @@ func TestLoadRejectsBadValues(t *testing.T) {
 func TestLoadDotEnvMissingFileIsFine(t *testing.T) {
 	if err := LoadDotEnv(t.TempDir() + "/nope.env"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLoadOriginSecret(t *testing.T) {
+	secret := strings.Repeat("a", 40)
+	c, err := Load(env(map[string]string{"APP_ENV": "staging", "DATABASE_URL": "postgres://x/y", "ORIGIN_SECRET": secret}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.OriginSecret != secret {
+		t.Fatalf("origin secret not read")
 	}
 }

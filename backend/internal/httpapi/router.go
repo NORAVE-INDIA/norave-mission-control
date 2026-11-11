@@ -25,14 +25,16 @@ type Deps struct {
 	RequestTimeout  time.Duration
 	DB              Pinger
 	Started         time.Time
+	// OriginSecret switches on the origin lock (see originLock). Empty in development.
+	OriginSecret string
 	// Mount adds the domain routes under /v1.
 	Mount func(r chi.Router)
 }
 
 // NewRouter builds the chain in the order from CLAUDE.md: request ID, logger
-// and recover (one middleware), security headers, CORS, body limit, timeout,
-// rate limit. Health checks sit before the rate limit so the keep warm ping
-// and Cloud Run probes are never refused.
+// and recover (one middleware), origin lock, security headers, CORS, body
+// limit, timeout, rate limit. Health checks sit before the rate limit so the
+// keep warm ping is never refused.
 func NewRouter(d Deps) http.Handler {
 	logging.PanicBody = func(w http.ResponseWriter, requestID string) {
 		JSON(w, http.StatusInternalServerError, ErrorBody{Error: ErrorDetail{
@@ -41,6 +43,7 @@ func NewRouter(d Deps) http.Handler {
 	}
 	r := chi.NewRouter()
 	r.Use(logging.Middleware)
+	r.Use(originLock(d.OriginSecret))
 	r.Use(securityHeaders(d.Env != "development"))
 	r.Use(corsHandler(d.CORSOrigins))
 	r.Use(bodyLimit)

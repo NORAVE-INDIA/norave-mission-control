@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"crypto/subtle"
 	"net/http"
 	"strconv"
 	"time"
@@ -10,6 +11,29 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
 )
+
+// OriginHeader is added by our Cloudflare Worker to every request it passes on.
+const OriginHeader = "X-Norave-Origin"
+
+// originLock refuses any request that did not come through our Cloudflare
+// Worker, so the public run.app address cannot bypass Cloudflare. It is off
+// when no secret is set (local development).
+func originLock(secret string) func(http.Handler) http.Handler {
+	want := []byte(secret)
+	return func(next http.Handler) http.Handler {
+		if secret == "" {
+			return next
+		}
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			got := []byte(r.Header.Get(OriginHeader))
+			if subtle.ConstantTimeCompare(got, want) != 1 {
+				Error(w, r, http.StatusForbidden, "DIRECT_ACCESS_REFUSED", "This address only answers through the NORAVE website.", nil)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
 
 // securityHeaders sets safe defaults for a JSON API. Handlers that serve
 // cacheable public data override Cache-Control.

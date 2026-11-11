@@ -25,11 +25,17 @@ export class ApiError extends Error {
 
 const TIMEOUT_MS = 10_000;
 
+/** Full address of an API path, from the browser. */
+export function apiUrl(path: string): string {
+  const base = env.NEXT_PUBLIC_API_URL === "same-origin" ? window.location.origin : env.NEXT_PUBLIC_API_URL;
+  return new URL(path, base).toString();
+}
+
 /** The one way the browser talks to the Mission Control API. */
 export async function apiGet<T>(path: string, schema: z.ZodType<T>, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(new URL(path, env.NEXT_PUBLIC_API_URL), {
+    res = await fetch(apiUrl(path), {
       headers: { Accept: "application/json" },
       credentials: "include",
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS),

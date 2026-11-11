@@ -31,7 +31,14 @@ type Config struct {
 	RequestTimeout  time.Duration
 	ShutdownTimeout time.Duration
 	RateLimitPerMin int
+	// OriginSecret is the value our Cloudflare Worker sends in the origin
+	// header. Empty in development turns the lock off.
+	OriginSecret string
 }
+
+// minOriginSecret is the shortest origin secret accepted (a 32 byte random
+// value encoded is longer than this).
+const minOriginSecret = 32
 
 // IsDev reports whether this is a local development run.
 func (c Config) IsDev() bool { return c.Env == EnvDevelopment }
@@ -55,6 +62,7 @@ func Load(getenv func(string) string) (Config, error) {
 		Env:             strings.ToLower(strings.TrimSpace(getenv("APP_ENV"))),
 		PublicBaseURL:   strings.TrimRight(strings.TrimSpace(getenv("PUBLIC_BASE_URL")), "/"),
 		DatabaseURL:     strings.TrimSpace(getenv("DATABASE_URL")),
+		OriginSecret:    strings.TrimSpace(getenv("ORIGIN_SECRET")),
 		RequestTimeout:  15 * time.Second,
 		ShutdownTimeout: 20 * time.Second,
 		RateLimitPerMin: 120,
@@ -94,7 +102,13 @@ func Load(getenv func(string) string) (Config, error) {
 		c.CORSOrigins = append(c.CORSOrigins, o)
 	}
 
+	if c.OriginSecret != "" && len(c.OriginSecret) < minOriginSecret {
+		errs = append(errs, fmt.Errorf("ORIGIN_SECRET must be at least %d characters", minOriginSecret))
+	}
 	if !c.IsDev() {
+		if c.OriginSecret == "" {
+			errs = append(errs, fmt.Errorf("ORIGIN_SECRET is required outside development"))
+		}
 		if c.DatabaseURL == "" {
 			errs = append(errs, fmt.Errorf("DATABASE_URL is required outside development"))
 		}

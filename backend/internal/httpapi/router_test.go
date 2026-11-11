@@ -163,3 +163,35 @@ func TestCORSAllowsOnlyConfiguredOrigin(t *testing.T) {
 		t.Errorf("other origin allowed: %v", rec.Header())
 	}
 }
+
+func TestOriginLockRefusesDirectTraffic(t *testing.T) {
+	secret := strings.Repeat("s", 40)
+	h := NewRouter(Deps{Env: "staging", RequestTimeout: time.Second, RateLimitPerMin: 100, Started: time.Now(), OriginSecret: secret})
+	cases := []struct {
+		name string
+		hdr  map[string]string
+		want int
+	}{
+		{"no header", nil, http.StatusForbidden},
+		{"wrong secret", map[string]string{OriginHeader: "nope"}, http.StatusForbidden},
+		{"secret with extra", map[string]string{OriginHeader: secret + "x"}, http.StatusForbidden},
+		{"right secret", map[string]string{OriginHeader: secret}, http.StatusOK},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := do(h, "GET", "/healthz", "", tc.hdr)
+			if rec.Code != tc.want {
+				t.Fatalf("got %d %s", rec.Code, rec.Body.String())
+			}
+			if tc.want == http.StatusForbidden && !strings.Contains(rec.Body.String(), `"DIRECT_ACCESS_REFUSED"`) {
+				t.Fatalf("want envelope, got %s", rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestOriginLockOffWhenNoSecret(t *testing.T) {
+	if rec := do(newTestRouter(nil, 100), "GET", "/healthz", "", nil); rec.Code != http.StatusOK {
+		t.Fatalf("got %d", rec.Code)
+	}
+}
