@@ -191,7 +191,7 @@ func logAccess(ctx context.Context, r *http.Request, rw *responseRecorder, in *i
 // quietPath keeps health checks and preflights out of the normal view: the
 // keep warm ping hits them every few minutes.
 func quietPath(method, path string) bool {
-	return method == http.MethodOptions || path == "/healthz" || path == "/readyz"
+	return method == http.MethodOptions || path == "/health" || path == "/ready"
 }
 
 // EdgeClientIPHeader carries the shopper's address, set by our Cloudflare

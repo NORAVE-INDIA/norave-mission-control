@@ -150,7 +150,7 @@ func TestHealthChecksAreQuiet(t *testing.T) {
 	InitWriter(buf, Options{Service: "MC", Level: slog.LevelInfo, Pretty: true})
 	t.Cleanup(func() { InitWriter(&syncBuf{}, Options{Level: slog.LevelInfo, JSON: true}) })
 	h := Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
-	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/health", nil))
 	if out := buf.raw(); out != "" {
 		t.Errorf("health check logged at info: %q", out)
 	}

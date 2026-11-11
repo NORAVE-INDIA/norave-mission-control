@@ -56,11 +56,11 @@ func TestHealthAndReadiness(t *testing.T) {
 		want int
 		body string
 	}{
-		{"live without db", nil, "/healthz", 200, `"status":"ok"`},
-		{"live answers HEAD", nil, "HEAD /healthz", 200, ``},
-		{"ready without db", nil, "/readyz", 503, `"not_configured"`},
-		{"ready db down", fakeDB{errors.New("down")}, "/readyz", 503, `"unreachable"`},
-		{"ready db up", fakeDB{}, "/readyz", 200, `"ready"`},
+		{"live without db", nil, "/health", 200, `"status":"ok"`},
+		{"live answers HEAD", nil, "HEAD /health", 200, ``},
+		{"ready without db", nil, "/ready", 503, `"not_configured"`},
+		{"ready db down", fakeDB{errors.New("down")}, "/ready", 503, `"unreachable"`},
+		{"ready db up", fakeDB{}, "/ready", 200, `"ready"`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -77,7 +77,7 @@ func TestHealthAndReadiness(t *testing.T) {
 }
 
 func TestSecurityHeadersAndRequestID(t *testing.T) {
-	rec := do(newTestRouter(nil, 100), "GET", "/healthz", "", nil)
+	rec := do(newTestRouter(nil, 100), "GET", "/health", "", nil)
 	for k, want := range map[string]string{
 		"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
 		"Cache-Control": "no-store", "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
@@ -125,7 +125,7 @@ func TestNotFoundMethodAndPanicUseEnvelope(t *testing.T) {
 	if rec := do(h, "GET", "/v1/nothing", "", nil); rec.Code != 404 || !strings.Contains(rec.Body.String(), `"NOT_FOUND"`) {
 		t.Errorf("404: %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := do(h, "DELETE", "/healthz", "", nil); rec.Code != 405 || !strings.Contains(rec.Body.String(), `"METHOD_NOT_ALLOWED"`) {
+	if rec := do(h, "DELETE", "/health", "", nil); rec.Code != 405 || !strings.Contains(rec.Body.String(), `"METHOD_NOT_ALLOWED"`) {
 		t.Errorf("405: %d %s", rec.Code, rec.Body.String())
 	}
 	rec := do(h, "GET", "/v1/boom", "", nil)
@@ -144,7 +144,7 @@ func TestRateLimitAnswers429ButHealthIsExempt(t *testing.T) {
 	if rec.Code != 429 || rec.Header().Get("Retry-After") == "" || !strings.Contains(rec.Body.String(), `"RATE_LIMITED"`) {
 		t.Fatalf("want 429 with Retry-After, got %d %v %s", rec.Code, rec.Header(), rec.Body.String())
 	}
-	if rec := do(h, "GET", "/healthz", "", hdr); rec.Code != 200 {
+	if rec := do(h, "GET", "/health", "", hdr); rec.Code != 200 {
 		t.Fatalf("health must not be rate limited, got %d", rec.Code)
 	}
 	if rec := do(h, "GET", "/v1/nothing", "", map[string]string{"CF-Connecting-IP": "8.8.8.8"}); rec.Code == 429 {
@@ -179,7 +179,7 @@ func TestOriginLockRefusesDirectTraffic(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := do(h, "GET", "/healthz", "", tc.hdr)
+			rec := do(h, "GET", "/health", "", tc.hdr)
 			if rec.Code != tc.want {
 				t.Fatalf("got %d %s", rec.Code, rec.Body.String())
 			}
@@ -191,7 +191,7 @@ func TestOriginLockRefusesDirectTraffic(t *testing.T) {
 }
 
 func TestOriginLockOffWhenNoSecret(t *testing.T) {
-	if rec := do(newTestRouter(nil, 100), "GET", "/healthz", "", nil); rec.Code != http.StatusOK {
+	if rec := do(newTestRouter(nil, 100), "GET", "/health", "", nil); rec.Code != http.StatusOK {
 		t.Fatalf("got %d", rec.Code)
 	}
 }

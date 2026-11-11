@@ -13,7 +13,7 @@ async function load(apiUrl?: string) {
 describe("apiUrl", () => {
   it("uses the local API by default", async () => {
     const { apiUrl } = await load();
-    expect(apiUrl("/healthz")).toBe("http://localhost:8200/healthz");
+    expect(apiUrl("/health")).toBe("http://localhost:8200/health");
   });
 
   it("uses this page's own address for same-origin", async () => {
@@ -23,6 +23,6 @@ describe("apiUrl", () => {
 
   it("uses a full address when given one", async () => {
     const { apiUrl } = await load("https://api.example.com");
-    expect(apiUrl("/healthz")).toBe("https://api.example.com/healthz");
+    expect(apiUrl("/health")).toBe("https://api.example.com/health");
   });
 });

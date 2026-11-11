@@ -7,7 +7,7 @@
 
 export const ORIGIN_HEADER = "x-norave-origin";
 export const CLIENT_IP_HEADER = "x-norave-client-ip";
-const API_PREFIXES = ["/v1", "/healthz", "/readyz"];
+const API_PREFIXES = ["/v1", "/health", "/ready"];
 
 /** True when a path belongs to the API service. */
 export function isApiPath(pathname) {

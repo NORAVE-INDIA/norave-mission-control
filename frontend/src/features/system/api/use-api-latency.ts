@@ -16,8 +16,8 @@ export type ApiLatency = {
 };
 
 /**
- * Times a call to the API's /healthz every few seconds, from this browser.
- * /healthz never touches the database, so this can run all day without
+ * Times a call to the API's /health every few seconds, from this browser.
+ * /health never touches the database, so this can run all day without
  * waking Neon. Pauses while the tab is hidden; stops when the view closes.
  */
 export function useApiLatency({ intervalMs = 2000, maxPoints = 60 }: Options = {}): ApiLatency {
@@ -26,7 +26,7 @@ export function useApiLatency({ intervalMs = 2000, maxPoints = 60 }: Options = {
 
   useEffect(() => {
     let stopped = false;
-    const url = apiUrl("/healthz");
+    const url = apiUrl("/health");
 
     async function sample() {
       if (stopped || document.hidden || inFlight.current) return;

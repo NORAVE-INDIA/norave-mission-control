@@ -26,12 +26,12 @@ describe("isApiPath", () => {
   for (const [path, want] of [
     ["/v1", true],
     ["/v1/site", true],
-    ["/healthz", true],
-    ["/readyz", true],
+    ["/health", true],
+    ["/ready", true],
     ["/", false],
     ["/v1x", false],
     ["/api/warm", false],
-    ["/healthzz", false],
+    ["/healthy", false],
   ]) {
     it(`${path} -> ${want}`, () => assert.equal(isApiPath(path), want));
   }

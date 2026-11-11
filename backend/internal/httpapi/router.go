@@ -50,9 +50,11 @@ func NewRouter(d Deps) http.Handler {
 	r.Use(middleware.Timeout(d.RequestTimeout))
 
 	h := health{db: d.DB, version: d.Version, started: d.Started}
-	r.Get("/healthz", h.live)
-	r.Head("/healthz", h.live)
-	r.Get("/readyz", h.ready)
+	// Not /healthz: Google's front end in front of Cloud Run answers that path
+	// itself with a 404, so it never reaches us.
+	r.Get("/health", h.live)
+	r.Head("/health", h.live)
+	r.Get("/ready", h.ready)
 
 	r.Group(func(r chi.Router) {
 		r.Use(rateLimit(d.RateLimitPerMin))
