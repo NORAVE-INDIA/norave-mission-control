@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400" role="img" aria-labelledby="t">
+<title id="t">NORAVE Mission Control, ESTD 2026</title>
+<defs>
+  <radialGradient id="bg" cx="50%" cy="46%" r="75%"><stop offset="0" stop-color="#1a1a1a"/><stop offset="0.65" stop-color="#0a0a0a"/><stop offset="1" stop-color="#000"/></radialGradient>
+  <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 -0.35"/></filter>
+  <linearGradient id="sweep" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <clipPath id="word"><text x="648" y="212" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="76" letter-spacing="18">NORAVE</text></clipPath>
+</defs>
+<rect width="1280" height="400" rx="20" fill="url(#bg)"/>
+<rect width="1280" height="400" rx="20" filter="url(#grain)" opacity="0.07"/>
+<rect x="18" y="18" width="1244" height="364" rx="12" fill="none" stroke="#f6f4ef" stroke-opacity="0.16" stroke-width="1"/>
+<rect x="628" y="94" width="24" height="24" transform="rotate(45 640 106)" fill="#f6f4ef">
+  <animate attributeName="opacity" values="1;0.78;1" dur="6s" repeatCount="indefinite"/>
+</rect>
+<text x="648" y="212" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="76" letter-spacing="18" fill="#f6f4ef">NORAVE</text>
+<g clip-path="url(#word)"><rect x="-300" y="130" width="260" height="100" fill="url(#sweep)" transform="skewX(-20)">
+  <animate attributeName="x" values="-300;-300;1400;1400" keyTimes="0;0.55;0.9;1" dur="9s" repeatCount="indefinite"/></rect></g>
+<line x1="616" x2="680" y1="262" y2="262" stroke="#8a6a4a" stroke-opacity="0.9" stroke-width="1"/>
+<text x="642" y="296" text-anchor="middle" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" letter-spacing="4" fill="#7a7a7a">MISSION CONTROL</text>
+<text x="642" y="352" text-anchor="middle" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" letter-spacing="4" fill="#7a7a7a" fill-opacity="0.75">LUDHIANA · ESTD 2026</text>
+</svg>

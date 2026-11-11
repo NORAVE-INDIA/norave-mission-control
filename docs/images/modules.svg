@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 620" width="1280" height="620" role="img" aria-labelledby="t">
+<title id="t">The ten areas of Mission Control: catalog, pages, orders, GST invoices, finance, Vault, dashboards, Amazon, social and agents. Only the dashboard shell is built. The rest are planned, each with its build step number.</title>
+<defs>
+  <filter id="shadow" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#000" flood-opacity="0.08"/></filter>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1.5 L9 5 L1 8.5 Z" fill="#000000"/></marker>
+  <marker id="arrowg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1.5 L9 5 L1 8.5 Z" fill="#7a7a7a"/></marker>
+</defs>
+<rect x="0.5" y="0.5" width="1279" height="619" rx="20" fill="#f6f4ef" stroke="#e4e0d6"/>
+<text x="48" y="48" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" letter-spacing="3" fill="#7a7a7a">WHAT IT WILL RUN</text>
+<text x="1232" y="48" text-anchor="end" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" letter-spacing="2.5" fill="#7a7a7a">SOLID TAG IS BUILT, OUTLINE TAG IS PLANNED</text>
+<g filter="url(#shadow)"><rect x="48" y="84" width="224" height="232" rx="16" fill="#fff" stroke="#e4e0d6" stroke-width="1"/></g>
+<g transform="translate(72 110) scale(1.6667)" fill="none" stroke="#000000" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></g>
+<rect x="72" y="168" width="18" height="1" fill="#8a6a4a"/>
+<text x="72" y="202" text-anchor="start" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#000000">Catalog</text>
+<text x="72" y="226" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">Products, prices, stock,</text>
+<text x="72" y="244" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">collections, media</text>
+<rect x="72.5" y="268.5" width="74" height="19" rx="9.5" fill="none" stroke="#7a7a7a"/>
+<text x="109.0" y="282" text-anchor="middle" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" letter-spacing="1.8" fill="#7a7a7a">PLANNED</text>
+<text x="72" y="306" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" letter-spacing="0.5" fill="#7a7a7a">S4a, S5a</text>
+<g filter="url(#shadow)"><rect x="288" y="84" width="224" height="232" rx="16" fill="#fff" stroke="#e4e0d6" stroke-width="1"/></g>
+<g transform="translate(312 110) scale(1.6667)" fill="none" stroke="#000000" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M9 9v11"/></g>
+<rect x="312" y="168" width="18" height="1" fill="#8a6a4a"/>
+<text x="312" y="202" text-anchor="start" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#000000">Pages</text>
+<text x="312" y="226" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">Page builder, menus,</text>
+<text x="312" y="244" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">brand, SEO, emails</text>
+<rect x="312.5" y="268.5" width="74" height="19" rx="9.5" fill="none" stroke="#7a7a7a"/>
+<text x="349.0" y="282" text-anchor="middle" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" letter-spacing="1.8" fill="#7a7a7a">PLANNED</text>
+<text x="312" y="306" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" letter-spacing="0.5" fill="#7a7a7a">S6</text>
+<g filter="url(#shadow)"><rect x="528" y="84" width="224" height="232" rx="16" fill="#fff" stroke="#e4e0d6" stroke-width="1"/></g>
+<g transform="translate(552 110) scale(1.6667)" fill="none" stroke="#000000" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5h11v9h-11zM13.5 9.5h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.7"/><circle cx="17" cy="17.5" r="1.7"/></g>
+<rect x="552" y="168" width="18" height="1" fill="#8a6a4a"/>
+<text x="552" y="202" text-anchor="start" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#000000">Orders</text>
+<text x="552" y="226" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">Fulfilment, Shiprocket,</text>
+<text x="552" y="244" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">returns and refunds</text>
+<rect x="552.5" y="268.5" width="74" height="19" rx="9.5" fill="none" stroke="#7a7a7a"/>
+<text x="589.0" y="282" text-anchor="middle" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" letter-spacing="1.8" fill="#7a7a7a">PLANNED</text>
+<text x="552" y="306" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" letter-spacing="0.5" fill="#7a7a7a">S10a to S10c</text>
+<g filter="url(#shadow)"><rect x="768" y="84" width="224" height="232" rx="16" fill="#fff" stroke="#e4e0d6" stroke-width="1"/></g>
+<g transform="translate(792 110) scale(1.6667)" fill="none" stroke="#000000" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></g>
+<rect x="792" y="168" width="18" height="1" fill="#8a6a4a"/>
+<text x="792" y="202" text-anchor="start" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#000000">GST invoices</text>
+<text x="792" y="226" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">Gapless numbers, credit</text>
+<text x="792" y="244" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">notes, GST reports</text>
+<rect x="792.5" y="268.5" width="74" height="19" rx="9.5" fill="none" stroke="#7a7a7a"/>
+<text x="829.0" y="282" text-anchor="middle" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" letter-spacing="1.8" fill="#7a7a7a">PLANNED</text>
+<text x="792" y="306" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" letter-spacing="0.5" fill="#7a7a7a">S12a, S12b, S12e</text>
+<g filter="url(#shadow)"><rect x="1008" y="84" width="224" height="232" rx="16" fill="#fff" stroke="#e4e0d6" stroke-width="1"/></g>
+<g transform="translate(1032 110) scale(1.6667)" fill="none" stroke="#000000" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1"/></g>
+<rect x="1032" y="168" width="18" height="1" fill="#8a6a4a"/>
+<text x="1032" y="202" text-anchor="start" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#000000">Finance</text>
+<text x="1032" y="226" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">Expenses, vendors, costs,</text>
+<text x="1032" y="244" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">settlements, profit</text>
+<rect x="1032.5" y="268.5" width="74" height="19" rx="9.5" fill="none" stroke="#7a7a7a"/>
+<text x="1069.0" y="282" text-anchor="middle" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" letter-spacing="1.8" fill="#7a7a7a">PLANNED</text>
+<text x="1032" y="306" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" letter-spacing="0.5" fill="#7a7a7a">S12c, S12d</text>
+<g filter="url(#shadow)"><rect x="48" y="332" width="224" height="232" rx="16" fill="#fff" stroke="#e4e0d6" stroke-width="1"/></g>
+<g transform="translate(72 358) scale(1.6667)" fill="none" stroke="#000000" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.7" r="1.1"/></g>
+<rect x="72" y="416" width="18" height="1" fill="#8a6a4a"/>
+<text x="72" y="450" text-anchor="start" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#000000">Vault</text>
+<text x="72" y="474" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">Encrypted keys and</text>
+<text x="72" y="492" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">private records</text>
+<rect x="72.5" y="516.5" width="74" height="19" rx="9.5" fill="none" stroke="#7a7a7a"/>
+<text x="109.0" y="530" text-anchor="middle" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" letter-spacing="1.8" fill="#7a7a7a">PLANNED</text>
+<text x="72" y="554" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" letter-spacing="0.5" fill="#7a7a7a">S4b</text>
+<g filter="url(#shadow)"><rect x="288" y="332" width="224" height="232" rx="16" fill="#fff" stroke="#000000" stroke-width="1.5"/></g>
+<g transform="translate(312 358) scale(1.6667)" fill="none" stroke="#000000" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-7M11 20V5M17 20v-10M2.5 20.5h19"/></g>
+<rect x="312" y="416" width="18" height="1" fill="#8a6a4a"/>
+<text x="312" y="450" text-anchor="start" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#000000">Dashboards</text>
+<text x="312" y="474" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">Menu, server chart and</text>
+<text x="312" y="492" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">system status, then sales</text>
+<rect x="312" y="516" width="58" height="20" rx="10" fill="#000000"/>
+<text x="341.0" y="530" text-anchor="middle" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" letter-spacing="1.8" fill="#f6f4ef">BUILT</text>
+<text x="312" y="554" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" letter-spacing="0.5" fill="#7a7a7a">S1, more in S13</text>
+<g filter="url(#shadow)"><rect x="528" y="332" width="224" height="232" rx="16" fill="#fff" stroke="#e4e0d6" stroke-width="1"/></g>
+<g transform="translate(552 358) scale(1.66667)"><path fill="#FF9900" d="M.045 18.02c.072-.116.187-.124.348-.022 3.636 2.11 7.594 3.166 11.87 3.166 2.852 0 5.668-.533 8.447-1.595l.315-.14c.138-.06.234-.1.293-.13.226-.088.39-.046.525.13.12.174.09.336-.12.48-.256.19-.6.41-1.006.654-1.244.743-2.64 1.316-4.185 1.726a17.617 17.617 0 01-10.951-.577 17.88 17.88 0 01-5.43-3.35c-.1-.074-.151-.15-.151-.22 0-.047.021-.09.051-.13zm6.565-6.218c0-1.005.247-1.863.743-2.577.495-.71 1.17-1.25 2.04-1.615.796-.335 1.756-.575 2.912-.72.39-.046 1.033-.103 1.92-.174v-.37c0-.93-.105-1.558-.3-1.875-.302-.43-.78-.65-1.44-.65h-.182c-.48.046-.896.196-1.246.46-.35.27-.575.63-.675 1.096-.06.3-.206.465-.435.51l-2.52-.315c-.248-.06-.372-.18-.372-.39 0-.046.007-.09.022-.15.247-1.29.855-2.25 1.82-2.88.976-.616 2.1-.975 3.39-1.05h.54c1.65 0 2.957.434 3.888 1.29.135.15.27.3.405.48.12.165.224.314.283.45.075.134.15.33.195.57.06.254.105.42.135.51.03.104.062.3.076.615.01.313.02.493.02.553v5.28c0 .376.06.72.165 1.036.105.313.21.54.315.674l.51.674c.09.136.136.256.136.36 0 .12-.06.226-.18.314-1.2 1.05-1.86 1.62-1.963 1.71-.165.135-.375.15-.63.045a6.062 6.062 0 01-.526-.496l-.31-.347a9.391 9.391 0 01-.317-.42l-.3-.435c-.81.886-1.603 1.44-2.4 1.665-.494.15-1.093.227-1.83.227-1.11 0-2.04-.343-2.76-1.034-.72-.69-1.08-1.665-1.08-2.94l-.05-.076zm3.753-.438c0 .566.14 1.02.425 1.364.285.34.675.512 1.155.512.045 0 .106-.007.195-.02.09-.016.134-.023.166-.023.614-.16 1.08-.553 1.424-1.178.165-.28.285-.58.36-.91.09-.32.12-.59.135-.8.015-.195.015-.54.015-1.005v-.54c-.84 0-1.484.06-1.92.18-1.275.36-1.92 1.17-1.92 2.43l-.035-.02zm9.162 7.027c.03-.06.075-.11.132-.17.362-.243.714-.41 1.05-.5a8.094 8.094 0 011.612-.24c.14-.012.28 0 .41.03.65.06 1.05.168 1.172.33.063.09.099.228.099.39v.15c0 .51-.149 1.11-.424 1.8-.278.69-.664 1.248-1.156 1.68-.073.06-.14.09-.197.09-.03 0-.06 0-.09-.012-.09-.044-.107-.12-.064-.24.54-1.26.806-2.143.806-2.64 0-.15-.03-.27-.087-.344-.145-.166-.55-.257-1.224-.257-.243 0-.533.016-.87.046-.363.045-.7.09-1 .135-.09 0-.148-.014-.18-.044-.03-.03-.036-.047-.02-.077 0-.017.006-.03.02-.063v-.06z"/></g>
+<rect x="552" y="416" width="18" height="1" fill="#8a6a4a"/>
+<text x="552" y="450" text-anchor="start" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#000000">Amazon</text>
+<text x="552" y="474" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">Seller Central link, fee</text>
+<text x="552" y="492" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">calculator, price suggester</text>
+<rect x="552.5" y="516.5" width="74" height="19" rx="9.5" fill="none" stroke="#7a7a7a"/>
+<text x="589.0" y="530" text-anchor="middle" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" letter-spacing="1.8" fill="#7a7a7a">PLANNED</text>
+<text x="552" y="554" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" letter-spacing="0.5" fill="#7a7a7a">S16a</text>
+<g filter="url(#shadow)"><rect x="768" y="332" width="224" height="232" rx="16" fill="#fff" stroke="#e4e0d6" stroke-width="1"/></g>
+<svg x="792" y="358" width="40" height="40" viewBox="0 0 256 256"><path fill="#0a0a08" d="M128 23.064c34.177 0 38.225.13 51.722.745c12.48.57 19.258 2.655 23.769 4.408c5.974 2.322 10.238 5.096 14.717 9.575s7.253 8.743 9.575 14.717c1.753 4.511 3.838 11.289 4.408 23.768c.615 13.498.745 17.546.745 51.723s-.13 38.226-.745 51.723c-.57 12.48-2.655 19.257-4.408 23.768c-2.322 5.974-5.096 10.239-9.575 14.718s-8.743 7.253-14.717 9.574c-4.511 1.753-11.289 3.839-23.769 4.408c-13.495.616-17.543.746-51.722.746s-38.228-.13-51.723-.746c-12.48-.57-19.257-2.655-23.768-4.408c-5.974-2.321-10.239-5.095-14.718-9.574c-4.479-4.48-7.253-8.744-9.574-14.718c-1.753-4.51-3.839-11.288-4.408-23.768c-.616-13.497-.746-17.545-.746-51.723s.13-38.225.746-51.722c.57-12.48 2.655-19.258 4.408-23.769c2.321-5.974 5.095-10.238 9.574-14.717c4.48-4.48 8.744-7.253 14.718-9.575c4.51-1.753 11.288-3.838 23.768-4.408c13.497-.615 17.545-.745 51.723-.745M128 0C93.237 0 88.878.147 75.226.77c-13.625.622-22.93 2.786-31.071 5.95c-8.418 3.271-15.556 7.648-22.672 14.764S9.991 35.738 6.72 44.155C3.555 52.297 1.392 61.602.77 75.226C.147 88.878 0 93.237 0 128s.147 39.122.77 52.774c.622 13.625 2.785 22.93 5.95 31.071c3.27 8.417 7.647 15.556 14.763 22.672s14.254 11.492 22.672 14.763c8.142 3.165 17.446 5.328 31.07 5.95c13.653.623 18.012.77 52.775.77s39.122-.147 52.774-.77c13.624-.622 22.929-2.785 31.07-5.95c8.418-3.27 15.556-7.647 22.672-14.763s11.493-14.254 14.764-22.672c3.164-8.142 5.328-17.446 5.95-31.07c.623-13.653.77-18.012.77-52.775s-.147-39.122-.77-52.774c-.622-13.624-2.786-22.929-5.95-31.07c-3.271-8.418-7.648-15.556-14.764-22.672S220.262 9.99 211.845 6.72c-8.142-3.164-17.447-5.328-31.071-5.95C167.122.147 162.763 0 128 0m0 62.27c-36.302 0-65.73 29.43-65.73 65.73s29.428 65.73 65.73 65.73c36.301 0 65.73-29.428 65.73-65.73c0-36.301-29.429-65.73-65.73-65.73m0 108.397c-23.564 0-42.667-19.103-42.667-42.667S104.436 85.333 128 85.333s42.667 19.103 42.667 42.667s-19.103 42.667-42.667 42.667m83.686-110.994c0 8.484-6.876 15.36-15.36 15.36s-15.36-6.876-15.36-15.36s6.877-15.36 15.36-15.36s15.36 6.877 15.36 15.36"/></svg>
+<rect x="792" y="416" width="18" height="1" fill="#8a6a4a"/>
+<text x="792" y="450" text-anchor="start" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#000000">Social</text>
+<text x="792" y="474" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">Instagram hub, content</text>
+<text x="792" y="492" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">studio, scheduled posts</text>
+<rect x="792.5" y="516.5" width="74" height="19" rx="9.5" fill="none" stroke="#7a7a7a"/>
+<text x="829.0" y="530" text-anchor="middle" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" letter-spacing="1.8" fill="#7a7a7a">PLANNED</text>
+<text x="792" y="554" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" letter-spacing="0.5" fill="#7a7a7a">S16b</text>
+<g filter="url(#shadow)"><rect x="1008" y="332" width="224" height="232" rx="16" fill="#fff" stroke="#e4e0d6" stroke-width="1"/></g>
+<g transform="translate(1032 358) scale(1.6667)" fill="none" stroke="#000000" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 10 3 2-3 2M13 15h4"/></g>
+<rect x="1032" y="416" width="18" height="1" fill="#8a6a4a"/>
+<text x="1032" y="450" text-anchor="start" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#000000">Agents (MCP)</text>
+<text x="1032" y="474" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">Let a coding agent add</text>
+<text x="1032" y="492" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#7a7a7a">expenses and read orders</text>
+<rect x="1032.5" y="516.5" width="74" height="19" rx="9.5" fill="none" stroke="#7a7a7a"/>
+<text x="1069.0" y="530" text-anchor="middle" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" letter-spacing="1.8" fill="#7a7a7a">PLANNED</text>
+<text x="1032" y="554" text-anchor="start" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" letter-spacing="0.5" fill="#7a7a7a">S12f</text>
+</svg>
