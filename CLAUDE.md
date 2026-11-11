@@ -24,7 +24,7 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 - Backend, from `backend/`: `air` (hot reload), `go build ./...`, `go test ./...`, `golangci-lint run`, `govulncheck ./...`, `go run ./cmd/migrate up|down|status`, `sqlc generate`.
 - Frontend, from `frontend/`: `npm run dev`, `npm run build`, `npm run typecheck`, `npm run lint`, `npm run test`, `npm run e2e`.
 - Charts: Bklit through the shadcn registry, `npx shadcn@latest add @bklit/<chart>`.
-- Local runs use the Neon development project `norave-staging` (branch `dev`) in `backend/.env`. Agents never point a local run at the production project `norave` or production keys.
+- Local runs use the Neon development project `norave-dev` (branch `dev`) in `backend/.env`. Agents never point a local run at the production project `norave` or production keys.
 
 ## Layout
 
@@ -79,7 +79,7 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 
 ## Testing
 
-- Tests first for backend logic (`ecc:tdd-workflow`): table driven Go tests, integration tests against the Neon development project `norave-staging` (branch `test`, set in `TEST_DATABASE_URL`). Never the production project `norave`. Auth, permissions, Vault, GST and invoice numbering have exhaustive tests.
+- Tests first for backend logic (`ecc:tdd-workflow`): table driven Go tests, integration tests against the Neon development project `norave-dev` (branch `test`, set in `TEST_DATABASE_URL`). Never the production project `norave`. Auth, permissions, Vault, GST and invoice numbering have exhaustive tests.
 - Frontend: Vitest and Testing Library for components, Playwright e2e in headed Chrome for flows (log in with 2FA, publish a product, process an order, add an expense).
 - MCP tools tested from a real agent session as well as unit tests.
 - Reproduce before patching: run the exact failing input through the real code path first. If it does not reproduce, say so.
