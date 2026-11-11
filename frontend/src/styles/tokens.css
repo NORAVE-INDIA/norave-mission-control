@@ -1,0 +1,243 @@
+/*
+ * NORAVE Mission Control design tokens (same family as the store). The only place colours, type and motion values live.
+ * Exactly two themes: light and dark. The theme script in <head> sets
+ * data-theme on <html> before the first paint from the saved choice (Light,
+ * Dark or Device); without JavaScript the device setting is used.
+ * Components use these through Tailwind (bg-background, text-foreground...),
+ * never hex values.
+ */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ink: #000000;              /* wordmark */
+  --badge: #1a1a1a;            /* badge and solid fills */
+  --brand-grey: #7a7a7a;       /* logo subtext grey, large or decorative text only */
+
+  --background: #ffffff;
+  --foreground: #111111;
+  --surface: #f7f7f7;          /* quiet panels, skeletons */
+  --surface-strong: #eeeeee;
+  --muted-foreground: #6b6b6b; /* small text, 5.3:1 on white (AA) */
+  --border: #e5e5e5;
+  --border-strong: #cfcfcf;
+  --ring: #111111;
+  --overlay: rgb(0 0 0 / 0.4);
+  --danger: #b42318;
+  --success: #1f7a3f;
+
+  --primary: #111111;
+  --primary-foreground: #ffffff;
+
+  /* Mission Control: sidebar and charts */
+  --sidebar: #fafafa;
+  --sidebar-foreground: #111111;
+  --sidebar-accent: #efefef;
+  --sidebar-accent-foreground: #000000;
+  --sidebar-border: #e5e5e5;
+  --chart-1: #111111;
+  --chart-2: #6b6b6b;
+  --chart-3: #a3a3a3;
+  --chart-4: #cfcfcf;
+  --chart-5: #e5e5e5;
+  --chart-grid: #ececec;
+  --chart-positive: #1f7a3f;
+  --chart-negative: #b42318;
+  --chart-background: var(--background);
+  --chart-foreground: #111111;
+  --chart-foreground-muted: #6b6b6b;
+  --chart-line-primary: var(--chart-1);
+  --chart-line-secondary: var(--chart-2);
+  --chart-crosshair: #6b6b6b;
+  --chart-brush-border: var(--chart-grid);
+  --chart-tooltip-background: var(--background);
+  --chart-tooltip-foreground: var(--foreground);
+  --chart-tooltip-muted: var(--muted-foreground);
+  --chart-marker-background: #f7f7f7;
+  --chart-marker-border: #cfcfcf;
+  --chart-marker-foreground: #111111;
+  --chart-label: #6b6b6b;
+  --chart-scale-mix: #ffffff;
+  --chart-scale-01: #eeeeee;
+  --chart-scale-02: color-mix(in oklab, var(--chart-1) 35%, var(--chart-scale-mix));
+  --chart-scale-03: color-mix(in oklab, var(--chart-1) 55%, var(--chart-scale-mix));
+  --chart-scale-04: color-mix(in oklab, var(--chart-1) 78%, var(--chart-scale-mix));
+  --chart-scale-05: var(--chart-1);
+  --chart-scale-pattern-color: #ffffff;
+  --chart-indicator-color: #111111;
+  --chart-indicator-secondary-color: #e5e5e5;
+  --chart-marker-badge-background: #111111;
+  --chart-marker-badge-foreground: #ffffff;
+  --chart-segment-background: rgb(0 0 0 / 0.04);
+  --chart-segment-line: rgb(0 0 0 / 0.2);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #ffffff;
+  --badge: #f2f2f2;
+  --brand-grey: #8f8f8f;
+
+  --background: #0a0a0a;
+  --foreground: #f2f2f2;
+  --surface: #141414;
+  --surface-strong: #1f1f1f;
+  --muted-foreground: #a3a3a3; /* 7.9:1 on #0a0a0a */
+  --border: #262626;
+  --border-strong: #3a3a3a;
+  --ring: #f2f2f2;
+  --overlay: rgb(0 0 0 / 0.65);
+  --danger: #f97066;
+  --success: #47cd89;
+
+  --primary: #f2f2f2;
+  --primary-foreground: #0a0a0a;
+
+  --sidebar: #0f0f0f;
+  --sidebar-foreground: #f2f2f2;
+  --sidebar-accent: #1c1c1c;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #232323;
+  --chart-1: #f2f2f2;
+  --chart-2: #a3a3a3;
+  --chart-3: #6b6b6b;
+  --chart-4: #3a3a3a;
+  --chart-5: #262626;
+  --chart-grid: #1f1f1f;
+  --chart-positive: #47cd89;
+  --chart-negative: #f97066;
+  --chart-background: var(--background);
+  --chart-foreground: #f2f2f2;
+  --chart-foreground-muted: #a3a3a3;
+  --chart-line-primary: var(--chart-1);
+  --chart-line-secondary: var(--chart-2);
+  --chart-crosshair: #a3a3a3;
+  --chart-brush-border: var(--chart-grid);
+  --chart-tooltip-background: var(--surface);
+  --chart-tooltip-foreground: var(--foreground);
+  --chart-tooltip-muted: var(--muted-foreground);
+  --chart-marker-background: #1c1c1c;
+  --chart-marker-border: #3a3a3a;
+  --chart-marker-foreground: #f2f2f2;
+  --chart-label: #a3a3a3;
+  --chart-scale-mix: #0a0a0a;
+  --chart-scale-01: #1f1f1f;
+  --chart-scale-02: color-mix(in oklab, var(--chart-1) 35%, var(--chart-scale-mix));
+  --chart-scale-03: color-mix(in oklab, var(--chart-1) 55%, var(--chart-scale-mix));
+  --chart-scale-04: color-mix(in oklab, var(--chart-1) 78%, var(--chart-scale-mix));
+  --chart-scale-05: var(--chart-1);
+  --chart-scale-pattern-color: #0a0a0a;
+  --chart-indicator-color: #f2f2f2;
+  --chart-indicator-secondary-color: #262626;
+  --chart-marker-badge-background: #f2f2f2;
+  --chart-marker-badge-foreground: #0a0a0a;
+  --chart-segment-background: rgb(255 255 255 / 0.05);
+  --chart-segment-line: rgb(255 255 255 / 0.25);
+}
+
+/* No JavaScript and no saved choice: follow the device. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --ink: #ffffff;
+    --badge: #f2f2f2;
+    --brand-grey: #8f8f8f;
+    --background: #0a0a0a;
+    --foreground: #f2f2f2;
+    --surface: #141414;
+    --surface-strong: #1f1f1f;
+    --muted-foreground: #a3a3a3;
+    --border: #262626;
+    --border-strong: #3a3a3a;
+    --ring: #f2f2f2;
+    --overlay: rgb(0 0 0 / 0.65);
+    --danger: #f97066;
+    --success: #47cd89;
+    --primary: #f2f2f2;
+    --primary-foreground: #0a0a0a;
+
+    --sidebar: #0f0f0f;
+    --sidebar-foreground: #f2f2f2;
+    --sidebar-accent: #1c1c1c;
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: #232323;
+    --chart-1: #f2f2f2;
+    --chart-2: #a3a3a3;
+    --chart-3: #6b6b6b;
+    --chart-4: #3a3a3a;
+    --chart-5: #262626;
+    --chart-grid: #1f1f1f;
+    --chart-positive: #47cd89;
+    --chart-negative: #f97066;
+    --chart-background: var(--background);
+    --chart-foreground: #f2f2f2;
+    --chart-foreground-muted: #a3a3a3;
+    --chart-line-primary: var(--chart-1);
+    --chart-line-secondary: var(--chart-2);
+    --chart-crosshair: #a3a3a3;
+    --chart-brush-border: var(--chart-grid);
+    --chart-tooltip-background: var(--surface);
+    --chart-tooltip-foreground: var(--foreground);
+    --chart-tooltip-muted: var(--muted-foreground);
+    --chart-marker-background: #1c1c1c;
+    --chart-marker-border: #3a3a3a;
+    --chart-marker-foreground: #f2f2f2;
+    --chart-label: #a3a3a3;
+    --chart-scale-mix: #0a0a0a;
+    --chart-scale-01: #1f1f1f;
+    --chart-scale-02: color-mix(in oklab, var(--chart-1) 35%, var(--chart-scale-mix));
+    --chart-scale-03: color-mix(in oklab, var(--chart-1) 55%, var(--chart-scale-mix));
+    --chart-scale-04: color-mix(in oklab, var(--chart-1) 78%, var(--chart-scale-mix));
+    --chart-scale-05: var(--chart-1);
+    --chart-scale-pattern-color: #0a0a0a;
+    --chart-indicator-color: #f2f2f2;
+    --chart-indicator-secondary-color: #262626;
+    --chart-marker-badge-background: #f2f2f2;
+    --chart-marker-badge-foreground: #0a0a0a;
+    --chart-segment-background: rgb(255 255 255 / 0.05);
+    --chart-segment-line: rgb(255 255 255 / 0.25);
+  }
+}
+
+:root {
+  /* shadcn and Bklit raw names, as aliases so they follow the theme. */
+  --card: var(--background);
+  --card-foreground: var(--foreground);
+  --popover: var(--background);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--surface);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--surface);
+  --accent: var(--surface);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--danger);
+  --input: var(--border-strong);
+
+  /* Type. Fonts are bundled by next/font and passed in as variables. */
+  --font-display: var(--font-gelasio), Georgia, "Times New Roman", serif;
+  --font-body: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --tracking-wordmark: 0.42em;
+  --tracking-label: 0.22em;
+
+  /* Shape */
+  --radius: 0px;
+  --radius-sm: 2px;
+
+  /* Motion: slow, soft, rare. Mirrored in src/lib/motion.ts. */
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 160ms;
+  --duration-base: 320ms;
+  --duration-slow: 700ms;
+
+  /* Layout */
+  --gutter: clamp(1rem, 4vw, 3rem);
+  --content-max: 90rem;
+  --header-h: 3.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}
