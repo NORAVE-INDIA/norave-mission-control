@@ -88,10 +88,11 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 
 A step is not done until it has been used the way real people will use it, and everything built before it still works.
 
-1. **Act out every kind of user** in the real browser through the real entry point, following `docs/USER-JOURNEYS.md`. Roles: owner, admin, editor, operations, finance and viewer (from S3), each trying both what they may do and what they may not (a viewer trying to change a price must be refused), plus a coding agent using MCP (from S12f) and someone signed out.
+1. **Act out every kind of user** in the real browser through the real entry point, following `../qa/mission-control/USER-JOURNEYS.md`. Roles: owner, admin, editor, operations, finance and viewer (from S3), each trying both what they may do and what they may not (a viewer trying to change a price must be refused), plus a coding agent using MCP (from S12f) and someone signed out.
 2. **Each person does what they would really do,** including mistakes: wrong input, double clicks, back button, slow or lost connection, an expired session, a phone held sideways. Check what they see at every point is right and kind.
-3. **Regression:** after the new journeys pass, run every journey already in `docs/USER-JOURNEYS.md` from earlier steps (Playwright for the ones that are automated, by hand for the rest), plus all unit and e2e tests. Anything that used to work and now does not is fixed before the step is closed.
-4. **Write it down:** add the new journeys to `docs/USER-JOURNEYS.md` with the step that added them, and record the result of the run (date, what passed, what was fixed) in the run log at the bottom of that file.
+3. **Regression:** after the new journeys pass, run every journey already in `../qa/mission-control/USER-JOURNEYS.md` from earlier steps (Playwright for the ones that are automated, by hand for the rest), plus all unit and e2e tests. Anything that used to work and now does not is fixed before the step is closed.
+4. **Write it down:** add the new journeys to `../qa/mission-control/USER-JOURNEYS.md` with the step that added them, and record the result of the run (date, what passed, what was fixed) in the run log at the bottom of that file.
+5. **Local only, never committed:** browser test scripts (`frontend/e2e/`, `frontend/playwright.config.ts`), screenshots and QA notes stay on the Mac (gitignored, notes in the root `qa/` folder, which is not a repo). The repo only carries the product and its unit tests. Use Claude in Chrome too for checking navigation, animations and the user simulations by eye.
 
 ## QA like a user
 
