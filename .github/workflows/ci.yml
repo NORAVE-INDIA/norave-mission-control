@@ -1,0 +1,160 @@
+name: CI and staging deploy
+
+# Every push and pull request runs the checks. A push to dev that passes them
+# deploys to staging (Cloud Run, Singapore). Google login is keyless
+# (Workload Identity Federation): no key files live in GitHub.
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test -race ./...
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          working-directory: backend
+      - uses: golang/govulncheck-action@v1.1.0
+        with:
+          work-dir: backend
+          go-version-file: backend/go.mod
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  edge:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: edge
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm test
+
+  deploy-staging:
+    needs: [backend, frontend, edge]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: deploy-mc-staging
+      cancel-in-progress: false
+    env:
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      IMAGES: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/norave
+      PUBLIC_URL: ${{ vars.STAGING_URL }}
+      TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - run: gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build and push the API image
+        uses: docker/build-push-action@v7
+        with:
+          context: backend
+          push: true
+          tags: ${{ env.IMAGES }}/mc-api:${{ env.TAG }}
+          build-args: VERSION=${{ env.TAG }}
+          cache-from: type=gha,scope=mc-api
+          cache-to: type=gha,mode=max,scope=mc-api
+
+      - name: Build and push the website image
+        uses: docker/build-push-action@v7
+        with:
+          context: frontend
+          push: true
+          tags: ${{ env.IMAGES }}/mc-web:${{ env.TAG }}
+          build-args: |
+            NEXT_PUBLIC_API_URL=same-origin
+            NEXT_PUBLIC_STORE_URL=${{ vars.STAGING_STORE_URL }}
+          cache-from: type=gha,scope=mc-web
+          cache-to: type=gha,mode=max,scope=mc-web
+
+      - name: Run database migrations
+        run: |
+          gcloud run jobs deploy mc-migrate --quiet --project "$PROJECT" --region "$REGION" \
+            --image "$IMAGES/mc-api:$TAG" --command /app/migrate --args up \
+            --service-account "mc-api-run@$PROJECT.iam.gserviceaccount.com" \
+            --set-env-vars APP_ENV=staging,LOG_FORMAT=json \
+            --set-secrets DATABASE_URL=mc-database-url:latest \
+            --cpu 1 --memory 512Mi --max-retries 0 --task-timeout 300s
+          gcloud run jobs execute mc-migrate --quiet --project "$PROJECT" --region "$REGION" --wait
+
+      - name: Deploy the API
+        run: |
+          gcloud run deploy mc-api --quiet --project "$PROJECT" --region "$REGION" \
+            --image "$IMAGES/mc-api:$TAG" \
+            --service-account "mc-api-run@$PROJECT.iam.gserviceaccount.com" \
+            --allow-unauthenticated --port 8080 --cpu 1 --memory 256Mi \
+            --min-instances 0 --max-instances 2 --concurrency 80 --cpu-throttling --timeout 30 \
+            --set-env-vars "APP_ENV=staging,LOG_FORMAT=json,PUBLIC_BASE_URL=$PUBLIC_URL,CORS_ALLOWED_ORIGINS=$PUBLIC_URL" \
+            --set-secrets ORIGIN_SECRET=mc-origin-secret:latest,DATABASE_URL=mc-database-url:latest
+
+      - name: Deploy the website
+        run: |
+          API_URL=$(gcloud run services describe mc-api --project "$PROJECT" --region "$REGION" --format 'value(status.url)')
+          gcloud run deploy mc-web --quiet --project "$PROJECT" --region "$REGION" \
+            --image "$IMAGES/mc-web:$TAG" \
+            --service-account "mc-web-run@$PROJECT.iam.gserviceaccount.com" \
+            --allow-unauthenticated --port 8080 --cpu 1 --memory 512Mi \
+            --min-instances 0 --max-instances 2 --concurrency 80 --cpu-throttling --timeout 30 \
+            --set-env-vars "APP_ENV=staging,API_URL_INTERNAL=$API_URL" \
+            --set-secrets ORIGIN_SECRET=mc-origin-secret:latest
+
+      - name: Direct run.app addresses must refuse traffic
+        run: |
+          for svc in mc-api mc-web; do
+            url=$(gcloud run services describe "$svc" --project "$PROJECT" --region "$REGION" --format 'value(status.url)')
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$url/")
+            echo "$svc direct: $code"
+            test "$code" = 403
+          done

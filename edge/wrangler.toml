@@ -1,0 +1,15 @@
+# Cloudflare Worker in front of the mc Cloud Run services. Deploy: npm run deploy:staging
+# The origin secret is set with "wrangler secret put ORIGIN_SECRET --env staging", never written here.
+name = "norave-mc"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+workers_dev = false
+
+[env.staging]
+name = "norave-mc-staging"
+workers_dev = true
+preview_urls = false
+
+[env.staging.vars]
+API_ORIGIN = "https://mc-api-235073649765.asia-southeast1.run.app"
+WEB_ORIGIN = "https://mc-web-235073649765.asia-southeast1.run.app"
