@@ -1,6 +1,7 @@
 // Command worker runs one named job once and exits, for Cloud Scheduler and
 // for running a job by hand: go run ./cmd/worker <job>
 // Jobs are added here as their steps land (for example publish_outbox in S5b).
+// orphan_check compares the catalog with commerce and fails when they disagree.
 package main
 
 import (
@@ -21,6 +22,7 @@ var jobs = map[string]func(ctx context.Context) error{
 		slog.InfoContext(ctx, "Worker is set up, no real jobs yet")
 		return nil
 	},
+	"orphan_check": orphanCheckJob,
 }
 
 func main() {

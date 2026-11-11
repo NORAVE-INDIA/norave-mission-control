@@ -172,7 +172,7 @@ npm run dev -- --port 3200
 
 | Where | Names |
 |---|---|
-| `backend/.env` | `APP_ENV`, `PORT`, `DATABASE_URL`, `DATABASE_URL_DIRECT`, `ORIGIN_SECRET`, `CORS_ALLOWED_ORIGINS`, `LOG_FORMAT`, `LOG_LEVEL`, `TEST_DATABASE_URL` |
+| `backend/.env` | `APP_ENV`, `PORT`, `DATABASE_URL`, `MIGRATION_DATABASE_URL`, `PEER_DATABASE_URL`, `ORIGIN_SECRET`, `CORS_ALLOWED_ORIGINS`, `LOG_FORMAT`, `LOG_LEVEL` |
 | `frontend/.env.local` | `NEXT_PUBLIC_APP_URL`, `API_URL_INTERNAL`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_STORE_URL` |
 
 The example files list more names (R2, Razorpay, Shiprocket, Resend, Vault and others). They are placeholders for later steps and the app does not read them yet. `ORIGIN_SECRET` stays empty in development, which turns the origin lock off.

@@ -1,5 +1,6 @@
 // Command migrate runs this repo's database migrations with goose:
-// go run ./cmd/migrate up | down | status | version
+// go run ./cmd/migrate up | down | status | version | reset
+// It connects as the migrator role with MIGRATION_DATABASE_URL, never as the app role.
 package main
 
 import (
@@ -32,22 +33,20 @@ func run(args []string) error {
 	}
 	logging.Init(logging.OptionsFromEnv("MC", "35", os.Getenv))
 	if len(args) == 0 {
-		return errors.New("usage: migrate up | down | status | version")
+		return errors.New("usage: migrate up | down | status | version | reset")
 	}
 	cmd := strings.ToLower(args[0])
 	switch cmd {
-	case "up", "down", "status", "version":
+	case "up", "down", "status", "version", "reset":
 	default:
-		return fmt.Errorf("unknown command %q (use up, down, status or version)", cmd)
+		return fmt.Errorf("unknown command %q (use up, down, status, version or reset)", cmd)
 	}
 
-	// Migrations use the direct connection, not the pooler, when one is set.
-	url := os.Getenv("DATABASE_URL_DIRECT")
+	// Only the migrator role can change the schema, so there is no fallback to
+	// DATABASE_URL (the app role).
+	url := os.Getenv("MIGRATION_DATABASE_URL")
 	if url == "" {
-		url = os.Getenv("DATABASE_URL")
-	}
-	if url == "" {
-		return errors.New("DATABASE_URL is empty")
+		return errors.New("MIGRATION_DATABASE_URL is empty (the migrator role's direct URL)")
 	}
 	conn, err := sql.Open("pgx", url)
 	if err != nil {

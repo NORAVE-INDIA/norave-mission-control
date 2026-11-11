@@ -123,9 +123,9 @@ jobs:
         run: |
           gcloud run jobs deploy mc-migrate --quiet --project "$PROJECT" --region "$REGION" \
             --image "$IMAGES/mc-api:$TAG" --command /app/migrate --args up \
-            --service-account "mc-api-run@$PROJECT.iam.gserviceaccount.com" \
+            --service-account "mc-migrate-run@$PROJECT.iam.gserviceaccount.com" \
             --set-env-vars APP_ENV=staging,LOG_FORMAT=json \
-            --set-secrets DATABASE_URL=mc-database-url:latest \
+            --set-secrets MIGRATION_DATABASE_URL=mc-migration-database-url:latest \
             --cpu 1 --memory 512Mi --max-retries 0 --task-timeout 300s
           gcloud run jobs execute mc-migrate --quiet --project "$PROJECT" --region "$REGION" --wait
 
