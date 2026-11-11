@@ -79,7 +79,7 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 
 ## Testing
 
-- Tests first for backend logic (`ecc:tdd-workflow`): table driven Go tests, integration tests against the local Homebrew Postgres database `norave_test` (never Neon). Auth, permissions, Vault, GST and invoice numbering have exhaustive tests.
+- Tests first for backend logic (`ecc:tdd-workflow`): table driven Go tests, integration tests against the local Homebrew Postgres 18 database `norave_test` on port 5433 (never Neon). Auth, permissions, Vault, GST and invoice numbering have exhaustive tests.
 - Frontend: Vitest and Testing Library for components, Playwright e2e in headed Chrome for flows (log in with 2FA, publish a product, process an order, add an expense).
 - MCP tools tested from a real agent session as well as unit tests.
 - Reproduce before patching: run the exact failing input through the real code path first. If it does not reproduce, say so.
