@@ -1,6 +1,7 @@
 "use client";
 
 import { RotateCw } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 import { Panel } from "@/components/shared/panel";
 import { Button } from "@/components/ui/button";
@@ -24,9 +25,21 @@ const envLabel: Record<SystemStatus["env"], string> = {
   production: "Production",
 };
 
-/** How Mission Control's own server is doing. Checked once per visit. */
-export function SystemStatusCard() {
+/**
+ * How Mission Control's own server is doing. Checked once per visit, and
+ * again by itself when the live check sees the server come back.
+ */
+export function SystemStatusCard({ serverOnline }: { serverOnline: boolean | null }) {
   const { data, error, isPending, refetch, isFetching } = useSystemStatus();
+  const wasDown = useRef(false);
+  useEffect(() => {
+    if (serverOnline === false) wasDown.current = true;
+    if (serverOnline === true && wasDown.current) {
+      wasDown.current = false;
+      void refetch();
+    }
+  }, [serverOnline, refetch]);
+  const down = serverOnline === false;
 
   return (
     <Panel
@@ -58,8 +71,17 @@ export function SystemStatusCard() {
         </div>
       ) : (
         <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-          <Row label="Server" value="Running" tone="ok" />
-          <Row label="Database" value={dbLabel[data.database].text} tone={dbLabel[data.database].tone} detail={data.database === "ok" ? `${data.database_ms} ms` : undefined} />
+          <Row label="Server" value={down ? "Not answering" : "Running"} tone={down ? "warn" : "ok"} />
+          {down ? (
+            <Row label="Database" value="Unknown while the server is down" />
+          ) : (
+            <Row
+              label="Database"
+              value={dbLabel[data.database].text}
+              tone={dbLabel[data.database].tone}
+              detail={data.database === "ok" ? `${data.database_ms} ms` : undefined}
+            />
+          )}
           <Row label="Environment" value={envLabel[data.env]} />
           <Row label="Up for" value={formatUptime(data.uptime_s)} />
           <Row
