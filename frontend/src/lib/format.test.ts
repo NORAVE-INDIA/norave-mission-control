@@ -17,8 +17,8 @@ describe("format", () => {
     expect(formatUptime(3 * 3600 + 5 * 60)).toBe("3 hours 5 minutes");
     expect(formatUptime(2 * 86400 + 4 * 3600)).toBe("2 days 4 hours");
   });
-  it("shows India time like 12 Nov 2026, 3:45 PM whatever the device zone", () => {
-    // 10:15 UTC is 3:45 PM in India.
+  it("shows IST like 12 Nov 2026, 3:45 PM whatever the device zone", () => {
+    // 10:15 UTC is 3:45 PM IST.
     const d = new Date(Date.UTC(2026, 10, 12, 10, 15));
     expect(formatClock(d)).toBe("3:45 PM");
     expect(formatDateTime(d)).toBe("12 Nov 2026, 3:45 PM");

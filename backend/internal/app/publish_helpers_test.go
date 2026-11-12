@@ -36,7 +36,7 @@ func newKey() string {
 func readyFields(version int, description string) map[string]any {
 	return map[string]any{
 		"version": version, "description": description, "seo_description": "A felt hat for the ranch", "hsn_code": "6505",
-		"gst_rate_percent": 12, "maker_kind": "manufacturer", "maker_name": "Test Maker", "maker_address": "1 Test Road, Ludhiana",
+		"gst_rate_percent": 12, "maker_kind": "manufacturer", "maker_name": "Test Maker", "maker_address": "1 Test Road",
 		"net_quantity_count": 1, "net_quantity_unit": "unit", "made_month": "2026-03", "made_kind": "manufacture",
 		"care_phone": "+91 9876543210",
 	}

@@ -7,7 +7,7 @@ describe("formatPaise", () => {
     expect(formatPaise(49900)).toBe("₹499");
     expect(formatPaise(150000)).toBe("₹1,500");
   });
-  it("keeps two decimals otherwise, with Indian grouping", () => {
+  it("keeps two decimals otherwise, with lakh and crore grouping", () => {
     expect(formatPaise(129950)).toBe("₹1,299.50");
     expect(formatPaise(100000000)).toBe("₹10,00,000");
     expect(formatPaise(5)).toBe("₹0.05");

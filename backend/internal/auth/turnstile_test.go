@@ -54,7 +54,7 @@ func TestCloudflareTurnstile(t *testing.T) {
 }
 
 func TestLockedProblemMessage(t *testing.T) {
-	now := mustTime(t, "2026-11-12T09:00:00Z") // 2:30 PM India time
+	now := mustTime(t, "2026-11-12T09:00:00Z") // 2:30 PM IST
 	p := lockedProblem(now.Add(15*60*1e9), now)
 	if p.Status != 429 || p.Code != "ACCOUNT_LOCKED" || p.RetryAfter.Minutes() != 15 {
 		t.Fatalf("%+v", p)

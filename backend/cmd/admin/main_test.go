@@ -88,7 +88,7 @@ func TestInvitePrintsLinkAsCommandLine(t *testing.T) {
 		t.Fatalf("output = %q", out.String())
 	}
 	if !strings.Contains(out.String(), "3:30 PM") {
-		t.Fatalf("expiry should be 12 hour India time: %q", out.String())
+		t.Fatalf("expiry should be 12 hour IST: %q", out.String())
 	}
 }
 

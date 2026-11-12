@@ -28,7 +28,7 @@ func TestParseListQuery(t *testing.T) {
 		{"size 100 allowed", "size=100", "", nil},
 		{"page zero", "page=0", "page", nil},
 		{"page text", "page=abc", "page", nil},
-		{"dates are India time", "from=2026-11-12&to=2026-11-12", "", func(t *testing.T, q listQuery) {
+		{"dates are IST", "from=2026-11-12&to=2026-11-12", "", func(t *testing.T, q listQuery) {
 			if want := time.Date(2026, 11, 12, 0, 0, 0, 0, ist); !q.From.Equal(want) {
 				t.Fatalf("from = %v, want %v", q.From, want)
 			}

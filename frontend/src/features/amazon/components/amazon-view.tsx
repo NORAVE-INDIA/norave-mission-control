@@ -21,7 +21,7 @@ import { UploadReportDialog } from "./upload-report-dialog";
 
 const BUTTON = "h-11 px-4 sm:h-9";
 
-/** The Amazon page: how the store compares with Amazon India, product by product, and every check made. */
+/** The Amazon page: how the store compares with Amazon.in, product by product, and every check made. */
 export function AmazonView() {
   const { can } = useSession();
   const canCheck = can("amazon.check");
@@ -51,7 +51,7 @@ export function AmazonView() {
     <>
       <PageHeader
         title="Amazon"
-        description="The store next to your Amazon India listings, size by size. Nothing on Amazon changes from here."
+        description="The store next to your Amazon.in listings, size by size. Nothing on Amazon changes from here."
         action={
           canCheck ? (
             <div className="flex flex-wrap gap-2">

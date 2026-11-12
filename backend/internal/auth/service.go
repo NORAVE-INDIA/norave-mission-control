@@ -271,7 +271,7 @@ func (s *Service) recordUnknownFailure(ctx context.Context, email string) error 
 var istZone = time.FixedZone("IST", 5*3600+30*60)
 
 // lockedProblem is the 429 for a locked account, with the time to try again
-// in 12 hour India time.
+// in 12 hour IST.
 func lockedProblem(until, now time.Time) *httpapi.Problem {
 	wait := until.Sub(now)
 	if wait < time.Second {

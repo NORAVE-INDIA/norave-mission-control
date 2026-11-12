@@ -13,7 +13,7 @@ func FormatRupees(paise int64) string {
 		sign, paise = "-", -paise
 	}
 	rupees, rest := paise/100, paise%100
-	out := sign + "₹" + groupIndian(strconv.FormatInt(rupees, 10))
+	out := sign + "₹" + groupLakh(strconv.FormatInt(rupees, 10))
 	if rest != 0 {
 		out += "." + twoDigits(rest)
 	}
@@ -27,8 +27,8 @@ func twoDigits(n int64) string {
 	return strconv.FormatInt(n, 10)
 }
 
-// groupIndian puts commas the Indian way: the last three digits, then pairs.
-func groupIndian(digits string) string {
+// groupLakh puts commas in lakhs and crores: the last three digits, then pairs.
+func groupLakh(digits string) string {
 	if len(digits) <= 3 {
 		return digits
 	}

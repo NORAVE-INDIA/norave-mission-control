@@ -6,7 +6,7 @@ import { EMPTY, goodLink, sameForm, toDraftBody, toForm, validate, type HomeValu
 import { mapSiteError } from "./errors";
 import { ApiError } from "@/lib/api/client";
 
-const ok: HomeValues = { ...EMPTY, headline: "Boots made to last", body: "Hand finished in Ludhiana." };
+const ok: HomeValues = { ...EMPTY, headline: "Boots made to last", body: "Hand finished by our makers." };
 
 describe("field limits", () => {
   it("accepts the limits and refuses one more", () => {

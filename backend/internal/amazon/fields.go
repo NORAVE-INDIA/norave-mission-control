@@ -119,7 +119,7 @@ func saleEnds(s Snapshot) (string, bool) {
 	return day(*s.Sale.End), true
 }
 
-// ist is India time, which every date on the screen uses.
+// ist is IST (UTC+5:30), which every date on the screen uses.
 var ist = time.FixedZone("IST", 5*3600+1800)
 
 func day(t time.Time) string { return t.In(ist).Format("2 Jan 2006") }
