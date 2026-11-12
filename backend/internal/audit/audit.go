@@ -48,6 +48,32 @@ const (
 	ActionMediaUploadDiscarded = "media.upload_discarded"
 )
 
+// Actions recorded by catalog editing.
+const (
+	ActionProductCreated       = "product.created"
+	ActionProductUpdated       = "product.updated"
+	ActionProductImagesUpdated = "product.images_updated"
+	ActionProductDeleted       = "product.deleted"
+	ActionProductRestored      = "product.restored"
+	ActionProductDuplicated    = "product.duplicated"
+	ActionVariantGenerated     = "variant.generated"
+	ActionVariantUpdated       = "variant.updated"
+	ActionVariantOrderUpdated  = "variant.order_updated"
+	ActionPriceSet             = "price.set"
+	ActionPriceSaleEnded       = "price.sale_ended"
+	ActionPriceCancelled       = "price.cancelled"
+	ActionStockAdjusted        = "stock.adjusted"
+	ActionCollectionCreated    = "collection.created"
+	ActionCollectionUpdated    = "collection.updated"
+	ActionCollectionDeleted    = "collection.deleted"
+	ActionCollectionRestored   = "collection.restored"
+	ActionCollectionReordered  = "collection.reordered"
+	ActionCollectionProducts   = "collection.products_updated"
+	ActionSubBrandCreated      = "subbrand.created"
+	ActionSubBrandUpdated      = "subbrand.updated"
+	ActionSubBrandDeleted      = "subbrand.deleted"
+)
+
 // UnknownVisitor labels a failed sign in where nobody was identified.
 const UnknownVisitor = "unknown visitor"
 
@@ -58,6 +84,11 @@ const (
 	EntityMedia       = "media_asset"
 	EntityVaultItem   = "vault_item"
 	EntityIntegration = "integration"
+	EntityProduct     = "product"
+	EntityVariant     = "variant"
+	EntityPrice       = "price"
+	EntityCollection  = "collection"
+	EntitySubBrand    = "sub_brand"
 )
 
 // Entry is one thing that happened.

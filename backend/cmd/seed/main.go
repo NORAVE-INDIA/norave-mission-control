@@ -99,19 +99,21 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("seed sample product: %w", err)
 	}
-	mrp := sampleMRPPaise
+	price, mrp := samplePricePaise, sampleMRPPaise
 	for _, v := range sampleVariants {
 		err := q.UpsertSampleVariant(ctx, dbq.UpsertSampleVariantParams{
-			ProductID:   productID,
-			Sku:         v.sku,
-			Size:        v.size,
-			PricePaise:  samplePricePaise,
-			MrpPaise:    &mrp,
-			StockOnHand: sampleStock,
-			Position:    v.position,
+			ProductID:  productID,
+			Sku:        v.sku,
+			Size:       v.size,
+			PricePaise: &price,
+			MrpPaise:   &mrp,
+			Position:   v.position,
 		})
 		if err != nil {
 			return fmt.Errorf("seed sample variant %s: %w", v.sku, err)
+		}
+		if err := q.SeedSampleStock(ctx, dbq.SeedSampleStockParams{Quantity: sampleStock, Sku: v.sku}); err != nil {
+			return fmt.Errorf("seed sample stock %s: %w", v.sku, err)
 		}
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("Seeded 1 sample product with %d sizes", len(sampleVariants)))

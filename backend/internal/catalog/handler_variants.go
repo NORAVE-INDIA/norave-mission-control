@@ -1,0 +1,214 @@
+package catalog
+
+import (
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+)
+
+type generateBody struct {
+	Sizes             []string          `json:"sizes"`
+	Colours           []string          `json:"colours"`
+	SKUs              map[string]string `json:"skus"`
+	LowStockThreshold *int              `json:"low_stock_threshold"`
+}
+
+func (h *handler) generateVariants(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "product")
+	if !ok {
+		return
+	}
+	var req generateBody
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	res, err := h.s.GenerateVariants(ctx, actorOf(r), id, GenerateInput(req))
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, res)
+}
+
+type orderBody struct {
+	IDs *[]string `json:"ids" validate:"required"`
+}
+
+func (h *handler) putVariantOrder(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "product")
+	if !ok {
+		return
+	}
+	var req orderBody
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	if err := h.s.SetVariantOrder(ctx, actorOf(r), id, *req.IDs); err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	p, err := h.s.GetProduct(ctx, id)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, p)
+}
+
+type variantBody struct {
+	LowStockThreshold *int    `json:"low_stock_threshold"`
+	Status            *string `json:"status"`
+}
+
+func (h *handler) patchVariant(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "variant")
+	if !ok {
+		return
+	}
+	var req variantBody
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	v, err := h.s.UpdateVariant(ctx, actorOf(r), id, UpdateVariantInput(req))
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, v)
+}
+
+func (h *handler) listPrices(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "variant")
+	if !ok {
+		return
+	}
+	page, size, p := pageParams(r, smallSizes, 10)
+	if p != nil {
+		httpapi.Fail(w, r, p)
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	res, err := h.s.ListPrices(ctx, id, page, size)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, res)
+}
+
+type priceBody struct {
+	VariantIDs []string   `json:"variant_ids"`
+	Kind       string     `json:"kind"`
+	PricePaise int64      `json:"price_paise"`
+	MRPPaise   int64      `json:"mrp_paise"`
+	StartsAt   *time.Time `json:"starts_at"`
+	EndsAt     *time.Time `json:"ends_at"`
+	Note       string     `json:"note"`
+}
+
+func (h *handler) setPrices(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "product")
+	if !ok {
+		return
+	}
+	var req priceBody
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	in := SetPriceInput{
+		VariantIDs: req.VariantIDs, Kind: req.Kind, PricePaise: req.PricePaise, MRPPaise: req.MRPPaise,
+		StartsAt: req.StartsAt, EndsAt: req.EndsAt, Note: req.Note, RequestKey: strings.TrimSpace(r.Header.Get("Idempotency-Key")),
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	rows, err := h.s.SetPrices(ctx, actorOf(r), id, in)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusCreated, map[string]any{"created": rows})
+}
+
+func (h *handler) endSale(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "price")
+	if !ok {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	if err := h.s.EndSale(ctx, actorOf(r), id); err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]any{"ended": true})
+}
+
+func (h *handler) cancelPrice(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "price")
+	if !ok {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	if err := h.s.CancelPrice(ctx, actorOf(r), id); err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) listMovements(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "variant")
+	if !ok {
+		return
+	}
+	page, size, p := pageParams(r, smallSizes, 10)
+	if p != nil {
+		httpapi.Fail(w, r, p)
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	res, err := h.s.ListMovements(ctx, id, page, size)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, res)
+}
+
+type adjustBody struct {
+	Mode     string `json:"mode"`
+	Quantity int    `json:"quantity"`
+	Reason   string `json:"reason"`
+	Note     string `json:"note"`
+}
+
+func (h *handler) adjustStock(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "variant")
+	if !ok {
+		return
+	}
+	var req adjustBody
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	in := AdjustInput{Mode: req.Mode, Quantity: req.Quantity, Reason: req.Reason, Note: req.Note, RequestKey: strings.TrimSpace(r.Header.Get("Idempotency-Key"))}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	res, err := h.s.AdjustStock(ctx, actorOf(r), id, in)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, res)
+}

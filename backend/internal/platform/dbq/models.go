@@ -108,6 +108,36 @@ type AnalyticsEvent struct {
 	OccurredAt pgtype.Timestamptz `json:"occurred_at"`
 }
 
+type CatalogCollection struct {
+	ID               string     `json:"id"`
+	Slug             string     `json:"slug"`
+	Name             string     `json:"name"`
+	Description      string     `json:"description"`
+	CoverAssetID     *string    `json:"cover_asset_id"`
+	Status           string     `json:"status"`
+	Position         int32      `json:"position"`
+	SeoTitle         *string    `json:"seo_title"`
+	SeoDescription   *string    `json:"seo_description"`
+	Version          int32      `json:"version"`
+	FirstPublishedAt *time.Time `json:"first_published_at"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+	DeletedAt        *time.Time `json:"deleted_at"`
+	DeletedBy        *string    `json:"deleted_by"`
+}
+
+type CatalogCollectionProduct struct {
+	CollectionID string `json:"collection_id"`
+	ProductID    string `json:"product_id"`
+	Position     int32  `json:"position"`
+}
+
+type CatalogCollectionSlugHistory struct {
+	OldSlug      string    `json:"old_slug"`
+	CollectionID string    `json:"collection_id"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
 type CatalogMediaAsset struct {
 	ID               string     `json:"id"`
 	Status           string     `json:"status"`
@@ -143,14 +173,69 @@ type CatalogMediaUsage struct {
 }
 
 type CatalogProduct struct {
-	ID          string     `json:"id"`
-	Slug        string     `json:"slug"`
-	Name        string     `json:"name"`
-	Description string     `json:"description"`
-	Status      string     `json:"status"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	DeletedAt   *time.Time `json:"deleted_at"`
+	ID                string      `json:"id"`
+	Slug              string      `json:"slug"`
+	Name              string      `json:"name"`
+	Description       string      `json:"description"`
+	Status            string      `json:"status"`
+	CreatedAt         time.Time   `json:"created_at"`
+	UpdatedAt         time.Time   `json:"updated_at"`
+	DeletedAt         *time.Time  `json:"deleted_at"`
+	SkuPrefix         *string     `json:"sku_prefix"`
+	SubBrandID        *string     `json:"sub_brand_id"`
+	Version           int32       `json:"version"`
+	UsesSize          bool        `json:"uses_size"`
+	UsesColour        bool        `json:"uses_colour"`
+	FirstPublishedAt  *time.Time  `json:"first_published_at"`
+	SeoTitle          *string     `json:"seo_title"`
+	SeoDescription    *string     `json:"seo_description"`
+	HsnCode           *string     `json:"hsn_code"`
+	GstRateBp         *int32      `json:"gst_rate_bp"`
+	GstOverRateBp     *int32      `json:"gst_over_rate_bp"`
+	GstBandLimitPaise *int64      `json:"gst_band_limit_paise"`
+	AmazonAsin        *string     `json:"amazon_asin"`
+	CountryOfOrigin   string      `json:"country_of_origin"`
+	MakerKind         *string     `json:"maker_kind"`
+	MakerName         *string     `json:"maker_name"`
+	MakerAddress      *string     `json:"maker_address"`
+	NetQuantityCount  *int32      `json:"net_quantity_count"`
+	NetQuantityUnit   *string     `json:"net_quantity_unit"`
+	MadeOn            pgtype.Date `json:"made_on"`
+	MadeKind          *string     `json:"made_kind"`
+	CareName          *string     `json:"care_name"`
+	CarePhone         *string     `json:"care_phone"`
+	CareEmail         *string     `json:"care_email"`
+	DeletedBy         *string     `json:"deleted_by"`
+}
+
+type CatalogProductImage struct {
+	ProductID string `json:"product_id"`
+	AssetID   string `json:"asset_id"`
+	Position  int32  `json:"position"`
+}
+
+type CatalogProductOption struct {
+	ID        string `json:"id"`
+	ProductID string `json:"product_id"`
+	Kind      string `json:"kind"`
+	Value     string `json:"value"`
+	Position  int32  `json:"position"`
+}
+
+type CatalogProductSlugHistory struct {
+	OldSlug   string    `json:"old_slug"`
+	ProductID string    `json:"product_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type CatalogPublicProductImagesV1 struct {
+	ProductID string `json:"product_id"`
+	Position  int32  `json:"position"`
+	AssetID   string `json:"asset_id"`
+	AltText   string `json:"alt_text"`
+	Width     *int32 `json:"width"`
+	Height    *int32 `json:"height"`
+	Variants  []byte `json:"variants"`
 }
 
 type CatalogPublicProductsV1 struct {
@@ -173,6 +258,19 @@ type CatalogPublicVariantsV1 struct {
 	Available  int32  `json:"available"`
 }
 
+type CatalogPublicVariantsV2 struct {
+	ID                string `json:"id"`
+	ProductID         string `json:"product_id"`
+	Sku               string `json:"sku"`
+	Size              string `json:"size"`
+	Colour            string `json:"colour"`
+	PricePaise        int64  `json:"price_paise"`
+	MrpPaise          *int64 `json:"mrp_paise"`
+	Position          int32  `json:"position"`
+	Available         int32  `json:"available"`
+	LowStockThreshold int32  `json:"low_stock_threshold"`
+}
+
 type CatalogStockMovement struct {
 	ID            int64     `json:"id"`
 	VariantID     string    `json:"variant_id"`
@@ -183,6 +281,7 @@ type CatalogStockMovement struct {
 	Actor         string    `json:"actor"`
 	Note          *string   `json:"note"`
 	CreatedAt     time.Time `json:"created_at"`
+	RequestKey    *string   `json:"request_key"`
 }
 
 type CatalogStockReservation struct {
@@ -200,19 +299,44 @@ type CatalogStockReservation struct {
 	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
+type CatalogSubBrand struct {
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	DeletedAt *time.Time `json:"deleted_at"`
+}
+
 type CatalogVariant struct {
-	ID          string    `json:"id"`
-	ProductID   string    `json:"product_id"`
-	Sku         string    `json:"sku"`
-	Size        string    `json:"size"`
-	Colour      string    `json:"colour"`
-	PricePaise  int64     `json:"price_paise"`
-	MrpPaise    *int64    `json:"mrp_paise"`
-	StockOnHand int32     `json:"stock_on_hand"`
-	Status      string    `json:"status"`
-	Position    int32     `json:"position"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID                string    `json:"id"`
+	ProductID         string    `json:"product_id"`
+	Sku               string    `json:"sku"`
+	Size              string    `json:"size"`
+	Colour            string    `json:"colour"`
+	PricePaise        *int64    `json:"price_paise"`
+	MrpPaise          *int64    `json:"mrp_paise"`
+	StockOnHand       int32     `json:"stock_on_hand"`
+	Status            string    `json:"status"`
+	Position          int32     `json:"position"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+	LowStockThreshold int32     `json:"low_stock_threshold"`
+}
+
+type CatalogVariantPrice struct {
+	ID          string     `json:"id"`
+	VariantID   string     `json:"variant_id"`
+	Kind        string     `json:"kind"`
+	PricePaise  int64      `json:"price_paise"`
+	MrpPaise    int64      `json:"mrp_paise"`
+	StartsAt    time.Time  `json:"starts_at"`
+	EndsAt      *time.Time `json:"ends_at"`
+	Note        *string    `json:"note"`
+	CreatedBy   *string    `json:"created_by"`
+	CreatedAt   time.Time  `json:"created_at"`
+	CancelledAt *time.Time `json:"cancelled_at"`
+	CancelledBy *string    `json:"cancelled_by"`
+	RequestKey  *string    `json:"request_key"`
 }
 
 type CommerceCustomer struct {

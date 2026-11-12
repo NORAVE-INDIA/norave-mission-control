@@ -13,6 +13,7 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
@@ -38,6 +39,9 @@ type Params struct {
 	// Media is the media library service. Nil means media storage is not set
 	// up, and the media routes answer 503.
 	Media *media.Service
+	// MediaBaseURL is the public address in front of media keys for catalog image links. Empty uses the
+	// configured MEDIA_PUBLIC_BASE_URL (tests set it to match their fake store).
+	MediaBaseURL string
 	// Testers replaces the connection test of an integration (tests use fakes).
 	Testers map[string]integrations.Tester
 	// TestTurnstileKey, set only by tests, makes the Turnstile keys be saved and read
@@ -75,8 +79,13 @@ func Wire(deps *httpapi.Deps, p Params) {
 		}
 	}
 	authSvc := auth.NewService(p.Pool, auth.Settings{
-		PublicBaseURL: cfg.PublicBaseURL, SessionSecret: cfg.SessionSecret, TOTPKey: cfg.TOTPKey, Dev: cfg.IsDev(),
+		PublicBaseURL: cfg.PublicBaseURL, SessionSecret: cfg.SessionSecret, TOTPKey: cfg.TOTPKey, Dev: cfg.IsDev(), DevSkip2FA: cfg.DevSkip2FA, LooseSignInLimits: cfg.LooseSignInLimits,
 	}, ts, p.Now)
+	mediaBase := p.MediaBaseURL
+	if mediaBase == "" {
+		mediaBase = cfg.MediaPublicBaseURL
+	}
+	catalogSvc := catalog.NewService(p.Pool, mediaBase, p.Now)
 	teamSvc := team.NewService(p.Pool, cfg.PublicBaseURL, cfg.IsDev(), p.Now)
 	chain := auth.NewChain(authSvc, cfg.SessionSecret, cfg.PublicBaseURL)
 	deps.LongTimeout, deps.LongRoute = media.LongTimeout, media.IsLongRoute
@@ -95,6 +104,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		team.Routes(r, teamSvc, stepUp)
 		audit.Routes(r, dbq.New(p.Pool), auth.Require(auth.PermAuditView))
 		media.Routes(r, p.Media)
+		catalog.Routes(r, catalogSvc)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Require(auth.PermSystemView))
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger})

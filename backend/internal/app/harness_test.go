@@ -140,6 +140,8 @@ func newEnvWith(t *testing.T, store media.Store) *env {
 	if err != nil {
 		t.Fatalf("settings: %v", err)
 	}
+	cfg.DevSkip2FA = false        // tests always run the real two step sign in, whatever the local .env says
+	cfg.LooseSignInLimits = false // and the production sign in limits
 	if !cfg.IsDev() || os.Getenv("APP_ENV") != config.EnvDevelopment {
 		t.Fatal("database tests only run with APP_ENV=development against the dev branch")
 	}
@@ -165,7 +167,7 @@ func newEnvWith(t *testing.T, store media.Store) *env {
 		RequestTimeout: 20 * time.Second, DB: pool, Started: time.Now(),
 	}
 	ms := media.NewService(pool, store, mediaSettings(cfg, store), clk.Now)
-	app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pool, Started: time.Now(), Version: "test", Turnstile: fakeTurnstile{}, Now: clk.Now, Media: ms,
+	app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pool, Started: time.Now(), Version: "test", Turnstile: fakeTurnstile{}, Now: clk.Now, Media: ms, MediaBaseURL: mediaSettings(cfg, store).PublicBaseURL,
 		TestTurnstileKey: testTurnstile, Testers: map[string]integrations.Tester{testTurnstile: fakeTester{}}})
 	run := randHex(4)
 	e := &env{
@@ -198,6 +200,7 @@ func (e *env) cmdActor() team.Actor {
 // from addresses inside the run's own network (those have no person).
 func (e *env) cleanup() {
 	ctx := context.Background()
+	e.catalogCleanup()
 	rows, err := e.mig.Query(ctx, `SELECT id::text FROM admin.staff_users WHERE email LIKE $1`, e.prefix+"%@example.invalid")
 	if err != nil {
 		e.t.Errorf("cleanup: list test people: %v", err)

@@ -1,0 +1,83 @@
+package catalog
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+)
+
+// Sorts the products list accepts.
+const (
+	SortUpdated  = "updated"
+	SortName     = "name"
+	SortNameDesc = "name_desc"
+	SortCreated  = "created"
+	SortStock    = "stock"
+)
+
+// ProductListQuery is a page of products. The handler has already checked every value.
+type ProductListQuery struct {
+	Page, Size int
+	Q          string
+	Status     string // "" or draft
+	Stock      string // "" or ok, low, none
+	SubBrand   string
+	Collection string
+	Trash      bool
+	Sort       string
+}
+
+// likeEscape makes text safe inside an ILIKE pattern.
+func likeEscape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+// ListProducts returns one page of products with their variant totals.
+func (s *Service) ListProducts(ctx context.Context, q ProductListQuery) (ProductList, error) {
+	params := dbq.ListProductsParams{
+		Trashed: q.Trash, Status: nilIfEmpty(q.Status), Stock: nilIfEmpty(q.Stock), SubBrand: nilIfEmpty(q.SubBrand),
+		Collection: nilIfEmpty(q.Collection), Sort: q.Sort,
+		PageSize: int32(q.Size), PageOffset: int32((q.Page - 1) * q.Size), //nolint:gosec // bounded by the handler
+	}
+	if t := strings.TrimSpace(q.Q); t != "" {
+		e := likeEscape(t)
+		params.Q = &e
+	}
+	rows, err := s.q.ListProducts(ctx, params)
+	if err != nil {
+		return ProductList{}, fmt.Errorf("list products: %w", err)
+	}
+	out := ProductList{Items: make([]ProductSummary, 0, len(rows)), Page: q.Page, Size: q.Size}
+	for _, r := range rows {
+		out.Total = r.TotalRows
+		out.Items = append(out.Items, s.summaryOf(r))
+	}
+	if len(rows) == 0 && q.Page > 1 {
+		// A page past the end: ask for the first row only, to learn how many products match.
+		params.PageSize, params.PageOffset = 1, 0
+		first, err := s.q.ListProducts(ctx, params)
+		if err != nil {
+			return ProductList{}, fmt.Errorf("count products: %w", err)
+		}
+		if len(first) > 0 {
+			out.Total = first[0].TotalRows
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) summaryOf(r dbq.ListProductsRow) ProductSummary {
+	sum := ProductSummary{
+		ID: r.ID, Name: r.Name, Slug: r.Slug, Status: r.Status, SubBrandName: r.SubBrandName,
+		ImageURL: s.imageURLPtr(r.ImageVariants, 320), VariantCount: int(r.VariantCount), OnSale: r.OnSale,
+		AvailableTotal: int(r.AvailableTotal), StockState: r.StockState, UpdatedAt: r.UpdatedAt.UTC(), DeletedAt: utc(r.DeletedAt),
+	}
+	// A price is above zero, so zero means no variant has a price yet.
+	if r.PriceMin > 0 {
+		lo, hi := r.PriceMin, r.PriceMax
+		sum.PriceMinPaise, sum.PriceMaxPaise = &lo, &hi
+	}
+	return sum
+}
