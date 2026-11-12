@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { ExpandingPopup } from "@/components/shared/dropdown/expanding-popup";
 import { dropdownSurface } from "@/components/shared/dropdown/surface";
-import { GlowRocker } from "@/components/shared/glow-rocker/glow-rocker";
+import { GlowRocker, prewarmRocker } from "@/components/shared/glow-rocker/glow-rocker";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { ResolvedTheme, ThemePreference } from "@/lib/theme/theme";
@@ -55,10 +55,30 @@ export function ThemeSwitch({ withLabels = false, stretch = false, side = "botto
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
+  // get the 3D switch ready while the button is on screen, so the first open is as smooth as the rest
+  useEffect(() => {
+    const el = triggerRef.current;
+    if (!el || typeof IntersectionObserver !== "function") return;
+    let idle = 0;
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      idle = typeof requestIdleCallback === "function" ? requestIdleCallback(prewarmRocker, { timeout: 2000 }) : window.setTimeout(prewarmRocker, 300);
+    });
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      if (typeof cancelIdleCallback === "function") cancelIdleCallback(idle);
+      else window.clearTimeout(idle);
+    };
+  }, []);
+
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
         ref={triggerRef}
+        onPointerEnter={prewarmRocker}
+        onFocus={prewarmRocker}
         aria-label={`Theme: ${label}. Change theme`}
         title="Change theme"
         className={cn(
@@ -83,7 +103,7 @@ export function ThemeSwitch({ withLabels = false, stretch = false, side = "botto
             <Popover.Portal keepMounted key="theme-switch">
               <Popover.Positioner side={side} align={align} sideOffset={overButton} collisionPadding={16} className="z-50">
                 <ExpandingPopup triggerRef={triggerRef} className={cn(dropdownSurface, "overflow-hidden p-0", stretch ? "w-(--anchor-width)" : "w-64")}>
-                  {(settled) => <ThemePanel ready={settled} />}
+                  <ThemePanel />
                 </ExpandingPopup>
               </Popover.Positioner>
             </Popover.Portal>
@@ -105,29 +125,28 @@ function readLook(el: HTMLElement): RockerLook {
 
 /**
  * The inside of the switch: mounted only while it is open, so the 3D scene runs
- * only then. The scene starts once the panel has grown (`ready`), so starting it
- * never stutters the motion.
+ * only then. It starts with the panel; its shader compiles in the background and
+ * the scene fades in over a floor of the same colour the moment its first frame
+ * is drawn, so the panel is never empty and the grow never stutters.
  */
-function ThemePanel({ ready }: { ready: boolean }) {
+function ThemePanel() {
   const pref = usePreference();
   const resolved = useResolvedTheme();
   const sceneRef = useRef<HTMLDivElement>(null);
   const [look, setLook] = useState<RockerLook | null>(null);
+  const [drawn, setDrawn] = useState(false);
   // the choice waiting for the rocker to land; applied at once if the switch closes first
   const [pending, setPending] = useState<ThemePreference | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const waiting = useRef<ThemePreference | null>(null);
 
   useEffect(() => {
+    if (sceneRef.current) setLook(readLook(sceneRef.current));
     return () => {
       if (timer.current) clearTimeout(timer.current);
       if (waiting.current) setThemePreference(waiting.current);
     };
   }, []);
-
-  useEffect(() => {
-    if (ready && sceneRef.current) setLook(readLook(sceneRef.current));
-  }, [ready]);
 
   const apply = (next: ThemePreference, delay: number) => {
     if (timer.current) clearTimeout(timer.current);
@@ -160,7 +179,7 @@ function ThemePanel({ ready }: { ready: boolean }) {
       {/* font-display: any word drawn on the rocker uses the brand serif, never a font of its own */}
       <div ref={sceneRef} className={cn("h-68 w-full font-display", shownDark ? "bg-(--rocker-night)" : "bg-(--rocker-day)")}>
         {look ? (
-          <m.div className="size-full" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: still ? 0 : duration.base, ease }}>
+          <m.div className="size-full" initial={{ opacity: 0 }} animate={{ opacity: drawn ? 1 : 0 }} transition={{ duration: still ? 0 : duration.fast, ease }}>
             <GlowRocker
               checked={shownDark}
               onChange={(dark) => apply(dark ? "dark" : "light", still ? 0 : ROCK_MS)}
@@ -174,6 +193,7 @@ function ThemePanel({ ready }: { ready: boolean }) {
               font={look.font}
               tracking={look.tracking}
               duration={ROCK_MS}
+              onReady={() => setDrawn(true)}
             />
           </m.div>
         ) : null}

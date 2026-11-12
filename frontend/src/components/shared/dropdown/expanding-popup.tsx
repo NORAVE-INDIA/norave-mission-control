@@ -2,7 +2,7 @@
 
 import { Popover } from "@base-ui/react/popover";
 import { m, useReducedMotion } from "motion/react";
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, startTransition, useEffect, useMemo, useRef, useState } from "react";
 
 import { duration, ease } from "@/lib/motion";
 
@@ -21,8 +21,7 @@ type ExpandingPopupProps = {
   /** The button the popup lies over. Place the positioner on top of it (negative side offset). */
   triggerRef: RefObject<HTMLElement | null>;
   className?: string;
-  /** Gets `settled` once the popup has fully grown, so heavy content can start after the motion. */
-  children: (settled: boolean) => ReactNode;
+  children: ReactNode;
 };
 
 /**
@@ -33,8 +32,14 @@ type ExpandingPopupProps = {
 export function ExpandingPopup({ triggerRef, className, children }: ExpandingPopupProps) {
   const innerRef = useRef<HTMLDivElement>(null);
   const [from, setFrom] = useState<string | null>(null);
-  const [settled, setSettled] = useState(false);
+  // the click renders only the shell, which starts growing at once; the contents render
+  // right after as interruptible work, so a heavy panel never holds up the first frames
+  const [filled, setFilled] = useState(false);
   const still = useReducedMotion() ?? false;
+
+  useEffect(() => {
+    startTransition(() => setFilled(true));
+  }, []);
 
   // measure once the positioner has placed the popup (two frames: mount, then position)
   useEffect(() => {
@@ -61,10 +66,10 @@ export function ExpandingPopup({ triggerRef, className, children }: ExpandingPop
     [from],
   );
   const transition = { duration: still ? 0 : duration.base, ease, opacity: { duration: 0 } };
-  // the contents follow the same labels: in once the panel is mostly open, out before it folds
+  // the contents follow the same labels: they fade in as the panel starts to grow, and out before it folds
   const contents = {
     measuring: { opacity: 0 },
-    open: { opacity: 1, transition: { delay: still ? 0 : duration.base * 0.4, duration: still ? 0 : duration.fast, ease } },
+    open: { opacity: 1, transition: { duration: still ? 0 : duration.fast, ease } },
     folded: { opacity: 0, transition: { duration: still ? 0 : duration.fast * 0.6, ease } },
   };
 
@@ -78,14 +83,11 @@ export function ExpandingPopup({ triggerRef, className, children }: ExpandingPop
           animate={from ? "open" : "measuring"}
           exit="folded"
           transition={transition}
-          onAnimationComplete={(name) => {
-            if (name === "open") setSettled(true);
-          }}
         />
       }
     >
       <m.div ref={innerRef} variants={contents}>
-        {children(settled)}
+        {filled ? children : null}
       </m.div>
     </Popover.Popup>
   );

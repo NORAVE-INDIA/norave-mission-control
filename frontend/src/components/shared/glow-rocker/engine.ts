@@ -67,6 +67,8 @@ interface EngineInput {
   onNeed2d: () => void;
   /** the GPU context came back after being lost */
   onRestored: () => void;
+  /** the first frame is on the canvas */
+  onReady?: () => void;
 }
 
 const CAM_MS = 900;
@@ -79,7 +81,7 @@ const SUPERSAMPLE = 2;
 const MAX_SCALE = 6;
 
 /** Starts the scene on the canvas. Returns null when nothing can be drawn there. */
-export function createEngine({ root, canvas, mode, live, initialOn, onNeed2d, onRestored }: EngineInput): Engine | null {
+export function createEngine({ root, canvas, mode, live, initialOn, onNeed2d, onRestored, onReady }: EngineInput): Engine | null {
   const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- renderer ---------- */
@@ -89,6 +91,10 @@ export function createEngine({ root, canvas, mode, live, initialOn, onNeed2d, on
   let tex: WebGLTexture | null = null;
   let buf: WebGLBuffer | null = null;
   const U: Record<string, WebGLUniformLocation | null> = {};
+  // the shader is compiled in the background where the browser can (KHR_parallel_shader_compile),
+  // so starting the scene never freezes an animation running at the same time
+  let parallel: { COMPLETION_STATUS_KHR: number } | null = null;
+  let glReady = false;
 
   if (mode === "gl") {
     try {
@@ -98,37 +104,46 @@ export function createEngine({ root, canvas, mode, live, initialOn, onNeed2d, on
     }
     if (gl) {
       const g = gl;
+      parallel = g.getExtension("KHR_parallel_shader_compile");
       const make = (type: number, src: string) => {
         const s = g.createShader(type);
         if (!s) return null;
         g.shaderSource(s, src);
         g.compileShader(s);
-        return g.getShaderParameter(s, g.COMPILE_STATUS) ? s : null;
+        return s;
       };
       const vs = make(g.VERTEX_SHADER, VERT);
       const fs = make(g.FRAGMENT_SHADER, FRAG);
       prog = g.createProgram();
-      if (vs && fs && prog) {
-        g.attachShader(prog, vs);
-        g.attachShader(prog, fs);
-        g.linkProgram(prog);
-      }
-      if (!vs || !fs || !prog || !g.getProgramParameter(prog, g.LINK_STATUS)) {
-        // the context is taken, so a fresh canvas has to carry the 2D fallback
+      if (!vs || !fs || !prog) {
         onNeed2d();
         return null;
       }
-      g.useProgram(prog);
-      buf = g.createBuffer();
-      g.bindBuffer(g.ARRAY_BUFFER, buf);
-      g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
-      const loc = g.getAttribLocation(prog, "aPos");
-      g.enableVertexAttribArray(loc);
-      g.vertexAttribPointer(loc, 2, g.FLOAT, false, 0, 0);
-      for (const n of UNIFORMS) U[n] = g.getUniformLocation(prog, n);
-      tex = g.createTexture();
+      g.attachShader(prog, vs);
+      g.attachShader(prog, fs);
+      g.linkProgram(prog);
     }
   }
+
+  /** True once the shader is linked and the buffers are set; false while the GPU is still compiling. */
+  const finishGl = (): boolean | "failed" => {
+    if (!gl || !prog) return false;
+    if (glReady) return true;
+    if (parallel && !gl.getProgramParameter(prog, parallel.COMPLETION_STATUS_KHR)) return false;
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return "failed";
+    gl.useProgram(prog);
+    buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, "aPos");
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    for (const n of UNIFORMS) U[n] = gl.getUniformLocation(prog, n);
+    tex = gl.createTexture();
+    glReady = true;
+    readText();
+    return true;
+  };
   if (!gl) {
     try {
       ctx = canvas.getContext("2d");
@@ -165,7 +180,7 @@ export function createEngine({ root, canvas, mode, live, initialOn, onNeed2d, on
     }
   };
   readColors();
-  readText();
+  if (!gl) readText();
 
   /* ---------- state ---------- */
   let W = 1;
@@ -328,7 +343,7 @@ export function createEngine({ root, canvas, mode, live, initialOn, onNeed2d, on
     const p = live.current;
     const scale = Math.min(W / 720, H / cam.need);
     const c: Cam = { ...cam, az: cam.az + ox * p.orbit, el: cam.el - oy * p.orbit * 0.7 };
-    if (gl && prog) {
+    if (gl && prog && glReady) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(U.uRes, canvas.width, canvas.height);
       gl.uniform1f(U.uScale, scale * dpr);
@@ -370,14 +385,31 @@ export function createEngine({ root, canvas, mode, live, initialOn, onNeed2d, on
     }
   };
 
+  let shownFirst = false;
   const tick = (now: number) => {
     raf = 0;
     if (!alive) return;
+    if (gl) {
+      const state = finishGl();
+      if (state === "failed") {
+        // the context is taken, so a fresh canvas has to carry the 2D fallback
+        onNeed2d();
+        return;
+      }
+      if (!state) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+    }
     const dt = last < 0 ? 0 : Math.min(now - last, 100000);
     last = now;
     clock += dt;
     const moving = step(dt);
     draw();
+    if (!shownFirst) {
+      shownFirst = true;
+      onReady?.();
+    }
     if (moving && seen && !document.hidden) raf = requestAnimationFrame(tick);
     else last = -1;
   };
@@ -433,7 +465,7 @@ export function createEngine({ root, canvas, mode, live, initialOn, onNeed2d, on
   canvas.addEventListener("webglcontextrestored", onRestored);
   const fonts = (document as Document & { fonts?: { ready: Promise<unknown> } }).fonts;
   fonts?.ready.then(() => {
-    if (alive) {
+    if (alive && (!gl || glReady)) {
       readText();
       kick();
     }
@@ -447,7 +479,7 @@ export function createEngine({ root, canvas, mode, live, initialOn, onNeed2d, on
     takeOver,
     refresh(textChanged: boolean) {
       readColors();
-      if (textChanged) readText();
+      if (textChanged && (!gl || glReady)) readText();
       const wantAuto = live.current.autoplay && !reduce;
       if (wantAuto && !auto && !rock && !settle && wantAuto !== autoWas) {
         auto = true;
@@ -478,4 +510,50 @@ export function createEngine({ root, canvas, mode, live, initialOn, onNeed2d, on
       }
     },
   };
+}
+
+let warmed = false;
+
+/**
+ * Prepares the GPU for the scene ahead of time: builds the shader once on a
+ * throwaway 1 px canvas, then lets it go. The browser keeps the compiled shader,
+ * so the real switch opens without the first-time stall. Safe to call often.
+ */
+export function prewarmRocker(): void {
+  if (warmed || typeof document === "undefined") return;
+  warmed = true;
+  try {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 1;
+    const gl = cv.getContext("webgl", { antialias: false, alpha: false, powerPreference: "low-power" });
+    if (!gl) return;
+    const parallel = gl.getExtension("KHR_parallel_shader_compile");
+    const prog = gl.createProgram();
+    const vs = gl.createShader(gl.VERTEX_SHADER);
+    const fs = gl.createShader(gl.FRAGMENT_SHADER);
+    if (!prog || !vs || !fs) return;
+    gl.shaderSource(vs, VERT);
+    gl.shaderSource(fs, FRAG);
+    gl.compileShader(vs);
+    gl.compileShader(fs);
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    const release = () => {
+      gl.deleteProgram(prog);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    };
+    const wait = () => {
+      if (parallel && !gl.getProgramParameter(prog, parallel.COMPLETION_STATUS_KHR)) {
+        requestAnimationFrame(wait);
+        return;
+      }
+      release();
+    };
+    wait();
+  } catch {
+    // warming is only a nicety; the switch still works without it
+  }
 }

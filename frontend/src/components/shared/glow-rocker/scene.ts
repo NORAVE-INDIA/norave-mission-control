@@ -120,19 +120,47 @@ export function mixCam(a: Cam, b: Cam, t: number): Cam {
 
 export type RGB = [number, number, number];
 
-/** Any CSS colour to 0..1 rgb, read back from a canvas so every syntax works. */
+const parsed = new Map<string, RGB>();
+
+/** Hex (#rgb, #rrggbb) and rgb()/rgba() read directly: the theme tokens are written this way. */
+function parseQuick(c: string): RGB | null {
+  const s = c.trim().toLowerCase();
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(s);
+  if (hex) {
+    const h = hex[1].length === 3 ? [...hex[1]].map((d) => d + d).join("") : hex[1];
+    return [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255];
+  }
+  const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(s);
+  if (rgb) return [Number(rgb[1]) / 255, Number(rgb[2]) / 255, Number(rgb[3]) / 255];
+  return null;
+}
+
+/**
+ * Any CSS colour to 0..1 rgb. Hex and rgb() are read directly and every result
+ * is remembered: reading a pixel back from a canvas stalls the page for tens of
+ * milliseconds, so the canvas is only the last resort for other syntaxes.
+ */
 export function parseColor(c: string, fallback: RGB): RGB {
   if (!c) return fallback;
+  const known = parsed.get(c);
+  if (known) return known;
+  const quick = parseQuick(c);
+  if (quick) {
+    parsed.set(c, quick);
+    return quick;
+  }
   try {
     const cv = document.createElement("canvas");
     cv.width = cv.height = 1;
-    const x = cv.getContext("2d");
+    const x = cv.getContext("2d", { willReadFrequently: true });
     if (!x) return fallback;
     x.fillStyle = "#000000";
     x.fillStyle = c;
     x.fillRect(0, 0, 1, 1);
     const d = x.getImageData(0, 0, 1, 1).data;
-    return [d[0] / 255, d[1] / 255, d[2] / 255];
+    const out: RGB = [d[0] / 255, d[1] / 255, d[2] / 255];
+    parsed.set(c, out);
+    return out;
   } catch {
     return fallback;
   }
@@ -142,7 +170,7 @@ export function parseColor(c: string, fallback: RGB): RGB {
 /* Label atlas: four rows, regular weight in red, heavy weight in green */
 /* ------------------------------------------------------------------ */
 
-const ATLAS = 2048; // large enough that the plate icons stay crisp up close
+const ATLAS = 1024; // the plate icons come out about 220 px tall, more than they ever cover on screen
 const ROW = ATLAS / 4;
 export const CAP_FRAC = 0.45; // cap height as a share of the row
 

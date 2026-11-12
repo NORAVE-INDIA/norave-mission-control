@@ -9,6 +9,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 import { createEngine, type Engine, type Live } from "./engine";
+
+export { prewarmRocker } from "./engine";
 import type { GlowRockerView, RockerIcon } from "./scene";
 
 export type { GlowRockerView, RockerIcon };
@@ -56,6 +58,8 @@ export interface GlowRockerProps {
   orbit?: number;
   /** Accessible name of the switch. */
   ariaLabel?: string;
+  /** Called once the first frame is on the canvas, so the page can reveal it. */
+  onReady?: () => void;
   /** Class for the root element. The root fills its parent. */
   className?: string;
 }
@@ -82,6 +86,7 @@ export function GlowRocker({
   duration = 720,
   orbit = 4,
   ariaLabel = "Switch",
+  onReady,
   className,
 }: GlowRockerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -95,6 +100,7 @@ export function GlowRocker({
   const labelKey = [offLabel, onLabel, offIcon, onIcon, topLabel, bottomLabel, font, tracking].join("\u0001");
   const live = useRef<Live | null>(null);
   const onRef = useRef(on);
+  const readyRef = useRef(onReady);
   const prevLabelKey = useRef(labelKey);
 
   // the running scene reads the latest props from here; kept in step after every render
@@ -115,6 +121,7 @@ export function GlowRocker({
       orbit,
     };
     onRef.current = on;
+    readyRef.current = onReady;
   });
 
   useEffect(() => {
@@ -129,6 +136,7 @@ export function GlowRocker({
       initialOn: onRef.current,
       onNeed2d: () => setMode("2d"),
       onRestored: () => setEpoch((n) => n + 1),
+      onReady: () => readyRef.current?.(),
     });
     engineRef.current = engine;
     return () => {
