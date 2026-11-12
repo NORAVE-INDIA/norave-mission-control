@@ -23,7 +23,7 @@ export const ROLE_HINT: Record<Role, string> = {
   viewer: "Can look but not change.",
 };
 
-export type Permission = "dashboard.view" | "system.view" | "team.view" | "team.manage" | "audit.view";
+export type Permission = "dashboard.view" | "system.view" | "team.view" | "team.manage" | "audit.view" | "media.view" | "media.manage";
 
 export const sessionSchema = z.object({
   user: z.object({ id: z.string(), full_name: z.string(), email: z.string(), role: roleSchema }),

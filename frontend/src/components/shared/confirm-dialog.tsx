@@ -13,6 +13,8 @@ type ConfirmDialogProps = {
   destructive?: boolean;
   error?: string | null;
   onConfirm: () => void;
+  /** Extra content under the description, for example a list of places. */
+  children?: React.ReactNode;
 };
 
 /** Asks "are you sure" in words. Used instead of the browser's confirm box. */

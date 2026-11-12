@@ -44,6 +44,8 @@ type RequestOptions = {
   signal?: AbortSignal;
   /** Send the person to sign in on 401 UNAUTHENTICATED. The session check itself turns this off. */
   redirectOn401?: boolean;
+  /** Longer than the usual 10 seconds, for calls that do real work on the server (image processing). */
+  timeoutMs?: number;
 };
 
 /** For answers with no body (204). */
@@ -92,7 +94,7 @@ async function request<T>(
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const timeout = AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS);
 
   let res: Response;
   try {

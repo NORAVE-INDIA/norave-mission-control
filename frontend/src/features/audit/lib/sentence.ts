@@ -19,6 +19,11 @@ export const ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "team.role_changed", label: "Role changed" },
   { value: "team.disabled", label: "Disabled" },
   { value: "team.enabled", label: "Enabled" },
+  { value: "media.uploaded", label: "Image uploaded" },
+  { value: "media.updated", label: "Image changed" },
+  { value: "media.deleted", label: "Image moved to the trash" },
+  { value: "media.restored", label: "Image restored" },
+  { value: "media.upload_discarded", label: "Upload discarded" },
 ];
 
 function field(value: unknown, key: string): unknown {
@@ -36,6 +41,15 @@ function target(item: AuditItem): string {
     if (n) return n;
   }
   return "a team member";
+}
+
+/** The image an entry is about. Uploads and edits record the description, deletes and restores the file name too. */
+function imageName(item: AuditItem): string {
+  for (const side of [item.after, item.before]) {
+    const n = text(field(side, "alt_text")) ?? text(field(side, "filename"));
+    if (n) return n;
+  }
+  return "an image";
 }
 
 function roleWord(item: AuditItem): string {
@@ -91,6 +105,16 @@ export function describeAudit(item: AuditItem): string {
       return `Disabled ${who}`;
     case "team.enabled":
       return `Enabled ${who}`;
+    case "media.uploaded":
+      return `Uploaded ${imageName(item)}`;
+    case "media.updated":
+      return `Changed the description or crops of ${imageName(item)}`;
+    case "media.deleted":
+      return `Moved ${imageName(item)} to the trash`;
+    case "media.restored":
+      return `Restored ${imageName(item)}`;
+    case "media.upload_discarded":
+      return "Discarded an upload";
     default:
       return humanise(item.action);
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AuditItem } from "../api/schemas";
-import { describeAudit, hasDetails } from "./sentence";
+import { ACTION_OPTIONS, describeAudit, hasDetails } from "./sentence";
 
 function entry(action: string, before: unknown = null, after: unknown = null): AuditItem {
   return { id: "1", created_at: "2026-11-12T10:15:00Z", actor_label: "Simran Dhindsa", action, entity: "staff", entity_id: "x", before, after, ip: null };
@@ -33,6 +33,26 @@ describe("audit sentences", () => {
   it("counts devices signed out", () => {
     expect(describeAudit(entry("session.revoked"))).toBe("Signed out a device");
     expect(describeAudit(entry("session.revoked", null, { revoked: 3 }))).toBe("Signed out 3 devices");
+  });
+  it("covers the media library", () => {
+    const up = { filename: "IMG_1.jpg", alt_text: "A brown felt hat", width: 10 };
+    expect(describeAudit(entry("media.uploaded", null, up))).toBe("Uploaded A brown felt hat");
+    expect(describeAudit(entry("media.uploaded", null, { filename: "IMG_1.jpg", alt_text: " " }))).toBe("Uploaded IMG_1.jpg");
+    expect(describeAudit(entry("media.updated", { alt_text: "Old", crops: {} }, { alt_text: "A leather belt", crops: {} }))).toBe(
+      "Changed the description or crops of A leather belt",
+    );
+    expect(describeAudit(entry("media.deleted", { filename: "belt.jpg", alt_text: "A leather belt" }, { deleted: true }))).toBe("Moved A leather belt to the trash");
+    expect(describeAudit(entry("media.deleted", { filename: "belt.jpg" }, { deleted: true }))).toBe("Moved belt.jpg to the trash");
+    expect(describeAudit(entry("media.restored", { deleted: true }, { deleted: false, filename: "belt.jpg" }))).toBe("Restored belt.jpg");
+    expect(describeAudit(entry("media.restored", { deleted: true }, { deleted: false, filename: "belt.jpg", alt_text: "A leather belt" }))).toBe(
+      "Restored A leather belt",
+    );
+    expect(describeAudit(entry("media.restored"))).toBe("Restored an image");
+    expect(describeAudit(entry("media.upload_discarded"))).toBe("Discarded an upload");
+  });
+  it("lists every media action in the filter", () => {
+    const values = ACTION_OPTIONS.map((o) => o.value);
+    for (const a of ["media.uploaded", "media.updated", "media.deleted", "media.restored", "media.upload_discarded"]) expect(values).toContain(a);
   });
   it("turns an unknown action into words instead of showing the code", () => {
     expect(describeAudit(entry("catalog.product_published"))).toBe("Catalog product published");

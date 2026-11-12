@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
+  // Image processing can take up to a minute. Without this the local dev proxy gives up after 30 seconds.
+  experimental: { proxyTimeout: 60_000 },
   // The browser talks to the API on this site's own address, so login cookies stay first party
   // and no credentialed cross origin requests are needed.
   async rewrites() {
