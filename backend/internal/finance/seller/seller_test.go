@@ -118,3 +118,27 @@ func TestCleanSignatureRefusals(t *testing.T) {
 		}
 	}
 }
+
+// FuzzCleanSignature: any bytes either are refused with one of the known reasons or come out as a PNG within the
+// limits. Never a panic.
+func FuzzCleanSignature(f *testing.F) {
+	img := image.NewNRGBA(image.Rect(0, 0, 40, 20))
+	img.Set(10, 10, color.NRGBA{A: 255})
+	var seed bytes.Buffer
+	_ = png.Encode(&seed, img)
+	f.Add(seed.Bytes())
+	f.Add([]byte("\x89PNG\r\n\x1a\n"))
+	f.Add([]byte{})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		out, w, h, sum, err := CleanSignature(data)
+		if err != nil {
+			if !errors.Is(err, ErrNotPNG) && !errors.Is(err, ErrNotSeeThrough) && !errors.Is(err, ErrNoInk) && !errors.Is(err, ErrTooLarge) {
+				t.Fatalf("unknown refusal: %v", err)
+			}
+			return
+		}
+		if w < 1 || h < 1 || w > maxSignatureW || h > maxSignatureH || len(sum) != 64 || len(out) == 0 {
+			t.Fatalf("bad result %dx%d", w, h)
+		}
+	})
+}

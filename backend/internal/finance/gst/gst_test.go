@@ -82,3 +82,23 @@ func TestStates(t *testing.T) {
 		t.Fatal("names")
 	}
 }
+
+// FuzzParseGSTIN: any text either fails with a message or gives back a number that passes again unchanged.
+func FuzzParseGSTIN(f *testing.F) {
+	for _, s := range []string{"27AAPFU0939F1ZV", "", " 29aagcb7383j1z4 ", "ZZZZZZZZZZZZZZZ", "27AAPFU0939F1Z\x00"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, in string) {
+		g, err := ParseGSTIN(in)
+		if err != nil {
+			if err.Error() == "" {
+				t.Fatal("empty message")
+			}
+			return
+		}
+		again, err := ParseGSTIN(g.Number)
+		if err != nil || again != g || len(g.PAN) != 10 || !KnownState(g.StateCode) {
+			t.Fatalf("%q gave %+v, again %+v, %v", in, g, again, err)
+		}
+	})
+}
