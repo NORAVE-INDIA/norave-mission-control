@@ -77,9 +77,11 @@ type Line struct {
 type SizeView struct {
 	VariantID *string `json:"variant_id"`
 	SKU       string  `json:"sku"`
-	SizeLabel string  `json:"size_label"`
-	State     State   `json:"state"`
-	Lines     []Line  `json:"lines"`
+	// AmazonSKU is the size's Amazon SKU setting now ("" uses ours); it may differ from the one this check used.
+	AmazonSKU string `json:"amazon_sku"`
+	SizeLabel string `json:"size_label"`
+	State     State  `json:"state"`
+	Lines     []Line `json:"lines"`
 }
 
 // HistoryRow is one check of a product, like a line of git log.
@@ -246,11 +248,22 @@ func (s *Service) Product(ctx context.Context, productID, checkID string) (Produ
 	if len(items) == 0 {
 		return ProductView{}, notFound("product")
 	}
+	skus, err := s.q.ProductAmazonSKUs(ctx, productID)
+	if err != nil {
+		return ProductView{}, err
+	}
+	setting := map[string]string{}
+	for _, k := range skus {
+		setting[k.ID] = k.AmazonSku
+	}
 	out := ProductView{ProductID: productID, Check: checkView(c), Sizes: []SizeView{}, History: []HistoryRow{}}
 	for _, it := range items {
 		sv, name, err := sizeView(it)
 		if err != nil {
 			return ProductView{}, err
+		}
+		if it.VariantID != nil {
+			sv.AmazonSKU = setting[*it.VariantID]
 		}
 		if out.Name == "" {
 			out.Name = name

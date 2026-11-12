@@ -188,7 +188,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
           <StockSection product={product} canAdjust={can("stock.adjust")} />
           <SeoSection disabled={sectionsOff} />
           <LegalSection product={product} disabled={sectionsOff} />
-          <AmazonSection disabled={sectionsOff} />
+          <AmazonSection productId={product.id} disabled={sectionsOff} />
         </div>
       </div>
       {editable ? <SaveBar dirty={dirty} saving={update.isPending} problem={problem} onSave={() => void save()} onDiscard={() => { form.reset(saved); setProblem(null); }} leaving={guard.leaving} onStay={guard.stay} onLeave={guard.leave} /> : problem ? <p role="alert" className="text-sm text-danger">{problem}</p> : null}

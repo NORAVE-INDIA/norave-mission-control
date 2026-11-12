@@ -5,6 +5,7 @@ import { memo } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 
 import { buttonVariants } from "@/components/ui/button";
+import { AmazonCheckLink } from "@/features/amazon/components/amazon-check-link";
 import { cn } from "@/lib/utils";
 
 import { amazonUrl, parseAsin } from "../lib/asin";
@@ -14,7 +15,7 @@ import { FieldGroup } from "./field-group";
 import { TextField } from "./form-fields";
 
 /** The Amazon code, with the "Buy on Amazon" link it will make. A pasted amazon.in link is read for its code. */
-export const AmazonSection = memo(function AmazonSection({ disabled }: { disabled: boolean }) {
+export const AmazonSection = memo(function AmazonSection({ productId, disabled }: { productId: string; disabled: boolean }) {
   const { control } = useFormContext<ProductFormValues>();
   const typed = useWatch({ control, name: "amazon_asin" });
   const asin = parseAsin(typed);
@@ -38,6 +39,7 @@ export const AmazonSection = memo(function AmazonSection({ disabled }: { disable
             Not linked
           </p>
         )}
+        <AmazonCheckLink productId={productId} />
       </div>
     </EditorSection>
   );

@@ -451,6 +451,36 @@ func (q *Queries) ProductAmazonHistory(ctx context.Context, productID string) ([
 	return items, nil
 }
 
+const productAmazonSKUs = `-- name: ProductAmazonSKUs :many
+SELECT id, COALESCE(amazon_sku, '')::text AS amazon_sku FROM catalog.variants WHERE product_id = $1
+`
+
+type ProductAmazonSKUsRow struct {
+	ID        string `json:"id"`
+	AmazonSku string `json:"amazon_sku"`
+}
+
+// Each size's Amazon SKU setting now ("" when it uses ours).
+func (q *Queries) ProductAmazonSKUs(ctx context.Context, productID string) ([]ProductAmazonSKUsRow, error) {
+	rows, err := q.db.Query(ctx, productAmazonSKUs, productID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ProductAmazonSKUsRow{}
+	for rows.Next() {
+		var i ProductAmazonSKUsRow
+		if err := rows.Scan(&i.ID, &i.AmazonSku); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setVariantAmazonSKU = `-- name: SetVariantAmazonSKU :exec
 UPDATE catalog.variants SET amazon_sku = $2, updated_at = now() WHERE id = $1
 `

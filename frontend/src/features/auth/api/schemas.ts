@@ -44,7 +44,9 @@ export type Permission =
   | "content.edit"
   | "publish.run"
   | "publish.restore"
-  | "outbox.manage";
+  | "outbox.manage"
+  | "amazon.view"
+  | "amazon.check";
 
 export const sessionSchema = z.object({
   user: z.object({ id: z.string(), full_name: z.string(), email: z.string(), role: roleSchema }),

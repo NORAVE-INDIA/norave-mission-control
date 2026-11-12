@@ -80,3 +80,7 @@ FOR UPDATE OF v;
 -- name: LastAmazonAPICheckAt :one
 -- When Amazon was last read through the API ('epoch' when never).
 SELECT COALESCE(max(created_at), 'epoch'::timestamptz)::timestamptz AS at FROM catalog.amazon_checks WHERE source = 'api';
+
+-- name: ProductAmazonSKUs :many
+-- Each size's Amazon SKU setting now ("" when it uses ours).
+SELECT id, COALESCE(amazon_sku, '')::text AS amazon_sku FROM catalog.variants WHERE product_id = $1;

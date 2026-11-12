@@ -100,3 +100,13 @@ describe("catalog sentences", () => {
     expect(ACTION_OPTIONS.map((o) => o.value)).toEqual(expect.arrayContaining(["price.set", "stock.adjusted", "collection.reordered", "subbrand.deleted"]));
   });
 });
+
+describe("Amazon sentences", () => {
+  it("reads an Amazon check and an Amazon SKU change", () => {
+    const check = { id: "1", created_at: "2026-11-12T10:15:00Z", actor_label: "Simran Dhindsa", action: "amazon.checked", entity: "amazon_check", entity_id: "c", before: null, after: { source: "report", status: "done", products: 6, differing: 2 }, ip: null };
+    expect(describeAudit(check)).toContain("Compared the store with Amazon from an uploaded report: 2 of 6 products need a look");
+    const sku = { ...check, action: "variant.amazon_sku_set", entity: "variant", after: { name: "Classic Leather Belt", sku: "CLB-32", amazon_sku: "AMZ-32" } };
+    expect(describeAudit(sku)).toContain("Set the Amazon SKU of Classic Leather Belt (CLB-32) to AMZ-32");
+    expect(ACTION_OPTIONS.map((o) => o.value)).toEqual(expect.arrayContaining(["amazon.checked", "variant.amazon_sku_set"]));
+  });
+});

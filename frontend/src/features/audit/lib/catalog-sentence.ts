@@ -39,6 +39,8 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "site.restored", label: "Site content restored" },
   { value: "price.applied", label: "Price applied on the store" },
   { value: "outbox.retried", label: "Store update retried" },
+  { value: "amazon.checked", label: "Amazon check" },
+  { value: "variant.amazon_sku_set", label: "Amazon SKU changed" },
   { value: "subbrand.created", label: "Sub brand created" },
   { value: "subbrand.updated", label: "Sub brand changed" },
   { value: "subbrand.deleted", label: "Sub brand deleted" },
@@ -180,6 +182,17 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       return `The store took the new price of ${skus(item)}`;
     case "outbox.retried":
       return "Sent a store update again";
+    case "amazon.checked": {
+      const a = item.after as { source?: string; status?: string; products?: number; differing?: number } | null;
+      const from = a?.source === "api" ? "by reading Amazon" : "from an uploaded report";
+      if (a?.status === "failed") return `Tried to compare the store with Amazon ${from}, but Amazon did not answer`;
+      return `Compared the store with Amazon ${from}: ${a?.differing ?? 0} of ${a?.products ?? 0} products need a look`;
+    }
+    case "variant.amazon_sku_set": {
+      const a = item.after as { name?: string; sku?: string; amazon_sku?: string | null } | null;
+      const what = `${a?.name ?? "a product"} (${a?.sku ?? "a size"})`;
+      return a?.amazon_sku ? `Set the Amazon SKU of ${what} to ${a.amazon_sku}` : `Set ${what} to use its own SKU on Amazon`;
+    }
     case "subbrand.created":
       return `Added ${named("sub brand", pick(item, ["name"], "a sub brand"))}`;
     case "subbrand.updated":

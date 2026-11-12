@@ -71,7 +71,7 @@ export const NAV: NavGroup[] = [
   {
     label: "Channels",
     items: [
-      { title: "Amazon", icon: Store },
+      { title: "Amazon", icon: Store, href: "/amazon", permission: "amazon.view" },
       { title: "Social media", icon: Megaphone },
     ],
   },
