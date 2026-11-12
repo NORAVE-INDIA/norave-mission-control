@@ -10,10 +10,11 @@ import { FormField, fieldProps } from "@/components/shared/form-field";
 import { PasswordInput } from "@/components/shared/password-input";
 import { Turnstile } from "@/components/shared/turnstile";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { ApiError, safeNext } from "@/lib/api/client";
 
-import { useLogin } from "../api/hooks";
+import { useLogin, useTurnstileSiteKey } from "../api/hooks";
 import { signInMessage } from "../lib/messages";
 
 const schema = z.object({
@@ -27,6 +28,7 @@ export function LoginForm() {
   const router = useRouter();
   const next = safeNext(useSearchParams().get("next"));
   const login = useLogin();
+  const { siteKey, ready } = useTurnstileSiteKey();
   const emailId = useId();
   const passwordId = useId();
   const [token, setToken] = useState<string | null>(null);
@@ -97,14 +99,19 @@ export function LoginForm() {
             className="h-11 text-base"
           />
         </FormField>
-        <Turnstile
-          resetSignal={resetSignal}
-          onToken={(t) => {
-            setToken(t);
-            if (t) setFormError((m) => (m === "Please complete the check and try again." ? null : m));
-          }}
-          onUnavailable={() => setCheckProblem("The security check could not load. Check your connection and refresh the page.")}
-        />
+        {ready ? (
+          <Turnstile
+            siteKey={siteKey}
+            resetSignal={resetSignal}
+            onToken={(t) => {
+              setToken(t);
+              if (t) setFormError((m) => (m === "Please complete the check and try again." ? null : m));
+            }}
+            onUnavailable={() => setCheckProblem("The security check could not load. Check your connection and refresh the page.")}
+          />
+        ) : (
+          <Skeleton className="mx-auto h-[65px] w-full max-w-[300px]" />
+        )}
         {checkProblem ? (
           <p role="alert" className="text-center text-xs text-danger">
             {checkProblem}

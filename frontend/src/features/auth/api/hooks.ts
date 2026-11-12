@@ -1,12 +1,15 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
 import { ApiError, apiGet, apiSend, hardNavigate, noContent, setCsrfToken } from "@/lib/api/client";
+import { env } from "@/lib/env";
 
 import { markCodeAccepted } from "../lib/code-clock";
 import { authKeys } from "./keys";
 import {
+  authConfigSchema,
   deviceSessionsSchema,
   enrolSchema,
   inviteDoneSchema,
@@ -137,4 +140,29 @@ export function useRenewRecoveryCodes() {
   return useMutation({
     mutationFn: () => apiSend("POST", "/v1/auth/recovery-codes", undefined, recoveryCodesSchema),
   });
+}
+
+/** How long the sign in page waits for the server's site key before using the built in one. */
+const SITE_KEY_WAIT_MS = 1500;
+
+/**
+ * The Cloudflare site key for the sign in check. The server's key (the one saved in the Vault) wins.
+ * While it loads, or if it cannot be read, the key built into this site is used, so sign in is never blocked.
+ */
+export function useTurnstileSiteKey(): { siteKey: string; ready: boolean } {
+  const config = useQuery({
+    queryKey: authKeys.config(),
+    queryFn: ({ signal }) => apiGet("/v1/auth/config", authConfigSchema, signal, { redirectOn401: false }),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setWaited(true), SITE_KEY_WAIT_MS);
+    return () => clearTimeout(t);
+  }, []);
+  return {
+    siteKey: config.data?.turnstile_site_key ?? env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+    ready: !config.isPending || waited,
+  };
 }

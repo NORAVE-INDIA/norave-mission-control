@@ -54,6 +54,15 @@ describe("audit sentences", () => {
     const values = ACTION_OPTIONS.map((o) => o.value);
     for (const a of ["media.uploaded", "media.updated", "media.deleted", "media.restored", "media.upload_discarded"]) expect(values).toContain(a);
   });
+  it("describes Vault and integration actions without any value", () => {
+    expect(describeAudit(entry("vault.created", null, { name: "Razorpay key", category: "API" }))).toBe("Added Razorpay key to the Vault");
+    expect(describeAudit(entry("vault.revealed", null, { name: "Razorpay key" }))).toBe("Looked at the value of Razorpay key");
+    expect(describeAudit(entry("vault.deleted", { name: "Old key" }, null))).toBe("Deleted Old key from the Vault");
+    expect(describeAudit(entry("vault.updated"))).toBe("Changed a secret in the Vault");
+    expect(describeAudit(entry("integration.saved", null, { integration: "Cloudflare Turnstile" }))).toBe("Saved the Cloudflare Turnstile settings");
+    const values = ACTION_OPTIONS.map((o) => o.value);
+    for (const a of ["vault.created", "vault.updated", "vault.deleted", "vault.revealed", "integration.saved"]) expect(values).toContain(a);
+  });
   it("turns an unknown action into words instead of showing the code", () => {
     expect(describeAudit(entry("catalog.product_published"))).toBe("Catalog product published");
   });

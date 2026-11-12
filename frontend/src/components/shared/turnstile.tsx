@@ -2,8 +2,6 @@
 
 import { useEffect, useRef } from "react";
 
-import { env } from "@/lib/env";
-
 const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 
 type TurnstileApi = {
@@ -47,6 +45,8 @@ function loadTurnstile(): Promise<TurnstileApi> {
 }
 
 type TurnstileProps = {
+  /** The Cloudflare site key. A new key draws the check again. */
+  siteKey: string;
   /** Called with the pass token, or null when it expires or fails. */
   onToken: (token: string | null) => void;
   /** Called when the check cannot load at all, so the page can say so. */
@@ -56,7 +56,7 @@ type TurnstileProps = {
 };
 
 /** The Cloudflare check on the sign in page. Rendered explicitly, so it can be reset after a failure. */
-export function Turnstile({ onToken, onUnavailable, resetSignal }: TurnstileProps) {
+export function Turnstile({ siteKey, onToken, onUnavailable, resetSignal }: TurnstileProps) {
   const box = useRef<HTMLDivElement>(null);
   const widget = useRef<string | null>(null);
   const handlers = useRef({ onToken, onUnavailable });
@@ -70,7 +70,7 @@ export function Turnstile({ onToken, onUnavailable, resetSignal }: TurnstileProp
       .then((api) => {
         if (cancelled || !box.current) return;
         widget.current = api.render(box.current, {
-          sitekey: env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+          sitekey: siteKey,
           theme: "auto",
           callback: (token) => handlers.current.onToken(token),
           "expired-callback": () => handlers.current.onToken(null),
@@ -83,10 +83,12 @@ export function Turnstile({ onToken, onUnavailable, resetSignal }: TurnstileProp
       .catch(() => handlers.current.onUnavailable?.());
     return () => {
       cancelled = true;
+      // A pass belongs to one site key, so a new key starts without one.
+      if (widget.current) handlers.current.onToken(null);
       if (widget.current && window.turnstile) window.turnstile.remove(widget.current);
       widget.current = null;
     };
-  }, []);
+  }, [siteKey]);
 
   useEffect(() => {
     if (resetSignal > 0 && widget.current && window.turnstile) {

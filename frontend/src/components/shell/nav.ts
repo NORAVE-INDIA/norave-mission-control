@@ -76,10 +76,10 @@ export const NAV: NavGroup[] = [
   {
     label: "Settings",
     items: [
-      { title: "Vault", icon: KeyRound },
+      { title: "Vault", icon: KeyRound, href: "/vault", permission: "vault.view" },
       { title: "Team", icon: UserCog, href: "/team", permission: "team.view" },
       { title: "Audit log", icon: ScrollText, href: "/audit", permission: "audit.view" },
-      { title: "Integrations", icon: Plug },
+      { title: "Integrations", icon: Plug, href: "/integrations", permission: "integrations.view" },
       { title: "Tools", icon: Wrench },
       { title: "System", icon: Activity },
     ],

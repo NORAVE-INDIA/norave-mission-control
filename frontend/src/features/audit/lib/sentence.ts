@@ -24,6 +24,11 @@ export const ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "media.deleted", label: "Image moved to the trash" },
   { value: "media.restored", label: "Image restored" },
   { value: "media.upload_discarded", label: "Upload discarded" },
+  { value: "vault.created", label: "Vault item added" },
+  { value: "vault.updated", label: "Vault item changed" },
+  { value: "vault.deleted", label: "Vault item deleted" },
+  { value: "vault.revealed", label: "Vault value shown" },
+  { value: "integration.saved", label: "Integration saved" },
 ];
 
 function field(value: unknown, key: string): unknown {
@@ -50,6 +55,15 @@ function imageName(item: AuditItem): string {
     if (n) return n;
   }
   return "an image";
+}
+
+/** The Vault item or integration an entry is about. The value itself is never recorded. */
+function vaultName(item: AuditItem, fallback: string): string {
+  for (const side of [item.after, item.before]) {
+    const n = text(field(side, "name")) ?? text(field(side, "integration"));
+    if (n) return n;
+  }
+  return fallback;
 }
 
 function roleWord(item: AuditItem): string {
@@ -115,6 +129,16 @@ export function describeAudit(item: AuditItem): string {
       return `Restored ${imageName(item)}`;
     case "media.upload_discarded":
       return "Discarded an upload";
+    case "vault.created":
+      return `Added ${vaultName(item, "a secret")} to the Vault`;
+    case "vault.updated":
+      return `Changed ${vaultName(item, "a secret")} in the Vault`;
+    case "vault.deleted":
+      return `Deleted ${vaultName(item, "a secret")} from the Vault`;
+    case "vault.revealed":
+      return `Looked at the value of ${vaultName(item, "a secret")}`;
+    case "integration.saved":
+      return `Saved the ${vaultName(item, "an integration")} settings`;
     default:
       return humanise(item.action);
   }

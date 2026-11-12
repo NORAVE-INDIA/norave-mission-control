@@ -23,7 +23,19 @@ export const ROLE_HINT: Record<Role, string> = {
   viewer: "Can look but not change.",
 };
 
-export type Permission = "dashboard.view" | "system.view" | "team.view" | "team.manage" | "audit.view" | "media.view" | "media.manage";
+export type Permission =
+  | "dashboard.view"
+  | "system.view"
+  | "team.view"
+  | "team.manage"
+  | "audit.view"
+  | "media.view"
+  | "media.manage"
+  | "vault.view"
+  | "vault.manage"
+  | "vault.reveal"
+  | "integrations.view"
+  | "integrations.manage";
 
 export const sessionSchema = z.object({
   user: z.object({ id: z.string(), full_name: z.string(), email: z.string(), role: roleSchema }),
@@ -64,3 +76,6 @@ export const deviceSessionsSchema = z.object({
 export type DeviceSession = z.infer<typeof deviceSessionsSchema>["items"][number];
 
 export const revokedSchema = z.object({ revoked: z.number() });
+
+/** The public settings the sign in page needs before anyone is signed in. */
+export const authConfigSchema = z.object({ turnstile_site_key: z.string().min(1) });
