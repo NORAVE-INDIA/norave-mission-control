@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PxSelect } from "@/components/shared/px-select";
 
 export const PAGE_SIZES = [10, 20, 50, 100] as const;
 export type PageSize = (typeof PAGE_SIZES)[number];
@@ -36,24 +36,7 @@ export function Pagination<S extends number = PageSize>({ page, size, total, siz
         {total === 0 ? "Nothing to show" : `Showing ${from} to ${to} of ${total}`}
       </p>
       <div className="flex items-center justify-between gap-2 sm:justify-end">
-        <Select
-          value={String(size)}
-          items={items}
-          onValueChange={(v) => {
-            if (v) onSizeChange(Number(v) as S);
-          }}
-        >
-          <SelectTrigger aria-label="Rows per page" className="h-11 min-w-32 sm:h-9">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent alignItemWithTrigger={false} className="min-w-36">
-            {items.map((i) => (
-              <SelectItem key={i.value} value={i.value} className="min-h-9">
-                {i.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <PxSelect label="Rows per page" value={String(size)} items={items} onChange={(v) => onSizeChange(Number(v) as S)} className="w-auto min-w-36" contentClassName="min-w-36" />
         <div className="flex items-center gap-1">
           <Button variant="outline" size="icon" aria-label="Previous page" disabled={page <= 1} onClick={() => onPageChange(page - 1)} className="size-11 sm:size-9">
             <ChevronLeft aria-hidden strokeWidth={1.5} />

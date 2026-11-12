@@ -233,6 +233,13 @@
   --duration-fast: 160ms;
   --duration-base: 320ms;
   --duration-slow: 700ms;
+  --duration-menu: 220ms;       /* dropdowns unfolding */
+
+  /* Theme switch: the Glow Rocker scene. The same in both themes, it shows both. */
+  --rocker-day: #cfcfcf;       /* floor and plate in daylight */
+  --rocker-night: #141414;     /* floor and plate at night */
+  --rocker-glow: #f2f2f2;      /* the light under the lifted edge */
+  --rocker-label: #ffffff;     /* lit labels and dots */
 
   /* Layout */
   --gutter: clamp(1rem, 4vw, 3rem);
@@ -245,5 +252,6 @@
     --duration-fast: 0ms;
     --duration-base: 0ms;
     --duration-slow: 0ms;
+    --duration-menu: 0ms;
   }
 }

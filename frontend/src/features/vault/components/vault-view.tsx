@@ -7,7 +7,7 @@ import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PxSelect } from "@/components/shared/px-select";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useTransientMessage } from "@/hooks/use-transient-message";
 import { ApiError, errorMessage } from "@/lib/api/client";
@@ -70,24 +70,14 @@ export function VaultView() {
         <>
           <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center">
             <DebouncedSearch value={q} onCommit={setQ} label="Search the Vault by name" placeholder="Search by name" className="sm:w-72" />
-            <Select
+            <PxSelect
+              label="Filter by category"
               value={category === "" ? ALL : category}
               items={categoryItems}
-              onValueChange={(v) => {
-                if (v) setCategory(v === ALL ? "" : v);
-              }}
-            >
-              <SelectTrigger aria-label="Filter by category" className="h-11 w-full text-base sm:h-9 sm:w-52 sm:text-sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent alignItemWithTrigger={false} className="min-w-52">
-                {categoryItems.map((i) => (
-                  <SelectItem key={i.value} value={i.value} className="min-h-10 sm:min-h-8">
-                    {i.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onChange={(v) => setCategory(v === ALL ? "" : v)}
+              className="sm:w-52"
+              contentClassName="min-w-52"
+            />
           </div>
 
           {list.isPending ? (

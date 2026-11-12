@@ -6,7 +6,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { FormModal } from "@/components/shared/form-modal";
-import { OptionSelect } from "@/components/shared/option-select";
+import { PxSelect } from "@/components/shared/px-select";
 import { Input } from "@/components/ui/input";
 import { ApiError, errorMessage } from "@/lib/api/client";
 
@@ -78,10 +78,10 @@ function Body({ productId, variant, onClose, onDone }: Omit<Props, "variant"> & 
       <FieldGroup disabled={adjust.isPending}>
         <div className="grid grid-cols-2 gap-3">
           <FormField id={modeId} label="What to do">
-            <Controller control={control} name="mode" render={({ field }) => <OptionSelect id={modeId} value={field.value} items={MODE_ITEMS} onChange={field.onChange} />} />
+            <Controller control={control} name="mode" render={({ field }) => <PxSelect id={modeId} value={field.value} items={MODE_ITEMS} onChange={field.onChange} />} />
           </FormField>
           <FormField id={reasonId} label="Reason">
-            <Controller control={control} name="reason" render={({ field }) => <OptionSelect id={reasonId} value={reason} items={mode === "add" ? REASON_ITEMS : REASON_ITEMS.slice(1)} onChange={field.onChange} />} />
+            <Controller control={control} name="reason" render={({ field }) => <PxSelect id={reasonId} value={reason} items={mode === "add" ? REASON_ITEMS : REASON_ITEMS.slice(1)} onChange={field.onChange} />} />
           </FormField>
         </div>
         <FormField id={qtyId} label={mode === "set" ? "New stock number" : "Quantity"} error={errors.quantity?.message}>
