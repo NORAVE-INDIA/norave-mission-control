@@ -5,12 +5,14 @@
 package app
 
 import (
+	"context"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/amazon"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
@@ -46,6 +48,9 @@ type Params struct {
 	MediaBaseURL string
 	// Testers replaces the connection test of an integration (tests use fakes).
 	Testers map[string]integrations.Tester
+	// AmazonLister and AmazonCreds replace the Selling Partner API reader and the saved keys (tests only).
+	AmazonLister func(amazon.Credentials) amazon.Lister
+	AmazonCreds  func(context.Context) (amazon.Credentials, error)
 	// Store sends the signed calls to the store. Nil builds it from STORE_INTERNAL_URL and INTERNAL_HMAC_KEYS;
 	// when those are missing the calls stay queued and the tick job sends them later. Tests pass a client that
 	// points at a fake store.
@@ -99,6 +104,20 @@ func Wire(deps *httpapi.Deps, p Params) {
 	catalogSvc := catalog.NewService(p.Pool, mediaBase, p.Now).WithOutbox(dispatcher)
 	siteSvc := site.NewService(p.Pool, mediaBase, p.Now).WithOutbox(dispatcher)
 	queue := outbox.NewQueue(p.Pool, dispatcher)
+	// The Amazon check reads its four keys from the Vault on each use, so saving them in Integrations is all
+	// it takes to connect.
+	amazonSvc := amazon.NewService(p.Pool, p.Now)
+	amazonIn, _ := integrations.Find(integrations.AmazonKey)
+	amazonSvc.Creds = func(ctx context.Context) (amazon.Credentials, error) {
+		vals, err := integrations.Values(ctx, p.Pool, cfg.VaultMasterKey, amazonIn)
+		return integrations.AmazonCredentials(vals), err
+	}
+	if p.AmazonLister != nil {
+		amazonSvc.NewLister = p.AmazonLister
+	}
+	if p.AmazonCreds != nil {
+		amazonSvc.Creds = p.AmazonCreds
+	}
 	teamSvc := team.NewService(p.Pool, cfg.PublicBaseURL, cfg.IsDev(), p.Now)
 	chain := auth.NewChain(authSvc, cfg.SessionSecret, cfg.PublicBaseURL)
 	deps.LongTimeout, deps.LongRoute = media.LongTimeout, media.IsLongRoute
@@ -120,6 +139,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		catalog.Routes(r, catalogSvc)
 		site.Routes(r, siteSvc)
 		outbox.Routes(r, queue)
+		amazon.Routes(r, amazonSvc)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Require(auth.PermSystemView))
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger})

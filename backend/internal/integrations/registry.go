@@ -124,8 +124,22 @@ func Registry() []Integration {
 				{Key: "api_key", Label: "API key", Secret: true, Store: true},
 			},
 		},
+		{
+			Key: AmazonKey, Name: "Amazon Selling Partner API",
+			Description: "Reads your Amazon India listings every 6 hours so the Amazon page can compare them with the store. Read only: it never changes a listing.",
+			Fields: []Field{
+				{Key: "client_id", Label: "LWA client ID"},
+				{Key: "client_secret", Label: "LWA client secret", Secret: true},
+				{Key: "refresh_token", Label: "Refresh token", Secret: true},
+				{Key: "seller_id", Label: "Merchant token"},
+			},
+			Tester: AmazonTester{},
+		},
 	}
 }
+
+// AmazonKey is the registry key of the Amazon connection.
+const AmazonKey = "amazon"
 
 // Find returns the integration with this key.
 func Find(key string) (Integration, bool) {

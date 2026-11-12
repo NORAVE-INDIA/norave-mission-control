@@ -29,6 +29,8 @@ var jobs = map[string]func(ctx context.Context) error{
 	// store calls that are waiting (retries included) and removes sent rows older than 30 days.
 	"price_switch":    priceSwitchJob,
 	"outbox_dispatch": outboxDispatchJob,
+	// amazon_purge removes Amazon checks older than 90 days.
+	"amazon_purge": amazonPurgeJob,
 }
 
 func main() {

@@ -32,6 +32,13 @@ var tickJobs = []tickEntry{
 	// Prices first, so the calls they queue go out in the same run.
 	{name: "price_switch", due: everyTick},
 	{name: "outbox_dispatch", due: everyTick},
+	{name: "amazon_purge", due: oncePerDay},
+}
+
+// oncePerDay is due on the first tick after 3 AM in India (21:30 UTC), so daily clean ups run once a day.
+func oncePerDay(now time.Time) bool {
+	t := now.UTC()
+	return t.Hour() == 21 && t.Minute() >= 30
 }
 
 func init() {
