@@ -67,6 +67,12 @@ func Routes(r chi.Router, s *Service) {
 	manage.Delete("/collections/{id}", h.deleteCollection)
 	manage.Post("/collections/{id}/restore", h.restoreCollection)
 
+	view.Get("/trending", h.getTrending)
+	manage.Put("/trending/order", h.reorderTrending)
+	manage.Put("/trending/rail", h.saveTrendingRail)
+	manage.Put("/trending/products/{id}", h.starProduct)
+	manage.Delete("/trending/products/{id}", h.unstarProduct)
+
 	publishRoutes(r, h)
 }
 
