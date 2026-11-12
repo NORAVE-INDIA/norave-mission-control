@@ -1,0 +1,138 @@
+import { formatPaise } from "@/lib/money";
+
+import type { AuditItem } from "../api/schemas";
+
+/** The catalog actions the audit log knows, with plain names for the filter. */
+export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
+  { value: "product.created", label: "Product created" },
+  { value: "product.updated", label: "Product changed" },
+  { value: "product.images_updated", label: "Product images changed" },
+  { value: "product.deleted", label: "Product deleted" },
+  { value: "product.restored", label: "Product restored" },
+  { value: "product.duplicated", label: "Product duplicated" },
+  { value: "variant.generated", label: "Variants created" },
+  { value: "variant.updated", label: "Variant changed" },
+  { value: "variant.order_updated", label: "Variants reordered" },
+  { value: "price.set", label: "Price set" },
+  { value: "price.sale_ended", label: "Sale ended" },
+  { value: "price.cancelled", label: "Scheduled price cancelled" },
+  { value: "stock.adjusted", label: "Stock adjusted" },
+  { value: "collection.created", label: "Collection created" },
+  { value: "collection.updated", label: "Collection changed" },
+  { value: "collection.deleted", label: "Collection deleted" },
+  { value: "collection.restored", label: "Collection restored" },
+  { value: "collection.reordered", label: "Collections reordered" },
+  { value: "collection.products_updated", label: "Collection products changed" },
+  { value: "subbrand.created", label: "Sub brand created" },
+  { value: "subbrand.updated", label: "Sub brand changed" },
+  { value: "subbrand.deleted", label: "Sub brand deleted" },
+];
+
+function field(value: unknown, key: string): unknown {
+  return value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;
+}
+
+function text(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/** The first of these keys that holds text, looking at what was recorded after the change, then before. */
+function pick(item: AuditItem, keys: string[], fallback: string): string {
+  for (const side of [item.after, item.before]) for (const k of keys) {
+    const t = text(field(side, k));
+    if (t) return t;
+  }
+  return fallback;
+}
+
+function num(item: AuditItem, key: string): number | null {
+  for (const side of [item.after, item.before]) {
+    const v = field(side, key);
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+  }
+  return null;
+}
+
+/** The SKUs an entry is about: a list, one SKU, or "some variants". */
+function skus(item: AuditItem): string {
+  for (const side of [item.after, item.before]) {
+    const list = field(side, "skus") ?? field(side, "variants");
+    if (Array.isArray(list)) {
+      const names = list.filter((s): s is string => typeof s === "string");
+      if (names.length === 1) return names[0];
+      if (names.length > 1) return `${names.length} variants of ${pick(item, ["product", "product_name", "name"], "a product")}`;
+    }
+    const one = text(field(side, "sku"));
+    if (one) return one;
+  }
+  return "a variant";
+}
+
+const product = (i: AuditItem) => pick(i, ["name", "product", "product_name"], "a product");
+const collection = (i: AuditItem) => pick(i, ["name", "collection"], "a collection");
+/** "the product Name", or just "a product" when the entry has no name, never "the product a product". */
+const named = (noun: string, label: string) => (label === `a ${noun}` ? label : `the ${noun} ${label}`);
+
+/**
+ * One plain sentence for a catalog audit entry, without the person (that has its own column),
+ * for example "Changed the price of NRV-HAT-M-TAN to Rs 1,499". null for any other action.
+ */
+export function describeCatalogAudit(item: AuditItem): string | null {
+  switch (item.action) {
+    case "product.created":
+      return `Created ${named("product", product(item))}`;
+    case "product.updated":
+      return `Changed ${named("product", product(item))}`;
+    case "product.images_updated":
+      return `Changed the images of ${product(item)}`;
+    case "product.deleted":
+      return `Moved ${named("product", product(item))} to the trash`;
+    case "product.restored":
+      return `Restored ${named("product", product(item))}`;
+    case "product.duplicated":
+      return `Made a copy of ${product(item)}`;
+    case "variant.generated":
+      return `Created variants for ${product(item)}`;
+    case "variant.updated":
+      return `Changed the variant ${skus(item)}`;
+    case "variant.order_updated":
+      return `Changed the order of the variants of ${product(item)}`;
+    case "price.set": {
+      const price = num(item, "price_paise");
+      const sale = pick(item, ["kind"], "regular") === "sale";
+      const to = price === null ? "" : ` to ${formatPaise(price)}`;
+      return sale ? `Started a sale on ${skus(item)}${to}` : `Changed the price of ${skus(item)}${to}`;
+    }
+    case "price.sale_ended":
+      return `Ended the sale on ${skus(item)}`;
+    case "price.cancelled":
+      return `Cancelled a scheduled price for ${skus(item)}`;
+    case "stock.adjusted": {
+      const delta = num(item, "delta");
+      const after = num(item, "stock_on_hand") ?? num(item, "stock");
+      if (delta === null) return `Adjusted the stock of ${skus(item)}`;
+      const verb = delta > 0 ? `Added ${delta} to` : delta < 0 ? `Removed ${Math.abs(delta)} from` : "Checked";
+      return `${verb} the stock of ${skus(item)}${after === null ? "" : `, now ${after}`}`;
+    }
+    case "collection.created":
+      return `Created ${named("collection", collection(item))}`;
+    case "collection.updated":
+      return `Changed ${named("collection", collection(item))}`;
+    case "collection.deleted":
+      return `Moved ${named("collection", collection(item))} to the trash`;
+    case "collection.restored":
+      return `Restored ${named("collection", collection(item))}`;
+    case "collection.reordered":
+      return "Changed the order of the collections";
+    case "collection.products_updated":
+      return `Changed the products in ${collection(item)}`;
+    case "subbrand.created":
+      return `Added ${named("sub brand", pick(item, ["name"], "a sub brand"))}`;
+    case "subbrand.updated":
+      return `Changed ${named("sub brand", pick(item, ["name"], "a sub brand"))}`;
+    case "subbrand.deleted":
+      return `Deleted ${named("sub brand", pick(item, ["name"], "a sub brand"))}`;
+    default:
+      return null;
+  }
+}

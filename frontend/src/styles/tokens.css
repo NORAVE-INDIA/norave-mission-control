@@ -25,6 +25,7 @@
   --overlay: rgb(0 0 0 / 0.4);
   --danger: #b42318;
   --success: #1f7a3f;
+  --search-link: #1a0dab;       /* the blue title in the search preview */
 
   --primary: #111111;
   --primary-foreground: #ffffff;
@@ -89,6 +90,7 @@
   --overlay: rgb(0 0 0 / 0.65);
   --danger: #f97066;
   --success: #47cd89;
+  --search-link: #8ab4f8;
 
   --primary: #f2f2f2;
   --primary-foreground: #0a0a0a;
@@ -153,6 +155,7 @@
     --overlay: rgb(0 0 0 / 0.65);
     --danger: #f97066;
     --success: #47cd89;
+    --search-link: #8ab4f8;
     --primary: #f2f2f2;
     --primary-foreground: #0a0a0a;
 

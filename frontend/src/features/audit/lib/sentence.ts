@@ -1,6 +1,7 @@
 import { ROLE_LABEL, roleSchema } from "@/features/auth/api/schemas";
 
 import type { AuditItem } from "../api/schemas";
+import { CATALOG_ACTION_OPTIONS, describeCatalogAudit } from "./catalog-sentence";
 
 /** The actions the audit log knows, with plain names for the filter. */
 export const ACTION_OPTIONS: { value: string; label: string }[] = [
@@ -29,6 +30,7 @@ export const ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "vault.deleted", label: "Vault item deleted" },
   { value: "vault.revealed", label: "Vault value shown" },
   { value: "integration.saved", label: "Integration saved" },
+  ...CATALOG_ACTION_OPTIONS,
 ];
 
 function field(value: unknown, key: string): unknown {
@@ -140,7 +142,7 @@ export function describeAudit(item: AuditItem): string {
     case "integration.saved":
       return `Saved the ${vaultName(item, "an integration")} settings`;
     default:
-      return humanise(item.action);
+      return describeCatalogAudit(item) ?? humanise(item.action);
   }
 }
 

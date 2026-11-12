@@ -74,3 +74,29 @@ describe("audit sentences", () => {
     expect(hasDetails(entry("team.role_changed", { role: "viewer" }, null))).toBe(true);
   });
 });
+
+describe("catalog sentences", () => {
+  const made = (action: string, after: unknown) => entry(action, null, after);
+  it("says what happened to a price", () => {
+    expect(describeAudit(made("price.set", { skus: ["NRV-HAT-M-TAN"], kind: "regular", price_paise: 149900 }))).toBe("Changed the price of NRV-HAT-M-TAN to Rs 1,499");
+    expect(describeAudit(made("price.set", { skus: ["A-1", "A-2", "A-3"], kind: "sale", price_paise: 99900, name: "Classic felt hat" }))).toBe("Started a sale on 3 variants of Classic felt hat to Rs 999");
+  });
+  it("says what happened to stock", () => {
+    expect(describeAudit(made("stock.adjusted", { sku: "NRV-BELT-32-BLK", delta: 20, stock_on_hand: 25 }))).toBe("Added 20 to the stock of NRV-BELT-32-BLK, now 25");
+    expect(describeAudit(made("stock.adjusted", { sku: "NRV-BELT-32-BLK", delta: -3 }))).toBe("Removed 3 from the stock of NRV-BELT-32-BLK");
+  });
+  it("does not say 'the product a product' when the entry has no name", () => {
+    expect(describeAudit(made("product.created", {}))).toBe("Created a product");
+    expect(describeAudit(made("product.updated", {}))).toBe("Changed a product");
+    expect(describeAudit(made("product.deleted", {}))).toBe("Moved a product to the trash");
+    expect(describeAudit(made("product.restored", {}))).toBe("Restored a product");
+    expect(describeAudit(made("collection.created", {}))).toBe("Created a collection");
+    expect(describeAudit(made("subbrand.deleted", {}))).toBe("Deleted a sub brand");
+  });
+  it("names products and collections, and is in the filter list", () => {
+    expect(describeAudit(made("product.created", { name: "Classic felt hat" }))).toBe("Created the product Classic felt hat");
+    expect(describeAudit(made("collection.products_updated", { name: "Hats" }))).toBe("Changed the products in Hats");
+    expect(describeAudit(made("collection.reordered", {}))).toBe("Changed the order of the collections");
+    expect(ACTION_OPTIONS.map((o) => o.value)).toEqual(expect.arrayContaining(["price.set", "stock.adjusted", "collection.reordered", "subbrand.deleted"]));
+  });
+});

@@ -46,6 +46,8 @@ type RequestOptions = {
   redirectOn401?: boolean;
   /** Longer than the usual 10 seconds, for calls that do real work on the server (image processing). */
   timeoutMs?: number;
+  /** Extra headers, for example Idempotency-Key on price and stock changes so a retry never repeats them. */
+  headers?: Record<string, string>;
 };
 
 /** For answers with no body (204). */
@@ -94,6 +96,7 @@ async function request<T>(
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  if (opts.headers) Object.assign(headers, opts.headers);
   const timeout = AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS);
 
   let res: Response;

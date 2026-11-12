@@ -42,8 +42,8 @@ export const NAV: NavGroup[] = [
   {
     label: "Store",
     items: [
-      { title: "Products", icon: Package },
-      { title: "Collections", icon: Layers },
+      { title: "Products", icon: Package, href: "/products", permission: "catalog.view" },
+      { title: "Collections", icon: Layers, href: "/collections", permission: "catalog.view" },
       { title: "Media", icon: Images, href: "/media", permission: "media.view" },
       { title: "Pages", icon: PanelsTopLeft },
       { title: "Navigation", icon: Menu },

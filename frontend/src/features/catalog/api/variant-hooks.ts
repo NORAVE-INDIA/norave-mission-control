@@ -1,0 +1,122 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { z } from "zod";
+
+import { apiGet, apiSend, noContent } from "@/lib/api/client";
+
+import { variantKeys } from "./keys";
+import { refreshProduct } from "./hooks";
+import {
+  generateResultSchema,
+  movementListSchema,
+  priceCreatedSchema,
+  priceHistorySchema,
+  stockAdjustedSchema,
+  variantSchema,
+} from "./schemas";
+
+const enc = encodeURIComponent;
+
+/** For calls that answer 200 with a body this screen does not use. The editor reloads the product instead. */
+const answerNotRead = z.unknown();
+
+export type GenerateBody = { sizes: string[]; colours: string[]; skus?: Record<string, string>; low_stock_threshold?: number };
+
+export function useGenerateVariants(productId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: GenerateBody) => apiSend("POST", `/v1/products/${enc(productId)}/variants/generate`, body, generateResultSchema),
+    onSuccess: () => refreshProduct(qc, productId),
+  });
+}
+
+export function useUpdateVariant(productId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; low_stock_threshold?: number; status?: "active" | "archived" }) => apiSend("PATCH", `/v1/variants/${enc(id)}`, body, variantSchema),
+    onSuccess: () => refreshProduct(qc, productId),
+  });
+}
+
+export function useOrderVariants(productId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => apiSend("PUT", `/v1/products/${enc(productId)}/variants/order`, { ids }, answerNotRead),
+    onSettled: () => refreshProduct(qc, productId),
+  });
+}
+
+// ---------- prices ----------
+
+export function usePriceHistory(variantId: string | null, page: number, size: number) {
+  return useQuery({
+    queryKey: variantKeys.prices(variantId ?? "", page, size),
+    queryFn: ({ signal }) => apiGet(`/v1/variants/${enc(variantId ?? "")}/prices?page=${page}&size=${size}`, priceHistorySchema, signal),
+    enabled: variantId !== null,
+    // Earlier pages of the same variant stay while the next loads. Another variant's rows never show.
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[3] === variantId ? previous : undefined),
+  });
+}
+
+export type PriceBody = {
+  variant_ids: string[];
+  kind: "regular" | "sale";
+  price_paise: number;
+  /** Regular prices only. The server fills it for a sale. */
+  mrp_paise?: number;
+  /** Empty means now. */
+  starts_at: string | null;
+  /** Sales only. */
+  ends_at?: string;
+  note?: string;
+};
+
+/** The key is made when the dialog opens, so pressing Save twice or retrying never writes a second price. */
+export function useSetPrice(productId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, ...body }: PriceBody & { key: string }) =>
+      apiSend("POST", `/v1/products/${enc(productId)}/prices`, body, priceCreatedSchema, { headers: { "Idempotency-Key": key } }),
+    onSuccess: () => Promise.all([refreshProduct(qc, productId), qc.invalidateQueries({ queryKey: variantKeys.all })]),
+  });
+}
+
+export function useEndSale(productId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (priceId: string) => apiSend("POST", `/v1/prices/${enc(priceId)}/end`, undefined, answerNotRead),
+    onSuccess: () => Promise.all([refreshProduct(qc, productId), qc.invalidateQueries({ queryKey: variantKeys.all })]),
+  });
+}
+
+export function useCancelPrice(productId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (priceId: string) => apiSend("DELETE", `/v1/prices/${enc(priceId)}`, undefined, noContent),
+    onSuccess: () => Promise.all([refreshProduct(qc, productId), qc.invalidateQueries({ queryKey: variantKeys.all })]),
+  });
+}
+
+// ---------- stock ----------
+
+export function useMovements(variantId: string | null, page: number, size: number) {
+  return useQuery({
+    queryKey: variantKeys.movements(variantId ?? "", page, size),
+    queryFn: ({ signal }) => apiGet(`/v1/variants/${enc(variantId ?? "")}/stock-movements?page=${page}&size=${size}`, movementListSchema, signal),
+    enabled: variantId !== null,
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[3] === variantId ? previous : undefined),
+  });
+}
+
+export type AdjustBody = { mode: "add" | "remove" | "set"; quantity: number; reason: "restock" | "adjustment"; note?: string };
+
+export function useAdjustStock(productId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, key, ...body }: AdjustBody & { id: string; key: string }) =>
+      apiSend("POST", `/v1/variants/${enc(id)}/stock/adjust`, body, stockAdjustedSchema, { headers: { "Idempotency-Key": key } }),
+    onSuccess: () => Promise.all([refreshProduct(qc, productId), qc.invalidateQueries({ queryKey: variantKeys.all })]),
+  });
+}
