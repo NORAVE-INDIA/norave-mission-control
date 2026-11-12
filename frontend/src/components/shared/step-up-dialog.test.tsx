@@ -1,0 +1,40 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+import { StepUpDialog } from "./step-up-dialog";
+
+function setup() {
+  const onSubmit = vi.fn();
+  render(<StepUpDialog open pending={false} error={null} failures={0} onSubmit={onSubmit} onCancel={() => undefined} />);
+  return { onSubmit, user: userEvent.setup() };
+}
+
+describe("StepUpDialog", () => {
+  it("sends the 6 digit code on its own and keeps Confirm off", async () => {
+    const { onSubmit, user } = setup();
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    await user.click(screen.getByLabelText("Authentication code, digit 1 of 6"));
+    await user.keyboard("123456");
+    expect(onSubmit).toHaveBeenCalledWith({ code: "123456" });
+  });
+  it("keeps Confirm off in recovery mode while the field is empty or spaces", async () => {
+    const { onSubmit, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Use a recovery code instead" }));
+    const confirm = screen.getByRole("button", { name: "Confirm" });
+    expect(confirm).toBeDisabled();
+    await user.type(screen.getByLabelText("Recovery code"), "   ");
+    expect(confirm).toBeDisabled();
+    await user.keyboard("{Enter}");
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+  it("turns Confirm on once a recovery code is typed and sends it trimmed", async () => {
+    const { onSubmit, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Use a recovery code instead" }));
+    await user.type(screen.getByLabelText("Recovery code"), " abcde-12345 ");
+    const confirm = screen.getByRole("button", { name: "Confirm" });
+    expect(confirm).toBeEnabled();
+    await user.click(confirm);
+    expect(onSubmit).toHaveBeenCalledWith({ recovery_code: "abcde-12345" });
+  });
+});

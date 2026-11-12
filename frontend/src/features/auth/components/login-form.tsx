@@ -1,0 +1,124 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useId, useState } from "react";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+
+import { FormField, fieldProps } from "@/components/shared/form-field";
+import { PasswordInput } from "@/components/shared/password-input";
+import { Turnstile } from "@/components/shared/turnstile";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ApiError, safeNext } from "@/lib/api/client";
+
+import { useLogin } from "../api/hooks";
+import { signInMessage } from "../lib/messages";
+
+const schema = z.object({
+  email: z.string().trim().min(1, "Enter your email.").pipe(z.email("That does not look like an email address.")),
+  password: z.string().min(1, "Enter your password."),
+});
+type Values = z.infer<typeof schema>;
+
+/** Step one of signing in: email, password and the Cloudflare check. Step two is the code page. */
+export function LoginForm() {
+  const router = useRouter();
+  const next = safeNext(useSearchParams().get("next"));
+  const login = useLogin();
+  const emailId = useId();
+  const passwordId = useId();
+  const [token, setToken] = useState<string | null>(null);
+  const [checkProblem, setCheckProblem] = useState<string | null>(null);
+  const [resetSignal, setResetSignal] = useState(0);
+  const [formError, setFormError] = useState<string | null>(null);
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors },
+  } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: "", password: "" } });
+
+  const pending = login.isPending || login.isSuccess;
+
+  const onSubmit = (values: Values) => {
+    setFormError(null);
+    if (!token) {
+      setFormError("Please complete the check and try again.");
+      return;
+    }
+    login.mutate(
+      { email: values.email, password: values.password, turnstile_token: token },
+      {
+        onSuccess: () => router.push(next === "/" ? "/login/verify" : `/login/verify?next=${encodeURIComponent(next)}`),
+        onError: (e) => {
+          // A Cloudflare pass can be used once, so every failure starts the check again.
+          setResetSignal((n) => n + 1);
+          if (e instanceof ApiError && e.code === "VALIDATION" && e.fields) {
+            if (e.fields.email) setError("email", { message: e.fields.email });
+            if (e.fields.password) setError("password", { message: e.fields.password });
+            if (!e.fields.email && !e.fields.password) setFormError(e.message);
+            return;
+          }
+          setFormError(signInMessage(e));
+        },
+      },
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-1.5">
+        <h1 className="font-display text-2xl text-foreground">Sign in</h1>
+        <p className="text-sm text-muted-foreground">Use your NORAVE email. You will be asked for a code next.</p>
+      </div>
+      <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+        <FormField id={emailId} label="Email" error={errors.email?.message}>
+          <Input
+            {...fieldProps(emailId, errors.email?.message)}
+            {...register("email")}
+            type="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            inputMode="email"
+            disabled={pending}
+            className="h-11 text-base"
+            autoFocus
+          />
+        </FormField>
+        <FormField id={passwordId} label="Password" error={errors.password?.message}>
+          <PasswordInput
+            {...fieldProps(passwordId, errors.password?.message)}
+            {...register("password")}
+            autoComplete="current-password"
+            disabled={pending}
+            className="h-11 text-base"
+          />
+        </FormField>
+        <Turnstile
+          resetSignal={resetSignal}
+          onToken={(t) => {
+            setToken(t);
+            if (t) setFormError((m) => (m === "Please complete the check and try again." ? null : m));
+          }}
+          onUnavailable={() => setCheckProblem("The security check could not load. Check your connection and refresh the page.")}
+        />
+        {checkProblem ? (
+          <p role="alert" className="text-center text-xs text-danger">
+            {checkProblem}
+          </p>
+        ) : null}
+        {formError ? (
+          <p role="alert" className="text-sm text-danger">
+            {formError}
+          </p>
+        ) : null}
+        <Button type="submit" className="h-11 w-full text-sm" disabled={pending}>
+          {pending ? "Signing in" : "Sign in"}
+        </Button>
+      </form>
+    </div>
+  );
+}

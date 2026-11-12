@@ -1,0 +1,111 @@
+# CLAUDE.md: NORAVE Mission Control
+
+The private control room for NORAVE: it runs the store and the business. Go API (`backend/`, :8200) plus Next.js app (`frontend/`, :3200). Team only, behind password and 2FA, never public. Read before any task:
+
+1. `../CLAUDE.md` (root rules for every NORAVE project)
+2. `../norave-workspace/CLAUDE.md` (brand facts and tokens) and `../norave-workspace/decisions/DECISIONS.md`
+3. `../norave-workspace/08-strategy/tech/ARCHITECTURE.md` (the whole system) and `BLUEPRINT.md` (which step we are on)
+
+## Stakes
+
+Mission Control holds money, tax records, customer data and every secret key of the business. One bug here can change live prices, leak data or break a GST invoice. No experiments, no speculative refactors, no new library because it seems nicer. Every change is scoped to what was asked, verified, and any regression risk is said out loud before it is made.
+
+## What lives here
+
+Dashboards, products, collections, media library, page builder, navigation, brand and site settings, SEO, orders and fulfilment, customers, discounts, shipping and payment settings, email templates, finance (GST invoices, credit notes, expenses, vendors, purchase costs, settlements, GST reports, profit and loss), the Vault (encrypted keys and private records), integrations, team and roles, audit log, system health, and the MCP server for coding agents.
+
+## The golden rule: everything the store shows is controlled here
+
+If the store shows it, Mission Control edits it: products, prices, images, every word, every link, SEO, emails, launch and maintenance modes. A new store feature is not done until its content and settings have a screen here. Nothing about the store's content is hardcoded on either side.
+
+## Commands
+
+- From the root folder: `npm run mission-control` (or `npm run mc`) starts backend and frontend together (ports 8200 and 3200, freed first).
+- Backend, from `backend/`: `air` (hot reload), `go build ./...`, `go test ./...`, `golangci-lint run`, `govulncheck ./...`, `go run ./cmd/migrate up|down|status`, `sqlc generate`.
+- Frontend, from `frontend/`: `npm run dev`, `npm run build`, `npm run typecheck`, `npm run lint`, `npm run test`, `npm run e2e`.
+- Charts: Bklit through the shadcn registry, `npx shadcn@latest add @bklit/<chart>`.
+- Local runs use the Neon development project `norave-dev` (branch `dev`) in `backend/.env`. Agents never point a local run at the production project `norave` or production keys.
+
+## Layout
+
+- `backend/cmd/{api,worker,migrate}`, `backend/internal/{config,httpapi,<domain>,platform,mcp}`, `backend/db/{migrations,queries}`. One domain per folder: `handler.go`, `service.go`, `repo.go` (sqlc), `types.go`, tests beside them. MCP: one file per tool in `internal/mcp/tools/`.
+- This repo owns DB schemas `catalog`, `content`, `admin`, `ops`, `finance`, `vault`, the DB roles and their grants. It reads `commerce` and `analytics` and may update only order status and fulfilment columns. Never write a migration that touches a store schema.
+- `frontend/src/app/(auth)` and `src/app/(dashboard)/<area>`, `src/components/ui` (primitives), `src/components/shared` (shell, entity table, form modal, confirm dialog, pagination, KPI tile, charts), `src/features/<domain>/{api/{schemas,keys,hooks}.ts, components/}`, `src/lib/{api,env,format}`, `src/styles/tokens.css`.
+
+## Security rules (non negotiable)
+
+- **Auth:** Argon2id passwords, TOTP 2FA required for every account, opaque sessions hashed at rest (idle 30 min, absolute 12 h), CSRF token on every state change, Turnstile and rate limit on login, lockout after repeated failures.
+- **Authorization:** every route declares the permission it needs; checked in middleware and again in the service for object rules. Roles: owner, admin, editor, operations, finance, viewer. Default deny.
+- **Step up:** refunds, role changes, exports, Vault reveals and token creation ask for a fresh 2FA code.
+- **Vault:** AES-256-GCM envelope encryption under `VAULT_MASTER_KEY`. Values masked by default, owner only, never sent to the browser unless revealed after step up, never logged, every reveal and change audited.
+- **Audit:** every write records actor, action, target, before and after JSON, through the audit helper. A write without an audit row is a bug.
+- **Publishing:** content and catalog changes save as drafts; publish creates a version and an outbox row in the same transaction. The worker calls the store with HMAC signed requests and retries until done.
+- **Uploads:** presigned R2 uploads only, type and size checked on the server, server generated keys, never trust the file name.
+- **MCP:** personal access tokens only (hashed, scoped, expiring, revocable), a token can never exceed its owner's role, destructive tools need a confirm call, refunds and Vault are never exposed over MCP, every call audited and rate limited.
+
+## Backend rules
+
+- **Router and chain:** chi. Order: request ID, logger, recover, security headers, CORS, body limit, timeout, rate limit, session, CSRF, permission. Register every route on the main router so logging covers it.
+- **SQL:** sqlc only. No string built SQL, ever. Index every list filter and sort, check with `EXPLAIN`. Soft delete with `deleted_at` where the architecture says so; orders and invoices are never deleted.
+- **Validation:** every body and query param through `validator` tags plus service rules. Reject unknown JSON fields. 1 MB body limit.
+- **Errors:** one envelope `{"error":{"code","message","fields","request_id"}}`, correct status codes (400, 401, 403, 404, 409, 422, 429, 500, 503). Never 200 with an error. Never leak internals; log them.
+- **Money and tax:** integer paise, never floats. GST math (CGST plus SGST inside Punjab, IGST outside, HSN per line) in one package with table tests. Invoice numbers gapless per financial year, issued inside a locked transaction. Tax rules double checked with the owner's CA before launch.
+- **Timeouts:** context deadline on every DB call and outside call (10s), retries with backoff, circuit breaker for outside services. Graceful shutdown on SIGTERM.
+
+## Logging (every change ships its logs, like it ships a commit message)
+
+- `log/slog` only. Never `log.Printf` or `fmt.Printf`. Use `InfoContext`, `WarnContext`, `ErrorContext` with the request `ctx` so request ID and user follow.
+- Dev output is the pretty terminal view: 12 hour time, coloured level, emoji per event kind, one plain sentence, details on an indented line, this service in its own colour. Production is JSON. Set by `LOG_FORMAT`.
+- A good line reads like a sentence to a non developer: "Expense added by Simran through MCP, Rs 295 for e-signature". Message is a fixed phrase, details go in fields. Names over raw IDs.
+- Levels: ERROR someone must act, WARN handled problem or user mistake, INFO worth knowing, DEBUG noise.
+- Already automatic, do not duplicate: every request, MCP tool call, outside HTTP call, failed or slow query, panic, job run. New goroutines and jobs go through the logging job helpers.
+- Never log secrets, Vault values, tokens, request bodies, card data, OTP codes or full personal details.
+- A new frequent event kind gets its own pretty layout and emoji, with a test.
+
+## Frontend rules
+
+- **Fully responsive, always.** Mission Control is used on a phone too. Every page works at 360, 390, 768, 1024, 1280 and 1536 px: sidebar becomes a bottom sheet or drawer on phones, tables become cards, charts stay readable at 360 px, touch targets at least 44 px, no horizontal page scroll.
+- **Themes:** only light and dark, from CSS variables in `styles/tokens.css`. Never hex or Tailwind palette colours in components, never `style={{}}` for colour or layout. Chart colours read from tokens through one chart theme hook.
+- **Look:** calm, black and white, same brand family as the store, dense where data needs it but never cramped. Components from shadcn and Bklit are restyled to tokens.
+- **Lists:** the URL query string is the source of truth for page, size, search, filters and sort. Shared entity table, pagination (10, 20, 50, 100), keep previous data while paging.
+- **Dialogs:** every form in the shared form modal, every delete in the shared confirm dialog. While saving, buttons say "Saving", inputs are disabled and the dialog cannot be dismissed.
+- **Data:** TanStack Query with the key hierarchy `all, lists, list(filters), details, detail(id)`. Every response parsed with Zod. One API client in `lib/api`; 401 sends to login, other errors map to friendly messages.
+- **Forms:** React Hook Form plus Zod, field errors from the API shown on the right field.
+- **Loading:** every loading state is a skeleton that mirrors the real layout with varied widths `W = [55, 70, 48, 65, 58, 72]`, exported beside the view. Never a spinner or blank space.
+- **Shared components first.** Search `components/` before building. If a pattern appears twice, extract it. Never a native `<select>`, `<input type="time">`, `window.confirm()` or `alert()`.
+- **Motion:** Motion (`motion/react`), light use, shared tokens, respects `prefers-reduced-motion`. No `motion.div` per item in lists of 10 or more.
+- **Code:** TypeScript strict, no `any`. Never define a component inside another's body. `React.memo` list items. No file over 700 lines, plan a split past 500.
+- **Copy:** no em dashes or double dashes on screen. Prices like Rs 499. Times 12 hour with uppercase AM/PM. Dates like 12 Nov 2026.
+
+## Testing
+
+- Tests first for backend logic (`ecc:tdd-workflow`): table driven Go tests, integration tests against the Neon development project `norave-dev`, branch `dev` (the one development database; run with `NORAVE_DB_TESTS=1`, see `backend/db/migrations/README.md`). Database tests create only `test-` named rows and remove them, except the few orders the order lifecycle test leaves behind (orders are never deleted). Never the production project `norave`. Auth, permissions, Vault, GST and invoice numbering have exhaustive tests.
+- Frontend: Vitest and Testing Library for components, Playwright e2e in headed Chrome for flows (log in with 2FA, publish a product, process an order, add an expense).
+- MCP tools tested from a real agent session as well as unit tests.
+- Reproduce before patching: run the exact failing input through the real code path first. If it does not reproduce, say so.
+
+## Simulate real users and regression test (after every step)
+
+A step is not done until it has been used the way real people will use it, and everything built before it still works.
+
+1. **Act out every kind of user** in the real browser through the real entry point, following `../qa/mission-control/USER-JOURNEYS.md`. Roles: owner, admin, editor, operations, finance and viewer (from S3), each trying both what they may do and what they may not (a viewer trying to change a price must be refused), plus a coding agent using MCP (from S12f) and someone signed out.
+2. **Each person does what they would really do,** including mistakes: wrong input, double clicks, back button, slow or lost connection, an expired session, a phone held sideways. Check what they see at every point is right and kind.
+3. **Regression:** after the new journeys pass, run every journey already in `../qa/mission-control/USER-JOURNEYS.md` from earlier steps (Playwright for the ones that are automated, by hand for the rest), plus all unit and e2e tests. Anything that used to work and now does not is fixed before the step is closed.
+4. **Write it down:** add the new journeys to `../qa/mission-control/USER-JOURNEYS.md` with the step that added them, and record the result of the run (date, what passed, what was fixed) in the run log at the bottom of that file.
+5. **Local only, never committed:** browser test scripts (`frontend/e2e/`, `frontend/playwright.config.ts`), screenshots and QA notes stay on the Mac (gitignored, notes in the root `qa/` folder, which is not a repo). The repo only carries the product and its unit tests. Use Claude in Chrome too for checking navigation, animations and the user simulations by eye.
+
+## QA like a user
+
+A green build is not done. Walk the real entry point from the sidebar, screenshot every state (rest, hover, focus, loading, empty, error, saving) at all six widths in light and dark, and look at them. Check that dropdowns and popovers stay on screen, nothing overlaps, and content is right (real names, not IDs). Measure claims instead of eyeballing. Say exactly what was checked.
+
+## Skills to use
+
+Plan with `ecc:plan` and `ecc:blueprint`. Build with `ecc:golang-patterns`, `ecc:backend-patterns`, `ecc:api-design`, `ecc:postgres-patterns`, `ecc:database-migrations`, `ecc:mcp-server-patterns`, `ecc:finance-billing-ops`, `ecc:inventory-demand-planning`, `ecc:dashboard-builder`, `ecc:frontend-design-direction`, `ui-ux-pro-max`, `impeccable`, `ecc:make-interfaces-feel-better`. Test with `ecc:tdd-workflow`, `ecc:golang-testing`, `ecc:react-testing`, `ecc:e2e-testing`, `ecc:browser-qa`. Review with `ecc:go-review`, `ecc:react-review`, `ecc:security-review`, `ecc:database-reviewer`. Close with `ecc:verification-loop`.
+
+## Git and docs
+
+- Work on `dev`. Never touch `main` unless asked by name. Commit and push only when asked. No force push, hard reset or branch deletion without asking.
+- After every task give a one line commit message: `FEATURE:`, `ENHANCEMENT:`, `BUG:`, `REFACTOR:`, `STYLE:`, `CHORE:`. Written for users, plain words, no internal names, no em dashes. Never mention Claude or AI.
+- `.env` and `.env.local` are gitignored; never print or commit them, back them up before any reset. Keep `.env.example` in step with every new setting.
+- Scratch scripts and debug logging stay local and are removed when done.
+- After a significant feature or a fix with non obvious context, ask whether to note it here (a rule) or in `docs/` (feature detail). Log final decisions in `../norave-workspace/decisions/DECISIONS.md`.

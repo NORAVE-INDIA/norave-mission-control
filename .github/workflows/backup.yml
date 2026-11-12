@@ -1,0 +1,76 @@
+name: Database backup
+
+# Nightly (2:00 AM IST) and weekly (Sunday 2:30 AM IST) encrypted backups of the
+# Neon database to Cloudflare R2, plus a nightly check for orphaned records.
+# Turned on by the repository variable BACKUP_ENABLED=true.
+
+on:
+  schedule:
+    - cron: '30 20 * * *'
+    - cron: '0 21 * * 0'
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: Which backup to run
+        type: choice
+        options: [nightly, weekly]
+        default: nightly
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: vars.BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      KIND: ${{ github.event_name == 'workflow_dispatch' && inputs.kind || (github.event.schedule == '0 21 * * 0' && 'weekly' || 'nightly') }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL 18 client and age
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18 age jq
+
+      - name: Run the backup
+        env:
+          PG_BIN: /usr/lib/postgresql/18/bin
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          R2_BACKUP_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+          R2_BACKUP_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+          AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          BACKUP_PREFIX: ${{ vars.BACKUP_PREFIX }}
+          R2_BACKUP_BUCKET: ${{ vars.R2_BACKUP_BUCKET }}
+        run: bash ops/backup/backup.sh "$KIND"
+
+  orphan-check:
+    # Nightly only: skipped for the weekly schedule and for manual weekly runs.
+    if: >-
+      vars.BACKUP_ENABLED == 'true' &&
+      ((github.event_name == 'schedule' && github.event.schedule == '30 20 * * *') ||
+       (github.event_name == 'workflow_dispatch' && inputs.kind == 'nightly'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Check for orphaned records
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          LOG_FORMAT: json
+        run: go run ./cmd/worker orphan_check

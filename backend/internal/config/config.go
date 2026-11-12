@@ -1,0 +1,290 @@
+// Package config reads every setting once at start up into a typed struct.
+// Nothing else in the backend reads environment variables for app settings.
+package config
+
+import (
+	"crypto/rand"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/joho/godotenv"
+)
+
+// Environment names.
+const (
+	EnvDevelopment = "development"
+	EnvStaging     = "staging"
+	EnvProduction  = "production"
+)
+
+// Config is the Mission Control API's settings.
+type Config struct {
+	Env             string
+	Port            int
+	PublicBaseURL   string
+	CORSOrigins     []string
+	DatabaseURL     string
+	RequestTimeout  time.Duration
+	ShutdownTimeout time.Duration
+	RateLimitPerMin int
+	// OriginSecret is the value our Cloudflare Worker sends in the origin
+	// header. Empty in development turns the lock off.
+	OriginSecret string
+	// SessionSecret signs CSRF tokens (at least 32 characters). In development
+	// an empty value becomes a random one per start, so sessions' CSRF tokens
+	// stop working after a restart.
+	SessionSecret string
+	// TOTPKey is the AES-256 key that encrypts 2FA secrets at rest.
+	TOTPKey []byte
+	// TurnstileSecret is the Cloudflare Turnstile secret used to check the sign in widget.
+	TurnstileSecret string
+	// Media storage (Cloudflare R2). Optional: when any of the first five is
+	// empty the media routes answer 503 and the rest of the app works.
+	R2AccountID       string
+	R2AccessKeyID     string
+	R2SecretAccessKey string
+	R2Bucket          string // public media bucket
+	R2PrivateBucket   string // private bucket for quarantined uploads
+	// MediaPublicBaseURL is the public address in front of media keys.
+	MediaPublicBaseURL string
+}
+
+// MediaConfigured reports whether every R2 setting needed for media is present.
+func (c Config) MediaConfigured() bool {
+	return c.R2AccountID != "" && c.R2AccessKeyID != "" && c.R2SecretAccessKey != "" &&
+		c.R2Bucket != "" && c.R2PrivateBucket != "" && c.MediaPublicBaseURL != ""
+}
+
+// DefaultPrivateBucket is the private bucket used when R2_PRIVATE_BUCKET is not set.
+const DefaultPrivateBucket = "norave-private"
+
+// TurnstileTestSecret is Cloudflare's published secret that always passes.
+// It is only the development default.
+const TurnstileTestSecret = "1x0000000000000000000000000000000AA"
+
+// defaultDevBaseURL is where the Mission Control website runs locally.
+const defaultDevBaseURL = "http://localhost:3200"
+
+// minSessionSecret is the shortest session secret accepted.
+const minSessionSecret = 32
+
+// totpKeyBytes is the AES-256 key size.
+const totpKeyBytes = 32
+
+// minOriginSecret is the shortest origin secret accepted (a 32 byte random
+// value encoded is longer than this).
+const minOriginSecret = 32
+
+// IsDev reports whether this is a local development run.
+func (c Config) IsDev() bool { return c.Env == EnvDevelopment }
+
+// LoadDotEnv loads backend/.env when it exists, without overriding variables
+// already set (so PORT from the root dev script wins). Production has no
+// .env file and reads only real environment variables.
+func LoadDotEnv(path string) error {
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err := godotenv.Load(path); err != nil {
+		return fmt.Errorf("load %s: %w", path, err)
+	}
+	return nil
+}
+
+// Load builds the config from getenv (os.Getenv in real runs) and validates it.
+func Load(getenv func(string) string) (Config, error) { return load(getenv, modeServer) }
+
+// LoadForJobs is Load without the sign in settings (session secret, 2FA key,
+// Turnstile), for jobs that only read the database such as the orphan check.
+func LoadForJobs(getenv func(string) string) (Config, error) { return load(getenv, modeJobs) }
+
+// LoadForAdmin is the loader of the operator command line (cmd/admin). It reads
+// only APP_ENV, DATABASE_URL and PUBLIC_BASE_URL, in every environment, so the
+// tool works from a laptop with just those three. Nothing server only is
+// required (no origin secret, CORS list, session secret, 2FA key or Turnstile
+// secret), and DATABASE_URL is required in every environment.
+func LoadForAdmin(getenv func(string) string) (Config, error) { return load(getenv, modeAdmin) }
+
+type loadMode int
+
+const (
+	modeServer loadMode = iota // the API: everything
+	modeJobs                   // jobs: no sign in settings
+	modeAdmin                  // the operator command line: environment, database and base URL only
+)
+
+func load(getenv func(string) string, mode loadMode) (Config, error) {
+	c := Config{
+		Env:             strings.ToLower(strings.TrimSpace(getenv("APP_ENV"))),
+		PublicBaseURL:   strings.TrimRight(strings.TrimSpace(getenv("PUBLIC_BASE_URL")), "/"),
+		DatabaseURL:     strings.TrimSpace(getenv("DATABASE_URL")),
+		OriginSecret:    strings.TrimSpace(getenv("ORIGIN_SECRET")),
+		RequestTimeout:  15 * time.Second,
+		ShutdownTimeout: 20 * time.Second,
+		RateLimitPerMin: 120,
+	}
+	if c.Env == "" {
+		c.Env = EnvDevelopment
+	}
+	var errs []error
+	if c.PublicBaseURL == "" && c.IsDev() {
+		c.PublicBaseURL = defaultDevBaseURL
+	}
+	switch c.Env {
+	case EnvDevelopment, EnvStaging, EnvProduction:
+	default:
+		errs = append(errs, fmt.Errorf("APP_ENV must be development, staging or production, got %q", c.Env))
+	}
+
+	if mode != modeAdmin {
+		errs = append(errs, c.loadServer(getenv)...)
+		errs = append(errs, c.loadMedia(getenv)...)
+	} else if c.DatabaseURL == "" {
+		errs = append(errs, fmt.Errorf("DATABASE_URL is required"))
+	}
+	if c.PublicBaseURL == "" {
+		errs = append(errs, fmt.Errorf("PUBLIC_BASE_URL is required outside development"))
+	} else if u, err := url.Parse(c.PublicBaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" {
+		errs = append(errs, fmt.Errorf("PUBLIC_BASE_URL must be an origin like https://host[:port]"))
+	} else if !c.IsDev() && u.Scheme != "https" {
+		errs = append(errs, fmt.Errorf("PUBLIC_BASE_URL must use https outside development"))
+	}
+	if mode == modeServer {
+		errs = append(errs, c.loadAuth(getenv)...)
+	}
+	if c.DatabaseURL != "" {
+		if u, err := url.Parse(c.DatabaseURL); err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+			errs = append(errs, fmt.Errorf("DATABASE_URL must be a postgres:// URL"))
+		}
+	}
+	return c, errors.Join(errs...)
+}
+
+// loadServer reads the settings only a running server needs: port, rate limit,
+// CORS origins, the origin secret and (outside development) the database URL.
+func (c *Config) loadServer(getenv func(string) string) []error {
+	var errs []error
+	port, err := intOr(getenv("PORT"), 8200)
+	if err != nil || port < 1 || port > 65535 {
+		errs = append(errs, fmt.Errorf("PORT must be a number from 1 to 65535"))
+	}
+	c.Port = port
+
+	if n, err := intOr(getenv("RATE_LIMIT_PER_MIN"), 120); err != nil || n < 1 {
+		errs = append(errs, fmt.Errorf("RATE_LIMIT_PER_MIN must be a positive number"))
+	} else {
+		c.RateLimitPerMin = n
+	}
+
+	for _, o := range strings.Split(getenv("CORS_ALLOWED_ORIGINS"), ",") {
+		o = strings.TrimRight(strings.TrimSpace(o), "/")
+		if o == "" {
+			continue
+		}
+		u, err := url.Parse(o)
+		if err != nil || u.Scheme == "" || u.Host == "" || u.Path != "" {
+			errs = append(errs, fmt.Errorf("CORS_ALLOWED_ORIGINS has a bad origin %q (use scheme://host[:port])", o))
+			continue
+		}
+		c.CORSOrigins = append(c.CORSOrigins, o)
+	}
+
+	if c.OriginSecret != "" && len(c.OriginSecret) < minOriginSecret {
+		errs = append(errs, fmt.Errorf("ORIGIN_SECRET must be at least %d characters", minOriginSecret))
+	}
+	if !c.IsDev() {
+		if c.OriginSecret == "" {
+			errs = append(errs, fmt.Errorf("ORIGIN_SECRET is required outside development"))
+		}
+		if c.DatabaseURL == "" {
+			errs = append(errs, fmt.Errorf("DATABASE_URL is required outside development"))
+		}
+		for _, o := range c.CORSOrigins {
+			if !strings.HasPrefix(o, "https://") {
+				errs = append(errs, fmt.Errorf("CORS origin %q must use https outside development", o))
+			}
+		}
+	}
+	return errs
+}
+
+func intOr(s string, def int) (int, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return def, nil
+	}
+	return strconv.Atoi(s)
+}
+
+// loadAuth reads the sign in settings: session secret, 2FA key and Turnstile secret.
+func (c *Config) loadAuth(getenv func(string) string) []error {
+	var errs []error
+
+	c.SessionSecret = strings.TrimSpace(getenv("SESSION_SECRET"))
+	switch {
+	case c.SessionSecret == "" && c.IsDev():
+		b := make([]byte, 32)
+		if _, err := rand.Read(b); err != nil {
+			errs = append(errs, fmt.Errorf("could not create a development session secret: %w", err))
+		} else {
+			c.SessionSecret = base64.RawURLEncoding.EncodeToString(b)
+			slog.Warn("Sessions reset on every restart because SESSION_SECRET is empty")
+		}
+	case c.SessionSecret == "":
+		errs = append(errs, fmt.Errorf("SESSION_SECRET is required outside development"))
+	case len(c.SessionSecret) < minSessionSecret:
+		errs = append(errs, fmt.Errorf("SESSION_SECRET must be at least %d characters", minSessionSecret))
+	}
+
+	if raw := strings.TrimSpace(getenv("TOTP_ENCRYPTION_KEY")); raw != "" {
+		key, err := base64.StdEncoding.DecodeString(raw)
+		if err != nil || len(key) != totpKeyBytes {
+			errs = append(errs, fmt.Errorf("TOTP_ENCRYPTION_KEY must be base64 of exactly %d bytes", totpKeyBytes))
+		} else {
+			c.TOTPKey = key
+		}
+	} else if c.DatabaseURL != "" {
+		errs = append(errs, fmt.Errorf("TOTP_ENCRYPTION_KEY is required when DATABASE_URL is set (run scripts/dev-secrets.sh)"))
+	}
+
+	c.TurnstileSecret = strings.TrimSpace(getenv("TURNSTILE_SECRET_KEY"))
+	if c.TurnstileSecret == "" {
+		if c.IsDev() {
+			c.TurnstileSecret = TurnstileTestSecret
+		} else {
+			errs = append(errs, fmt.Errorf("TURNSTILE_SECRET_KEY is required outside development"))
+		}
+	}
+	return errs
+}
+
+// loadMedia reads the R2 settings. All of them are optional, but a public base
+// URL that is set must be a clean http(s) origin or path prefix.
+func (c *Config) loadMedia(getenv func(string) string) []error {
+	c.R2AccountID = strings.TrimSpace(getenv("R2_ACCOUNT_ID"))
+	c.R2AccessKeyID = strings.TrimSpace(getenv("R2_ACCESS_KEY_ID"))
+	c.R2SecretAccessKey = strings.TrimSpace(getenv("R2_SECRET_ACCESS_KEY"))
+	c.R2Bucket = strings.TrimSpace(getenv("R2_BUCKET"))
+	c.R2PrivateBucket = strings.TrimSpace(getenv("R2_PRIVATE_BUCKET"))
+	if c.R2PrivateBucket == "" {
+		c.R2PrivateBucket = DefaultPrivateBucket
+	}
+	c.MediaPublicBaseURL = strings.TrimRight(strings.TrimSpace(getenv("MEDIA_PUBLIC_BASE_URL")), "/")
+	if c.MediaPublicBaseURL != "" {
+		u, err := url.Parse(c.MediaPublicBaseURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+			return []error{fmt.Errorf("MEDIA_PUBLIC_BASE_URL must be an address like https://host[/path]")}
+		}
+		if !c.IsDev() && u.Scheme != "https" {
+			return []error{fmt.Errorf("MEDIA_PUBLIC_BASE_URL must use https outside development")}
+		}
+	}
+	return nil
+}

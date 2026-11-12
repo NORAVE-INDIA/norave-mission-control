@@ -1,0 +1,68 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
+)
+
+// errNotSetUp marks a job whose feature has no settings yet (for example media
+// storage before its keys are added). Run by hand it still fails; inside the
+// tick it is skipped quietly so the schedule does not fail every run.
+var errNotSetUp = errors.New("not set up yet")
+
+// tickEntry is one job the scheduled tick runs, with when it is due.
+type tickEntry struct {
+	name string
+	due  func(now time.Time) bool
+}
+
+// everyTick is due on every run (Cloud Scheduler starts the tick every 30 minutes).
+func everyTick(time.Time) bool { return true }
+
+// tickJobs are the periodic jobs. Later steps add theirs here, so one scheduler
+// job covers them all. orphan_check is not here: the nightly backup workflow runs it.
+var tickJobs = []tickEntry{
+	{name: "media_cleanup", due: everyTick},
+}
+
+func init() {
+	// Registered here rather than in the jobs map literal, which would refer to itself.
+	jobs["tick"] = func(ctx context.Context) error { return runTick(ctx, time.Now(), tickJobs, jobs) }
+}
+
+// runTick runs every due job in order. One failing job does not stop the
+// others; the tick fails at the end so the run shows up as a problem.
+func runTick(ctx context.Context, now time.Time, entries []tickEntry, registry map[string]func(context.Context) error) error {
+	var failed []string
+	for _, e := range entries {
+		if !e.due(now) {
+			continue
+		}
+		fn, ok := registry[e.name]
+		if !ok {
+			failed = append(failed, e.name)
+			slog.ErrorContext(ctx, "tick lists an unknown job", "job_name", e.name)
+			continue
+		}
+		var err error
+		logging.Job(e.name, func(ctx context.Context) { err = fn(ctx) })
+		switch {
+		case err == nil:
+		case errors.Is(err, errNotSetUp):
+			slog.InfoContext(ctx, "Job skipped, its settings are not there yet", "job_name", e.name, "reason", err.Error())
+		default:
+			failed = append(failed, e.name)
+			slog.ErrorContext(ctx, "job failed", "job_name", e.name, "error", err)
+		}
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("%d due jobs failed: %s", len(failed), strings.Join(failed, ", "))
+	}
+	return nil
+}

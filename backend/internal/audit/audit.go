@@ -1,0 +1,213 @@
+// Package audit records who did what. Every write in Mission Control adds a
+// row here inside the same transaction as the change, and the Audit log page
+// reads them back.
+package audit
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/netip"
+	"os"
+	"os/user"
+	"strings"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
+)
+
+// Actions recorded by sign in, sessions and team management.
+const (
+	ActionSignedIn       = "auth.signed_in"
+	ActionSignInFailed   = "auth.sign_in_failed"
+	ActionSignedOut      = "auth.signed_out"
+	ActionLocked         = "auth.locked"
+	ActionUnlocked       = "auth.unlocked"
+	ActionEnrolled       = "auth.enrolled"
+	ActionStepUp         = "auth.step_up"
+	ActionCodesRenewed   = "auth.recovery_codes_renewed"
+	ActionTwoFactorReset = "auth.2fa_reset"
+	ActionSessionRevoked = "session.revoked"
+	ActionInvited        = "team.invited"
+	ActionInviteRenewed  = "team.invite_renewed"
+	ActionRoleChanged    = "team.role_changed"
+	ActionDisabled       = "team.disabled"
+	ActionEnabled        = "team.enabled"
+	ActionMediaUploaded  = "media.uploaded"
+	ActionMediaUpdated   = "media.updated"
+	ActionMediaDeleted   = "media.deleted"
+	ActionMediaRestored  = "media.restored"
+	// ActionMediaUploadDiscarded is an unfinished upload its owner removed.
+	ActionMediaUploadDiscarded = "media.upload_discarded"
+)
+
+// UnknownVisitor labels a failed sign in where nobody was identified.
+const UnknownVisitor = "unknown visitor"
+
+// Entity names used in the log.
+const (
+	EntitySession   = "session"
+	EntityStaffUser = "staff_user"
+	EntityMedia     = "media_asset"
+)
+
+// Entry is one thing that happened.
+type Entry struct {
+	ActorID    string // staff id, empty for the command line or a visitor
+	ActorLabel string // the person's full name, or command line (<os user>)
+	Action     string
+	Entity     string
+	EntityID   string
+	Before     any // nil when there is nothing to show
+	After      any
+}
+
+// Recorder is the part of dbq.Queries Record writes through. Pass queries
+// bound to the transaction that makes the change.
+type Recorder interface {
+	InsertAuditLog(ctx context.Context, arg dbq.InsertAuditLogParams) error
+}
+
+type ctxKey struct{}
+
+// WithIP stores the caller's address on the context for Record to pick up.
+func WithIP(ctx context.Context, ip string) context.Context {
+	return context.WithValue(ctx, ctxKey{}, ip)
+}
+
+// ipFrom returns the address on ctx, or "" (stored as NULL) when there is none
+// or it is not an IP address, so the audit insert can never fail on it.
+func ipFrom(ctx context.Context) string {
+	raw, _ := ctx.Value(ctxKey{}).(string)
+	addr, err := netip.ParseAddr(raw)
+	if err != nil {
+		return ""
+	}
+	return addr.WithZone("").Unmap().String()
+}
+
+// CommandLineActor labels changes made from cmd/admin.
+func CommandLineActor() string {
+	name := "unknown"
+	if u, err := user.Current(); err == nil && u.Username != "" {
+		name = u.Username
+	} else if env := os.Getenv("USER"); env != "" {
+		name = env
+	}
+	return "command line (" + name + ")"
+}
+
+// Record writes one audit row. The address and request id come from ctx.
+// It refuses an entry that carries something secret-looking, because the log
+// must never hold passwords, hashes, codes, tokens or keys.
+func Record(ctx context.Context, q Recorder, e Entry) error {
+	if e.ActorLabel == "" || e.Action == "" || e.Entity == "" {
+		return errors.New("audit entry needs an actor label, an action and an entity")
+	}
+	before, err := marshal(e.Before)
+	if err != nil {
+		return err
+	}
+	after, err := marshal(e.After)
+	if err != nil {
+		return err
+	}
+	p := dbq.InsertAuditLogParams{
+		ActorLabel: cleanText(e.ActorLabel), Action: e.Action, Entity: e.Entity, EntityID: cleanText(e.EntityID),
+		Before: before, After: after, Ip: ipFrom(ctx), RequestID: logging.RequestID(ctx),
+	}
+	if e.ActorID != "" {
+		id := e.ActorID
+		p.ActorID = &id
+	}
+	if err := q.InsertAuditLog(ctx, p); err != nil {
+		return fmt.Errorf("write audit row %s: %w", e.Action, err)
+	}
+	return nil
+}
+
+// cleanText makes s safe for a text column: invalid UTF-8 and NUL are dropped.
+func cleanText(s string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(s, ""), "\x00", "")
+}
+
+func marshal(v any) ([]byte, error) {
+	if v == nil {
+		return nil, nil
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("audit details: %w", err)
+	}
+	var tree any
+	if err := json.Unmarshal(b, &tree); err != nil {
+		return nil, fmt.Errorf("audit details: %w", err)
+	}
+	if key := secretKey(tree); key != "" {
+		return nil, fmt.Errorf("audit details must not hold a secret (field %q)", key)
+	}
+	// Postgres jsonb refuses a NUL character, so none may reach the insert.
+	clean, err := json.Marshal(stripNUL(tree))
+	if err != nil {
+		return nil, fmt.Errorf("audit details: %w", err)
+	}
+	return clean, nil
+}
+
+// stripNUL removes NUL characters from every string in a decoded JSON tree.
+func stripNUL(v any) any {
+	switch t := v.(type) {
+	case string:
+		return strings.ReplaceAll(t, "\x00", "")
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, child := range t {
+			out[strings.ReplaceAll(k, "\x00", "")] = stripNUL(child)
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, child := range t {
+			out[i] = stripNUL(child)
+		}
+		return out
+	}
+	return v
+}
+
+// secretKey returns the first field name that looks like a secret, or "".
+func secretKey(v any) string {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, child := range t {
+			if looksSecret(k) {
+				return k
+			}
+			if bad := secretKey(child); bad != "" {
+				return bad
+			}
+		}
+	case []any:
+		for _, child := range t {
+			if bad := secretKey(child); bad != "" {
+				return bad
+			}
+		}
+	}
+	return ""
+}
+
+func looksSecret(key string) bool {
+	k := strings.ToLower(key)
+	switch k {
+	case "code", "recovery_code", "otp":
+		return true
+	}
+	for _, part := range []string{"password", "hash", "secret", "token"} {
+		if strings.Contains(k, part) {
+			return true
+		}
+	}
+	return false
+}

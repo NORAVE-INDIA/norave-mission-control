@@ -1,0 +1,61 @@
+// Command worker runs one named job once and exits, for Cloud Scheduler and
+// for running a job by hand: go run ./cmd/worker <job>
+// Jobs are added here as their steps land (for example publish_outbox in S5b).
+// orphan_check compares the catalog with commerce and fails when they disagree.
+// media_cleanup ends media uploads nobody confirmed within an hour.
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"sort"
+	"strings"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
+)
+
+// jobs maps a job name to its function. Every job is safe to run twice.
+var jobs = map[string]func(ctx context.Context) error{
+	"noop": func(ctx context.Context) error {
+		slog.InfoContext(ctx, "Worker is set up, no real jobs yet")
+		return nil
+	},
+	"orphan_check":  orphanCheckJob,
+	"media_cleanup": mediaCleanupJob,
+}
+
+func main() {
+	if err := config.LoadDotEnv(".env"); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	logging.Init(logging.OptionsFromEnv("MC", "35", os.Getenv))
+	if len(os.Args) < 2 {
+		slog.Error("usage: worker <job>", "jobs", names())
+		os.Exit(2)
+	}
+	name := os.Args[1]
+	fn, ok := jobs[name]
+	if !ok {
+		slog.Error("unknown job", "job_name", name, "jobs", names())
+		os.Exit(2)
+	}
+	var jobErr error
+	logging.Job(name, func(ctx context.Context) { jobErr = fn(ctx) })
+	if jobErr != nil {
+		slog.Error("job failed", "job_name", name, "error", jobErr)
+		os.Exit(1)
+	}
+}
+
+func names() string {
+	out := make([]string, 0, len(jobs))
+	for k := range jobs {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return strings.Join(out, ", ")
+}

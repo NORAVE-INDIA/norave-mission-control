@@ -1,0 +1,140 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+
+import { ApiError, apiGet, apiSend, hardNavigate, noContent, setCsrfToken } from "@/lib/api/client";
+
+import { markCodeAccepted } from "../lib/code-clock";
+import { authKeys } from "./keys";
+import {
+  deviceSessionsSchema,
+  enrolSchema,
+  inviteDoneSchema,
+  inviteInfoSchema,
+  loginResponseSchema,
+  recoveryCodesSchema,
+  revokedSchema,
+  sessionSchema,
+  stepUpSchema,
+  type SessionBody,
+} from "./schemas";
+
+/** Who is signed in. A 401 here means signed out, so it never redirects by itself. */
+export async function sessionQueryFn({ signal }: { signal?: AbortSignal }) {
+  const session = await apiGet("/v1/auth/session", sessionSchema, signal, { redirectOn401: false });
+  setCsrfToken(session.csrf_token);
+  return session;
+}
+
+/** Keeps the cached session and the CSRF token in step. */
+function cacheSession(qc: QueryClient, session: SessionBody) {
+  setCsrfToken(session.csrf_token);
+  qc.setQueryData(authKeys.session(), session);
+}
+
+export function useLogin() {
+  return useMutation({
+    mutationFn: (v: { email: string; password: string; turnstile_token: string }) =>
+      apiSend("POST", "/v1/auth/login", v, loginResponseSchema, { redirectOn401: false }),
+  });
+}
+
+export function useLogin2fa() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { code: string } | { recovery_code: string }) =>
+      apiSend("POST", "/v1/auth/login/2fa", v, sessionSchema, { redirectOn401: false }),
+    onSuccess: (session) => {
+      markCodeAccepted();
+      cacheSession(qc, session);
+    },
+  });
+}
+
+/** Signs out, forgets everything cached for this person and goes to the sign in page. */
+export function useSignOut() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiSend("POST", "/v1/auth/logout", undefined, noContent, { redirectOn401: false }),
+    onSuccess: () => leave(qc),
+    // Already signed out is fine. Any other failure keeps the person here so they can try again.
+    onError: (e) => {
+      if (e instanceof ApiError && e.status === 401 && e.code === "UNAUTHENTICATED") leave(qc);
+    },
+  });
+}
+
+function leave(qc: QueryClient) {
+  setCsrfToken(null);
+  qc.clear();
+  hardNavigate("/login");
+}
+
+export function useInviteInfo(token: string) {
+  return useQuery({
+    queryKey: authKeys.invite(token),
+    queryFn: ({ signal }) => apiGet(`/v1/auth/invites/${encodeURIComponent(token)}`, inviteInfoSchema, signal, { redirectOn401: false }),
+    retry: false,
+    staleTime: Infinity,
+  });
+}
+
+export function useAcceptInvite(token: string) {
+  return useMutation({
+    mutationFn: (v: { password: string }) =>
+      apiSend("POST", `/v1/auth/invites/${encodeURIComponent(token)}/accept`, v, enrolSchema, { redirectOn401: false }),
+  });
+}
+
+export function useFinishInvite(token: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { code: string }) =>
+      apiSend("POST", `/v1/auth/invites/${encodeURIComponent(token)}/2fa`, v, inviteDoneSchema, { redirectOn401: false }),
+    onSuccess: (done) => {
+      markCodeAccepted();
+      cacheSession(qc, done.session);
+    },
+  });
+}
+
+/** Asks for a fresh 2FA code. Used by the step up dialog. */
+export function useStepUp() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { code: string } | { recovery_code: string }) => apiSend("POST", "/v1/auth/step-up", v, stepUpSchema, { redirectOn401: false }),
+    onSuccess: (out) => {
+      markCodeAccepted();
+      qc.setQueryData<SessionBody>(authKeys.session(), (old) => (old ? { ...old, step_up_until: out.step_up_until } : old));
+    },
+  });
+}
+
+export function useDeviceSessions() {
+  return useQuery({
+    queryKey: authKeys.devices(),
+    queryFn: ({ signal }) => apiGet("/v1/auth/sessions", deviceSessionsSchema, signal),
+  });
+}
+
+export function useRevokeDevice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiSend("DELETE", `/v1/auth/sessions/${encodeURIComponent(id)}`, undefined, noContent),
+    onSuccess: () => qc.invalidateQueries({ queryKey: authKeys.devices() }),
+  });
+}
+
+export function useRevokeOtherDevices() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiSend("POST", "/v1/auth/sessions/revoke-others", undefined, revokedSchema),
+    onSuccess: () => qc.invalidateQueries({ queryKey: authKeys.devices() }),
+  });
+}
+
+export function useRenewRecoveryCodes() {
+  return useMutation({
+    mutationFn: () => apiSend("POST", "/v1/auth/recovery-codes", undefined, recoveryCodesSchema),
+  });
+}

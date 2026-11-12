@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+
+import { isPublicPath, loginRedirectPath } from "./auth-gate";
+
+describe("auth gate", () => {
+  it("lets the sign in pages, invites, warm up, the API and static files through", () => {
+    for (const p of ["/login", "/login/verify", "/invite/abc123", "/api/warm", "/_next/static/x.js", "/v1/auth/login", "/favicon.ico", "/icon.svg"]) {
+      expect(isPublicPath(p), p).toBe(true);
+    }
+  });
+  it("keeps every other page behind sign in", () => {
+    for (const p of ["/", "/team", "/audit", "/account", "/loginx", "/invites", "/products/12"]) {
+      expect(isPublicPath(p), p).toBe(false);
+    }
+  });
+  it("remembers where the visitor was going", () => {
+    expect(loginRedirectPath("/audit", "?page=2")).toBe("/login?next=%2Faudit%3Fpage%3D2");
+    expect(loginRedirectPath("/", "")).toBe("/login");
+  });
+  it("never sends the visitor to another site after sign in", () => {
+    expect(loginRedirectPath("//evil.com", "")).toBe("/login");
+    expect(loginRedirectPath("/\t/evil.com", "")).toBe("/login");
+  });
+});

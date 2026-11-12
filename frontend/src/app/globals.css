@@ -1,0 +1,188 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "../styles/tokens.css";
+
+/* "dark:" utilities follow the NORAVE theme attribute, not a class. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Map the tokens to Tailwind and to the names shadcn components expect. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-ink: var(--ink);
+  --color-qr: var(--qr-background);
+  --color-badge: var(--badge);
+  --color-brand-grey: var(--brand-grey);
+  --color-surface: var(--surface);
+  --color-surface-strong: var(--surface-strong);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-ring: var(--ring);
+  --color-overlay: var(--overlay);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+
+  --color-card: var(--background);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--background);
+  --color-popover-foreground: var(--foreground);
+  --color-secondary: var(--surface);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--surface);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--surface);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--danger);
+  --color-input: var(--border-strong);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--primary);
+  --color-sidebar-primary-foreground: var(--primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-grid: var(--chart-grid);
+
+  --font-sans: var(--font-body);
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --font-display: var(--font-display);
+  --font-heading: var(--font-display);
+
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-sm);
+  --radius-lg: var(--radius-sm);
+  --radius-xl: var(--radius-sm);
+  --radius-2xl: var(--radius-sm);
+  --radius-3xl: var(--radius-sm);
+  --radius-4xl: var(--radius-sm);
+
+  --ease-soft: var(--ease-soft);
+
+  --color-chart-line-primary: var(--chart-line-primary);
+
+  --color-chart-line-secondary: var(--chart-line-secondary);
+
+  --color-chart-brush-border: var(--chart-brush-border);
+
+  --color-chart-tooltip-background: var(--chart-tooltip-background);
+
+  --color-chart-tooltip-foreground: var(--chart-tooltip-foreground);
+
+  --color-chart-tooltip-muted: var(--chart-tooltip-muted);
+
+  --color-chart-scale-02: var(--chart-scale-02);
+
+  --color-chart-scale-03: var(--chart-scale-03);
+
+  --color-chart-scale-04: var(--chart-scale-04);
+
+  --color-chart-scale-05: var(--chart-scale-05);
+
+  --color-chart-segment-line: var(--chart-segment-line);
+
+  --color-chart-segment-background: var(--chart-segment-background);
+
+  --color-chart-marker-badge-foreground: var(--chart-marker-badge-foreground);
+
+  --color-chart-marker-badge-background: var(--chart-marker-badge-background);
+
+  --color-chart-indicator-secondary-color: var(--chart-indicator-secondary-color);
+
+  --color-chart-indicator-color: var(--chart-indicator-color);
+
+  --color-chart-scale-pattern-color: var(--chart-scale-pattern-color);
+
+  --chart-scale-05: var(--chart-scale-05);
+
+  --chart-scale-04: var(--chart-scale-04);
+
+  --chart-scale-03: var(--chart-scale-03);
+
+  --chart-scale-02: var(--chart-scale-02);
+
+  --color-chart-scale-01: var(--chart-scale-01);
+
+  --color-chart-scale-mix: var(--chart-scale-mix);
+
+  --color-chart-label: var(--chart-label);
+
+  --color-chart-marker-foreground: var(--chart-marker-foreground);
+
+  --color-chart-marker-border: var(--chart-marker-border);
+
+  --color-chart-marker-background: var(--chart-marker-background);
+
+  --chart-tooltip-muted: var(--chart-tooltip-muted);
+
+  --chart-tooltip-foreground: var(--chart-tooltip-foreground);
+
+  --chart-tooltip-background: var(--chart-tooltip-background);
+
+  --chart-brush-border: var(--chart-brush-border);
+
+  --color-chart-crosshair: var(--chart-crosshair);
+
+  --chart-line-secondary: var(--chart-line-secondary);
+
+  --chart-line-primary: var(--chart-line-primary);
+
+  --color-chart-foreground-muted: var(--chart-foreground-muted);
+
+  --color-chart-foreground: var(--chart-foreground);
+
+  --color-chart-background: var(--chart-background);
+
+  --color-chart-negative: var(--chart-negative);
+
+  --color-chart-positive: var(--chart-positive);
+}
+
+/* Wide brand tracking. The negative end margin keeps centred text centred. */
+@utility tracking-wordmark {
+  letter-spacing: var(--tracking-wordmark);
+  margin-inline-end: calc(var(--tracking-wordmark) * -1);
+}
+@utility tracking-label {
+  letter-spacing: var(--tracking-label);
+}
+@utility container-page {
+  width: 100%;
+  max-width: var(--content-max);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    transition:
+      background-color var(--duration-base) var(--ease-soft),
+      color var(--duration-base) var(--ease-soft);
+  }
+  ::selection {
+    background: var(--foreground);
+    color: var(--background);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+}

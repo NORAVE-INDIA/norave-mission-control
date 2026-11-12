@@ -1,0 +1,66 @@
+import { z } from "zod";
+
+export const ROLES = ["owner", "admin", "editor", "operations", "finance", "viewer"] as const;
+export const roleSchema = z.enum(ROLES);
+export type Role = z.infer<typeof roleSchema>;
+
+export const ROLE_LABEL: Record<Role, string> = {
+  owner: "Owner",
+  admin: "Admin",
+  editor: "Editor",
+  operations: "Operations",
+  finance: "Finance",
+  viewer: "Viewer",
+};
+
+/** What each role is for, in plain words. Shown when choosing a role. */
+export const ROLE_HINT: Record<Role, string> = {
+  owner: "Full control, including other owners.",
+  admin: "Full control except the owner role.",
+  editor: "Edits the store's content.",
+  operations: "Handles orders and shipping.",
+  finance: "Handles invoices and expenses.",
+  viewer: "Can look but not change.",
+};
+
+export type Permission = "dashboard.view" | "system.view" | "team.view" | "team.manage" | "audit.view" | "media.view" | "media.manage";
+
+export const sessionSchema = z.object({
+  user: z.object({ id: z.string(), full_name: z.string(), email: z.string(), role: roleSchema }),
+  permissions: z.array(z.string()),
+  csrf_token: z.string(),
+  expires_at: z.string(),
+  idle_expires_at: z.string(),
+  step_up_until: z.string().nullable(),
+});
+export type SessionBody = z.infer<typeof sessionSchema>;
+
+export const loginResponseSchema = z.object({ next: z.literal("2fa") });
+
+export const inviteInfoSchema = z.object({ full_name: z.string(), email: z.string() });
+export type InviteInfo = z.infer<typeof inviteInfoSchema>;
+
+export const enrolSchema = z.object({ otpauth_url: z.string(), qr_png: z.string(), secret: z.string() });
+export type Enrol = z.infer<typeof enrolSchema>;
+
+const codesSchema = z.array(z.string()).min(1);
+export const inviteDoneSchema = z.object({ recovery_codes: codesSchema, session: sessionSchema });
+export const recoveryCodesSchema = z.object({ recovery_codes: codesSchema });
+
+export const stepUpSchema = z.object({ step_up_until: z.string() });
+
+export const deviceSessionsSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      created_at: z.string(),
+      last_seen_at: z.string(),
+      ip: z.string().nullable(),
+      user_agent: z.string().nullable(),
+      current: z.boolean(),
+    }),
+  ),
+});
+export type DeviceSession = z.infer<typeof deviceSessionsSchema>["items"][number];
+
+export const revokedSchema = z.object({ revoked: z.number() });

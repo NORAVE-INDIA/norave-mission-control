@@ -1,0 +1,126 @@
+import { ROLE_LABEL, roleSchema } from "@/features/auth/api/schemas";
+
+import type { AuditItem } from "../api/schemas";
+
+/** The actions the audit log knows, with plain names for the filter. */
+export const ACTION_OPTIONS: { value: string; label: string }[] = [
+  { value: "auth.signed_in", label: "Signed in" },
+  { value: "auth.sign_in_failed", label: "Failed sign in" },
+  { value: "auth.signed_out", label: "Signed out" },
+  { value: "auth.locked", label: "Account locked" },
+  { value: "auth.unlocked", label: "Lock cleared" },
+  { value: "auth.enrolled", label: "Finished account setup" },
+  { value: "auth.step_up", label: "Confirmed with a fresh code" },
+  { value: "auth.recovery_codes_renewed", label: "New recovery codes" },
+  { value: "auth.2fa_reset", label: "Sign in reset" },
+  { value: "session.revoked", label: "Device signed out" },
+  { value: "team.invited", label: "Invited" },
+  { value: "team.invite_renewed", label: "New invite link" },
+  { value: "team.role_changed", label: "Role changed" },
+  { value: "team.disabled", label: "Disabled" },
+  { value: "team.enabled", label: "Enabled" },
+  { value: "media.uploaded", label: "Image uploaded" },
+  { value: "media.updated", label: "Image changed" },
+  { value: "media.deleted", label: "Image moved to the trash" },
+  { value: "media.restored", label: "Image restored" },
+  { value: "media.upload_discarded", label: "Upload discarded" },
+];
+
+function field(value: unknown, key: string): unknown {
+  return value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;
+}
+
+function text(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/** The person an entry is about: from what was recorded, else a kind fallback. */
+function target(item: AuditItem): string {
+  for (const side of [item.after, item.before]) {
+    const n = text(field(side, "full_name")) ?? text(field(side, "name")) ?? text(field(side, "email"));
+    if (n) return n;
+  }
+  return "a team member";
+}
+
+/** The image an entry is about. Uploads and edits record the description, deletes and restores the file name too. */
+function imageName(item: AuditItem): string {
+  for (const side of [item.after, item.before]) {
+    const n = text(field(side, "alt_text")) ?? text(field(side, "filename"));
+    if (n) return n;
+  }
+  return "an image";
+}
+
+function roleWord(item: AuditItem): string {
+  const r = text(field(item.after, "role"));
+  const parsed = roleSchema.safeParse(r);
+  return parsed.success ? ROLE_LABEL[parsed.data].toLowerCase() : (r ?? "a new role");
+}
+
+function humanise(action: string): string {
+  const words = action.replace(/[._]/g, " ").trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : "Something changed";
+}
+
+/**
+ * One plain sentence for an audit entry, without the person who did it (that has
+ * its own column). For example "Changed Akash Boparai's role to admin".
+ */
+export function describeAudit(item: AuditItem): string {
+  const who = target(item);
+  switch (item.action) {
+    case "auth.signed_in":
+      return "Signed in";
+    case "auth.sign_in_failed": {
+      const email = text(field(item.after, "email"));
+      return email ? `Failed sign in for ${email}` : "Failed sign in";
+    }
+    case "auth.signed_out":
+      return "Signed out";
+    case "auth.locked":
+      // The person column already names who was locked out.
+      return "Locked out for 15 minutes after too many wrong tries";
+    case "auth.unlocked":
+      return who === "a team member" ? "Cleared a sign in lock" : `Cleared the sign in lock for ${who}`;
+    case "auth.enrolled":
+      return "Finished setting up their account";
+    case "auth.step_up":
+      return "Confirmed with a fresh code";
+    case "auth.recovery_codes_renewed":
+      return "Made new recovery codes";
+    case "auth.2fa_reset":
+      return `Reset the sign in of ${who}`;
+    case "session.revoked": {
+      const n = field(item.after, "revoked") ?? field(item.after, "count");
+      return typeof n === "number" && n !== 1 ? `Signed out ${n} devices` : "Signed out a device";
+    }
+    case "team.invited":
+      return `Invited ${who} as ${roleWord(item)}`;
+    case "team.invite_renewed":
+      return `Made a new invite link for ${who}`;
+    case "team.role_changed":
+      return `Changed ${who}'s role to ${roleWord(item)}`;
+    case "team.disabled":
+      return `Disabled ${who}`;
+    case "team.enabled":
+      return `Enabled ${who}`;
+    case "media.uploaded":
+      return `Uploaded ${imageName(item)}`;
+    case "media.updated":
+      return `Changed the description or crops of ${imageName(item)}`;
+    case "media.deleted":
+      return `Moved ${imageName(item)} to the trash`;
+    case "media.restored":
+      return `Restored ${imageName(item)}`;
+    case "media.upload_discarded":
+      return "Discarded an upload";
+    default:
+      return humanise(item.action);
+  }
+}
+
+/** True when there is something recorded to expand. */
+export function hasDetails(item: AuditItem): boolean {
+  return item.before != null || item.after != null;
+}

@@ -1,0 +1,87 @@
+import {
+  Activity,
+  BadgePercent,
+  Images,
+  KeyRound,
+  Landmark,
+  Layers,
+  LayoutDashboard,
+  Megaphone,
+  Menu,
+  Package,
+  Palette,
+  PanelsTopLeft,
+  Plug,
+  ReceiptText,
+  ScrollText,
+  ShoppingBag,
+  Store,
+  UserCog,
+  Users,
+  Wallet,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
+
+import type { Permission } from "@/features/auth/api/schemas";
+
+export type NavItem = {
+  title: string;
+  icon: LucideIcon;
+  /** Set once the screen exists. Items without it show "Soon". */
+  href?: string;
+  /** The permission needed to see this item. Items without one are for everybody. */
+  permission?: Permission;
+};
+
+export type NavGroup = { label: string; items: NavItem[] };
+
+/** Every area Mission Control will have, in the order of the build plan. */
+export const NAV: NavGroup[] = [
+  { label: "Overview", items: [{ title: "Dashboard", icon: LayoutDashboard, href: "/", permission: "dashboard.view" }] },
+  {
+    label: "Store",
+    items: [
+      { title: "Products", icon: Package },
+      { title: "Collections", icon: Layers },
+      { title: "Media", icon: Images, href: "/media", permission: "media.view" },
+      { title: "Pages", icon: PanelsTopLeft },
+      { title: "Navigation", icon: Menu },
+      { title: "Brand and site", icon: Palette },
+    ],
+  },
+  {
+    label: "Sales",
+    items: [
+      { title: "Orders", icon: ShoppingBag },
+      { title: "Customers", icon: Users },
+      { title: "Discounts", icon: BadgePercent },
+    ],
+  },
+  {
+    label: "Money",
+    items: [
+      { title: "Invoices", icon: ReceiptText },
+      { title: "Expenses", icon: Wallet },
+      { title: "GST reports", icon: Landmark },
+    ],
+  },
+  {
+    label: "Channels",
+    items: [
+      { title: "Amazon", icon: Store },
+      { title: "Social media", icon: Megaphone },
+    ],
+  },
+  {
+    label: "Settings",
+    items: [
+      { title: "Vault", icon: KeyRound },
+      { title: "Team", icon: UserCog, href: "/team", permission: "team.view" },
+      { title: "Audit log", icon: ScrollText, href: "/audit", permission: "audit.view" },
+      { title: "Integrations", icon: Plug },
+      { title: "Tools", icon: Wrench },
+      { title: "System", icon: Activity },
+    ],
+  },
+];
