@@ -308,6 +308,11 @@ type CatalogPublicProductsV1 struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type CatalogPublicTrendingV1 struct {
+	ProductID string `json:"product_id"`
+	Position  int32  `json:"position"`
+}
+
 type CatalogPublicVariantsV1 struct {
 	ID         string `json:"id"`
 	ProductID  string `json:"product_id"`
@@ -382,6 +387,23 @@ type CatalogSubBrand struct {
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
 	DeletedAt *time.Time `json:"deleted_at"`
+}
+
+type CatalogTrending struct {
+	ProductID     string    `json:"product_id"`
+	Position      int32     `json:"position"`
+	StarredBy     *string   `json:"starred_by"`
+	StarredByName string    `json:"starred_by_name"`
+	StarredAt     time.Time `json:"starred_at"`
+}
+
+type CatalogTrendingRail struct {
+	ID            bool      `json:"id"`
+	Enabled       bool      `json:"enabled"`
+	Eyebrow       string    `json:"eyebrow"`
+	Heading       string    `json:"heading"`
+	UpdatedByName *string   `json:"updated_by_name"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 type CatalogVariant struct {
@@ -480,6 +502,12 @@ type ContentPublicSiteV1 struct {
 	Version     int32      `json:"version"`
 	Payload     []byte     `json:"payload"`
 	PublishedAt *time.Time `json:"published_at"`
+}
+
+type ContentPublicTrendingRailV1 struct {
+	Enabled bool   `json:"enabled"`
+	Eyebrow string `json:"eyebrow"`
+	Heading string `json:"heading"`
 }
 
 type ContentSiteVersion struct {

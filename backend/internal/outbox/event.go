@@ -23,6 +23,7 @@ const (
 	CollectionChanged     = "collection.changed"
 	PriceChanged          = "price.changed"
 	SitePublished         = "site.published"
+	TrendingChanged       = "trending.changed"
 )
 
 // Entities an event can be about.
@@ -30,6 +31,7 @@ const (
 	EntityProduct    = "product"
 	EntityCollection = "collection"
 	EntitySite       = "site"
+	EntityTrending   = "trending"
 )
 
 // MaxTags is the most tags one event carries.

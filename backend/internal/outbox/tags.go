@@ -37,6 +37,9 @@ func CollectionTags(id, slug string, oldSlugs []string) []string {
 // PriceTags lists what a price change clears: the product and the products list.
 func PriceTags(productID string) []string { return []string{"product:" + productID, "products"} }
 
+// TrendingTags lists the trending rail on the home page.
+func TrendingTags() []string { return []string{"trending"} }
+
 // SiteTags lists the site document.
 func SiteTags() []string { return []string{"site"} }
 
