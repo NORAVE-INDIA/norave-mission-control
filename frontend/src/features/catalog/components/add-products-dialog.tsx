@@ -22,9 +22,9 @@ import { ProductThumb } from "./product-row-parts";
 const SIZES = [20, 50] as const;
 export const MAX_PRODUCTS_IN_COLLECTION = 500;
 
-type RowProps = { product: ProductSummary; picked: boolean; already: boolean; onToggle: (id: string) => void };
+type RowProps = { product: ProductSummary; picked: boolean; already: boolean; alreadyText: string; onToggle: (id: string) => void };
 
-const Row = memo(function Row({ product, picked, already, onToggle }: RowProps) {
+const Row = memo(function Row({ product, picked, already, alreadyText, onToggle }: RowProps) {
   const id = `add-${product.id}`;
   return (
     <li className="flex min-h-14 items-center gap-3 border-b border-border px-4 py-2 last:border-b-0 sm:px-5">
@@ -33,7 +33,7 @@ const Row = memo(function Row({ product, picked, already, onToggle }: RowProps) 
         <ProductThumb url={product.image_url} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-foreground">{product.name}</span>
-          <span className="block truncate text-xs text-muted-foreground">{already ? "Already in this collection" : product.slug}</span>
+          <span className="block truncate text-xs text-muted-foreground">{already ? alreadyText : product.slug}</span>
         </span>
         <StockBadge state={product.stock_state} />
       </label>
@@ -41,9 +41,22 @@ const Row = memo(function Row({ product, picked, already, onToggle }: RowProps) 
   );
 });
 
-type Props = { open: boolean; onOpenChange: (open: boolean) => void; /** Products already in the collection. */ exclude: readonly string[]; onPick: (ids: string[]) => void };
+type Props = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Products already in the collection (or the look). */
+  exclude: readonly string[];
+  onPick: (ids: string[]) => void;
+  /** Wording and limit. The defaults are for a collection. */
+  title?: string;
+  description?: string;
+  alreadyText?: string;
+  max?: number;
+};
 
-function Body({ exclude, onPick, onClose }: Omit<Props, "open" | "onOpenChange"> & { onClose: () => void }) {
+type BodyProps = Required<Pick<Props, "exclude" | "onPick" | "alreadyText" | "max">> & { onClose: () => void };
+
+function Body({ exclude, onPick, onClose, alreadyText, max }: BodyProps) {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<(typeof SIZES)[number]>(20);
@@ -52,7 +65,7 @@ function Body({ exclude, onPick, onClose }: Omit<Props, "open" | "onOpenChange">
   const toggle = useCallback((id: string) => setPicked((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id])), []);
   const have = new Set(exclude);
   const data = list.data;
-  const room = MAX_PRODUCTS_IN_COLLECTION - exclude.length;
+  const room = max - exclude.length;
 
   return (
     <>
@@ -77,7 +90,7 @@ function Body({ exclude, onPick, onClose }: Omit<Props, "open" | "onOpenChange">
         ) : data ? (
           <ul aria-label="Products" aria-busy={list.isFetching} className={cn(list.isFetching && "opacity-60 transition-opacity")}>
             {data.items.map((p) => (
-              <Row key={p.id} product={p} picked={picked.includes(p.id)} already={have.has(p.id)} onToggle={toggle} />
+              <Row key={p.id} product={p} picked={picked.includes(p.id)} already={have.has(p.id)} alreadyText={alreadyText} onToggle={toggle} />
             ))}
           </ul>
         ) : null}
@@ -85,7 +98,7 @@ function Body({ exclude, onPick, onClose }: Omit<Props, "open" | "onOpenChange">
       {data && data.total > size ? <Pagination page={page} size={size} total={data.total} sizes={SIZES} onPageChange={setPage} onSizeChange={(s) => { setSize(s); setPage(1); }} /> : null}
       <footer className="flex flex-col gap-3 border-t border-border bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <p role="status" aria-live="polite" className={cn("text-xs tabular-nums", picked.length > room ? "text-danger" : "text-muted-foreground")}>
-          {picked.length > room ? `A collection holds at most ${MAX_PRODUCTS_IN_COLLECTION} products.` : `${picked.length} picked`}
+          {picked.length > room ? `This holds at most ${max} products.` : `${picked.length} picked`}
         </p>
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
           <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" onClick={onClose}>
@@ -101,7 +114,16 @@ function Body({ exclude, onPick, onClose }: Omit<Props, "open" | "onOpenChange">
 }
 
 /** Search the products, tick the ones to add. Products already in the collection show as added. */
-export function AddProductsDialog({ open, onOpenChange, exclude, onPick }: Props) {
+export function AddProductsDialog({
+  open,
+  onOpenChange,
+  exclude,
+  onPick,
+  title = "Add products",
+  description = "Tick the products to put in this collection.",
+  alreadyText = "Already in this collection",
+  max = MAX_PRODUCTS_IN_COLLECTION,
+}: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -109,10 +131,10 @@ export function AddProductsDialog({ open, onOpenChange, exclude, onPick }: Props
         className="top-auto bottom-0 left-0 flex max-h-[92dvh] w-full max-w-full translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-b-none p-0 max-sm:data-closed:slide-out-to-bottom-8 max-sm:data-open:slide-in-from-bottom-8 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:h-[min(40rem,calc(100dvh-4rem))] sm:max-w-xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl"
       >
         <header className="border-b border-border px-4 py-3 sm:px-5">
-          <DialogTitle className="font-display text-lg leading-snug">Add products</DialogTitle>
-          <DialogDescription>Tick the products to put in this collection.</DialogDescription>
+          <DialogTitle className="font-display text-lg leading-snug">{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </header>
-        {open ? <Body exclude={exclude} onPick={onPick} onClose={() => onOpenChange(false)} /> : null}
+        {open ? <Body exclude={exclude} onPick={onPick} alreadyText={alreadyText} max={max} onClose={() => onOpenChange(false)} /> : null}
       </DialogContent>
     </Dialog>
   );

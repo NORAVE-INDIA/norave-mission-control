@@ -89,13 +89,19 @@ func Wire(deps *httpapi.Deps, p Params) {
 			intSvc.WithTester(k, t)
 		}
 	}
-	authSvc := auth.NewService(p.Pool, auth.Settings{
-		PublicBaseURL: cfg.PublicBaseURL, SessionSecret: cfg.SessionSecret, TOTPKey: cfg.TOTPKey, Dev: cfg.IsDev(), DevSkip2FA: cfg.DevSkip2FA, LooseSignInLimits: cfg.LooseSignInLimits,
-	}, ts, p.Now)
 	mediaBase := p.MediaBaseURL
 	if mediaBase == "" {
 		mediaBase = cfg.MediaPublicBaseURL
 	}
+	// Profile pictures live in the media bucket, so they show only when media storage is set up.
+	avatarBase := ""
+	if p.Media != nil {
+		avatarBase = mediaBase
+	}
+	authSvc := auth.NewService(p.Pool, auth.Settings{
+		PublicBaseURL: cfg.PublicBaseURL, SessionSecret: cfg.SessionSecret, TOTPKey: cfg.TOTPKey, Dev: cfg.IsDev(), DevSkip2FA: cfg.DevSkip2FA, LooseSignInLimits: cfg.LooseSignInLimits,
+		MediaBaseURL: avatarBase,
+	}, ts, p.Now)
 	store := p.Store
 	if store == nil {
 		store, _ = outbox.NewClient(cfg.StoreInternalURL, cfg.InternalKeys, nil, p.Now) // missing settings leave the calls queued

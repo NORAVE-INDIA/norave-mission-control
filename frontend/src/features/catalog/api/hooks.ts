@@ -6,7 +6,7 @@ import { apiGet, apiSend, noContent } from "@/lib/api/client";
 
 import { toApiQuery, type ProductFilters } from "../lib/product-filters";
 import { collectionKeys, productKeys, subBrandKeys } from "./keys";
-import { productListSchema, productSchema, subBrandListSchema, subBrandSchema, type Product, type ProductList } from "./schemas";
+import { productListSchema, productSchema, subBrandListSchema, subBrandSchema, type LookbookInput, type Product, type ProductList } from "./schemas";
 
 const enc = encodeURIComponent;
 
@@ -76,6 +76,15 @@ export function useSetImages(id: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (assetIds: string[]) => apiSend("PUT", `/v1/products/${enc(id)}/images`, { asset_ids: assetIds }, productSchema),
+    onSuccess: (p) => storeProduct(qc, p),
+  });
+}
+
+/** The lookbook switch and looks save at once. The answer is the whole product. */
+export function useSetLookbook(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: LookbookInput) => apiSend("PUT", `/v1/products/${enc(id)}/lookbook`, input, productSchema),
     onSuccess: (p) => storeProduct(qc, p),
   });
 }

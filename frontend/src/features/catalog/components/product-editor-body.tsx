@@ -31,6 +31,7 @@ import { BasicsSection } from "./basics-section";
 import { EditorHeader } from "./editor-header";
 import { ImagesSection } from "./images-section";
 import { LegalSection } from "./legal-section";
+import { LookbookSection } from "./lookbook-section";
 import { PricesSection } from "./prices-section";
 import { DeleteProductDialog } from "./product-actions";
 import { ReadinessPanel } from "./readiness-panel";
@@ -183,6 +184,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
         <div className="grid min-w-0 gap-6 pb-6">
           <BasicsSection product={product} disabled={sectionsOff} />
           <ImagesSection product={product} disabled={!editable} />
+          <LookbookSection product={product} disabled={!editable} />
           <VariantsSection product={product} disabled={!editable} />
           <PricesSection product={product} canPrice={can("price.change")} editable={editable} />
           <StockSection product={product} canAdjust={can("stock.adjust")} />

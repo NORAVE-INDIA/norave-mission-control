@@ -4,6 +4,7 @@ import type { ReadinessItem } from "../api/schemas";
 export const SECTIONS = [
   { id: "basics", label: "Basics" },
   { id: "images", label: "Images" },
+  { id: "lookbook", label: "Lookbook" },
   { id: "variants", label: "Variants" },
   { id: "prices", label: "Prices" },
   { id: "stock", label: "Stock" },
@@ -17,6 +18,7 @@ export type SectionId = (typeof SECTIONS)[number]["id"];
 /** Where each readiness code is fixed. The server also sends a section, which is used for any code not listed here. */
 const CODE_SECTION: Record<string, SectionId> = {
   NO_IMAGE: "images",
+  LOOKBOOK_TOO_FEW: "lookbook",
   NO_VARIANT: "variants",
   NO_PRICE: "prices",
   NO_STOCK: "stock",

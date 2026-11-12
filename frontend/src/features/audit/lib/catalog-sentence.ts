@@ -7,6 +7,7 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "product.created", label: "Product created" },
   { value: "product.updated", label: "Product changed" },
   { value: "product.images_updated", label: "Product images changed" },
+  { value: "product.lookbook_updated", label: "Product lookbook changed" },
   { value: "product.deleted", label: "Product deleted" },
   { value: "product.restored", label: "Product restored" },
   { value: "product.duplicated", label: "Product duplicated" },
@@ -109,6 +110,12 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       return `Changed ${named("product", product(item))}`;
     case "product.images_updated":
       return `Changed the images of ${product(item)}`;
+    case "product.lookbook_updated": {
+      const on = (item.after as { enabled?: unknown } | null)?.enabled === true;
+      const looks = num(item, "looks");
+      const count = looks === null ? "" : `, ${looks} ${looks === 1 ? "look" : "looks"}`;
+      return `Lookbook ${on ? "on" : "off"} for ${product(item)}${count}`;
+    }
     case "product.deleted":
       return `Moved ${named("product", product(item))} to the trash`;
     case "product.restored":
