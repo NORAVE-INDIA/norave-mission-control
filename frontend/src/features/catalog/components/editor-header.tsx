@@ -16,6 +16,8 @@ type Props = {
   statusBadge: React.ReactNode;
   publishButton?: React.ReactNode;
   publishItems?: React.ReactNode;
+  /** The star for the trending rail, live at once. */
+  star?: React.ReactNode;
   /** "Saved", "Unsaved changes" or "Saving". */
   indicator: string;
   /** Shows the Duplicate and Delete menu. */
@@ -29,7 +31,7 @@ type Props = {
  * The top of the editor: back link, name, Draft mark, whether it is saved, and the menu.
  * Sticks under the top bar, with the section tabs on phones.
  */
-export function EditorHeader({ name, inTrash, statusBadge, publishButton, publishItems, indicator, canManage, active, onDuplicate, onDelete }: Props) {
+export function EditorHeader({ name, inTrash, statusBadge, publishButton, publishItems, star, indicator, canManage, active, onDuplicate, onDelete }: Props) {
   return (
     <div className="sticky top-14 z-20 -mx-4 border-b border-border bg-background/95 px-4 pt-3 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 lg:pb-3">
       <Link href="/products" className="inline-flex min-h-8 items-center gap-1 text-xs text-muted-foreground hover:text-foreground focus-visible:text-foreground">
@@ -45,6 +47,7 @@ export function EditorHeader({ name, inTrash, statusBadge, publishButton, publis
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+        {star}
         {publishButton}
         {(canManage && !inTrash) || publishItems ? (
           <DropdownMenu>

@@ -81,10 +81,10 @@ export function NameCell({ product }: { product: ProductSummary }) {
   );
 }
 
-type CardProps = { product: ProductSummary; restore?: (product: ProductSummary) => void };
+type CardProps = { product: ProductSummary; restore?: (product: ProductSummary) => void; star?: React.ReactNode };
 
 /** The phone card: picture left, then name, price and stock. The whole card is the link, at least 44 px tall. */
-export const ProductCard = memo(function ProductCard({ product, restore }: CardProps) {
+export const ProductCard = memo(function ProductCard({ product, restore, star }: CardProps) {
   return (
     <div className="flex items-center gap-3">
       <Link href={`/products/${product.id}`} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
@@ -96,6 +96,7 @@ export const ProductCard = memo(function ProductCard({ product, restore }: CardP
           <span className="text-xs text-muted-foreground">{product.variant_count === 1 ? "1 variant" : `${product.variant_count} variants`}</span>
         </span>
       </Link>
+      {star}
       {restore && product.deleted_at ? (
         <Button type="button" variant="outline" className="h-11 shrink-0 px-3" onClick={() => restore(product)}>
           Restore

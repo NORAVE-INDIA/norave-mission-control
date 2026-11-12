@@ -45,6 +45,10 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "leads.saved", label: "Leads added" },
   { value: "lead.updated", label: "Lead changed" },
   { value: "lead.deleted", label: "Lead deleted" },
+  { value: "trending.starred", label: "Starred for trending" },
+  { value: "trending.unstarred", label: "Unstarred from trending" },
+  { value: "trending.reordered", label: "Trending rail reordered" },
+  { value: "trending.rail_saved", label: "Trending rail settings saved" },
   { value: "subbrand.created", label: "Sub brand created" },
   { value: "subbrand.updated", label: "Sub brand changed" },
   { value: "subbrand.deleted", label: "Sub brand deleted" },
@@ -210,6 +214,16 @@ export function describeCatalogAudit(item: AuditItem): string | null {
     case "lead.deleted": {
       const b = item.before as { name?: string } | null;
       return `Deleted the lead ${b?.name ?? ""}`.trim();
+    }
+    case "trending.starred":
+      return `Starred ${product(item)} for the trending rail`;
+    case "trending.unstarred":
+      return `Took ${product(item)} off the trending rail`;
+    case "trending.reordered":
+      return "Changed the order of the trending rail";
+    case "trending.rail_saved": {
+      const a = item.after as { enabled?: boolean } | null;
+      return a?.enabled ? "Saved the trending rail, showing on the home page" : "Saved the trending rail, hidden from the home page";
     }
     case "variant.amazon_sku_set": {
       const a = item.after as { name?: string; sku?: string; amazon_sku?: string | null } | null;

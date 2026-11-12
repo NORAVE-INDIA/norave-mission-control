@@ -19,6 +19,7 @@ import type { ProductSummary } from "../api/schemas";
 import { DEFAULT_FILTERS, hasFilters, parseFilters, toSearch, type ProductFilters } from "../lib/product-filters";
 import { NewProductDialog } from "./new-product-dialog";
 import { NameCell, PriceText, ProductCard, StatusBadge, StockCell, UpdatedText } from "./product-row-parts";
+import { StarButton } from "./star-button";
 import { ProductsToolbar } from "./products-toolbar";
 import { RestoreDialog } from "./restore-dialog";
 
@@ -54,6 +55,7 @@ export function ProductsView() {
   const trash = filters.view === "trash";
   const columns = useMemo<Column<ProductSummary>[]>(
     () => [
+      ...(trash ? [] : [{ id: "star", header: "Trending", className: "w-16", cell: (p: ProductSummary) => <StarButton id={p.id} name={p.name} onNotice={showNotice} /> }]),
       { id: "name", header: "Product", cell: (p) => <NameCell product={p} /> },
       { id: "sub", header: "Sub brand", cell: (p) => <span className="text-sm text-muted-foreground">{p.sub_brand_name ?? "None"}</span> },
       { id: "price", header: "Price", cell: (p) => <PriceText product={p} /> },
@@ -74,7 +76,7 @@ export function ProductsView() {
           ),
       },
     ],
-    [trash, canManage, askRestore],
+    [trash, canManage, askRestore, showNotice],
   );
 
   const data = list.data;
@@ -113,7 +115,7 @@ export function ProductsView() {
           )
         ) : data ? (
           <>
-            <EntityTable label={trash ? "Deleted products" : "Products"} columns={columns} rows={data.items} rowKey={(p) => p.id} onRowClick={open} renderCard={(p) => <ProductCard product={p} restore={trash && canManage ? askRestore : undefined} />} />
+            <EntityTable label={trash ? "Deleted products" : "Products"} columns={columns} rows={data.items} rowKey={(p) => p.id} onRowClick={open} renderCard={(p) => <ProductCard product={p} restore={trash && canManage ? askRestore : undefined} star={trash ? undefined : <StarButton id={p.id} name={p.name} onNotice={showNotice} />} />} />
             <Pagination page={filters.page} size={filters.size} total={data.total} onPageChange={(page) => go({ ...filters, page })} onSizeChange={(size) => go({ ...filters, size, page: 1 })} />
           </>
         ) : null}

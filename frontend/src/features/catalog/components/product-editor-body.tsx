@@ -39,6 +39,7 @@ import { RestoreDialog } from "./restore-dialog";
 import { SaveBar } from "./save-bar";
 import { SectionRail } from "./section-nav";
 import { SeoSection } from "./seo-section";
+import { StarButton } from "./star-button";
 import { StockSection } from "./stock-section";
 import { VariantsSection } from "./variants-section";
 
@@ -150,6 +151,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
         statusBadge={<PublishStatus status={product.status} hasChanges={product.has_unpublished_changes} deleted={deleted} />}
         publishButton={<PublishButton facts={facts} onAsk={setAsk} />}
         publishItems={<PublishMenuItems facts={facts} onAsk={setAsk} />}
+        star={deleted ? undefined : <StarButton variant="label" id={product.id} name={product.name} onNotice={showNotice} />}
         indicator={editable ? indicator : ""}
         canManage={can("catalog.manage")}
         active={active}

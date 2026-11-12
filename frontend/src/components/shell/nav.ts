@@ -17,6 +17,7 @@ import {
   ReceiptText,
   ScrollText,
   ShoppingBag,
+  Star,
   Store,
   UserCog,
   Users,
@@ -46,6 +47,7 @@ export const NAV: NavGroup[] = [
     items: [
       { title: "Products", icon: Package, href: "/products", permission: "catalog.view" },
       { title: "Collections", icon: Layers, href: "/collections", permission: "catalog.view" },
+      { title: "Trending", icon: Star, href: "/trending", permission: "catalog.view" },
       { title: "Site content", icon: PanelsTopLeft, href: "/site", permission: "content.view" },
       { title: "Media", icon: Images, href: "/media", permission: "media.view" },
       { title: "Pages", icon: FileText },
