@@ -1,63 +1,17 @@
 "use client";
 
-import { Search, Star } from "lucide-react";
-import { memo, useCallback, useId, useState } from "react";
+import { Search } from "lucide-react";
+import { useCallback, useId, useState } from "react";
 
 import { DetailSheet } from "@/components/shared/detail-sheet";
 import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/client";
-import { cn } from "@/lib/utils";
 
 import { useSaveLeads, useSearchPlaces } from "../api/hooks";
 import { LEAD_KINDS, type Place } from "../api/schemas";
-import { ratingText } from "../lib/contact";
-
-type RowProps = { place: Place; picked: boolean; onToggle: (id: string) => void };
-
-const Row = memo(function Row({ place, picked, onToggle }: RowProps) {
-  const saved = Boolean(place.saved_id);
-  const id = `place-${place.place_id}`;
-  const rating = ratingText(place.rating, place.reviews);
-  return (
-    <li className="flex min-h-14 items-start gap-3 border-b border-border px-4 py-3 last:border-b-0 sm:px-5">
-      <Checkbox id={id} className="mt-1" checked={picked || saved} disabled={saved} onCheckedChange={() => onToggle(place.place_id)} />
-      <label htmlFor={id} className={cn("grid min-w-0 flex-1 cursor-pointer gap-0.5", saved && "cursor-not-allowed opacity-60")}>
-        <span className="text-sm font-medium text-foreground">{place.name}</span>
-        <span className="text-xs text-muted-foreground">{[place.category, place.city].filter(Boolean).join(", ") || "No category"}</span>
-        <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-          {place.phone ? <span>{place.phone}</span> : <span>No phone listed</span>}
-          {rating ? (
-            <span className="inline-flex items-center gap-1">
-              <Star aria-hidden className="size-3" strokeWidth={1.5} />
-              {rating}
-            </span>
-          ) : null}
-          {saved ? <span className="text-foreground">Already in leads</span> : null}
-        </span>
-      </label>
-    </li>
-  );
-});
-
-function ResultsSkeleton() {
-  return (
-    <div aria-busy aria-label="Searching" className="divide-y divide-border">
-      {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="flex gap-3 px-5 py-3">
-          <Skeleton className="size-4" />
-          <div className="grid flex-1 gap-1.5">
-            <Skeleton className={cn("h-4", skeletonWidth(i))} />
-            <Skeleton className={cn("h-3", skeletonWidth(i + 2))} />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
+import { PlaceRow, PlaceRowsSkeleton, placeKey } from "./place-rows";
 
 /**
  * Search Google Places ("leather belt makers in a city"), tick the useful ones and save them as leads.
@@ -75,7 +29,7 @@ export function FindPlacesSheet({ open, onOpenChange, onSaved }: { open: boolean
   const search = useSearchPlaces();
   const save = useSaveLeads();
 
-  const toggle = useCallback((id: string) => setPicked((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id])), []);
+  const toggle = useCallback((key: string) => setPicked((now) => (now.includes(key) ? now.filter((x) => x !== key) : [...now, key])), []);
   const run = (more: boolean) => {
     const q = more ? asked : query.trim();
     if (q.length < 3) return;
@@ -85,19 +39,19 @@ export function FindPlacesSheet({ open, onOpenChange, onSaved }: { open: boolean
         onSuccess: (r) => {
           setAsked(q);
           setNext(r.next_token);
-          setPlaces((now) => (more ? [...now, ...r.places.filter((p) => !now.some((x) => x.place_id === p.place_id))] : r.places));
+          setPlaces((now) => (more ? [...now, ...r.places.filter((p) => !now.some((x) => placeKey(x) === placeKey(p)))] : r.places));
           if (!more) setPicked([]);
         },
       },
     );
   };
   const saveNow = () => {
-    const chosen = places.filter((p) => picked.includes(p.place_id));
+    const chosen = places.filter((p) => picked.includes(placeKey(p)));
     save.mutate(
       { kind, places: chosen },
       {
         onSuccess: (r) => {
-          setPlaces((now) => now.map((p) => (picked.includes(p.place_id) ? { ...p, saved_id: "saved" } : p)));
+          setPlaces((now) => now.map((p) => (picked.includes(placeKey(p)) ? { ...p, saved_id: "saved" } : p)));
           setPicked([]);
           onSaved(r.skipped ? `${r.saved} saved, ${r.skipped} already in leads.` : `${r.saved} saved to leads.`);
         },
@@ -148,7 +102,7 @@ export function FindPlacesSheet({ open, onOpenChange, onSaved }: { open: boolean
         </div>
       </form>
       {search.isPending && places.length === 0 ? (
-        <ResultsSkeleton />
+        <PlaceRowsSkeleton label="Searching" />
       ) : search.error ? (
         <p role="alert" className="p-5 text-sm text-danger">
           {errorMessage(search.error)}
@@ -162,7 +116,7 @@ export function FindPlacesSheet({ open, onOpenChange, onSaved }: { open: boolean
           </p>
           <ul aria-label="Places found" className="mt-1">
             {places.map((p) => (
-              <Row key={p.place_id} place={p} picked={picked.includes(p.place_id)} onToggle={toggle} />
+              <PlaceRow key={placeKey(p)} place={p} picked={picked.includes(placeKey(p))} onToggle={toggle} />
             ))}
           </ul>
           {next ? (

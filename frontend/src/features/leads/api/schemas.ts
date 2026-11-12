@@ -66,7 +66,25 @@ export type SearchResult = z.infer<typeof searchResultSchema>;
 export const saveResultSchema = z.object({ saved: z.number(), skipped: z.number(), ids: z.array(z.string()).default([]) });
 export type SaveResult = z.infer<typeof saveResultSchema>;
 
-export const summarySchema = z.object({ connected: z.boolean(), total: z.number(), by_status: z.record(z.string(), z.number()) });
+export const summarySchema = z.object({
+  connected: z.boolean(),
+  scraper: z.boolean().default(false),
+  total: z.number(),
+  by_status: z.record(z.string(), z.number()),
+});
+
+/** The Google Maps search running on the Mac, or the last one finished. */
+export const scrapeJobSchema = z.object({
+  running: z.boolean(),
+  queries: z.array(z.string()).default([]),
+  depth: z.number().default(2),
+  started_at: z.string().nullish(),
+  finished_at: z.string().nullish(),
+  places: z.array(placeSchema).default([]),
+  error: z.string().default(""),
+  by: z.string().default(""),
+});
+export type ScrapeJob = z.infer<typeof scrapeJobSchema>;
 export type LeadsSummary = z.infer<typeof summarySchema>;
 
 export type LeadPatch = { kind: string; status: string; notes: string; next_follow_up: string };

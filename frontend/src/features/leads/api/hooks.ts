@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiGet, apiSend, noContent } from "@/lib/api/client";
 
-import { leadListSchema, leadSchema, saveResultSchema, searchResultSchema, summarySchema, type LeadPatch, type Place } from "./schemas";
+import { leadListSchema, leadSchema, saveResultSchema, scrapeJobSchema, searchResultSchema, summarySchema, type LeadPatch, type Place } from "./schemas";
 
 export const leadKeys = {
   all: ["leads"] as const,
@@ -32,6 +32,32 @@ export function useLeads(q: string, status: string, kind: string, page: number, 
 export function useSearchPlaces() {
   return useMutation({
     mutationFn: (body: { query: string; page_token?: string }) => apiSend("POST", "/v1/leads/search", body, searchResultSchema, { timeoutMs: 30_000 }),
+  });
+}
+
+/** The Google Maps search on the Mac. Asked every 3 seconds while it runs. */
+export function useScrapeJob(enabled: boolean) {
+  return useQuery({
+    queryKey: [...leadKeys.all, "scrape"],
+    queryFn: ({ signal }) => apiGet("/v1/leads/scrape", scrapeJobSchema, signal),
+    enabled,
+    refetchInterval: (q) => (q.state.data?.running ? 3000 : false),
+  });
+}
+
+export function useStartScrape() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { queries: string[]; depth: number }) => apiSend("POST", "/v1/leads/scrape", body, scrapeJobSchema),
+    onSuccess: (job) => qc.setQueryData([...leadKeys.all, "scrape"], job),
+  });
+}
+
+export function useStopScrape() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiSend("DELETE", "/v1/leads/scrape", undefined, noContent),
+    onSettled: () => qc.invalidateQueries({ queryKey: [...leadKeys.all, "scrape"] }),
   });
 }
 

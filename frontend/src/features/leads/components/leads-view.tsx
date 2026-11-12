@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, MapPinned, Search, Upload } from "lucide-react";
+import { Download, Map as MapIcon, MapPinned, Search, Upload } from "lucide-react";
 import Link from "next/link";
 import { memo, useMemo, useState } from "react";
 
@@ -23,6 +23,7 @@ import { followUpText, kindLabel, statusLabel } from "../lib/contact";
 import { FindPlacesSheet } from "./find-places-sheet";
 import { ImportCsvDialog } from "./import-csv-dialog";
 import { LeadSheet } from "./lead-sheet";
+import { MapsSearchSheet } from "./maps-search-sheet";
 
 const BUTTON = "h-11 px-4 sm:h-9";
 
@@ -53,6 +54,7 @@ export function LeadsView() {
   const list = useLeads(q, status, "", page, size);
   const summary = useLeadsSummary();
   const [finding, setFinding] = useState(false);
+  const [mapping, setMapping] = useState(false);
   const [importing, setImporting] = useState(false);
   const [open, setOpen] = useState<Lead | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -69,6 +71,7 @@ export function LeadsView() {
   );
 
   const connected = summary.data?.connected === true;
+  const scraper = summary.data?.scraper === true;
   const counts = summary.data?.by_status ?? {};
 
   return (
@@ -80,7 +83,12 @@ export function LeadsView() {
           <div className="flex flex-wrap gap-2">
             {canManage ? (
               <>
-                <Button className={BUTTON} onClick={() => setFinding(true)} disabled={!connected}>
+                {scraper ? (
+                  <Button className={BUTTON} onClick={() => setMapping(true)}>
+                    <MapIcon aria-hidden /> Search Google Maps
+                  </Button>
+                ) : null}
+                <Button variant={scraper ? "outline" : "default"} className={BUTTON} onClick={() => setFinding(true)} disabled={!connected}>
                   <Search aria-hidden /> Find places
                 </Button>
                 <Button variant="outline" className={BUTTON} onClick={() => setImporting(true)}>
@@ -98,7 +106,7 @@ export function LeadsView() {
         {notice ? <p className="text-foreground">{notice}</p> : null}
         {summary.data && !connected && canManage ? (
           <p className="text-muted-foreground">
-            Find places needs a Google Places key. Add it in{" "}
+            {scraper ? "Search Google Maps runs on this Mac. " : ""}Find places needs a Google Places key. Add it in{" "}
             <Link href="/integrations" className="text-foreground underline underline-offset-4">
               Integrations
             </Link>
@@ -130,7 +138,7 @@ export function LeadsView() {
           icon={MapPinned}
           title={q || status ? "No lead matches" : "No leads yet"}
           text={q || status ? "Try other words or another tab." : "Find places on Google or import a CSV of shops and makers."}
-          action={canManage && !q && !status ? <Button className={BUTTON} onClick={() => (connected ? setFinding(true) : setImporting(true))}>{connected ? "Find places" : "Import CSV"}</Button> : undefined}
+          action={canManage && !q && !status ? <Button className={BUTTON} onClick={() => (scraper ? setMapping(true) : connected ? setFinding(true) : setImporting(true))}>{scraper ? "Search Google Maps" : connected ? "Find places" : "Import CSV"}</Button> : undefined}
         />
       ) : (
         <>
@@ -155,6 +163,7 @@ export function LeadsView() {
         </>
       )}
       <FindPlacesSheet open={finding} onOpenChange={setFinding} onSaved={setNotice} />
+      <MapsSearchSheet open={mapping} onOpenChange={setMapping} onSaved={setNotice} />
       <ImportCsvDialog open={importing} onOpenChange={setImporting} onDone={setNotice} />
       <LeadSheet lead={open} canManage={canManage} onClose={(text) => { setOpen(null); if (text) setNotice(text); }} />
     </>

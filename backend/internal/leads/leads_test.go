@@ -114,6 +114,10 @@ func TestCityOf(t *testing.T) {
 	if got := cityOf("Shop 4, Main Road, Sometown, Somestate 100001, Somecountry"); got != "Sometown" {
 		t.Fatalf("city: %q", got)
 	}
+	// The scraper's addresses stop at the state and postcode, with an area before the city.
+	if got := cityOf("117/G-1, Area Nagar, Sometown, Somestate 208010"); got != "Sometown" {
+		t.Fatalf("scraper address: %q", got)
+	}
 	if got := cityOf("Somewhere"); got != "" {
 		t.Fatalf("short address: %q", got)
 	}
