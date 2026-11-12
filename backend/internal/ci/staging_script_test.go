@@ -72,8 +72,8 @@ func TestVaultKeysGetAVersionOnlyWhenNoneIsEnabled(t *testing.T) {
 		t.Fatalf("an existing key must never be replaced (ok=%v):\n%s", ok, calls)
 	}
 	calls, ok = runVaultKeyBlock(t, "none")
-	if !ok || strings.Count(calls, "versions add") != 2 {
-		t.Fatalf("a missing key must get a first version for both secrets (ok=%v):\n%s", ok, calls)
+	if !ok || strings.Count(calls, "versions add") != 3 {
+		t.Fatalf("a missing key must get a first version for all three secrets (ok=%v):\n%s", ok, calls)
 	}
 	if !strings.Contains(calls, "--filter state=enabled") || !strings.Contains(calls, "--limit 1") {
 		t.Fatalf("the check must list enabled versions:\n%s", calls)
