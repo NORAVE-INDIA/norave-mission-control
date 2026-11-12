@@ -100,17 +100,25 @@ func (t *TurnstileSecrets) get(ctx context.Context) (secret, site string, err er
 	if t.loaded && t.now().Sub(t.loadedAt) < t.ttl {
 		return t.secret, t.siteKey, t.err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	// The read is shared by every sign in, so it must not die with the one request
+	// that triggered it (a person closing the tab would otherwise lock others out).
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	secret, secretErr := t.read(ctx, t.key+".secret_key")
 	site, siteErr := t.read(ctx, t.key+".site_key")
-	t.secret, t.siteKey, t.loadedAt, t.loaded = secret, site, t.now(), true
-	t.err, t.ttl = nil, cacheTTL
-	if secretErr != nil || siteErr != nil {
-		t.secret, t.siteKey, t.err, t.ttl = "", "", ErrKeysUnreadable, failureTTL
+	if err := errors.Join(secretErr, siteErr); err != nil {
+		// Refuse this sign in either way. Remember only a key that will not decrypt;
+		// a passing database error is read again on the next sign in.
+		t.loaded = errors.Is(err, errUndecryptable)
+		t.secret, t.siteKey, t.err, t.loadedAt, t.ttl = "", "", ErrKeysUnreadable, t.now(), failureTTL
+		return "", "", ErrKeysUnreadable
 	}
-	return t.secret, t.siteKey, t.err
+	t.secret, t.siteKey, t.err, t.loadedAt, t.loaded, t.ttl = secret, site, nil, t.now(), true, cacheTTL
+	return t.secret, t.siteKey, nil
 }
+
+// errUndecryptable marks a saved key that is there but cannot be opened.
+var errUndecryptable = errors.New("saved key cannot be decrypted")
 
 // read returns one saved value, "" with a nil error when it is not saved.
 func (t *TurnstileSecrets) read(ctx context.Context, key string) (string, error) {
@@ -125,7 +133,7 @@ func (t *TurnstileSecrets) read(ctx context.Context, key string) (string, error)
 	value, _, err := crypto.OpenItem(t.master, item.ID, item.Name, sealedOf(item))
 	if err != nil {
 		slog.ErrorContext(ctx, "A Turnstile key in the Vault could not be decrypted, sign in is refused until it can", "integration_key", key)
-		return "", err
+		return "", errors.Join(errUndecryptable, err)
 	}
 	return string(value), nil
 }
