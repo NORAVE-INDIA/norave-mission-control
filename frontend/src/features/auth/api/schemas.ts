@@ -48,7 +48,9 @@ export type Permission =
   | "amazon.view"
   | "amazon.check"
   | "leads.view"
-  | "leads.manage";
+  | "leads.manage"
+  | "seller.view"
+  | "seller.manage";
 
 export const sessionSchema = z.object({
   user: z.object({

@@ -49,6 +49,8 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "trending.unstarred", label: "Unstarred from trending" },
   { value: "trending.reordered", label: "Trending rail reordered" },
   { value: "trending.rail_saved", label: "Trending rail settings saved" },
+  { value: "seller.saved", label: "Seller details saved" },
+  { value: "seller.signature_added", label: "Invoice signature added" },
   { value: "subbrand.created", label: "Sub brand created" },
   { value: "subbrand.updated", label: "Sub brand changed" },
   { value: "subbrand.deleted", label: "Sub brand deleted" },
@@ -224,6 +226,15 @@ export function describeCatalogAudit(item: AuditItem): string | null {
     case "trending.rail_saved": {
       const a = item.after as { enabled?: boolean } | null;
       return a?.enabled ? "Saved the trending rail, showing on the home page" : "Saved the trending rail, hidden from the home page";
+    }
+    case "seller.saved": {
+      const a = item.after as { version?: number; gstin?: string } | null;
+      return `Saved the seller details for invoices, version ${a?.version ?? ""}`.trim();
+    }
+    case "seller.signature_added": {
+      const a = item.after as { method?: string } | null;
+      const how = a?.method === "typed" ? "typed" : a?.method === "uploaded" ? "uploaded" : "drawn";
+      return `Added a signature for invoices, ${how}`;
     }
     case "variant.amazon_sku_set": {
       const a = item.after as { name?: string; sku?: string; amazon_sku?: string | null } | null;
