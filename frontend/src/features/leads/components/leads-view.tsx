@@ -1,0 +1,159 @@
+"use client";
+
+import { Download, MapPinned, Search, Upload } from "lucide-react";
+import Link from "next/link";
+import { memo, useMemo, useState } from "react";
+
+import { DebouncedSearch } from "@/components/shared/debounced-search";
+import { EmptyState } from "@/components/shared/empty-state";
+import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
+import { PageHeader } from "@/components/shared/page-header";
+import { Pagination } from "@/components/shared/pagination";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
+import { useSession } from "@/features/auth/components/session-provider";
+import { useListParams } from "@/features/amazon/lib/use-list-params";
+import { errorMessage } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
+
+import { useLeads, useLeadsSummary } from "../api/hooks";
+import { LEAD_STATUSES, type Lead } from "../api/schemas";
+import { kindLabel, statusLabel } from "../lib/contact";
+import { FindPlacesSheet } from "./find-places-sheet";
+import { ImportCsvDialog } from "./import-csv-dialog";
+import { LeadSheet } from "./lead-sheet";
+
+const BUTTON = "h-11 px-4 sm:h-9";
+
+const StatusBadge = memo(function StatusBadge({ status }: { status: string }) {
+  return (
+    <Badge variant={status === "partner" ? "default" : "outline"} className={cn(status === "not_interested" && "text-muted-foreground")}>
+      {statusLabel(status)}
+    </Badge>
+  );
+});
+
+function Name({ lead }: { lead: Lead }) {
+  return (
+    <span className="grid min-w-0">
+      <span className="font-medium text-foreground">{lead.name}</span>
+      <span className="truncate text-xs text-muted-foreground">{[kindLabel(lead.kind), lead.category].filter(Boolean).join(", ")}</span>
+    </span>
+  );
+}
+
+/** The Leads page: shops and makers to call or visit, found on Google or imported, and where each one stands. */
+export function LeadsView() {
+  const { can } = useSession();
+  const canManage = can("leads.manage");
+  const { params, page, size, go } = useListParams();
+  const status = LEAD_STATUSES.some((s) => s.value === params.get("status")) ? (params.get("status") ?? "") : "";
+  const q = params.get("q") ?? "";
+  const list = useLeads(q, status, "", page, size);
+  const summary = useLeadsSummary();
+  const [finding, setFinding] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [open, setOpen] = useState<Lead | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const columns = useMemo<Column<Lead>[]>(
+    () => [
+      { id: "name", header: "Name", cell: (r) => <Name lead={r} /> },
+      { id: "city", header: "City", cell: (r) => <span className="text-sm">{r.city || "Not known"}</span> },
+      { id: "phone", header: "Phone", className: "tabular-nums", cell: (r) => <span className="text-sm">{r.phone || "None"}</span> },
+      { id: "status", header: "Where it stands", cell: (r) => <StatusBadge status={r.status} /> },
+      { id: "follow", header: "Follow up", cell: (r) => <span className="text-sm tabular-nums">{r.next_follow_up || "Not set"}</span> },
+    ],
+    [],
+  );
+
+  const connected = summary.data?.connected === true;
+  const counts = summary.data?.by_status ?? {};
+
+  return (
+    <>
+      <PageHeader
+        title="Leads"
+        description="Shops and makers worth a call or a visit, and where each one stands."
+        action={
+          <div className="flex flex-wrap gap-2">
+            {canManage ? (
+              <>
+                <Button className={BUTTON} onClick={() => setFinding(true)} disabled={!connected}>
+                  <Search aria-hidden /> Find places
+                </Button>
+                <Button variant="outline" className={BUTTON} onClick={() => setImporting(true)}>
+                  <Upload aria-hidden /> Import CSV
+                </Button>
+              </>
+            ) : null}
+            <a href="/v1/leads/export.csv" className={cn(buttonVariants({ variant: "outline" }), BUTTON)} download>
+              <Download aria-hidden /> Export CSV
+            </a>
+          </div>
+        }
+      />
+      <div className="mb-4 grid gap-1 text-sm" aria-live="polite">
+        {notice ? <p className="text-foreground">{notice}</p> : null}
+        {summary.data && !connected && canManage ? (
+          <p className="text-muted-foreground">
+            Find places needs a Google Places key. Add it in{" "}
+            <Link href="/integrations" className="text-foreground underline underline-offset-4">
+              Integrations
+            </Link>
+            . A CSV can be imported without it.
+          </p>
+        ) : null}
+      </div>
+      <div className="mb-4 grid gap-3">
+        <Tabs value={status} onValueChange={(v) => go({ status: v, page: "" })}>
+          <TabsList aria-label="Leads by where they stand" className="max-w-full overflow-x-auto">
+            <TabsTab value="">All {summary.data ? summary.data.total : ""}</TabsTab>
+            {LEAD_STATUSES.map((s) => (
+              <TabsTab key={s.value} value={s.value}>
+                {s.label} {counts[s.value] ?? ""}
+              </TabsTab>
+            ))}
+          </TabsList>
+        </Tabs>
+        <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search leads by name, category, address or city" placeholder="Search name, category or city" className="sm:max-w-sm" />
+      </div>
+      {list.isPending ? (
+        <div className="border border-border">
+          <EntityTableSkeleton columns={5} />
+        </div>
+      ) : list.error ? (
+        <p role="alert" className="text-sm text-danger">{errorMessage(list.error)}</p>
+      ) : list.data.items.length === 0 ? (
+        <EmptyState
+          icon={MapPinned}
+          title={q || status ? "No lead matches" : "No leads yet"}
+          text={q || status ? "Try other words or another tab." : "Find places on Google or import a CSV of shops and makers."}
+          action={canManage && !q && !status ? <Button className={BUTTON} onClick={() => (connected ? setFinding(true) : setImporting(true))}>{connected ? "Find places" : "Import CSV"}</Button> : undefined}
+        />
+      ) : (
+        <>
+          <EntityTable
+            label="Leads"
+            columns={columns}
+            rows={list.data.items}
+            rowKey={(r) => r.id}
+            onRowClick={setOpen}
+            renderCard={(r) => (
+              <div className="grid gap-2">
+                <Name lead={r} />
+                <span className="text-sm text-muted-foreground">{[r.city, r.phone].filter(Boolean).join(", ") || "No city or phone"}</span>
+                <StatusBadge status={r.status} />
+              </div>
+            )}
+          />
+          <Pagination page={page} size={size} total={list.data.total} onPageChange={(p) => go({ page: String(p) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
+        </>
+      )}
+      <FindPlacesSheet open={finding} onOpenChange={setFinding} onSaved={setNotice} />
+      <ImportCsvDialog open={importing} onOpenChange={setImporting} onDone={setNotice} />
+      <LeadSheet lead={open} canManage={canManage} onClose={(text) => { setOpen(null); if (text) setNotice(text); }} />
+    </>
+  );
+}

@@ -1,0 +1,145 @@
+"use client";
+
+import { ExternalLink, Globe, MessageCircle, Phone } from "lucide-react";
+import { useId, useState } from "react";
+
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { DetailSheet } from "@/components/shared/detail-sheet";
+import { FormField } from "@/components/shared/form-field";
+import { PxSelect } from "@/components/shared/px-select";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/api/client";
+import { formatStamp } from "@/lib/format";
+
+import { useDeleteLead, useUpdateLead } from "../api/hooks";
+import { LEAD_KINDS, LEAD_STATUSES, type Lead } from "../api/schemas";
+import { ratingText, telHref, webHref, whatsappHref } from "../lib/contact";
+
+const LINK = "inline-flex min-h-11 items-center gap-2 border border-border px-3 text-sm text-foreground transition-colors hover:bg-surface sm:min-h-9";
+
+function ContactLinks({ lead }: { lead: Lead }) {
+  const tel = telHref(lead.phone);
+  const wa = whatsappHref(lead.phone);
+  const web = webHref(lead.website);
+  const map = webHref(lead.maps_url);
+  if (!tel && !web && !map) return <p className="text-sm text-muted-foreground">No phone, website or map link saved.</p>;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {tel ? (
+        <a href={tel} className={LINK}>
+          <Phone aria-hidden className="size-4" strokeWidth={1.5} />
+          Call
+        </a>
+      ) : null}
+      {wa ? (
+        <a href={wa} target="_blank" rel="noopener noreferrer" className={LINK}>
+          <MessageCircle aria-hidden className="size-4" strokeWidth={1.5} />
+          WhatsApp
+        </a>
+      ) : null}
+      {web ? (
+        <a href={web} target="_blank" rel="noopener noreferrer" className={LINK}>
+          <Globe aria-hidden className="size-4" strokeWidth={1.5} />
+          Website
+        </a>
+      ) : null}
+      {map ? (
+        <a href={map} target="_blank" rel="noopener noreferrer" className={LINK}>
+          <ExternalLink aria-hidden className="size-4" strokeWidth={1.5} />
+          Open in Maps
+        </a>
+      ) : null}
+    </div>
+  );
+}
+
+function Facts({ lead }: { lead: Lead }) {
+  const rows: [string, string][] = [
+    ["Phone", lead.phone],
+    ["Category", lead.category],
+    ["Address", lead.address],
+    ["Rating", ratingText(lead.rating, lead.reviews)],
+    ["Added", `${formatStamp(lead.created_at)}${lead.created_by_name ? ` by ${lead.created_by_name}` : ""}, ${lead.source === "csv" ? "from a CSV" : lead.source === "places" ? "from Google" : "by hand"}`],
+  ];
+  return (
+    <dl className="grid gap-2 text-sm sm:grid-cols-[7rem_1fr]">
+      {rows
+        .filter(([, v]) => v)
+        .map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-muted-foreground">{k}</dt>
+            <dd className="text-foreground [overflow-wrap:anywhere]">{v}</dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+
+type FormState = { kind: string; status: string; notes: string; next_follow_up: string };
+
+/** One lead: ways to reach them, the facts, and the follow up (state, notes, next date). */
+function LeadForm({ lead, canManage, onClose }: { lead: Lead; canManage: boolean; onClose: (text?: string) => void }) {
+  const ids = { status: useId(), kind: useId(), date: useId(), notes: useId() };
+  const [form, setForm] = useState<FormState>({ kind: lead.kind, status: lead.status, notes: lead.notes, next_follow_up: lead.next_follow_up });
+  const [confirming, setConfirming] = useState(false);
+  const update = useUpdateLead(lead.id);
+  const remove = useDeleteLead();
+  const dirty = form.kind !== lead.kind || form.status !== lead.status || form.notes !== lead.notes || form.next_follow_up !== lead.next_follow_up;
+  const set = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
+
+  return (
+    <>
+      <div className="grid gap-5 p-4 sm:p-5">
+        <ContactLinks lead={lead} />
+        <Facts lead={lead} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField id={ids.status} label="Where it stands">
+            <PxSelect id={ids.status} value={form.status} items={LEAD_STATUSES} onChange={(v) => set({ status: v })} disabled={!canManage} />
+          </FormField>
+          <FormField id={ids.kind} label="Kind">
+            <PxSelect id={ids.kind} value={form.kind} items={LEAD_KINDS} onChange={(v) => set({ kind: v })} disabled={!canManage} />
+          </FormField>
+          <FormField id={ids.date} label="Next follow up">
+            <Input id={ids.date} type="date" value={form.next_follow_up} onChange={(e) => set({ next_follow_up: e.target.value })} disabled={!canManage} className="h-11 sm:h-9" />
+          </FormField>
+        </div>
+        <FormField id={ids.notes} label="Notes" hint="What they make, prices, minimum order, who to ask for.">
+          <Textarea id={ids.notes} value={form.notes} maxLength={2000} rows={5} onChange={(e) => set({ notes: e.target.value })} disabled={!canManage} />
+        </FormField>
+        {update.error ? <p role="alert" className="text-sm text-danger">{errorMessage(update.error)}</p> : null}
+      </div>
+      {canManage ? (
+        <footer className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-border bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
+          <Button type="button" variant="ghost" className="mr-auto h-11 px-3 text-danger sm:h-9" onClick={() => setConfirming(true)}>
+            Delete
+          </Button>
+          <Button type="button" className="h-11 px-4 sm:h-9" disabled={!dirty || update.isPending} onClick={() => update.mutate(form, { onSuccess: () => onClose("Lead saved.") })}>
+            {update.isPending ? "Saving" : "Save"}
+          </Button>
+        </footer>
+      ) : null}
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Delete ${lead.name}?`}
+        description="The lead and its notes are removed for good. Searching Google again can bring the place back."
+        confirmLabel="Delete lead"
+        pendingLabel="Deleting"
+        destructive
+        pending={remove.isPending}
+        error={remove.error ? errorMessage(remove.error) : null}
+        onConfirm={() => remove.mutate(lead.id, { onSuccess: () => { setConfirming(false); onClose("Lead deleted."); } })}
+      />
+    </>
+  );
+}
+
+export function LeadSheet({ lead, canManage, onClose }: { lead: Lead | null; canManage: boolean; onClose: (text?: string) => void }) {
+  return (
+    <DetailSheet open={lead !== null} onOpenChange={(o) => { if (!o) onClose(); }} title={lead?.name ?? "Lead"} description={lead ? [lead.category, lead.city].filter(Boolean).join(", ") : undefined}>
+      {lead ? <LeadForm key={lead.id + lead.updated_at} lead={lead} canManage={canManage} onClose={onClose} /> : null}
+    </DetailSheet>
+  );
+}

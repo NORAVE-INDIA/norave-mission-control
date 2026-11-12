@@ -7,6 +7,7 @@ import {
   Landmark,
   Layers,
   LayoutDashboard,
+  MapPinned,
   Megaphone,
   Menu,
   Package,
@@ -72,6 +73,7 @@ export const NAV: NavGroup[] = [
     label: "Channels",
     items: [
       { title: "Amazon", icon: Store, href: "/amazon", permission: "amazon.view" },
+      { title: "Leads", icon: MapPinned, href: "/leads", permission: "leads.view" },
       { title: "Social media", icon: Megaphone },
     ],
   },
