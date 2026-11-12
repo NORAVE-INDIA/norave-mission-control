@@ -172,7 +172,7 @@ export function CollectionEditorBody({ collection }: { collection: Collection })
         </div>
       </div>
 
-      <div className="mt-6 grid gap-6 pb-6">
+      <div className="mt-6 grid grid-cols-1 gap-6 pb-6">
         {collection.status === "archived" && !deleted ? <ArchivedBanner noun="collection" onUnarchive={() => setAsk("unarchive")} /> : null}
         {collection.has_unpublished_changes && collection.status === "active" ? <ChangesBanner onView={() => setAsk("changes")} onDiscard={() => setAsk("discard")} /> : null}
         {reason && collection.status !== "archived" ? (
@@ -205,7 +205,7 @@ export function CollectionEditorBody({ collection }: { collection: Collection })
           <CollectionCover collection={collection} disabled={!editable} />
         </Box>
         <Box id="coll-seo" title="SEO" description="How this collection looks in search results.">
-          <div className="grid gap-5">
+          <div className="grid grid-cols-1 gap-5">
             <FieldGroup disabled={off}>
               <TextField<CollectionFormValues> name="seo_title" label="SEO title" counter={SEO_TITLE_MAX} />
               <TextAreaField<CollectionFormValues> name="seo_description" label="SEO description" counter={SEO_DESCRIPTION_MAX} rows={3} />

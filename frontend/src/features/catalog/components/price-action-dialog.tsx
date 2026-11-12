@@ -51,6 +51,7 @@ function Body({ action, onClose, onDone }: { action: PriceAction; onClose: () =>
       confirmLabel={ending ? "End sale" : "Cancel change"}
       pendingLabel="Working"
       pending={pending}
+      submitDisabled={!target}
       error={error ?? (history.isError ? errorMessage(history.error) : null)}
       destructive
       onConfirm={go}
