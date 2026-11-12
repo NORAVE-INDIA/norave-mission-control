@@ -32,6 +32,25 @@ type Service struct {
 	Key func(ctx context.Context) (string, error)
 	// NewSearcher makes the Google client for a key. Tests point it at a fake.
 	NewSearcher func(key string) Searcher
+	// Scraper runs the Google Maps scraper on this computer; nil or not installed hides it.
+	Scraper *Scraper
+}
+
+// StartScrape runs the Google Maps scraper in the background and marks places already saved when it ends.
+func (s *Service) StartScrape(actor Actor, queries []string, depth int) (ScrapeJob, error) {
+	if s.Scraper == nil {
+		s.Scraper = &Scraper{}
+	}
+	job, err := s.Scraper.Start(queries, depth, actor.Name, func(ctx context.Context, places []Place) []Place {
+		if err := s.markSaved(ctx, places); err != nil {
+			slog.Warn("could not mark saved places after a Google Maps search", "error", err)
+		}
+		return places
+	})
+	if err == nil {
+		slog.Info(fmt.Sprintf("Google Maps search started by %s: %d searches", actor.Name, len(job.Queries)))
+	}
+	return job, err
 }
 
 // NewService builds the service. A nil now uses time.Now.
@@ -287,7 +306,7 @@ func (s *Service) Summary(ctx context.Context) (Summary, error) {
 	if err != nil {
 		return Summary{}, fmt.Errorf("count leads: %w", err)
 	}
-	out := Summary{Connected: s.Connected(ctx), ByStatus: map[string]int{}}
+	out := Summary{Connected: s.Connected(ctx), Scraper: s.Scraper.Available(), ByStatus: map[string]int{}}
 	for _, st := range Statuses {
 		out.ByStatus[st] = 0
 	}

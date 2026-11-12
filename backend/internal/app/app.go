@@ -130,6 +130,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 	}
 	// Leads read the Google Places key from the Vault on each search, like the Amazon check.
 	leadsSvc := leads.NewService(p.Pool, p.Now)
+	leadsSvc.Scraper = leads.NewScraper()
 	placesIn, _ := integrations.Find(integrations.GooglePlacesKey)
 	leadsSvc.Key = func(ctx context.Context) (string, error) {
 		vals, err := integrations.Values(ctx, p.Pool, cfg.VaultMasterKey, placesIn)

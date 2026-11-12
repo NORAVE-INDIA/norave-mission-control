@@ -76,6 +76,7 @@ type Patch struct {
 // Summary is the count of leads in each state.
 type Summary struct {
 	Connected bool           `json:"connected"`
+	Scraper   bool           `json:"scraper"` // the Google Maps scraper is installed on this computer
 	Total     int            `json:"total"`
 	ByStatus  map[string]int `json:"by_status"`
 }

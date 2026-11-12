@@ -53,6 +53,30 @@ func Routes(r chi.Router, s *Service) {
 		out, err := s.Get(ctx, chi.URLParam(r, "id"))
 		reply(w, r, out, err)
 	})
+	view.Get("/leads/scrape", func(w http.ResponseWriter, r *http.Request) {
+		job := ScrapeJob{Queries: []string{}, Places: []Place{}}
+		if s.Scraper != nil {
+			job = s.Scraper.Job()
+		}
+		httpapi.JSON(w, http.StatusOK, job)
+	})
+	manage.Post("/leads/scrape", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Queries []string `json:"queries" validate:"required,max=20"`
+			Depth   int      `json:"depth"`
+		}
+		if !httpapi.Decode(w, r, &body) {
+			return
+		}
+		job, err := s.StartScrape(actorOf(r), body.Queries, body.Depth)
+		replyStatus(w, r, http.StatusAccepted, job, err)
+	})
+	manage.Delete("/leads/scrape", func(w http.ResponseWriter, r *http.Request) {
+		if s.Scraper != nil {
+			s.Scraper.Stop()
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	manage.Post("/leads/search", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Query     string `json:"query" validate:"required,max=200"`
