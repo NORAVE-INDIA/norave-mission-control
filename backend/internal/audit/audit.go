@@ -109,6 +109,9 @@ const (
 	ActionLeadsSaved  = "leads.saved"
 	ActionLeadUpdated = "lead.updated"
 	ActionLeadDeleted = "lead.deleted"
+	// Seller details on invoices.
+	ActionSellerSaved    = "seller.saved"
+	ActionSignatureAdded = "seller.signature_added"
 )
 
 // UnknownVisitor labels a failed sign in where nobody was identified.
@@ -131,6 +134,7 @@ const (
 	EntityAmazonCheck = "amazon_check"
 	EntityLead        = "lead"
 	EntityTrending    = "trending"
+	EntitySeller      = "seller"
 )
 
 // Entry is one thing that happened.

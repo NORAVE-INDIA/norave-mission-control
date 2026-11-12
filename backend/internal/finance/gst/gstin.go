@@ -30,8 +30,8 @@ func checkChar(first14 string) byte {
 	return checkChars[(36-sum%36)%36]
 }
 
-// GSTIN is a checked GST number with what it tells about the business.
-type GSTIN struct {
+// Registration is a checked GST number (GSTIN) with what it tells about the business.
+type Registration struct {
 	Number    string // 15 characters, upper case
 	StateCode string // the first two digits, for example 03
 	PAN       string // characters 3 to 12
@@ -39,19 +39,19 @@ type GSTIN struct {
 
 // ParseGSTIN checks a GST number: its shape, its state code and its check character. Spaces are removed and
 // letters made upper case first. The message says plainly what is wrong.
-func ParseGSTIN(raw string) (GSTIN, error) {
+func ParseGSTIN(raw string) (Registration, error) {
 	n := strings.ToUpper(strings.Join(strings.Fields(raw), ""))
 	switch {
 	case len(n) != 15:
-		return GSTIN{}, fmt.Errorf("a GSTIN has 15 characters, this one has %d", len(n))
+		return Registration{}, fmt.Errorf("a GSTIN has 15 characters, this one has %d", len(n))
 	case !gstinShape.MatchString(n):
-		return GSTIN{}, fmt.Errorf("this does not look like a GSTIN, check it against the certificate")
+		return Registration{}, fmt.Errorf("this does not look like a GSTIN, check it against the certificate")
 	case !KnownState(n[:2]):
-		return GSTIN{}, fmt.Errorf("the first two digits are not a GST state code")
+		return Registration{}, fmt.Errorf("the first two digits are not a GST state code")
 	case checkChar(n[:14]) != n[14]:
-		return GSTIN{}, fmt.Errorf("the last character does not match, one character is probably mistyped")
+		return Registration{}, fmt.Errorf("the last character does not match, one character is probably mistyped")
 	}
-	return GSTIN{Number: n, StateCode: n[:2], PAN: n[2:12]}, nil
+	return Registration{Number: n, StateCode: n[:2], PAN: n[2:12]}, nil
 }
 
 // IST is Indian Standard Time, the clock invoices are dated in.
