@@ -59,7 +59,7 @@ function Field({ id, label, value, onChange, error, hint, max, inputMode, upper,
       <Label htmlFor={id}>{label}</Label>
       <Input id={id} value={value} maxLength={max} inputMode={inputMode} aria-invalid={!!error} aria-describedby={`${id}-note`} onChange={(e) => onChange(upper ? e.target.value.toUpperCase() : e.target.value)} className="h-11 sm:h-9" />
       <p id={`${id}-note`} className={cn("text-xs", error ? "text-danger" : "text-muted-foreground")}>
-        {error ?? hint ?? " "}
+        {error || hint || " "}
       </p>
     </div>
   );
@@ -120,7 +120,11 @@ export function SellerForm({ seller, canManage, onSaved }: Props) {
   const [signing, setSigning] = useState(false);
   const save = useSaveSeller();
   const addSignature = useAddSignature();
-  const set = (k: keyof SellerInput) => (value: string) => setV((old) => ({ ...old, [k]: value }));
+  // Typing in a field clears its message, so a fixed mistake stops showing as one.
+  const set = (k: keyof SellerInput) => (value: string) => {
+    setV((old) => ({ ...old, [k]: value }));
+    setErrors((old) => (old[k] ? { ...old, [k]: "" } : old));
+  };
   const busy = save.isPending;
   const locked = !canManage || busy;
 
@@ -255,7 +259,7 @@ export function SellerForm({ seller, canManage, onSaved }: Props) {
 
       <MediaPicker open={picking} onOpenChange={setPicking} title="Logo for invoices" onPick={(ids) => setV((old) => ({ ...old, logo_asset_id: ids[0] ?? old.logo_asset_id }))} />
       <Dialog open={signing} onOpenChange={(open) => (addSignature.isPending ? null : setSigning(open))}>
-        <DialogContent className="w-[min(40rem,calc(100vw-2rem))] max-w-none gap-4">
+        <DialogContent className="w-[min(40rem,calc(100vw-2rem))] max-w-none gap-4 sm:max-w-xl">
           <DialogTitle className="font-display text-lg">Signature for invoices</DialogTitle>
           <DialogDescription>Draw it, type the name, or upload a see-through picture.</DialogDescription>
           {signing ? <SignaturePad name={v.signatory_name} busy={addSignature.isPending} onDone={onSigned} onCancel={() => setSigning(false)} /> : null}
