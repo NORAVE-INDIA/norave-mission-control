@@ -30,7 +30,7 @@ const Entry = memo(function Entry({ row, current, onPick }: { row: AmazonHistory
           <span className="text-foreground">{formatStamp(row.created_at)}</span>
         </span>
         <span className={cn("text-xs", row.differing_sizes + row.missing_sizes > 0 ? "text-danger" : "text-success")}>{sizesText(row.differing_sizes, row.missing_sizes)}</span>
-        <span className="text-xs break-all text-muted-foreground">
+        <span className="text-xs wrap-anywhere text-muted-foreground">
           {sourceText(row)}
           {row.created_by_name ? `, by ${row.created_by_name}` : ""}
         </span>

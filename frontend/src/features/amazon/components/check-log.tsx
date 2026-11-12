@@ -23,7 +23,7 @@ function Result({ c }: { c: AmazonCheck }) {
 
 const COLUMNS: Column<AmazonCheck>[] = [
   { id: "when", header: "When", cell: (c) => <span className="text-sm whitespace-nowrap">{formatStamp(c.created_at)}</span> },
-  { id: "source", header: "Source", cell: (c) => <span className="text-sm break-all">{sourceText(c)}</span> },
+  { id: "source", header: "Source", cell: (c) => <span className="text-sm wrap-anywhere">{sourceText(c)}</span> },
   { id: "by", header: "By", cell: (c) => <span className="text-sm text-muted-foreground">{c.created_by_name || "Automatic"}</span> },
   { id: "result", header: "Result", cell: (c) => <Result c={c} /> },
 ];
@@ -45,7 +45,7 @@ export function CheckLog() {
         renderCard={(c) => (
           <div className="grid gap-1">
             <span className="text-sm font-medium">{formatStamp(c.created_at)}</span>
-            <span className="text-sm text-muted-foreground break-all">
+            <span className="text-sm text-muted-foreground wrap-anywhere">
               {sourceText(c)}
               {c.created_by_name ? `, by ${c.created_by_name}` : ""}
             </span>
