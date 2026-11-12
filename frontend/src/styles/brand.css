@@ -1,0 +1,120 @@
+/*
+ * Brand layer ("The Saddlery"): the luxury display font, the NORAVE horse emblem,
+ * saddle stitch rules and film grain. Plain CSS so any page uses it with one class
+ * name. One place to change the brand feel, on top of tokens.css.
+ */
+
+/* Cormorant Garamond for headlines and banners. The wordmark keeps Gelasio. */
+.font-luxe {
+  font-family: var(--font-cormorant), var(--font-gelasio), Georgia, serif;
+  font-feature-settings: "liga" 1, "dlig" 1, "kern" 1;
+  letter-spacing: -0.01em;
+}
+
+/* The NORAVE horse emblem, painted in the current text colour so it follows the theme. */
+.horse-mark {
+  background-color: currentColor;
+  -webkit-mask: url("/brand/horse.svg") center / contain no-repeat;
+  mask: url("/brand/horse.svg") center / contain no-repeat;
+}
+
+/* A rule drawn like leather saddle stitching: short even stitches. */
+.saddle-stitch {
+  height: 1px;
+  background-image: repeating-linear-gradient(90deg, currentColor 0 6px, transparent 6px 11px);
+  opacity: 0.45;
+}
+
+/* Fine film grain over photos. */
+.film-grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.1;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* A leather tag edge: a stitched inner frame on a card. */
+.stitched-frame {
+  position: relative;
+}
+.stitched-frame::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  pointer-events: none;
+  border: 1px dashed color-mix(in oklab, currentColor 22%, transparent);
+}
+
+/* Text and marks that sit on a photo: always light, in both themes. */
+.on-photo {
+  color: #fff;
+}
+
+/* A soft dark wash from the bottom so words on a photo stay readable. */
+.photo-scrim {
+  background: linear-gradient(to top, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.28) 45%, rgb(0 0 0 / 0.05) 75%);
+}
+
+/* The slow zoom out when a plate appears, like a film opening, and words that rise in after it. */
+@keyframes brand-settle {
+  from { transform: scale(1.1); }
+  to { transform: scale(1); }
+}
+.brand-settle > * {
+  animation: brand-settle 2.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes brand-rise {
+  from { opacity: 0; transform: translateY(14px); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.brand-rise {
+  animation: brand-rise 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-settle > *,
+  .brand-rise { animation: none; }
+}
+
+/* A mark that sits on a pale sky in a photo: brand ink. */
+.on-sky {
+  color: #1a1a1a;
+}
+
+/*
+ * Sculptures (components/brand/sculpture.tsx): stacked slices in 3D. --size is the
+ * box, --h a slice's height (0 to 1), --r its half width, --spread how far apart
+ * the slices open on scroll (anime.js animates it).
+ */
+.sculpture {
+  --oval: 1;
+  --spread: 1;
+  perspective: 1100px;
+  color: var(--ink);
+}
+.sculpt-tilt { transform: rotateX(-16deg); }
+.slice,
+.stitch-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+}
+.slice {
+  width: calc(var(--r) * 80%);
+  aspect-ratio: 1 / var(--oval, 1);
+  border: 1px solid color-mix(in oklab, currentColor 55%, transparent);
+  transform: translateY(calc((0.42 - var(--h)) * 70cqmin * var(--tall, 1) * var(--spread))) rotateX(90deg);
+}
+.slice-square { transform: translateY(calc((0.5 - var(--h)) * 70cqmin * var(--tall, 1) * var(--spread))) rotateX(90deg) rotateZ(45deg); }
+.stitch-dot {
+  /* Stitches scale with the sculpture: fine on a small mark, bolder on a large one. */
+  width: clamp(1px, 0.7cqmin, 3px);
+  height: clamp(1px, 0.7cqmin, 3px);
+  background: currentColor;
+  transform: translateY(calc((0.42 - var(--h)) * 70cqmin * var(--tall, 1) * var(--spread))) translateX(calc(var(--x) * 40cqmin)) translateZ(calc(var(--z) * 40cqmin));
+}
+.sculpture { container-type: size; }
