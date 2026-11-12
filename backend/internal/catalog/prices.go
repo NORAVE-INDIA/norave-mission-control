@@ -10,6 +10,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/publish"
 )
 
 // SetPriceInput is a price change for one or more variants of a product.
@@ -69,9 +70,10 @@ func (s *Service) SetPrices(ctx context.Context, actor Actor, productID string, 
 	}
 	var out []CreatedPrice
 	var productName string
+	var queued []string
 	replayed := false
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
-		p, err := lockDraftProduct(ctx, q, productID)
+		p, err := lockEditableProduct(ctx, q, productID)
 		if err != nil {
 			return err
 		}
@@ -100,11 +102,15 @@ func (s *Service) SetPrices(ctx context.Context, actor Actor, productID string, 
 			}
 		}
 		out, err = s.writePrices(ctx, q, actor, in, note, byID, p.Name)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.liveAfterPrice(ctx, q, actor, p.Status, productID, &queued)
 	})
 	if err != nil {
 		return nil, err
 	}
+	s.dispatch(ctx, queued)
 	if !replayed {
 		slog.InfoContext(ctx, fmt.Sprintf("Price set by %s, %s for %d variants of %s", actor.Name, FormatRupees(in.PricePaise), len(out), productName))
 	}
@@ -237,8 +243,8 @@ func lockPriceRow(ctx context.Context, q *dbq.Queries, id string) (dbq.LockPrice
 	if row.ProductDeletedAt != nil || row.CancelledAt != nil {
 		return dbq.LockPriceRowRow{}, notFound("price")
 	}
-	if row.ProductStatus != "draft" {
-		return dbq.LockPriceRowRow{}, notDraft()
+	if row.ProductStatus == publish.Archived {
+		return dbq.LockPriceRowRow{}, archivedProblem()
 	}
 	return row, nil
 }
@@ -246,7 +252,8 @@ func lockPriceRow(ctx context.Context, q *dbq.Queries, id string) (dbq.LockPrice
 // EndSale ends a sale that is running now.
 func (s *Service) EndSale(ctx context.Context, actor Actor, id string) error {
 	now := s.now()
-	return s.inTx(ctx, func(q *dbq.Queries) error {
+	var queued []string
+	err := s.inTx(ctx, func(q *dbq.Queries) error {
 		row, err := lockPriceRow(ctx, q, id)
 		if err != nil {
 			return err
@@ -263,9 +270,14 @@ func (s *Service) EndSale(ctx context.Context, actor Actor, id string) error {
 			return err
 		}
 		slog.InfoContext(ctx, fmt.Sprintf("Sale ended by %s for %s", actor.Name, row.Sku))
-		return record(ctx, q, actor, audit.ActionPriceSaleEnded, audit.EntityPrice, id,
-			map[string]any{"name": row.ProductName, "sku": row.Sku, "ends_at": row.EndsAt}, map[string]any{"name": row.ProductName, "sku": row.Sku, "ends_at": end})
+		if err := record(ctx, q, actor, audit.ActionPriceSaleEnded, audit.EntityPrice, id,
+			map[string]any{"name": row.ProductName, "sku": row.Sku, "ends_at": row.EndsAt}, map[string]any{"name": row.ProductName, "sku": row.Sku, "ends_at": end}); err != nil {
+			return err
+		}
+		return s.liveAfterPrice(ctx, q, actor, row.ProductStatus, row.ProductID, &queued)
 	})
+	s.dispatch(ctx, queued)
+	return err
 }
 
 // CancelPrice cancels a price change that has not started. A cancelled regular change opens the earlier
@@ -330,4 +342,20 @@ func (s *Service) ListPrices(ctx context.Context, variantID string, page, size i
 		})
 	}
 	return out, nil
+}
+
+// liveAfterPrice switches the live price of an active product at once when a price change already applies, and
+// remembers the store call it queued. A draft keeps its prices until it is published.
+func (s *Service) liveAfterPrice(ctx context.Context, q *dbq.Queries, actor Actor, status, productID string, queued *[]string) error {
+	if status != publish.Active {
+		return nil
+	}
+	oid, err := s.applyLivePrices(ctx, q, actor, productID, s.now(), false)
+	if err != nil {
+		return err
+	}
+	if oid != "" {
+		*queued = append(*queued, oid)
+	}
+	return nil
 }

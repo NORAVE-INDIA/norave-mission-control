@@ -9,6 +9,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/publish"
 )
 
 // CreateProductInput is a new draft product.
@@ -72,8 +73,14 @@ func (s *Service) CreateProduct(ctx context.Context, actor Actor, in CreateProdu
 	return s.GetProduct(ctx, id)
 }
 
-// GetProduct reads the full picture of a product, in the trash or not.
+// GetProduct reads the full picture of a product, in the trash or not. A live product with a working copy is
+// shown merged, so the editor sees what it has edited.
 func (s *Service) GetProduct(ctx context.Context, id string) (*Product, error) {
+	return s.getProduct(ctx, id, true)
+}
+
+// getProduct is GetProduct; merge false shows the live row only, as the store sees it.
+func (s *Service) getProduct(ctx context.Context, id string, merge bool) (*Product, error) {
 	if !auth.IsUUID(id) {
 		return nil, notFound("product")
 	}
@@ -84,32 +91,65 @@ func (s *Service) GetProduct(ctx context.Context, id string) (*Product, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read product: %w", err)
 	}
-	p := productView(row)
-	if row.SubBrandID != nil {
-		name, err := s.q.GetProductSubBrandName(ctx, *row.SubBrandID)
+	var wc workCopy
+	has := false
+	if merge {
+		if wc, has, err = s.loadWorkCopy(ctx, entityProduct, id); err != nil {
+			return nil, err
+		}
+	}
+	shown := row
+	if has {
+		shown = rowWithEdit(row, mergeEdit(editFromRow(row), wc))
+	}
+	p := productView(shown)
+	p.PublishedVersion, p.PublishedAt, p.ArchivedAt = int(row.PublishedVersion), utc(row.PublishedAt), utc(row.ArchivedAt)
+	p.HasUnpublished = has && wc.hasContent() && row.Status == publish.Active
+	p.CanPublish, p.Restorable = permissionsFor(ctx, row.Status, row.DeletedAt != nil, row.PublishedVersion > 0)
+	if shown.SubBrandID != nil {
+		name, err := s.q.GetProductSubBrandName(ctx, *shown.SubBrandID)
 		if err != nil {
 			return nil, fmt.Errorf("read sub brand: %w", err)
 		}
-		p.SubBrand = &SubBrand{ID: *row.SubBrandID, Name: name, DisplayName: displayName(name)}
+		p.SubBrand = &SubBrand{ID: *shown.SubBrandID, Name: name, DisplayName: displayName(name)}
 	}
-	if err := s.fillProduct(ctx, p); err != nil {
+	if err := s.fillProduct(ctx, p, wc); err != nil {
 		return nil, err
 	}
 	p.Readiness = Readiness(p)
 	return p, nil
 }
 
-// fillProduct reads the parts that hang off a product: images, options, variants, collections, old addresses.
-func (s *Service) fillProduct(ctx context.Context, p *Product) error {
-	imgs, err := s.q.ListProductImages(ctx, p.ID)
-	if err != nil {
-		return fmt.Errorf("read images: %w", err)
+// permissionsFor says whether the signed in person may publish this thing and restore a version of it. Without
+// a person on the context (a job, a test) both are false.
+func permissionsFor(ctx context.Context, status string, deleted, hasVersions bool) (canPublish, restorable bool) {
+	pr, ok := auth.FromContext(ctx)
+	if !ok || deleted || status == publish.Archived {
+		return false, false
 	}
-	for _, i := range imgs {
-		p.Images = append(p.Images, Image{
-			AssetID: i.AssetID, Position: int(i.Position), AltText: i.AltText,
-			URLOrig640: s.imageURL(i.Variants, 640), ThumbURL: s.imageURL(i.Variants, 320),
-		})
+	return auth.Can(pr.Role, auth.PermPublishRun), hasVersions && auth.Can(pr.Role, auth.PermPublishRestore)
+}
+
+// fillProduct reads the parts that hang off a product: images, options, variants, collections, old addresses.
+// A working copy that holds pictures replaces the live ones.
+func (s *Service) fillProduct(ctx context.Context, p *Product, wc workCopy) error {
+	if ids, ok := wc.strings(keyImages); ok {
+		imgs, err := s.resolveImages(ctx, ids)
+		if err != nil {
+			return err
+		}
+		p.Images = imgs
+	} else {
+		imgs, err := s.q.ListProductImages(ctx, p.ID)
+		if err != nil {
+			return fmt.Errorf("read images: %w", err)
+		}
+		for _, i := range imgs {
+			p.Images = append(p.Images, Image{
+				AssetID: i.AssetID, Position: int(i.Position), AltText: i.AltText,
+				URLOrig640: s.imageURL(i.Variants, 640), ThumbURL: s.imageURL(i.Variants, 320),
+			})
+		}
 	}
 	opts, err := s.q.ListProductOptions(ctx, p.ID)
 	if err != nil {
@@ -157,7 +197,7 @@ func productView(r dbq.CatalogProduct) *Product {
 		NetQuantityCount: intOf(r.NetQuantityCount), NetQuantityUnit: deref(r.NetQuantityUnit), MadeKind: deref(r.MadeKind),
 		CareName: deref(r.CareName), CarePhone: deref(r.CarePhone), CareEmail: deref(r.CareEmail), Version: int(r.Version),
 		FirstPublishedAt: utc(r.FirstPublishedAt), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(), DeletedAt: utc(r.DeletedAt),
-		CanEdit: r.Status == "draft" && r.DeletedAt == nil,
+		CanEdit: r.Status != publish.Archived && r.DeletedAt == nil,
 		Images:  []Image{}, Options: Options{Sizes: []string{}, Colours: []string{}}, Variants: []Variant{},
 		Collections: []NameRef{}, SlugHistory: []SlugHistoryItem{}, Readiness: []ReadinessItem{},
 	}

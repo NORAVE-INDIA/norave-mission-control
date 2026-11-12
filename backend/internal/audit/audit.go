@@ -74,6 +74,28 @@ const (
 	ActionSubBrandDeleted      = "subbrand.deleted"
 )
 
+// Actions recorded by publishing.
+const (
+	ActionProductPublished         = "product.published"
+	ActionProductUnpublished       = "product.unpublished"
+	ActionProductArchived          = "product.archived"
+	ActionProductUnarchived        = "product.unarchived"
+	ActionProductVersionRestored   = "product.restored"
+	ActionProductChangesDiscarded  = "product.changes_discarded"
+	ActionCollectionPublished      = "collection.published"
+	ActionCollectionUnpublished    = "collection.unpublished"
+	ActionCollectionArchived       = "collection.archived"
+	ActionCollectionUnarchived     = "collection.unarchived"
+	ActionCollectionVersionRestore = "collection.restored"
+	ActionCollectionDiscarded      = "collection.changes_discarded"
+	ActionSiteDraftSaved           = "site.draft_saved"
+	ActionSiteDraftDiscarded       = "site.draft_discarded"
+	ActionSitePublished            = "site.published"
+	ActionSiteRestored             = "site.restored"
+	ActionPriceApplied             = "price.applied"
+	ActionOutboxRetried            = "outbox.retried"
+)
+
 // UnknownVisitor labels a failed sign in where nobody was identified.
 const UnknownVisitor = "unknown visitor"
 
@@ -89,6 +111,8 @@ const (
 	EntityPrice       = "price"
 	EntityCollection  = "collection"
 	EntitySubBrand    = "sub_brand"
+	EntitySite        = "site"
+	EntityOutbox      = "outbox"
 )
 
 // Entry is one thing that happened.

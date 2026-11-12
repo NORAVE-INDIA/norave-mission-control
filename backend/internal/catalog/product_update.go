@@ -9,23 +9,41 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/publish"
 )
 
 // UpdateProduct saves the fields in the patch. The version in the patch must be the current one, so two people
-// editing the same product never overwrite each other without being told.
+// editing the same product never overwrite each other without being told. A draft is written to its columns;
+// a live product's changes go to its working copy and reach the store only when someone publishes.
 func (s *Service) UpdateProduct(ctx context.Context, actor Actor, id string, patch ProductPatch) (*Product, error) {
 	var name string
 	changed := false
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
-		row, err := lockDraftProduct(ctx, q, id)
+		row, err := lockEditableProduct(ctx, q, id)
 		if err != nil {
 			return err
 		}
 		if int32(patch.Version) != row.Version { //nolint:gosec // version is small
 			return stale(row.Version)
 		}
-		before := editFromRow(row)
+		wc, has, err := s.with(q).loadWorkCopy(ctx, entityProduct, id)
+		if err != nil {
+			return err
+		}
+		if has && row.Status == publish.Draft {
+			// An unpublished product keeps its old working copy; the first edit folds it into the columns.
+			if row, err = s.foldWorkCopy(ctx, q, actor, row); err != nil {
+				return err
+			}
+			wc, has = nil, false
+		}
+		live := editFromRow(row)
+		before := live
+		if has {
+			before = mergeEdit(live, wc)
+		}
 		edit := before
 		bad := edit.apply(patch, s.now())
 		for field, msg := range CheckGSTBand(edit.GSTRate, edit.GSTOver, edit.BandLimit) {
@@ -49,12 +67,27 @@ func (s *Service) UpdateProduct(ctx context.Context, actor Actor, id string, pat
 		if err := s.checkProductRules(ctx, q, row, before, edit); err != nil {
 			return err
 		}
-		if err := q.UpdateProduct(ctx, edit.params(id)); err != nil {
-			return fmt.Errorf("update product: %w", err)
-		}
-		if edit.Name != before.Name {
-			if err := relabelImages(ctx, q, id, edit.Name); err != nil {
+		if row.Status == publish.Active {
+			next := editPayload(live, edit)
+			for k, v := range wc {
+				if !editKeys[k] {
+					next[k] = v
+				}
+			}
+			if err := saveWorkCopy(ctx, q, actor, entityProduct, id, next, row.PublishedVersion); err != nil {
 				return err
+			}
+			if err := q.BumpProductVersion(ctx, id); err != nil {
+				return err
+			}
+		} else {
+			if err := q.UpdateProduct(ctx, edit.params(id)); err != nil {
+				return fmt.Errorf("update product: %w", err)
+			}
+			if edit.Name != before.Name {
+				if err := relabelImages(ctx, q, id, edit.Name); err != nil {
+					return err
+				}
 			}
 		}
 		b["name"], a["name"] = before.Name, edit.Name
@@ -104,7 +137,27 @@ func (s *Service) checkProductRules(ctx context.Context, q *dbq.Queries, row dbq
 		}
 	}
 	if edit.Slug != before.Slug {
+		if row.Status == publish.Active {
+			// A live product's new address is only claimed when the change is published.
+			return s.checkSlugFree(ctx, q, row.ID, edit.Slug)
+		}
 		return s.moveSlug(ctx, q, row, edit.Slug)
+	}
+	return nil
+}
+
+// checkSlugFree refuses an address another row uses, without claiming it.
+func (s *Service) checkSlugFree(ctx context.Context, q *dbq.Queries, id, slug string) error {
+	slugs := productSlugs(q)
+	if err := slugs.lock(ctx, q); err != nil {
+		return err
+	}
+	ok, err := slugs.free(ctx, slug, id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return slugTaken()
 	}
 	return nil
 }
@@ -168,10 +221,14 @@ func unuseImages(ctx context.Context, q *dbq.Queries, productID string) ([]dbq.L
 // stay reserved forever.
 func (s *Service) DeleteProduct(ctx context.Context, actor Actor, id string) error {
 	var name string
+	var queued []string
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
-		row, err := lockDraftProduct(ctx, q, id)
+		row, err := lockProduct(ctx, q, id)
 		if err != nil {
 			return err
+		}
+		if row.Status == publish.Active {
+			return notDraft()
 		}
 		held, err := q.ProductHeldStock(ctx, id)
 		if err != nil {
@@ -183,9 +240,27 @@ func (s *Service) DeleteProduct(ctx context.Context, actor Actor, id string) err
 		if _, err := unuseImages(ctx, q, id); err != nil {
 			return err
 		}
+		if wc, has, err := s.with(q).loadWorkCopy(ctx, entityProduct, id); err != nil {
+			return err
+		} else if has {
+			if err := dropDraftImages(ctx, q, id, row.Name, wc); err != nil {
+				return err
+			}
+			if err := saveWorkCopy(ctx, q, actor, entityProduct, id, nil, 0); err != nil {
+				return err
+			}
+		}
 		by := nilIfEmpty(actor.ID)
 		if err := q.SoftDeleteProduct(ctx, dbq.SoftDeleteProductParams{ID: id, By: by}); err != nil {
 			return err
+		}
+		if row.PublishedVersion > 0 {
+			// A page the store cached before has to go.
+			oid, err := enqueueProduct(ctx, q, outbox.ProductDeleted, row.ID, actor.ID, 0)
+			if err != nil {
+				return err
+			}
+			queued = append(queued, oid)
 		}
 		name = row.Name
 		return record(ctx, q, actor, audit.ActionProductDeleted, audit.EntityProduct, id, map[string]any{"name": row.Name, "slug": row.Slug}, nil)
@@ -193,6 +268,7 @@ func (s *Service) DeleteProduct(ctx context.Context, actor Actor, id string) err
 	if err != nil {
 		return err
 	}
+	s.dispatch(ctx, queued)
 	slog.InfoContext(ctx, fmt.Sprintf("Product moved to trash by %s: %s", actor.Name, name))
 	return nil
 }

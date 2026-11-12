@@ -7,8 +7,11 @@ package media
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media/process"
 )
 
 // CacheControl is sent with every public object: keys carry a version, so a
@@ -46,4 +49,26 @@ func ShareKey(assetID, tag string) string {
 // PublicURL puts the public base in front of a key.
 func PublicURL(base, key string) string {
 	return strings.TrimRight(base, "/") + "/" + key
+}
+
+// PickOrigKey returns the key of the uncropped picture whose width is closest to want, or "" when there is none.
+func PickOrigKey(raw []byte, want int) string {
+	var vs []VariantInfo
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &vs)
+	}
+	best, bestGap := "", 1<<30
+	for _, v := range vs {
+		if v.Ratio != process.RatioOrig {
+			continue
+		}
+		gap := v.Width - want
+		if gap < 0 {
+			gap = -gap
+		}
+		if gap < bestGap {
+			best, bestGap = v.Key, gap
+		}
+	}
+	return best
 }

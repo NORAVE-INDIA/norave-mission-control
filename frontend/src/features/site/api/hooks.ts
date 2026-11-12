@@ -1,0 +1,46 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+
+import { publishKeys } from "@/features/publish/api/keys";
+import { apiGet, apiSend } from "@/lib/api/client";
+
+import { siteKeys } from "./keys";
+import { siteSchema, type Site } from "./schemas";
+
+export function useSite() {
+  return useQuery({
+    queryKey: siteKeys.doc(),
+    queryFn: ({ signal }) => apiGet("/v1/site", siteSchema, signal),
+    // The person's unsaved text lives in the form, so a background reload never needs to run.
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Fetches the site again, now. Used by "Reload" when someone else changed the draft. */
+export function reloadSite(qc: QueryClient) {
+  return qc.fetchQuery({ queryKey: siteKeys.doc(), queryFn: ({ signal }) => apiGet("/v1/site", siteSchema, signal), staleTime: 0 });
+}
+
+/** What the draft save sends: the revision it started from and the home fields. Hero sends only the asset and the focus point. */
+export type DraftBody = {
+  revision: number | null;
+  home: {
+    eyebrow: string;
+    headline: string;
+    body: string;
+    cta: { label: string; href: string } | null;
+    hero: { asset_id: string; focus: { x: number; y: number } } | null;
+  };
+};
+
+export function useSaveDraft() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: DraftBody) => apiSend("PUT", "/v1/site/draft", body, siteSchema),
+    onSuccess: (site: Site) => {
+      qc.setQueryData(siteKeys.doc(), site);
+      return qc.invalidateQueries({ queryKey: publishKeys.all({ kind: "site" }) });
+    },
+  });
+}

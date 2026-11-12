@@ -130,3 +130,15 @@ describe("safeNext", () => {
     expect(loginUrl("/")).toBe("/login");
   });
 });
+
+describe("NOT_READY lists", () => {
+  it("keeps fields.items for the publish dialog and fields that are sentences for the form", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: { code: "NOT_READY", message: "Not ready.", fields: { items: [{ code: "NO_HSN" }], name: "Too short." } } }), { status: 422 })));
+    const { apiGet, ApiError } = await load();
+    const err = await apiGet("/v1/x", z.unknown()).catch((e: unknown) => e);
+    vi.unstubAllGlobals();
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as InstanceType<typeof ApiError>).items).toEqual([{ code: "NO_HSN" }]);
+    expect((err as InstanceType<typeof ApiError>).fields).toEqual({ name: "Too short." });
+  });
+});

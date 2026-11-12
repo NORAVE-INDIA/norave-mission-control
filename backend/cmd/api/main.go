@@ -54,6 +54,10 @@ func run() error {
 		}
 	}
 
+	for _, k := range cfg.InternalKeys {
+		logging.RegisterSecret(base64.StdEncoding.EncodeToString(k.Key))
+	}
+
 	var pinger httpapi.Pinger
 	var pool *pgxpool.Pool
 	if cfg.DatabaseURL == "" {

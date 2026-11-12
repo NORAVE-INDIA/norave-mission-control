@@ -98,7 +98,8 @@ func testAPIPrivileges(t *testing.T, mc *pgx.Conn) {
 			t.Fatal(err)
 		}
 		seen++
-		if !sel {
+		// The store's signed call tables (S5b) are for the store alone: Mission Control needs neither to read nor to write them.
+		if !sel && name != "commerce.internal_events" && name != "commerce.internal_nonces" {
 			t.Errorf("mc_api cannot SELECT %s", name)
 		}
 		if ins || upd || del {

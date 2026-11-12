@@ -20,6 +20,8 @@
   --color-border-strong: var(--border-strong);
   --color-ring: var(--ring);
   --color-overlay: var(--overlay);
+  --color-photo-shade: var(--photo-shade);
+  --color-photo-text: var(--photo-text);
   --color-danger: var(--danger);
   --color-success: var(--success);
   --color-search-link: var(--search-link);

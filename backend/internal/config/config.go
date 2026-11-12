@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 )
 
 // Environment names.
@@ -70,6 +72,10 @@ type Config struct {
 	R2PrivateBucket   string // private bucket for quarantined uploads
 	// MediaPublicBaseURL is the public address in front of media keys.
 	MediaPublicBaseURL string
+	// InternalKeys are the keys that sign calls to the store (INTERNAL_HMAC_KEYS, first key signs), and
+	// StoreInternalURL is the store API base address they go to.
+	InternalKeys     []outbox.Key
+	StoreInternalURL string
 }
 
 // MediaConfigured reports whether every R2 setting needed for media is present.
@@ -170,6 +176,7 @@ func load(getenv func(string) string, mode loadMode) (Config, error) {
 	if mode != modeAdmin {
 		errs = append(errs, c.loadServer(getenv)...)
 		errs = append(errs, c.loadMedia(getenv)...)
+		errs = append(errs, c.loadStoreCalls(getenv)...)
 	} else if c.DatabaseURL == "" {
 		errs = append(errs, fmt.Errorf("DATABASE_URL is required"))
 	}
@@ -352,6 +359,38 @@ func (c *Config) loadVault(getenv func(string) string) []error {
 	c.TurnstileSiteKey = strings.TrimSpace(getenv("NEXT_PUBLIC_TURNSTILE_SITE_KEY"))
 	if c.TurnstileSiteKey == "" && c.IsDev() {
 		c.TurnstileSiteKey = TurnstileTestSiteKey
+	}
+	return errs
+}
+
+// loadStoreCalls reads the signing keys and the store address. Both are optional in development (the dispatcher
+// then leaves calls pending), required together with DATABASE_URL elsewhere.
+func (c *Config) loadStoreCalls(getenv func(string) string) []error {
+	var errs []error
+	if raw := strings.TrimSpace(getenv("INTERNAL_HMAC_KEYS")); raw != "" {
+		keys, err := outbox.ParseKeys(raw)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		c.InternalKeys = keys
+	}
+	c.StoreInternalURL = strings.TrimRight(strings.TrimSpace(getenv("STORE_INTERNAL_URL")), "/")
+	if c.StoreInternalURL != "" {
+		u, err := url.Parse(c.StoreInternalURL)
+		switch {
+		case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || u.RawQuery != "":
+			errs = append(errs, fmt.Errorf("STORE_INTERNAL_URL must be an origin like https://host[:port]"))
+		case !c.IsDev() && u.Scheme != "https":
+			errs = append(errs, fmt.Errorf("STORE_INTERNAL_URL must use https outside development"))
+		}
+	}
+	if c.DatabaseURL != "" && !c.IsDev() {
+		if len(c.InternalKeys) == 0 {
+			errs = append(errs, fmt.Errorf("INTERNAL_HMAC_KEYS is required when DATABASE_URL is set outside development"))
+		}
+		if c.StoreInternalURL == "" {
+			errs = append(errs, fmt.Errorf("STORE_INTERNAL_URL is required when DATABASE_URL is set outside development"))
+		}
 	}
 	return errs
 }

@@ -1,0 +1,34 @@
+import { z } from "zod";
+
+import { readinessItemSchema } from "@/features/publish/api/schemas";
+
+/** The home text and photograph as the editor API sends them. */
+
+export const heroSchema = z.object({
+  asset_id: z.string(),
+  url: z.string().nullish(),
+  alt: z.string().nullish(),
+  focus: z.object({ x: z.number(), y: z.number() }).default({ x: 50, y: 50 }),
+});
+export type Hero = z.infer<typeof heroSchema>;
+
+export const homeSchema = z.object({
+  eyebrow: z.string().nullish(),
+  headline: z.string().nullish(),
+  body: z.string().nullish(),
+  cta: z.object({ label: z.string(), href: z.string() }).nullish(),
+  hero: heroSchema.nullish(),
+});
+export type Home = z.infer<typeof homeSchema>;
+
+export const siteSchema = z.object({
+  home: homeSchema,
+  draft_revision: z.number().nullish(),
+  published_version: z.number().nullish(),
+  published_at: z.string().nullish(),
+  has_unpublished_changes: z.boolean().default(false),
+  readiness: z.array(readinessItemSchema).default([]),
+  can_edit: z.boolean().default(false),
+  can_publish: z.boolean().default(false),
+});
+export type Site = z.infer<typeof siteSchema>;

@@ -11,6 +11,7 @@ import { formatDate, formatTime, formatUptime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { useSystemStatus } from "../api/hooks";
+import { useOutboxSummary } from "../api/outbox";
 import type { SystemStatus } from "../api/schemas";
 
 const dbLabel: Record<SystemStatus["database"], { text: string; tone: "ok" | "warn" }> = {
@@ -40,6 +41,7 @@ export function SystemStatusCard({ serverOnline }: { serverOnline: boolean | nul
     }
   }, [serverOnline, refetch]);
   const down = serverOnline === false;
+  const queue = useOutboxSummary().data;
 
   return (
     <Panel
@@ -82,6 +84,7 @@ export function SystemStatusCard({ serverOnline }: { serverOnline: boolean | nul
               detail={data.database === "ok" ? `${data.database_ms} ms` : undefined}
             />
           )}
+          {queue?.needs_attention ? <Row label="Publishing" value="Needs attention" tone="warn" /> : null}
           <Row label="Environment" value={envLabel[data.env]} />
           <Row label="Up for" value={formatUptime(data.uptime_s)} />
           <Row

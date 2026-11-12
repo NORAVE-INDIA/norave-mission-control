@@ -23,6 +23,8 @@
   --border-strong: #cfcfcf;
   --ring: #111111;
   --overlay: rgb(0 0 0 / 0.4);
+  --photo-shade: rgb(0 0 0 / 0.7);  /* darkening under words laid on a photograph, same in both themes */
+  --photo-text: #ffffff;
   --danger: #b42318;
   --success: #1f7a3f;
   --search-link: #1a0dab;       /* the blue title in the search preview */

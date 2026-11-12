@@ -28,6 +28,8 @@ export const productSummarySchema = z.object({
   stock_state: stockStateSchema,
   updated_at: z.string(),
   deleted_at: z.string().nullish(),
+  /** A live product with edits waiting in its working copy. */
+  has_unpublished_changes: z.boolean().default(false),
 });
 export type ProductSummary = z.infer<typeof productSummarySchema>;
 
@@ -121,6 +123,12 @@ export const productSchema = z.object({
   readiness: z.array(readinessItemSchema).default([]),
   version: z.number(),
   can_edit: z.boolean().default(false),
+  /** Publishing. A live product with no versions yet counts as version 0. */
+  published_version: z.number().default(0),
+  published_at: z.string().nullish(),
+  has_unpublished_changes: z.boolean().default(false),
+  can_publish: z.boolean().default(false),
+  restorable: z.boolean().default(false),
   created_at: z.string().nullish(),
   updated_at: z.string().nullish(),
   deleted_at: z.string().nullish(),

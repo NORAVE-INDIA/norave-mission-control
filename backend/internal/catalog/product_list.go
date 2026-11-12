@@ -3,9 +3,11 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/publish"
 )
 
 // Sorts the products list accepts.
@@ -21,7 +23,7 @@ const (
 type ProductListQuery struct {
 	Page, Size int
 	Q          string
-	Status     string // "" or draft
+	Status     string // "" or draft, active, archived
 	Stock      string // "" or ok, low, none
 	SubBrand   string
 	Collection string
@@ -50,9 +52,22 @@ func (s *Service) ListProducts(ctx context.Context, q ProductListQuery) (Product
 		return ProductList{}, fmt.Errorf("list products: %w", err)
 	}
 	out := ProductList{Items: make([]ProductSummary, 0, len(rows)), Page: q.Page, Size: q.Size}
+	var activeIDs []string
 	for _, r := range rows {
 		out.Total = r.TotalRows
 		out.Items = append(out.Items, s.summaryOf(r))
+		if r.Status == publish.Active {
+			activeIDs = append(activeIDs, r.ID)
+		}
+	}
+	if len(activeIDs) > 0 {
+		with, err := s.q.EntitiesWithDraft(ctx, dbq.EntitiesWithDraftParams{Entity: entityProduct, Ids: activeIDs})
+		if err != nil {
+			return ProductList{}, fmt.Errorf("list working copies: %w", err)
+		}
+		for i := range out.Items {
+			out.Items[i].HasUnpublished = slices.Contains(with, out.Items[i].ID)
+		}
 	}
 	if len(rows) == 0 && q.Page > 1 {
 		// A page past the end: ask for the first row only, to learn how many products match.

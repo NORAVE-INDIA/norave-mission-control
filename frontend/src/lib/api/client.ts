@@ -9,7 +9,8 @@ export const apiErrorSchema = z.object({
   error: z.object({
     code: z.string(),
     message: z.string(),
-    fields: z.record(z.string(), z.string()).optional(),
+    // Most values are sentences. `items` (NOT_READY) is a list, read by the publish dialog.
+    fields: z.record(z.string(), z.unknown()).optional(),
     request_id: z.string().optional(),
   }),
 });
@@ -24,6 +25,8 @@ export class ApiError extends Error {
     readonly fields?: Record<string, string>,
     /** Seconds to wait, from the Retry-After header on 429 answers. */
     readonly retryAfter?: number,
+    /** The list a NOT_READY answer carries in fields.items, not yet checked. */
+    readonly items?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -121,7 +124,9 @@ async function request<T>(
       if (await stepUpHandler()) return request(method, path, body, schema, opts, true);
     }
     const wait = Number(res.headers.get("Retry-After"));
-    throw new ApiError(res.status, e.code, e.message, e.request_id, e.fields, Number.isFinite(wait) && wait > 0 ? wait : undefined);
+    const texts: Record<string, string> = {};
+    for (const [name, value] of Object.entries(e.fields ?? {})) if (typeof value === "string") texts[name] = value;
+    throw new ApiError(res.status, e.code, e.message, e.request_id, e.fields ? texts : undefined, Number.isFinite(wait) && wait > 0 ? wait : undefined, e.fields?.items);
   }
   const parsed = schema.safeParse(json);
   if (!parsed.success) throw new ApiError(502, "BAD_SHAPE", "The server sent data in an unexpected shape.");

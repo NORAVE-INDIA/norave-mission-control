@@ -17,7 +17,7 @@ import { formatPaise } from "@/lib/money";
 import type { Product } from "../api/schemas";
 import { useSetPrice } from "../api/variant-hooks";
 import { useRequestKey } from "../lib/request-key";
-import { NOTE_MAX, discountPercent, inBandEdge, priceFormSchema, type PriceFormValues, type PriceKind } from "../lib/price-rules";
+import { NOTE_MAX, SWITCH_NOTE, discountPercent, inBandEdge, priceFormSchema, type PriceFormValues, type PriceKind } from "../lib/price-rules";
 import { FieldGroup } from "./field-group";
 import { VariantChooser } from "./variant-chooser";
 
@@ -93,7 +93,7 @@ function Body({ product, kind, onClose, onDone }: Omit<Props, "kind"> & { kind: 
       { key: keyFor(body), ...body },
       {
         onSuccess: (out) => {
-          onDone(`${kind === "regular" ? "Price set" : "Sale added"} for ${out.created.length} ${out.created.length === 1 ? "variant" : "variants"}. Takes effect when you publish.`);
+          onDone(`${kind === "regular" ? "Price set" : "Sale added"} for ${out.created.length} ${out.created.length === 1 ? "variant" : "variants"}. ${product.status === "active" ? `Switches on at the chosen time, ${SWITCH_NOTE}.` : "Takes effect when you publish."}`);
           onClose();
         },
         onError: (e) => {
@@ -153,7 +153,7 @@ function Body({ product, kind, onClose, onDone }: Omit<Props, "kind"> & { kind: 
         <FormField id={noteId} label="Note (optional)" error={errors.note?.message} hint={`Why, for the history. Up to ${NOTE_MAX} characters.`}>
           <Input {...fieldProps(noteId, errors.note?.message, true)} {...register("note")} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
         </FormField>
-        <p className="text-xs text-muted-foreground">Takes effect when you publish.</p>
+        <p className="text-xs text-muted-foreground">{product.status === "active" ? `Switches on at the chosen time, ${SWITCH_NOTE}. A price that starts now is live at once.` : "Takes effect when you publish."}</p>
       </FieldGroup>
     </FormModal>
   );

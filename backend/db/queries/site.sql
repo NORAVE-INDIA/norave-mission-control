@@ -1,0 +1,49 @@
+-- Site content versions (S5b).
+
+-- name: GetPublishedSite :one
+SELECT * FROM content.site_versions WHERE status = 'published';
+
+-- name: GetSiteDraft :one
+SELECT * FROM content.site_versions WHERE status = 'draft';
+
+-- name: LockSiteDraft :one
+SELECT * FROM content.site_versions WHERE status = 'draft' FOR UPDATE;
+
+-- name: LockSiteTable :exec
+-- Serialises everything that creates, publishes or discards the site draft.
+SELECT pg_advisory_xact_lock(hashtext('content.site_versions'));
+
+-- name: InsertSiteDraft :one
+INSERT INTO content.site_versions (version, status, payload, editor_meta, created_by, restored_from)
+VALUES ((SELECT COALESCE(max(version), 0) + 1 FROM content.site_versions), 'draft', sqlc.arg(payload), sqlc.arg(editor_meta),
+        sqlc.narg(created_by), sqlc.narg(restored_from))
+RETURNING *;
+
+-- name: UpdateSiteDraft :exec
+UPDATE content.site_versions SET payload = sqlc.arg(payload), editor_meta = sqlc.arg(editor_meta), revision = revision + 1
+WHERE status = 'draft';
+
+-- name: ArchiveSitePublished :exec
+UPDATE content.site_versions SET status = 'archived' WHERE status = 'published';
+
+-- name: PublishSiteDraft :exec
+UPDATE content.site_versions SET status = 'published', payload = sqlc.arg(payload), published_at = now(),
+  published_by = sqlc.narg(published_by), published_by_name = sqlc.arg(published_by_name), note = sqlc.narg(note),
+  request_key = sqlc.narg(request_key), revision = revision + 1
+WHERE status = 'draft';
+
+-- name: DiscardSiteDraft :one
+SELECT content.discard_site_draft()::int;
+
+-- name: GetSiteVersion :one
+SELECT * FROM content.site_versions WHERE version = $1 AND status <> 'draft';
+
+-- name: SiteVersionByKey :one
+SELECT version FROM content.site_versions WHERE request_key = $1;
+
+-- name: ListSiteVersions :many
+SELECT version, status, note, published_by_name, published_at, restored_from, count(*) OVER ()::bigint AS total_rows
+FROM content.site_versions WHERE status <> 'draft' ORDER BY version DESC LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset);
+
+-- name: SiteHeroAsset :one
+SELECT id, alt_text, variants FROM catalog.media_assets WHERE id = $1;

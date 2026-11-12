@@ -13,6 +13,8 @@ type generateBody struct {
 	Colours           []string          `json:"colours"`
 	SKUs              map[string]string `json:"skus"`
 	LowStockThreshold *int              `json:"low_stock_threshold"`
+	PricePaise        int64             `json:"price_paise"`
+	MRPPaise          int64             `json:"mrp_paise"`
 }
 
 func (h *handler) generateVariants(w http.ResponseWriter, r *http.Request) {

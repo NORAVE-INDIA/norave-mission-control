@@ -18,7 +18,9 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/system"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/team"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/vault"
@@ -44,6 +46,10 @@ type Params struct {
 	MediaBaseURL string
 	// Testers replaces the connection test of an integration (tests use fakes).
 	Testers map[string]integrations.Tester
+	// Store sends the signed calls to the store. Nil builds it from STORE_INTERNAL_URL and INTERNAL_HMAC_KEYS;
+	// when those are missing the calls stay queued and the tick job sends them later. Tests pass a client that
+	// points at a fake store.
+	Store *outbox.Client
 	// TestTurnstileKey, set only by tests, makes the Turnstile keys be saved and read
 	// under this integration key instead of the real one.
 	TestTurnstileKey string
@@ -85,7 +91,14 @@ func Wire(deps *httpapi.Deps, p Params) {
 	if mediaBase == "" {
 		mediaBase = cfg.MediaPublicBaseURL
 	}
-	catalogSvc := catalog.NewService(p.Pool, mediaBase, p.Now)
+	store := p.Store
+	if store == nil {
+		store, _ = outbox.NewClient(cfg.StoreInternalURL, cfg.InternalKeys, nil, p.Now) // missing settings leave the calls queued
+	}
+	dispatcher := outbox.NewDispatcher(p.Pool, store)
+	catalogSvc := catalog.NewService(p.Pool, mediaBase, p.Now).WithOutbox(dispatcher)
+	siteSvc := site.NewService(p.Pool, mediaBase, p.Now).WithOutbox(dispatcher)
+	queue := outbox.NewQueue(p.Pool, dispatcher)
 	teamSvc := team.NewService(p.Pool, cfg.PublicBaseURL, cfg.IsDev(), p.Now)
 	chain := auth.NewChain(authSvc, cfg.SessionSecret, cfg.PublicBaseURL)
 	deps.LongTimeout, deps.LongRoute = media.LongTimeout, media.IsLongRoute
@@ -105,6 +118,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 		audit.Routes(r, dbq.New(p.Pool), auth.Require(auth.PermAuditView))
 		media.Routes(r, p.Media)
 		catalog.Routes(r, catalogSvc)
+		site.Routes(r, siteSvc)
+		outbox.Routes(r, queue)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Require(auth.PermSystemView))
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger})

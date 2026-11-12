@@ -57,7 +57,6 @@ export function ReadinessPanel({ items }: { items: readonly ReadinessItem[] }) {
             ))}
           </ul>
         )}
-        <p className="pb-1 text-xs text-muted-foreground">Publishing comes in a later step. For now products stay drafts.</p>
       </div>
     </div>
   );

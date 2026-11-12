@@ -27,7 +27,7 @@ export function useCollection(id: string) {
   });
 }
 
-function storeCollection(qc: QueryClient, c: Collection) {
+export function storeCollection(qc: QueryClient, c: Collection) {
   qc.setQueryData(collectionKeys.detail(c.id), c);
   // Product pages list the collections they are in, and the product list filters by collection.
   return Promise.all([qc.invalidateQueries({ queryKey: collectionKeys.lists() }), qc.invalidateQueries({ queryKey: productKeys.all })]);

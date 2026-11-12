@@ -113,6 +113,12 @@ type Product struct {
 	CareEmail          string            `json:"care_email"`
 	Version            int               `json:"version"`
 	FirstPublishedAt   *time.Time        `json:"first_published_at"`
+	PublishedVersion   int               `json:"published_version"`
+	PublishedAt        *time.Time        `json:"published_at"`
+	ArchivedAt         *time.Time        `json:"archived_at"`
+	HasUnpublished     bool              `json:"has_unpublished_changes"`
+	CanPublish         bool              `json:"can_publish"`
+	Restorable         bool              `json:"restorable"`
 	CreatedAt          time.Time         `json:"created_at"`
 	UpdatedAt          time.Time         `json:"updated_at"`
 	DeletedAt          *time.Time        `json:"deleted_at"`
@@ -142,6 +148,7 @@ type ProductSummary struct {
 	StockState     string     `json:"stock_state"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 	DeletedAt      *time.Time `json:"deleted_at"`
+	HasUnpublished bool       `json:"has_unpublished_changes"`
 }
 
 // CollectionList is the collections list: all live ones, or one page of the trash.
@@ -231,15 +238,16 @@ type GenerateResult struct {
 
 // CollectionSummary is one row of the collections list.
 type CollectionSummary struct {
-	ID            string     `json:"id"`
-	Name          string     `json:"name"`
-	Slug          string     `json:"slug"`
-	Status        string     `json:"status"`
-	Position      int        `json:"position"`
-	ProductCount  int        `json:"product_count"`
-	CoverThumbURL *string    `json:"cover_thumb_url"`
-	UpdatedAt     time.Time  `json:"updated_at"`
-	DeletedAt     *time.Time `json:"deleted_at"`
+	ID             string     `json:"id"`
+	Name           string     `json:"name"`
+	Slug           string     `json:"slug"`
+	Status         string     `json:"status"`
+	Position       int        `json:"position"`
+	ProductCount   int        `json:"product_count"`
+	CoverThumbURL  *string    `json:"cover_thumb_url"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	DeletedAt      *time.Time `json:"deleted_at"`
+	HasUnpublished bool       `json:"has_unpublished_changes"`
 }
 
 // CollectionProduct is a product inside a collection.
@@ -262,21 +270,29 @@ type CollectionCover struct {
 
 // Collection is the full picture of one collection.
 type Collection struct {
-	ID               string              `json:"id"`
-	Name             string              `json:"name"`
-	Slug             string              `json:"slug"`
-	Status           string              `json:"status"`
-	Description      string              `json:"description"`
-	Position         int                 `json:"position"`
-	SEOTitle         string              `json:"seo_title"`
-	SEODescription   string              `json:"seo_description"`
-	Version          int                 `json:"version"`
-	FirstPublishedAt *time.Time          `json:"first_published_at"`
-	CreatedAt        time.Time           `json:"created_at"`
-	UpdatedAt        time.Time           `json:"updated_at"`
-	DeletedAt        *time.Time          `json:"deleted_at"`
-	CanEdit          bool                `json:"can_edit"`
-	Cover            *CollectionCover    `json:"cover"`
-	Products         []CollectionProduct `json:"products"`
-	SlugHistory      []SlugHistoryItem   `json:"slug_history"`
+	ID                string              `json:"id"`
+	Name              string              `json:"name"`
+	Slug              string              `json:"slug"`
+	Status            string              `json:"status"`
+	Description       string              `json:"description"`
+	Position          int                 `json:"position"`
+	SEOTitle          string              `json:"seo_title"`
+	SEODescription    string              `json:"seo_description"`
+	Version           int                 `json:"version"`
+	FirstPublishedAt  *time.Time          `json:"first_published_at"`
+	PublishedVersion  int                 `json:"published_version"`
+	PublishedAt       *time.Time          `json:"published_at"`
+	ArchivedAt        *time.Time          `json:"archived_at"`
+	HasUnpublished    bool                `json:"has_unpublished_changes"`
+	CanPublish        bool                `json:"can_publish"`
+	Restorable        bool                `json:"restorable"`
+	Readiness         []ReadinessItem     `json:"readiness"`
+	UnpublishedInside int                 `json:"unpublished_products"`
+	CreatedAt         time.Time           `json:"created_at"`
+	UpdatedAt         time.Time           `json:"updated_at"`
+	DeletedAt         *time.Time          `json:"deleted_at"`
+	CanEdit           bool                `json:"can_edit"`
+	Cover             *CollectionCover    `json:"cover"`
+	Products          []CollectionProduct `json:"products"`
+	SlugHistory       []SlugHistoryItem   `json:"slug_history"`
 }

@@ -1,0 +1,81 @@
+package publish
+
+// Kinds of value a field holds, which decide how the screen shows a change.
+const (
+	KindText   = "text"
+	KindNumber = "number"
+	KindList   = "list"
+	KindImage  = "image"
+)
+
+// Field is one line of a version: its name in the snapshot, the plain label people see, its kind and whether a
+// restore brings it back. To show a new field in the history, add a line to the table of its entity.
+type Field struct {
+	Key       string
+	Label     string
+	Kind      string
+	NoRestore bool   // true when a restore leaves it alone
+	AltKey    string // image fields: the snapshot key holding the alt text (a text, or a map by asset id)
+	NamesKey  string // list fields: the snapshot key holding a map from item id to a plain name; text fields: the key holding the plain name
+}
+
+// ProductFields is every content field of a product, in the order the history shows them.
+var ProductFields = []Field{
+	{Key: "name", Label: "Name", Kind: KindText},
+	{Key: "slug", Label: "Web address", Kind: KindText},
+	{Key: "description", Label: "Description", Kind: KindText},
+	{Key: "image_asset_ids", Label: "Photographs", Kind: KindImage, AltKey: "image_alts"},
+	{Key: "sku_prefix", Label: "SKU prefix", Kind: KindText, NoRestore: true},
+	{Key: "sub_brand_id", Label: "Sub brand", Kind: KindText, NamesKey: "sub_brand_name"},
+	{Key: "uses_size", Label: "Uses sizes", Kind: KindText, NoRestore: true},
+	{Key: "uses_colour", Label: "Uses colours", Kind: KindText, NoRestore: true},
+	{Key: "seo_title", Label: "Search title", Kind: KindText},
+	{Key: "seo_description", Label: "Search description", Kind: KindText},
+	{Key: "hsn_code", Label: "HSN code", Kind: KindText},
+	{Key: "gst_rate_percent", Label: "GST rate", Kind: KindNumber},
+	{Key: "gst_over_rate_percent", Label: "GST rate above the price limit", Kind: KindNumber},
+	{Key: "gst_band_limit_paise", Label: "GST price limit", Kind: KindNumber},
+	{Key: "amazon_asin", Label: "Amazon ASIN", Kind: KindText},
+	{Key: "country_of_origin", Label: "Country of origin", Kind: KindText},
+	{Key: "maker_kind", Label: "Maker type", Kind: KindText},
+	{Key: "maker_name", Label: "Maker name", Kind: KindText},
+	{Key: "maker_address", Label: "Maker address", Kind: KindText},
+	{Key: "net_quantity_count", Label: "Net quantity", Kind: KindNumber},
+	{Key: "net_quantity_unit", Label: "Net quantity unit", Kind: KindText},
+	{Key: "made_month", Label: "Month made or imported", Kind: KindText},
+	{Key: "made_kind", Label: "Made or imported", Kind: KindText},
+	{Key: "care_name", Label: "Consumer care name", Kind: KindText},
+	{Key: "care_phone", Label: "Consumer care phone", Kind: KindText},
+	{Key: "care_email", Label: "Consumer care email", Kind: KindText},
+}
+
+// CollectionFields is every content field of a collection.
+var CollectionFields = []Field{
+	{Key: "name", Label: "Name", Kind: KindText},
+	{Key: "slug", Label: "Web address", Kind: KindText},
+	{Key: "description", Label: "Description", Kind: KindText},
+	{Key: "cover_asset_id", Label: "Cover photograph", Kind: KindImage, AltKey: "cover_alt"},
+	{Key: "product_ids", Label: "Products", Kind: KindList, NamesKey: "product_names"},
+	{Key: "seo_title", Label: "Search title", Kind: KindText},
+	{Key: "seo_description", Label: "Search description", Kind: KindText},
+}
+
+// SiteFields is the home text and photograph of the site, flattened.
+var SiteFields = []Field{
+	{Key: "eyebrow", Label: "Eyebrow", Kind: KindText},
+	{Key: "headline", Label: "Headline", Kind: KindText},
+	{Key: "body", Label: "Body", Kind: KindText},
+	{Key: "cta_label", Label: "Button text", Kind: KindText},
+	{Key: "cta_href", Label: "Button link", Kind: KindText},
+	{Key: "hero_asset_id", Label: "Photograph", Kind: KindImage, AltKey: "hero_alt"},
+	{Key: "hero_focus", Label: "Photograph focus point", Kind: KindText},
+}
+
+// FieldKeys lists the keys of a table, for building and checking snapshots.
+func FieldKeys(fields []Field) []string {
+	out := make([]string, 0, len(fields))
+	for _, f := range fields {
+		out = append(out, f.Key)
+	}
+	return out
+}

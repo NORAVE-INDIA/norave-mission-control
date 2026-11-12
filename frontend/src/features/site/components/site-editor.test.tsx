@@ -1,0 +1,170 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { sessionFor } from "@/features/catalog/test/fixtures";
+import { error, stubApi } from "@/test/api-mock";
+
+import { siteSchema, type Site } from "../api/schemas";
+import { SiteEditor } from "./site-editor";
+
+let granted: string[] = [];
+vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/site", useSearchParams: () => new URLSearchParams() }));
+
+const FULL = ["content.view", "content.edit", "publish.run"];
+const HERO = { asset_id: "a1", url: "https://m.test/a.webp", alt: "A tan boot", focus: { x: 50, y: 50 } };
+
+function site(over: Record<string, unknown> = {}, home: Record<string, unknown> = {}): Site {
+  return siteSchema.parse({ home: { eyebrow: "Autumn", headline: "Boots made to last", body: "Hand finished.", cta: null, hero: HERO, ...home }, draft_revision: null, published_version: 1, has_unpublished_changes: false, readiness: [], ...over });
+}
+
+function show(s: Site) {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+      <SiteEditor site={s} />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  granted = FULL;
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("site editor fields", () => {
+  it("shows a counter and a kind message past a limit", async () => {
+    stubApi([]);
+    show(site());
+    expect(screen.getByLabelText("Headline")).toHaveValue("Boots made to last");
+    fireEvent.change(screen.getByLabelText("Eyebrow"), { target: { value: "e".repeat(41) } });
+    expect(screen.getByText("41 of 40")).toBeInTheDocument();
+    expect(screen.getByText(/The eyebrow can be up to 40 characters/)).toBeInTheDocument();
+  });
+
+  it("does not nag about a half button until a save is tried, then says what is missing and sends nothing", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([]);
+    show(site());
+    await user.type(screen.getByLabelText("Button text"), "Shop");
+    expect(screen.queryByText(/Add the link the button goes to/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(screen.getByText(/Add the link the button goes to/)).toBeInTheDocument();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("refuses a javascript link kindly without calling the server", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([]);
+    show(site());
+    await user.type(screen.getByLabelText("Button text"), "Shop");
+    await user.type(screen.getByLabelText("Button link"), "javascript:alert(1)");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(screen.getByText(/Use a path like/)).toBeInTheDocument();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("saves the draft with the revision, trimmed text and only the hero asset and focus", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? ([200, { ...site({ draft_revision: 2 }), home: { eyebrow: "Autumn", headline: "New headline", body: "Hand finished.", cta: null, hero: HERO } }] as [number, unknown]) : undefined)]);
+    show(site());
+    await user.clear(screen.getByLabelText("Headline"));
+    await user.type(screen.getByLabelText("Headline"), " New headline ");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(screen.getByText("Draft saved")).toBeInTheDocument());
+    const body = JSON.parse(String(calls[0].init.body));
+    expect(body).toEqual({ revision: null, home: { eyebrow: "Autumn", headline: "New headline", body: "Hand finished.", cta: null, hero: { asset_id: "a1", focus: { x: 50, y: 50 } } } });
+  });
+});
+
+describe("focus point", () => {
+  it("moves with a click on the photograph, and with the steppers", async () => {
+    const user = userEvent.setup();
+    stubApi([]);
+    show(site());
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100, x: 0, y: 0, toJSON: () => ({}) });
+    await user.pointer({ keys: "[MouseLeft]", target: screen.getByRole("button", { name: /Place the focus point/ }), coords: { clientX: 50, clientY: 80 } });
+    rect.mockRestore();
+    expect(screen.getByLabelText("Focus X")).toHaveValue(25);
+    expect(screen.getByLabelText("Focus Y")).toHaveValue(80);
+    expect(screen.getByTestId("preview-desktop")).toHaveStyle({ objectPosition: "25% 80%" });
+    await user.click(screen.getByRole("button", { name: "Focus X up by 5" }));
+    expect(screen.getByLabelText("Focus X")).toHaveValue(30);
+    await user.click(screen.getByRole("button", { name: "Focus Y down by 5" }));
+    expect(screen.getByLabelText("Focus Y")).toHaveValue(75);
+  });
+  it("keeps the steppers inside 0 to 100", async () => {
+    const user = userEvent.setup();
+    stubApi([]);
+    show(site({}, { hero: { ...HERO, focus: { x: 100, y: 0 } } }));
+    expect(screen.getByRole("button", { name: "Focus X up by 5" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Focus Y down by 5" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Focus X"), { target: { value: "250" } });
+    expect(screen.getByLabelText("Focus X")).toHaveValue(100);
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    expect(screen.getByText("No photograph. The home page will show text only.")).toBeInTheDocument();
+  });
+  it("shows the alt text read only with a link to Media", () => {
+    stubApi([]);
+    show(site());
+    expect(screen.getByText("Alt text: A tan boot")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Edit in Media" })).toHaveAttribute("href", "/media?asset=a1");
+  });
+});
+
+describe("modes and guards", () => {
+  it("is read only without content.edit, with a banner and no Save", () => {
+    granted = ["content.view"];
+    stubApi([]);
+    show(site());
+    expect(screen.getByText("Your role can look at the site content but not change it.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Headline")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save draft" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Publish" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Version history" })).toBeInTheDocument();
+  });
+  it("shows its own state when nothing was ever published", () => {
+    stubApi([]);
+    show(site({ published_version: null }, { eyebrow: "", headline: "", body: "", hero: null }));
+    expect(screen.getByText("The store has no home text yet. Write it and publish.")).toBeInTheDocument();
+  });
+  it("turns Publish off while there is unsaved text, and when there is no draft", async () => {
+    const user = userEvent.setup();
+    stubApi([]);
+    show(site());
+    expect(screen.getByRole("button", { name: /Publish/ })).toBeDisabled();
+    await user.type(screen.getByLabelText("Eyebrow"), "!");
+    expect(screen.getByText("Save the draft first, then publish.")).toBeInTheDocument();
+  });
+  it("warns before the tab closes with unsaved text", async () => {
+    const user = userEvent.setup();
+    stubApi([]);
+    show(site());
+    const clean = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+    await user.type(screen.getByLabelText("Eyebrow"), "!");
+    const dirty = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(dirty);
+    expect(dirty.defaultPrevented).toBe(true);
+  });
+  it("asks to reload on a stale revision, keeping the typed text on the page", async () => {
+    const user = userEvent.setup();
+    stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? error(409, "STALE_VERSION", "Changed.") : undefined)]);
+    show(site());
+    await user.type(screen.getByLabelText("Eyebrow"), "!");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByText("Someone else changed the site content")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByLabelText("Eyebrow")).toHaveValue("Autumn!");
+  });
+  it("opens the publish dialog with the unmet items as links", async () => {
+    const user = userEvent.setup();
+    stubApi([(url) => (url.includes("/diff") ? ([200, { from_label: "Live", to_label: "Draft", changes: [], unchanged_count: 0 }] as [number, unknown]) : undefined)]);
+    show(site({ draft_revision: 3, readiness: [{ code: "NO_HEADLINE", message: "Write a headline.", section: "headline", level: "required" }] }));
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    expect(await screen.findByRole("heading", { name: "Publish site content" })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Write a headline." }).length).toBeGreaterThan(0);
+  });
+});

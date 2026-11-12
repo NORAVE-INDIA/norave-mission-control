@@ -124,6 +124,9 @@ type CatalogCollection struct {
 	UpdatedAt        time.Time  `json:"updated_at"`
 	DeletedAt        *time.Time `json:"deleted_at"`
 	DeletedBy        *string    `json:"deleted_by"`
+	PublishedVersion int32      `json:"published_version"`
+	PublishedAt      *time.Time `json:"published_at"`
+	ArchivedAt       *time.Time `json:"archived_at"`
 }
 
 type CatalogCollectionProduct struct {
@@ -136,6 +139,15 @@ type CatalogCollectionSlugHistory struct {
 	OldSlug      string    `json:"old_slug"`
 	CollectionID string    `json:"collection_id"`
 	CreatedAt    time.Time `json:"created_at"`
+}
+
+type CatalogEntityDraft struct {
+	Entity      string    `json:"entity"`
+	EntityID    string    `json:"entity_id"`
+	Payload     []byte    `json:"payload"`
+	BaseVersion int32     `json:"base_version"`
+	UpdatedBy   *string   `json:"updated_by"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type CatalogMediaAsset struct {
@@ -206,6 +218,9 @@ type CatalogProduct struct {
 	CarePhone         *string     `json:"care_phone"`
 	CareEmail         *string     `json:"care_email"`
 	DeletedBy         *string     `json:"deleted_by"`
+	PublishedVersion  int32       `json:"published_version"`
+	PublishedAt       *time.Time  `json:"published_at"`
+	ArchivedAt        *time.Time  `json:"archived_at"`
 }
 
 type CatalogProductImage struct {
@@ -269,6 +284,21 @@ type CatalogPublicVariantsV2 struct {
 	Position          int32  `json:"position"`
 	Available         int32  `json:"available"`
 	LowStockThreshold int32  `json:"low_stock_threshold"`
+}
+
+type CatalogPublishVersion struct {
+	ID              string    `json:"id"`
+	Entity          string    `json:"entity"`
+	EntityID        string    `json:"entity_id"`
+	Version         int32     `json:"version"`
+	Action          string    `json:"action"`
+	RestoredFrom    *int32    `json:"restored_from"`
+	Note            *string   `json:"note"`
+	Snapshot        []byte    `json:"snapshot"`
+	PublishedBy     *string   `json:"published_by"`
+	PublishedByName string    `json:"published_by_name"`
+	RequestKey      *string   `json:"request_key"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 type CatalogStockMovement struct {
@@ -405,15 +435,42 @@ type ContentPublicSiteV1 struct {
 }
 
 type ContentSiteVersion struct {
-	ID          string     `json:"id"`
-	Version     int32      `json:"version"`
-	Status      string     `json:"status"`
-	Payload     []byte     `json:"payload"`
-	CreatedBy   *string    `json:"created_by"`
-	PublishedBy *string    `json:"published_by"`
-	PublishedAt *time.Time `json:"published_at"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
+	ID              string     `json:"id"`
+	Version         int32      `json:"version"`
+	Status          string     `json:"status"`
+	Payload         []byte     `json:"payload"`
+	CreatedBy       *string    `json:"created_by"`
+	PublishedBy     *string    `json:"published_by"`
+	PublishedAt     *time.Time `json:"published_at"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+	Note            *string    `json:"note"`
+	PublishedByName *string    `json:"published_by_name"`
+	RestoredFrom    *int32     `json:"restored_from"`
+	Revision        int32      `json:"revision"`
+	EditorMeta      []byte     `json:"editor_meta"`
+	RequestKey      *string    `json:"request_key"`
+}
+
+type OpsOutbox struct {
+	ID            string     `json:"id"`
+	Target        string     `json:"target"`
+	Event         string     `json:"event"`
+	Entity        string     `json:"entity"`
+	EntityID      string     `json:"entity_id"`
+	EntityVersion *int32     `json:"entity_version"`
+	Tags          []string   `json:"tags"`
+	DedupeKey     *string    `json:"dedupe_key"`
+	Status        string     `json:"status"`
+	Attempts      int32      `json:"attempts"`
+	NextAttemptAt time.Time  `json:"next_attempt_at"`
+	LockedUntil   *time.Time `json:"locked_until"`
+	LastStatus    *int32     `json:"last_status"`
+	LastError     *string    `json:"last_error"`
+	CreatedBy     *string    `json:"created_by"`
+	CreatedAt     time.Time  `json:"created_at"`
+	SentAt        *time.Time `json:"sent_at"`
+	DeadAt        *time.Time `json:"dead_at"`
 }
 
 type VaultIntegrationTest struct {

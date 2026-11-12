@@ -1,0 +1,79 @@
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
+)
+
+// publishJobSetup opens what the publishing jobs need: the database and the store client. A missing store
+// address or key list is returned as errNotSetUp, so the tick skips the job quietly in development.
+func publishJobSetup(name string, needStore bool) (cfg config.Config, pool *pgxpool.Pool, client *outbox.Client, err error) {
+	cfg, err = config.LoadForJobs(os.Getenv)
+	if err != nil {
+		return cfg, nil, nil, fmt.Errorf("settings: %w", err)
+	}
+	if cfg.DatabaseURL == "" {
+		return cfg, nil, nil, errors.New("DATABASE_URL is empty")
+	}
+	for _, k := range cfg.InternalKeys {
+		logging.RegisterSecret(base64.StdEncoding.EncodeToString(k.Key))
+	}
+	client, cerr := outbox.NewClient(cfg.StoreInternalURL, cfg.InternalKeys, nil, nil)
+	if cerr != nil && needStore {
+		return cfg, nil, nil, fmt.Errorf("store calls (STORE_INTERNAL_URL or INTERNAL_HMAC_KEYS): %w", errNotSetUp)
+	}
+	p, err := db.Open(cfg.DatabaseURL, "norave-mc-"+name)
+	if err != nil {
+		return cfg, nil, nil, err
+	}
+	return cfg, p, client, nil
+}
+
+// outboxDispatchJob sends up to 50 waiting store calls, then removes sent rows older than 30 days.
+func outboxDispatchJob(ctx context.Context) error {
+	_, pool, client, err := publishJobSetup("outbox-dispatch", true)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	d := outbox.NewDispatcher(pool, client)
+	sent, err := d.RunDue(ctx)
+	if err != nil {
+		return err
+	}
+	purged, err := d.Purge(ctx)
+	if err != nil {
+		return fmt.Errorf("remove old sent calls: %w", err)
+	}
+	slog.InfoContext(ctx, "Store calls sent", "sent", sent, "old_rows_removed", purged)
+	return nil
+}
+
+// priceSwitchJob switches the live price of products whose scheduled price has started or whose sale ended.
+func priceSwitchJob(ctx context.Context) error {
+	cfg, pool, client, err := publishJobSetup("price-switch", false)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	svc := catalog.NewService(pool, cfg.MediaPublicBaseURL, nil).WithOutbox(outbox.NewDispatcher(pool, client))
+	_, err = svc.SwitchPrices(ctx)
+	return err
+}

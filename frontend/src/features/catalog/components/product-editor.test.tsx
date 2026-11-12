@@ -30,7 +30,9 @@ describe("product editor", () => {
     expect(screen.getByLabelText("Name")).toHaveValue("Classic felt hat");
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add images" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "More actions" })).not.toBeInTheDocument();
+    // The menu holds Version history for everyone, and Duplicate and Delete only for people who manage products.
+    expect(screen.getByRole("button", { name: "More actions" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Publish" })).not.toBeInTheDocument();
     expect(screen.getByText("Your role can look at products but not change them.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Set price" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Adjust" })).not.toBeInTheDocument();

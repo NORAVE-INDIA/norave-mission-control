@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -25,9 +26,16 @@ func (c *catEnv) usages(asset string) map[string]string {
 	return out
 }
 
+// runWidth makes the picture width differ from run to run, so a picture left in the shared library by an
+// earlier run is never the same file as this run's (the library refuses duplicates).
+func (c *catEnv) runWidth() int {
+	n, _ := strconv.ParseInt(c.e.run[:3], 16, 32)
+	return 64 + int(n%500)
+}
+
 func (c *catEnv) image(seed int, alt string) string {
 	c.e.t.Helper()
-	r := c.e.addImage(c.editor.b, fmt.Sprintf("catalog-%d-%s.png", seed, c.e.run), "image/png", pngBytes(c.e.t, 100+seed, 96, 96), alt)
+	r := c.e.addImage(c.editor.b, fmt.Sprintf("catalog-%d-%s.png", seed, c.e.run), "image/png", pngBytes(c.e.t, 100+seed, c.runWidth(), 96), alt)
 	return r.str("id")
 }
 

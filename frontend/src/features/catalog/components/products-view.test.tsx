@@ -121,4 +121,28 @@ describe("ProductsView", () => {
     show();
     expect((await screen.findAllByRole("button", { name: "Restore" })).length).toBeGreaterThan(0);
   });
+
+  it("has the five status tabs, and Published writes status=active to the address", async () => {
+    answer([ROW]);
+    show();
+    await screen.findAllByText("Classic felt hat");
+    for (const name of ["All", "Draft", "Published", "Archived", "Trash"]) expect(screen.getByRole("tab", { name })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("tab", { name: "Published" }));
+    expect(replace).toHaveBeenCalledWith("/products?status=active", { scroll: false });
+  });
+
+  it("asks the server for the status in the address", async () => {
+    search = "status=archived";
+    answer([]);
+    show();
+    await waitFor(() => expect(asked.some((u) => u.includes("status=archived"))).toBe(true));
+  });
+
+  it("marks a live product with changes waiting, in words", async () => {
+    answer([{ ...ROW, status: "active", has_unpublished_changes: true }, { ...NO_VARIANTS, status: "active" }]);
+    show();
+    expect((await screen.findAllByText("Published with changes")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Has changes").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Published").length).toBeGreaterThan(0);
+  });
 });

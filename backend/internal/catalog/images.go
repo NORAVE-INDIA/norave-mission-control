@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/publish"
 )
 
 // lowerIDs returns a lower case copy of the ids.
@@ -39,8 +41,15 @@ func (s *Service) SetImages(ctx context.Context, actor Actor, productID string, 
 	}
 	var count int
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
-		row, err := lockDraftProduct(ctx, q, productID)
+		row, err := lockEditableProduct(ctx, q, productID)
 		if err != nil {
+			return err
+		}
+		if row.Status == publish.Active {
+			count = len(ids)
+			return s.setDraftImages(ctx, q, actor, row, ids)
+		}
+		if row, err = s.foldWorkCopy(ctx, q, actor, row); err != nil {
 			return err
 		}
 		old, err := unuseImages(ctx, q, productID)
@@ -75,4 +84,59 @@ func (s *Service) SetImages(ctx context.Context, actor Actor, productID string, 
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("Product images saved by %s: %d images on product %s", actor.Name, count, productID))
 	return s.GetProduct(ctx, productID)
+}
+
+// setDraftImages saves the pictures of a live product into its working copy. The live pictures stay as they
+// are until someone publishes.
+func (s *Service) setDraftImages(ctx context.Context, q *dbq.Queries, actor Actor, row dbq.CatalogProduct, ids []string) error {
+	wc, has, err := s.with(q).loadWorkCopy(ctx, entityProduct, row.ID)
+	if err != nil {
+		return err
+	}
+	if !has {
+		wc = workCopy{}
+	}
+	live, err := liveImageIDs(ctx, q, row.ID)
+	if err != nil {
+		return err
+	}
+	shown, ok := wc.strings(keyImages)
+	if !ok {
+		shown = live
+	}
+	if err := useDraftImages(ctx, q, row.ID, row.Name, shown, ids); err != nil {
+		return err
+	}
+	if slices.Equal(ids, live) {
+		delete(wc, keyImages)
+		if err := useDraftImages(ctx, q, row.ID, row.Name, ids, nil); err != nil {
+			return err
+		}
+	} else {
+		wc.set(keyImages, ids)
+	}
+	if err := saveWorkCopy(ctx, q, actor, entityProduct, row.ID, wc, row.PublishedVersion); err != nil {
+		return err
+	}
+	if err := q.TouchProduct(ctx, row.ID); err != nil {
+		return err
+	}
+	return record(ctx, q, actor, audit.ActionProductImagesUpdated, audit.EntityProduct, row.ID,
+		map[string]any{"name": row.Name, "asset_ids": shown}, map[string]any{"name": row.Name, "asset_ids": ids})
+}
+
+// foldWorkCopy writes the old working copy of an unpublished product into its columns, so a draft never has
+// two places that hold its content. It returns the row as it is afterwards.
+func (s *Service) foldWorkCopy(ctx context.Context, q *dbq.Queries, actor Actor, row dbq.CatalogProduct) (dbq.CatalogProduct, error) {
+	wc, has, err := s.with(q).loadWorkCopy(ctx, entityProduct, row.ID)
+	if err != nil || !has {
+		return row, err
+	}
+	if err := s.applyWorkCopy(ctx, q, row, wc); err != nil {
+		return row, err
+	}
+	if err := keepRestoreMarker(ctx, q, actor, entityProduct, row.ID, wc, row.PublishedVersion); err != nil {
+		return row, err
+	}
+	return q.LockProduct(ctx, row.ID)
 }

@@ -17,14 +17,17 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media/process"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/publish"
 )
 
 // Actor is the signed in person behind a change.
 type Actor struct {
 	ID   string
 	Name string
+	Role string // empty for the System actor
 }
 
 // Service holds the catalog editing rules. It keeps no state, so two servers can run side by side.
@@ -33,6 +36,28 @@ type Service struct {
 	q         *dbq.Queries
 	mediaBase string
 	now       func() time.Time
+	out       *outbox.Dispatcher // sends the store calls after a commit; nil means they stay queued
+}
+
+// WithOutbox sets the dispatcher that sends store calls right after a change is committed.
+func (s *Service) WithOutbox(d *outbox.Dispatcher) *Service {
+	s.out = d
+	return s
+}
+
+// with returns the service reading and writing through q, usually the queries of an open transaction, so a
+// read inside a change sees the change.
+func (s *Service) with(q *dbq.Queries) *Service {
+	c := *s
+	c.q = q
+	return &c
+}
+
+// dispatch sends the store calls a committed change has queued. It never fails the request.
+func (s *Service) dispatch(ctx context.Context, ids []string) {
+	if len(ids) > 0 {
+		s.out.Dispatch(ctx, ids)
+	}
 }
 
 // NewService builds the service. mediaBaseURL is the public address in front of media keys (may be empty).
@@ -79,7 +104,39 @@ func notFound(what string) *httpapi.Problem {
 }
 
 func notDraft() *httpapi.Problem {
-	return problem(http.StatusConflict, "NOT_DRAFT", "Only a draft can be changed.")
+	return problem(http.StatusConflict, "NOT_DRAFT", "Unpublish it first.")
+}
+
+func archivedProblem() *httpapi.Problem {
+	return problem(http.StatusConflict, "ARCHIVED", "Unarchive it to edit.")
+}
+
+func badTransition(state string) *httpapi.Problem {
+	return problem(http.StatusConflict, "BAD_TRANSITION", "That cannot be done from "+state+".")
+}
+
+func nothingToPublish() *httpapi.Problem {
+	return problem(http.StatusConflict, "NOTHING_TO_PUBLISH", "There are no changes to publish.")
+}
+
+func versionNotFound() *httpapi.Problem {
+	return problem(http.StatusNotFound, "VERSION_NOT_FOUND", "That version was not found.")
+}
+
+func tooLarge() *httpapi.Problem {
+	return problem(http.StatusUnprocessableEntity, "TOO_LARGE", "This is too large to keep as a version. Shorten the text.")
+}
+
+func priceRequired() *httpapi.Problem {
+	return &httpapi.Problem{
+		Status: http.StatusUnprocessableEntity, Code: "PRICE_REQUIRED", Message: "A live product needs a price for the new sizes.",
+		Fields: map[string]string{"price_paise": "Enter the price and the MRP.", "mrp_paise": "Enter the MRP."},
+	}
+}
+
+// notReady is the answer to publishing something that still misses a required item.
+func notReady(items []ReadinessItem) *httpapi.Problem {
+	return &httpapi.Problem{Status: http.StatusUnprocessableEntity, Code: "NOT_READY", Message: "Finish the items below before publishing.", Items: items}
 }
 
 func stale(current int32) *httpapi.Problem {
@@ -122,9 +179,8 @@ func record(ctx context.Context, q *dbq.Queries, actor Actor, action, entity, id
 	})
 }
 
-// lockDraftProduct locks the product row. A product that is missing or in the trash is not found, and one
-// that is not a draft cannot be changed in S5a.
-func lockDraftProduct(ctx context.Context, q *dbq.Queries, id string) (dbq.CatalogProduct, error) {
+// lockProduct locks the product row. A product that is missing or in the trash is not found.
+func lockProduct(ctx context.Context, q *dbq.Queries, id string) (dbq.CatalogProduct, error) {
 	if !auth.IsUUID(id) {
 		return dbq.CatalogProduct{}, notFound("product")
 	}
@@ -132,11 +188,18 @@ func lockDraftProduct(ctx context.Context, q *dbq.Queries, id string) (dbq.Catal
 	if noRows(err) || (err == nil && p.DeletedAt != nil) {
 		return dbq.CatalogProduct{}, notFound("product")
 	}
+	return p, err
+}
+
+// lockEditableProduct locks a product that can be changed: a draft, or a live one (whose content changes go to
+// its working copy). An archived product is refused.
+func lockEditableProduct(ctx context.Context, q *dbq.Queries, id string) (dbq.CatalogProduct, error) {
+	p, err := lockProduct(ctx, q, id)
 	if err != nil {
 		return dbq.CatalogProduct{}, err
 	}
-	if p.Status != "draft" {
-		return dbq.CatalogProduct{}, notDraft()
+	if p.Status == publish.Archived {
+		return dbq.CatalogProduct{}, archivedProblem()
 	}
 	return p, nil
 }
@@ -175,7 +238,7 @@ func (s *Service) imageURL(raw []byte, want int) string {
 	return media.PublicURL(s.mediaBase, key)
 }
 
-func (s *Service) imageURLPtr(raw []byte, want int) *string {
+func (s *Service) imageURLPtr(raw []byte, want int) *string { //nolint:unparam // the width stays at the call site, like imageURL
 	if u := s.imageURL(raw, want); u != "" {
 		return &u
 	}

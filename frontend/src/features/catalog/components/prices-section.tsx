@@ -11,7 +11,7 @@ import { formatDateTime } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 
 import type { Product, Variant } from "../api/schemas";
-import type { PriceKind } from "../lib/price-rules";
+import { SWITCH_NOTE, type PriceKind } from "../lib/price-rules";
 import { EditorSection } from "./editor-section";
 import { PriceActionDialog, type PriceAction } from "./price-action-dialog";
 import { PriceDialog } from "./price-dialog";
@@ -22,11 +22,12 @@ type Props = { product: Product; /** The person has price.change. */ canPrice: b
 
 const NO_RIGHTS = "Only owners and admins change prices";
 
-function Next({ v }: { v: Variant }) {
+function Next({ v, live }: { v: Variant; live: boolean }) {
   if (!v.next_change) return <span className="text-sm text-muted-foreground">None</span>;
+  const price = `${formatPaise(v.next_change.price_paise)}${v.next_change.kind === "sale" ? " sale" : ""}`;
   return (
     <span className="text-sm text-foreground tabular-nums">
-      {formatPaise(v.next_change.price_paise)} {v.next_change.kind === "sale" ? "sale " : ""}from {formatDateTime(new Date(v.next_change.starts_at))}
+      {live ? `${price}. Switches on at ${formatDateTime(new Date(v.next_change.starts_at))}, ${SWITCH_NOTE}` : `${price} from ${formatDateTime(new Date(v.next_change.starts_at))}`}
     </span>
   );
 }
@@ -61,6 +62,7 @@ export const PricesSection = memo(function PricesSection({ product, canPrice, ed
   const [notice, showNotice] = useTransientMessage(6000);
   const variants = useMemo(() => product.variants.filter((v) => v.status === "active"), [product.variants]);
   const canAct = canPrice && editable;
+  const live = product.status === "active";
 
   const columns = useMemo<Column<Variant>[]>(
     () => [
@@ -76,10 +78,10 @@ export const PricesSection = memo(function PricesSection({ product, canPrice, ed
         ),
       },
       { id: "mrp", header: "MRP", cell: (v) => <span className="text-sm text-muted-foreground tabular-nums">{v.price ? formatPaise(v.price.mrp_paise) : "None"}</span> },
-      { id: "next", header: "Next change", cell: (v) => <Next v={v} /> },
+      { id: "next", header: "Next change", cell: (v) => <Next v={v} live={live} /> },
       { id: "actions", header: "Actions", cell: (v) => <RowActions v={v} canAct={canAct} onHistory={(x) => setHistory({ id: x.id, label: `${variantName(x)} (${x.sku})` })} onAction={(kind, x) => setAction({ kind, productId: product.id, variant: { id: x.id, label: variantName(x) } })} /> },
     ],
-    [canAct, product.id],
+    [canAct, product.id, live],
   );
 
   const cards = (v: Variant) => (
@@ -96,7 +98,7 @@ export const PricesSection = memo(function PricesSection({ product, canPrice, ed
       </div>
       <p className="text-xs text-muted-foreground tabular-nums">MRP {v.price ? formatPaise(v.price.mrp_paise) : "none"}</p>
       <p className="text-xs text-muted-foreground">
-        Next change: <Next v={v} />
+        Next change: <Next v={v} live={live} />
       </p>
       <RowActions v={v} canAct={canAct} onHistory={(x) => setHistory({ id: x.id, label: `${variantName(x)} (${x.sku})` })} onAction={(kind, x) => setAction({ kind, productId: product.id, variant: { id: x.id, label: variantName(x) } })} />
     </div>
@@ -106,7 +108,7 @@ export const PricesSection = memo(function PricesSection({ product, canPrice, ed
     <EditorSection
       id="prices"
       title="Prices"
-      description="Prices include GST. A schedule or a sale takes effect when you publish."
+      description={live ? `Prices include GST. A price that starts now is live at once. A later one switches on at its start time, ${SWITCH_NOTE}.` : "Prices include GST. A schedule or a sale takes effect when you publish."}
       action={
         <div className="flex flex-wrap gap-2">
           <Button type="button" className="h-11 px-3 sm:h-9" disabled={!canAct || variants.length === 0} onClick={() => setDialog("regular")}>

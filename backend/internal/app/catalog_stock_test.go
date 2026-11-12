@@ -87,7 +87,7 @@ func (c *catEnv) testStock(t *testing.T) {
 	mustCode(t, "deleted product", adjust(c.owner.b, map[string]any{"mode": "add", "quantity": 1, "reason": "restock"}), 404, "NOT_FOUND")
 }
 
-// testNotDraft: every write on something that is not a draft is refused until S5b relaxes it.
+// testNotDraft: every write on an archived product is refused (an active one goes through its working copy).
 func (c *catEnv) testNotDraft(t *testing.T) {
 	id := c.newProduct("frozen hat", c.skuPrefix("FRZ"))
 	c.generate(id, []string{"M"}, nil)
@@ -108,7 +108,6 @@ func (c *catEnv) testNotDraft(t *testing.T) {
 	}{
 		{"edit", "PATCH", "/v1/products/" + id, map[string]any{"version": 1, "name": c.name("frozen")}},
 		{"images", "PUT", "/v1/products/" + id + "/images", map[string]any{"asset_ids": []string{}}},
-		{"delete", "DELETE", "/v1/products/" + id, nil},
 		{"generate", "POST", "/v1/products/" + id + "/variants/generate", map[string]any{"sizes": []string{"L"}}},
 		{"edit variant", "PATCH", "/v1/variants/" + ids[0], map[string]any{"low_stock_threshold": 3}},
 		{"variant order", "PUT", "/v1/products/" + id + "/variants/order", map[string]any{"ids": ids}},
@@ -117,15 +116,14 @@ func (c *catEnv) testNotDraft(t *testing.T) {
 		{"end sale", "POST", "/v1/prices/" + priceID + "/end", nil},
 	}
 	for _, cl := range calls {
-		mustCode(t, cl.label, c.owner.b.call(cl.method, cl.path, cl.body), 409, "NOT_DRAFT")
+		mustCode(t, cl.label, c.owner.b.call(cl.method, cl.path, cl.body), 409, "ARCHIVED")
 	}
 	// Reading still works.
 	mustCode(t, "read", c.viewer.b.get("/v1/products/"+id), 200, "")
 	// A collection that is not a draft is frozen too.
 	col := c.owner.b.post("/v1/collections", map[string]string{"name": c.name("frozen collection")})
 	mustCode(t, "create collection", c.wrote("create collection", "collection.created", col), 201, "")
-	c.e.exec(`UPDATE catalog.collections SET status = 'active' WHERE id = $1::uuid`, col.str("id"))
-	mustCode(t, "edit collection", c.owner.b.patch("/v1/collections/"+col.str("id"), map[string]any{"version": 1, "name": c.name("x")}), 409, "NOT_DRAFT")
-	mustCode(t, "delete collection", c.owner.b.del("/v1/collections/"+col.str("id")), 409, "NOT_DRAFT")
-	mustCode(t, "collection products", c.owner.b.put("/v1/collections/"+col.str("id")+"/products", map[string]any{"product_ids": []string{}}), 409, "NOT_DRAFT")
+	c.e.exec(`UPDATE catalog.collections SET status = 'archived' WHERE id = $1::uuid`, col.str("id"))
+	mustCode(t, "edit collection", c.owner.b.patch("/v1/collections/"+col.str("id"), map[string]any{"version": 1, "name": c.name("x")}), 409, "ARCHIVED")
+	mustCode(t, "collection products", c.owner.b.put("/v1/collections/"+col.str("id")+"/products", map[string]any{"product_ids": []string{}}), 409, "ARCHIVED")
 }
