@@ -49,7 +49,7 @@ func TestPermissionsDefaultDeny(t *testing.T) {
 	if got := PermissionsFor("nobody"); len(got) != 0 {
 		t.Errorf("unknown role must have no permissions, got %v", got)
 	}
-	if got := PermissionsFor("viewer"); len(got) != 5 || got[0] != "dashboard.view" || got[2] != "media.view" || got[3] != "catalog.view" || got[4] != "content.view" {
+	if got := PermissionsFor("viewer"); len(got) != 6 || got[0] != "dashboard.view" || got[2] != "media.view" || got[3] != "catalog.view" || got[4] != "content.view" || got[5] != "amazon.view" {
 		t.Errorf("viewer permissions = %v", got)
 	}
 }
@@ -63,6 +63,18 @@ func TestValidRole(t *testing.T) {
 	for _, r := range []string{"", "Owner", "root"} {
 		if ValidRole(r) {
 			t.Errorf("%q should be invalid", r)
+		}
+	}
+}
+
+// Everyone can look at the Amazon check; only owners, admins and editors can run one.
+func TestAmazonPermissions(t *testing.T) {
+	for role, want := range map[string]bool{"owner": true, "admin": true, "editor": true, "operations": false, "finance": false, "viewer": false} {
+		if !Can(role, PermAmazonView) {
+			t.Errorf("%s must see the Amazon check", role)
+		}
+		if Can(role, PermAmazonCheck) != want {
+			t.Errorf("%s running a check = %v, want %v", role, !want, want)
 		}
 	}
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/amazon"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/app"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
@@ -96,6 +97,7 @@ type env struct {
 	baseURL string
 	ids     []string
 	fake    *fakeStore         // the store the signed calls go to
+	amz     *fakeAmazonLister  // the Amazon the "Check now" path reads
 	disp    *outbox.Dispatcher // sends the rows the tests queue, like the tick job
 
 	run    string // random per run, 8 hex characters
@@ -170,16 +172,21 @@ func newEnvWith(t *testing.T, store media.Store) *env {
 		RequestTimeout: 20 * time.Second, DB: pool, Started: time.Now(),
 	}
 	ms := media.NewService(pool, store, mediaSettings(cfg, store), clk.Now)
+	amz := &fakeAmazonLister{}
 	fake := newFakeStore(t)
 	client, err := outbox.NewClient(fake.srv.URL, []outbox.Key{{ID: "k1", Key: []byte(testHMACKey)}}, nil, clk.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pool, Started: time.Now(), Version: "test", Turnstile: fakeTurnstile{}, Now: clk.Now, Media: ms, Store: client, MediaBaseURL: mediaSettings(cfg, store).PublicBaseURL,
-		TestTurnstileKey: testTurnstile, Testers: map[string]integrations.Tester{testTurnstile: fakeTester{}}})
+		TestTurnstileKey: testTurnstile, Testers: map[string]integrations.Tester{testTurnstile: fakeTester{}},
+		AmazonLister: func(amazon.Credentials) amazon.Lister { return amz },
+		AmazonCreds: func(context.Context) (amazon.Credentials, error) {
+			return amazon.Credentials{ClientID: "test", ClientSecret: "test", RefreshToken: "test", SellerID: "test"}, nil
+		}})
 	run := randHex(4)
 	e := &env{
-		store: store, media: ms, fake: fake, disp: outbox.NewDispatcher(pool, client),
+		store: store, media: ms, fake: fake, amz: amz, disp: outbox.NewDispatcher(pool, client),
 		t: t, h: httpapi.NewRouter(deps), cfg: cfg, clk: clk, pool: pool, pg: pool, mig: mig,
 		team: team.NewService(pool, cfg.PublicBaseURL, false, clk.Now), baseURL: cfg.PublicBaseURL,
 		run: run, prefix: "test-" + run + "-", net: "fd00:" + run[:4] + ":" + run[4:] + "::",

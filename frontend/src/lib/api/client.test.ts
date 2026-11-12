@@ -49,6 +49,22 @@ describe("apiSend", () => {
     vi.unstubAllGlobals();
   });
 
+  it("sends a file upload as it is, with the token and no JSON type", async () => {
+    const { apiSend, setCsrfToken } = await load("same-origin");
+    setCsrfToken("tok123");
+    const fetchMock = vi.fn(() => reply(201, { ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    const form = new FormData();
+    form.append("file", new Blob(["seller-sku\tprice\n"]), "report.txt");
+    await apiSend("POST", "/v1/amazon/checks/report", form, z.object({ ok: z.boolean() }));
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
+    const headers = init.headers as Record<string, string>;
+    expect(init.body).toBe(form);
+    expect(headers["Content-Type"]).toBeUndefined();
+    expect(headers["X-CSRF-Token"]).toBe("tok123");
+    vi.unstubAllGlobals();
+  });
+
   it("does not send a token on reads", async () => {
     const { apiGet, setCsrfToken } = await load("same-origin");
     setCsrfToken("tok123");

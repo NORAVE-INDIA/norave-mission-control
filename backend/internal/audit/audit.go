@@ -94,6 +94,8 @@ const (
 	ActionSiteRestored             = "site.restored"
 	ActionPriceApplied             = "price.applied"
 	ActionOutboxRetried            = "outbox.retried"
+	ActionAmazonChecked            = "amazon.checked"
+	ActionVariantAmazonSKU         = "variant.amazon_sku_set"
 )
 
 // UnknownVisitor labels a failed sign in where nobody was identified.
@@ -113,6 +115,7 @@ const (
 	EntitySubBrand    = "sub_brand"
 	EntitySite        = "site"
 	EntityOutbox      = "outbox"
+	EntityAmazonCheck = "amazon_check"
 )
 
 // Entry is one thing that happened.

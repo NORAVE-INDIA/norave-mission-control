@@ -108,6 +108,32 @@ type AnalyticsEvent struct {
 	OccurredAt pgtype.Timestamptz `json:"occurred_at"`
 }
 
+type CatalogAmazonCheck struct {
+	ID            string    `json:"id"`
+	Source        string    `json:"source"`
+	FileName      *string   `json:"file_name"`
+	Status        string    `json:"status"`
+	Listings      int32     `json:"listings"`
+	Products      int32     `json:"products"`
+	Differing     int32     `json:"differing"`
+	Error         *string   `json:"error"`
+	CreatedBy     *string   `json:"created_by"`
+	CreatedByName string    `json:"created_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+type CatalogAmazonCheckItem struct {
+	CheckID     string   `json:"check_id"`
+	ProductID   string   `json:"product_id"`
+	VariantID   *string  `json:"variant_id"`
+	Sku         string   `json:"sku"`
+	SizeLabel   string   `json:"size_label"`
+	State       string   `json:"state"`
+	Store       []byte   `json:"store"`
+	Amazon      []byte   `json:"amazon"`
+	Differences []string `json:"differences"`
+}
+
 type CatalogCollection struct {
 	ID               string     `json:"id"`
 	Slug             string     `json:"slug"`
@@ -351,6 +377,7 @@ type CatalogVariant struct {
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
 	LowStockThreshold int32     `json:"low_stock_threshold"`
+	AmazonSku         *string   `json:"amazon_sku"`
 }
 
 type CatalogVariantPrice struct {

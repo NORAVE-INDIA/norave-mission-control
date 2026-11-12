@@ -97,7 +97,9 @@ async function request<T>(
   retried = false,
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  // A file upload (FormData) sets its own multipart Content-Type with the boundary.
+  const isForm = typeof FormData !== "undefined" && body instanceof FormData;
+  if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
   if (opts.headers) Object.assign(headers, opts.headers);
   const timeout = AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS);
@@ -107,7 +109,7 @@ async function request<T>(
     res = await fetch(apiUrl(path), {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       credentials: "include",
       signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
     });
