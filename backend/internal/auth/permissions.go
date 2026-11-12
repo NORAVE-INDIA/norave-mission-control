@@ -35,6 +35,9 @@ const (
 
 	PermLeadsView   Permission = "leads.view"
 	PermLeadsManage Permission = "leads.manage"
+	// Seller details on invoices: owners change them, admins and finance see them.
+	PermSellerView   Permission = "seller.view"
+	PermSellerManage Permission = "seller.manage"
 )
 
 // Role names, as stored in admin.staff_users.role.
@@ -53,7 +56,7 @@ var allPermissions = []Permission{
 	PermVaultView, PermVaultManage, PermVaultReveal, PermIntegrationsView, PermIntegrationsManage,
 	PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange,
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
-	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage,
+	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermSellerManage,
 }
 
 // adminPermissions is everything except the Vault and changing integration keys, which stay with owners.
@@ -62,7 +65,7 @@ var adminPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
 	PermIntegrationsView, PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange,
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
-	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage,
+	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the
@@ -83,7 +86,7 @@ var rolePermissions = map[string][]Permission{
 	RoleAdmin:      adminPermissions,
 	RoleEditor:     editorPermissions,
 	RoleOperations: operationsPermissions,
-	RoleFinance:    staffPermissions,
+	RoleFinance:    append(staffPermissions[:len(staffPermissions):len(staffPermissions)], PermSellerView),
 	RoleViewer:     staffPermissions,
 }
 

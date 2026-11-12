@@ -528,6 +528,50 @@ type ContentSiteVersion struct {
 	RequestKey      *string    `json:"request_key"`
 }
 
+type FinanceInvoiceCounter struct {
+	Prefix     string `json:"prefix"`
+	Fy         string `json:"fy"`
+	NextNumber int32  `json:"next_number"`
+}
+
+type FinanceSellerProfile struct {
+	ID             string    `json:"id"`
+	Version        int32     `json:"version"`
+	LegalName      string    `json:"legal_name"`
+	TradeName      string    `json:"trade_name"`
+	Gstin          string    `json:"gstin"`
+	StateCode      *string   `json:"state_code"`
+	Pan            *string   `json:"pan"`
+	AddressLine1   string    `json:"address_line1"`
+	AddressLine2   string    `json:"address_line2"`
+	City           string    `json:"city"`
+	Pincode        string    `json:"pincode"`
+	Email          string    `json:"email"`
+	Phone          string    `json:"phone"`
+	LogoAssetID    *string   `json:"logo_asset_id"`
+	SignatureID    *string   `json:"signature_id"`
+	SignatoryName  string    `json:"signatory_name"`
+	SignatoryTitle string    `json:"signatory_title"`
+	SeriesPrefix   string    `json:"series_prefix"`
+	Terms          string    `json:"terms"`
+	Footer         string    `json:"footer"`
+	CreatedBy      *string   `json:"created_by"`
+	CreatedByName  string    `json:"created_by_name"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+type FinanceSellerSignature struct {
+	ID            string    `json:"id"`
+	Png           []byte    `json:"png"`
+	Sha256        string    `json:"sha256"`
+	Width         int32     `json:"width"`
+	Height        int32     `json:"height"`
+	Method        string    `json:"method"`
+	CreatedBy     *string   `json:"created_by"`
+	CreatedByName string    `json:"created_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
 type OpsLead struct {
 	ID            string         `json:"id"`
 	Kind          string         `json:"kind"`
