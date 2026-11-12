@@ -25,6 +25,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/team"
 )
@@ -83,6 +84,9 @@ type env struct {
 	pool    auth.DB
 	mig     *pgx.Conn
 	team    *team.Service
+	store   media.Store
+	r2Seen  *[]string // R2 tests: objects to check are gone at the end
+	media   *media.Service
 	baseURL string
 	ids     []string
 
@@ -115,7 +119,15 @@ func randHex(n int) string {
 }
 
 // newEnv builds the real router on the dev database and registers cleanup.
+// Media storage is an in memory fake, so most tests never touch R2.
 func newEnv(t *testing.T) *env {
+	t.Helper()
+	return newEnvWith(t, newMemStore())
+}
+
+// newEnvWith is newEnv with a chosen media store (the real R2 client for the
+// gated R2 tests).
+func newEnvWith(t *testing.T, store media.Store) *env {
 	t.Helper()
 	needDB(t)
 	_ = godotenv.Load("../../.env")
@@ -147,14 +159,17 @@ func newEnv(t *testing.T) *env {
 		Env: cfg.Env, Version: "test", CORSOrigins: cfg.CORSOrigins, RateLimitPerMin: 100000,
 		RequestTimeout: 20 * time.Second, DB: pool, Started: time.Now(),
 	}
-	app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pool, Started: time.Now(), Version: "test", Turnstile: fakeTurnstile{}, Now: clk.Now})
+	ms := media.NewService(pool, store, mediaSettings(cfg, store), clk.Now)
+	app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pool, Started: time.Now(), Version: "test", Turnstile: fakeTurnstile{}, Now: clk.Now, Media: ms})
 	run := randHex(4)
 	e := &env{
+		store: store, media: ms,
 		t: t, h: httpapi.NewRouter(deps), cfg: cfg, clk: clk, pool: pool, mig: mig,
 		team: team.NewService(pool, cfg.PublicBaseURL, false, clk.Now), baseURL: cfg.PublicBaseURL,
 		run: run, prefix: "test-" + run + "-", net: "fd00:" + run[:4] + ":" + run[4:] + "::",
 	}
 	t.Cleanup(e.cleanup)
+	e.mediaCleanup() // registered after, so it runs first and can still read the rows
 	return e
 }
 
@@ -194,6 +209,8 @@ func (e *env) cleanup() {
 		`DELETE FROM admin.audit_log WHERE actor_id = ANY($1::uuid[]) OR entity_id = ANY($1::text[])
 		   OR ip <<= ($2::text || '/48')::inet OR actor_label = ('command line (' || $3::text || ')')
 		   OR request_id = ANY($4::text[])`,
+		`DELETE FROM catalog.media_usages WHERE asset_id IN (SELECT id FROM catalog.media_assets WHERE uploaded_by = ANY($1::uuid[]))`,
+		`DELETE FROM catalog.media_assets WHERE uploaded_by = ANY($1::uuid[])`,
 		`DELETE FROM admin.recovery_codes WHERE staff_id = ANY($1::uuid[])`,
 		`DELETE FROM admin.mfa_challenges WHERE staff_id = ANY($1::uuid[])`,
 		`DELETE FROM admin.sessions WHERE staff_id = ANY($1::uuid[])`,

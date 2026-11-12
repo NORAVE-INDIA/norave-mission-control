@@ -108,6 +108,40 @@ type AnalyticsEvent struct {
 	OccurredAt pgtype.Timestamptz `json:"occurred_at"`
 }
 
+type CatalogMediaAsset struct {
+	ID               string     `json:"id"`
+	Status           string     `json:"status"`
+	OriginalFilename string     `json:"original_filename"`
+	DeclaredType     string     `json:"declared_type"`
+	DeclaredBytes    int64      `json:"declared_bytes"`
+	ContentType      *string    `json:"content_type"`
+	Bytes            *int64     `json:"bytes"`
+	Width            *int32     `json:"width"`
+	Height           *int32     `json:"height"`
+	Sha256           []byte     `json:"sha256"`
+	AltText          string     `json:"alt_text"`
+	Crops            []byte     `json:"crops"`
+	VariantVersion   int32      `json:"variant_version"`
+	Variants         []byte     `json:"variants"`
+	ShareKey         *string    `json:"share_key"`
+	FailureReason    *string    `json:"failure_reason"`
+	UploadedBy       *string    `json:"uploaded_by"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+	DeletedAt        *time.Time `json:"deleted_at"`
+	DeletedBy        *string    `json:"deleted_by"`
+	MasterKey        *string    `json:"master_key"`
+}
+
+type CatalogMediaUsage struct {
+	AssetID   string    `json:"asset_id"`
+	Entity    string    `json:"entity"`
+	EntityID  string    `json:"entity_id"`
+	Field     string    `json:"field"`
+	Label     string    `json:"label"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type CatalogProduct struct {
 	ID          string     `json:"id"`
 	Slug        string     `json:"slug"`

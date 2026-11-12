@@ -214,3 +214,52 @@ func TestLoadForAdminIgnoresServerOnlySettings(t *testing.T) {
 		t.Fatalf("sign in settings must not be read: %+v", c)
 	}
 }
+
+func TestLoadMediaSettings(t *testing.T) {
+	full := map[string]string{
+		"R2_ACCOUNT_ID": "acct", "R2_ACCESS_KEY_ID": "key", "R2_SECRET_ACCESS_KEY": "secret", "R2_BUCKET": "norave-media",
+		"MEDIA_PUBLIC_BASE_URL": "https://pub.example.dev/",
+	}
+	c, err := Load(env(full))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.MediaConfigured() || c.R2PrivateBucket != DefaultPrivateBucket || c.MediaPublicBaseURL != "https://pub.example.dev" || c.R2Bucket != "norave-media" {
+		t.Fatalf("media settings: %+v", c)
+	}
+	own := map[string]string{"R2_PRIVATE_BUCKET": "other-private"}
+	for k, v := range full {
+		own[k] = v
+	}
+	if c, err := Load(env(own)); err != nil || c.R2PrivateBucket != "other-private" {
+		t.Fatalf("private bucket: %+v %v", c, err)
+	}
+	// Any missing piece switches media off without stopping the app.
+	for _, drop := range []string{"R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET", "MEDIA_PUBLIC_BASE_URL"} {
+		partial := map[string]string{}
+		for k, v := range full {
+			if k != drop {
+				partial[k] = v
+			}
+		}
+		c, err := Load(env(partial))
+		if err != nil {
+			t.Fatalf("without %s: %v", drop, err)
+		}
+		if c.MediaConfigured() {
+			t.Errorf("media must be off without %s", drop)
+		}
+	}
+	if c, err := Load(env(map[string]string{})); err != nil || c.MediaConfigured() {
+		t.Fatalf("no media settings at all: %+v %v", c, err)
+	}
+	for _, bad := range []string{"not a url", "ftp://x.dev", "https://x.dev/?q=1", "pub.dev"} {
+		if _, err := Load(env(map[string]string{"MEDIA_PUBLIC_BASE_URL": bad})); err == nil || !strings.Contains(err.Error(), "MEDIA_PUBLIC_BASE_URL") {
+			t.Errorf("%q should be refused, got %v", bad, err)
+		}
+	}
+	// Jobs read the same settings, the operator command line does not need them.
+	if c, err := LoadForJobs(env(full)); err != nil || !c.MediaConfigured() {
+		t.Fatalf("jobs: %+v %v", c, err)
+	}
+}

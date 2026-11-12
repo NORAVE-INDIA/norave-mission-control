@@ -15,6 +15,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/system"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/team"
@@ -31,6 +32,9 @@ type Params struct {
 	Turnstile auth.Turnstile
 	// Now is the clock. Nil is time.Now.
 	Now func() time.Time
+	// Media is the media library service. Nil means media storage is not set
+	// up, and the media routes answer 503.
+	Media *media.Service
 }
 
 // Wire connects sign in, the team, the audit log and the system card to deps.
@@ -47,6 +51,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 	}, ts, p.Now)
 	teamSvc := team.NewService(p.Pool, cfg.PublicBaseURL, cfg.IsDev(), p.Now)
 	chain := auth.NewChain(authSvc, cfg.SessionSecret, cfg.PublicBaseURL)
+	deps.LongTimeout, deps.LongRoute = media.LongTimeout, media.IsLongRoute
 
 	deps.V1Chain = append([]func(http.Handler) http.Handler{audit.Middleware}, chain.Middlewares()...)
 	deps.RequireAuth = auth.RequireAuth
@@ -55,6 +60,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		auth.ProtectedRoutes(r, authSvc)
 		team.Routes(r, teamSvc, auth.RequireStepUp(authSvc.Now))
 		audit.Routes(r, dbq.New(p.Pool), auth.Require(auth.PermAuditView))
+		media.Routes(r, p.Media)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Require(auth.PermSystemView))
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger})

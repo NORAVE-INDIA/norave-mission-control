@@ -18,8 +18,10 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/app"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/r2"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -72,7 +74,7 @@ func run() error {
 		// closed (the router refuses them) and only the health checks answer.
 		slog.Warn("Sign in is off because there is no database, every /v1 route will answer 401")
 	} else {
-		app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pinger, Started: started, Version: version})
+		app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pinger, Started: started, Version: version, Media: mediaService(cfg, pool)})
 	}
 	handler := httpapi.NewRouter(deps)
 
@@ -81,9 +83,10 @@ func run() error {
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       120 * time.Second,
-		MaxHeaderBytes:    1 << 16,
+		// Above the 55 second limit of the image routes and below Cloud Run's 60.
+		WriteTimeout:   58 * time.Second,
+		IdleTimeout:    120 * time.Second,
+		MaxHeaderBytes: 1 << 16,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -115,6 +118,23 @@ func run() error {
 	}
 	slog.Info("server stopped", "duration_ms", time.Since(start).Milliseconds())
 	return nil
+}
+
+// mediaService builds the media library, or returns nil (the media routes then
+// answer 503) when the R2 settings are not all there.
+func mediaService(cfg config.Config, pool *pgxpool.Pool) *media.Service {
+	if !cfg.MediaConfigured() {
+		slog.Warn("Media storage is not set up, the media library is off until R2 settings are added")
+		return nil
+	}
+	store, err := r2.New(r2.Config{AccountID: cfg.R2AccountID, AccessKeyID: cfg.R2AccessKeyID, SecretAccessKey: cfg.R2SecretAccessKey})
+	if err != nil {
+		slog.Error("Media storage could not be set up", "error", err)
+		return nil
+	}
+	return media.NewService(pool, store, media.Settings{
+		PublicBucket: cfg.R2Bucket, PrivateBucket: cfg.R2PrivateBucket, PublicBaseURL: cfg.MediaPublicBaseURL,
+	}, nil)
 }
 
 // checkDatabase pings once at start up in development so a wrong

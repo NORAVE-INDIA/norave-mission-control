@@ -296,3 +296,29 @@ func TestFailWritesProblemsAndHidesOtherErrors(t *testing.T) {
 		t.Fatalf("other errors must be a plain 500: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestRequestTimeoutLongRoutes(t *testing.T) {
+	slow := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(300 * time.Millisecond):
+			w.WriteHeader(http.StatusOK)
+		case <-r.Context().Done():
+		}
+	})
+	isLong := func(r *http.Request) bool { return r.URL.Path == "/long" }
+	h := requestTimeout(50*time.Millisecond, 2*time.Second, isLong)(slow)
+	for path, want := range map[string]int{"/short": http.StatusGatewayTimeout, "/long": http.StatusOK} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != want {
+			t.Errorf("%s: status %d, want %d", path, rec.Code, want)
+		}
+	}
+	// Without a long route everything gets the short deadline.
+	plain := requestTimeout(50*time.Millisecond, 0, nil)(slow)
+	rec := httptest.NewRecorder()
+	plain.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/long", nil))
+	if rec.Code != http.StatusGatewayTimeout {
+		t.Errorf("no long routes configured: status %d", rec.Code)
+	}
+}

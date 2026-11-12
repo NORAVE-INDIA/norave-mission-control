@@ -10,6 +10,8 @@ const (
 	PermTeamView      Permission = "team.view"
 	PermTeamManage    Permission = "team.manage"
 	PermAuditView     Permission = "audit.view"
+	PermMediaView     Permission = "media.view"
+	PermMediaManage   Permission = "media.manage"
 )
 
 // Role names, as stored in admin.staff_users.role.
@@ -23,14 +25,20 @@ const (
 )
 
 // allPermissions lists every permission in a stable order.
-var allPermissions = []Permission{PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView}
+var allPermissions = []Permission{
+	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
+}
 
-var staffPermissions = []Permission{PermDashboardView, PermSystemView}
+// staffPermissions is what every role has: the dashboard, system health and a look at the media library.
+var staffPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView}
+
+// editorPermissions adds managing media to the staff basics.
+var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermMediaManage}
 
 var rolePermissions = map[string][]Permission{
 	RoleOwner:      allPermissions,
 	RoleAdmin:      allPermissions,
-	RoleEditor:     staffPermissions,
+	RoleEditor:     editorPermissions,
 	RoleOperations: staffPermissions,
 	RoleFinance:    staffPermissions,
 	RoleViewer:     staffPermissions,

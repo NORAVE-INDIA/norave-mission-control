@@ -45,7 +45,25 @@ type Config struct {
 	TOTPKey []byte
 	// TurnstileSecret is the Cloudflare Turnstile secret used to check the sign in widget.
 	TurnstileSecret string
+	// Media storage (Cloudflare R2). Optional: when any of the first five is
+	// empty the media routes answer 503 and the rest of the app works.
+	R2AccountID       string
+	R2AccessKeyID     string
+	R2SecretAccessKey string
+	R2Bucket          string // public media bucket
+	R2PrivateBucket   string // private bucket for quarantined uploads
+	// MediaPublicBaseURL is the public address in front of media keys.
+	MediaPublicBaseURL string
 }
+
+// MediaConfigured reports whether every R2 setting needed for media is present.
+func (c Config) MediaConfigured() bool {
+	return c.R2AccountID != "" && c.R2AccessKeyID != "" && c.R2SecretAccessKey != "" &&
+		c.R2Bucket != "" && c.R2PrivateBucket != "" && c.MediaPublicBaseURL != ""
+}
+
+// DefaultPrivateBucket is the private bucket used when R2_PRIVATE_BUCKET is not set.
+const DefaultPrivateBucket = "norave-private"
 
 // TurnstileTestSecret is Cloudflare's published secret that always passes.
 // It is only the development default.
@@ -127,6 +145,7 @@ func load(getenv func(string) string, mode loadMode) (Config, error) {
 
 	if mode != modeAdmin {
 		errs = append(errs, c.loadServer(getenv)...)
+		errs = append(errs, c.loadMedia(getenv)...)
 	} else if c.DatabaseURL == "" {
 		errs = append(errs, fmt.Errorf("DATABASE_URL is required"))
 	}
@@ -244,4 +263,28 @@ func (c *Config) loadAuth(getenv func(string) string) []error {
 		}
 	}
 	return errs
+}
+
+// loadMedia reads the R2 settings. All of them are optional, but a public base
+// URL that is set must be a clean http(s) origin or path prefix.
+func (c *Config) loadMedia(getenv func(string) string) []error {
+	c.R2AccountID = strings.TrimSpace(getenv("R2_ACCOUNT_ID"))
+	c.R2AccessKeyID = strings.TrimSpace(getenv("R2_ACCESS_KEY_ID"))
+	c.R2SecretAccessKey = strings.TrimSpace(getenv("R2_SECRET_ACCESS_KEY"))
+	c.R2Bucket = strings.TrimSpace(getenv("R2_BUCKET"))
+	c.R2PrivateBucket = strings.TrimSpace(getenv("R2_PRIVATE_BUCKET"))
+	if c.R2PrivateBucket == "" {
+		c.R2PrivateBucket = DefaultPrivateBucket
+	}
+	c.MediaPublicBaseURL = strings.TrimRight(strings.TrimSpace(getenv("MEDIA_PUBLIC_BASE_URL")), "/")
+	if c.MediaPublicBaseURL != "" {
+		u, err := url.Parse(c.MediaPublicBaseURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+			return []error{fmt.Errorf("MEDIA_PUBLIC_BASE_URL must be an address like https://host[/path]")}
+		}
+		if !c.IsDev() && u.Scheme != "https" {
+			return []error{fmt.Errorf("MEDIA_PUBLIC_BASE_URL must use https outside development")}
+		}
+	}
+	return nil
 }

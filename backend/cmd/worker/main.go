@@ -2,6 +2,7 @@
 // for running a job by hand: go run ./cmd/worker <job>
 // Jobs are added here as their steps land (for example publish_outbox in S5b).
 // orphan_check compares the catalog with commerce and fails when they disagree.
+// media_cleanup ends media uploads nobody confirmed within an hour.
 package main
 
 import (
@@ -22,7 +23,8 @@ var jobs = map[string]func(ctx context.Context) error{
 		slog.InfoContext(ctx, "Worker is set up, no real jobs yet")
 		return nil
 	},
-	"orphan_check": orphanCheckJob,
+	"orphan_check":  orphanCheckJob,
+	"media_cleanup": mediaCleanupJob,
 }
 
 func main() {

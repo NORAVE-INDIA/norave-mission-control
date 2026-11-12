@@ -34,6 +34,12 @@ const (
 	ActionRoleChanged    = "team.role_changed"
 	ActionDisabled       = "team.disabled"
 	ActionEnabled        = "team.enabled"
+	ActionMediaUploaded  = "media.uploaded"
+	ActionMediaUpdated   = "media.updated"
+	ActionMediaDeleted   = "media.deleted"
+	ActionMediaRestored  = "media.restored"
+	// ActionMediaUploadDiscarded is an unfinished upload its owner removed.
+	ActionMediaUploadDiscarded = "media.upload_discarded"
 )
 
 // UnknownVisitor labels a failed sign in where nobody was identified.
@@ -43,6 +49,7 @@ const UnknownVisitor = "unknown visitor"
 const (
 	EntitySession   = "session"
 	EntityStaffUser = "staff_user"
+	EntityMedia     = "media_asset"
 )
 
 // Entry is one thing that happened.

@@ -3,14 +3,16 @@ package auth
 import "testing"
 
 func TestPermissionMatrix(t *testing.T) {
-	all := []Permission{PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView}
+	all := []Permission{PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage}
 	want := map[string]map[Permission]bool{
-		"owner":      {PermDashboardView: true, PermSystemView: true, PermTeamView: true, PermTeamManage: true, PermAuditView: true},
-		"admin":      {PermDashboardView: true, PermSystemView: true, PermTeamView: true, PermTeamManage: true, PermAuditView: true},
-		"editor":     {PermDashboardView: true, PermSystemView: true},
-		"operations": {PermDashboardView: true, PermSystemView: true},
-		"finance":    {PermDashboardView: true, PermSystemView: true},
-		"viewer":     {PermDashboardView: true, PermSystemView: true},
+		"owner": {PermDashboardView: true, PermSystemView: true, PermTeamView: true, PermTeamManage: true, PermAuditView: true,
+			PermMediaView: true, PermMediaManage: true},
+		"admin": {PermDashboardView: true, PermSystemView: true, PermTeamView: true, PermTeamManage: true, PermAuditView: true,
+			PermMediaView: true, PermMediaManage: true},
+		"editor":     {PermDashboardView: true, PermSystemView: true, PermMediaView: true, PermMediaManage: true},
+		"operations": {PermDashboardView: true, PermSystemView: true, PermMediaView: true},
+		"finance":    {PermDashboardView: true, PermSystemView: true, PermMediaView: true},
+		"viewer":     {PermDashboardView: true, PermSystemView: true, PermMediaView: true},
 	}
 	for role, perms := range want {
 		for _, p := range all {
@@ -23,7 +25,7 @@ func TestPermissionMatrix(t *testing.T) {
 
 func TestPermissionsDefaultDeny(t *testing.T) {
 	for _, role := range []string{"", "root", "OWNER", "superadmin", "owner "} {
-		for _, p := range []Permission{PermDashboardView, PermTeamManage, Permission("made.up")} {
+		for _, p := range []Permission{PermDashboardView, PermTeamManage, PermMediaView, PermMediaManage, Permission("made.up")} {
 			if Can(role, p) {
 				t.Errorf("unknown role %q must be denied %s", role, p)
 			}
@@ -35,7 +37,7 @@ func TestPermissionsDefaultDeny(t *testing.T) {
 	if got := PermissionsFor("nobody"); len(got) != 0 {
 		t.Errorf("unknown role must have no permissions, got %v", got)
 	}
-	if got := PermissionsFor("viewer"); len(got) != 2 || got[0] != "dashboard.view" {
+	if got := PermissionsFor("viewer"); len(got) != 3 || got[0] != "dashboard.view" || got[2] != "media.view" {
 		t.Errorf("viewer permissions = %v", got)
 	}
 }

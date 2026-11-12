@@ -23,8 +23,12 @@ type Deps struct {
 	CORSOrigins     []string
 	RateLimitPerMin int
 	RequestTimeout  time.Duration
-	DB              Pinger
-	Started         time.Time
+	// LongTimeout and LongRoute give the few routes that do heavy work (image
+	// processing) more time than RequestTimeout. Both must be set to take effect.
+	LongTimeout time.Duration
+	LongRoute   func(*http.Request) bool
+	DB          Pinger
+	Started     time.Time
 	// OriginSecret switches on the origin lock (see originLock). Empty in development.
 	OriginSecret string
 	// V1Chain runs on every /v1 request, in order: origin check, session, CSRF.
@@ -54,7 +58,7 @@ func NewRouter(d Deps) http.Handler {
 	r.Use(securityHeaders(d.Env != "development"))
 	r.Use(corsHandler(d.CORSOrigins))
 	r.Use(bodyLimit)
-	r.Use(middleware.Timeout(d.RequestTimeout))
+	r.Use(requestTimeout(d.RequestTimeout, d.LongTimeout, d.LongRoute))
 
 	h := health{db: d.DB, version: d.Version, started: d.Started}
 	// Not /healthz: Google's front end in front of Cloud Run answers that path
@@ -98,6 +102,24 @@ func requireAuth(guard func(http.Handler) http.Handler) func(http.Handler) http.
 	return func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			Error(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in.", nil)
+		})
+	}
+}
+
+// requestTimeout applies the deadline: short for most requests, long for the
+// routes isLong picks out.
+func requestTimeout(short, long time.Duration, isLong func(*http.Request) bool) func(http.Handler) http.Handler {
+	if long <= 0 || isLong == nil {
+		return middleware.Timeout(short)
+	}
+	return func(next http.Handler) http.Handler {
+		quick, slow := middleware.Timeout(short)(next), middleware.Timeout(long)(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if isLong(r) {
+				slow.ServeHTTP(w, r)
+				return
+			}
+			quick.ServeHTTP(w, r)
 		})
 	}
 }
