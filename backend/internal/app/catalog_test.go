@@ -17,6 +17,7 @@ func TestCatalogHTTP(t *testing.T) {
 	t.Run("product_basics", func(t *testing.T) { c.testProductBasics(t) })
 	t.Run("slug_history", func(t *testing.T) { c.testSlugHistory(t) })
 	t.Run("images", func(t *testing.T) { c.testImages(t) })
+	t.Run("lookbook", func(t *testing.T) { c.testLookbook(t) })
 	t.Run("variants", func(t *testing.T) { c.testVariants(t) })
 	t.Run("prices", func(t *testing.T) { c.testPrices(t) })
 	t.Run("price_writes_in_parallel", func(t *testing.T) { c.testParallelPrices(t) })
