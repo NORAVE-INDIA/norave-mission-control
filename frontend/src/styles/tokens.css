@@ -9,6 +9,7 @@
 :root,
 :root[data-theme="light"] {
   color-scheme: light;
+  --qr-background: #ffffff;    /* QR codes need a light ground in both themes to scan */
   --ink: #000000;              /* wordmark */
   --badge: #1a1a1a;            /* badge and solid fills */
   --brand-grey: #7a7a7a;       /* logo subtext grey, large or decorative text only */

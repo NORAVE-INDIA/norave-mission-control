@@ -22,3 +22,33 @@ export function formatUptime(totalSeconds: number): string {
   if (m > 0) return plural(m, "minute");
   return plural(s, "second");
 }
+
+const IST = "Asia/Kolkata";
+const clockFmt = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: IST });
+const dateIstFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: IST });
+
+function upperMeridiem(text: string): string {
+  return text.replace(/\s?(am|pm)$/i, (m) => ` ${m.trim().toUpperCase()}`);
+}
+
+/** 3:45 PM, India time. */
+export function formatClock(d: Date): string {
+  return upperMeridiem(clockFmt.format(d));
+}
+
+/** 12 Nov 2026, India time. */
+export function formatDateIst(d: Date): string {
+  return dateIstFmt.format(d);
+}
+
+/** 12 Nov 2026, 3:45 PM, India time. */
+export function formatDateTime(d: Date): string {
+  return `${formatDateIst(d)}, ${formatClock(d)}`;
+}
+
+/** The date and time of an API timestamp, or a dash when it is empty or not a date. */
+export function formatStamp(iso: string | null | undefined): string {
+  if (!iso) return "Never";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "Unknown" : formatDateTime(d);
+}

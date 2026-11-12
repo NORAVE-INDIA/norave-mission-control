@@ -13,6 +13,7 @@ import {
   PanelsTopLeft,
   Plug,
   ReceiptText,
+  ScrollText,
   ShoppingBag,
   Store,
   UserCog,
@@ -22,18 +23,22 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import type { Permission } from "@/features/auth/api/schemas";
+
 export type NavItem = {
   title: string;
   icon: LucideIcon;
   /** Set once the screen exists. Items without it show "Soon". */
   href?: string;
+  /** The permission needed to see this item. Items without one are for everybody. */
+  permission?: Permission;
 };
 
 export type NavGroup = { label: string; items: NavItem[] };
 
 /** Every area Mission Control will have, in the order of the build plan. */
 export const NAV: NavGroup[] = [
-  { label: "Overview", items: [{ title: "Dashboard", icon: LayoutDashboard, href: "/" }] },
+  { label: "Overview", items: [{ title: "Dashboard", icon: LayoutDashboard, href: "/", permission: "dashboard.view" }] },
   {
     label: "Store",
     items: [
@@ -72,7 +77,8 @@ export const NAV: NavGroup[] = [
     label: "Settings",
     items: [
       { title: "Vault", icon: KeyRound },
-      { title: "Team", icon: UserCog },
+      { title: "Team", icon: UserCog, href: "/team", permission: "team.view" },
+      { title: "Audit log", icon: ScrollText, href: "/audit", permission: "audit.view" },
       { title: "Integrations", icon: Plug },
       { title: "Tools", icon: Wrench },
       { title: "System", icon: Activity },

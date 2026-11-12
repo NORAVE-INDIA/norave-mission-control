@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { useSession } from "@/features/auth/components/session-provider";
 import { ThemeSwitch } from "@/components/shared/theme-switch";
 import {
   Sidebar,
@@ -22,6 +23,8 @@ import { NAV } from "./nav";
 export function AppSidebar() {
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
+  const { can } = useSession();
+  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(i.permission)) })).filter((g) => g.items.length > 0);
   const closeOnPhone = () => {
     if (isMobile) setOpenMobile(false);
   };
@@ -39,7 +42,7 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent className="py-2">
-        {NAV.map((group) => (
+        {groups.map((group) => (
           <SidebarGroup key={group.label} className="py-1.5">
             <SidebarGroupLabel className="tracking-label text-[0.6rem] uppercase text-muted-foreground">{group.label}</SidebarGroupLabel>
             <SidebarMenu>
@@ -47,7 +50,7 @@ export function AppSidebar() {
                 <SidebarMenuItem key={title}>
                   {href ? (
                     <SidebarMenuButton
-                      isActive={pathname === href}
+                      isActive={pathname === href || (href !== "/" && pathname.startsWith(`${href}/`))}
                       render={<Link href={href} onClick={closeOnPhone} />}
                       className="h-10 md:h-9"
                     >

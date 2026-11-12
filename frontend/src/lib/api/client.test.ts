@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -11,9 +12,9 @@ async function load(apiUrl?: string) {
 }
 
 describe("apiUrl", () => {
-  it("uses the local API by default", async () => {
+  it("uses this page's own address by default", async () => {
     const { apiUrl } = await load();
-    expect(apiUrl("/health")).toBe("http://localhost:8200/health");
+    expect(apiUrl("/health")).toBe(`${window.location.origin}/health`);
   });
 
   it("uses this page's own address for same-origin", async () => {
@@ -24,5 +25,108 @@ describe("apiUrl", () => {
   it("uses a full address when given one", async () => {
     const { apiUrl } = await load("https://api.example.com");
     expect(apiUrl("/health")).toBe("https://api.example.com/health");
+  });
+});
+
+function reply(status: number, body: unknown) {
+  return Promise.resolve(new Response(body === null ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+}
+const errBody = (code: string, message = "Nope") => ({ error: { code, message } });
+
+describe("apiSend", () => {
+  it("sends the CSRF token and JSON on a change", async () => {
+    const { apiSend, setCsrfToken } = await load("same-origin");
+    setCsrfToken("tok123");
+    const fetchMock = vi.fn(() => reply(200, { ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    await apiSend("POST", "/v1/team/invites", { email: "a@b.co" }, z.object({ ok: z.boolean() }));
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
+    const headers = init.headers as Record<string, string>;
+    expect(headers["X-CSRF-Token"]).toBe("tok123");
+    expect(headers["Content-Type"]).toBe("application/json");
+    expect(init.credentials).toBe("include");
+    expect(init.method).toBe("POST");
+    vi.unstubAllGlobals();
+  });
+
+  it("does not send a token on reads", async () => {
+    const { apiGet, setCsrfToken } = await load("same-origin");
+    setCsrfToken("tok123");
+    const fetchMock = vi.fn(() => reply(200, { ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    await apiGet("/v1/team", z.object({ ok: z.boolean() }));
+    const headers = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].headers as Record<string, string>;
+    expect(headers["X-CSRF-Token"]).toBeUndefined();
+    vi.unstubAllGlobals();
+  });
+
+  it("sends a signed out person to sign in", async () => {
+    const { apiGet, setUnauthenticatedHandler } = await load("same-origin");
+    const go = vi.fn();
+    setUnauthenticatedHandler(go);
+    vi.stubGlobal("fetch", vi.fn(() => reply(401, errBody("UNAUTHENTICATED", "Please sign in."))));
+    await expect(apiGet("/v1/team", z.unknown())).rejects.toMatchObject({ status: 401, code: "UNAUTHENTICATED" });
+    expect(go).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+  });
+
+  it("does not redirect on a wrong code, and does not redirect when told not to", async () => {
+    const { apiSend, apiGet, setUnauthenticatedHandler } = await load("same-origin");
+    const go = vi.fn();
+    setUnauthenticatedHandler(go);
+    vi.stubGlobal("fetch", vi.fn(() => reply(401, errBody("INVALID_CODE"))));
+    await expect(apiSend("POST", "/v1/auth/login/2fa", { code: "1" }, z.unknown())).rejects.toMatchObject({ code: "INVALID_CODE" });
+    vi.stubGlobal("fetch", vi.fn(() => reply(401, errBody("UNAUTHENTICATED"))));
+    await expect(apiGet("/v1/auth/session", z.unknown(), undefined, { redirectOn401: false })).rejects.toBeTruthy();
+    expect(go).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("asks for a fresh code on step up required and retries once", async () => {
+    const { apiSend, setStepUpHandler } = await load("same-origin");
+    const handler = vi.fn(() => Promise.resolve(true));
+    setStepUpHandler(handler);
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(() => reply(403, errBody("STEP_UP_REQUIRED")))
+      .mockImplementationOnce(() => reply(200, { ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    const out = await apiSend("PATCH", "/v1/team/1", { role: "admin" }, z.object({ ok: z.boolean() }));
+    expect(out).toEqual({ ok: true });
+    expect(handler).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
+  });
+
+  it("gives up when the step up is cancelled, and never loops", async () => {
+    const { apiSend, setStepUpHandler } = await load("same-origin");
+    setStepUpHandler(() => Promise.resolve(false));
+    const fetchMock = vi.fn(() => reply(403, errBody("STEP_UP_REQUIRED")));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(apiSend("PATCH", "/v1/team/1", {}, z.unknown())).rejects.toMatchObject({ code: "STEP_UP_REQUIRED" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
+  it("accepts a 204 with the no content schema and keeps field errors", async () => {
+    const { apiSend, noContent } = await load("same-origin");
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(null, { status: 204 }))));
+    await expect(apiSend("POST", "/v1/auth/logout", undefined, noContent)).resolves.toBeNull();
+    vi.stubGlobal("fetch", vi.fn(() => reply(400, { error: { code: "VALIDATION", message: "Bad", fields: { password: "Too short" } } })));
+    await expect(apiSend("POST", "/x", {}, z.unknown())).rejects.toMatchObject({ fields: { password: "Too short" } });
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("safeNext", () => {
+  it("only allows paths inside this site", async () => {
+    const { safeNext, loginUrl } = await load("same-origin");
+    expect(safeNext("/team?x=1")).toBe("/team?x=1");
+    expect(safeNext("https://evil.test")).toBe("/");
+    expect(safeNext("//evil.test")).toBe("/");
+    expect(safeNext(null)).toBe("/");
+    expect(safeNext("/\t/evil.test")).toBe("/");
+    expect(loginUrl("/audit")).toBe("/login?next=%2Faudit");
+    expect(loginUrl("/")).toBe("/login");
   });
 });

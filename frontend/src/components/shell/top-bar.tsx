@@ -1,5 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 
+import { UserMenu } from "@/components/shell/user-menu";
 import { ThemeSwitch } from "@/components/shared/theme-switch";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { env } from "@/lib/env";
@@ -20,6 +21,7 @@ export function TopBar() {
           <ArrowUpRight aria-hidden className="size-4" strokeWidth={1.5} />
         </a>
         <ThemeSwitch className="hidden sm:inline-flex" />
+        <UserMenu />
       </div>
     </header>
   );

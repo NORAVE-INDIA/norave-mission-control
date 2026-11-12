@@ -1,0 +1,23 @@
+import { loginUrl } from "@/lib/login-url";
+
+/** The sign in cookie set by the API. Only its presence is checked here, the API checks it for real. */
+export const SESSION_COOKIE = "__Host-mc_session";
+
+/**
+ * Pages anyone may open without signing in: the sign in pages, invites, the
+ * warm up route, the API (which does its own checks), Next internals and
+ * static files.
+ */
+export function isPublicPath(pathname: string): boolean {
+  if (pathname === "/login" || pathname.startsWith("/login/")) return true;
+  if (pathname === "/invite" || pathname.startsWith("/invite/")) return true;
+  if (pathname.startsWith("/api/warm") || pathname.startsWith("/_next/") || pathname.startsWith("/v1/")) return true;
+  if (pathname === "/health" || pathname === "/ready") return true;
+  const last = pathname.split("/").pop() ?? "";
+  return last.includes(".");
+}
+
+/** Where to send a signed out visitor, remembering the page they wanted. */
+export function loginRedirectPath(pathname: string, search: string): string {
+  return loginUrl(pathname + search);
+}

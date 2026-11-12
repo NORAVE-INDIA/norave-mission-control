@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+
+import type { AuditItem } from "../api/schemas";
+import { describeAudit, hasDetails } from "./sentence";
+
+function entry(action: string, before: unknown = null, after: unknown = null): AuditItem {
+  return { id: "1", created_at: "2026-11-12T10:15:00Z", actor_label: "Simran Dhindsa", action, entity: "staff", entity_id: "x", before, after, ip: null };
+}
+
+describe("audit sentences", () => {
+  it("reads a role change like the spec example", () => {
+    const e = entry("team.role_changed", { role: "viewer" }, { full_name: "Akash Boparai", role: "admin" });
+    expect(describeAudit(e)).toBe("Changed Akash Boparai's role to admin");
+  });
+  it("names the person from the before side when the after side lacks it", () => {
+    expect(describeAudit(entry("team.disabled", { full_name: "Harman Dhindsa" }, { status: "disabled" }))).toBe("Disabled Harman Dhindsa");
+    expect(describeAudit(entry("team.enabled", { full_name: "Harman Dhindsa" }))).toBe("Enabled Harman Dhindsa");
+  });
+  it("falls back kindly when nobody is named", () => {
+    expect(describeAudit(entry("team.disabled"))).toBe("Disabled a team member");
+  });
+  it("covers invites and sign in events", () => {
+    expect(describeAudit(entry("team.invited", null, { full_name: "Akash Boparai", role: "owner" }))).toBe("Invited Akash Boparai as owner");
+    expect(describeAudit(entry("team.invite_renewed", null, { email: "a@b.co" }))).toBe("Made a new invite link for a@b.co");
+    expect(describeAudit(entry("auth.signed_in"))).toBe("Signed in");
+    expect(describeAudit(entry("auth.sign_in_failed", null, { email: "s***@gmail.com" }))).toBe("Failed sign in for s***@gmail.com");
+    expect(describeAudit(entry("auth.sign_in_failed"))).toBe("Failed sign in");
+    expect(describeAudit(entry("auth.locked", null, { full_name: "Akash Boparai" }))).toBe("Locked out for 15 minutes after too many wrong tries");
+    expect(describeAudit(entry("auth.unlocked", null, { full_name: "Akash Boparai" }))).toBe("Cleared the sign in lock for Akash Boparai");
+    expect(describeAudit(entry("auth.unlocked", null, null))).toBe("Cleared a sign in lock");
+    expect(describeAudit(entry("auth.2fa_reset", null, { full_name: "Akash Boparai" }))).toBe("Reset the sign in of Akash Boparai");
+  });
+  it("counts devices signed out", () => {
+    expect(describeAudit(entry("session.revoked"))).toBe("Signed out a device");
+    expect(describeAudit(entry("session.revoked", null, { revoked: 3 }))).toBe("Signed out 3 devices");
+  });
+  it("turns an unknown action into words instead of showing the code", () => {
+    expect(describeAudit(entry("catalog.product_published"))).toBe("Catalog product published");
+  });
+  it("has no em dashes or double dashes", () => {
+    expect(describeAudit(entry("anything.at_all"))).not.toMatch(/—|--/);
+  });
+  it("knows when there is nothing to expand", () => {
+    expect(hasDetails(entry("auth.signed_in"))).toBe(false);
+    expect(hasDetails(entry("team.role_changed", { role: "viewer" }, null))).toBe(true);
+  });
+});

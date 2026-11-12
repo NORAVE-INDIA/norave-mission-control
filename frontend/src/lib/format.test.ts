@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDate, formatTime, formatUptime } from "./format";
+import { formatClock, formatDateTime, formatStamp, formatDate, formatTime, formatUptime } from "./format";
 
 describe("format", () => {
   it("uses 12 hour time with uppercase AM and PM", () => {
@@ -16,5 +16,17 @@ describe("format", () => {
     expect(formatUptime(125)).toBe("2 minutes");
     expect(formatUptime(3 * 3600 + 5 * 60)).toBe("3 hours 5 minutes");
     expect(formatUptime(2 * 86400 + 4 * 3600)).toBe("2 days 4 hours");
+  });
+  it("shows India time like 12 Nov 2026, 3:45 PM whatever the device zone", () => {
+    // 10:15 UTC is 3:45 PM in India.
+    const d = new Date(Date.UTC(2026, 10, 12, 10, 15));
+    expect(formatClock(d)).toBe("3:45 PM");
+    expect(formatDateTime(d)).toBe("12 Nov 2026, 3:45 PM");
+    expect(formatDateTime(new Date(Date.UTC(2026, 10, 12, 18, 40)))).toBe("13 Nov 2026, 12:10 AM");
+  });
+  it("handles missing and broken timestamps", () => {
+    expect(formatStamp(null)).toBe("Never");
+    expect(formatStamp("nonsense")).toBe("Unknown");
+    expect(formatStamp("2026-11-12T10:15:00Z")).toBe("12 Nov 2026, 3:45 PM");
   });
 });

@@ -1,0 +1,41 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import type { Role } from "@/features/auth/api/schemas";
+import { apiGet, apiSend } from "@/lib/api/client";
+
+import { teamKeys } from "./keys";
+import { inviteCreatedSchema, inviteRenewedSchema, memberSchema, teamListSchema } from "./schemas";
+
+export function useTeam(enabled: boolean) {
+  return useQuery({
+    queryKey: teamKeys.list(),
+    queryFn: ({ signal }) => apiGet("/v1/team", teamListSchema, signal),
+    enabled,
+  });
+}
+
+export function useInviteMember() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { email: string; full_name: string; role: Role }) => apiSend("POST", "/v1/team/invites", v, inviteCreatedSchema),
+    onSuccess: () => qc.invalidateQueries({ queryKey: teamKeys.lists() }),
+  });
+}
+
+export function useRenewInvite() {
+  return useMutation({
+    mutationFn: (id: string) => apiSend("POST", `/v1/team/${encodeURIComponent(id)}/invite`, undefined, inviteRenewedSchema),
+  });
+}
+
+/** Changes a role or disables or enables a member. The API asks for a fresh 2FA code first. */
+export function useUpdateMember() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; role?: Role; status?: "active" | "disabled" }) =>
+      apiSend("PATCH", `/v1/team/${encodeURIComponent(id)}`, body, memberSchema),
+    onSuccess: () => qc.invalidateQueries({ queryKey: teamKeys.lists() }),
+  });
+}
