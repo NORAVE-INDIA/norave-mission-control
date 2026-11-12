@@ -5,10 +5,10 @@ import { ApiError } from "@/lib/api/client";
 import { markCodeAccepted } from "./code-clock";
 import { CODE_ONCE_MESSAGE, signInMessage, stepUpMessage, tryAgainAt } from "./messages";
 
-const noon = new Date(Date.UTC(2026, 10, 12, 6, 30)); // 12:00 PM in India
+const noon = new Date(Date.UTC(2026, 10, 12, 6, 30)); // 12:00 PM IST
 
 describe("sign in messages", () => {
-  it("says when to try again in 12 hour India time", () => {
+  it("says when to try again in 12 hour IST", () => {
     expect(tryAgainAt(15 * 60, noon)).toBe("Please try again at 12:15 PM.");
   });
   it("has a fallback when no wait time is given", () => {

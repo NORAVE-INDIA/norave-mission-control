@@ -38,6 +38,9 @@ type Settings struct {
 	// LooseSignInLimits: 100 sign in tries instead of 10, for local and staging only
 	// (config sets it false in production, tests force it false).
 	LooseSignInLimits bool
+	// MediaBaseURL is the public address in front of media keys, for the profile
+	// picture link. Empty means media storage is not set up: no picture is shown.
+	MediaBaseURL string
 }
 
 // Service holds the sign in rules: passwords, 2FA, sessions, invites.
@@ -98,6 +101,8 @@ type SessionUser struct {
 	FullName string `json:"full_name"`
 	Email    string `json:"email"`
 	Role     string `json:"role"`
+	// AvatarURL is the person's profile picture, null when there is none.
+	AvatarURL *string `json:"avatar_url"`
 }
 
 // SessionBody is the body of GET /auth/session and of the sign in answers.
@@ -117,13 +122,24 @@ func (s *Service) Body(p *Principal) SessionBody {
 		idle = p.ExpiresAt
 	}
 	return SessionBody{
-		User:          SessionUser{ID: p.StaffID, FullName: p.FullName, Email: p.Email, Role: p.Role},
+		User:          SessionUser{ID: p.StaffID, FullName: p.FullName, Email: p.Email, Role: p.Role, AvatarURL: AvatarURL(s.set.MediaBaseURL, p.AvatarKey)},
 		Permissions:   PermissionsFor(p.Role),
 		CSRFToken:     CSRFToken(s.set.SessionSecret, p.SessionID),
 		ExpiresAt:     second(p.ExpiresAt),
 		IdleExpiresAt: second(idle),
 		StepUpUntil:   secondPtr(p.StepUpUntil(s.now())),
 	}
+}
+
+// AvatarURL is the public address of a profile picture key, or nil when there
+// is no picture or media storage is not set up.
+func AvatarURL(base string, key *string) *string {
+	base = strings.TrimRight(base, "/")
+	if key == nil || *key == "" || base == "" {
+		return nil
+	}
+	u := base + "/" + *key
+	return &u
 }
 
 func second(t time.Time) time.Time { return t.UTC().Truncate(time.Second) }
@@ -168,7 +184,7 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Principal, error) 
 	}
 	return &Principal{
 		SessionID: row.SessionID, StaffID: row.StaffID, FullName: row.FullName, Email: row.Email, Role: row.Role,
-		CreatedAt: row.CreatedAt, LastSeenAt: seen, ExpiresAt: row.ExpiresAt, StepUpAt: s.stepUpAt(row.StepUpAt),
+		AvatarKey: row.AvatarKey, CreatedAt: row.CreatedAt, LastSeenAt: seen, ExpiresAt: row.ExpiresAt, StepUpAt: s.stepUpAt(row.StepUpAt),
 	}, nil
 }
 
@@ -188,7 +204,7 @@ func (s *Service) newSession(ctx context.Context, q *dbq.Queries, st dbq.AdminSt
 	}
 	p := &Principal{
 		SessionID: id, StaffID: st.ID, FullName: st.FullName, Email: st.Email, Role: st.Role,
-		CreatedAt: now, LastSeenAt: now, ExpiresAt: expires,
+		AvatarKey: st.AvatarKey, CreatedAt: now, LastSeenAt: now, ExpiresAt: expires,
 	}
 	return SessionResult{ID: id, Token: token, Body: s.Body(p)}, nil
 }
@@ -255,7 +271,7 @@ func (s *Service) recordUnknownFailure(ctx context.Context, email string) error 
 var istZone = time.FixedZone("IST", 5*3600+30*60)
 
 // lockedProblem is the 429 for a locked account, with the time to try again
-// in 12 hour India time.
+// in 12 hour IST.
 func lockedProblem(until, now time.Time) *httpapi.Problem {
 	wait := until.Sub(now)
 	if wait < time.Second {

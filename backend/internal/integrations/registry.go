@@ -126,7 +126,7 @@ func Registry() []Integration {
 		},
 		{
 			Key: AmazonKey, Name: "Amazon Selling Partner API",
-			Description: "Reads your Amazon India listings every 6 hours so the Amazon page can compare them with the store. Read only: it never changes a listing.",
+			Description: "Reads your Amazon.in listings every 6 hours so the Amazon page can compare them with the store. Read only: it never changes a listing.",
 			Fields: []Field{
 				{Key: "client_id", Label: "LWA client ID"},
 				{Key: "client_secret", Label: "LWA client secret", Secret: true},

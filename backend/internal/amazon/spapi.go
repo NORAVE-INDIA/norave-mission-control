@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// Amazon India on the Selling Partner API (from Amazon's endpoint and marketplace tables).
+// Amazon.in on the Selling Partner API (from Amazon's endpoint and marketplace tables).
 const (
 	DefaultTokenURL = "https://api.amazon.com/auth/o2/token" //nolint:gosec // an address, not a credential
 	DefaultAPIBase  = "https://sellingpartnerapi-eu.amazon.com"
@@ -60,7 +60,7 @@ type Client struct {
 	expires time.Time
 }
 
-// NewClient builds a client for Amazon India.
+// NewClient builds a client for Amazon.in.
 func NewClient(c Credentials) *Client {
 	return &Client{Creds: c, HTTP: &http.Client{Timeout: 15 * time.Second}, TokenURL: DefaultTokenURL, APIBase: DefaultAPIBase,
 		Marketplace: IndiaMarketID, Pause: 250 * time.Millisecond, Now: time.Now}
@@ -296,7 +296,7 @@ func firstValue(ps []priced) (int64, bool) {
 	return 0, false
 }
 
-// apiDate reads Amazon's date or timestamp ("2026-11-20" or RFC 3339). A plain day is a day in India.
+// apiDate reads Amazon's date or timestamp ("2026-11-20" or RFC 3339). A plain day is a day in IST.
 func apiDate(s string) *time.Time {
 	if s == "" {
 		return nil

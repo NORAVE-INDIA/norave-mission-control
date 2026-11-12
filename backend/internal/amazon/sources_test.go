@@ -46,7 +46,7 @@ func TestParseCSVWithMRPAndSale(t *testing.T) {
 		t.Fatalf("a report with a sale column and an empty cell means no sale: %+v", b)
 	}
 	if a.Sale.End.In(ist).Format("2006-01-02") != "2026-11-20" {
-		t.Fatalf("sale end read in India time: %v", a.Sale.End)
+		t.Fatalf("sale end read in IST: %v", a.Sale.End)
 	}
 }
 

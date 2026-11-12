@@ -15,6 +15,8 @@ export const ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "auth.recovery_codes_renewed", label: "New recovery codes" },
   { value: "auth.2fa_reset", label: "Sign in reset" },
   { value: "session.revoked", label: "Device signed out" },
+  { value: "account.avatar_changed", label: "Profile picture changed" },
+  { value: "account.avatar_removed", label: "Profile picture removed" },
   { value: "team.invited", label: "Invited" },
   { value: "team.invite_renewed", label: "New invite link" },
   { value: "team.role_changed", label: "Role changed" },
@@ -107,6 +109,10 @@ export function describeAudit(item: AuditItem): string {
       return "Made new recovery codes";
     case "auth.2fa_reset":
       return `Reset the sign in of ${who}`;
+    case "account.avatar_changed":
+      return field(item.before, "picture") === true ? "Changed their profile picture" : "Added a profile picture";
+    case "account.avatar_removed":
+      return "Removed their profile picture";
     case "session.revoked": {
       const n = field(item.after, "revoked") ?? field(item.after, "count");
       return typeof n === "number" && n !== 1 ? `Signed out ${n} devices` : "Signed out a device";

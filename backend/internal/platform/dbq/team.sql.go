@@ -136,7 +136,7 @@ func (q *Queries) LockOwners(ctx context.Context) ([]string, error) {
 }
 
 const lockStaff = `-- name: LockStaff :one
-SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at FROM admin.staff_users WHERE id = $1 FOR UPDATE
+SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at, avatar_key FROM admin.staff_users WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockStaff(ctx context.Context, id string) (AdminStaffUser, error) {
@@ -160,6 +160,7 @@ func (q *Queries) LockStaff(ctx context.Context, id string) (AdminStaffUser, err
 		&i.LastLoginAt,
 		&i.PasswordChangedAt,
 		&i.DisabledAt,
+		&i.AvatarKey,
 	)
 	return i, err
 }

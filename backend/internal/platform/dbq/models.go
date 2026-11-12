@@ -90,6 +90,7 @@ type AdminStaffUser struct {
 	LastLoginAt       *time.Time `json:"last_login_at"`
 	PasswordChangedAt *time.Time `json:"password_changed_at"`
 	DisabledAt        *time.Time `json:"disabled_at"`
+	AvatarKey         *string    `json:"avatar_key"`
 }
 
 type AnalyticsDailyRollup struct {

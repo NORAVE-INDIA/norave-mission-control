@@ -1,4 +1,4 @@
-// Package amazon compares what the NORAVE store shows with the Amazon India listing of the same size, from an
+// Package amazon compares what the NORAVE store shows with the Amazon.in listing of the same size, from an
 // uploaded Seller Central report or the Selling Partner API. It only reads Amazon; it never changes a listing.
 package amazon
 

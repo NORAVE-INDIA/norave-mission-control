@@ -31,17 +31,17 @@ function upperMeridiem(text: string): string {
   return text.replace(/\s?(am|pm)$/i, (m) => ` ${m.trim().toUpperCase()}`);
 }
 
-/** 3:45 PM, India time. */
+/** 3:45 PM, IST. */
 export function formatClock(d: Date): string {
   return upperMeridiem(clockFmt.format(d));
 }
 
-/** 12 Nov 2026, India time. */
+/** 12 Nov 2026, IST. */
 export function formatDateIst(d: Date): string {
   return dateIstFmt.format(d);
 }
 
-/** 12 Nov 2026, 3:45 PM, India time. */
+/** 12 Nov 2026, 3:45 PM, IST. */
 export function formatDateTime(d: Date): string {
   return `${formatDateIst(d)}, ${formatClock(d)}`;
 }

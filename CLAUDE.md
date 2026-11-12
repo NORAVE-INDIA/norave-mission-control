@@ -49,7 +49,7 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 - **SQL:** sqlc only. No string built SQL, ever. Index every list filter and sort, check with `EXPLAIN`. Soft delete with `deleted_at` where the architecture says so; orders and invoices are never deleted.
 - **Validation:** every body and query param through `validator` tags plus service rules. Reject unknown JSON fields. 1 MB body limit.
 - **Errors:** one envelope `{"error":{"code","message","fields","request_id"}}`, correct status codes (400, 401, 403, 404, 409, 422, 429, 500, 503). Never 200 with an error. Never leak internals; log them.
-- **Money and tax:** integer paise, never floats. GST math (CGST plus SGST inside Punjab, IGST outside, HSN per line) in one package with table tests. Invoice numbers gapless per financial year, issued inside a locked transaction. Tax rules double checked with the owner's CA before launch.
+- **Money and tax:** integer paise, never floats. GST math (CGST plus SGST inside the home state, IGST outside, HSN per line) in one package with table tests. Invoice numbers gapless per financial year, issued inside a locked transaction. Tax rules double checked with the owner's CA before launch.
 - **Timeouts:** context deadline on every DB call and outside call (10s), retries with backoff, circuit breaker for outside services. Graceful shutdown on SIGTERM.
 
 ## Logging (every change ships its logs, like it ships a commit message)
@@ -79,6 +79,8 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 - **Animation:** always Motion (`motion/react`), never hand written CSS keyframes. Heavy content (WebGL, canvas) starts after the motion finishes.
 - **Motion:** Motion (`motion/react`), light use, shared tokens, respects `prefers-reduced-motion`. No `motion.div` per item in lists of 10 or more.
 - **Code:** TypeScript strict, no `any`. Never define a component inside another's body. `React.memo` list items. No file over 700 lines, plan a split past 500.
+- **No location, ever (owner rule, 2026-11-12):** never write where NORAVE or its owner is based (Ludhiana, Patiala, Punjab, or India as a place) in code, copy, READMEs, banners, docs, commits or posts. It reads cheap for a luxury house. Write Amazon.in for the marketplace and IST for the time zone. Only where the exact word is needed to work: real handles and emails (@norave.india, norave.india@gmail.com), the GitHub organisation NORAVE-INDIA, official bodies (IP India, GS1 India), and country of origin on product data (a legal field).
+- **No technical details on screen:** copy never shows pixel sizes, file sizes in KB or MB, formats or other internals (for example "Saved as 512 by 512 pixels"). Say only what the person needs, in plain words.
 - **Copy:** no em dashes or double dashes on screen. Prices like ₹499. Times 12 hour with uppercase AM/PM. Dates like 12 Nov 2026.
 
 ## Testing
