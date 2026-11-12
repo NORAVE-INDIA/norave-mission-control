@@ -32,6 +32,9 @@ const (
 
 	PermAmazonView  Permission = "amazon.view"
 	PermAmazonCheck Permission = "amazon.check"
+
+	PermLeadsView   Permission = "leads.view"
+	PermLeadsManage Permission = "leads.manage"
 )
 
 // Role names, as stored in admin.staff_users.role.
@@ -50,7 +53,7 @@ var allPermissions = []Permission{
 	PermVaultView, PermVaultManage, PermVaultReveal, PermIntegrationsView, PermIntegrationsManage,
 	PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange,
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
-	PermAmazonView, PermAmazonCheck,
+	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage,
 }
 
 // adminPermissions is everything except the Vault and changing integration keys, which stay with owners.
@@ -59,7 +62,7 @@ var adminPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
 	PermIntegrationsView, PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange,
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
-	PermAmazonView, PermAmazonCheck,
+	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the
@@ -72,7 +75,8 @@ var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMedi
 	PermContentView, PermContentEdit, PermPublishRun, PermAmazonView, PermAmazonCheck}
 
 // operationsPermissions adds adjusting stock to the staff basics. Operations cannot edit products.
-var operationsPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermStockAdjust, PermContentView, PermAmazonView}
+var operationsPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermStockAdjust, PermContentView, PermAmazonView,
+	PermLeadsView, PermLeadsManage}
 
 var rolePermissions = map[string][]Permission{
 	RoleOwner:      allPermissions,
