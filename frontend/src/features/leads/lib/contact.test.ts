@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ratingText, statusLabel, telHref, webHref, whatsappHref } from "./contact";
+import { followUpText, ratingText, statusLabel, telHref, webHref, whatsappHref } from "./contact";
 
 describe("lead contact links", () => {
   it("dials the number as written", () => {
@@ -18,6 +18,10 @@ describe("lead contact links", () => {
     expect(webHref("kapoor.example")).toBe("https://kapoor.example");
     expect(webHref("http://a.example")).toBe("http://a.example");
     expect(webHref(" ")).toBeNull();
+  });
+  it("writes the follow up as a calendar day", () => {
+    expect(followUpText("2026-11-14")).toBe("14 Nov 2026");
+    expect(followUpText("")).toBe("Not set");
   });
   it("says the state and rating in words", () => {
     expect(statusLabel("visiting")).toBe("Visit planned");

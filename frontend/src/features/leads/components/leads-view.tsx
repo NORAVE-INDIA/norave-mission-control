@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 
 import { useLeads, useLeadsSummary } from "../api/hooks";
 import { LEAD_STATUSES, type Lead } from "../api/schemas";
-import { kindLabel, statusLabel } from "../lib/contact";
+import { followUpText, kindLabel, statusLabel } from "../lib/contact";
 import { FindPlacesSheet } from "./find-places-sheet";
 import { ImportCsvDialog } from "./import-csv-dialog";
 import { LeadSheet } from "./lead-sheet";
@@ -63,7 +63,7 @@ export function LeadsView() {
       { id: "city", header: "City", cell: (r) => <span className="text-sm">{r.city || "Not known"}</span> },
       { id: "phone", header: "Phone", className: "tabular-nums", cell: (r) => <span className="text-sm">{r.phone || "None"}</span> },
       { id: "status", header: "Where it stands", cell: (r) => <StatusBadge status={r.status} /> },
-      { id: "follow", header: "Follow up", cell: (r) => <span className="text-sm tabular-nums">{r.next_follow_up || "Not set"}</span> },
+      { id: "follow", header: "Follow up", cell: (r) => <span className="text-sm tabular-nums">{followUpText(r.next_follow_up)}</span> },
     ],
     [],
   );
@@ -106,9 +106,9 @@ export function LeadsView() {
           </p>
         ) : null}
       </div>
-      <div className="mb-4 grid gap-3">
-        <Tabs value={status} onValueChange={(v) => go({ status: v, page: "" })}>
-          <TabsList aria-label="Leads by where they stand" className="max-w-full overflow-x-auto">
+      <div className="mb-4 grid min-w-0 grid-cols-1 gap-3">
+        <Tabs value={status} onValueChange={(v) => go({ status: v, page: "" })} className="min-w-0 overflow-x-auto overscroll-x-contain">
+          <TabsList aria-label="Leads by where they stand" className="w-max">
             <TabsTab value="">All {summary.data ? summary.data.total : ""}</TabsTab>
             {LEAD_STATUSES.map((s) => (
               <TabsTab key={s.value} value={s.value}>
@@ -144,7 +144,10 @@ export function LeadsView() {
               <div className="grid gap-2">
                 <Name lead={r} />
                 <span className="text-sm text-muted-foreground">{[r.city, r.phone].filter(Boolean).join(", ") || "No city or phone"}</span>
-                <StatusBadge status={r.status} />
+                <span className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={r.status} />
+                  {r.next_follow_up ? <span className="text-xs text-muted-foreground">Follow up {followUpText(r.next_follow_up)}</span> : null}
+                </span>
               </div>
             )}
           />

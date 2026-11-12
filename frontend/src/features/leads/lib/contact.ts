@@ -1,3 +1,5 @@
+import { formatDate } from "@/lib/format";
+
 import { LEAD_KINDS, LEAD_STATUSES } from "../api/schemas";
 
 /** A phone link that dials from a phone. */
@@ -30,6 +32,13 @@ export function statusLabel(status: string): string {
 
 export function kindLabel(kind: string): string {
   return LEAD_KINDS.find((k) => k.value === kind)?.label ?? kind;
+}
+
+/** A follow up date like "14 Nov 2026", read as a calendar day (no time zone shift), or "Not set". */
+export function followUpText(day: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!m) return "Not set";
+  return formatDate(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
 }
 
 /** "4.3 (57)" or "" */
