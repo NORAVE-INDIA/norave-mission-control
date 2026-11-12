@@ -83,3 +83,38 @@
 .on-sky {
   color: #1a1a1a;
 }
+
+/*
+ * Sculptures (components/brand/sculpture.tsx): stacked slices in 3D. --size is the
+ * box, --h a slice's height (0 to 1), --r its half width, --spread how far apart
+ * the slices open on scroll (anime.js animates it).
+ */
+.sculpture {
+  --oval: 1;
+  --spread: 1;
+  perspective: 1100px;
+  color: var(--ink);
+}
+.sculpt-tilt { transform: rotateX(-16deg); }
+.slice,
+.stitch-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+}
+.slice {
+  width: calc(var(--r) * 80%);
+  aspect-ratio: 1 / var(--oval, 1);
+  border: 1px solid color-mix(in oklab, currentColor 55%, transparent);
+  transform: translateY(calc((0.42 - var(--h)) * 70cqmin * var(--tall, 1) * var(--spread))) rotateX(90deg);
+}
+.slice-square { transform: translateY(calc((0.5 - var(--h)) * 70cqmin * var(--tall, 1) * var(--spread))) rotateX(90deg) rotateZ(45deg); }
+.stitch-dot {
+  /* Stitches scale with the sculpture: fine on a small mark, bolder on a large one. */
+  width: clamp(1px, 0.7cqmin, 3px);
+  height: clamp(1px, 0.7cqmin, 3px);
+  background: currentColor;
+  transform: translateY(calc((0.42 - var(--h)) * 70cqmin * var(--tall, 1) * var(--spread))) translateX(calc(var(--x) * 40cqmin)) translateZ(calc(var(--z) * 40cqmin));
+}
+.sculpture { container-type: size; }
