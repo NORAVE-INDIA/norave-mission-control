@@ -4,7 +4,7 @@ import { useId } from "react";
 import { Controller, useFormContext, type FieldValues, type Path } from "react-hook-form";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
-import { OptionSelect, type Option } from "@/components/shared/option-select";
+import { PxSelect, type SelectOption as Option } from "@/components/shared/px-select";
 import { PriceInput } from "@/components/shared/price-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -92,7 +92,7 @@ export function SelectField<T extends FieldValues>({ name, label, hint, items, p
       name={name}
       render={({ field, fieldState }) => (
         <FormField id={id} label={label} error={fieldState.error?.message} hint={hint} className={className}>
-          <OptionSelect id={id} value={String(field.value ?? "")} items={items} placeholder={placeholder} disabled={disabled} invalid={!!fieldState.error} describedBy={fieldProps(id, fieldState.error?.message, !!hint)["aria-describedby"]} onChange={field.onChange} />
+          <PxSelect id={id} value={String(field.value ?? "")} items={items} placeholder={placeholder} disabled={disabled} invalid={!!fieldState.error} describedBy={fieldProps(id, fieldState.error?.message, !!hint)["aria-describedby"]} onChange={field.onChange} />
         </FormField>
       )}
     />

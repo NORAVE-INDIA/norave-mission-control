@@ -1,6 +1,6 @@
 "use client";
 
-import { OptionSelect } from "@/components/shared/option-select";
+import { PxSelect } from "@/components/shared/px-select";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const MONTH_ITEMS = [{ value: "", label: "Month" }, ...MONTHS.map((m, i) => ({ value: String(i + 1).padStart(2, "0"), label: m }))];
@@ -15,8 +15,8 @@ export function MonthYearField({ id, value, onChange, label, disabled, invalid, 
   const set = (y: string, m: string) => onChange(y && m ? `${y}-${m}` : "");
   return (
     <div role="group" aria-label={label} className="grid grid-cols-2 gap-2">
-      <OptionSelect id={id} label={`${label} month`} value={month} items={MONTH_ITEMS} disabled={disabled} invalid={invalid} describedBy={describedBy} onChange={(m) => set(year || String(now), m)} />
-      <OptionSelect label={`${label} year`} value={year} items={years} disabled={disabled} invalid={invalid} describedBy={describedBy} onChange={(y) => set(y, month || "01")} />
+      <PxSelect id={id} label={`${label} month`} value={month} items={MONTH_ITEMS} disabled={disabled} invalid={invalid} describedBy={describedBy} onChange={(m) => set(year || String(now), m)} />
+      <PxSelect label={`${label} year`} value={year} items={years} disabled={disabled} invalid={invalid} describedBy={describedBy} onChange={(y) => set(y, month || "01")} />
     </div>
   );
 }

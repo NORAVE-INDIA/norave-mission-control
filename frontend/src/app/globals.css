@@ -189,3 +189,25 @@
     outline-offset: 3px;
   }
 }
+
+/* Dropdowns unfold away from their button (see components/shared/dropdown/surface.ts). */
+@keyframes dropdown-unfold-down {
+  from {
+    clip-path: inset(0 0 100% 0);
+    opacity: 0.4;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+@keyframes dropdown-unfold-up {
+  from {
+    clip-path: inset(100% 0 0 0);
+    opacity: 0.4;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}

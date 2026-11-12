@@ -1,7 +1,7 @@
 "use client";
 
 import { DebouncedSearch } from "@/components/shared/debounced-search";
-import { OptionSelect } from "@/components/shared/option-select";
+import { PxSelect } from "@/components/shared/px-select";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 
 import { useCollections } from "../api/collection-hooks";
@@ -35,10 +35,10 @@ export function ProductsToolbar({ filters, onChange }: Props) {
         <DebouncedSearch value={filters.q} onCommit={(q) => onChange({ q })} label="Search products by name, web address or SKU" placeholder="Search name, web address or SKU" className="lg:w-96" />
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <OptionSelect label="Filter by stock" value={filters.stock} items={STOCK_ITEMS} onChange={(v) => onChange({ stock: v as StockFilter })} />
-        <OptionSelect label="Filter by sub brand" value={filters.sub_brand} items={subBrandItems} onChange={(v) => onChange({ sub_brand: v })} />
-        <OptionSelect label="Filter by collection" value={filters.collection} items={collectionItems} onChange={(v) => onChange({ collection: v })} />
-        <OptionSelect label="Sort products" value={filters.sort} items={SORT_ITEMS} onChange={(v) => onChange({ sort: v as ProductSort })} />
+        <PxSelect label="Filter by stock" value={filters.stock} items={STOCK_ITEMS} onChange={(v) => onChange({ stock: v as StockFilter })} />
+        <PxSelect label="Filter by sub brand" value={filters.sub_brand} items={subBrandItems} onChange={(v) => onChange({ sub_brand: v })} />
+        <PxSelect label="Filter by collection" value={filters.collection} items={collectionItems} onChange={(v) => onChange({ collection: v })} />
+        <PxSelect label="Sort products" value={filters.sort} items={SORT_ITEMS} onChange={(v) => onChange({ sort: v as ProductSort })} />
       </div>
     </div>
   );

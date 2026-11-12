@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { DEFAULT_PARTS, isoFromParts, partsFromIso, todayLocal, type DateTimeParts, type Meridiem } from "@/lib/datetime-parts";
 
-import { OptionSelect } from "./option-select";
+import { PxSelect } from "./px-select";
 
 const HOURS = Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 const MERIDIEMS = [
@@ -53,9 +53,9 @@ export function DateTimeField({ id, value, onChange, min, disabled, describedBy,
   return (
     <div role="group" aria-label={label} className="grid grid-cols-3 gap-2 sm:grid-cols-[minmax(9rem,1fr)_4rem_4rem_4.5rem]">
       <Input id={base} type="date" aria-label={`${label} date`} aria-invalid={invalid || undefined} aria-describedby={describedBy} value={parts.date} min={min ?? todayLocal()} disabled={disabled} onChange={(e) => set({ date: e.target.value })} className="col-span-3 h-11 text-base sm:col-span-1 sm:h-9 sm:text-sm" />
-      <OptionSelect label={`${label} hour`} value={String(parts.hour)} items={HOURS} disabled={disabled} onChange={(v) => set({ hour: Number(v) })} />
-      <OptionSelect label={`${label} minute`} value={String(parts.minute)} items={minuteItems(parts.minute)} disabled={disabled} onChange={(v) => set({ minute: Number(v) })} />
-      <OptionSelect label={`${label} AM or PM`} value={parts.meridiem} items={MERIDIEMS} disabled={disabled} onChange={(v) => set({ meridiem: v as Meridiem })} />
+      <PxSelect label={`${label} hour`} value={String(parts.hour)} items={HOURS} disabled={disabled} onChange={(v) => set({ hour: Number(v) })} />
+      <PxSelect label={`${label} minute`} value={String(parts.minute)} items={minuteItems(parts.minute)} disabled={disabled} onChange={(v) => set({ minute: Number(v) })} />
+      <PxSelect label={`${label} AM or PM`} value={parts.meridiem} items={MERIDIEMS} disabled={disabled} onChange={(v) => set({ meridiem: v as Meridiem })} />
     </div>
   );
 }

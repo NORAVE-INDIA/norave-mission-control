@@ -22,3 +22,6 @@ Object.defineProperty(window, "matchMedia", {
     dispatchEvent: vi.fn(),
   })),
 });
+
+// jsdom cannot draw. Dropdown pixels and the theme rocker skip drawing when there is no context.
+Object.defineProperty(HTMLCanvasElement.prototype, "getContext", { writable: true, value: () => null });

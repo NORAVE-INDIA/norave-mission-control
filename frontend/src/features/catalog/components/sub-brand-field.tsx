@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import { useId } from "react";
 
 import { FormField } from "@/components/shared/form-field";
-import { OptionSelect } from "@/components/shared/option-select";
+import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
 
 import { useSubBrands } from "../api/hooks";
@@ -26,7 +26,7 @@ export function SubBrandField({ value, onChange, onAdd, disabled, error }: Props
   return (
     <FormField id={id} label="Sub brand" error={error}>
       <div className="flex gap-2">
-        <OptionSelect id={id} value={value} items={items} disabled={disabled} invalid={!!error} onChange={onChange} className="min-w-0 flex-1" />
+        <PxSelect id={id} value={value} items={items} disabled={disabled} invalid={!!error} onChange={onChange} className="min-w-0 flex-1" />
         <Button type="button" variant="outline" className="h-11 shrink-0 px-3 sm:h-9" disabled={disabled} onClick={onAdd}>
           <Plus aria-hidden strokeWidth={1.5} />
           Add sub brand

@@ -1,7 +1,7 @@
 "use client";
 
 import { ROLE_HINT, ROLE_LABEL, ROLES, type Role } from "@/features/auth/api/schemas";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PxSelect } from "@/components/shared/px-select";
 
 type RoleSelectProps = {
   id: string;
@@ -16,28 +16,10 @@ type RoleSelectProps = {
 
 /** The roles the person may give, each with a line saying what it is for. */
 export function RoleSelect({ id, value, onChange, allowed, disabled, invalid, describedBy }: RoleSelectProps) {
-  const items = ROLES.filter((r) => allowed.includes(r)).map((r) => ({ value: r, label: ROLE_LABEL[r] }));
+  const items = ROLES.filter((r) => allowed.includes(r)).map((r) => ({ value: r, label: ROLE_LABEL[r], description: ROLE_HINT[r] }));
   return (
     <div className="flex flex-col gap-1.5">
-      <Select
-        value={value}
-        items={items}
-        disabled={disabled}
-        onValueChange={(v) => {
-          if (v) onChange(v as Role);
-        }}
-      >
-        <SelectTrigger id={id} aria-invalid={invalid || undefined} aria-describedby={describedBy} className="h-11 w-full text-base sm:h-9 sm:text-sm">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent alignItemWithTrigger={false}>
-          {items.map((i) => (
-            <SelectItem key={i.value} value={i.value} className="min-h-10 sm:min-h-8">
-              {i.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <PxSelect id={id} value={value} items={items} disabled={disabled} invalid={invalid} describedBy={describedBy} onChange={(v) => onChange(v as Role)} />
       <p className="text-xs text-muted-foreground">{ROLE_HINT[value]}</p>
     </div>
   );
