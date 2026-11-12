@@ -56,7 +56,7 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 
 - `log/slog` only. Never `log.Printf` or `fmt.Printf`. Use `InfoContext`, `WarnContext`, `ErrorContext` with the request `ctx` so request ID and user follow.
 - Dev output is the pretty terminal view: 12 hour time, coloured level, emoji per event kind, one plain sentence, details on an indented line, this service in its own colour. Production is JSON. Set by `LOG_FORMAT`.
-- A good line reads like a sentence to a non developer: "Expense added by Simran through MCP, Rs 295 for e-signature". Message is a fixed phrase, details go in fields. Names over raw IDs.
+- A good line reads like a sentence to a non developer: "Expense added by Simran through MCP, ₹295 for e-signature". Message is a fixed phrase, details go in fields. Names over raw IDs.
 - Levels: ERROR someone must act, WARN handled problem or user mistake, INFO worth knowing, DEBUG noise.
 - Already automatic, do not duplicate: every request, MCP tool call, outside HTTP call, failed or slow query, panic, job run. New goroutines and jobs go through the logging job helpers.
 - Never log secrets, Vault values, tokens, request bodies, card data, OTP codes or full personal details.
@@ -78,7 +78,7 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 - **Animation:** always Motion (`motion/react`), never hand written CSS keyframes. Heavy content (WebGL, canvas) starts after the motion finishes.
 - **Motion:** Motion (`motion/react`), light use, shared tokens, respects `prefers-reduced-motion`. No `motion.div` per item in lists of 10 or more.
 - **Code:** TypeScript strict, no `any`. Never define a component inside another's body. `React.memo` list items. No file over 700 lines, plan a split past 500.
-- **Copy:** no em dashes or double dashes on screen. Prices like Rs 499. Times 12 hour with uppercase AM/PM. Dates like 12 Nov 2026.
+- **Copy:** no em dashes or double dashes on screen. Prices like ₹499. Times 12 hour with uppercase AM/PM. Dates like 12 Nov 2026.
 
 ## Testing
 

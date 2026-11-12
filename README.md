@@ -198,7 +198,7 @@ The same checks run in CI on every push, so green on your computer means green t
 
 - **Backend:** chi router, sqlc for every query, money in whole paise, one error shape, `log/slog` only.
 - **Frontend:** TypeScript strict, colours only from `styles/tokens.css`, skeleton loading states, works from 360 px phones to wide desktops.
-- **Copy:** no dashes used as punctuation on screen, prices like Rs 499, times like 6:30 PM, dates like 12 Nov 2026.
+- **Copy:** no dashes used as punctuation on screen, prices like ₹499, times like 6:30 PM, dates like 12 Nov 2026.
 - **Git:** work on `dev`. `main` moves only when the owner asks.
 
 <p align="center"><img src="docs/images/divider.svg" alt="" width="100%"></p>

@@ -99,7 +99,7 @@ const named = (noun: string, label: string) => (label === `a ${noun}` ? label : 
 
 /**
  * One plain sentence for a catalog audit entry, without the person (that has its own column),
- * for example "Changed the price of NRV-HAT-M-TAN to Rs 1,499". null for any other action.
+ * for example "Changed the price of NRV-HAT-M-TAN to ₹1,499". null for any other action.
  */
 export function describeCatalogAudit(item: AuditItem): string | null {
   switch (item.action) {

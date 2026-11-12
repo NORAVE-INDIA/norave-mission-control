@@ -88,7 +88,7 @@ func TestReadinessCareContactAndSections(t *testing.T) {
 }
 
 func TestReadinessBandEdge(t *testing.T) {
-	// 5 percent up to Rs 2,500 and 18 percent above: a price from Rs 2,625 to Rs 2,950 is close to the change.
+	// 5 percent up to ₹2,500 and 18 percent above: a price from ₹2,625 to ₹2,950 is close to the change.
 	tests := []struct {
 		paise int64
 		want  bool

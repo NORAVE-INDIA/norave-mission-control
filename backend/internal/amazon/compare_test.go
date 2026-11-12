@@ -46,7 +46,7 @@ func TestDifferencesTable(t *testing.T) {
 
 func TestShownText(t *testing.T) {
 	s := Snapshot{PricePaise: p64(149900), MRPPaise: p64(199900), SaleKnown: true, Sale: &Sale{PricePaise: 149900, End: ptr(time.Date(2026, 11, 20, 18, 30, 0, 0, time.UTC))}}
-	want := map[string]string{"price": "Rs 1,499", "mrp": "Rs 1,999", "discount": "25% off", "sale": "Rs 1,499", "sale_ends": "21 Nov 2026"}
+	want := map[string]string{"price": "₹1,499", "mrp": "₹1,999", "discount": "25% off", "sale": "₹1,499", "sale_ends": "21 Nov 2026"}
 	for k, w := range want {
 		f, _ := FieldByKey(k)
 		if got, ok := f.Show(s); !ok || got != w {

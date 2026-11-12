@@ -25,7 +25,7 @@ describe("PriceInput", () => {
     render(<Harness />);
     await user.type(screen.getByLabelText("Price"), "1299.5");
     expect(screen.getByTestId("paise")).toHaveTextContent("129950");
-    expect(screen.getByText("Rs 1,299.50")).toBeInTheDocument();
+    expect(screen.getByText("₹1,299.50")).toBeInTheDocument();
   });
 
   it("refuses a third decimal and says so", async () => {

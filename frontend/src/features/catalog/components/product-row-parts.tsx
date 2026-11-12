@@ -28,7 +28,7 @@ export function ProductThumb({ url, size = "size-12" }: { url?: string | null; s
   );
 }
 
-/** "Rs 499", "Rs 499 to Rs 899" or "No price yet", with a Sale mark. */
+/** "₹499", "₹499 to ₹899" or "No price yet", with a Sale mark. */
 export function PriceText({ product }: { product: ProductSummary }) {
   const { price_min_paise: min, price_max_paise: max } = product;
   if (min == null || max == null) return <span className="text-sm text-muted-foreground">No price yet</span>;

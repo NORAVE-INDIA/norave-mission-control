@@ -92,7 +92,7 @@ func Readiness(p *Product) []ReadinessItem {
 }
 
 // bandEdgeHit: a band is set and some price is between limit plus the lower rate and limit plus the higher rate
-// (for 5 and 18 percent and Rs 2,500 that is Rs 2,625 to Rs 2,950).
+// (for 5 and 18 percent and ₹2,500 that is ₹2,625 to ₹2,950).
 func bandEdgeHit(p *Product, active []Variant) bool {
 	if p.GSTRatePercent == nil || p.GSTOverRatePercent == nil || p.GSTBandLimitPaise == nil {
 		return false

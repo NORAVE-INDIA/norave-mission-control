@@ -98,7 +98,7 @@ func discount(s Snapshot) (string, bool) {
 	return strconv.FormatInt(pct, 10) + "% off", true
 }
 
-// sale reads "Rs 1,299", or "No sale" when the source reports sales and none is on.
+// sale reads "₹1,299", or "No sale" when the source reports sales and none is on.
 func sale(s Snapshot) (string, bool) {
 	if !s.SaleKnown {
 		return "", false

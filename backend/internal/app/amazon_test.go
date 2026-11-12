@@ -118,10 +118,10 @@ func TestAmazonCheckHTTP(t *testing.T) {
 	if s0["state"] != "differs" {
 		t.Fatalf("size 0: %v", s0)
 	}
-	if l := lineOf(s0, "price"); l == nil || l["differs"] != true || l["store"] != "Rs 1,499" || l["amazon"] != "Rs 1,449" {
+	if l := lineOf(s0, "price"); l == nil || l["differs"] != true || l["store"] != "₹1,499" || l["amazon"] != "₹1,449" {
 		t.Fatalf("price line: %v", l)
 	}
-	if l := lineOf(s0, "mrp"); l == nil || l["differs"] != false || l["amazon"] != "Rs 1,799" {
+	if l := lineOf(s0, "mrp"); l == nil || l["differs"] != false || l["amazon"] != "₹1,799" {
 		t.Fatalf("mrp line: %v", l)
 	}
 	if s1 := sizeOf(t, pv, sku1); s1["state"] != "not_on_amazon" {

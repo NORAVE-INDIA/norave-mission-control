@@ -372,7 +372,7 @@ func (e *productEdit) applyNumbers(p ProductPatch, bad map[string]string) {
 	}
 	if p.GSTBandLimitPaise.Set {
 		if v := p.GSTBandLimitPaise.Value; v != nil && (*v < 1 || *v > MaxPriceInPaise) {
-			bad["gst_band_limit_paise"] = "Enter a price limit above zero, up to Rs 10,00,000."
+			bad["gst_band_limit_paise"] = "Enter a price limit above zero, up to ₹10,00,000."
 		} else {
 			e.BandLimit = v
 		}

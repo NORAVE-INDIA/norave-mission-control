@@ -12,8 +12,8 @@ const SIZE: AmazonSize = {
   size_label: "32",
   state: "differs",
   lines: [
-    { key: "price", label: "Price a shopper pays", counts: true, store: "Rs 1,499", amazon: "Rs 1,449", differs: true },
-    { key: "mrp", label: "MRP", counts: true, store: "Rs 1,999", amazon: null, differs: false },
+    { key: "price", label: "Price a shopper pays", counts: true, store: "₹1,499", amazon: "₹1,449", differs: true },
+    { key: "mrp", label: "MRP", counts: true, store: "₹1,999", amazon: null, differs: false },
     { key: "title", label: "Title", counts: false, store: "Classic Leather Belt", amazon: "NORAVE Belt", differs: false },
   ],
 };
@@ -22,8 +22,8 @@ describe("SizeCompare", () => {
   it("shows both sides, marks what differs and says when a side did not say", () => {
     render(<SizeCompare size={SIZE} canEdit={false} onEditSku={vi.fn()} />);
     expect(screen.getByRole("region", { name: "Size 32" })).toBeInTheDocument();
-    expect(screen.getByText("Rs 1,499")).toBeInTheDocument();
-    expect(screen.getByText("Rs 1,449")).toBeInTheDocument();
+    expect(screen.getByText("₹1,499")).toBeInTheDocument();
+    expect(screen.getByText("₹1,449")).toBeInTheDocument();
     expect(screen.getByText("differs", { exact: false, selector: ".sr-only" })).toBeInTheDocument();
     expect(screen.getByText("Not in this source")).toBeInTheDocument();
     expect(screen.getByText("(shown, not compared)")).toBeInTheDocument();

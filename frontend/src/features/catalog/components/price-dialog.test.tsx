@@ -31,7 +31,7 @@ describe("PriceDialog", () => {
     expect(screen.getAllByRole("alert").some((a) => /at most two decimals/.test(a.textContent ?? ""))).toBe(true);
   });
 
-  it("warns near the GST band edge, Rs 2,625 to Rs 2,950", async () => {
+  it("warns near the GST band edge, ₹2,625 to ₹2,950", async () => {
     const user = userEvent.setup();
     show("regular");
     await user.type(screen.getByLabelText("Price"), "2700");
@@ -42,7 +42,7 @@ describe("PriceDialog", () => {
     const user = userEvent.setup();
     show("sale", product({ variants: [product().variants[0]] }));
     await user.type(screen.getByLabelText("Sale price"), "1199");
-    expect(screen.getByText(/Compared with the regular price of Rs 1,499\. That is 20% off\./)).toBeInTheDocument();
+    expect(screen.getByText(/Compared with the regular price of ₹1,499\. That is 20% off\./)).toBeInTheDocument();
     await user.clear(screen.getByLabelText("Sale price"));
     await user.type(screen.getByLabelText("Sale price"), "1499");
     expect(screen.getByText("The sale price must be below the regular price.")).toBeInTheDocument();
@@ -94,12 +94,12 @@ describe("PriceDialog", () => {
 
   it("puts a server refusal on the price field", async () => {
     const user = userEvent.setup();
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: { code: "PRICE_TOO_HIGH", message: "The most is Rs 10,00,000." } }), { status: 422 }))));
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: { code: "PRICE_TOO_HIGH", message: "The most is ₹10,00,000." } }), { status: 422 }))));
     show("regular");
     await user.type(screen.getByLabelText("Price"), "1499");
     await user.type(screen.getByLabelText("MRP"), "1799");
     await user.click(screen.getByRole("button", { name: "Set price" }));
-    expect(await screen.findByText("The most is Rs 10,00,000.")).toBeInTheDocument();
+    expect(await screen.findByText("The most is ₹10,00,000.")).toBeInTheDocument();
     expect(screen.getByLabelText("Price")).toBeInvalid();
   });
 });

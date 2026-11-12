@@ -47,7 +47,7 @@ describe("ProductsView", () => {
   it("shows price ranges, Sale, No price yet, and the stock words with how many are left", async () => {
     answer([ROW, NO_VARIANTS]);
     show();
-    expect(await screen.findAllByText("Rs 1,499 to Rs 1,899")).not.toHaveLength(0);
+    expect(await screen.findAllByText("₹1,499 to ₹1,899")).not.toHaveLength(0);
     expect(screen.getAllByText("Sale").length).toBeGreaterThan(0);
     expect(screen.getAllByText("No price yet").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Low stock").length).toBeGreaterThan(0);

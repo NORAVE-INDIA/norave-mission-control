@@ -14,7 +14,7 @@ type PriceInputProps = Omit<React.ComponentProps<"input">, "value" | "onChange" 
 
 /**
  * A rupees box that turns what is typed into paise. It refuses more than two decimals
- * and shows the price back the way it will appear, for example Rs 1,299.50.
+ * and shows the price back the way it will appear, for example ₹1,299.50.
  */
 export function PriceInput({ value, onChange, className, id, disabled, "aria-describedby": describedBy, ...rest }: PriceInputProps) {
   const own = useId();
@@ -33,7 +33,7 @@ export function PriceInput({ value, onChange, className, id, disabled, "aria-des
     <div className="flex flex-col gap-1">
       <div className="relative">
         <span aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground">
-          Rs
+          ₹
         </span>
         <Input
           {...rest}

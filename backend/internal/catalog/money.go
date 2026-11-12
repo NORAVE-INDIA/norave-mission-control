@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// FormatRupees writes paise as people read money: Rs 499, Rs 1,299.50, Rs 10,00,000.
+// FormatRupees writes paise as people read money: ₹499, ₹1,299.50, ₹10,00,000.
 // Whole rupees show no decimals.
 func FormatRupees(paise int64) string {
 	sign := ""
@@ -13,7 +13,7 @@ func FormatRupees(paise int64) string {
 		sign, paise = "-", -paise
 	}
 	rupees, rest := paise/100, paise%100
-	out := "Rs " + sign + groupIndian(strconv.FormatInt(rupees, 10))
+	out := sign + "₹" + groupIndian(strconv.FormatInt(rupees, 10))
 	if rest != 0 {
 		out += "." + twoDigits(rest)
 	}
@@ -44,10 +44,17 @@ func groupIndian(digits string) string {
 	return strings.Join(parts, ",") + "," + tail
 }
 
-// ParseRupees reads text like "499", "Rs 1,299.50" or "1299.5" into paise. It refuses more than two
+// ParseRupees reads text like "499", "₹1,299.50" or "1299.5" into paise. It refuses more than two
 // decimals, negative numbers and anything that is not a number.
 func ParseRupees(s string) (int64, bool) {
-	s = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "Rs"))
+	s = strings.TrimSpace(s)
+	// the ₹ sign is what we show; "Rs" is still understood when typed
+	for _, p := range []string{"₹", "Rs.", "Rs", "rs.", "rs"} {
+		if strings.HasPrefix(s, p) {
+			s = strings.TrimSpace(strings.TrimPrefix(s, p))
+			break
+		}
+	}
 	s = strings.ReplaceAll(strings.TrimSpace(s), ",", "")
 	whole, frac, hasDot := strings.Cut(s, ".")
 	if whole == "" && !hasDot {

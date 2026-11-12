@@ -111,7 +111,7 @@ func rule(code, field, message string) *RuleError {
 // The caller holds the variant row lock, so the rows cannot change meanwhile.
 func PlanPrice(rows []PriceRow, in PriceInput, now time.Time) (PricePlan, *RuleError) {
 	if in.Price > MaxPriceInPaise || in.MRP > MaxPriceInPaise {
-		return PricePlan{}, rule("PRICE_TOO_HIGH", "price_paise", "The highest price is Rs 10,00,000.")
+		return PricePlan{}, rule("PRICE_TOO_HIGH", "price_paise", "The highest price is ₹10,00,000.")
 	}
 	if in.Start.Before(now.Add(-pastGrace)) {
 		return PricePlan{}, rule("PRICE_IN_PAST", "starts_at", "The start cannot be in the past.")

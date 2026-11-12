@@ -99,7 +99,7 @@ export function SelectField<T extends FieldValues>({ name, label, hint, items, p
   );
 }
 
-/** A rupees field whose form value is the text "2500" and whose price box shows Rs 2,500. */
+/** A rupees field whose form value is the text "2500" and whose price box shows ₹2,500. */
 export function PriceField<T extends FieldValues>({ name, label, hint, disabled, className }: Base<T>) {
   const id = useId();
   return (

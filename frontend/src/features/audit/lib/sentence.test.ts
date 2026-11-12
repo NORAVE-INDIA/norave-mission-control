@@ -78,8 +78,8 @@ describe("audit sentences", () => {
 describe("catalog sentences", () => {
   const made = (action: string, after: unknown) => entry(action, null, after);
   it("says what happened to a price", () => {
-    expect(describeAudit(made("price.set", { skus: ["NRV-HAT-M-TAN"], kind: "regular", price_paise: 149900 }))).toBe("Changed the price of NRV-HAT-M-TAN to Rs 1,499");
-    expect(describeAudit(made("price.set", { skus: ["A-1", "A-2", "A-3"], kind: "sale", price_paise: 99900, name: "Classic felt hat" }))).toBe("Started a sale on 3 variants of Classic felt hat to Rs 999");
+    expect(describeAudit(made("price.set", { skus: ["NRV-HAT-M-TAN"], kind: "regular", price_paise: 149900 }))).toBe("Changed the price of NRV-HAT-M-TAN to ₹1,499");
+    expect(describeAudit(made("price.set", { skus: ["A-1", "A-2", "A-3"], kind: "sale", price_paise: 99900, name: "Classic felt hat" }))).toBe("Started a sale on 3 variants of Classic felt hat to ₹999");
   });
   it("says what happened to stock", () => {
     expect(describeAudit(made("stock.adjusted", { sku: "NRV-BELT-32-BLK", delta: 20, stock_on_hand: 25 }))).toBe("Added 20 to the stock of NRV-BELT-32-BLK, now 25");

@@ -23,7 +23,7 @@ describe("prices follow price.change", () => {
     expect(screen.getByRole("button", { name: /Start a sale/ })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "End sale now" })).not.toBeInTheDocument();
     // The prices themselves are still shown, never hidden.
-    expect(screen.getAllByText("Rs 1,499").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("₹1,499").length).toBeGreaterThan(0);
   });
   it("an owner or admin can set a price and start a sale", () => {
     render(wrap(<PricesSection product={product()} canPrice editable />));

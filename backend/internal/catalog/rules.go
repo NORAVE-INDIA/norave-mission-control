@@ -28,7 +28,7 @@ const (
 	MaxImages         = 10
 	MaxVariants       = 60
 	MaxOptionValues   = 12
-	MaxPriceInPaise   = 100_000_000 // Rs 10,00,000
+	MaxPriceInPaise   = 100_000_000 // ₹10,00,000
 	maxDescription    = 5000
 	maxCollectionSize = 500
 )

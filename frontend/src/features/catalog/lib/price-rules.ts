@@ -35,7 +35,7 @@ export function priceFormSchema(kind: PriceKind, now: Date = new Date()) {
     .superRefine((v, ctx) => {
       const add = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
       if (v.price === null || v.price <= 0) add("price", "Enter a price.");
-      else if (v.price > MAX_PRICE_PAISE) add("price", "The most is Rs 10,00,000.");
+      else if (v.price > MAX_PRICE_PAISE) add("price", "The most is ₹10,00,000.");
       if (kind === "regular") {
         if (v.mrp === null || v.mrp <= 0) add("mrp", "Enter the MRP.");
         else if (v.price !== null && v.price > v.mrp) add("price", "The price cannot be above the MRP.");
@@ -55,7 +55,7 @@ export function priceFormSchema(kind: PriceKind, now: Date = new Date()) {
     });
 }
 
-/** Discount as a whole percent, for "20% off Rs 1,499". null when it is not a discount. */
+/** Discount as a whole percent, for "20% off ₹1,499". null when it is not a discount. */
 export function discountPercent(sale: number | null, regular: number | null): number | null {
   if (sale === null || regular === null || regular <= 0 || sale >= regular || sale <= 0) return null;
   return Math.round(((regular - sale) / regular) * 100);
@@ -63,11 +63,11 @@ export function discountPercent(sale: number | null, regular: number | null): nu
 
 /**
  * True when a price sits where the GST rate flips: between limit plus the lower rate and
- * limit plus the higher rate (Rs 2,625 to Rs 2,950 for 5 and 18 percent and Rs 2,500).
+ * limit plus the higher rate (₹2,625 to ₹2,950 for 5 and 18 percent and ₹2,500).
  */
 export function inBandEdge(price: number | null, limitPaise: number | null | undefined, lowRate: number | null | undefined, highRate: number | null | undefined): boolean {
   if (price === null || !limitPaise || lowRate == null || highRate == null) return false;
-  // Whole number maths, so Rs 2,625 exactly is inside.
+  // Whole number maths, so ₹2,625 exactly is inside.
   return price * 100 >= limitPaise * (100 + lowRate) && price * 100 <= limitPaise * (100 + highRate);
 }
 

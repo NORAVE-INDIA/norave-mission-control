@@ -24,7 +24,7 @@ func TestScrubPatterns(t *testing.T) {
 			t.Errorf("no redaction marker: %q", out)
 		}
 	}
-	for _, keep := range []string{"GET /v1/products/brown-belt 200", "Order NRV-1042 paid, Rs 2,499 by UPI", "status=ok count=3"} {
+	for _, keep := range []string{"GET /v1/products/brown-belt 200", "Order NRV-1042 paid, ₹2,499 by UPI", "status=ok count=3"} {
 		if Scrub(keep) != keep {
 			t.Errorf("changed harmless text %q -> %q", keep, Scrub(keep))
 		}

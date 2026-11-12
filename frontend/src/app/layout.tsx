@@ -8,10 +8,10 @@ import { Providers } from "./providers";
 import "./globals.css";
 import "@/styles/brand.css";
 
-const gelasio = Gelasio({ variable: "--font-gelasio", subsets: ["latin"], weight: ["400", "500"], display: "swap" });
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "swap" });
+const gelasio = Gelasio({ variable: "--font-gelasio", subsets: ["latin", "latin-ext"], weight: ["400", "500"], display: "swap" });
+const inter = Inter({ variable: "--font-inter", subsets: ["latin", "latin-ext"], display: "swap" });
 // Luxury display serif for headlines and banners (class "font-luxe" in styles/brand.css). The wordmark keeps Gelasio.
-const cormorant = Cormorant_Garamond({ variable: "--font-cormorant", subsets: ["latin"], weight: ["300", "400", "500"], style: ["normal", "italic"], display: "swap" });
+const cormorant = Cormorant_Garamond({ variable: "--font-cormorant", subsets: ["latin", "latin-ext"], weight: ["300", "400", "500"], style: ["normal", "italic"], display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "Mission Control", template: "%s · Mission Control" },

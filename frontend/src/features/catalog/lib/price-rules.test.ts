@@ -15,7 +15,7 @@ describe("regular price form", () => {
     expect(problems("regular", { price: 179900 })).toEqual({});
     expect(problems("regular", { price: 179901 }).price).toContain("MRP");
   });
-  it("holds the top at Rs 10,00,000 and not one paise more", () => {
+  it("holds the top at ₹10,00,000 and not one paise more", () => {
     expect(problems("regular", { price: 100000000, mrp: 100000000 })).toEqual({});
     expect(problems("regular", { price: 100000001, mrp: 100000001 }).price).toContain("10,00,000");
   });
@@ -51,7 +51,7 @@ describe("helpers", () => {
     expect(discountPercent(149900, 149900)).toBeNull();
     expect(discountPercent(null, 149900)).toBeNull();
   });
-  it("spots the GST band edge, Rs 2,625 to Rs 2,950 for 5 and 18 percent over Rs 2,500", () => {
+  it("spots the GST band edge, ₹2,625 to ₹2,950 for 5 and 18 percent over ₹2,500", () => {
     expect(inBandEdge(262500, 250000, 5, 18)).toBe(true);
     expect(inBandEdge(295000, 250000, 5, 18)).toBe(true);
     expect(inBandEdge(262499, 250000, 5, 18)).toBe(false);
