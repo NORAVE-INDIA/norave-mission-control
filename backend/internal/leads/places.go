@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -130,11 +131,20 @@ func (c *Client) Search(ctx context.Context, query, pageToken string) (SearchRes
 // writes as "..., City, State 123456, Country".
 func cityOf(address string) string {
 	parts := strings.Split(address, ",")
+	// The city is the part just before "State 123456". Google ends with the country after it, the
+	// scraper often does not, so look for the postcode instead of counting from the end.
+	for i := len(parts) - 1; i > 0; i-- {
+		if pinCode.MatchString(parts[i]) {
+			return strings.TrimSpace(parts[i-1])
+		}
+	}
 	if len(parts) < 3 {
 		return ""
 	}
 	return strings.TrimSpace(parts[len(parts)-3])
 }
+
+var pinCode = regexp.MustCompile(`\b\d{6}\b`)
 
 // Ping checks a key with the cheapest possible search.
 func (c *Client) Ping(ctx context.Context) error {
