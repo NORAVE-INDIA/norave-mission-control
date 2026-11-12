@@ -25,6 +25,8 @@ func newTestRouter(db Pinger, perMin int) http.Handler {
 	return NewRouter(Deps{
 		Env: "production", Version: "test", CORSOrigins: []string{"https://norave.in"},
 		RateLimitPerMin: perMin, RequestTimeout: time.Second, DB: db, Started: time.Now(),
+		// These tests are about the HTTP layer, so the guard lets everything through.
+		RequireAuth: func(next http.Handler) http.Handler { return next },
 		Mount: func(r chi.Router) {
 			r.Post("/echo", func(w http.ResponseWriter, r *http.Request) {
 				var b echoBody
@@ -193,5 +195,104 @@ func TestOriginLockRefusesDirectTraffic(t *testing.T) {
 func TestOriginLockOffWhenNoSecret(t *testing.T) {
 	if rec := do(newTestRouter(nil, 100), "GET", "/health", "", nil); rec.Code != http.StatusOK {
 		t.Fatalf("got %d", rec.Code)
+	}
+}
+
+func TestV1RoutesNeedASessionUnlessPublic(t *testing.T) {
+	var order []string
+	mark := func(name string) func(http.Handler) http.Handler {
+		return func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				order = append(order, name)
+				next.ServeHTTP(w, r)
+			})
+		}
+	}
+	ok := func(w http.ResponseWriter, _ *http.Request) { JSON(w, http.StatusOK, map[string]string{"ok": "yes"}) }
+	build := func(guard func(http.Handler) http.Handler) http.Handler {
+		return NewRouter(Deps{
+			Env: "production", RequestTimeout: time.Second, RateLimitPerMin: 100, Started: time.Now(),
+			V1Chain:     []func(http.Handler) http.Handler{mark("origin"), mark("session"), mark("csrf")},
+			RequireAuth: guard,
+			MountPublic: func(r chi.Router) { r.Get("/open", ok) },
+			Mount:       func(r chi.Router) { r.Get("/closed", ok) },
+		})
+	}
+
+	t.Run("no guard configured refuses protected routes", func(t *testing.T) {
+		rec := do(build(nil), "GET", "/v1/closed", "", nil)
+		if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), `"UNAUTHENTICATED"`) {
+			t.Fatalf("got %d %s", rec.Code, rec.Body.String())
+		}
+	})
+	t.Run("public route needs no guard", func(t *testing.T) {
+		if rec := do(build(nil), "GET", "/v1/open", "", nil); rec.Code != http.StatusOK {
+			t.Fatalf("got %d", rec.Code)
+		}
+	})
+	t.Run("guard decides protected routes and the chain runs first, in order", func(t *testing.T) {
+		order = nil
+		deny := func(http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				Error(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in.", nil)
+			})
+		}
+		if rec := do(build(deny), "GET", "/v1/closed", "", nil); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("got %d", rec.Code)
+		}
+		if got := strings.Join(order, ","); got != "origin,session,csrf" {
+			t.Fatalf("chain order = %s", got)
+		}
+		pass := func(next http.Handler) http.Handler { return next }
+		if rec := do(build(pass), "GET", "/v1/closed", "", nil); rec.Code != http.StatusOK {
+			t.Fatalf("got %d", rec.Code)
+		}
+	})
+	t.Run("an unknown /v1 path is still a plain 404, not a login redirect", func(t *testing.T) {
+		pass := func(next http.Handler) http.Handler { return next }
+		if rec := do(build(pass), "GET", "/v1/nothing", "", nil); rec.Code != http.StatusNotFound {
+			t.Fatalf("got %d", rec.Code)
+		}
+	})
+}
+
+func TestDecodeStatusUsesTheChosenValidationStatus(t *testing.T) {
+	h := NewRouter(Deps{
+		Env: "production", RequestTimeout: time.Second, RateLimitPerMin: 100, Started: time.Now(),
+		RequireAuth: func(next http.Handler) http.Handler { return next },
+		Mount: func(r chi.Router) {
+			r.Post("/echo", func(w http.ResponseWriter, r *http.Request) {
+				var b echoBody
+				if !DecodeStatus(w, r, &b, http.StatusBadRequest) {
+					return
+				}
+				JSON(w, http.StatusOK, b)
+			})
+		},
+	})
+	rec := do(h, "POST", "/v1/echo", `{"email":"nope","qty":0}`, nil)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"VALIDATION"`) {
+		t.Fatalf("got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestFailWritesProblemsAndHidesOtherErrors(t *testing.T) {
+	h := NewRouter(Deps{
+		Env: "production", RequestTimeout: time.Second, RateLimitPerMin: 100, Started: time.Now(),
+		RequireAuth: func(next http.Handler) http.Handler { return next },
+		Mount: func(r chi.Router) {
+			r.Get("/problem", func(w http.ResponseWriter, r *http.Request) {
+				Fail(w, r, &Problem{Status: 429, Code: "ACCOUNT_LOCKED", Message: "Try later.", RetryAfter: 90 * time.Second})
+			})
+			r.Get("/other", func(w http.ResponseWriter, r *http.Request) { Fail(w, r, errors.New("secret sql text")) })
+		},
+	})
+	rec := do(h, "GET", "/v1/problem", "", nil)
+	if rec.Code != 429 || rec.Header().Get("Retry-After") != "90" || !strings.Contains(rec.Body.String(), `"ACCOUNT_LOCKED"`) {
+		t.Fatalf("problem: %d %v %s", rec.Code, rec.Header(), rec.Body.String())
+	}
+	rec = do(h, "GET", "/v1/other", "", nil)
+	if rec.Code != 500 || strings.Contains(rec.Body.String(), "secret sql text") {
+		t.Fatalf("other errors must be a plain 500: %d %s", rec.Code, rec.Body.String())
 	}
 }

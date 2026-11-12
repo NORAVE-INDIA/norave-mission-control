@@ -7,8 +7,6 @@ package dbq
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countOrphanOrderLines = `-- name: CountOrphanOrderLines :one
@@ -43,21 +41,21 @@ func (q *Queries) CountOrphanReservations(ctx context.Context) (int64, error) {
 }
 
 const sampleOrphanOrderLines = `-- name: SampleOrphanOrderLines :many
-SELECT ol.id FROM commerce.order_lines ol
+SELECT COALESCE(ol.id::text, '')::text AS id FROM commerce.order_lines ol
 WHERE NOT EXISTS (SELECT 1 FROM catalog.variants v WHERE v.id = ol.variant_id)
 ORDER BY ol.created_at
 LIMIT 5
 `
 
-func (q *Queries) SampleOrphanOrderLines(ctx context.Context) ([]pgtype.UUID, error) {
+func (q *Queries) SampleOrphanOrderLines(ctx context.Context) ([]string, error) {
 	rows, err := q.db.Query(ctx, sampleOrphanOrderLines)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []pgtype.UUID{}
+	items := []string{}
 	for rows.Next() {
-		var id pgtype.UUID
+		var id string
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -70,7 +68,7 @@ func (q *Queries) SampleOrphanOrderLines(ctx context.Context) ([]pgtype.UUID, er
 }
 
 const sampleOrphanReservations = `-- name: SampleOrphanReservations :many
-SELECT r.id FROM catalog.stock_reservations r
+SELECT COALESCE(r.id::text, '')::text AS id FROM catalog.stock_reservations r
 WHERE r.created_at < now() - interval '1 hour'
   AND (r.status = 'committed' OR (r.status = 'active' AND r.expires_at > now()))
   AND NOT EXISTS (SELECT 1 FROM commerce.orders o WHERE o.id = r.order_id)
@@ -78,15 +76,15 @@ ORDER BY r.created_at
 LIMIT 5
 `
 
-func (q *Queries) SampleOrphanReservations(ctx context.Context) ([]pgtype.UUID, error) {
+func (q *Queries) SampleOrphanReservations(ctx context.Context) ([]string, error) {
 	rows, err := q.db.Query(ctx, sampleOrphanReservations)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []pgtype.UUID{}
+	items := []string{}
 	for rows.Next() {
-		var id pgtype.UUID
+		var id string
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

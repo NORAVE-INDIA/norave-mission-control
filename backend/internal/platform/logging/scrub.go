@@ -24,10 +24,13 @@ var scrubRules = []struct {
 	{regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{30,}`), "[redacted]"},
 	{regexp.MustCompile(`\b(?:sk|gsk|ghp|gho|glpat)[-_][A-Za-z0-9_-]{16,}`), "[redacted]"},
 	{regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`), "[redacted]"},
+	// Invite tokens in an API path (/v1/auth/invites/<token>/accept), for
+	// example inside a Go network error that prints the full URL.
+	{regexp.MustCompile(`(/invites/)[A-Za-z0-9_-]{20,}`), "${1}[redacted]"},
 }
 
 // scrubHints are cheap substring checks so ordinary lines skip the regexes.
-var scrubHints = []string{"=", "://", "earer", "rzp_", "re_", "AIza", "sk-", "sk_", "ghp_", "gho_", "glpat", "eyJ"}
+var scrubHints = []string{"=", "://", "earer", "rzp_", "re_", "AIza", "sk-", "sk_", "/invites/", "ghp_", "gho_", "glpat", "eyJ"}
 
 // Scrub removes credentials from s. Exported so other packages can clean text
 // they put in an API response or a stored record.

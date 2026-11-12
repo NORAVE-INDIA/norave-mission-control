@@ -32,6 +32,8 @@ func TestStatusReportsDatabaseState(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := httpapi.NewRouter(httpapi.Deps{
 				Env: "development", RateLimitPerMin: 100, RequestTimeout: time.Second, Started: time.Now(),
+				// Sign in is covered in internal/app. This test is about the payload.
+				RequireAuth: func(next http.Handler) http.Handler { return next },
 				Mount: func(r chi.Router) {
 					Routes(r, Info{Version: "test", Env: "development", Started: time.Now(), DB: tc.db})
 				},

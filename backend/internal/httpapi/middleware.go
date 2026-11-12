@@ -83,7 +83,7 @@ func bodyLimit(next http.Handler) http.Handler {
 // own tighter limits on their routes (Redis backed from S5c on).
 func rateLimit(perMin int) func(http.Handler) http.Handler {
 	return httprate.LimitBy(perMin, time.Minute,
-		func(r *http.Request) (string, error) { return logging.ClientIP(r), nil },
+		func(r *http.Request) (string, error) { return logging.ClientKey(r), nil },
 		httprate.WithLimitHandler(func(w http.ResponseWriter, r *http.Request) {
 			if w.Header().Get("Retry-After") == "" {
 				w.Header().Set("Retry-After", strconv.Itoa(60))

@@ -1,0 +1,165 @@
+-- name: GetStaffByEmail :one
+SELECT * FROM admin.staff_users WHERE email = $1;
+
+-- name: GetStaffByID :one
+SELECT * FROM admin.staff_users WHERE id = $1;
+
+-- name: ReserveAttempt :one
+-- Takes one of the account's five tries before a password or code is checked.
+-- One atomic statement: it finds no row (so the try is refused) while the
+-- account is locked or all five tries are already taken, so parallel guesses
+-- can never be checked past the limit. failed_logins counts tries taken, and
+-- a right password or code gives its try back or resets the count.
+UPDATE admin.staff_users SET failed_logins = failed_logins + 1
+WHERE id = sqlc.arg(id)
+  AND (locked_until IS NULL OR locked_until <= sqlc.arg(now)::timestamptz)
+  AND failed_logins < sqlc.arg(max_failures)::int
+RETURNING failed_logins;
+
+-- name: RefundAttempt :exec
+-- Gives back a try that turned out right (or never reached a check).
+UPDATE admin.staff_users SET failed_logins = GREATEST(failed_logins - 1, 0) WHERE id = $1;
+
+-- name: LockAccount :exec
+-- Starts the lockout and the count from zero. Called under the row lock taken by LockStaff.
+UPDATE admin.staff_users SET failed_logins = 0, locked_until = sqlc.arg(lock_until)::timestamptz
+WHERE id = sqlc.arg(id);
+
+-- name: UnlockStaff :exec
+-- Break glass: clears the failure count and any lock.
+UPDATE admin.staff_users SET failed_logins = 0, locked_until = NULL WHERE id = $1;
+
+-- name: RecordSuccessfulLogin :exec
+UPDATE admin.staff_users
+SET failed_logins = 0, locked_until = NULL, last_login_at = sqlc.arg(at)::timestamptz
+WHERE id = sqlc.arg(id);
+
+-- name: SetTOTPStep :execrows
+-- Succeeds only when the step is newer than the last accepted one, so a code works once.
+UPDATE admin.staff_users SET totp_last_step = sqlc.arg(step)::bigint
+WHERE id = sqlc.arg(id) AND (totp_last_step IS NULL OR totp_last_step < sqlc.arg(step)::bigint);
+
+-- name: ActivateStaff :execrows
+UPDATE admin.staff_users SET
+  password_hash = sqlc.arg(password_hash)::text,
+  totp_secret_enc = sqlc.arg(totp_secret_enc)::bytea,
+  totp_nonce = sqlc.arg(totp_nonce)::bytea,
+  totp_enabled_at = sqlc.arg(at)::timestamptz,
+  totp_last_step = sqlc.arg(step)::bigint,
+  password_changed_at = sqlc.arg(at)::timestamptz,
+  last_login_at = sqlc.arg(at)::timestamptz,
+  failed_logins = 0,
+  locked_until = NULL,
+  status = 'active'
+WHERE id = sqlc.arg(id) AND status = 'invited';
+
+-- name: ClearStaffCredentials :exec
+-- Break glass reset: the person has to be invited again.
+UPDATE admin.staff_users SET
+  password_hash = NULL, totp_secret_enc = NULL, totp_nonce = NULL, totp_enabled_at = NULL,
+  totp_last_step = NULL, password_changed_at = NULL, failed_logins = 0, locked_until = NULL,
+  status = 'invited'
+WHERE id = $1;
+
+-- name: CreateChallenge :one
+INSERT INTO admin.mfa_challenges
+  (staff_id, purpose, token_hash, pending_secret_enc, pending_nonce, pending_password_hash, expires_at)
+VALUES (
+  sqlc.arg(staff_id), sqlc.arg(purpose), sqlc.arg(token_hash), sqlc.narg(pending_secret_enc),
+  sqlc.narg(pending_nonce), sqlc.narg(pending_password_hash), sqlc.arg(expires_at)
+)
+RETURNING id;
+
+-- name: GetChallengeByHash :one
+SELECT * FROM admin.mfa_challenges WHERE token_hash = $1;
+
+-- name: ConsumeChallengeAttempt :one
+-- Takes one of a challenge's five tries before a code is checked. Atomic: no
+-- row means the challenge is used, expired or out of tries.
+UPDATE admin.mfa_challenges SET attempts = attempts + 1
+WHERE id = sqlc.arg(id) AND used_at IS NULL AND expires_at > sqlc.arg(now)::timestamptz AND attempts < sqlc.arg(max_attempts)::int
+RETURNING attempts;
+
+-- name: UseChallenge :execrows
+UPDATE admin.mfa_challenges SET used_at = sqlc.arg(at)::timestamptz
+WHERE id = sqlc.arg(id) AND used_at IS NULL AND expires_at > sqlc.arg(at)::timestamptz;
+
+-- name: EndChallenges :exec
+-- Closes every open challenge of one kind for a person, so a new one replaces them.
+UPDATE admin.mfa_challenges SET used_at = sqlc.arg(at)::timestamptz
+WHERE staff_id = sqlc.arg(staff_id) AND purpose = sqlc.arg(purpose) AND used_at IS NULL;
+
+-- name: CreateInvite :one
+INSERT INTO admin.invites (staff_id, token_hash, expires_at, created_by)
+VALUES (sqlc.arg(staff_id), sqlc.arg(token_hash), sqlc.arg(expires_at), sqlc.narg(created_by))
+RETURNING id;
+
+-- name: GetInviteByHash :one
+SELECT i.id, i.staff_id, i.expires_at, i.used_at, i.revoked_at,
+       u.full_name, u.email, u.status AS staff_status
+FROM admin.invites i
+JOIN admin.staff_users u ON u.id = i.staff_id
+WHERE i.token_hash = $1;
+
+-- name: UseInvite :execrows
+UPDATE admin.invites SET used_at = sqlc.arg(at)::timestamptz
+WHERE id = sqlc.arg(id) AND used_at IS NULL AND revoked_at IS NULL AND expires_at > sqlc.arg(at)::timestamptz;
+
+-- name: RevokeInvitesForStaff :exec
+UPDATE admin.invites SET revoked_at = sqlc.arg(at)::timestamptz
+WHERE staff_id = sqlc.arg(staff_id) AND used_at IS NULL AND revoked_at IS NULL;
+
+-- name: CreateSession :one
+INSERT INTO admin.sessions (staff_id, token_hash, expires_at, last_seen_at, ip, user_agent)
+VALUES (
+  sqlc.arg(staff_id), sqlc.arg(token_hash), sqlc.arg(expires_at), sqlc.arg(now)::timestamptz,
+  NULLIF(sqlc.arg(ip)::text, '')::inet, NULLIF(sqlc.arg(user_agent)::text, '')
+)
+RETURNING id;
+
+-- name: GetSessionByHash :one
+SELECT s.id AS session_id, s.created_at, s.last_seen_at, s.expires_at, s.step_up_at, s.revoked_at,
+       u.id AS staff_id, u.full_name, u.email, u.role, u.status
+FROM admin.sessions s
+JOIN admin.staff_users u ON u.id = s.staff_id
+WHERE s.token_hash = $1;
+
+-- name: TouchSession :exec
+-- Moves last_seen_at forward only when it is older than the cutoff, so a busy page writes once a minute.
+UPDATE admin.sessions SET last_seen_at = sqlc.arg(now)::timestamptz
+WHERE id = sqlc.arg(id) AND last_seen_at < sqlc.arg(cutoff)::timestamptz;
+
+-- name: SetSessionStepUp :exec
+UPDATE admin.sessions SET step_up_at = sqlc.arg(at)::timestamptz WHERE id = sqlc.arg(id);
+
+-- name: RevokeSession :execrows
+UPDATE admin.sessions SET revoked_at = sqlc.arg(at)::timestamptz, revoked_reason = sqlc.arg(reason)::text
+WHERE id = sqlc.arg(id) AND staff_id = sqlc.arg(staff_id) AND revoked_at IS NULL;
+
+-- name: RevokeSessionsForStaff :execrows
+UPDATE admin.sessions SET revoked_at = sqlc.arg(at)::timestamptz, revoked_reason = sqlc.arg(reason)::text
+WHERE staff_id = sqlc.arg(staff_id) AND revoked_at IS NULL;
+
+-- name: RevokeOtherSessions :execrows
+UPDATE admin.sessions SET revoked_at = sqlc.arg(at)::timestamptz, revoked_reason = sqlc.arg(reason)::text
+WHERE staff_id = sqlc.arg(staff_id) AND id <> sqlc.arg(keep_id) AND revoked_at IS NULL;
+
+-- name: ListActiveSessions :many
+SELECT id, created_at, last_seen_at, COALESCE(host(ip), '')::text AS ip, COALESCE(user_agent, '')::text AS user_agent
+FROM admin.sessions
+WHERE staff_id = sqlc.arg(staff_id) AND revoked_at IS NULL
+  AND expires_at > sqlc.arg(now)::timestamptz AND last_seen_at > sqlc.arg(idle_cutoff)::timestamptz
+ORDER BY last_seen_at DESC, id DESC;
+
+-- name: InsertRecoveryCode :exec
+INSERT INTO admin.recovery_codes (staff_id, code_hash) VALUES ($1, $2);
+
+-- name: ConsumeRecoveryCode :execrows
+UPDATE admin.recovery_codes SET used_at = sqlc.arg(at)::timestamptz
+WHERE staff_id = sqlc.arg(staff_id) AND code_hash = sqlc.arg(code_hash) AND used_at IS NULL;
+
+-- name: DeleteRecoveryCodes :exec
+DELETE FROM admin.recovery_codes WHERE staff_id = $1;
+
+-- name: CountUnusedRecoveryCodes :one
+SELECT count(*) FROM admin.recovery_codes WHERE staff_id = $1 AND used_at IS NULL;

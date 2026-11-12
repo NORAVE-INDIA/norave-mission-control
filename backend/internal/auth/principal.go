@@ -1,0 +1,48 @@
+package auth
+
+import (
+	"context"
+	"time"
+)
+
+// StepUpWindow is how long a fresh 2FA code keeps sensitive actions open.
+const StepUpWindow = 5 * time.Minute
+
+// Principal is the signed in person behind a request.
+type Principal struct {
+	SessionID  string
+	StaffID    string
+	FullName   string
+	Email      string
+	Role       string
+	CreatedAt  time.Time
+	LastSeenAt time.Time
+	ExpiresAt  time.Time
+	StepUpAt   *time.Time
+}
+
+// StepUpUntil is when the person's step up lapses, or nil when it already has
+// (or never happened).
+func (p *Principal) StepUpUntil(now time.Time) *time.Time {
+	if p.StepUpAt == nil {
+		return nil
+	}
+	until := p.StepUpAt.Add(StepUpWindow)
+	if !now.Before(until) {
+		return nil
+	}
+	return &until
+}
+
+type principalKey struct{}
+
+// WithPrincipal returns ctx carrying p.
+func WithPrincipal(ctx context.Context, p *Principal) context.Context {
+	return context.WithValue(ctx, principalKey{}, p)
+}
+
+// FromContext returns the signed in person, or false for an anonymous request.
+func FromContext(ctx context.Context) (*Principal, bool) {
+	p, ok := ctx.Value(principalKey{}).(*Principal)
+	return p, ok && p != nil
+}

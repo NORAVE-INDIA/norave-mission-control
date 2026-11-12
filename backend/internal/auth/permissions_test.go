@@ -1,0 +1,54 @@
+package auth
+
+import "testing"
+
+func TestPermissionMatrix(t *testing.T) {
+	all := []Permission{PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView}
+	want := map[string]map[Permission]bool{
+		"owner":      {PermDashboardView: true, PermSystemView: true, PermTeamView: true, PermTeamManage: true, PermAuditView: true},
+		"admin":      {PermDashboardView: true, PermSystemView: true, PermTeamView: true, PermTeamManage: true, PermAuditView: true},
+		"editor":     {PermDashboardView: true, PermSystemView: true},
+		"operations": {PermDashboardView: true, PermSystemView: true},
+		"finance":    {PermDashboardView: true, PermSystemView: true},
+		"viewer":     {PermDashboardView: true, PermSystemView: true},
+	}
+	for role, perms := range want {
+		for _, p := range all {
+			if got := Can(role, p); got != perms[p] {
+				t.Errorf("Can(%s, %s) = %v, want %v", role, p, got, perms[p])
+			}
+		}
+	}
+}
+
+func TestPermissionsDefaultDeny(t *testing.T) {
+	for _, role := range []string{"", "root", "OWNER", "superadmin", "owner "} {
+		for _, p := range []Permission{PermDashboardView, PermTeamManage, Permission("made.up")} {
+			if Can(role, p) {
+				t.Errorf("unknown role %q must be denied %s", role, p)
+			}
+		}
+	}
+	if Can("owner", Permission("made.up")) {
+		t.Error("an unknown permission must be denied even to an owner")
+	}
+	if got := PermissionsFor("nobody"); len(got) != 0 {
+		t.Errorf("unknown role must have no permissions, got %v", got)
+	}
+	if got := PermissionsFor("viewer"); len(got) != 2 || got[0] != "dashboard.view" {
+		t.Errorf("viewer permissions = %v", got)
+	}
+}
+
+func TestValidRole(t *testing.T) {
+	for _, r := range []string{"owner", "admin", "editor", "operations", "finance", "viewer"} {
+		if !ValidRole(r) {
+			t.Errorf("%s should be valid", r)
+		}
+	}
+	for _, r := range []string{"", "Owner", "root"} {
+		if ValidRole(r) {
+			t.Errorf("%q should be invalid", r)
+		}
+	}
+}

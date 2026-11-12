@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"runtime/debug"
 	"strings"
@@ -121,7 +122,7 @@ func Middleware(next http.Handler) http.Handler {
 				}
 				panicked = true
 				slog.ErrorContext(ctx, "panic recovered", "panic", fmt.Sprint(v),
-					"stack", string(debug.Stack()), "method", r.Method, "path", r.URL.Path)
+					"stack", string(debug.Stack()), "method", r.Method, "path", safePath(r.URL.Path))
 				if !rw.wrote {
 					PanicBody(rw, id)
 				}
@@ -146,7 +147,11 @@ func logAccess(ctx context.Context, r *http.Request, rw *responseRecorder, in *i
 		status = http.StatusOK
 	}
 	s := in.snapshot()
-	path := truncate(r.URL.Path, maxPathLen)
+	path := truncate(safePath(r.URL.Path), maxPathLen)
+	if s.route != "" {
+		// The route pattern (/v1/auth/invites/{token}) never holds the value.
+		path = truncate(s.route, maxPathLen)
+	}
 	attrs := []any{
 		"method", r.Method, "path", path, "route", s.route, "status", status,
 		"duration_ms", d.Milliseconds(), "bytes", rw.bytes, "ip", ClientIP(r),
@@ -181,7 +186,7 @@ func logAccess(ctx context.Context, r *http.Request, rw *responseRecorder, in *i
 			level = slog.LevelWarn
 			attrs = append(attrs, "slow", true)
 		}
-		if quietPath(r.Method, path) {
+		if quietPath(r.Method, r.URL.Path) {
 			level = slog.LevelDebug
 		}
 	}
@@ -200,27 +205,64 @@ func quietPath(method, path string) bool {
 const EdgeClientIPHeader = "X-Norave-Client-IP"
 
 // ClientIP returns the caller's address: the edge header first, then
-// CF-Connecting-IP, then the first X-Forwarded-For hop, then the socket.
+// CF-Connecting-IP, then the first X-Forwarded-For hop, then the socket's
+// host. Each source is parsed as an IP address (net/netip) and one that is not
+// an address is ignored, so a forged header can never put text where an
+// address belongs. It returns "" when no source holds a valid address.
 func ClientIP(r *http.Request) string {
-	raw := strings.TrimSpace(r.Header.Get(EdgeClientIPHeader))
-	if raw == "" {
-		raw = strings.TrimSpace(r.Header.Get("CF-Connecting-IP"))
+	sources := []string{
+		r.Header.Get(EdgeClientIPHeader),
+		r.Header.Get("CF-Connecting-IP"),
+		firstHop(r.Header.Get("X-Forwarded-For")),
+		remoteHost(r.RemoteAddr),
 	}
-	if raw == "" {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			first, _, _ := strings.Cut(xff, ",")
-			raw = strings.TrimSpace(first)
+	for _, raw := range sources {
+		if ip, ok := parseIP(raw); ok {
+			return ip
 		}
 	}
-	if raw == "" {
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			host = r.RemoteAddr
-		}
-		raw = host
+	return ""
+}
+
+// ClientKey is ClientIP for rate limit buckets: addresses that cannot be
+// read share one bucket instead of getting an unlimited one each.
+func ClientKey(r *http.Request) string {
+	if ip := ClientIP(r); ip != "" {
+		return ip
 	}
-	if net.ParseIP(raw) == nil {
-		return truncate(raw, 45)
+	return "unknown"
+}
+
+func firstHop(xff string) string {
+	first, _, _ := strings.Cut(xff, ",")
+	return first
+}
+
+func remoteHost(addr string) string {
+	if ap, err := netip.ParseAddrPort(addr); err == nil {
+		return ap.Addr().String()
 	}
-	return raw
+	return addr
+}
+
+// parseIP returns the canonical text of raw when it is an IP address. IPv4
+// mapped IPv6 is shown as IPv4 and a zone (fe80::1%eth0) is dropped.
+func parseIP(raw string) (string, bool) {
+	addr, err := netip.ParseAddr(strings.TrimSpace(raw))
+	if err != nil {
+		return "", false
+	}
+	return addr.WithZone("").Unmap().String(), true
+}
+
+var invitePathPattern = regexp.MustCompile(`(/invites?/)[^/?#\s]*`)
+
+// safePath is the request path as it may be logged. An invite token in the
+// path is a credential for as long as the invite lives, so everything after
+// /invites/ (or /invite/) is hidden.
+func safePath(p string) string {
+	if !strings.Contains(p, "/invite") {
+		return p
+	}
+	return invitePathPattern.ReplaceAllString(p, "${1}[redacted]")
 }

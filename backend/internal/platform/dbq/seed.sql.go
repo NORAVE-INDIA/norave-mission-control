@@ -7,8 +7,6 @@ package dbq
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const upsertSampleProduct = `-- name: UpsertSampleProduct :one
@@ -25,9 +23,9 @@ type UpsertSampleProductParams struct {
 	Description string `json:"description"`
 }
 
-func (q *Queries) UpsertSampleProduct(ctx context.Context, arg UpsertSampleProductParams) (pgtype.UUID, error) {
+func (q *Queries) UpsertSampleProduct(ctx context.Context, arg UpsertSampleProductParams) (string, error) {
 	row := q.db.QueryRow(ctx, upsertSampleProduct, arg.Slug, arg.Name, arg.Description)
-	var id pgtype.UUID
+	var id string
 	err := row.Scan(&id)
 	return id, err
 }
@@ -41,14 +39,14 @@ SET product_id = EXCLUDED.product_id, size = EXCLUDED.size, colour = EXCLUDED.co
 `
 
 type UpsertSampleVariantParams struct {
-	ProductID   pgtype.UUID `json:"product_id"`
-	Sku         string      `json:"sku"`
-	Size        string      `json:"size"`
-	Colour      string      `json:"colour"`
-	PricePaise  int64       `json:"price_paise"`
-	MrpPaise    *int64      `json:"mrp_paise"`
-	StockOnHand int32       `json:"stock_on_hand"`
-	Position    int32       `json:"position"`
+	ProductID   string `json:"product_id"`
+	Sku         string `json:"sku"`
+	Size        string `json:"size"`
+	Colour      string `json:"colour"`
+	PricePaise  int64  `json:"price_paise"`
+	MrpPaise    *int64 `json:"mrp_paise"`
+	StockOnHand int32  `json:"stock_on_hand"`
+	Position    int32  `json:"position"`
 }
 
 // Stock is only set on first insert, so reseeding never undoes a test sale.

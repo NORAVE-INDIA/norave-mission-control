@@ -4,7 +4,7 @@ SELECT count(*) FROM commerce.order_lines ol
 WHERE NOT EXISTS (SELECT 1 FROM catalog.variants v WHERE v.id = ol.variant_id);
 
 -- name: SampleOrphanOrderLines :many
-SELECT ol.id FROM commerce.order_lines ol
+SELECT COALESCE(ol.id::text, '')::text AS id FROM commerce.order_lines ol
 WHERE NOT EXISTS (SELECT 1 FROM catalog.variants v WHERE v.id = ol.variant_id)
 ORDER BY ol.created_at
 LIMIT 5;
@@ -20,7 +20,7 @@ WHERE r.created_at < now() - interval '1 hour'
   AND NOT EXISTS (SELECT 1 FROM commerce.orders o WHERE o.id = r.order_id);
 
 -- name: SampleOrphanReservations :many
-SELECT r.id FROM catalog.stock_reservations r
+SELECT COALESCE(r.id::text, '')::text AS id FROM catalog.stock_reservations r
 WHERE r.created_at < now() - interval '1 hour'
   AND (r.status = 'committed' OR (r.status = 'active' AND r.expires_at > now()))
   AND NOT EXISTS (SELECT 1 FROM commerce.orders o WHERE o.id = r.order_id)

@@ -6,32 +6,90 @@ package dbq
 
 import (
 	"net/netip"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type AdminAuditLog struct {
-	ID         int64              `json:"id"`
-	ActorID    pgtype.UUID        `json:"actor_id"`
-	ActorLabel string             `json:"actor_label"`
-	Action     string             `json:"action"`
-	Entity     string             `json:"entity"`
-	EntityID   *string            `json:"entity_id"`
-	Before     []byte             `json:"before"`
-	After      []byte             `json:"after"`
-	Ip         *netip.Addr        `json:"ip"`
-	RequestID  *string            `json:"request_id"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	ID         int64       `json:"id"`
+	ActorID    *string     `json:"actor_id"`
+	ActorLabel string      `json:"actor_label"`
+	Action     string      `json:"action"`
+	Entity     string      `json:"entity"`
+	EntityID   *string     `json:"entity_id"`
+	Before     []byte      `json:"before"`
+	After      []byte      `json:"after"`
+	Ip         *netip.Addr `json:"ip"`
+	RequestID  *string     `json:"request_id"`
+	CreatedAt  time.Time   `json:"created_at"`
+}
+
+type AdminInvite struct {
+	ID        string     `json:"id"`
+	StaffID   string     `json:"staff_id"`
+	TokenHash []byte     `json:"token_hash"`
+	ExpiresAt time.Time  `json:"expires_at"`
+	UsedAt    *time.Time `json:"used_at"`
+	RevokedAt *time.Time `json:"revoked_at"`
+	CreatedBy *string    `json:"created_by"`
+	CreatedAt time.Time  `json:"created_at"`
+}
+
+type AdminMfaChallenge struct {
+	ID                  string     `json:"id"`
+	StaffID             string     `json:"staff_id"`
+	Purpose             string     `json:"purpose"`
+	TokenHash           []byte     `json:"token_hash"`
+	PendingSecretEnc    []byte     `json:"pending_secret_enc"`
+	PendingNonce        []byte     `json:"pending_nonce"`
+	PendingPasswordHash *string    `json:"pending_password_hash"`
+	Attempts            int32      `json:"attempts"`
+	ExpiresAt           time.Time  `json:"expires_at"`
+	UsedAt              *time.Time `json:"used_at"`
+	CreatedAt           time.Time  `json:"created_at"`
+}
+
+type AdminRecoveryCode struct {
+	ID        string     `json:"id"`
+	StaffID   string     `json:"staff_id"`
+	CodeHash  []byte     `json:"code_hash"`
+	UsedAt    *time.Time `json:"used_at"`
+	CreatedAt time.Time  `json:"created_at"`
+}
+
+type AdminSession struct {
+	ID            string      `json:"id"`
+	StaffID       string      `json:"staff_id"`
+	TokenHash     []byte      `json:"token_hash"`
+	CreatedAt     time.Time   `json:"created_at"`
+	LastSeenAt    time.Time   `json:"last_seen_at"`
+	ExpiresAt     time.Time   `json:"expires_at"`
+	StepUpAt      *time.Time  `json:"step_up_at"`
+	RevokedAt     *time.Time  `json:"revoked_at"`
+	RevokedReason *string     `json:"revoked_reason"`
+	Ip            *netip.Addr `json:"ip"`
+	UserAgent     *string     `json:"user_agent"`
 }
 
 type AdminStaffUser struct {
-	ID        pgtype.UUID        `json:"id"`
-	Email     string             `json:"email"`
-	FullName  string             `json:"full_name"`
-	Role      string             `json:"role"`
-	Status    string             `json:"status"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	ID                string     `json:"id"`
+	Email             string     `json:"email"`
+	FullName          string     `json:"full_name"`
+	Role              string     `json:"role"`
+	Status            string     `json:"status"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+	PasswordHash      *string    `json:"password_hash"`
+	TotpSecretEnc     []byte     `json:"totp_secret_enc"`
+	TotpNonce         []byte     `json:"totp_nonce"`
+	TotpEnabledAt     *time.Time `json:"totp_enabled_at"`
+	TotpLastStep      *int64     `json:"totp_last_step"`
+	FailedLogins      int32      `json:"failed_logins"`
+	LockedUntil       *time.Time `json:"locked_until"`
+	LastLoginAt       *time.Time `json:"last_login_at"`
+	PasswordChangedAt *time.Time `json:"password_changed_at"`
+	DisabledAt        *time.Time `json:"disabled_at"`
 }
 
 type AnalyticsDailyRollup struct {
@@ -51,80 +109,80 @@ type AnalyticsEvent struct {
 }
 
 type CatalogProduct struct {
-	ID          pgtype.UUID        `json:"id"`
-	Slug        string             `json:"slug"`
-	Name        string             `json:"name"`
-	Description string             `json:"description"`
-	Status      string             `json:"status"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
-	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
+	ID          string     `json:"id"`
+	Slug        string     `json:"slug"`
+	Name        string     `json:"name"`
+	Description string     `json:"description"`
+	Status      string     `json:"status"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	DeletedAt   *time.Time `json:"deleted_at"`
 }
 
 type CatalogPublicProductsV1 struct {
-	ID          pgtype.UUID        `json:"id"`
-	Slug        string             `json:"slug"`
-	Name        string             `json:"name"`
-	Description string             `json:"description"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	ID          string    `json:"id"`
+	Slug        string    `json:"slug"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type CatalogPublicVariantsV1 struct {
-	ID         pgtype.UUID `json:"id"`
-	ProductID  pgtype.UUID `json:"product_id"`
-	Sku        string      `json:"sku"`
-	Size       string      `json:"size"`
-	Colour     string      `json:"colour"`
-	PricePaise int64       `json:"price_paise"`
-	MrpPaise   *int64      `json:"mrp_paise"`
-	Position   int32       `json:"position"`
-	Available  int32       `json:"available"`
+	ID         string `json:"id"`
+	ProductID  string `json:"product_id"`
+	Sku        string `json:"sku"`
+	Size       string `json:"size"`
+	Colour     string `json:"colour"`
+	PricePaise int64  `json:"price_paise"`
+	MrpPaise   *int64 `json:"mrp_paise"`
+	Position   int32  `json:"position"`
+	Available  int32  `json:"available"`
 }
 
 type CatalogStockMovement struct {
-	ID            int64              `json:"id"`
-	VariantID     pgtype.UUID        `json:"variant_id"`
-	Delta         int32              `json:"delta"`
-	Reason        string             `json:"reason"`
-	ReservationID pgtype.UUID        `json:"reservation_id"`
-	OrderID       pgtype.UUID        `json:"order_id"`
-	Actor         string             `json:"actor"`
-	Note          *string            `json:"note"`
-	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	ID            int64     `json:"id"`
+	VariantID     string    `json:"variant_id"`
+	Delta         int32     `json:"delta"`
+	Reason        string    `json:"reason"`
+	ReservationID *string   `json:"reservation_id"`
+	OrderID       *string   `json:"order_id"`
+	Actor         string    `json:"actor"`
+	Note          *string   `json:"note"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 type CatalogStockReservation struct {
-	ID          pgtype.UUID        `json:"id"`
-	VariantID   pgtype.UUID        `json:"variant_id"`
-	OrderID     pgtype.UUID        `json:"order_id"`
-	SessionKey  string             `json:"session_key"`
-	Quantity    int32              `json:"quantity"`
-	Status      string             `json:"status"`
-	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
-	CommittedAt pgtype.Timestamptz `json:"committed_at"`
-	ReleasedAt  pgtype.Timestamptz `json:"released_at"`
-	RestockedAt pgtype.Timestamptz `json:"restocked_at"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	ID          string     `json:"id"`
+	VariantID   string     `json:"variant_id"`
+	OrderID     string     `json:"order_id"`
+	SessionKey  string     `json:"session_key"`
+	Quantity    int32      `json:"quantity"`
+	Status      string     `json:"status"`
+	ExpiresAt   time.Time  `json:"expires_at"`
+	CommittedAt *time.Time `json:"committed_at"`
+	ReleasedAt  *time.Time `json:"released_at"`
+	RestockedAt *time.Time `json:"restocked_at"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 type CatalogVariant struct {
-	ID          pgtype.UUID        `json:"id"`
-	ProductID   pgtype.UUID        `json:"product_id"`
-	Sku         string             `json:"sku"`
-	Size        string             `json:"size"`
-	Colour      string             `json:"colour"`
-	PricePaise  int64              `json:"price_paise"`
-	MrpPaise    *int64             `json:"mrp_paise"`
-	StockOnHand int32              `json:"stock_on_hand"`
-	Status      string             `json:"status"`
-	Position    int32              `json:"position"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	ID          string    `json:"id"`
+	ProductID   string    `json:"product_id"`
+	Sku         string    `json:"sku"`
+	Size        string    `json:"size"`
+	Colour      string    `json:"colour"`
+	PricePaise  int64     `json:"price_paise"`
+	MrpPaise    *int64    `json:"mrp_paise"`
+	StockOnHand int32     `json:"stock_on_hand"`
+	Status      string    `json:"status"`
+	Position    int32     `json:"position"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type CommerceCustomer struct {
-	ID           pgtype.UUID        `json:"id"`
+	ID           *string            `json:"id"`
 	Email        string             `json:"email"`
 	FullName     *string            `json:"full_name"`
 	Phone        *string            `json:"phone"`
@@ -134,9 +192,9 @@ type CommerceCustomer struct {
 }
 
 type CommerceOrder struct {
-	ID            pgtype.UUID        `json:"id"`
+	ID            *string            `json:"id"`
 	Number        *string            `json:"number"`
-	CustomerID    pgtype.UUID        `json:"customer_id"`
+	CustomerID    *string            `json:"customer_id"`
 	Email         string             `json:"email"`
 	Status        *string            `json:"status"`
 	SubtotalPaise *int64             `json:"subtotal_paise"`
@@ -158,7 +216,7 @@ type CommerceOrder struct {
 
 type CommerceOrderEvent struct {
 	ID         *int64             `json:"id"`
-	OrderID    pgtype.UUID        `json:"order_id"`
+	OrderID    *string            `json:"order_id"`
 	FromStatus *string            `json:"from_status"`
 	ToStatus   *string            `json:"to_status"`
 	Actor      *string            `json:"actor"`
@@ -167,10 +225,10 @@ type CommerceOrderEvent struct {
 }
 
 type CommerceOrderLine struct {
-	ID             pgtype.UUID        `json:"id"`
-	OrderID        pgtype.UUID        `json:"order_id"`
-	VariantID      pgtype.UUID        `json:"variant_id"`
-	ReservationID  pgtype.UUID        `json:"reservation_id"`
+	ID             *string            `json:"id"`
+	OrderID        *string            `json:"order_id"`
+	VariantID      *string            `json:"variant_id"`
+	ReservationID  *string            `json:"reservation_id"`
 	ProductName    *string            `json:"product_name"`
 	Sku            *string            `json:"sku"`
 	Size           *string            `json:"size"`
@@ -183,30 +241,30 @@ type CommerceOrderLine struct {
 }
 
 type ContentPublicSiteV1 struct {
-	Version     int32              `json:"version"`
-	Payload     []byte             `json:"payload"`
-	PublishedAt pgtype.Timestamptz `json:"published_at"`
+	Version     int32      `json:"version"`
+	Payload     []byte     `json:"payload"`
+	PublishedAt *time.Time `json:"published_at"`
 }
 
 type ContentSiteVersion struct {
-	ID          pgtype.UUID        `json:"id"`
-	Version     int32              `json:"version"`
-	Status      string             `json:"status"`
-	Payload     []byte             `json:"payload"`
-	CreatedBy   pgtype.UUID        `json:"created_by"`
-	PublishedBy pgtype.UUID        `json:"published_by"`
-	PublishedAt pgtype.Timestamptz `json:"published_at"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	ID          string     `json:"id"`
+	Version     int32      `json:"version"`
+	Status      string     `json:"status"`
+	Payload     []byte     `json:"payload"`
+	CreatedBy   *string    `json:"created_by"`
+	PublishedBy *string    `json:"published_by"`
+	PublishedAt *time.Time `json:"published_at"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 type VaultStoreSecret struct {
-	ID         pgtype.UUID        `json:"id"`
-	Name       string             `json:"name"`
-	Ciphertext []byte             `json:"ciphertext"`
-	Nonce      []byte             `json:"nonce"`
-	KeyVersion int32              `json:"key_version"`
-	UpdatedBy  pgtype.UUID        `json:"updated_by"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+	ID         string    `json:"id"`
+	Name       string    `json:"name"`
+	Ciphertext []byte    `json:"ciphertext"`
+	Nonce      []byte    `json:"nonce"`
+	KeyVersion int32     `json:"key_version"`
+	UpdatedBy  *string   `json:"updated_by"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }

@@ -115,6 +115,7 @@ jobs:
           tags: ${{ env.IMAGES }}/mc-web:${{ env.TAG }}
           build-args: |
             NEXT_PUBLIC_API_URL=same-origin
+            NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA
             NEXT_PUBLIC_STORE_URL=${{ vars.STAGING_STORE_URL }}
           cache-from: type=gha,scope=mc-web
           cache-to: type=gha,mode=max,scope=mc-web
@@ -134,10 +135,10 @@ jobs:
           gcloud run deploy mc-api --quiet --project "$PROJECT" --region "$REGION" \
             --image "$IMAGES/mc-api:$TAG" \
             --service-account "mc-api-run@$PROJECT.iam.gserviceaccount.com" \
-            --allow-unauthenticated --port 8080 --cpu 1 --memory 256Mi \
+            --allow-unauthenticated --port 8080 --cpu 1 --memory 512Mi \
             --min-instances 0 --max-instances 2 --concurrency 80 --cpu-throttling --timeout 30 \
-            --set-env-vars "APP_ENV=staging,LOG_FORMAT=json,PUBLIC_BASE_URL=$PUBLIC_URL,CORS_ALLOWED_ORIGINS=$PUBLIC_URL" \
-            --set-secrets ORIGIN_SECRET=mc-origin-secret:latest,DATABASE_URL=mc-database-url:latest
+            --set-env-vars "APP_ENV=staging,LOG_FORMAT=json,PUBLIC_BASE_URL=$PUBLIC_URL,CORS_ALLOWED_ORIGINS=$PUBLIC_URL,TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA" \
+            --set-secrets ORIGIN_SECRET=mc-origin-secret:latest,DATABASE_URL=mc-database-url:latest,SESSION_SECRET=mc-session-secret:latest,TOTP_ENCRYPTION_KEY=mc-totp-encryption-key:latest
 
       - name: Deploy the website
         run: |

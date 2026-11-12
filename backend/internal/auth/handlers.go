@@ -1,0 +1,274 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+)
+
+// handler adapts the service to HTTP.
+type handler struct{ s *Service }
+
+// dbTimeout bounds every request's database work.
+const dbTimeout = 10 * time.Second
+
+func deadline(r *http.Request) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(r.Context(), dbTimeout)
+}
+
+// PublicRoutes registers the /auth routes that need no session: sign in, the
+// second step, the invite endpoints and the session probe (401 when signed out).
+// Paths are registered flat, so ProtectedRoutes can add its own under /auth.
+func PublicRoutes(r chi.Router, s *Service) {
+	h := &handler{s: s}
+	invites := limitByIP(secondLimit) // one shared counter for the three invite endpoints
+	r.With(limitByIP(loginLimit)).Post("/auth/login", h.login)
+	r.With(limitByIP(secondLimit)).Post("/auth/login/2fa", h.login2FA)
+	r.Get("/auth/session", h.session)
+	r.With(invites).Get("/auth/invites/{token}", h.inviteInfo)
+	r.With(invites).Post("/auth/invites/{token}/accept", h.inviteAccept)
+	r.With(invites).Post("/auth/invites/{token}/2fa", h.inviteFinish)
+}
+
+// ProtectedRoutes registers the /auth routes for a signed in person. The
+// caller mounts them behind RequireAuth.
+func ProtectedRoutes(r chi.Router, s *Service) {
+	h := &handler{s: s}
+	r.Post("/auth/logout", h.logout)
+	r.With(limitByIP(secondLimit)).Post("/auth/step-up", h.stepUp)
+	r.Get("/auth/sessions", h.sessions)
+	r.Delete("/auth/sessions/{id}", h.revokeSession)
+	r.Post("/auth/sessions/revoke-others", h.revokeOthers)
+	r.With(RequireStepUp(s.Now)).Post("/auth/recovery-codes", h.recoveryCodes)
+}
+
+type loginRequest struct {
+	Email          string `json:"email" validate:"required,email,max=254"`
+	Password       string `json:"password" validate:"required,max=1024"`
+	TurnstileToken string `json:"turnstile_token" validate:"required,max=4096"`
+}
+
+type codeRequest struct {
+	Code         string `json:"code" validate:"omitempty,max=32"`
+	RecoveryCode string `json:"recovery_code" validate:"omitempty,max=32"`
+}
+
+type enrolCodeRequest struct {
+	Code string `json:"code" validate:"required,max=32"`
+}
+
+type acceptRequest struct {
+	Password string `json:"password" validate:"required,max=1024"`
+}
+
+// decode400 reads a body and answers 400 VALIDATION for bad fields.
+func decode400(w http.ResponseWriter, r *http.Request, dst any) bool {
+	return httpapi.DecodeStatus(w, r, dst, http.StatusBadRequest)
+}
+
+// secondFactor reads a code or recovery code body and insists on one of them.
+func secondFactor(w http.ResponseWriter, r *http.Request) (SecondFactor, bool) {
+	var req codeRequest
+	if !decode400(w, r, &req) {
+		return SecondFactor{}, false
+	}
+	in := SecondFactor(req)
+	if in.Empty() {
+		httpapi.Fail(w, r, validationProblem("code", "Enter your code."))
+		return SecondFactor{}, false
+	}
+	return in, true
+}
+
+func cookieToken(r *http.Request, name string) string {
+	c, err := r.Cookie(name)
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+// failChallenge answers err and drops the challenge cookie when the challenge is over.
+func failChallenge(w http.ResponseWriter, r *http.Request, err error) {
+	var p *httpapi.Problem
+	if errors.As(err, &p) && (p.Code == "CHALLENGE_EXPIRED" || p.Code == "ACCOUNT_LOCKED") {
+		ClearMFACookie(w)
+	}
+	httpapi.Fail(w, r, err)
+}
+
+func (h *handler) login(w http.ResponseWriter, r *http.Request) {
+	var req loginRequest
+	if !decode400(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	token, err := h.s.Login(ctx, LoginInput(req), ClientFrom(r))
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	SetMFACookie(w, token)
+	httpapi.JSON(w, http.StatusOK, map[string]string{"next": "2fa"})
+}
+
+func (h *handler) login2FA(w http.ResponseWriter, r *http.Request) {
+	in, ok := secondFactor(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	res, err := h.s.CompleteLogin(ctx, cookieToken(r, MFACookie), in, ClientFrom(r))
+	if err != nil {
+		failChallenge(w, r, err)
+		return
+	}
+	SetSessionCookie(w, res.Token)
+	ClearMFACookie(w)
+	httpapi.JSON(w, http.StatusOK, res.Body)
+}
+
+func (h *handler) session(w http.ResponseWriter, r *http.Request) {
+	p, ok := FromContext(r.Context())
+	if !ok {
+		Unauthenticated(w, r)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, h.s.Body(p))
+}
+
+func (h *handler) logout(w http.ResponseWriter, r *http.Request) {
+	p, _ := FromContext(r.Context())
+	ctx, cancel := deadline(r)
+	defer cancel()
+	if err := h.s.Logout(ctx, p); err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	ClearSessionCookie(w)
+	ClearMFACookie(w)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) inviteInfo(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := deadline(r)
+	defer cancel()
+	info, err := h.s.InviteInfo(ctx, chi.URLParam(r, "token"))
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, info)
+}
+
+func (h *handler) inviteAccept(w http.ResponseWriter, r *http.Request) {
+	var req acceptRequest
+	if !decode400(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	start, err := h.s.AcceptInvite(ctx, chi.URLParam(r, "token"), req.Password)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	SetMFACookie(w, start.MFAToken)
+	httpapi.JSON(w, http.StatusOK, start)
+}
+
+func (h *handler) inviteFinish(w http.ResponseWriter, r *http.Request) {
+	var req enrolCodeRequest
+	if !decode400(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	res, err := h.s.FinishEnrolment(ctx, chi.URLParam(r, "token"), cookieToken(r, MFACookie), req.Code, ClientFrom(r))
+	if err != nil {
+		failChallenge(w, r, err)
+		return
+	}
+	SetSessionCookie(w, res.Session.Token)
+	ClearMFACookie(w)
+	httpapi.JSON(w, http.StatusOK, map[string]any{"recovery_codes": res.RecoveryCodes, "session": res.Session.Body})
+}
+
+func (h *handler) stepUp(w http.ResponseWriter, r *http.Request) {
+	in, ok := secondFactor(w, r)
+	if !ok {
+		return
+	}
+	p, _ := FromContext(r.Context())
+	ctx, cancel := deadline(r)
+	defer cancel()
+	until, err := h.s.StepUp(ctx, p, in)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]time.Time{"step_up_until": second(until)})
+}
+
+func (h *handler) sessions(w http.ResponseWriter, r *http.Request) {
+	p, _ := FromContext(r.Context())
+	ctx, cancel := deadline(r)
+	defer cancel()
+	items, err := h.s.ListSessions(ctx, p)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *handler) revokeSession(w http.ResponseWriter, r *http.Request) {
+	p, _ := FromContext(r.Context())
+	id := chi.URLParam(r, "id")
+	ctx, cancel := deadline(r)
+	defer cancel()
+	found, err := h.s.RevokeSession(ctx, p, id)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	if !found {
+		httpapi.Error(w, r, http.StatusNotFound, "NOT_FOUND", "That session was not found.", nil)
+		return
+	}
+	if id == p.SessionID {
+		ClearSessionCookie(w)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) revokeOthers(w http.ResponseWriter, r *http.Request) {
+	p, _ := FromContext(r.Context())
+	ctx, cancel := deadline(r)
+	defer cancel()
+	n, err := h.s.RevokeOthers(ctx, p)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]int64{"revoked": n})
+}
+
+func (h *handler) recoveryCodes(w http.ResponseWriter, r *http.Request) {
+	p, _ := FromContext(r.Context())
+	ctx, cancel := deadline(r)
+	defer cancel()
+	codes, err := h.s.RenewRecoveryCodes(ctx, p)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]any{"recovery_codes": codes})
+}

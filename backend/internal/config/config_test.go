@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 )
@@ -63,11 +64,153 @@ func TestLoadDotEnvMissingFileIsFine(t *testing.T) {
 
 func TestLoadOriginSecret(t *testing.T) {
 	secret := strings.Repeat("a", 40)
-	c, err := Load(env(map[string]string{"APP_ENV": "staging", "DATABASE_URL": "postgres://x/y", "ORIGIN_SECRET": secret}))
+	e := stagingEnv()
+	e["ORIGIN_SECRET"] = secret
+	c, err := Load(env(e))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c.OriginSecret != secret {
 		t.Fatalf("origin secret not read")
+	}
+}
+
+// stagingEnv is a complete, valid staging setting set tests start from.
+func stagingEnv() map[string]string {
+	return map[string]string{
+		"APP_ENV": "staging", "DATABASE_URL": "postgres://x/y", "ORIGIN_SECRET": strings.Repeat("o", 40),
+		"PUBLIC_BASE_URL": "https://mc.example.com", "SESSION_SECRET": strings.Repeat("s", 40),
+		"TOTP_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)), "TURNSTILE_SECRET_KEY": "secret",
+	}
+}
+
+func TestLoadAuthDevelopmentDefaults(t *testing.T) {
+	c, err := Load(env(map[string]string{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.SessionSecret) < 32 {
+		t.Fatalf("development should generate a session secret, got %d characters", len(c.SessionSecret))
+	}
+	c2, _ := Load(env(map[string]string{}))
+	if c.SessionSecret == c2.SessionSecret {
+		t.Fatal("generated session secrets must differ per start")
+	}
+	if c.TurnstileSecret != TurnstileTestSecret {
+		t.Fatalf("development turnstile secret should be the always pass test secret")
+	}
+	if c.PublicBaseURL != "http://localhost:3200" {
+		t.Fatalf("development public base url = %q", c.PublicBaseURL)
+	}
+}
+
+func TestLoadAuthRules(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(map[string]string)
+		want   string
+	}{
+		{"session secret required", func(m map[string]string) { delete(m, "SESSION_SECRET") }, "SESSION_SECRET is required"},
+		{"session secret short", func(m map[string]string) { m["SESSION_SECRET"] = "short" }, "at least 32"},
+		{"totp key required with database", func(m map[string]string) { delete(m, "TOTP_ENCRYPTION_KEY") }, "TOTP_ENCRYPTION_KEY is required"},
+		{"totp key not base64", func(m map[string]string) { m["TOTP_ENCRYPTION_KEY"] = "!!!" }, "base64"},
+		{"totp key wrong size", func(m map[string]string) {
+			m["TOTP_ENCRYPTION_KEY"] = base64.StdEncoding.EncodeToString(make([]byte, 16))
+		}, "exactly 32"},
+		{"turnstile required", func(m map[string]string) { delete(m, "TURNSTILE_SECRET_KEY") }, "TURNSTILE_SECRET_KEY is required"},
+		{"public base url required", func(m map[string]string) { delete(m, "PUBLIC_BASE_URL") }, "PUBLIC_BASE_URL is required"},
+		{"public base url https", func(m map[string]string) { m["PUBLIC_BASE_URL"] = "http://mc.example.com" }, "https"},
+		{"public base url path", func(m map[string]string) { m["PUBLIC_BASE_URL"] = "https://mc.example.com/app" }, "origin"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := stagingEnv()
+			tc.mutate(e)
+			_, err := Load(env(e))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want error with %q, got %v", tc.want, err)
+			}
+		})
+	}
+	c, err := Load(env(stagingEnv()))
+	if err != nil {
+		t.Fatalf("complete staging env should load: %v", err)
+	}
+	if len(c.TOTPKey) != 32 || c.TurnstileSecret != "secret" {
+		t.Fatalf("auth settings not read: %+v", c)
+	}
+}
+
+func TestLoadForJobsSkipsAuthSettings(t *testing.T) {
+	if _, err := LoadForJobs(env(map[string]string{"DATABASE_URL": "postgres://x/y"})); err != nil {
+		t.Fatalf("a database only job must not need the 2FA key: %v", err)
+	}
+	if _, err := Load(env(map[string]string{"DATABASE_URL": "postgres://x/y"})); err == nil {
+		t.Fatal("Load must demand the 2FA key whenever DATABASE_URL is set")
+	}
+}
+
+// The admin command line must work with only APP_ENV, DATABASE_URL and
+// PUBLIC_BASE_URL, in every environment.
+func TestLoadForAdminNeedsOnlyThreeSettings(t *testing.T) {
+	db := "postgres://u:p@host/db"
+	for _, tc := range []struct {
+		name string
+		env  map[string]string
+	}{
+		{"development", map[string]string{"APP_ENV": "development", "DATABASE_URL": db}},
+		{"staging", map[string]string{"APP_ENV": "staging", "DATABASE_URL": db, "PUBLIC_BASE_URL": "https://staging.example.com"}},
+		{"production", map[string]string{"APP_ENV": "production", "DATABASE_URL": db, "PUBLIC_BASE_URL": "https://mc.example.com/"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := Load(env(tc.env)); tc.name != "development" && err == nil {
+				t.Fatal("the server loader should still want its other settings outside development")
+			}
+			c, err := LoadForAdmin(env(tc.env))
+			if err != nil {
+				t.Fatalf("LoadForAdmin with only the three settings: %v", err)
+			}
+			if c.DatabaseURL != db || c.Env != tc.name || c.PublicBaseURL == "" || strings.HasSuffix(c.PublicBaseURL, "/") {
+				t.Fatalf("bad config: %+v", c)
+			}
+		})
+	}
+}
+
+func TestLoadForAdminStillChecksItsThreeSettings(t *testing.T) {
+	cases := []struct {
+		name string
+		env  map[string]string
+		want string
+	}{
+		{"bad env", map[string]string{"APP_ENV": "prod", "DATABASE_URL": "postgres://x/y"}, "APP_ENV"},
+		{"no database", map[string]string{"APP_ENV": "development"}, "DATABASE_URL is required"},
+		{"no database in production", map[string]string{"APP_ENV": "production", "PUBLIC_BASE_URL": "https://mc.example.com"}, "DATABASE_URL is required"},
+		{"database scheme", map[string]string{"APP_ENV": "development", "DATABASE_URL": "mysql://x/y"}, "postgres://"},
+		{"production needs a base url", map[string]string{"APP_ENV": "production", "DATABASE_URL": "postgres://x/y"}, "PUBLIC_BASE_URL is required"},
+		{"production base url needs https", map[string]string{"APP_ENV": "production", "DATABASE_URL": "postgres://x/y", "PUBLIC_BASE_URL": "http://mc.example.com"}, "https"},
+		{"base url with a path", map[string]string{"APP_ENV": "development", "DATABASE_URL": "postgres://x/y", "PUBLIC_BASE_URL": "http://localhost:3200/app"}, "PUBLIC_BASE_URL"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := LoadForAdmin(env(tc.env)); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want error with %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
+func TestLoadForAdminIgnoresServerOnlySettings(t *testing.T) {
+	// Settings the API would reject do not stop the command line.
+	c, err := LoadForAdmin(env(map[string]string{
+		"APP_ENV": "production", "DATABASE_URL": "postgres://x/y", "PUBLIC_BASE_URL": "https://mc.example.com",
+		"PORT": "abc", "RATE_LIMIT_PER_MIN": "0", "CORS_ALLOWED_ORIGINS": "http://insecure", "ORIGIN_SECRET": "short",
+		"SESSION_SECRET": "short", "TOTP_ENCRYPTION_KEY": "not base64",
+	}))
+	if err != nil {
+		t.Fatalf("server only settings must not matter: %v", err)
+	}
+	if c.SessionSecret != "" || c.TOTPKey != nil || c.TurnstileSecret != "" {
+		t.Fatalf("sign in settings must not be read: %+v", c)
 	}
 }

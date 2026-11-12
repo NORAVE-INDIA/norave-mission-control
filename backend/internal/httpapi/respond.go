@@ -8,9 +8,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 
@@ -55,6 +58,32 @@ func Internal(w http.ResponseWriter, r *http.Request, err error) {
 	Error(w, r, http.StatusInternalServerError, "INTERNAL", "Something went wrong on our side. Please try again.", nil)
 }
 
+// Problem is an error a service returns to say exactly what the person should
+// see. Fail turns it into the error envelope.
+type Problem struct {
+	Status     int
+	Code       string
+	Message    string
+	Fields     map[string]string
+	RetryAfter time.Duration // sent as Retry-After when above zero
+}
+
+func (p *Problem) Error() string { return p.Code + ": " + p.Message }
+
+// Fail writes err as the error envelope when it is a Problem, and as a logged
+// 500 otherwise.
+func Fail(w http.ResponseWriter, r *http.Request, err error) {
+	var p *Problem
+	if !errors.As(err, &p) {
+		Internal(w, r, err)
+		return
+	}
+	if p.RetryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(p.RetryAfter.Seconds()))))
+	}
+	Error(w, r, p.Status, p.Code, p.Message, p.Fields)
+}
+
 var validate = validator.New(validator.WithRequiredStructEnabled())
 
 func init() {
@@ -71,6 +100,12 @@ func init() {
 // and bodies over 1 MB, then runs validator tags. On failure it has already
 // written a 400 or 422 and returns false.
 func Decode(w http.ResponseWriter, r *http.Request, dst any) bool {
+	return DecodeStatus(w, r, dst, http.StatusUnprocessableEntity)
+}
+
+// DecodeStatus is Decode with a chosen status for validator failures, for
+// endpoints whose contract says 400 VALIDATION instead of 422.
+func DecodeStatus(w http.ResponseWriter, r *http.Request, dst any, validationStatus int) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
@@ -97,7 +132,7 @@ func Decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 			for _, fe := range ve {
 				fields[fe.Field()] = fieldMessage(fe)
 			}
-			Error(w, r, http.StatusUnprocessableEntity, "VALIDATION", "Please check the highlighted fields.", fields)
+			Error(w, r, validationStatus, "VALIDATION", "Please check the highlighted fields.", fields)
 			return false
 		}
 		Internal(w, r, fmt.Errorf("validate: %w", err))

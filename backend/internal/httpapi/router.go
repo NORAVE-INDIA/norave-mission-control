@@ -27,7 +27,14 @@ type Deps struct {
 	Started         time.Time
 	// OriginSecret switches on the origin lock (see originLock). Empty in development.
 	OriginSecret string
-	// Mount adds the domain routes under /v1.
+	// V1Chain runs on every /v1 request, in order: origin check, session, CSRF.
+	V1Chain []func(http.Handler) http.Handler
+	// RequireAuth guards everything in Mount. Left nil it refuses every
+	// request, so a route can never be reached without a session by mistake.
+	RequireAuth func(http.Handler) http.Handler
+	// MountPublic adds the few /v1 routes that need no session (sign in, invites).
+	MountPublic func(r chi.Router)
+	// Mount adds the domain routes under /v1. All of them need a session.
 	Mount func(r chi.Router)
 }
 
@@ -59,9 +66,18 @@ func NewRouter(d Deps) http.Handler {
 	r.Group(func(r chi.Router) {
 		r.Use(rateLimit(d.RateLimitPerMin))
 		r.Route("/v1", func(r chi.Router) {
-			if d.Mount != nil {
-				d.Mount(r)
+			for _, mw := range d.V1Chain {
+				r.Use(mw)
 			}
+			if d.MountPublic != nil {
+				d.MountPublic(r)
+			}
+			r.Group(func(r chi.Router) {
+				r.Use(requireAuth(d.RequireAuth))
+				if d.Mount != nil {
+					d.Mount(r)
+				}
+			})
 		})
 	})
 
@@ -72,4 +88,16 @@ func NewRouter(d Deps) http.Handler {
 		Error(w, r, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "This method is not allowed here.", nil)
 	})
 	return r
+}
+
+// requireAuth returns guard, or a guard that refuses everything when none was given.
+func requireAuth(guard func(http.Handler) http.Handler) func(http.Handler) http.Handler {
+	if guard != nil {
+		return guard
+	}
+	return func(http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			Error(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Please sign in.", nil)
+		})
+	}
 }

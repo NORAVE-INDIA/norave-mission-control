@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
@@ -36,3 +37,25 @@ func Open(url, appName string) (*pgxpool.Pool, error) {
 
 // Name returns the database name from the pool config, for log lines.
 func Name(p *pgxpool.Pool) string { return p.Config().ConnConfig.Database }
+
+// TxBeginner is the part of the pool InTx needs.
+type TxBeginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+// InTx runs fn in one transaction. It commits when fn returns nil and rolls
+// back on any error, so a change and its audit row are all or nothing.
+func InTx(ctx context.Context, b TxBeginner, fn func(tx pgx.Tx) error) error {
+	tx, err := b.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit transaction: %w", err)
+	}
+	return nil
+}

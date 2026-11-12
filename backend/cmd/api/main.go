@@ -13,13 +13,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/app"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
-	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/system"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -45,10 +45,12 @@ func run() error {
 	}
 
 	var pinger httpapi.Pinger
+	var pool *pgxpool.Pool
 	if cfg.DatabaseURL == "" {
 		slog.Warn("database not configured")
 	} else {
-		pool, err := db.Open(cfg.DatabaseURL, "norave-mc-api")
+		var err error
+		pool, err = db.Open(cfg.DatabaseURL, "norave-mc-api")
 		if err != nil {
 			return err
 		}
@@ -60,14 +62,19 @@ func run() error {
 	}
 
 	started := time.Now()
-	handler := httpapi.NewRouter(httpapi.Deps{
+	deps := httpapi.Deps{
 		Env: cfg.Env, Version: version, CORSOrigins: cfg.CORSOrigins,
 		RateLimitPerMin: cfg.RateLimitPerMin, RequestTimeout: cfg.RequestTimeout,
 		DB: pinger, Started: started, OriginSecret: cfg.OriginSecret,
-		Mount: func(r chi.Router) {
-			system.Routes(r, system.Info{Version: version, Env: cfg.Env, Started: started, DB: pinger})
-		},
-	})
+	}
+	if pool == nil {
+		// No database means nobody can sign in, so the protected routes stay
+		// closed (the router refuses them) and only the health checks answer.
+		slog.Warn("Sign in is off because there is no database, every /v1 route will answer 401")
+	} else {
+		app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pinger, Started: started, Version: version})
+	}
+	handler := httpapi.NewRouter(deps)
 
 	srv := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.Port),

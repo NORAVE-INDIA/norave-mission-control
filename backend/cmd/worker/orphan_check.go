@@ -8,8 +8,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
@@ -18,15 +16,15 @@ import (
 // orphanQueries is the part of dbq.Queries the orphan check uses.
 type orphanQueries interface {
 	CountOrphanOrderLines(ctx context.Context) (int64, error)
-	SampleOrphanOrderLines(ctx context.Context) ([]pgtype.UUID, error)
+	SampleOrphanOrderLines(ctx context.Context) ([]string, error)
 	CountOrphanReservations(ctx context.Context) (int64, error)
-	SampleOrphanReservations(ctx context.Context) ([]pgtype.UUID, error)
+	SampleOrphanReservations(ctx context.Context) ([]string, error)
 }
 
 // orphanCheckJob connects with DATABASE_URL (the backup reader in the nightly
 // workflow, the app role locally, both can read catalog and commerce).
 func orphanCheckJob(ctx context.Context) error {
-	cfg, err := config.Load(os.Getenv)
+	cfg, err := config.LoadForJobs(os.Getenv)
 	if err != nil {
 		return fmt.Errorf("settings: %w", err)
 	}
@@ -65,19 +63,11 @@ func orphanCheck(ctx context.Context, q orphanQueries) error {
 	}
 
 	slog.InfoContext(ctx, "Orphan check finished",
-		"order_lines_without_variant", lines, "order_line_samples", uuidStrings(lineIDs),
-		"reservations_without_order", reservations, "reservation_samples", uuidStrings(reservationIDs))
+		"order_lines_without_variant", lines, "order_line_samples", lineIDs,
+		"reservations_without_order", reservations, "reservation_samples", reservationIDs)
 
 	if lines > 0 || reservations > 0 {
 		return fmt.Errorf("found %d order lines without a variant and %d stock reservations without an order", lines, reservations)
 	}
 	return nil
-}
-
-func uuidStrings(ids []pgtype.UUID) []string {
-	out := make([]string, 0, len(ids))
-	for _, id := range ids {
-		out = append(out, id.String())
-	}
-	return out
 }
