@@ -60,7 +60,9 @@ func run(args []string) error {
 	if err := goose.SetDialect("postgres"); err != nil {
 		return err
 	}
-	err = goose.RunContext(context.Background(), cmd, conn, "migrations")
+	// Migrations from two branches can land on dev in either order. Each one
+	// changes its own tables, so one older than the newest applied is still run.
+	err = goose.RunWithOptionsContext(context.Background(), cmd, conn, "migrations", nil, goose.WithAllowMissing())
 	if errors.Is(err, goose.ErrNoMigrationFiles) {
 		slog.Info("No migrations yet, nothing to do")
 		return nil

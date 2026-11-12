@@ -10,11 +10,13 @@ const StepUpWindow = 5 * time.Minute
 
 // Principal is the signed in person behind a request.
 type Principal struct {
-	SessionID  string
-	StaffID    string
-	FullName   string
-	Email      string
-	Role       string
+	SessionID string
+	StaffID   string
+	FullName  string
+	Email     string
+	Role      string
+	// AvatarKey is the storage key of the person's profile picture, nil when there is none.
+	AvatarKey  *string
 	CreatedAt  time.Time
 	LastSeenAt time.Time
 	ExpiresAt  time.Time

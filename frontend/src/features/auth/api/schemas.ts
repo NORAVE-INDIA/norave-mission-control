@@ -49,7 +49,14 @@ export type Permission =
   | "amazon.check";
 
 export const sessionSchema = z.object({
-  user: z.object({ id: z.string(), full_name: z.string(), email: z.string(), role: roleSchema }),
+  user: z.object({
+    id: z.string(),
+    full_name: z.string(),
+    email: z.string(),
+    role: roleSchema,
+    /** The profile picture, a small square WebP. Null shows the initials. */
+    avatar_url: z.string().nullable().default(null),
+  }),
   permissions: z.array(z.string()),
   csrf_token: z.string(),
   expires_at: z.string(),

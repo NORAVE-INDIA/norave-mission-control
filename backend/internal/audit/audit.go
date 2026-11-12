@@ -29,6 +29,8 @@ const (
 	ActionCodesRenewed      = "auth.recovery_codes_renewed"
 	ActionTwoFactorReset    = "auth.2fa_reset"
 	ActionSessionRevoked    = "session.revoked"
+	ActionAvatarChanged     = "account.avatar_changed"
+	ActionAvatarRemoved     = "account.avatar_removed"
 	ActionInvited           = "team.invited"
 	ActionInviteRenewed     = "team.invite_renewed"
 	ActionRoleChanged       = "team.role_changed"

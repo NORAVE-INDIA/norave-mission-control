@@ -13,6 +13,7 @@ import { ROLE_HINT, ROLE_LABEL } from "@/features/auth/api/schemas";
 import { useSession } from "@/features/auth/components/session-provider";
 import { errorMessage } from "@/lib/api/client";
 
+import { AvatarField } from "./avatar-field";
 import { DeviceSessions } from "./device-sessions";
 import { NewCodesDialog } from "./new-codes-dialog";
 
@@ -39,6 +40,9 @@ export function AccountView() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="You">
           <dl className="divide-y divide-border">
+            <Row label="Photo">
+              <AvatarField />
+            </Row>
             <Row label="Name">{user.full_name}</Row>
             <Row label="Email">
               <span className="break-all">{user.email}</span>
