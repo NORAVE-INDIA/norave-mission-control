@@ -66,6 +66,8 @@ type Problem struct {
 	Message    string
 	Fields     map[string]string
 	RetryAfter time.Duration // sent as Retry-After when above zero
+	// Items is a list sent as fields.items (the readiness list of a NOT_READY answer).
+	Items any
 }
 
 func (p *Problem) Error() string { return p.Code + ": " + p.Message }
@@ -80,6 +82,16 @@ func Fail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	if p.RetryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(p.RetryAfter.Seconds()))))
+	}
+	if p.Items != nil {
+		fields := map[string]any{"items": p.Items}
+		for k, v := range p.Fields {
+			fields[k] = v
+		}
+		JSON(w, p.Status, map[string]any{"error": map[string]any{
+			"code": p.Code, "message": p.Message, "fields": fields, "request_id": logging.RequestID(r.Context()),
+		}})
+		return
 	}
 	Error(w, r, p.Status, p.Code, p.Message, p.Fields)
 }

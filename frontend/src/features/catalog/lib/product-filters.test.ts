@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_FILTERS, hasFilters, parseFilters, toApiQuery, toSearch } from "./product-filters";
+import { DEFAULT_FILTERS, hasFilters, parseFilters, tabOf, toApiQuery, toSearch } from "./product-filters";
 
 const parse = (q: string) => parseFilters(new URLSearchParams(q));
 const ID = "0197a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
@@ -11,7 +11,7 @@ describe("product list address", () => {
   });
   it("reads every filter", () => {
     const f = parse(`page=3&size=50&q=%20hat%20&stock=low&sub_brand=${ID}&collection=${ID}&sort=stock&view=trash`);
-    expect(f).toEqual({ page: 3, size: 50, q: "hat", stock: "low", sub_brand: ID, collection: ID, sort: "stock", view: "trash" });
+    expect(f).toEqual({ page: 3, size: 50, q: "hat", stock: "low", sub_brand: ID, collection: ID, sort: "stock", view: "trash", status: "all" });
   });
   it("ignores odd values", () => {
     expect(parse("page=-2&size=7&stock=lots&sort=sideways&sub_brand=x&view=gone")).toEqual(DEFAULT_FILTERS);
@@ -23,7 +23,16 @@ describe("product list address", () => {
     expect(toSearch(f)).toBe("page=2&q=belt&stock=none&sort=name");
   });
   it("sends everything to the server", () => {
-    expect(toApiQuery(parse("q=hat"))).toBe("page=1&size=20&stock=all&sort=updated&view=live&q=hat");
+    expect(toApiQuery(parse("q=hat"))).toBe("page=1&size=20&stock=all&sort=updated&view=live&status=all&q=hat");
+  });
+  it("reads the status tab and keeps it in the address", () => {
+    expect(parse("status=active").status).toBe("active");
+    expect(parse("status=sold").status).toBe("all");
+    expect(toSearch(parse("status=archived"))).toBe("status=archived");
+    expect(toApiQuery(parse("status=draft"))).toContain("status=draft");
+    expect(tabOf(parse("status=active"))).toBe("active");
+    expect(tabOf(parse("view=trash&status=active"))).toBe("trash");
+    expect(toApiQuery(parse("view=trash&status=active"))).toContain("status=all");
   });
   it("knows when a filter is on", () => {
     expect(hasFilters(DEFAULT_FILTERS)).toBe(false);

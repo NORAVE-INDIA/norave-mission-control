@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -10,9 +10,15 @@ import { FormProvider, useForm, useWatch } from "react-hook-form";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { SearchPreview } from "@/components/shared/search-preview";
-import { Badge } from "@/components/ui/badge";
+import { PublishStatus } from "@/components/shared/publish-status";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/components/session-provider";
+import { ArchivedBanner, ChangesBanner } from "@/features/publish/components/changes-banner";
+import { PublishDialogs } from "@/features/publish/components/publish-dialogs";
+import { PublishButton, PublishMenuItems } from "@/features/publish/components/publish-menu";
+import type { Ask, PublishFacts } from "@/features/publish/lib/facts";
+import type { ReadinessItem } from "@/features/publish/api/schemas";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useTransientMessage } from "@/hooks/use-transient-message";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { SEO_DESCRIPTION_MAX, SEO_TITLE_MAX, publicUrl, storeBase } from "@/lib/seo";
@@ -32,11 +38,11 @@ import { TextAreaField, TextField } from "./form-fields";
 import { RestoreDialog } from "./restore-dialog";
 import { SaveBar } from "./save-bar";
 
-function Box({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+function Box({ id, title, description, children }: { id: string; title: string; description?: string; children: React.ReactNode }) {
   return (
-    <section className="border border-border bg-background">
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-32 border border-border bg-background">
       <header className="border-b border-border px-4 py-3 sm:px-5">
-        <h2 className="font-display text-lg leading-snug text-foreground">{title}</h2>
+        <h2 id={`${id}-title`} tabIndex={-1} className="font-display text-lg leading-snug text-foreground outline-none">{title}</h2>
         {description ? <p className="mt-0.5 text-sm text-muted-foreground">{description}</p> : null}
       </header>
       <div className="p-4 sm:p-5">{children}</div>
@@ -44,10 +50,22 @@ function Box({ title, description, children }: { title: string; description?: st
   );
 }
 
+/** Where each readiness code is fixed. Anything else is Basics. */
+const CODE_BOX: Record<string, string> = { NO_COVER: "coll-cover", NO_COVER_IMAGE: "coll-cover", NO_PRODUCTS: "coll-products", NO_PRODUCT: "coll-products", NO_SEO_DESCRIPTION: "coll-seo", PRODUCTS_NOT_PUBLISHED: "coll-products" };
+
+function jumpTo(item: ReadinessItem) {
+  const id = CODE_BOX[item.code] ?? (item.section === "cover" ? "coll-cover" : item.section === "products" ? "coll-products" : item.section === "seo" ? "coll-seo" : "coll-basics");
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  el.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+}
+
 function readOnlyReason(c: Collection, canManage: boolean): string | null {
   if (c.deleted_at) return "This collection is in the trash. Restore it to change it.";
   if (!canManage) return "Your role can look at collections but not change them.";
-  if (!(c.can_edit ?? c.status === "draft")) return "This collection is not a draft any more, so it cannot be changed here.";
+  if (c.status === "archived") return "This collection is archived. Unarchive it to edit.";
+  if (!(c.can_edit ?? c.status !== "archived")) return "This collection cannot be changed right now.";
   return null;
 }
 
@@ -73,6 +91,7 @@ export function CollectionEditorBody({ collection }: { collection: Collection })
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
 
   const invalid = () => setProblem("Some fields need a look. They are marked below.");
   const save = form.handleSubmit((values) => {
@@ -116,6 +135,8 @@ export function CollectionEditorBody({ collection }: { collection: Collection })
   const off = !editable || update.isPending;
   const indicator = !editable ? "" : update.isPending ? "Saving" : dirty ? "Unsaved changes" : (notice ?? "Saved");
   const base = storeBase();
+  const deleted = !!collection.deleted_at;
+  const facts: PublishFacts = { target: { kind: "collection", id: collection.id }, name: collection.name, status: collection.status, deleted, publishedVersion: collection.published_version, hasChanges: collection.has_unpublished_changes, version: collection.version, readiness: collection.readiness, dirty };
 
   return (
     <FormProvider {...form}>
@@ -127,21 +148,34 @@ export function CollectionEditorBody({ collection }: { collection: Collection })
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="min-w-0 truncate font-display text-2xl text-foreground sm:text-3xl">{collection.name}</h1>
-            <Badge variant="outline">{collection.deleted_at ? "In trash" : "Draft"}</Badge>
+            <PublishStatus status={collection.status} hasChanges={collection.has_unpublished_changes} deleted={deleted} />
             <span role="status" aria-live="polite" className="text-xs text-muted-foreground">
               {indicator}
             </span>
           </div>
-          {can("catalog.manage") && !collection.deleted_at ? (
-            <Button type="button" variant="destructive" className="h-11 px-4 sm:h-9" onClick={() => setDeleting(true)}>
-              Delete
-            </Button>
-          ) : null}
+          <div className="flex items-center gap-2">
+            <PublishButton facts={facts} onAsk={setAsk} />
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="More actions" className="size-11 shrink-0 md:size-9" />}>
+                <MoreHorizontal aria-hidden strokeWidth={1.5} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <PublishMenuItems facts={facts} onAsk={setAsk} />
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {can("catalog.manage") && !collection.deleted_at ? (
+              <Button type="button" variant="destructive" className="h-11 px-4 sm:h-9" onClick={() => setDeleting(true)}>
+                Delete
+              </Button>
+            ) : null}
+          </div>
         </div>
       </div>
 
       <div className="mt-6 grid gap-6 pb-6">
-        {reason ? (
+        {collection.status === "archived" && !deleted ? <ArchivedBanner noun="collection" onUnarchive={() => setAsk("unarchive")} /> : null}
+        {collection.has_unpublished_changes && collection.status === "active" ? <ChangesBanner onView={() => setAsk("changes")} onDiscard={() => setAsk("discard")} /> : null}
+        {reason && collection.status !== "archived" ? (
           <div role="status" className="flex flex-wrap items-center justify-between gap-3 border border-border bg-surface px-4 py-3 text-sm text-foreground">
             <span>{reason}</span>
             {collection.deleted_at && can("catalog.manage") ? (
@@ -151,7 +185,7 @@ export function CollectionEditorBody({ collection }: { collection: Collection })
             ) : null}
           </div>
         ) : null}
-        <Box title="Basics" description="What the collection is called and where it lives on the store.">
+        <Box id="coll-basics" title="Basics" description="What the collection is called and where it lives on the store.">
           <FieldGroup disabled={off}>
             <TextField<CollectionFormValues> name="name" label="Name" />
             <div className="grid gap-2">
@@ -167,10 +201,10 @@ export function CollectionEditorBody({ collection }: { collection: Collection })
             <TextAreaField<CollectionFormValues> name="description" label="Description" counter={COLLECTION_DESCRIPTION_MAX} rows={4} />
           </FieldGroup>
         </Box>
-        <Box title="Cover" description="The picture that stands for this collection. It saves straight away.">
+        <Box id="coll-cover" title="Cover" description="The picture that stands for this collection. It saves straight away.">
           <CollectionCover collection={collection} disabled={!editable} />
         </Box>
-        <Box title="SEO" description="How this collection looks in search results.">
+        <Box id="coll-seo" title="SEO" description="How this collection looks in search results.">
           <div className="grid gap-5">
             <FieldGroup disabled={off}>
               <TextField<CollectionFormValues> name="seo_title" label="SEO title" counter={SEO_TITLE_MAX} />
@@ -198,6 +232,18 @@ export function CollectionEditorBody({ collection }: { collection: Collection })
         error={deleteError}
         destructive
         onConfirm={() => del.mutate(collection.id, { onSuccess: () => router.push("/collections"), onError: (e) => setDeleteError(errorMessage(e)) })}
+      />
+      <PublishDialogs
+        facts={facts}
+        ask={ask}
+        onClose={() => setAsk(null)}
+        onJump={jumpTo}
+        onDone={showNotice}
+        onRestored={(r) => {
+          void reload();
+          showNotice(r.skipped.length ? `Restored, ${r.skipped.length} skipped. Review, then publish.` : "Restored. Review, then publish.");
+        }}
+        onStale={() => setStale(true)}
       />
       <RestoreDialog target={restoring ? { id: collection.id, name: collection.name } : null} noun="collection" run={(id, slug) => restore.mutateAsync({ id, slug })} onClose={() => setRestoring(false)} onRestored={() => showNotice("Restored as a draft")} />
     </FormProvider>

@@ -52,10 +52,10 @@ export const CollectionProductsSection = memo(function CollectionProductsSection
   };
 
   return (
-    <section aria-labelledby="coll-products" className="border border-border bg-background">
+    <section id="coll-products" aria-labelledby="coll-products-title" className="scroll-mt-32 border border-border bg-background">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
         <div>
-          <h2 id="coll-products" className="font-display text-lg leading-snug text-foreground">
+          <h2 id="coll-products-title" tabIndex={-1} className="font-display text-lg leading-snug text-foreground outline-none">
             Products in this collection
           </h2>
           <p className="mt-0.5 text-sm text-muted-foreground">The order here is the order the store shows. Changes save straight away.</p>

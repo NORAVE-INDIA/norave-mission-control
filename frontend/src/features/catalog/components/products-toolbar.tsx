@@ -6,7 +6,7 @@ import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 
 import { useCollections } from "../api/collection-hooks";
 import { useSubBrands } from "../api/hooks";
-import { SORTS, SORT_LABEL, STOCKS, STOCK_LABEL, type ProductFilters, type ProductSort, type ProductView, type StockFilter } from "../lib/product-filters";
+import { SORTS, TABS, tabOf, type StatusFilter, SORT_LABEL, STOCKS, STOCK_LABEL, type ProductFilters, type ProductSort, type ProductView, type StockFilter } from "../lib/product-filters";
 
 const STOCK_ITEMS = STOCKS.map((s) => ({ value: s, label: STOCK_LABEL[s] }));
 const SORT_ITEMS = SORTS.map((s) => ({ value: s, label: SORT_LABEL[s] }));
@@ -23,10 +23,13 @@ export function ProductsToolbar({ filters, onChange }: Props) {
   return (
     <div className="mb-5 flex flex-col gap-3 sm:mb-6">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <Tabs value={filters.view} onValueChange={(v) => onChange({ view: v as ProductView })}>
-          <TabsList aria-label="Products or trash">
-            <TabsTab value="live">Products</TabsTab>
-            <TabsTab value="trash">Trash</TabsTab>
+        <Tabs value={tabOf(filters)} onValueChange={(v) => onChange(v === "trash" ? { view: "trash" as ProductView, status: "all" } : { view: "live" as ProductView, status: v as StatusFilter })}>
+          <TabsList aria-label="Products by status">
+            {TABS.map((t) => (
+              <TabsTab key={t.value} value={t.value}>
+                {t.label}
+              </TabsTab>
+            ))}
           </TabsList>
         </Tabs>
         <DebouncedSearch value={filters.q} onCommit={(q) => onChange({ q })} label="Search products by name, web address or SKU" placeholder="Search name, web address or SKU" className="lg:w-96" />

@@ -1,0 +1,84 @@
+package site
+
+import (
+	"net/url"
+	"strings"
+)
+
+// textRule is one text of the home: its name, its longest length and its plain label.
+type textRule struct {
+	key   string
+	label string
+	max   int
+}
+
+// textRules is the list of home texts. To change a limit, change its line.
+var textRules = []textRule{
+	{"eyebrow", "Eyebrow", 40},
+	{"headline", "Headline", 120},
+	{"body", "Body", 600},
+}
+
+// Limits of the button.
+const (
+	maxButtonLabel = 30
+	maxLinkLength  = 300
+)
+
+// Starter is the document a first draft starts from when nothing was ever published: the structure the store
+// reads, with no marketing words, so the store never shows text nobody wrote. S6 replaces it.
+func Starter() map[string]any {
+	return map[string]any{
+		"brand":        map[string]any{"name": "NORAVE", "tagline": ""},
+		"announcement": nil,
+		"nav":          []any{},
+		"footer":       map[string]any{"columns": []any{}, "social": []any{}, "note": ""},
+		"home":         map[string]any{"eyebrow": "", "headline": "", "body": "", "cta": nil},
+		"seo":          map[string]any{"title": "NORAVE", "title_template": "%s | NORAVE", "description": ""},
+	}
+}
+
+// validLink accepts a path on this store (one slash first) or an https address. Everything else is refused:
+// javascript:, data:, //host, backslashes and spaces.
+func validLink(href string) bool {
+	if href == "" || len(href) > maxLinkLength || strings.ContainsAny(href, " \\\t\r\n") {
+		return false
+	}
+	switch {
+	case strings.HasPrefix(href, "//"):
+		return false
+	case strings.HasPrefix(href, "/"):
+		return true
+	case strings.HasPrefix(strings.ToLower(href), "https://"):
+		u, err := url.Parse(href)
+		return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil
+	}
+	return false
+}
+
+// Readiness codes and levels.
+const (
+	levelRequired = "required"
+	levelWarning  = "warning"
+)
+
+// readiness lists what the site still needs, from the flattened home. Headline and body are required, a
+// photograph is advice.
+func readiness(flat map[string]any) []Item {
+	out := []Item{}
+	if str(flat["headline"]) == "" {
+		out = append(out, Item{"NO_HEADLINE", "Add a headline.", "text", levelRequired})
+	}
+	if str(flat["body"]) == "" {
+		out = append(out, Item{"NO_BODY", "Add the text under the headline.", "text", levelRequired})
+	}
+	if str(flat["hero_asset_id"]) == "" {
+		out = append(out, Item{"NO_HERO", "No photograph, the home page will show text only.", "photograph", levelWarning})
+	}
+	return out
+}
+
+func str(v any) string {
+	s, _ := v.(string)
+	return s
+}

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { stockStateSchema } from "./schemas";
+import { readinessItemSchema, stockStateSchema } from "./schemas";
 
 export const collectionSummarySchema = z.object({
   id: z.string(),
@@ -12,6 +12,7 @@ export const collectionSummarySchema = z.object({
   cover_thumb_url: z.string().nullish(),
   updated_at: z.string(),
   deleted_at: z.string().nullish(),
+  has_unpublished_changes: z.boolean().default(false),
 });
 export type CollectionSummary = z.infer<typeof collectionSummarySchema>;
 export const collectionListSchema = z.object({ items: z.array(collectionSummarySchema) });
@@ -40,6 +41,12 @@ export const collectionSchema = z.object({
   first_published_at: z.string().nullish(),
   version: z.number(),
   can_edit: z.boolean().nullish(),
+  readiness: z.array(readinessItemSchema).default([]),
+  published_version: z.number().default(0),
+  published_at: z.string().nullish(),
+  has_unpublished_changes: z.boolean().default(false),
+  can_publish: z.boolean().default(false),
+  restorable: z.boolean().default(false),
   created_at: z.string().nullish(),
   updated_at: z.string().nullish(),
   deleted_at: z.string().nullish(),

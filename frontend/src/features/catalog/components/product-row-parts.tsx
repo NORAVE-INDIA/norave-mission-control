@@ -4,6 +4,7 @@ import { memo } from "react";
 
 import { StockBadge, leftText } from "@/components/shared/stock-badge";
 import { Badge } from "@/components/ui/badge";
+import { PublishStatus } from "@/components/shared/publish-status";
 import { Button } from "@/components/ui/button";
 import { formatStamp } from "@/lib/format";
 import { formatPaiseRange } from "@/lib/money";
@@ -51,7 +52,17 @@ export function StockCell({ product }: { product: ProductSummary }) {
 }
 
 export function StatusBadge({ product }: { product: ProductSummary }) {
-  return <Badge variant="outline">{product.deleted_at ? "In trash" : "Draft"}</Badge>;
+  return <PublishStatus status={product.status} hasChanges={product.has_unpublished_changes} deleted={!!product.deleted_at} />;
+}
+
+/** A small diamond and the words "Has changes" for a live product with edits waiting. */
+function ChangesDot() {
+  return (
+    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-foreground">
+      <span aria-hidden className="size-1.5 rotate-45 bg-foreground" />
+      Has changes
+    </p>
+  );
 }
 
 /** The name as a link, with the web address small underneath. */
@@ -64,6 +75,7 @@ export function NameCell({ product }: { product: ProductSummary }) {
           {product.name}
         </Link>
         <p className="truncate text-xs text-muted-foreground">{product.slug}</p>
+        {product.has_unpublished_changes ? <ChangesDot /> : null}
       </div>
     </div>
   );

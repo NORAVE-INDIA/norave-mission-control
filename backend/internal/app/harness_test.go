@@ -28,6 +28,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/team"
 )
@@ -94,6 +95,8 @@ type env struct {
 	media   *media.Service
 	baseURL string
 	ids     []string
+	fake    *fakeStore         // the store the signed calls go to
+	disp    *outbox.Dispatcher // sends the rows the tests queue, like the tick job
 
 	run    string // random per run, 8 hex characters
 	prefix string // test-<run>-, the start of every email this run creates
@@ -167,11 +170,16 @@ func newEnvWith(t *testing.T, store media.Store) *env {
 		RequestTimeout: 20 * time.Second, DB: pool, Started: time.Now(),
 	}
 	ms := media.NewService(pool, store, mediaSettings(cfg, store), clk.Now)
-	app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pool, Started: time.Now(), Version: "test", Turnstile: fakeTurnstile{}, Now: clk.Now, Media: ms, MediaBaseURL: mediaSettings(cfg, store).PublicBaseURL,
+	fake := newFakeStore(t)
+	client, err := outbox.NewClient(fake.srv.URL, []outbox.Key{{ID: "k1", Key: []byte(testHMACKey)}}, nil, clk.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pool, Started: time.Now(), Version: "test", Turnstile: fakeTurnstile{}, Now: clk.Now, Media: ms, Store: client, MediaBaseURL: mediaSettings(cfg, store).PublicBaseURL,
 		TestTurnstileKey: testTurnstile, Testers: map[string]integrations.Tester{testTurnstile: fakeTester{}}})
 	run := randHex(4)
 	e := &env{
-		store: store, media: ms,
+		store: store, media: ms, fake: fake, disp: outbox.NewDispatcher(pool, client),
 		t: t, h: httpapi.NewRouter(deps), cfg: cfg, clk: clk, pool: pool, pg: pool, mig: mig,
 		team: team.NewService(pool, cfg.PublicBaseURL, false, clk.Now), baseURL: cfg.PublicBaseURL,
 		run: run, prefix: "test-" + run + "-", net: "fd00:" + run[:4] + ":" + run[4:] + "::",

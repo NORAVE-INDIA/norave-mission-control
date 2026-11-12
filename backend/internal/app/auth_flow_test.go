@@ -89,8 +89,8 @@ func TestInviteAcceptEnrolLoginSessionLogout(t *testing.T) {
 	if s.code != 200 || s.str("user", "id") != id || s.str("csrf_token") == "" || s.str("expires_at") == "" || s.str("idle_expires_at") == "" {
 		t.Fatalf("session: %d %s", s.code, s.body)
 	}
-	if perms, _ := s.json["permissions"].([]any); len(perms) != 3 {
-		t.Fatalf("a viewer has three permissions, got %v", s.json["permissions"])
+	if perms, _ := s.json["permissions"].([]any); len(perms) != len(auth.PermissionsFor(auth.RoleViewer)) {
+		t.Fatalf("a viewer gets exactly the viewer permissions, got %v", s.json["permissions"])
 	}
 	if s.json["step_up_until"] != nil {
 		t.Fatal("no step up yet")

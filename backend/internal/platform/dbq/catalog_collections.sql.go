@@ -101,7 +101,7 @@ func (q *Queries) DeleteCollectionSlugHistory(ctx context.Context, arg DeleteCol
 }
 
 const getCollection = `-- name: GetCollection :one
-SELECT id, slug, name, description, cover_asset_id, status, position, seo_title, seo_description, version, first_published_at, created_at, updated_at, deleted_at, deleted_by FROM catalog.collections WHERE id = $1
+SELECT id, slug, name, description, cover_asset_id, status, position, seo_title, seo_description, version, first_published_at, created_at, updated_at, deleted_at, deleted_by, published_version, published_at, archived_at FROM catalog.collections WHERE id = $1
 `
 
 func (q *Queries) GetCollection(ctx context.Context, id string) (CatalogCollection, error) {
@@ -123,6 +123,9 @@ func (q *Queries) GetCollection(ctx context.Context, id string) (CatalogCollecti
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.DeletedBy,
+		&i.PublishedVersion,
+		&i.PublishedAt,
+		&i.ArchivedAt,
 	)
 	return i, err
 }
@@ -378,7 +381,7 @@ func (q *Queries) LiveCollectionIDs(ctx context.Context) ([]string, error) {
 }
 
 const lockCollection = `-- name: LockCollection :one
-SELECT id, slug, name, description, cover_asset_id, status, position, seo_title, seo_description, version, first_published_at, created_at, updated_at, deleted_at, deleted_by FROM catalog.collections WHERE id = $1 FOR UPDATE
+SELECT id, slug, name, description, cover_asset_id, status, position, seo_title, seo_description, version, first_published_at, created_at, updated_at, deleted_at, deleted_by, published_version, published_at, archived_at FROM catalog.collections WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockCollection(ctx context.Context, id string) (CatalogCollection, error) {
@@ -400,6 +403,9 @@ func (q *Queries) LockCollection(ctx context.Context, id string) (CatalogCollect
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.DeletedBy,
+		&i.PublishedVersion,
+		&i.PublishedAt,
+		&i.ArchivedAt,
 	)
 	return i, err
 }

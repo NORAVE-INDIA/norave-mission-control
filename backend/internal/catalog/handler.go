@@ -14,6 +14,7 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/publish"
 )
 
 type handler struct{ s *Service }
@@ -64,11 +65,13 @@ func Routes(r chi.Router, s *Service) {
 	manage.Put("/collections/{id}/products", h.putCollectionProducts)
 	manage.Delete("/collections/{id}", h.deleteCollection)
 	manage.Post("/collections/{id}/restore", h.restoreCollection)
+
+	publishRoutes(r, h)
 }
 
 func actorOf(r *http.Request) Actor {
 	p, _ := auth.FromContext(r.Context())
-	return Actor{ID: p.StaffID, Name: p.FullName}
+	return Actor{ID: p.StaffID, Name: p.FullName, Role: p.Role}
 }
 
 func deadline(r *http.Request) (context.Context, context.CancelFunc) {
@@ -213,10 +216,10 @@ func parseProductList(r *http.Request) (ProductListQuery, *httpapi.Problem) {
 	}
 	switch s := v.Get("status"); s {
 	case "", "all":
-	case "draft":
-		q.Status = "draft"
+	case publish.Draft, publish.Active, publish.Archived:
+		q.Status = s
 	default:
-		bad["status"] = "Choose draft or all."
+		bad["status"] = "Choose draft, active, archived or all."
 	}
 	switch s := v.Get("stock"); s {
 	case "", "all":

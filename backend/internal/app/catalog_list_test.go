@@ -101,7 +101,7 @@ func (c *catEnv) testList(t *testing.T) {
 		t.Errorf("paging: %s / %s", p1.body, p9.body)
 	}
 	// Wrong values.
-	for _, bad := range []string{"size=15", "page=0", "stock=lots", "status=active", "view=all", "sort=price", "sub_brand=x"} {
+	for _, bad := range []string{"size=15", "page=0", "stock=lots", "status=sold", "view=all", "sort=price", "sub_brand=x"} {
 		r := c.viewer.b.get("/v1/products?" + bad)
 		mustCode(t, bad, r, 400, "VALIDATION")
 	}

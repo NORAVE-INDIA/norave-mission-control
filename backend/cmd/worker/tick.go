@@ -29,6 +29,9 @@ func everyTick(time.Time) bool { return true }
 // job covers them all. orphan_check is not here: the nightly backup workflow runs it.
 var tickJobs = []tickEntry{
 	{name: "media_cleanup", due: everyTick},
+	// Prices first, so the calls they queue go out in the same run.
+	{name: "price_switch", due: everyTick},
+	{name: "outbox_dispatch", due: everyTick},
 }
 
 func init() {

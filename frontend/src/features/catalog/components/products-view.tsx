@@ -88,7 +88,7 @@ export function ProductsView() {
 
   return (
     <>
-      <PageHeader title="Products" description="Everything the store sells. Products stay drafts here until they are published." action={newButton} />
+      <PageHeader title="Products" description="Everything the store sells. A product shows on the store once it is published." action={newButton} />
       <ProductsToolbar filters={filters} onChange={change} />
       <p role="status" aria-live="polite" className={notice ? "mb-4 border border-border bg-surface px-4 py-3 text-sm text-foreground" : "sr-only"}>
         {notice}
@@ -106,6 +106,8 @@ export function ProductsView() {
             <EmptyState icon={SearchX} title="No products match" text="Nothing fits those filters. Try a different word or clear them." action={<Button variant="outline" className={BUTTON} onClick={() => go({ ...DEFAULT_FILTERS, view: filters.view, size: filters.size })}>Clear filters</Button>} />
           ) : trash ? (
             <EmptyState icon={Package} title="Trash is empty" text="Deleted products wait here so you can bring them back." />
+          ) : filters.status !== "all" ? (
+            <EmptyState icon={Package} title="Nothing here" text="No products have this status yet." />
           ) : (
             <EmptyState icon={Package} title="No products yet" text={canManage ? "Add the first product. It starts as a draft." : "Ask an owner or admin to add the first product."} action={newButton} />
           )

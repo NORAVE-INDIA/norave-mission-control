@@ -23,6 +23,22 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "collection.restored", label: "Collection restored" },
   { value: "collection.reordered", label: "Collections reordered" },
   { value: "collection.products_updated", label: "Collection products changed" },
+  { value: "product.published", label: "Product published" },
+  { value: "product.unpublished", label: "Product unpublished" },
+  { value: "product.archived", label: "Product archived" },
+  { value: "product.unarchived", label: "Product unarchived" },
+  { value: "product.changes_discarded", label: "Product changes discarded" },
+  { value: "collection.published", label: "Collection published" },
+  { value: "collection.unpublished", label: "Collection unpublished" },
+  { value: "collection.archived", label: "Collection archived" },
+  { value: "collection.unarchived", label: "Collection unarchived" },
+  { value: "collection.changes_discarded", label: "Collection changes discarded" },
+  { value: "site.draft_saved", label: "Site content draft saved" },
+  { value: "site.draft_discarded", label: "Site content draft discarded" },
+  { value: "site.published", label: "Site content published" },
+  { value: "site.restored", label: "Site content restored" },
+  { value: "price.applied", label: "Price applied on the store" },
+  { value: "outbox.retried", label: "Store update retried" },
   { value: "subbrand.created", label: "Sub brand created" },
   { value: "subbrand.updated", label: "Sub brand changed" },
   { value: "subbrand.deleted", label: "Sub brand deleted" },
@@ -34,6 +50,12 @@ function field(value: unknown, key: string): unknown {
 
 function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/** ", version 3" when the entry recorded a version. */
+function versionText(item: AuditItem): string {
+  const v = num(item, "version");
+  return v === null ? "" : `, version ${v}`;
 }
 
 /** The first of these keys that holds text, looking at what was recorded after the change, then before. */
@@ -126,6 +148,38 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       return "Changed the order of the collections";
     case "collection.products_updated":
       return `Changed the products in ${collection(item)}`;
+    case "product.published":
+      return `Published ${product(item)}${versionText(item)}`;
+    case "product.unpublished":
+      return `Took ${product(item)} off the store`;
+    case "product.archived":
+      return `Archived ${named("product", product(item))}`;
+    case "product.unarchived":
+      return `Unarchived ${named("product", product(item))}`;
+    case "product.changes_discarded":
+      return `Discarded the unpublished changes to ${product(item)}`;
+    case "collection.published":
+      return `Published ${collection(item)}${versionText(item)}`;
+    case "collection.unpublished":
+      return `Took ${collection(item)} off the store`;
+    case "collection.archived":
+      return `Archived ${named("collection", collection(item))}`;
+    case "collection.unarchived":
+      return `Unarchived ${named("collection", collection(item))}`;
+    case "collection.changes_discarded":
+      return `Discarded the unpublished changes to ${collection(item)}`;
+    case "site.draft_saved":
+      return "Saved a draft of the site content";
+    case "site.draft_discarded":
+      return "Discarded the draft of the site content";
+    case "site.published":
+      return `Published the site content${versionText(item)}`;
+    case "site.restored":
+      return "Restored an older version of the site content into a draft";
+    case "price.applied":
+      return `The store took the new price of ${skus(item)}`;
+    case "outbox.retried":
+      return "Sent a store update again";
     case "subbrand.created":
       return `Added ${named("sub brand", pick(item, ["name"], "a sub brand"))}`;
     case "subbrand.updated":

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/publish"
 )
 
 // MaxCollections is the most live collections a store can have.
@@ -41,12 +43,25 @@ func (s *Service) ListCollections(ctx context.Context, trash bool, q string, pag
 	if !trash {
 		out.Page, out.Size = 1, MaxCollections
 	}
+	var activeIDs []string
 	for _, r := range rows {
+		if r.Status == publish.Active {
+			activeIDs = append(activeIDs, r.ID)
+		}
 		out.Total = r.TotalRows
 		out.Items = append(out.Items, CollectionSummary{
 			ID: r.ID, Name: r.Name, Slug: r.Slug, Status: r.Status, Position: int(r.Position), ProductCount: int(r.ProductCount),
 			CoverThumbURL: s.imageURLPtr(r.CoverVariants, 320), UpdatedAt: r.UpdatedAt.UTC(), DeletedAt: utc(r.DeletedAt),
 		})
+	}
+	if len(activeIDs) > 0 {
+		with, err := s.q.EntitiesWithDraft(ctx, dbq.EntitiesWithDraftParams{Entity: entityCollection, Ids: activeIDs})
+		if err != nil {
+			return CollectionList{}, fmt.Errorf("list working copies: %w", err)
+		}
+		for i := range out.Items {
+			out.Items[i].HasUnpublished = slices.Contains(with, out.Items[i].ID)
+		}
 	}
 	if len(rows) == 0 && trash && page > 1 {
 		// A page past the end: ask for the first row only, to learn how many collections match.
@@ -103,8 +118,14 @@ func (s *Service) CreateCollection(ctx context.Context, actor Actor, rawName str
 	return s.GetCollection(ctx, id)
 }
 
-// GetCollection reads the full picture of a collection, in the trash or not.
+// GetCollection reads the full picture of a collection, in the trash or not. A live collection with a working
+// copy is shown merged.
 func (s *Service) GetCollection(ctx context.Context, id string) (*Collection, error) {
+	return s.getCollection(ctx, id, true)
+}
+
+// getCollection is GetCollection; merge false shows the live row only.
+func (s *Service) getCollection(ctx context.Context, id string, merge bool) (*Collection, error) {
 	if !auth.IsUUID(id) {
 		return nil, notFound("collection")
 	}
@@ -115,27 +136,35 @@ func (s *Service) GetCollection(ctx context.Context, id string) (*Collection, er
 	if err != nil {
 		return nil, fmt.Errorf("read collection: %w", err)
 	}
-	c := &Collection{
-		ID: r.ID, Name: r.Name, Slug: r.Slug, Status: r.Status, Description: r.Description, Position: int(r.Position),
-		SEOTitle: deref(r.SeoTitle), SEODescription: deref(r.SeoDescription), Version: int(r.Version),
-		FirstPublishedAt: utc(r.FirstPublishedAt), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(), DeletedAt: utc(r.DeletedAt),
-		CanEdit: r.Status == "draft" && r.DeletedAt == nil, Products: []CollectionProduct{}, SlugHistory: []SlugHistoryItem{},
+	var wc workCopy
+	has := false
+	if merge {
+		if wc, has, err = s.loadWorkCopy(ctx, entityCollection, id); err != nil {
+			return nil, err
+		}
 	}
-	if r.CoverAssetID != nil {
-		a, err := s.q.GetCoverAsset(ctx, *r.CoverAssetID)
+	edit := collectionFromRow(r)
+	if has {
+		edit = mergeInto(edit, wc, collectionKeys)
+	}
+	c := &Collection{
+		ID: r.ID, Name: edit.Name, Slug: edit.Slug, Status: r.Status, Description: edit.Description, Position: int(r.Position),
+		SEOTitle: edit.SEOTitle, SEODescription: edit.SEODescription, Version: int(r.Version),
+		FirstPublishedAt: utc(r.FirstPublishedAt), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(), DeletedAt: utc(r.DeletedAt),
+		CanEdit: r.Status != publish.Archived && r.DeletedAt == nil, Products: []CollectionProduct{}, SlugHistory: []SlugHistoryItem{},
+		PublishedVersion: int(r.PublishedVersion), PublishedAt: utc(r.PublishedAt), ArchivedAt: utc(r.ArchivedAt),
+		HasUnpublished: has && wc.hasContent() && r.Status == publish.Active, Readiness: []ReadinessItem{},
+	}
+	c.CanPublish, c.Restorable = permissionsFor(ctx, r.Status, r.DeletedAt != nil, r.PublishedVersion > 0)
+	if edit.CoverAssetID != "" {
+		a, err := s.q.GetCoverAsset(ctx, edit.CoverAssetID)
 		if err != nil {
 			return nil, fmt.Errorf("read cover: %w", err)
 		}
 		c.Cover = &CollectionCover{AssetID: a.ID, AltText: a.AltText, URL: s.imageURL(a.Variants, 960), ThumbURL: s.imageURL(a.Variants, 320)}
 	}
-	prods, err := s.q.ListCollectionProducts(ctx, id)
-	if err != nil {
-		return nil, fmt.Errorf("read collection products: %w", err)
-	}
-	for _, p := range prods {
-		c.Products = append(c.Products, CollectionProduct{
-			ID: p.ID, Name: p.Name, Slug: p.Slug, ImageURL: s.imageURLPtr(p.ImageVariants, 320), StockState: p.StockState, Position: int(p.Position),
-		})
+	if err := s.fillCollectionProducts(ctx, c, wc); err != nil {
+		return nil, err
 	}
 	hist, err := s.q.ListCollectionSlugHistory(ctx, id)
 	if err != nil {
@@ -144,7 +173,40 @@ func (s *Service) GetCollection(ctx context.Context, id string) (*Collection, er
 	for _, h := range hist {
 		c.SlugHistory = append(c.SlugHistory, SlugHistoryItem{OldSlug: h.OldSlug, CreatedAt: h.CreatedAt.UTC()})
 	}
+	if c.Readiness, err = s.collectionReadiness(ctx, c); err != nil {
+		return nil, err
+	}
 	return c, nil
+}
+
+func collectionFromRow(r dbq.CatalogCollection) collectionEdit {
+	return collectionEdit{r.Name, r.Slug, r.Description, deref(r.SeoTitle), deref(r.SeoDescription), deref(r.CoverAssetID)}
+}
+
+// fillCollectionProducts reads the products of the collection, from the working copy when it has a list.
+func (s *Service) fillCollectionProducts(ctx context.Context, c *Collection, wc workCopy) error {
+	if ids, ok := wc.strings(keyProductIDs); ok {
+		rows, err := s.q.ListProductsByIDs(ctx, ids)
+		if err != nil {
+			return fmt.Errorf("read collection products: %w", err)
+		}
+		for _, p := range rows {
+			c.Products = append(c.Products, CollectionProduct{
+				ID: p.ID, Name: p.Name, Slug: p.Slug, ImageURL: s.imageURLPtr(p.ImageVariants, 320), StockState: p.StockState, Position: int(p.Position),
+			})
+		}
+		return nil
+	}
+	prods, err := s.q.ListCollectionProducts(ctx, c.ID)
+	if err != nil {
+		return fmt.Errorf("read collection products: %w", err)
+	}
+	for _, p := range prods {
+		c.Products = append(c.Products, CollectionProduct{
+			ID: p.ID, Name: p.Name, Slug: p.Slug, ImageURL: s.imageURLPtr(p.ImageVariants, 320), StockState: p.StockState, Position: int(p.Position),
+		})
+	}
+	return nil
 }
 
 // CollectionPatch is the body of PATCH /collections/{id}. Every key except version is optional, and a null
@@ -160,7 +222,14 @@ type CollectionPatch struct {
 }
 
 // collectionEdit is the working copy of a collection's editable fields.
-type collectionEdit struct{ Name, Slug, Description, SEOTitle, SEODescription, CoverAssetID string }
+type collectionEdit struct {
+	Name           string `json:"name"`
+	Slug           string `json:"slug"`
+	Description    string `json:"description"`
+	SEOTitle       string `json:"seo_title"`
+	SEODescription string `json:"seo_description"`
+	CoverAssetID   string `json:"cover_asset_id"`
+}
 
 var collectionRules = []textRule[CollectionPatch, collectionEdit]{
 	{key: "name", sent: func(p *CollectionPatch) Field[string] { return p.Name }, dst: func(e *collectionEdit) *string { return &e.Name }, max: 100, required: true},
@@ -176,9 +245,8 @@ var collectionRules = []textRule[CollectionPatch, collectionEdit]{
 	{key: "seo_description", sent: func(p *CollectionPatch) Field[string] { return p.SEODescription }, dst: func(e *collectionEdit) *string { return &e.SEODescription }, max: 160},
 }
 
-// lockDraftCollection locks a collection row. One in the trash or missing is not found, and one that is not a
-// draft cannot be changed in S5a.
-func lockDraftCollection(ctx context.Context, q *dbq.Queries, id string) (dbq.CatalogCollection, error) {
+// lockCollection locks a collection row. One in the trash or missing is not found.
+func lockCollection(ctx context.Context, q *dbq.Queries, id string) (dbq.CatalogCollection, error) {
 	if !auth.IsUUID(id) {
 		return dbq.CatalogCollection{}, notFound("collection")
 	}
@@ -186,11 +254,18 @@ func lockDraftCollection(ctx context.Context, q *dbq.Queries, id string) (dbq.Ca
 	if noRows(err) || (err == nil && c.DeletedAt != nil) {
 		return dbq.CatalogCollection{}, notFound("collection")
 	}
+	return c, err
+}
+
+// lockEditableCollection locks a collection that can be changed: a draft, or a live one (whose changes go to
+// its working copy). An archived one is refused.
+func lockEditableCollection(ctx context.Context, q *dbq.Queries, id string) (dbq.CatalogCollection, error) {
+	c, err := lockCollection(ctx, q, id)
 	if err != nil {
-		return dbq.CatalogCollection{}, err
+		return c, err
 	}
-	if c.Status != "draft" {
-		return dbq.CatalogCollection{}, notDraft()
+	if c.Status == publish.Archived {
+		return dbq.CatalogCollection{}, archivedProblem()
 	}
 	return c, nil
 }
@@ -203,14 +278,28 @@ func coverUsage(id, assetID, name string) media.Usage {
 func (s *Service) UpdateCollection(ctx context.Context, actor Actor, id string, patch CollectionPatch) (*Collection, error) {
 	changed := false
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
-		row, err := lockDraftCollection(ctx, q, id)
+		row, err := lockEditableCollection(ctx, q, id)
 		if err != nil {
 			return err
 		}
 		if int32(patch.Version) != row.Version { //nolint:gosec // version is small
 			return stale(row.Version)
 		}
-		before := collectionEdit{row.Name, row.Slug, row.Description, deref(row.SeoTitle), deref(row.SeoDescription), deref(row.CoverAssetID)}
+		wc, has, err := s.with(q).loadWorkCopy(ctx, entityCollection, id)
+		if err != nil {
+			return err
+		}
+		if has && row.Status == publish.Draft {
+			if row, err = s.foldCollection(ctx, q, actor, row); err != nil {
+				return err
+			}
+			wc, has = nil, false
+		}
+		live := collectionFromRow(row)
+		before := live
+		if has {
+			before = mergeInto(live, wc, collectionKeys)
+		}
 		edit := before
 		bad := applyTexts(collectionRules, &patch, &edit, s.now())
 		if patch.CoverAssetID.Set {
@@ -232,6 +321,9 @@ func (s *Service) UpdateCollection(ctx context.Context, actor Actor, id string, 
 			return nil
 		}
 		changed = true
+		if row.Status == publish.Active {
+			return s.saveCollectionDraft(ctx, q, actor, row, wc, live, before, edit, b, a)
+		}
 		if edit.Slug != before.Slug {
 			if err := moveCollectionSlug(ctx, q, row, edit.Slug); err != nil {
 				return err
@@ -328,7 +420,7 @@ func (s *Service) SetCollectionProducts(ctx context.Context, actor Actor, id str
 		seen[p] = true
 	}
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
-		col, err := lockDraftCollection(ctx, q, id)
+		col, err := lockEditableCollection(ctx, q, id)
 		if err != nil {
 			return err
 		}
@@ -338,6 +430,12 @@ func (s *Service) SetCollectionProducts(ctx context.Context, actor Actor, id str
 		}
 		if !sameSet(usable, ids) {
 			return unprocessable("PRODUCT_UNUSABLE", "product_ids", "One of the products is deleted or does not exist.")
+		}
+		if col.Status == publish.Active {
+			return s.saveCollectionMembers(ctx, q, actor, col, ids)
+		}
+		if _, err := s.foldCollection(ctx, q, actor, col); err != nil {
+			return err
 		}
 		old, err := q.CollectionProductIDs(ctx, id)
 		if err != nil {
@@ -389,9 +487,22 @@ func (s *Service) ReorderCollections(ctx context.Context, actor Actor, ids []str
 // restore brings the list back.
 func (s *Service) DeleteCollection(ctx context.Context, actor Actor, id string) error {
 	return s.inTx(ctx, func(q *dbq.Queries) error {
-		row, err := lockDraftCollection(ctx, q, id)
+		row, err := lockCollection(ctx, q, id)
 		if err != nil {
 			return err
+		}
+		if row.Status == publish.Active {
+			return notDraft()
+		}
+		if wc, has, err := s.with(q).loadWorkCopy(ctx, entityCollection, id); err != nil {
+			return err
+		} else if has {
+			if err := dropDraftCover(ctx, q, id, row.Name, wc); err != nil {
+				return err
+			}
+			if err := saveWorkCopy(ctx, q, actor, entityCollection, id, nil, 0); err != nil {
+				return err
+			}
 		}
 		if row.CoverAssetID != nil {
 			if err := media.Unuse(ctx, q, coverUsage(id, *row.CoverAssetID, row.Name)); err != nil {

@@ -145,7 +145,12 @@ jobs:
           # GOMEMLIMIT stays below the 2Gi Cloud Run limit (1600MiB, about 80 percent) so the Go garbage collector
           # works harder before the container is killed for running out of memory while decoding large photos.
           ENV_VARS="$ENV_VARS,GOMEMLIMIT=1600MiB"
-          SECRETS="ORIGIN_SECRET=mc-origin-secret:latest,DATABASE_URL=mc-database-url:latest,SESSION_SECRET=mc-session-secret:latest,TOTP_ENCRYPTION_KEY=mc-totp-encryption-key:latest,VAULT_MASTER_KEY=mc-vault-master-key:latest,STORE_SECRETS_KEY=store-secrets-key:latest"
+          # Publish messages go straight to the store API (its run.app address). The store lets signed calls to
+          # /internal/v1/ past its origin lock; the public Worker address only forwards /v1, so it cannot be used.
+          STORE_INTERNAL_URL=$(gcloud run services describe store-api --project "$PROJECT" --region "$REGION" --format 'value(status.url)')
+          if [ -z "$STORE_INTERNAL_URL" ]; then echo "::error::Could not find the store-api address"; exit 1; fi
+          ENV_VARS="$ENV_VARS,STORE_INTERNAL_URL=$STORE_INTERNAL_URL"
+          SECRETS="ORIGIN_SECRET=mc-origin-secret:latest,DATABASE_URL=mc-database-url:latest,SESSION_SECRET=mc-session-secret:latest,TOTP_ENCRYPTION_KEY=mc-totp-encryption-key:latest,VAULT_MASTER_KEY=mc-vault-master-key:latest,STORE_SECRETS_KEY=store-secrets-key:latest,INTERNAL_HMAC_KEYS=internal-hmac-keys:latest"
           # "No enabled version yet" (an empty answer) is told apart from a real failure such as
           # permission denied: the first deploys without the key, the second fails the step. The
           # github-deployer account may list the versions of these two secrets (roles/secretmanager.viewer,

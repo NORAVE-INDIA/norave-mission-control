@@ -12,13 +12,20 @@ import { useSession } from "@/features/auth/components/session-provider";
 import { useTransientMessage } from "@/hooks/use-transient-message";
 import { ApiError, errorMessage } from "@/lib/api/client";
 
+import { ArchivedBanner, ChangesBanner } from "@/features/publish/components/changes-banner";
+import { PublishDialogs } from "@/features/publish/components/publish-dialogs";
+import { PublishButton, PublishMenuItems } from "@/features/publish/components/publish-menu";
+import type { Ask, PublishFacts } from "@/features/publish/lib/facts";
+import { PublishStatus } from "@/components/shared/publish-status";
+
 import { reloadProduct, useDuplicateProduct, useRestoreProduct, useUpdateProduct } from "../api/hooks";
 import type { Product } from "../api/schemas";
 import { mapApiError } from "../lib/form-errors";
 import { FIELD_KEYS, formKeyOf, isDirty, toFormValues, toPatch, type FieldKey, type ProductFormValues } from "../lib/product-form";
 import { productFormSchema } from "../lib/product-form-schema";
 import { useUnsavedGuard } from "../lib/unsaved-guard";
-import { useActiveSection } from "../lib/use-active-section";
+import { jumpToSection, useActiveSection } from "../lib/use-active-section";
+import { sectionFor } from "../lib/readiness";
 import { AmazonSection } from "./amazon-section";
 import { BasicsSection } from "./basics-section";
 import { EditorHeader } from "./editor-header";
@@ -38,7 +45,8 @@ import { VariantsSection } from "./variants-section";
 export function readOnlyReason(product: Product, canManage: boolean): string | null {
   if (product.deleted_at) return "This product is in the trash. Restore it to change it.";
   if (!canManage) return "Your role can look at products but not change them.";
-  if (!product.can_edit) return "This product is not a draft any more, so it cannot be changed here.";
+  if (product.status === "archived") return "This product is archived. Unarchive it to edit.";
+  if (!product.can_edit) return "This product cannot be changed right now.";
   return null;
 }
 
@@ -78,6 +86,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
   const [restoring, setRestoring] = useState(false);
   const [reloading, setReloading] = useState(false);
   const [copying, setCopying] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
 
   const invalid = () => setProblem("Some fields need a look. They are marked below.");
   const save = form.handleSubmit((values) => {
@@ -129,12 +138,17 @@ export function ProductEditorBody({ product }: { product: Product }) {
   const showChanged = changedUnderneath && dirty && !update.isPending;
   const indicator = update.isPending ? "Saving" : dirty ? "Unsaved changes" : (notice ?? "Saved");
   const sectionsOff = !editable || update.isPending;
+  const deleted = !!product.deleted_at;
+  const facts: PublishFacts = { target: { kind: "product", id: product.id }, name: product.name, status: product.status, deleted, publishedVersion: product.published_version, hasChanges: product.has_unpublished_changes, version: product.version, readiness: product.readiness, dirty };
 
   return (
     <FormProvider {...form}>
       <EditorHeader
         name={product.name}
-        inTrash={!!product.deleted_at}
+        inTrash={deleted}
+        statusBadge={<PublishStatus status={product.status} hasChanges={product.has_unpublished_changes} deleted={deleted} />}
+        publishButton={<PublishButton facts={facts} onAsk={setAsk} />}
+        publishItems={<PublishMenuItems facts={facts} onAsk={setAsk} />}
         indicator={editable ? indicator : ""}
         canManage={can("catalog.manage")}
         active={active}
@@ -142,7 +156,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
         onDelete={() => setDeleting(true)}
       />
       <div className="mt-4 grid gap-4">
-        {reason ? (
+        {reason && product.status !== "archived" ? (
           <div role="status" className="flex flex-wrap items-center justify-between gap-3 border border-border bg-surface px-4 py-3 text-sm text-foreground">
             <span>{reason}</span>
             {product.deleted_at && can("catalog.manage") ? (
@@ -152,6 +166,8 @@ export function ProductEditorBody({ product }: { product: Product }) {
             ) : null}
           </div>
         ) : null}
+        {product.status === "archived" && !deleted ? <ArchivedBanner noun="product" onUnarchive={() => setAsk("unarchive")} /> : null}
+        {product.has_unpublished_changes && product.status === "active" ? <ChangesBanner onView={() => setAsk("changes")} onDiscard={() => setAsk("discard")} /> : null}
         {showChanged ? (
           <div role="status" className="flex flex-wrap items-center justify-between gap-3 border border-border bg-surface px-4 py-3 text-sm text-foreground">
             <span>Someone else changed this product. Reload to see their changes.</span>
@@ -179,6 +195,18 @@ export function ProductEditorBody({ product }: { product: Product }) {
 
       <ConfirmDialog open={stale} onOpenChange={(o) => !o && !reloading && setStale(false)} title="Someone else changed this product" description="Reload to see their changes. That replaces what you typed. Choose Cancel to keep your text on the page so you can copy it first." confirmLabel="Reload" pendingLabel="Reloading" pending={reloading} onConfirm={() => void reload()} />
       <ConfirmDialog open={copying} onOpenChange={setCopying} title="Make a copy?" description="You have unsaved changes. The copy is made from the saved product, so those changes are left out of it and stay here." confirmLabel="Make copy" pendingLabel="Copying" pending={duplicate.isPending} onConfirm={() => { setCopying(false); copy(); }} />
+      <PublishDialogs
+        facts={facts}
+        ask={ask}
+        onClose={() => setAsk(null)}
+        onJump={(item) => jumpToSection(sectionFor(item))}
+        onDone={showNotice}
+        onRestored={(r) => {
+          void reload();
+          showNotice(r.skipped.length ? `Restored, ${r.skipped.length} skipped. Review, then publish.` : "Restored. Review, then publish.");
+        }}
+        onStale={() => setStale(true)}
+      />
       <DeleteProductDialog product={product} open={deleting} onOpenChange={setDeleting} />
       <RestoreDialog target={restoring ? { id: product.id, name: product.name } : null} noun="product" run={(id, slug) => restore.mutateAsync({ id, slug })} onClose={() => setRestoring(false)} onRestored={() => showNotice("Restored as a draft")} />
     </FormProvider>

@@ -16,6 +16,24 @@ export const SORT_LABEL: Record<ProductSort, string> = {
 
 export type ProductView = "live" | "trash";
 
+/** Which products the live tabs show: everything, drafts, the ones on the store (active) or archived. */
+export const STATUSES = ["all", "draft", "active", "archived"] as const;
+export type StatusFilter = (typeof STATUSES)[number];
+
+/** The five tabs on the list, in order. Trash is a view, the others are a status. */
+export const TABS = [
+  { value: "all", label: "All" },
+  { value: "draft", label: "Draft" },
+  { value: "active", label: "Published" },
+  { value: "archived", label: "Archived" },
+  { value: "trash", label: "Trash" },
+] as const;
+export type TabValue = (typeof TABS)[number]["value"];
+
+export function tabOf(f: Pick<ProductFilters, "view" | "status">): TabValue {
+  return f.view === "trash" ? "trash" : f.status;
+}
+
 export type ProductFilters = {
   page: number;
   size: PageSize;
@@ -27,9 +45,10 @@ export type ProductFilters = {
   collection: string;
   sort: ProductSort;
   view: ProductView;
+  status: StatusFilter;
 };
 
-export const DEFAULT_FILTERS: ProductFilters = { page: 1, size: 20, q: "", stock: "all", sub_brand: "", collection: "", sort: "updated", view: "live" };
+export const DEFAULT_FILTERS: ProductFilters = { page: 1, size: 20, q: "", stock: "all", sub_brand: "", collection: "", sort: "updated", view: "live", status: "all" };
 
 const ID = /^[0-9a-fA-F-]{32,40}$/;
 
@@ -54,6 +73,7 @@ export function parseFilters(params: Reader): ProductFilters {
     collection: id("collection"),
     sort: (SORTS as readonly string[]).includes(sort) ? (sort as ProductSort) : DEFAULT_FILTERS.sort,
     view: params.get("view") === "trash" ? "trash" : "live",
+    status: (STATUSES as readonly string[]).includes(params.get("status") ?? "") ? (params.get("status") as StatusFilter) : "all",
   };
 }
 
@@ -68,12 +88,13 @@ export function toSearch(f: ProductFilters): string {
   if (f.collection) p.set("collection", f.collection);
   if (f.sort !== DEFAULT_FILTERS.sort) p.set("sort", f.sort);
   if (f.view !== "live") p.set("view", f.view);
+  if (f.status !== "all") p.set("status", f.status);
   return p.toString();
 }
 
 /** The query string for the API. Every value is sent so the server never guesses. */
 export function toApiQuery(f: ProductFilters): string {
-  const p = new URLSearchParams({ page: String(f.page), size: String(f.size), stock: f.stock, sort: f.sort, view: f.view });
+  const p = new URLSearchParams({ page: String(f.page), size: String(f.size), stock: f.stock, sort: f.sort, view: f.view, status: f.view === "trash" ? "all" : f.status });
   if (f.q) p.set("q", f.q);
   if (f.sub_brand) p.set("sub_brand", f.sub_brand);
   if (f.collection) p.set("collection", f.collection);

@@ -70,3 +70,6 @@ export function inBandEdge(price: number | null, limitPaise: number | null | und
   // Whole number maths, so Rs 2,625 exactly is inside.
   return price * 100 >= limitPaise * (100 + lowRate) && price * 100 <= limitPaise * (100 + highRate);
 }
+
+/** For a live product a later price switches by the clock, within 30 minutes after its start. */
+export const SWITCH_NOTE = "within 30 minutes after it";

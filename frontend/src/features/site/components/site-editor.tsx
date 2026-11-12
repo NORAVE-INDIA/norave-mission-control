@@ -1,0 +1,196 @@
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { useSession } from "@/features/auth/components/session-provider";
+import { useUnsavedGuard } from "@/features/catalog/lib/unsaved-guard";
+import { PublishDialogs } from "@/features/publish/components/publish-dialogs";
+import type { Ask, PublishFacts } from "@/features/publish/lib/facts";
+import type { ReadinessItem } from "@/features/publish/api/schemas";
+import { useTransientMessage } from "@/hooks/use-transient-message";
+import { ApiError } from "@/lib/api/client";
+
+import { reloadSite, useSaveDraft } from "../api/hooks";
+import type { Site } from "../api/schemas";
+import { mapSiteError } from "../lib/errors";
+import { sameForm, toDraftBody, toForm, validate, type Errors, type HomeValues } from "../lib/home-form";
+import { HomeFields } from "./home-fields";
+import { HomePreview } from "./home-preview";
+import { SiteBar } from "./site-bar";
+
+/** Where each readiness code is fixed. */
+const CODE_FIELD: Record<string, string> = { NO_HEADLINE: "headline", NO_BODY: "body", NO_HERO: "hero", NO_EYEBROW: "eyebrow" };
+
+function jumpTo(item: ReadinessItem) {
+  const name = CODE_FIELD[item.code] ?? item.section;
+  const el = name === "hero" ? document.getElementById("site-hero") : document.querySelector<HTMLElement>(`[data-site-field="${name}"]`);
+  el?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+  el?.focus({ preventScroll: true });
+}
+
+/** Only these show before the first Save or Publish, so a half typed button is not nagged about. */
+const EARLY: (keyof Errors)[] = ["eyebrow", "headline", "body", "hero"];
+
+/** The form, the preview and the bar for the site's home text. */
+export function SiteEditor({ site }: { site: Site }) {
+  const { can } = useSession();
+  const qc = useQueryClient();
+  const server = useMemo(() => toForm(site), [site]);
+  const serverRevision = site.draft_revision ?? null;
+  // What the form was loaded or last saved from. A reload that brings someone else's save never moves it
+  // while there is typed text, so a save always names the revision the person was looking at.
+  const [base, setBase] = useState({ form: server, revision: serverRevision });
+  const [values, setValues] = useState(server);
+  const canEdit = can("content.edit");
+  const dirty = canEdit && !sameForm(values, base.form);
+  if (!dirty && (!sameForm(server, base.form) || serverRevision !== base.revision)) {
+    // Syncing to a newer server copy while the form is untouched, so there is nothing of the person's to lose.
+    setBase({ form: server, revision: serverRevision });
+    setValues(server);
+  }
+
+  const save = useSaveDraft();
+  const guard = useUnsavedGuard(dirty);
+  const [attempted, setAttempted] = useState(false);
+  const [apiErrors, setApiErrors] = useState<Errors>({});
+  const [problem, setProblem] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
+  const [reloading, setReloading] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [notice, showNotice] = useTransientMessage(4000);
+
+  const live = validate(values);
+  const shown: Errors = { ...(attempted ? live : Object.fromEntries(EARLY.filter((k) => live[k]).map((k) => [k, live[k]]))), ...apiErrors };
+  const change = (patch: Partial<HomeValues>) => {
+    setValues((v) => ({ ...v, ...patch }));
+    setApiErrors({});
+    setProblem(null);
+  };
+
+  const doSave = () => {
+    setAttempted(true);
+    setProblem(null);
+    if (Object.keys(live).length > 0) {
+      setProblem("Some fields need a look. They are marked above.");
+      return;
+    }
+    save.mutate(toDraftBody(values, base.revision), {
+      onSuccess: (s) => {
+        setBase({ form: toForm(s), revision: s.draft_revision ?? null });
+        setValues(toForm(s));
+        setAttempted(false);
+        showNotice("Draft saved");
+      },
+      onError: (e) => {
+        if (e instanceof ApiError && e.code === "STALE_VERSION") return setStale(true);
+        const { errors, rest } = mapSiteError(e);
+        setApiErrors(errors);
+        setProblem(rest ?? "Some fields need a look. They are marked above.");
+      },
+    });
+  };
+
+  const reload = async () => {
+    setReloading(true);
+    try {
+      const fresh = await reloadSite(qc);
+      setBase({ form: toForm(fresh), revision: fresh.draft_revision ?? null });
+      setValues(toForm(fresh));
+      setApiErrors({});
+    } finally {
+      setReloading(false);
+      setStale(false);
+    }
+  };
+
+  const hasDraft = base.revision !== null;
+  const facts: PublishFacts = {
+    target: { kind: "site" },
+    name: "Site content",
+    status: (site.published_version ?? 0) > 0 ? "active" : "draft",
+    deleted: false,
+    publishedVersion: site.published_version ?? 0,
+    hasChanges: hasDraft,
+    version: base.revision ?? 0,
+    lock: { revision: base.revision ?? 0 },
+    readiness: site.readiness,
+    dirty,
+  };
+  const publishReason = dirty ? "Save the draft first, then publish." : !hasDraft ? "There are no changes to publish." : null;
+  const empty = !site.published_version && !hasDraft && sameForm(values, toForm({ ...site, home: {} }));
+
+  return (
+    <>
+      <div className="mt-4 grid gap-4">
+        {!canEdit ? (
+          <div role="status" className="border border-border bg-surface px-4 py-3 text-sm text-foreground">
+            Your role can look at the site content but not change it.
+          </div>
+        ) : null}
+        {empty ? (
+          <div role="status" className="border border-border bg-surface px-4 py-3 text-sm text-foreground">
+            The store has no home text yet. Write it and publish.
+          </div>
+        ) : null}
+        {notice ? (
+          <p role="status" className="border border-border bg-surface px-4 py-3 text-sm text-foreground">
+            {notice}
+          </p>
+        ) : null}
+      </div>
+      <div className="mt-4 grid gap-6 pb-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
+        <div className="order-last lg:order-none">
+          <section aria-labelledby="home-title" className="border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="home-title" className="font-display text-lg leading-snug text-foreground">Home page</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">The words and photograph at the top of the store.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <HomeFields values={values} errors={shown} disabled={!canEdit || save.isPending} onChange={change} />
+            </div>
+          </section>
+          {site.readiness.length > 0 ? (
+            <ul aria-label="Before publishing" className="mt-4 border border-border px-4 py-2 text-sm">
+              {site.readiness.map((i) => (
+                <li key={i.code}>
+                  <a href={`#${i.section}`} onClick={(e) => { e.preventDefault(); jumpTo(i); }} className={i.level === "required" ? "flex min-h-11 items-center font-medium text-foreground underline-offset-4 hover:underline sm:min-h-8" : "flex min-h-11 items-center text-muted-foreground underline-offset-4 hover:underline sm:min-h-8"}>
+                    {i.message}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        <div className="order-first lg:sticky lg:top-20 lg:order-none lg:self-start">
+          <HomePreview values={values} />
+        </div>
+      </div>
+      <SiteBar
+        dirty={dirty}
+        saving={save.isPending}
+        hasDraft={hasDraft}
+        canEdit={canEdit}
+        canPublish={can("publish.run")}
+        problem={problem}
+        publishReason={publishReason}
+        onSave={doSave}
+        onDiscard={() => (dirty ? (setValues(base.form), setApiErrors({}), setAttempted(false), setProblem(null)) : setAsk("discard"))}
+        onPublish={() => setAsk("publish")}
+        onHistory={() => setAsk("history")}
+      />
+      <PublishDialogs
+        facts={facts}
+        ask={ask}
+        onClose={() => setAsk(null)}
+        onJump={jumpTo}
+        onDone={showNotice}
+        onRestored={() => showNotice("Restored into a draft. Review it, then publish.")}
+        onStale={() => setStale(true)}
+      />
+      <ConfirmDialog open={stale} onOpenChange={(o) => !o && !reloading && setStale(false)} title="Someone else changed the site content" description="Reload to see their changes. That replaces what you typed. Choose Cancel to keep your text on the page so you can copy it first." confirmLabel="Reload" pendingLabel="Reloading" pending={reloading} onConfirm={() => void reload()} />
+      <ConfirmDialog open={guard.leaving !== null} onOpenChange={(o) => !o && guard.stay()} title="Leave without saving?" description="You have changes that are not saved. If you leave now they are lost." confirmLabel="Leave" onConfirm={guard.leave} destructive />
+    </>
+  );
+}

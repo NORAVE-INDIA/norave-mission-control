@@ -65,15 +65,34 @@ type ProductPatch struct {
 	CareEmail          Field[string] `json:"care_email"`
 }
 
-// productEdit is the working copy of a product's editable fields. Empty text means not set.
+// productEdit is the working copy of a product's editable fields. Empty text means not set. The json names are
+// the API names of the fields: they are the keys of a snapshot and of a working copy stored in the database.
 type productEdit struct {
-	Name, Slug, Description, SKUPrefix, SubBrandID                   string
-	SEOTitle, SEODescription, HSN, ASIN, Country                     string
-	MakerKind, MakerName, MakerAddress, NetUnit, MadeMonth, MadeKind string
-	CareName, CarePhone, CareEmail                                   string
-	UsesSize, UsesColour                                             bool
-	GSTRate, GSTOver, NetCount                                       *int // GST in percent
-	BandLimit                                                        *int64
+	Name           string `json:"name"`
+	Slug           string `json:"slug"`
+	Description    string `json:"description"`
+	SKUPrefix      string `json:"sku_prefix"`
+	SubBrandID     string `json:"sub_brand_id"`
+	SEOTitle       string `json:"seo_title"`
+	SEODescription string `json:"seo_description"`
+	HSN            string `json:"hsn_code"`
+	ASIN           string `json:"amazon_asin"`
+	Country        string `json:"country_of_origin"`
+	MakerKind      string `json:"maker_kind"`
+	MakerName      string `json:"maker_name"`
+	MakerAddress   string `json:"maker_address"`
+	NetUnit        string `json:"net_quantity_unit"`
+	MadeMonth      string `json:"made_month"`
+	MadeKind       string `json:"made_kind"`
+	CareName       string `json:"care_name"`
+	CarePhone      string `json:"care_phone"`
+	CareEmail      string `json:"care_email"`
+	UsesSize       bool   `json:"uses_size"`
+	UsesColour     bool   `json:"uses_colour"`
+	GSTRate        *int   `json:"gst_rate_percent"` // GST in percent
+	GSTOver        *int   `json:"gst_over_rate_percent"`
+	NetCount       *int   `json:"net_quantity_count"`
+	BandLimit      *int64 `json:"gst_band_limit_paise"`
 }
 
 func percentOf(bp *int32) *int {

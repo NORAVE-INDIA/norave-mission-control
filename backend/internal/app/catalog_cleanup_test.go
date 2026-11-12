@@ -12,6 +12,9 @@ func (e *env) catalogCleanup() {
 	ctx := context.Background()
 	like := e.prefix + "%"
 	steps := []string{
+		`DELETE FROM catalog.entity_drafts WHERE entity_id IN (SELECT id FROM catalog.products WHERE name LIKE $1 UNION SELECT id FROM catalog.collections WHERE name LIKE $1)`,
+		`DELETE FROM catalog.publish_versions WHERE entity_id IN (SELECT id FROM catalog.products WHERE name LIKE $1 UNION SELECT id FROM catalog.collections WHERE name LIKE $1)`,
+		`DELETE FROM ops.outbox WHERE entity_id IN (SELECT id::text FROM catalog.products WHERE name LIKE $1 UNION SELECT id::text FROM catalog.collections WHERE name LIKE $1)`,
 		`DELETE FROM catalog.collection_products WHERE collection_id IN (SELECT id FROM catalog.collections WHERE name LIKE $1)
 		   OR product_id IN (SELECT id FROM catalog.products WHERE name LIKE $1)`,
 		`DELETE FROM catalog.collection_slug_history WHERE collection_id IN (SELECT id FROM catalog.collections WHERE name LIKE $1)`,

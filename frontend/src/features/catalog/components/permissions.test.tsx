@@ -70,7 +70,7 @@ describe("read only reasons", () => {
   it("names why a product cannot be changed", () => {
     expect(readOnlyReason(product(), true)).toBeNull();
     expect(readOnlyReason(product(), false)).toContain("Your role");
-    expect(readOnlyReason(product({ can_edit: false }), true)).toContain("not a draft");
+    expect(readOnlyReason(product({ can_edit: false, status: "archived" }), true)).toContain("archived");
     expect(readOnlyReason(product({ deleted_at: "2026-11-01T00:00:00Z" }), true)).toContain("trash");
   });
 });

@@ -82,6 +82,7 @@ func stagingEnv() map[string]string {
 		"PUBLIC_BASE_URL": "https://mc.example.com", "SESSION_SECRET": strings.Repeat("s", 40),
 		"TOTP_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)), "TURNSTILE_SECRET_KEY": "secret",
 		"VAULT_MASTER_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)), "STORE_SECRETS_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)),
+		"INTERNAL_HMAC_KEYS": "k1:" + base64.StdEncoding.EncodeToString(make([]byte, 32)), "STORE_INTERNAL_URL": "https://store.example.com",
 	}
 }
 
@@ -342,5 +343,40 @@ func TestDevSkip2FAOnlyInDevelopment(t *testing.T) {
 	c, _ = Load(env(map[string]string{}))
 	if c.DevSkip2FA {
 		t.Fatal("it must be off unless set")
+	}
+}
+
+func TestLoadStoreCalls(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	cases := []struct {
+		name   string
+		change func(m map[string]string)
+		want   string
+	}{
+		{"keys required with database", func(m map[string]string) { delete(m, "INTERNAL_HMAC_KEYS") }, "INTERNAL_HMAC_KEYS is required"},
+		{"store address required with database", func(m map[string]string) { delete(m, "STORE_INTERNAL_URL") }, "STORE_INTERNAL_URL is required"},
+		{"short key", func(m map[string]string) {
+			m["INTERNAL_HMAC_KEYS"] = "k1:" + base64.StdEncoding.EncodeToString(make([]byte, 16))
+		}, "exactly 32 bytes"},
+		{"bad key id", func(m map[string]string) { m["INTERNAL_HMAC_KEYS"] = "K_1:" + key }, "id:base64key"},
+		{"http outside development", func(m map[string]string) { m["STORE_INTERNAL_URL"] = "http://store.example.com" }, "must use https"},
+		{"path in address", func(m map[string]string) { m["STORE_INTERNAL_URL"] = "https://store.example.com/x" }, "origin"},
+	}
+	for _, c := range cases {
+		e := stagingEnv()
+		c.change(e)
+		if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: got %v, want %q", c.name, err, c.want)
+		}
+	}
+	e := stagingEnv()
+	e["INTERNAL_HMAC_KEYS"] = "k2:" + key + ",k1:" + key
+	cfg, err := Load(env(e))
+	if err != nil || len(cfg.InternalKeys) != 2 || cfg.InternalKeys[0].ID != "k2" {
+		t.Fatalf("two keys, first signs: %v %+v", err, cfg.InternalKeys)
+	}
+	dev := map[string]string{"APP_ENV": "development"}
+	if cfg, err := Load(env(dev)); err != nil || len(cfg.InternalKeys) != 0 {
+		t.Errorf("development without keys must load: %v", err)
 	}
 }
