@@ -53,6 +53,8 @@ const (
 	ActionProductCreated       = "product.created"
 	ActionProductUpdated       = "product.updated"
 	ActionProductImagesUpdated = "product.images_updated"
+	// ActionProductLookbookUpdated covers the switch and the looks of the runway lookbook.
+	ActionProductLookbookUpdated = "product.lookbook_updated"
 	ActionProductDeleted       = "product.deleted"
 	ActionProductRestored      = "product.restored"
 	ActionProductDuplicated    = "product.duplicated"

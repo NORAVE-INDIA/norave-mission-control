@@ -25,6 +25,10 @@ var ProductFields = []Field{
 	{Key: "slug", Label: "Web address", Kind: KindText},
 	{Key: "description", Label: "Description", Kind: KindText},
 	{Key: "image_asset_ids", Label: "Photographs", Kind: KindImage, AltKey: "image_alts"},
+	{Key: "lookbook_enabled", Label: "Lookbook shown", Kind: KindText},
+	// The looks themselves are restored from the "looks" key by the catalog restore, like the photographs.
+	{Key: "look_asset_ids", Label: "Lookbook looks", Kind: KindImage, AltKey: "look_alts", NoRestore: true},
+	{Key: "look_pieces", Label: "Pieces in the looks", Kind: KindText, NoRestore: true},
 	{Key: "sku_prefix", Label: "SKU prefix", Kind: KindText, NoRestore: true},
 	{Key: "sub_brand_id", Label: "Sub brand", Kind: KindText, NamesKey: "sub_brand_name"},
 	{Key: "uses_size", Label: "Uses sizes", Kind: KindText, NoRestore: true},

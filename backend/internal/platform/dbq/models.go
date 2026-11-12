@@ -199,6 +199,7 @@ type CatalogMediaAsset struct {
 	DeletedAt        *time.Time `json:"deleted_at"`
 	DeletedBy        *string    `json:"deleted_by"`
 	MasterKey        *string    `json:"master_key"`
+	HasAlpha         *bool      `json:"has_alpha"`
 }
 
 type CatalogMediaUsage struct {
@@ -247,12 +248,20 @@ type CatalogProduct struct {
 	PublishedVersion  int32       `json:"published_version"`
 	PublishedAt       *time.Time  `json:"published_at"`
 	ArchivedAt        *time.Time  `json:"archived_at"`
+	LookbookEnabled   bool        `json:"lookbook_enabled"`
 }
 
 type CatalogProductImage struct {
 	ProductID string `json:"product_id"`
 	AssetID   string `json:"asset_id"`
 	Position  int32  `json:"position"`
+}
+
+type CatalogProductLook struct {
+	ProductID       string   `json:"product_id"`
+	AssetID         string   `json:"asset_id"`
+	Position        int32    `json:"position"`
+	PieceProductIds []string `json:"piece_product_ids"`
 }
 
 type CatalogProductOption struct {
@@ -277,6 +286,17 @@ type CatalogPublicProductImagesV1 struct {
 	Width     *int32 `json:"width"`
 	Height    *int32 `json:"height"`
 	Variants  []byte `json:"variants"`
+}
+
+type CatalogPublicProductLooksV1 struct {
+	ProductID       string   `json:"product_id"`
+	Position        int32    `json:"position"`
+	AssetID         string   `json:"asset_id"`
+	AltText         string   `json:"alt_text"`
+	Width           *int32   `json:"width"`
+	Height          *int32   `json:"height"`
+	Variants        []byte   `json:"variants"`
+	PieceProductIds []string `json:"piece_product_ids"`
 }
 
 type CatalogPublicProductsV1 struct {

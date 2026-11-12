@@ -74,7 +74,7 @@ WHERE v.product_id = sqlc.arg(product_id) AND v.status = 'active'
 
 -- name: ListImageAssets :many
 -- Assets by id, in the order of the ids, for the pictures of a working copy.
-SELECT a.id, a.alt_text, a.variants, a.status, a.deleted_at
+SELECT a.id, a.alt_text, a.variants, a.status, a.deleted_at, a.has_alpha, a.width, a.height, a.content_type
 FROM unnest(sqlc.arg(ids)::uuid[]) WITH ORDINALITY AS t(id, ord)
 JOIN catalog.media_assets a ON a.id = t.id ORDER BY t.ord;
 

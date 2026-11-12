@@ -741,3 +741,42 @@ func TestCropTooSmall(t *testing.T) {
 		t.Error("half of a 300 pixel picture is smaller than the largest crop it can give, so it is too small")
 	}
 }
+
+// A lookbook look is a model cut out of the background, so the pipeline must keep see-through
+// pixels: the WebP variants carry the alpha and HasAlpha tells a cut-out from a plain photo.
+func TestVariantsKeepTransparency(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 400, 600))
+	for y := 0; y < 600; y++ {
+		for x := 0; x < 400; x++ {
+			if x > 100 && x < 300 {
+				img.SetNRGBA(x, y, color.NRGBA{R: 20, G: 20, B: 20, A: 255})
+			}
+		}
+	}
+	if !HasAlpha(img) {
+		t.Fatal("a picture with clear corners must report alpha")
+	}
+	if HasAlpha(halves(10, 10)) {
+		t.Fatal("a solid picture must not report alpha")
+	}
+	vs, err := Variants(context.Background(), img, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range vs {
+		if v.Ratio != RatioOrig {
+			continue
+		}
+		pic, err := DecodeStored(v.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, a := pic.At(2, 2).RGBA(); a != 0 {
+			t.Fatalf("variant %dpx: corner alpha %d, want 0 (the cut-out lost its transparency)", v.Width, a)
+		}
+		b := pic.Bounds()
+		if _, _, _, a := pic.At(b.Dx()/2, b.Dy()/2).RGBA(); a != 0xffff {
+			t.Fatalf("variant %dpx: centre alpha %d, want opaque", v.Width, a)
+		}
+	}
+}

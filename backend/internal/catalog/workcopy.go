@@ -21,6 +21,7 @@ const (
 	entityCollection = "collection"
 
 	keyImages       = "image_asset_ids" // product pictures, in order
+	keyLooks        = "looks"           // lookbook looks, in runway order: [{asset_id, piece_product_ids}]
 	keyCover        = "cover_asset_id"  // collection cover
 	keyProductIDs   = "product_ids"     // collection members, in order
 	keyRestoredFrom = "_restored_from"  // set by a restore, read by the next publish
@@ -180,6 +181,7 @@ func rowWithEdit(r dbq.CatalogProduct, e productEdit) dbq.CatalogProduct {
 	r.CountryOfOrigin, r.MakerKind, r.MakerName, r.MakerAddress = p.CountryOfOrigin, p.MakerKind, p.MakerName, p.MakerAddress
 	r.NetQuantityCount, r.NetQuantityUnit, r.MadeOn, r.MadeKind = p.NetQuantityCount, p.NetQuantityUnit, p.MadeOn, p.MadeKind
 	r.CareName, r.CarePhone, r.CareEmail = p.CareName, p.CarePhone, p.CareEmail
+	r.LookbookEnabled = p.LookbookEnabled
 	return r
 }
 

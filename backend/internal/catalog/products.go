@@ -151,6 +151,18 @@ func (s *Service) fillProduct(ctx context.Context, p *Product, wc workCopy) erro
 			})
 		}
 	}
+	rawLooks, ok := wc.looks()
+	if !ok {
+		var err error
+		if rawLooks, err = liveLooks(ctx, s.q, p.ID); err != nil {
+			return err
+		}
+	}
+	looks, err := s.lookViews(ctx, rawLooks)
+	if err != nil {
+		return err
+	}
+	p.Lookbook.Looks = looks
 	opts, err := s.q.ListProductOptions(ctx, p.ID)
 	if err != nil {
 		return fmt.Errorf("read options: %w", err)
@@ -198,7 +210,8 @@ func productView(r dbq.CatalogProduct) *Product {
 		CareName: deref(r.CareName), CarePhone: deref(r.CarePhone), CareEmail: deref(r.CareEmail), Version: int(r.Version),
 		FirstPublishedAt: utc(r.FirstPublishedAt), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(), DeletedAt: utc(r.DeletedAt),
 		CanEdit: r.Status != publish.Archived && r.DeletedAt == nil,
-		Images:  []Image{}, Options: Options{Sizes: []string{}, Colours: []string{}}, Variants: []Variant{},
+		Images:  []Image{}, Lookbook: Lookbook{Enabled: r.LookbookEnabled, Looks: []Look{}},
+		Options: Options{Sizes: []string{}, Colours: []string{}}, Variants: []Variant{},
 		Collections: []NameRef{}, SlugHistory: []SlugHistoryItem{}, Readiness: []ReadinessItem{},
 	}
 	if r.AmazonAsin != nil {
