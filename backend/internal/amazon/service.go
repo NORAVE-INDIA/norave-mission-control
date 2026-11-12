@@ -44,8 +44,11 @@ type Service struct {
 	NewLister func(Credentials) Lister
 }
 
-// NewService builds the service. now is time.Now outside tests.
+// NewService builds the service. A nil now (the running app passes none) uses time.Now.
 func NewService(d auth.DB, now func() time.Time) *Service {
+	if now == nil {
+		now = time.Now
+	}
 	return &Service{db: d, q: dbq.New(d), now: now, NewLister: func(c Credentials) Lister { return NewClient(c) }}
 }
 

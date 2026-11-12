@@ -106,3 +106,10 @@ func TestStoreSale(t *testing.T) {
 		t.Fatalf("an ended Amazon sale must not count: %+v", got)
 	}
 }
+
+// The running app builds the service without a clock; it must still tell the time (an upload crashed on this).
+func TestNewServiceDefaultsTheClock(t *testing.T) {
+	if s := NewService(nil, nil); s.now == nil || s.now().IsZero() {
+		t.Fatal("NewService(nil) must fall back to time.Now")
+	}
+}
