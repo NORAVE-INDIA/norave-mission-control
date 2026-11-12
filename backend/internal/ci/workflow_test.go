@@ -63,3 +63,16 @@ func TestDeployKeepsTwoGiAndLimitsTheGoHeap(t *testing.T) {
 		t.Error("mc-api needs the 60 second timeout")
 	}
 }
+
+func TestDeployGivesTheAPITheVaultKeysButNotTheWorker(t *testing.T) {
+	step := deployAPIStep(t)
+	for _, want := range []string{"VAULT_MASTER_KEY=mc-vault-master-key:latest", "STORE_SECRETS_KEY=store-secrets-key:latest"} {
+		if !strings.Contains(step, want) {
+			t.Errorf("mc-api needs %s", want)
+		}
+	}
+	if !regexp.MustCompile(`grep -vE '\^\([^)]*VAULT_MASTER_KEY[^)]*STORE_SECRETS_KEY[^)]*\)=`).MatchString(step) &&
+		!regexp.MustCompile(`grep -vE '\^\([^)]*STORE_SECRETS_KEY[^)]*VAULT_MASTER_KEY[^)]*\)=`).MatchString(step) {
+		t.Error("the worker job must not get the Vault keys")
+	}
+}

@@ -139,13 +139,13 @@ jobs:
           # skipped when empty. The two R2 keys are added only once their secrets hold a value, so
           # the deploy keeps working before the owner has run staging-secrets-from-env.sh (the
           # media routes then answer 503 and the rest of the app works).
-          ENV_VARS="APP_ENV=staging,LOG_FORMAT=json,PUBLIC_BASE_URL=$PUBLIC_URL,CORS_ALLOWED_ORIGINS=$PUBLIC_URL,TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA,R2_BUCKET=norave-media,R2_PRIVATE_BUCKET=norave-private"
+          ENV_VARS="APP_ENV=staging,LOG_FORMAT=json,PUBLIC_BASE_URL=$PUBLIC_URL,CORS_ALLOWED_ORIGINS=$PUBLIC_URL,TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA,NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA,R2_BUCKET=norave-media,R2_PRIVATE_BUCKET=norave-private"
           if [ -n "$R2_ACCOUNT_ID" ]; then ENV_VARS="$ENV_VARS,R2_ACCOUNT_ID=$R2_ACCOUNT_ID"; fi
           if [ -n "$MEDIA_PUBLIC_BASE_URL" ]; then ENV_VARS="$ENV_VARS,MEDIA_PUBLIC_BASE_URL=$MEDIA_PUBLIC_BASE_URL"; fi
           # GOMEMLIMIT stays below the 2Gi Cloud Run limit (1600MiB, about 80 percent) so the Go garbage collector
           # works harder before the container is killed for running out of memory while decoding large photos.
           ENV_VARS="$ENV_VARS,GOMEMLIMIT=1600MiB"
-          SECRETS="ORIGIN_SECRET=mc-origin-secret:latest,DATABASE_URL=mc-database-url:latest,SESSION_SECRET=mc-session-secret:latest,TOTP_ENCRYPTION_KEY=mc-totp-encryption-key:latest"
+          SECRETS="ORIGIN_SECRET=mc-origin-secret:latest,DATABASE_URL=mc-database-url:latest,SESSION_SECRET=mc-session-secret:latest,TOTP_ENCRYPTION_KEY=mc-totp-encryption-key:latest,VAULT_MASTER_KEY=mc-vault-master-key:latest,STORE_SECRETS_KEY=store-secrets-key:latest"
           # "No enabled version yet" (an empty answer) is told apart from a real failure such as
           # permission denied: the first deploys without the key, the second fails the step. The
           # github-deployer account may list the versions of these two secrets (roles/secretmanager.viewer,
@@ -172,7 +172,7 @@ jobs:
             --set-env-vars "$ENV_VARS" \
             --set-secrets "$SECRETS"
           # The worker job gets the same settings without the sign in secrets it never uses.
-          WORKER_SECRETS=$(echo "$SECRETS" | tr ',' '\n' | grep -vE '^(SESSION_SECRET|TOTP_ENCRYPTION_KEY)=' | paste -sd, -)
+          WORKER_SECRETS=$(echo "$SECRETS" | tr ',' '\n' | grep -vE '^(SESSION_SECRET|TOTP_ENCRYPTION_KEY|VAULT_MASTER_KEY|STORE_SECRETS_KEY)=' | paste -sd, -)
           echo "WORKER_ENV_VARS=$ENV_VARS" >> "$GITHUB_ENV"
           echo "WORKER_SECRETS=$WORKER_SECRETS" >> "$GITHUB_ENV"
 

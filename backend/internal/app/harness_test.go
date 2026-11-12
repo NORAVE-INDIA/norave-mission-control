@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
@@ -25,6 +26,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/team"
@@ -40,6 +42,8 @@ const (
 	goodTurnstile = "turnstile-ok"
 	badTurnstile  = "turnstile-bad"
 	downTurnstile = "turnstile-down"
+	// testTurnstile is the integration the tests save Turnstile keys under, so they never write the real ones.
+	testTurnstile = "test_turnstile"
 	testPassword  = "Correct-Horse-Battery-9"
 )
 
@@ -82,6 +86,7 @@ type env struct {
 	cfg     config.Config
 	clk     *clock
 	pool    auth.DB
+	pg      *pgxpool.Pool
 	mig     *pgx.Conn
 	team    *team.Service
 	store   media.Store
@@ -160,11 +165,12 @@ func newEnvWith(t *testing.T, store media.Store) *env {
 		RequestTimeout: 20 * time.Second, DB: pool, Started: time.Now(),
 	}
 	ms := media.NewService(pool, store, mediaSettings(cfg, store), clk.Now)
-	app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pool, Started: time.Now(), Version: "test", Turnstile: fakeTurnstile{}, Now: clk.Now, Media: ms})
+	app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pool, Started: time.Now(), Version: "test", Turnstile: fakeTurnstile{}, Now: clk.Now, Media: ms,
+		TestTurnstileKey: testTurnstile, Testers: map[string]integrations.Tester{testTurnstile: fakeTester{}}})
 	run := randHex(4)
 	e := &env{
 		store: store, media: ms,
-		t: t, h: httpapi.NewRouter(deps), cfg: cfg, clk: clk, pool: pool, mig: mig,
+		t: t, h: httpapi.NewRouter(deps), cfg: cfg, clk: clk, pool: pool, pg: pool, mig: mig,
 		team: team.NewService(pool, cfg.PublicBaseURL, false, clk.Now), baseURL: cfg.PublicBaseURL,
 		run: run, prefix: "test-" + run + "-", net: "fd00:" + run[:4] + ":" + run[4:] + "::",
 	}
@@ -211,6 +217,9 @@ func (e *env) cleanup() {
 		   OR request_id = ANY($4::text[])`,
 		`DELETE FROM catalog.media_usages WHERE asset_id IN (SELECT id FROM catalog.media_assets WHERE uploaded_by = ANY($1::uuid[]))`,
 		`DELETE FROM catalog.media_assets WHERE uploaded_by = ANY($1::uuid[])`,
+		`DELETE FROM vault.items WHERE created_by = ANY($1::uuid[]) OR updated_by = ANY($1::uuid[])`,
+		`DELETE FROM vault.integration_tests WHERE tested_by = ANY($1::uuid[])`,
+		`DELETE FROM vault.store_secrets WHERE updated_by = ANY($1::uuid[])`,
 		`DELETE FROM admin.recovery_codes WHERE staff_id = ANY($1::uuid[])`,
 		`DELETE FROM admin.mfa_challenges WHERE staff_id = ANY($1::uuid[])`,
 		`DELETE FROM admin.sessions WHERE staff_id = ANY($1::uuid[])`,
@@ -284,6 +293,7 @@ type browser struct {
 	cookies map[string]string
 	csrf    string
 	ip      string
+	h       http.Handler // set to talk to another router, nil means the env's
 }
 
 // newBrowser returns a browser with its own address inside the run's network.
@@ -323,7 +333,11 @@ func (b *browser) call(method, path string, body any, mods ...func(*http.Request
 		m(req)
 	}
 	rec := httptest.NewRecorder()
-	b.e.h.ServeHTTP(rec, req)
+	h := b.h
+	if h == nil {
+		h = b.e.h
+	}
+	h.ServeHTTP(rec, req)
 
 	b.mu.Lock()
 	defer b.mu.Unlock()

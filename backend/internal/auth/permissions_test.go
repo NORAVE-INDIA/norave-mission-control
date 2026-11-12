@@ -3,12 +3,15 @@ package auth
 import "testing"
 
 func TestPermissionMatrix(t *testing.T) {
-	all := []Permission{PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage}
+	all := []Permission{PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
+		PermVaultView, PermVaultManage, PermVaultReveal, PermIntegrationsView, PermIntegrationsManage}
 	want := map[string]map[Permission]bool{
 		"owner": {PermDashboardView: true, PermSystemView: true, PermTeamView: true, PermTeamManage: true, PermAuditView: true,
-			PermMediaView: true, PermMediaManage: true},
+			PermMediaView: true, PermMediaManage: true, PermVaultView: true, PermVaultManage: true, PermVaultReveal: true,
+			PermIntegrationsView: true, PermIntegrationsManage: true},
+		// Admins see the Integrations screen but never the Vault and cannot save keys.
 		"admin": {PermDashboardView: true, PermSystemView: true, PermTeamView: true, PermTeamManage: true, PermAuditView: true,
-			PermMediaView: true, PermMediaManage: true},
+			PermMediaView: true, PermMediaManage: true, PermIntegrationsView: true},
 		"editor":     {PermDashboardView: true, PermSystemView: true, PermMediaView: true, PermMediaManage: true},
 		"operations": {PermDashboardView: true, PermSystemView: true, PermMediaView: true},
 		"finance":    {PermDashboardView: true, PermSystemView: true, PermMediaView: true},

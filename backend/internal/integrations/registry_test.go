@@ -1,0 +1,113 @@
+package integrations
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func TestRegistry(t *testing.T) {
+	storeName := regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+	seen := map[string]bool{}
+	for _, in := range Registry() {
+		if seen[in.Key] {
+			t.Fatalf("duplicate integration %s", in.Key)
+		}
+		seen[in.Key] = true
+		if in.Live() != (in.Key == "turnstile") {
+			t.Errorf("%s: only turnstile is live today", in.Key)
+		}
+		if in.Live() && in.Tester == nil {
+			t.Errorf("%s is live and needs a tester", in.Key)
+		}
+		if !in.Live() && in.Tester != nil {
+			t.Errorf("%s is not live and must not be testable", in.Key)
+		}
+		for _, f := range in.Fields {
+			if f.Store && !storeName.MatchString(in.StoreName(f)) {
+				t.Errorf("%s: bad store name %q", in.Key, in.StoreName(f))
+			}
+			if strings.Contains(in.ItemName(f), "\u2014") || strings.Contains(in.ItemName(f), "--") {
+				t.Errorf("item name has a dash: %q", in.ItemName(f))
+			}
+		}
+	}
+	for _, key := range []string{"turnstile", "razorpay", "shiprocket", "resend"} {
+		if _, ok := Find(key); !ok {
+			t.Errorf("%s missing", key)
+		}
+	}
+	tr, _ := Find("turnstile")
+	f, _ := tr.Field("secret_key")
+	if !f.Secret || !f.Store || tr.StoreName(f) != "turnstile_secret_key" || tr.ItemKey(f) != "turnstile.secret_key" {
+		t.Fatalf("turnstile secret field wrong: %+v", f)
+	}
+	f, _ = tr.Field("site_key")
+	if f.Secret || tr.StoreName(f) != "turnstile_site_key" {
+		t.Fatalf("turnstile site field wrong: %+v", f)
+	}
+}
+
+func TestTurnstileTester(t *testing.T) {
+	var secret string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		secret = r.Form.Get("secret")
+		switch secret {
+		case "wrong":
+			_, _ = w.Write([]byte(`{"success":false,"error-codes":["invalid-input-secret"]}`))
+		case "right":
+			_, _ = w.Write([]byte(`{"success":false,"error-codes":["invalid-input-response"]}`))
+		case "garbage":
+			_, _ = w.Write([]byte(`oops`))
+		default:
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	}))
+	defer srv.Close()
+	tt := TurnstileTester{URL: srv.URL}
+	cases := []struct {
+		secret     string
+		ok         bool
+		conclusive bool
+		message    string
+	}{
+		{"wrong", false, true, "Cloudflare says the secret key is wrong."},
+		{"right", true, true, "Cloudflare accepted the secret key."},
+		{"garbage", false, false, "We could not get an answer from Cloudflare. Please try again in a moment."},
+		{"down", false, false, "We could not get an answer from Cloudflare. Please try again in a moment."},
+		{"", false, false, "Save the secret key first."},
+	}
+	for _, c := range cases {
+		out, err := tt.Test(context.Background(), map[string]string{"secret_key": c.secret})
+		if err != nil || out.OK != c.ok || out.Conclusive != c.conclusive || out.Message != c.message {
+			t.Errorf("secret %q: %+v, %v", c.secret, out, err)
+		}
+	}
+	if out, _ := (TurnstileTester{URL: "http://127.0.0.1:1"}).Test(context.Background(), map[string]string{"secret_key": "x"}); out.OK || out.Conclusive {
+		t.Fatalf("an unreachable Cloudflare must be inconclusive: %+v", out)
+	}
+}
+
+func TestCleanValueAndHint(t *testing.T) {
+	if v, why := cleanValue("  abc123  "); v != "abc123" || why != "" {
+		t.Fatalf("trim: %q %q", v, why)
+	}
+	for _, bad := range []string{"a b", "a\nb", "a\x00b"} {
+		if _, why := cleanValue(bad); why == "" {
+			t.Errorf("%q must be refused", bad)
+		}
+	}
+	if _, why := cleanValue(strings.Repeat("a", 9000)); why != "TOO_LARGE" {
+		t.Fatal("over 8 KB must be flagged")
+	}
+	if h := hintOf("0x4AAAAAAAAAAAabcd"); h == nil || *h != "abcd" {
+		t.Fatalf("hint = %v", h)
+	}
+	if hintOf("short") != nil {
+		t.Fatal("a short secret must show no hint")
+	}
+}

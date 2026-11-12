@@ -35,6 +35,7 @@ var scrubHints = []string{"=", "://", "earer", "rzp_", "re_", "AIza", "sk-", "sk
 // Scrub removes credentials from s. Exported so other packages can clean text
 // they put in an API response or a stored record.
 func Scrub(s string) string {
+	s = redactRegistered(s)
 	hit := false
 	for _, h := range scrubHints {
 		if strings.Contains(s, h) {

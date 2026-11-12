@@ -45,6 +45,15 @@ type Config struct {
 	TOTPKey []byte
 	// TurnstileSecret is the Cloudflare Turnstile secret used to check the sign in widget.
 	TurnstileSecret string
+	// VaultMasterKey wraps the data keys of Vault records (AES-256, 32 bytes). StoreSecretsKey encrypts
+	// the secrets the store reads (the same key is set on the store). Both are required whenever
+	// DATABASE_URL is set outside development; in development a missing key switches the Vault and
+	// Integrations routes off (they answer 503) and everything else works.
+	VaultMasterKey  []byte
+	StoreSecretsKey []byte
+	// TurnstileSiteKey is the public Turnstile key the sign in page uses when the Vault has none:
+	// NEXT_PUBLIC_TURNSTILE_SITE_KEY from the API's own environment, or the test key in development.
+	TurnstileSiteKey string
 	// Media storage (Cloudflare R2). Optional: when any of the first five is
 	// empty the media routes answer 503 and the rest of the app works.
 	R2AccountID       string
@@ -62,12 +71,20 @@ func (c Config) MediaConfigured() bool {
 		c.R2Bucket != "" && c.R2PrivateBucket != "" && c.MediaPublicBaseURL != ""
 }
 
+// VaultConfigured reports whether both Vault keys are present.
+func (c Config) VaultConfigured() bool {
+	return len(c.VaultMasterKey) > 0 && len(c.StoreSecretsKey) > 0
+}
+
 // DefaultPrivateBucket is the private bucket used when R2_PRIVATE_BUCKET is not set.
 const DefaultPrivateBucket = "norave-private"
 
 // TurnstileTestSecret is Cloudflare's published secret that always passes.
 // It is only the development default.
 const TurnstileTestSecret = "1x0000000000000000000000000000000AA"
+
+// TurnstileTestSiteKey is Cloudflare's published site key that always passes (development default).
+const TurnstileTestSiteKey = "1x00000000000000000000AA"
 
 // defaultDevBaseURL is where the Mission Control website runs locally.
 const defaultDevBaseURL = "http://localhost:3200"
@@ -158,6 +175,7 @@ func load(getenv func(string) string, mode loadMode) (Config, error) {
 	}
 	if mode == modeServer {
 		errs = append(errs, c.loadAuth(getenv)...)
+		errs = append(errs, c.loadVault(getenv)...)
 	}
 	if c.DatabaseURL != "" {
 		if u, err := url.Parse(c.DatabaseURL); err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
@@ -287,4 +305,33 @@ func (c *Config) loadMedia(getenv func(string) string) []error {
 		}
 	}
 	return nil
+}
+
+// loadVault reads the two Vault keys and the fallback Turnstile site key.
+func (c *Config) loadVault(getenv func(string) string) []error {
+	var errs []error
+	for _, k := range []struct {
+		name string
+		dst  *[]byte
+	}{{"VAULT_MASTER_KEY", &c.VaultMasterKey}, {"STORE_SECRETS_KEY", &c.StoreSecretsKey}} {
+		raw := strings.TrimSpace(getenv(k.name))
+		switch {
+		case raw != "":
+			key, err := base64.StdEncoding.DecodeString(raw)
+			if err != nil || len(key) != totpKeyBytes {
+				errs = append(errs, fmt.Errorf("%s must be base64 of exactly %d bytes", k.name, totpKeyBytes))
+			} else {
+				*k.dst = key
+			}
+		case c.DatabaseURL != "" && !c.IsDev():
+			errs = append(errs, fmt.Errorf("%s is required when DATABASE_URL is set outside development", k.name))
+		case c.IsDev():
+			slog.Warn("The Vault and Integrations are off because a key is missing", "setting", k.name)
+		}
+	}
+	c.TurnstileSiteKey = strings.TrimSpace(getenv("NEXT_PUBLIC_TURNSTILE_SITE_KEY"))
+	if c.TurnstileSiteKey == "" && c.IsDev() {
+		c.TurnstileSiteKey = TurnstileTestSiteKey
+	}
+	return errs
 }

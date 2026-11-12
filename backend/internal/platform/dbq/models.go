@@ -292,6 +292,36 @@ type ContentSiteVersion struct {
 	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
+type VaultIntegrationTest struct {
+	IntegrationKey string    `json:"integration_key"`
+	TestedAt       time.Time `json:"tested_at"`
+	Ok             bool      `json:"ok"`
+	TestedBy       *string   `json:"tested_by"`
+}
+
+type VaultItem struct {
+	ID              string     `json:"id"`
+	Kind            string     `json:"kind"`
+	Name            string     `json:"name"`
+	Category        string     `json:"category"`
+	IntegrationKey  *string    `json:"integration_key"`
+	Hint            *string    `json:"hint"`
+	NotesCiphertext []byte     `json:"notes_ciphertext"`
+	NotesNonce      []byte     `json:"notes_nonce"`
+	ValueCiphertext []byte     `json:"value_ciphertext"`
+	ValueNonce      []byte     `json:"value_nonce"`
+	WrappedKey      []byte     `json:"wrapped_key"`
+	WrappedKeyNonce []byte     `json:"wrapped_key_nonce"`
+	KeyVersion      int32      `json:"key_version"`
+	CreatedBy       *string    `json:"created_by"`
+	UpdatedBy       *string    `json:"updated_by"`
+	LastRevealedAt  *time.Time `json:"last_revealed_at"`
+	LastRevealedBy  *string    `json:"last_revealed_by"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+	DeletedAt       *time.Time `json:"deleted_at"`
+}
+
 type VaultStoreSecret struct {
 	ID         string    `json:"id"`
 	Name       string    `json:"name"`

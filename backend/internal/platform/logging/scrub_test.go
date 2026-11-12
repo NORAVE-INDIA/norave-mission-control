@@ -30,3 +30,12 @@ func TestScrubPatterns(t *testing.T) {
 		}
 	}
 }
+
+func TestRegisteredSecretsAreRedacted(t *testing.T) {
+	RegisterSecret("plain-looking-vault-value-91")
+	RegisterSecret("abc") // too short, ignored
+	got := Scrub("could not use plain-looking-vault-value-91 for abc")
+	if got != "could not use [redacted] for abc" {
+		t.Fatalf("got %q", got)
+	}
+}

@@ -12,6 +12,12 @@ const (
 	PermAuditView     Permission = "audit.view"
 	PermMediaView     Permission = "media.view"
 	PermMediaManage   Permission = "media.manage"
+
+	PermVaultView          Permission = "vault.view"
+	PermVaultManage        Permission = "vault.manage"
+	PermVaultReveal        Permission = "vault.reveal"
+	PermIntegrationsView   Permission = "integrations.view"
+	PermIntegrationsManage Permission = "integrations.manage"
 )
 
 // Role names, as stored in admin.staff_users.role.
@@ -27,6 +33,14 @@ const (
 // allPermissions lists every permission in a stable order.
 var allPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
+	PermVaultView, PermVaultManage, PermVaultReveal, PermIntegrationsView, PermIntegrationsManage,
+}
+
+// adminPermissions is everything except the Vault and changing integration keys, which stay with owners.
+// Admins may look at the Integrations screen.
+var adminPermissions = []Permission{
+	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
+	PermIntegrationsView,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library.
@@ -37,7 +51,7 @@ var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMedi
 
 var rolePermissions = map[string][]Permission{
 	RoleOwner:      allPermissions,
-	RoleAdmin:      allPermissions,
+	RoleAdmin:      adminPermissions,
 	RoleEditor:     editorPermissions,
 	RoleOperations: staffPermissions,
 	RoleFinance:    staffPermissions,

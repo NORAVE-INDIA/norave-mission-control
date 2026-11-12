@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -60,5 +61,40 @@ func TestLockedProblemMessage(t *testing.T) {
 	}
 	if want := "Too many wrong attempts. Please try again after 2:45 PM."; p.Message != want {
 		t.Fatalf("message = %q, want %q", p.Message, want)
+	}
+}
+
+func TestCloudflareUsesTheVaultSecretWhenThereIsOne(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		got = r.Form.Get("secret")
+		_, _ = w.Write([]byte(`{"success":true}`))
+	}))
+	defer srv.Close()
+	vaultValue := ""
+	c := Cloudflare{Secret: "from-env", URL: srv.URL, SecretFunc: func(context.Context) (string, error) { return vaultValue, nil }}
+	if _, err := c.Verify(context.Background(), "t", ""); err != nil || got != "from-env" {
+		t.Fatalf("nothing in the Vault must fall back to the environment, used %q (%v)", got, err)
+	}
+	vaultValue = "from-vault"
+	if _, err := c.Verify(context.Background(), "t", ""); err != nil || got != "from-vault" {
+		t.Fatalf("the Vault secret must win, used %q (%v)", got, err)
+	}
+}
+
+func TestCloudflareFailsClosedWhenTheSavedSecretCannotBeRead(t *testing.T) {
+	called := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		_, _ = w.Write([]byte(`{"success":true}`))
+	}))
+	defer srv.Close()
+	c := Cloudflare{Secret: "from-env", URL: srv.URL, SecretFunc: func(context.Context) (string, error) {
+		return "", errors.New("unreadable")
+	}}
+	ok, err := c.Verify(context.Background(), "t", "")
+	if err == nil || ok || called {
+		t.Fatalf("an unreadable saved secret must stop the check, not use the environment (ok=%v err=%v called=%v)", ok, err, called)
 	}
 }

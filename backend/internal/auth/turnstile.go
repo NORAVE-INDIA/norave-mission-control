@@ -26,8 +26,12 @@ const TurnstileURL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 // call shows up in the logs like every outside call.
 type Cloudflare struct {
 	Secret string
-	URL    string       // TurnstileURL unless a test points it elsewhere
-	Client *http.Client // nil uses a client with a 10 second timeout
+	// SecretFunc, when set, gives the secret saved in the Vault. An empty answer
+	// (nothing saved, or Vault off) falls back to Secret. An error (a saved key
+	// that cannot be read) stops the check, so sign in fails closed.
+	SecretFunc func(ctx context.Context) (string, error)
+	URL        string       // TurnstileURL unless a test points it elsewhere
+	Client     *http.Client // nil uses a client with a 10 second timeout
 }
 
 // Verify posts the secret, the token and the visitor's address to Cloudflare.
@@ -40,7 +44,17 @@ func (c Cloudflare) Verify(ctx context.Context, token, remoteIP string) (bool, e
 	if client == nil {
 		client = &http.Client{Timeout: 10 * time.Second}
 	}
-	form := url.Values{"secret": {c.Secret}, "response": {token}}
+	secret := c.Secret
+	if c.SecretFunc != nil {
+		v, err := c.SecretFunc(ctx)
+		if err != nil {
+			return false, fmt.Errorf("read the saved turnstile secret: %w", err)
+		}
+		if v != "" {
+			secret = v
+		}
+	}
+	form := url.Values{"secret": {secret}, "response": {token}}
 	if remoteIP != "" {
 		form.Set("remoteip", remoteIP)
 	}

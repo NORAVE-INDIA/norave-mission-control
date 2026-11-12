@@ -81,6 +81,7 @@ func stagingEnv() map[string]string {
 		"APP_ENV": "staging", "DATABASE_URL": "postgres://x/y", "ORIGIN_SECRET": strings.Repeat("o", 40),
 		"PUBLIC_BASE_URL": "https://mc.example.com", "SESSION_SECRET": strings.Repeat("s", 40),
 		"TOTP_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)), "TURNSTILE_SECRET_KEY": "secret",
+		"VAULT_MASTER_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)), "STORE_SECRETS_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)),
 	}
 }
 
@@ -261,5 +262,51 @@ func TestLoadMediaSettings(t *testing.T) {
 	// Jobs read the same settings, the operator command line does not need them.
 	if c, err := LoadForJobs(env(full)); err != nil || !c.MediaConfigured() {
 		t.Fatalf("jobs: %+v %v", c, err)
+	}
+}
+
+func TestLoadVaultKeys(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(map[string]string)
+		want   string
+	}{
+		{"master key required with database", func(m map[string]string) { delete(m, "VAULT_MASTER_KEY") }, "VAULT_MASTER_KEY is required"},
+		{"store key required with database", func(m map[string]string) { delete(m, "STORE_SECRETS_KEY") }, "STORE_SECRETS_KEY is required"},
+		{"master key not base64", func(m map[string]string) { m["VAULT_MASTER_KEY"] = "!!!" }, "VAULT_MASTER_KEY must be base64"},
+		{"store key wrong size", func(m map[string]string) {
+			m["STORE_SECRETS_KEY"] = base64.StdEncoding.EncodeToString(make([]byte, 16))
+		}, "STORE_SECRETS_KEY must be base64"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := stagingEnv()
+			tc.mutate(e)
+			if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want error with %q, got %v", tc.want, err)
+			}
+		})
+	}
+	c, err := Load(env(stagingEnv()))
+	if err != nil || !c.VaultConfigured() {
+		t.Fatalf("complete staging env should have the Vault on: %v", err)
+	}
+}
+
+func TestLoadVaultDevelopmentDefaults(t *testing.T) {
+	c, err := Load(env(map[string]string{"DATABASE_URL": "postgres://x/y", "TOTP_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32))}))
+	if err != nil {
+		t.Fatalf("development without Vault keys must still load: %v", err)
+	}
+	if c.VaultConfigured() {
+		t.Fatal("no keys, Vault must be off")
+	}
+	if c.TurnstileSiteKey != TurnstileTestSiteKey {
+		t.Fatalf("development site key = %q", c.TurnstileSiteKey)
+	}
+	e := stagingEnv()
+	e["NEXT_PUBLIC_TURNSTILE_SITE_KEY"] = "0xREAL"
+	if c, _ := Load(env(e)); c.TurnstileSiteKey != "0xREAL" {
+		t.Fatal("site key from the environment must win")
 	}
 }

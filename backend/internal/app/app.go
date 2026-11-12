@@ -15,10 +15,13 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/system"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/team"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/vault"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/vault/crypto"
 )
 
 // Params is what the wiring needs.
@@ -35,6 +38,11 @@ type Params struct {
 	// Media is the media library service. Nil means media storage is not set
 	// up, and the media routes answer 503.
 	Media *media.Service
+	// Testers replaces the connection test of an integration (tests use fakes).
+	Testers map[string]integrations.Tester
+	// TestTurnstileKey, set only by tests, makes the Turnstile keys be saved and read
+	// under this integration key instead of the real one.
+	TestTurnstileKey string
 }
 
 // Wire connects sign in, the team, the audit log and the system card to deps.
@@ -42,9 +50,29 @@ type Params struct {
 // the session probe.
 func Wire(deps *httpapi.Deps, p Params) {
 	cfg := p.Config
+	// The sign in secret is read from the Vault first (both keys saved, cached 60 seconds), then the environment
+	// only when no secret is saved. A saved secret that cannot be read makes sign in answer 503.
+	secrets := integrations.NewTurnstileSecrets(p.Pool, cfg.VaultMasterKey, p.Now)
+	if p.TestTurnstileKey != "" {
+		secrets.UseIntegration(p.TestTurnstileKey)
+	}
 	ts := p.Turnstile
 	if ts == nil {
-		ts = auth.Cloudflare{Secret: cfg.TurnstileSecret}
+		ts = auth.Cloudflare{Secret: cfg.TurnstileSecret, SecretFunc: secrets.Secret}
+	}
+	// Nil services (keys not set up) make the Vault and Integrations routes answer 503.
+	var vaultSvc *vault.Service
+	var intSvc *integrations.Service
+	if cfg.VaultConfigured() {
+		keys := crypto.Keys{Master: cfg.VaultMasterKey, Store: cfg.StoreSecretsKey}
+		vaultSvc = vault.NewService(p.Pool, keys.Master, p.Now)
+		intSvc = integrations.NewService(p.Pool, keys, secrets, p.Now)
+		if p.TestTurnstileKey != "" {
+			intSvc.WithTurnstileLike(integrations.TurnstileLike(p.TestTurnstileKey))
+		}
+		for k, t := range p.Testers {
+			intSvc.WithTester(k, t)
+		}
 	}
 	authSvc := auth.NewService(p.Pool, auth.Settings{
 		PublicBaseURL: cfg.PublicBaseURL, SessionSecret: cfg.SessionSecret, TOTPKey: cfg.TOTPKey, Dev: cfg.IsDev(),
@@ -55,10 +83,16 @@ func Wire(deps *httpapi.Deps, p Params) {
 
 	deps.V1Chain = append([]func(http.Handler) http.Handler{audit.Middleware}, chain.Middlewares()...)
 	deps.RequireAuth = auth.RequireAuth
-	deps.MountPublic = func(r chi.Router) { auth.PublicRoutes(r, authSvc) }
+	deps.MountPublic = func(r chi.Router) {
+		auth.PublicRoutes(r, authSvc)
+		integrations.PublicRoutes(r, secrets, cfg.TurnstileSiteKey)
+	}
 	deps.Mount = func(r chi.Router) {
+		stepUp := auth.RequireStepUp(authSvc.Now)
 		auth.ProtectedRoutes(r, authSvc)
-		team.Routes(r, teamSvc, auth.RequireStepUp(authSvc.Now))
+		vault.Routes(r, vaultSvc, stepUp)
+		integrations.Routes(r, intSvc, stepUp)
+		team.Routes(r, teamSvc, stepUp)
 		audit.Routes(r, dbq.New(p.Pool), auth.Require(auth.PermAuditView))
 		media.Routes(r, p.Media)
 		r.Group(func(r chi.Router) {
