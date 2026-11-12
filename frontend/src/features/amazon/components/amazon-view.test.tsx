@@ -43,7 +43,7 @@ describe("AmazonView", () => {
     show();
     expect(await screen.findAllByText("Classic Leather Belt")).not.toHaveLength(0);
     expect(screen.getAllByText("Price a shopper pays").length).toBeGreaterThan(0);
-    expect(screen.getByText(/Last check 12 Nov 2026, 3:45 PM, read from amazon by Simran Dhindsa/)).toBeInTheDocument();
+    expect(screen.getByText(/Last check 12 Nov 2026, 3:45 PM, read from Amazon by Simran Dhindsa/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Check now/ })).toBeInTheDocument();
   });
 

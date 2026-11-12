@@ -55,7 +55,7 @@ export const SizeCompare = memo(function SizeCompare({ size, canEdit, onEditSku 
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
         <div className="flex min-w-0 flex-col gap-1">
           <h3 className="text-sm font-medium text-foreground">Size {size.size_label}</h3>
-          <p className="text-xs text-muted-foreground break-all">
+          <p className="text-xs text-muted-foreground wrap-anywhere">
             SKU {size.sku}. Amazon SKU {size.amazon_sku || "same as ours"}.
           </p>
         </div>

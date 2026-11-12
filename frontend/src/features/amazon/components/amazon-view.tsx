@@ -75,7 +75,7 @@ export function AmazonView() {
         {notice ? <p className="text-foreground">{notice}</p> : null}
         {s ? (
           <p className="text-muted-foreground">
-            {last ? `Last check ${formatStamp(last.created_at)}, ${sourceText(last).toLowerCase()}${last.created_by_name ? ` by ${last.created_by_name}` : ""}.` : "No check yet."}{" "}
+            {last ? `Last check ${formatStamp(last.created_at)}, ${sourceText(last, true)}${last.created_by_name ? ` by ${last.created_by_name}` : ""}.` : "No check yet."}{" "}
             {connected ? "Amazon is connected and read every 6 hours when this page is opened." : (
               <>
                 Amazon is not connected yet, so checks come from an uploaded report.{" "}

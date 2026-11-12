@@ -11,5 +11,6 @@ describe("Amazon text", () => {
   it("names the source", () => {
     expect(sourceText({ source: "api", file_name: null })).toBe("Read from Amazon");
     expect(sourceText({ source: "report", file_name: "listings.txt" })).toBe("Report listings.txt");
+    expect(sourceText({ source: "report", file_name: "All Listings Report.txt" }, true)).toBe("report All Listings Report.txt");
   });
 });

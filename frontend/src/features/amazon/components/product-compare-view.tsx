@@ -48,7 +48,7 @@ export function ProductCompareView({ id }: { id: string }) {
   return (
     <>
       {back}
-      <PageHeader title={v.name} description={`Check ${shortCode(v.check.id)}, ${formatStamp(v.check.created_at)}, ${sourceText(v.check).toLowerCase()}${v.check.created_by_name ? ` by ${v.check.created_by_name}` : ""}.`} />
+      <PageHeader title={v.name} description={`Check ${shortCode(v.check.id)}, ${formatStamp(v.check.created_at)}, ${sourceText(v.check, true)}${v.check.created_by_name ? ` by ${v.check.created_by_name}` : ""}.`} />
       {!latest ? (
         <p className="mb-4 border border-border bg-surface px-4 py-3 text-sm" role="status">
           You are looking at an older check.{" "}

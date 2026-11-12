@@ -7,10 +7,10 @@ export const STATE_TEXT: Record<AmazonState, string> = {
   not_on_amazon: "Not on Amazon",
 };
 
-/** Where a check came from, in plain words. */
-export function sourceText(c: Pick<AmazonCheck, "source" | "file_name">): string {
-  if (c.source === "api") return "Read from Amazon";
-  return c.file_name ? `Report ${c.file_name}` : "Uploaded report";
+/** Where a check came from, in plain words. midSentence starts it lower case; a file name keeps its own case. */
+export function sourceText(c: Pick<AmazonCheck, "source" | "file_name">, midSentence = false): string {
+  const t = c.source === "api" ? "Read from Amazon" : c.file_name ? `Report ${c.file_name}` : "Uploaded report";
+  return midSentence ? t.charAt(0).toLowerCase() + t.slice(1) : t;
 }
 
 /** "2 sizes differ, 1 size not on Amazon" or "All sizes match". */
