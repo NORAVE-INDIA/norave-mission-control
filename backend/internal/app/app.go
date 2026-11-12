@@ -19,6 +19,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/leads"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
@@ -51,6 +52,9 @@ type Params struct {
 	// AmazonLister and AmazonCreds replace the Selling Partner API reader and the saved keys (tests only).
 	AmazonLister func(amazon.Credentials) amazon.Lister
 	AmazonCreds  func(context.Context) (amazon.Credentials, error)
+	// LeadsSearcher and LeadsKey replace the Google Places client and the saved key (tests only).
+	LeadsSearcher func(key string) leads.Searcher
+	LeadsKey      func(context.Context) (string, error)
 	// Store sends the signed calls to the store. Nil builds it from STORE_INTERNAL_URL and INTERNAL_HMAC_KEYS;
 	// when those are missing the calls stay queued and the tick job sends them later. Tests pass a client that
 	// points at a fake store.
@@ -124,6 +128,19 @@ func Wire(deps *httpapi.Deps, p Params) {
 	if p.AmazonCreds != nil {
 		amazonSvc.Creds = p.AmazonCreds
 	}
+	// Leads read the Google Places key from the Vault on each search, like the Amazon check.
+	leadsSvc := leads.NewService(p.Pool, p.Now)
+	placesIn, _ := integrations.Find(integrations.GooglePlacesKey)
+	leadsSvc.Key = func(ctx context.Context) (string, error) {
+		vals, err := integrations.Values(ctx, p.Pool, cfg.VaultMasterKey, placesIn)
+		return vals["api_key"], err
+	}
+	if p.LeadsSearcher != nil {
+		leadsSvc.NewSearcher = p.LeadsSearcher
+	}
+	if p.LeadsKey != nil {
+		leadsSvc.Key = p.LeadsKey
+	}
 	teamSvc := team.NewService(p.Pool, cfg.PublicBaseURL, cfg.IsDev(), p.Now)
 	chain := auth.NewChain(authSvc, cfg.SessionSecret, cfg.PublicBaseURL)
 	deps.LongTimeout, deps.LongRoute = media.LongTimeout, media.IsLongRoute
@@ -146,6 +163,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		site.Routes(r, siteSvc)
 		outbox.Routes(r, queue)
 		amazon.Routes(r, amazonSvc)
+		leads.Routes(r, leadsSvc)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Require(auth.PermSystemView))
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger})

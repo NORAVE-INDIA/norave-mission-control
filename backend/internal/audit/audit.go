@@ -100,6 +100,10 @@ const (
 	ActionOutboxRetried            = "outbox.retried"
 	ActionAmazonChecked            = "amazon.checked"
 	ActionVariantAmazonSKU         = "variant.amazon_sku_set"
+	// Leads: shops and makers for sourcing.
+	ActionLeadsSaved  = "leads.saved"
+	ActionLeadUpdated = "lead.updated"
+	ActionLeadDeleted = "lead.deleted"
 )
 
 // UnknownVisitor labels a failed sign in where nobody was identified.
@@ -120,6 +124,7 @@ const (
 	EntitySite        = "site"
 	EntityOutbox      = "outbox"
 	EntityAmazonCheck = "amazon_check"
+	EntityLead        = "lead"
 )
 
 // Entry is one thing that happened.

@@ -42,6 +42,9 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "outbox.retried", label: "Store update retried" },
   { value: "amazon.checked", label: "Amazon check" },
   { value: "variant.amazon_sku_set", label: "Amazon SKU changed" },
+  { value: "leads.saved", label: "Leads added" },
+  { value: "lead.updated", label: "Lead changed" },
+  { value: "lead.deleted", label: "Lead deleted" },
   { value: "subbrand.created", label: "Sub brand created" },
   { value: "subbrand.updated", label: "Sub brand changed" },
   { value: "subbrand.deleted", label: "Sub brand deleted" },
@@ -194,6 +197,19 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const from = a?.source === "api" ? "by reading Amazon" : "from an uploaded report";
       if (a?.status === "failed") return `Tried to compare the store with Amazon ${from}, but Amazon did not answer`;
       return `Compared the store with Amazon ${from}: ${a?.differing ?? 0} of ${a?.products ?? 0} products need a look`;
+    }
+    case "leads.saved": {
+      const a = item.after as { saved?: number; source?: string } | null;
+      const n = a?.saved ?? 0;
+      return `Added ${n} ${n === 1 ? "lead" : "leads"} ${a?.source === "csv" ? "from a CSV" : "from Google"}`;
+    }
+    case "lead.updated": {
+      const a = item.after as { name?: string; status?: string } | null;
+      return `Changed the lead ${a?.name ?? ""}`.trim();
+    }
+    case "lead.deleted": {
+      const b = item.before as { name?: string } | null;
+      return `Deleted the lead ${b?.name ?? ""}`.trim();
     }
     case "variant.amazon_sku_set": {
       const a = item.after as { name?: string; sku?: string; amazon_sku?: string | null } | null;

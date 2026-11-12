@@ -500,6 +500,30 @@ type ContentSiteVersion struct {
 	RequestKey      *string    `json:"request_key"`
 }
 
+type OpsLead struct {
+	ID            string         `json:"id"`
+	Kind          string         `json:"kind"`
+	Name          string         `json:"name"`
+	Category      *string        `json:"category"`
+	Phone         *string        `json:"phone"`
+	PhoneDigits   *string        `json:"phone_digits"`
+	Website       *string        `json:"website"`
+	Address       *string        `json:"address"`
+	City          *string        `json:"city"`
+	MapsUrl       *string        `json:"maps_url"`
+	PlaceID       *string        `json:"place_id"`
+	Rating        pgtype.Numeric `json:"rating"`
+	Reviews       *int32         `json:"reviews"`
+	Source        string         `json:"source"`
+	Status        string         `json:"status"`
+	Notes         string         `json:"notes"`
+	NextFollowUp  pgtype.Date    `json:"next_follow_up"`
+	CreatedBy     *string        `json:"created_by"`
+	CreatedByName string         `json:"created_by_name"`
+	CreatedAt     time.Time      `json:"created_at"`
+	UpdatedAt     time.Time      `json:"updated_at"`
+}
+
 type OpsOutbox struct {
 	ID            string     `json:"id"`
 	Target        string     `json:"target"`

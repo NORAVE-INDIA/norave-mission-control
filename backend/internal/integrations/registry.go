@@ -135,11 +135,22 @@ func Registry() []Integration {
 			},
 			Tester: AmazonTester{},
 		},
+		{
+			Key: GooglePlacesKey, Name: "Google Places",
+			Description: "Finds shops and makers by search on the Leads page, with their phone, website and map link. Google bills each search, so set a monthly cap in Google Cloud.",
+			Fields: []Field{
+				{Key: "api_key", Label: "API key (Places API New)", Secret: true},
+			},
+			Tester: GooglePlacesTester{},
+		},
 	}
 }
 
 // AmazonKey is the registry key of the Amazon connection.
 const AmazonKey = "amazon"
+
+// GooglePlacesKey is the registry key of the Google Places connection.
+const GooglePlacesKey = "google_places"
 
 // Find returns the integration with this key.
 func Find(key string) (Integration, bool) {

@@ -62,7 +62,7 @@ func TestIntegrationsAdminViewsButOnlyOwnersSave(t *testing.T) {
 	for _, it := range list.json["items"].([]any) {
 		keys = append(keys, it.(map[string]any)["key"].(string))
 	}
-	if strings.Join(keys, ",") != "turnstile,razorpay,shiprocket,resend,amazon,test_turnstile" {
+	if strings.Join(keys, ",") != "turnstile,razorpay,shiprocket,resend,amazon,google_places,test_turnstile" {
 		t.Fatalf("integrations: %v", keys)
 	}
 	if tr := integrationOf(list, "test_turnstile"); tr["status"] != "live" || tr["store_uses"] != true || tr["last_tested_at"] != nil {
