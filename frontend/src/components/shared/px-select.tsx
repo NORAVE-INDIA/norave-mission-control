@@ -10,6 +10,7 @@ import { useRef, useState } from "react";
 import { PixelHighlight } from "@/components/shared/dropdown/pixel-highlight";
 import { RollText } from "@/components/shared/dropdown/roll-text";
 import { dropdownRow, dropdownSurface } from "@/components/shared/dropdown/surface";
+import { renderUnfold } from "@/components/shared/dropdown/unfold";
 import { cn } from "@/lib/utils";
 
 export type SelectOption = {
@@ -99,7 +100,7 @@ export function PxSelect({ id, value, onChange, items, placeholder, disabled, in
       </Select.Trigger>
       <Select.Portal>
         <Select.Positioner alignItemWithTrigger={false} side="bottom" align="start" sideOffset={6} collisionPadding={12} className="isolate z-50 outline-none">
-          <Select.Popup className={cn(dropdownSurface, "relative w-(--anchor-width) min-w-40 p-1", contentClassName)}>
+          <Select.Popup render={renderUnfold} className={cn(dropdownSurface, "relative w-(--anchor-width) min-w-40 p-1", contentClassName)}>
             <PixelHighlight scrollerRef={listRef} showCheck />
             <Select.List ref={listRef} className="relative max-h-[min(15rem,calc(var(--available-height)-0.5rem))] overflow-y-auto overscroll-contain outline-none">
               {keyed.map((i) => (

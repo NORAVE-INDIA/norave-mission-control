@@ -1,0 +1,92 @@
+"use client";
+
+import { Popover } from "@base-ui/react/popover";
+import { m, useReducedMotion } from "motion/react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+
+import { duration, ease } from "@/lib/motion";
+
+const FULL = "inset(0px 0px 0px 0px)";
+
+/** The trigger's box as an inset of the popup's box, so a clip can start as the button. */
+function insetOf(pop: DOMRect, trigger: DOMRect): string {
+  const t = Math.max(0, trigger.top - pop.top);
+  const r = Math.max(0, pop.right - trigger.right);
+  const b = Math.max(0, pop.bottom - trigger.bottom);
+  const l = Math.max(0, trigger.left - pop.left);
+  return `inset(${t}px ${r}px ${b}px ${l}px)`;
+}
+
+type ExpandingPopupProps = {
+  /** The button the popup lies over. Place the positioner on top of it (negative side offset). */
+  triggerRef: RefObject<HTMLElement | null>;
+  className?: string;
+  /** Gets `settled` once the popup has fully grown, so heavy content can start after the motion. */
+  children: (settled: boolean) => ReactNode;
+};
+
+/**
+ * A Base UI popover popup that grows out of its own button and folds back into
+ * it, with Motion. Render inside `AnimatePresence` with `Popover.Portal keepMounted`
+ * so the fold back plays before it unmounts.
+ */
+export function ExpandingPopup({ triggerRef, className, children }: ExpandingPopupProps) {
+  const innerRef = useRef<HTMLDivElement>(null);
+  const [from, setFrom] = useState<string | null>(null);
+  const [settled, setSettled] = useState(false);
+  const still = useReducedMotion() ?? false;
+
+  // measure once the positioner has placed the popup (two frames: mount, then position)
+  useEffect(() => {
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        const pop = innerRef.current?.parentElement;
+        const trigger = triggerRef.current;
+        setFrom(pop && trigger ? insetOf(pop.getBoundingClientRect(), trigger.getBoundingClientRect()) : FULL);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [triggerRef]);
+
+  const variants = useMemo(
+    () => ({
+      measuring: { opacity: 0 },
+      open: { opacity: 1, clipPath: [from ?? FULL, FULL] },
+      folded: { clipPath: from ?? FULL },
+    }),
+    [from],
+  );
+  const transition = { duration: still ? 0 : duration.base, ease, opacity: { duration: 0 } };
+  // the contents follow the same labels: in once the panel is mostly open, out before it folds
+  const contents = {
+    measuring: { opacity: 0 },
+    open: { opacity: 1, transition: { delay: still ? 0 : duration.base * 0.4, duration: still ? 0 : duration.fast, ease } },
+    folded: { opacity: 0, transition: { duration: still ? 0 : duration.fast * 0.6, ease } },
+  };
+
+  return (
+    <Popover.Popup
+      className={className}
+      render={
+        <m.div
+          variants={variants}
+          initial="measuring"
+          animate={from ? "open" : "measuring"}
+          exit="folded"
+          transition={transition}
+          onAnimationComplete={(name) => {
+            if (name === "open") setSettled(true);
+          }}
+        />
+      }
+    >
+      <m.div ref={innerRef} variants={contents}>
+        {children(settled)}
+      </m.div>
+    </Popover.Popup>
+  );
+}

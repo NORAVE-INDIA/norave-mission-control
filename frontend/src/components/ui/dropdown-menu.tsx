@@ -7,6 +7,7 @@ import { ChevronRightIcon, CheckIcon } from "lucide-react"
 
 import { PixelHighlight } from "@/components/shared/dropdown/pixel-highlight"
 import { dropdownSurface } from "@/components/shared/dropdown/surface"
+import { renderUnfold } from "@/components/shared/dropdown/unfold"
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
@@ -46,6 +47,7 @@ function DropdownMenuContent({
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
+          render={renderUnfold}
           className={cn(dropdownSurface, "relative min-w-40 p-1", className)}
           {...props}
         >

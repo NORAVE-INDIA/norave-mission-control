@@ -2,10 +2,13 @@
 
 import { Popover } from "@base-ui/react/popover";
 import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
+import { AnimatePresence, domAnimation, LazyMotion, m } from "motion/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { ExpandingPopup } from "@/components/shared/dropdown/expanding-popup";
 import { dropdownSurface } from "@/components/shared/dropdown/surface";
 import { GlowRocker } from "@/components/shared/glow-rocker/glow-rocker";
+import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { ResolvedTheme, ThemePreference } from "@/lib/theme/theme";
 import { getResolvedTheme, getThemePreference, setThemePreference, subscribeResolvedTheme, subscribeTheme } from "@/lib/theme/theme-store";
@@ -19,12 +22,15 @@ const LABELS: Record<ThemePreference, { label: string; Icon: LucideIcon }> = {
 /** How long the rocker takes to tip. The page changes theme as it lands. */
 const ROCK_MS = 620;
 
+/** The switch lies over its button, so it grows out of the button and folds back into it. */
+const overButton = ({ anchor }: { anchor: { height: number } }) => -anchor.height;
+
 type ThemeSwitchProps = {
   /** Show the word "Theme" and the current choice next to the icon (used in menus). */
   withLabels?: boolean;
-  /** Fill the available width. */
+  /** Fill the available width. The switch is then as wide as the button. */
   stretch?: boolean;
-  /** Which side of the button the switch opens on. It flips when there is no room. */
+  /** Which way the switch grows from the button. It flips when there is no room. */
   side?: "top" | "bottom";
   align?: "start" | "center" | "end";
   className?: string;
@@ -39,16 +45,20 @@ function useResolvedTheme(): ResolvedTheme {
 }
 
 /**
- * The theme button. It opens a small switch: rock it for Light or Dark, or let
- * the theme follow the phone or computer. Saved in a cookie and applied at once.
+ * The theme button. Pressed, it grows into a small switch (and folds back into
+ * the button when closed): rock it for Light or Dark, or let the theme follow
+ * the phone or computer. Saved in a cookie and applied at once.
  */
 export function ThemeSwitch({ withLabels = false, stretch = false, side = "bottom", align = "end", className }: ThemeSwitchProps) {
   const pref = usePreference();
   const { label, Icon } = LABELS[pref];
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   return (
-    <Popover.Root>
+    <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
+        ref={triggerRef}
         aria-label={`Theme: ${label}. Change theme`}
         title="Change theme"
         className={cn(
@@ -67,13 +77,19 @@ export function ThemeSwitch({ withLabels = false, stretch = false, side = "botto
           </>
         ) : null}
       </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner side={side} align={align} sideOffset={8} collisionPadding={16} className="z-50">
-          <Popover.Popup className={cn(dropdownSurface, "w-64 overflow-hidden p-0")}>
-            <ThemePanel />
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+      <LazyMotion features={domAnimation}>
+        <AnimatePresence>
+          {open ? (
+            <Popover.Portal keepMounted key="theme-switch">
+              <Popover.Positioner side={side} align={align} sideOffset={overButton} collisionPadding={16} className="z-50">
+                <ExpandingPopup triggerRef={triggerRef} className={cn(dropdownSurface, "overflow-hidden p-0", stretch ? "w-(--anchor-width)" : "w-64")}>
+                  {(settled) => <ThemePanel ready={settled} />}
+                </ExpandingPopup>
+              </Popover.Positioner>
+            </Popover.Portal>
+          ) : null}
+        </AnimatePresence>
+      </LazyMotion>
     </Popover.Root>
   );
 }
@@ -87,8 +103,12 @@ function readLook(el: HTMLElement): RockerLook {
   return { glow: v("--rocker-glow"), day: v("--rocker-day"), night: v("--rocker-night"), label: v("--rocker-label"), font: s.fontFamily, tracking: v("--tracking-label") };
 }
 
-/** The inside of the switch: mounted only while it is open, so the 3D scene runs only then. */
-function ThemePanel() {
+/**
+ * The inside of the switch: mounted only while it is open, so the 3D scene runs
+ * only then. The scene starts once the panel has grown (`ready`), so starting it
+ * never stutters the motion.
+ */
+function ThemePanel({ ready }: { ready: boolean }) {
   const pref = usePreference();
   const resolved = useResolvedTheme();
   const sceneRef = useRef<HTMLDivElement>(null);
@@ -99,12 +119,15 @@ function ThemePanel() {
   const waiting = useRef<ThemePreference | null>(null);
 
   useEffect(() => {
-    if (sceneRef.current) setLook(readLook(sceneRef.current));
     return () => {
       if (timer.current) clearTimeout(timer.current);
       if (waiting.current) setThemePreference(waiting.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (ready && sceneRef.current) setLook(readLook(sceneRef.current));
+  }, [ready]);
 
   const apply = (next: ThemePreference, delay: number) => {
     if (timer.current) clearTimeout(timer.current);
@@ -128,7 +151,8 @@ function ThemePanel() {
   const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const shownDark = pending ? pending === "dark" : resolved === "dark";
   const choice = pending ?? pref;
-  const status = choice === "system" ? `Device (${resolved === "dark" ? "Dark" : "Light"})` : LABELS[choice].label;
+  // the theme on screen; when it follows the device, the Match device button shows as on
+  const status = LABELS[choice === "system" ? resolved : choice].label;
 
   return (
     <div className="font-sans">
@@ -136,20 +160,22 @@ function ThemePanel() {
       {/* font-display: any word drawn on the rocker uses the brand serif, never a font of its own */}
       <div ref={sceneRef} className={cn("h-68 w-full font-display", shownDark ? "bg-(--rocker-night)" : "bg-(--rocker-day)")}>
         {look ? (
-          <GlowRocker
-            checked={shownDark}
-            onChange={(dark) => apply(dark ? "dark" : "light", still ? 0 : ROCK_MS)}
-            ariaLabel="Dark theme"
-            offIcon="sun"
-            onIcon="moon"
-            glowColor={look.glow}
-            lightColor={look.day}
-            darkColor={look.night}
-            labelColor={look.label}
-            font={look.font}
-            tracking={look.tracking}
-            duration={ROCK_MS}
-          />
+          <m.div className="size-full" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: still ? 0 : duration.base, ease }}>
+            <GlowRocker
+              checked={shownDark}
+              onChange={(dark) => apply(dark ? "dark" : "light", still ? 0 : ROCK_MS)}
+              ariaLabel="Dark theme"
+              offIcon="sun"
+              onIcon="moon"
+              glowColor={look.glow}
+              lightColor={look.day}
+              darkColor={look.night}
+              labelColor={look.label}
+              font={look.font}
+              tracking={look.tracking}
+              duration={ROCK_MS}
+            />
+          </m.div>
         ) : null}
       </div>
       <div className="flex items-center justify-between gap-3 border-t border-border px-3 py-2">

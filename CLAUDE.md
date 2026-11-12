@@ -73,6 +73,9 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 - **Forms:** React Hook Form plus Zod, field errors from the API shown on the right field.
 - **Loading:** every loading state is a skeleton that mirrors the real layout with varied widths `W = [55, 70, 48, 65, 58, 72]`, exported beside the view. Never a spinner or blank space.
 - **Shared components first.** Search `components/` before building. If a pattern appears twice, extract it. Never a native `<select>`, `<input type="time">`, `window.confirm()` or `alert()`.
+- **Dropdowns:** every dropdown, now and later, is the shared Pixel Select style, the same in the store and Mission Control. Pick one lists use `components/shared/px-select.tsx`; action menus use `components/ui/dropdown-menu.tsx`; both use the pieces in `components/shared/dropdown/`. A button that grows into a panel uses `dropdown/expanding-popup.tsx`. Never build another dropdown.
+- **Fonts:** only Gelasio (`--font-display`) and Inter (`--font-body`). Components brought in from 21st.dev, shadcn or elsewhere lose their own fonts, canvas text included.
+- **Animation:** always Motion (`motion/react`), never hand written CSS keyframes. Heavy content (WebGL, canvas) starts after the motion finishes.
 - **Motion:** Motion (`motion/react`), light use, shared tokens, respects `prefers-reduced-motion`. No `motion.div` per item in lists of 10 or more.
 - **Code:** TypeScript strict, no `any`. Never define a component inside another's body. `React.memo` list items. No file over 700 lines, plan a split past 500.
 - **Copy:** no em dashes or double dashes on screen. Prices like Rs 499. Times 12 hour with uppercase AM/PM. Dates like 12 Nov 2026.

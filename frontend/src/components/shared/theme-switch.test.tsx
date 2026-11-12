@@ -48,7 +48,8 @@ describe("ThemeSwitch", () => {
     await user.keyboard(" ");
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("switch")).not.toBeInTheDocument());
-    expect(document.documentElement.dataset.theme).toBe("dark");
+    // the switch folds away at once; the choice still lands when the rocker would have
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"));
   });
 
   it("Match device hands the choice back to the phone or computer", async () => {
@@ -58,7 +59,7 @@ describe("ThemeSwitch", () => {
     await user.click(await screen.findByRole("button", { name: "Match device" }));
     expect(document.documentElement.dataset.themePref).toBe("system");
     expect(screen.getByRole("button", { name: "Match device" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(/^Device \((Light|Dark)\)$/)).toBeInTheDocument();
+    expect(screen.getByText(/^(Light|Dark)$/)).toBeInTheDocument();
   });
 
   it("the button is at least a 44 px touch target", () => {
