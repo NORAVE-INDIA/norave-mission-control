@@ -43,6 +43,13 @@ type Config struct {
 	SessionSecret string
 	// TOTPKey is the AES-256 key that encrypts 2FA secrets at rest.
 	TOTPKey []byte
+	// DevSkip2FA (DEV_SKIP_2FA=true) lets a local development run sign in with the
+	// password alone: no authenticator screen when joining or signing in, and no
+	// fresh code prompts. Refused in every other environment.
+	DevSkip2FA bool
+	// LooseSignInLimits gives local and staging 100 sign in tries instead of 10 (owner
+	// decision 2026-11-12). Always false in production.
+	LooseSignInLimits bool
 	// TurnstileSecret is the Cloudflare Turnstile secret used to check the sign in widget.
 	TurnstileSecret string
 	// VaultMasterKey wraps the data keys of Vault records (AES-256, 32 bytes). StoreSecretsKey encrypts
@@ -244,6 +251,19 @@ func intOr(s string, def int) (int, error) {
 // loadAuth reads the sign in settings: session secret, 2FA key and Turnstile secret.
 func (c *Config) loadAuth(getenv func(string) string) []error {
 	var errs []error
+	c.LooseSignInLimits = c.Env != EnvProduction
+
+	if v := strings.TrimSpace(getenv("DEV_SKIP_2FA")); v != "" {
+		on, err := strconv.ParseBool(v)
+		switch {
+		case err != nil:
+			errs = append(errs, fmt.Errorf("DEV_SKIP_2FA must be true or false"))
+		case on && !c.IsDev():
+			errs = append(errs, fmt.Errorf("DEV_SKIP_2FA is only allowed when APP_ENV is development"))
+		default:
+			c.DevSkip2FA = on
+		}
+	}
 
 	c.SessionSecret = strings.TrimSpace(getenv("SESSION_SECRET"))
 	switch {

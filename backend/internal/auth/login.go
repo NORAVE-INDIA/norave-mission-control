@@ -195,7 +195,7 @@ func (s *Service) CompleteLogin(ctx context.Context, challengeToken string, in S
 		}
 		return audit.Record(ctx, q, audit.Entry{
 			ActorID: st.ID, ActorLabel: st.FullName, Action: audit.ActionSignedIn, Entity: audit.EntitySession,
-			EntityID: result.ID, After: map[string]any{"method": methodOf(in)},
+			EntityID: result.ID, After: map[string]any{"method": s.signInMethod(in)},
 		})
 	})
 	if errors.Is(err, errWrongCode) {
@@ -236,4 +236,12 @@ func (s *Service) secondFactorFailed(ctx context.Context, challengeID string, tr
 		return challengeExpired()
 	}
 	return invalidCode()
+}
+
+// signInMethod names how the second step was passed, for the audit log.
+func (s *Service) signInMethod(in SecondFactor) string {
+	if s.set.DevSkip2FA {
+		return "development, no code"
+	}
+	return methodOf(in)
 }

@@ -12,11 +12,11 @@ import { Input } from "@/components/ui/input";
 import { ApiError, errorMessage } from "@/lib/api/client";
 
 import { useAcceptInvite } from "../api/hooks";
-import type { Enrol, InviteInfo } from "../api/schemas";
+import type { AcceptInviteResult, InviteInfo } from "../api/schemas";
 import { passwordAcceptable } from "../lib/password-rules";
 import { PasswordHints } from "./password-hints";
 
-type Props = { token: string; invite: InviteInfo; onDone: (enrol: Enrol) => void };
+type Props = { token: string; invite: InviteInfo; onDone: (result: AcceptInviteResult) => void };
 
 /** Step 1 of 3: a welcome by name and choosing a password. */
 export function InvitePasswordStep({ token, invite, onDone }: Props) {

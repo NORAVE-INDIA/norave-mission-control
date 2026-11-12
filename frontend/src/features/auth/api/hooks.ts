@@ -11,7 +11,7 @@ import { authKeys } from "./keys";
 import {
   authConfigSchema,
   deviceSessionsSchema,
-  enrolSchema,
+  acceptInviteSchema,
   inviteDoneSchema,
   inviteInfoSchema,
   loginResponseSchema,
@@ -85,7 +85,7 @@ export function useInviteInfo(token: string) {
 export function useAcceptInvite(token: string) {
   return useMutation({
     mutationFn: (v: { password: string }) =>
-      apiSend("POST", `/v1/auth/invites/${encodeURIComponent(token)}/accept`, v, enrolSchema, { redirectOn401: false }),
+      apiSend("POST", `/v1/auth/invites/${encodeURIComponent(token)}/accept`, v, acceptInviteSchema, { redirectOn401: false }),
   });
 }
 

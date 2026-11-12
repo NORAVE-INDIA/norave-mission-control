@@ -20,6 +20,27 @@ const (
 	lockDuration = 15 * time.Minute
 )
 
+// limits are the sign in tries: per address on the sign in page, on the code
+// and invite steps, and wrong passwords or codes before an account locks.
+type limits struct {
+	login, second int
+	failures      int32
+}
+
+// looseLimits are for local and staging only (Settings.LooseSignInLimits), never production.
+var looseLimits = limits{login: 100, second: 200, failures: 100}
+
+// limitsFor picks the loose limits only when asked for, else the strict ones above.
+func limitsFor(loose bool) limits {
+	if loose {
+		return looseLimits
+	}
+	return limits{login: loginLimit, second: secondLimit, failures: maxFailures}
+}
+
+// limits returns the sign in limits for this run.
+func (s *Service) limits() limits { return limitsFor(s.set.LooseSignInLimits) }
+
 // limitByIP allows n requests per window from one address, then answers 429
 // RATE_LIMITED with Retry-After.
 func limitByIP(n int) func(http.Handler) http.Handler {

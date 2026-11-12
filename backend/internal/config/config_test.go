@@ -310,3 +310,37 @@ func TestLoadVaultDevelopmentDefaults(t *testing.T) {
 		t.Fatal("site key from the environment must win")
 	}
 }
+
+// The password only switch must never reach staging or production.
+func TestLooseSignInLimitsNeverInProduction(t *testing.T) {
+	for _, tc := range []struct {
+		env  string
+		want bool
+	}{{EnvDevelopment, true}, {EnvStaging, true}, {EnvProduction, false}} {
+		c := Config{Env: tc.env}
+		_ = c.loadAuth(env(map[string]string{"APP_ENV": tc.env}))
+		if c.LooseSignInLimits != tc.want {
+			t.Fatalf("%s: LooseSignInLimits = %v, want %v", tc.env, c.LooseSignInLimits, tc.want)
+		}
+	}
+}
+
+func TestDevSkip2FAOnlyInDevelopment(t *testing.T) {
+	c, err := Load(env(map[string]string{"DEV_SKIP_2FA": "true"}))
+	if err != nil || !c.DevSkip2FA {
+		t.Fatalf("development should allow it, got on=%v err=%v", c.DevSkip2FA, err)
+	}
+	for _, e := range []string{"staging", "production"} {
+		_, err := Load(env(map[string]string{"APP_ENV": e, "DEV_SKIP_2FA": "true"}))
+		if err == nil || !strings.Contains(err.Error(), "DEV_SKIP_2FA") {
+			t.Fatalf("%s must refuse DEV_SKIP_2FA, got %v", e, err)
+		}
+	}
+	if _, err := Load(env(map[string]string{"DEV_SKIP_2FA": "maybe"})); err == nil {
+		t.Fatal("a value that is not true or false must be refused")
+	}
+	c, _ = Load(env(map[string]string{}))
+	if c.DevSkip2FA {
+		t.Fatal("it must be off unless set")
+	}
+}

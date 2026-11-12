@@ -26,9 +26,10 @@ func deadline(r *http.Request) (context.Context, context.CancelFunc) {
 // Paths are registered flat, so ProtectedRoutes can add its own under /auth.
 func PublicRoutes(r chi.Router, s *Service) {
 	h := &handler{s: s}
-	invites := limitByIP(secondLimit) // one shared counter for the three invite endpoints
-	r.With(limitByIP(loginLimit)).Post("/auth/login", h.login)
-	r.With(limitByIP(secondLimit)).Post("/auth/login/2fa", h.login2FA)
+	lim := s.limits()
+	invites := limitByIP(lim.second) // one shared counter for the three invite endpoints
+	r.With(limitByIP(lim.login)).Post("/auth/login", h.login)
+	r.With(limitByIP(lim.second)).Post("/auth/login/2fa", h.login2FA)
 	r.Get("/auth/session", h.session)
 	r.With(invites).Get("/auth/invites/{token}", h.inviteInfo)
 	r.With(invites).Post("/auth/invites/{token}/accept", h.inviteAccept)
@@ -40,7 +41,7 @@ func PublicRoutes(r chi.Router, s *Service) {
 func ProtectedRoutes(r chi.Router, s *Service) {
 	h := &handler{s: s}
 	r.Post("/auth/logout", h.logout)
-	r.With(limitByIP(secondLimit)).Post("/auth/step-up", h.stepUp)
+	r.With(limitByIP(s.limits().second)).Post("/auth/step-up", h.stepUp)
 	r.Get("/auth/sessions", h.sessions)
 	r.Delete("/auth/sessions/{id}", h.revokeSession)
 	r.Post("/auth/sessions/revoke-others", h.revokeOthers)
@@ -114,6 +115,17 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 		httpapi.Fail(w, r, err)
 		return
 	}
+	if h.s.DevSkip2FA() {
+		// Local development only: finish the sign in now, without the code screen.
+		res, err := h.s.CompleteLogin(ctx, token, SecondFactor{}, ClientFrom(r))
+		if err != nil {
+			failChallenge(w, r, err)
+			return
+		}
+		SetSessionCookie(w, res.Token)
+		httpapi.JSON(w, http.StatusOK, map[string]any{"next": "done", "session": res.Body})
+		return
+	}
 	SetMFACookie(w, token)
 	httpapi.JSON(w, http.StatusOK, map[string]string{"next": "2fa"})
 }
@@ -178,6 +190,23 @@ func (h *handler) inviteAccept(w http.ResponseWriter, r *http.Request) {
 	start, err := h.s.AcceptInvite(ctx, chi.URLParam(r, "token"), req.Password)
 	if err != nil {
 		httpapi.Fail(w, r, err)
+		return
+	}
+	if h.s.DevSkip2FA() {
+		// Local development only: set the authenticator up behind the scenes and sign
+		// in, so joining is the password alone. The account looks like any other.
+		code, err := CurrentTOTP(start.Secret, h.s.Now())
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		res, err := h.s.FinishEnrolment(ctx, chi.URLParam(r, "token"), start.MFAToken, code, ClientFrom(r))
+		if err != nil {
+			failChallenge(w, r, err)
+			return
+		}
+		SetSessionCookie(w, res.Session.Token)
+		httpapi.JSON(w, http.StatusOK, map[string]any{"next": "done", "session": res.Session.Body})
 		return
 	}
 	SetMFACookie(w, start.MFAToken)

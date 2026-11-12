@@ -82,3 +82,9 @@ func MatchTOTP(secret, code string, now time.Time) (step int64, ok bool) {
 	}
 	return step, ok
 }
+
+// CurrentTOTP is the code for now. Only the local development switch uses it, to
+// finish joining without showing the authenticator screen.
+func CurrentTOTP(secret string, now time.Time) (string, error) {
+	return totp.GenerateCodeCustom(secret, now, totpOpts)
+}

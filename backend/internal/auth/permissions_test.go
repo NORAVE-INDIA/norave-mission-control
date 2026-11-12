@@ -4,18 +4,22 @@ import "testing"
 
 func TestPermissionMatrix(t *testing.T) {
 	all := []Permission{PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
-		PermVaultView, PermVaultManage, PermVaultReveal, PermIntegrationsView, PermIntegrationsManage}
+		PermVaultView, PermVaultManage, PermVaultReveal, PermIntegrationsView, PermIntegrationsManage,
+		PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange}
 	want := map[string]map[Permission]bool{
 		"owner": {PermDashboardView: true, PermSystemView: true, PermTeamView: true, PermTeamManage: true, PermAuditView: true,
 			PermMediaView: true, PermMediaManage: true, PermVaultView: true, PermVaultManage: true, PermVaultReveal: true,
-			PermIntegrationsView: true, PermIntegrationsManage: true},
+			PermIntegrationsView: true, PermIntegrationsManage: true,
+			PermCatalogView: true, PermCatalogManage: true, PermStockAdjust: true, PermPriceChange: true},
 		// Admins see the Integrations screen but never the Vault and cannot save keys.
 		"admin": {PermDashboardView: true, PermSystemView: true, PermTeamView: true, PermTeamManage: true, PermAuditView: true,
-			PermMediaView: true, PermMediaManage: true, PermIntegrationsView: true},
-		"editor":     {PermDashboardView: true, PermSystemView: true, PermMediaView: true, PermMediaManage: true},
-		"operations": {PermDashboardView: true, PermSystemView: true, PermMediaView: true},
-		"finance":    {PermDashboardView: true, PermSystemView: true, PermMediaView: true},
-		"viewer":     {PermDashboardView: true, PermSystemView: true, PermMediaView: true},
+			PermMediaView: true, PermMediaManage: true, PermIntegrationsView: true,
+			PermCatalogView: true, PermCatalogManage: true, PermStockAdjust: true, PermPriceChange: true},
+		// Editors edit the catalog but never prices or stock, operations adjust stock but cannot edit products.
+		"editor":     {PermDashboardView: true, PermSystemView: true, PermMediaView: true, PermMediaManage: true, PermCatalogView: true, PermCatalogManage: true},
+		"operations": {PermDashboardView: true, PermSystemView: true, PermMediaView: true, PermCatalogView: true, PermStockAdjust: true},
+		"finance":    {PermDashboardView: true, PermSystemView: true, PermMediaView: true, PermCatalogView: true},
+		"viewer":     {PermDashboardView: true, PermSystemView: true, PermMediaView: true, PermCatalogView: true},
 	}
 	for role, perms := range want {
 		for _, p := range all {
@@ -40,7 +44,7 @@ func TestPermissionsDefaultDeny(t *testing.T) {
 	if got := PermissionsFor("nobody"); len(got) != 0 {
 		t.Errorf("unknown role must have no permissions, got %v", got)
 	}
-	if got := PermissionsFor("viewer"); len(got) != 3 || got[0] != "dashboard.view" || got[2] != "media.view" {
+	if got := PermissionsFor("viewer"); len(got) != 4 || got[0] != "dashboard.view" || got[2] != "media.view" || got[3] != "catalog.view" {
 		t.Errorf("viewer permissions = %v", got)
 	}
 }

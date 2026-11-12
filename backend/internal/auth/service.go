@@ -32,6 +32,12 @@ type Settings struct {
 	SessionSecret string
 	TOTPKey       []byte
 	Dev           bool
+	// DevSkip2FA: local development only (config refuses it elsewhere). The code step
+	// is treated as passed and every session counts as freshly confirmed.
+	DevSkip2FA bool
+	// LooseSignInLimits: 100 sign in tries instead of 10, for local and staging only
+	// (config sets it false in production, tests force it false).
+	LooseSignInLimits bool
 }
 
 // Service holds the sign in rules: passwords, 2FA, sessions, invites.
@@ -53,6 +59,9 @@ func NewService(d DB, set Settings, ts Turnstile, now func() time.Time) *Service
 
 // Now is the service clock, for the middleware that checks step up.
 func (s *Service) Now() time.Time { return s.now() }
+
+// DevSkip2FA reports the local development switch that skips authenticator codes.
+func (s *Service) DevSkip2FA() bool { return s.set.DevSkip2FA }
 
 // Client is where a request came from.
 type Client struct {
@@ -159,7 +168,7 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Principal, error) 
 	}
 	return &Principal{
 		SessionID: row.SessionID, StaffID: row.StaffID, FullName: row.FullName, Email: row.Email, Role: row.Role,
-		CreatedAt: row.CreatedAt, LastSeenAt: seen, ExpiresAt: row.ExpiresAt, StepUpAt: row.StepUpAt,
+		CreatedAt: row.CreatedAt, LastSeenAt: seen, ExpiresAt: row.ExpiresAt, StepUpAt: s.stepUpAt(row.StepUpAt),
 	}, nil
 }
 
@@ -203,6 +212,9 @@ var errWrongCode = errors.New("wrong code")
 // same one never works twice. It returns false for a wrong code and an error
 // only for a real fault.
 func (s *Service) checkSecondFactor(ctx context.Context, q *dbq.Queries, st dbq.AdminStaffUser, in SecondFactor) (bool, error) {
+	if s.set.DevSkip2FA {
+		return true, nil // local development only, see Settings.DevSkip2FA
+	}
 	now := s.now()
 	if rc := strings.TrimSpace(in.RecoveryCode); rc != "" {
 		if !LooksLikeRecoveryCode(rc) {
@@ -272,4 +284,14 @@ func validationProblem(field, message string) *httpapi.Problem {
 		Status: http.StatusBadRequest, Code: "VALIDATION", Message: "Please check the highlighted fields.",
 		Fields: map[string]string{field: message},
 	}
+}
+
+// stepUpAt is when the person last confirmed with a code. With the local
+// development switch every request counts as just confirmed.
+func (s *Service) stepUpAt(at *time.Time) *time.Time {
+	if s.set.DevSkip2FA {
+		now := s.now()
+		return &now
+	}
+	return at
 }

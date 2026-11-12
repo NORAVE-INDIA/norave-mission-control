@@ -52,5 +52,5 @@ export function InviteFlow({ token }: { token: string }) {
   if (step.name === "codes") {
     return <InviteCodesStep codes={step.codes} email={invite.data.email} onContinue={() => hardNavigate("/")} />;
   }
-  return <InvitePasswordStep token={token} invite={invite.data} onDone={(enrol) => setStep({ name: "scan", enrol })} />;
+  return <InvitePasswordStep token={token} invite={invite.data} onDone={(r) => ("next" in r ? hardNavigate("/") : setStep({ name: "scan", enrol: r }))} />;
 }

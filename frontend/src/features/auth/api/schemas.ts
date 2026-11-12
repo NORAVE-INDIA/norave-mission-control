@@ -35,7 +35,11 @@ export type Permission =
   | "vault.manage"
   | "vault.reveal"
   | "integrations.view"
-  | "integrations.manage";
+  | "integrations.manage"
+  | "catalog.view"
+  | "catalog.manage"
+  | "stock.adjust"
+  | "price.change";
 
 export const sessionSchema = z.object({
   user: z.object({ id: z.string(), full_name: z.string(), email: z.string(), role: roleSchema }),
@@ -47,13 +51,18 @@ export const sessionSchema = z.object({
 });
 export type SessionBody = z.infer<typeof sessionSchema>;
 
-export const loginResponseSchema = z.object({ next: z.literal("2fa") });
+// "done" only on a local development run with DEV_SKIP_2FA: signed in with the password alone.
+const signedInSchema = z.object({ next: z.literal("done"), session: sessionSchema });
+export const loginResponseSchema = z.union([z.object({ next: z.literal("2fa") }), signedInSchema]);
 
 export const inviteInfoSchema = z.object({ full_name: z.string(), email: z.string() });
 export type InviteInfo = z.infer<typeof inviteInfoSchema>;
 
 export const enrolSchema = z.object({ otpauth_url: z.string(), qr_png: z.string(), secret: z.string() });
 export type Enrol = z.infer<typeof enrolSchema>;
+/** Choosing a password answers with the authenticator to scan, or (local DEV_SKIP_2FA) signed in already. */
+export const acceptInviteSchema = z.union([enrolSchema, signedInSchema]);
+export type AcceptInviteResult = z.infer<typeof acceptInviteSchema>;
 
 const codesSchema = z.array(z.string()).min(1);
 export const inviteDoneSchema = z.object({ recovery_codes: codesSchema, session: sessionSchema });

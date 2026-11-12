@@ -12,7 +12,7 @@ import { Turnstile } from "@/components/shared/turnstile";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
-import { ApiError, safeNext } from "@/lib/api/client";
+import { ApiError, hardNavigate, safeNext } from "@/lib/api/client";
 
 import { useLogin, useTurnstileSiteKey } from "../api/hooks";
 import { signInMessage } from "../lib/messages";
@@ -53,7 +53,8 @@ export function LoginForm() {
     login.mutate(
       { email: values.email, password: values.password, turnstile_token: token },
       {
-        onSuccess: () => router.push(next === "/" ? "/login/verify" : `/login/verify?next=${encodeURIComponent(next)}`),
+        onSuccess: (res) =>
+          res.next === "done" ? hardNavigate(next) : router.push(next === "/" ? "/login/verify" : `/login/verify?next=${encodeURIComponent(next)}`),
         onError: (e) => {
           // A Cloudflare pass can be used once, so every failure starts the check again.
           setResetSignal((n) => n + 1);

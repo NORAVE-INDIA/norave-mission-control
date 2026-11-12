@@ -18,6 +18,11 @@ const (
 	PermVaultReveal        Permission = "vault.reveal"
 	PermIntegrationsView   Permission = "integrations.view"
 	PermIntegrationsManage Permission = "integrations.manage"
+
+	PermCatalogView   Permission = "catalog.view"
+	PermCatalogManage Permission = "catalog.manage"
+	PermStockAdjust   Permission = "stock.adjust"
+	PermPriceChange   Permission = "price.change"
 )
 
 // Role names, as stored in admin.staff_users.role.
@@ -34,26 +39,31 @@ const (
 var allPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
 	PermVaultView, PermVaultManage, PermVaultReveal, PermIntegrationsView, PermIntegrationsManage,
+	PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange,
 }
 
 // adminPermissions is everything except the Vault and changing integration keys, which stay with owners.
 // Admins may look at the Integrations screen.
 var adminPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
-	PermIntegrationsView,
+	PermIntegrationsView, PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange,
 }
 
-// staffPermissions is what every role has: the dashboard, system health and a look at the media library.
-var staffPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView}
+// staffPermissions is what every role has: the dashboard, system health and a look at the media library and
+// the catalog.
+var staffPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView}
 
-// editorPermissions adds managing media to the staff basics.
-var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermMediaManage}
+// editorPermissions adds managing media and the catalog to the staff basics. Editors never change prices.
+var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermMediaManage, PermCatalogView, PermCatalogManage}
+
+// operationsPermissions adds adjusting stock to the staff basics. Operations cannot edit products.
+var operationsPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermStockAdjust}
 
 var rolePermissions = map[string][]Permission{
 	RoleOwner:      allPermissions,
 	RoleAdmin:      adminPermissions,
 	RoleEditor:     editorPermissions,
-	RoleOperations: staffPermissions,
+	RoleOperations: operationsPermissions,
 	RoleFinance:    staffPermissions,
 	RoleViewer:     staffPermissions,
 }
