@@ -74,6 +74,23 @@ export const productImageSchema = z.object({
 });
 export type ProductImage = z.infer<typeof productImageSchema>;
 
+/** One look of the runway lookbook: a see-through picture of the model and the pieces worn in it. */
+export const lookSchema = z.object({
+  asset_id: z.string(),
+  url_orig_640: z.string().nullish(),
+  thumb_url: z.string().nullish(),
+  alt_text: z.string(),
+  position: z.number(),
+  pieces: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
+});
+export type Look = z.infer<typeof lookSchema>;
+
+export const lookbookSchema = z.object({ enabled: z.boolean().default(false), looks: z.array(lookSchema).default([]) });
+export type Lookbook = z.infer<typeof lookbookSchema>;
+
+/** What the editor sends: the switch and each look's picture with its pieces. */
+export type LookbookInput = { enabled: boolean; looks: { asset_id: string; piece_product_ids: string[] }[] };
+
 export const readinessItemSchema = z.object({
   code: z.string(),
   message: z.string(),
@@ -116,6 +133,7 @@ export const productSchema = z.object({
   care_phone: z.string().nullish(),
   care_email: z.string().nullish(),
   images: z.array(productImageSchema).default([]),
+  lookbook: lookbookSchema.default({ enabled: false, looks: [] }),
   options: z.object({ sizes: z.array(z.string()).default([]), colours: z.array(z.string()).default([]) }).default({ sizes: [], colours: [] }),
   variants: z.array(variantSchema).default([]),
   collections: z.array(z.object({ id: z.string(), name: z.string() })).default([]),

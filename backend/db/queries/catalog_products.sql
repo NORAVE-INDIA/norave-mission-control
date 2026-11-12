@@ -74,6 +74,7 @@ UPDATE catalog.products SET
   maker_address = sqlc.narg(maker_address), net_quantity_count = sqlc.narg(net_quantity_count),
   net_quantity_unit = sqlc.narg(net_quantity_unit), made_on = sqlc.narg(made_on)::date, made_kind = sqlc.narg(made_kind),
   care_name = sqlc.narg(care_name), care_phone = sqlc.narg(care_phone), care_email = sqlc.narg(care_email),
+  lookbook_enabled = sqlc.arg(lookbook_enabled),
   version = version + 1
 WHERE id = sqlc.arg(id);
 
@@ -176,3 +177,25 @@ UPDATE catalog.products SET uses_size = sqlc.arg(uses_size), uses_colour = sqlc.
 
 -- name: SetProductImagePosition :exec
 UPDATE catalog.product_images SET position = sqlc.arg(position) WHERE product_id = sqlc.arg(product_id) AND asset_id = sqlc.arg(asset_id);
+
+-- Lookbook looks (S6a) --------------------------------------------------------
+
+-- name: ListProductLooks :many
+SELECT l.asset_id, l.position, l.piece_product_ids, a.alt_text, a.variants
+FROM catalog.product_looks l JOIN catalog.media_assets a ON a.id = l.asset_id
+WHERE l.product_id = $1 ORDER BY l.position;
+
+-- name: DeleteProductLooks :exec
+DELETE FROM catalog.product_looks WHERE product_id = $1;
+
+-- name: InsertProductLook :exec
+INSERT INTO catalog.product_looks (product_id, asset_id, position, piece_product_ids)
+VALUES (sqlc.arg(product_id), sqlc.arg(asset_id), sqlc.arg(position), sqlc.arg(piece_product_ids)::uuid[]);
+
+-- name: SetProductLookbookEnabled :exec
+-- The lookbook switch of a draft. Saved at once like pictures, so no version bump.
+UPDATE catalog.products SET lookbook_enabled = sqlc.arg(lookbook_enabled) WHERE id = sqlc.arg(id);
+
+-- name: LookPieceNames :many
+-- Names of products that are not deleted, for the pieces of a look.
+SELECT id, name FROM catalog.products WHERE id = ANY(sqlc.arg(ids)::uuid[]) AND deleted_at IS NULL;

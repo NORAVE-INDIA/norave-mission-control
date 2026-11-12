@@ -82,6 +82,30 @@ type imagesBody struct {
 	AssetIDs *[]string `json:"asset_ids" validate:"required"`
 }
 
+type lookbookBody struct {
+	Enabled bool         `json:"enabled"`
+	Looks   *[]LookInput `json:"looks" validate:"required"`
+}
+
+func (h *handler) putLookbook(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "product")
+	if !ok {
+		return
+	}
+	var req lookbookBody
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	p, err := h.s.SetLookbook(ctx, actorOf(r), id, LookbookInput{Enabled: req.Enabled, Looks: *req.Looks})
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, p)
+}
+
 func (h *handler) putImages(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "product")
 	if !ok {

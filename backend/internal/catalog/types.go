@@ -21,6 +21,23 @@ type Image struct {
 	Position   int    `json:"position"`
 }
 
+// Look is one look of the runway lookbook: a see-through picture of the model wearing the product, and the
+// pieces worn in it (other products, shown beside the look with their prices).
+type Look struct {
+	AssetID    string    `json:"asset_id"`
+	URLOrig640 string    `json:"url_orig_640"`
+	ThumbURL   string    `json:"thumb_url"`
+	AltText    string    `json:"alt_text"`
+	Position   int       `json:"position"`
+	Pieces     []NameRef `json:"pieces"`
+}
+
+// Lookbook is the product's runway lookbook: the switch and its looks.
+type Lookbook struct {
+	Enabled bool   `json:"enabled"`
+	Looks   []Look `json:"looks"`
+}
+
 // PriceView is a price in force or pending.
 type PriceView struct {
 	PricePaise int64      `json:"price_paise"`
@@ -124,6 +141,7 @@ type Product struct {
 	DeletedAt          *time.Time        `json:"deleted_at"`
 	CanEdit            bool              `json:"can_edit"`
 	Images             []Image           `json:"images"`
+	Lookbook           Lookbook          `json:"lookbook"`
 	Options            Options           `json:"options"`
 	Variants           []Variant         `json:"variants"`
 	Collections        []NameRef         `json:"collections"`

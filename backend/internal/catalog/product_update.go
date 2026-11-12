@@ -88,6 +88,9 @@ func (s *Service) UpdateProduct(ctx context.Context, actor Actor, id string, pat
 				if err := relabelImages(ctx, q, id, edit.Name); err != nil {
 					return err
 				}
+				if err := relabelLooks(ctx, q, id, edit.Name); err != nil {
+					return err
+				}
 			}
 		}
 		b["name"], a["name"] = before.Name, edit.Name

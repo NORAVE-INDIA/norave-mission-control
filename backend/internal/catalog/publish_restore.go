@@ -125,10 +125,18 @@ func (s *Service) RestoreProductVersion(ctx context.Context, actor Actor, id str
 			}
 			skipped = append(skipped, more...)
 		}
+		var looks []LookInput
+		if raw, ok := snapLooks(snap); ok {
+			var more []Skipped
+			if looks, more, err = tx.usableLooks(ctx, raw); err != nil {
+				return err
+			}
+			skipped = append(skipped, more...)
+		}
 		if row.Status == publish.Active {
-			err = s.restoreIntoWorkCopy(ctx, q, actor, row, wc, live, desired, images, n)
+			err = s.restoreIntoWorkCopy(ctx, q, actor, row, wc, live, desired, images, looks, n)
 		} else {
-			err = s.restoreIntoDraft(ctx, q, actor, row, live, desired, images, n)
+			err = s.restoreIntoDraft(ctx, q, actor, row, live, desired, images, looks, n)
 		}
 		if err != nil {
 			return err
@@ -184,7 +192,7 @@ func (s *Service) checkRestoredProduct(ctx context.Context, q *dbq.Queries, row 
 }
 
 // restoreIntoWorkCopy saves the restored content as the working copy of a live product.
-func (s *Service) restoreIntoWorkCopy(ctx context.Context, q *dbq.Queries, actor Actor, row dbq.CatalogProduct, wc workCopy, live, desired productEdit, images []string, n int) error {
+func (s *Service) restoreIntoWorkCopy(ctx context.Context, q *dbq.Queries, actor Actor, row dbq.CatalogProduct, wc workCopy, live, desired productEdit, images []string, looks []LookInput, n int) error {
 	next := editPayload(live, desired)
 	for k, v := range wc {
 		if !editKeys[k] {
@@ -207,6 +215,22 @@ func (s *Service) restoreIntoWorkCopy(ctx context.Context, q *dbq.Queries, actor
 			return err
 		}
 	}
+	if looks != nil {
+		liveList, err := liveLooks(ctx, q, row.ID)
+		if err != nil {
+			return err
+		}
+		old, _ := wc.looks()
+		if sameLooks(looks, liveList) {
+			delete(next, keyLooks)
+			looks = nil
+		} else {
+			next.set(keyLooks, looks)
+		}
+		if err := useDraftLooks(ctx, q, row.ID, row.Name, old, looks); err != nil {
+			return err
+		}
+	}
 	next.set(keyRestoredFrom, n)
 	if err := saveWorkCopy(ctx, q, actor, entityProduct, row.ID, next, row.PublishedVersion); err != nil {
 		return err
@@ -215,7 +239,7 @@ func (s *Service) restoreIntoWorkCopy(ctx context.Context, q *dbq.Queries, actor
 }
 
 // restoreIntoDraft changes a draft in place and marks the next publish as a restore.
-func (s *Service) restoreIntoDraft(ctx context.Context, q *dbq.Queries, actor Actor, row dbq.CatalogProduct, live, desired productEdit, images []string, n int) error {
+func (s *Service) restoreIntoDraft(ctx context.Context, q *dbq.Queries, actor Actor, row dbq.CatalogProduct, live, desired productEdit, images []string, looks []LookInput, n int) error {
 	if desired.Slug != live.Slug {
 		if err := s.moveSlug(ctx, q, row, desired.Slug); err != nil {
 			return err
@@ -230,6 +254,15 @@ func (s *Service) restoreIntoDraft(ctx context.Context, q *dbq.Queries, actor Ac
 		}
 	} else if desired.Name != live.Name {
 		if err := relabelImages(ctx, q, row.ID, desired.Name); err != nil {
+			return err
+		}
+	}
+	if looks != nil {
+		if err := replaceLiveLooks(ctx, q, row.ID, desired.Name, looks); err != nil {
+			return err
+		}
+	} else if desired.Name != live.Name {
+		if err := relabelLooks(ctx, q, row.ID, desired.Name); err != nil {
 			return err
 		}
 	}

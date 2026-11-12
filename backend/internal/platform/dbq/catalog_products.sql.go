@@ -81,6 +81,15 @@ func (q *Queries) DeleteProductImages(ctx context.Context, productID string) err
 	return err
 }
 
+const deleteProductLooks = `-- name: DeleteProductLooks :exec
+DELETE FROM catalog.product_looks WHERE product_id = $1
+`
+
+func (q *Queries) DeleteProductLooks(ctx context.Context, productID string) error {
+	_, err := q.db.Exec(ctx, deleteProductLooks, productID)
+	return err
+}
+
 const deleteProductOptions = `-- name: DeleteProductOptions :exec
 DELETE FROM catalog.product_options WHERE product_id = $1
 `
@@ -165,7 +174,7 @@ func (q *Queries) DuplicateProduct(ctx context.Context, arg DuplicateProductPara
 }
 
 const getProduct = `-- name: GetProduct :one
-SELECT id, slug, name, description, status, created_at, updated_at, deleted_at, sku_prefix, sub_brand_id, version, uses_size, uses_colour, first_published_at, seo_title, seo_description, hsn_code, gst_rate_bp, gst_over_rate_bp, gst_band_limit_paise, amazon_asin, country_of_origin, maker_kind, maker_name, maker_address, net_quantity_count, net_quantity_unit, made_on, made_kind, care_name, care_phone, care_email, deleted_by, published_version, published_at, archived_at FROM catalog.products WHERE id = $1
+SELECT id, slug, name, description, status, created_at, updated_at, deleted_at, sku_prefix, sub_brand_id, version, uses_size, uses_colour, first_published_at, seo_title, seo_description, hsn_code, gst_rate_bp, gst_over_rate_bp, gst_band_limit_paise, amazon_asin, country_of_origin, maker_kind, maker_name, maker_address, net_quantity_count, net_quantity_unit, made_on, made_kind, care_name, care_phone, care_email, deleted_by, published_version, published_at, archived_at, lookbook_enabled FROM catalog.products WHERE id = $1
 `
 
 func (q *Queries) GetProduct(ctx context.Context, id string) (CatalogProduct, error) {
@@ -208,6 +217,7 @@ func (q *Queries) GetProduct(ctx context.Context, id string) (CatalogProduct, er
 		&i.PublishedVersion,
 		&i.PublishedAt,
 		&i.ArchivedAt,
+		&i.LookbookEnabled,
 	)
 	return i, err
 }
@@ -262,6 +272,28 @@ type InsertProductImageParams struct {
 
 func (q *Queries) InsertProductImage(ctx context.Context, arg InsertProductImageParams) error {
 	_, err := q.db.Exec(ctx, insertProductImage, arg.ProductID, arg.AssetID, arg.Position)
+	return err
+}
+
+const insertProductLook = `-- name: InsertProductLook :exec
+INSERT INTO catalog.product_looks (product_id, asset_id, position, piece_product_ids)
+VALUES ($1, $2, $3, $4::uuid[])
+`
+
+type InsertProductLookParams struct {
+	ProductID       string   `json:"product_id"`
+	AssetID         string   `json:"asset_id"`
+	Position        int32    `json:"position"`
+	PieceProductIds []string `json:"piece_product_ids"`
+}
+
+func (q *Queries) InsertProductLook(ctx context.Context, arg InsertProductLookParams) error {
+	_, err := q.db.Exec(ctx, insertProductLook,
+		arg.ProductID,
+		arg.AssetID,
+		arg.Position,
+		arg.PieceProductIds,
+	)
 	return err
 }
 
@@ -419,6 +451,48 @@ func (q *Queries) ListProductImages(ctx context.Context, productID string) ([]Li
 	return items, nil
 }
 
+const listProductLooks = `-- name: ListProductLooks :many
+
+SELECT l.asset_id, l.position, l.piece_product_ids, a.alt_text, a.variants
+FROM catalog.product_looks l JOIN catalog.media_assets a ON a.id = l.asset_id
+WHERE l.product_id = $1 ORDER BY l.position
+`
+
+type ListProductLooksRow struct {
+	AssetID         string   `json:"asset_id"`
+	Position        int32    `json:"position"`
+	PieceProductIds []string `json:"piece_product_ids"`
+	AltText         string   `json:"alt_text"`
+	Variants        []byte   `json:"variants"`
+}
+
+// Lookbook looks (S6a) --------------------------------------------------------
+func (q *Queries) ListProductLooks(ctx context.Context, productID string) ([]ListProductLooksRow, error) {
+	rows, err := q.db.Query(ctx, listProductLooks, productID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProductLooksRow{}
+	for rows.Next() {
+		var i ListProductLooksRow
+		if err := rows.Scan(
+			&i.AssetID,
+			&i.Position,
+			&i.PieceProductIds,
+			&i.AltText,
+			&i.Variants,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProductOptions = `-- name: ListProductOptions :many
 
 SELECT kind, value FROM catalog.product_options WHERE product_id = $1 ORDER BY kind, position, id
@@ -516,7 +590,7 @@ func (q *Queries) ListSubBrands(ctx context.Context) ([]ListSubBrandsRow, error)
 }
 
 const lockProduct = `-- name: LockProduct :one
-SELECT id, slug, name, description, status, created_at, updated_at, deleted_at, sku_prefix, sub_brand_id, version, uses_size, uses_colour, first_published_at, seo_title, seo_description, hsn_code, gst_rate_bp, gst_over_rate_bp, gst_band_limit_paise, amazon_asin, country_of_origin, maker_kind, maker_name, maker_address, net_quantity_count, net_quantity_unit, made_on, made_kind, care_name, care_phone, care_email, deleted_by, published_version, published_at, archived_at FROM catalog.products WHERE id = $1 FOR UPDATE
+SELECT id, slug, name, description, status, created_at, updated_at, deleted_at, sku_prefix, sub_brand_id, version, uses_size, uses_colour, first_published_at, seo_title, seo_description, hsn_code, gst_rate_bp, gst_over_rate_bp, gst_band_limit_paise, amazon_asin, country_of_origin, maker_kind, maker_name, maker_address, net_quantity_count, net_quantity_unit, made_on, made_kind, care_name, care_phone, care_email, deleted_by, published_version, published_at, archived_at, lookbook_enabled FROM catalog.products WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockProduct(ctx context.Context, id string) (CatalogProduct, error) {
@@ -559,6 +633,7 @@ func (q *Queries) LockProduct(ctx context.Context, id string) (CatalogProduct, e
 		&i.PublishedVersion,
 		&i.PublishedAt,
 		&i.ArchivedAt,
+		&i.LookbookEnabled,
 	)
 	return i, err
 }
@@ -589,6 +664,36 @@ func (q *Queries) LockSubBrand(ctx context.Context, id string) (LockSubBrandRow,
 	var i LockSubBrandRow
 	err := row.Scan(&i.ID, &i.Name)
 	return i, err
+}
+
+const lookPieceNames = `-- name: LookPieceNames :many
+SELECT id, name FROM catalog.products WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+`
+
+type LookPieceNamesRow struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Names of products that are not deleted, for the pieces of a look.
+func (q *Queries) LookPieceNames(ctx context.Context, ids []string) ([]LookPieceNamesRow, error) {
+	rows, err := q.db.Query(ctx, lookPieceNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookPieceNamesRow{}
+	for rows.Next() {
+		var i LookPieceNamesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const productHeldStock = `-- name: ProductHeldStock :one
@@ -707,6 +812,21 @@ func (q *Queries) SetProductImagePosition(ctx context.Context, arg SetProductIma
 	return err
 }
 
+const setProductLookbookEnabled = `-- name: SetProductLookbookEnabled :exec
+UPDATE catalog.products SET lookbook_enabled = $1 WHERE id = $2
+`
+
+type SetProductLookbookEnabledParams struct {
+	LookbookEnabled bool   `json:"lookbook_enabled"`
+	ID              string `json:"id"`
+}
+
+// The lookbook switch of a draft. Saved at once like pictures, so no version bump.
+func (q *Queries) SetProductLookbookEnabled(ctx context.Context, arg SetProductLookbookEnabledParams) error {
+	_, err := q.db.Exec(ctx, setProductLookbookEnabled, arg.LookbookEnabled, arg.ID)
+	return err
+}
+
 const setProductUses = `-- name: SetProductUses :exec
 UPDATE catalog.products SET uses_size = $1, uses_colour = $2 WHERE id = $3
 `
@@ -784,8 +904,9 @@ UPDATE catalog.products SET
   maker_address = $18, net_quantity_count = $19,
   net_quantity_unit = $20, made_on = $21::date, made_kind = $22,
   care_name = $23, care_phone = $24, care_email = $25,
+  lookbook_enabled = $26,
   version = version + 1
-WHERE id = $26
+WHERE id = $27
 `
 
 type UpdateProductParams struct {
@@ -814,6 +935,7 @@ type UpdateProductParams struct {
 	CareName          *string     `json:"care_name"`
 	CarePhone         *string     `json:"care_phone"`
 	CareEmail         *string     `json:"care_email"`
+	LookbookEnabled   bool        `json:"lookbook_enabled"`
 	ID                string      `json:"id"`
 }
 
@@ -845,6 +967,7 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) er
 		arg.CareName,
 		arg.CarePhone,
 		arg.CareEmail,
+		arg.LookbookEnabled,
 		arg.ID,
 	)
 	return err

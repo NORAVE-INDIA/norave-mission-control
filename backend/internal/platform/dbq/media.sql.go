@@ -541,8 +541,9 @@ const markMediaReady = `-- name: MarkMediaReady :exec
 UPDATE catalog.media_assets SET
   status = 'ready', content_type = $1, bytes = $2, width = $3,
   height = $4, sha256 = $5, alt_text = $6, variant_version = 1,
-  variants = $7, share_key = $8, master_key = $9, failure_reason = NULL
-WHERE id = $10 AND status = 'pending'
+  variants = $7, share_key = $8, master_key = $9, failure_reason = NULL,
+  has_alpha = $10
+WHERE id = $11 AND status = 'pending'
 `
 
 type MarkMediaReadyParams struct {
@@ -555,6 +556,7 @@ type MarkMediaReadyParams struct {
 	Variants    []byte  `json:"variants"`
 	ShareKey    *string `json:"share_key"`
 	MasterKey   *string `json:"master_key"`
+	HasAlpha    *bool   `json:"has_alpha"`
 	ID          string  `json:"id"`
 }
 
@@ -569,6 +571,7 @@ func (q *Queries) MarkMediaReady(ctx context.Context, arg MarkMediaReadyParams) 
 		arg.Variants,
 		arg.ShareKey,
 		arg.MasterKey,
+		arg.HasAlpha,
 		arg.ID,
 	)
 	return err

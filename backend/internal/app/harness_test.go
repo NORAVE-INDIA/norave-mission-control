@@ -233,6 +233,7 @@ func (e *env) cleanup() {
 		`DELETE FROM admin.audit_log WHERE actor_id = ANY($1::uuid[]) OR entity_id = ANY($1::text[])
 		   OR ip <<= ($2::text || '/48')::inet OR actor_label = ('command line (' || $3::text || ')')
 		   OR request_id = ANY($4::text[])`,
+		`DELETE FROM catalog.product_looks WHERE asset_id IN (SELECT id FROM catalog.media_assets WHERE uploaded_by = ANY($1::uuid[]))`,
 		`DELETE FROM catalog.media_usages WHERE asset_id IN (SELECT id FROM catalog.media_assets WHERE uploaded_by = ANY($1::uuid[]))`,
 		`DELETE FROM catalog.media_assets WHERE uploaded_by = ANY($1::uuid[])`,
 		`DELETE FROM vault.items WHERE created_by = ANY($1::uuid[]) OR updated_by = ANY($1::uuid[])`,

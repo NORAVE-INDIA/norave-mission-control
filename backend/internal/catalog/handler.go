@@ -41,6 +41,7 @@ func Routes(r chi.Router, s *Service) {
 	view.Get("/products/{id}", h.getProduct)
 	manage.Patch("/products/{id}", h.patchProduct)
 	manage.Put("/products/{id}/images", h.putImages)
+	manage.Put("/products/{id}/lookbook", h.putLookbook)
 	manage.Delete("/products/{id}", h.deleteProduct)
 	manage.Post("/products/{id}/restore", h.restoreProduct)
 	manage.Post("/products/{id}/duplicate", h.duplicateProduct)

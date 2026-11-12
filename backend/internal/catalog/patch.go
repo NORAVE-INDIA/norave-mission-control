@@ -89,10 +89,12 @@ type productEdit struct {
 	CareEmail      string `json:"care_email"`
 	UsesSize       bool   `json:"uses_size"`
 	UsesColour     bool   `json:"uses_colour"`
-	GSTRate        *int   `json:"gst_rate_percent"` // GST in percent
-	GSTOver        *int   `json:"gst_over_rate_percent"`
-	NetCount       *int   `json:"net_quantity_count"`
-	BandLimit      *int64 `json:"gst_band_limit_paise"`
+	// LookbookEnabled is set from the Lookbook section (SetLookbook), never from a patch.
+	LookbookEnabled bool   `json:"lookbook_enabled"`
+	GSTRate         *int   `json:"gst_rate_percent"` // GST in percent
+	GSTOver         *int   `json:"gst_over_rate_percent"`
+	NetCount        *int   `json:"net_quantity_count"`
+	BandLimit       *int64 `json:"gst_band_limit_paise"`
 }
 
 func percentOf(bp *int32) *int {
@@ -117,7 +119,7 @@ func editFromRow(r dbq.CatalogProduct) productEdit {
 		SEOTitle: deref(r.SeoTitle), SEODescription: deref(r.SeoDescription), HSN: deref(r.HsnCode), ASIN: deref(r.AmazonAsin),
 		Country: r.CountryOfOrigin, MakerKind: deref(r.MakerKind), MakerName: deref(r.MakerName), MakerAddress: deref(r.MakerAddress),
 		NetUnit: deref(r.NetQuantityUnit), MadeKind: deref(r.MadeKind), CareName: deref(r.CareName), CarePhone: deref(r.CarePhone),
-		CareEmail: deref(r.CareEmail), UsesSize: r.UsesSize, UsesColour: r.UsesColour,
+		CareEmail: deref(r.CareEmail), UsesSize: r.UsesSize, UsesColour: r.UsesColour, LookbookEnabled: r.LookbookEnabled,
 		GSTRate: percentOf(r.GstRateBp), GSTOver: percentOf(r.GstOverRateBp), NetCount: intOf(r.NetQuantityCount), BandLimit: r.GstBandLimitPaise,
 	}
 	if r.MadeOn.Valid {
@@ -155,7 +157,7 @@ func (e productEdit) params(id string) dbq.UpdateProductParams {
 		CountryOfOrigin: e.Country, MakerKind: nilIfEmpty(e.MakerKind), MakerName: nilIfEmpty(e.MakerName),
 		MakerAddress: nilIfEmpty(e.MakerAddress), NetQuantityCount: countOf(e.NetCount), NetQuantityUnit: nilIfEmpty(e.NetUnit),
 		MadeOn: madeOn, MadeKind: nilIfEmpty(e.MadeKind), CareName: nilIfEmpty(e.CareName), CarePhone: nilIfEmpty(e.CarePhone),
-		CareEmail: nilIfEmpty(e.CareEmail),
+		CareEmail: nilIfEmpty(e.CareEmail), LookbookEnabled: e.LookbookEnabled,
 	}
 }
 

@@ -14,7 +14,7 @@ import (
 // alt texts, product names). It never holds a secret.
 
 // productSnapshot builds the snapshot of a product from its fields, pictures and variants.
-func productSnapshot(edit productEdit, imgs []Image, subBrandName string, variants []Variant) map[string]any {
+func productSnapshot(edit productEdit, imgs []Image, looks []Look, subBrandName string, variants []Variant) map[string]any {
 	m := toMap(edit)
 	ids := make([]string, 0, len(imgs))
 	alts := map[string]string{}
@@ -23,6 +23,7 @@ func productSnapshot(edit productEdit, imgs []Image, subBrandName string, varian
 		alts[i.AssetID] = i.AltText
 	}
 	m[keyImages], m["image_alts"], m["sub_brand_name"] = ids, alts, subBrandName
+	lookSnapshotFields(m, looks)
 	list := make([]map[string]any, 0, len(variants))
 	for _, v := range variants {
 		item := map[string]any{"sku": v.SKU, "size": v.Size, "colour": v.Colour, "status": v.Status}
@@ -70,6 +71,16 @@ func (s *Service) contentSnapshot(ctx context.Context, id string, merge bool) (m
 	if err != nil {
 		return nil, err
 	}
+	rawLooks, ok := wc.looks()
+	if !ok {
+		if rawLooks, err = liveLooks(ctx, s.q, id); err != nil {
+			return nil, err
+		}
+	}
+	looks, err := s.lookViews(ctx, rawLooks)
+	if err != nil {
+		return nil, err
+	}
 	sub := ""
 	if edit.SubBrandID != "" {
 		if sub, err = s.q.GetProductSubBrandName(ctx, edit.SubBrandID); err != nil && !noRows(err) {
@@ -80,7 +91,7 @@ func (s *Service) contentSnapshot(ctx context.Context, id string, merge bool) (m
 	if err != nil {
 		return nil, err
 	}
-	return productSnapshot(edit, imgs, sub, vs), nil
+	return productSnapshot(edit, imgs, looks, sub, vs), nil
 }
 
 // collectionSnapshot builds the snapshot of a collection.

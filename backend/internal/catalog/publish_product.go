@@ -88,7 +88,19 @@ func (s *Service) applyWorkCopy(ctx context.Context, q *dbq.Queries, row dbq.Cat
 			return err
 		}
 	}
+	if looks, ok := wc.looks(); ok {
+		if err := replaceLiveLooks(ctx, q, row.ID, merged.Name, looks); err != nil {
+			return err
+		}
+	} else if merged.Name != live.Name {
+		if err := relabelLooks(ctx, q, row.ID, merged.Name); err != nil {
+			return err
+		}
+	}
 	if err := dropDraftImages(ctx, q, row.ID, live.Name, wc); err != nil {
+		return err
+	}
+	if err := dropDraftLooks(ctx, q, row.ID, live.Name, wc); err != nil {
 		return err
 	}
 	return q.DeleteEntityDraft(ctx, dbq.DeleteEntityDraftParams{Entity: entityProduct, EntityID: row.ID})
@@ -301,6 +313,9 @@ func (s *Service) DiscardProductChanges(ctx context.Context, actor Actor, id str
 			return nothingToPublish()
 		}
 		if err := dropDraftImages(ctx, q, id, row.Name, wc); err != nil {
+			return err
+		}
+		if err := dropDraftLooks(ctx, q, id, row.Name, wc); err != nil {
 			return err
 		}
 		if err := q.DeleteEntityDraft(ctx, dbq.DeleteEntityDraftParams{Entity: entityProduct, EntityID: id}); err != nil {
