@@ -82,13 +82,12 @@ function RailSettings({ rail, canManage, onSaved }: SettingsProps) {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrors({});
-    save.mutate(
-      { enabled, eyebrow, heading },
-      {
-        onSuccess: (r) => onSaved(r.enabled ? "Saved. The rail shows on the home page." : "Saved. The rail is hidden from the home page."),
-        onError: (err) => setErrors(err instanceof ApiError && err.fields ? err.fields : { form: `That did not save. ${errorMessage(err)}` }),
-      },
-    );
+    // A save remounts this form (it is keyed by the save time), so the message is sent from the promise, which
+    // still settles after the unmount, unlike the mutate callbacks.
+    save
+      .mutateAsync({ enabled, eyebrow, heading })
+      .then((r) => onSaved(r.enabled ? "Saved. The rail shows on the home page." : "Saved. The rail is hidden from the home page."))
+      .catch((err: unknown) => setErrors(err instanceof ApiError && err.fields ? err.fields : { form: `That did not save. ${errorMessage(err)}` }));
   };
 
   return (
