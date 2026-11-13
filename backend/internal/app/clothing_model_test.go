@@ -179,9 +179,9 @@ func TestClothingRailModelHTTP(t *testing.T) {
 		}
 		for _, c := range []struct {
 			label, what string
-			b          *browser
-			id         string
-			code       int
+			b           *browser
+			id          string
+			code        int
 		}{
 			{"both at once", "both", owner.b, jacket, 400},
 			{"empty", "", owner.b, jacket, 400},
