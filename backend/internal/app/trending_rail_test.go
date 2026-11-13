@@ -23,7 +23,9 @@ func TestClothingRailHTTP(t *testing.T) {
 	}
 	hat, belt := mk("rail hat"), mk("rail belt")
 	// Registered last, so it runs first: the cut-outs go before the media they point at.
-	e.t.Cleanup(func() { e.exec(`DELETE FROM catalog.rail_pictures WHERE product_id IN ($1::uuid, $2::uuid)`, hat, belt) })
+	e.t.Cleanup(func() {
+		e.exec(`DELETE FROM catalog.rail_pictures WHERE product_id IN ($1::uuid, $2::uuid)`, hat, belt)
+	})
 	mustCode(t, "star the hat", owner.b.call("PUT", "/v1/trending/products/"+hat, nil), 204, "")
 
 	img := func(name string, data []byte) string {
@@ -33,7 +35,9 @@ func TestClothingRailHTTP(t *testing.T) {
 	back := img("back", cutoutPNG(t, 2, 700, 1000))
 	small := img("small", cutoutPNG(t, 3, 300, 360))
 	solid := img("solid", pngBytes(t, 4, 700, 1000))
-	pics := func(id string, body map[string]any) *resp { return owner.b.put("/v1/trending/products/"+id+"/pictures", body) }
+	pics := func(id string, body map[string]any) *resp {
+		return owner.b.put("/v1/trending/products/"+id+"/pictures", body)
+	}
 	auditRows := func(r *resp) int {
 		return e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE request_id = $1::text AND action = 'trending.pictures_saved'`, r.header.Get("X-Request-ID"))
 	}
