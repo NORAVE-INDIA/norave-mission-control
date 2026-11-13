@@ -29,7 +29,7 @@ func TestInviteLinkIsEmailed(t *testing.T) {
 	}
 	m := e.mailer.sent[len(e.mailer.sent)-1]
 	url := r.str("invite_url")
-	if m.To != email || !strings.Contains(m.Text, url) || !strings.Contains(m.HTML, url) || !strings.Contains(m.Text, owner.name+" has added you") {
+	if m.To != email || !strings.Contains(m.Text, url) || !strings.Contains(m.HTML, url) || !strings.Contains(m.Text, owner.name+" has invited you") {
 		t.Fatalf("the email should go to the new member with their link and who added them: to %s, text %q", m.To, m.Text)
 	}
 	if !strings.Contains(m.Text, " IST.") || strings.Contains(m.Text, "—") {

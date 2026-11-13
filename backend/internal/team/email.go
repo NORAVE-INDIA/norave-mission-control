@@ -3,8 +3,6 @@ package team
 import (
 	"context"
 	"errors"
-	"fmt"
-	"html"
 	"log/slog"
 	"strings"
 	"time"
@@ -70,44 +68,44 @@ func (s *Service) emailInvite(ctx context.Context, actor Actor, staffID, name, e
 	return link
 }
 
-// inviteMessage is the email: who added them, the link, and when it stops working.
+// inviteMessage is the email in the house style: who invited them, the link, and when it stops working.
 func inviteMessage(from, to, name, by string, link InviteLink) mail.Message {
-	hello := "Hello"
-	if n := strings.TrimSpace(name); n != "" {
-		hello += " " + n
+	first := firstWord(name)
+	title := "You are invited."
+	if first != "" {
+		title = "You are invited, " + first + "."
 	}
-	who := "You have"
+	who := "You have been invited"
 	if b := strings.TrimSpace(by); b != "" {
-		who = b + " has"
+		who = b + " has invited you"
 	}
-	expires := link.ExpiresAt.In(istZone).Format("2 Jan 2006 at 3:04 PM") + " IST"
-	lines := []string{
-		hello + ",",
-		who + " added you to NORAVE Mission Control.",
-		"Open the link below to choose your password and finish setting up your account. It works once and stops working on " + expires + ".",
+	closes := link.ExpiresAt.In(istZone).Format("2 Jan 2006 at 3:04 PM") + " IST"
+	b := mail.Branded{
+		Preheader: "Choose your password and step inside. The link works once.",
+		Title:     title,
+		Lines: []string{
+			who + " into NORAVE Mission Control, the quiet room where the house is run.",
+			"Choose your password to finish setting up your account.",
+		},
+		Button: "Set up my account",
+		URL:    link.URL,
+		Note:   "The link works once and closes on " + closes + ".",
+		Footer: "If you were not expecting this invitation, you can ignore this email.",
 	}
-	outro := []string{"If you were not expecting this, you can ignore this email.", "NORAVE"}
-
-	var b strings.Builder
-	b.WriteString(`<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#000">`)
-	for _, l := range lines {
-		b.WriteString("<p>" + html.EscapeString(l) + "</p>")
+	html, err := b.HTML()
+	if err != nil {
+		html = ""
 	}
-	u := html.EscapeString(link.URL)
-	b.WriteString(`<p><a href="` + u + `" style="display:inline-block;padding:10px 18px;background:#000;color:#fff;text-decoration:none">Set up my account</a></p>`)
-	b.WriteString(`<p style="color:#7a7a7a;font-size:12px">Or copy this link into your browser: ` + u + `</p>`)
-	for _, l := range outro {
-		b.WriteString("<p>" + html.EscapeString(l) + "</p>")
+	subject := "Your invitation to NORAVE Mission Control"
+	if first != "" {
+		subject = first + ", your invitation to NORAVE Mission Control"
 	}
-	b.WriteString("</div>")
-
-	text := strings.Join(append(append(lines, link.URL), outro...), "\n\n")
-	return mail.Message{From: from, To: to, Subject: fmt.Sprintf("Your invite to NORAVE Mission Control, %s", firstWord(name)), Text: text, HTML: b.String()}
+	return mail.Message{From: from, To: to, Subject: subject, Text: b.Text(), HTML: html}
 }
 
 func firstWord(s string) string {
 	if f := strings.Fields(s); len(f) > 0 {
 		return f[0]
 	}
-	return "welcome"
+	return ""
 }
