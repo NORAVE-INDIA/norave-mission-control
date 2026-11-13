@@ -51,6 +51,7 @@ const ColumnEditor = memo(function ColumnEditor({ column, index, errors, disable
   const titleId = useId();
   const field = `footer.columns.${index}`;
   const title = column.title.trim() || "this column";
+  const removeName = column.title.trim() ? `the column ${column.title.trim()}` : "this column";
   const setLink = (i: number, next: FooterLinkValue) => onChange({ ...column, links: column.links.map((l, j) => (j === i ? next : l)) });
   return (
     <div className="grid min-w-0 flex-1 gap-3 py-1">
@@ -58,7 +59,7 @@ const ColumnEditor = memo(function ColumnEditor({ column, index, errors, disable
         <FormField id={titleId} label="Heading" error={errors[`${field}.title`]} className="min-w-0 flex-1">
           <Input {...fieldProps(titleId, errors[`${field}.title`])} value={column.title} disabled={disabled} placeholder="Help" onChange={(e) => onChange({ ...column, title: e.target.value })} autoComplete="off" className={FIELD} />
         </FormField>
-        <Button type="button" variant="ghost" className="h-11 px-3 sm:h-9" disabled={disabled} onClick={onRemove} aria-label={`Remove the column ${title}`}>
+        <Button type="button" variant="ghost" className="h-11 px-3 sm:h-9" disabled={disabled} onClick={onRemove} aria-label={`Remove ${removeName}`}>
           Remove
         </Button>
       </div>
