@@ -221,6 +221,10 @@
   /* Type. Fonts are bundled by next/font and passed in as variables. */
   --font-display: var(--font-gelasio), Georgia, "Times New Roman", serif;
   --font-body: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Big headlines (class font-luxe) and the wordmark, as on the store. The site previews swap the display, headline
+     and body fonts for the ones being picked (features/site/lib/fonts.ts); the wordmark keeps Gelasio. */
+  --font-headline: var(--font-cormorant), var(--font-gelasio), Georgia, serif;
+  --font-wordmark: var(--font-gelasio), Georgia, "Times New Roman", serif;
   --tracking-wordmark: 0.42em;
   --tracking-label: 0.22em;
 

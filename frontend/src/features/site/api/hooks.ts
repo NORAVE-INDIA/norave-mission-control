@@ -40,6 +40,7 @@ export type DraftBody = {
   announcement?: { text: string; href: string; on: boolean };
   nav?: { label: string; href: string; on: boolean }[];
   brand?: { name: string; tagline: string };
+  fonts?: { heading: string; body: string };
   contact?: { email: string; phone: string; hours: string; grievance: { name: string; designation: string; email: string; phone: string } };
 };
 

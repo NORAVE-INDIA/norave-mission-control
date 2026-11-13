@@ -48,12 +48,16 @@ export const contactSchema = z.object({
   grievance: grievanceSchema.default({ name: "", designation: "", email: "", phone: "" }),
 });
 
+/** The store's heading and body fonts (S6f), by key from the bundled set (lib/fonts.ts). */
+export const fontsSchema = z.object({ heading: z.string().default("house"), body: z.string().default("inter") });
+
 export const siteSchema = z.object({
   home: homeSchema,
   nav: navSchema,
   footer: footerSchema.default({ note: "", social: [], columns: [] }),
   announcement: announcementSchema.default({ text: "", href: "", on: false }),
   brand: brandSchema.default({ name: "", tagline: "" }),
+  fonts: fontsSchema.default({ heading: "house", body: "inter" }),
   contact: contactSchema.default({ email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } }),
   draft_revision: z.number().nullish(),
   published_version: z.number().nullish(),

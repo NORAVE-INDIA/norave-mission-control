@@ -24,7 +24,7 @@ export function FooterPreview({ values, brandName }: { values: FooterValues; bra
         ) : null}
         <div className="grid gap-5 p-4">
           <div className="grid gap-2">
-            <p className="font-display text-sm tracking-[0.3em] text-foreground uppercase">{brandName.trim() || "NORAVE"}</p>
+            <p className="font-wordmark text-sm tracking-[0.3em] text-foreground uppercase">{brandName.trim() || "NORAVE"}</p>
             {social.length > 0 ? (
               <ul className="flex flex-wrap gap-x-4 gap-y-1">
                 {social.map((s) => (

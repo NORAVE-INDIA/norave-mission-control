@@ -14,6 +14,7 @@ import { ApiError } from "@/lib/api/client";
 
 import { reloadSite, useSaveDraft } from "../api/hooks";
 import type { Site } from "../api/schemas";
+import { previewFonts } from "../lib/fonts";
 import { sameBrand, toBrandBody, toBrandForm, validateBrand, type BrandErrors, type BrandValues } from "../lib/brand-form";
 import { sameAnnouncement, toAnnouncementBody, toAnnouncementForm, validateAnnouncement, type AnnouncementErrors, type AnnouncementValues } from "../lib/announcement-form";
 import { mapSiteError } from "../lib/errors";
@@ -23,6 +24,7 @@ import { sameMenu, toMenuBody, toMenuForm, validateMenu, type MenuErrors, type M
 import { AnnouncementFields } from "./announcement-fields";
 import { BrandFields, ContactFields } from "./brand-fields";
 import { ContactPreview } from "./contact-preview";
+import { FontFields } from "./font-fields";
 import { FooterFields } from "./footer-fields";
 import { FooterPreview } from "./footer-preview";
 import { HomeFields } from "./home-fields";
@@ -56,7 +58,7 @@ function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: Ann
     if (k.startsWith("footer")) footer[k] = String(v);
     else if (k.startsWith("announcement")) announcement[k] = String(v);
     else if (k === "nav" || k.startsWith("nav.")) menu[k] = String(v);
-    else if (k.startsWith("brand") || k.startsWith("contact")) brand[k] = String(v);
+    else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts")) brand[k] = String(v);
   }
   return { footer, announcement, menu, brand };
 }
@@ -295,6 +297,15 @@ export function SiteEditor({ site }: { site: Site }) {
               <ContactFields values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
             </div>
           </section>
+          <section id="fonts" aria-labelledby="fonts-title" className="mt-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="fonts-title" className="font-display text-lg leading-snug text-foreground">Fonts</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">The heading and body fonts of every store page. The previews show your pick before you publish.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <FontFields values={brand.fonts} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(fonts) => changeBrand({ ...brand, fonts })} />
+            </div>
+          </section>
           {site.readiness.length > 0 ? (
             <ul aria-label="Before publishing" className="mt-4 border border-border px-4 py-2 text-sm">
               {site.readiness.map((i) => (
@@ -307,7 +318,7 @@ export function SiteEditor({ site }: { site: Site }) {
             </ul>
           ) : null}
         </div>
-        <div className="order-first grid gap-4 lg:sticky lg:top-20 lg:order-none lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto">
+        <div data-testid="site-previews" style={previewFonts(brand.fonts)} className="order-first grid gap-4 font-sans lg:sticky lg:top-20 lg:order-none lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto">
           <TopPreview announcement={ann} menu={menu} brand={brand} />
           <HomePreview values={values} />
           <FooterPreview values={footer} brandName={brand.name} />

@@ -60,6 +60,7 @@
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
   --font-display: var(--font-display);
   --font-heading: var(--font-display);
+  --font-wordmark: var(--font-wordmark);
 
   --radius-sm: var(--radius-sm);
   --radius-md: var(--radius-sm);

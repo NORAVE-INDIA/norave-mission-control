@@ -31,6 +31,7 @@ func Starter() map[string]any {
 	return map[string]any{
 		"brand":        map[string]any{"name": "NORAVE", "tagline": ""},
 		"contact":      map[string]any{"email": "", "phone": "", "hours": "", "grievance": map[string]any{"name": "", "designation": "", "email": "", "phone": ""}},
+		"fonts":        map[string]any{"heading": defaultHeading, "body": defaultBody},
 		"announcement": nil,
 		"nav":          []any{},
 		"footer":       map[string]any{"columns": []any{}, "social": []any{}, "note": ""},

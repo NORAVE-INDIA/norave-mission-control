@@ -86,6 +86,8 @@ var SiteFields = []Field{
 	{Key: "contact_phone", Label: "Customer care phone", Kind: KindText},
 	{Key: "contact_hours", Label: "Customer care hours", Kind: KindText},
 	{Key: "grievance", Label: "Grievance officer", Kind: KindText},
+	{Key: "font_heading", Label: "Heading font", Kind: KindText},
+	{Key: "font_body", Label: "Body font", Kind: KindText},
 }
 
 // FieldKeys lists the keys of a table, for building and checking snapshots.
