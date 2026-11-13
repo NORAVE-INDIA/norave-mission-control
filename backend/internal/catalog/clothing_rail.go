@@ -51,6 +51,8 @@ type ClothingItem struct {
 	AddedByName string       `json:"added_by_name"`
 	AddedAt     time.Time    `json:"added_at"`
 	Pictures    RailPictures `json:"pictures"`
+	// Model is the piece's 3D model, which the store shows instead of the cut-outs. Nil when it has none.
+	Model *RailModel `json:"model"`
 }
 
 // RailPicturesInput is what the Trending page saves for one piece. An empty id takes the picture away.
@@ -79,6 +81,7 @@ func (s *Service) clothingItems(ctx context.Context) ([]ClothingItem, error) {
 			ProductID: r.ProductID, Name: r.Name, Slug: r.Slug, Status: r.Status, ImageURL: s.imageURLPtr(r.ImageVariants, 320), OnStore: r.OnStore,
 			AddedByName: r.AddedByName, AddedAt: r.AddedAt.UTC(),
 			Pictures: RailPictures{Hang: r.Hang, Front: s.picture(r.FrontAssetID, r.FrontVariants), Back: s.picture(r.BackAssetID, r.BackVariants), Side: s.picture(r.SideAssetID, r.SideVariants)},
+			Model:    s.railModel(r.ModelKey, r.ModelName, r.ModelCredit),
 		})
 	}
 	return out, nil
@@ -188,7 +191,7 @@ func (s *Service) RemoveFromClothingRail(ctx context.Context, actor Actor, produ
 	if !auth.IsUUID(productID) {
 		return notFound("product")
 	}
-	var oid, name string
+	var oid, name, modelKey string
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
 		if err := q.LockClothingRail(ctx); err != nil {
 			return err
@@ -205,6 +208,7 @@ func (s *Service) RemoveFromClothingRail(ctx context.Context, actor Actor, produ
 			return err
 		}
 		name = np.Name
+		modelKey = deref(gone.ModelKey)
 		for side, id := range map[string]*string{"front": gone.FrontAssetID, "back": gone.BackAssetID, "side": gone.SideAssetID} {
 			if id != nil {
 				if err := media.Unuse(ctx, q, railUsage(productID, *id, side, name)); err != nil {
@@ -228,6 +232,9 @@ func (s *Service) RemoveFromClothingRail(ctx context.Context, actor Actor, produ
 		return err
 	}
 	if oid != "" {
+		if modelKey != "" && s.models != nil {
+			s.models.DropModel(ctx, modelKey)
+		}
 		slog.InfoContext(ctx, fmt.Sprintf("%s taken off the clothing rail by %s", name, actor.Name))
 		s.dispatch(ctx, []string{oid})
 	}

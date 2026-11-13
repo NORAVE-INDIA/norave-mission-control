@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
 
 import { FormModal } from "@/components/shared/form-modal";
 import { MediaPicker } from "@/components/shared/media-picker";
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 
 import { HANGS, useSaveRailPictures, type ClothingItem, type RailPicture, type RailPictures } from "../api/trending";
 import { ProductThumb } from "./product-row-parts";
+import { RailModelSlot } from "./rail-model-slot";
 
 type Side = "front" | "back" | "side";
 const SIDES: { key: Side; label: string; note: string }[] = [
@@ -59,7 +60,9 @@ export function RailPicturesDialog({ item, open, onOpenChange, onSaved }: { item
   const [picks, setPicks] = useState<Record<Side, Pick>>({ front: asPick(item.pictures.front), back: asPick(item.pictures.back), side: asPick(item.pictures.side) });
   const [choosing, setChoosing] = useState<Side | null>(null);
   const fields = save.error instanceof ApiError ? (save.error.fields ?? {}) : {};
-  const busy = save.isPending;
+  const [modelBusy, setModelBusy] = useState(false);
+  const onModelBusy = useCallback((b: boolean) => setModelBusy(b), []);
+  const busy = save.isPending || modelBusy;
   const set = (side: Side, pick: Pick) => {
     if (save.error) save.reset();
     // Back and side need a front, so removing the front takes them too.
@@ -78,6 +81,7 @@ export function RailPicturesDialog({ item, open, onOpenChange, onSaved }: { item
         description="Cut-outs with a see-through background, so the piece hangs on its own on the clothing rail. Without a front picture it hangs as its normal photo in a leather frame."
         submitLabel="Save pictures"
         pending={busy}
+        savingLabel={modelBusy ? "Uploading" : "Saving"}
         error={save.error && Object.keys(fields).length === 0 ? errorMessage(save.error) : null}
         onSubmit={() =>
           save.mutateAsync({ hang, front: picks.front?.asset_id ?? "", back: picks.back?.asset_id ?? "", side: picks.side?.asset_id ?? "" }).then(
@@ -108,6 +112,7 @@ export function RailPicturesDialog({ item, open, onOpenChange, onSaved }: { item
               />
             ))}
           </div>
+          <RailModelSlot item={item} onBusy={onModelBusy} onSaved={onSaved} />
         </div>
       </FormModal>
       <MediaPicker

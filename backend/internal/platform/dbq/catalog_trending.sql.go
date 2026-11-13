@@ -35,20 +35,26 @@ func (q *Queries) ClothingRailIDs(ctx context.Context) ([]string, error) {
 }
 
 const deleteClothingRail = `-- name: DeleteClothingRail :one
-DELETE FROM catalog.clothing_rail WHERE product_id = $1 RETURNING front_asset_id, back_asset_id, side_asset_id
+DELETE FROM catalog.clothing_rail WHERE product_id = $1 RETURNING front_asset_id, back_asset_id, side_asset_id, model_key
 `
 
 type DeleteClothingRailRow struct {
 	FrontAssetID *string `json:"front_asset_id"`
 	BackAssetID  *string `json:"back_asset_id"`
 	SideAssetID  *string `json:"side_asset_id"`
+	ModelKey     *string `json:"model_key"`
 }
 
 // Takes a product off and hands back its cut-outs, so their media usage can be taken away too.
 func (q *Queries) DeleteClothingRail(ctx context.Context, productID string) (DeleteClothingRailRow, error) {
 	row := q.db.QueryRow(ctx, deleteClothingRail, productID)
 	var i DeleteClothingRailRow
-	err := row.Scan(&i.FrontAssetID, &i.BackAssetID, &i.SideAssetID)
+	err := row.Scan(
+		&i.FrontAssetID,
+		&i.BackAssetID,
+		&i.SideAssetID,
+		&i.ModelKey,
+	)
 	return i, err
 }
 
@@ -62,6 +68,22 @@ func (q *Queries) DeleteTrending(ctx context.Context, productID string) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const getClothingRailModel = `-- name: GetClothingRailModel :one
+SELECT model_key, model_name FROM catalog.clothing_rail WHERE product_id = $1 FOR UPDATE
+`
+
+type GetClothingRailModelRow struct {
+	ModelKey  *string `json:"model_key"`
+	ModelName *string `json:"model_name"`
+}
+
+func (q *Queries) GetClothingRailModel(ctx context.Context, productID string) (GetClothingRailModelRow, error) {
+	row := q.db.QueryRow(ctx, getClothingRailModel, productID)
+	var i GetClothingRailModelRow
+	err := row.Scan(&i.ModelKey, &i.ModelName)
+	return i, err
 }
 
 const getClothingRailPictures = `-- name: GetClothingRailPictures :one
@@ -162,7 +184,7 @@ func (q *Queries) InsertTrending(ctx context.Context, arg InsertTrendingParams) 
 
 const listClothingRail = `-- name: ListClothingRail :many
 SELECT c.product_id, c.position, c.hang, c.added_by_name, c.added_at, p.name, p.slug, p.status,
-       c.front_asset_id, c.back_asset_id, c.side_asset_id,
+       c.front_asset_id, c.back_asset_id, c.side_asset_id, c.model_key, c.model_name, c.model_credit,
        (SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.front_asset_id AND a.deleted_at IS NULL) AS front_variants,
        (SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.back_asset_id AND a.deleted_at IS NULL) AS back_variants,
        (SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.side_asset_id AND a.deleted_at IS NULL) AS side_variants,
@@ -187,6 +209,9 @@ type ListClothingRailRow struct {
 	FrontAssetID  *string   `json:"front_asset_id"`
 	BackAssetID   *string   `json:"back_asset_id"`
 	SideAssetID   *string   `json:"side_asset_id"`
+	ModelKey      *string   `json:"model_key"`
+	ModelName     *string   `json:"model_name"`
+	ModelCredit   string    `json:"model_credit"`
 	FrontVariants []byte    `json:"front_variants"`
 	BackVariants  []byte    `json:"back_variants"`
 	SideVariants  []byte    `json:"side_variants"`
@@ -215,6 +240,9 @@ func (q *Queries) ListClothingRail(ctx context.Context) ([]ListClothingRailRow, 
 			&i.FrontAssetID,
 			&i.BackAssetID,
 			&i.SideAssetID,
+			&i.ModelKey,
+			&i.ModelName,
+			&i.ModelCredit,
 			&i.FrontVariants,
 			&i.BackVariants,
 			&i.SideVariants,
@@ -374,6 +402,34 @@ func (q *Queries) TrendingProductIDs(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateClothingRailModel = `-- name: UpdateClothingRailModel :exec
+UPDATE catalog.clothing_rail
+   SET model_key = $1, model_name = $2, model_bytes = $3,
+       model_credit = $4, updated_by_name = $5, updated_at = now()
+ WHERE product_id = $6
+`
+
+type UpdateClothingRailModelParams struct {
+	ModelKey      *string `json:"model_key"`
+	ModelName     *string `json:"model_name"`
+	ModelBytes    *int64  `json:"model_bytes"`
+	ModelCredit   string  `json:"model_credit"`
+	UpdatedByName string  `json:"updated_by_name"`
+	ProductID     string  `json:"product_id"`
+}
+
+func (q *Queries) UpdateClothingRailModel(ctx context.Context, arg UpdateClothingRailModelParams) error {
+	_, err := q.db.Exec(ctx, updateClothingRailModel,
+		arg.ModelKey,
+		arg.ModelName,
+		arg.ModelBytes,
+		arg.ModelCredit,
+		arg.UpdatedByName,
+		arg.ProductID,
+	)
+	return err
 }
 
 const updateClothingRailPictures = `-- name: UpdateClothingRailPictures :exec

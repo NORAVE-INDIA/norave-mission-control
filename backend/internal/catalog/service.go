@@ -37,6 +37,7 @@ type Service struct {
 	mediaBase string
 	now       func() time.Time
 	out       *outbox.Dispatcher // sends the store calls after a commit; nil means they stay queued
+	models    Models             // checks and stores 3D models; nil when media storage is not set up
 }
 
 // WithOutbox sets the dispatcher that sends store calls right after a change is committed.

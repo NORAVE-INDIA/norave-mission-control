@@ -49,7 +49,7 @@ SELECT pg_advisory_xact_lock(hashtext('catalog.clothing_rail'));
 
 -- name: ListClothingRail :many
 SELECT c.product_id, c.position, c.hang, c.added_by_name, c.added_at, p.name, p.slug, p.status,
-       c.front_asset_id, c.back_asset_id, c.side_asset_id,
+       c.front_asset_id, c.back_asset_id, c.side_asset_id, c.model_key, c.model_name, c.model_credit,
        (SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.front_asset_id AND a.deleted_at IS NULL) AS front_variants,
        (SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.back_asset_id AND a.deleted_at IS NULL) AS back_variants,
        (SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.side_asset_id AND a.deleted_at IS NULL) AS side_variants,
@@ -70,7 +70,7 @@ VALUES (sqlc.arg(product_id), sqlc.arg(position), sqlc.narg(added_by), sqlc.arg(
 
 -- name: DeleteClothingRail :one
 -- Takes a product off and hands back its cut-outs, so their media usage can be taken away too.
-DELETE FROM catalog.clothing_rail WHERE product_id = $1 RETURNING front_asset_id, back_asset_id, side_asset_id;
+DELETE FROM catalog.clothing_rail WHERE product_id = $1 RETURNING front_asset_id, back_asset_id, side_asset_id, model_key;
 
 -- name: SetClothingRailPosition :exec
 UPDATE catalog.clothing_rail SET position = sqlc.arg(position) WHERE product_id = sqlc.arg(product_id);
@@ -82,4 +82,13 @@ SELECT product_id, hang, front_asset_id, back_asset_id, side_asset_id FROM catal
 UPDATE catalog.clothing_rail
    SET hang = sqlc.arg(hang), front_asset_id = sqlc.narg(front_asset_id), back_asset_id = sqlc.narg(back_asset_id),
        side_asset_id = sqlc.narg(side_asset_id), updated_by_name = sqlc.arg(updated_by_name), updated_at = now()
+ WHERE product_id = sqlc.arg(product_id);
+
+-- name: GetClothingRailModel :one
+SELECT model_key, model_name FROM catalog.clothing_rail WHERE product_id = $1 FOR UPDATE;
+
+-- name: UpdateClothingRailModel :exec
+UPDATE catalog.clothing_rail
+   SET model_key = sqlc.narg(model_key), model_name = sqlc.narg(model_name), model_bytes = sqlc.narg(model_bytes),
+       model_credit = sqlc.arg(model_credit), updated_by_name = sqlc.arg(updated_by_name), updated_at = now()
  WHERE product_id = sqlc.arg(product_id);

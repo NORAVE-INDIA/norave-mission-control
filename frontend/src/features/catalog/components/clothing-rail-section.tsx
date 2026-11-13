@@ -22,6 +22,7 @@ function picturesLine(item: ClothingItem): string {
   const p = item.pictures;
   const count = [p.front, p.back, p.side].filter(Boolean).length;
   const on = p.hang === "hanger" ? "on a shoulder hanger" : p.hang === "photo" ? "with the hanger in the photo" : "on a leather strap";
+  if (item.model) return `3D model, ${on}`;
   return count ? `${count} cut-out${count > 1 ? "s" : ""}, ${on}` : `Normal photo in a frame, ${on}`;
 }
 
@@ -63,7 +64,9 @@ export function ClothingRailSection({ items, max, canManage, onNotice, onProblem
   const remove = useRemoveFromClothingRail();
   const reorder = useReorderClothingRail();
   const [adding, setAdding] = useState(false);
-  const [picturing, setPicturing] = useState<ClothingItem | null>(null);
+  // The id, not the item: the dialog then always sees the latest item, such as a 3D model just uploaded.
+  const [picturingId, setPicturingId] = useState<string | null>(null);
+  const picturing = items.find((i) => i.product_id === picturingId) ?? null;
 
   const onRemove = useCallback(
     (item: ClothingItem) => {
@@ -72,7 +75,7 @@ export function ClothingRailSection({ items, max, canManage, onNotice, onProblem
     },
     [remove, onNotice, onProblem],
   );
-  const onPictures = useCallback((item: ClothingItem) => setPicturing(item), []);
+  const onPictures = useCallback((item: ClothingItem) => setPicturingId(item.product_id), []);
   const onReorder = (ids: string[]) => {
     onProblem(null);
     reorder.mutate(ids, { onError: (e) => onProblem(e instanceof ApiError && e.code === "STALE_ORDER" ? e.message : `The order was not saved. ${errorMessage(e)}`) });
@@ -130,7 +133,7 @@ export function ClothingRailSection({ items, max, canManage, onNotice, onProblem
           });
         }}
       />
-      {picturing ? <RailPicturesDialog key={picturing.product_id} item={picturing} open onOpenChange={(o) => !o && setPicturing(null)} onSaved={onNotice} /> : null}
+      {picturing ? <RailPicturesDialog key={picturing.product_id} item={picturing} open onOpenChange={(o) => !o && setPicturingId(null)} onSaved={onNotice} /> : null}
     </section>
   );
 }

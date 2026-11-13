@@ -43,6 +43,10 @@ export const trendingItemSchema = z.object({
 export type TrendingItem = z.infer<typeof trendingItemSchema>;
 
 /** One product on the clothing rail (S6g): its own list, with its cut-outs and what it hangs from. */
+/** A piece's real 3D model. When set, the store shows it instead of the cut-outs. */
+export const railModelSchema = z.object({ name: z.string(), credit: z.string().default(""), url: z.string() });
+export type RailModel = z.infer<typeof railModelSchema>;
+
 export const clothingItemSchema = z.object({
   product_id: z.string(),
   name: z.string(),
@@ -53,6 +57,7 @@ export const clothingItemSchema = z.object({
   added_by_name: z.string(),
   added_at: z.string(),
   pictures: railPicturesSchema.default(noPictures),
+  model: railModelSchema.nullable().default(null),
 });
 export type ClothingItem = z.infer<typeof clothingItemSchema>;
 

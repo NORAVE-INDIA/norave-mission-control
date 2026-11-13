@@ -53,6 +53,10 @@ func Routes(r chi.Router, s *Service) {
 // IsLongRoute reports whether a request runs image processing (confirm and
 // crop changes), so the router can give it a longer deadline.
 func IsLongRoute(r *http.Request) bool {
+	// Saving a clothing rail 3D model copies the whole file through storage.
+	if m, ok := strings.CutPrefix(r.URL.Path, "/v1/clothing-rail/products/"); ok && r.Method == http.MethodPut && strings.HasSuffix(m, "/model") {
+		return true
+	}
 	rest, ok := strings.CutPrefix(r.URL.Path, "/v1/media/")
 	if !ok || rest == "" {
 		return false
