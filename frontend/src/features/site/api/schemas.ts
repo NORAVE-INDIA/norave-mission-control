@@ -54,12 +54,16 @@ export const fontsSchema = z.object({ heading: z.string().default("house"), body
 /** The store's search and link preview defaults (S6f): plain text, never Markdown. */
 export const seoSchema = z.object({ title: z.string().default(""), title_template: z.string().default(""), description: z.string().default("") });
 
+/** Whether shoppers see the store, an opening soon page or a back shortly page (S6f). */
+export const modeSchema = z.object({ state: z.string().default("open"), title: z.string().default(""), body: z.string().default("") });
+
 export const siteSchema = z.object({
   home: homeSchema,
   nav: navSchema,
   footer: footerSchema.default({ note: "", social: [], columns: [] }),
   announcement: announcementSchema.default({ text: "", href: "", on: false }),
   brand: brandSchema.default({ name: "", tagline: "" }),
+  mode: modeSchema.default({ state: "open", title: "", body: "" }),
   seo: seoSchema.default({ title: "", title_template: "", description: "" }),
   fonts: fontsSchema.default({ heading: "house", body: "inter" }),
   contact: contactSchema.default({ email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } }),

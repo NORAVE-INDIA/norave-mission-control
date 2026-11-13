@@ -1,4 +1,5 @@
 import type { Site } from "../api/schemas";
+import { toModeState, validateMode, type ModeValues } from "./mode-form";
 
 /**
  * The brand and contact form (S6f): the store's name and the line under it, its heading and body fonts, its title
@@ -20,12 +21,13 @@ export type BrandValues = {
   officer: { name: string; designation: string; email: string; phone: string };
   fonts: { heading: string; body: string };
   seo: { title: string; template: string; description: string };
+  mode: ModeValues;
 };
 export type BrandErrors = Record<string, string>;
 
 export function toBrandForm(site: Site): BrandValues {
   const c = site.contact;
-  return { name: site.brand.name, tagline: site.brand.tagline, email: c.email, phone: c.phone, hours: c.hours, officer: { ...c.grievance }, fonts: { ...site.fonts }, seo: { title: site.seo.title, template: site.seo.title_template, description: site.seo.description } };
+  return { name: site.brand.name, tagline: site.brand.tagline, email: c.email, phone: c.phone, hours: c.hours, officer: { ...c.grievance }, fonts: { ...site.fonts }, seo: { title: site.seo.title, template: site.seo.title_template, description: site.seo.description }, mode: { state: toModeState(site.mode.state), title: site.mode.title, body: site.mode.body } };
 }
 
 const trimmed = (v: BrandValues): BrandValues => ({
@@ -37,6 +39,7 @@ const trimmed = (v: BrandValues): BrandValues => ({
   officer: { name: v.officer.name.trim(), designation: v.officer.designation.trim(), email: v.officer.email.trim(), phone: v.officer.phone.trim() },
   fonts: { ...v.fonts },
   seo: { title: v.seo.title.trim(), template: v.seo.template.trim(), description: v.seo.description.trim() },
+  mode: { state: v.mode.state, title: v.mode.title.trim(), body: v.mode.body.trim() },
 });
 
 /** True when two forms say the same thing. Surrounding spaces do not count. */
@@ -97,6 +100,7 @@ export function validateBrand(v: BrandValues): BrandErrors {
   if (!e["seo.title_template"] && tmpl.split(PAGE_PLACEHOLDER).length !== 2) e["seo.title_template"] = "Put %s once where the page's own title goes, like %s | NORAVE.";
   else if (!e["seo.title_template"] && tmpl.split("%").length !== 2) e["seo.title_template"] = "Use the % sign only in %s.";
   line(e, "seo.description", v.seo.description, BRAND_MAX.seoDescription, "description");
+  Object.assign(e, validateMode(v.mode));
   return e;
 }
 
@@ -107,6 +111,7 @@ export function toBrandBody(v: BrandValues) {
     brand: { name: t.name, tagline: t.tagline },
     fonts: t.fonts,
     seo: { title: t.seo.title, title_template: t.seo.template, description: t.seo.description },
+    mode: t.mode,
     contact: { email: t.email, phone: t.phone.replace(/\s+/g, " "), hours: t.hours, grievance: t.officer },
   };
 }
