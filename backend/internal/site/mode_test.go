@@ -11,7 +11,8 @@ func TestCheckMode(t *testing.T) {
 		in   Mode
 		bad  map[string]string // field -> part of the message
 	}{
-		{"open with nothing written", Mode{}, nil},
+		{"open with nothing written", Mode{State: modeOpen}, nil},
+		{"a save without a state", Mode{Title: "Back at 5 PM"}, map[string]string{"mode.state": "Choose open"}},
 		{"open keeps old words", Mode{State: modeOpen, Title: "We open soon"}, nil},
 		{"opening soon", Mode{State: modeComingSoon, Title: "**Opening** soon", Body: "Hats, belts and boots.\n\nWrite to us."}, nil},
 		{"closed without a headline", Mode{State: modeMaintenance}, map[string]string{"mode.title": "Write the headline"}},
@@ -31,8 +32,8 @@ func TestCheckMode(t *testing.T) {
 			if tt.bad == nil && len(bad) > 0 {
 				t.Errorf("unexpected refusals %v", bad)
 			}
-			if tt.bad == nil && tt.in.State == "" && out["state"] != modeOpen {
-				t.Errorf("an empty mode should be open, got %v", out["state"])
+			if tt.bad == nil && out["state"] != tt.in.State {
+				t.Errorf("state = %v, want %v", out["state"], tt.in.State)
 			}
 		})
 	}
@@ -53,5 +54,13 @@ func TestModeOfFlatAndReadiness(t *testing.T) {
 	}
 	if r := modeReadiness(Mode{State: modeOpen}); len(r) != 0 {
 		t.Errorf("an open store does not warn, got %v", r)
+	}
+}
+
+func TestRestoreKeepsTodaysMode(t *testing.T) {
+	base := map[string]any{"mode": map[string]any{"state": modeOpen, "title": "", "body": ""}}
+	old := map[string]any{"mode": map[string]any{"state": modeComingSoon, "title": "Soon", "body": ""}}
+	if got := modeOf(restoredPayload(base, nil, old)); got.State != modeOpen {
+		t.Errorf("restoring an old version changed whether the store is open: %q", got.State)
 	}
 }

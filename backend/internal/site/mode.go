@@ -31,14 +31,13 @@ type Mode struct {
 	Body  string `json:"body"`
 }
 
-// checkMode validates the mode a person picked and returns it as the payload stores it. The words are kept when
+// checkMode validates the mode a person picked. A closed store needs a headline with words a shopper can read
+// (Markdown marks alone, like **, do not count) and returns it as the payload stores it. The words are kept when
 // the store opens again, so the next closure starts from them.
 func checkMode(in Mode) (map[string]any, map[string]string) {
 	bad := map[string]string{}
+	// The state is always sent: a save that left it out must not quietly reopen a closed store.
 	state := in.State
-	if state == "" {
-		state = modeOpen
-	}
 	if _, ok := modeNames[state]; !ok {
 		bad["mode.state"] = "Choose open, opening soon or back shortly."
 	}
@@ -46,7 +45,7 @@ func checkMode(in Mode) (map[string]any, map[string]string) {
 	switch {
 	case !ok:
 		bad["mode.title"] = "Remove the special characters."
-	case title == "" && state != modeOpen && bad["mode.state"] == "":
+	case state != modeOpen && bad["mode.state"] == "" && checkMarkdown(title, mdLine).visible == 0:
 		bad["mode.title"] = "Write the headline shoppers see while the store is closed."
 	default:
 		if msg := markdownField(title, mdLine, "headline", maxModeTitle); msg != "" {

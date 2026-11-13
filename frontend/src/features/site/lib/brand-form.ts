@@ -104,7 +104,7 @@ export function validateBrand(v: BrandValues): BrandErrors {
   return e;
 }
 
-/** The brand, font and contact parts of the draft save. */
+/** The site settings parts of the draft save: brand, fonts, search results, store mode and contact. */
 export function toBrandBody(v: BrandValues) {
   const t = trimmed(v);
   return {
