@@ -22,14 +22,40 @@ func (q *Queries) DeleteTrending(ctx context.Context, productID string) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const getRailPictures = `-- name: GetRailPictures :one
+SELECT product_id, hang, front_asset_id, back_asset_id, side_asset_id FROM catalog.rail_pictures WHERE product_id = $1 FOR UPDATE
+`
+
+type GetRailPicturesRow struct {
+	ProductID    string  `json:"product_id"`
+	Hang         string  `json:"hang"`
+	FrontAssetID *string `json:"front_asset_id"`
+	BackAssetID  *string `json:"back_asset_id"`
+	SideAssetID  *string `json:"side_asset_id"`
+}
+
+func (q *Queries) GetRailPictures(ctx context.Context, productID string) (GetRailPicturesRow, error) {
+	row := q.db.QueryRow(ctx, getRailPictures, productID)
+	var i GetRailPicturesRow
+	err := row.Scan(
+		&i.ProductID,
+		&i.Hang,
+		&i.FrontAssetID,
+		&i.BackAssetID,
+		&i.SideAssetID,
+	)
+	return i, err
+}
+
 const getTrendingRail = `-- name: GetTrendingRail :one
-SELECT enabled, eyebrow, heading, updated_by_name, updated_at FROM catalog.trending_rail WHERE id
+SELECT enabled, eyebrow, heading, style, updated_by_name, updated_at FROM catalog.trending_rail WHERE id
 `
 
 type GetTrendingRailRow struct {
 	Enabled       bool      `json:"enabled"`
 	Eyebrow       string    `json:"eyebrow"`
 	Heading       string    `json:"heading"`
+	Style         string    `json:"style"`
 	UpdatedByName *string   `json:"updated_by_name"`
 	UpdatedAt     time.Time `json:"updated_at"`
 }
@@ -41,6 +67,7 @@ func (q *Queries) GetTrendingRail(ctx context.Context) (GetTrendingRailRow, erro
 		&i.Enabled,
 		&i.Eyebrow,
 		&i.Heading,
+		&i.Style,
 		&i.UpdatedByName,
 		&i.UpdatedAt,
 	)
@@ -69,14 +96,30 @@ func (q *Queries) InsertTrending(ctx context.Context, arg InsertTrendingParams) 
 	return err
 }
 
+const isTrending = `-- name: IsTrending :one
+SELECT EXISTS (SELECT 1 FROM catalog.trending WHERE product_id = $1)::boolean
+`
+
+func (q *Queries) IsTrending(ctx context.Context, productID string) (bool, error) {
+	row := q.db.QueryRow(ctx, isTrending, productID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listTrending = `-- name: ListTrending :many
 SELECT t.product_id, t.position, t.starred_by_name, t.starred_at, p.name, p.slug, p.status,
+       coalesce(rp.hang, 'strap')::text AS hang, rp.front_asset_id, rp.back_asset_id, rp.side_asset_id,
+       (SELECT a.variants FROM catalog.media_assets a WHERE a.id = rp.front_asset_id AND a.deleted_at IS NULL) AS front_variants,
+       (SELECT a.variants FROM catalog.media_assets a WHERE a.id = rp.back_asset_id AND a.deleted_at IS NULL) AS back_variants,
+       (SELECT a.variants FROM catalog.media_assets a WHERE a.id = rp.side_asset_id AND a.deleted_at IS NULL) AS side_variants,
        (SELECT a.variants FROM catalog.product_images i JOIN catalog.media_assets a ON a.id = i.asset_id
          WHERE i.product_id = p.id AND a.deleted_at IS NULL ORDER BY i.position LIMIT 1) AS image_variants,
        (p.status = 'active' AND p.deleted_at IS NULL
          AND EXISTS (SELECT 1 FROM catalog_public.variants_v2 v WHERE v.product_id = p.id))::boolean AS on_store
   FROM catalog.trending t
   JOIN catalog.products p ON p.id = t.product_id
+  LEFT JOIN catalog.rail_pictures rp ON rp.product_id = t.product_id
  ORDER BY t.position
 `
 
@@ -88,12 +131,19 @@ type ListTrendingRow struct {
 	Name          string    `json:"name"`
 	Slug          string    `json:"slug"`
 	Status        string    `json:"status"`
+	Hang          string    `json:"hang"`
+	FrontAssetID  *string   `json:"front_asset_id"`
+	BackAssetID   *string   `json:"back_asset_id"`
+	SideAssetID   *string   `json:"side_asset_id"`
+	FrontVariants []byte    `json:"front_variants"`
+	BackVariants  []byte    `json:"back_variants"`
+	SideVariants  []byte    `json:"side_variants"`
 	ImageVariants []byte    `json:"image_variants"`
 	OnStore       bool      `json:"on_store"`
 }
 
-// The starred products with what the Trending page shows: name, status, main photo and whether the store shows
-// it (live with a size on sale).
+// The starred products with what the Trending page shows: name, status, main photo, whether the store shows
+// it (live with a size on sale) and its clothing rail cut-outs.
 func (q *Queries) ListTrending(ctx context.Context) ([]ListTrendingRow, error) {
 	rows, err := q.db.Query(ctx, listTrending)
 	if err != nil {
@@ -111,6 +161,13 @@ func (q *Queries) ListTrending(ctx context.Context) ([]ListTrendingRow, error) {
 			&i.Name,
 			&i.Slug,
 			&i.Status,
+			&i.Hang,
+			&i.FrontAssetID,
+			&i.BackAssetID,
+			&i.SideAssetID,
+			&i.FrontVariants,
+			&i.BackVariants,
+			&i.SideVariants,
 			&i.ImageVariants,
 			&i.OnStore,
 		); err != nil {
@@ -176,8 +233,8 @@ func (q *Queries) TrendingProductIDs(ctx context.Context) ([]string, error) {
 
 const updateTrendingRail = `-- name: UpdateTrendingRail :exec
 UPDATE catalog.trending_rail
-   SET enabled = $1, eyebrow = $2, heading = $3,
-       updated_by_name = $4, updated_at = now()
+   SET enabled = $1, eyebrow = $2, heading = $3, style = $4,
+       updated_by_name = $5, updated_at = now()
  WHERE id
 `
 
@@ -185,6 +242,7 @@ type UpdateTrendingRailParams struct {
 	Enabled       bool    `json:"enabled"`
 	Eyebrow       string  `json:"eyebrow"`
 	Heading       string  `json:"heading"`
+	Style         string  `json:"style"`
 	UpdatedByName *string `json:"updated_by_name"`
 }
 
@@ -193,6 +251,36 @@ func (q *Queries) UpdateTrendingRail(ctx context.Context, arg UpdateTrendingRail
 		arg.Enabled,
 		arg.Eyebrow,
 		arg.Heading,
+		arg.Style,
+		arg.UpdatedByName,
+	)
+	return err
+}
+
+const upsertRailPictures = `-- name: UpsertRailPictures :exec
+INSERT INTO catalog.rail_pictures (product_id, hang, front_asset_id, back_asset_id, side_asset_id, updated_by_name)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (product_id) DO UPDATE
+   SET hang = EXCLUDED.hang, front_asset_id = EXCLUDED.front_asset_id, back_asset_id = EXCLUDED.back_asset_id,
+       side_asset_id = EXCLUDED.side_asset_id, updated_by_name = EXCLUDED.updated_by_name, updated_at = now()
+`
+
+type UpsertRailPicturesParams struct {
+	ProductID     string  `json:"product_id"`
+	Hang          string  `json:"hang"`
+	FrontAssetID  *string `json:"front_asset_id"`
+	BackAssetID   *string `json:"back_asset_id"`
+	SideAssetID   *string `json:"side_asset_id"`
+	UpdatedByName string  `json:"updated_by_name"`
+}
+
+func (q *Queries) UpsertRailPictures(ctx context.Context, arg UpsertRailPicturesParams) error {
+	_, err := q.db.Exec(ctx, upsertRailPictures,
+		arg.ProductID,
+		arg.Hang,
+		arg.FrontAssetID,
+		arg.BackAssetID,
+		arg.SideAssetID,
 		arg.UpdatedByName,
 	)
 	return err

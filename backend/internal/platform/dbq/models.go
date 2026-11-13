@@ -308,6 +308,16 @@ type CatalogPublicProductsV1 struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type CatalogPublicRailPicturesV1 struct {
+	ProductID     string `json:"product_id"`
+	Hang          string `json:"hang"`
+	FrontVariants []byte `json:"front_variants"`
+	FrontWidth    *int32 `json:"front_width"`
+	FrontHeight   *int32 `json:"front_height"`
+	BackVariants  []byte `json:"back_variants"`
+	SideVariants  []byte `json:"side_variants"`
+}
+
 type CatalogPublicTrendingV1 struct {
 	ProductID string `json:"product_id"`
 	Position  int32  `json:"position"`
@@ -351,6 +361,16 @@ type CatalogPublishVersion struct {
 	PublishedByName string    `json:"published_by_name"`
 	RequestKey      *string   `json:"request_key"`
 	CreatedAt       time.Time `json:"created_at"`
+}
+
+type CatalogRailPicture struct {
+	ProductID     string    `json:"product_id"`
+	Hang          string    `json:"hang"`
+	FrontAssetID  *string   `json:"front_asset_id"`
+	BackAssetID   *string   `json:"back_asset_id"`
+	SideAssetID   *string   `json:"side_asset_id"`
+	UpdatedByName string    `json:"updated_by_name"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 type CatalogStockMovement struct {
@@ -404,6 +424,7 @@ type CatalogTrendingRail struct {
 	Heading       string    `json:"heading"`
 	UpdatedByName *string   `json:"updated_by_name"`
 	UpdatedAt     time.Time `json:"updated_at"`
+	Style         string    `json:"style"`
 }
 
 type CatalogVariant struct {
@@ -508,6 +529,13 @@ type ContentPublicTrendingRailV1 struct {
 	Enabled bool   `json:"enabled"`
 	Eyebrow string `json:"eyebrow"`
 	Heading string `json:"heading"`
+}
+
+type ContentPublicTrendingRailV2 struct {
+	Enabled bool   `json:"enabled"`
+	Eyebrow string `json:"eyebrow"`
+	Heading string `json:"heading"`
+	Style   string `json:"style"`
 }
 
 type ContentSiteVersion struct {

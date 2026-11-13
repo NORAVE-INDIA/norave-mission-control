@@ -75,3 +75,22 @@ func (h *handler) saveTrendingRail(w http.ResponseWriter, r *http.Request) {
 	}
 	httpapi.JSON(w, http.StatusOK, rail)
 }
+
+func (h *handler) setRailPictures(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "product")
+	if !ok {
+		return
+	}
+	var req RailPicturesInput
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	out, err := h.s.SetRailPictures(ctx, actorOf(r), id, req)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, out)
+}

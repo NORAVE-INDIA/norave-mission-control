@@ -29,6 +29,7 @@ type trendRow struct {
 type trendRailRow struct {
 	enabled          bool
 	eyebrow, heading string
+	style            string
 	updatedByName    *string
 	updatedAt        time.Time
 }
@@ -52,8 +53,8 @@ func (e *env) snapshotTrending() {
 	}
 	rows.Close()
 	r := &snap.rail
-	if err := e.mig.QueryRow(ctx, `SELECT enabled, eyebrow, heading, updated_by_name, updated_at FROM catalog.trending_rail`).
-		Scan(&r.enabled, &r.eyebrow, &r.heading, &r.updatedByName, &r.updatedAt); err != nil {
+	if err := e.mig.QueryRow(ctx, `SELECT enabled, eyebrow, heading, style, updated_by_name, updated_at FROM catalog.trending_rail`).
+		Scan(&r.enabled, &r.eyebrow, &r.heading, &r.style, &r.updatedByName, &r.updatedAt); err != nil {
 		e.t.Fatalf("snapshot rail: %v", err)
 	}
 	e.t.Cleanup(func() {
@@ -62,8 +63,8 @@ func (e *env) snapshotTrending() {
 			e.exec(`INSERT INTO catalog.trending (product_id, position, starred_by, starred_by_name, starred_at) VALUES ($1::uuid, $2::int, $3::uuid, $4::text, $5)`,
 				row.productID, row.position, row.by, row.byName, row.at)
 		}
-		e.exec(`UPDATE catalog.trending_rail SET enabled = $1, eyebrow = $2, heading = $3, updated_by_name = $4, updated_at = $5`,
-			r.enabled, r.eyebrow, r.heading, r.updatedByName, r.updatedAt)
+		e.exec(`UPDATE catalog.trending_rail SET enabled = $1, eyebrow = $2, heading = $3, style = $4, updated_by_name = $5, updated_at = $6`,
+			r.enabled, r.eyebrow, r.heading, r.style, r.updatedByName, r.updatedAt)
 	})
 	e.exec(`DELETE FROM catalog.trending`) // an empty rail to work in
 }
