@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 	pmail "github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/mail"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/vault/crypto"
 )
 
 type fakeChecker struct{ err error }
@@ -54,4 +56,49 @@ func TestGmailMailer(t *testing.T) {
 	if !errors.Is(pmail.ErrSMTPNotAuthorized, pmail.ErrSMTPNotAuthorized) {
 		t.Fatal("sentinel")
 	}
+}
+
+// A setting saved by another copy of Mission Control under its own Vault key (local and staging share the
+// development database) shows as saved instead of breaking the whole Integrations page.
+func TestViewShowsASettingFromAnotherVaultKeyAsSaved(t *testing.T) {
+	keyA := bytesOf(32, 1)
+	keyB := bytesOf(32, 2)
+	resend, _ := Find(ResendKey)
+	f, _ := resend.Field("from")
+	sealed, err := crypto.SealItem(keyB, "item-1", resend.ItemName(f), []byte("NORAVE <invoices@norave.in>"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	it := dbq.VaultItem{ID: "item-1", Name: resend.ItemName(f), ValueCiphertext: sealed.ValueCiphertext, ValueNonce: sealed.ValueNonce,
+		WrappedKey: sealed.WrappedKey, WrappedKeyNonce: sealed.WrappedKeyNonce, KeyVersion: sealed.KeyVersion}
+	byKey := map[string]dbq.VaultItem{resend.ItemKey(f): it}
+
+	other := &Service{keys: crypto.Keys{Master: keyA}}
+	v, err := other.view(resend, byKey, nil)
+	if err != nil {
+		t.Fatalf("a setting under another key must not break the page: %v", err)
+	}
+	for _, fv := range v.Fields {
+		if fv.Key == "from" && (!fv.Set || fv.Value != nil) {
+			t.Fatalf("it should show as saved, without its text: %+v", fv)
+		}
+	}
+	same := &Service{keys: crypto.Keys{Master: keyB}}
+	v, err = same.view(resend, byKey, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fv := range v.Fields {
+		if fv.Key == "from" && (fv.Value == nil || *fv.Value != "NORAVE <invoices@norave.in>") {
+			t.Fatalf("with its own key the text shows: %+v", fv)
+		}
+	}
+}
+
+func bytesOf(n int, b byte) []byte {
+	out := make([]byte, n)
+	for i := range out {
+		out[i] = b
+	}
+	return out
 }

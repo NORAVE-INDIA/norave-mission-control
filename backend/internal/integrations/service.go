@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -177,11 +178,18 @@ func (s *Service) view(in Integration, byKey map[string]dbq.VaultItem, testBy ma
 			fv.Set, fv.Hint = true, it.Hint
 			if !f.Secret {
 				plain, _, err := crypto.OpenItem(s.keys.Master, it.ID, it.Name, sealedOf(it))
-				if err != nil {
+				switch {
+				case errors.Is(err, crypto.ErrDecrypt):
+					// Saved by another copy of Mission Control that shares this database under its own Vault key
+					// (local runs and staging share the development database). It shows as saved; its text is
+					// readable only there, and saving it here replaces it.
+					slog.Warn("An integration setting was saved under another Vault key and cannot be read here", "setting", in.ItemKey(f))
+				case err != nil:
 					return View{}, fmt.Errorf("open %s: %w", in.ItemKey(f), err)
+				default:
+					text := string(plain)
+					fv.Value = &text
 				}
-				text := string(plain)
-				fv.Value = &text
 			}
 		}
 		v.Fields = append(v.Fields, fv)
