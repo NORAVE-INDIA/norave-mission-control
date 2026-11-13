@@ -183,7 +183,11 @@ func newEnvWith(t *testing.T, store media.Store) *env {
 	app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pool, Started: time.Now(), Version: "test", Turnstile: fakeTurnstile{}, Now: clk.Now, Media: ms, Store: client, MediaBaseURL: mediaSettings(cfg, store).PublicBaseURL,
 		TestTurnstileKey: testTurnstile, Testers: map[string]integrations.Tester{testTurnstile: fakeTester{}},
 		InvoiceMailer: fm.mailer,
-		AmazonLister:  func(amazon.Credentials) amazon.Lister { return amz },
+		TeamMailer: func(ctx context.Context) (team.Mailer, error) {
+			m, err := fm.mailer(ctx)
+			return team.Mailer{Sender: m.Sender, From: m.From}, err
+		},
+		AmazonLister: func(amazon.Credentials) amazon.Lister { return amz },
 		AmazonCreds: func(context.Context) (amazon.Credentials, error) {
 			return amazon.Credentials{ClientID: "test", ClientSecret: "test", RefreshToken: "test", SellerID: "test"}, nil
 		}})

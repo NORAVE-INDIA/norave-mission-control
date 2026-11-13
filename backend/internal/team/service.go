@@ -29,6 +29,8 @@ type Service struct {
 	baseURL string
 	dev     bool
 	now     func() time.Time
+	// mailer emails invite links; nil means links are only shown to copy.
+	mailer func(context.Context) (Mailer, error)
 }
 
 // NewService builds the service. baseURL is PUBLIC_BASE_URL, used for invite
@@ -100,6 +102,9 @@ func notFound() *httpapi.Problem {
 type InviteLink struct {
 	URL       string    `json:"invite_url"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// Emailed says the link was sent to the person; EmailNote says why it was not, when it was not.
+	Emailed   bool   `json:"emailed"`
+	EmailNote string `json:"email_note,omitempty"`
 }
 
 // newInvite replaces any older invite of staffID with a new 7 day one inside
@@ -187,6 +192,7 @@ func (s *Service) Invite(ctx context.Context, actor Actor, in InviteInput) (Invi
 		return InviteResult{}, err
 	}
 	s.logLink(ctx, name, res.URL)
+	res.InviteLink = s.emailInvite(ctx, actor, res.Member.ID, name, email, res.InviteLink)
 	return res, nil
 }
 
@@ -197,7 +203,7 @@ func alreadyInTeam() *httpapi.Problem {
 // RenewInvite gives an invited member a new link and cancels the old ones.
 func (s *Service) RenewInvite(ctx context.Context, actor Actor, id string) (InviteLink, error) {
 	var link InviteLink
-	var name string
+	var name, email string
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		st, err := q.LockStaff(ctx, id)
@@ -217,7 +223,7 @@ func (s *Service) RenewInvite(ctx context.Context, actor Actor, id string) (Invi
 		if err != nil {
 			return err
 		}
-		name = st.FullName
+		name, email = st.FullName, st.Email
 		return audit.Record(ctx, q, audit.Entry{
 			ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionInviteRenewed, Entity: audit.EntityStaffUser, EntityID: id,
 			After: map[string]any{"email": st.Email, "expires_at": link.ExpiresAt.Format(time.RFC3339)},
@@ -227,7 +233,7 @@ func (s *Service) RenewInvite(ctx context.Context, actor Actor, id string) (Invi
 		return InviteLink{}, err
 	}
 	s.logLink(ctx, name, link.URL)
-	return link, nil
+	return s.emailInvite(ctx, actor, id, name, email, link), nil
 }
 
 // FindByEmail looks a member up for the command line.
@@ -346,7 +352,7 @@ func (s *Service) endSessions(ctx context.Context, q *dbq.Queries, actor Actor, 
 // new invite link. It works for any status except disabled.
 func (s *Service) Reset2FA(ctx context.Context, actor Actor, id string) (InviteLink, error) {
 	var link InviteLink
-	var name string
+	var name, email string
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		st, err := q.LockStaff(ctx, id)
@@ -373,7 +379,7 @@ func (s *Service) Reset2FA(ctx context.Context, actor Actor, id string) (InviteL
 		if err != nil {
 			return err
 		}
-		name = st.FullName
+		name, email = st.FullName, st.Email
 		return audit.Record(ctx, q, audit.Entry{
 			ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionTwoFactorReset, Entity: audit.EntityStaffUser, EntityID: id,
 			Before: map[string]any{"status": st.Status, "two_factor": st.TotpEnabledAt != nil, "full_name": st.FullName},
@@ -384,7 +390,7 @@ func (s *Service) Reset2FA(ctx context.Context, actor Actor, id string) (InviteL
 		return InviteLink{}, err
 	}
 	s.logLink(ctx, name, link.URL)
-	return link, nil
+	return s.emailInvite(ctx, actor, id, name, email, link), nil
 }
 
 // Unlock clears a person's failed sign in count and any lockout, for the
