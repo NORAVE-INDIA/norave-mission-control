@@ -18,6 +18,7 @@ import { mapSiteError } from "../lib/errors";
 import { sameFooter, toFooterBody, toFooterForm, validateFooter, type FooterErrors, type FooterValues } from "../lib/footer-form";
 import { sameForm, toDraftBody, toForm, validate, type Errors, type HomeValues } from "../lib/home-form";
 import { FooterFields } from "./footer-fields";
+import { FooterPreview } from "./footer-preview";
 import { HomeFields } from "./home-fields";
 import { HomePreview } from "./home-preview";
 import { SiteBar } from "./site-bar";
@@ -204,8 +205,9 @@ export function SiteEditor({ site }: { site: Site }) {
             </ul>
           ) : null}
         </div>
-        <div className="order-first lg:sticky lg:top-20 lg:order-none lg:self-start">
+        <div className="order-first grid gap-4 lg:sticky lg:top-20 lg:order-none lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto">
           <HomePreview values={values} />
+          <FooterPreview values={footer} />
         </div>
       </div>
       <SiteBar
