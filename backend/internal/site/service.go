@@ -424,53 +424,19 @@ func mediaProblem(err error, id string) error {
 // SaveDraft saves the home text into the working draft, creating it from the published document (or the
 // starter) the first time. revision is nil when the person has no draft yet.
 func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*View, error) {
-	var home, meta, footer map[string]any
-	var announcement any
-	var nav []any
-	var brand, contact, fonts, seo map[string]any
+	var home, meta map[string]any
 	bad := map[string]string{}
 	var perr error
-	if in.Home == nil && in.Footer == nil && in.Announcement == nil && in.Nav == nil && in.Brand == nil && in.Contact == nil && in.Fonts == nil && in.SEO == nil {
+	if in.empty() {
 		return nil, problem(http.StatusBadRequest, "VALIDATION", "There is nothing to save.")
 	}
 	if in.Home != nil {
-		home, meta, bad, perr = checkHome(*in.Home)
-	}
-	if in.Footer != nil {
 		var more map[string]string
-		footer, more = checkFooter(*in.Footer)
+		home, meta, more, perr = checkHome(*in.Home)
 		merge(bad, more)
 	}
-	if in.Announcement != nil {
-		var more map[string]string
-		announcement, more = checkAnnouncement(*in.Announcement)
-		merge(bad, more)
-	}
-	if in.Nav != nil {
-		var more map[string]string
-		nav, more = checkNav(*in.Nav)
-		merge(bad, more)
-	}
-	if in.Brand != nil {
-		var more map[string]string
-		brand, more = checkBrand(*in.Brand)
-		merge(bad, more)
-	}
-	if in.Contact != nil {
-		var more map[string]string
-		contact, more = checkContact(*in.Contact)
-		merge(bad, more)
-	}
-	if in.Fonts != nil {
-		var more map[string]string
-		fonts, more = checkFonts(*in.Fonts)
-		merge(bad, more)
-	}
-	if in.SEO != nil {
-		var more map[string]string
-		seo, more = checkSEO(*in.SEO)
-		merge(bad, more)
-	}
+	parts, more := checkParts(in)
+	merge(bad, more)
 	if len(bad) > 0 {
 		return nil, &httpapi.Problem{Status: http.StatusBadRequest, Code: "VALIDATION", Message: "Please check the highlighted fields.", Fields: bad}
 	}
@@ -518,26 +484,8 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 			}
 		}
 		payload := withHome(base, home)
-		if footer != nil {
-			payload["footer"] = footer
-		}
-		if in.Announcement != nil {
-			payload["announcement"] = announcement
-		}
-		if in.Nav != nil {
-			payload["nav"] = nav
-		}
-		if brand != nil {
-			payload["brand"] = brand
-		}
-		if contact != nil {
-			payload["contact"] = contact
-		}
-		if fonts != nil {
-			payload["fonts"] = fonts
-		}
-		if seo != nil {
-			payload["seo"] = seo
+		for k, v := range parts {
+			payload[k] = v
 		}
 		if has {
 			err = q.UpdateSiteDraft(ctx, dbq.UpdateSiteDraftParams{Payload: mustJSON(payload), EditorMeta: mustJSON(meta)})
