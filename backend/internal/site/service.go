@@ -180,6 +180,7 @@ func (s *Service) flat(ctx context.Context, d document) (map[string]any, error) 
 	footerFlat(footerOf(d.payload), out)
 	announcementFlat(announcementOf(d.payload), out)
 	navFlat(navOf(d.payload), out)
+	brandFlat(brandOf(d.payload), contactOf(d.payload), out)
 	return out, nil
 }
 
@@ -239,6 +240,7 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 	v.Footer = footerOf(shown.payload)
 	v.Announcement = announcementOf(shown.payload)
 	v.Nav = navOf(shown.payload)
+	v.Brand, v.Contact = brandOf(shown.payload), contactOf(shown.payload)
 	if hasDraft {
 		v.HasUnpublished = true
 		if hasPub {
@@ -260,14 +262,17 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 func (s *Service) readinessOf(ctx context.Context, d document, flat map[string]any) ([]Item, error) {
 	out := readiness(flat)
 	f := footerOf(d.payload)
+	c := contactOf(d.payload)
+	p := pages{q: s.q, contact: c.hasPage(), officer: c.Grievance.Name != ""}
+	out = append(out, contactReadiness(c)...)
 	for _, part := range []func() ([]Item, error){
 		func() ([]Item, error) {
-			return textLinkReadiness(ctx, s.q, str(flat["body"]), "text under the headline", "text")
+			return textLinkReadiness(ctx, p, str(flat["body"]), "text under the headline", "text")
 		},
-		func() ([]Item, error) { return textLinkReadiness(ctx, s.q, f.Note, "footer note", "footer") },
-		func() ([]Item, error) { return footerReadiness(ctx, s.q, f) },
-		func() ([]Item, error) { return announcementReadiness(ctx, s.q, announcementOf(d.payload)) },
-		func() ([]Item, error) { return navReadiness(ctx, s.q, navOf(d.payload)) },
+		func() ([]Item, error) { return textLinkReadiness(ctx, p, f.Note, "footer note", "footer") },
+		func() ([]Item, error) { return footerReadiness(ctx, p, f) },
+		func() ([]Item, error) { return announcementReadiness(ctx, p, announcementOf(d.payload)) },
+		func() ([]Item, error) { return navReadiness(ctx, p, navOf(d.payload)) },
 	} {
 		more, err := part()
 		if err != nil {
@@ -418,34 +423,39 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 	var home, meta, footer map[string]any
 	var announcement any
 	var nav []any
+	var brand, contact map[string]any
 	bad := map[string]string{}
 	var perr error
-	if in.Home == nil && in.Footer == nil && in.Announcement == nil && in.Nav == nil {
+	if in.Home == nil && in.Footer == nil && in.Announcement == nil && in.Nav == nil && in.Brand == nil && in.Contact == nil {
 		return nil, problem(http.StatusBadRequest, "VALIDATION", "There is nothing to save.")
 	}
 	if in.Home != nil {
 		home, meta, bad, perr = checkHome(*in.Home)
 	}
 	if in.Footer != nil {
-		var footerBad map[string]string
-		footer, footerBad = checkFooter(*in.Footer)
-		for k, v := range footerBad {
-			bad[k] = v
-		}
+		var more map[string]string
+		footer, more = checkFooter(*in.Footer)
+		merge(bad, more)
 	}
 	if in.Announcement != nil {
-		var annBad map[string]string
-		announcement, annBad = checkAnnouncement(*in.Announcement)
-		for k, v := range annBad {
-			bad[k] = v
-		}
+		var more map[string]string
+		announcement, more = checkAnnouncement(*in.Announcement)
+		merge(bad, more)
 	}
 	if in.Nav != nil {
-		var navBad map[string]string
-		nav, navBad = checkNav(*in.Nav)
-		for k, v := range navBad {
-			bad[k] = v
-		}
+		var more map[string]string
+		nav, more = checkNav(*in.Nav)
+		merge(bad, more)
+	}
+	if in.Brand != nil {
+		var more map[string]string
+		brand, more = checkBrand(*in.Brand)
+		merge(bad, more)
+	}
+	if in.Contact != nil {
+		var more map[string]string
+		contact, more = checkContact(*in.Contact)
+		merge(bad, more)
 	}
 	if len(bad) > 0 {
 		return nil, &httpapi.Problem{Status: http.StatusBadRequest, Code: "VALIDATION", Message: "Please check the highlighted fields.", Fields: bad}
@@ -502,6 +512,12 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 		}
 		if in.Nav != nil {
 			payload["nav"] = nav
+		}
+		if brand != nil {
+			payload["brand"] = brand
+		}
+		if contact != nil {
+			payload["contact"] = contact
 		}
 		if has {
 			err = q.UpdateSiteDraft(ctx, dbq.UpdateSiteDraftParams{Payload: mustJSON(payload), EditorMeta: mustJSON(meta)})
@@ -577,7 +593,7 @@ func withHome(base map[string]any, home map[string]any) map[string]any {
 }
 
 func changedFields(a, b map[string]any) []string {
-	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "nav"}
+	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "grievance"}
 	out := []string{}
 	for _, k := range keys {
 		if fmt.Sprint(a[k]) != fmt.Sprint(b[k]) {
@@ -585,6 +601,13 @@ func changedFields(a, b map[string]any) []string {
 		}
 	}
 	return out
+}
+
+// merge adds the refusals of one part of the site to the rest.
+func merge(bad, more map[string]string) {
+	for k, v := range more {
+		bad[k] = v
+	}
 }
 
 func nilIfEmpty(s string) *string {

@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-
-	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
 // The menu (S6f): the links across the top of every store page, edited in Mission Control and published with the
@@ -72,13 +70,13 @@ func navFlat(nav []FooterLink, out map[string]any) {
 
 // navReadiness lists the menu links that are on but lead to a page that is not on the store, so they are switched
 // off or fixed before publishing.
-func navReadiness(ctx context.Context, q *dbq.Queries, nav []FooterLink) ([]Item, error) {
+func navReadiness(ctx context.Context, p pages, nav []FooterLink) ([]Item, error) {
 	out := []Item{}
 	for _, l := range nav {
 		if !l.On {
 			continue
 		}
-		live, err := storePageLive(ctx, q, l.Href)
+		live, err := p.live(ctx, l.Href)
 		if err != nil {
 			return nil, err
 		}

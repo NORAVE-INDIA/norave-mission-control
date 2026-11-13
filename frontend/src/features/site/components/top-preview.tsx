@@ -5,13 +5,13 @@ import { MarkdownLine } from "@/components/shared/markdown";
 import type { AnnouncementValues } from "../lib/announcement-form";
 import type { MenuValues } from "../lib/menu-form";
 
-type Props = { announcement: AnnouncementValues; menu: MenuValues };
+type Props = { announcement: AnnouncementValues; menu: MenuValues; brand: { name: string; tagline: string } };
 
 /**
- * The top of every store page as shoppers will see it: the announcement bar, then the wordmark with the menu links
+ * The top of every store page as shoppers will see it: the announcement bar, then the wordmark and its line with the menu links
  * that are on, in order. A hidden or empty bar says what the store shows instead. Not the live store.
  */
-export function TopPreview({ announcement, menu }: Props) {
+export function TopPreview({ announcement, menu, brand }: Props) {
   const text = announcement.text.trim();
   const shown = announcement.on && text !== "";
   const outside = announcement.href.trim().startsWith("https://");
@@ -31,7 +31,10 @@ export function TopPreview({ announcement, menu }: Props) {
           </div>
         ) : null}
         <div className="grid justify-items-center gap-2 border-t border-border px-3 py-2.5" data-testid="menu-preview">
-          <p className="font-display text-xs tracking-[0.3em] text-foreground uppercase">NORAVE</p>
+          <div className="grid justify-items-center gap-0.5" data-testid="brand-preview">
+            <p className="font-display text-xs tracking-[0.3em] text-foreground uppercase">{brand.name.trim() || "NORAVE"}</p>
+            {brand.tagline.trim() ? <p className="tracking-label text-[0.5rem] uppercase text-muted-foreground">{brand.tagline.trim()}</p> : null}
+          </div>
           {links.length > 0 ? (
             <ul className="flex flex-wrap justify-center gap-x-5 gap-y-1">
               {links.map((l) => (

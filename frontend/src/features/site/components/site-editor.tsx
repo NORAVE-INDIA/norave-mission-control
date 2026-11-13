@@ -14,12 +14,15 @@ import { ApiError } from "@/lib/api/client";
 
 import { reloadSite, useSaveDraft } from "../api/hooks";
 import type { Site } from "../api/schemas";
+import { sameBrand, toBrandBody, toBrandForm, validateBrand, type BrandErrors, type BrandValues } from "../lib/brand-form";
 import { sameAnnouncement, toAnnouncementBody, toAnnouncementForm, validateAnnouncement, type AnnouncementErrors, type AnnouncementValues } from "../lib/announcement-form";
 import { mapSiteError } from "../lib/errors";
 import { sameFooter, toFooterBody, toFooterForm, validateFooter, type FooterErrors, type FooterValues } from "../lib/footer-form";
 import { sameForm, toDraftBody, toForm, validate, type Errors, type HomeValues } from "../lib/home-form";
 import { sameMenu, toMenuBody, toMenuForm, validateMenu, type MenuErrors, type MenuValues } from "../lib/menu-form";
 import { AnnouncementFields } from "./announcement-fields";
+import { BrandFields, ContactFields } from "./brand-fields";
+import { ContactPreview } from "./contact-preview";
 import { FooterFields } from "./footer-fields";
 import { FooterPreview } from "./footer-preview";
 import { HomeFields } from "./home-fields";
@@ -29,7 +32,7 @@ import { SiteBar } from "./site-bar";
 import { TopPreview } from "./top-preview";
 
 /** Where each readiness code is fixed. */
-const CODE_FIELD: Record<string, string> = { NO_HEADLINE: "headline", NO_BODY: "body", NO_HERO: "hero", NO_EYEBROW: "eyebrow", FOOTER_LINK_MISSING: "footer", ANNOUNCEMENT_LINK_MISSING: "announcementHref", NAV_LINK_MISSING: "menu" };
+const CODE_FIELD: Record<string, string> = { NO_HEADLINE: "headline", NO_BODY: "body", NO_HERO: "hero", NO_EYEBROW: "eyebrow", FOOTER_LINK_MISSING: "footer", ANNOUNCEMENT_LINK_MISSING: "announcementHref", NAV_LINK_MISSING: "menu", NO_CARE_EMAIL: "contactEmail", NO_GRIEVANCE_OFFICER: "grievanceName" };
 
 function jumpTo(item: ReadinessItem) {
   // A link in a text that leads nowhere is fixed in that text: the home body ("text") or the footer note.
@@ -42,21 +45,23 @@ function jumpTo(item: ReadinessItem) {
 /** Only these show before the first Save or Publish, so a half typed button is not nagged about. */
 const EARLY: (keyof Errors)[] = ["eyebrow", "headline", "body", "hero"];
 
-/** The server's refusals for the footer, the announcement bar and the menu, kept by their full field names. */
-function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: AnnouncementErrors; menu: MenuErrors } {
+/** The server's refusals for the footer, the announcement bar, the menu and the brand and contact details, kept by their full field names. */
+function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: AnnouncementErrors; menu: MenuErrors; brand: BrandErrors } {
   const footer: FooterErrors = {};
   const announcement: AnnouncementErrors = {};
   const menu: MenuErrors = {};
-  if (!(e instanceof ApiError) || !e.fields) return { footer, announcement, menu };
+  const brand: BrandErrors = {};
+  if (!(e instanceof ApiError) || !e.fields) return { footer, announcement, menu, brand };
   for (const [k, v] of Object.entries(e.fields)) {
     if (k.startsWith("footer")) footer[k] = String(v);
     else if (k.startsWith("announcement")) announcement[k] = String(v);
     else if (k === "nav" || k.startsWith("nav.")) menu[k] = String(v);
+    else if (k.startsWith("brand") || k.startsWith("contact")) brand[k] = String(v);
   }
-  return { footer, announcement, menu };
+  return { footer, announcement, menu, brand };
 }
 
-/** The form, the preview and the bar for the site's announcement bar, menu, home text and footer. */
+/** The form, the preview and the bar for the site's brand, announcement bar, menu, home text, footer and contact details. */
 export function SiteEditor({ site }: { site: Site }) {
   const { can } = useSession();
   const qc = useQueryClient();
@@ -64,23 +69,26 @@ export function SiteEditor({ site }: { site: Site }) {
   const serverFooter = useMemo(() => toFooterForm(site), [site]);
   const serverAnn = useMemo(() => toAnnouncementForm(site), [site]);
   const serverMenu = useMemo(() => toMenuForm(site), [site]);
+  const serverBrand = useMemo(() => toBrandForm(site), [site]);
   const serverRevision = site.draft_revision ?? null;
   // What the form was loaded or last saved from. A reload that brings someone else's save never moves it
   // while there is typed text, so a save always names the revision the person was looking at.
-  const [base, setBase] = useState({ form: server, footer: serverFooter, announcement: serverAnn, menu: serverMenu, revision: serverRevision });
+  const [base, setBase] = useState({ form: server, footer: serverFooter, announcement: serverAnn, menu: serverMenu, brand: serverBrand, revision: serverRevision });
   const [values, setValues] = useState(server);
   const [footer, setFooter] = useState<FooterValues>(serverFooter);
   const [ann, setAnn] = useState<AnnouncementValues>(serverAnn);
   const [menu, setMenu] = useState<MenuValues>(serverMenu);
+  const [brand, setBrand] = useState<BrandValues>(serverBrand);
   const canEdit = can("content.edit");
-  const dirty = canEdit && (!sameForm(values, base.form) || !sameFooter(footer, base.footer) || !sameAnnouncement(ann, base.announcement) || !sameMenu(menu, base.menu));
-  if (!dirty && (!sameForm(server, base.form) || !sameFooter(serverFooter, base.footer) || !sameAnnouncement(serverAnn, base.announcement) || !sameMenu(serverMenu, base.menu) || serverRevision !== base.revision)) {
+  const dirty = canEdit && (!sameForm(values, base.form) || !sameFooter(footer, base.footer) || !sameAnnouncement(ann, base.announcement) || !sameMenu(menu, base.menu) || !sameBrand(brand, base.brand));
+  if (!dirty && (!sameForm(server, base.form) || !sameFooter(serverFooter, base.footer) || !sameAnnouncement(serverAnn, base.announcement) || !sameMenu(serverMenu, base.menu) || !sameBrand(serverBrand, base.brand) || serverRevision !== base.revision)) {
     // Syncing to a newer server copy while the form is untouched, so there is nothing of the person's to lose.
-    setBase({ form: server, footer: serverFooter, announcement: serverAnn, menu: serverMenu, revision: serverRevision });
+    setBase({ form: server, footer: serverFooter, announcement: serverAnn, menu: serverMenu, brand: serverBrand, revision: serverRevision });
     setValues(server);
     setFooter(serverFooter);
     setAnn(serverAnn);
     setMenu(serverMenu);
+    setBrand(serverBrand);
   }
 
   const save = useSaveDraft();
@@ -90,6 +98,7 @@ export function SiteEditor({ site }: { site: Site }) {
   const [footerApi, setFooterApi] = useState<FooterErrors>({});
   const [annApi, setAnnApi] = useState<AnnouncementErrors>({});
   const [menuApi, setMenuApi] = useState<MenuErrors>({});
+  const [brandApi, setBrandApi] = useState<BrandErrors>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [reloading, setReloading] = useState(false);
@@ -107,6 +116,10 @@ export function SiteEditor({ site }: { site: Site }) {
   const liveMenu = validateMenu(menu);
   // Before the first Save only too many links shows; a half typed link is not nagged about.
   const shownMenu: MenuErrors = { ...(attempted ? liveMenu : liveMenu.nav ? { nav: liveMenu.nav } : {}), ...menuApi };
+  const liveBrand = validateBrand(brand);
+  // Before the first Save only a missing name, a line that is too long or a mistyped address shows; a half
+  // filled grievance officer is not nagged about.
+  const shownBrand: BrandErrors = { ...(attempted ? liveBrand : Object.fromEntries(Object.entries(liveBrand).filter(([, v]) => !v.startsWith("Add the grievance officer")))), ...brandApi };
   const change = (patch: Partial<HomeValues>) => {
     setValues((v) => ({ ...v, ...patch }));
     setApiErrors({});
@@ -127,23 +140,29 @@ export function SiteEditor({ site }: { site: Site }) {
     setMenuApi({});
     setProblem(null);
   };
+  const changeBrand = (next: BrandValues) => {
+    setBrand(next);
+    setBrandApi({});
+    setProblem(null);
+  };
   const reset = (s: Site) => {
-    setBase({ form: toForm(s), footer: toFooterForm(s), announcement: toAnnouncementForm(s), menu: toMenuForm(s), revision: s.draft_revision ?? null });
+    setBase({ form: toForm(s), footer: toFooterForm(s), announcement: toAnnouncementForm(s), menu: toMenuForm(s), brand: toBrandForm(s), revision: s.draft_revision ?? null });
     setValues(toForm(s));
     setFooter(toFooterForm(s));
     setAnn(toAnnouncementForm(s));
     setMenu(toMenuForm(s));
+    setBrand(toBrandForm(s));
   };
 
   const doSave = () => {
     setAttempted(true);
     setProblem(null);
-    if (Object.keys(live).length > 0 || Object.keys(liveFooter).length > 0 || Object.keys(liveAnn).length > 0 || Object.keys(liveMenu).length > 0) {
+    if (Object.keys(live).length > 0 || Object.keys(liveFooter).length > 0 || Object.keys(liveAnn).length > 0 || Object.keys(liveMenu).length > 0 || Object.keys(liveBrand).length > 0) {
       setProblem("Some fields need a look. They are marked above.");
       return;
     }
     save.mutate(
-      { ...toDraftBody(values, base.revision), footer: toFooterBody(footer), announcement: toAnnouncementBody(ann), nav: toMenuBody(menu) },
+      { ...toDraftBody(values, base.revision), footer: toFooterBody(footer), announcement: toAnnouncementBody(ann), nav: toMenuBody(menu), ...toBrandBody(brand) },
       {
         onSuccess: (s) => {
           reset(s);
@@ -154,10 +173,11 @@ export function SiteEditor({ site }: { site: Site }) {
           if (e instanceof ApiError && e.code === "STALE_VERSION") return setStale(true);
           const split = splitFieldErrors(e);
           const { errors, rest } = mapSiteError(e);
-          const marked = Object.keys(split.footer).length + Object.keys(split.announcement).length + Object.keys(split.menu).length + Object.keys(errors).length > 0;
+          const marked = Object.keys(split.footer).length + Object.keys(split.announcement).length + Object.keys(split.menu).length + Object.keys(split.brand).length + Object.keys(errors).length > 0;
           setFooterApi(split.footer);
           setAnnApi(split.announcement);
           setMenuApi(split.menu);
+          setBrandApi(split.brand);
           setApiErrors(errors);
           setProblem(marked ? "Some fields need a look. They are marked above." : (rest ?? "Some fields need a look. They are marked above."));
         },
@@ -174,6 +194,7 @@ export function SiteEditor({ site }: { site: Site }) {
       setFooterApi({});
       setAnnApi({});
       setMenuApi({});
+      setBrandApi({});
     } finally {
       setReloading(false);
       setStale(false);
@@ -217,6 +238,15 @@ export function SiteEditor({ site }: { site: Site }) {
       </div>
       <div className="mt-4 grid gap-6 pb-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
         <div className="order-last lg:order-none">
+          <section id="brand" aria-labelledby="brand-title" className="mb-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="brand-title" className="font-display text-lg leading-snug text-foreground">Brand</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">The name in the top bar and footer of every store page, and the small line under it.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <BrandFields values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
+            </div>
+          </section>
           <section id="announcement" aria-labelledby="announcement-title" className="mb-6 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
               <h2 id="announcement-title" className="font-display text-lg leading-snug text-foreground">Announcement bar</h2>
@@ -256,6 +286,15 @@ export function SiteEditor({ site }: { site: Site }) {
               <FooterFields values={footer} errors={shownFooter} disabled={!canEdit || save.isPending} onChange={changeFooter} />
             </div>
           </section>
+          <section id="contact" aria-labelledby="contact-title" className="mt-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="contact-title" className="font-display text-lg leading-snug text-foreground">Contact</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">How shoppers reach you, shown on the store&apos;s contact page at /contact.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <ContactFields values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
+            </div>
+          </section>
           {site.readiness.length > 0 ? (
             <ul aria-label="Before publishing" className="mt-4 border border-border px-4 py-2 text-sm">
               {site.readiness.map((i) => (
@@ -269,9 +308,10 @@ export function SiteEditor({ site }: { site: Site }) {
           ) : null}
         </div>
         <div className="order-first grid gap-4 lg:sticky lg:top-20 lg:order-none lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto">
-          <TopPreview announcement={ann} menu={menu} />
+          <TopPreview announcement={ann} menu={menu} brand={brand} />
           <HomePreview values={values} />
-          <FooterPreview values={footer} />
+          <FooterPreview values={footer} brandName={brand.name} />
+          <ContactPreview values={brand} />
         </div>
       </div>
       <SiteBar
@@ -283,7 +323,7 @@ export function SiteEditor({ site }: { site: Site }) {
         problem={problem}
         publishReason={publishReason}
         onSave={doSave}
-        onDiscard={() => (dirty ? (setValues(base.form), setFooter(base.footer), setAnn(base.announcement), setMenu(base.menu), setApiErrors({}), setFooterApi({}), setAnnApi({}), setMenuApi({}), setAttempted(false), setProblem(null)) : setAsk("discard"))}
+        onDiscard={() => (dirty ? (setValues(base.form), setFooter(base.footer), setAnn(base.announcement), setMenu(base.menu), setBrand(base.brand), setApiErrors({}), setFooterApi({}), setAnnApi({}), setMenuApi({}), setBrandApi({}), setAttempted(false), setProblem(null)) : setAsk("discard"))}
         onPublish={() => setAsk("publish")}
         onHistory={() => setAsk("history")}
       />
