@@ -30,7 +30,7 @@ function FontChoice({ legend, hint, options, value, error, disabled, sample, onP
   return (
     <fieldset aria-describedby={error ? `${hintId} ${errorId}` : hintId} className="@container grid gap-3">
       {/* A legend sits outside the grid, so the hint gets its own top space instead of a negative margin. */}
-      <legend className="mb-1 text-sm font-medium text-foreground">{legend}</legend>
+      <legend className="mb-2 text-sm font-medium text-foreground">{legend}</legend>
       <p id={hintId} className="text-xs text-pretty text-muted-foreground">{hint}</p>
       <div className="grid gap-2 @md:grid-cols-2">
         {options.map((f) => (
