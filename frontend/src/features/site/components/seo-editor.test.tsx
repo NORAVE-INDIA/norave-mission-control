@@ -61,4 +61,19 @@ describe("search results", () => {
     const body = JSON.parse(String(calls.find((c) => c.url.endsWith("/v1/site/draft"))?.init.body));
     expect(body.seo).toEqual({ title: "NORAVE", title_template: "%s · NORAVE", description: "Western wear made with care." });
   });
+
+  it("turns a line break in the description into a space and hides the page preview for a broken pattern", async () => {
+    const user = userEvent.setup();
+    stubApi([]);
+    show(site());
+    const card = screen.getByRole("region", { name: "Search results" });
+    const description = within(card).getByLabelText("Description");
+    await user.type(description, "Hats and belts.{Enter}Made with care.");
+    expect(description).toHaveValue("Hats and belts. Made with care.");
+    const pattern = within(card).getByLabelText("Page title pattern");
+    await user.clear(pattern);
+    await user.type(pattern, "%s - %s");
+    expect(screen.getByTestId("seo-preview")).toHaveTextContent("Put %s once in the page title pattern");
+    expect(screen.getByTestId("seo-preview")).not.toHaveTextContent("Classic Leather Belt");
+  });
 });
