@@ -36,11 +36,25 @@ export type Announcement = z.infer<typeof announcementSchema>;
 /** The menu across the top of the store (S6f). A link that is off waits for its page to be on the store. */
 export const navSchema = z.array(z.object({ label: z.string(), href: z.string(), on: z.boolean() })).default([]);
 
+/** The store's name and the line under its wordmark (S6f). */
+export const brandSchema = z.object({ name: z.string().default(""), tagline: z.string().default("") });
+
+/** Customer care and the grievance officer (S6f), shown on the store's contact page. */
+const grievanceSchema = z.object({ name: z.string().default(""), designation: z.string().default(""), email: z.string().default(""), phone: z.string().default("") });
+export const contactSchema = z.object({
+  email: z.string().default(""),
+  phone: z.string().default(""),
+  hours: z.string().default(""),
+  grievance: grievanceSchema.default({ name: "", designation: "", email: "", phone: "" }),
+});
+
 export const siteSchema = z.object({
   home: homeSchema,
   nav: navSchema,
   footer: footerSchema.default({ note: "", social: [], columns: [] }),
   announcement: announcementSchema.default({ text: "", href: "", on: false }),
+  brand: brandSchema.default({ name: "", tagline: "" }),
+  contact: contactSchema.default({ email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } }),
   draft_revision: z.number().nullish(),
   published_version: z.number().nullish(),
   published_at: z.string().nullish(),

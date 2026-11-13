@@ -54,7 +54,8 @@ export const NAV: NavGroup[] = [
       { title: "Pages", icon: FileText },
       // The menu is edited with the rest of the site, so it opens the Menu card on Site content.
       { title: "Navigation", icon: Menu, href: "/site#menu", permission: "content.view" },
-      { title: "Brand and site", icon: Palette },
+      // Brand and contact details are edited with the rest of the site, so it opens the Brand card on Site content.
+      { title: "Brand and site", icon: Palette, href: "/site#brand", permission: "content.view" },
     ],
   },
   {

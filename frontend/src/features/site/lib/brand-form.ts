@@ -1,0 +1,93 @@
+import type { Site } from "../api/schemas";
+
+/**
+ * The brand and contact form (S6f): the store's name and the line under it, customer care, and the grievance
+ * officer. The same rules as the server (backend internal/site/brand.go), so mistakes show while typing. Errors are
+ * keyed by the server's field names, so a refusal from the server lands on the same field.
+ */
+
+export const BRAND_MAX = { name: 30, tagline: 40, hours: 80, person: 60, designation: 60 } as const;
+
+export type BrandValues = {
+  name: string;
+  tagline: string;
+  email: string;
+  phone: string;
+  hours: string;
+  officer: { name: string; designation: string; email: string; phone: string };
+};
+export type BrandErrors = Record<string, string>;
+
+export function toBrandForm(site: Site): BrandValues {
+  const c = site.contact;
+  return { name: site.brand.name, tagline: site.brand.tagline, email: c.email, phone: c.phone, hours: c.hours, officer: { ...c.grievance } };
+}
+
+const trimmed = (v: BrandValues): BrandValues => ({
+  name: v.name.trim(),
+  tagline: v.tagline.trim(),
+  email: v.email.trim(),
+  phone: v.phone.trim(),
+  hours: v.hours.trim(),
+  officer: { name: v.officer.name.trim(), designation: v.officer.designation.trim(), email: v.officer.email.trim(), phone: v.officer.phone.trim() },
+});
+
+/** True when two forms say the same thing. Surrounding spaces do not count. */
+export function sameBrand(a: BrandValues, b: BrandValues): boolean {
+  return JSON.stringify(trimmed(a)) === JSON.stringify(trimmed(b));
+}
+
+const CONTROL = /[\u0000-\u001f\u007f]/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@.]+$/;
+
+/** A phone number the server keeps: digits and spaces, an optional plus first, 8 to 15 digits. */
+export function goodPhone(p: string): boolean {
+  const v = p.trim();
+  const digits = v.replace(/\D/g, "").length;
+  return /^\+?[0-9 ]+$/.test(v) && digits >= 8 && digits <= 15 && v.length <= 20;
+}
+
+function line(e: BrandErrors, field: string, value: string, max: number, what: string) {
+  if (CONTROL.test(value)) e[field] = "Remove the special characters.";
+  else if (value.trim().length > max) e[field] = `Keep the ${what} to ${max} characters or fewer.`;
+}
+
+function email(e: BrandErrors, field: string, value: string) {
+  if (value.trim() && !EMAIL.test(value.trim())) e[field] = "Use an email address like care@example.com.";
+}
+
+function phone(e: BrandErrors, field: string, value: string) {
+  if (value.trim() && !goodPhone(value)) e[field] = "Use a phone number of 8 to 15 digits, like +91 98765 43210.";
+}
+
+export function validateBrand(v: BrandValues): BrandErrors {
+  const e: BrandErrors = {};
+  line(e, "brand.name", v.name, BRAND_MAX.name, "name");
+  if (!v.name.trim() && !e["brand.name"]) e["brand.name"] = "Give the store its name.";
+  line(e, "brand.tagline", v.tagline, BRAND_MAX.tagline, "line");
+  email(e, "contact.email", v.email);
+  phone(e, "contact.phone", v.phone);
+  line(e, "contact.hours", v.hours, BRAND_MAX.hours, "hours");
+  const o = v.officer;
+  line(e, "contact.grievance.name", o.name, BRAND_MAX.person, "name");
+  line(e, "contact.grievance.designation", o.designation, BRAND_MAX.designation, "designation");
+  email(e, "contact.grievance.email", o.email);
+  phone(e, "contact.grievance.phone", o.phone);
+  // The officer is all or nothing: once any of it is filled in, the name, designation and email are needed too.
+  if ([o.name, o.designation, o.email, o.phone].some((x) => x.trim())) {
+    for (const k of ["name", "designation", "email"] as const) {
+      const f = `contact.grievance.${k}`;
+      if (!o[k].trim() && !e[f]) e[f] = `Add the grievance officer's ${k}, or clear the officer.`;
+    }
+  }
+  return e;
+}
+
+/** The brand and contact parts of the draft save. */
+export function toBrandBody(v: BrandValues) {
+  const t = trimmed(v);
+  return {
+    brand: { name: t.name, tagline: t.tagline },
+    contact: { email: t.email, phone: t.phone.replace(/\s+/g, " "), hours: t.hours, grievance: t.officer },
+  };
+}

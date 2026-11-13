@@ -9,7 +9,7 @@ import { NETWORKS, type FooterValues } from "../lib/footer-form";
  * columns with only the links that are on, and the note. A column whose links are all off is left out, as on
  * the store. Not the live store.
  */
-export function FooterPreview({ values }: { values: FooterValues }) {
+export function FooterPreview({ values, brandName }: { values: FooterValues; brandName: string }) {
   const columns = values.columns
     .map((c) => ({ ...c, links: c.links.filter((l) => l.on && l.label.trim()) }))
     .filter((c, i) => c.title.trim() && (c.links.length > 0 || values.columns[i].links.length === 0));
@@ -24,7 +24,7 @@ export function FooterPreview({ values }: { values: FooterValues }) {
         ) : null}
         <div className="grid gap-5 p-4">
           <div className="grid gap-2">
-            <p className="font-display text-sm tracking-[0.3em] text-foreground uppercase">NORAVE</p>
+            <p className="font-display text-sm tracking-[0.3em] text-foreground uppercase">{brandName.trim() || "NORAVE"}</p>
             {social.length > 0 ? (
               <ul className="flex flex-wrap gap-x-4 gap-y-1">
                 {social.map((s) => (
