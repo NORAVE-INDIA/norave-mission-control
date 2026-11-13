@@ -215,3 +215,6 @@ func record(ctx context.Context, q *dbq.Queries, actor Actor, action, id string,
 		Before: before, After: after,
 	})
 }
+
+// Private is the storage and the private bucket, for other private files kept beside the media (printed invoices).
+func (s *Service) Private() (Store, string) { return s.store, s.set.PrivateBucket }

@@ -117,6 +117,8 @@ const (
 	ActionInvoiceIssued     = "invoice.issued"
 	ActionInvoiceCancelled  = "invoice.cancelled"
 	ActionInvoiceDiscarded  = "invoice.discarded"
+	ActionInvoiceDownloaded = "invoice.downloaded"
+	ActionInvoiceEmailed    = "invoice.emailed"
 )
 
 // UnknownVisitor labels a failed sign in where nobody was identified.

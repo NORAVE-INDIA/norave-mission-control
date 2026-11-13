@@ -24,9 +24,12 @@ import (
 
 // Service reads and changes invoices. It keeps no state.
 type Service struct {
-	db  auth.DB
-	q   *dbq.Queries
-	now func() time.Time
+	db     auth.DB
+	q      *dbq.Queries
+	now    func() time.Time
+	files  Files  // nil: printed invoices are not stored
+	bucket string // the private bucket
+	mailer func(context.Context) (Mailer, error)
 }
 
 // NewService builds the service. now is the clock (nil for the real one), so tests can stand on 31 March.
@@ -272,6 +275,9 @@ func (s *Service) Get(ctx context.Context, id string) (Invoice, error) {
 	out.Events = make([]Event, 0, len(events))
 	for _, e := range events {
 		out.Events = append(out.Events, Event{Kind: e.Kind, Detail: e.Detail, ActorName: e.ActorName, At: e.CreatedAt.UTC()})
+	}
+	if row.Status == "issued" {
+		out.EmailReady = s.EmailReady(ctx)
 	}
 	if row.Status == "draft" {
 		ip, err := s.issuePreview(ctx, out)

@@ -99,6 +99,7 @@ type env struct {
 	fake    *fakeStore         // the store the signed calls go to
 	amz     *fakeAmazonLister  // the Amazon the "Check now" path reads
 	disp    *outbox.Dispatcher // sends the rows the tests queue, like the tick job
+	mailer  *fakeMailer        // where invoice emails go
 
 	run    string // random per run, 8 hex characters
 	prefix string // test-<run>-, the start of every email this run creates
@@ -173,6 +174,7 @@ func newEnvWith(t *testing.T, store media.Store) *env {
 	}
 	ms := media.NewService(pool, store, mediaSettings(cfg, store), clk.Now)
 	amz := &fakeAmazonLister{}
+	fm := &fakeMailer{}
 	fake := newFakeStore(t)
 	client, err := outbox.NewClient(fake.srv.URL, []outbox.Key{{ID: "k1", Key: []byte(testHMACKey)}}, nil, clk.Now)
 	if err != nil {
@@ -180,13 +182,14 @@ func newEnvWith(t *testing.T, store media.Store) *env {
 	}
 	app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pool, Started: time.Now(), Version: "test", Turnstile: fakeTurnstile{}, Now: clk.Now, Media: ms, Store: client, MediaBaseURL: mediaSettings(cfg, store).PublicBaseURL,
 		TestTurnstileKey: testTurnstile, Testers: map[string]integrations.Tester{testTurnstile: fakeTester{}},
-		AmazonLister: func(amazon.Credentials) amazon.Lister { return amz },
+		InvoiceMailer: fm.mailer,
+		AmazonLister:  func(amazon.Credentials) amazon.Lister { return amz },
 		AmazonCreds: func(context.Context) (amazon.Credentials, error) {
 			return amazon.Credentials{ClientID: "test", ClientSecret: "test", RefreshToken: "test", SellerID: "test"}, nil
 		}})
 	run := randHex(4)
 	e := &env{
-		store: store, media: ms, fake: fake, amz: amz, disp: outbox.NewDispatcher(pool, client),
+		store: store, media: ms, fake: fake, amz: amz, mailer: fm, disp: outbox.NewDispatcher(pool, client),
 		t: t, h: httpapi.NewRouter(deps), cfg: cfg, clk: clk, pool: pool, pg: pool, mig: mig,
 		team: team.NewService(pool, cfg.PublicBaseURL, false, clk.Now), baseURL: cfg.PublicBaseURL,
 		run: run, prefix: "test-" + run + "-", net: "fd00:" + run[:4] + ":" + run[4:] + "::",

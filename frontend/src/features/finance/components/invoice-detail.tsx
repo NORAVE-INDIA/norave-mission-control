@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 
 import { useCancelInvoice, useInvoice, type Invoice } from "../api/invoices";
 import { BUTTON } from "./form-bits";
+import { InvoiceActions } from "./invoice-actions";
 import { InvoiceEditor } from "./invoice-editor";
 import { InvoicePaper } from "./invoice-paper";
 import { InvoiceStatus } from "./invoices-view";
@@ -119,6 +120,7 @@ function IssuedView({ invoice }: { invoice: Invoice }) {
       <p role="status" aria-live="polite" className="sr-only">
         {notice}
       </p>
+      <InvoiceActions invoice={invoice} onNotice={setNotice} />
       {invoice.status === "cancelled" && invoice.cancel_reason ? (
         <p className="mb-4 border border-border bg-surface px-4 py-3 text-sm text-foreground">Cancelled because: {invoice.cancel_reason}</p>
       ) : null}

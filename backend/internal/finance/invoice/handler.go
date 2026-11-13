@@ -2,6 +2,7 @@ package invoice
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -12,8 +13,8 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 )
 
-// Routes registers the invoice routes. Seeing invoices needs invoices.view, drafting and issuing invoices.issue,
-// cancelling invoices.cancel.
+// Routes registers the invoice routes. Seeing and downloading invoices needs invoices.view, drafting, issuing and
+// emailing invoices.issue, cancelling invoices.cancel.
 func Routes(r chi.Router, s *Service) {
 	view := r.With(auth.Require(auth.PermInvoicesView))
 	issue := r.With(auth.Require(auth.PermInvoicesIssue))
@@ -90,6 +91,40 @@ func Routes(r chi.Router, s *Service) {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+	})
+	// The PDF streams through Mission Control behind sign in, never as a public link. ?view=1 opens it in the browser.
+	view.Get("/finance/invoices/{id}/pdf", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		open := r.URL.Query().Get("view") == "1"
+		p, err := s.Download(ctx, actorOf(r), chi.URLParam(r, "id"), open)
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		how := "attachment"
+		if open {
+			how = "inline"
+		}
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("%s; filename=%q", how, p.FileName))
+		w.Header().Set("Content-Length", strconv.Itoa(len(p.Bytes)))
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(p.Bytes)
+	})
+	issue.Post("/finance/invoices/{id}/email", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			To string `json:"to"`
+		}
+		if !httpapi.Decode(w, r, &body) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		out, err := s.Email(ctx, actorOf(r), chi.URLParam(r, "id"), body.To)
+		reply(w, r, http.StatusOK, out, err)
 	})
 	cancel.Post("/finance/invoices/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {

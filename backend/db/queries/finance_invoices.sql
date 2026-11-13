@@ -135,3 +135,12 @@ WHERE p.deleted_at IS NULL AND p.status <> 'archived'
   AND (sqlc.arg(pattern)::text = '' OR p.name ILIKE '%' || sqlc.arg(pattern)::text || '%' OR v.sku ILIKE '%' || sqlc.arg(pattern)::text || '%')
 ORDER BY p.name, p.id, v.position
 LIMIT 40;
+
+-- name: SetInvoicePDF :execrows
+-- The printed copy is kept once, while the invoice is issued; the guard refuses any later change to it.
+UPDATE finance.invoices SET pdf_key = sqlc.arg(pdf_key), pdf_sha256 = sqlc.arg(pdf_sha256)
+WHERE id = sqlc.arg(id) AND status = 'issued' AND pdf_key IS NULL;
+
+-- name: CountInvoiceEventsSince :one
+SELECT count(*) FROM finance.invoice_events
+WHERE invoice_id = sqlc.arg(invoice_id) AND kind = sqlc.arg(kind) AND created_at > sqlc.arg(since);

@@ -3,9 +3,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { apiGet, apiSend, noContent } from "@/lib/api/client";
+import { apiGet, apiSend, apiUrl, noContent } from "@/lib/api/client";
 
-/** GST invoices (S6d): drafts, issuing, cancelling and the one search box. Money is whole paise. */
+/** GST invoices (S6d, S6e): drafts, issuing, cancelling, the PDF, email and the one search box. Money is whole paise. */
 
 export const lineInputSchema = z.object({
   product_id: z.string().nullable(),
@@ -103,6 +103,7 @@ export const invoiceSchema = z.object({
   cancelled_by_name: z.string().nullable(),
   cancelled_at: z.string().nullable(),
   events: z.array(z.object({ kind: z.string(), detail: z.string(), actor_name: z.string(), at: z.string() })),
+  email_ready: z.boolean().default(false),
   issue: z
     .object({
       next_number: z.string(),
@@ -231,6 +232,16 @@ export function useIssueInvoice() {
 
 export function useCancelInvoice(id: string) {
   return useInvoiceMutation((reason: string) => apiSend("POST", `/v1/finance/invoices/${encodeURIComponent(id)}/cancel`, { reason }, invoiceSchema));
+}
+
+/** Emails the issued invoice's PDF to an address. */
+export function useEmailInvoice(id: string) {
+  return useInvoiceMutation((to: string) => apiSend("POST", `/v1/finance/invoices/${encodeURIComponent(id)}/email`, { to }, invoiceSchema));
+}
+
+/** The PDF, streamed by Mission Control behind sign in. view opens it in the browser instead of saving it. */
+export function invoicePdfUrl(id: string, view = false): string {
+  return apiUrl(`/v1/finance/invoices/${encodeURIComponent(id)}/pdf${view ? "?view=1" : ""}`);
 }
 
 export function useDiscardInvoice(id: string) {

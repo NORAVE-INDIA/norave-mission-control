@@ -265,6 +265,7 @@ func (s *Service) Issue(ctx context.Context, actor Actor, id string) (Invoice, e
 		return Invoice{}, err
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("Invoice %s issued by %s, %s", number, actor.Name, catalog.FormatRupees(total)))
+	s.storeAfterIssue(ctx, id)
 	return s.Get(ctx, id)
 }
 
