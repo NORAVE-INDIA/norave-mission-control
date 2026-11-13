@@ -6,7 +6,7 @@
 
 /* Cormorant Garamond for headlines and banners. The wordmark keeps Gelasio. */
 .font-luxe {
-  font-family: var(--font-cormorant), var(--font-gelasio), Georgia, serif;
+  font-family: var(--font-headline);
   font-feature-settings: "liga" 1, "dlig" 1, "kern" 1;
   letter-spacing: -0.01em;
 }

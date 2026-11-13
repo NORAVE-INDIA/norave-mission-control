@@ -25,3 +25,11 @@ Object.defineProperty(window, "matchMedia", {
 
 // jsdom cannot draw. Dropdown pixels and the theme rocker skip drawing when there is no context.
 Object.defineProperty(HTMLCanvasElement.prototype, "getContext", { writable: true, value: () => null });
+
+// next/font only runs inside a Next.js build. In tests every font loader hands back a plain family named after it
+// (Playfair_Display gives 'Playfair Display'), so screens that draw font samples still render.
+vi.mock("next/font/google", () => {
+  const loader = (name: string) => () => ({ style: { fontFamily: `'${name.replace(/_/g, " ")}'` }, className: "", variable: "" });
+  const names = ["Cormorant_Garamond", "DM_Sans", "EB_Garamond", "Gelasio", "Inter", "Manrope", "Playfair_Display", "Source_Sans_3"];
+  return Object.fromEntries(names.map((n) => [n, loader(n)]));
+});

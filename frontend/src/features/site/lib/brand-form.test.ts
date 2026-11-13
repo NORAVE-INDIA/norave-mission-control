@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { goodPhone, sameBrand, toBrandBody, validateBrand, type BrandValues } from "./brand-form";
 
-const blank: BrandValues = { name: "NORAVE", tagline: "", email: "", phone: "", hours: "", officer: { name: "", designation: "", email: "", phone: "" } };
+const blank: BrandValues = { name: "NORAVE", tagline: "", email: "", phone: "", hours: "", officer: { name: "", designation: "", email: "", phone: "" }, fonts: { heading: "house", body: "inter" } };
 
 describe("brand and contact form", () => {
   it("accepts a name alone, and a full set of details", () => {

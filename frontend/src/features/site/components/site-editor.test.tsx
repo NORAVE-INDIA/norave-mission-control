@@ -82,6 +82,7 @@ describe("site editor fields", () => {
       announcement: { text: "", href: "", on: false },
       nav: [],
       brand: { name: "NORAVE", tagline: "" },
+      fonts: { heading: "house", body: "inter" },
       contact: { email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } },
     });
   });

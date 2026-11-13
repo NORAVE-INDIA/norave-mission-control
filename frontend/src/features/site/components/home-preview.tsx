@@ -26,7 +26,7 @@ function Frame({ values, image, alt, frame }: FrameProps) {
               <MarkdownLine text={values.eyebrow} />
             </p>
           ) : null}
-          <p className={`font-display leading-tight ${frame === "desktop" ? "text-lg sm:text-2xl" : "text-base"}`}>{values.headline.trim() ? <MarkdownLine text={values.headline} /> : "Your headline"}</p>
+          <p className={`font-luxe leading-tight ${frame === "desktop" ? "text-lg sm:text-2xl" : "text-base"}`}>{values.headline.trim() ? <MarkdownLine text={values.headline} /> : "Your headline"}</p>
           {values.body.trim() ? <Markdown text={values.body} className={`max-h-[4.5lh] overflow-hidden opacity-90 ${frame === "desktop" ? "max-w-md text-xs sm:text-sm" : "text-[0.7rem]"}`} /> : null}
           {values.ctaLabel.trim() ? <span className="mt-1 inline-flex w-fit border border-current px-3 py-1 text-[0.65rem] tracking-wide uppercase">{values.ctaLabel.trim()}</span> : null}
         </div>

@@ -1,8 +1,8 @@
 import type { Site } from "../api/schemas";
 
 /**
- * The brand and contact form (S6f): the store's name and the line under it, customer care, and the grievance
- * officer. The same rules as the server (backend internal/site/brand.go), so mistakes show while typing. Errors are
+ * The brand and contact form (S6f): the store's name and the line under it, its heading and body fonts, customer
+ * care, and the grievance officer. The same rules as the server (backend internal/site/brand.go), so mistakes show while typing. Errors are
  * keyed by the server's field names, so a refusal from the server lands on the same field.
  */
 
@@ -15,12 +15,13 @@ export type BrandValues = {
   phone: string;
   hours: string;
   officer: { name: string; designation: string; email: string; phone: string };
+  fonts: { heading: string; body: string };
 };
 export type BrandErrors = Record<string, string>;
 
 export function toBrandForm(site: Site): BrandValues {
   const c = site.contact;
-  return { name: site.brand.name, tagline: site.brand.tagline, email: c.email, phone: c.phone, hours: c.hours, officer: { ...c.grievance } };
+  return { name: site.brand.name, tagline: site.brand.tagline, email: c.email, phone: c.phone, hours: c.hours, officer: { ...c.grievance }, fonts: { ...site.fonts } };
 }
 
 const trimmed = (v: BrandValues): BrandValues => ({
@@ -30,6 +31,7 @@ const trimmed = (v: BrandValues): BrandValues => ({
   phone: v.phone.trim(),
   hours: v.hours.trim(),
   officer: { name: v.officer.name.trim(), designation: v.officer.designation.trim(), email: v.officer.email.trim(), phone: v.officer.phone.trim() },
+  fonts: { ...v.fonts },
 });
 
 /** True when two forms say the same thing. Surrounding spaces do not count. */
@@ -86,11 +88,12 @@ export function validateBrand(v: BrandValues): BrandErrors {
   return e;
 }
 
-/** The brand and contact parts of the draft save. */
+/** The brand, font and contact parts of the draft save. */
 export function toBrandBody(v: BrandValues) {
   const t = trimmed(v);
   return {
     brand: { name: t.name, tagline: t.tagline },
+    fonts: t.fonts,
     contact: { email: t.email, phone: t.phone.replace(/\s+/g, " "), hours: t.hours, grievance: t.officer },
   };
 }
