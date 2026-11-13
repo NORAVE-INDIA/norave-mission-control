@@ -32,10 +32,6 @@ type LoginInput struct {
 	TurnstileToken string
 }
 
-// Login checks the Turnstile answer, the account and the password. On success
-// it opens a five minute challenge and returns its raw token for the cookie.
-// A wrong email, a wrong password, an invited and a disabled account are never
-// told apart: every one is INVALID_CREDENTIALS.
 // LoginStart is the passed password step: the challenge token for the cookie, and whether the
 // person's login code is on (off means the sign in finishes without one).
 type LoginStart struct {
@@ -43,6 +39,10 @@ type LoginStart struct {
 	CodeOn bool
 }
 
+// Login checks the Turnstile answer, the account and the password. On success
+// it opens a five minute challenge and returns its raw token for the cookie.
+// A wrong email, a wrong password, an invited and a disabled account are never
+// told apart: every one is INVALID_CREDENTIALS.
 func (s *Service) Login(ctx context.Context, in LoginInput, c Client) (LoginStart, error) {
 	ok, err := s.turnstile.Verify(ctx, in.TurnstileToken, c.IP)
 	if err != nil {
