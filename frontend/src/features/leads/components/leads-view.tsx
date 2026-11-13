@@ -22,6 +22,7 @@ import { LEAD_STATUSES, type Lead } from "../api/schemas";
 import { followUpText, kindLabel, statusLabel } from "../lib/contact";
 import { FindPlacesSheet } from "./find-places-sheet";
 import { ImportCsvDialog } from "./import-csv-dialog";
+import { LeadAddress } from "./lead-address";
 import { LeadSheet } from "./lead-sheet";
 import { MapsSearchSheet } from "./maps-search-sheet";
 
@@ -62,8 +63,8 @@ export function LeadsView() {
   const columns = useMemo<Column<Lead>[]>(
     () => [
       { id: "name", header: "Name", cell: (r) => <Name lead={r} /> },
-      { id: "city", header: "City", cell: (r) => <span className="text-sm">{r.city || "Not known"}</span> },
-      { id: "phone", header: "Phone", className: "tabular-nums", cell: (r) => <span className="text-sm">{r.phone || "None"}</span> },
+      { id: "address", header: "Address", className: "min-w-[14rem] max-w-[28rem]", cell: (r) => <LeadAddress address={r.address} city={r.city} className="text-sm" /> },
+      { id: "phone", header: "Phone", className: "whitespace-nowrap tabular-nums", cell: (r) => <span className="text-sm">{r.phone || "None"}</span> },
       { id: "status", header: "Where it stands", cell: (r) => <StatusBadge status={r.status} /> },
       { id: "follow", header: "Follow up", cell: (r) => <span className="text-sm tabular-nums">{followUpText(r.next_follow_up)}</span> },
     ],
@@ -125,7 +126,7 @@ export function LeadsView() {
             ))}
           </TabsList>
         </Tabs>
-        <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search leads by name, category, address or city" placeholder="Search name, category or city" className="sm:max-w-sm" />
+        <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search leads by name, category, area, address or city" placeholder="Search name, category, area or city" className="sm:max-w-sm" />
       </div>
       {list.isPending ? (
         <div className="border border-border">
@@ -151,7 +152,8 @@ export function LeadsView() {
             renderCard={(r) => (
               <div className="grid gap-2">
                 <Name lead={r} />
-                <span className="text-sm text-muted-foreground">{[r.city, r.phone].filter(Boolean).join(", ") || "No city or phone"}</span>
+                <LeadAddress address={r.address} city={r.city} className="text-sm text-muted-foreground" />
+                <span className="text-sm tabular-nums text-muted-foreground">{r.phone || "No phone listed"}</span>
                 <span className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={r.status} />
                   {r.next_follow_up ? <span className="text-xs text-muted-foreground">Follow up {followUpText(r.next_follow_up)}</span> : null}
