@@ -24,20 +24,23 @@ const LinkRow = memo(function LinkRow({ link, field, errors, disabled, onChange,
   const ids = { label: useId(), href: useId(), on: useId() };
   const name = link.label.trim() || "this link";
   return (
-    <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-start">
-      <FormField id={ids.label} label="Link text" error={errors[`${field}.label`]}>
-        <Input {...fieldProps(ids.label, errors[`${field}.label`])} value={link.label} disabled={disabled} onChange={(e) => onChange({ ...link, label: e.target.value })} autoComplete="off" className={FIELD} />
-      </FormField>
-      <FormField id={ids.href} label="Goes to" error={errors[`${field}.href`]}>
-        <Input {...fieldProps(ids.href, errors[`${field}.href`])} value={link.href} disabled={disabled} placeholder="/products/classic-leather-belt" onChange={(e) => onChange({ ...link, href: e.target.value })} autoComplete="off" inputMode="url" className={FIELD} />
-      </FormField>
-      <div className="flex items-center gap-2 sm:pt-6">
+    <div className="grid min-w-0 flex-1 gap-2">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+        <FormField id={ids.label} label="Link text" error={errors[`${field}.label`]}>
+          <Input {...fieldProps(ids.label, errors[`${field}.label`])} value={link.label} disabled={disabled} onChange={(e) => onChange({ ...link, label: e.target.value })} autoComplete="off" className={FIELD} />
+        </FormField>
+        <FormField id={ids.href} label="Goes to" error={errors[`${field}.href`]}>
+          <Input {...fieldProps(ids.href, errors[`${field}.href`])} value={link.href} disabled={disabled} placeholder="/products/classic-leather-belt" onChange={(e) => onChange({ ...link, href: e.target.value })} autoComplete="off" inputMode="url" className={FIELD} />
+        </FormField>
+      </div>
+      <div className="flex items-center gap-2">
         <Switch id={ids.on} checked={link.on} disabled={disabled} onCheckedChange={(on) => onChange({ ...link, on })} aria-label={`Show ${name} on the store`} />
-        <label htmlFor={ids.on} className="w-7 text-sm text-foreground">
-          {link.on ? "On" : "Off"}
+        <label htmlFor={ids.on} className="text-sm text-muted-foreground">
+          {link.on ? "Shown on the store" : "Hidden until its page is on the store"}
         </label>
-        <Button type="button" variant="ghost" size="icon" className="size-11 sm:size-9" disabled={disabled} onClick={onRemove} aria-label={`Remove ${name}`}>
+        <Button type="button" variant="ghost" className="ml-auto h-11 px-3 sm:h-9" disabled={disabled} onClick={onRemove} aria-label={`Remove ${name}`}>
           <X aria-hidden strokeWidth={1.5} />
+          Remove
         </Button>
       </div>
     </div>
