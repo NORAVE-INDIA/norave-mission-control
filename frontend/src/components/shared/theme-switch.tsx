@@ -102,7 +102,7 @@ export function ThemeSwitch({ withLabels = false, stretch = false, side = "botto
           {open ? (
             <Popover.Portal keepMounted key="theme-switch">
               <Popover.Positioner side={side} align={align} sideOffset={overButton} collisionPadding={16} className="z-50">
-                <ExpandingPopup triggerRef={triggerRef} className={cn(dropdownSurface, "overflow-hidden p-0", stretch ? "w-(--anchor-width)" : "w-64")}>
+                <ExpandingPopup triggerRef={triggerRef} className={cn(dropdownSurface, "overflow-hidden p-0", stretch ? "w-(--anchor-width)" : "w-52 sm:w-64")}>
                   <ThemePanel />
                 </ExpandingPopup>
               </Popover.Positioner>
@@ -177,7 +177,7 @@ function ThemePanel() {
     <div className="font-sans">
       <Popover.Title className="sr-only">Theme</Popover.Title>
       {/* font-display: any word drawn on the rocker uses the brand serif, never a font of its own */}
-      <div ref={sceneRef} className={cn("h-68 w-full font-display", shownDark ? "bg-(--rocker-night)" : "bg-(--rocker-day)")}>
+      <div ref={sceneRef} className={cn("h-56 w-full font-display sm:h-68", shownDark ? "bg-(--rocker-night)" : "bg-(--rocker-day)")}>
         {look ? (
           <m.div className="size-full" initial={{ opacity: 0 }} animate={{ opacity: drawn ? 1 : 0 }} transition={{ duration: still ? 0 : duration.fast, ease }}>
             <GlowRocker

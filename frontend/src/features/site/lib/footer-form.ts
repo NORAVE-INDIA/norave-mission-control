@@ -1,4 +1,6 @@
 import type { Site } from "../api/schemas";
+import { markdownError } from "@/lib/markdown";
+
 import { goodLink } from "./home-form";
 
 /**
@@ -65,8 +67,8 @@ function onHost(href: string, hosts: readonly string[]): boolean {
 
 export function validateFooter(v: FooterValues): FooterErrors {
   const e: FooterErrors = {};
-  if (v.note.length > FOOTER_LIMITS.note) e["footer.note"] = `Keep the note to ${FOOTER_LIMITS.note} characters or fewer. This is ${v.note.length}.`;
-  else if (CONTROL.test(v.note)) e["footer.note"] = "The note can only hold plain text.";
+  const note = CONTROL.test(v.note) ? "The note can only hold plain text." : markdownError(v.note.trim(), "text", "note", FOOTER_LIMITS.note);
+  if (note) e["footer.note"] = note;
   const seen = new Set<string>();
   v.social.forEach((s, i) => {
     const n = NETWORKS.find((x) => x.value === s.network);

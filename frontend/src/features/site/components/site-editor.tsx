@@ -27,7 +27,8 @@ import { SiteBar } from "./site-bar";
 const CODE_FIELD: Record<string, string> = { NO_HEADLINE: "headline", NO_BODY: "body", NO_HERO: "hero", NO_EYEBROW: "eyebrow", FOOTER_LINK_MISSING: "footer" };
 
 function jumpTo(item: ReadinessItem) {
-  const name = CODE_FIELD[item.code] ?? item.section;
+  // A link in a text that leads nowhere is fixed in that text: the home body ("text") or the footer note.
+  const name = CODE_FIELD[item.code] ?? (item.section === "text" ? "body" : item.section);
   const el = name === "hero" ? document.getElementById("site-hero") : document.querySelector<HTMLElement>(`[data-site-field="${name}"]`);
   el?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
   el?.focus({ preventScroll: true });

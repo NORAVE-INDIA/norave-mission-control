@@ -1,5 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
 
+import { Markdown } from "@/components/shared/markdown";
+
 import { NETWORKS, type FooterValues } from "../lib/footer-form";
 
 /**
@@ -49,7 +51,7 @@ export function FooterPreview({ values }: { values: FooterValues }) {
             </div>
           ) : null}
         </div>
-        {values.note.trim() ? <p className="border-t border-border px-4 py-3 text-[0.65rem] text-pretty text-muted-foreground">{values.note.trim()}</p> : null}
+        {values.note.trim() ? <Markdown text={values.note} className="border-t border-border px-4 py-3 text-[0.65rem] text-pretty text-muted-foreground" /> : null}
       </div>
     </section>
   );

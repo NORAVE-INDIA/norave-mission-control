@@ -4,10 +4,11 @@ import { Plus, X } from "lucide-react";
 import { useId } from "react";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { MarkdownEditor } from "@/components/shared/markdown-editor";
 import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { checkMarkdown } from "@/lib/markdown";
 
 import { FOOTER_LIMITS, NETWORKS, newKey, type FooterErrors, type FooterSocialValue, type FooterValues } from "../lib/footer-form";
 import { FooterColumns } from "./footer-columns";
@@ -50,6 +51,7 @@ type Props = { values: FooterValues; errors: FooterErrors; disabled: boolean; on
 /** The footer: the note line, the social links and the columns of links. */
 export function FooterFields({ values, errors, disabled, onChange }: Props) {
   const noteId = useId();
+  const noteLetters = checkMarkdown(values.note, "text").visible;
   const unused = NETWORKS.find((n) => !values.social.some((s) => s.network === n.value));
   const setSocial = (i: number, next: FooterSocialValue) => onChange({ ...values, social: values.social.map((s, j) => (j === i ? next : s)) });
   return (
@@ -59,12 +61,12 @@ export function FooterFields({ values, errors, disabled, onChange }: Props) {
         label="Note"
         error={errors["footer.note"]}
         hint={
-          <span className={values.note.length > FOOTER_LIMITS.note ? "text-danger tabular-nums" : "tabular-nums"}>
-            {values.note.length} of {FOOTER_LIMITS.note}
+          <span className={noteLetters > FOOTER_LIMITS.note ? "text-danger tabular-nums" : "tabular-nums"}>
+            {noteLetters} of {FOOTER_LIMITS.note}
           </span>
         }
       >
-        <Textarea {...fieldProps(noteId, errors["footer.note"], true)} data-site-field="footer" value={values.note} disabled={disabled} rows={3} placeholder="The House of Western Couture. Made with care." onChange={(e) => onChange({ ...values, note: e.target.value })} className="text-base sm:text-sm" />
+        <MarkdownEditor kind="text" name="note" field={fieldProps(noteId, errors["footer.note"], true)} dataField="footer" value={values.note} disabled={disabled} rows={3} placeholder="The House of Western Couture. Made with care." onChange={(note) => onChange({ ...values, note })} />
       </FormField>
       <div className="grid gap-2">
         <div>

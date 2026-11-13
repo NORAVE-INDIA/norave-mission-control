@@ -254,8 +254,21 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 // readinessOf is everything the site still needs: the home items and every footer link that leads nowhere.
 func (s *Service) readinessOf(ctx context.Context, d document, flat map[string]any) ([]Item, error) {
 	out := readiness(flat)
-	more, err := footerReadiness(ctx, s.q, footerOf(d.payload))
-	return append(out, more...), err
+	f := footerOf(d.payload)
+	for _, part := range []func() ([]Item, error){
+		func() ([]Item, error) {
+			return textLinkReadiness(ctx, s.q, str(flat["body"]), "text under the headline", "text")
+		},
+		func() ([]Item, error) { return textLinkReadiness(ctx, s.q, f.Note, "footer note", "footer") },
+		func() ([]Item, error) { return footerReadiness(ctx, s.q, f) },
+	} {
+		more, err := part()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, more...)
+	}
+	return out, nil
 }
 
 func sameFlat(a, b map[string]any) bool {
@@ -276,8 +289,14 @@ func checkHome(in HomeInput) (home map[string]any, meta map[string]any, bad map[
 		switch {
 		case !ok:
 			bad["home."+r.key] = "Remove the special characters."
-		case utf8.RuneCountInString(v) > r.max:
-			bad["home."+r.key] = fmt.Sprintf("Keep the %s to %d characters or fewer.", strings.ToLower(r.label), r.max)
+		default:
+			kind := mdLine
+			if r.key == "body" {
+				kind = mdText
+			}
+			if msg := markdownField(v, kind, strings.ToLower(r.label), r.max); msg != "" {
+				bad["home."+r.key] = msg
+			}
 		}
 		home[r.key] = v
 	}

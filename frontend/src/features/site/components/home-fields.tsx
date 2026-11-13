@@ -3,8 +3,9 @@
 import { useId } from "react";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { MarkdownEditor } from "@/components/shared/markdown-editor";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { checkMarkdown } from "@/lib/markdown";
 
 import { LIMITS, type Errors, type HomeValues } from "../lib/home-form";
 import { HeroField } from "./hero-field";
@@ -20,14 +21,14 @@ export function HomeFields({ values, errors, disabled, onChange }: Props) {
   const ids = { eyebrow: useId(), headline: useId(), body: useId(), label: useId(), href: useId() };
   return (
     <div className="grid gap-5">
-      <FormField id={ids.eyebrow} label="Eyebrow" error={errors.eyebrow} hint={<Counter n={values.eyebrow.length} max={LIMITS.eyebrow} />}>
-        <Input {...fieldProps(ids.eyebrow, errors.eyebrow, true)} data-site-field="eyebrow" value={values.eyebrow} disabled={disabled} onChange={(e) => onChange({ eyebrow: e.target.value })} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
+      <FormField id={ids.eyebrow} label="Eyebrow" error={errors.eyebrow} hint={<Counter n={checkMarkdown(values.eyebrow, "line").visible} max={LIMITS.eyebrow} />}>
+        <MarkdownEditor kind="line" name="eyebrow" field={fieldProps(ids.eyebrow, errors.eyebrow, true)} dataField="eyebrow" value={values.eyebrow} disabled={disabled} onChange={(eyebrow) => onChange({ eyebrow })} />
       </FormField>
-      <FormField id={ids.headline} label="Headline" error={errors.headline} hint={<Counter n={values.headline.length} max={LIMITS.headline} />}>
-        <Input {...fieldProps(ids.headline, errors.headline, true)} data-site-field="headline" value={values.headline} disabled={disabled} onChange={(e) => onChange({ headline: e.target.value })} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
+      <FormField id={ids.headline} label="Headline" error={errors.headline} hint={<Counter n={checkMarkdown(values.headline, "line").visible} max={LIMITS.headline} />}>
+        <MarkdownEditor kind="line" name="headline" field={fieldProps(ids.headline, errors.headline, true)} dataField="headline" value={values.headline} disabled={disabled} onChange={(headline) => onChange({ headline })} />
       </FormField>
-      <FormField id={ids.body} label="Body" error={errors.body} hint={<Counter n={values.body.length} max={LIMITS.body} />}>
-        <Textarea {...fieldProps(ids.body, errors.body, true)} data-site-field="body" value={values.body} disabled={disabled} rows={4} onChange={(e) => onChange({ body: e.target.value })} className="text-base sm:text-sm" />
+      <FormField id={ids.body} label="Body" error={errors.body} hint={<Counter n={checkMarkdown(values.body, "text").visible} max={LIMITS.body} />}>
+        <MarkdownEditor kind="text" name="body" field={fieldProps(ids.body, errors.body, true)} dataField="body" value={values.body} disabled={disabled} rows={4} onChange={(body) => onChange({ body })} />
       </FormField>
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField id={ids.label} label="Button text" error={errors.ctaLabel} hint={<Counter n={values.ctaLabel.length} max={LIMITS.ctaLabel} />}>
