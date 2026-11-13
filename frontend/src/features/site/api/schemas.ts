@@ -33,8 +33,12 @@ export type Footer = z.infer<typeof footerSchema>;
 export const announcementSchema = z.object({ text: z.string().default(""), href: z.string().default(""), on: z.boolean().default(false) });
 export type Announcement = z.infer<typeof announcementSchema>;
 
+/** The menu across the top of the store (S6f). A link that is off waits for its page to be on the store. */
+export const navSchema = z.array(z.object({ label: z.string(), href: z.string(), on: z.boolean() })).default([]);
+
 export const siteSchema = z.object({
   home: homeSchema,
+  nav: navSchema,
   footer: footerSchema.default({ note: "", social: [], columns: [] }),
   announcement: announcementSchema.default({ text: "", href: "", on: false }),
   draft_revision: z.number().nullish(),

@@ -179,6 +179,7 @@ func (s *Service) flat(ctx context.Context, d document) (map[string]any, error) 
 	}
 	footerFlat(footerOf(d.payload), out)
 	announcementFlat(announcementOf(d.payload), out)
+	navFlat(navOf(d.payload), out)
 	return out, nil
 }
 
@@ -237,6 +238,7 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 	}
 	v.Footer = footerOf(shown.payload)
 	v.Announcement = announcementOf(shown.payload)
+	v.Nav = navOf(shown.payload)
 	if hasDraft {
 		v.HasUnpublished = true
 		if hasPub {
@@ -253,8 +255,8 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 	return v, nil
 }
 
-// readinessOf is everything the site still needs: the home items and every link in the footer, the texts and
-// the announcement bar that leads nowhere.
+// readinessOf is everything the site still needs: the home items and every link in the menu, the footer, the
+// texts and the announcement bar that leads nowhere.
 func (s *Service) readinessOf(ctx context.Context, d document, flat map[string]any) ([]Item, error) {
 	out := readiness(flat)
 	f := footerOf(d.payload)
@@ -265,6 +267,7 @@ func (s *Service) readinessOf(ctx context.Context, d document, flat map[string]a
 		func() ([]Item, error) { return textLinkReadiness(ctx, s.q, f.Note, "footer note", "footer") },
 		func() ([]Item, error) { return footerReadiness(ctx, s.q, f) },
 		func() ([]Item, error) { return announcementReadiness(ctx, s.q, announcementOf(d.payload)) },
+		func() ([]Item, error) { return navReadiness(ctx, s.q, navOf(d.payload)) },
 	} {
 		more, err := part()
 		if err != nil {
@@ -414,9 +417,10 @@ func mediaProblem(err error, id string) error {
 func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*View, error) {
 	var home, meta, footer map[string]any
 	var announcement any
+	var nav []any
 	bad := map[string]string{}
 	var perr error
-	if in.Home == nil && in.Footer == nil && in.Announcement == nil {
+	if in.Home == nil && in.Footer == nil && in.Announcement == nil && in.Nav == nil {
 		return nil, problem(http.StatusBadRequest, "VALIDATION", "There is nothing to save.")
 	}
 	if in.Home != nil {
@@ -433,6 +437,13 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 		var annBad map[string]string
 		announcement, annBad = checkAnnouncement(*in.Announcement)
 		for k, v := range annBad {
+			bad[k] = v
+		}
+	}
+	if in.Nav != nil {
+		var navBad map[string]string
+		nav, navBad = checkNav(*in.Nav)
+		for k, v := range navBad {
 			bad[k] = v
 		}
 	}
@@ -488,6 +499,9 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 		}
 		if in.Announcement != nil {
 			payload["announcement"] = announcement
+		}
+		if in.Nav != nil {
+			payload["nav"] = nav
 		}
 		if has {
 			err = q.UpdateSiteDraft(ctx, dbq.UpdateSiteDraftParams{Payload: mustJSON(payload), EditorMeta: mustJSON(meta)})
@@ -563,7 +577,7 @@ func withHome(base map[string]any, home map[string]any) map[string]any {
 }
 
 func changedFields(a, b map[string]any) []string {
-	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown"}
+	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "nav"}
 	out := []string{}
 	for _, k := range keys {
 		if fmt.Sprint(a[k]) != fmt.Sprint(b[k]) {

@@ -38,6 +38,7 @@ export type DraftBody = {
     columns: { title: string; links: { label: string; href: string; on: boolean }[] }[];
   };
   announcement?: { text: string; href: string; on: boolean };
+  nav?: { label: string; href: string; on: boolean }[];
 };
 
 export function useSaveDraft() {

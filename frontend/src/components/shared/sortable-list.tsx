@@ -25,8 +25,12 @@ type SortableListProps<T> = {
   renderItem: (item: T, index: number) => React.ReactNode;
   /** Names the list for screen readers. */
   label: string;
-  /** rows: content then buttons on one line. tiles: content with the buttons underneath, in a grid. */
-  layout?: "rows" | "tiles";
+  /**
+   * rows: content then buttons on one line. tiles: content with the buttons underneath, in a grid. stacked: for
+   * rows that hold a form, the buttons sit above the content while the list is narrow (so the form gets the full
+   * width) and beside it once the list itself is wide, measured on the list and not the screen.
+   */
+  layout?: "rows" | "tiles" | "stacked";
   disabled?: boolean;
   /** A save is running. Moves are ignored but the buttons stay enabled, so the focus is not lost. */
   pending?: boolean;
@@ -66,12 +70,12 @@ export function SortableList<T>({ items, getId, getLabel, onReorder, renderItem,
   const grid = layout === "tiles";
   return (
     <>
-      <ul ref={list} aria-label={label} aria-busy={pending || undefined} className={cn(grid ? "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" : "divide-y divide-border border border-border", className)}>
+      <ul ref={list} aria-label={label} aria-busy={pending || undefined} className={cn(grid ? "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" : "divide-y divide-border border border-border", layout === "stacked" && "@container", className)}>
         {items.map((item, index) => {
           const id = getId(item);
           const name = getLabel(item);
           const buttons = (
-            <div className={cn("flex shrink-0 items-center", grid ? "justify-between" : "gap-0.5")}>
+            <div className={cn("flex shrink-0 items-center", grid ? "justify-between" : "gap-0.5", layout === "stacked" && "order-first self-end @xl:order-none @xl:self-auto")}>
               <Button type="button" variant="ghost" size="icon" data-move-id={id} data-move-by={-1} aria-label={`Move ${name} up`} disabled={disabled || index === 0} onClick={() => move(index, -1)} className="size-11 sm:size-9">
                 <ArrowUp aria-hidden strokeWidth={1.5} />
               </Button>
@@ -81,7 +85,7 @@ export function SortableList<T>({ items, getId, getLabel, onReorder, renderItem,
             </div>
           );
           return (
-            <li key={id} className={cn(grid ? "flex min-w-0 flex-col gap-1 border border-border p-2" : "flex min-w-0 items-center gap-3 px-3 py-2 sm:px-4")}>
+            <li key={id} className={cn(grid ? "flex min-w-0 flex-col gap-1 border border-border p-2" : layout === "stacked" ? "flex min-w-0 flex-col gap-1 px-3 py-2 @xl:flex-row @xl:items-center @xl:gap-3 @xl:px-4" : "flex min-w-0 items-center gap-3 px-3 py-2 sm:px-4")}>
               <div className="min-w-0 flex-1">{renderItem(item, index)}</div>
               {readOnly ? null : buttons}
             </li>

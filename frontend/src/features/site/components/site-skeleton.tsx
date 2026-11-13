@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 /** Loading look of the Site content page: the form on the left, the preview on the right. */
 export function SiteSkeleton() {
   return (
-    <div aria-busy aria-label="Loading the site content" className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
+    <div aria-busy aria-label="Loading the site content" className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
       <div className="grid gap-5 border border-border p-4 sm:p-5">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="grid gap-2">
