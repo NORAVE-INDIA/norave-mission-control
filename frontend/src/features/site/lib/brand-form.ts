@@ -1,12 +1,15 @@
 import type { Site } from "../api/schemas";
 
 /**
- * The brand and contact form (S6f): the store's name and the line under it, its heading and body fonts, customer
- * care, and the grievance officer. The same rules as the server (backend internal/site/brand.go), so mistakes show while typing. Errors are
+ * The brand and contact form (S6f): the store's name and the line under it, its heading and body fonts, its title
+ * and description in search results, customer care, and the grievance officer. The same rules as the server (backend internal/site/brand.go), so mistakes show while typing. Errors are
  * keyed by the server's field names, so a refusal from the server lands on the same field.
  */
 
-export const BRAND_MAX = { name: 30, tagline: 40, hours: 80, person: 60, designation: 60 } as const;
+export const BRAND_MAX = { name: 30, tagline: 40, hours: 80, person: 60, designation: 60, seoTitle: 60, seoTemplate: 70, seoDescription: 160 } as const;
+
+/** Where a page's own title goes in the title pattern. */
+export const PAGE_PLACEHOLDER = "%s";
 
 export type BrandValues = {
   name: string;
@@ -16,12 +19,13 @@ export type BrandValues = {
   hours: string;
   officer: { name: string; designation: string; email: string; phone: string };
   fonts: { heading: string; body: string };
+  seo: { title: string; template: string; description: string };
 };
 export type BrandErrors = Record<string, string>;
 
 export function toBrandForm(site: Site): BrandValues {
   const c = site.contact;
-  return { name: site.brand.name, tagline: site.brand.tagline, email: c.email, phone: c.phone, hours: c.hours, officer: { ...c.grievance }, fonts: { ...site.fonts } };
+  return { name: site.brand.name, tagline: site.brand.tagline, email: c.email, phone: c.phone, hours: c.hours, officer: { ...c.grievance }, fonts: { ...site.fonts }, seo: { title: site.seo.title, template: site.seo.title_template, description: site.seo.description } };
 }
 
 const trimmed = (v: BrandValues): BrandValues => ({
@@ -32,6 +36,7 @@ const trimmed = (v: BrandValues): BrandValues => ({
   hours: v.hours.trim(),
   officer: { name: v.officer.name.trim(), designation: v.officer.designation.trim(), email: v.officer.email.trim(), phone: v.officer.phone.trim() },
   fonts: { ...v.fonts },
+  seo: { title: v.seo.title.trim(), template: v.seo.template.trim(), description: v.seo.description.trim() },
 });
 
 /** True when two forms say the same thing. Surrounding spaces do not count. */
@@ -85,6 +90,13 @@ export function validateBrand(v: BrandValues): BrandErrors {
       if (!o[k].trim() && !e[f]) e[f] = `Add the grievance officer's ${k}, or clear the officer.`;
     }
   }
+  line(e, "seo.title", v.seo.title, BRAND_MAX.seoTitle, "title");
+  if (!v.seo.title.trim() && !e["seo.title"]) e["seo.title"] = "Give the store a title for search results.";
+  line(e, "seo.title_template", v.seo.template, BRAND_MAX.seoTemplate, "pattern");
+  const tmpl = v.seo.template.trim();
+  if (!e["seo.title_template"] && tmpl.split(PAGE_PLACEHOLDER).length !== 2) e["seo.title_template"] = "Put %s once where the page's own title goes, like %s | NORAVE.";
+  else if (!e["seo.title_template"] && tmpl.split("%").length !== 2) e["seo.title_template"] = "Use the % sign only in %s.";
+  line(e, "seo.description", v.seo.description, BRAND_MAX.seoDescription, "description");
   return e;
 }
 
@@ -94,6 +106,7 @@ export function toBrandBody(v: BrandValues) {
   return {
     brand: { name: t.name, tagline: t.tagline },
     fonts: t.fonts,
+    seo: { title: t.seo.title, title_template: t.seo.template, description: t.seo.description },
     contact: { email: t.email, phone: t.phone.replace(/\s+/g, " "), hours: t.hours, grievance: t.officer },
   };
 }

@@ -3,6 +3,7 @@
 import { useId } from "react";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { LetterCount } from "@/components/shared/letter-count";
 import { Input } from "@/components/ui/input";
 
 import { BRAND_MAX, letters, type BrandErrors, type BrandValues } from "../lib/brand-form";
@@ -11,22 +12,16 @@ type Props = { values: BrandValues; errors: BrandErrors; disabled: boolean; onCh
 
 const INPUT = "h-11 text-base sm:h-9 sm:text-sm";
 
-/** Letters used of the most allowed, read the same way as the other counters. */
-function Count({ value, max }: { value: string; max: number }) {
-  const n = letters(value);
-  return <span className={n > max ? "text-danger tabular-nums" : "tabular-nums"}>{n} of {max}</span>;
-}
-
 /** The store's name and the small line under its wordmark. */
 export function BrandFields({ values, errors, disabled, onChange }: Props) {
   const ids = { name: useId(), tagline: useId() };
   return (
     <div className="@container">
       <div className="grid gap-5 @md:grid-cols-2">
-        <FormField id={ids.name} label="Store name" error={errors["brand.name"]} hint={<Count value={values.name} max={BRAND_MAX.name} />}>
+        <FormField id={ids.name} label="Store name" error={errors["brand.name"]} hint={<LetterCount n={letters(values.name)} max={BRAND_MAX.name} />}>
           <Input {...fieldProps(ids.name, errors["brand.name"], true)} data-site-field="brandName" value={values.name} disabled={disabled} placeholder="NORAVE" onChange={(e) => onChange({ ...values, name: e.target.value })} autoComplete="off" className={INPUT} />
         </FormField>
-        <FormField id={ids.tagline} label="Line under the name" error={errors["brand.tagline"]} hint={<Count value={values.tagline} max={BRAND_MAX.tagline} />}>
+        <FormField id={ids.tagline} label="Line under the name" error={errors["brand.tagline"]} hint={<LetterCount n={letters(values.tagline)} max={BRAND_MAX.tagline} />}>
           <Input {...fieldProps(ids.tagline, errors["brand.tagline"], true)} value={values.tagline} disabled={disabled} placeholder="ESTD 2026" onChange={(e) => onChange({ ...values, tagline: e.target.value })} autoComplete="off" className={INPUT} />
         </FormField>
       </div>

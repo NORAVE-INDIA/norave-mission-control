@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 const INSTA = "https://www.instagram.com/norave.india";
 
 function site(footer: Record<string, unknown> = {}): Site {
-  return siteSchema.parse({ brand: { name: "NORAVE", tagline: "" },
+  return siteSchema.parse({ seo: { title: "NORAVE", title_template: "%s | NORAVE", description: "" }, brand: { name: "NORAVE", tagline: "" },
     home: { eyebrow: "Autumn", headline: "Boots made to last", body: "Hand finished.", cta: null, hero: null },
     footer: { note: "", social: [], columns: [], ...footer },
     draft_revision: 3,

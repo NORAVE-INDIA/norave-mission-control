@@ -41,6 +41,7 @@ export type DraftBody = {
   nav?: { label: string; href: string; on: boolean }[];
   brand?: { name: string; tagline: string };
   fonts?: { heading: string; body: string };
+  seo?: { title: string; title_template: string; description: string };
   contact?: { email: string; phone: string; hours: string; grievance: { name: string; designation: string; email: string; phone: string } };
 };
 

@@ -3,6 +3,7 @@
 import { useId } from "react";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { LetterCount } from "@/components/shared/letter-count";
 import { MarkdownEditor } from "@/components/shared/markdown-editor";
 import { Input } from "@/components/ui/input";
 import { checkMarkdown } from "@/lib/markdown";
@@ -12,26 +13,22 @@ import { HeroField } from "./hero-field";
 
 type Props = { values: HomeValues; errors: Errors; disabled: boolean; onChange: (patch: Partial<HomeValues>) => void };
 
-function Counter({ n, max }: { n: number; max: number }) {
-  return <span className={n > max ? "text-danger tabular-nums" : "tabular-nums"}>{n} of {max}</span>;
-}
-
 /** Eyebrow, headline, body, button and the hero photograph. */
 export function HomeFields({ values, errors, disabled, onChange }: Props) {
   const ids = { eyebrow: useId(), headline: useId(), body: useId(), label: useId(), href: useId() };
   return (
     <div className="grid gap-5">
-      <FormField id={ids.eyebrow} label="Eyebrow" error={errors.eyebrow} hint={<Counter n={checkMarkdown(values.eyebrow, "line").visible} max={LIMITS.eyebrow} />}>
+      <FormField id={ids.eyebrow} label="Eyebrow" error={errors.eyebrow} hint={<LetterCount n={checkMarkdown(values.eyebrow, "line").visible} max={LIMITS.eyebrow} />}>
         <MarkdownEditor kind="line" name="eyebrow" field={fieldProps(ids.eyebrow, errors.eyebrow, true)} dataField="eyebrow" value={values.eyebrow} disabled={disabled} onChange={(eyebrow) => onChange({ eyebrow })} />
       </FormField>
-      <FormField id={ids.headline} label="Headline" error={errors.headline} hint={<Counter n={checkMarkdown(values.headline, "line").visible} max={LIMITS.headline} />}>
+      <FormField id={ids.headline} label="Headline" error={errors.headline} hint={<LetterCount n={checkMarkdown(values.headline, "line").visible} max={LIMITS.headline} />}>
         <MarkdownEditor kind="line" name="headline" field={fieldProps(ids.headline, errors.headline, true)} dataField="headline" value={values.headline} disabled={disabled} onChange={(headline) => onChange({ headline })} />
       </FormField>
-      <FormField id={ids.body} label="Body" error={errors.body} hint={<Counter n={checkMarkdown(values.body, "text").visible} max={LIMITS.body} />}>
+      <FormField id={ids.body} label="Body" error={errors.body} hint={<LetterCount n={checkMarkdown(values.body, "text").visible} max={LIMITS.body} />}>
         <MarkdownEditor kind="text" name="body" field={fieldProps(ids.body, errors.body, true)} dataField="body" value={values.body} disabled={disabled} rows={4} onChange={(body) => onChange({ body })} />
       </FormField>
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField id={ids.label} label="Button text" error={errors.ctaLabel} hint={<Counter n={values.ctaLabel.length} max={LIMITS.ctaLabel} />}>
+        <FormField id={ids.label} label="Button text" error={errors.ctaLabel} hint={<LetterCount n={values.ctaLabel.length} max={LIMITS.ctaLabel} />}>
           <Input {...fieldProps(ids.label, errors.ctaLabel, true)} data-site-field="ctaLabel" value={values.ctaLabel} disabled={disabled} onChange={(e) => onChange({ ctaLabel: e.target.value })} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
         </FormField>
         <FormField id={ids.href} label="Button link" error={errors.ctaHref} hint="A path like /collections/hats, or an address starting with https://">

@@ -14,7 +14,7 @@ vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () =
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/site", useSearchParams: () => new URLSearchParams() }));
 
 function site(over: Record<string, unknown> = {}): Site {
-  return siteSchema.parse({ brand: { name: "NORAVE", tagline: "ESTD 2026" }, home: { eyebrow: "", headline: "Boots made to last", body: "Hand finished.", cta: null, hero: null }, draft_revision: 3, published_version: 1, readiness: [], ...over });
+  return siteSchema.parse({ seo: { title: "NORAVE", title_template: "%s | NORAVE", description: "" }, brand: { name: "NORAVE", tagline: "ESTD 2026" }, home: { eyebrow: "", headline: "Boots made to last", body: "Hand finished.", cta: null, hero: null }, draft_revision: 3, published_version: 1, readiness: [], ...over });
 }
 
 function show(s: Site) {
