@@ -211,3 +211,11 @@ jobs:
             echo "$svc direct: $code"
             test "$code" = 403
           done
+
+      - name: Brand photographs load through the image resizer
+        run: |
+          # The resizer fetches the photo from the website itself. If that inner request is refused,
+          # the dashboard photograph is blank while every page still answers 200, so check it here.
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$PUBLIC_URL/_next/image?url=%2Fbrand%2Fboots.webp&w=640&q=75")
+          echo "resized brand photo: $code"
+          test "$code" = 200
