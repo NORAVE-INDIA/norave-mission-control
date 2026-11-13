@@ -30,12 +30,13 @@ import { FooterPreview } from "./footer-preview";
 import { HomeFields } from "./home-fields";
 import { HomePreview } from "./home-preview";
 import { MenuFields } from "./menu-fields";
+import { ModeFields } from "./mode-fields";
 import { SeoFields } from "./seo-fields";
 import { SiteBar } from "./site-bar";
 import { TopPreview } from "./top-preview";
 
 /** Where each readiness code is fixed. */
-const CODE_FIELD: Record<string, string> = { NO_HEADLINE: "headline", NO_BODY: "body", NO_HERO: "hero", NO_EYEBROW: "eyebrow", FOOTER_LINK_MISSING: "footer", ANNOUNCEMENT_LINK_MISSING: "announcementHref", NAV_LINK_MISSING: "menu", NO_CARE_EMAIL: "contactEmail", NO_GRIEVANCE_OFFICER: "grievanceName" };
+const CODE_FIELD: Record<string, string> = { NO_HEADLINE: "headline", NO_BODY: "body", NO_HERO: "hero", NO_EYEBROW: "eyebrow", FOOTER_LINK_MISSING: "footer", ANNOUNCEMENT_LINK_MISSING: "announcementHref", NAV_LINK_MISSING: "menu", NO_CARE_EMAIL: "contactEmail", NO_GRIEVANCE_OFFICER: "grievanceName", STORE_NOT_OPEN: "modeState" };
 
 function jumpTo(item: ReadinessItem) {
   // A link in a text that leads nowhere is fixed in that text: the home body ("text") or the footer note.
@@ -59,7 +60,7 @@ function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: Ann
     if (k.startsWith("footer")) footer[k] = String(v);
     else if (k.startsWith("announcement")) announcement[k] = String(v);
     else if (k === "nav" || k.startsWith("nav.")) menu[k] = String(v);
-    else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts") || k.startsWith("seo")) brand[k] = String(v);
+    else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts") || k.startsWith("seo") || k.startsWith("mode")) brand[k] = String(v);
   }
   return { footer, announcement, menu, brand };
 }
@@ -122,7 +123,7 @@ export function SiteEditor({ site }: { site: Site }) {
   const liveBrand = validateBrand(brand);
   // Before the first Save only a missing name, a line that is too long or a mistyped address shows; a half
   // filled grievance officer is not nagged about.
-  const shownBrand: BrandErrors = { ...(attempted ? liveBrand : Object.fromEntries(Object.entries(liveBrand).filter(([, v]) => !v.startsWith("Add the grievance officer")))), ...brandApi };
+  const shownBrand: BrandErrors = { ...(attempted ? liveBrand : Object.fromEntries(Object.entries(liveBrand).filter(([, v]) => !v.startsWith("Add the grievance officer") && !v.startsWith("Write the headline shoppers see")))), ...brandApi };
   const change = (patch: Partial<HomeValues>) => {
     setValues((v) => ({ ...v, ...patch }));
     setApiErrors({});
@@ -241,6 +242,15 @@ export function SiteEditor({ site }: { site: Site }) {
       </div>
       <div className="mt-4 grid gap-6 pb-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
         <div className="order-last lg:order-none">
+          <section id="mode" aria-labelledby="mode-title" className="mb-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="mode-title" className="font-display text-lg leading-snug text-foreground">Store mode</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">Open for shoppers, or one page while the store is getting ready or being worked on.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <ModeFields values={brand.mode} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(mode) => changeBrand({ ...brand, mode })} />
+            </div>
+          </section>
           <section id="brand" aria-labelledby="brand-title" className="mb-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
               <h2 id="brand-title" className="font-display text-lg leading-snug text-foreground">Brand</h2>

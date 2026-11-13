@@ -91,6 +91,9 @@ var SiteFields = []Field{
 	{Key: "seo_title", Label: "Title in search results", Kind: KindText},
 	{Key: "seo_template", Label: "Page title pattern", Kind: KindText},
 	{Key: "seo_description", Label: "Description in search results", Kind: KindText},
+	{Key: "mode_state", Label: "Store mode", Kind: KindText},
+	{Key: "mode_title", Label: "Closed page headline", Kind: KindText},
+	{Key: "mode_body", Label: "Closed page message", Kind: KindText},
 }
 
 // FieldKeys lists the keys of a table, for building and checking snapshots.
