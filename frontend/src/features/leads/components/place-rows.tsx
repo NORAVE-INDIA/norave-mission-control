@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 
 import type { Place } from "../api/schemas";
 import { ratingText } from "../lib/contact";
+import { LeadAddress } from "./lead-address";
 
 /** The key of a place in a result list: Google's id, or the name and phone when there is none. */
 export function placeKey(p: Place): string {
@@ -28,7 +29,8 @@ export const PlaceRow = memo(function PlaceRow({ place, picked, onToggle }: RowP
       <Checkbox id={id} className="mt-1" checked={picked || saved} disabled={saved} onCheckedChange={() => onToggle(key)} />
       <label htmlFor={id} className={cn("grid min-w-0 flex-1 cursor-pointer gap-0.5", saved && "cursor-not-allowed opacity-60")}>
         <span className="text-sm font-medium text-foreground">{place.name}</span>
-        <span className="text-xs text-muted-foreground">{[place.category, place.city].filter(Boolean).join(", ") || "No category"}</span>
+        {place.category ? <span className="text-xs text-muted-foreground">{place.category}</span> : null}
+        <LeadAddress address={place.address} city={place.city} className="text-xs text-muted-foreground" />
         <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
           {place.phone ? <span>{place.phone}</span> : <span>No phone listed</span>}
           {rating ? (
