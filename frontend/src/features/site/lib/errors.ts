@@ -13,6 +13,8 @@ export function mapSiteError(e: unknown): { errors: Errors; rest: string | null 
   if (!(e instanceof ApiError)) return { errors: {}, rest: errorMessage(e) };
   const errors: Errors = {};
   for (const [name, message] of Object.entries(e.fields ?? {})) {
+    // The footer's and the bar's refusals are kept by their full names in the editor, not put on a home field.
+    if (name.startsWith("footer") || name.startsWith("announcement")) continue;
     const field = NAME_FIELD[name.split(".").pop() ?? ""];
     if (field) errors[field] = message;
   }

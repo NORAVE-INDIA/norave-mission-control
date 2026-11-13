@@ -79,6 +79,7 @@ describe("site editor fields", () => {
       home: { eyebrow: "Autumn", headline: "New headline", body: "Hand finished.", cta: null, hero: { asset_id: "a1", focus: { x: 50, y: 50 } } },
       // The footer travels with every save, unchanged here.
       footer: { note: "", social: [], columns: [] },
+      announcement: { text: "", href: "", on: false },
     });
   });
 });

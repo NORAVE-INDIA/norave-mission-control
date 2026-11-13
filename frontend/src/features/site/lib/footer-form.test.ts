@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Site } from "../api/schemas";
 import { sameFooter, toFooterBody, toFooterForm, validateFooter, type FooterValues } from "./footer-form";
 
-const site = (footer: Site["footer"]): Site => ({ home: {}, footer, has_unpublished_changes: false, readiness: [], can_edit: true, can_publish: true });
+const site = (footer: Site["footer"]): Site => ({ home: {}, footer, announcement: { text: "", href: "", on: false }, has_unpublished_changes: false, readiness: [], can_edit: true, can_publish: true });
 
 const good: FooterValues = {
   note: "Made with care.",

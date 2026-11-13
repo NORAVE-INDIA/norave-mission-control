@@ -29,9 +29,14 @@ export const footerSchema = z.object({
 });
 export type Footer = z.infer<typeof footerSchema>;
 
+/** The announcement bar (S6f). Off keeps its words for later. */
+export const announcementSchema = z.object({ text: z.string().default(""), href: z.string().default(""), on: z.boolean().default(false) });
+export type Announcement = z.infer<typeof announcementSchema>;
+
 export const siteSchema = z.object({
   home: homeSchema,
   footer: footerSchema.default({ note: "", social: [], columns: [] }),
+  announcement: announcementSchema.default({ text: "", href: "", on: false }),
   draft_revision: z.number().nullish(),
   published_version: z.number().nullish(),
   published_at: z.string().nullish(),
