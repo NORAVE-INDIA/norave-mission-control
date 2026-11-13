@@ -31,6 +31,9 @@ type Field struct {
 	// Spaces lets the value hold spaces inside it, for example a sender written as NORAVE <invoices@norave.in>.
 	// Line breaks and control characters are still refused.
 	Spaces bool
+	// Squash removes every space before saving, for a key shown in groups such as a Google app password
+	// (abcd efgh ijkl mnop). It wins over Spaces.
+	Squash bool
 }
 
 // Integration is one entry of the registry.
@@ -134,7 +137,7 @@ func Registry() []Integration {
 			Description: "Emails invites and invoices from a Gmail address to anyone, with no domain needed. Use an app password from the Google account (Security, then App passwords), not the normal password. Google allows about 500 emails a day. When Gmail is set up it is used instead of Resend.",
 			Fields: []Field{
 				{Key: "address", Label: "Gmail address"},
-				{Key: "app_password", Label: "App password", Secret: true, Spaces: true},
+				{Key: "app_password", Label: "App password", Secret: true, Squash: true},
 			},
 			Tester: GmailTester{},
 		},

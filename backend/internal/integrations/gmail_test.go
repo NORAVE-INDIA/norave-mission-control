@@ -44,6 +44,14 @@ func TestGmailTester(t *testing.T) {
 	}
 }
 
+func TestAppPasswordIsSavedWithoutSpaces(t *testing.T) {
+	gmail, _ := Find(GmailKey)
+	f, ok := gmail.Field("app_password")
+	if !ok || !f.Squash || !f.Secret {
+		t.Fatalf("the app password must be secret and squashed: %+v", f)
+	}
+}
+
 func TestGmailMailer(t *testing.T) {
 	if m := GmailMailer(map[string]string{"address": "a@gmail.com"}); m.Sender != nil {
 		t.Fatal("without an app password Gmail is not set up")

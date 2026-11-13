@@ -266,6 +266,9 @@ func (s *Service) Save(ctx context.Context, actor Actor, key string, typed map[s
 			bad[k] = "This setting does not exist."
 			continue
 		}
+		if f.Squash {
+			raw = strings.ReplaceAll(raw, " ", "")
+		}
 		v, why := cleanValue(raw, f.Spaces)
 		switch {
 		case why == "TOO_LARGE":
