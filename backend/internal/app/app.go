@@ -61,6 +61,9 @@ type Params struct {
 	// when those are missing the calls stay queued and the tick job sends them later. Tests pass a client that
 	// points at a fake store.
 	Store *outbox.Client
+	// InvoiceFiles and InvoiceMailer replace where printed invoices are kept and how they are emailed (tests only).
+	InvoiceFiles  invoice.Files
+	InvoiceMailer func(context.Context) (invoice.Mailer, error)
 	// TestTurnstileKey, set only by tests, makes the Turnstile keys be saved and read
 	// under this integration key instead of the real one.
 	TestTurnstileKey string
@@ -144,6 +147,27 @@ func Wire(deps *httpapi.Deps, p Params) {
 	if p.LeadsKey != nil {
 		leadsSvc.Key = p.LeadsKey
 	}
+	// Invoices: printed copies go to the private bucket beside the media; email reads the Resend settings from the
+	// Vault on each send, so saving the key in Integrations switches it on.
+	invoiceSvc := invoice.NewService(p.Pool, p.Now)
+	switch {
+	case p.InvoiceFiles != nil:
+		invoiceSvc.WithFiles(p.InvoiceFiles, "test-private")
+	case p.Media != nil:
+		invoiceSvc.WithFiles(p.Media.Private())
+	}
+	resendIn, _ := integrations.Find(integrations.ResendKey)
+	invoiceSvc.WithMailer(func(ctx context.Context) (invoice.Mailer, error) {
+		if p.InvoiceMailer != nil {
+			return p.InvoiceMailer(ctx)
+		}
+		vals, err := integrations.Values(ctx, p.Pool, cfg.VaultMasterKey, resendIn)
+		if err != nil {
+			return invoice.Mailer{}, err
+		}
+		m := integrations.ResendMailer(vals)
+		return invoice.Mailer{Sender: m.Sender, From: m.From}, nil
+	})
 	teamSvc := team.NewService(p.Pool, cfg.PublicBaseURL, cfg.IsDev(), p.Now)
 	chain := auth.NewChain(authSvc, cfg.SessionSecret, cfg.PublicBaseURL)
 	deps.LongTimeout, deps.LongRoute = media.LongTimeout, media.IsLongRoute
@@ -168,7 +192,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		amazon.Routes(r, amazonSvc)
 		leads.Routes(r, leadsSvc)
 		seller.Routes(r, seller.NewService(p.Pool, mediaBase, nil), stepUp)
-		invoice.Routes(r, invoice.NewService(p.Pool, p.Now))
+		invoice.Routes(r, invoiceSvc)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Require(auth.PermSystemView))
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger})

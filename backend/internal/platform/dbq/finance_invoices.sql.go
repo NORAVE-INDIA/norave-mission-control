@@ -39,6 +39,24 @@ func (q *Queries) CancelInvoice(ctx context.Context, arg CancelInvoiceParams) (i
 	return result.RowsAffected(), nil
 }
 
+const countInvoiceEventsSince = `-- name: CountInvoiceEventsSince :one
+SELECT count(*) FROM finance.invoice_events
+WHERE invoice_id = $1 AND kind = $2 AND created_at > $3
+`
+
+type CountInvoiceEventsSinceParams struct {
+	InvoiceID string    `json:"invoice_id"`
+	Kind      string    `json:"kind"`
+	Since     time.Time `json:"since"`
+}
+
+func (q *Queries) CountInvoiceEventsSince(ctx context.Context, arg CountInvoiceEventsSinceParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countInvoiceEventsSince, arg.InvoiceID, arg.Kind, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteInvoiceLines = `-- name: DeleteInvoiceLines :exec
 DELETE FROM finance.invoice_lines WHERE invoice_id = $1
 `
@@ -718,6 +736,26 @@ func (q *Queries) LockInvoice(ctx context.Context, id string) (FinanceInvoice, e
 		&i.CancelledAt,
 	)
 	return i, err
+}
+
+const setInvoicePDF = `-- name: SetInvoicePDF :execrows
+UPDATE finance.invoices SET pdf_key = $1, pdf_sha256 = $2
+WHERE id = $3 AND status = 'issued' AND pdf_key IS NULL
+`
+
+type SetInvoicePDFParams struct {
+	PdfKey    *string `json:"pdf_key"`
+	PdfSha256 *string `json:"pdf_sha256"`
+	ID        string  `json:"id"`
+}
+
+// The printed copy is kept once, while the invoice is issued; the guard refuses any later change to it.
+func (q *Queries) SetInvoicePDF(ctx context.Context, arg SetInvoicePDFParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setInvoicePDF, arg.PdfKey, arg.PdfSha256, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const takeInvoiceNumber = `-- name: TakeInvoiceNumber :one

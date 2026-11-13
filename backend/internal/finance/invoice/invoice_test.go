@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
 func ist(y int, m time.Month, d, h, min int) time.Time {
@@ -181,5 +182,32 @@ func TestPreviewWithoutAddress(t *testing.T) {
 func TestLikeEscape(t *testing.T) {
 	if got := likeEscape(`50%_off\`); got != `50\%\_off\\` {
 		t.Errorf("likeEscape = %q", got)
+	}
+}
+
+func TestMaskEmailAndMessage(t *testing.T) {
+	for in, want := range map[string]string{"harpreet@gmail.com": "h***@gmail.com", "a@b.co": "a***@b.co", "nope": "***", "@x.com": "***"} {
+		if got := MaskEmail(in); got != want {
+			t.Errorf("MaskEmail(%q) = %q, want %q", in, got, want)
+		}
+	}
+	row := dbq.FinanceInvoice{BuyerName: "Test <Buyer>", TotalPaise: 249900, InvoiceDate: dateOf("2026-11-13")}
+	m := message("NORAVE <a@example.com>", "b@example.com", Seller{TradeName: "NORAVE", Email: "shop@example.com"}, row,
+		PDF{Number: "NRV/26-27/00001", FileName: "NRV-26-27-00001.pdf", Bytes: []byte("%PDF")})
+	if m.Subject != "Your NORAVE invoice NRV/26-27/00001" || m.ReplyTo != "shop@example.com" || m.Attachments[0].FileName != "NRV-26-27-00001.pdf" {
+		t.Fatalf("message: %+v", m)
+	}
+	if !strings.Contains(m.Text, "Your invoice NRV/26-27/00001 dated 13 Nov 2026 for ₹2,499 is attached.") || !strings.Contains(m.Text, "reply to this email") {
+		t.Errorf("text: %q", m.Text)
+	}
+	if strings.Contains(m.HTML, "<Buyer>") || !strings.Contains(m.HTML, "Test &lt;Buyer&gt;") {
+		t.Errorf("the buyer's name must be escaped in the HTML: %q", m.HTML)
+	}
+	if strings.Contains(m.Text, "—") || strings.Contains(m.HTML, "—") {
+		t.Error("no em dashes in the email")
+	}
+	noReply := message("x@example.com", "b@example.com", Seller{}, row, PDF{Number: "N/1"})
+	if strings.Contains(noReply.Text, "reply to this email") || !strings.HasPrefix(noReply.Subject, "Your NORAVE invoice") {
+		t.Errorf("without a seller email: %+v", noReply)
 	}
 }

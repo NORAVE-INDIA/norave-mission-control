@@ -517,8 +517,12 @@ func (p *page) signature(x, y, w, h float64) {
 		return
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(sig))
-	if err != nil || cfg.Width == 0 || cfg.Height == 0 {
-		p.fail(fmt.Errorf("signature: %v", err))
+	if err != nil {
+		p.fail(fmt.Errorf("signature: %w", err))
+		return
+	}
+	if cfg.Width == 0 || cfg.Height == 0 {
+		p.fail(errors.New("signature: the picture is empty"))
 		return
 	}
 	scale := min(w/float64(cfg.Width), h/float64(cfg.Height))

@@ -145,7 +145,8 @@ type Invoice struct {
 	CancelledByName *string       `json:"cancelled_by_name"`
 	CancelledAt     *time.Time    `json:"cancelled_at"`
 	Events          []Event       `json:"events"`
-	Issue           *IssuePreview `json:"issue"` // drafts only: what issuing would give, or why not yet
+	Issue           *IssuePreview `json:"issue"`       // drafts only: what issuing would give, or why not yet
+	EmailReady      bool          `json:"email_ready"` // issued only: invoices can be emailed now
 }
 
 // IssuePreview tells a draft's page what issuing it would do now.
