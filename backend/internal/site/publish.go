@@ -404,8 +404,8 @@ func (s *Service) addThumbs(ctx context.Context, res *publish.Result) error {
 	return nil
 }
 
-// restoredPayload is the current document with the home, the footer and the announcement bar of an old version
-// put back. A version from before the footer was edited here keeps today's footer.
+// restoredPayload is the current document with the home, the footer, the announcement bar and the menu of an old
+// version put back. A version from before the footer was edited here keeps today's footer.
 func restoredPayload(base, home, old map[string]any) map[string]any {
 	out := withHome(base, home)
 	if f, ok := old["footer"]; ok {
@@ -413,6 +413,9 @@ func restoredPayload(base, home, old map[string]any) map[string]any {
 	}
 	if a, ok := old["announcement"]; ok {
 		out["announcement"] = a
+	}
+	if n, ok := old["nav"]; ok {
+		out["nav"] = n
 	}
 	return out
 }

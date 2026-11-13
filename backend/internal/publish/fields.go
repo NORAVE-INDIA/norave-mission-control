@@ -79,6 +79,7 @@ var SiteFields = []Field{
 	{Key: "announcement_text", Label: "Announcement", Kind: KindText},
 	{Key: "announcement_href", Label: "Announcement link", Kind: KindText},
 	{Key: "announcement_shown", Label: "Announcement bar", Kind: KindText},
+	{Key: "nav", Label: "Menu", Kind: KindText},
 }
 
 // FieldKeys lists the keys of a table, for building and checking snapshots.
