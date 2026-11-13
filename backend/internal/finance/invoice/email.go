@@ -145,7 +145,7 @@ func sendProblem(ctx context.Context, number string, err error) error {
 	case errors.As(err, &rej):
 		return problem(http.StatusUnprocessableEntity, "EMAIL_REFUSED", rej.Error()+".", nil)
 	case errors.Is(err, mail.ErrNotAuthorized):
-		return problem(http.StatusConflict, "EMAIL_NOT_SET_UP", mail.ErrNotAuthorized.Error()+".", nil)
+		return problem(http.StatusConflict, "EMAIL_NOT_SET_UP", err.Error()+".", nil)
 	case errors.Is(err, mail.ErrBusy), errors.Is(err, mail.ErrUnreachable):
 		return problem(http.StatusServiceUnavailable, "EMAIL_UNAVAILABLE", err.Error()+". Nothing was sent.", nil)
 	}

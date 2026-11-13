@@ -161,30 +161,22 @@ func Wire(deps *httpapi.Deps, p Params) {
 	case p.Media != nil:
 		invoiceSvc.WithFiles(p.Media.Private())
 	}
-	resendIn, _ := integrations.Find(integrations.ResendKey)
+	// Email goes through Gmail when it is set up in Integrations, otherwise Resend, read on each send.
 	invoiceSvc.WithMailer(func(ctx context.Context) (invoice.Mailer, error) {
 		if p.InvoiceMailer != nil {
 			return p.InvoiceMailer(ctx)
 		}
-		vals, err := integrations.Values(ctx, p.Pool, cfg.VaultMasterKey, resendIn)
-		if err != nil {
-			return invoice.Mailer{}, err
-		}
-		m := integrations.ResendMailer(vals)
-		return invoice.Mailer{Sender: m.Sender, From: m.From}, nil
+		m, err := integrations.MailerNow(ctx, p.Pool, cfg.VaultMasterKey)
+		return invoice.Mailer{Sender: m.Sender, From: m.From}, err
 	})
 	teamSvc := team.NewService(p.Pool, cfg.PublicBaseURL, cfg.IsDev(), p.Now)
-	// Invite links are emailed with the same Resend settings as invoices, read on each invite.
+	// Invite links are emailed the same way as invoices.
 	teamSvc.WithMailer(func(ctx context.Context) (team.Mailer, error) {
 		if p.TeamMailer != nil {
 			return p.TeamMailer(ctx)
 		}
-		vals, err := integrations.Values(ctx, p.Pool, cfg.VaultMasterKey, resendIn)
-		if err != nil {
-			return team.Mailer{}, err
-		}
-		m := integrations.ResendMailer(vals)
-		return team.Mailer{Sender: m.Sender, From: m.From}, nil
+		m, err := integrations.MailerNow(ctx, p.Pool, cfg.VaultMasterKey)
+		return team.Mailer{Sender: m.Sender, From: m.From}, err
 	})
 	chain := auth.NewChain(authSvc, cfg.SessionSecret, cfg.PublicBaseURL)
 	deps.LongTimeout, deps.LongRoute = media.LongTimeout, media.IsLongRoute
