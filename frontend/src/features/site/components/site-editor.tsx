@@ -196,7 +196,7 @@ export function SiteEditor({ site }: { site: Site }) {
           </p>
         ) : null}
       </div>
-      <div className="mt-4 grid gap-6 pb-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
+      <div className="mt-4 grid gap-6 pb-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
         <div className="order-last lg:order-none">
           <section id="announcement" aria-labelledby="announcement-title" className="mb-6 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
