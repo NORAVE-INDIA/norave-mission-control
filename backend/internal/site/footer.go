@@ -154,8 +154,10 @@ func checkFooter(in Footer) (map[string]any, map[string]string) {
 	switch {
 	case !ok:
 		bad["footer.note"] = "Remove the special characters."
-	case utf8.RuneCountInString(note) > maxFooterNote:
-		bad["footer.note"] = fmt.Sprintf("Keep the note to %d characters or fewer.", maxFooterNote)
+	default:
+		if msg := markdownField(note, mdText, "note", maxFooterNote); msg != "" {
+			bad["footer.note"] = msg
+		}
 	}
 	social := checkSocial(in.Social, bad)
 	columns := checkColumns(in.Columns, bad)
@@ -238,6 +240,22 @@ func storePageLive(ctx context.Context, q *dbq.Queries, href string) (bool, erro
 		return q.ProductOnStore(ctx, slug)
 	}
 	return false, nil
+}
+
+// textLinkReadiness lists the links inside a Markdown text (the home body, the footer note) that lead to a store
+// page that is not on the store.
+func textLinkReadiness(ctx context.Context, q *dbq.Queries, src, where, section string) ([]Item, error) {
+	out := []Item{}
+	for _, l := range markdownLinks(src) {
+		live, err := storePageLive(ctx, q, l.Href)
+		if err != nil {
+			return nil, err
+		}
+		if !live {
+			out = append(out, Item{"TEXT_LINK_MISSING", fmt.Sprintf("The link %q in the %s leads to %s, which is not on the store. Change the page or remove the link.", l.Label, where, l.Href), section, levelRequired})
+		}
+	}
+	return out, nil
 }
 
 // footerReadiness lists the footer links that are on but lead to a page that is not on the store, so they are
