@@ -112,6 +112,11 @@ const (
 	// Seller details on invoices.
 	ActionSellerSaved    = "seller.saved"
 	ActionSignatureAdded = "seller.signature_added"
+	// GST invoices.
+	ActionInvoiceDraftSaved = "invoice.draft_saved"
+	ActionInvoiceIssued     = "invoice.issued"
+	ActionInvoiceCancelled  = "invoice.cancelled"
+	ActionInvoiceDiscarded  = "invoice.discarded"
 )
 
 // UnknownVisitor labels a failed sign in where nobody was identified.
@@ -135,6 +140,7 @@ const (
 	EntityLead        = "lead"
 	EntityTrending    = "trending"
 	EntitySeller      = "seller"
+	EntityInvoice     = "invoice"
 )
 
 // Entry is one thing that happened.
