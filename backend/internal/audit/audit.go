@@ -82,6 +82,9 @@ const (
 	ActionTrendingReordered     = "trending.reordered"
 	ActionTrendingRailSaved     = "trending.rail_saved"
 	ActionTrendingPicturesSaved = "trending.pictures_saved"
+	ActionClothingRailAdded     = "clothing_rail.added"
+	ActionClothingRailRemoved   = "clothing_rail.removed"
+	ActionClothingRailReordered = "clothing_rail.reordered"
 )
 
 // Actions recorded by publishing.

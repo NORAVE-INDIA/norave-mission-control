@@ -7,7 +7,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 )
 
-// TestClothingRailHTTP covers S6g: the rail style switch and the cut-outs each starred product hangs with.
+// TestClothingRailHTTP covers S6g: the clothing rail's own products, their cut-outs and the style toggle.
 func TestClothingRailHTTP(t *testing.T) {
 	e := newEnv(t)
 	e.snapshotTrending()
@@ -22,11 +22,15 @@ func TestClothingRailHTTP(t *testing.T) {
 		return r.str("id")
 	}
 	hat, belt := mk("rail hat"), mk("rail belt")
-	// Registered last, so it runs first: the cut-outs go before the media they point at.
+	// Registered last, so it runs first: the rail rows go before the media they point at.
 	e.t.Cleanup(func() {
-		e.exec(`DELETE FROM catalog.rail_pictures WHERE product_id IN ($1::uuid, $2::uuid)`, hat, belt)
+		e.exec(`DELETE FROM catalog.clothing_rail WHERE product_id IN ($1::uuid, $2::uuid)`, hat, belt)
 	})
-	mustCode(t, "star the hat", owner.b.call("PUT", "/v1/trending/products/"+hat, nil), 204, "")
+	mustCode(t, "hang the hat", owner.b.put("/v1/clothing-rail/products", map[string]any{"ids": []string{hat}}), 204, "")
+	mustCode(t, "hang it again changes nothing", owner.b.put("/v1/clothing-rail/products", map[string]any{"ids": []string{hat}}), 204, "")
+	if r := viewer.b.put("/v1/clothing-rail/products", map[string]any{"ids": []string{belt}}); r.code != 403 {
+		t.Errorf("viewer add: %d", r.code)
+	}
 
 	img := func(name string, data []byte) string {
 		return e.addImage(owner.b, fmt.Sprintf("%s-%s.png", name, e.run), "image/png", data, "Rail picture").str("id")
@@ -36,7 +40,7 @@ func TestClothingRailHTTP(t *testing.T) {
 	small := img("small", cutoutPNG(t, 3, 300, 360))
 	solid := img("solid", pngBytes(t, 4, 700, 1000))
 	pics := func(id string, body map[string]any) *resp {
-		return owner.b.put("/v1/trending/products/"+id+"/pictures", body)
+		return owner.b.put("/v1/clothing-rail/products/"+id+"/pictures", body)
 	}
 	auditRows := func(r *resp) int {
 		return e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE request_id = $1::text AND action = 'trending.pictures_saved'`, r.header.Get("X-Request-ID"))
@@ -59,10 +63,10 @@ func TestClothingRailHTTP(t *testing.T) {
 				t.Errorf("%s: %d %s", c.label, r.code, r.body)
 			}
 		}
-		if r := pics(belt, map[string]any{"front": front}); r.code != 409 || r.errCode() != "NOT_TRENDING" {
-			t.Errorf("unstarred product: %d %s", r.code, r.body)
+		if r := pics(belt, map[string]any{"front": front}); r.code != 409 || r.errCode() != "NOT_ON_CLOTHING_RAIL" {
+			t.Errorf("product not on the clothing rail: %d %s", r.code, r.body)
 		}
-		if r := viewer.b.put("/v1/trending/products/"+hat+"/pictures", map[string]any{"front": front}); r.code != 403 {
+		if r := viewer.b.put("/v1/clothing-rail/products/"+hat+"/pictures", map[string]any{"front": front}); r.code != 403 {
 			t.Errorf("viewer: %d", r.code)
 		}
 	})
@@ -84,19 +88,54 @@ func TestClothingRailHTTP(t *testing.T) {
 		if auditRows(again) != 0 {
 			t.Error("saving the same pictures again wrote an audit row")
 		}
-		g := owner.b.get("/v1/trending")
-		items, _ := g.json["items"].([]any)
-		if len(items) == 0 || items[0].(map[string]any)["pictures"].(map[string]any)["hang"] != "hanger" {
-			t.Errorf("trending page: %s", g.body)
-		}
-		// Taking the pictures away frees them for the media library.
-		mustCode(t, "clear", pics(hat, map[string]any{"hang": "strap"}), 200, "")
-		if n := e.queryInt(`SELECT count(*) FROM catalog.media_usages WHERE entity_id = $1::uuid AND field LIKE 'rail_%'`, hat); n != 0 {
-			t.Errorf("usages left: %d", n)
+		if !clothingHas(owner.b.get("/v1/trending"), hat, "hanger") {
+			t.Error("the trending page does not show the hat on the clothing rail")
 		}
 	})
 
-	t.Run("rail style", func(t *testing.T) {
+	t.Run("order and taking a piece off", func(t *testing.T) {
+		mustCode(t, "hang the belt", owner.b.put("/v1/clothing-rail/products", map[string]any{"ids": []string{belt}}), 204, "")
+		ids := clothingIDs(owner.b.get("/v1/trending"))
+		hatAt, beltAt := indexOf(ids, hat), indexOf(ids, belt)
+		if hatAt < 0 || beltAt != hatAt+1 {
+			t.Fatalf("order after adding: %v", ids)
+		}
+		ids[hatAt], ids[beltAt] = ids[beltAt], ids[hatAt]
+		mustCode(t, "reorder", owner.b.put("/v1/clothing-rail/order", map[string]any{"ids": ids}), 204, "")
+		if got := clothingIDs(owner.b.get("/v1/trending")); indexOf(got, belt) != hatAt {
+			t.Errorf("order not saved: %v", got)
+		}
+		if r := owner.b.put("/v1/clothing-rail/order", map[string]any{"ids": []string{hat}}); r.code != 409 || r.errCode() != "STALE_ORDER" {
+			t.Errorf("stale order: %d %s", r.code, r.body)
+		}
+		// Taking the hat off frees its cut-outs for the media library.
+		mustCode(t, "take the hat off", owner.b.del("/v1/clothing-rail/products/"+hat), 204, "")
+		if n := e.queryInt(`SELECT count(*) FROM catalog.media_usages WHERE entity_id = $1::uuid AND field LIKE 'rail_%'`, hat); n != 0 {
+			t.Errorf("usages left: %d", n)
+		}
+		if indexOf(clothingIDs(owner.b.get("/v1/trending")), hat) >= 0 {
+			t.Error("the hat is still on the clothing rail")
+		}
+		mustCode(t, "take it off again changes nothing", owner.b.del("/v1/clothing-rail/products/"+hat), 204, "")
+	})
+
+	t.Run("the style toggle", func(t *testing.T) {
+		toggle := func(style string) *resp { return owner.b.put("/v1/trending/style", map[string]any{"style": style}) }
+		if r := toggle("ladder"); r.code != 400 || r.str("error", "fields", "style") == "" {
+			t.Errorf("unknown style: %d %s", r.code, r.body)
+		}
+		if r := viewer.b.put("/v1/trending/style", map[string]any{"style": "clothing"}); r.code != 403 {
+			t.Errorf("viewer toggle: %d", r.code)
+		}
+		r := toggle("clothing")
+		mustCode(t, "to clothing", r, 200, "")
+		if r.str("style") != "clothing" || e.queryStr(`SELECT style FROM content_public.trending_rail_v2`) != "clothing" {
+			t.Errorf("toggle not saved: %s", r.body)
+		}
+		mustCode(t, "back to hanging", toggle("hanging"), 200, "")
+	})
+
+	t.Run("rail style with the words", func(t *testing.T) {
 		save := func(style string) *resp {
 			return owner.b.put("/v1/trending/rail", map[string]any{"enabled": true, "eyebrow": "Trending", "heading": "On the rail", "style": style})
 		}
@@ -116,4 +155,33 @@ func TestClothingRailHTTP(t *testing.T) {
 		}
 		mustCode(t, "hanging", save("hanging"), 200, "")
 	})
+}
+
+func clothingIDs(r *resp) []string {
+	var out []string
+	items, _ := r.json["clothing"].([]any)
+	for _, it := range items {
+		out = append(out, it.(map[string]any)["product_id"].(string))
+	}
+	return out
+}
+
+func clothingHas(r *resp, id, hang string) bool {
+	items, _ := r.json["clothing"].([]any)
+	for _, it := range items {
+		m := it.(map[string]any)
+		if m["product_id"] == id {
+			return m["pictures"].(map[string]any)["hang"] == hang
+		}
+	}
+	return false
+}
+
+func indexOf(list []string, v string) int {
+	for i, x := range list {
+		if x == v {
+			return i
+		}
+	}
+	return -1
 }

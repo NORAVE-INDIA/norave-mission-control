@@ -50,6 +50,9 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "trending.reordered", label: "Trending rail reordered" },
   { value: "trending.rail_saved", label: "Trending rail settings saved" },
   { value: "trending.pictures_saved", label: "Clothing rail pictures saved" },
+  { value: "clothing_rail.added", label: "Added to the clothing rail" },
+  { value: "clothing_rail.removed", label: "Taken off the clothing rail" },
+  { value: "clothing_rail.reordered", label: "Clothing rail reordered" },
   { value: "seller.saved", label: "Seller details saved" },
   { value: "seller.signature_added", label: "Invoice signature added" },
   { value: "invoice.draft_saved", label: "Invoice draft saved" },
@@ -235,6 +238,12 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const style = a?.style === "clothing" ? " as the clothing rail" : a?.style === "hanging" ? " as the hanging rail" : "";
       return a?.enabled ? `Saved the trending rail, showing on the home page${style}` : "Saved the trending rail, hidden from the home page";
     }
+    case "clothing_rail.added":
+      return `Hung ${pick(item, ["name"], "a product")} on the clothing rail`;
+    case "clothing_rail.removed":
+      return `Took ${pick(item, ["name"], "a product")} off the clothing rail`;
+    case "clothing_rail.reordered":
+      return "Reordered the clothing rail";
     case "trending.pictures_saved": {
       const a = item.after as { name?: string; front?: boolean } | null;
       return a?.front ? `Saved the clothing rail pictures of ${a?.name ?? "a product"}` : `Took away the clothing rail pictures of ${a?.name ?? "a product"}`;

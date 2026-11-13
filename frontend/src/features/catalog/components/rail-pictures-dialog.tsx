@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
-import { HANGS, useSaveRailPictures, type RailPicture, type RailPictures, type TrendingItem } from "../api/trending";
+import { HANGS, useSaveRailPictures, type ClothingItem, type RailPicture, type RailPictures } from "../api/trending";
 import { ProductThumb } from "./product-row-parts";
 
 type Side = "front" | "back" | "side";
@@ -52,7 +52,7 @@ const asPick = (p: RailPicture | null): Pick => (p ? { asset_id: p.asset_id, thu
  * The cut-outs a starred product hangs with on the clothing rail: what it hangs from, and a see-through front,
  * back and side. Saved together, live at once. A product without a front hangs as its normal photo in a frame.
  */
-export function RailPicturesDialog({ item, open, onOpenChange, onSaved }: { item: TrendingItem; open: boolean; onOpenChange: (o: boolean) => void; onSaved: (msg: string) => void }) {
+export function RailPicturesDialog({ item, open, onOpenChange, onSaved }: { item: ClothingItem; open: boolean; onOpenChange: (o: boolean) => void; onSaved: (msg: string) => void }) {
   const id = useId();
   const save = useSaveRailPictures(item.product_id);
   const [hang, setHang] = useState<RailPictures["hang"]>(item.pictures.hang);

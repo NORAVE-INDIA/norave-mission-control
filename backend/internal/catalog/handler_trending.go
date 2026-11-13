@@ -94,3 +94,62 @@ func (h *handler) setRailPictures(w http.ResponseWriter, r *http.Request) {
 	}
 	httpapi.JSON(w, http.StatusOK, out)
 }
+
+func (h *handler) setRailStyle(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Style string `json:"style" validate:"max=20"`
+	}
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	rail, err := h.s.SetRailStyle(ctx, actorOf(r), req.Style)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, rail)
+}
+
+func (h *handler) addToClothingRail(w http.ResponseWriter, r *http.Request) {
+	var req orderBody
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	if err := h.s.AddToClothingRail(ctx, actorOf(r), *req.IDs); err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) removeFromClothingRail(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "product")
+	if !ok {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	if err := h.s.RemoveFromClothingRail(ctx, actorOf(r), id); err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) reorderClothingRail(w http.ResponseWriter, r *http.Request) {
+	var req orderBody
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	if err := h.s.ReorderClothingRail(ctx, actorOf(r), *req.IDs); err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

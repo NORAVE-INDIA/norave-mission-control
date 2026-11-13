@@ -135,6 +135,20 @@ type CatalogAmazonCheckItem struct {
 	Differences []string `json:"differences"`
 }
 
+type CatalogClothingRail struct {
+	ProductID     string    `json:"product_id"`
+	Position      int32     `json:"position"`
+	Hang          string    `json:"hang"`
+	FrontAssetID  *string   `json:"front_asset_id"`
+	BackAssetID   *string   `json:"back_asset_id"`
+	SideAssetID   *string   `json:"side_asset_id"`
+	AddedBy       *string   `json:"added_by"`
+	AddedByName   string    `json:"added_by_name"`
+	AddedAt       time.Time `json:"added_at"`
+	UpdatedByName string    `json:"updated_by_name"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
 type CatalogCollection struct {
 	ID               string     `json:"id"`
 	Slug             string     `json:"slug"`
@@ -279,6 +293,17 @@ type CatalogProductSlugHistory struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type CatalogPublicClothingRailV1 struct {
+	ProductID     string `json:"product_id"`
+	Position      int32  `json:"position"`
+	Hang          string `json:"hang"`
+	FrontVariants []byte `json:"front_variants"`
+	FrontWidth    *int32 `json:"front_width"`
+	FrontHeight   *int32 `json:"front_height"`
+	BackVariants  []byte `json:"back_variants"`
+	SideVariants  []byte `json:"side_variants"`
+}
+
 type CatalogPublicProductImagesV1 struct {
 	ProductID string `json:"product_id"`
 	Position  int32  `json:"position"`
@@ -306,16 +331,6 @@ type CatalogPublicProductsV1 struct {
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	UpdatedAt   time.Time `json:"updated_at"`
-}
-
-type CatalogPublicRailPicturesV1 struct {
-	ProductID     string `json:"product_id"`
-	Hang          string `json:"hang"`
-	FrontVariants []byte `json:"front_variants"`
-	FrontWidth    *int32 `json:"front_width"`
-	FrontHeight   *int32 `json:"front_height"`
-	BackVariants  []byte `json:"back_variants"`
-	SideVariants  []byte `json:"side_variants"`
 }
 
 type CatalogPublicTrendingV1 struct {
@@ -361,16 +376,6 @@ type CatalogPublishVersion struct {
 	PublishedByName string    `json:"published_by_name"`
 	RequestKey      *string   `json:"request_key"`
 	CreatedAt       time.Time `json:"created_at"`
-}
-
-type CatalogRailPicture struct {
-	ProductID     string    `json:"product_id"`
-	Hang          string    `json:"hang"`
-	FrontAssetID  *string   `json:"front_asset_id"`
-	BackAssetID   *string   `json:"back_asset_id"`
-	SideAssetID   *string   `json:"side_asset_id"`
-	UpdatedByName string    `json:"updated_by_name"`
-	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 type CatalogStockMovement struct {

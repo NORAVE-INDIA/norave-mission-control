@@ -70,7 +70,11 @@ func Routes(r chi.Router, s *Service) {
 	view.Get("/trending", h.getTrending)
 	manage.Put("/trending/order", h.reorderTrending)
 	manage.Put("/trending/rail", h.saveTrendingRail)
-	manage.Put("/trending/products/{id}/pictures", h.setRailPictures)
+	manage.Put("/trending/style", h.setRailStyle)
+	manage.Put("/clothing-rail/products", h.addToClothingRail)
+	manage.Delete("/clothing-rail/products/{id}", h.removeFromClothingRail)
+	manage.Put("/clothing-rail/order", h.reorderClothingRail)
+	manage.Put("/clothing-rail/products/{id}/pictures", h.setRailPictures)
 	manage.Put("/trending/products/{id}", h.starProduct)
 	manage.Delete("/trending/products/{id}", h.unstarProduct)
 

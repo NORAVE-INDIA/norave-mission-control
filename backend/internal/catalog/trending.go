@@ -33,8 +33,6 @@ type TrendingItem struct {
 	OnStore       bool      `json:"on_store"` // live with a size on sale, so the rail shows it
 	StarredByName string    `json:"starred_by_name"`
 	StarredAt     time.Time `json:"starred_at"`
-	// Pictures are the cut-outs it hangs with on the clothing rail.
-	Pictures RailPictures `json:"pictures"`
 }
 
 // TrendingRail is the rail's switch and words.
@@ -47,11 +45,13 @@ type TrendingRail struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
-// Trending is the whole Trending page.
+// Trending is the whole Trending page: the rail's settings, the hanging rail's starred products and the
+// clothing rail's own products.
 type Trending struct {
-	Rail  TrendingRail   `json:"rail"`
-	Items []TrendingItem `json:"items"`
-	Max   int            `json:"max"`
+	Rail     TrendingRail   `json:"rail"`
+	Items    []TrendingItem `json:"items"`
+	Clothing []ClothingItem `json:"clothing"`
+	Max      int            `json:"max"`
 }
 
 // RailInput is what the Trending page saves about the rail.
@@ -81,8 +81,11 @@ func (s *Service) Trending(ctx context.Context) (Trending, error) {
 	for _, r := range rows {
 		out.Items = append(out.Items, TrendingItem{
 			ProductID: r.ProductID, Name: r.Name, Slug: r.Slug, Status: r.Status, ImageURL: s.imageURLPtr(r.ImageVariants, 320),
-			OnStore: r.OnStore, StarredByName: r.StarredByName, StarredAt: r.StarredAt.UTC(), Pictures: s.picturesOf(r),
+			OnStore: r.OnStore, StarredByName: r.StarredByName, StarredAt: r.StarredAt.UTC(),
 		})
+	}
+	if out.Clothing, err = s.clothingItems(ctx); err != nil {
+		return Trending{}, err
 	}
 	return out, nil
 }

@@ -120,7 +120,7 @@ describe("TrendingView", () => {
     await user.click(save);
     expect(await screen.findByText("Saved. The rail shows on the home page.")).toBeInTheDocument();
     const sent = calls.find((c) => c.url.endsWith("/v1/trending/rail"));
-    expect(JSON.parse(String(sent?.init.body))).toEqual({ enabled: true, eyebrow: "Trending", heading: "New heading", style: "hanging" });
+    expect(JSON.parse(String(sent?.init.body))).toEqual({ enabled: true, eyebrow: "Trending", heading: "New heading" });
   });
 
   it("says the rail is hidden after switching it off", async () => {
@@ -160,46 +160,54 @@ describe("TrendingView", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
-  it("switches the rail style and saves it with the rail", async () => {
+  it("toggles the home page to the clothing rail and shows its own products", async () => {
     const user = userEvent.setup();
+    const clothing = [{ product_id: "c1", name: "Rail Jacket", slug: "c1", status: "live", image_url: null, on_store: true, added_by_name: "Test Person", added_at: "2026-11-13T09:00:00Z", pictures: { hang: "hanger", front: { asset_id: "a1", thumb_url: null }, back: null, side: null } }];
+    let style = "hanging";
     const { calls } = stubApi([
-      (u, init) => (u.endsWith("/v1/trending/rail") && init.method === "PUT" ? [200, { ...RAIL, style: "clothing" }] : undefined),
-      (u) => (u.endsWith("/v1/trending") ? page([item("p1", "Ranch Hat")]) : undefined),
+      (u, init) => {
+        if (!(u.endsWith("/v1/trending/style") && init.method === "PUT")) return undefined;
+        style = "clothing";
+        return [200, { ...RAIL, style }];
+      },
+      (u) => (u.endsWith("/v1/trending") ? [200, { rail: { ...RAIL, style }, items: [item("p1", "Ranch Hat")], clothing, max: 12 }] : undefined),
     ]);
     show();
-    expect(await screen.findByText("Each piece hangs on a leather board, turning in 3D.")).toBeInTheDocument();
-    await user.click(screen.getByLabelText("Rail style"));
-    await user.click(await screen.findByRole("option", { name: /Clothing rail/ }));
-    expect(screen.getByText(/Each piece hangs as its cut-out/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/v1/trending/rail"))).toBe(true));
-    const sent = calls.find((c) => c.url.endsWith("/v1/trending/rail"));
-    expect(JSON.parse(String(sent?.init.body)).style).toBe("clothing");
+    expect(await screen.findByText("Ranch Hat")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Hanging rail/ })).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getByRole("radio", { name: /Clothing rail/ }));
+    expect(await screen.findByText("Rail Jacket")).toBeInTheDocument();
+    expect(screen.getByText("1 cut-out, on a shoulder hanger")).toBeInTheDocument();
+    expect(screen.queryByText("Ranch Hat")).not.toBeInTheDocument();
+    expect(await screen.findByText("The home page shows the clothing rail.")).toBeInTheDocument();
+    const sent = calls.find((c) => c.url.endsWith("/v1/trending/style"));
+    expect(JSON.parse(String(sent?.init.body))).toEqual({ style: "clothing" });
   });
 
-  it("opens a product's rail pictures and saves what it hangs from", async () => {
+  it("saves what a clothing rail piece hangs from", async () => {
     const user = userEvent.setup();
-    const pictured = { ...item("p1", "Ranch Hat"), pictures: { hang: "strap", front: { asset_id: "a1", thumb_url: null }, back: null, side: null } };
+    const rail = { ...RAIL, style: "clothing" };
+    const piece = { product_id: "c1", name: "Rail Jacket", slug: "c1", status: "live", image_url: null, on_store: true, added_by_name: "Test Person", added_at: "2026-11-13T09:00:00Z", pictures: { hang: "strap", front: { asset_id: "a1", thumb_url: null }, back: null, side: null } };
     const { calls } = stubApi([
-      (u, init) => (u.endsWith("/v1/trending/products/p1/pictures") && init.method === "PUT" ? [200, { hang: "hanger", front: { asset_id: "a1", thumb_url: null }, back: null, side: null }] : undefined),
-      (u) => (u.endsWith("/v1/trending") ? page([pictured]) : undefined),
+      (u, init) => (u.endsWith("/v1/clothing-rail/products/c1/pictures") && init.method === "PUT" ? [200, { hang: "hanger", front: { asset_id: "a1", thumb_url: null }, back: null, side: null }] : undefined),
+      (u) => (u.endsWith("/v1/trending") ? [200, { rail, items: [], clothing: [piece], max: 12 }] : undefined),
     ]);
     show();
-    expect(await screen.findByText("Clothing rail: 1 cut-out, on a strap")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Rail pictures for Ranch Hat" }));
+    await user.click(await screen.findByRole("button", { name: "Rail pictures for Rail Jacket" }));
     await user.click(screen.getByLabelText("Hangs from"));
     await user.click(await screen.findByRole("option", { name: /Shoulder hanger/ }));
     await user.click(screen.getByRole("button", { name: "Save pictures" }));
-    expect(await screen.findByText("Rail pictures for Ranch Hat are saved.")).toBeInTheDocument();
+    expect(await screen.findByText("Rail pictures for Rail Jacket are saved.")).toBeInTheDocument();
     const sent = calls.find((c) => c.url.endsWith("/pictures"));
     expect(JSON.parse(String(sent?.init.body))).toEqual({ hang: "hanger", front: "a1", back: "", side: "" });
   });
 
-  it("hides the pictures button from someone who may only look", async () => {
+  it("says when the clothing rail is empty and hides the controls from someone who may only look", async () => {
     granted = ["catalog.view"];
-    stubApi([(u) => (u.endsWith("/v1/trending") ? page([item("p1", "Ranch Hat")]) : undefined)]);
+    stubApi([(u) => (u.endsWith("/v1/trending") ? [200, { rail: { ...RAIL, style: "clothing" }, items: [], clothing: [], max: 12 }] : undefined)]);
     show();
-    expect(await screen.findByText("Clothing rail: normal photo in a frame")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Rail pictures for Ranch Hat" })).not.toBeInTheDocument();
+    expect(await screen.findByText("Nothing hangs on the clothing rail yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add products" })).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Clothing rail/ })).toBeDisabled();
   });
 });

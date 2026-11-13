@@ -13,51 +13,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
-// The clothing rail (S6g): a second style for the trending rail. Each starred product hangs as a see-through
-// cut-out, from a shoulder hanger (clothes) or a leather strap (hats, belts, boots, wallets, anything else). A
-// product without a front cut-out hangs as its normal photo in a leather frame, so any product can go on it.
-
-// railStyles are the rails the home page can show.
-var railStyles = map[string]bool{"hanging": true, "clothing": true}
-
-// hangs are what a piece hangs from on the clothing rail.
-var hangs = map[string]bool{"hanger": true, "strap": true}
-
-// MinRailPictureSide is the shortest side a cut-out may have and still look sharp on the rail.
-const MinRailPictureSide = 400
-
-// RailPicture is one cut-out as the Trending page shows it.
-type RailPicture struct {
-	AssetID  string  `json:"asset_id"`
-	ThumbURL *string `json:"thumb_url"`
-}
-
-// RailPictures are a product's cut-outs. Back and side are optional and need a front.
-type RailPictures struct {
-	Hang  string       `json:"hang"`
-	Front *RailPicture `json:"front"`
-	Back  *RailPicture `json:"back"`
-	Side  *RailPicture `json:"side"`
-}
-
-// RailPicturesInput is what the Trending page saves for one product. An empty id takes the picture away.
-type RailPicturesInput struct {
-	Hang  string `json:"hang" validate:"max=20"`
-	Front string `json:"front" validate:"max=40"`
-	Back  string `json:"back" validate:"max=40"`
-	Side  string `json:"side" validate:"max=40"`
-}
-
-func (s *Service) picture(id *string, variants []byte) *RailPicture {
-	if id == nil {
-		return nil
-	}
-	return &RailPicture{AssetID: *id, ThumbURL: s.imageURLPtr(variants, 320)}
-}
-
-func (s *Service) picturesOf(r dbq.ListTrendingRow) RailPictures {
-	return RailPictures{Hang: r.Hang, Front: s.picture(r.FrontAssetID, r.FrontVariants), Back: s.picture(r.BackAssetID, r.BackVariants), Side: s.picture(r.SideAssetID, r.SideVariants)}
-}
+// The clothing rail's cut-outs (S6g): a see-through front, and optionally a back and a side, for each piece.
 
 // railSides names the three cut-outs in the order they are checked and recorded.
 var railSides = []string{"front", "back", "side"}
@@ -131,7 +87,7 @@ func checkRailAssets(ctx context.Context, q *dbq.Queries, in RailPicturesInput) 
 	return nil
 }
 
-// SetRailPictures saves the cut-outs a starred product hangs with on the clothing rail. It is live at once.
+// SetRailPictures saves the cut-outs a piece on the clothing rail hangs with, and what it hangs from. Live at once.
 func (s *Service) SetRailPictures(ctx context.Context, actor Actor, productID string, in RailPicturesInput) (RailPictures, error) {
 	in, err := cleanRailPictures(in)
 	if err != nil {
@@ -144,19 +100,12 @@ func (s *Service) SetRailPictures(ctx context.Context, actor Actor, productID st
 			return err
 		}
 		name = p.Name
-		starred, err := q.IsTrending(ctx, productID)
+		before, err := q.GetClothingRailPictures(ctx, productID)
+		if noRows(err) {
+			return problem(http.StatusConflict, "NOT_ON_CLOTHING_RAIL", "Add the product to the clothing rail first, then give it its pictures.")
+		}
 		if err != nil {
 			return err
-		}
-		if !starred {
-			return problem(http.StatusConflict, "NOT_TRENDING", "Star the product first, then give it its rail pictures.")
-		}
-		before, err := q.GetRailPictures(ctx, productID)
-		if err != nil && !noRows(err) {
-			return err
-		}
-		if noRows(err) {
-			before = dbq.GetRailPicturesRow{Hang: "strap"}
 		}
 		old := map[string]string{"front": deref(before.FrontAssetID), "back": deref(before.BackAssetID), "side": deref(before.SideAssetID)}
 		next := in.ids()
@@ -181,7 +130,7 @@ func (s *Service) SetRailPictures(ctx context.Context, actor Actor, productID st
 				}
 			}
 		}
-		if err := q.UpsertRailPictures(ctx, dbq.UpsertRailPicturesParams{
+		if err := q.UpdateClothingRailPictures(ctx, dbq.UpdateClothingRailPicturesParams{
 			ProductID: productID, Hang: in.Hang, FrontAssetID: optional(in.Front), BackAssetID: optional(in.Back), SideAssetID: optional(in.Side), UpdatedByName: actor.Name,
 		}); err != nil {
 			return err
@@ -204,7 +153,7 @@ func (s *Service) SetRailPictures(ctx context.Context, actor Actor, productID st
 	if err != nil {
 		return RailPictures{}, err
 	}
-	for _, it := range t.Items {
+	for _, it := range t.Clothing {
 		if it.ProductID == productID {
 			return it.Pictures, nil
 		}

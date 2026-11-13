@@ -5,20 +5,15 @@
 SELECT pg_advisory_xact_lock(hashtext('catalog.trending'));
 
 -- name: ListTrending :many
--- The starred products with what the Trending page shows: name, status, main photo, whether the store shows
--- it (live with a size on sale) and its clothing rail cut-outs.
+-- The starred products with what the Trending page shows: name, status, main photo and whether the store shows
+-- it (live with a size on sale).
 SELECT t.product_id, t.position, t.starred_by_name, t.starred_at, p.name, p.slug, p.status,
-       coalesce(rp.hang, 'strap')::text AS hang, rp.front_asset_id, rp.back_asset_id, rp.side_asset_id,
-       (SELECT a.variants FROM catalog.media_assets a WHERE a.id = rp.front_asset_id AND a.deleted_at IS NULL) AS front_variants,
-       (SELECT a.variants FROM catalog.media_assets a WHERE a.id = rp.back_asset_id AND a.deleted_at IS NULL) AS back_variants,
-       (SELECT a.variants FROM catalog.media_assets a WHERE a.id = rp.side_asset_id AND a.deleted_at IS NULL) AS side_variants,
        (SELECT a.variants FROM catalog.product_images i JOIN catalog.media_assets a ON a.id = i.asset_id
          WHERE i.product_id = p.id AND a.deleted_at IS NULL ORDER BY i.position LIMIT 1) AS image_variants,
        (p.status = 'active' AND p.deleted_at IS NULL
          AND EXISTS (SELECT 1 FROM catalog_public.variants_v2 v WHERE v.product_id = p.id))::boolean AS on_store
   FROM catalog.trending t
   JOIN catalog.products p ON p.id = t.product_id
-  LEFT JOIN catalog.rail_pictures rp ON rp.product_id = t.product_id
  ORDER BY t.position;
 
 -- name: TrendingProductIDs :many
@@ -43,15 +38,48 @@ UPDATE catalog.trending_rail
        updated_by_name = sqlc.arg(updated_by_name), updated_at = now()
  WHERE id;
 
--- name: IsTrending :one
-SELECT EXISTS (SELECT 1 FROM catalog.trending WHERE product_id = $1)::boolean;
+-- name: SetRailStyle :exec
+UPDATE catalog.trending_rail SET style = sqlc.arg(style), updated_by_name = sqlc.arg(updated_by_name), updated_at = now() WHERE id;
 
--- name: GetRailPictures :one
-SELECT product_id, hang, front_asset_id, back_asset_id, side_asset_id FROM catalog.rail_pictures WHERE product_id = $1 FOR UPDATE;
+-- The clothing rail (S6g): its own products in rail order, with what each hangs from and its cut-outs.
 
--- name: UpsertRailPictures :exec
-INSERT INTO catalog.rail_pictures (product_id, hang, front_asset_id, back_asset_id, side_asset_id, updated_by_name)
-VALUES (sqlc.arg(product_id), sqlc.arg(hang), sqlc.narg(front_asset_id), sqlc.narg(back_asset_id), sqlc.narg(side_asset_id), sqlc.arg(updated_by_name))
-ON CONFLICT (product_id) DO UPDATE
-   SET hang = EXCLUDED.hang, front_asset_id = EXCLUDED.front_asset_id, back_asset_id = EXCLUDED.back_asset_id,
-       side_asset_id = EXCLUDED.side_asset_id, updated_by_name = EXCLUDED.updated_by_name, updated_at = now();
+-- name: LockClothingRail :exec
+-- Serialises adding, removing and reordering.
+SELECT pg_advisory_xact_lock(hashtext('catalog.clothing_rail'));
+
+-- name: ListClothingRail :many
+SELECT c.product_id, c.position, c.hang, c.added_by_name, c.added_at, p.name, p.slug, p.status,
+       c.front_asset_id, c.back_asset_id, c.side_asset_id,
+       (SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.front_asset_id AND a.deleted_at IS NULL) AS front_variants,
+       (SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.back_asset_id AND a.deleted_at IS NULL) AS back_variants,
+       (SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.side_asset_id AND a.deleted_at IS NULL) AS side_variants,
+       (SELECT a.variants FROM catalog.product_images i JOIN catalog.media_assets a ON a.id = i.asset_id
+         WHERE i.product_id = p.id AND a.deleted_at IS NULL ORDER BY i.position LIMIT 1) AS image_variants,
+       (p.status = 'active' AND p.deleted_at IS NULL
+         AND EXISTS (SELECT 1 FROM catalog_public.variants_v2 v WHERE v.product_id = p.id))::boolean AS on_store
+  FROM catalog.clothing_rail c
+  JOIN catalog.products p ON p.id = c.product_id
+ ORDER BY c.position;
+
+-- name: ClothingRailIDs :many
+SELECT product_id FROM catalog.clothing_rail ORDER BY position;
+
+-- name: InsertClothingRail :exec
+INSERT INTO catalog.clothing_rail (product_id, position, added_by, added_by_name, updated_by_name)
+VALUES (sqlc.arg(product_id), sqlc.arg(position), sqlc.narg(added_by), sqlc.arg(added_by_name), sqlc.arg(added_by_name));
+
+-- name: DeleteClothingRail :one
+-- Takes a product off and hands back its cut-outs, so their media usage can be taken away too.
+DELETE FROM catalog.clothing_rail WHERE product_id = $1 RETURNING front_asset_id, back_asset_id, side_asset_id;
+
+-- name: SetClothingRailPosition :exec
+UPDATE catalog.clothing_rail SET position = sqlc.arg(position) WHERE product_id = sqlc.arg(product_id);
+
+-- name: GetClothingRailPictures :one
+SELECT product_id, hang, front_asset_id, back_asset_id, side_asset_id FROM catalog.clothing_rail WHERE product_id = $1 FOR UPDATE;
+
+-- name: UpdateClothingRailPictures :exec
+UPDATE catalog.clothing_rail
+   SET hang = sqlc.arg(hang), front_asset_id = sqlc.narg(front_asset_id), back_asset_id = sqlc.narg(back_asset_id),
+       side_asset_id = sqlc.narg(side_asset_id), updated_by_name = sqlc.arg(updated_by_name), updated_at = now()
+ WHERE product_id = sqlc.arg(product_id);
