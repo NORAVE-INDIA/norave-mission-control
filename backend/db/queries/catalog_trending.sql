@@ -49,7 +49,7 @@ SELECT pg_advisory_xact_lock(hashtext('catalog.clothing_rail'));
 
 -- name: ListClothingRail :many
 SELECT c.product_id, c.position, c.hang, c.added_by_name, c.added_at, p.name, p.slug, p.status,
-       c.front_asset_id, c.back_asset_id, c.side_asset_id, c.model_key, c.model_name, c.model_credit,
+       c.front_asset_id, c.back_asset_id, c.side_asset_id, c.model_key, c.model_name, c.model_credit, c.show,
        (SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.front_asset_id AND a.deleted_at IS NULL) AS front_variants,
        (SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.back_asset_id AND a.deleted_at IS NULL) AS back_variants,
        (SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.side_asset_id AND a.deleted_at IS NULL) AS side_variants,
@@ -85,10 +85,14 @@ UPDATE catalog.clothing_rail
  WHERE product_id = sqlc.arg(product_id);
 
 -- name: GetClothingRailModel :one
-SELECT model_key, model_name FROM catalog.clothing_rail WHERE product_id = $1 FOR UPDATE;
+SELECT model_key, model_name, show FROM catalog.clothing_rail WHERE product_id = $1 FOR UPDATE;
 
 -- name: UpdateClothingRailModel :exec
 UPDATE catalog.clothing_rail
    SET model_key = sqlc.narg(model_key), model_name = sqlc.narg(model_name), model_bytes = sqlc.narg(model_bytes),
-       model_credit = sqlc.arg(model_credit), updated_by_name = sqlc.arg(updated_by_name), updated_at = now()
+       model_credit = sqlc.arg(model_credit), show = sqlc.arg(show), updated_by_name = sqlc.arg(updated_by_name), updated_at = now()
+ WHERE product_id = sqlc.arg(product_id);
+
+-- name: SetClothingRailShow :exec
+UPDATE catalog.clothing_rail SET show = sqlc.arg(show), updated_by_name = sqlc.arg(updated_by_name), updated_at = now()
  WHERE product_id = sqlc.arg(product_id);

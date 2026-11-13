@@ -77,15 +77,16 @@ const (
 	ActionSubBrandUpdated        = "subbrand.updated"
 	ActionSubBrandDeleted        = "subbrand.deleted"
 	// The trending rail on the home page.
-	ActionTrendingStarred        = "trending.starred"
-	ActionTrendingUnstarred      = "trending.unstarred"
-	ActionTrendingReordered      = "trending.reordered"
-	ActionTrendingRailSaved      = "trending.rail_saved"
-	ActionTrendingPicturesSaved  = "trending.pictures_saved"
-	ActionClothingRailAdded      = "clothing_rail.added"
-	ActionClothingRailRemoved    = "clothing_rail.removed"
-	ActionClothingRailReordered  = "clothing_rail.reordered"
-	ActionClothingRailModelSaved = "clothing_rail.model_saved"
+	ActionTrendingStarred         = "trending.starred"
+	ActionTrendingUnstarred       = "trending.unstarred"
+	ActionTrendingReordered       = "trending.reordered"
+	ActionTrendingRailSaved       = "trending.rail_saved"
+	ActionTrendingPicturesSaved   = "trending.pictures_saved"
+	ActionClothingRailAdded       = "clothing_rail.added"
+	ActionClothingRailRemoved     = "clothing_rail.removed"
+	ActionClothingRailReordered   = "clothing_rail.reordered"
+	ActionClothingRailModelSaved  = "clothing_rail.model_saved"
+	ActionClothingRailShowChanged = "clothing_rail.show_changed"
 )
 
 // Actions recorded by publishing.

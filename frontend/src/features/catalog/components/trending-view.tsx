@@ -4,6 +4,7 @@ import { Star } from "lucide-react";
 import Link from "next/link";
 import { memo, useCallback, useId, useState } from "react";
 
+import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { SortableList } from "@/components/shared/sortable-list";
@@ -64,34 +65,15 @@ function RailToggle({ style, canManage, onChanged }: { style: TrendingRail["styl
   };
   return (
     <div className="flex flex-col gap-2">
-      <div role="radiogroup" aria-label="Rail on the home page" className="grid grid-cols-2 gap-1 border border-border bg-surface p-1 sm:inline-grid sm:w-auto sm:self-start">
-        {RAIL_STYLES.map((r) => {
-          const on = style === r.value;
-          return (
-            <button
-              key={r.value}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              disabled={!canManage}
-              onClick={() => pick(r.value)}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-                  e.preventDefault();
-                  pick(r.value === "hanging" ? "clothing" : "hanging");
-                }
-              }}
-              className={cn(
-                "flex min-h-11 flex-col items-start gap-0.5 px-4 py-2 text-left transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed sm:min-w-56",
-                on ? "bg-foreground text-background" : "text-foreground hover:bg-background",
-              )}
-            >
-              <span className="text-sm font-medium">{r.label}</span>
-              <span className={cn("text-xs text-pretty", on ? "text-background/75" : "text-muted-foreground")}>{r.description}</span>
-            </button>
-          );
-        })}
-      </div>
+      <ChoiceToggle
+        label="Rail on the home page"
+        options={RAIL_STYLES}
+        value={style}
+        onChange={pick}
+        disabled={!canManage}
+        className="sm:inline-grid sm:w-auto sm:self-start"
+        itemClassName="sm:min-w-56"
+      />
       <p className="text-xs text-muted-foreground">Each rail keeps its own products. The home page shows the one switched on.</p>
     </div>
   );

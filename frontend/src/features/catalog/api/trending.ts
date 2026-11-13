@@ -58,6 +58,8 @@ export const clothingItemSchema = z.object({
   added_at: z.string(),
   pictures: railPicturesSchema.default(noPictures),
   model: railModelSchema.nullable().default(null),
+  /** What the store shows for this piece: its pictures or its 3D model, never both. */
+  show: z.enum(["pictures", "model"]).catch("pictures"),
 });
 export type ClothingItem = z.infer<typeof clothingItemSchema>;
 

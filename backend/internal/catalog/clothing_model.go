@@ -17,6 +17,13 @@ import (
 // A product on the clothing rail may hang as a real 3D model (S6g). The file itself is checked and stored by the
 // media service; this saves which model a product uses, tells the store and keeps the audit trail.
 
+// What a piece on the clothing rail shows on the store: its pictures (cut-outs, or its photo in a frame) or its
+// 3D model. Never both.
+const (
+	showPictures = "pictures"
+	showModel    = "model"
+)
+
 // RailModel is a piece's 3D model as the Trending page shows it.
 type RailModel struct {
 	Name   string `json:"name"`
@@ -121,9 +128,10 @@ func (s *Service) SetRailModel(ctx context.Context, actor Actor, productID, uplo
 		if oldKey == file.Key {
 			return nil
 		}
-		params := dbq.UpdateClothingRailModelParams{ProductID: productID, ModelCredit: file.Credit, UpdatedByName: actor.Name}
+		// A new model is what the store shows; without one the piece goes back to its pictures.
+		params := dbq.UpdateClothingRailModelParams{ProductID: productID, ModelCredit: file.Credit, Show: showPictures, UpdatedByName: actor.Name}
 		if file.Key != "" {
-			params.ModelKey, params.ModelName, params.ModelBytes = &file.Key, &name, &file.Bytes
+			params.ModelKey, params.ModelName, params.ModelBytes, params.Show = &file.Key, &name, &file.Bytes, showModel
 		}
 		if err := q.UpdateClothingRailModel(ctx, params); err != nil {
 			return err
@@ -155,4 +163,49 @@ func (s *Service) SetRailModel(ctx context.Context, actor Actor, productID, uplo
 		return nil, nil
 	}
 	return s.railModel(&file.Key, &name, file.Credit), nil
+}
+
+// SetRailShow picks whether a piece shows its pictures or its 3D model on the store. The model needs uploading
+// first. Picking what is already shown changes nothing.
+func (s *Service) SetRailShow(ctx context.Context, actor Actor, productID, show string) (string, error) {
+	if show != showPictures && show != showModel {
+		return "", fieldProblem("show", "Choose the pictures or the 3D model.")
+	}
+	var oid, product string
+	err := s.inTx(ctx, func(q *dbq.Queries) error {
+		p, err := lockProduct(ctx, q, productID)
+		if err != nil {
+			return err
+		}
+		product = p.Name
+		before, err := q.GetClothingRailModel(ctx, productID)
+		if noRows(err) {
+			return notOnClothingRail()
+		}
+		if err != nil {
+			return err
+		}
+		if show == showModel && before.ModelKey == nil {
+			return problem(http.StatusConflict, "NO_RAIL_MODEL", "Upload a 3D model first, then the store can show it.")
+		}
+		if before.Show == show {
+			return nil
+		}
+		if err := q.SetClothingRailShow(ctx, dbq.SetClothingRailShowParams{ProductID: productID, Show: show, UpdatedByName: actor.Name}); err != nil {
+			return err
+		}
+		if oid, err = enqueueTrending(ctx, q, actor); err != nil {
+			return err
+		}
+		return record(ctx, q, actor, audit.ActionClothingRailShowChanged, audit.EntityProduct, productID,
+			map[string]any{"name": product, "show": before.Show}, map[string]any{"name": product, "show": show})
+	})
+	if err != nil {
+		return "", err
+	}
+	if oid != "" {
+		slog.InfoContext(ctx, fmt.Sprintf("%s now shows its %s on the clothing rail, switched by %s", product, map[string]string{showModel: "3D model", showPictures: "pictures"}[show], actor.Name))
+		s.dispatch(ctx, []string{oid})
+	}
+	return show, nil
 }

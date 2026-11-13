@@ -53,6 +53,8 @@ type ClothingItem struct {
 	Pictures    RailPictures `json:"pictures"`
 	// Model is the piece's 3D model, which the store shows instead of the cut-outs. Nil when it has none.
 	Model *RailModel `json:"model"`
+	// Show is what the store shows: "pictures" or "model".
+	Show string `json:"show"`
 }
 
 // RailPicturesInput is what the Trending page saves for one piece. An empty id takes the picture away.
@@ -82,6 +84,7 @@ func (s *Service) clothingItems(ctx context.Context) ([]ClothingItem, error) {
 			AddedByName: r.AddedByName, AddedAt: r.AddedAt.UTC(),
 			Pictures: RailPictures{Hang: r.Hang, Front: s.picture(r.FrontAssetID, r.FrontVariants), Back: s.picture(r.BackAssetID, r.BackVariants), Side: s.picture(r.SideAssetID, r.SideVariants)},
 			Model:    s.railModel(r.ModelKey, r.ModelName, r.ModelCredit),
+			Show:     r.Show,
 		})
 	}
 	return out, nil

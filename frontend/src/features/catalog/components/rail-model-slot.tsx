@@ -3,11 +3,12 @@
 import { Box } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { Button } from "@/components/ui/button";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
-import { useRemoveRailModel, useUploadRailModel } from "../api/rail-model";
+import { useRailShow, useRemoveRailModel, useUploadRailModel, type RailShow } from "../api/rail-model";
 import type { ClothingItem } from "../api/trending";
 
 const NOTE = "Optional. A real 3D piece the shopper can see turn. The store shows it instead of the cut-outs.";
@@ -102,6 +103,29 @@ export function RailModelSlot({ item, onBusy, onSaved }: { item: ClothingItem; o
           </Button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Which one the store shows for a piece: its pictures or its 3D model, never both. The 3D model can only be
+ * picked once there is one; the one not shown is kept, ready to switch back to.
+ */
+export function RailShowSwitch({ item, disabled }: { item: ClothingItem; disabled: boolean }) {
+  const save = useRailShow(item.product_id);
+  const options = [
+    { value: "pictures" as const, label: "Pictures", description: item.pictures.front ? "The cut-outs" : "The photo in a frame" },
+    { value: "model" as const, label: "3D model", description: item.model ? "The real 3D piece" : "Upload one below first", disabled: !item.model },
+  ];
+  return (
+    <div className="grid gap-1.5">
+      <span id={`show-${item.product_id}`} className="text-sm font-medium text-foreground">
+        Show on the store
+      </span>
+      <ChoiceToggle<RailShow> label="Show on the store" options={options} value={item.show} onChange={(v) => save.mutate(v)} disabled={disabled || save.isPending} />
+      <p className={cn("text-xs text-pretty", save.error ? "text-danger" : "text-muted-foreground")} role={save.error ? "alert" : undefined}>
+        {save.error ? `That did not switch. ${errorMessage(save.error)}` : "The store shows only the one switched on. The other is kept for later."}
+      </p>
     </div>
   );
 }

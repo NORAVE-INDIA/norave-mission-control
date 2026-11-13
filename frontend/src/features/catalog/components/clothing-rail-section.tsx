@@ -22,7 +22,7 @@ function picturesLine(item: ClothingItem): string {
   const p = item.pictures;
   const count = [p.front, p.back, p.side].filter(Boolean).length;
   const on = p.hang === "hanger" ? "on a shoulder hanger" : p.hang === "photo" ? "with the hanger in the photo" : "on a leather strap";
-  if (item.model) return `3D model, ${on}`;
+  if (item.show === "model") return `3D model, ${on}`;
   return count ? `${count} cut-out${count > 1 ? "s" : ""}, ${on}` : `Normal photo in a frame, ${on}`;
 }
 

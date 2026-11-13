@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 import { HANGS, useSaveRailPictures, type ClothingItem, type RailPicture, type RailPictures } from "../api/trending";
 import { ProductThumb } from "./product-row-parts";
-import { RailModelSlot } from "./rail-model-slot";
+import { RailModelSlot, RailShowSwitch } from "./rail-model-slot";
 
 type Side = "front" | "back" | "side";
 const SIDES: { key: Side; label: string; note: string }[] = [
@@ -94,6 +94,7 @@ export function RailPicturesDialog({ item, open, onOpenChange, onSaved }: { item
         }
       >
         <div className="grid gap-5">
+          <RailShowSwitch item={item} disabled={busy} />
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-hang`}>Hangs from</Label>
             <PxSelect id={`${id}-hang`} value={hang} onChange={(v) => setHang(v as RailPictures["hang"])} items={HANGS} disabled={busy} invalid={!!fields.hang} className="h-11 w-full sm:h-9" />

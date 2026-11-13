@@ -151,6 +151,7 @@ type CatalogClothingRail struct {
 	ModelName     *string   `json:"model_name"`
 	ModelBytes    *int64    `json:"model_bytes"`
 	ModelCredit   string    `json:"model_credit"`
+	Show          string    `json:"show"`
 }
 
 type CatalogCollection struct {
@@ -298,16 +299,16 @@ type CatalogProductSlugHistory struct {
 }
 
 type CatalogPublicClothingRailV1 struct {
-	ProductID     string  `json:"product_id"`
-	Position      int32   `json:"position"`
-	Hang          string  `json:"hang"`
-	FrontVariants []byte  `json:"front_variants"`
-	FrontWidth    *int32  `json:"front_width"`
-	FrontHeight   *int32  `json:"front_height"`
-	BackVariants  []byte  `json:"back_variants"`
-	SideVariants  []byte  `json:"side_variants"`
-	ModelKey      *string `json:"model_key"`
-	ModelCredit   string  `json:"model_credit"`
+	ProductID     string      `json:"product_id"`
+	Position      int32       `json:"position"`
+	Hang          string      `json:"hang"`
+	FrontVariants []byte      `json:"front_variants"`
+	FrontWidth    *int32      `json:"front_width"`
+	FrontHeight   *int32      `json:"front_height"`
+	BackVariants  []byte      `json:"back_variants"`
+	SideVariants  []byte      `json:"side_variants"`
+	ModelKey      interface{} `json:"model_key"`
+	ModelCredit   string      `json:"model_credit"`
 }
 
 type CatalogPublicProductImagesV1 struct {

@@ -78,6 +78,7 @@ func Routes(r chi.Router, s *Service) {
 	manage.Post("/clothing-rail/products/{id}/model/upload", h.startRailModel)
 	manage.Put("/clothing-rail/products/{id}/model", h.setRailModel)
 	manage.Delete("/clothing-rail/products/{id}/model", h.removeRailModel)
+	manage.Put("/clothing-rail/products/{id}/show", h.setRailShow)
 	manage.Put("/trending/products/{id}", h.starProduct)
 	manage.Delete("/trending/products/{id}", h.unstarProduct)
 

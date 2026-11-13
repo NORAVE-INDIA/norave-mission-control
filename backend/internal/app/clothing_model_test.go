@@ -36,6 +36,17 @@ func tinyGLB(t *testing.T, author string) []byte {
 	return append(out, make([]byte, 8)...)
 }
 
+func railShowOf(r *resp, id string) string {
+	items, _ := r.json["clothing"].([]any)
+	for _, it := range items {
+		if m := it.(map[string]any); m["product_id"] == id {
+			s, _ := m["show"].(string)
+			return s
+		}
+	}
+	return ""
+}
+
 func railModelOf(r *resp, id string) map[string]any {
 	items, _ := r.json["clothing"].([]any)
 	for _, it := range items {
@@ -155,6 +166,51 @@ func TestClothingRailModelHTTP(t *testing.T) {
 		}
 	})
 
+	show := func(b *browser, id, what string) *resp {
+		return b.put("/v1/clothing-rail/products/"+id+"/show", map[string]any{"show": what})
+	}
+	shows := func() int {
+		return e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'clothing_rail.show_changed' AND entity_id = $1`, jacket)
+	}
+
+	t.Run("pictures or the model, never both", func(t *testing.T) {
+		if got := railShowOf(owner.b.get("/v1/trending"), jacket); got != "model" {
+			t.Fatalf("a new model is what the store shows, got %q", got)
+		}
+		for _, c := range []struct {
+			label, what string
+			b          *browser
+			id         string
+			code       int
+		}{
+			{"both at once", "both", owner.b, jacket, 400},
+			{"empty", "", owner.b, jacket, 400},
+			{"viewer", "pictures", viewer.b, jacket, 403},
+			{"not on the rail", "pictures", owner.b, boot, 409},
+		} {
+			if r := show(c.b, c.id, c.what); r.code != c.code {
+				t.Errorf("%s: %d %s", c.label, r.code, r.body)
+			}
+		}
+		r := show(owner.b, jacket, "pictures")
+		mustCode(t, "pictures", r, 200, "")
+		if r.str("show") != "pictures" || railShowOf(owner.b.get("/v1/trending"), jacket) != "pictures" {
+			t.Fatalf("pictures not chosen: %s", r.body)
+		}
+		// The model is kept, ready to switch back to, but the store no longer sees it.
+		if railModelOf(owner.b.get("/v1/trending"), jacket) == nil {
+			t.Error("choosing the pictures threw the model away")
+		}
+		if n := e.queryInt(`SELECT count(*) FROM catalog.clothing_rail WHERE product_id = $1::uuid AND show = 'pictures' AND model_key IS NOT NULL`, jacket); n != 1 {
+			t.Errorf("stored: %d", n)
+		}
+		mustCode(t, "pictures again changes nothing", show(owner.b, jacket, "pictures"), 200, "")
+		mustCode(t, "back to the model", show(owner.b, jacket, "model"), 200, "")
+		if shows() != 2 {
+			t.Errorf("show audit rows: %d", shows())
+		}
+	})
+
 	t.Run("taken away", func(t *testing.T) {
 		if r := viewer.b.del("/v1/clothing-rail/products/" + jacket + "/model"); r.code != 403 {
 			t.Errorf("viewer remove: %d", r.code)
@@ -162,6 +218,12 @@ func TestClothingRailModelHTTP(t *testing.T) {
 		mustCode(t, "remove", owner.b.del("/v1/clothing-rail/products/"+jacket+"/model"), 204, "")
 		if m := railModelOf(owner.b.get("/v1/trending"), jacket); m != nil {
 			t.Errorf("still has a model: %v", m)
+		}
+		if got := railShowOf(owner.b.get("/v1/trending"), jacket); got != "pictures" {
+			t.Errorf("without a model the piece shows its pictures, got %q", got)
+		}
+		if r := show(owner.b, jacket, "model"); r.code != 409 || r.errCode() != "NO_RAIL_MODEL" {
+			t.Errorf("model without one: %d %s", r.code, r.body)
 		}
 		mustCode(t, "remove again changes nothing", owner.b.del("/v1/clothing-rail/products/"+jacket+"/model"), 204, "")
 		if audits() != 3 {

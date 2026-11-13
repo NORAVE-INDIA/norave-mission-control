@@ -54,6 +54,7 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "clothing_rail.removed", label: "Taken off the clothing rail" },
   { value: "clothing_rail.reordered", label: "Clothing rail reordered" },
   { value: "clothing_rail.model_saved", label: "Clothing rail 3D model saved" },
+  { value: "clothing_rail.show_changed", label: "Clothing rail pictures or 3D model chosen" },
   { value: "seller.saved", label: "Seller details saved" },
   { value: "seller.signature_added", label: "Invoice signature added" },
   { value: "invoice.draft_saved", label: "Invoice draft saved" },
@@ -245,6 +246,10 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       return `Took ${pick(item, ["name"], "a product")} off the clothing rail`;
     case "clothing_rail.reordered":
       return "Reordered the clothing rail";
+    case "clothing_rail.show_changed": {
+      const a = item.after as { name?: string; show?: string } | null;
+      return `${a?.name ?? "A product"} now shows its ${a?.show === "model" ? "3D model" : "pictures"} on the clothing rail`;
+    }
     case "clothing_rail.model_saved": {
       const a = item.after as { name?: string; model?: string } | null;
       const name = a?.name ?? "a product";

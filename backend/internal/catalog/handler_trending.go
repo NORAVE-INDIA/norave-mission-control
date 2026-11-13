@@ -155,6 +155,27 @@ func (h *handler) removeRailModel(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (h *handler) setRailShow(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "product")
+	if !ok {
+		return
+	}
+	var req struct {
+		Show string `json:"show" validate:"max=20"`
+	}
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	show, err := h.s.SetRailShow(ctx, actorOf(r), id, req.Show)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]string{"show": show})
+}
+
 func (h *handler) setRailStyle(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Style string `json:"style" validate:"max=20"`
