@@ -177,6 +177,8 @@ func logAccess(ctx context.Context, r *http.Request, rw *responseRecorder, in *i
 
 	level := slog.LevelInfo
 	switch {
+	case status == 499: // the browser cancelled it; nothing went wrong here
+		level = slog.LevelInfo
 	case status >= 500:
 		level = slog.LevelError
 	case status >= 400:

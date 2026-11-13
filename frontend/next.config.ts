@@ -10,8 +10,13 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   cacheComponents: true,
   partialPrefetching: true,
-  // Image processing can take up to a minute. Without this the local dev proxy gives up after 30 seconds.
-  experimental: { proxyTimeout: 60_000 },
+  experimental: {
+    // Image processing can take up to a minute. Without this the local dev proxy gives up after 30 seconds.
+    proxyTimeout: 60_000,
+    // Mission Control loads its data in the browser after sign in, so the development check for instant
+    // navigation has nothing to measure and only drops each page with an error. Check just the pages that ask.
+    instantInsights: { validationLevel: "manual-warning" },
+  },
   // The browser talks to the API on this site's own address, so login cookies stay first party
   // and no credentialed cross origin requests are needed.
   async rewrites() {

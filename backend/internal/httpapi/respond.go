@@ -3,6 +3,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,8 +53,18 @@ func Error(w http.ResponseWriter, r *http.Request, status int, code, message str
 	}})
 }
 
-// Internal logs err with the request and answers a plain 500.
+// StatusClientClosed is the answer to a request the browser gave up on (the common 499), so the request log
+// shows it as a cancelled request rather than a fault.
+const StatusClientClosed = 499
+
+// Internal logs err with the request and answers a plain 500. A request the browser cancelled (a reload, or
+// moving to another page mid load) is not a fault: nobody is waiting, so it is noted quietly and answered 499.
 func Internal(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, context.Canceled) && r.Context().Err() != nil {
+		slog.DebugContext(r.Context(), "request cancelled by the browser")
+		w.WriteHeader(StatusClientClosed)
+		return
+	}
 	slog.ErrorContext(r.Context(), "request failed", "error", err)
 	Error(w, r, http.StatusInternalServerError, "INTERNAL", "Something went wrong on our side. Please try again.", nil)
 }
