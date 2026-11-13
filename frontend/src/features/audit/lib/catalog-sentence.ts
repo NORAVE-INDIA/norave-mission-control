@@ -55,6 +55,8 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "invoice.issued", label: "Invoice issued" },
   { value: "invoice.cancelled", label: "Invoice cancelled" },
   { value: "invoice.discarded", label: "Invoice draft discarded" },
+  { value: "invoice.downloaded", label: "Invoice PDF downloaded" },
+  { value: "invoice.emailed", label: "Invoice emailed" },
   { value: "subbrand.created", label: "Sub brand created" },
   { value: "subbrand.updated", label: "Sub brand changed" },
   { value: "subbrand.deleted", label: "Sub brand deleted" },
@@ -256,6 +258,14 @@ export function describeCatalogAudit(item: AuditItem): string | null {
     }
     case "invoice.discarded":
       return "Discarded a draft invoice";
+    case "invoice.downloaded": {
+      const a = item.after as { name?: string; opened?: boolean } | null;
+      return `${a?.opened ? "Opened" : "Downloaded"} the PDF of invoice ${a?.name ?? ""}`.trim();
+    }
+    case "invoice.emailed": {
+      const a = item.after as { name?: string; to?: string } | null;
+      return `Emailed invoice ${a?.name ?? ""}${a?.to ? ` to ${a.to}` : ""}`;
+    }
     case "variant.amazon_sku_set": {
       const a = item.after as { name?: string; sku?: string; amazon_sku?: string | null } | null;
       const what = `${a?.name ?? "a product"} (${a?.sku ?? "a size"})`;
