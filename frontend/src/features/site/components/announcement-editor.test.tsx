@@ -70,13 +70,13 @@ describe("announcement bar", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("a bar link to a missing page is listed before publishing and jumps to the bar", async () => {
+  it("a bar link to a missing page is listed before publishing and jumps to the link", async () => {
     const user = userEvent.setup();
     stubApi([]);
     const message = "The announcement bar leads to /collections/hats, which is not on the store. Change the page, remove the link or switch the bar off.";
     show(site({ text: "Hats", href: "/collections/hats", on: true }, { readiness: [{ code: "ANNOUNCEMENT_LINK_MISSING", message, section: "announcement", level: "required" }] }));
     Element.prototype.scrollIntoView = vi.fn();
     await user.click(screen.getByRole("link", { name: message }));
-    expect(screen.getByLabelText("Line")).toHaveFocus();
+    expect(screen.getByLabelText("Goes to")).toHaveFocus();
   });
 });

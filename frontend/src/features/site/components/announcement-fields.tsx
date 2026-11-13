@@ -37,7 +37,7 @@ export function AnnouncementFields({ values, errors, disabled, onChange }: Props
         <MarkdownEditor kind="line" name="announcement" field={fieldProps(ids.text, errors["announcement.text"], true)} dataField="announcement" value={values.text} disabled={disabled} placeholder="Free shipping on every order" onChange={(text) => onChange({ ...values, text })} />
       </FormField>
       <FormField id={ids.href} label="Goes to" error={errors["announcement.href"]} hint="Optional. A page like /products/classic-leather-belt, or an address starting with https://">
-        <Input {...fieldProps(ids.href, errors["announcement.href"], true)} value={values.href} disabled={disabled} placeholder="/products/classic-leather-belt" onChange={(e) => onChange({ ...values, href: e.target.value })} autoComplete="off" inputMode="url" className="h-11 text-base sm:h-9 sm:text-sm" />
+        <Input {...fieldProps(ids.href, errors["announcement.href"], true)} data-site-field="announcementHref" value={values.href} disabled={disabled} placeholder="/products/classic-leather-belt" onChange={(e) => onChange({ ...values, href: e.target.value })} autoComplete="off" inputMode="url" className="h-11 text-base sm:h-9 sm:text-sm" />
       </FormField>
     </div>
   );
