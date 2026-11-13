@@ -75,6 +75,7 @@ describe("brand and contact", () => {
 
   it("jumps from the readiness advice to the field that fixes it", async () => {
     const user = userEvent.setup();
+    Element.prototype.scrollIntoView = vi.fn();
     stubApi([]);
     show(site({ readiness: [{ code: "NO_GRIEVANCE_OFFICER", message: "Name the grievance officer. The e-commerce rules ask for one before you sell.", section: "contact", level: "warning" }] }));
     await user.click(screen.getByRole("link", { name: /Name the grievance officer/ }));
