@@ -182,8 +182,9 @@ func TestLoginFailuresLockTheAccount(t *testing.T) {
 	if b.cookie(auth.MFACookie) != "" {
 		t.Fatal("a locked account must not get a challenge")
 	}
-	// Audit: exactly the five counted failures and the lock.
-	if e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.sign_in_failed' AND after->>'email' = $1`, auth.MaskEmail(p.email)) != 5 {
+	// Audit: exactly the five counted failures and the lock. Every test email masks to the same text, so only
+	// this run's own addresses are counted, whatever another run left in the shared database.
+	if e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.sign_in_failed' AND after->>'email' = $1 AND ip <<= ($2::text || '/48')::inet`, auth.MaskEmail(p.email), e.net) != 5 {
 		t.Fatal("five failed sign ins should be audited, and none after the lock")
 	}
 	if e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.locked' AND actor_id = $1::uuid`, p.id) != 1 {

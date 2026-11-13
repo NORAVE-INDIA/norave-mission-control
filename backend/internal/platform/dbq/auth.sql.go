@@ -21,6 +21,7 @@ UPDATE admin.staff_users SET
   last_login_at = $4::timestamptz,
   failed_logins = 0,
   locked_until = NULL,
+  two_factor_on = true,
   status = 'active'
 WHERE id = $6 AND status = 'invited'
 `
@@ -292,25 +293,26 @@ func (q *Queries) GetInviteByHash(ctx context.Context, tokenHash []byte) (GetInv
 
 const getSessionByHash = `-- name: GetSessionByHash :one
 SELECT s.id AS session_id, s.created_at, s.last_seen_at, s.expires_at, s.step_up_at, s.revoked_at,
-       u.id AS staff_id, u.full_name, u.email, u.role, u.status, u.avatar_key
+       u.id AS staff_id, u.full_name, u.email, u.role, u.status, u.avatar_key, u.two_factor_on
 FROM admin.sessions s
 JOIN admin.staff_users u ON u.id = s.staff_id
 WHERE s.token_hash = $1
 `
 
 type GetSessionByHashRow struct {
-	SessionID  string     `json:"session_id"`
-	CreatedAt  time.Time  `json:"created_at"`
-	LastSeenAt time.Time  `json:"last_seen_at"`
-	ExpiresAt  time.Time  `json:"expires_at"`
-	StepUpAt   *time.Time `json:"step_up_at"`
-	RevokedAt  *time.Time `json:"revoked_at"`
-	StaffID    string     `json:"staff_id"`
-	FullName   string     `json:"full_name"`
-	Email      string     `json:"email"`
-	Role       string     `json:"role"`
-	Status     string     `json:"status"`
-	AvatarKey  *string    `json:"avatar_key"`
+	SessionID   string     `json:"session_id"`
+	CreatedAt   time.Time  `json:"created_at"`
+	LastSeenAt  time.Time  `json:"last_seen_at"`
+	ExpiresAt   time.Time  `json:"expires_at"`
+	StepUpAt    *time.Time `json:"step_up_at"`
+	RevokedAt   *time.Time `json:"revoked_at"`
+	StaffID     string     `json:"staff_id"`
+	FullName    string     `json:"full_name"`
+	Email       string     `json:"email"`
+	Role        string     `json:"role"`
+	Status      string     `json:"status"`
+	AvatarKey   *string    `json:"avatar_key"`
+	TwoFactorOn bool       `json:"two_factor_on"`
 }
 
 func (q *Queries) GetSessionByHash(ctx context.Context, tokenHash []byte) (GetSessionByHashRow, error) {
@@ -329,12 +331,13 @@ func (q *Queries) GetSessionByHash(ctx context.Context, tokenHash []byte) (GetSe
 		&i.Role,
 		&i.Status,
 		&i.AvatarKey,
+		&i.TwoFactorOn,
 	)
 	return i, err
 }
 
 const getStaffByEmail = `-- name: GetStaffByEmail :one
-SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at, avatar_key FROM admin.staff_users WHERE email = $1
+SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at, avatar_key, two_factor_on FROM admin.staff_users WHERE email = $1
 `
 
 func (q *Queries) GetStaffByEmail(ctx context.Context, email string) (AdminStaffUser, error) {
@@ -359,12 +362,13 @@ func (q *Queries) GetStaffByEmail(ctx context.Context, email string) (AdminStaff
 		&i.PasswordChangedAt,
 		&i.DisabledAt,
 		&i.AvatarKey,
+		&i.TwoFactorOn,
 	)
 	return i, err
 }
 
 const getStaffByID = `-- name: GetStaffByID :one
-SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at, avatar_key FROM admin.staff_users WHERE id = $1
+SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at, avatar_key, two_factor_on FROM admin.staff_users WHERE id = $1
 `
 
 func (q *Queries) GetStaffByID(ctx context.Context, id string) (AdminStaffUser, error) {
@@ -389,6 +393,7 @@ func (q *Queries) GetStaffByID(ctx context.Context, id string) (AdminStaffUser, 
 		&i.PasswordChangedAt,
 		&i.DisabledAt,
 		&i.AvatarKey,
+		&i.TwoFactorOn,
 	)
 	return i, err
 }
@@ -655,6 +660,52 @@ type TouchSessionParams struct {
 func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) error {
 	_, err := q.db.Exec(ctx, touchSession, arg.Now, arg.ID, arg.Cutoff)
 	return err
+}
+
+const turnLoginCodeOff = `-- name: TurnLoginCodeOff :execrows
+UPDATE admin.staff_users SET two_factor_on = false WHERE id = $1 AND two_factor_on
+`
+
+// The person signs in with the password alone from now on.
+func (q *Queries) TurnLoginCodeOff(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, turnLoginCodeOff, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const turnLoginCodeOn = `-- name: TurnLoginCodeOn :execrows
+UPDATE admin.staff_users SET
+  totp_secret_enc = $1::bytea,
+  totp_nonce = $2::bytea,
+  totp_enabled_at = $3::timestamptz,
+  totp_last_step = $4::bigint,
+  two_factor_on = true
+WHERE id = $5 AND status = 'active'
+`
+
+type TurnLoginCodeOnParams struct {
+	TotpSecretEnc []byte    `json:"totp_secret_enc"`
+	TotpNonce     []byte    `json:"totp_nonce"`
+	At            time.Time `json:"at"`
+	Step          int64     `json:"step"`
+	ID            string    `json:"id"`
+}
+
+// A newly scanned authenticator replaces the old one and the code is asked for again.
+func (q *Queries) TurnLoginCodeOn(ctx context.Context, arg TurnLoginCodeOnParams) (int64, error) {
+	result, err := q.db.Exec(ctx, turnLoginCodeOn,
+		arg.TotpSecretEnc,
+		arg.TotpNonce,
+		arg.At,
+		arg.Step,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const unlockStaff = `-- name: UnlockStaff :exec

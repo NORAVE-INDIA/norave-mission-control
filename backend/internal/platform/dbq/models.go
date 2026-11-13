@@ -91,6 +91,7 @@ type AdminStaffUser struct {
 	PasswordChangedAt *time.Time `json:"password_changed_at"`
 	DisabledAt        *time.Time `json:"disabled_at"`
 	AvatarKey         *string    `json:"avatar_key"`
+	TwoFactorOn       bool       `json:"two_factor_on"`
 }
 
 type AnalyticsDailyRollup struct {

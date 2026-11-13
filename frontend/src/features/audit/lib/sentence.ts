@@ -14,11 +14,14 @@ export const ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "auth.step_up", label: "Confirmed with a fresh code" },
   { value: "auth.recovery_codes_renewed", label: "New recovery codes" },
   { value: "auth.2fa_reset", label: "Sign in reset" },
+  { value: "auth.login_code_off", label: "Login code turned off" },
+  { value: "auth.login_code_on", label: "Login code turned on" },
   { value: "session.revoked", label: "Device signed out" },
   { value: "account.avatar_changed", label: "Profile picture changed" },
   { value: "account.avatar_removed", label: "Profile picture removed" },
   { value: "team.invited", label: "Invited" },
   { value: "team.invite_renewed", label: "New invite link" },
+  { value: "team.invite_emailed", label: "Invite link emailed" },
   { value: "team.role_changed", label: "Role changed" },
   { value: "team.disabled", label: "Disabled" },
   { value: "team.enabled", label: "Enabled" },
@@ -109,6 +112,10 @@ export function describeAudit(item: AuditItem): string {
       return "Made new recovery codes";
     case "auth.2fa_reset":
       return `Reset the sign in of ${who}`;
+    case "auth.login_code_off":
+      return "Turned their login code off";
+    case "auth.login_code_on":
+      return "Turned their login code on with a new authenticator";
     case "account.avatar_changed":
       return field(item.before, "picture") === true ? "Changed their profile picture" : "Added a profile picture";
     case "account.avatar_removed":
@@ -121,6 +128,8 @@ export function describeAudit(item: AuditItem): string {
       return `Invited ${who} as ${roleWord(item)}`;
     case "team.invite_renewed":
       return `Made a new invite link for ${who}`;
+    case "team.invite_emailed":
+      return `Emailed the invite link to ${who}`;
     case "team.role_changed":
       return `Changed ${who}'s role to ${roleWord(item)}`;
     case "team.disabled":

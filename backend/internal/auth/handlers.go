@@ -46,6 +46,9 @@ func ProtectedRoutes(r chi.Router, s *Service) {
 	r.Delete("/auth/sessions/{id}", h.revokeSession)
 	r.Post("/auth/sessions/revoke-others", h.revokeOthers)
 	r.With(RequireStepUp(s.Now)).Post("/auth/recovery-codes", h.recoveryCodes)
+	r.With(limitByIP(s.limits().second)).Post("/auth/login-code/off", h.loginCodeOff)
+	r.With(limitByIP(s.limits().second)).Post("/auth/login-code/setup", h.loginCodeSetup)
+	r.With(limitByIP(s.limits().second)).Post("/auth/login-code/on", h.loginCodeOn)
 }
 
 type loginRequest struct {
@@ -57,6 +60,7 @@ type loginRequest struct {
 type codeRequest struct {
 	Code         string `json:"code" validate:"omitempty,max=32"`
 	RecoveryCode string `json:"recovery_code" validate:"omitempty,max=32"`
+	Password     string `json:"password" validate:"omitempty,max=200"`
 }
 
 type enrolCodeRequest struct {
@@ -110,13 +114,14 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := deadline(r)
 	defer cancel()
-	token, err := h.s.Login(ctx, LoginInput(req), ClientFrom(r))
+	start, err := h.s.Login(ctx, LoginInput(req), ClientFrom(r))
 	if err != nil {
 		httpapi.Fail(w, r, err)
 		return
 	}
-	if h.s.DevSkip2FA() {
-		// Local development only: finish the sign in now, without the code screen.
+	token := start.Token
+	if h.s.DevSkip2FA() || !start.CodeOn {
+		// Login code turned off (or local development): finish the sign in now, without the code screen.
 		res, err := h.s.CompleteLogin(ctx, token, SecondFactor{}, ClientFrom(r))
 		if err != nil {
 			failChallenge(w, r, err)

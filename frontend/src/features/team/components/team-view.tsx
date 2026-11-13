@@ -45,7 +45,8 @@ export function TeamView() {
       else if (action === "disable" || action === "enable") setDialog({ kind: "toggle", member, enable: action === "enable" });
       else
         renew.mutate(member.id, {
-          onSuccess: (out) => setLink({ invite_url: out.invite_url, expires_at: out.expires_at, full_name: member.full_name }),
+          onSuccess: (out) =>
+            setLink({ invite_url: out.invite_url, expires_at: out.expires_at, full_name: member.full_name, email: member.email, emailed: out.emailed, email_note: out.email_note }),
           onError: (e) => setProblem(errorMessage(e)),
         });
     },
@@ -116,7 +117,7 @@ export function TeamView() {
         actorRole={me.role}
         onInvited={(l) => {
           setLink(l);
-          showNotice(`${l.full_name} is invited.`);
+          showNotice(l.emailed ? `${l.full_name} is invited, and the link is in their email.` : `${l.full_name} is invited.`);
         }}
       />
       {dialog?.kind === "role" ? <ChangeRoleDialog key={dialog.member.id} member={dialog.member} actorRole={me.role} onClose={() => setDialog(null)} onChanged={showNotice} /> : null}

@@ -47,7 +47,7 @@ export function InviteMemberDialog({ open, onOpenChange, actorRole, onInvited }:
   const submit = handleSubmit((v) =>
     invite.mutate(v, {
       onSuccess: (out) => {
-        onInvited({ invite_url: out.invite_url, expires_at: out.expires_at, full_name: out.member.full_name });
+        onInvited({ invite_url: out.invite_url, expires_at: out.expires_at, full_name: out.member.full_name, email: out.member.email, emailed: out.emailed, email_note: out.email_note });
         reset();
         onOpenChange(false);
       },

@@ -64,6 +64,8 @@ type Params struct {
 	// InvoiceFiles and InvoiceMailer replace where printed invoices are kept and how they are emailed (tests only).
 	InvoiceFiles  invoice.Files
 	InvoiceMailer func(context.Context) (invoice.Mailer, error)
+	// TeamMailer replaces how invite links are emailed (tests only).
+	TeamMailer func(context.Context) (team.Mailer, error)
 	// TestTurnstileKey, set only by tests, makes the Turnstile keys be saved and read
 	// under this integration key instead of the real one.
 	TestTurnstileKey string
@@ -172,6 +174,18 @@ func Wire(deps *httpapi.Deps, p Params) {
 		return invoice.Mailer{Sender: m.Sender, From: m.From}, nil
 	})
 	teamSvc := team.NewService(p.Pool, cfg.PublicBaseURL, cfg.IsDev(), p.Now)
+	// Invite links are emailed with the same Resend settings as invoices, read on each invite.
+	teamSvc.WithMailer(func(ctx context.Context) (team.Mailer, error) {
+		if p.TeamMailer != nil {
+			return p.TeamMailer(ctx)
+		}
+		vals, err := integrations.Values(ctx, p.Pool, cfg.VaultMasterKey, resendIn)
+		if err != nil {
+			return team.Mailer{}, err
+		}
+		m := integrations.ResendMailer(vals)
+		return team.Mailer{Sender: m.Sender, From: m.From}, nil
+	})
 	chain := auth.NewChain(authSvc, cfg.SessionSecret, cfg.PublicBaseURL)
 	deps.LongTimeout, deps.LongRoute = media.LongTimeout, media.IsLongRoute
 

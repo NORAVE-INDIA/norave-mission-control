@@ -21,6 +21,9 @@ type Principal struct {
 	LastSeenAt time.Time
 	ExpiresAt  time.Time
 	StepUpAt   *time.Time
+	// TwoFactorOn is false when the person turned their login code off: then the password alone
+	// signs them in and confirms sensitive actions.
+	TwoFactorOn bool
 }
 
 // StepUpUntil is when the person's step up lapses, or nil when it already has

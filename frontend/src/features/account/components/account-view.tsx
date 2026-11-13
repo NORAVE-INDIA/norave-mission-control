@@ -1,12 +1,11 @@
 "use client";
 
-import { KeyRound, ShieldCheck } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { PageHeader } from "@/components/shared/page-header";
 import { Panel } from "@/components/shared/panel";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useRenewRecoveryCodes } from "@/features/auth/api/hooks";
 import { ROLE_HINT, ROLE_LABEL } from "@/features/auth/api/schemas";
@@ -15,6 +14,7 @@ import { errorMessage } from "@/lib/api/client";
 
 import { AvatarField } from "./avatar-field";
 import { DeviceSessions } from "./device-sessions";
+import { LoginCodeSwitch } from "./login-code-switch";
 import { NewCodesDialog } from "./new-codes-dialog";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -54,21 +54,19 @@ export function AccountView() {
           </dl>
         </Panel>
 
-        <Panel title="Two step sign in" description="A code from your authenticator app is needed every time you sign in.">
+        <Panel title="Two step sign in" description="Whether signing in asks for a code from your authenticator app as well as your password.">
           <div className="flex flex-col gap-5">
-            <p className="flex items-center gap-2 text-sm text-foreground">
-              <ShieldCheck aria-hidden className="size-4 text-success" strokeWidth={1.5} />
-              Two step sign in is on
-              <Badge variant="outline">Required</Badge>
-            </p>
-            <div className="flex flex-col gap-2 border-t border-border pt-5">
-              <h3 className="text-sm font-medium text-foreground">Recovery codes</h3>
-              <p className="text-xs text-muted-foreground">Each code lets you in once if you lose your phone. Making new codes stops the old ones working. You will be asked for a fresh code first.</p>
-              <Button variant="outline" className="mt-1 h-11 w-full px-4 sm:h-9 sm:w-fit" onClick={() => setConfirm(true)}>
-                <KeyRound aria-hidden strokeWidth={1.5} />
-                Make new recovery codes
-              </Button>
-            </div>
+            <LoginCodeSwitch />
+            {user.two_factor ? (
+              <div className="flex flex-col gap-2 border-t border-border pt-5">
+                <h3 className="text-sm font-medium text-foreground">Recovery codes</h3>
+                <p className="text-xs text-muted-foreground">Each code lets you in once if you lose your phone. Making new codes stops the old ones working. You will be asked for a fresh code first.</p>
+                <Button variant="outline" className="mt-1 h-11 w-full px-4 sm:h-9 sm:w-fit" onClick={() => setConfirm(true)}>
+                  <KeyRound aria-hidden strokeWidth={1.5} />
+                  Make new recovery codes
+                </Button>
+              </div>
+            ) : null}
           </div>
         </Panel>
       </div>

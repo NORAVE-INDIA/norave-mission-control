@@ -1,11 +1,14 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { StepUpDialog, type StepUpPayload } from "@/components/shared/step-up-dialog";
 import { setStepUpHandler } from "@/lib/api/client";
 
 import { useStepUp } from "../api/hooks";
+import { authKeys } from "../api/keys";
+import type { SessionBody } from "../api/schemas";
 import { stepUpMessage } from "../lib/messages";
 
 type Waiting = { promise: Promise<boolean>; settle: (ok: boolean) => void };
@@ -20,7 +23,9 @@ export function StepUpProvider({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [failures, setFailures] = useState(0);
   const [usedCode, setUsedCode] = useState(true);
+  const [withPassword, setWithPassword] = useState(false);
   const verify = useStepUp();
+  const qc = useQueryClient();
 
   useEffect(() => {
     setStepUpHandler(() => {
@@ -30,12 +35,14 @@ export function StepUpProvider({ children }: { children: React.ReactNode }) {
         settle = resolve;
       });
       waiting.current = { promise, settle };
+      // Someone whose login code is off confirms with their password.
+      setWithPassword(qc.getQueryData<SessionBody>(authKeys.session())?.user.two_factor === false);
       setFailures(0);
       setOpen(true);
       return promise;
     });
     return () => setStepUpHandler(null);
-  }, []);
+  }, [qc]);
 
   const finish = useCallback(
     (ok: boolean) => {
@@ -64,6 +71,7 @@ export function StepUpProvider({ children }: { children: React.ReactNode }) {
           pending={verify.isPending}
           error={verify.isError ? stepUpMessage(verify.error, usedCode) : null}
           failures={failures}
+          withPassword={withPassword}
           onSubmit={submit}
           onCancel={() => finish(false)}
         />
