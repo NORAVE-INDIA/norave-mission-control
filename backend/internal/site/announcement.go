@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
-	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
 // The announcement bar (S6f): one line above the store's top bar, with an optional link, edited in Mission
@@ -79,11 +78,11 @@ func announcementFlat(a Announcement, out map[string]any) {
 
 // announcementReadiness holds back publishing while a bar that is on links to a store page that is not on the
 // store.
-func announcementReadiness(ctx context.Context, q *dbq.Queries, a Announcement) ([]Item, error) {
+func announcementReadiness(ctx context.Context, p pages, a Announcement) ([]Item, error) {
 	if !a.On || a.Text == "" || a.Href == "" {
 		return nil, nil
 	}
-	live, err := storePageLive(ctx, q, a.Href)
+	live, err := p.live(ctx, a.Href)
 	if err != nil || live {
 		return nil, err
 	}

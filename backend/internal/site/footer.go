@@ -220,10 +220,17 @@ func footerFlat(f Footer, out map[string]any) {
 	out["footer_columns"] = strings.Join(cols, "\n")
 }
 
-// storePageLive says whether a link leads to a page that exists today: an https address (its shape is
-// checked already), the home page or a product on the store. Other store pages arrive with later steps and are
-// added here then.
-func storePageLive(ctx context.Context, q *dbq.Queries, href string) (bool, error) {
+// pages says which store pages exist for the document being checked: the ones live in the database, and the
+// contact page when the document itself fills it in (it is published together with the link to it).
+type pages struct {
+	q       *dbq.Queries
+	contact bool
+}
+
+// live says whether a link leads to a page that exists today: an https address (its shape is checked already),
+// the home page, the contact page when it has details, or a product on the store. Other store pages arrive with
+// later steps and are added here then.
+func (p pages) live(ctx context.Context, href string) (bool, error) {
 	if !strings.HasPrefix(href, "/") {
 		return true, nil
 	}
@@ -236,18 +243,20 @@ func storePageLive(ctx context.Context, q *dbq.Queries, href string) (bool, erro
 	switch {
 	case path == "":
 		return true, nil
+	case path == "/contact":
+		return p.contact, nil
 	case isProduct && slug != "" && !strings.Contains(slug, "/"):
-		return q.ProductOnStore(ctx, slug)
+		return p.q.ProductOnStore(ctx, slug)
 	}
 	return false, nil
 }
 
 // textLinkReadiness lists the links inside a Markdown text (the home body, the footer note) that lead to a store
 // page that is not on the store.
-func textLinkReadiness(ctx context.Context, q *dbq.Queries, src, where, section string) ([]Item, error) {
+func textLinkReadiness(ctx context.Context, p pages, src, where, section string) ([]Item, error) {
 	out := []Item{}
 	for _, l := range markdownLinks(src) {
-		live, err := storePageLive(ctx, q, l.Href)
+		live, err := p.live(ctx, l.Href)
 		if err != nil {
 			return nil, err
 		}
@@ -260,14 +269,14 @@ func textLinkReadiness(ctx context.Context, q *dbq.Queries, src, where, section 
 
 // footerReadiness lists the footer links that are on but lead to a page that is not on the store, so they are
 // switched off or fixed before publishing.
-func footerReadiness(ctx context.Context, q *dbq.Queries, f Footer) ([]Item, error) {
+func footerReadiness(ctx context.Context, p pages, f Footer) ([]Item, error) {
 	out := []Item{}
 	for _, c := range f.Columns {
 		for _, l := range c.Links {
 			if !l.On {
 				continue
 			}
-			live, err := storePageLive(ctx, q, l.Href)
+			live, err := p.live(ctx, l.Href)
 			if err != nil {
 				return nil, err
 			}

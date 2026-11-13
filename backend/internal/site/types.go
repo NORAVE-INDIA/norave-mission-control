@@ -1,7 +1,7 @@
 // Package site edits and publishes the home text and photograph of the store. The document is
 // content.site_versions: one working draft at most, one published row, older ones archived. S5b edits only
-// payload.home, S6f adds payload.footer, payload.announcement and payload.nav; every other key (brand, seo) is
-// copied untouched.
+// payload.home, S6f adds payload.footer, payload.announcement, payload.nav, payload.brand and payload.contact; every other
+// key (seo) is copied untouched.
 package site
 
 import "time"
@@ -49,6 +49,8 @@ type View struct {
 	Footer           Footer       `json:"footer"`
 	Announcement     Announcement `json:"announcement"`
 	Nav              []FooterLink `json:"nav"`
+	Brand            Brand        `json:"brand"`
+	Contact          Contact      `json:"contact"`
 	DraftRevision    *int         `json:"draft_revision"`
 	PublishedVersion *int         `json:"published_version"`
 	PublishedAt      *time.Time   `json:"published_at"`
@@ -66,6 +68,8 @@ type DraftInput struct {
 	Footer       *Footer       `json:"footer"`
 	Announcement *Announcement `json:"announcement"`
 	Nav          *[]FooterLink `json:"nav"`
+	Brand        *Brand        `json:"brand"`
+	Contact      *Contact      `json:"contact"`
 }
 
 // HomeInput is the home text a person typed.
