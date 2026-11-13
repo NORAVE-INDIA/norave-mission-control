@@ -52,7 +52,8 @@ export const NAV: NavGroup[] = [
       { title: "Site content", icon: PanelsTopLeft, href: "/site", permission: "content.view" },
       { title: "Media", icon: Images, href: "/media", permission: "media.view" },
       { title: "Pages", icon: FileText },
-      { title: "Navigation", icon: Menu },
+      // The menu is edited with the rest of the site, so it opens the Menu card on Site content.
+      { title: "Navigation", icon: Menu, href: "/site#menu", permission: "content.view" },
       { title: "Brand and site", icon: Palette },
     ],
   },
