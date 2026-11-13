@@ -28,6 +28,9 @@ type Field struct {
 	Label  string
 	Secret bool // masked everywhere, revealed never
 	Store  bool // the store needs it, so saving also writes a store secret
+	// Spaces lets the value hold spaces inside it, for example a sender written as NORAVE <invoices@norave.in>.
+	// Line breaks and control characters are still refused.
+	Spaces bool
 }
 
 // Integration is one entry of the registry.
@@ -122,7 +125,7 @@ func Registry() []Integration {
 			Description: "Emails invoices to customers now, order and sign in emails later. Send from needs a domain verified in Resend; until then emails only reach the Resend account's own address.",
 			Fields: []Field{
 				{Key: "api_key", Label: "API key", Secret: true, Store: true},
-				{Key: "from", Label: "Send from", Store: true},
+				{Key: "from", Label: "Send from", Store: true, Spaces: true},
 			},
 			Tester: ResendTester{},
 		},

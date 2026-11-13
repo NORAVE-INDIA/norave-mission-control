@@ -33,7 +33,10 @@ var (
 // verified yet).
 type RejectedError struct{ Reason string }
 
-func (e *RejectedError) Error() string { return "Resend refused the email: " + e.Reason }
+// Error ends without a full stop, so callers can add one (Resend's own reasons often end with one).
+func (e *RejectedError) Error() string {
+	return "Resend refused the email: " + strings.TrimRight(e.Reason, ". ")
+}
 
 // Attachment is a file sent with the email.
 type Attachment struct {

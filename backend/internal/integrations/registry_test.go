@@ -95,15 +95,24 @@ func TestTurnstileTester(t *testing.T) {
 }
 
 func TestCleanValueAndHint(t *testing.T) {
-	if v, why := cleanValue("  abc123  "); v != "abc123" || why != "" {
+	if v, why := cleanValue("  abc123  ", false); v != "abc123" || why != "" {
 		t.Fatalf("trim: %q %q", v, why)
 	}
 	for _, bad := range []string{"a b", "a\nb", "a\x00b"} {
-		if _, why := cleanValue(bad); why == "" {
+		if _, why := cleanValue(bad, false); why == "" {
 			t.Errorf("%q must be refused", bad)
 		}
 	}
-	if _, why := cleanValue(strings.Repeat("a", 9000)); why != "TOO_LARGE" {
+	// A field that allows spaces keeps them inside, and still refuses line breaks.
+	if v, why := cleanValue(" NORAVE <invoices@norave.in> ", true); v != "NORAVE <invoices@norave.in>" || why != "" {
+		t.Fatalf("sender with a name: %q %q", v, why)
+	}
+	for _, bad := range []string{"a\nb", "a\tb", "a\x00b"} {
+		if _, why := cleanValue(bad, true); why == "" {
+			t.Errorf("%q must be refused even where spaces are allowed", bad)
+		}
+	}
+	if _, why := cleanValue(strings.Repeat("a", 9000), false); why != "TOO_LARGE" {
 		t.Fatal("over 8 KB must be flagged")
 	}
 	if h := hintOf("0x4AAAAAAAAAAAabcd"); h == nil || *h != "abcd" {

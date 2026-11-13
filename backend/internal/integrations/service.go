@@ -207,14 +207,21 @@ func (s *Service) One(ctx context.Context, key string) (View, error) {
 	return View{}, notFound()
 }
 
-// cleanValue trims a typed setting and refuses spaces, line breaks and control characters inside it.
-func cleanValue(raw string) (string, string) {
+// cleanValue trims a typed setting and refuses line breaks and control characters inside it, and spaces too
+// unless the field allows them.
+func cleanValue(raw string, spaces bool) (string, string) {
 	v := strings.TrimSpace(raw)
 	if len(v) > crypto.MaxValueBytes {
 		return "", "TOO_LARGE"
 	}
 	for _, r := range v {
+		if r == ' ' && spaces {
+			continue
+		}
 		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			if spaces {
+				return "", "Remove line breaks."
+			}
 			return "", "Remove spaces and line breaks."
 		}
 	}
@@ -246,11 +253,12 @@ func (s *Service) Save(ctx context.Context, actor Actor, key string, typed map[s
 	changes := map[string]string{}
 	bad := map[string]string{}
 	for k, raw := range typed {
-		if _, known := in.Field(k); !known {
+		f, known := in.Field(k)
+		if !known {
 			bad[k] = "This setting does not exist."
 			continue
 		}
-		v, why := cleanValue(raw)
+		v, why := cleanValue(raw, f.Spaces)
 		switch {
 		case why == "TOO_LARGE":
 			return View{}, problem(http.StatusRequestEntityTooLarge, "VALUE_TOO_LARGE", "That value is too large. The most is 8 KB.")
