@@ -32,6 +32,9 @@ describe("audit sentences", () => {
     expect(describeAudit(entry("auth.login_code_off"))).toBe("Turned their login code off");
     expect(describeAudit(entry("auth.login_code_on"))).toBe("Turned their login code on with a new authenticator");
     expect(describeAudit(entry("team.invite_emailed", null, { full_name: "Akash Boparai" }))).toBe("Emailed the invite link to Akash Boparai");
+    expect(describeAudit(entry("auth.password_reset_asked"))).toBe("Asked for a link to choose a new password");
+    expect(describeAudit(entry("auth.password_reset"))).toBe("Chose a new password from an emailed link");
+    expect(describeAudit(entry("auth.password_changed"))).toBe("Changed their password");
   });
   it("counts devices signed out", () => {
     expect(describeAudit(entry("session.revoked"))).toBe("Signed out a device");

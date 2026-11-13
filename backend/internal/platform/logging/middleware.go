@@ -255,13 +255,13 @@ func parseIP(raw string) (string, bool) {
 	return addr.WithZone("").Unmap().String(), true
 }
 
-var invitePathPattern = regexp.MustCompile(`(/invites?/)[^/?#\s]*`)
+var invitePathPattern = regexp.MustCompile(`(/(?:invites?|reset)/)[^/?#\s]*`)
 
-// safePath is the request path as it may be logged. An invite token in the
-// path is a credential for as long as the invite lives, so everything after
-// /invites/ (or /invite/) is hidden.
+// safePath is the request path as it may be logged. An invite or password
+// reset token in the path is a credential for as long as the link lives, so
+// everything after /invites/ (or /invite/, or /reset/) is hidden.
 func safePath(p string) string {
-	if !strings.Contains(p, "/invite") {
+	if !strings.Contains(p, "/invite") && !strings.Contains(p, "/reset/") {
 		return p
 	}
 	return invitePathPattern.ReplaceAllString(p, "${1}[redacted]")

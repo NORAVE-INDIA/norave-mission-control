@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useId, useState } from "react";
@@ -100,6 +101,9 @@ export function LoginForm() {
             className="h-11 text-base"
           />
         </FormField>
+        <Link href="/login/forgot" className="-mt-2 inline-flex min-h-11 w-fit items-center self-end text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline sm:min-h-9">
+          Forgot password?
+        </Link>
         {ready ? (
           <Turnstile
             siteKey={siteKey}

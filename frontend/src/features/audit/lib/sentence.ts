@@ -16,6 +16,9 @@ export const ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "auth.2fa_reset", label: "Sign in reset" },
   { value: "auth.login_code_off", label: "Login code turned off" },
   { value: "auth.login_code_on", label: "Login code turned on" },
+  { value: "auth.password_reset_asked", label: "Password reset link asked for" },
+  { value: "auth.password_reset", label: "Password reset" },
+  { value: "auth.password_changed", label: "Password changed" },
   { value: "session.revoked", label: "Device signed out" },
   { value: "account.avatar_changed", label: "Profile picture changed" },
   { value: "account.avatar_removed", label: "Profile picture removed" },
@@ -116,6 +119,12 @@ export function describeAudit(item: AuditItem): string {
       return "Turned their login code off";
     case "auth.login_code_on":
       return "Turned their login code on with a new authenticator";
+    case "auth.password_reset_asked":
+      return "Asked for a link to choose a new password";
+    case "auth.password_reset":
+      return "Chose a new password from an emailed link";
+    case "auth.password_changed":
+      return "Changed their password";
     case "account.avatar_changed":
       return field(item.before, "picture") === true ? "Changed their profile picture" : "Added a profile picture";
     case "account.avatar_removed":

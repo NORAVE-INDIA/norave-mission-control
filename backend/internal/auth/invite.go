@@ -45,7 +45,16 @@ func (s *Service) loadInvite(ctx context.Context, token string) (dbq.GetInviteBy
 	if err != nil {
 		return dbq.GetInviteByHashRow{}, fmt.Errorf("find invite: %w", err)
 	}
-	if inv.UsedAt != nil || inv.RevokedAt != nil || inv.StaffStatus != "invited" {
+	switch {
+	case inv.StaffStatus == "disabled":
+		return dbq.GetInviteByHashRow{}, inviteNotFound()
+	case inv.UsedAt != nil || inv.StaffStatus == "active":
+		return dbq.GetInviteByHashRow{}, &httpapi.Problem{Status: http.StatusNotFound, Code: "INVITE_USED",
+			Message: "This invite was already used to set up the account. Sign in instead."}
+	case inv.RevokedAt != nil:
+		return dbq.GetInviteByHashRow{}, &httpapi.Problem{Status: http.StatusNotFound, Code: "INVITE_REPLACED",
+			Message: "A newer invitation was sent, so this link no longer works. Open the most recent email from NORAVE."}
+	case inv.StaffStatus != "invited":
 		return dbq.GetInviteByHashRow{}, inviteNotFound()
 	}
 	if !s.now().Before(inv.ExpiresAt) {

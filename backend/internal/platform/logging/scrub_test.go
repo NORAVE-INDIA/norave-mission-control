@@ -7,13 +7,14 @@ import (
 
 func TestScrubPatterns(t *testing.T) {
 	cases := map[string]string{
-		`GET https://oauth2.googleapis.com/tokeninfo?id_token=abc.def.ghi&x=1`:  "abc.def.ghi",
-		`postgres://norave:SuperSecretPw@db.example.com:5432/dev`:               "SuperSecretPw",
-		`Authorization: Bearer abcdefghijklmnop1234`:                            "abcdefghijklmnop1234",
-		`razorpay key rzp_test_ABCDEFGH12345678 rejected`:                       "rzp_test_ABCDEFGH",
-		`resend key re_ABCDEFGHIJKLMNOP_12345678abcd bad`:                       "re_ABCDEFGHIJKLMNOP",
-		`jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmN`: "eyJhbGciOiJIUzI1NiJ9",
-		`webhook ?signature=deadbeefcafebabe`:                                   "deadbeefcafebabe",
+		`GET https://oauth2.googleapis.com/tokeninfo?id_token=abc.def.ghi&x=1`:   "abc.def.ghi",
+		`postgres://norave:SuperSecretPw@db.example.com:5432/dev`:                "SuperSecretPw",
+		`Authorization: Bearer abcdefghijklmnop1234`:                             "abcdefghijklmnop1234",
+		`razorpay key rzp_test_ABCDEFGH12345678 rejected`:                        "rzp_test_ABCDEFGH",
+		`resend key re_ABCDEFGHIJKLMNOP_12345678abcd bad`:                        "re_ABCDEFGHIJKLMNOP",
+		`jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmN`:  "eyJhbGciOiJIUzI1NiJ9",
+		`webhook ?signature=deadbeefcafebabe`:                                    "deadbeefcafebabe",
+		`Post "http://api/v1/auth/password/reset/Zk3vQ9xT2mLpR7wYaB4nC8dE": EOF`: "Zk3vQ9xT2mLpR7wYaB4nC8dE",
 	}
 	for in, secret := range cases {
 		out := Scrub(in)

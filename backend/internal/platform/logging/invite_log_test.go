@@ -21,6 +21,7 @@ func TestAccessLogNeverHoldsInviteTokens(t *testing.T) {
 		{"matched accept route", http.MethodPost, "/v1/auth/invites/" + inviteToken + "/accept", "/v1/auth/invites/{token}/accept"},
 		{"unmatched route under invites", http.MethodGet, "/v1/auth/invites/" + inviteToken + "/nothing/here", "/v1/auth/invites/[redacted]/nothing/here"},
 		{"unmatched with a query", http.MethodGet, "/v1/auth/invites/" + inviteToken + "/x?a=b", "/v1/auth/invites/[redacted]/x"},
+		{"unmatched route under a reset link", http.MethodGet, "/v1/auth/password/reset/" + inviteToken + "/x", "/v1/auth/password/reset/[redacted]/x"},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {

@@ -60,6 +60,21 @@ func (q *Queries) GetTeamMember(ctx context.Context, id string) (GetTeamMemberRo
 	return i, err
 }
 
+const inviteEmailWaitSeconds = `-- name: InviteEmailWaitSeconds :one
+SELECT COALESCE(GREATEST(0, EXTRACT(EPOCH FROM (MAX(created_at) + interval '1 minute' - now()))), 0)::float8
+FROM admin.audit_log
+WHERE entity = 'staff_user' AND entity_id = $1::text AND action = 'team.invite_emailed'
+`
+
+// Seconds left in the minute after an invite link was last emailed to this person, 0 when none was or the minute
+// is over. Worked out by the database, on the same clock that stamped the audit row.
+func (q *Queries) InviteEmailWaitSeconds(ctx context.Context, staffID string) (float64, error) {
+	row := q.db.QueryRow(ctx, inviteEmailWaitSeconds, staffID)
+	var column_1 float64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listTeam = `-- name: ListTeam :many
 SELECT id, full_name, email, role, status, (totp_enabled_at IS NOT NULL AND two_factor_on)::boolean AS two_factor,
        last_login_at, created_at

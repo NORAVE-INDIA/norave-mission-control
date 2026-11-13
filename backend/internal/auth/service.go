@@ -50,6 +50,8 @@ type Service struct {
 	set       Settings
 	turnstile Turnstile
 	now       func() time.Time
+	// mailer sends the forgot password links; nil means email is not set up.
+	mailer func(context.Context) (Mailer, error)
 }
 
 // NewService builds the service. now is time.Now outside tests.

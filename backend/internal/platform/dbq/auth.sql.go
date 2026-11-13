@@ -175,6 +175,31 @@ func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (str
 	return id, err
 }
 
+const createPasswordReset = `-- name: CreatePasswordReset :one
+INSERT INTO admin.password_resets (staff_id, token_hash, expires_at, created_at)
+VALUES ($1, $2, $3, $4::timestamptz)
+RETURNING id
+`
+
+type CreatePasswordResetParams struct {
+	StaffID   string    `json:"staff_id"`
+	TokenHash []byte    `json:"token_hash"`
+	ExpiresAt time.Time `json:"expires_at"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (q *Queries) CreatePasswordReset(ctx context.Context, arg CreatePasswordResetParams) (string, error) {
+	row := q.db.QueryRow(ctx, createPasswordReset,
+		arg.StaffID,
+		arg.TokenHash,
+		arg.ExpiresAt,
+		arg.CreatedAt,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createSession = `-- name: CreateSession :one
 INSERT INTO admin.sessions (staff_id, token_hash, expires_at, last_seen_at, ip, user_agent)
 VALUES (
@@ -233,6 +258,22 @@ func (q *Queries) EndChallenges(ctx context.Context, arg EndChallengesParams) er
 	return err
 }
 
+const endPasswordResets = `-- name: EndPasswordResets :exec
+UPDATE admin.password_resets SET used_at = $1::timestamptz
+WHERE staff_id = $2 AND used_at IS NULL
+`
+
+type EndPasswordResetsParams struct {
+	At      time.Time `json:"at"`
+	StaffID string    `json:"staff_id"`
+}
+
+// Closes every open link of the person, so only the newest one works.
+func (q *Queries) EndPasswordResets(ctx context.Context, arg EndPasswordResetsParams) error {
+	_, err := q.db.Exec(ctx, endPasswordResets, arg.At, arg.StaffID)
+	return err
+}
+
 const getChallengeByHash = `-- name: GetChallengeByHash :one
 SELECT id, staff_id, purpose, token_hash, pending_secret_enc, pending_nonce, pending_password_hash, attempts, expires_at, used_at, created_at FROM admin.mfa_challenges WHERE token_hash = $1
 `
@@ -287,6 +328,38 @@ func (q *Queries) GetInviteByHash(ctx context.Context, tokenHash []byte) (GetInv
 		&i.FullName,
 		&i.Email,
 		&i.StaffStatus,
+	)
+	return i, err
+}
+
+const getPasswordResetByHash = `-- name: GetPasswordResetByHash :one
+SELECT r.id, r.staff_id, r.expires_at, r.used_at, u.full_name, u.email, u.status
+FROM admin.password_resets r
+JOIN admin.staff_users u ON u.id = r.staff_id
+WHERE r.token_hash = $1
+`
+
+type GetPasswordResetByHashRow struct {
+	ID        string     `json:"id"`
+	StaffID   string     `json:"staff_id"`
+	ExpiresAt time.Time  `json:"expires_at"`
+	UsedAt    *time.Time `json:"used_at"`
+	FullName  string     `json:"full_name"`
+	Email     string     `json:"email"`
+	Status    string     `json:"status"`
+}
+
+func (q *Queries) GetPasswordResetByHash(ctx context.Context, tokenHash []byte) (GetPasswordResetByHashRow, error) {
+	row := q.db.QueryRow(ctx, getPasswordResetByHash, tokenHash)
+	var i GetPasswordResetByHashRow
+	err := row.Scan(
+		&i.ID,
+		&i.StaffID,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.FullName,
+		&i.Email,
+		&i.Status,
 	)
 	return i, err
 }
@@ -476,6 +549,24 @@ func (q *Queries) LockAccount(ctx context.Context, arg LockAccountParams) error 
 	return err
 }
 
+const passwordResetsSince = `-- name: PasswordResetsSince :one
+SELECT count(*)::int FROM admin.password_resets
+WHERE staff_id = $1 AND created_at > $2::timestamptz
+`
+
+type PasswordResetsSinceParams struct {
+	StaffID string    `json:"staff_id"`
+	Since   time.Time `json:"since"`
+}
+
+// How many links the person was sent since a moment, to hold back floods.
+func (q *Queries) PasswordResetsSince(ctx context.Context, arg PasswordResetsSinceParams) (int32, error) {
+	row := q.db.QueryRow(ctx, passwordResetsSince, arg.StaffID, arg.Since)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const recordSuccessfulLogin = `-- name: RecordSuccessfulLogin :exec
 UPDATE admin.staff_users
 SET failed_logins = 0, locked_until = NULL, last_login_at = $1::timestamptz
@@ -626,6 +717,30 @@ func (q *Queries) SetSessionStepUp(ctx context.Context, arg SetSessionStepUpPara
 	return err
 }
 
+const setStaffPassword = `-- name: SetStaffPassword :execrows
+UPDATE admin.staff_users SET
+  password_hash = $1::text,
+  password_changed_at = $2::timestamptz,
+  failed_logins = 0,
+  locked_until = NULL
+WHERE id = $3 AND status = 'active'
+`
+
+type SetStaffPasswordParams struct {
+	PasswordHash string    `json:"password_hash"`
+	At           time.Time `json:"at"`
+	ID           string    `json:"id"`
+}
+
+// A new password; the failure count and any lockout are cleared with it.
+func (q *Queries) SetStaffPassword(ctx context.Context, arg SetStaffPasswordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setStaffPassword, arg.PasswordHash, arg.At, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setTOTPStep = `-- name: SetTOTPStep :execrows
 UPDATE admin.staff_users SET totp_last_step = $1::bigint
 WHERE id = $2 AND (totp_last_step IS NULL OR totp_last_step < $1::bigint)
@@ -748,6 +863,24 @@ type UseInviteParams struct {
 
 func (q *Queries) UseInvite(ctx context.Context, arg UseInviteParams) (int64, error) {
 	result, err := q.db.Exec(ctx, useInvite, arg.At, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const usePasswordReset = `-- name: UsePasswordReset :execrows
+UPDATE admin.password_resets SET used_at = $1::timestamptz
+WHERE id = $2 AND used_at IS NULL AND expires_at > $1::timestamptz
+`
+
+type UsePasswordResetParams struct {
+	At time.Time `json:"at"`
+	ID string    `json:"id"`
+}
+
+func (q *Queries) UsePasswordReset(ctx context.Context, arg UsePasswordResetParams) (int64, error) {
+	result, err := q.db.Exec(ctx, usePasswordReset, arg.At, arg.ID)
 	if err != nil {
 		return 0, err
 	}

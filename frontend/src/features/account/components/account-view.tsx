@@ -13,6 +13,7 @@ import { useSession } from "@/features/auth/components/session-provider";
 import { errorMessage } from "@/lib/api/client";
 
 import { AvatarField } from "./avatar-field";
+import { ChangePassword } from "./change-password";
 import { DeviceSessions } from "./device-sessions";
 import { LoginCodeSwitch } from "./login-code-switch";
 import { NewCodesDialog } from "./new-codes-dialog";
@@ -54,9 +55,12 @@ export function AccountView() {
           </dl>
         </Panel>
 
-        <Panel title="Two step sign in" description="Whether signing in asks for a code from your authenticator app as well as your password.">
+        <Panel title="Signing in" description="Your password, and whether signing in also asks for a code from your authenticator app.">
           <div className="flex flex-col gap-5">
-            <LoginCodeSwitch />
+            <ChangePassword />
+            <div className="border-t border-border pt-5">
+              <LoginCodeSwitch />
+            </div>
             {user.two_factor ? (
               <div className="flex flex-col gap-2 border-t border-border pt-5">
                 <h3 className="text-sm font-medium text-foreground">Recovery codes</h3>

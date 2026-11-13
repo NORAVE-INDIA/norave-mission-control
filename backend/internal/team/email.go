@@ -3,12 +3,15 @@ package team
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/mail"
 )
 
@@ -23,6 +26,28 @@ type Mailer struct {
 func (s *Service) WithMailer(f func(context.Context) (Mailer, error)) *Service {
 	s.mailer = f
 	return s
+}
+
+// tooSoon refuses a new link while the last emailed one is under a minute old, so a double click or a quick
+// repeat cannot cancel the link that was just sent and fill the inbox with copies. Without email there is nothing
+// to protect, so a new link is always allowed.
+func (s *Service) tooSoon(ctx context.Context, staffID, name string) error {
+	if s.mailer == nil {
+		return nil
+	}
+	secs, err := s.q.InviteEmailWaitSeconds(ctx, staffID)
+	if err != nil {
+		return fmt.Errorf("last invite email: %w", err)
+	}
+	if secs <= 0 {
+		return nil
+	}
+	wait := time.Duration(secs * float64(time.Second))
+	if strings.TrimSpace(name) == "" {
+		name = "them"
+	}
+	return &httpapi.Problem{Status: http.StatusTooManyRequests, Code: "INVITE_JUST_SENT", RetryAfter: wait,
+		Message: "A link was emailed to " + name + " less than a minute ago. Check their inbox, or wait a minute before sending another."}
 }
 
 // The note shown beside the link when it could not be emailed.
@@ -89,7 +114,7 @@ func inviteMessage(from, to, name, by string, link InviteLink) mail.Message {
 		},
 		Button: "Set up my account",
 		URL:    link.URL,
-		Note:   "The link works once and closes on " + closes + ".",
+		Note:   "The link works once and closes on " + closes + ". It replaces any earlier invitation, so use this email.",
 		Footer: "If you were not expecting this invitation, you can ignore this email.",
 	}
 	html, err := b.HTML()

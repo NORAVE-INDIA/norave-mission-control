@@ -30,3 +30,10 @@ UPDATE admin.staff_users SET
   status = sqlc.arg(status)::text,
   disabled_at = CASE WHEN sqlc.arg(status)::text = 'disabled' THEN sqlc.arg(at)::timestamptz ELSE NULL END
 WHERE id = sqlc.arg(id);
+
+-- name: InviteEmailWaitSeconds :one
+-- Seconds left in the minute after an invite link was last emailed to this person, 0 when none was or the minute
+-- is over. Worked out by the database, on the same clock that stamped the audit row.
+SELECT COALESCE(GREATEST(0, EXTRACT(EPOCH FROM (MAX(created_at) + interval '1 minute' - now()))), 0)::float8
+FROM admin.audit_log
+WHERE entity = 'staff_user' AND entity_id = sqlc.arg(staff_id)::text AND action = 'team.invite_emailed';

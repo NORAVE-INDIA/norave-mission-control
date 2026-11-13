@@ -161,8 +161,8 @@ func (s *Service) Invite(ctx context.Context, actor Actor, in InviteInput) (Invi
 	var res InviteResult
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		if _, err := q.GetStaffByEmail(ctx, email); err == nil {
-			return alreadyInTeam()
+		if st, err := q.GetStaffByEmail(ctx, email); err == nil {
+			return alreadyThere(st.FullName, st.Status)
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("check email: %w", err)
 		}
@@ -196,6 +196,22 @@ func (s *Service) Invite(ctx context.Context, actor Actor, in InviteInput) (Invi
 	return res, nil
 }
 
+// alreadyThere says what to do about an email that is already on the team, by where that person stands.
+func alreadyThere(name, status string) *httpapi.Problem {
+	if strings.TrimSpace(name) == "" {
+		name = "This person"
+	}
+	switch status {
+	case "invited":
+		return &httpapi.Problem{Status: http.StatusConflict, Code: "ALREADY_INVITED",
+			Message: name + " is already invited and has not joined yet. Send them a new link from the team list."}
+	case "disabled":
+		return &httpapi.Problem{Status: http.StatusConflict, Code: "MEMBER_DISABLED",
+			Message: name + " is on the team but disabled. Enable them from the team list."}
+	}
+	return &httpapi.Problem{Status: http.StatusConflict, Code: "ALREADY_IN_TEAM", Message: name + " has already joined the team."}
+}
+
 func alreadyInTeam() *httpapi.Problem {
 	return &httpapi.Problem{Status: http.StatusConflict, Code: "ALREADY_IN_TEAM", Message: "That email is already on the team."}
 }
@@ -204,6 +220,11 @@ func alreadyInTeam() *httpapi.Problem {
 func (s *Service) RenewInvite(ctx context.Context, actor Actor, id string) (InviteLink, error) {
 	var link InviteLink
 	var name, email string
+	if st, err := s.q.GetStaffByID(ctx, id); err == nil {
+		if err := s.tooSoon(ctx, id, st.FullName); err != nil {
+			return InviteLink{}, err
+		}
+	}
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		st, err := q.LockStaff(ctx, id)
@@ -299,6 +320,9 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, role, stat
 			if err := q.UpdateStaffStatus(ctx, dbq.UpdateStaffStatusParams{ID: id, Status: "disabled", At: now}); err != nil {
 				return fmt.Errorf("disable member: %w", err)
 			}
+			if err := auth.CloseSignInDoors(ctx, q, id, now); err != nil {
+				return err
+			}
 			if err := q.RevokeInvitesForStaff(ctx, dbq.RevokeInvitesForStaffParams{StaffID: id, At: now}); err != nil {
 				return fmt.Errorf("cancel invites: %w", err)
 			}
@@ -353,6 +377,11 @@ func (s *Service) endSessions(ctx context.Context, q *dbq.Queries, actor Actor, 
 func (s *Service) Reset2FA(ctx context.Context, actor Actor, id string) (InviteLink, error) {
 	var link InviteLink
 	var name, email string
+	if st, err := s.q.GetStaffByID(ctx, id); err == nil {
+		if err := s.tooSoon(ctx, id, st.FullName); err != nil {
+			return InviteLink{}, err
+		}
+	}
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		st, err := q.LockStaff(ctx, id)
@@ -368,6 +397,9 @@ func (s *Service) Reset2FA(ctx context.Context, actor Actor, id string) (InviteL
 		now := s.now()
 		if err := q.ClearStaffCredentials(ctx, id); err != nil {
 			return fmt.Errorf("clear credentials: %w", err)
+		}
+		if err := auth.CloseSignInDoors(ctx, q, id, now); err != nil {
+			return err
 		}
 		if err := q.DeleteRecoveryCodes(ctx, id); err != nil {
 			return fmt.Errorf("clear recovery codes: %w", err)

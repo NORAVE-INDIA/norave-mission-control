@@ -11,6 +11,7 @@ export const SESSION_COOKIE = "__Host-mc_session";
 export function isPublicPath(pathname: string): boolean {
   if (pathname === "/login" || pathname.startsWith("/login/")) return true;
   if (pathname === "/invite" || pathname.startsWith("/invite/")) return true;
+  if (pathname.startsWith("/reset/")) return true;
   if (pathname.startsWith("/api/warm") || pathname.startsWith("/_next/") || pathname.startsWith("/v1/")) return true;
   if (pathname === "/health" || pathname === "/ready") return true;
   const last = pathname.split("/").pop() ?? "";

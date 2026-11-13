@@ -73,7 +73,7 @@ func TestInviteMembersRenewAndList(t *testing.T) {
 	token := strings.TrimPrefix(url, e.baseURL+"/invite/")
 
 	// Rules.
-	if r := admin.b.post("/v1/team/invites", inviteBody(email, "Again", "viewer")); r.code != 409 || r.errCode() != "ALREADY_IN_TEAM" {
+	if r := admin.b.post("/v1/team/invites", inviteBody(email, "Again", "viewer")); r.code != 409 || r.errCode() != "ALREADY_INVITED" {
 		t.Errorf("same email again: %d %s", r.code, r.body)
 	}
 	if r := admin.b.post("/v1/team/invites", inviteBody(strings.ToUpper(email), "Again", "viewer")); r.code != 409 {
@@ -109,7 +109,7 @@ func TestInviteMembersRenewAndList(t *testing.T) {
 	if rn.code != 200 || rn.str("invite_url") == url || rn.str("expires_at") == "" {
 		t.Fatalf("renew: %d %s", rn.code, rn.body)
 	}
-	if r := nb.get("/v1/auth/invites/" + token); r.code != 404 || r.errCode() != "INVITE_NOT_FOUND" {
+	if r := nb.get("/v1/auth/invites/" + token); r.code != 404 || r.errCode() != "INVITE_REPLACED" {
 		t.Errorf("the old link must stop working: %d", r.code)
 	}
 	newToken := strings.TrimPrefix(rn.str("invite_url"), e.baseURL+"/invite/")

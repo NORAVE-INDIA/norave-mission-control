@@ -21,4 +21,9 @@ describe("auth gate", () => {
     expect(loginRedirectPath("//evil.com", "")).toBe("/login");
     expect(loginRedirectPath("/\t/evil.com", "")).toBe("/login");
   });
+  it("lets a signed out visitor reach the forgot password and reset pages", () => {
+    expect(isPublicPath("/login/forgot")).toBe(true);
+    expect(isPublicPath("/reset/abc123")).toBe(true);
+    expect(isPublicPath("/reset")).toBe(false);
+  });
 });

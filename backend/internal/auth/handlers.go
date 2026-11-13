@@ -34,6 +34,10 @@ func PublicRoutes(r chi.Router, s *Service) {
 	r.With(invites).Get("/auth/invites/{token}", h.inviteInfo)
 	r.With(invites).Post("/auth/invites/{token}/accept", h.inviteAccept)
 	r.With(invites).Post("/auth/invites/{token}/2fa", h.inviteFinish)
+	resets := limitByIP(lim.second) // one shared counter for the forgot password endpoints
+	r.With(limitByIP(lim.login)).Post("/auth/password/forgot", h.forgotPassword)
+	r.With(resets).Get("/auth/password/reset/{token}", h.resetInfo)
+	r.With(resets).Post("/auth/password/reset/{token}", h.resetPassword)
 }
 
 // ProtectedRoutes registers the /auth routes for a signed in person. The
@@ -49,6 +53,7 @@ func ProtectedRoutes(r chi.Router, s *Service) {
 	r.With(limitByIP(s.limits().second)).Post("/auth/login-code/off", h.loginCodeOff)
 	r.With(limitByIP(s.limits().second)).Post("/auth/login-code/setup", h.loginCodeSetup)
 	r.With(limitByIP(s.limits().second)).Post("/auth/login-code/on", h.loginCodeOn)
+	r.With(limitByIP(s.limits().second)).Post("/auth/password/change", h.changePassword)
 }
 
 type loginRequest struct {

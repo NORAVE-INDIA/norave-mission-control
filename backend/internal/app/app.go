@@ -66,6 +66,8 @@ type Params struct {
 	InvoiceMailer func(context.Context) (invoice.Mailer, error)
 	// TeamMailer replaces how invite links are emailed (tests only).
 	TeamMailer func(context.Context) (team.Mailer, error)
+	// AuthMailer replaces how forgot password links are emailed (tests only).
+	AuthMailer func(context.Context) (auth.Mailer, error)
 	// TestTurnstileKey, set only by tests, makes the Turnstile keys be saved and read
 	// under this integration key instead of the real one.
 	TestTurnstileKey string
@@ -170,6 +172,14 @@ func Wire(deps *httpapi.Deps, p Params) {
 		return invoice.Mailer{Sender: m.Sender, From: m.From}, err
 	})
 	teamSvc := team.NewService(p.Pool, cfg.PublicBaseURL, cfg.IsDev(), p.Now)
+	// Forgot password links go out the same way as invoices and invites.
+	authSvc.WithMailer(func(ctx context.Context) (auth.Mailer, error) {
+		if p.AuthMailer != nil {
+			return p.AuthMailer(ctx)
+		}
+		m, err := integrations.MailerNow(ctx, p.Pool, cfg.VaultMasterKey)
+		return auth.Mailer{Sender: m.Sender, From: m.From}, err
+	})
 	// Invite links are emailed the same way as invoices.
 	teamSvc.WithMailer(func(ctx context.Context) (team.Mailer, error) {
 		if p.TeamMailer != nil {

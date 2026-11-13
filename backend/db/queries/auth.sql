@@ -178,3 +178,37 @@ UPDATE admin.staff_users SET
   totp_last_step = sqlc.arg(step)::bigint,
   two_factor_on = true
 WHERE id = sqlc.arg(id) AND status = 'active';
+
+-- name: CreatePasswordReset :one
+INSERT INTO admin.password_resets (staff_id, token_hash, expires_at, created_at)
+VALUES (sqlc.arg(staff_id), sqlc.arg(token_hash), sqlc.arg(expires_at), sqlc.arg(created_at)::timestamptz)
+RETURNING id;
+
+-- name: EndPasswordResets :exec
+-- Closes every open link of the person, so only the newest one works.
+UPDATE admin.password_resets SET used_at = sqlc.arg(at)::timestamptz
+WHERE staff_id = sqlc.arg(staff_id) AND used_at IS NULL;
+
+-- name: PasswordResetsSince :one
+-- How many links the person was sent since a moment, to hold back floods.
+SELECT count(*)::int FROM admin.password_resets
+WHERE staff_id = sqlc.arg(staff_id) AND created_at > sqlc.arg(since)::timestamptz;
+
+-- name: GetPasswordResetByHash :one
+SELECT r.id, r.staff_id, r.expires_at, r.used_at, u.full_name, u.email, u.status
+FROM admin.password_resets r
+JOIN admin.staff_users u ON u.id = r.staff_id
+WHERE r.token_hash = $1;
+
+-- name: UsePasswordReset :execrows
+UPDATE admin.password_resets SET used_at = sqlc.arg(at)::timestamptz
+WHERE id = sqlc.arg(id) AND used_at IS NULL AND expires_at > sqlc.arg(at)::timestamptz;
+
+-- name: SetStaffPassword :execrows
+-- A new password; the failure count and any lockout are cleared with it.
+UPDATE admin.staff_users SET
+  password_hash = sqlc.arg(password_hash)::text,
+  password_changed_at = sqlc.arg(at)::timestamptz,
+  failed_logins = 0,
+  locked_until = NULL
+WHERE id = sqlc.arg(id) AND status = 'active';

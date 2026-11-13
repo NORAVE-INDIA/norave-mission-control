@@ -50,6 +50,15 @@ type AdminMfaChallenge struct {
 	CreatedAt           time.Time  `json:"created_at"`
 }
 
+type AdminPasswordReset struct {
+	ID        string     `json:"id"`
+	StaffID   string     `json:"staff_id"`
+	TokenHash []byte     `json:"token_hash"`
+	ExpiresAt time.Time  `json:"expires_at"`
+	UsedAt    *time.Time `json:"used_at"`
+	CreatedAt time.Time  `json:"created_at"`
+}
+
 type AdminRecoveryCode struct {
 	ID        string     `json:"id"`
 	StaffID   string     `json:"staff_id"`

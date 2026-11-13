@@ -9,6 +9,8 @@ import { env } from "@/lib/env";
 import { markCodeAccepted } from "../lib/code-clock";
 import { authKeys } from "./keys";
 import {
+  resetInfoSchema,
+  forgotSentSchema,
   enrolSchema,
   authConfigSchema,
   deviceSessionsSchema,
@@ -16,6 +18,7 @@ import {
   inviteDoneSchema,
   inviteInfoSchema,
   loginResponseSchema,
+  passwordChangedSchema,
   recoveryCodesSchema,
   revokedSchema,
   sessionSchema,
@@ -167,6 +170,40 @@ export function useLoginCodeOn() {
       markCodeAccepted();
       setLoginCode(qc, true);
     },
+  });
+}
+
+/** Asks for a link to choose a new password. The answer is the same whether or not the email is on the team. */
+export function useForgotPassword() {
+  return useMutation({
+    mutationFn: (v: { email: string; turnstile_token: string }) => apiSend("POST", "/v1/auth/password/forgot", v, forgotSentSchema, { redirectOn401: false }),
+  });
+}
+
+/** Whose password an emailed reset link changes; a 404 means the link cannot be used. */
+export function useResetInfo(token: string) {
+  return useQuery({
+    queryKey: authKeys.reset(token),
+    queryFn: ({ signal }) => apiGet(`/v1/auth/password/reset/${encodeURIComponent(token)}`, resetInfoSchema, signal, { redirectOn401: false }),
+    retry: false,
+    staleTime: Infinity,
+  });
+}
+
+/** Saves the new password from an emailed link. */
+export function useResetPassword(token: string) {
+  return useMutation({
+    mutationFn: (v: { password: string }) => apiSend("POST", `/v1/auth/password/reset/${encodeURIComponent(token)}`, v, noContent, { redirectOn401: false }),
+  });
+}
+
+/** Changes your own password. The current one confirms it is you, and every other device is signed out. */
+export function useChangePassword() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { current_password: string; new_password: string }) =>
+      apiSend("POST", "/v1/auth/password/change", v, passwordChangedSchema, { redirectOn401: false }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: authKeys.devices() }),
   });
 }
 

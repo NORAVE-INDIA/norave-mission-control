@@ -18,6 +18,13 @@ export function AuthenticatorQr({ enrol }: { enrol: Enrol }) {
   const [showKey, setShowKey] = useState(false);
   return (
     <>
+      {/* On a phone the QR cannot be scanned from the same screen, so the authenticator app opens straight from this link. */}
+      <a
+        href={enrol.otpauth_url}
+        className="inline-flex min-h-11 w-full items-center justify-center border border-border px-4 text-sm text-foreground transition-colors hover:bg-surface sm:hidden"
+      >
+        Add to my authenticator app
+      </a>
       <div className="flex justify-center">
         {/* The QR is a data URL made by our own server, so a plain img is right. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}

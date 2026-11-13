@@ -81,6 +81,10 @@ export const loginResponseSchema = z.union([z.object({ next: z.literal("2fa") })
 export const inviteInfoSchema = z.object({ full_name: z.string(), email: z.string() });
 export type InviteInfo = z.infer<typeof inviteInfoSchema>;
 
+/** Whose password an emailed reset link changes. */
+export const resetInfoSchema = z.object({ full_name: z.string(), email: z.string() });
+export const forgotSentSchema = z.object({ status: z.string() });
+
 export const enrolSchema = z.object({ otpauth_url: z.string(), qr_png: z.string(), secret: z.string() });
 export type Enrol = z.infer<typeof enrolSchema>;
 /** Choosing a password answers with the authenticator to scan, or (local DEV_SKIP_2FA) signed in already. */
@@ -108,6 +112,9 @@ export const deviceSessionsSchema = z.object({
 export type DeviceSession = z.infer<typeof deviceSessionsSchema>["items"][number];
 
 export const revokedSchema = z.object({ revoked: z.number() });
+
+/** A changed password and how many other devices it signed out. */
+export const passwordChangedSchema = z.object({ sessions_ended: z.number() });
 
 /** The public settings the sign in page needs before anyone is signed in. */
 export const authConfigSchema = z.object({ turnstile_site_key: z.string().min(1) });
