@@ -119,7 +119,7 @@ export function SiteEditor({ site }: { site: Site }) {
   const liveBrand = validateBrand(brand);
   // Before the first Save only a missing name, a line that is too long or a mistyped address shows; a half
   // filled grievance officer is not nagged about.
-  const shownBrand: BrandErrors = { ...(attempted ? liveBrand : Object.fromEntries(Object.entries(liveBrand).filter(([k, v]) => !v.startsWith("Add the grievance officer")))), ...brandApi };
+  const shownBrand: BrandErrors = { ...(attempted ? liveBrand : Object.fromEntries(Object.entries(liveBrand).filter(([, v]) => !v.startsWith("Add the grievance officer")))), ...brandApi };
   const change = (patch: Partial<HomeValues>) => {
     setValues((v) => ({ ...v, ...patch }));
     setApiErrors({});

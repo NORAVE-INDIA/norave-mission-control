@@ -17,7 +17,7 @@ const FULL = ["content.view", "content.edit", "publish.run"];
 const HERO = { asset_id: "a1", url: "https://m.test/a.webp", alt: "A tan boot", focus: { x: 50, y: 50 } };
 
 function site(over: Record<string, unknown> = {}, home: Record<string, unknown> = {}): Site {
-  return siteSchema.parse({ home: { eyebrow: "Autumn", headline: "Boots made to last", body: "Hand finished.", cta: null, hero: HERO, ...home }, draft_revision: null, published_version: 1, has_unpublished_changes: false, readiness: [], ...over });
+  return siteSchema.parse({ brand: { name: "NORAVE", tagline: "" }, home: { eyebrow: "Autumn", headline: "Boots made to last", body: "Hand finished.", cta: null, hero: HERO, ...home }, draft_revision: null, published_version: 1, has_unpublished_changes: false, readiness: [], ...over });
 }
 
 function show(s: Site) {
@@ -81,6 +81,8 @@ describe("site editor fields", () => {
       footer: { note: "", social: [], columns: [] },
       announcement: { text: "", href: "", on: false },
       nav: [],
+      brand: { name: "NORAVE", tagline: "" },
+      contact: { email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } },
     });
   });
 });
