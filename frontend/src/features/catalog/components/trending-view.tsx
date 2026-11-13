@@ -4,6 +4,7 @@ import { Star } from "lucide-react";
 import Link from "next/link";
 import { memo, useCallback, useId, useState } from "react";
 
+import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { SortableList } from "@/components/shared/sortable-list";
@@ -18,7 +19,8 @@ import { useTransientMessage } from "@/hooks/use-transient-message";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
-import { useReorderTrending, useSaveRail, useStar, useTrending, type TrendingItem, type TrendingRail } from "../api/trending";
+import { RAIL_STYLES, useRailStyle, useReorderTrending, useSaveRail, useStar, useTrending, type TrendingItem, type TrendingRail } from "../api/trending";
+import { ClothingRailSection } from "./clothing-rail-section";
 import { ProductThumb } from "./product-row-parts";
 
 const BUTTON = "h-11 px-4 sm:h-9";
@@ -46,6 +48,36 @@ const StarredRow = memo(function StarredRow({ item, canManage, onUnstar }: RowPr
     </div>
   );
 });
+
+/**
+ * The toggle between the two rails. Each keeps its own products; switching shows the other on the home page at
+ * once, and the list below follows it.
+ */
+function RailToggle({ style, canManage, onChanged }: { style: TrendingRail["style"]; canManage: boolean; onChanged: (msg: string | null, problem?: string) => void }) {
+  const save = useRailStyle();
+  const pick = (next: TrendingRail["style"]) => {
+    if (next === style || save.isPending) return;
+    onChanged(null);
+    save.mutate(next, {
+      onSuccess: () => onChanged(next === "clothing" ? "The home page shows the clothing rail." : "The home page shows the hanging rail."),
+      onError: (e) => onChanged(null, `The rail did not switch. ${errorMessage(e)}`),
+    });
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <ChoiceToggle
+        label="Rail on the home page"
+        options={RAIL_STYLES}
+        value={style}
+        onChange={pick}
+        disabled={!canManage}
+        className="sm:inline-grid sm:w-auto sm:self-start"
+        itemClassName="sm:min-w-56"
+      />
+      <p className="text-xs text-muted-foreground">Each rail keeps its own products. The home page shows the one switched on.</p>
+    </div>
+  );
+}
 
 /** A still picture of the rail: a rod with the starred pieces hanging in order. */
 function RailPreview({ items }: { items: readonly TrendingItem[] }) {
@@ -155,6 +187,13 @@ export function TrendingView() {
   const star = useStar();
   const [notice, showNotice] = useTransientMessage(5000);
   const [problem, setProblem] = useState<string | null>(null);
+  const onToggled = useCallback(
+    (msg: string | null, fail?: string) => {
+      setProblem(fail ?? null);
+      if (msg) showNotice(msg);
+    },
+    [showNotice],
+  );
 
   const onReorder = (ids: string[]) => {
     setProblem(null);
@@ -174,7 +213,7 @@ export function TrendingView() {
   const data = trending.data;
   return (
     <>
-      <PageHeader title="Trending" description="Starred products hang on a rail on the store's home page, in this order. Changes show at once." />
+      <PageHeader title="Trending" description="A rail of chosen products on the store's home page: the hanging rail of starred products, or the clothing rail with its own products. Changes show at once." />
       <p role="status" aria-live="polite" className={notice || problem ? cn("mb-4 border px-4 py-3 text-sm", problem ? "border-danger text-danger" : "border-border bg-surface text-foreground") : "sr-only"}>
         {problem ?? notice}
       </p>
@@ -186,7 +225,12 @@ export function TrendingView() {
         </div>
       ) : data ? (
         <div className="flex flex-col gap-6">
+          <RailToggle style={data.rail.style} canManage={canManage} onChanged={onToggled} />
           <RailSettings key={data.rail.updated_at} rail={data.rail} canManage={canManage} onSaved={showNotice} />
+          {data.rail.style === "clothing" ? (
+            <ClothingRailSection items={data.clothing} max={data.max} canManage={canManage} onNotice={showNotice} onProblem={setProblem} />
+          ) : (
+            <>
           <RailPreview items={data.items} />
           <section aria-labelledby="starred-heading" className="flex flex-col gap-3">
             <div className="flex items-baseline justify-between gap-3">
@@ -202,6 +246,8 @@ export function TrendingView() {
               <SortableList items={data.items} getId={(i) => i.product_id} getLabel={(i) => i.name} label="Starred products, in rail order" pending={reorder.isPending} readOnly={!canManage} onReorder={onReorder} renderItem={(i) => <StarredRow item={i} canManage={canManage} onUnstar={onUnstar} />} />
             )}
           </section>
+            </>
+          )}
         </div>
       ) : null}
     </>

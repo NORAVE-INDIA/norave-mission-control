@@ -117,6 +117,9 @@ func Wire(deps *httpapi.Deps, p Params) {
 	}
 	dispatcher := outbox.NewDispatcher(p.Pool, store)
 	catalogSvc := catalog.NewService(p.Pool, mediaBase, p.Now).WithOutbox(dispatcher)
+	if p.Media != nil {
+		catalogSvc.WithModels(p.Media)
+	}
 	siteSvc := site.NewService(p.Pool, mediaBase, p.Now).WithOutbox(dispatcher)
 	queue := outbox.NewQueue(p.Pool, dispatcher)
 	// The Amazon check reads its four keys from the Vault on each use, so saving them in Integrations is all

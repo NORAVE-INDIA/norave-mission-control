@@ -9,7 +9,8 @@ import { mediaKeys } from "./keys";
 import { mediaAssetSchema, mediaListSchema, uploadTicketSchema, type CropRect, type MediaList } from "./schemas";
 
 /** Image processing runs inside these requests and can take close to a minute. */
-const PROCESSING_TIMEOUT_MS = 60_000;
+/** The server reads, checks and stores the file, so it gets longer than the usual 10 seconds. */
+export const PROCESSING_TIMEOUT_MS = 60_000;
 
 /**
  * The previous page stays on screen while the next one loads, but only inside the same tab.

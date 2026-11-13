@@ -135,6 +135,25 @@ type CatalogAmazonCheckItem struct {
 	Differences []string `json:"differences"`
 }
 
+type CatalogClothingRail struct {
+	ProductID     string    `json:"product_id"`
+	Position      int32     `json:"position"`
+	Hang          string    `json:"hang"`
+	FrontAssetID  *string   `json:"front_asset_id"`
+	BackAssetID   *string   `json:"back_asset_id"`
+	SideAssetID   *string   `json:"side_asset_id"`
+	AddedBy       *string   `json:"added_by"`
+	AddedByName   string    `json:"added_by_name"`
+	AddedAt       time.Time `json:"added_at"`
+	UpdatedByName string    `json:"updated_by_name"`
+	UpdatedAt     time.Time `json:"updated_at"`
+	ModelKey      *string   `json:"model_key"`
+	ModelName     *string   `json:"model_name"`
+	ModelBytes    *int64    `json:"model_bytes"`
+	ModelCredit   string    `json:"model_credit"`
+	Show          string    `json:"show"`
+}
+
 type CatalogCollection struct {
 	ID               string     `json:"id"`
 	Slug             string     `json:"slug"`
@@ -279,6 +298,19 @@ type CatalogProductSlugHistory struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type CatalogPublicClothingRailV1 struct {
+	ProductID     string      `json:"product_id"`
+	Position      int32       `json:"position"`
+	Hang          string      `json:"hang"`
+	FrontVariants []byte      `json:"front_variants"`
+	FrontWidth    *int32      `json:"front_width"`
+	FrontHeight   *int32      `json:"front_height"`
+	BackVariants  []byte      `json:"back_variants"`
+	SideVariants  []byte      `json:"side_variants"`
+	ModelKey      interface{} `json:"model_key"`
+	ModelCredit   string      `json:"model_credit"`
+}
+
 type CatalogPublicProductImagesV1 struct {
 	ProductID string `json:"product_id"`
 	Position  int32  `json:"position"`
@@ -404,6 +436,7 @@ type CatalogTrendingRail struct {
 	Heading       string    `json:"heading"`
 	UpdatedByName *string   `json:"updated_by_name"`
 	UpdatedAt     time.Time `json:"updated_at"`
+	Style         string    `json:"style"`
 }
 
 type CatalogVariant struct {
@@ -508,6 +541,13 @@ type ContentPublicTrendingRailV1 struct {
 	Enabled bool   `json:"enabled"`
 	Eyebrow string `json:"eyebrow"`
 	Heading string `json:"heading"`
+}
+
+type ContentPublicTrendingRailV2 struct {
+	Enabled bool   `json:"enabled"`
+	Eyebrow string `json:"eyebrow"`
+	Heading string `json:"heading"`
+	Style   string `json:"style"`
 }
 
 type ContentSiteVersion struct {

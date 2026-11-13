@@ -159,4 +159,55 @@ describe("TrendingView", () => {
     expect(await screen.findByText("The rail did not load")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
+
+  it("toggles the home page to the clothing rail and shows its own products", async () => {
+    const user = userEvent.setup();
+    const clothing = [{ product_id: "c1", name: "Rail Jacket", slug: "c1", status: "live", image_url: null, on_store: true, added_by_name: "Test Person", added_at: "2026-11-13T09:00:00Z", pictures: { hang: "hanger", front: { asset_id: "a1", thumb_url: null }, back: null, side: null } }];
+    let style = "hanging";
+    const { calls } = stubApi([
+      (u, init) => {
+        if (!(u.endsWith("/v1/trending/style") && init.method === "PUT")) return undefined;
+        style = "clothing";
+        return [200, { ...RAIL, style }];
+      },
+      (u) => (u.endsWith("/v1/trending") ? [200, { rail: { ...RAIL, style }, items: [item("p1", "Ranch Hat")], clothing, max: 12 }] : undefined),
+    ]);
+    show();
+    expect(await screen.findByText("Ranch Hat")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Hanging rail/ })).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getByRole("radio", { name: /Clothing rail/ }));
+    expect(await screen.findByText("Rail Jacket")).toBeInTheDocument();
+    expect(screen.getByText("1 cut-out, on a shoulder hanger")).toBeInTheDocument();
+    expect(screen.queryByText("Ranch Hat")).not.toBeInTheDocument();
+    expect(await screen.findByText("The home page shows the clothing rail.")).toBeInTheDocument();
+    const sent = calls.find((c) => c.url.endsWith("/v1/trending/style"));
+    expect(JSON.parse(String(sent?.init.body))).toEqual({ style: "clothing" });
+  });
+
+  it("saves what a clothing rail piece hangs from", async () => {
+    const user = userEvent.setup();
+    const rail = { ...RAIL, style: "clothing" };
+    const piece = { product_id: "c1", name: "Rail Jacket", slug: "c1", status: "live", image_url: null, on_store: true, added_by_name: "Test Person", added_at: "2026-11-13T09:00:00Z", pictures: { hang: "strap", front: { asset_id: "a1", thumb_url: null }, back: null, side: null } };
+    const { calls } = stubApi([
+      (u, init) => (u.endsWith("/v1/clothing-rail/products/c1/pictures") && init.method === "PUT" ? [200, { hang: "hanger", front: { asset_id: "a1", thumb_url: null }, back: null, side: null }] : undefined),
+      (u) => (u.endsWith("/v1/trending") ? [200, { rail, items: [], clothing: [piece], max: 12 }] : undefined),
+    ]);
+    show();
+    await user.click(await screen.findByRole("button", { name: "Rail pictures for Rail Jacket" }));
+    await user.click(screen.getByLabelText("Hangs from"));
+    await user.click(await screen.findByRole("option", { name: /Shoulder hanger/ }));
+    await user.click(screen.getByRole("button", { name: "Save pictures" }));
+    expect(await screen.findByText("Rail pictures for Rail Jacket are saved.")).toBeInTheDocument();
+    const sent = calls.find((c) => c.url.endsWith("/pictures"));
+    expect(JSON.parse(String(sent?.init.body))).toEqual({ hang: "hanger", front: "a1", back: "", side: "" });
+  });
+
+  it("says when the clothing rail is empty and hides the controls from someone who may only look", async () => {
+    granted = ["catalog.view"];
+    stubApi([(u) => (u.endsWith("/v1/trending") ? [200, { rail: { ...RAIL, style: "clothing" }, items: [], clothing: [], max: 12 }] : undefined)]);
+    show();
+    expect(await screen.findByText("Nothing hangs on the clothing rail yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add products" })).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Clothing rail/ })).toBeDisabled();
+  });
 });

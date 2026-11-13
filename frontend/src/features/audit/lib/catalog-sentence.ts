@@ -49,6 +49,12 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "trending.unstarred", label: "Unstarred from trending" },
   { value: "trending.reordered", label: "Trending rail reordered" },
   { value: "trending.rail_saved", label: "Trending rail settings saved" },
+  { value: "trending.pictures_saved", label: "Clothing rail pictures saved" },
+  { value: "clothing_rail.added", label: "Added to the clothing rail" },
+  { value: "clothing_rail.removed", label: "Taken off the clothing rail" },
+  { value: "clothing_rail.reordered", label: "Clothing rail reordered" },
+  { value: "clothing_rail.model_saved", label: "Clothing rail 3D model saved" },
+  { value: "clothing_rail.show_changed", label: "Clothing rail pictures or 3D model chosen" },
   { value: "seller.saved", label: "Seller details saved" },
   { value: "seller.signature_added", label: "Invoice signature added" },
   { value: "invoice.draft_saved", label: "Invoice draft saved" },
@@ -230,8 +236,28 @@ export function describeCatalogAudit(item: AuditItem): string | null {
     case "trending.reordered":
       return "Changed the order of the trending rail";
     case "trending.rail_saved": {
-      const a = item.after as { enabled?: boolean } | null;
-      return a?.enabled ? "Saved the trending rail, showing on the home page" : "Saved the trending rail, hidden from the home page";
+      const a = item.after as { enabled?: boolean; style?: string } | null;
+      const style = a?.style === "clothing" ? " as the clothing rail" : a?.style === "hanging" ? " as the hanging rail" : "";
+      return a?.enabled ? `Saved the trending rail, showing on the home page${style}` : "Saved the trending rail, hidden from the home page";
+    }
+    case "clothing_rail.added":
+      return `Hung ${pick(item, ["name"], "a product")} on the clothing rail`;
+    case "clothing_rail.removed":
+      return `Took ${pick(item, ["name"], "a product")} off the clothing rail`;
+    case "clothing_rail.reordered":
+      return "Reordered the clothing rail";
+    case "clothing_rail.show_changed": {
+      const a = item.after as { name?: string; show?: string } | null;
+      return `${a?.name ?? "A product"} now shows its ${a?.show === "model" ? "3D model" : "pictures"} on the clothing rail`;
+    }
+    case "clothing_rail.model_saved": {
+      const a = item.after as { name?: string; model?: string } | null;
+      const name = a?.name ?? "a product";
+      return a?.model ? `Gave ${name} a 3D model on the clothing rail` : `Took away the 3D model of ${name} on the clothing rail`;
+    }
+    case "trending.pictures_saved": {
+      const a = item.after as { name?: string; front?: boolean } | null;
+      return a?.front ? `Saved the clothing rail pictures of ${a?.name ?? "a product"}` : `Took away the clothing rail pictures of ${a?.name ?? "a product"}`;
     }
     case "seller.saved": {
       const a = item.after as { version?: number; gstin?: string } | null;

@@ -40,15 +40,18 @@ type TrendingRail struct {
 	Enabled       bool      `json:"enabled"`
 	Eyebrow       string    `json:"eyebrow"`
 	Heading       string    `json:"heading"`
+	Style         string    `json:"style"` // hanging or clothing
 	UpdatedByName string    `json:"updated_by_name"`
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
-// Trending is the whole Trending page.
+// Trending is the whole Trending page: the rail's settings, the hanging rail's starred products and the
+// clothing rail's own products.
 type Trending struct {
-	Rail  TrendingRail   `json:"rail"`
-	Items []TrendingItem `json:"items"`
-	Max   int            `json:"max"`
+	Rail     TrendingRail   `json:"rail"`
+	Items    []TrendingItem `json:"items"`
+	Clothing []ClothingItem `json:"clothing"`
+	Max      int            `json:"max"`
 }
 
 // RailInput is what the Trending page saves about the rail.
@@ -56,6 +59,8 @@ type RailInput struct {
 	Enabled bool   `json:"enabled"`
 	Eyebrow string `json:"eyebrow" validate:"max=200"`
 	Heading string `json:"heading" validate:"max=400"`
+	// Style is hanging or clothing; empty keeps the one saved.
+	Style string `json:"style" validate:"max=20"`
 }
 
 // Trending reads the starred products in rail order and the rail's settings.
@@ -69,7 +74,7 @@ func (s *Service) Trending(ctx context.Context) (Trending, error) {
 		return Trending{}, fmt.Errorf("list trending: %w", err)
 	}
 	out := Trending{
-		Rail:  TrendingRail{Enabled: rail.Enabled, Eyebrow: rail.Eyebrow, Heading: rail.Heading, UpdatedByName: deref(rail.UpdatedByName), UpdatedAt: rail.UpdatedAt.UTC()},
+		Rail:  TrendingRail{Enabled: rail.Enabled, Eyebrow: rail.Eyebrow, Heading: rail.Heading, Style: rail.Style, UpdatedByName: deref(rail.UpdatedByName), UpdatedAt: rail.UpdatedAt.UTC()},
 		Items: make([]TrendingItem, 0, len(rows)),
 		Max:   MaxTrending,
 	}
@@ -78,6 +83,9 @@ func (s *Service) Trending(ctx context.Context) (Trending, error) {
 			ProductID: r.ProductID, Name: r.Name, Slug: r.Slug, Status: r.Status, ImageURL: s.imageURLPtr(r.ImageVariants, 320),
 			OnStore: r.OnStore, StarredByName: r.StarredByName, StarredAt: r.StarredAt.UTC(),
 		})
+	}
+	if out.Clothing, err = s.clothingItems(ctx); err != nil {
+		return Trending{}, err
 	}
 	return out, nil
 }
@@ -238,10 +246,13 @@ func cleanRail(in RailInput) (RailInput, error) {
 	case heading == "":
 		bad["heading"] = "Give the rail a heading."
 	}
+	if in.Style != "" && !railStyles[in.Style] {
+		bad["style"] = "Choose the hanging rail or the clothing rail."
+	}
 	if len(bad) > 0 {
 		return RailInput{}, fieldsProblem(bad)
 	}
-	return RailInput{Enabled: in.Enabled, Eyebrow: eyebrow, Heading: heading}, nil
+	return RailInput{Enabled: in.Enabled, Eyebrow: eyebrow, Heading: heading, Style: in.Style}, nil
 }
 
 // SaveRail switches the rail on or off and saves its words.
@@ -256,11 +267,14 @@ func (s *Service) SaveRail(ctx context.Context, actor Actor, in RailInput) (Tren
 		if err != nil {
 			return err
 		}
-		if before.Enabled == in.Enabled && before.Eyebrow == in.Eyebrow && before.Heading == in.Heading {
+		if in.Style == "" {
+			in.Style = before.Style
+		}
+		if before.Enabled == in.Enabled && before.Eyebrow == in.Eyebrow && before.Heading == in.Heading && before.Style == in.Style {
 			return nil
 		}
 		if err := q.UpdateTrendingRail(ctx, dbq.UpdateTrendingRailParams{
-			Enabled: in.Enabled, Eyebrow: in.Eyebrow, Heading: in.Heading, UpdatedByName: &actor.Name,
+			Enabled: in.Enabled, Eyebrow: in.Eyebrow, Heading: in.Heading, Style: in.Style, UpdatedByName: &actor.Name,
 		}); err != nil {
 			return err
 		}
@@ -268,8 +282,8 @@ func (s *Service) SaveRail(ctx context.Context, actor Actor, in RailInput) (Tren
 			return err
 		}
 		return record(ctx, q, actor, audit.ActionTrendingRailSaved, audit.EntityTrending, "rail",
-			map[string]any{"name": "Trending rail", "enabled": before.Enabled, "eyebrow": before.Eyebrow, "heading": before.Heading},
-			map[string]any{"name": "Trending rail", "enabled": in.Enabled, "eyebrow": in.Eyebrow, "heading": in.Heading})
+			map[string]any{"name": "Trending rail", "enabled": before.Enabled, "eyebrow": before.Eyebrow, "heading": before.Heading, "style": before.Style},
+			map[string]any{"name": "Trending rail", "enabled": in.Enabled, "eyebrow": in.Eyebrow, "heading": in.Heading, "style": in.Style})
 	})
 	if err != nil {
 		return TrendingRail{}, err
@@ -279,7 +293,7 @@ func (s *Service) SaveRail(ctx context.Context, actor Actor, in RailInput) (Tren
 		if in.Enabled {
 			state = "on"
 		}
-		slog.InfoContext(ctx, fmt.Sprintf("Trending rail saved by %s, switched %s", actor.Name, state))
+		slog.InfoContext(ctx, fmt.Sprintf("Trending rail saved by %s, switched %s, %s style", actor.Name, state, in.Style))
 		s.dispatch(ctx, []string{oid})
 	}
 	t, err := s.Trending(ctx)
