@@ -30,6 +30,7 @@ import { FooterPreview } from "./footer-preview";
 import { HomeFields } from "./home-fields";
 import { HomePreview } from "./home-preview";
 import { MenuFields } from "./menu-fields";
+import { SeoFields } from "./seo-fields";
 import { SiteBar } from "./site-bar";
 import { TopPreview } from "./top-preview";
 
@@ -58,7 +59,7 @@ function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: Ann
     if (k.startsWith("footer")) footer[k] = String(v);
     else if (k.startsWith("announcement")) announcement[k] = String(v);
     else if (k === "nav" || k.startsWith("nav.")) menu[k] = String(v);
-    else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts")) brand[k] = String(v);
+    else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts") || k.startsWith("seo")) brand[k] = String(v);
   }
   return { footer, announcement, menu, brand };
 }
@@ -304,6 +305,15 @@ export function SiteEditor({ site }: { site: Site }) {
             </header>
             <div className="p-4 sm:p-5">
               <FontFields values={brand.fonts} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(fonts) => changeBrand({ ...brand, fonts })} />
+            </div>
+          </section>
+          <section id="seo" aria-labelledby="seo-title" className="mt-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="seo-title" className="font-display text-lg leading-snug text-foreground">Search results</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">How the store shows in search engines and when a link is shared.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <SeoFields values={brand.seo} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(seo) => changeBrand({ ...brand, seo })} />
             </div>
           </section>
           {site.readiness.length > 0 ? (

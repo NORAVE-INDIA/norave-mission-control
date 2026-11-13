@@ -12,7 +12,7 @@ type Props = { values: BrandValues; errors: BrandErrors; disabled: boolean; onCh
 const INPUT = "h-11 text-base sm:h-9 sm:text-sm";
 
 /** Letters used of the most allowed, read the same way as the other counters. */
-function Count({ value, max }: { value: string; max: number }) {
+export function Count({ value, max }: { value: string; max: number }) {
   const n = letters(value);
   return <span className={n > max ? "text-danger tabular-nums" : "tabular-nums"}>{n} of {max}</span>;
 }
