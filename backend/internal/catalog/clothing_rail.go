@@ -21,7 +21,7 @@ import (
 
 var railStyles = map[string]bool{"hanging": true, "clothing": true}
 
-var hangs = map[string]bool{"hanger": true, "strap": true}
+var hangs = map[string]bool{"hanger": true, "strap": true, "photo": true}
 
 // MinRailPictureSide is the shortest side a cut-out may have and still look sharp on the rail.
 const MinRailPictureSide = 400

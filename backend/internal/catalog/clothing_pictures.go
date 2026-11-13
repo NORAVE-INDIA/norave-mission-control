@@ -30,7 +30,7 @@ func cleanRailPictures(in RailPicturesInput) (RailPicturesInput, error) {
 	}
 	bad := map[string]string{}
 	if !hangs[in.Hang] {
-		bad["hang"] = "Choose a hanger or a leather strap."
+		bad["hang"] = "Choose a hanger, a leather strap or the hanger in the photo."
 	}
 	ids := in.ids()
 	for _, side := range railSides {

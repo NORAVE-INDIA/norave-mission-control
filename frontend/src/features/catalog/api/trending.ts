@@ -12,7 +12,7 @@ export type RailPicture = z.infer<typeof railPictureSchema>;
 
 /** The cut-outs a product hangs with on the clothing rail, and what it hangs from. */
 export const railPicturesSchema = z.object({
-  hang: z.enum(["hanger", "strap"]).catch("strap"),
+  hang: z.enum(["hanger", "strap", "photo"]).catch("strap"),
   front: railPictureSchema.nullable(),
   back: railPictureSchema.nullable(),
   side: railPictureSchema.nullable(),
@@ -27,6 +27,7 @@ export const RAIL_STYLES = [
 export const HANGS = [
   { value: "strap", label: "Leather strap", description: "For hats, belts, boots, wallets and other pieces." },
   { value: "hanger", label: "Shoulder hanger", description: "For shirts, jackets and other clothes." },
+  { value: "photo", label: "Hanger in the photo", description: "The cut-outs already show their own hanger and hook at the top." },
 ] as const;
 
 export const trendingItemSchema = z.object({

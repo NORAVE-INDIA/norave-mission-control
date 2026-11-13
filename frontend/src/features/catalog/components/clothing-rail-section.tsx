@@ -21,7 +21,7 @@ const BUTTON = "h-11 px-4 sm:h-9";
 function picturesLine(item: ClothingItem): string {
   const p = item.pictures;
   const count = [p.front, p.back, p.side].filter(Boolean).length;
-  const on = p.hang === "hanger" ? "on a shoulder hanger" : "on a leather strap";
+  const on = p.hang === "hanger" ? "on a shoulder hanger" : p.hang === "photo" ? "with the hanger in the photo" : "on a leather strap";
   return count ? `${count} cut-out${count > 1 ? "s" : ""}, ${on}` : `Normal photo in a frame, ${on}`;
 }
 

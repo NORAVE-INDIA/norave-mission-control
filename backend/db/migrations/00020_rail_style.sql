@@ -7,12 +7,13 @@
 -- Which rail the home page shows: the hanging rail of S6b or the clothing rail.
 ALTER TABLE catalog.trending_rail ADD COLUMN style text NOT NULL DEFAULT 'hanging' CHECK (style IN ('hanging', 'clothing'));
 
--- The clothing rail's products in rail order, at most 12, with what each hangs from and its cut-outs. Without a
+-- The clothing rail's products in rail order, at most 12, with what each hangs from and its cut-outs: a leather
+-- shoulder hanger, a leather strap, or 'photo' when the cut-outs already show their own hanger and hook. Without a
 -- front cut-out a piece hangs as its normal photo in a leather frame. Back and side need a front.
 CREATE TABLE catalog.clothing_rail (
   product_id      uuid PRIMARY KEY REFERENCES catalog.products (id) ON DELETE CASCADE,
   position        integer NOT NULL CHECK (position BETWEEN 0 AND 11),
-  hang            text NOT NULL DEFAULT 'strap' CHECK (hang IN ('hanger', 'strap')),
+  hang            text NOT NULL DEFAULT 'strap' CHECK (hang IN ('hanger', 'strap', 'photo')),
   front_asset_id  uuid REFERENCES catalog.media_assets (id) ON DELETE RESTRICT,
   back_asset_id   uuid REFERENCES catalog.media_assets (id) ON DELETE RESTRICT,
   side_asset_id   uuid REFERENCES catalog.media_assets (id) ON DELETE RESTRICT,
