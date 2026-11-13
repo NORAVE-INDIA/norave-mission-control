@@ -37,4 +37,17 @@ describe("StepUpDialog", () => {
     await user.click(confirm);
     expect(onSubmit).toHaveBeenCalledWith({ recovery_code: "abcde-12345" });
   });
+  it("asks for the password instead when the login code is off", async () => {
+    const onSubmit = vi.fn();
+    render(<StepUpDialog open pending={false} error={null} failures={0} withPassword onSubmit={onSubmit} onCancel={() => undefined} />);
+    const user = userEvent.setup();
+    expect(screen.queryByLabelText("Authentication code, digit 1 of 6")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use a recovery code instead" })).toBeNull();
+    const confirm = screen.getByRole("button", { name: "Confirm" });
+    expect(confirm).toBeDisabled();
+    await user.type(screen.getByLabelText("Password"), "a long password");
+    expect(confirm).toBeEnabled();
+    await user.click(confirm);
+    expect(onSubmit).toHaveBeenCalledWith({ password: "a long password" });
+  });
 });

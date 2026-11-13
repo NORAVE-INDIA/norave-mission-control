@@ -1,11 +1,11 @@
 -- name: ListTeam :many
-SELECT id, full_name, email, role, status, (totp_enabled_at IS NOT NULL)::boolean AS two_factor,
+SELECT id, full_name, email, role, status, (totp_enabled_at IS NOT NULL AND two_factor_on)::boolean AS two_factor,
        last_login_at, created_at
 FROM admin.staff_users
 ORDER BY full_name, id;
 
 -- name: GetTeamMember :one
-SELECT id, full_name, email, role, status, (totp_enabled_at IS NOT NULL)::boolean AS two_factor,
+SELECT id, full_name, email, role, status, (totp_enabled_at IS NOT NULL AND two_factor_on)::boolean AS two_factor,
        last_login_at, created_at
 FROM admin.staff_users WHERE id = $1;
 

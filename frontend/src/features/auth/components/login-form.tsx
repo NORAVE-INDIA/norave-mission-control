@@ -74,7 +74,7 @@ export function LoginForm() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1.5">
         <h1 className="font-display text-2xl text-foreground">Sign in</h1>
-        <p className="text-sm text-muted-foreground">Use your NORAVE email. You will be asked for a code next.</p>
+        <p className="text-sm text-muted-foreground">Use your NORAVE email. If your login code is on, you will be asked for it next.</p>
       </div>
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
         <FormField id={emailId} label="Email" error={errors.email?.message}>

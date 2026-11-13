@@ -50,6 +50,7 @@ UPDATE admin.staff_users SET
   last_login_at = sqlc.arg(at)::timestamptz,
   failed_logins = 0,
   locked_until = NULL,
+  two_factor_on = true,
   status = 'active'
 WHERE id = sqlc.arg(id) AND status = 'invited';
 
@@ -119,7 +120,7 @@ RETURNING id;
 
 -- name: GetSessionByHash :one
 SELECT s.id AS session_id, s.created_at, s.last_seen_at, s.expires_at, s.step_up_at, s.revoked_at,
-       u.id AS staff_id, u.full_name, u.email, u.role, u.status, u.avatar_key
+       u.id AS staff_id, u.full_name, u.email, u.role, u.status, u.avatar_key, u.two_factor_on
 FROM admin.sessions s
 JOIN admin.staff_users u ON u.id = s.staff_id
 WHERE s.token_hash = $1;
@@ -163,3 +164,17 @@ DELETE FROM admin.recovery_codes WHERE staff_id = $1;
 
 -- name: CountUnusedRecoveryCodes :one
 SELECT count(*) FROM admin.recovery_codes WHERE staff_id = $1 AND used_at IS NULL;
+
+-- name: TurnLoginCodeOff :execrows
+-- The person signs in with the password alone from now on.
+UPDATE admin.staff_users SET two_factor_on = false WHERE id = $1 AND two_factor_on;
+
+-- name: TurnLoginCodeOn :execrows
+-- A newly scanned authenticator replaces the old one and the code is asked for again.
+UPDATE admin.staff_users SET
+  totp_secret_enc = sqlc.arg(totp_secret_enc)::bytea,
+  totp_nonce = sqlc.arg(totp_nonce)::bytea,
+  totp_enabled_at = sqlc.arg(at)::timestamptz,
+  totp_last_step = sqlc.arg(step)::bigint,
+  two_factor_on = true
+WHERE id = sqlc.arg(id) AND status = 'active';

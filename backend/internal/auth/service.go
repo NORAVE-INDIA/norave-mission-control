@@ -103,6 +103,8 @@ type SessionUser struct {
 	Role     string `json:"role"`
 	// AvatarURL is the person's profile picture, null when there is none.
 	AvatarURL *string `json:"avatar_url"`
+	// TwoFactor says whether the login code is on. Off means sensitive actions ask for the password.
+	TwoFactor bool `json:"two_factor"`
 }
 
 // SessionBody is the body of GET /auth/session and of the sign in answers.
@@ -122,7 +124,7 @@ func (s *Service) Body(p *Principal) SessionBody {
 		idle = p.ExpiresAt
 	}
 	return SessionBody{
-		User:          SessionUser{ID: p.StaffID, FullName: p.FullName, Email: p.Email, Role: p.Role, AvatarURL: AvatarURL(s.set.MediaBaseURL, p.AvatarKey)},
+		User:          SessionUser{ID: p.StaffID, FullName: p.FullName, Email: p.Email, Role: p.Role, AvatarURL: AvatarURL(s.set.MediaBaseURL, p.AvatarKey), TwoFactor: p.TwoFactorOn},
 		Permissions:   PermissionsFor(p.Role),
 		CSRFToken:     CSRFToken(s.set.SessionSecret, p.SessionID),
 		ExpiresAt:     second(p.ExpiresAt),
@@ -185,6 +187,7 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Principal, error) 
 	return &Principal{
 		SessionID: row.SessionID, StaffID: row.StaffID, FullName: row.FullName, Email: row.Email, Role: row.Role,
 		AvatarKey: row.AvatarKey, CreatedAt: row.CreatedAt, LastSeenAt: seen, ExpiresAt: row.ExpiresAt, StepUpAt: s.stepUpAt(row.StepUpAt),
+		TwoFactorOn: row.TwoFactorOn,
 	}, nil
 }
 
@@ -204,20 +207,22 @@ func (s *Service) newSession(ctx context.Context, q *dbq.Queries, st dbq.AdminSt
 	}
 	p := &Principal{
 		SessionID: id, StaffID: st.ID, FullName: st.FullName, Email: st.Email, Role: st.Role,
-		AvatarKey: st.AvatarKey, CreatedAt: now, LastSeenAt: now, ExpiresAt: expires,
+		AvatarKey: st.AvatarKey, CreatedAt: now, LastSeenAt: now, ExpiresAt: expires, TwoFactorOn: st.TwoFactorOn,
 	}
 	return SessionResult{ID: id, Token: token, Body: s.Body(p)}, nil
 }
 
-// SecondFactor is a code from the authenticator app or a recovery code.
+// SecondFactor is a code from the authenticator app or a recovery code, or the password for
+// someone whose login code is off.
 type SecondFactor struct {
 	Code         string
 	RecoveryCode string
+	Password     string
 }
 
 // Empty reports whether nothing was entered.
 func (f SecondFactor) Empty() bool {
-	return strings.TrimSpace(f.Code) == "" && strings.TrimSpace(f.RecoveryCode) == ""
+	return strings.TrimSpace(f.Code) == "" && strings.TrimSpace(f.RecoveryCode) == "" && f.Password == ""
 }
 
 // errWrongCode rolls a transaction back when the second factor did not check out.
@@ -230,6 +235,13 @@ var errWrongCode = errors.New("wrong code")
 func (s *Service) checkSecondFactor(ctx context.Context, q *dbq.Queries, st dbq.AdminStaffUser, in SecondFactor) (bool, error) {
 	if s.set.DevSkip2FA {
 		return true, nil // local development only, see Settings.DevSkip2FA
+	}
+	if !st.TwoFactorOn {
+		// The login code is off, so the password confirms it is them.
+		if in.Password == "" || st.PasswordHash == nil {
+			return false, nil
+		}
+		return VerifyPassword(ctx, in.Password, *st.PasswordHash)
 	}
 	now := s.now()
 	if rc := strings.TrimSpace(in.RecoveryCode); rc != "" {

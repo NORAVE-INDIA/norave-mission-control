@@ -22,6 +22,7 @@ const (
 	maxChallengeTries = 5
 	purposeLogin      = "login"
 	purposeEnrol      = "enrol"
+	purposeSetup      = "setup" // a new authenticator scanned in Account settings
 )
 
 // LoginInput is the sign in form.
@@ -35,21 +36,28 @@ type LoginInput struct {
 // it opens a five minute challenge and returns its raw token for the cookie.
 // A wrong email, a wrong password, an invited and a disabled account are never
 // told apart: every one is INVALID_CREDENTIALS.
-func (s *Service) Login(ctx context.Context, in LoginInput, c Client) (string, error) {
+// LoginStart is the passed password step: the challenge token for the cookie, and whether the
+// person's login code is on (off means the sign in finishes without one).
+type LoginStart struct {
+	Token  string
+	CodeOn bool
+}
+
+func (s *Service) Login(ctx context.Context, in LoginInput, c Client) (LoginStart, error) {
 	ok, err := s.turnstile.Verify(ctx, in.TurnstileToken, c.IP)
 	if err != nil {
 		slog.WarnContext(ctx, "Turnstile check could not be made", "error", err)
-		return "", &httpapi.Problem{Status: http.StatusServiceUnavailable, Code: "TURNSTILE_UNAVAILABLE", Message: "We could not run the security check. Please try again in a moment."}
+		return LoginStart{}, &httpapi.Problem{Status: http.StatusServiceUnavailable, Code: "TURNSTILE_UNAVAILABLE", Message: "We could not run the security check. Please try again in a moment."}
 	}
 	if !ok {
-		return "", &httpapi.Problem{Status: http.StatusBadRequest, Code: "TURNSTILE_FAILED", Message: "Please complete the check and try again."}
+		return LoginStart{}, &httpapi.Problem{Status: http.StatusBadRequest, Code: "TURNSTILE_FAILED", Message: "Please complete the check and try again."}
 	}
 
 	email := strings.TrimSpace(in.Email)
 	st, err := s.q.GetStaffByEmail(ctx, email)
 	found := err == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return "", fmt.Errorf("find account: %w", err)
+		return LoginStart{}, fmt.Errorf("find account: %w", err)
 	}
 	now := s.now()
 
@@ -58,21 +66,21 @@ func (s *Service) Login(ctx context.Context, in LoginInput, c Client) (string, e
 	usable := found && st.Status == "active" && st.PasswordHash != nil && st.TotpEnabledAt != nil
 	if !usable {
 		if err := DummyVerify(ctx, in.Password); err != nil {
-			return "", err
+			return LoginStart{}, err
 		}
 		if err := s.recordUnknownFailure(ctx, email); err != nil {
-			return "", err
+			return LoginStart{}, err
 		}
-		return "", invalidCredentials()
+		return LoginStart{}, invalidCredentials()
 	}
 	att, ok, err := s.reserveAttempt(ctx, st.ID)
 	if err != nil {
-		return "", err
+		return LoginStart{}, err
 	}
 	defer att.release(ctx)
 	good, err := VerifyPassword(ctx, in.Password, *st.PasswordHash)
 	if err != nil {
-		return "", err
+		return LoginStart{}, err
 	}
 	switch {
 	case !ok:
@@ -80,22 +88,22 @@ func (s *Service) Login(ctx context.Context, in LoginInput, c Client) (string, e
 		// is told so; a wrong one looks like any other wrong password and is
 		// not counted again.
 		if good {
-			return "", s.lockedFor(ctx, st.ID)
+			return LoginStart{}, s.lockedFor(ctx, st.ID)
 		}
-		return "", invalidCredentials()
+		return LoginStart{}, invalidCredentials()
 	case !good:
 		att.settled = true
 		// Even the failure that locks the account answers like any wrong
 		// password; the lock shows to someone who then has the right one.
 		if _, err := s.registerFailure(ctx, st, false, "password"); err != nil {
-			return "", err
+			return LoginStart{}, err
 		}
-		return "", invalidCredentials()
+		return LoginStart{}, invalidCredentials()
 	}
 
 	token, err := NewToken()
 	if err != nil {
-		return "", err
+		return LoginStart{}, err
 	}
 	err = db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
@@ -115,10 +123,10 @@ func (s *Service) Login(ctx context.Context, in LoginInput, c Client) (string, e
 		return nil
 	})
 	if err != nil {
-		return "", err
+		return LoginStart{}, err
 	}
 	att.settled = true
-	return token, nil
+	return LoginStart{Token: token, CodeOn: st.TwoFactorOn}, nil
 }
 
 // openChallenge finds a live challenge of the given purpose for a raw token.
@@ -172,9 +180,13 @@ func (s *Service) CompleteLogin(ctx context.Context, challengeToken string, in S
 	var result SessionResult
 	err = db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		ok, err := s.checkSecondFactor(ctx, q, st, in)
-		if err != nil {
-			return err
+		// With the login code off, the password step that opened this challenge was the whole sign in.
+		ok := !st.TwoFactorOn
+		if !ok {
+			var err error
+			if ok, err = s.checkSecondFactor(ctx, q, st, in); err != nil {
+				return err
+			}
 		}
 		if !ok {
 			return errWrongCode
@@ -195,7 +207,7 @@ func (s *Service) CompleteLogin(ctx context.Context, challengeToken string, in S
 		}
 		return audit.Record(ctx, q, audit.Entry{
 			ActorID: st.ID, ActorLabel: st.FullName, Action: audit.ActionSignedIn, Entity: audit.EntitySession,
-			EntityID: result.ID, After: map[string]any{"method": s.signInMethod(in)},
+			EntityID: result.ID, After: map[string]any{"method": s.signInMethod(st, in)},
 		})
 	})
 	if errors.Is(err, errWrongCode) {
@@ -211,6 +223,9 @@ func (s *Service) CompleteLogin(ctx context.Context, challengeToken string, in S
 func methodOf(in SecondFactor) string {
 	if strings.TrimSpace(in.RecoveryCode) != "" {
 		return "recovery code"
+	}
+	if in.Password != "" {
+		return "password, login code off"
 	}
 	return "authenticator code"
 }
@@ -239,7 +254,10 @@ func (s *Service) secondFactorFailed(ctx context.Context, challengeID string, tr
 }
 
 // signInMethod names how the second step was passed, for the audit log.
-func (s *Service) signInMethod(in SecondFactor) string {
+func (s *Service) signInMethod(st dbq.AdminStaffUser, in SecondFactor) string {
+	if !st.TwoFactorOn {
+		return "password only, login code off"
+	}
 	if s.set.DevSkip2FA {
 		return "development, no code"
 	}

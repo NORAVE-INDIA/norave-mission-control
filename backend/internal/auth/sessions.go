@@ -155,6 +155,9 @@ func (s *Service) StepUp(ctx context.Context, p *Principal, in SecondFactor) (ti
 		if locked != nil {
 			return time.Time{}, locked
 		}
+		if !st.TwoFactorOn {
+			return time.Time{}, wrongPassword()
+		}
 		return time.Time{}, invalidCode()
 	}
 	if err != nil {

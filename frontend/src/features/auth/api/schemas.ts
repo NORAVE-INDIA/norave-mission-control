@@ -63,6 +63,8 @@ export const sessionSchema = z.object({
     role: roleSchema,
     /** The profile picture, a small square WebP. Null shows the initials. */
     avatar_url: z.string().nullable().default(null),
+    /** Whether the login code is on. Off: the password alone signs in and confirms sensitive actions. */
+    two_factor: z.boolean().default(true),
   }),
   permissions: z.array(z.string()),
   csrf_token: z.string(),
@@ -72,7 +74,7 @@ export const sessionSchema = z.object({
 });
 export type SessionBody = z.infer<typeof sessionSchema>;
 
-// "done" only on a local development run with DEV_SKIP_2FA: signed in with the password alone.
+// "done" when the person's login code is off (or a local DEV_SKIP_2FA run): signed in with the password alone.
 const signedInSchema = z.object({ next: z.literal("done"), session: sessionSchema });
 export const loginResponseSchema = z.union([z.object({ next: z.literal("2fa") }), signedInSchema]);
 

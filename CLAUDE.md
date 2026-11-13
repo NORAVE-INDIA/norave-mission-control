@@ -34,7 +34,7 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 
 ## Security rules (non negotiable)
 
-- **Auth:** Argon2id passwords, TOTP 2FA required for every account, opaque sessions hashed at rest (idle 30 min, absolute 12 h), CSRF token on every state change, Turnstile and rate limit on login, lockout after repeated failures.
+- **Auth:** Argon2id passwords, TOTP 2FA on by default for every account (each person may turn it off in Account settings, owner decision 2026-11-13; off means password only sign in and step up), opaque sessions hashed at rest (idle 30 min, absolute 12 h), CSRF token on every state change, Turnstile and rate limit on login, lockout after repeated failures.
 - **Authorization:** every route declares the permission it needs; checked in middleware and again in the service for object rules. Roles: owner, admin, editor, operations, finance, viewer. Default deny.
 - **Step up:** refunds, role changes, exports, Vault reveals and token creation ask for a fresh 2FA code.
 - **Vault:** AES-256-GCM envelope encryption under `VAULT_MASTER_KEY`. Values masked by default, owner only, never sent to the browser unless revealed after step up, never logged, every reveal and change audited.

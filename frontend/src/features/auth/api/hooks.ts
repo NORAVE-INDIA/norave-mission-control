@@ -9,6 +9,7 @@ import { env } from "@/lib/env";
 import { markCodeAccepted } from "../lib/code-clock";
 import { authKeys } from "./keys";
 import {
+  enrolSchema,
   authConfigSchema,
   deviceSessionsSchema,
   acceptInviteSchema,
@@ -105,7 +106,7 @@ export function useFinishInvite(token: string) {
 export function useStepUp() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { code: string } | { recovery_code: string }) => apiSend("POST", "/v1/auth/step-up", v, stepUpSchema, { redirectOn401: false }),
+    mutationFn: (v: { code: string } | { recovery_code: string } | { password: string }) => apiSend("POST", "/v1/auth/step-up", v, stepUpSchema, { redirectOn401: false }),
     onSuccess: (out) => {
       markCodeAccepted();
       qc.setQueryData<SessionBody>(authKeys.session(), (old) => (old ? { ...old, step_up_until: out.step_up_until } : old));
@@ -133,6 +134,39 @@ export function useRevokeOtherDevices() {
   return useMutation({
     mutationFn: () => apiSend("POST", "/v1/auth/sessions/revoke-others", undefined, revokedSchema),
     onSuccess: () => qc.invalidateQueries({ queryKey: authKeys.devices() }),
+  });
+}
+
+/** Keeps the cached session's login code switch in step after it changes. */
+function setLoginCode(qc: QueryClient, on: boolean) {
+  qc.setQueryData<SessionBody>(authKeys.session(), (old) => (old ? { ...old, user: { ...old.user, two_factor: on } } : old));
+}
+
+/** Turns the login code off; the password confirms it. */
+export function useLoginCodeOff() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { password: string }) => apiSend("POST", "/v1/auth/login-code/off", v, noContent, { redirectOn401: false }),
+    onSuccess: () => setLoginCode(qc, false),
+  });
+}
+
+/** Starts turning the login code on: a new authenticator to scan. */
+export function useLoginCodeSetup() {
+  return useMutation({
+    mutationFn: () => apiSend("POST", "/v1/auth/login-code/setup", undefined, enrolSchema),
+  });
+}
+
+/** Finishes turning the login code on with the first code from the new app. Answers with new backup codes. */
+export function useLoginCodeOn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { code: string }) => apiSend("POST", "/v1/auth/login-code/on", v, recoveryCodesSchema, { redirectOn401: false }),
+    onSuccess: () => {
+      markCodeAccepted();
+      setLoginCode(qc, true);
+    },
   });
 }
 

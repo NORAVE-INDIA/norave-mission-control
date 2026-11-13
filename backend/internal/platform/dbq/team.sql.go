@@ -28,7 +28,7 @@ func (q *Queries) CreateStaff(ctx context.Context, arg CreateStaffParams) (strin
 }
 
 const getTeamMember = `-- name: GetTeamMember :one
-SELECT id, full_name, email, role, status, (totp_enabled_at IS NOT NULL)::boolean AS two_factor,
+SELECT id, full_name, email, role, status, (totp_enabled_at IS NOT NULL AND two_factor_on)::boolean AS two_factor,
        last_login_at, created_at
 FROM admin.staff_users WHERE id = $1
 `
@@ -61,7 +61,7 @@ func (q *Queries) GetTeamMember(ctx context.Context, id string) (GetTeamMemberRo
 }
 
 const listTeam = `-- name: ListTeam :many
-SELECT id, full_name, email, role, status, (totp_enabled_at IS NOT NULL)::boolean AS two_factor,
+SELECT id, full_name, email, role, status, (totp_enabled_at IS NOT NULL AND two_factor_on)::boolean AS two_factor,
        last_login_at, created_at
 FROM admin.staff_users
 ORDER BY full_name, id
@@ -136,7 +136,7 @@ func (q *Queries) LockOwners(ctx context.Context) ([]string, error) {
 }
 
 const lockStaff = `-- name: LockStaff :one
-SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at, avatar_key FROM admin.staff_users WHERE id = $1 FOR UPDATE
+SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at, avatar_key, two_factor_on FROM admin.staff_users WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockStaff(ctx context.Context, id string) (AdminStaffUser, error) {
@@ -161,6 +161,7 @@ func (q *Queries) LockStaff(ctx context.Context, id string) (AdminStaffUser, err
 		&i.PasswordChangedAt,
 		&i.DisabledAt,
 		&i.AvatarKey,
+		&i.TwoFactorOn,
 	)
 	return i, err
 }
