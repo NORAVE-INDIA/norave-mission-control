@@ -243,7 +243,7 @@ func TestIntegrationsSaveTestAndStoreSecrets(t *testing.T) {
 func TestIntegrationsNotYetAvailableAndUnknown(t *testing.T) {
 	e := newEnv(t)
 	o := e.owner()
-	for _, key := range []string{"razorpay", "shiprocket", "resend"} {
+	for _, key := range []string{"razorpay", "shiprocket"} {
 		r := o.b.call("PUT", "/v1/integrations/"+key, map[string]any{"fields": map[string]string{"api_key": "x"}})
 		if r.code != 409 || r.errCode() != "NOT_YET_AVAILABLE" {
 			t.Errorf("save %s: %d %s", key, r.code, r.body)
@@ -255,7 +255,7 @@ func TestIntegrationsNotYetAvailableAndUnknown(t *testing.T) {
 	if r := o.b.call("PUT", "/v1/integrations/nope", map[string]any{"fields": map[string]string{"a": "b"}}); r.code != 404 {
 		t.Fatalf("unknown integration: %d", r.code)
 	}
-	if e.queryInt(`SELECT count(*) FROM vault.items WHERE integration_key LIKE 'razorpay.%' OR integration_key LIKE 'resend.%'`) != 0 {
+	if e.queryInt(`SELECT count(*) FROM vault.items WHERE integration_key LIKE 'razorpay.%' OR integration_key LIKE 'shiprocket.%'`) != 0 {
 		t.Fatal("later integrations must not write")
 	}
 }

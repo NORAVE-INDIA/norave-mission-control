@@ -118,11 +118,13 @@ func Registry() []Integration {
 			},
 		},
 		{
-			Key: "resend", Name: "Resend", AvailableIn: "S8",
-			Description: "Sends order and sign in emails to shoppers.",
+			Key: ResendKey, Name: "Resend",
+			Description: "Sends invoices to customers from the invoice page, and later order and sign in emails. Send from is an address on a domain verified in Resend, like NORAVE <invoices@yourdomain>. Until then Resend's test sender is used, which only reaches the email the Resend account was opened with.",
 			Fields: []Field{
 				{Key: "api_key", Label: "API key", Secret: true, Store: true},
+				{Key: "from", Label: "Send from", Store: true},
 			},
+			Tester: ResendTester{},
 		},
 		{
 			Key: AmazonKey, Name: "Amazon Selling Partner API",

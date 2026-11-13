@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/mail"
 )
 
 func TestRegistry(t *testing.T) {
@@ -17,8 +19,8 @@ func TestRegistry(t *testing.T) {
 			t.Fatalf("duplicate integration %s", in.Key)
 		}
 		seen[in.Key] = true
-		if in.Live() != (in.Key == "turnstile" || in.Key == "amazon" || in.Key == "google_places") {
-			t.Errorf("%s: only turnstile, amazon and google_places are live today", in.Key)
+		if in.Live() != (in.Key == "turnstile" || in.Key == "amazon" || in.Key == "google_places" || in.Key == "resend") {
+			t.Errorf("%s: only turnstile, amazon, google_places and resend are live today", in.Key)
 		}
 		if in.Live() && in.Tester == nil {
 			t.Errorf("%s is live and needs a tester", in.Key)
@@ -109,5 +111,44 @@ func TestCleanValueAndHint(t *testing.T) {
 	}
 	if hintOf("short") != nil {
 		t.Fatal("a short secret must show no hint")
+	}
+}
+
+func TestResendTesterAndMailer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "Bearer good" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"name":"restricted_api_key"}`))
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"name":"invalid_api_key"}`))
+	}))
+	defer srv.Close()
+	tester := ResendTester{Base: srv.URL}
+	cases := []struct {
+		values     map[string]string
+		ok, sticks bool
+	}{
+		{map[string]string{}, false, false},
+		{map[string]string{"api_key": "good"}, true, true},
+		{map[string]string{"api_key": "good", "from": "NORAVE <invoices@example.com>"}, true, true},
+		{map[string]string{"api_key": "good", "from": "not an address"}, false, true},
+		{map[string]string{"api_key": "bad"}, false, true},
+	}
+	for _, c := range cases {
+		out, err := tester.Test(context.Background(), c.values)
+		if err != nil || out.OK != c.ok || out.Conclusive != c.sticks {
+			t.Errorf("%v: %+v %v", c.values, out, err)
+		}
+	}
+	if m := ResendMailer(map[string]string{}); m.Sender != nil {
+		t.Fatal("no key must mean no sender")
+	}
+	if m := ResendMailer(map[string]string{"api_key": "k"}); m.Sender == nil || m.From != mail.TestSender {
+		t.Fatalf("no sender address must use the test sender: %+v", m)
+	}
+	if m := ResendMailer(map[string]string{"api_key": "k", "from": "invoices@example.com"}); m.From != "invoices@example.com" {
+		t.Fatalf("from = %q", m.From)
 	}
 }
