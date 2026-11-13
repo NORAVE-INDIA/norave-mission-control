@@ -15,13 +15,15 @@ import { ApiError } from "@/lib/api/client";
 import { reloadSite, useSaveDraft } from "../api/hooks";
 import type { Site } from "../api/schemas";
 import { mapSiteError } from "../lib/errors";
+import { sameFooter, toFooterBody, toFooterForm, validateFooter, type FooterErrors, type FooterValues } from "../lib/footer-form";
 import { sameForm, toDraftBody, toForm, validate, type Errors, type HomeValues } from "../lib/home-form";
+import { FooterFields } from "./footer-fields";
 import { HomeFields } from "./home-fields";
 import { HomePreview } from "./home-preview";
 import { SiteBar } from "./site-bar";
 
 /** Where each readiness code is fixed. */
-const CODE_FIELD: Record<string, string> = { NO_HEADLINE: "headline", NO_BODY: "body", NO_HERO: "hero", NO_EYEBROW: "eyebrow" };
+const CODE_FIELD: Record<string, string> = { NO_HEADLINE: "headline", NO_BODY: "body", NO_HERO: "hero", NO_EYEBROW: "eyebrow", FOOTER_LINK_MISSING: "footer" };
 
 function jumpTo(item: ReadinessItem) {
   const name = CODE_FIELD[item.code] ?? item.section;
@@ -33,28 +35,40 @@ function jumpTo(item: ReadinessItem) {
 /** Only these show before the first Save or Publish, so a half typed button is not nagged about. */
 const EARLY: (keyof Errors)[] = ["eyebrow", "headline", "body", "hero"];
 
-/** The form, the preview and the bar for the site's home text. */
+/** The server's refusals split into the footer's (kept by their full field name) and the home's. */
+function splitFieldErrors(e: unknown): { footer: FooterErrors; rest: unknown } {
+  if (!(e instanceof ApiError) || !e.fields) return { footer: {}, rest: e };
+  const footer: FooterErrors = {};
+  for (const [k, v] of Object.entries(e.fields)) if (k.startsWith("footer")) footer[k] = String(v);
+  return { footer, rest: e };
+}
+
+/** The form, the preview and the bar for the site's home text and footer. */
 export function SiteEditor({ site }: { site: Site }) {
   const { can } = useSession();
   const qc = useQueryClient();
   const server = useMemo(() => toForm(site), [site]);
+  const serverFooter = useMemo(() => toFooterForm(site), [site]);
   const serverRevision = site.draft_revision ?? null;
   // What the form was loaded or last saved from. A reload that brings someone else's save never moves it
   // while there is typed text, so a save always names the revision the person was looking at.
-  const [base, setBase] = useState({ form: server, revision: serverRevision });
+  const [base, setBase] = useState({ form: server, footer: serverFooter, revision: serverRevision });
   const [values, setValues] = useState(server);
+  const [footer, setFooter] = useState<FooterValues>(serverFooter);
   const canEdit = can("content.edit");
-  const dirty = canEdit && !sameForm(values, base.form);
-  if (!dirty && (!sameForm(server, base.form) || serverRevision !== base.revision)) {
+  const dirty = canEdit && (!sameForm(values, base.form) || !sameFooter(footer, base.footer));
+  if (!dirty && (!sameForm(server, base.form) || !sameFooter(serverFooter, base.footer) || serverRevision !== base.revision)) {
     // Syncing to a newer server copy while the form is untouched, so there is nothing of the person's to lose.
-    setBase({ form: server, revision: serverRevision });
+    setBase({ form: server, footer: serverFooter, revision: serverRevision });
     setValues(server);
+    setFooter(serverFooter);
   }
 
   const save = useSaveDraft();
   const guard = useUnsavedGuard(dirty);
   const [attempted, setAttempted] = useState(false);
   const [apiErrors, setApiErrors] = useState<Errors>({});
+  const [footerApi, setFooterApi] = useState<FooterErrors>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [reloading, setReloading] = useState(false);
@@ -63,42 +77,60 @@ export function SiteEditor({ site }: { site: Site }) {
 
   const live = validate(values);
   const shown: Errors = { ...(attempted ? live : Object.fromEntries(EARLY.filter((k) => live[k]).map((k) => [k, live[k]]))), ...apiErrors };
+  const liveFooter = validateFooter(footer);
+  // Before the first Save only a note that is too long shows; a half typed link is not nagged about.
+  const shownFooter: FooterErrors = { ...(attempted ? liveFooter : liveFooter["footer.note"] ? { "footer.note": liveFooter["footer.note"] } : {}), ...footerApi };
   const change = (patch: Partial<HomeValues>) => {
     setValues((v) => ({ ...v, ...patch }));
     setApiErrors({});
     setProblem(null);
   };
+  const changeFooter = (next: FooterValues) => {
+    setFooter(next);
+    setFooterApi({});
+    setProblem(null);
+  };
+  const reset = (s: Site) => {
+    setBase({ form: toForm(s), footer: toFooterForm(s), revision: s.draft_revision ?? null });
+    setValues(toForm(s));
+    setFooter(toFooterForm(s));
+  };
 
   const doSave = () => {
     setAttempted(true);
     setProblem(null);
-    if (Object.keys(live).length > 0) {
+    if (Object.keys(live).length > 0 || Object.keys(liveFooter).length > 0) {
       setProblem("Some fields need a look. They are marked above.");
       return;
     }
-    save.mutate(toDraftBody(values, base.revision), {
-      onSuccess: (s) => {
-        setBase({ form: toForm(s), revision: s.draft_revision ?? null });
-        setValues(toForm(s));
-        setAttempted(false);
-        showNotice("Draft saved");
+    save.mutate(
+      { ...toDraftBody(values, base.revision), footer: toFooterBody(footer) },
+      {
+        onSuccess: (s) => {
+          reset(s);
+          setAttempted(false);
+          showNotice("Draft saved");
+        },
+        onError: (e) => {
+          if (e instanceof ApiError && e.code === "STALE_VERSION") return setStale(true);
+          const split = splitFieldErrors(e);
+          const { errors, rest } = mapSiteError(e);
+          const footerOnly = Object.keys(split.footer).length > 0;
+          setFooterApi(split.footer);
+          setApiErrors(footerOnly ? {} : errors);
+          setProblem(footerOnly ? "Some fields need a look. They are marked above." : (rest ?? "Some fields need a look. They are marked above."));
+        },
       },
-      onError: (e) => {
-        if (e instanceof ApiError && e.code === "STALE_VERSION") return setStale(true);
-        const { errors, rest } = mapSiteError(e);
-        setApiErrors(errors);
-        setProblem(rest ?? "Some fields need a look. They are marked above.");
-      },
-    });
+    );
   };
 
   const reload = async () => {
     setReloading(true);
     try {
       const fresh = await reloadSite(qc);
-      setBase({ form: toForm(fresh), revision: fresh.draft_revision ?? null });
-      setValues(toForm(fresh));
+      reset(fresh);
       setApiErrors({});
+      setFooterApi({});
     } finally {
       setReloading(false);
       setStale(false);
@@ -151,10 +183,19 @@ export function SiteEditor({ site }: { site: Site }) {
               <HomeFields values={values} errors={shown} disabled={!canEdit || save.isPending} onChange={change} />
             </div>
           </section>
+          <section id="footer" aria-labelledby="footer-title" className="mt-6 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="footer-title" className="font-display text-lg leading-snug text-foreground">Footer</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">The note, social links and links at the foot of every store page.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <FooterFields values={footer} errors={shownFooter} disabled={!canEdit || save.isPending} onChange={changeFooter} />
+            </div>
+          </section>
           {site.readiness.length > 0 ? (
             <ul aria-label="Before publishing" className="mt-4 border border-border px-4 py-2 text-sm">
               {site.readiness.map((i) => (
-                <li key={i.code}>
+                <li key={`${i.code}-${i.message}`}>
                   <a href={`#${i.section}`} onClick={(e) => { e.preventDefault(); jumpTo(i); }} className={i.level === "required" ? "flex min-h-11 items-center font-medium text-foreground underline-offset-4 hover:underline sm:min-h-8" : "flex min-h-11 items-center text-muted-foreground underline-offset-4 hover:underline sm:min-h-8"}>
                     {i.message}
                   </a>
@@ -176,7 +217,7 @@ export function SiteEditor({ site }: { site: Site }) {
         problem={problem}
         publishReason={publishReason}
         onSave={doSave}
-        onDiscard={() => (dirty ? (setValues(base.form), setApiErrors({}), setAttempted(false), setProblem(null)) : setAsk("discard"))}
+        onDiscard={() => (dirty ? (setValues(base.form), setFooter(base.footer), setApiErrors({}), setFooterApi({}), setAttempted(false), setProblem(null)) : setAsk("discard"))}
         onPublish={() => setAsk("publish")}
         onHistory={() => setAsk("history")}
       />

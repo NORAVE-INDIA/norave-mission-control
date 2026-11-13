@@ -32,6 +32,11 @@ export type DraftBody = {
     cta: { label: string; href: string } | null;
     hero: { asset_id: string; focus: { x: number; y: number } } | null;
   };
+  footer?: {
+    note: string;
+    social: { network: string; href: string }[];
+    columns: { title: string; links: { label: string; href: string; on: boolean }[] }[];
+  };
 };
 
 export function useSaveDraft() {

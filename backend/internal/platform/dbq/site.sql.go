@@ -240,6 +240,18 @@ func (q *Queries) LockSiteTable(ctx context.Context) error {
 	return err
 }
 
+const productOnStore = `-- name: ProductOnStore :one
+SELECT EXISTS (SELECT 1 FROM catalog_public.products_v1 WHERE slug = $1)::boolean AS on_store
+`
+
+// Whether a store product page exists for this web address right now (active, not in the trash).
+func (q *Queries) ProductOnStore(ctx context.Context, slug string) (bool, error) {
+	row := q.db.QueryRow(ctx, productOnStore, slug)
+	var on_store bool
+	err := row.Scan(&on_store)
+	return on_store, err
+}
+
 const publishSiteDraft = `-- name: PublishSiteDraft :exec
 UPDATE content.site_versions SET status = 'published', payload = $1, published_at = now(),
   published_by = $2, published_by_name = $3, note = $4,

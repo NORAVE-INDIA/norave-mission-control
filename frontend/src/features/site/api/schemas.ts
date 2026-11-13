@@ -21,8 +21,17 @@ export const homeSchema = z.object({
 });
 export type Home = z.infer<typeof homeSchema>;
 
+/** The footer (S6f). A link that is off waits for its page to be on the store. */
+export const footerSchema = z.object({
+  note: z.string().default(""),
+  social: z.array(z.object({ network: z.string(), href: z.string() })).default([]),
+  columns: z.array(z.object({ title: z.string(), links: z.array(z.object({ label: z.string(), href: z.string(), on: z.boolean() })).default([]) })).default([]),
+});
+export type Footer = z.infer<typeof footerSchema>;
+
 export const siteSchema = z.object({
   home: homeSchema,
+  footer: footerSchema.default({ note: "", social: [], columns: [] }),
   draft_revision: z.number().nullish(),
   published_version: z.number().nullish(),
   published_at: z.string().nullish(),

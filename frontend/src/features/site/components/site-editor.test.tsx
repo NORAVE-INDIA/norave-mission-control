@@ -74,7 +74,12 @@ describe("site editor fields", () => {
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(screen.getByText("Draft saved")).toBeInTheDocument());
     const body = JSON.parse(String(calls[0].init.body));
-    expect(body).toEqual({ revision: null, home: { eyebrow: "Autumn", headline: "New headline", body: "Hand finished.", cta: null, hero: { asset_id: "a1", focus: { x: 50, y: 50 } } } });
+    expect(body).toEqual({
+      revision: null,
+      home: { eyebrow: "Autumn", headline: "New headline", body: "Hand finished.", cta: null, hero: { asset_id: "a1", focus: { x: 50, y: 50 } } },
+      // The footer travels with every save, unchanged here.
+      footer: { note: "", social: [], columns: [] },
+    });
   });
 });
 

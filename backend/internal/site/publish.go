@@ -59,9 +59,13 @@ func (s *Service) Publish(ctx context.Context, actor Actor, in PublishInput) (*V
 		if err != nil {
 			return err
 		}
-		for _, it := range readiness(flatDraft) {
+		items, err := tx.readinessOf(ctx, draft, flatDraft)
+		if err != nil {
+			return err
+		}
+		for _, it := range items {
 			if it.Level == levelRequired {
-				return &httpapi.Problem{Status: http.StatusUnprocessableEntity, Code: "NOT_READY", Message: "Finish the items below before publishing.", Items: readiness(flatDraft)}
+				return &httpapi.Problem{Status: http.StatusUnprocessableEntity, Code: "NOT_READY", Message: "Finish the items below before publishing.", Items: items}
 			}
 		}
 		pub, hasPub, err := tx.published(ctx)
@@ -327,7 +331,7 @@ func (s *Service) Restore(ctx context.Context, actor Actor, n int, replaceDraft 
 		}
 		from := int32(n) //nolint:gosec // checked by the handler
 		if _, err := q.InsertSiteDraft(ctx, dbq.InsertSiteDraftParams{
-			Payload: mustJSON(withHome(base, home)), EditorMeta: mustJSON(meta), CreatedBy: nilIfEmpty(actor.ID), RestoredFrom: &from,
+			Payload: mustJSON(restoredPayload(base, home, old.payload)), EditorMeta: mustJSON(meta), CreatedBy: nilIfEmpty(actor.ID), RestoredFrom: &from,
 		}); err != nil {
 			return fmt.Errorf("restore site: %w", err)
 		}
@@ -398,4 +402,14 @@ func (s *Service) addThumbs(ctx context.Context, res *publish.Result) error {
 		}
 	}
 	return nil
+}
+
+// restoredPayload is the current document with the home and the footer of an old version put back. A version
+// from before the footer was edited here keeps today's footer.
+func restoredPayload(base, home, old map[string]any) map[string]any {
+	out := withHome(base, home)
+	if f, ok := old["footer"]; ok {
+		out["footer"] = f
+	}
+	return out
 }

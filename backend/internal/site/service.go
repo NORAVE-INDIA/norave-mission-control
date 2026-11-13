@@ -177,6 +177,7 @@ func (s *Service) flat(ctx context.Context, d document) (map[string]any, error) 
 		f := d.focus()
 		out["hero_alt"], out["hero_focus"] = alt, fmt.Sprintf("%d%% %d%%", f.X, f.Y)
 	}
+	footerFlat(footerOf(d.payload), out)
 	return out, nil
 }
 
@@ -230,7 +231,10 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 	if err != nil {
 		return nil, err
 	}
-	v.Readiness = readiness(flatShown)
+	if v.Readiness, err = s.readinessOf(ctx, shown, flatShown); err != nil {
+		return nil, err
+	}
+	v.Footer = footerOf(shown.payload)
 	if hasDraft {
 		v.HasUnpublished = true
 		if hasPub {
@@ -245,6 +249,13 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 		v.CanEdit, v.CanPublish = auth.Can(pr.Role, auth.PermContentEdit), auth.Can(pr.Role, auth.PermPublishRun)
 	}
 	return v, nil
+}
+
+// readinessOf is everything the site still needs: the home items and every footer link that leads nowhere.
+func (s *Service) readinessOf(ctx context.Context, d document, flat map[string]any) ([]Item, error) {
+	out := readiness(flat)
+	more, err := footerReadiness(ctx, s.q, footerOf(d.payload))
+	return append(out, more...), err
 }
 
 func sameFlat(a, b map[string]any) bool {
@@ -378,7 +389,22 @@ func mediaProblem(err error, id string) error {
 // SaveDraft saves the home text into the working draft, creating it from the published document (or the
 // starter) the first time. revision is nil when the person has no draft yet.
 func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*View, error) {
-	home, meta, bad, perr := checkHome(in.Home)
+	var home, meta, footer map[string]any
+	bad := map[string]string{}
+	var perr error
+	if in.Home == nil && in.Footer == nil {
+		return nil, problem(http.StatusBadRequest, "VALIDATION", "There is nothing to save.")
+	}
+	if in.Home != nil {
+		home, meta, bad, perr = checkHome(*in.Home)
+	}
+	if in.Footer != nil {
+		var footerBad map[string]string
+		footer, footerBad = checkFooter(*in.Footer)
+		for k, v := range footerBad {
+			bad[k] = v
+		}
+	}
 	if len(bad) > 0 {
 		return nil, &httpapi.Problem{Status: http.StatusBadRequest, Code: "VALIDATION", Message: "Please check the highlighted fields.", Fields: bad}
 	}
@@ -411,14 +437,24 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 		if err != nil {
 			return err
 		}
+		var oldFlat map[string]any
 		if has {
 			base = draft.payload
-		}
-		oldFlat := map[string]any{}
-		if has {
 			oldFlat, _ = tx.flat(ctx, draft)
+		} else if oldFlat, err = tx.publishedFlat(ctx); err != nil {
+			return err
+		}
+		// A part not sent keeps what is there now, the photograph notes included.
+		if home == nil {
+			home = document{payload: base}.home()
+			if meta, err = tx.currentMeta(ctx, draft, has); err != nil {
+				return err
+			}
 		}
 		payload := withHome(base, home)
+		if footer != nil {
+			payload["footer"] = footer
+		}
 		if has {
 			err = q.UpdateSiteDraft(ctx, dbq.UpdateSiteDraftParams{Payload: mustJSON(payload), EditorMeta: mustJSON(meta)})
 		} else {
@@ -448,6 +484,28 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 	return s.Get(ctx)
 }
 
+// currentMeta is the editor notes a save keeps when it does not change the home: the draft's, else the
+// published row's.
+func (s *Service) currentMeta(ctx context.Context, draft document, has bool) (map[string]any, error) {
+	if has {
+		return draft.meta, nil
+	}
+	pub, ok, err := s.published(ctx)
+	if err != nil || !ok {
+		return map[string]any{}, err
+	}
+	return pub.meta, nil
+}
+
+// publishedFlat is the published site as flat fields, or none, so the first draft records what it changed.
+func (s *Service) publishedFlat(ctx context.Context) (map[string]any, error) {
+	pub, ok, err := s.published(ctx)
+	if err != nil || !ok {
+		return map[string]any{}, err
+	}
+	return s.flat(ctx, pub)
+}
+
 // baseDocument is the document a new draft starts from: the published one, or the starter.
 func (s *Service) baseDocument(ctx context.Context) (map[string]any, error) {
 	pub, ok, err := s.published(ctx)
@@ -471,7 +529,7 @@ func withHome(base map[string]any, home map[string]any) map[string]any {
 }
 
 func changedFields(a, b map[string]any) []string {
-	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus"}
+	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns"}
 	out := []string{}
 	for _, k := range keys {
 		if fmt.Sprint(a[k]) != fmt.Sprint(b[k]) {

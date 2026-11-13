@@ -47,3 +47,7 @@ FROM content.site_versions WHERE status <> 'draft' ORDER BY version DESC LIMIT s
 
 -- name: SiteHeroAsset :one
 SELECT id, alt_text, variants FROM catalog.media_assets WHERE id = $1;
+
+-- name: ProductOnStore :one
+-- Whether a store product page exists for this web address right now (active, not in the trash).
+SELECT EXISTS (SELECT 1 FROM catalog_public.products_v1 WHERE slug = $1)::boolean AS on_store;

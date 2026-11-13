@@ -1,6 +1,6 @@
 // Package site edits and publishes the home text and photograph of the store. The document is
 // content.site_versions: one working draft at most, one published row, older ones archived. S5b edits only
-// payload.home; every other key (brand, nav, footer, seo, announcement) is copied untouched.
+// payload.home, S6f adds payload.footer; every other key (brand, nav, seo, announcement) is copied untouched.
 package site
 
 import "time"
@@ -45,6 +45,7 @@ type Item struct {
 // View is the answer of GET /site: the working draft when there is one, else the published home.
 type View struct {
 	Home             Home       `json:"home"`
+	Footer           Footer     `json:"footer"`
 	DraftRevision    *int       `json:"draft_revision"`
 	PublishedVersion *int       `json:"published_version"`
 	PublishedAt      *time.Time `json:"published_at"`
@@ -54,10 +55,12 @@ type View struct {
 	CanPublish       bool       `json:"can_publish"`
 }
 
-// DraftInput is the body of PUT /site/draft. Revision is nil when no draft exists yet.
+// DraftInput is the body of PUT /site/draft. Revision is nil when no draft exists yet. A part left out (nil)
+// keeps what the draft or the published site has.
 type DraftInput struct {
-	Revision *int      `json:"revision"`
-	Home     HomeInput `json:"home"`
+	Revision *int       `json:"revision"`
+	Home     *HomeInput `json:"home"`
+	Footer   *Footer    `json:"footer"`
 }
 
 // HomeInput is the home text a person typed.

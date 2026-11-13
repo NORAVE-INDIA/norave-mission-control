@@ -73,6 +73,9 @@ var SiteFields = []Field{
 	{Key: "cta_href", Label: "Button link", Kind: KindText},
 	{Key: "hero_asset_id", Label: "Photograph", Kind: KindImage, AltKey: "hero_alt"},
 	{Key: "hero_focus", Label: "Photograph focus point", Kind: KindText},
+	{Key: "footer_note", Label: "Footer note", Kind: KindText},
+	{Key: "footer_social", Label: "Footer social links", Kind: KindText},
+	{Key: "footer_columns", Label: "Footer links", Kind: KindText},
 }
 
 // FieldKeys lists the keys of a table, for building and checking snapshots.
