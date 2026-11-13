@@ -38,6 +38,9 @@ export function sameBrand(a: BrandValues, b: BrandValues): boolean {
 }
 
 const CONTROL = /[\u0000-\u001f\u007f]/;
+
+/** Letters as the server counts them: an emoji is one, not two. */
+export const letters = (v: string) => [...v.trim()].length;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@.]+$/;
 
 /** A phone number the server keeps: digits and spaces, an optional plus first, 8 to 15 digits. */
@@ -49,7 +52,7 @@ export function goodPhone(p: string): boolean {
 
 function line(e: BrandErrors, field: string, value: string, max: number, what: string) {
   if (CONTROL.test(value)) e[field] = "Remove the special characters.";
-  else if (value.trim().length > max) e[field] = `Keep the ${what} to ${max} characters or fewer.`;
+  else if (letters(value) > max) e[field] = `Keep the ${what} to ${max} characters or fewer.`;
 }
 
 function email(e: BrandErrors, field: string, value: string) {

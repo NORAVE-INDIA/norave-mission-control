@@ -100,7 +100,7 @@ func TestContactReadinessAndPage(t *testing.T) {
 		t.Error("the contact page has something to show once there is an email or an officer")
 	}
 	p := pages{contact: true}
-	for _, href := range []string{"/contact", "/contact#grievance-officer", "/contact/"} {
+	for _, href := range []string{"/contact", "/contact#care", "/contact/"} {
 		if live, err := p.live(t.Context(), href); err != nil || !live {
 			t.Errorf("%s should be live: %v %v", href, live, err)
 		}
@@ -115,5 +115,18 @@ func TestBrandFlat(t *testing.T) {
 	brandFlat(Brand{"NORAVE", "ESTD 2026"}, Contact{Email: "a@b.co", Grievance: Grievance{Name: "A", Designation: "B", Email: "a@b.co"}}, out)
 	if out["brand_name"] != "NORAVE" || out["brand_tagline"] != "ESTD 2026" || out["contact_email"] != "a@b.co" || out["grievance"] != "A, B, a@b.co" {
 		t.Errorf("flat: %v", out)
+	}
+}
+
+func TestOfficerLink(t *testing.T) {
+	careOnly := pages{contact: true}
+	if live, _ := careOnly.live(t.Context(), "/contact#grievance-officer"); live {
+		t.Error("a link to the officer needs an officer on the page")
+	}
+	if live, _ := careOnly.live(t.Context(), "/contact?x=1#top"); !live {
+		t.Error("other links to the contact page are live once it has details")
+	}
+	if live, _ := (pages{contact: true, officer: true}).live(t.Context(), "/contact#grievance-officer"); !live {
+		t.Error("with an officer the link lands")
 	}
 }

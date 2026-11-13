@@ -14,6 +14,8 @@ describe("brand and contact form", () => {
   it("asks for the name and refuses long lines", () => {
     expect(validateBrand({ ...blank, name: "  " })["brand.name"]).toMatch(/Give the store its name/);
     expect(validateBrand({ ...blank, tagline: "a".repeat(41) })["brand.tagline"]).toMatch(/40 characters/);
+    // An emoji is one letter, as the server counts it.
+    expect(validateBrand({ ...blank, tagline: "\u{1F920}".repeat(21) })).toEqual({});
   });
 
   it("refuses an email or phone that cannot be used", () => {

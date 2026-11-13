@@ -5,7 +5,7 @@ import { useId } from "react";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { Input } from "@/components/ui/input";
 
-import { BRAND_MAX, type BrandErrors, type BrandValues } from "../lib/brand-form";
+import { BRAND_MAX, letters, type BrandErrors, type BrandValues } from "../lib/brand-form";
 
 type Props = { values: BrandValues; errors: BrandErrors; disabled: boolean; onChange: (next: BrandValues) => void };
 
@@ -13,7 +13,7 @@ const INPUT = "h-11 text-base sm:h-9 sm:text-sm";
 
 /** Letters used of the most allowed, read the same way as the other counters. */
 function Count({ value, max }: { value: string; max: number }) {
-  const n = value.trim().length;
+  const n = letters(value);
   return <span className={n > max ? "text-danger tabular-nums" : "tabular-nums"}>{n} of {max}</span>;
 }
 

@@ -224,7 +224,8 @@ func footerFlat(f Footer, out map[string]any) {
 // contact page when the document itself fills it in (it is published together with the link to it).
 type pages struct {
 	q       *dbq.Queries
-	contact bool
+	contact bool // the contact page has something to show
+	officer bool // and it shows the grievance officer, so a link to #grievance-officer lands
 }
 
 // live says whether a link leads to a page that exists today: an https address (its shape is checked already),
@@ -234,8 +235,11 @@ func (p pages) live(ctx context.Context, href string) (bool, error) {
 	if !strings.HasPrefix(href, "/") {
 		return true, nil
 	}
-	path := href
-	if i := strings.IndexAny(path, "?#"); i >= 0 {
+	path, fragment := href, ""
+	if i := strings.Index(path, "#"); i >= 0 {
+		path, fragment = path[:i], path[i+1:]
+	}
+	if i := strings.Index(path, "?"); i >= 0 {
 		path = path[:i]
 	}
 	path = strings.TrimSuffix(path, "/")
@@ -243,6 +247,8 @@ func (p pages) live(ctx context.Context, href string) (bool, error) {
 	switch {
 	case path == "":
 		return true, nil
+	case path == "/contact" && fragment == "grievance-officer":
+		return p.officer, nil
 	case path == "/contact":
 		return p.contact, nil
 	case isProduct && slug != "" && !strings.Contains(slug, "/"):

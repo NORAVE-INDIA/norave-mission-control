@@ -263,7 +263,7 @@ func (s *Service) readinessOf(ctx context.Context, d document, flat map[string]a
 	out := readiness(flat)
 	f := footerOf(d.payload)
 	c := contactOf(d.payload)
-	p := pages{q: s.q, contact: c.hasPage()}
+	p := pages{q: s.q, contact: c.hasPage(), officer: c.Grievance.Name != ""}
 	out = append(out, contactReadiness(c)...)
 	for _, part := range []func() ([]Item, error){
 		func() ([]Item, error) {
@@ -433,39 +433,29 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 		home, meta, bad, perr = checkHome(*in.Home)
 	}
 	if in.Footer != nil {
-		var footerBad map[string]string
-		footer, footerBad = checkFooter(*in.Footer)
-		for k, v := range footerBad {
-			bad[k] = v
-		}
+		var more map[string]string
+		footer, more = checkFooter(*in.Footer)
+		merge(bad, more)
 	}
 	if in.Announcement != nil {
-		var annBad map[string]string
-		announcement, annBad = checkAnnouncement(*in.Announcement)
-		for k, v := range annBad {
-			bad[k] = v
-		}
+		var more map[string]string
+		announcement, more = checkAnnouncement(*in.Announcement)
+		merge(bad, more)
 	}
 	if in.Nav != nil {
-		var navBad map[string]string
-		nav, navBad = checkNav(*in.Nav)
-		for k, v := range navBad {
-			bad[k] = v
-		}
+		var more map[string]string
+		nav, more = checkNav(*in.Nav)
+		merge(bad, more)
 	}
 	if in.Brand != nil {
 		var more map[string]string
 		brand, more = checkBrand(*in.Brand)
-		for k, v := range more {
-			bad[k] = v
-		}
+		merge(bad, more)
 	}
 	if in.Contact != nil {
 		var more map[string]string
 		contact, more = checkContact(*in.Contact)
-		for k, v := range more {
-			bad[k] = v
-		}
+		merge(bad, more)
 	}
 	if len(bad) > 0 {
 		return nil, &httpapi.Problem{Status: http.StatusBadRequest, Code: "VALIDATION", Message: "Please check the highlighted fields.", Fields: bad}
@@ -611,6 +601,13 @@ func changedFields(a, b map[string]any) []string {
 		}
 	}
 	return out
+}
+
+// merge adds the refusals of one part of the site to the rest.
+func merge(bad, more map[string]string) {
+	for k, v := range more {
+		bad[k] = v
+	}
 }
 
 func nilIfEmpty(s string) *string {
