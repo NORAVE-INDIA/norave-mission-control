@@ -19,8 +19,8 @@ func TestRegistry(t *testing.T) {
 			t.Fatalf("duplicate integration %s", in.Key)
 		}
 		seen[in.Key] = true
-		if in.Live() != (in.Key == "turnstile" || in.Key == "amazon" || in.Key == "google_places" || in.Key == "resend") {
-			t.Errorf("%s: only turnstile, amazon, google_places and resend are live today", in.Key)
+		if in.Live() != (in.Key == "turnstile" || in.Key == "amazon" || in.Key == "google_places" || in.Key == "resend" || in.Key == "gmail") {
+			t.Errorf("%s: only turnstile, amazon, google_places, resend and gmail are live today", in.Key)
 		}
 		if in.Live() && in.Tester == nil {
 			t.Errorf("%s is live and needs a tester", in.Key)
@@ -37,7 +37,7 @@ func TestRegistry(t *testing.T) {
 			}
 		}
 	}
-	for _, key := range []string{"turnstile", "razorpay", "shiprocket", "resend", "amazon", "google_places"} {
+	for _, key := range []string{"turnstile", "razorpay", "shiprocket", "resend", "gmail", "amazon", "google_places"} {
 		if _, ok := Find(key); !ok {
 			t.Errorf("%s missing", key)
 		}
