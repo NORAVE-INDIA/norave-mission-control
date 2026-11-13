@@ -6,7 +6,6 @@ import { useId, useState } from "react";
 import { MediaPicker } from "@/components/shared/media-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useMediaAsset } from "@/features/media/api/hooks";
@@ -14,9 +13,8 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
 import { signatureSrc, useAddSignature, useSaveSeller, type Seller, type SellerInput, type SellerProfile } from "../api/seller";
+import { BUTTON, Field, Section } from "./form-bits";
 import { SignaturePad } from "./signature-pad";
-
-const BUTTON = "h-11 px-4 sm:h-9";
 
 function toInput(p: SellerProfile | null): SellerInput {
   return {
@@ -37,44 +35,6 @@ function toInput(p: SellerProfile | null): SellerInput {
     terms: p?.terms ?? "",
     footer: p?.footer ?? "",
   };
-}
-
-type FieldProps = {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  error?: string;
-  hint?: string;
-  max: number;
-  inputMode?: "text" | "numeric" | "email" | "tel";
-  upper?: boolean;
-  className?: string;
-};
-
-/** One labelled text box with its hint or error underneath. */
-function Field({ id, label, value, onChange, error, hint, max, inputMode, upper, className }: FieldProps) {
-  return (
-    <div className={cn("grid min-w-0 gap-1.5", className)}>
-      <Label htmlFor={id}>{label}</Label>
-      <Input id={id} value={value} maxLength={max} inputMode={inputMode} aria-invalid={!!error} aria-describedby={`${id}-note`} onChange={(e) => onChange(upper ? e.target.value.toUpperCase() : e.target.value)} className="h-11 sm:h-9" />
-      <p id={`${id}-note`} className={cn("text-xs", error ? "text-danger" : "text-muted-foreground")}>
-        {error || hint || " "}
-      </p>
-    </div>
-  );
-}
-
-function Section({ title, text, children }: { title: string; text?: string; children: React.ReactNode }) {
-  return (
-    <section className="grid gap-4 border border-border p-4 sm:p-5">
-      <div className="flex flex-col gap-1">
-        <h2 className="font-display text-lg text-foreground">{title}</h2>
-        {text ? <p className="text-xs text-muted-foreground">{text}</p> : null}
-      </div>
-      {children}
-    </section>
-  );
 }
 
 /** The logo chosen from the media library, shown small with Change and Remove. */

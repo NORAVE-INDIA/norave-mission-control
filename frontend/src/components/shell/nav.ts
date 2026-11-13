@@ -67,7 +67,7 @@ export const NAV: NavGroup[] = [
   {
     label: "Money",
     items: [
-      { title: "Invoices", icon: ReceiptText },
+      { title: "Invoices", icon: ReceiptText, href: "/invoices", permission: "invoices.view" },
       { title: "Seller details", icon: Stamp, href: "/invoices/seller", permission: "seller.view" },
       { title: "Expenses", icon: Wallet },
       { title: "GST reports", icon: Landmark },
