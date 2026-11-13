@@ -1,3 +1,5 @@
+import { Markdown, MarkdownLine } from "@/components/shared/markdown";
+
 import { cssPosition } from "../lib/focus";
 import type { HomeValues } from "../lib/home-form";
 import { useHeroImage } from "./hero-field";
@@ -19,9 +21,13 @@ function Frame({ values, image, alt, frame }: FrameProps) {
           <img src={image} alt={alt} width={1920} height={1080} decoding="async" data-testid={`preview-${frame}`} className="absolute inset-0 size-full object-cover" style={{ objectPosition: cssPosition(hero.x, hero.y) }} />
         ) : null}
         <div className={`absolute inset-0 flex flex-col justify-end gap-1 p-3 ${image && hero ? "bg-gradient-to-t from-photo-shade via-photo-shade/30 to-transparent text-photo-text" : "text-foreground"} ${frame === "desktop" ? "sm:p-5" : ""}`}>
-          {values.eyebrow ? <p className="tracking-label text-[0.55rem] uppercase opacity-80 sm:text-[0.62rem]">{values.eyebrow}</p> : null}
-          <p className={`font-display leading-tight ${frame === "desktop" ? "text-lg sm:text-2xl" : "text-base"}`}>{values.headline || "Your headline"}</p>
-          {values.body ? <p className={`line-clamp-3 opacity-90 ${frame === "desktop" ? "max-w-md text-xs sm:text-sm" : "text-[0.7rem]"}`}>{values.body}</p> : null}
+          {values.eyebrow ? (
+            <p className="tracking-label text-[0.55rem] uppercase opacity-80 sm:text-[0.62rem]">
+              <MarkdownLine text={values.eyebrow} />
+            </p>
+          ) : null}
+          <p className={`font-display leading-tight ${frame === "desktop" ? "text-lg sm:text-2xl" : "text-base"}`}>{values.headline.trim() ? <MarkdownLine text={values.headline} /> : "Your headline"}</p>
+          {values.body.trim() ? <Markdown text={values.body} className={`max-h-[4.5lh] overflow-hidden opacity-90 ${frame === "desktop" ? "max-w-md text-xs sm:text-sm" : "text-[0.7rem]"}`} /> : null}
           {values.ctaLabel.trim() ? <span className="mt-1 inline-flex w-fit border border-current px-3 py-1 text-[0.65rem] tracking-wide uppercase">{values.ctaLabel.trim()}</span> : null}
         </div>
       </div>

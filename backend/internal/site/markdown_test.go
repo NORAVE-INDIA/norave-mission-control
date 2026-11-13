@@ -24,6 +24,7 @@ func TestCheckMarkdown(t *testing.T) {
 		},
 		{name: "an email address may be linked", src: "Write to <norave.india@gmail.com> or [us](mailto:norave.india@gmail.com)", kind: mdText, visible: 37},
 		{name: "pasted HTML counts as the words it shows", src: "Hi <b>there</b>", kind: mdText, visible: 15},
+		{name: "a line break is not a letter", src: "Made with\ncare", kind: mdText, visible: 13},
 		{name: "a link that runs code", src: "[x](javascript:alert(1))", kind: mdText, problem: "goes somewhere the store cannot link to"},
 		{name: "a plain http link", src: "[x](http://example.com)", kind: mdText, problem: "goes somewhere the store cannot link to"},
 		{name: "a link to another host by //", src: "[x](//evil.test)", kind: mdText, problem: "goes somewhere the store cannot link to"},

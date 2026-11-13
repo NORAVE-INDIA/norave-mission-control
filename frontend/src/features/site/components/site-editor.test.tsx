@@ -40,7 +40,7 @@ describe("site editor fields", () => {
     expect(screen.getByLabelText("Headline")).toHaveValue("Boots made to last");
     fireEvent.change(screen.getByLabelText("Eyebrow"), { target: { value: "e".repeat(41) } });
     expect(screen.getByText("41 of 40")).toBeInTheDocument();
-    expect(screen.getByText(/The eyebrow can be up to 40 characters/)).toBeInTheDocument();
+    expect(screen.getByText("Keep the eyebrow to 40 characters or fewer. This is 41.")).toBeInTheDocument();
   });
 
   it("does not nag about a half button until a save is tried, then says what is missing and sends nothing", async () => {

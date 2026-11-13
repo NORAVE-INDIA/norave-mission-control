@@ -1,4 +1,6 @@
 import type { Site } from "../api/schemas";
+import { markdownError } from "@/lib/markdown";
+
 import type { DraftBody } from "../api/hooks";
 
 /** The most each field may hold. The one table the form, the counters and the checks all read. */
@@ -56,14 +58,15 @@ export function goodLink(href: string): boolean {
 /** The same rules the server has, so mistakes show while typing. The server still has the last word. */
 export function validate(v: HomeValues): Errors {
   const e: Errors = {};
+  // Markdown: the limit counts the letters a shopper reads, with the server's own words.
   const text = (name: "eyebrow" | "headline" | "body", label: string) => {
-    const s = v[name];
-    if (s.length > LIMITS[name]) e[name] = `${label} can be up to ${LIMITS[name]} characters. This is ${s.length}.`;
-    else if (CONTROL.test(s)) e[name] = `${label} can only hold plain text.`;
+    const s = v[name].trim();
+    const msg = CONTROL.test(s) ? `The ${label} can only hold plain text.` : markdownError(s, name === "body" ? "text" : "line", label, LIMITS[name]);
+    if (msg) e[name] = msg;
   };
-  text("eyebrow", "The eyebrow");
-  text("headline", "The headline");
-  text("body", "The body text");
+  text("eyebrow", "eyebrow");
+  text("headline", "headline");
+  text("body", "body");
   const label = v.ctaLabel.trim();
   const href = v.ctaHref.trim();
   if (v.ctaLabel.length > LIMITS.ctaLabel) e.ctaLabel = `The button text can be up to ${LIMITS.ctaLabel} characters.`;

@@ -19,9 +19,16 @@ describe("HomePreview", () => {
   it("says it is not the live store and draws the words", () => {
     show(values());
     expect(screen.getByText("Preview, not the live store")).toBeInTheDocument();
-    expect(screen.getAllByText("Boots made to last")).toHaveLength(2);
+    // The headline is drawn word by word, so it is found by the words of its line.
+    expect(screen.getAllByText((_, el) => el?.tagName === "P" && el.textContent === "Boots made to last")).toHaveLength(2);
     expect(screen.getAllByText("Shop boots")).toHaveLength(2);
     expect(screen.getAllByText("Autumn")).toHaveLength(2);
+  });
+  it("shows bold, italic and lists as the store will", () => {
+    show(values({ headline: "Boots *made* to last", body: "Hand **finished**.\n\n- Calf leather" }));
+    expect(screen.getAllByText("made")[0].tagName).toBe("EM");
+    expect(screen.getAllByText("finished")[0].tagName).toBe("STRONG");
+    expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("Calf leather");
   });
   it("crops both frames on the focus point", () => {
     show(values());
