@@ -21,7 +21,7 @@ export function UserMenu() {
     <DropdownMenu onOpenChange={(open) => open && signOut.reset()}>
       <DropdownMenuTrigger
         aria-label={`Account menu for ${full_name}`}
-        className="inline-flex min-h-11 items-center gap-2 px-1 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-9"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 px-1 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-9"
       >
         <UserAvatar name={full_name} src={avatar_url} />
         <span className="hidden max-w-32 truncate sm:inline">{full_name}</span>
