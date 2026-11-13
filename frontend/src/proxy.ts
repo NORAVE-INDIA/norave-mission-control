@@ -27,3 +27,12 @@ export function proxy(request: NextRequest) {
     headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
   });
 }
+
+/**
+ * The brand photographs in public/brand skip the origin lock. The image resizer fetches them from
+ * this same server without the Worker's header, so locking them left the dashboard and sign in
+ * photographs blank on staging. They are the same public photographs the sign in page shows.
+ */
+export const config = {
+  matcher: ["/((?!brand/).*)"],
+};
