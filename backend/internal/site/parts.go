@@ -1,0 +1,50 @@
+package site
+
+// The parts of the site a save can carry besides the home text. To add a part: its field in DraftInput, a line in
+// empty, a line in checkParts, and its key in restoredPayload (publish.go) and changedFields (service.go).
+
+// empty says whether a save carries nothing at all.
+func (in DraftInput) empty() bool {
+	return in.Home == nil && in.Footer == nil && in.Announcement == nil && in.Nav == nil && in.Brand == nil &&
+		in.Contact == nil && in.Fonts == nil && in.SEO == nil
+}
+
+// checkParts validates every part sent with a save, except the home text, and returns each as the payload stores
+// it under its payload key, with all refusals together. A part left out is not in the map, so the draft keeps it.
+func checkParts(in DraftInput) (map[string]any, map[string]string) {
+	parts := map[string]any{}
+	bad := map[string]string{}
+	add := func(key string, v any, more map[string]string) {
+		parts[key] = v
+		merge(bad, more)
+	}
+	if in.Footer != nil {
+		v, more := checkFooter(*in.Footer)
+		add("footer", v, more)
+	}
+	if in.Announcement != nil {
+		v, more := checkAnnouncement(*in.Announcement)
+		add("announcement", v, more) // nil when the bar has no words: the store then shows none
+	}
+	if in.Nav != nil {
+		v, more := checkNav(*in.Nav)
+		add("nav", v, more)
+	}
+	if in.Brand != nil {
+		v, more := checkBrand(*in.Brand)
+		add("brand", v, more)
+	}
+	if in.Contact != nil {
+		v, more := checkContact(*in.Contact)
+		add("contact", v, more)
+	}
+	if in.Fonts != nil {
+		v, more := checkFonts(*in.Fonts)
+		add("fonts", v, more)
+	}
+	if in.SEO != nil {
+		v, more := checkSEO(*in.SEO)
+		add("seo", v, more)
+	}
+	return parts, bad
+}
