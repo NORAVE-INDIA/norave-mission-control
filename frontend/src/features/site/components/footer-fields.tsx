@@ -19,7 +19,7 @@ function SocialRow({ row, index, error, disabled, onChange, onRemove }: { row: F
   const ids = { network: useId(), href: useId() };
   const name = NETWORKS.find((n) => n.value === row.network)?.label ?? "social link";
   return (
-    <li className="grid gap-2 border-b border-border py-3 last:border-b-0 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-start">
+    <li className="grid gap-2 border-b border-border py-3 last:border-b-0 @md:grid-cols-[10rem_minmax(0,1fr)_auto] @md:items-start">
       <PxSelect id={ids.network} label={`Network of social link ${index + 1}`} value={row.network} onChange={(network) => onChange({ ...row, network })} items={NETWORK_ITEMS} disabled={disabled} invalid={!!error} className="h-11 w-full sm:h-9" />
       <div className="grid gap-1">
         <Input
@@ -75,7 +75,7 @@ export function FooterFields({ values, errors, disabled, onChange }: Props) {
         </div>
         {errors["footer.social"] ? <p className="text-xs text-danger">{errors["footer.social"]}</p> : null}
         {values.social.length > 0 ? (
-          <ul aria-label="Social links" className="border-y border-border">
+          <ul aria-label="Social links" className="@container border-y border-border">
             {values.social.map((s, i) => (
               <SocialRow key={s.key} row={s} index={i} error={errors[`footer.social.${i}`]} disabled={disabled} onChange={(next) => setSocial(i, next)} onRemove={() => onChange({ ...values, social: values.social.filter((x) => x.key !== s.key) })} />
             ))}
