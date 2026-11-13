@@ -528,10 +528,97 @@ type ContentSiteVersion struct {
 	RequestKey      *string    `json:"request_key"`
 }
 
+type FinanceInvoice struct {
+	ID              string      `json:"id"`
+	Status          string      `json:"status"`
+	Source          string      `json:"source"`
+	Reference       string      `json:"reference"`
+	Number          *string     `json:"number"`
+	Prefix          *string     `json:"prefix"`
+	Fy              *string     `json:"fy"`
+	Seq             *int32      `json:"seq"`
+	InvoiceDate     pgtype.Date `json:"invoice_date"`
+	BuyerName       string      `json:"buyer_name"`
+	BuyerGstin      string      `json:"buyer_gstin"`
+	BuyerPhone      string      `json:"buyer_phone"`
+	BuyerEmail      string      `json:"buyer_email"`
+	BillLine1       string      `json:"bill_line1"`
+	BillLine2       string      `json:"bill_line2"`
+	BillCity        string      `json:"bill_city"`
+	BillPincode     string      `json:"bill_pincode"`
+	BillState       string      `json:"bill_state"`
+	ShipSame        bool        `json:"ship_same"`
+	ShipName        string      `json:"ship_name"`
+	ShipLine1       string      `json:"ship_line1"`
+	ShipLine2       string      `json:"ship_line2"`
+	ShipCity        string      `json:"ship_city"`
+	ShipPincode     string      `json:"ship_pincode"`
+	ShipState       string      `json:"ship_state"`
+	PlaceOfSupply   string      `json:"place_of_supply"`
+	Notes           string      `json:"notes"`
+	SellerProfileID *string     `json:"seller_profile_id"`
+	Seller          []byte      `json:"seller"`
+	Interstate      bool        `json:"interstate"`
+	TaxablePaise    int64       `json:"taxable_paise"`
+	CgstPaise       int64       `json:"cgst_paise"`
+	SgstPaise       int64       `json:"sgst_paise"`
+	IgstPaise       int64       `json:"igst_paise"`
+	TotalPaise      int64       `json:"total_paise"`
+	AmountWords     string      `json:"amount_words"`
+	PdfKey          *string     `json:"pdf_key"`
+	PdfSha256       *string     `json:"pdf_sha256"`
+	CancelReason    *string     `json:"cancel_reason"`
+	CreatedBy       *string     `json:"created_by"`
+	CreatedByName   string      `json:"created_by_name"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedByName   string      `json:"updated_by_name"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+	IssuedBy        *string     `json:"issued_by"`
+	IssuedByName    *string     `json:"issued_by_name"`
+	IssuedAt        *time.Time  `json:"issued_at"`
+	CancelledBy     *string     `json:"cancelled_by"`
+	CancelledByName *string     `json:"cancelled_by_name"`
+	CancelledAt     *time.Time  `json:"cancelled_at"`
+}
+
 type FinanceInvoiceCounter struct {
 	Prefix     string `json:"prefix"`
 	Fy         string `json:"fy"`
 	NextNumber int32  `json:"next_number"`
+}
+
+type FinanceInvoiceEvent struct {
+	ID        string    `json:"id"`
+	InvoiceID string    `json:"invoice_id"`
+	Kind      string    `json:"kind"`
+	Detail    string    `json:"detail"`
+	ActorID   *string   `json:"actor_id"`
+	ActorName string    `json:"actor_name"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type FinanceInvoiceLine struct {
+	ID             string  `json:"id"`
+	InvoiceID      string  `json:"invoice_id"`
+	Position       int32   `json:"position"`
+	ProductID      *string `json:"product_id"`
+	VariantID      *string `json:"variant_id"`
+	Sku            string  `json:"sku"`
+	Description    string  `json:"description"`
+	Hsn            string  `json:"hsn"`
+	Quantity       int32   `json:"quantity"`
+	Unit           string  `json:"unit"`
+	PricePaise     int64   `json:"price_paise"`
+	DiscountPaise  int64   `json:"discount_paise"`
+	BaseRateBp     int32   `json:"base_rate_bp"`
+	OverRateBp     *int32  `json:"over_rate_bp"`
+	BandLimitPaise *int64  `json:"band_limit_paise"`
+	RateBp         int32   `json:"rate_bp"`
+	TaxablePaise   int64   `json:"taxable_paise"`
+	CgstPaise      int64   `json:"cgst_paise"`
+	SgstPaise      int64   `json:"sgst_paise"`
+	IgstPaise      int64   `json:"igst_paise"`
+	TotalPaise     int64   `json:"total_paise"`
 }
 
 type FinanceSellerProfile struct {

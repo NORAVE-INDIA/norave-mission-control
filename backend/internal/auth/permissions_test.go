@@ -78,3 +78,23 @@ func TestAmazonPermissions(t *testing.T) {
 		}
 	}
 }
+
+// Seller details and invoices: owners do everything; admins see and issue but never cancel or change the seller;
+// finance sees, issues and cancels; everyone else is refused.
+func TestInvoicePermissions(t *testing.T) {
+	type row struct{ sellerView, sellerManage, view, issue, cancel bool }
+	want := map[string]row{
+		"owner":      {true, true, true, true, true},
+		"admin":      {true, false, true, true, false},
+		"finance":    {true, false, true, true, true},
+		"editor":     {},
+		"operations": {},
+		"viewer":     {},
+	}
+	for role, w := range want {
+		got := row{Can(role, PermSellerView), Can(role, PermSellerManage), Can(role, PermInvoicesView), Can(role, PermInvoicesIssue), Can(role, PermInvoicesCancel)}
+		if got != w {
+			t.Errorf("%s: got %+v, want %+v", role, got, w)
+		}
+	}
+}

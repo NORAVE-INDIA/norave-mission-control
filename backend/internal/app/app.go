@@ -17,6 +17,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/seller"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
@@ -167,6 +168,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		amazon.Routes(r, amazonSvc)
 		leads.Routes(r, leadsSvc)
 		seller.Routes(r, seller.NewService(p.Pool, mediaBase, nil), stepUp)
+		invoice.Routes(r, invoice.NewService(p.Pool, p.Now))
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Require(auth.PermSystemView))
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger})

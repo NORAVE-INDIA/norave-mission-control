@@ -1,0 +1,185 @@
+package invoice
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
+)
+
+func ist(y int, m time.Month, d, h, min int) time.Time {
+	return time.Date(y, m, d, h, min, 0, 0, gst.IST)
+}
+
+func goodLine() LineInput {
+	return LineInput{Description: "Ranch Felt Hat, size M", HSN: "6505", Quantity: 1, Unit: "nos", PricePaise: 249900, RateBP: 500, SKU: " nrv-hat-m "}
+}
+
+func goodInput() Input {
+	return Input{Source: "blank", BuyerName: "  Test   Buyer ", BuyerPhone: "+91 98765 43210", BuyerEmail: " Buyer@Example.com ",
+		BillLine1: "12 Main Road", BillCity: "Test City", BillPincode: "110001", BillState: "07", ShipSame: true, Lines: []LineInput{goodLine()}}
+}
+
+func TestCleanTidies(t *testing.T) {
+	in, bad := goodInput().Clean()
+	if len(bad) != 0 {
+		t.Fatalf("unexpected errors: %v", bad)
+	}
+	if in.BuyerName != "Test Buyer" || in.BuyerPhone != "9876543210" || in.BuyerEmail != "buyer@example.com" {
+		t.Errorf("buyer not tidied: %+v", in)
+	}
+	if in.Lines[0].Unit != "NOS" || in.Lines[0].SKU != "NRV-HAT-M" {
+		t.Errorf("line not tidied: %+v", in.Lines[0])
+	}
+	if in.PlaceOfSupply() != "07" {
+		t.Errorf("place of supply = %q", in.PlaceOfSupply())
+	}
+	other := goodInput()
+	other.ShipSame, other.ShipLine1, other.ShipCity, other.ShipPincode, other.ShipState = false, "1 Road", "City", "400001", "27"
+	if got, _ := other.Clean(); got.PlaceOfSupply() != "27" {
+		t.Errorf("delivery state should be the place of supply, got %q", got.PlaceOfSupply())
+	}
+	same := goodInput()
+	same.ShipLine1, same.ShipState = "left over", "27"
+	if got, _ := same.Clean(); got.ShipLine1 != "" || got.ShipState != "" {
+		t.Errorf("a delivery address marked the same should be cleared: %+v", got)
+	}
+	blank := goodInput()
+	blank.Reference = "should go"
+	if got, _ := blank.Clean(); got.Reference != "" {
+		t.Errorf("a blank invoice keeps no reference, got %q", got.Reference)
+	}
+}
+
+func TestCleanRefuses(t *testing.T) {
+	tests := []struct {
+		name  string
+		edit  func(*Input)
+		field string
+	}{
+		{"unknown start", func(in *Input) { in.Source = "magic" }, "source"},
+		{"order without number", func(in *Input) { in.Source = SourceOrder }, "reference"},
+		{"order number with spaces", func(in *Input) { in.Source, in.Reference = SourceOrder, "NRV 12" }, "reference"},
+		{"amazon order wrong shape", func(in *Input) { in.Source, in.Reference = SourceAmazonOrder, "12345" }, "reference"},
+		{"bad date", func(in *Input) { in.InvoiceDate = "13/11/2026" }, "invoice_date"},
+		{"bad buyer GSTIN", func(in *Input) { in.BuyerGSTIN = "27AAPFU0939F1ZX" }, "buyer_gstin"},
+		{"short phone", func(in *Input) { in.BuyerPhone = "98765" }, "buyer_phone"},
+		{"bad email", func(in *Input) { in.BuyerEmail = "not an email" }, "buyer_email"},
+		{"bad PIN code", func(in *Input) { in.BillPincode = "012345" }, "bill_pincode"},
+		{"unknown state", func(in *Input) { in.BillState = "99" }, "bill_state"},
+		{"bad delivery PIN", func(in *Input) { in.ShipSame, in.ShipPincode = false, "12" }, "ship_pincode"},
+		{"long note", func(in *Input) { in.Notes = strings.Repeat("a", 301) }, "notes"},
+		{"line without description", func(in *Input) { in.Lines[0].Description = " " }, "lines.0.description"},
+		{"line bad HSN", func(in *Input) { in.Lines[0].HSN = "65" }, "lines.0.hsn"},
+		{"line bad unit", func(in *Input) { in.Lines[0].Unit = "KG" }, "lines.0.unit"},
+		{"line no quantity", func(in *Input) { in.Lines[0].Quantity = 0 }, "lines.0.quantity"},
+		{"line no price", func(in *Input) { in.Lines[0].PricePaise = 0 }, "lines.0.price_paise"},
+		{"line discount too big", func(in *Input) { in.Lines[0].DiscountPaise = 249901 }, "lines.0.discount_paise"},
+		{"line bad rate", func(in *Input) { in.Lines[0].RateBP = 700 }, "lines.0.rate_bp"},
+		{"line half a band", func(in *Input) { v := 1800; in.Lines[0].OverRateBP = &v }, "lines.0.rate_bp"},
+		{"line bad product id", func(in *Input) { v := "nope"; in.Lines[0].ProductID = &v }, "lines.0.description"},
+		{"line bad SKU", func(in *Input) { in.Lines[0].SKU = "a b" }, "lines.0.sku"},
+		{"too many lines", func(in *Input) {
+			for len(in.Lines) <= MaxLines {
+				in.Lines = append(in.Lines, goodLine())
+			}
+		}, "lines"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := goodInput()
+			tt.edit(&in)
+			_, bad := in.Clean()
+			if bad[tt.field] == "" {
+				t.Fatalf("want an error on %s, got %v", tt.field, bad)
+			}
+		})
+	}
+	ok := goodInput()
+	ok.Source, ok.Reference = SourceAmazonOrder, "402-1234567-1234567"
+	if _, bad := ok.Clean(); len(bad) != 0 {
+		t.Errorf("a real Amazon order number should pass: %v", bad)
+	}
+}
+
+func TestMissing(t *testing.T) {
+	if m := goodInput().Missing(); len(m) != 0 {
+		t.Errorf("a full form misses nothing, got %v", m)
+	}
+	empty := Input{ShipSame: false}
+	m := empty.Missing()
+	for _, f := range []string{"buyer_name", "bill_line1", "bill_city", "bill_pincode", "bill_state", "ship_line1", "ship_city", "ship_pincode", "ship_state", "lines"} {
+		if m[f] == "" {
+			t.Errorf("%s should be missing", f)
+		}
+	}
+}
+
+func TestPhone(t *testing.T) {
+	for in, want := range map[string]string{"98765 43210": "9876543210", "+91-98765-43210": "9876543210", "09876543210": "9876543210", "919876543210": "9876543210", "123": "123", "": ""} {
+		if got := Phone(in); got != want {
+			t.Errorf("Phone(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestDateRules(t *testing.T) {
+	now := ist(2026, time.November, 13, 10, 0)
+	last := ist(2026, time.November, 10, 12, 0)
+	tests := []struct {
+		name, picked string
+		now, last    time.Time
+		want         string // the date printed
+		bad          bool
+	}{
+		{"today when none picked", "", now, last, "2026-11-13", false},
+		{"the last date is allowed", "2026-11-10", now, last, "2026-11-10", false},
+		{"before the last invoice", "2026-11-09", now, last, "2026-11-09", true},
+		{"tomorrow", "2026-11-14", now, last, "2026-11-14", true},
+		{"last financial year", "2026-03-31", now, time.Time{}, "2026-03-31", true},
+		{"first day of the year", "2026-04-01", now, time.Time{}, "2026-04-01", false},
+		{"11:30 PM on 31 March is still the old year", "", ist(2027, time.March, 31, 23, 30), time.Time{}, "2027-03-31", false},
+		{"12:05 AM on 1 April is the new year", "", ist(2027, time.April, 1, 0, 5), time.Time{}, "2027-04-01", false},
+		{"on 1 April, 31 March belongs to last year", "2027-03-31", ist(2027, time.April, 1, 0, 5), time.Time{}, "2027-03-31", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d, msg := dateRules(tt.picked, tt.now, tt.last)
+			if got := d.Format(time.DateOnly); got != tt.want {
+				t.Errorf("date = %s, want %s", got, tt.want)
+			}
+			if (msg != "") != tt.bad {
+				t.Errorf("message = %q, want refused %v", msg, tt.bad)
+			}
+		})
+	}
+	// The year of the number follows the clock in IST, not the server's time zone.
+	if fy := gst.FinancialYear(ist(2027, time.March, 31, 23, 30)); fy != "26-27" {
+		t.Errorf("31 March 11:30 PM IST is in %s", fy)
+	}
+	if fy := gst.FinancialYear(ist(2027, time.April, 1, 0, 5)); fy != "27-28" {
+		t.Errorf("1 April 12:05 AM IST is in %s", fy)
+	}
+}
+
+func TestPreviewWithoutAddress(t *testing.T) {
+	in, _ := goodInput().Clean()
+	in.BillState = ""
+	p, err := preview(in, "03", in.PlaceOfSupply())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Interstate || p.Totals.CGSTPaise == 0 {
+		t.Errorf("with no address yet the tax should show as inside the home state: %+v", p)
+	}
+	if p.AmountWords != "Rupees Two Thousand Four Hundred Ninety Nine Only" {
+		t.Errorf("words = %q", p.AmountWords)
+	}
+}
+
+func TestLikeEscape(t *testing.T) {
+	if got := likeEscape(`50%_off\`); got != `50\%\_off\\` {
+		t.Errorf("likeEscape = %q", got)
+	}
+}

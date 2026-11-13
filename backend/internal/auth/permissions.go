@@ -38,6 +38,10 @@ const (
 	// Seller details on invoices: owners change them, admins and finance see them.
 	PermSellerView   Permission = "seller.view"
 	PermSellerManage Permission = "seller.manage"
+	// GST invoices: owners, admins and finance see and issue them; only owners and finance cancel one.
+	PermInvoicesView   Permission = "invoices.view"
+	PermInvoicesIssue  Permission = "invoices.issue"
+	PermInvoicesCancel Permission = "invoices.cancel"
 )
 
 // Role names, as stored in admin.staff_users.role.
@@ -57,6 +61,7 @@ var allPermissions = []Permission{
 	PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange,
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermSellerManage,
+	PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
 }
 
 // adminPermissions is everything except the Vault and changing integration keys, which stay with owners.
@@ -65,7 +70,7 @@ var adminPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
 	PermIntegrationsView, PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange,
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
-	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView,
+	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the
@@ -86,7 +91,7 @@ var rolePermissions = map[string][]Permission{
 	RoleAdmin:      adminPermissions,
 	RoleEditor:     editorPermissions,
 	RoleOperations: operationsPermissions,
-	RoleFinance:    append(staffPermissions[:len(staffPermissions):len(staffPermissions)], PermSellerView),
+	RoleFinance:    append(staffPermissions[:len(staffPermissions):len(staffPermissions)], PermSellerView, PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel),
 	RoleViewer:     staffPermissions,
 }
 

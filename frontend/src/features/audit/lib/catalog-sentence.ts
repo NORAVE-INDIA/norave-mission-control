@@ -51,6 +51,10 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "trending.rail_saved", label: "Trending rail settings saved" },
   { value: "seller.saved", label: "Seller details saved" },
   { value: "seller.signature_added", label: "Invoice signature added" },
+  { value: "invoice.draft_saved", label: "Invoice draft saved" },
+  { value: "invoice.issued", label: "Invoice issued" },
+  { value: "invoice.cancelled", label: "Invoice cancelled" },
+  { value: "invoice.discarded", label: "Invoice draft discarded" },
   { value: "subbrand.created", label: "Sub brand created" },
   { value: "subbrand.updated", label: "Sub brand changed" },
   { value: "subbrand.deleted", label: "Sub brand deleted" },
@@ -236,6 +240,22 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const how = a?.method === "typed" ? "typed" : a?.method === "uploaded" ? "uploaded" : "drawn";
       return `Added a signature for invoices, ${how}`;
     }
+    case "invoice.draft_saved": {
+      const a = item.after as { name?: string; created?: boolean } | null;
+      const what = (a?.name ?? "Draft invoice").replace(/^Draft invoice/, "a draft invoice");
+      return a?.created ? `Started ${what}` : `Saved ${what}`;
+    }
+    case "invoice.issued": {
+      const a = item.after as { name?: string; total?: number; buyer?: string } | null;
+      const to = a?.buyer ? ` to ${a.buyer}` : "";
+      return `Issued invoice ${a?.name ?? ""}${to}${typeof a?.total === "number" ? ` for ${formatPaise(a.total)}` : ""}`;
+    }
+    case "invoice.cancelled": {
+      const a = item.after as { name?: string; reason?: string } | null;
+      return `Cancelled invoice ${a?.name ?? ""}${a?.reason ? `: ${a.reason}` : ""}`;
+    }
+    case "invoice.discarded":
+      return "Discarded a draft invoice";
     case "variant.amazon_sku_set": {
       const a = item.after as { name?: string; sku?: string; amazon_sku?: string | null } | null;
       const what = `${a?.name ?? "a product"} (${a?.sku ?? "a size"})`;
