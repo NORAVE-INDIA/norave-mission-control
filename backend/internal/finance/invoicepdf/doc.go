@@ -4,7 +4,8 @@
 //
 // The same Doc always gives the same bytes: the creation date is the issue time, the fonts are embedded from
 // this package and nothing reads the clock, so the SHA-256 stored when an invoice is issued proves that a copy
-// sent again later is the original.
+// sent again later is the original. Changing the layout here changes the bytes of new prints only: an issued
+// invoice's stored PDF stays its original, and a reprint that no longer matches is refused rather than sent.
 package invoicepdf
 
 import (

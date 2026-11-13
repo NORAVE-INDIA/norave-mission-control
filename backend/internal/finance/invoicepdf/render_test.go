@@ -206,3 +206,19 @@ func TestWriteSample(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSignatureShrinksToFitButNeverGrows(t *testing.T) {
+	cases := []struct {
+		pw, ph int
+		w, h   float64
+	}{
+		{56, 18, 56, 18},     // small: kept at its own size
+		{600, 200, 156, 52},  // large: shrunk to the box height
+		{1200, 100, 180, 15}, // wide: shrunk to the box width
+	}
+	for _, c := range cases {
+		if w, h := fit(c.pw, c.ph, 180, 52); w != c.w || h != c.h {
+			t.Errorf("fit(%d, %d) = %v x %v, want %v x %v", c.pw, c.ph, w, h, c.w, c.h)
+		}
+	}
+}

@@ -525,14 +525,20 @@ func (p *page) signature(x, y, w, h float64) {
 		p.fail(errors.New("signature: the picture is empty"))
 		return
 	}
-	scale := min(w/float64(cfg.Width), h/float64(cfg.Height))
-	iw, ih := float64(cfg.Width)*scale, float64(cfg.Height)*scale
+	iw, ih := fit(cfg.Width, cfg.Height, w, h)
 	holder, err := gopdf.ImageHolderByBytes(sig)
 	if err != nil {
 		p.fail(err)
 		return
 	}
 	p.fail(p.pdf.ImageByHolder(holder, x+(w-iw)/2, y+(h-ih)/2, &gopdf.Rect{W: iw, H: ih}))
+}
+
+// fit sizes a picture of pw by ph pixels inside w by h points. It shrinks to fit and never enlarges, so a small
+// upload stays small instead of turning into a blurred block, the same as the paper on screen.
+func fit(pw, ph int, w, h float64) (float64, float64) {
+	scale := min(w/float64(pw), h/float64(ph), 1)
+	return float64(pw) * scale, float64(ph) * scale
 }
 
 // pageNumbers writes the invoice number and "Page 1 of 2" under every page.
