@@ -3,12 +3,13 @@ package site
 // Fonts (S6f): the heading font and the body font of the store, picked from a fixed set bundled with both apps.
 // The payload keeps only the key; the store maps it to its bundled font (store frontend src/lib/fonts.ts) and
 // Mission Control shows the same set (frontend src/features/site/lib/fonts.ts). Every font in the set has the
-// rupee sign. To add a font, add its line here and in both font lists.
+// rupee sign. The wordmark is the logo and keeps Gelasio whatever is picked. To add a font, add its line here and in both font lists.
 
 // font is one font of the set: the key the payload stores and the name people read.
 type font struct{ key, name string }
 
 var headingFonts = []font{
+	{"house", "House style"}, // today's look: Cormorant Garamond for big headlines, Gelasio for headings
 	{"gelasio", "Gelasio"},
 	{"cormorant", "Cormorant Garamond"},
 	{"playfair", "Playfair Display"},
@@ -17,11 +18,14 @@ var headingFonts = []font{
 
 var bodyFonts = []font{
 	{"inter", "Inter"},
+	{"dm-sans", "DM Sans"},
+	{"manrope", "Manrope"},
+	{"source-sans", "Source Sans 3"},
 }
 
 // The fonts the store uses until the owner picks others.
 const (
-	defaultHeading = "gelasio"
+	defaultHeading = "house"
 	defaultBody    = "inter"
 )
 
