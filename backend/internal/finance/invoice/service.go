@@ -410,6 +410,8 @@ func (s *Service) Products(ctx context.Context, q string) ([]ProductSize, error)
 			ps.Problem = "Add the HSN code in the product first."
 		case ps.RateBP == nil:
 			ps.Problem = "Add the GST rate in the product first."
+		case ps.PricePaise <= 0:
+			ps.Problem = "Set a price for this size in the product first."
 		}
 		out = append(out, ps)
 	}

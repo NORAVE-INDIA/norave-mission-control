@@ -320,7 +320,7 @@ const invoiceProducts = `-- name: InvoiceProducts :many
 SELECT p.id AS product_id, p.name AS product_name, p.status AS product_status, p.hsn_code,
        p.gst_rate_bp, p.gst_over_rate_bp, p.gst_band_limit_paise, p.net_quantity_unit,
        v.id AS variant_id, v.sku, v.size, v.colour,
-       COALESCE(ep.price_paise, v.price_paise)::bigint AS price_paise
+       COALESCE(ep.price_paise, v.price_paise, 0)::bigint AS price_paise
 FROM catalog.products p
 JOIN catalog.variants v ON v.product_id = p.id AND v.status = 'active'
 LEFT JOIN LATERAL catalog.effective_price(v.id, now()) AS ep(price_paise, mrp_paise, kind, starts_at, ends_at) ON true
@@ -346,7 +346,7 @@ type InvoiceProductsRow struct {
 	PricePaise        int64   `json:"price_paise"`
 }
 
-// Sizes to put on an invoice: name, size, SKU, today's price, HSN, unit and the GST rate rule. Draft products
+// Sizes to put on an invoice: name, size, SKU, today's price (0 when it has none yet), HSN, unit and GST rule. Draft products
 // are included (an invoice can be for anything sold), archived sizes and deleted products are not.
 func (q *Queries) InvoiceProducts(ctx context.Context, pattern string) ([]InvoiceProductsRow, error) {
 	rows, err := q.db.Query(ctx, invoiceProducts, pattern)

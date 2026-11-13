@@ -58,6 +58,9 @@ func (e *env) invoiceCleanup(counters ...counterSnap) {
 			`DELETE FROM finance.invoice_events WHERE invoice_id IN (SELECT id FROM finance.invoices WHERE buyer_name LIKE $1 OR created_by_name LIKE $1)`,
 			`DELETE FROM finance.invoice_lines WHERE invoice_id IN (SELECT id FROM finance.invoices WHERE buyer_name LIKE $1 OR created_by_name LIKE $1)`,
 			`DELETE FROM finance.invoices WHERE buyer_name LIKE $1 OR created_by_name LIKE $1`,
+			// The year test runs the service with a named clock actor, not a signed in person, so its audit rows
+			// are found by that name (this run's and any an interrupted run left).
+			`DELETE FROM admin.audit_log WHERE entity = 'invoice' AND actor_label ~ '^test-[0-9a-f]{8}-clock$'`,
 			`ALTER TABLE finance.invoices ENABLE TRIGGER invoices_guard`,
 			`ALTER TABLE finance.invoice_lines ENABLE TRIGGER invoice_lines_guard`,
 			`ALTER TABLE finance.invoice_events ENABLE TRIGGER invoice_events_append_only`,
@@ -135,6 +138,10 @@ func TestInvoicesHTTP(t *testing.T) {
 			if r := p.b.get("/v1/finance/invoices?q=" + e.prefix); r.code != 200 {
 				t.Errorf("%s list: %d %s", p.role, r.code, r.body)
 			}
+		}
+		// Sizes without a price yet must not break the product search.
+		if r := admin.b.get("/v1/finance/invoices/products?q="); r.code != 200 {
+			t.Errorf("product search: %d %s", r.code, r.body)
 		}
 		if r := e.newBrowser().get("/v1/finance/invoices"); r.code != 401 {
 			t.Errorf("signed out: %d", r.code)
