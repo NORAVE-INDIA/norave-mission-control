@@ -181,6 +181,7 @@ func (s *Service) flat(ctx context.Context, d document) (map[string]any, error) 
 	announcementFlat(announcementOf(d.payload), out)
 	navFlat(navOf(d.payload), out)
 	brandFlat(brandOf(d.payload), contactOf(d.payload), out)
+	fontsFlat(fontsOf(d.payload), out)
 	return out, nil
 }
 
@@ -241,6 +242,7 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 	v.Announcement = announcementOf(shown.payload)
 	v.Nav = navOf(shown.payload)
 	v.Brand, v.Contact = brandOf(shown.payload), contactOf(shown.payload)
+	v.Fonts = fontsOf(shown.payload)
 	if hasDraft {
 		v.HasUnpublished = true
 		if hasPub {
@@ -423,10 +425,10 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 	var home, meta, footer map[string]any
 	var announcement any
 	var nav []any
-	var brand, contact map[string]any
+	var brand, contact, fonts map[string]any
 	bad := map[string]string{}
 	var perr error
-	if in.Home == nil && in.Footer == nil && in.Announcement == nil && in.Nav == nil && in.Brand == nil && in.Contact == nil {
+	if in.Home == nil && in.Footer == nil && in.Announcement == nil && in.Nav == nil && in.Brand == nil && in.Contact == nil && in.Fonts == nil {
 		return nil, problem(http.StatusBadRequest, "VALIDATION", "There is nothing to save.")
 	}
 	if in.Home != nil {
@@ -455,6 +457,11 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 	if in.Contact != nil {
 		var more map[string]string
 		contact, more = checkContact(*in.Contact)
+		merge(bad, more)
+	}
+	if in.Fonts != nil {
+		var more map[string]string
+		fonts, more = checkFonts(*in.Fonts)
 		merge(bad, more)
 	}
 	if len(bad) > 0 {
@@ -518,6 +525,9 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 		}
 		if contact != nil {
 			payload["contact"] = contact
+		}
+		if fonts != nil {
+			payload["fonts"] = fonts
 		}
 		if has {
 			err = q.UpdateSiteDraft(ctx, dbq.UpdateSiteDraftParams{Payload: mustJSON(payload), EditorMeta: mustJSON(meta)})
@@ -593,7 +603,7 @@ func withHome(base map[string]any, home map[string]any) map[string]any {
 }
 
 func changedFields(a, b map[string]any) []string {
-	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "grievance"}
+	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "grievance", "font_heading", "font_body"}
 	out := []string{}
 	for _, k := range keys {
 		if fmt.Sprint(a[k]) != fmt.Sprint(b[k]) {
