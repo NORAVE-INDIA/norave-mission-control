@@ -183,6 +183,7 @@ func (s *Service) flat(ctx context.Context, d document) (map[string]any, error) 
 	brandFlat(brandOf(d.payload), contactOf(d.payload), out)
 	fontsFlat(fontsOf(d.payload), out)
 	seoFlat(seoOf(d.payload), out)
+	modeFlat(modeOf(d.payload), out)
 	return out, nil
 }
 
@@ -245,6 +246,7 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 	v.Brand, v.Contact = brandOf(shown.payload), contactOf(shown.payload)
 	v.Fonts = fontsOf(shown.payload)
 	v.SEO = seoOf(shown.payload)
+	v.Mode = modeOf(shown.payload)
 	if hasDraft {
 		v.HasUnpublished = true
 		if hasPub {
@@ -269,6 +271,7 @@ func (s *Service) readinessOf(ctx context.Context, d document, flat map[string]a
 	c := contactOf(d.payload)
 	p := pages{q: s.q, contact: c.hasPage(), officer: c.Grievance.Name != ""}
 	out = append(out, contactReadiness(c)...)
+	out = append(out, modeReadiness(modeOf(d.payload))...)
 	for _, part := range []func() ([]Item, error){
 		func() ([]Item, error) {
 			return textLinkReadiness(ctx, p, str(flat["body"]), "text under the headline", "text")
@@ -561,7 +564,7 @@ func withHome(base map[string]any, home map[string]any) map[string]any {
 }
 
 func changedFields(a, b map[string]any) []string {
-	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "grievance", "font_heading", "font_body", "seo_title", "seo_template", "seo_description"}
+	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "grievance", "font_heading", "font_body", "seo_title", "seo_template", "seo_description", "mode_state", "mode_title", "mode_body"}
 	out := []string{}
 	for _, k := range keys {
 		if fmt.Sprint(a[k]) != fmt.Sprint(b[k]) {
