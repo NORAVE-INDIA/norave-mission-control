@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical } from "lucide-react";
+import { Reorder, useDragControls, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,15 @@ export function moveId(ids: readonly string[], index: number, by: -1 | 1): strin
   if (to < 0 || to >= out.length) return out;
   [out[index], out[to]] = [out[to], out[index]];
   return out;
+}
+
+/** Dragging is offered only while a list has fewer rows than this. Longer lists keep the buttons, as there is no room to drag across. */
+export const DRAG_LIMIT = 10;
+
+/** The order a finished drag should report: the one shown, when it differs from the saved one. */
+export function orderToCommit(shown: readonly string[] | null, saved: readonly string[]): string[] | null {
+  if (!shown || shown.length !== saved.length || shown.every((id, i) => id === saved[i])) return null;
+  return [...shown];
 }
 
 type SortableListProps<T> = {
@@ -36,18 +46,45 @@ type SortableListProps<T> = {
   pending?: boolean;
   /** Leave the Move buttons out, for a list that is shown but cannot be ordered right now. */
   readOnly?: boolean;
+  /** Let a row be dragged by its handle too, while the list has fewer than DRAG_LIMIT rows. The buttons stay. Not for tiles. */
+  draggable?: boolean;
   className?: string;
 };
+
+type DragRowProps = { id: string; className: string; /** A save is running, so the handle does nothing. The row stays where it is so no open card closes. */ locked: boolean; onDragEnd: () => void; children: React.ReactNode; /** The class of the box that holds the handle and the buttons. */ boxClass: string; buttons: React.ReactNode };
+
+/** One row of a draggable list. It follows the pointer, the others open a gap and everything springs into place. */
+function DragRow({ id, className, locked, onDragEnd, children, boxClass, buttons }: DragRowProps) {
+  const drag = useDragControls();
+  const still = useReducedMotion() ?? false;
+  const handle = (
+    <div data-drag-handle aria-hidden tabIndex={-1} onPointerDown={(e) => !locked && drag.start(e)} className={cn("flex size-11 shrink-0 touch-none items-center justify-center text-muted-foreground sm:size-9", locked ? "opacity-50" : "cursor-grab active:cursor-grabbing")}>
+      <GripVertical aria-hidden strokeWidth={1.5} className="size-4" />
+    </div>
+  );
+  return (
+    <Reorder.Item as="li" value={id} dragListener={false} dragControls={drag} onDragEnd={onDragEnd} whileDrag={still ? undefined : { scale: 1.01 }} transition={still ? { duration: 0 } : { type: "spring", duration: 0.3, bounce: 0.1 }} className={cn(className, "relative bg-background")}>
+      {children}
+      <div className={boxClass}>
+        {handle}
+        {buttons}
+      </div>
+    </Reorder.Item>
+  );
+}
 
 /**
  * An ordered list changed with Move up and Move down buttons on every row. Works with a
  * keyboard, a screen reader and a thumb, and needs no drag. After a move the focus stays on
- * the same button of the item, so a person can press it again and again.
+ * the same button of the item, so a person can press it again and again. With `draggable`, and
+ * fewer than DRAG_LIMIT rows, a row can also be dragged by its handle.
  */
-export function SortableList<T>({ items, getId, getLabel, onReorder, renderItem, label, layout = "rows", disabled = false, pending = false, readOnly = false, className }: SortableListProps<T>) {
+export function SortableList<T>({ items, getId, getLabel, onReorder, renderItem, label, layout = "rows", disabled = false, pending = false, readOnly = false, draggable = false, className }: SortableListProps<T>) {
   const list = useRef<HTMLUListElement>(null);
   const focusNext = useRef<{ id: string; by: -1 | 1 } | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  // While a row is being dragged the order shown is kept here, and it is reported once, when the drag ends.
+  const [shown, setShown] = useState<string[] | null>(null);
 
   useEffect(() => {
     const target = focusNext.current;
@@ -68,30 +105,57 @@ export function SortableList<T>({ items, getId, getLabel, onReorder, renderItem,
   };
 
   const grid = layout === "tiles";
+  const ids = items.map(getId);
+  const canDrag = draggable && !grid && !readOnly && !disabled && items.length < DRAG_LIMIT;
+  const finishDrag = () => {
+    const next = orderToCommit(shown, ids);
+    setShown(null);
+    if (next && !pending) onReorder(next);
+  };
+  const ordered = canDrag && shown ? shown.map((id) => items[ids.indexOf(id)]).filter((x): x is T => x !== undefined) : items;
+  const listClass = cn(grid ? "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" : "divide-y divide-border border border-border", layout === "stacked" && "@container", className);
+  const rows = ordered.map((item) => {
+    const id = getId(item);
+    const index = ids.indexOf(id);
+    const name = getLabel(item);
+    const boxClass = cn("flex shrink-0 items-center", grid ? "justify-between" : "gap-0.5", layout === "stacked" && "order-first self-end @xl:order-none @xl:self-auto");
+    const buttons = (
+      <>
+        <Button type="button" variant="ghost" size="icon" data-move-id={id} data-move-by={-1} aria-label={`Move ${name} up`} disabled={disabled || index === 0} onClick={() => move(index, -1)} className="size-11 sm:size-9">
+          <ArrowUp aria-hidden strokeWidth={1.5} />
+        </Button>
+        <Button type="button" variant="ghost" size="icon" data-move-id={id} data-move-by={1} aria-label={`Move ${name} down`} disabled={disabled || index === items.length - 1} onClick={() => move(index, 1)} className="size-11 sm:size-9">
+          <ArrowDown aria-hidden strokeWidth={1.5} />
+        </Button>
+      </>
+    );
+    const rowClass = cn(grid ? "flex min-w-0 flex-col gap-1 border border-border p-2" : layout === "stacked" ? "flex min-w-0 flex-col gap-1 px-3 py-2 @xl:flex-row @xl:items-center @xl:gap-3 @xl:px-4" : "flex min-w-0 items-center gap-3 px-3 py-2 sm:px-4");
+    const content = <div className="min-w-0 flex-1">{renderItem(item, index)}</div>;
+    if (canDrag) {
+      return (
+        <DragRow key={id} id={id} className={rowClass} locked={pending} onDragEnd={finishDrag} boxClass={boxClass} buttons={buttons}>
+          {content}
+        </DragRow>
+      );
+    }
+    return (
+      <li key={id} className={rowClass}>
+        {content}
+        {readOnly ? null : <div className={boxClass}>{buttons}</div>}
+      </li>
+    );
+  });
   return (
     <>
-      <ul ref={list} aria-label={label} aria-busy={pending || undefined} className={cn(grid ? "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" : "divide-y divide-border border border-border", layout === "stacked" && "@container", className)}>
-        {items.map((item, index) => {
-          const id = getId(item);
-          const name = getLabel(item);
-          const buttons = (
-            <div className={cn("flex shrink-0 items-center", grid ? "justify-between" : "gap-0.5", layout === "stacked" && "order-first self-end @xl:order-none @xl:self-auto")}>
-              <Button type="button" variant="ghost" size="icon" data-move-id={id} data-move-by={-1} aria-label={`Move ${name} up`} disabled={disabled || index === 0} onClick={() => move(index, -1)} className="size-11 sm:size-9">
-                <ArrowUp aria-hidden strokeWidth={1.5} />
-              </Button>
-              <Button type="button" variant="ghost" size="icon" data-move-id={id} data-move-by={1} aria-label={`Move ${name} down`} disabled={disabled || index === items.length - 1} onClick={() => move(index, 1)} className="size-11 sm:size-9">
-                <ArrowDown aria-hidden strokeWidth={1.5} />
-              </Button>
-            </div>
-          );
-          return (
-            <li key={id} className={cn(grid ? "flex min-w-0 flex-col gap-1 border border-border p-2" : layout === "stacked" ? "flex min-w-0 flex-col gap-1 px-3 py-2 @xl:flex-row @xl:items-center @xl:gap-3 @xl:px-4" : "flex min-w-0 items-center gap-3 px-3 py-2 sm:px-4")}>
-              <div className="min-w-0 flex-1">{renderItem(item, index)}</div>
-              {readOnly ? null : buttons}
-            </li>
-          );
-        })}
-      </ul>
+      {canDrag ? (
+        <Reorder.Group as="ul" axis="y" values={shown ?? ids} onReorder={setShown} ref={list} aria-label={label} className={listClass}>
+          {rows}
+        </Reorder.Group>
+      ) : (
+        <ul ref={list} aria-label={label} aria-busy={pending || undefined} className={listClass}>
+          {rows}
+        </ul>
+      )}
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>

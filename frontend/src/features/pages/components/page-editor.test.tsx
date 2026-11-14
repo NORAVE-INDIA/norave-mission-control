@@ -362,3 +362,25 @@ describe("?publish=1", () => {
     expect(replace).toHaveBeenCalledWith("/pages/p_story001");
   });
 });
+
+describe("dragging sections", () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `s_band${String(i).padStart(4, "0")}`, type: "band" }));
+  it("offers a handle on each section while there are fewer than 10, next to the Move buttons", () => {
+    stubApi([products]);
+    show(site());
+    expect(document.querySelectorAll("[data-drag-handle]")).toHaveLength(3);
+    expect(screen.getByRole("button", { name: /Move .* section 1 down/ })).toBeInTheDocument();
+  });
+  it("has no handles from 10 sections on, but keeps the Move buttons", () => {
+    stubApi([products]);
+    show(site({}, many(10)));
+    expect(document.querySelectorAll("[data-drag-handle]")).toHaveLength(0);
+    expect(screen.getAllByRole("button", { name: /^Move .* section \d+ (up|down)$/ })).toHaveLength(20);
+  });
+  it("has no handles without content.edit", () => {
+    granted = ["content.view"];
+    stubApi([products]);
+    show(site());
+    expect(document.querySelectorAll("[data-drag-handle]")).toHaveLength(0);
+  });
+});
