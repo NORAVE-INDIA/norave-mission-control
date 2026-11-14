@@ -17,10 +17,12 @@ type Props = {
   onDiscard: () => void;
   onPublish: () => void;
   onHistory: () => void;
+  /** Room for a button beside Version history. The pages editor puts "Preview on the store" here. */
+  previewSlot?: React.ReactNode;
 };
 
 /** The bar stuck to the bottom: whether it is saved, then Save draft, Discard, Publish and Version history. */
-export function SiteBar({ dirty, saving, hasDraft, canEdit, canPublish, problem, publishReason, onSave, onDiscard, onPublish, onHistory }: Props) {
+export function SiteBar({ dirty, saving, hasDraft, canEdit, canPublish, problem, publishReason, onSave, onDiscard, onPublish, onHistory, previewSlot }: Props) {
   const text = problem ?? (saving ? "Saving" : dirty ? "Unsaved changes" : hasDraft ? "Saved. Not on the store yet." : "Saved");
   return (
     <div className="sticky bottom-0 z-20 -mx-4 border-t border-border bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
@@ -29,6 +31,7 @@ export function SiteBar({ dirty, saving, hasDraft, canEdit, canPublish, problem,
           {text}
         </p>
         <div className="flex flex-wrap gap-2">
+          {previewSlot}
           <Button type="button" variant="ghost" className="h-11 px-3 sm:h-9" onClick={onHistory}>
             <History aria-hidden strokeWidth={1.5} />
             Version history
