@@ -1,0 +1,117 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { stubApi } from "@/test/api-mock";
+
+import { blankSection, type SectionValue } from "../lib/pages-form";
+import { SectionFields } from "./section-fields";
+
+const PRODUCTS = { items: [{ id: "x1", name: "Classic belt", slug: "classic-belt", status: "active", variant_count: 1, available_total: 3, stock_state: "ok", updated_at: "2026-11-01T10:00:00Z" }], total: 1, page: 1, size: 100 };
+
+/** Holds the section in state so typing shows, and reports the latest value. */
+function Harness({ start, errors = {}, seen }: { start: SectionValue; errors?: Record<string, string>; seen: (s: SectionValue) => void }) {
+  const [s, setS] = useState(start);
+  return (
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <SectionFields
+        section={s}
+        errors={errors}
+        disabled={false}
+        onChange={(patch) => {
+          const next = { ...s, ...patch };
+          setS(next);
+          seen(next);
+        }}
+      />
+    </QueryClientProvider>
+  );
+}
+
+function show(type: string, over: Partial<SectionValue> = {}, errors: Record<string, string> = {}) {
+  let last = { ...blankSection(type), ...over };
+  render(<Harness start={last} errors={errors} seen={(s) => (last = s)} />);
+  return () => last;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("section fields by type", () => {
+  it("hero: eyebrow, headline and body as Markdown with counts, a button and the house hat", async () => {
+    stubApi([]);
+    const get = show("hero", { headline: "Boots" });
+    expect(screen.getByLabelText("Eyebrow")).toBeInTheDocument();
+    expect(screen.getByLabelText("Body")).toBeInTheDocument();
+    expect(screen.getByText("5 of 120")).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Formatting for the headline" })).getByRole("button", { name: "Bold" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Headline"), { target: { value: "Boots made to last" } });
+    expect(get().headline).toBe("Boots made to last");
+    const hat = screen.getByRole("switch", { name: "Show the house hat beside the words" });
+    expect(hat).toBeChecked();
+    await userEvent.click(hat);
+    expect(get().hat).toBe(false);
+  });
+
+  it("text: heading, Markdown text with link and list tools, a button and alignment", async () => {
+    stubApi([]);
+    const get = show("text");
+    expect(screen.getByLabelText("Heading")).toBeInTheDocument();
+    expect(screen.getByLabelText("Text")).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Formatting for the text" })).getByRole("button", { name: "Link" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Centre" }));
+    expect(get().align).toBe("center");
+  });
+
+  it("the button shows the link rules and the server's own refusal", () => {
+    stubApi([]);
+    show("text", {}, { "cta.href": "Use a page on this store like /products or an https address.", cta: "Fill in both." });
+    expect(screen.getByText("Use a page on this store like /products or an https address.")).toBeInTheDocument();
+    expect(screen.getByText("Fill in both.")).toBeInTheDocument();
+  });
+
+  it("featured: picks a product by name from the store's products", async () => {
+    stubApi([(url) => (url.includes("/v1/products") ? ([200, PRODUCTS] as [number, unknown]) : undefined)]);
+    const get = show("featured");
+    const trigger = screen.getByRole("combobox", { name: "Product" });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    await userEvent.click(trigger);
+    await userEvent.click(await screen.findByRole("option", { name: /Classic belt/ }));
+    expect(get().productSlug).toBe("classic-belt");
+  });
+
+  it("featured: keeps a product no longer on the store visible by its address", async () => {
+    stubApi([(url) => (url.includes("/v1/products") ? ([200, PRODUCTS] as [number, unknown]) : undefined)]);
+    show("featured", { productSlug: "old-boot" });
+    expect(await screen.findByText("old-boot")).toBeInTheDocument();
+  });
+
+  it("products: one optional heading", () => {
+    stubApi([]);
+    show("products");
+    expect(screen.getByLabelText("Heading")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Headline")).not.toBeInTheDocument();
+  });
+
+  it("band and trending: nothing to write", () => {
+    stubApi([]);
+    show("band");
+    expect(screen.getByText(/Nothing to write here/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("photo: the photograph with its focus steppers, a description and a caption", async () => {
+    stubApi([]);
+    const get = show("photo", { assetId: "a1", image: "https://m.test/a.webp", alt: "A tan boot", x: 40, y: 60 }, { alt: "Too long." });
+    expect(screen.getByLabelText("Focus X")).toHaveValue(40);
+    expect(screen.getByLabelText("Description of the photograph")).toHaveValue("A tan boot");
+    expect(screen.getByText("Too long.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Caption")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Focus X up by 5" }));
+    expect(get().x).toBe(45);
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(get()).toMatchObject({ assetId: "", image: "" });
+    expect(screen.getByText("No photograph yet. Choose one from the library.")).toBeInTheDocument();
+  });
+});
