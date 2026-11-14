@@ -43,6 +43,7 @@ export type DraftBody = {
   fonts?: { heading: string; body: string };
   seo?: { title: string; title_template: string; description: string };
   mode?: { state: string; title: string; body: string };
+  redirects?: { from: string; to: string }[];
   contact?: { email: string; phone: string; hours: string; grievance: { name: string; designation: string; email: string; phone: string } };
 };
 

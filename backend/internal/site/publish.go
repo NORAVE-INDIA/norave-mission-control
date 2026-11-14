@@ -415,7 +415,7 @@ func restoredPayload(base, home, old map[string]any) map[string]any {
 	if a, ok := old["announcement"]; ok {
 		out["announcement"] = a
 	}
-	for _, k := range []string{"nav", "brand", "contact", "fonts", "seo"} {
+	for _, k := range []string{"nav", "brand", "contact", "fonts", "seo", "redirects"} {
 		if v, ok := old[k]; ok {
 			out[k] = v
 		}

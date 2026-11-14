@@ -85,6 +85,7 @@ describe("site editor fields", () => {
       fonts: { heading: "house", body: "inter" },
       seo: { title: "NORAVE", title_template: "%s | NORAVE", description: "" },
       mode: { state: "open", title: "", body: "" },
+      redirects: [],
       contact: { email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } },
     });
   });

@@ -184,6 +184,7 @@ func (s *Service) flat(ctx context.Context, d document) (map[string]any, error) 
 	fontsFlat(fontsOf(d.payload), out)
 	seoFlat(seoOf(d.payload), out)
 	modeFlat(modeOf(d.payload), out)
+	redirectsFlat(redirectsOf(d.payload), out)
 	return out, nil
 }
 
@@ -247,6 +248,7 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 	v.Fonts = fontsOf(shown.payload)
 	v.SEO = seoOf(shown.payload)
 	v.Mode = modeOf(shown.payload)
+	v.Redirects = redirectsOf(shown.payload)
 	if hasDraft {
 		v.HasUnpublished = true
 		if hasPub {
@@ -280,6 +282,7 @@ func (s *Service) readinessOf(ctx context.Context, d document, flat map[string]a
 		func() ([]Item, error) { return footerReadiness(ctx, p, f) },
 		func() ([]Item, error) { return announcementReadiness(ctx, p, announcementOf(d.payload)) },
 		func() ([]Item, error) { return navReadiness(ctx, p, navOf(d.payload)) },
+		func() ([]Item, error) { return redirectsReadiness(ctx, p, redirectsOf(d.payload)) },
 	} {
 		more, err := part()
 		if err != nil {
@@ -564,7 +567,7 @@ func withHome(base map[string]any, home map[string]any) map[string]any {
 }
 
 func changedFields(a, b map[string]any) []string {
-	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "grievance", "font_heading", "font_body", "seo_title", "seo_template", "seo_description", "mode_state", "mode_title", "mode_body"}
+	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "grievance", "font_heading", "font_body", "seo_title", "seo_template", "seo_description", "mode_state", "mode_title", "mode_body", "redirects"}
 	out := []string{}
 	for _, k := range keys {
 		if fmt.Sprint(a[k]) != fmt.Sprint(b[k]) {

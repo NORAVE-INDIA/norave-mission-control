@@ -94,6 +94,7 @@ var SiteFields = []Field{
 	{Key: "mode_state", Label: "Store mode", Kind: KindText},
 	{Key: "mode_title", Label: "Closed page headline", Kind: KindText},
 	{Key: "mode_body", Label: "Closed page message", Kind: KindText},
+	{Key: "redirects", Label: "Redirects", Kind: KindText},
 }
 
 // FieldKeys lists the keys of a table, for building and checking snapshots.

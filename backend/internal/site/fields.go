@@ -35,6 +35,7 @@ func Starter() map[string]any {
 		"mode":         map[string]any{"state": modeOpen, "title": "", "body": ""},
 		"announcement": nil,
 		"nav":          []any{},
+		"redirects":    []any{},
 		"footer":       map[string]any{"columns": []any{}, "social": []any{}, "note": ""},
 		"home":         map[string]any{"eyebrow": "", "headline": "", "body": "", "cta": nil},
 		"seo":          map[string]any{"title": "NORAVE", "title_template": "%s | NORAVE", "description": ""},
