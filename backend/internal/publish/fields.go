@@ -64,7 +64,8 @@ var CollectionFields = []Field{
 	{Key: "seo_description", Label: "Search description", Kind: KindText},
 }
 
-// SiteFields is the home text and photograph of the site, flattened.
+// SiteFields is the home text and photograph of the site, flattened. The text of each page is one more key per
+// page (pages_text.<page id>), which the site service adds to the table when it compares two sides.
 var SiteFields = []Field{
 	{Key: "eyebrow", Label: "Eyebrow", Kind: KindText},
 	{Key: "headline", Label: "Headline", Kind: KindText},
@@ -96,6 +97,9 @@ var SiteFields = []Field{
 	{Key: "mode_title", Label: "Closed page headline", Kind: KindText},
 	{Key: "mode_body", Label: "Closed page message", Kind: KindText},
 	{Key: "redirects", Label: "Redirects", Kind: KindText},
+	{Key: "pages_home", Label: "Home page sections", Kind: KindText},
+	{Key: "pages_media", Label: "Page photographs", Kind: KindText},
+	{Key: "pages_list", Label: "Pages", Kind: KindText},
 }
 
 // FieldKeys lists the keys of a table, for building and checking snapshots.

@@ -37,6 +37,7 @@ func Starter() map[string]any {
 		"announcement": nil,
 		"nav":          []any{},
 		"redirects":    []any{},
+		"pages":        map[string]any{"home": map[string]any{"sections": []any{}}, "list": []any{}},
 		"footer":       map[string]any{"columns": []any{}, "social": []any{}, "note": ""},
 		"home":         map[string]any{"eyebrow": "", "headline": "", "body": "", "cta": nil},
 		"seo":          map[string]any{"title": "NORAVE", "title_template": "%s | NORAVE", "description": ""},
@@ -68,9 +69,12 @@ const (
 )
 
 // readiness lists what the site still needs, from the flattened home. Headline and body are required, a
-// photograph is advice.
+// photograph is advice. A home built from sections needs none of them.
 func readiness(flat map[string]any) []Item {
 	out := []Item{}
+	if sectionsHome(flat) {
+		return out // a home built from sections is checked with the pages
+	}
 	if str(flat["headline"]) == "" {
 		out = append(out, Item{"NO_HEADLINE", "Add a headline.", "text", levelRequired})
 	}
