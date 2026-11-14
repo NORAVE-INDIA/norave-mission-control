@@ -45,10 +45,16 @@ func Starter() map[string]any {
 }
 
 // validLink accepts a path on this store (one slash first) or an https address. Everything else is refused:
-// javascript:, data:, //host, backslashes and spaces.
+// javascript:, data:, //host, backslashes, spaces and any control character (a browser drops tabs and line
+// breaks from an address, so "/\t/host" would lead off the store; the store refuses them too).
 func validLink(href string) bool {
-	if href == "" || len(href) > maxLinkLength || strings.ContainsAny(href, " \\\t\r\n") {
+	if href == "" || len(href) > maxLinkLength || strings.ContainsAny(href, " \\") {
 		return false
+	}
+	for _, r := range href {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
 	}
 	switch {
 	case strings.HasPrefix(href, "//"):

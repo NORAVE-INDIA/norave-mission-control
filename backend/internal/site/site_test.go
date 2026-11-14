@@ -35,6 +35,7 @@ func TestValidLink(t *testing.T) {
 		"/products": true, "/": true, "https://norave.in/x": true, "HTTPS://norave.in": true,
 		"": false, "javascript:alert(1)": false, "//evil.com": false, "http://norave.in": false,
 		"/a b": false, `/a\b`: false, "data:text/html,x": false, "https://user@host.com": false, "https://": false,
+		"/\t/evil.com": false, "/\n/evil.com": false, "/a\x01b": false, "/a\x7fb": false,
 	}
 	for in, want := range cases {
 		if got := validLink(in); got != want {
