@@ -14,7 +14,7 @@ export function mapSiteError(e: unknown): { errors: Errors; rest: string | null 
   const errors: Errors = {};
   for (const [name, message] of Object.entries(e.fields ?? {})) {
     // The footer's, the bar's, the menu's and the brand, contact, font, search and store mode refusals are kept by their full names in the editor, not put on a home field.
-    if (name.startsWith("footer") || name.startsWith("announcement") || name === "nav" || name.startsWith("nav.") || name.startsWith("brand") || name.startsWith("contact") || name.startsWith("fonts") || name.startsWith("seo") || name.startsWith("mode")) continue;
+    if (name.startsWith("footer") || name.startsWith("announcement") || name === "nav" || name.startsWith("nav.") || name.startsWith("brand") || name.startsWith("contact") || name.startsWith("fonts") || name.startsWith("seo") || name.startsWith("mode") || name.startsWith("redirects")) continue;
     const field = NAME_FIELD[name.split(".").pop() ?? ""];
     if (field) errors[field] = message;
   }
