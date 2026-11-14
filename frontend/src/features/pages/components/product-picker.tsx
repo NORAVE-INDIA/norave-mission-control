@@ -16,9 +16,9 @@ export function ProductPicker({ value, error, disabled, onChange }: Props) {
   const items = useMemo(() => {
     const rows = (list.data?.items ?? []).map((p) => ({ value: p.slug, label: p.name }));
     // A product chosen earlier that is not on the store now still shows, so nothing is silently swapped.
-    if (value && !rows.some((r) => r.value === value)) rows.unshift({ value, label: value });
-    return [{ value: "", label: "Choose a product" }, ...rows];
-  }, [list.data, value]);
+    if (value && !rows.some((r) => r.value === value)) rows.unshift({ value, label: `Not in the list: ${value}` });
+    return [{ value: "", label: list.isPending ? "Loading products" : "Choose a product" }, ...rows];
+  }, [list.data, list.isPending, value]);
   return (
     <FormField id={id} label="Product" error={error} hint={list.isError ? "The products did not load. Try again in a moment." : "Only products on the store are listed."}>
       <PxSelect id={id} value={value} items={items} disabled={disabled || list.isPending} invalid={Boolean(error)} describedBy={error ? `${id}-error` : `${id}-hint`} placeholder={list.isPending ? "Loading products" : "Choose a product"} onChange={onChange} />

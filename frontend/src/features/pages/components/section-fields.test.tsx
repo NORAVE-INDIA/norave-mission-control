@@ -84,7 +84,7 @@ describe("section fields by type", () => {
   it("featured: keeps a product no longer on the store visible by its address", async () => {
     stubApi([(url) => (url.includes("/v1/products") ? ([200, PRODUCTS] as [number, unknown]) : undefined)]);
     show("featured", { productSlug: "old-boot" });
-    expect(await screen.findByText("old-boot")).toBeInTheDocument();
+    expect(await screen.findByText("Not in the list: old-boot")).toBeInTheDocument();
   });
 
   it("products: one optional heading", () => {
