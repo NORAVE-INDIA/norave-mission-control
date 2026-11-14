@@ -186,6 +186,7 @@ func (s *Service) flat(ctx context.Context, d document) (map[string]any, error) 
 	seoFlat(seoOf(d.payload), out)
 	modeFlat(modeOf(d.payload), out)
 	redirectsFlat(redirectsOf(d.payload), out)
+	pagesFlat(pagesOf(d.payload), out)
 	return out, nil
 }
 
@@ -251,6 +252,7 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 	v.SEO = seoOf(shown.payload)
 	v.Mode = modeOf(shown.payload)
 	v.Redirects = redirectsOf(shown.payload)
+	v.Pages = pagesOf(shown.payload)
 	if hasDraft {
 		v.HasUnpublished = true
 		if hasPub {
@@ -273,18 +275,33 @@ func (s *Service) readinessOf(ctx context.Context, d document, flat map[string]a
 	out := readiness(flat)
 	f := footerOf(d.payload)
 	c := contactOf(d.payload)
-	p := pages{q: s.q, contact: c.hasPage(), officer: c.Grievance.Name != ""}
+	doc := pagesOf(d.payload)
+	p := pages{q: s.q, contact: c.hasPage(), officer: c.Grievance.Name != "", slugs: liveSlugs(doc)}
+	legacyBody := str(flat["body"])
+	if sectionsHome(flat) {
+		legacyBody = "" // the old home text is not shown, so its links do not count
+	}
+	pub, hasPub, err := s.published(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var pubDoc *PagesDoc
+	if hasPub {
+		pd := pagesOf(pub.payload)
+		pubDoc = &pd
+	}
 	out = append(out, contactReadiness(c)...)
 	out = append(out, modeReadiness(modeOf(d.payload))...)
 	for _, part := range []func() ([]Item, error){
 		func() ([]Item, error) {
-			return textLinkReadiness(ctx, p, str(flat["body"]), "text under the headline", "text")
+			return textLinkReadiness(ctx, p, legacyBody, "text under the headline", "text")
 		},
 		func() ([]Item, error) { return textLinkReadiness(ctx, p, f.Note, "footer note", "footer") },
 		func() ([]Item, error) { return footerReadiness(ctx, p, f) },
 		func() ([]Item, error) { return announcementReadiness(ctx, p, announcementOf(d.payload)) },
 		func() ([]Item, error) { return navReadiness(ctx, p, navOf(d.payload)) },
 		func() ([]Item, error) { return redirectsReadiness(ctx, p, redirectsOf(d.payload)) },
+		func() ([]Item, error) { return pagesReadiness(ctx, p, doc, pubDoc) },
 	} {
 		more, err := part()
 		if err != nil {
@@ -451,11 +468,21 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 	if perr != nil {
 		return nil, perr
 	}
+	if raw, ok := parts["pages"]; ok {
+		var err error
+		if parts["pages"], err = s.bakedPages(ctx, raw); err != nil {
+			return nil, err
+		}
+	}
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
 		if err := q.LockSiteTable(ctx); err != nil {
 			return err
 		}
 		before, err := heroIDs(ctx, q)
+		if err != nil {
+			return err
+		}
+		beforePhotos, err := pagePhotoUses(ctx, q)
 		if err != nil {
 			return err
 		}
@@ -508,6 +535,9 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 			return err
 		}
 		if err := syncHero(ctx, q, before, after); err != nil {
+			return err
+		}
+		if err := syncPagePhotos(ctx, q, beforePhotos); err != nil {
 			return err
 		}
 		newDraft, _, err := tx.draft(ctx)
@@ -569,7 +599,8 @@ func withHome(base map[string]any, home map[string]any) map[string]any {
 }
 
 func changedFields(a, b map[string]any) []string {
-	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "grievance", "font_heading", "font_body", "theme_greys", "seo_title", "seo_template", "seo_description", "mode_state", "mode_title", "mode_body", "redirects"}
+	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "grievance", "font_heading", "font_body", "theme_greys", "seo_title", "seo_template", "seo_description", "mode_state", "mode_title", "mode_body", "redirects", "pages_home", "pages_media", "pages_list"}
+	keys = append(keys, pageKeys(a, b)...)
 	out := []string{}
 	for _, k := range keys {
 		if fmt.Sprint(a[k]) != fmt.Sprint(b[k]) {
@@ -603,6 +634,10 @@ func (s *Service) DiscardDraft(ctx context.Context, actor Actor) error {
 		if err != nil {
 			return err
 		}
+		beforePhotos, err := pagePhotoUses(ctx, q)
+		if err != nil {
+			return err
+		}
 		n, err := q.DiscardSiteDraft(ctx)
 		if err != nil {
 			return err
@@ -615,6 +650,9 @@ func (s *Service) DiscardDraft(ctx context.Context, actor Actor) error {
 			return err
 		}
 		if err := syncHero(ctx, q, before, after); err != nil {
+			return err
+		}
+		if err := syncPagePhotos(ctx, q, beforePhotos); err != nil {
 			return err
 		}
 		return record(ctx, q, actor, audit.ActionSiteDraftDiscarded, "home", nil, nil)

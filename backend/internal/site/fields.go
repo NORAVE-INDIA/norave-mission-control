@@ -37,6 +37,7 @@ func Starter() map[string]any {
 		"announcement": nil,
 		"nav":          []any{},
 		"redirects":    []any{},
+		"pages":        map[string]any{"home": map[string]any{"sections": []any{}}, "list": []any{}},
 		"footer":       map[string]any{"columns": []any{}, "social": []any{}, "note": ""},
 		"home":         map[string]any{"eyebrow": "", "headline": "", "body": "", "cta": nil},
 		"seo":          map[string]any{"title": "NORAVE", "title_template": "%s | NORAVE", "description": ""},
@@ -44,10 +45,16 @@ func Starter() map[string]any {
 }
 
 // validLink accepts a path on this store (one slash first) or an https address. Everything else is refused:
-// javascript:, data:, //host, backslashes and spaces.
+// javascript:, data:, //host, backslashes, spaces and any control character (a browser drops tabs and line
+// breaks from an address, so "/\t/host" would lead off the store; the store refuses them too).
 func validLink(href string) bool {
-	if href == "" || len(href) > maxLinkLength || strings.ContainsAny(href, " \\\t\r\n") {
+	if href == "" || len(href) > maxLinkLength || strings.ContainsAny(href, " \\") {
 		return false
+	}
+	for _, r := range href {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
 	}
 	switch {
 	case strings.HasPrefix(href, "//"):
@@ -68,9 +75,12 @@ const (
 )
 
 // readiness lists what the site still needs, from the flattened home. Headline and body are required, a
-// photograph is advice.
+// photograph is advice. A home built from sections needs none of them.
 func readiness(flat map[string]any) []Item {
 	out := []Item{}
+	if sectionsHome(flat) {
+		return out // a home built from sections is checked with the pages
+	}
 	if str(flat["headline"]) == "" {
 		out = append(out, Item{"NO_HEADLINE", "Add a headline.", "text", levelRequired})
 	}

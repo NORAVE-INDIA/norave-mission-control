@@ -224,13 +224,16 @@ func footerFlat(f Footer, out map[string]any) {
 // contact page when the document itself fills it in (it is published together with the link to it).
 type pages struct {
 	q       *dbq.Queries
-	contact bool // the contact page has something to show
-	officer bool // and it shows the grievance officer, so a link to #grievance-officer lands
+	contact bool            // the contact page has something to show
+	officer bool            // and it shows the grievance officer, so a link to #grievance-officer lands
+	slugs   map[string]bool // content pages (/pages/<slug>) that are on the store: present and not hidden
+	// product says whether a product is on the store. Left nil, the database answers.
+	product func(ctx context.Context, slug string) (bool, error)
 }
 
 // live says whether a link leads to a page that exists today: an https address (its shape is checked already),
-// the home page, the contact page when it has details, or a product on the store. Other store pages arrive with
-// later steps and are added here then.
+// the home page, the contact page when it has details, a content page that is not hidden, or a product on the
+// store. Other store pages arrive with later steps and are added here then.
 func (p pages) live(ctx context.Context, href string) (bool, error) {
 	if !strings.HasPrefix(href, "/") {
 		return true, nil
@@ -244,6 +247,7 @@ func (p pages) live(ctx context.Context, href string) (bool, error) {
 	}
 	path = strings.TrimSuffix(path, "/")
 	slug, isProduct := strings.CutPrefix(path, "/products/")
+	pageSlug, isPage := strings.CutPrefix(path, "/pages/")
 	switch {
 	case path == "":
 		return true, nil
@@ -251,7 +255,12 @@ func (p pages) live(ctx context.Context, href string) (bool, error) {
 		return p.officer, nil
 	case path == "/contact":
 		return p.contact, nil
+	case isPage && !strings.Contains(pageSlug, "/"):
+		return p.slugs[pageSlug], nil
 	case isProduct && slug != "" && !strings.Contains(slug, "/"):
+		if p.product != nil {
+			return p.product(ctx, slug)
+		}
 		return p.q.ProductOnStore(ctx, slug)
 	}
 	return false, nil

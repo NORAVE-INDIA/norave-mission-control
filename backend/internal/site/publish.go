@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -41,6 +42,10 @@ func (s *Service) Publish(ctx context.Context, actor Actor, in PublishInput) (*V
 			}
 		}
 		before, err := heroIDs(ctx, q)
+		if err != nil {
+			return err
+		}
+		beforePhotos, err := pagePhotoUses(ctx, q)
 		if err != nil {
 			return err
 		}
@@ -102,6 +107,9 @@ func (s *Service) Publish(ctx context.Context, actor Actor, in PublishInput) (*V
 		if err := syncHero(ctx, q, before, after); err != nil {
 			return err
 		}
+		if err := syncPagePhotos(ctx, q, beforePhotos); err != nil {
+			return err
+		}
 		if queued, err = outbox.Enqueue(ctx, q, outbox.Event{
 			Name: outbox.SitePublished, Entity: outbox.EntitySite, EntityID: "site", Version: int(number), Tags: outbox.SiteTags(), ActorID: actor.ID,
 		}); err != nil {
@@ -129,7 +137,8 @@ func (s *Service) Publish(ctx context.Context, actor Actor, in PublishInput) (*V
 	return s.Get(ctx)
 }
 
-// livePayload is the draft's document with the photograph in the shape the store reads.
+// livePayload is the draft's document with the photograph in the shape the store reads, and the address of every
+// photograph of the pages filled in again.
 func (s *Service) livePayload(ctx context.Context, d document) (map[string]any, error) {
 	home := map[string]any{}
 	for k, v := range d.home() {
@@ -147,7 +156,15 @@ func (s *Service) livePayload(ctx context.Context, d document) (map[string]any, 
 		}
 		home["hero"] = hero
 	}
-	return withHome(d.payload, home), nil
+	out := withHome(d.payload, home)
+	if raw, ok := d.payload["pages"]; ok {
+		pages, err := s.bakedPages(ctx, raw)
+		if err != nil {
+			return nil, err
+		}
+		out["pages"] = pages
+	}
+	return out, nil
 }
 
 // ---- history -------------------------------------------------------------------------------------------
@@ -266,7 +283,7 @@ func (s *Service) Diff(ctx context.Context, from, to string) (*DiffOut, error) {
 	if err != nil {
 		return nil, err
 	}
-	res := publish.Diff(publish.SiteFields, a, b)
+	res := publish.Diff(append(slices.Clone(publish.SiteFields), pageFields(a, b)...), a, b)
 	if err := s.addThumbs(ctx, &res); err != nil {
 		return nil, err
 	}
@@ -307,6 +324,10 @@ func (s *Service) Restore(ctx context.Context, actor Actor, n int, replaceDraft 
 		if err != nil {
 			return err
 		}
+		beforePhotos, err := pagePhotoUses(ctx, q)
+		if err != nil {
+			return err
+		}
 		if has {
 			if _, err := q.DiscardSiteDraft(ctx); err != nil {
 				return err
@@ -329,9 +350,14 @@ func (s *Service) Restore(ctx context.Context, actor Actor, n int, replaceDraft 
 				skipped = append(skipped, Skipped{Field: "hero_asset_id", Reason: "The photograph is not in the library any more, so it was left out."})
 			}
 		}
+		oldPayload, gone, err := restorePagePhotos(ctx, q, old.payload)
+		if err != nil {
+			return err
+		}
+		skipped = append(skipped, gone...)
 		from := int32(n) //nolint:gosec // checked by the handler
 		if _, err := q.InsertSiteDraft(ctx, dbq.InsertSiteDraftParams{
-			Payload: mustJSON(restoredPayload(base, home, old.payload)), EditorMeta: mustJSON(meta), CreatedBy: nilIfEmpty(actor.ID), RestoredFrom: &from,
+			Payload: mustJSON(restoredPayload(base, home, oldPayload)), EditorMeta: mustJSON(meta), CreatedBy: nilIfEmpty(actor.ID), RestoredFrom: &from,
 		}); err != nil {
 			return fmt.Errorf("restore site: %w", err)
 		}
@@ -340,6 +366,9 @@ func (s *Service) Restore(ctx context.Context, actor Actor, n int, replaceDraft 
 			return err
 		}
 		if err := syncHero(ctx, q, before, after); err != nil {
+			return err
+		}
+		if err := syncPagePhotos(ctx, q, beforePhotos); err != nil {
 			return err
 		}
 		fields := make([]string, 0, len(skipped))
@@ -404,7 +433,7 @@ func (s *Service) addThumbs(ctx context.Context, res *publish.Result) error {
 	return nil
 }
 
-// restoredPayload is the current document with the home, the footer, the announcement bar and the menu of an old
+// restoredPayload is the current document with the home, the footer, the announcement bar, the menu and the pages of an old
 // version put back. A version from before the footer was edited here keeps today's footer. The store mode is never
 // restored: bringing back old words must not open or close the live store.
 func restoredPayload(base, home, old map[string]any) map[string]any {
@@ -415,7 +444,7 @@ func restoredPayload(base, home, old map[string]any) map[string]any {
 	if a, ok := old["announcement"]; ok {
 		out["announcement"] = a
 	}
-	for _, k := range []string{"nav", "brand", "contact", "fonts", "theme", "seo", "redirects"} {
+	for _, k := range []string{"nav", "brand", "contact", "fonts", "theme", "seo", "redirects", "pages"} {
 		if v, ok := old[k]; ok {
 			out[k] = v
 		}
