@@ -113,6 +113,7 @@ const (
 	ActionSiteDraftDiscarded       = "site.draft_discarded"
 	ActionSitePublished            = "site.published"
 	ActionSiteRestored             = "site.restored"
+	ActionSitePreviewLinkCreated   = "site.preview_link_created"
 	ActionPriceApplied             = "price.applied"
 	ActionOutboxRetried            = "outbox.retried"
 	ActionAmazonChecked            = "amazon.checked"

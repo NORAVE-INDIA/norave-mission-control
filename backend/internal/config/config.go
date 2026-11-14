@@ -76,6 +76,8 @@ type Config struct {
 	// StoreInternalURL is the store API base address they go to.
 	InternalKeys     []outbox.Key
 	StoreInternalURL string
+	// StorePublicURL (STORE_PUBLIC_URL) is the address shoppers use for the store. Preview links open on it.
+	StorePublicURL string
 }
 
 // MediaConfigured reports whether every R2 setting needed for media is present.
@@ -101,6 +103,9 @@ const TurnstileTestSiteKey = "1x00000000000000000000AA"
 
 // defaultDevBaseURL is where the Mission Control website runs locally.
 const defaultDevBaseURL = "http://localhost:3200"
+
+// defaultDevStoreURL is where the store website runs locally.
+const defaultDevStoreURL = "http://localhost:3100"
 
 // minSessionSecret is the shortest session secret accepted.
 const minSessionSecret = 32
@@ -190,6 +195,7 @@ func load(getenv func(string) string, mode loadMode) (Config, error) {
 	if mode == modeServer {
 		errs = append(errs, c.loadAuth(getenv)...)
 		errs = append(errs, c.loadVault(getenv)...)
+		errs = append(errs, c.loadStorePublic(getenv)...)
 	}
 	if c.DatabaseURL != "" {
 		if u, err := url.Parse(c.DatabaseURL); err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
@@ -393,4 +399,24 @@ func (c *Config) loadStoreCalls(getenv func(string) string) []error {
 		}
 	}
 	return errs
+}
+
+// loadStorePublic reads STORE_PUBLIC_URL, the store's public origin that preview links open on. Development
+// defaults to the local store; every other environment must set it, over https.
+func (c *Config) loadStorePublic(getenv func(string) string) []error {
+	c.StorePublicURL = strings.TrimRight(strings.TrimSpace(getenv("STORE_PUBLIC_URL")), "/")
+	if c.StorePublicURL == "" && c.IsDev() {
+		c.StorePublicURL = defaultDevStoreURL
+	}
+	if c.StorePublicURL == "" {
+		return []error{fmt.Errorf("STORE_PUBLIC_URL is required outside development")}
+	}
+	u, err := url.Parse(c.StorePublicURL)
+	switch {
+	case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil:
+		return []error{fmt.Errorf("STORE_PUBLIC_URL must be an origin like https://host[:port]")}
+	case !c.IsDev() && u.Scheme != "https":
+		return []error{fmt.Errorf("STORE_PUBLIC_URL must use https outside development")}
+	}
+	return nil
 }

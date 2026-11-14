@@ -35,6 +35,11 @@ type Service struct {
 	mediaBase string
 	now       func() time.Time
 	out       *outbox.Dispatcher
+	// Preview link settings (WithPreview) and a stand in for reading the draft's version and revision (tests only).
+	previewKeys []outbox.Key
+	storeBase   string
+	mcBase      string
+	draftRef    func(ctx context.Context) (version, revision int, ok bool, err error)
 }
 
 // NewService builds the service. mediaBaseURL is the public address in front of media keys.

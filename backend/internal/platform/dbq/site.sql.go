@@ -25,9 +25,9 @@ SELECT content.discard_site_draft()::int
 
 func (q *Queries) DiscardSiteDraft(ctx context.Context) (int32, error) {
 	row := q.db.QueryRow(ctx, discardSiteDraft)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+	var exists int32
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const getPublishedSite = `-- name: GetPublishedSite :one
@@ -238,6 +238,28 @@ SELECT pg_advisory_xact_lock(hashtext('content.site_versions'))
 func (q *Queries) LockSiteTable(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockSiteTable)
 	return err
+}
+
+const previewLinkAudited = `-- name: PreviewLinkAudited :one
+SELECT EXISTS (
+  SELECT 1 FROM admin.audit_log
+   WHERE actor_id = $1::uuid AND action = 'site.preview_link_created' AND entity = 'site'
+     AND (after->>'version')::int = $2::int AND (after->>'revision')::int = $3::int
+)::boolean
+`
+
+type PreviewLinkAuditedParams struct {
+	ActorID  string `json:"actor_id"`
+	Version  int32  `json:"version"`
+	Revision int32  `json:"revision"`
+}
+
+// True when this person already has a preview link row for this draft revision (repeats are not logged again).
+func (q *Queries) PreviewLinkAudited(ctx context.Context, arg PreviewLinkAuditedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, previewLinkAudited, arg.ActorID, arg.Version, arg.Revision)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const productOnStore = `-- name: ProductOnStore :one

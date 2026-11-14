@@ -83,6 +83,7 @@ func stagingEnv() map[string]string {
 		"TOTP_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)), "TURNSTILE_SECRET_KEY": "secret",
 		"VAULT_MASTER_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)), "STORE_SECRETS_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)),
 		"INTERNAL_HMAC_KEYS": "k1:" + base64.StdEncoding.EncodeToString(make([]byte, 32)), "STORE_INTERNAL_URL": "https://store.example.com",
+		"STORE_PUBLIC_URL": "https://store.example.com",
 	}
 }
 
@@ -361,6 +362,9 @@ func TestLoadStoreCalls(t *testing.T) {
 		{"bad key id", func(m map[string]string) { m["INTERNAL_HMAC_KEYS"] = "K_1:" + key }, "id:base64key"},
 		{"http outside development", func(m map[string]string) { m["STORE_INTERNAL_URL"] = "http://store.example.com" }, "must use https"},
 		{"path in address", func(m map[string]string) { m["STORE_INTERNAL_URL"] = "https://store.example.com/x" }, "origin"},
+		{"public address required", func(m map[string]string) { delete(m, "STORE_PUBLIC_URL") }, "STORE_PUBLIC_URL is required"},
+		{"public address https", func(m map[string]string) { m["STORE_PUBLIC_URL"] = "http://store.example.com" }, "STORE_PUBLIC_URL must use https"},
+		{"public address path", func(m map[string]string) { m["STORE_PUBLIC_URL"] = "https://store.example.com/x" }, "STORE_PUBLIC_URL must be an origin"},
 	}
 	for _, c := range cases {
 		e := stagingEnv()
