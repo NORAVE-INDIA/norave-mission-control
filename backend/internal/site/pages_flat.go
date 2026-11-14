@@ -50,7 +50,7 @@ func sectionLine(s Section) string {
 	}
 	for _, f := range fields {
 		if f != "" {
-			line += " | " + strings.ReplaceAll(f, "\n", " ")
+			line += " | " + strings.ReplaceAll(f, "\n", " ↵ ")
 		}
 	}
 	return line

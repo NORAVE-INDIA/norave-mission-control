@@ -462,3 +462,27 @@ func TestApplyImagesAndDropGone(t *testing.T) {
 		t.Errorf("skipped %+v doc %+v", skipped, doc)
 	}
 }
+
+func TestSectionLineKeepsLineBreaks(t *testing.T) {
+	cases := []struct {
+		name string
+		a, b string
+		same bool
+	}{
+		{"paragraph split is a change", "A B", "A\n\nB", false},
+		{"single break is a change", "A B", "A\nB", false},
+		{"identical text matches", "A\nB", "A\nB", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := sectionLine(Section{Type: "text", Body: c.a})
+			b := sectionLine(Section{Type: "text", Body: c.b})
+			if (a == b) != c.same {
+				t.Fatalf("same=%v want %v: %q vs %q", a == b, c.same, a, b)
+			}
+			if strings.Contains(a+b, "\n") {
+				t.Fatalf("line must stay one line: %q %q", a, b)
+			}
+		})
+	}
+}
