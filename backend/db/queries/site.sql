@@ -58,4 +58,4 @@ SELECT EXISTS (
   SELECT 1 FROM admin.audit_log
    WHERE actor_id = sqlc.arg(actor_id)::uuid AND action = 'site.preview_link_created' AND entity = 'site'
      AND (after->>'version')::int = sqlc.arg(version)::int AND (after->>'revision')::int = sqlc.arg(revision)::int
-)::boolean;
+)::boolean AS audited;

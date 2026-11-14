@@ -25,9 +25,9 @@ SELECT content.discard_site_draft()::int
 
 func (q *Queries) DiscardSiteDraft(ctx context.Context) (int32, error) {
 	row := q.db.QueryRow(ctx, discardSiteDraft)
-	var exists int32
-	err := row.Scan(&exists)
-	return exists, err
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const getPublishedSite = `-- name: GetPublishedSite :one
@@ -245,7 +245,7 @@ SELECT EXISTS (
   SELECT 1 FROM admin.audit_log
    WHERE actor_id = $1::uuid AND action = 'site.preview_link_created' AND entity = 'site'
      AND (after->>'version')::int = $2::int AND (after->>'revision')::int = $3::int
-)::boolean
+)::boolean AS audited
 `
 
 type PreviewLinkAuditedParams struct {
@@ -257,9 +257,9 @@ type PreviewLinkAuditedParams struct {
 // True when this person already has a preview link row for this draft revision (repeats are not logged again).
 func (q *Queries) PreviewLinkAudited(ctx context.Context, arg PreviewLinkAuditedParams) (bool, error) {
 	row := q.db.QueryRow(ctx, previewLinkAudited, arg.ActorID, arg.Version, arg.Revision)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+	var audited bool
+	err := row.Scan(&audited)
+	return audited, err
 }
 
 const productOnStore = `-- name: ProductOnStore :one
