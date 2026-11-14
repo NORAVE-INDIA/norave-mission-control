@@ -19,6 +19,7 @@ import { previewGreys } from "../lib/greys";
 import { sameBrand, toBrandBody, toBrandForm, validateBrand, type BrandErrors, type BrandValues } from "../lib/brand-form";
 import { sameAnnouncement, toAnnouncementBody, toAnnouncementForm, validateAnnouncement, type AnnouncementErrors, type AnnouncementValues } from "../lib/announcement-form";
 import { mapSiteError } from "../lib/errors";
+import { usePublishParam } from "../lib/use-publish-param";
 import { sameFooter, toFooterBody, toFooterForm, validateFooter, type FooterErrors, type FooterValues } from "../lib/footer-form";
 import { sameForm, toDraftBody, toForm, validate, type Errors, type HomeValues } from "../lib/home-form";
 import { sameRedirects, toRedirectBody, toRedirectForm, validateRedirects, type RedirectErrors, type RedirectValues } from "../lib/redirect-form";
@@ -33,6 +34,7 @@ import { FooterPreview } from "./footer-preview";
 import { HomeFields } from "./home-fields";
 import { HomePreview } from "./home-preview";
 import { MenuFields } from "./menu-fields";
+import { PreviewButton } from "./preview-button";
 import { RedirectFields } from "./redirect-fields";
 import { ModeFields } from "./mode-fields";
 import { SeoFields } from "./seo-fields";
@@ -177,11 +179,13 @@ export function SiteEditor({ site }: { site: Site }) {
     setBrand(toBrandForm(s));
   };
 
-  const doSave = () => {
+  /** Saves the draft. `done` hears whether it worked, for "Preview on the store" which saves first. */
+  const doSave = (done?: (saved: boolean) => void) => {
     setAttempted(true);
     setProblem(null);
     if (Object.keys(live).length > 0 || Object.keys(liveFooter).length > 0 || Object.keys(liveAnn).length > 0 || Object.keys(liveMenu).length > 0 || Object.keys(liveRedirects).length > 0 || Object.keys(liveBrand).length > 0) {
       setProblem("Some fields need a look. They are marked above.");
+      done?.(false);
       return;
     }
     save.mutate(
@@ -191,8 +195,10 @@ export function SiteEditor({ site }: { site: Site }) {
           reset(s);
           setAttempted(false);
           showNotice("Draft saved");
+          done?.(true);
         },
         onError: (e) => {
+          done?.(false);
           if (e instanceof ApiError && e.code === "STALE_VERSION") return setStale(true);
           const split = splitFieldErrors(e);
           const { errors, rest } = mapSiteError(e);
@@ -239,6 +245,7 @@ export function SiteEditor({ site }: { site: Site }) {
     readiness: site.readiness,
     dirty,
   };
+  usePublishParam(can("publish.run") && hasDraft && !dirty, () => setAsk("publish"));
   const publishReason = dirty ? "Save the draft first, then publish." : !hasDraft ? "There are no changes to publish." : null;
   const empty = !site.published_version && !hasDraft && sameForm(values, toForm({ ...site, home: {} }));
 
@@ -396,7 +403,8 @@ export function SiteEditor({ site }: { site: Site }) {
         canPublish={can("publish.run")}
         problem={problem}
         publishReason={publishReason}
-        onSave={doSave}
+        previewSlot={<PreviewButton canEdit={canEdit} dirty={dirty} disabled={save.isPending} ensureSaved={() => new Promise<boolean>((done) => doSave(done))} onProblem={setProblem} />}
+        onSave={() => doSave()}
         onDiscard={() => (dirty ? (setValues(base.form), setFooter(base.footer), setAnn(base.announcement), setMenu(base.menu), setRedirects(base.redirects), setBrand(base.brand), setApiErrors({}), setFooterApi({}), setAnnApi({}), setMenuApi({}), setRedirectsApi({}), setBrandApi({}), setAttempted(false), setProblem(null)) : setAsk("discard"))}
         onPublish={() => setAsk("publish")}
         onHistory={() => setAsk("history")}
