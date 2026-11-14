@@ -30,7 +30,8 @@ export function SectionList({ sections, errors, disabled, pending, justAdded, on
       layout="stacked"
       readOnly={disabled}
       pending={pending}
-      renderItem={(s, i) => <SectionCard section={s} index={i} errors={errors} disabled={disabled} startOpen={s.id === justAdded} onChange={edit} onRemove={remove} />}
+      className="border-0"
+      renderItem={(s, i) => <SectionCard section={s} index={i} errors={errors} disabled={disabled} pending={pending} startOpen={s.id === justAdded} onChange={edit} onRemove={remove} />}
     />
   );
 }

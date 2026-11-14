@@ -166,6 +166,32 @@ describe("saving", () => {
     expect(body.pages.list).toHaveLength(2);
   });
 
+  it("locks the fields while the save is on its way, so nothing typed is lost", async () => {
+    const user = userEvent.setup();
+    let release: (r: [number, unknown]) => void = () => {};
+    const slow = (url: string, init: RequestInit) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? new Promise<[number, unknown]>((res) => (release = res)) : undefined);
+    stubApi([products, slow]);
+    show(site());
+    await user.click(screen.getByRole("button", { name: "Edit hero section 1" }));
+    await user.type(screen.getByLabelText("Title"), "!");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(screen.getByLabelText("Headline")).toBeDisabled());
+    expect(screen.getByLabelText("Title")).toBeDisabled();
+    release([200, site({ draft_revision: 5 })]);
+    await waitFor(() => expect(screen.getByLabelText("Headline")).toBeEnabled());
+  });
+
+  it("keeps a card with a refusal open and offers no Close for it", async () => {
+    const user = userEvent.setup();
+    stubApi([products]);
+    show(site());
+    await user.click(screen.getByRole("button", { name: "Edit text section 2" }));
+    await user.type(screen.getByLabelText("Button text"), "Shop");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(screen.queryByRole("button", { name: "Close text section 2" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Button text")).toBeInTheDocument();
+  });
+
   it("puts a server refusal on the right row and opens that card", async () => {
     const user = userEvent.setup();
     stubApi([products, savePut(error(400, "VALIDATION", "Please check the highlighted fields.", { "pages.list.0.sections.1.body": "Keep the text to 2000 characters or fewer.", "pages.list.1.slug": "Taken." }))]);
