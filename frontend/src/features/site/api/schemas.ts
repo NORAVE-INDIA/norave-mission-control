@@ -63,6 +63,44 @@ export const modeSchema = z.object({ state: z.string().default("open"), title: z
 /** Old store addresses and where they now lead (S6f). */
 export const redirectsSchema = z.array(z.object({ from: z.string(), to: z.string() })).default([]);
 
+/** One block of a page (S6f page builder). Which fields are used depends on its type. `image` is the public address the server baked in. */
+export const sectionSchema = z.object({
+  id: z.string(),
+  type: z.string(),
+  hidden: z.boolean().default(false),
+  eyebrow: z.string().nullish(),
+  headline: z.string().nullish(),
+  heading: z.string().nullish(),
+  body: z.string().nullish(),
+  cta: z.object({ label: z.string(), href: z.string() }).nullish(),
+  hat: z.boolean().nullish(),
+  product_slug: z.string().nullish(),
+  asset_id: z.string().nullish(),
+  image: z.string().nullish(),
+  alt: z.string().nullish(),
+  focus: z.object({ x: z.number(), y: z.number() }).nullish(),
+  caption: z.string().nullish(),
+  align: z.string().nullish(),
+});
+export type SectionDoc = z.infer<typeof sectionSchema>;
+
+export const pageSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string().default(""),
+  hidden: z.boolean().default(false),
+  seo: z.object({ title: z.string().default(""), description: z.string().default("") }).default({ title: "", description: "" }),
+  sections: z.array(sectionSchema).default([]),
+});
+export type PageDoc = z.infer<typeof pageSchema>;
+
+/** The home page sections and the content pages. No home sections means the store shows the older home text. */
+export const pagesSchema = z.object({
+  home: z.object({ sections: z.array(sectionSchema).default([]) }).default({ sections: [] }),
+  list: z.array(pageSchema).default([]),
+});
+export type PagesDoc = z.infer<typeof pagesSchema>;
+
 export const siteSchema = z.object({
   home: homeSchema,
   nav: navSchema,
@@ -74,6 +112,7 @@ export const siteSchema = z.object({
   seo: seoSchema.default({ title: "", title_template: "", description: "" }),
   fonts: fontsSchema.default({ heading: "house", body: "inter" }),
   theme: themeSchema.default({ greys: "neutral" }),
+  pages: pagesSchema.default({ home: { sections: [] }, list: [] }),
   contact: contactSchema.default({ email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } }),
   draft_revision: z.number().nullish(),
   published_version: z.number().nullish(),
