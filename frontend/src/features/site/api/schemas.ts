@@ -51,6 +51,9 @@ export const contactSchema = z.object({
 /** The store's heading and body fonts (S6f), by key from the bundled set (lib/fonts.ts). */
 export const fontsSchema = z.object({ heading: z.string().default("house"), body: z.string().default("inter") });
 
+/** The store's greys (S6f), by key from the fixed set (lib/greys.ts). */
+export const themeSchema = z.object({ greys: z.string().default("neutral") });
+
 /** The store's search and link preview defaults (S6f): plain text, never Markdown. */
 export const seoSchema = z.object({ title: z.string().default(""), title_template: z.string().default(""), description: z.string().default("") });
 
@@ -70,6 +73,7 @@ export const siteSchema = z.object({
   mode: modeSchema.default({ state: "open", title: "", body: "" }),
   seo: seoSchema.default({ title: "", title_template: "", description: "" }),
   fonts: fontsSchema.default({ heading: "house", body: "inter" }),
+  theme: themeSchema.default({ greys: "neutral" }),
   contact: contactSchema.default({ email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } }),
   draft_revision: z.number().nullish(),
   published_version: z.number().nullish(),
