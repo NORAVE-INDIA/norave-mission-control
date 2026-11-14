@@ -13,7 +13,7 @@ import type { SectionValue } from "../lib/pages-form";
 
 type Props = { section: SectionValue; errors: { photo?: string; alt?: string }; disabled: boolean; onChange: (patch: Partial<SectionValue>) => void };
 
-const COPY = (id: string): HeroCopy => ({ title: "Photograph", empty: "No photograph yet. Choose one from the library.", picker: "Choose the photograph", domId: `photo-${id}` });
+const COPY = (id: string): HeroCopy => ({ title: "Photograph", empty: "No photograph yet. Choose one from the library.", picker: "Choose the photograph", domId: `photo-${id}`, hint: "Click or tap the photograph to say which part must always stay in view." });
 
 /** A photograph from the library with its focus point, and what it shows in words for people who cannot see it. */
 export function SectionImageField({ section, errors, disabled, onChange }: Props) {

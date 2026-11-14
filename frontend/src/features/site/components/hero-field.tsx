@@ -22,8 +22,8 @@ export function useHeroImage(hero: HeroValue | null): { url: string | null; alt:
 }
 
 /** Words and anchor for a photograph that is not the home hero, such as the photo section of a page. */
-export type HeroCopy = { title: string; empty: string; picker: string; domId: string };
-const HERO_COPY: HeroCopy = { title: "Hero photograph", empty: "No photograph. The home page will show text only.", picker: "Choose the hero photograph", domId: "site-hero" };
+export type HeroCopy = { title: string; empty: string; picker: string; domId: string; hint: string };
+const HERO_COPY: HeroCopy = { title: "Hero photograph", empty: "No photograph. The home page will show text only.", picker: "Choose the hero photograph", domId: "site-hero", hint: "Click or tap the photograph to say which part must always stay in view. The previews on this page follow it." };
 
 type Props = { hero: HeroValue | null; disabled: boolean; error?: string; onChange: (hero: HeroValue | null) => void; copy?: HeroCopy; /** Show the library's description under the photograph. */ showAlt?: boolean };
 
@@ -62,7 +62,7 @@ export function HeroField({ hero, disabled, error, onChange, copy = HERO_COPY, s
             />
             <span aria-hidden className="pointer-events-none absolute size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-foreground/60 ring-1 ring-foreground" style={{ left: `${hero.x}%`, top: `${hero.y}%` }} />
           </div>
-          <p className="text-xs text-muted-foreground">Click or tap the photograph to say which part must always stay in view. {copy.domId === HERO_COPY.domId ? "The previews on this page follow it." : ""}</p>
+          <p className="text-xs text-muted-foreground">{copy.hint}</p>
           <div className="flex flex-wrap gap-4">
             <FocusStepper label="Focus X" value={hero.x} disabled={disabled} onChange={(x) => onChange({ ...hero, x })} />
             <FocusStepper label="Focus Y" value={hero.y} disabled={disabled} onChange={(y) => onChange({ ...hero, y })} />

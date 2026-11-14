@@ -22,7 +22,7 @@ export function AddSectionSheet({ open, onOpenChange, sections, onAdd }: Props) 
                 disabled={why !== null}
                 aria-describedby={`add-${k.type}-note`}
                 onClick={() => onAdd(k.type)}
-                className="flex min-h-14 w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-surface focus-visible:bg-surface focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:px-5"
+                className="flex min-h-14 w-full items-start gap-3 px-4 py-3 text-left transition-colors [@media(hover:hover)]:enabled:hover:bg-surface enabled:active:bg-surface-strong focus-visible:bg-surface focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:px-5"
               >
                 <Icon aria-hidden strokeWidth={1.5} className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
                 <span className="grid min-w-0 gap-0.5">
