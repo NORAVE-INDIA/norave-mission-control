@@ -115,4 +115,11 @@ describe("skeletons", () => {
     rerender(<PageEditorSkeleton />);
     expect(screen.getByLabelText("Loading the page")).toHaveAttribute("aria-busy", "true");
   });
+
+  it("leaves out the page details card for the home page", () => {
+    const { container, rerender } = render(<PageEditorSkeleton />);
+    const withSettings = container.querySelectorAll("[data-slot=skeleton]").length;
+    rerender(<PageEditorSkeleton isHome />);
+    expect(container.querySelectorAll("[data-slot=skeleton]").length).toBeLessThan(withSettings);
+  });
 });

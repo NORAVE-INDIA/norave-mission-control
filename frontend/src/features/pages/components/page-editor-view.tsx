@@ -35,14 +35,14 @@ export function PageEditorView({ id }: { id: string }) {
         action={site.data && found ? <PublishStatus status={live ? "active" : "draft"} hasChanges={site.data.draft_revision != null} /> : back}
       />
       {site.isPending ? (
-        <PageEditorSkeleton />
+        <PageEditorSkeleton isHome={id === HOME_ID} />
       ) : site.isError ? (
         <div className="border border-border">
           <EmptyState icon={FileText} title="The page did not load" text={errorMessage(site.error)} action={<Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => void site.refetch()}>Try again</Button>} />
         </div>
       ) : !found ? (
         <div className="border border-border">
-          <EmptyState icon={FileText} title="There is no page like this" text="It may have been deleted. Choose a page from the list." action={back} />
+          <EmptyState icon={FileText} title="There is no page like this" text="It may have been deleted. Choose a page from the list." />
         </div>
       ) : (
         <>
