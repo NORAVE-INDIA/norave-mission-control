@@ -240,6 +240,28 @@ func (q *Queries) LockSiteTable(ctx context.Context) error {
 	return err
 }
 
+const previewLinkAudited = `-- name: PreviewLinkAudited :one
+SELECT EXISTS (
+  SELECT 1 FROM admin.audit_log
+   WHERE actor_id = $1::uuid AND action = 'site.preview_link_created' AND entity = 'site'
+     AND (after->>'version')::int = $2::int AND (after->>'revision')::int = $3::int
+)::boolean AS audited
+`
+
+type PreviewLinkAuditedParams struct {
+	ActorID  string `json:"actor_id"`
+	Version  int32  `json:"version"`
+	Revision int32  `json:"revision"`
+}
+
+// True when this person already has a preview link row for this draft revision (repeats are not logged again).
+func (q *Queries) PreviewLinkAudited(ctx context.Context, arg PreviewLinkAuditedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, previewLinkAudited, arg.ActorID, arg.Version, arg.Revision)
+	var audited bool
+	err := row.Scan(&audited)
+	return audited, err
+}
+
 const productOnStore = `-- name: ProductOnStore :one
 SELECT EXISTS (SELECT 1 FROM catalog_public.products_v1 WHERE slug = $1)::boolean AS on_store
 `

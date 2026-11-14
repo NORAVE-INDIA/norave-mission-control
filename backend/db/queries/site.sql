@@ -51,3 +51,11 @@ SELECT id, alt_text, variants FROM catalog.media_assets WHERE id = $1;
 -- name: ProductOnStore :one
 -- Whether a store product page exists for this web address right now (active, not in the trash).
 SELECT EXISTS (SELECT 1 FROM catalog_public.products_v1 WHERE slug = $1)::boolean AS on_store;
+
+-- name: PreviewLinkAudited :one
+-- True when this person already has a preview link row for this draft revision (repeats are not logged again).
+SELECT EXISTS (
+  SELECT 1 FROM admin.audit_log
+   WHERE actor_id = sqlc.arg(actor_id)::uuid AND action = 'site.preview_link_created' AND entity = 'site'
+     AND (after->>'version')::int = sqlc.arg(version)::int AND (after->>'revision')::int = sqlc.arg(revision)::int
+)::boolean AS audited;

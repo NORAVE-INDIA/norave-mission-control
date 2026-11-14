@@ -342,6 +342,12 @@ type CatalogPublicProductLooksV1 struct {
 	PieceProductIds []string `json:"piece_product_ids"`
 }
 
+type CatalogPublicProductSeoV1 struct {
+	ID             string  `json:"id"`
+	SeoTitle       *string `json:"seo_title"`
+	SeoDescription *string `json:"seo_description"`
+}
+
 type CatalogPublicProductsV1 struct {
 	ID          string    `json:"id"`
 	Slug        string    `json:"slug"`
