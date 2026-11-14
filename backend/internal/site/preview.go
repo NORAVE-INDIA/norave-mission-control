@@ -2,6 +2,7 @@ package site
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -65,9 +66,13 @@ func (s *Service) PreviewLink(ctx context.Context, actor Actor) (*PreviewLink, e
 	now := s.now()
 	token, err := SignPreview(s.previewKeys[0], PreviewClaims{Version: version, Revision: revision, Back: s.mcBase + "/site"}, now)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("sign preview link: %w", err)
 	}
 	err = s.inTx(ctx, func(q *dbq.Queries) error {
+		// One at a time, so two quick clicks from the same person cannot both see "not logged yet".
+		if err := q.LockSiteTable(ctx); err != nil {
+			return err
+		}
 		seen, err := q.PreviewLinkAudited(ctx, dbq.PreviewLinkAuditedParams{ActorID: actor.ID, Version: int32(version), Revision: int32(revision)})
 		if err != nil || seen {
 			return err
@@ -75,7 +80,7 @@ func (s *Service) PreviewLink(ctx context.Context, actor Actor) (*PreviewLink, e
 		return record(ctx, q, actor, audit.ActionSitePreviewLinkCreated, "home", nil, map[string]any{"version": version, "revision": revision})
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("log preview link: %w", err)
 	}
 	return &PreviewLink{URL: s.storeBase + "/preview?t=" + token, ExpiresAt: now.Add(PreviewTTL)}, nil
 }
