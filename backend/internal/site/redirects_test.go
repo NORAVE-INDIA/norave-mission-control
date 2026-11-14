@@ -1,6 +1,7 @@
 package site
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -23,7 +24,17 @@ func TestCheckRedirects(t *testing.T) {
 		{"twice", []Redirect{{"/x", "/a"}, {"/x/", "/b"}}, map[string]string{"redirects.1.from": "twice"}},
 		{"a chain", []Redirect{{"/a", "/b"}, {"/b", "/c"}}, map[string]string{"redirects.0.to": "/b is itself redirected"}},
 		{"a circle", []Redirect{{"/a", "/b"}, {"/b", "/a"}}, map[string]string{"redirects.0.to": "itself redirected", "redirects.1.to": "itself redirected"}},
-		{"too many", make([]Redirect, maxRedirects+1), map[string]string{"redirects": "100 redirects"}},
+		{"too many", func() []Redirect {
+			rs := make([]Redirect, maxRedirects+1)
+			for i := range rs {
+				rs[i] = Redirect{fmt.Sprintf("/old-%d", i), "/contact"}
+			}
+			return rs
+		}(), map[string]string{"redirects": "100 redirects"}},
+		{"to itself with a query", []Redirect{{"/products/old", "/products/old?ref=1"}}, map[string]string{"redirects.0.to": "cannot lead to itself"}},
+		{"a chain through a fragment", []Redirect{{"/a", "/b#x"}, {"/b", "/c"}}, map[string]string{"redirects.0.to": "/b is itself redirected"}},
+		{"case and slashes", []Redirect{{"/Products//Old/", "/a"}, {"/products/old", "/b"}}, map[string]string{"redirects.1.from": "twice"}},
+		{"an empty row", []Redirect{{" ", ""}, {"/x", "/contact"}}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -11,6 +11,7 @@ describe("redirects form", () => {
 
   it("matches old addresses the way the server does", () => {
     expect(redirectPath(" /products/old/ ")).toBe("/products/old");
+    expect(redirectPath("/Products//Old/")).toBe("/products/old");
     for (const bad of ["/", "x", "//evil.test", "/a?b=1", "/a b", "/a#b"]) expect(redirectPath(bad)).toBeNull();
   });
 
@@ -21,6 +22,14 @@ describe("redirects form", () => {
     expect(e["redirects.2.to"]).toBe("An address cannot lead to itself.");
     expect(e["redirects.3.to"]).toMatch(/\/d is itself redirected/);
     expect(e["redirects.5.from"]).toBe("This old address is in the list twice.");
+  });
+
+  it("catches loops through a query or fragment and leaves empty rows out", () => {
+    const e = validateRedirects([r("/products/old", "/products/old?ref=1"), r("/a", "/b#x"), r("/b", "/c"), r("", "", "blank")]);
+    expect(e["redirects.0.to"]).toBe("An address cannot lead to itself.");
+    expect(e["redirects.1.to"]).toMatch(/\/b is itself redirected/);
+    expect(e["redirects.3.from"]).toBeUndefined();
+    expect(toRedirectBody([r("", "", "blank"), r("/x", "/contact")])).toEqual([{ from: "/x", to: "/contact" }]);
   });
 
   it("compares by what it says and saves trimmed", () => {

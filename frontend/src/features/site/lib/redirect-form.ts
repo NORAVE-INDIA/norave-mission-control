@@ -25,31 +25,43 @@ export function sameRedirects(a: RedirectValues, b: RedirectValues): boolean {
   return plain(a) === plain(b);
 }
 
-/** The old address as the store matches it, or null when it cannot be redirected. Mirrors the server. */
+const MAX_LINK = 300;
+const bytes = (v: string) => new TextEncoder().encode(v).length;
+
+/** The old address as the store matches it (lower case, single slashes, no trailing slash), or null when it cannot be redirected. Mirrors the server. */
 export function redirectPath(raw: string): string | null {
   let v = raw.trim();
-  if (!v.startsWith("/") || v.startsWith("//") || /[\s\\?#]/.test(v) || v.length > 300) return null;
+  if (!v.startsWith("/") || v.startsWith("//") || /[ \t\r\n\\?#]/.test(v) || bytes(v) > MAX_LINK) return null;
+  v = v.toLowerCase().replace(/\/{2,}/g, "/");
   if (v.length > 1) v = v.replace(/\/+$/, "");
   return v && v !== "/" ? v : null;
 }
+
+/** The store path a redirect leads to, without its query or fragment. */
+const targetPath = (to: string) => redirectPath(to.split(/[?#]/)[0]);
+
+/** A row left empty is not a redirect: it is left out instead of blocking the save. */
+const blank = (r: RedirectValue) => !r.from.trim() && !r.to.trim();
 
 export function validateRedirects(v: RedirectValues): RedirectErrors {
   const e: RedirectErrors = {};
   if (v.length > REDIRECT_MAX) e.redirects = `Keep to ${REDIRECT_MAX} redirects.`;
   const froms = new Map<string, number>();
   v.forEach((r, i) => {
+    if (blank(r)) return;
     const from = redirectPath(r.from);
     if (!from) e[`redirects.${i}.from`] = "Use an old address on this store like /products/old-belt. The home page cannot be redirected.";
     else if (froms.has(from)) e[`redirects.${i}.from`] = "This old address is in the list twice.";
     else froms.set(from, i);
-    if (!goodLink(r.to.trim())) e[`redirects.${i}.to`] = "Use a page on this store like /products/classic-leather-belt or an https address.";
+    if (!goodLink(r.to.trim()) || bytes(r.to.trim()) > MAX_LINK) e[`redirects.${i}.to`] = "Use a page on this store like /products/classic-leather-belt or an https address.";
   });
   v.forEach((r, i) => {
     const f = `redirects.${i}.to`;
     const to = r.to.trim();
-    if (e[f] || !to.startsWith("/")) return;
-    const target = redirectPath(to);
-    if (target && target === redirectPath(r.from)) e[f] = "An address cannot lead to itself.";
+    if (blank(r) || e[f] || !to.startsWith("/")) return;
+    const target = targetPath(to);
+    const from = redirectPath(r.from);
+    if (target && from && target === from) e[f] = "An address cannot lead to itself.";
     else if (target && froms.has(target)) e[f] = `${target} is itself redirected. Send this one straight to where that one leads.`;
   });
   return e;
@@ -57,7 +69,7 @@ export function validateRedirects(v: RedirectValues): RedirectErrors {
 
 /** The redirects part of the draft save. */
 export function toRedirectBody(v: RedirectValues) {
-  return v.map((r) => ({ from: r.from.trim(), to: r.to.trim() }));
+  return v.filter((r) => !blank(r)).map((r) => ({ from: r.from.trim(), to: r.to.trim() }));
 }
 
 export const newRedirect = (): RedirectValue => ({ key: newKey(), from: "", to: "" });
