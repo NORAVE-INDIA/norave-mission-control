@@ -1,0 +1,71 @@
+package site
+
+import "testing"
+
+func TestCheckTheme(t *testing.T) {
+	tests := []struct {
+		name  string
+		in    Theme
+		greys string
+		bad   bool
+	}{
+		{"default when empty", Theme{}, defaultGreys, false},
+		{"warm", Theme{Greys: "warm"}, "warm", false},
+		{"cool", Theme{Greys: "cool"}, "cool", false},
+		{"unknown set", Theme{Greys: "pink"}, "pink", true},
+		{"css in the key", Theme{Greys: "warm;}body{display:none"}, "warm;}body{display:none", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v, bad := checkTheme(tt.in)
+			if v["greys"] != tt.greys {
+				t.Errorf("greys = %v, want %s", v["greys"], tt.greys)
+			}
+			if _, got := bad["theme.greys"]; got != tt.bad {
+				t.Errorf("refused = %v, want %v (%v)", got, tt.bad, bad)
+			}
+		})
+	}
+}
+
+func TestThemeOf(t *testing.T) {
+	if got := themeOf(map[string]any{}); got.Greys != defaultGreys {
+		t.Errorf("no theme = %s, want the default", got.Greys)
+	}
+	if got := themeOf(map[string]any{"theme": map[string]any{"greys": "gone"}}); got.Greys != defaultGreys {
+		t.Errorf("a set no longer in the list = %s, want the default", got.Greys)
+	}
+	got := themeOf(map[string]any{"theme": map[string]any{"greys": "warm"}})
+	if got.Greys != "warm" {
+		t.Errorf("greys = %s, want warm", got.Greys)
+	}
+	out := map[string]any{}
+	themeFlat(got, out)
+	if out["theme_greys"] != "Warm" {
+		t.Errorf("flat = %v", out)
+	}
+}
+
+func TestRestoreKeepsTheme(t *testing.T) {
+	base := map[string]any{"theme": map[string]any{"greys": "cool"}}
+	old := map[string]any{"theme": map[string]any{"greys": "warm"}}
+	if got := themeOf(restoredPayload(base, nil, old)); got.Greys != "warm" {
+		t.Errorf("restore greys = %s, want the old version's warm", got.Greys)
+	}
+	if got := themeOf(restoredPayload(base, nil, map[string]any{})); got.Greys != "cool" {
+		t.Errorf("a version from before greys keeps today's, got %s", got.Greys)
+	}
+}
+
+func TestCheckPartsTheme(t *testing.T) {
+	parts, bad := checkParts(DraftInput{Theme: &Theme{Greys: "warm"}})
+	if len(bad) != 0 {
+		t.Fatalf("refused: %v", bad)
+	}
+	if got, _ := parts["theme"].(map[string]any); got["greys"] != "warm" {
+		t.Errorf("theme part = %v", parts["theme"])
+	}
+	if (DraftInput{Theme: &Theme{}}).empty() {
+		t.Error("a save with only the theme is not empty")
+	}
+}

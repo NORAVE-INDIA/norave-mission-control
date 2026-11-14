@@ -83,6 +83,7 @@ describe("site editor fields", () => {
       nav: [],
       brand: { name: "NORAVE", tagline: "" },
       fonts: { heading: "house", body: "inter" },
+      theme: { greys: "neutral" },
       seo: { title: "NORAVE", title_template: "%s | NORAVE", description: "" },
       mode: { state: "open", title: "", body: "" },
       redirects: [],

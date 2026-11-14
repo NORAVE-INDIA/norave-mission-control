@@ -15,6 +15,7 @@ import { ApiError } from "@/lib/api/client";
 import { reloadSite, useSaveDraft } from "../api/hooks";
 import type { Site } from "../api/schemas";
 import { previewFonts } from "../lib/fonts";
+import { previewGreys } from "../lib/greys";
 import { sameBrand, toBrandBody, toBrandForm, validateBrand, type BrandErrors, type BrandValues } from "../lib/brand-form";
 import { sameAnnouncement, toAnnouncementBody, toAnnouncementForm, validateAnnouncement, type AnnouncementErrors, type AnnouncementValues } from "../lib/announcement-form";
 import { mapSiteError } from "../lib/errors";
@@ -26,6 +27,7 @@ import { AnnouncementFields } from "./announcement-fields";
 import { BrandFields, ContactFields } from "./brand-fields";
 import { ContactPreview } from "./contact-preview";
 import { FontFields } from "./font-fields";
+import { GreyFields } from "./grey-fields";
 import { FooterFields } from "./footer-fields";
 import { FooterPreview } from "./footer-preview";
 import { HomeFields } from "./home-fields";
@@ -64,7 +66,7 @@ function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: Ann
     else if (k.startsWith("announcement")) announcement[k] = String(v);
     else if (k === "nav" || k.startsWith("nav.")) menu[k] = String(v);
     else if (k.startsWith("redirects")) redirects[k] = String(v);
-    else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts") || k.startsWith("seo") || k.startsWith("mode")) brand[k] = String(v);
+    else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts") || k.startsWith("theme") || k.startsWith("seo") || k.startsWith("mode")) brand[k] = String(v);
   }
   return { footer, announcement, menu, brand, redirects };
 }
@@ -336,6 +338,15 @@ export function SiteEditor({ site }: { site: Site }) {
               <FontFields values={brand.fonts} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(fonts) => changeBrand({ ...brand, fonts })} />
             </div>
           </section>
+          <section id="greys" aria-labelledby="greys-title" className="mt-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="greys-title" className="font-display text-lg leading-snug text-foreground">Greys</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">The shade of grey across the store. The previews show your pick before you publish.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <GreyFields values={brand.theme} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(theme) => changeBrand({ ...brand, theme })} />
+            </div>
+          </section>
           <section id="redirects" aria-labelledby="redirects-title" className="mt-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
               <h2 id="redirects-title" data-site-field="redirects" tabIndex={-1} className="font-display text-lg leading-snug text-foreground outline-none">
@@ -368,7 +379,9 @@ export function SiteEditor({ site }: { site: Site }) {
             </ul>
           ) : null}
         </div>
-        <div data-testid="site-previews" style={previewFonts(brand.fonts)} className="order-first grid gap-4 font-sans lg:sticky lg:top-20 lg:order-none lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto">
+        {/* The picked greys inside the previews only, built from the fixed list. */}
+        {previewGreys(brand.theme.greys, "[data-site-previews]") ? <style>{previewGreys(brand.theme.greys, "[data-site-previews]")}</style> : null}
+        <div data-testid="site-previews" data-site-previews="" style={previewFonts(brand.fonts)} className="order-first grid gap-4 font-sans lg:sticky lg:top-20 lg:order-none lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto">
           <TopPreview announcement={ann} menu={menu} brand={brand} />
           <HomePreview values={values} />
           <FooterPreview values={footer} brandName={brand.name} />

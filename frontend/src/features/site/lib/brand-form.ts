@@ -20,6 +20,7 @@ export type BrandValues = {
   hours: string;
   officer: { name: string; designation: string; email: string; phone: string };
   fonts: { heading: string; body: string };
+  theme: { greys: string };
   seo: { title: string; template: string; description: string };
   mode: ModeValues;
 };
@@ -27,7 +28,7 @@ export type BrandErrors = Record<string, string>;
 
 export function toBrandForm(site: Site): BrandValues {
   const c = site.contact;
-  return { name: site.brand.name, tagline: site.brand.tagline, email: c.email, phone: c.phone, hours: c.hours, officer: { ...c.grievance }, fonts: { ...site.fonts }, seo: { title: site.seo.title, template: site.seo.title_template, description: site.seo.description }, mode: { state: toModeState(site.mode.state), title: site.mode.title, body: site.mode.body } };
+  return { name: site.brand.name, tagline: site.brand.tagline, email: c.email, phone: c.phone, hours: c.hours, officer: { ...c.grievance }, fonts: { ...site.fonts }, theme: { greys: site.theme.greys }, seo: { title: site.seo.title, template: site.seo.title_template, description: site.seo.description }, mode: { state: toModeState(site.mode.state), title: site.mode.title, body: site.mode.body } };
 }
 
 const trimmed = (v: BrandValues): BrandValues => ({
@@ -38,6 +39,7 @@ const trimmed = (v: BrandValues): BrandValues => ({
   hours: v.hours.trim(),
   officer: { name: v.officer.name.trim(), designation: v.officer.designation.trim(), email: v.officer.email.trim(), phone: v.officer.phone.trim() },
   fonts: { ...v.fonts },
+  theme: { greys: v.theme.greys },
   seo: { title: v.seo.title.trim(), template: v.seo.template.trim(), description: v.seo.description.trim() },
   mode: { state: v.mode.state, title: v.mode.title.trim(), body: v.mode.body.trim() },
 });
@@ -104,12 +106,13 @@ export function validateBrand(v: BrandValues): BrandErrors {
   return e;
 }
 
-/** The site settings parts of the draft save: brand, fonts, search results, store mode and contact. */
+/** The site settings parts of the draft save: brand, fonts, greys, search results, store mode and contact. */
 export function toBrandBody(v: BrandValues) {
   const t = trimmed(v);
   return {
     brand: { name: t.name, tagline: t.tagline },
     fonts: t.fonts,
+    theme: t.theme,
     seo: { title: t.seo.title, title_template: t.seo.template, description: t.seo.description },
     mode: t.mode,
     contact: { email: t.email, phone: t.phone.replace(/\s+/g, " "), hours: t.hours, grievance: t.officer },

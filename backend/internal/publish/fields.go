@@ -88,6 +88,7 @@ var SiteFields = []Field{
 	{Key: "grievance", Label: "Grievance officer", Kind: KindText},
 	{Key: "font_heading", Label: "Heading font", Kind: KindText},
 	{Key: "font_body", Label: "Body font", Kind: KindText},
+	{Key: "theme_greys", Label: "Greys", Kind: KindText},
 	{Key: "seo_title", Label: "Title in search results", Kind: KindText},
 	{Key: "seo_template", Label: "Page title pattern", Kind: KindText},
 	{Key: "seo_description", Label: "Description in search results", Kind: KindText},
