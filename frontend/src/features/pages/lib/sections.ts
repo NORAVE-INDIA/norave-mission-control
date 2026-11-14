@@ -1,0 +1,58 @@
+import { Image as ImageIcon, LayoutTemplate, Minus, Sparkles, Star, Type, type LucideIcon, LayoutGrid } from "lucide-react";
+
+/** The most each part of a page may hold. Mirrors the limits in backend/internal/site/pages_types.go: change both together. */
+export const LIMITS = {
+  pages: 30,
+  sections: 20,
+  pageTitle: 80,
+  seoTitle: 70,
+  seoDescription: 160,
+  slugMin: 2,
+  slugMax: 60,
+  productSlug: 80,
+  eyebrow: 40,
+  headline: 120,
+  heroBody: 600,
+  sectionHeading: 120,
+  textBody: 2000,
+  caption: 200,
+  alt: 200,
+  ctaLabel: 30,
+} as const;
+
+/** Store addresses a page may not take. "shipping-policy" is allowed. */
+export const RESERVED_SLUGS: readonly string[] = ["contact", "products", "collections", "track", "cart", "checkout", "account", "search", "api", "media", "preview", "admin", "home", "pages"];
+
+export const SECTION_TYPES = ["hero", "band", "featured", "products", "trending", "photo", "text"] as const;
+export type SectionType = (typeof SECTION_TYPES)[number];
+
+/** The fields a section can hold. A type keeps only its own when saved. */
+export type SectionField = "eyebrow" | "headline" | "heading" | "body" | "cta" | "hat" | "product_slug" | "photo" | "caption" | "align";
+
+export type SectionKind = {
+  type: SectionType;
+  label: string;
+  /** One plain line for the add section sheet. */
+  description: string;
+  icon: LucideIcon;
+  fields: readonly SectionField[];
+  /** A page can hold only one: one heavy scene is active at a time. */
+  once: boolean;
+};
+
+/** The one table of section types: the sheet, the cards, the saved fields and the one only rule all read it. */
+export const SECTION_KINDS: readonly SectionKind[] = [
+  { type: "hero", label: "Hero", description: "Big opening words with a button, beside the house hat.", icon: Sparkles, fields: ["eyebrow", "headline", "body", "cta", "hat"], once: true },
+  { type: "band", label: "Band", description: "A slow line of product names across the page.", icon: Minus, fields: [], once: false },
+  { type: "featured", label: "Featured product", description: "One product shown large.", icon: Star, fields: ["product_slug"], once: false },
+  { type: "products", label: "Products", description: "A grid of the products on the store.", icon: LayoutGrid, fields: ["heading"], once: false },
+  { type: "trending", label: "Trending", description: "The trending rail you set up under Trending.", icon: LayoutTemplate, fields: [], once: true },
+  { type: "photo", label: "Photo", description: "A full width photograph with a caption.", icon: ImageIcon, fields: ["photo", "caption"], once: false },
+  { type: "text", label: "Text", description: "A heading and words, with an optional button.", icon: Type, fields: ["eyebrow", "heading", "body", "cta", "align"], once: false },
+];
+
+export function kindOf(type: string): SectionKind | undefined {
+  return SECTION_KINDS.find((k) => k.type === type);
+}
+
+export const sectionLabel = (type: string): string => kindOf(type)?.label ?? "Section";

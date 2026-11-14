@@ -21,10 +21,14 @@ export function useHeroImage(hero: HeroValue | null): { url: string | null; alt:
   return { url: lookup.data ? previewUrl(lookup.data) : null, alt: lookup.data?.alt_text ?? "" };
 }
 
-type Props = { hero: HeroValue | null; disabled: boolean; error?: string; onChange: (hero: HeroValue | null) => void };
+/** Words and anchor for a photograph that is not the home hero, such as the photo section of a page. */
+export type HeroCopy = { title: string; empty: string; picker: string; domId: string; hint: string };
+const HERO_COPY: HeroCopy = { title: "Hero photograph", empty: "No photograph. The home page will show text only.", picker: "Choose the hero photograph", domId: "site-hero", hint: "Click or tap the photograph to say which part must always stay in view. The previews on this page follow it." };
+
+type Props = { hero: HeroValue | null; disabled: boolean; error?: string; onChange: (hero: HeroValue | null) => void; copy?: HeroCopy; /** Show the library's description under the photograph. */ showAlt?: boolean };
 
 /** Choose a photograph from the library, then place the focus point by clicking it or with the steppers. */
-export function HeroField({ hero, disabled, error, onChange }: Props) {
+export function HeroField({ hero, disabled, error, onChange, copy = HERO_COPY, showAlt = true }: Props) {
   const [picking, setPicking] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const image = useHeroImage(hero);
@@ -35,9 +39,9 @@ export function HeroField({ hero, disabled, error, onChange }: Props) {
   };
 
   return (
-    <div id="site-hero" tabIndex={-1} className="grid gap-3 outline-none">
+    <div id={copy.domId} tabIndex={-1} className="grid gap-3 outline-none">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium text-foreground">Hero photograph</span>
+        <span className="text-sm font-medium text-foreground">{copy.title}</span>
       </div>
       {hero ? (
         <>
@@ -58,20 +62,20 @@ export function HeroField({ hero, disabled, error, onChange }: Props) {
             />
             <span aria-hidden className="pointer-events-none absolute size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-foreground/60 ring-1 ring-foreground" style={{ left: `${hero.x}%`, top: `${hero.y}%` }} />
           </div>
-          <p className="text-xs text-muted-foreground">Click or tap the photograph to say which part must always stay in view. The previews on this page follow it.</p>
+          <p className="text-xs text-muted-foreground">{copy.hint}</p>
           <div className="flex flex-wrap gap-4">
             <FocusStepper label="Focus X" value={hero.x} disabled={disabled} onChange={(x) => onChange({ ...hero, x })} />
             <FocusStepper label="Focus Y" value={hero.y} disabled={disabled} onChange={(y) => onChange({ ...hero, y })} />
           </div>
           <div className="grid gap-1">
-            <p className="text-sm text-muted-foreground">{image.alt ? `Alt text: ${image.alt}` : "Alt text comes from the library."}</p>
+            {showAlt ? <p className="text-sm text-muted-foreground">{image.alt ? `Alt text: ${image.alt}` : "Alt text comes from the library."}</p> : null}
             <Link href={`/media?asset=${hero.assetId}`} className="inline-flex min-h-8 items-center text-xs text-foreground underline underline-offset-4">
               Edit in Media
             </Link>
           </div>
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">No photograph. The home page will show text only.</p>
+        <p className="text-sm text-muted-foreground">{copy.empty}</p>
       )}
       {disabled ? null : (
         <div className="flex flex-wrap gap-2">
@@ -92,7 +96,7 @@ export function HeroField({ hero, disabled, error, onChange }: Props) {
           {error}
         </p>
       ) : null}
-      <MediaPicker open={picking} onOpenChange={setPicking} title="Choose the hero photograph" confirmLabel="Use this photograph" exclude={hero ? [hero.assetId] : []} onPick={(ids) => ids[0] && onChange({ assetId: ids[0], x: 50, y: 50, url: "", alt: "" })} />
+      <MediaPicker open={picking} onOpenChange={setPicking} title={copy.picker} confirmLabel="Use this photograph" exclude={hero ? [hero.assetId] : []} onPick={(ids) => ids[0] && onChange({ assetId: ids[0], x: 50, y: 50, url: "", alt: "" })} />
     </div>
   );
 }

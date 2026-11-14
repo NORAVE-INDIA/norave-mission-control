@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Site } from "../api/schemas";
 import { sameFooter, toFooterBody, toFooterForm, validateFooter, type FooterValues } from "./footer-form";
 
-const site = (footer: Site["footer"]): Site => ({ home: {}, footer, announcement: { text: "", href: "", on: false }, nav: [], brand: { name: "NORAVE", tagline: "" }, fonts: { heading: "house", body: "inter" }, theme: { greys: "neutral" }, seo: { title: "NORAVE", title_template: "%s | NORAVE", description: "" }, mode: { state: "open", title: "", body: "" }, redirects: [], contact: { email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } }, has_unpublished_changes: false, readiness: [], can_edit: true, can_publish: true });
+const site = (footer: Site["footer"]): Site => ({ home: {}, footer, announcement: { text: "", href: "", on: false }, nav: [], brand: { name: "NORAVE", tagline: "" }, fonts: { heading: "house", body: "inter" }, theme: { greys: "neutral" }, seo: { title: "NORAVE", title_template: "%s | NORAVE", description: "" }, mode: { state: "open", title: "", body: "" }, redirects: [], pages: { home: { sections: [] }, list: [] }, contact: { email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } }, has_unpublished_changes: false, readiness: [], can_edit: true, can_publish: true });
 
 const good: FooterValues = {
   note: "Made with care.",

@@ -22,10 +22,14 @@ export function reloadSite(qc: QueryClient) {
   return qc.fetchQuery({ queryKey: siteKeys.doc(), queryFn: ({ signal }) => apiGet("/v1/site", siteSchema, signal), staleTime: 0 });
 }
 
+/** The pages document a save sends. Photographs send only the asset, the description and the focus point. */
+export type PagesBody = { home: { sections: SectionBody[] }; list: { id: string; slug: string; title: string; hidden: boolean; seo: { title: string; description: string }; sections: SectionBody[] }[] };
+export type SectionBody = { id: string; type: string; hidden: boolean; eyebrow?: string; headline?: string; heading?: string; body?: string; cta?: { label: string; href: string } | null; hat?: boolean; product_slug?: string; asset_id?: string; alt?: string; focus?: { x: number; y: number }; caption?: string; align?: string };
+
 /** What the draft save sends: the revision it started from and the home fields. Hero sends only the asset and the focus point. */
 export type DraftBody = {
   revision: number | null;
-  home: {
+  home?: {
     eyebrow: string;
     headline: string;
     body: string;
@@ -45,6 +49,7 @@ export type DraftBody = {
   seo?: { title: string; title_template: string; description: string };
   mode?: { state: string; title: string; body: string };
   redirects?: { from: string; to: string }[];
+  pages?: PagesBody;
   contact?: { email: string; phone: string; hours: string; grievance: { name: string; designation: string; email: string; phone: string } };
 };
 

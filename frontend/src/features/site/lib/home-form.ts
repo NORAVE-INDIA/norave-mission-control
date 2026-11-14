@@ -42,7 +42,7 @@ export function sameForm(a: HomeValues, b: HomeValues): boolean {
   return t(a) === t(b);
 }
 
-const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+export const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
 /** A path starting with one slash, or an https address. Anything else (javascript:, data:, //host) is refused. */
 export function goodLink(href: string): boolean {

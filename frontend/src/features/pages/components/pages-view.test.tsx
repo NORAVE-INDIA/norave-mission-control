@@ -1,0 +1,125 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { sessionFor } from "@/features/catalog/test/fixtures";
+import { siteSchema } from "@/features/site/api/schemas";
+import { error, stubApi } from "@/test/api-mock";
+
+import { PagesView } from "./pages-view";
+import { PageEditorSkeleton, PagesListSkeleton } from "./pages-skeleton";
+
+let granted: string[] = [];
+const push = vi.fn();
+vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => "/pages", useSearchParams: () => new URLSearchParams() }));
+
+const site = (over: Record<string, unknown> = {}) =>
+  siteSchema.parse({
+    home: {},
+    pages: { home: { sections: [{ id: "s_hero0001", type: "hero", headline: "Hi" }] }, list: [{ id: "p_story001", slug: "our-story", title: "Our story", hidden: true, sections: [{ id: "s_band0001", type: "band" }, { id: "s_band0002", type: "band" }] }] },
+    draft_revision: 3,
+    ...over,
+  });
+
+function show() {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+      <PagesView />
+    </QueryClientProvider>,
+  );
+}
+const getSite = (reply: [number, unknown]) => (url: string, init: RequestInit) => (url.endsWith("/v1/site") && (init.method ?? "GET") === "GET" ? reply : undefined);
+
+beforeEach(() => {
+  granted = ["content.view", "content.edit"];
+  push.mockClear();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("the pages list", () => {
+  it("shows a skeleton while loading, then the home page first and each page with its address and count", async () => {
+    stubApi([getSite([200, site()])]);
+    show();
+    expect(screen.getByLabelText("Loading the pages")).toBeInTheDocument();
+    const list = await screen.findByRole("list", { name: "Pages" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByText("Home page")).toBeInTheDocument();
+    expect(within(rows[0]).getByText(/1 section/)).toBeInTheDocument();
+    expect(within(rows[1]).getByText("/our-story · 2 sections")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Hidden")).toBeInTheDocument();
+    expect(within(rows[1]).getByRole("link", { name: "Edit Our story" })).toHaveAttribute("href", "/pages/p_story001");
+    expect(within(rows[0]).getByRole("link", { name: "Edit Home page" })).toHaveAttribute("href", "/pages/home");
+  });
+
+  it("says when there are no other pages and when the home still uses the old text", async () => {
+    stubApi([getSite([200, site({ pages: { home: { sections: [] }, list: [] } })])]);
+    show();
+    expect(await screen.findByText(/No other pages yet/)).toBeInTheDocument();
+    expect(screen.getByText(/Uses the home text from Site content/)).toBeInTheDocument();
+  });
+
+  it("offers a retry when it did not load", async () => {
+    stubApi([getSite(error(500, "INTERNAL", "Something went wrong."))]);
+    show();
+    expect(await screen.findByText("The pages did not load")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("hides New page without content.edit", async () => {
+    granted = ["content.view"];
+    stubApi([getSite([200, site()])]);
+    show();
+    await screen.findByRole("list", { name: "Pages" });
+    expect(screen.queryByRole("button", { name: "New page" })).not.toBeInTheDocument();
+  });
+
+  it("makes a new hidden page from a title, with its address following the title, and opens it", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([getSite([200, site()]), (url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? ([200, site({ draft_revision: 4 })] as [number, unknown]) : undefined)]);
+    show();
+    await user.click(await screen.findByRole("button", { name: "New page" }));
+    await user.type(screen.getByLabelText("Title"), "Shipping and returns");
+    expect(screen.getByLabelText("Web address")).toHaveValue("shipping-and-returns");
+    await user.click(screen.getByRole("button", { name: "Create page" }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    const body = JSON.parse(String(calls.find((c) => c.init.method === "PUT")?.init.body));
+    expect(body.revision).toBe(3);
+    expect(body.pages.list).toHaveLength(2);
+    expect(body.pages.list[1]).toMatchObject({ slug: "shipping-and-returns", title: "Shipping and returns", hidden: true, sections: [] });
+    expect(push).toHaveBeenCalledWith(`/pages/${body.pages.list[1].id}`);
+  });
+
+  it("refuses a reserved or taken address without calling the server", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([getSite([200, site()])]);
+    show();
+    await user.click(await screen.findByRole("button", { name: "New page" }));
+    await user.type(screen.getByLabelText("Title"), "Contact");
+    await user.click(screen.getByRole("button", { name: "Create page" }));
+    expect(screen.getByText("The store already uses this web address. Choose another.")).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Web address"));
+    await user.type(screen.getByLabelText("Web address"), "our-story");
+    await user.click(screen.getByRole("button", { name: "Create page" }));
+    expect(screen.getByText("Another page already has this web address.")).toBeInTheDocument();
+    expect(calls.filter((c) => c.init.method === "PUT")).toHaveLength(0);
+  });
+});
+
+describe("skeletons", () => {
+  it("mirror the list rows and the editor cards", () => {
+    const { container, rerender } = render(<PagesListSkeleton />);
+    expect(container.querySelectorAll("[data-slot=skeleton]").length).toBeGreaterThanOrEqual(8);
+    rerender(<PageEditorSkeleton />);
+    expect(screen.getByLabelText("Loading the page")).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("leaves out the page details card for the home page", () => {
+    const { container, rerender } = render(<PageEditorSkeleton />);
+    const withSettings = container.querySelectorAll("[data-slot=skeleton]").length;
+    rerender(<PageEditorSkeleton isHome />);
+    expect(container.querySelectorAll("[data-slot=skeleton]").length).toBeLessThan(withSettings);
+  });
+});

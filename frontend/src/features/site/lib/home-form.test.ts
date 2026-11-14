@@ -69,7 +69,7 @@ describe("the form and the save body", () => {
   });
   it("sends only the asset and the focus point for the hero, and a null button when empty", () => {
     const body = toDraftBody(toForm(site), 4);
-    expect(body.home.hero).toEqual({ asset_id: "a1", focus: { x: 40, y: 60 } });
+    expect(body.home?.hero).toEqual({ asset_id: "a1", focus: { x: 40, y: 60 } });
     expect(toDraftBody(ok, null)).toMatchObject({ revision: null, home: { cta: null, hero: null } });
   });
   it("ignores surrounding spaces when comparing", () => {
