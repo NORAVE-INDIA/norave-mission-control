@@ -4,11 +4,10 @@ import { PageHeader } from "@/components/shared/page-header";
 import { PillGroup } from "@/components/shared/pill-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
-import { errorMessage } from "@/lib/api/client";
 
 import { useDemand } from "../api/hooks";
 import { DEMAND_RANGES, pillOf, pillRange } from "../lib/demand";
-import { parseRange } from "../lib/visits";
+import { parseRange, rangeError } from "../lib/visits";
 import { CountUp } from "./count-up";
 import { DateRangeField } from "./date-range-field";
 import { AudiencePanel } from "./demand-audience";
@@ -57,14 +56,17 @@ export function DemandView() {
         />
         <DateRangeField value={range} onChange={(r) => go({ from: r.from, to: r.to })} />
       </div>
-      {demand.error ? <p role="alert" className="mb-6 text-sm text-danger">{errorMessage(demand.error)}</p> : null}
-      <div className="grid gap-6">
-        <TotalsStrip totals={data?.totals} />
-        <CollectionsPanel rows={data?.collections} threshold={threshold} />
-        <ProductsPanel rows={data?.products} threshold={threshold} />
-        <OptionsPanel rows={data?.options} />
-        <AudiencePanel range={range} threshold={threshold} />
-      </div>
+      {demand.error ? <p role="alert" className="mb-6 text-sm text-danger">{rangeError(demand.error)}</p> : null}
+      {/* A refused range shows only its message, never panels left loading. */}
+      {demand.error ? null : (
+        <div className="grid gap-6">
+          <TotalsStrip totals={data?.totals} />
+          <CollectionsPanel rows={data?.collections} threshold={threshold} />
+          <ProductsPanel rows={data?.products} threshold={threshold} />
+          <OptionsPanel rows={data?.options} />
+          <AudiencePanel range={range} threshold={threshold} />
+        </div>
+      )}
     </>
   );
 }

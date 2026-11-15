@@ -9,12 +9,11 @@ import { FilterChips } from "@/components/shared/filter-chips";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
-import { errorMessage } from "@/lib/api/client";
 import { formatClock, formatDateIst } from "@/lib/format";
 
 import { useVisits } from "../api/hooks";
 import type { Visit } from "../api/schemas";
-import { DEVICES, deviceLabel, lengthText, parseRange, pickOf, placeText, SOURCES, visitsQuery } from "../lib/visits";
+import { DEVICES, deviceLabel, lengthText, parseRange, pickOf, placeText, rangeError, SOURCES, visitsQuery } from "../lib/visits";
 import { DateRangeField } from "./date-range-field";
 import { ReturningMark, SourceCell, VisitCard } from "./visit-parts";
 import { VisitSheet } from "./visit-sheet";
@@ -74,7 +73,7 @@ export function VisitorsView() {
           <EntityTableSkeleton columns={7} />
         </div>
       ) : list.error ? (
-        <p role="alert" className="text-sm text-danger">{errorMessage(list.error)}</p>
+        <p role="alert" className="text-sm text-danger">{rangeError(list.error)}</p>
       ) : list.data.visits.length === 0 ? (
         <div className="border border-border">
           <EmptyState icon={Users} title={filtered ? "No visit matches" : "No visits in these days"} text={filtered ? "Try another source or device, or other days." : "Pick other days, or share the store and check back."} />

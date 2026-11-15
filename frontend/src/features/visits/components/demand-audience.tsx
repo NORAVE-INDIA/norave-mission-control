@@ -5,12 +5,11 @@ import { useMemo, useState } from "react";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { Panel } from "@/components/shared/panel";
 import { PillGroup } from "@/components/shared/pill-group";
-import { errorMessage } from "@/lib/api/client";
 
 import { useAudience } from "../api/hooks";
 import type { AudienceRow } from "../api/schemas";
 import { AUDIENCE_BY, audienceEmptyText, countText, hourText, isThin, type AudienceBy } from "../lib/demand";
-import { deviceLabel, sourceLabel, type Range } from "../lib/visits";
+import { deviceLabel, rangeError, sourceLabel, type Range } from "../lib/visits";
 import { NameCell, Num, ThinNote } from "./demand-parts";
 
 /** The words for a row's label, by which split it is in. */
@@ -44,7 +43,7 @@ export function AudiencePanel({ range, threshold }: { range: Range; threshold: n
         <PillGroup label="Split by" options={AUDIENCE_BY} value={by} onChange={(v) => setBy(v as AudienceBy)} />
       </div>
       {audience.error ? (
-        <p role="alert" className="px-4 py-6 text-sm text-danger sm:px-5">{errorMessage(audience.error)}</p>
+        <p role="alert" className="px-4 py-6 text-sm text-danger sm:px-5">{rangeError(audience.error)}</p>
       ) : !rows ? (
         <EntityTableSkeleton columns={5} rows={5} />
       ) : rows.length === 0 ? (

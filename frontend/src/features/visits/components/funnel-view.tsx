@@ -10,12 +10,11 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Panel } from "@/components/shared/panel";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
-import { errorMessage } from "@/lib/api/client";
 import { ease } from "@/lib/motion";
 
 import { useFunnel } from "../api/hooks";
 import type { CollectionRow } from "../api/schemas";
-import { funnelRows, parseRange, type FunnelRow } from "../lib/visits";
+import { funnelRows, parseRange, rangeError, type FunnelRow } from "../lib/visits";
 import { CountUp } from "./count-up";
 import { DateRangeField } from "./date-range-field";
 
@@ -83,7 +82,7 @@ export function FunnelView() {
       <div className="mb-6">
         <DateRangeField value={range} onChange={(r) => go({ from: r.from, to: r.to })} />
       </div>
-      {funnel.error ? <p role="alert" className="text-sm text-danger">{errorMessage(funnel.error)}</p> : null}
+      {funnel.error ? <p role="alert" className="text-sm text-danger">{rangeError(funnel.error)}</p> : null}
       <div className="grid gap-6">
         <Panel title="From visit to list or bag" description="Each bar is against everyone who visited. The line under a step says how many of the step before carried on.">
           {!funnel.data ? (

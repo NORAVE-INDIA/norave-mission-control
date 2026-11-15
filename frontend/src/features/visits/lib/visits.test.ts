@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { addDays, funnelRows, isDay, lengthText, nowText, parseRange, pickOf, placeText, presetOf, presetRange, sourceLabel, todayIst, visitsQuery, DEVICES, SOURCES } from "./visits";
+import { ApiError } from "@/lib/api/client";
+
+import { addDays, funnelRows, isDay, lengthText, nowText, parseRange, pickOf, placeText, presetOf, presetRange, rangeError, sourceLabel, todayIst, visitsQuery, DEVICES, SOURCES } from "./visits";
 
 const NOON = new Date("2026-11-15T06:30:00Z");
 
@@ -91,5 +93,17 @@ describe("the query", () => {
   it("builds the visits address with filters only when set", () => {
     expect(visitsQuery({ from: "2026-11-01", to: "2026-11-15", source: "", device: "", page: 1, size: 20 })).toBe("from=2026-11-01&to=2026-11-15&page=1&size=20");
     expect(visitsQuery({ from: "2026-11-01", to: "2026-11-15", source: "google", device: "phone", page: 2, size: 50 })).toContain("source=google&device=phone");
+  });
+});
+
+describe("rangeError", () => {
+  it("says the server's own words for a refused range", () => {
+    const e = new ApiError(400, "VALIDATION", "Please check the filters.", undefined, { to: "Choose 90 days or less. The steps are kept for 90 days." });
+    expect(rangeError(e)).toBe("Choose 90 days or less. The steps are kept for 90 days.");
+    expect(rangeError(new ApiError(400, "VALIDATION", "Please check the filters.", undefined, { from: "Use a day like 2026-11-15." }))).toBe("Use a day like 2026-11-15.");
+  });
+  it("falls back to the plain message", () => {
+    expect(rangeError(new ApiError(500, "INTERNAL", "Something broke on our side."))).toBe("Something broke on our side.");
+    expect(rangeError(new Error("x"))).toBe("Something went wrong. Please try again.");
   });
 });

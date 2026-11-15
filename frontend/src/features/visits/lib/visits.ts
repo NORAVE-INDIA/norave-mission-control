@@ -1,3 +1,5 @@
+import { ApiError, errorMessage } from "@/lib/api/client";
+
 import type { FunnelStep, Visit } from "../api/schemas";
 
 /** Plain words for visits: where from, place, device, length, the funnel shares and the date range in the address. */
@@ -158,4 +160,13 @@ export function visitsQuery(f: { from: string; to: string; source: string; devic
   if (f.source) q.set("source", f.source);
   if (f.device) q.set("device", f.device);
   return q.toString();
+}
+
+/** The server's own words for a refused range ("Choose 90 days or less."), else the plain error message. */
+export function rangeError(e: unknown): string {
+  if (e instanceof ApiError && e.fields) {
+    const f = e.fields.to ?? e.fields.from ?? e.fields.by;
+    if (f) return f;
+  }
+  return errorMessage(e);
 }
