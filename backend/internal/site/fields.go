@@ -36,6 +36,7 @@ func Starter() map[string]any {
 		"emails":       map[string]any{},
 		"mode":         map[string]any{"state": modeOpen, "title": "", "body": ""},
 		"announcement": nil,
+		"notice":       nil,
 		"nav":          []any{},
 		"redirects":    []any{},
 		"pages":        map[string]any{"home": map[string]any{"sections": []any{}}, "list": []any{}},

@@ -190,6 +190,7 @@ func (s *Service) flat(ctx context.Context, d document) (map[string]any, error) 
 	}
 	footerFlat(footerOf(d.payload), out)
 	announcementFlat(announcementOf(d.payload), out)
+	noticeFlat(noticeOf(d.payload), out)
 	navFlat(navOf(d.payload), out)
 	brandFlat(brandOf(d.payload), contactOf(d.payload), out)
 	fontsFlat(fontsOf(d.payload), out)
@@ -257,6 +258,7 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 	}
 	v.Footer = footerOf(shown.payload)
 	v.Announcement = announcementOf(shown.payload)
+	v.Notice = noticeOf(shown.payload)
 	v.Nav = navOf(shown.payload)
 	v.Brand, v.Contact = brandOf(shown.payload), contactOf(shown.payload)
 	v.Fonts = fontsOf(shown.payload)
@@ -615,7 +617,7 @@ func withHome(base map[string]any, home map[string]any) map[string]any {
 }
 
 func changedFields(a, b map[string]any) []string {
-	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "grievance", "font_heading", "font_body", "theme_greys", "seo_title", "seo_template", "seo_description", "mode_state", "mode_title", "mode_body", "redirects", "pages_home", "pages_media", "pages_list"}
+	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "notice_text", "notice_allow", "notice_day", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "grievance", "font_heading", "font_body", "theme_greys", "seo_title", "seo_template", "seo_description", "mode_state", "mode_title", "mode_body", "redirects", "pages_home", "pages_media", "pages_list"}
 	keys = append(keys, emailKeys()...)
 	keys = append(keys, pageKeys(a, b)...)
 	out := []string{}

@@ -5,7 +5,7 @@ package site
 
 // empty says whether a save carries nothing at all.
 func (in DraftInput) empty() bool {
-	return in.Home == nil && in.Footer == nil && in.Announcement == nil && in.Nav == nil && in.Brand == nil &&
+	return in.Home == nil && in.Footer == nil && in.Announcement == nil && in.Notice == nil && in.Nav == nil && in.Brand == nil &&
 		in.Contact == nil && in.Fonts == nil && in.SEO == nil && in.Mode == nil && in.Redirects == nil && in.Pages == nil && in.Theme == nil && in.Emails == nil
 }
 
@@ -25,6 +25,10 @@ func checkParts(in DraftInput) (map[string]any, map[string]string) {
 	if in.Announcement != nil {
 		v, more := checkAnnouncement(*in.Announcement)
 		add("announcement", v, more) // nil when the bar has no words: the store then shows none
+	}
+	if in.Notice != nil {
+		v, more := checkNotice(*in.Notice)
+		add("notice", v, more) // nil when nothing is written: the store then uses its own words
 	}
 	if in.Nav != nil {
 		v, more := checkNav(*in.Nav)
