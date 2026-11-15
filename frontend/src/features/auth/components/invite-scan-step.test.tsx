@@ -30,6 +30,9 @@ describe("InviteScanStep", () => {
   it("asks before skipping the code, then joins with the password alone", async () => {
     const session = {
       csrf_token: "c",
+      permissions: [],
+      expires_at: "2026-11-16T12:00:00Z",
+      idle_expires_at: "2026-11-15T12:30:00Z",
       step_up_until: null,
       user: { id: "u1", full_name: "Test Person", email: "t@example.com", role: "editor", avatar_url: null, two_factor: false },
     };
