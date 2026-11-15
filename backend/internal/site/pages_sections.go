@@ -166,8 +166,8 @@ func checkDocumentSection(in Section, p string, bad map[string]string) Section {
 // checkPersonSection is one person on a page such as About: the name (heading), the role (eyebrow), a few words
 // (body) and a portrait from the library, checked exactly like a photo section's photograph. A person has no caption.
 func checkPersonSection(in Section, p string, bad map[string]string) Section {
+	in.Caption = "" // a person has no caption, so a stale one is never refused
 	out := checkPhotoSection(in, p, bad)
-	out.Caption = ""
 	out.Heading = markdownValue(in.Heading, mdLine, "name", maxNameOnPage, p+".heading", bad)
 	out.Eyebrow = markdownValue(in.Eyebrow, mdLine, "role", maxPersonRole, p+".eyebrow", bad)
 	out.Body = markdownValue(in.Body, mdText, "words", maxPersonWords, p+".body", bad)

@@ -64,7 +64,7 @@ describe("slugError", () => {
 });
 
 describe("the section registry", () => {
-  it("lists the nine types once each, with a line of words", () => {
+  it("lists every section type once, with a line of words", () => {
     expect(SECTION_KINDS.map((k) => k.type)).toEqual(["hero", "band", "featured", "products", "trending", "lookbook", "photo", "text", "person", "document"]);
     for (const k of SECTION_KINDS) expect(k.description.length).toBeGreaterThan(10);
     expect(SECTION_KINDS.filter((k) => k.once).map((k) => k.type)).toEqual(["hero", "trending", "lookbook", "document"]);
