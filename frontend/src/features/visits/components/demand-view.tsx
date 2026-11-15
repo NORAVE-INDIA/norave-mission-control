@@ -11,6 +11,7 @@ import { parseRange, rangeError } from "../lib/visits";
 import { CountUp } from "./count-up";
 import { DateRangeField } from "./date-range-field";
 import { AudiencePanel } from "./demand-audience";
+import { DemandCharts } from "./demand-charts";
 import { CollectionsPanel, OptionsPanel, ProductsPanel } from "./demand-tables";
 
 type Totals = { visits: number; product_visits: number; joins: number };
@@ -61,6 +62,7 @@ export function DemandView() {
       {demand.error ? null : (
         <div className="grid gap-6">
           <TotalsStrip totals={data?.totals} />
+          <DemandCharts range={range} products={data?.products} threshold={threshold} />
           <CollectionsPanel rows={data?.collections} threshold={threshold} />
           <ProductsPanel rows={data?.products} threshold={threshold} />
           <OptionsPanel rows={data?.options} />

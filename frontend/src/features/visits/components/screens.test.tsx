@@ -237,7 +237,8 @@ describe("Demand", () => {
     stubApi(demandRoutes);
     show(<DemandView />);
     const table = await screen.findByRole("table", { name: "Products ranked" });
-    expect(screen.getAllByText("Fewer than 100 visits. Too few to say yet.")).toHaveLength(1);
+    // Once under the products table, and once under the products chart above it: one note per panel.
+    expect(within(table.closest("section")!).getAllByText("Fewer than 100 visits. Too few to say yet.")).toHaveLength(1);
     expect(within(table).getByText("Wallet")).toHaveClass("text-muted-foreground");
     expect(within(table).getByText("Ranch Hat")).toHaveClass("text-foreground");
   });
