@@ -45,6 +45,7 @@ export function productFormSchema(now: Date = new Date()) {
       gst_band_limit: z.string().trim().refine((v) => v === "" || (parseRupees(v) ?? 0) > 0, "Enter the limit in rupees, like 2500."),
       amazon_asin: z.string().trim().refine((v) => v === "" || parseAsin(v) !== null, ASIN_HELP),
       country_of_origin: z.string().trim().min(2, "Say where it is made.").max(60, "Keep it to 60 characters."),
+      sell_state: z.string(),
       maker_kind: z.string(),
       maker_name: z.string().max(150, "Keep the name to 150 characters."),
       maker_address: z.string().max(400, "Keep the address to 400 characters."),

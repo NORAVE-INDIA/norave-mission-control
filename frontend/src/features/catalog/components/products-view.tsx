@@ -18,7 +18,7 @@ import { useProducts, useRestoreProduct } from "../api/hooks";
 import type { ProductSummary } from "../api/schemas";
 import { DEFAULT_FILTERS, hasFilters, parseFilters, toSearch, type ProductFilters } from "../lib/product-filters";
 import { NewProductDialog } from "./new-product-dialog";
-import { NameCell, PriceText, ProductCard, StatusBadge, StockCell, UpdatedText } from "./product-row-parts";
+import { NameCell, PriceText, ProductCard, SellCell, StatusBadge, StockCell, UpdatedText } from "./product-row-parts";
 import { StarButton } from "./star-button";
 import { ProductsToolbar } from "./products-toolbar";
 import { RestoreDialog } from "./restore-dialog";
@@ -59,6 +59,7 @@ export function ProductsView() {
       { id: "name", header: "Product", cell: (p) => <NameCell product={p} /> },
       { id: "sub", header: "Sub brand", cell: (p) => <span className="text-sm text-muted-foreground">{p.sub_brand_name ?? "None"}</span> },
       { id: "price", header: "Price", cell: (p) => <PriceText product={p} /> },
+      { id: "sell", header: "How it is sold", cell: (p) => <SellCell product={p} /> },
       { id: "stock", header: "Stock", cell: (p) => <StockCell product={p} /> },
       { id: "variants", header: "Variants", className: "tabular-nums", cell: (p) => <span className="text-sm text-muted-foreground">{p.variant_count}</span> },
       { id: "updated", header: trash ? "Deleted" : "Updated", cell: (p) => <UpdatedText product={p} /> },
@@ -98,7 +99,7 @@ export function ProductsView() {
 
       <div className={cn("border border-border", list.isFetching && !list.isPending && "opacity-70 transition-opacity")} aria-busy={list.isFetching}>
         {list.isPending ? (
-          <EntityTableSkeleton columns={6} />
+          <EntityTableSkeleton columns={7} />
         ) : list.isError && !data ? (
           <EmptyState icon={Package} title="The products did not load" text={errorMessage(list.error)} action={<Button variant="outline" className={BUTTON} onClick={() => void list.refetch()}>Try again</Button>} />
         ) : data && data.items.length === 0 ? (

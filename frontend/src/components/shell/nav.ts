@@ -21,6 +21,8 @@ import {
   Aperture,
   Filter,
   Footprints,
+  ListChecks,
+  UserRound,
   Radio,
   Star,
   Store,
@@ -69,6 +71,13 @@ export const NAV: NavGroup[] = [
       { title: "Live", icon: Radio, href: "/live", permission: "analytics.view" },
       { title: "Visitors", icon: Footprints, href: "/visitors", permission: "analytics.view" },
       { title: "Funnel", icon: Filter, href: "/funnel", permission: "analytics.view" },
+    ],
+  },
+  {
+    label: "People",
+    items: [
+      { title: "People", icon: UserRound, href: "/people", permission: "people.view" },
+      { title: "Lists", icon: ListChecks, href: "/lists", permission: "people.view" },
     ],
   },
   {

@@ -37,6 +37,10 @@ export type Announcement = z.infer<typeof announcementSchema>;
 export const noticeSchema = z.object({ text: z.string().default(""), allow: z.string().default(""), day: z.string().default("") });
 export type Notice = z.infer<typeof noticeSchema>;
 
+/** The Notify me words (S7e). Empty words mean the store's own defaults. */
+export const notifySchema = z.object({ button: z.string().default(""), line: z.string().default(""), done: z.string().default("") });
+export type Notify = z.infer<typeof notifySchema>;
+
 /** The menu across the top of the store (S6f). A link that is off waits for its page to be on the store. */
 export const navSchema = z.array(z.object({ label: z.string(), href: z.string(), on: z.boolean() })).default([]);
 
@@ -128,6 +132,7 @@ export const siteSchema = z.object({
   footer: footerSchema.default({ note: "", social: [], columns: [] }),
   announcement: announcementSchema.default({ text: "", href: "", on: false }),
   notice: noticeSchema.default({ text: "", allow: "", day: "" }),
+  notify: notifySchema.default({ button: "", line: "", done: "" }),
   brand: brandSchema.default({ name: "", tagline: "" }),
   redirects: redirectsSchema,
   mode: modeSchema.default({ state: "open", title: "", body: "" }),

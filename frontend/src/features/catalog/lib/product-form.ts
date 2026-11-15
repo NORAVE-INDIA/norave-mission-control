@@ -14,6 +14,8 @@ export type ProductFormValues = {
   description: string;
   sku_prefix: string;
   sub_brand_id: string;
+  /** notify, preorder or ready */
+  sell_state: string;
   seo_title: string;
   seo_description: string;
   hsn_code: string;
@@ -59,6 +61,7 @@ export const FIELDS: Record<FieldKey, Field> = {
   description: { convert: "text", from: text((p) => p.description) },
   sku_prefix: { convert: "text", from: text((p) => p.sku_prefix) },
   sub_brand_id: { convert: "text", from: text((p) => p.sub_brand_id) },
+  sell_state: { convert: "required", from: (p) => p.sell_state },
   seo_title: { convert: "text", from: text((p) => p.seo_title) },
   seo_description: { convert: "text", from: text((p) => p.seo_description) },
   hsn_code: { convert: "text", from: text((p) => p.hsn_code) },

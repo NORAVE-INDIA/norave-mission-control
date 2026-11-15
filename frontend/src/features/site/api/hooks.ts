@@ -43,6 +43,7 @@ export type DraftBody = {
   };
   announcement?: { text: string; href: string; on: boolean };
   notice?: { text: string; allow: string; day: string };
+  notify?: { button: string; line: string; done: string };
   nav?: { label: string; href: string; on: boolean }[];
   brand?: { name: string; tagline: string };
   fonts?: { heading: string; body: string };

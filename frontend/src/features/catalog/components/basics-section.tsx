@@ -13,7 +13,8 @@ import { slugify } from "../lib/slug";
 import { AddSubBrandDialog } from "./add-sub-brand-dialog";
 import { EditorSection } from "./editor-section";
 import { FieldGroup } from "./field-group";
-import { TextAreaField, TextField } from "./form-fields";
+import { SELL_STATES, sellStateHint } from "../lib/sell-state";
+import { SelectField, TextAreaField, TextField } from "./form-fields";
 import { SubBrandField } from "./sub-brand-field";
 
 type Props = { product: Product; disabled: boolean };
@@ -26,6 +27,7 @@ export const BasicsSection = memo(function BasicsSection({ product, disabled }: 
   const base = storeBase();
   const hasVariants = product.variants.length > 0;
   const slugChanged = slug !== product.slug;
+  const sellState = useWatch({ control, name: "sell_state" });
 
   return (
     <EditorSection id="basics" title="Basics" description="What the product is called and where it lives on the store.">
@@ -41,6 +43,7 @@ export const BasicsSection = memo(function BasicsSection({ product, disabled }: 
           <p className="text-xs break-all text-muted-foreground">{publicUrl(base, "products", slug || "web-address")}</p>
           {product.first_published_at && slugChanged ? <p className="text-xs text-foreground">Changing this keeps the old link working by redirecting it.</p> : null}
         </div>
+        <SelectField name="sell_state" label="How it is sold" items={SELL_STATES} hint={sellStateHint(sellState)} />
         <TextAreaField name="description" label="Description" counter={DESCRIPTION_MAX} rows={6} hint="Plain text, no formatting." />
         <Controller control={control} name="sub_brand_id" render={({ field }) => <SubBrandField value={field.value} onChange={field.onChange} onAdd={() => setAddingBrand(true)} disabled={disabled} />} />
         <TextField name="sku_prefix" label="SKU prefix" upper disabled={hasVariants} hint={hasVariants ? "Locked because this product already has variants, so SKUs stay in step." : "For example NRV-HAT, used to make SKUs."} />

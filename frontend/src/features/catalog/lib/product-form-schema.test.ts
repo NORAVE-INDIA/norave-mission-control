@@ -4,7 +4,7 @@ import { productFormSchema } from "./product-form-schema";
 import type { ProductFormValues } from "./product-form";
 
 const BASE: ProductFormValues = {
-  name: "Classic felt hat", slug: "classic-felt-hat", description: "", sku_prefix: "", sub_brand_id: "", seo_title: "", seo_description: "",
+  name: "Classic felt hat", slug: "classic-felt-hat", description: "", sku_prefix: "", sub_brand_id: "", sell_state: "notify", seo_title: "", seo_description: "",
   hsn_code: "", gst_rate_percent: "", gst_over_rate_percent: "", gst_band_limit: "", amazon_asin: "", country_of_origin: "India",
   maker_kind: "", maker_name: "", maker_address: "", net_quantity_count: "", net_quantity_unit: "", made_month: "", made_kind: "",
   care_name: "", care_phone: "", care_email: "",

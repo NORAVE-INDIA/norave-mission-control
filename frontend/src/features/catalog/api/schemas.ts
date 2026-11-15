@@ -30,6 +30,8 @@ export const productSummarySchema = z.object({
   deleted_at: z.string().nullish(),
   /** A live product with edits waiting in its working copy. */
   has_unpublished_changes: z.boolean().default(false),
+  /** How it is sold: notify, preorder or ready. */
+  sell_state: z.string().default("notify"),
 });
 export type ProductSummary = z.infer<typeof productSummarySchema>;
 
@@ -110,6 +112,7 @@ export const productSchema = z.object({
   sub_brand: z.object({ id: z.string(), name: z.string(), display_name: z.string().nullish() }).nullish(),
   uses_size: z.boolean().default(false),
   uses_colour: z.boolean().default(false),
+  sell_state: z.string().default("notify"),
   first_published_at: z.string().nullish(),
   seo_title: z.string().nullish(),
   seo_description: z.string().nullish(),

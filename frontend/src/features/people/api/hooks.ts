@@ -1,0 +1,87 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { apiDownload, apiGet, apiSend, noContent, saveDownload } from "@/lib/api/client";
+
+import { daysSchema, listsSchema, ofVisitSchema, personDetailSchema, personListSchema, toldSchema } from "./schemas";
+
+export const peopleKeys = {
+  all: ["people"] as const,
+  lists: () => [...peopleKeys.all, "list"] as const,
+  list: (query: string) => [...peopleKeys.lists(), query] as const,
+  details: () => [...peopleKeys.all, "detail"] as const,
+  detail: (id: string) => [...peopleKeys.details(), id] as const,
+  ofVisit: (visitId: string) => [...peopleKeys.all, "of-visit", visitId] as const,
+  boards: () => [...peopleKeys.all, "board"] as const,
+  board: () => [...peopleKeys.boards(), "all"] as const,
+  days: (kind: string, id: string, from: string, to: string) => [...peopleKeys.boards(), "days", kind, id, from, to] as const,
+};
+
+/** One page of people. `query` is the address part from peopleQuery. */
+export function usePeople(query: string) {
+  return useQuery({
+    queryKey: peopleKeys.list(query),
+    queryFn: ({ signal }) => apiGet(`/v1/people?${query}`, personListSchema, signal),
+    placeholderData: (previous) => previous,
+  });
+}
+
+export function usePerson(id: string | null) {
+  return useQuery({
+    queryKey: peopleKeys.detail(id ?? ""),
+    queryFn: ({ signal }) => apiGet(`/v1/people/${encodeURIComponent(id ?? "")}`, personDetailSchema, signal),
+    enabled: id !== null,
+  });
+}
+
+/** The person a visit belongs to, for the link in the visit's side panel. Only asked when allowed to look. */
+export function usePersonOfVisit(visitId: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: peopleKeys.ofVisit(visitId ?? ""),
+    queryFn: ({ signal }) => apiGet(`/v1/people/of-visit/${encodeURIComponent(visitId ?? "")}`, ofVisitSchema, signal),
+    enabled: enabled && visitId !== null,
+  });
+}
+
+/** Every list that has people on it. */
+export function useLists() {
+  return useQuery({ queryKey: peopleKeys.board(), queryFn: ({ signal }) => apiGet("/v1/lists", listsSchema, signal) });
+}
+
+/** Joins per day of one list. */
+export function useListDays(kind: string | null, id: string | null, from: string, to: string) {
+  return useQuery({
+    queryKey: peopleKeys.days(kind ?? "", id ?? "", from, to),
+    queryFn: ({ signal }) => apiGet(`/v1/lists/${kind}/${encodeURIComponent(id ?? "")}/days?${new URLSearchParams({ from, to })}`, daysSchema, signal),
+    enabled: kind !== null && id !== null,
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** Marks everyone still untold on a list as told. */
+export function useMarkTold(kind: string, id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiSend("POST", `/v1/lists/${kind}/${encodeURIComponent(id)}/told`, undefined, toldSchema),
+    onSuccess: () => qc.invalidateQueries({ queryKey: peopleKeys.all }),
+  });
+}
+
+/** Saves the list as a file on this device. Asks for a fresh code or password first (the dialog opens by itself). */
+export function useDownloadList(kind: string, id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => saveDownload(await apiDownload(`/v1/lists/${kind}/${encodeURIComponent(id)}/export`)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: peopleKeys.all }),
+  });
+}
+
+/** Removes a person. Asks for a fresh code or password first. */
+export function useRemovePerson() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiSend("DELETE", `/v1/people/${encodeURIComponent(id)}`, undefined, noContent),
+    onSuccess: () => qc.invalidateQueries({ queryKey: peopleKeys.all }),
+  });
+}

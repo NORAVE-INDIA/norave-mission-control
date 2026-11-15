@@ -10,6 +10,7 @@ import { formatStamp } from "@/lib/format";
 import { formatPaiseRange } from "@/lib/money";
 
 import type { ProductSummary } from "../api/schemas";
+import { sellStateLabel } from "../lib/sell-state";
 
 /** The small picture of a product, or a quiet placeholder when it has none. */
 export function ProductThumb({ url, size = "size-12" }: { url?: string | null; size?: string }) {
@@ -49,6 +50,11 @@ export function StockCell({ product }: { product: ProductSummary }) {
       {product.stock_state === "ok" ? <span className="text-xs text-muted-foreground tabular-nums">{product.available_total} available</span> : left ? <span className="text-xs text-muted-foreground tabular-nums">{left}</span> : null}
     </span>
   );
+}
+
+/** How the product is sold, in words. */
+export function SellCell({ product }: { product: ProductSummary }) {
+  return <span className="text-sm whitespace-nowrap text-foreground">{sellStateLabel(product.sell_state)}</span>;
 }
 
 export function StatusBadge({ product }: { product: ProductSummary }) {
@@ -92,6 +98,7 @@ export const ProductCard = memo(function ProductCard({ product, restore, star }:
         <span className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="truncate text-sm font-medium text-foreground">{product.name}</span>
           <PriceText product={product} />
+          <SellCell product={product} />
           <StockCell product={product} />
           <span className="text-xs text-muted-foreground">{product.variant_count === 1 ? "1 variant" : `${product.variant_count} variants`}</span>
         </span>

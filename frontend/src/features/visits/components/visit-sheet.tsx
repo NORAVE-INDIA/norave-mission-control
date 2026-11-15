@@ -1,9 +1,14 @@
 "use client";
 
+import Link from "next/link";
+
 import { DetailSheet } from "@/components/shared/detail-sheet";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/client";
 import { formatClockSeconds, formatDateTime } from "@/lib/format";
+
+import { useSession } from "@/features/auth/components/session-provider";
+import { usePersonOfVisit } from "@/features/people/api/hooks";
 
 import { useVisit } from "../api/hooks";
 import type { Visit, VisitEvent } from "../api/schemas";
@@ -63,6 +68,9 @@ function Summary({ visit }: { visit: Visit }) {
 /** A visit opened from a list: what it was, then the timeline. */
 export function VisitSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
   const detail = useVisit(id);
+  const { can } = useSession();
+  // A visit that belongs to a person links to them, for people allowed to look at people.
+  const person = usePersonOfVisit(id, can("people.view")).data?.person_id ?? null;
   const visit = detail.data?.visit;
   return (
     <DetailSheet open={id !== null} onOpenChange={(o) => !o && onClose()} title={visit ? `Visit from ${sourceLabel(visit.source)}` : "Visit"} description={visit ? formatDateTime(new Date(visit.started_at)) : undefined}>
@@ -71,6 +79,14 @@ export function VisitSheet({ id, onClose }: { id: string | null; onClose: () => 
       ) : visit ? (
         <>
           <Summary visit={visit} />
+          {person ? (
+            <p className="border-b border-border px-4 py-3 text-sm text-foreground sm:px-5">
+              This visit belongs to a person on a list.{" "}
+              <Link href={`/people?open=${encodeURIComponent(person)}`} className="underline underline-offset-4">
+                See the person
+              </Link>
+            </p>
+          ) : null}
           <div className="p-4 sm:p-5">
             <h3 className="mb-4 text-sm font-medium text-foreground">What they did</h3>
             <VisitTimeline events={detail.data?.events ?? []} />

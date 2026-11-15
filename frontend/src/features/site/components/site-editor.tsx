@@ -18,6 +18,7 @@ import { previewFonts } from "../lib/fonts";
 import { previewGreys } from "../lib/greys";
 import { sameBrand, toBrandBody, toBrandForm, validateBrand, type BrandErrors, type BrandValues } from "../lib/brand-form";
 import { sameAnnouncement, toAnnouncementBody, toAnnouncementForm, validateAnnouncement, type AnnouncementErrors, type AnnouncementValues } from "../lib/announcement-form";
+import { sameNotify, toNotifyBody, toNotifyForm, validateNotify, type NotifyValues } from "../lib/notify-form";
 import { sameNotice, toNoticeBody, toNoticeForm, validateNotice, type NoticeErrors, type NoticeValues } from "../lib/notice-form";
 import { mapSiteError } from "../lib/errors";
 import { useEmailsSection } from "../lib/use-emails-section";
@@ -38,6 +39,7 @@ import { HomeFields } from "./home-fields";
 import { HomePreview } from "./home-preview";
 import { MenuFields } from "./menu-fields";
 import { NoticeFields } from "./notice-fields";
+import { NotifyFields } from "./notify-fields";
 import { PreviewButton } from "./preview-button";
 import { RedirectFields } from "./redirect-fields";
 import { ModeFields } from "./mode-fields";
@@ -72,7 +74,7 @@ function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: Ann
   for (const [k, v] of Object.entries(e.fields)) {
     if (k.startsWith("footer")) footer[k] = String(v);
     else if (k.startsWith("announcement")) announcement[k] = String(v);
-    else if (k.startsWith("notice")) notice[k] = String(v);
+    else if (k.startsWith("notice") || k.startsWith("notify")) notice[k] = String(v);
     else if (k === "nav" || k.startsWith("nav.")) menu[k] = String(v);
     else if (k.startsWith("redirects")) redirects[k] = String(v);
     else if (k.startsWith("emails")) emails[k] = String(v);
@@ -89,30 +91,33 @@ export function SiteEditor({ site }: { site: Site }) {
   const serverFooter = useMemo(() => toFooterForm(site), [site]);
   const serverAnn = useMemo(() => toAnnouncementForm(site), [site]);
   const serverNotice = useMemo(() => toNoticeForm(site), [site]);
+  const serverNotify = useMemo(() => toNotifyForm(site), [site]);
   const serverMenu = useMemo(() => toMenuForm(site), [site]);
   const serverRedirects = useMemo(() => toRedirectForm(site), [site]);
   const serverBrand = useMemo(() => toBrandForm(site), [site]);
   const serverRevision = site.draft_revision ?? null;
   // What the form was loaded or last saved from. A reload that brings someone else's save never moves it
   // while there is typed text, so a save always names the revision the person was looking at.
-  const [base, setBase] = useState({ form: server, footer: serverFooter, announcement: serverAnn, notice: serverNotice, menu: serverMenu, redirects: serverRedirects, brand: serverBrand, revision: serverRevision });
+  const [base, setBase] = useState({ form: server, footer: serverFooter, announcement: serverAnn, notice: serverNotice, notify: serverNotify, menu: serverMenu, redirects: serverRedirects, brand: serverBrand, revision: serverRevision });
   const [values, setValues] = useState(server);
   const [footer, setFooter] = useState<FooterValues>(serverFooter);
   const [ann, setAnn] = useState<AnnouncementValues>(serverAnn);
   const [visitNote, setVisitNote] = useState<NoticeValues>(serverNotice);
+  const [notifyWords, setNotifyWords] = useState<NotifyValues>(serverNotify);
   const [menu, setMenu] = useState<MenuValues>(serverMenu);
   const [redirects, setRedirects] = useState<RedirectValues>(serverRedirects);
   const [brand, setBrand] = useState<BrandValues>(serverBrand);
   const canEdit = can("content.edit");
   const emails = useEmailsSection(site, canEdit);
-  const dirty = canEdit && (!sameForm(values, base.form) || !sameFooter(footer, base.footer) || !sameAnnouncement(ann, base.announcement) || !sameNotice(visitNote, base.notice) || !sameMenu(menu, base.menu) || !sameRedirects(redirects, base.redirects) || !sameBrand(brand, base.brand)) || emails.dirty;
-  if (!dirty && (!sameForm(server, base.form) || !sameFooter(serverFooter, base.footer) || !sameAnnouncement(serverAnn, base.announcement) || !sameNotice(serverNotice, base.notice) || !sameMenu(serverMenu, base.menu) || !sameRedirects(serverRedirects, base.redirects) || !sameBrand(serverBrand, base.brand) || serverRevision !== base.revision)) {
+  const dirty = canEdit && (!sameForm(values, base.form) || !sameFooter(footer, base.footer) || !sameAnnouncement(ann, base.announcement) || !sameNotice(visitNote, base.notice) || !sameNotify(notifyWords, base.notify) || !sameMenu(menu, base.menu) || !sameRedirects(redirects, base.redirects) || !sameBrand(brand, base.brand)) || emails.dirty;
+  if (!dirty && (!sameForm(server, base.form) || !sameFooter(serverFooter, base.footer) || !sameAnnouncement(serverAnn, base.announcement) || !sameNotice(serverNotice, base.notice) || !sameNotify(serverNotify, base.notify) || !sameMenu(serverMenu, base.menu) || !sameRedirects(serverRedirects, base.redirects) || !sameBrand(serverBrand, base.brand) || serverRevision !== base.revision)) {
     // Syncing to a newer server copy while the form is untouched, so there is nothing of the person's to lose.
-    setBase({ form: server, footer: serverFooter, announcement: serverAnn, notice: serverNotice, menu: serverMenu, redirects: serverRedirects, brand: serverBrand, revision: serverRevision });
+    setBase({ form: server, footer: serverFooter, announcement: serverAnn, notice: serverNotice, notify: serverNotify, menu: serverMenu, redirects: serverRedirects, brand: serverBrand, revision: serverRevision });
     setValues(server);
     setFooter(serverFooter);
     setAnn(serverAnn);
     setVisitNote(serverNotice);
+    setNotifyWords(serverNotify);
     setMenu(serverMenu);
     setRedirects(serverRedirects);
     setBrand(serverBrand);
@@ -142,7 +147,7 @@ export function SiteEditor({ site }: { site: Site }) {
   const liveAnn = validateAnnouncement(ann);
   // Before the first Save only a line with a mistake in it shows; switching the bar on is not nagged about.
   const shownAnn: AnnouncementErrors = { ...(attempted ? liveAnn : ann.text.trim() && liveAnn["announcement.text"] ? { "announcement.text": liveAnn["announcement.text"] } : {}), ...annApi };
-  const liveNotice = validateNotice(visitNote);
+  const liveNotice = { ...validateNotice(visitNote), ...validateNotify(notifyWords) };
   const shownNotice: NoticeErrors = { ...liveNotice, ...noticeApi };
   const liveMenu = validateMenu(menu);
   const liveRedirects = validateRedirects(redirects);
@@ -174,6 +179,11 @@ export function SiteEditor({ site }: { site: Site }) {
     setNoticeApi({});
     setProblem(null);
   };
+  const changeNotify = (next: NotifyValues) => {
+    setNotifyWords(next);
+    setNoticeApi({});
+    setProblem(null);
+  };
   const changeRedirects = (next: RedirectValues) => {
     setRedirects(next);
     setRedirectsApi({});
@@ -190,11 +200,12 @@ export function SiteEditor({ site }: { site: Site }) {
     setProblem(null);
   };
   const reset = (s: Site) => {
-    setBase({ form: toForm(s), footer: toFooterForm(s), announcement: toAnnouncementForm(s), notice: toNoticeForm(s), menu: toMenuForm(s), redirects: toRedirectForm(s), brand: toBrandForm(s), revision: s.draft_revision ?? null });
+    setBase({ form: toForm(s), footer: toFooterForm(s), announcement: toAnnouncementForm(s), notice: toNoticeForm(s), notify: toNotifyForm(s), menu: toMenuForm(s), redirects: toRedirectForm(s), brand: toBrandForm(s), revision: s.draft_revision ?? null });
     setValues(toForm(s));
     setFooter(toFooterForm(s));
     setAnn(toAnnouncementForm(s));
     setVisitNote(toNoticeForm(s));
+    setNotifyWords(toNotifyForm(s));
     setMenu(toMenuForm(s));
     setRedirects(toRedirectForm(s));
     setBrand(toBrandForm(s));
@@ -212,7 +223,7 @@ export function SiteEditor({ site }: { site: Site }) {
       return;
     }
     save.mutate(
-      { ...toDraftBody(values, base.revision), footer: toFooterBody(footer), announcement: toAnnouncementBody(ann), notice: toNoticeBody(visitNote), nav: toMenuBody(menu), redirects: toRedirectBody(redirects), ...toBrandBody(brand), ...emails.body() },
+      { ...toDraftBody(values, base.revision), footer: toFooterBody(footer), announcement: toAnnouncementBody(ann), notice: toNoticeBody(visitNote), notify: toNotifyBody(notifyWords), nav: toMenuBody(menu), redirects: toRedirectBody(redirects), ...toBrandBody(brand), ...emails.body() },
       {
         onSuccess: (s) => {
           reset(s);
@@ -332,6 +343,15 @@ export function SiteEditor({ site }: { site: Site }) {
               <NoticeFields values={visitNote} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeNotice} />
             </div>
           </section>
+          <section id="notify" aria-labelledby="notify-title" className="mb-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="notify-title" className="font-display text-lg leading-snug text-foreground">Notify me words</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">Shown on a product that is not open yet, where shoppers leave their details to hear when it opens.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <NotifyFields values={notifyWords} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeNotify} />
+            </div>
+          </section>
           <section id="menu" aria-labelledby="menu-title" className="mb-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
               {/* A menu link that leads nowhere jumps here: the card names the link in its message. */}
@@ -449,7 +469,7 @@ export function SiteEditor({ site }: { site: Site }) {
         publishReason={publishReason}
         previewSlot={<PreviewButton canEdit={canEdit} dirty={dirty} hasDraft={hasDraft} disabled={save.isPending} ensureSaved={() => new Promise<boolean>((done) => doSave(done))} onProblem={setProblem} />}
         onSave={() => doSave()}
-        onDiscard={() => (dirty ? (setValues(base.form), setFooter(base.footer), setAnn(base.announcement), setVisitNote(base.notice), setMenu(base.menu), setRedirects(base.redirects), setBrand(base.brand), setApiErrors({}), setFooterApi({}), setAnnApi({}), setNoticeApi({}), setMenuApi({}), setRedirectsApi({}), setBrandApi({}), emails.discard(), setAttempted(false), setProblem(null)) : setAsk("discard"))}
+        onDiscard={() => (dirty ? (setValues(base.form), setFooter(base.footer), setAnn(base.announcement), setVisitNote(base.notice), setNotifyWords(base.notify), setMenu(base.menu), setRedirects(base.redirects), setBrand(base.brand), setApiErrors({}), setFooterApi({}), setAnnApi({}), setNoticeApi({}), setMenuApi({}), setRedirectsApi({}), setBrandApi({}), emails.discard(), setAttempted(false), setProblem(null)) : setAsk("discard"))}
         onPublish={() => setAsk("publish")}
         onHistory={() => setAsk("history")}
       />
