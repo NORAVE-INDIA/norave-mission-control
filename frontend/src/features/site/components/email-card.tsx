@@ -130,7 +130,7 @@ export function EmailCard({ kind, value, errors, disabled, onChange }: Props) {
         </Button>
       </div>
       <div aria-live="polite" className="empty:hidden">
-        {test.isSuccess ? <p role="status" className="text-sm text-foreground">Test sent to {test.data.sent_to}. It uses sample details.</p> : null}
+        {test.isSuccess && test.variables?.subject === value.subject.trim() && test.variables?.body === value.body.trim() ? <p role="status" className="text-sm text-foreground">Test sent to {test.data.sent_to}. It uses sample details.</p> : null}
         {test.isError ? <p role="alert" className="text-sm text-danger">{testMessage(test.error)}</p> : null}
       </div>
 

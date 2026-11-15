@@ -35,7 +35,7 @@ export function useEmailPreview(draft: EmailDraft, ready: boolean): State {
           })
           .catch((e: unknown) => {
             if (ctrl.signal.aborted) return;
-            const note = e instanceof ApiError && e.status === 429 ? "The preview will update in a moment." : e instanceof ApiError && e.status === 422 ? e.message : "The preview could not be made right now.";
+            const note = e instanceof ApiError && e.status === 429 ? "Too many previews in a minute. Keep typing to refresh it." : e instanceof ApiError && e.status === 422 ? e.message : "The preview could not be made right now.";
             setState((s) => ({ ...s, loading: false, note }));
           });
       },

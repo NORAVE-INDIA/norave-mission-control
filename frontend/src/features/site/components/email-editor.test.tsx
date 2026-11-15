@@ -152,7 +152,7 @@ describe("emails card", () => {
     expect(await within(card()).findByText("Please check the highlighted fields.", {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.getByTitle("Preview of the invoice email")).toBeInTheDocument();
     fireEvent.change(subject(), { target: { value: "Third" } });
-    expect(await within(card()).findByText("The preview will update in a moment.", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await within(card()).findByText("Too many previews in a minute. Keep typing to refresh it.", {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.getByTitle("Preview of the invoice email")).toBeInTheDocument();
   });
 
@@ -164,6 +164,8 @@ describe("emails card", () => {
     expect(await within(card()).findByText("Test sent to o***@example.com. It uses sample details.")).toBeInTheDocument();
     const sent = JSON.parse(String(calls.find((c) => c.url.endsWith("/v1/site/emails/test"))?.init.body));
     expect(Object.keys(sent).sort()).toEqual(["body", "kind", "subject"]);
+    fireEvent.change(subject(), { target: { value: "A new subject" } });
+    expect(within(card()).queryByText("Test sent to o***@example.com. It uses sample details.")).not.toBeInTheDocument();
   });
 
   it("says plainly when email is not set up or the hourly limit is reached", async () => {

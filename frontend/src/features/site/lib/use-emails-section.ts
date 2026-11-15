@@ -29,11 +29,14 @@ export function useEmailsSection(site: Site, canEdit: boolean) {
     values,
     dirty,
     errors: shown,
-    invalid: Object.keys(live).length > 0,
+    // Only wording being changed can hold a save up; a published wording that today's checks refuse never blocks
+    // an unrelated edit (sending falls back to the default wording for it).
+    invalid: dirty && Object.keys(live).length > 0,
     kinds: site.email_kinds,
     change: (next: EmailValues) => {
+      const changed = Object.keys(next).filter((k) => next[k]?.subject !== values[k]?.subject || next[k]?.body !== values[k]?.body);
       setValues(next);
-      setApi({});
+      setApi((a) => Object.fromEntries(Object.entries(a).filter(([field]) => !changed.some((k) => field.startsWith(`emails.${k}.`)))));
     },
     /** The part of a save body for the emails, nothing when they did not change. */
     body: () => (dirty ? { emails: toEmailsBody(values) } : {}),
