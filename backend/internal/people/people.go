@@ -51,7 +51,8 @@ type Join struct {
 	ToldAt   *time.Time `json:"told_at"`
 }
 
-// Person is one person as the list shows them. Phone is written for reading, +91 98765 43210.
+// Person is one person. Phone is written for reading, +91 98765 43210. The list (List) returns phone and email
+// masked for every role; only the single person view (Get) and the download carry the full contact.
 type Person struct {
 	ID        string    `json:"id"`
 	Phone     string    `json:"phone"`
@@ -104,6 +105,33 @@ func FormatPhone(p string) string {
 		return p[:3] + " " + p[3:8] + " " + p[8:]
 	}
 	return p
+}
+
+// MaskPhone hides the middle of a number for the list: +919876543210 becomes +91 98••• ••210. Anything that is not
+// a +91 number keeps only its last three digits.
+func MaskPhone(p string) string {
+	if p == "" {
+		return ""
+	}
+	if len(p) == 13 && strings.HasPrefix(p, "+91") {
+		return p[:3] + " " + p[3:5] + "••• ••" + p[10:]
+	}
+	if len(p) > 6 {
+		return "•••" + p[len(p)-3:]
+	}
+	return "•••"
+}
+
+// MaskEmail hides all but the first letter of the name: sana@gmail.com becomes s•••@gmail.com.
+func MaskEmail(e string) string {
+	if e == "" {
+		return ""
+	}
+	name, domain, ok := strings.Cut(e, "@")
+	if !ok || name == "" {
+		return "•••"
+	}
+	return string([]rune(name)[:1]) + "•••@" + domain
 }
 
 func utcOf(t pgtype.Timestamptz) time.Time { return t.Time.UTC() }
@@ -201,7 +229,7 @@ func (s *Service) List(ctx context.Context, f Filter) (PersonList, error) {
 	for _, r := range rows {
 		out.Total = int(r.TotalRows)
 		ids = append(ids, r.ID)
-		out.People = append(out.People, Person{ID: r.ID, Phone: FormatPhone(r.Phone), Email: r.Email, ContactOK: r.ContactOk,
+		out.People = append(out.People, Person{ID: r.ID, Phone: MaskPhone(r.Phone), Email: MaskEmail(r.Email), ContactOK: r.ContactOk,
 			JoinedAt: utcOf(r.CreatedAt), Source: campaignOr(r.Source, r.Campaign), City: r.City, Lists: []Join{}})
 	}
 	if len(rows) == 0 && f.Page > 1 {

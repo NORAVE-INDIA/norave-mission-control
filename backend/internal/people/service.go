@@ -118,6 +118,17 @@ func (s *Service) dayRange(from, to string) (time.Time, time.Time, error) {
 	return f, t.AddDate(0, 0, 1), nil
 }
 
+// defaultFrom is the first day of a 30 day range that ends on to, or on today when to is empty or not a day.
+func defaultFrom(now time.Time, to string) string {
+	end := now
+	if dayRe.MatchString(to) {
+		if d, err := time.ParseInLocation("2006-01-02", to, ist); err == nil {
+			end = d
+		}
+	}
+	return startOfDay(end, 29).Format("2006-01-02")
+}
+
 // startOfDay is the start of the IST day that holds t, back days earlier.
 func startOfDay(t time.Time, back int) time.Time {
 	y, m, d := t.In(ist).Date()
@@ -182,7 +193,7 @@ func (s *Service) Days(ctx context.Context, kind, id, from, to string) (DaysView
 		return DaysView{}, err
 	}
 	if from == "" {
-		from = startOfDay(s.now(), 29).Format("2006-01-02")
+		from = defaultFrom(s.now(), to)
 	}
 	f, t, err := s.dayRange(from, to)
 	if err != nil {
@@ -251,12 +262,16 @@ func (s *Service) Remove(ctx context.Context, actor Actor, id string) error {
 		for _, j := range joins {
 			names = append(names, nameOrFallback(j.Name, j.ListKind))
 		}
-		if _, err := q.PeopleRemove(ctx, id); err != nil {
+		removed, err := q.PeopleRemove(ctx, id)
+		if err != nil {
 			if blockedByOrders(err) {
 				return &httpapi.Problem{Status: http.StatusConflict, Code: "HAS_ORDERS",
 					Message: "This person has orders, so their details have to stay for now."}
 			}
 			return fmt.Errorf("remove the person: %w", err)
+		}
+		if removed == 0 { // someone else removed them a moment ago: no second audit row
+			return notFound("PERSON_NOT_FOUND", "That person is not here.")
 		}
 		return audit.Record(ctx, q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: ActionRemoved, Entity: entityPeople,
 			EntityID: id, After: map[string]any{"lists": len(joins), "list_names": names}})

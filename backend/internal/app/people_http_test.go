@@ -187,15 +187,21 @@ func TestPeopleHTTP(t *testing.T) {
 			t.Fatalf("people: %s", r.body)
 		}
 		// Newest first: the person added last is first, and the one with two lists is the third.
-		if first := r.arr("people")[0].(map[string]any); first["id"] != c || first["phone"] != "" {
+		if first := r.arr("people")[0].(map[string]any); first["id"] != c || first["phone"] != "" || first["email"] != "t•••@example.invalid" {
 			t.Errorf("newest person: %v", first)
 		}
-		if third := r.arr("people")[2].(map[string]any); third["id"] != a || third["phone"] != "+91 90000 00001" || third["contact_ok"] != true || len(third["lists"].([]any)) != 2 {
+		if third := r.arr("people")[2].(map[string]any); third["id"] != a || third["phone"] != "+91 90••• ••001" || third["email"] != "t•••@example.invalid" || third["contact_ok"] != true || len(third["lists"].([]any)) != 2 {
 			t.Errorf("person with two lists: %v", third)
 		}
 		for q, want := range map[string]float64{"9000000002": 1, "90000 00001": 1, "+91 90000 00002": 1, "test-" + e.run + "-c@": 1, "TEST-" + e.run: 2, "nobody-here": 0} {
 			if got := owner.b.get("/v1/people?q=" + urlEscape(q)); got.code != 200 || got.num("total") != want {
 				t.Errorf("search %q: %d %s", q, got.code, got.body)
+			}
+		}
+		// The list never carries a full contact, for any role; the single person view does.
+		for _, pr := range []*person{owner, admin, ops} {
+			if body := string(pr.b.get("/v1/people?list=" + list).body); strings.Contains(body, "9000000001") || strings.Contains(body, "90000 00001") || strings.Contains(body, "@example.invalid") && !strings.Contains(body, "•••@example.invalid") {
+				t.Errorf("the list must hold masked contacts only: %s", body)
 			}
 		}
 		if got := owner.b.get("/v1/people?list=collection:" + p.coll); got.num("total") != 1 {
@@ -208,7 +214,7 @@ func TestPeopleHTTP(t *testing.T) {
 		mustCode(t, "bad size", owner.b.get("/v1/people?size=7"), 400, "VALIDATION")
 		one := owner.b.get("/v1/people/" + a)
 		mustCode(t, "one person", one, 200, "")
-		if len(one.arr("person", "lists")) != 2 || one.str("person", "phone") != "+91 90000 00001" || one.arr("visits") == nil {
+		if len(one.arr("person", "lists")) != 2 || one.str("person", "phone") != "+91 90000 00001" || one.str("person", "email") != "test-"+e.run+"-a@example.invalid" || one.arr("visits") == nil {
 			t.Errorf("person: %s", one.body)
 		}
 		mustCode(t, "no such person", owner.b.get("/v1/people/"+randUUID()), 404, "PERSON_NOT_FOUND")
@@ -291,6 +297,95 @@ func TestPeopleHTTP(t *testing.T) {
 		after := p.auditAfter("people.removed")
 		if !strings.Contains(after, `"lists": 1`) || !strings.Contains(after, "Test People Hat") || strings.Contains(after, "9000000") || strings.Contains(after, "@") {
 			t.Errorf("audit row: %s", after)
+		}
+	})
+
+	t.Run("the days, with only a last day", func(t *testing.T) {
+		d := owner.b.get("/v1/lists/product/" + p.product + "/days?to=2026-09-01")
+		mustCode(t, "days to only", d, 200, "")
+		if days := d.arr("days"); len(days) != 30 || days[29].(map[string]any)["day"] != "2026-09-01" {
+			t.Errorf("30 days ending on the last day: %s", d.body)
+		}
+	})
+
+	t.Run("a person made anonymous is left out", func(t *testing.T) {
+		var before map[string]any
+		for _, it := range owner.b.get("/v1/lists").arr("lists") {
+			if m := it.(map[string]any); m["id"] == p.product {
+				before = m
+			}
+		}
+		g := p.person("+919000000009", "test-"+e.run+"-g@example.invalid", true)
+		p.join(g, "product", p.product, time.Now())
+		if _, err := p.store.Exec(context.Background(), `UPDATE commerce.customers SET anonymised_at = now() WHERE id = $1::uuid`, g); err != nil {
+			t.Fatalf("make a person anonymous: %v", err)
+		}
+		for _, it := range owner.b.get("/v1/lists").arr("lists") {
+			if m := it.(map[string]any); m["id"] == p.product && (m["people"] != before["people"] || m["agreed"] != before["agreed"] || m["untold"] != before["untold"]) {
+				t.Errorf("the counts must leave out an anonymous person: before %v, after %v", before, m)
+			}
+		}
+		if r := owner.b.get("/v1/lists/product/" + p.product + "/export"); strings.Contains(string(r.body), "90000 00009") {
+			t.Errorf("the download must leave out an anonymous person:\n%s", r.body)
+		}
+	})
+
+	t.Run("two people removing the same person", func(t *testing.T) {
+		h := p.person("+919000000008", "", false)
+		p.join(h, "product", p.product, time.Now())
+		ctx := context.Background()
+		tx, err := e.pg.Begin(ctx)
+		if err != nil {
+			t.Fatalf("begin: %v", err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if _, err := tx.Exec(ctx, `DELETE FROM commerce.customers WHERE id = $1::uuid`, h); err != nil {
+			t.Fatalf("first removal: %v", err)
+		}
+		got := make(chan *resp, 1)
+		go func() { got <- owner.b.del("/v1/people/" + h) }()
+		// Wait until the second removal has read the person and is stuck on the first one's lock.
+		for i := 0; ; i++ {
+			if p.count(`SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE '%DELETE FROM commerce.customers%' AND pid <> pg_backend_pid()`) > 0 {
+				break
+			}
+			if i > 60 {
+				t.Fatal("the second removal never reached the database")
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatalf("commit: %v", err)
+		}
+		r := <-got
+		mustCode(t, "the second removal", r, 404, "PERSON_NOT_FOUND")
+		if n := p.count(`SELECT count(*) FROM admin.audit_log WHERE action = 'people.removed' AND entity_id = $1::text`, h); n != 0 {
+			t.Errorf("the second removal must write no audit row: %d", n)
+		}
+	})
+
+	t.Run("deleting a customer never cascades into money", func(t *testing.T) {
+		rows, err := e.pg.Query(context.Background(), `
+			SELECT c.conrelid::regclass::text, c.conname, c.confdeltype::text
+			FROM pg_constraint c WHERE c.contype = 'f' AND c.confrelid = 'commerce.customers'::regclass`)
+		if err != nil {
+			t.Fatalf("read the foreign keys: %v", err)
+		}
+		defer rows.Close()
+		cascades := map[string]bool{"commerce.list_joins": true, "commerce.customer_tokens": true, "commerce.customer_visitors": true}
+		n := 0
+		for rows.Next() {
+			var table, name, rule string
+			if err := rows.Scan(&table, &name, &rule); err != nil {
+				t.Fatal(err)
+			}
+			n++
+			if want := map[bool]string{true: "c", false: "a"}[cascades[table]]; rule != want {
+				t.Errorf("%s (%s) has delete rule %q, want %q: only the three lists tables may cascade from a customer", table, name, rule, want)
+			}
+		}
+		if n < 3 {
+			t.Errorf("expected at least the three list tables to point at customers, found %d", n)
 		}
 	})
 }

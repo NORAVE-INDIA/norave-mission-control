@@ -98,3 +98,33 @@ func TestBlockedByOrders(t *testing.T) {
 		t.Error("any other error is not about orders")
 	}
 }
+
+func TestMaskPhone(t *testing.T) {
+	for in, want := range map[string]string{"+919876543210": "+91 98••• ••210", "": "", "12345": "•••", "0123456789": "•••789"} {
+		if got := MaskPhone(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+}
+
+func TestMaskEmail(t *testing.T) {
+	for in, want := range map[string]string{"sana@gmail.com": "s•••@gmail.com", "": "", "nope": "•••", "@x.com": "•••", "élan@x.com": "é•••@x.com"} {
+		if got := MaskEmail(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+}
+
+func TestDefaultFrom(t *testing.T) {
+	now := time.Date(2026, 11, 15, 10, 0, 0, 0, ist)
+	for to, want := range map[string]string{"": "2026-10-17", "2026-09-01": "2026-08-03", "bad": "2026-10-17"} {
+		if got := defaultFrom(now, to); got != want {
+			t.Errorf("to %q: %q, want %q", to, got, want)
+		}
+	}
+	// The range that comes out must pass the day range check when only to is given.
+	s := &Service{now: func() time.Time { return now }}
+	if _, _, err := s.dayRange(defaultFrom(now, "2026-09-01"), "2026-09-01"); err != nil {
+		t.Errorf("to alone must be a valid range: %v", err)
+	}
+}
