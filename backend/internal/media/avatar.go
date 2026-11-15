@@ -248,6 +248,12 @@ func (s *Service) AvatarImage(ctx context.Context, actor Actor) ([]byte, error) 
 	return data, nil
 }
 
+// DropAvatar removes a profile picture file that nothing uses anymore, for
+// example after a team member is deleted for good. Failures are only logged.
+func (s *Service) DropAvatar(ctx context.Context, key string) {
+	s.dropAvatarObject(ctx, &key)
+}
+
 // dropAvatarObject removes a picture that is no longer used. A failure only
 // leaves a small unused file behind, so it is logged and not returned.
 func (s *Service) dropAvatarObject(ctx context.Context, key *string) {

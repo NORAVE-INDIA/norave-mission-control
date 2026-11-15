@@ -31,6 +31,8 @@ type Service struct {
 	now     func() time.Time
 	// mailer emails invite links; nil means links are only shown to copy.
 	mailer func(context.Context) (Mailer, error)
+	// dropAvatar removes a deleted member's profile picture file; nil leaves it.
+	dropAvatar func(ctx context.Context, key string)
 }
 
 // NewService builds the service. baseURL is PUBLIC_BASE_URL, used for invite

@@ -28,6 +28,7 @@ export const ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "team.role_changed", label: "Role changed" },
   { value: "team.disabled", label: "Disabled" },
   { value: "team.enabled", label: "Enabled" },
+  { value: "team.deleted", label: "Deleted for good" },
   { value: "media.uploaded", label: "Image uploaded" },
   { value: "media.updated", label: "Image changed" },
   { value: "media.deleted", label: "Image moved to the trash" },
@@ -145,6 +146,8 @@ export function describeAudit(item: AuditItem): string {
       return `Disabled ${who}`;
     case "team.enabled":
       return `Enabled ${who}`;
+    case "team.deleted":
+      return `Deleted ${who} for good`;
     case "media.uploaded":
       return `Uploaded ${imageName(item)}`;
     case "media.updated":

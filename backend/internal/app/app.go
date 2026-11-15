@@ -183,6 +183,10 @@ func Wire(deps *httpapi.Deps, p Params) {
 		return site.Mailer{Sender: m.Sender, From: m.From}, err
 	})
 	teamSvc := team.NewService(p.Pool, cfg.PublicBaseURL, cfg.IsDev(), p.Now)
+	if p.Media != nil {
+		// A member deleted for good takes their profile picture file with them.
+		teamSvc.WithAvatarDrop(p.Media.DropAvatar)
+	}
 	// Forgot password links go out the same way as invoices and invites.
 	authSvc.WithMailer(func(ctx context.Context) (auth.Mailer, error) {
 		if p.AuthMailer != nil {

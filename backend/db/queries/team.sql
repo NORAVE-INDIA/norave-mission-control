@@ -37,3 +37,19 @@ WHERE id = sqlc.arg(id);
 SELECT COALESCE(GREATEST(0, EXTRACT(EPOCH FROM (MAX(created_at) + interval '1 minute' - now()))), 0)::float8
 FROM admin.audit_log
 WHERE entity = 'staff_user' AND entity_id = sqlc.arg(staff_id)::text AND action = 'team.invite_emailed';
+
+-- name: DeleteStaffSessions :exec
+DELETE FROM admin.sessions WHERE staff_id = $1;
+
+-- name: DeleteStaffChallenges :exec
+DELETE FROM admin.mfa_challenges WHERE staff_id = $1;
+
+-- name: DeleteStaffRecoveryCodes :exec
+DELETE FROM admin.recovery_codes WHERE staff_id = $1;
+
+-- name: DeleteStaffInvites :exec
+DELETE FROM admin.invites WHERE staff_id = $1;
+
+-- name: DeleteStaff :one
+-- Removes the person for good: name, email, password, 2FA secret. Password resets go with it (ON DELETE CASCADE).
+DELETE FROM admin.staff_users WHERE id = $1 RETURNING avatar_key;

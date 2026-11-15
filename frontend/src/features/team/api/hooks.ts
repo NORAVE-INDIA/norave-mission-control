@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { Role } from "@/features/auth/api/schemas";
-import { apiGet, apiSend } from "@/lib/api/client";
+import { apiGet, apiSend, noContent } from "@/lib/api/client";
 
 import { teamKeys } from "./keys";
 import { inviteCreatedSchema, inviteRenewedSchema, memberSchema, teamListSchema } from "./schemas";
@@ -36,6 +36,15 @@ export function useUpdateMember() {
   return useMutation({
     mutationFn: ({ id, ...body }: { id: string; role?: Role; status?: "active" | "disabled" }) =>
       apiSend("PATCH", `/v1/team/${encodeURIComponent(id)}`, body, memberSchema),
+    onSuccess: () => qc.invalidateQueries({ queryKey: teamKeys.lists() }),
+  });
+}
+
+/** Deletes a disabled member for good. The owner's password goes with it; the API also asks for a fresh 2FA code. */
+export function useDeleteMember() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, password }: { id: string; password: string }) => apiSend("DELETE", `/v1/team/${encodeURIComponent(id)}`, { password }, noContent),
     onSuccess: () => qc.invalidateQueries({ queryKey: teamKeys.lists() }),
   });
 }

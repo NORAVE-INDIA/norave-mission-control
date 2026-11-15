@@ -15,13 +15,14 @@ import { errorMessage } from "@/lib/api/client";
 import { useRenewInvite, useTeam } from "../api/hooks";
 import type { InviteLink, Member } from "../api/schemas";
 import { ChangeRoleDialog } from "./change-role-dialog";
+import { DeleteMemberDialog } from "./delete-member-dialog";
 import { InviteLinkDialog } from "./invite-link-dialog";
 import { InviteMemberDialog } from "./invite-member-dialog";
 import { MemberMenu, type MemberAction } from "./member-menu";
 import { MemberCard, NameCell, RoleLabel, StatusBadge, TwoFactorLabel, lastSignIn } from "./member-parts";
 import { ToggleMemberDialog } from "./toggle-member-dialog";
 
-type Dialog = { kind: "invite" } | { kind: "role"; member: Member } | { kind: "toggle"; member: Member; enable: boolean } | null;
+type Dialog = { kind: "invite" } | { kind: "role"; member: Member } | { kind: "toggle"; member: Member; enable: boolean } | { kind: "delete"; member: Member } | null;
 
 /** Everyone in the team, and for people who manage it, the ways to change it. */
 export function TeamView() {
@@ -43,6 +44,7 @@ export function TeamView() {
       setProblem(null);
       if (action === "role") setDialog({ kind: "role", member });
       else if (action === "disable" || action === "enable") setDialog({ kind: "toggle", member, enable: action === "enable" });
+      else if (action === "delete") setDialog({ kind: "delete", member });
       else
         renew.mutate(member.id, {
           onSuccess: (out) =>
@@ -53,7 +55,7 @@ export function TeamView() {
     [renew],
   );
 
-  const menuFor = useCallback((m: Member) => (manageable(m) ? <MemberMenu member={m} onAction={onAction} /> : null), [manageable, onAction]);
+  const menuFor = useCallback((m: Member) => (manageable(m) ? <MemberMenu member={m} ownerView={me.role === "owner"} onAction={onAction} /> : null), [manageable, onAction, me.role]);
 
   const columns = useMemo<Column<Member>[]>(
     () => [
@@ -124,6 +126,7 @@ export function TeamView() {
       {dialog?.kind === "toggle" ? (
         <ToggleMemberDialog key={dialog.member.id} member={dialog.member} enable={dialog.enable} onClose={() => setDialog(null)} onChanged={showNotice} />
       ) : null}
+      {dialog?.kind === "delete" ? <DeleteMemberDialog key={dialog.member.id} member={dialog.member} onClose={() => setDialog(null)} onChanged={showNotice} /> : null}
       <InviteLinkDialog link={link} onClose={() => setLink(null)} />
     </>
   );
