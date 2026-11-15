@@ -72,7 +72,7 @@ describe("People", () => {
       listsRoute,
       (url) => (url.includes("/v1/people?") ? [200, { people: [masked()], total: 1 }] : undefined),
       (url) => (url.endsWith("/v1/people/c1") ? [200, { person: person(), visits: [{ id: "v1", started_at: "2026-11-15T09:30:00Z", last_at: "2026-11-15T09:35:00Z", source: "Instagram", city: "Mumbai", device: "phone", landing_path: "/products/ranch-hat", pages: 4 }] }] : undefined),
-      (url) => (url.includes("/v1/analytics/visits/v1") ? [200, { visit: { id: "v1", started_at: "2026-11-15T09:30:00Z", last_at: "2026-11-15T09:35:00Z", source: "instagram", campaign: "", city: "Mumbai", region: "", device: "phone", landing_path: "/", last_path: "/", pages: 4, returning_visitor: false, consent: "", seconds: 300 }, events: [{ at: "2026-11-15T09:31:00Z", name: "list_join", text: "Joined the Ranch Hat list" }] }] : undefined),
+      (url) => (url.includes("/v1/analytics/visits/v1") ? [200, { visit: { id: "v1", started_at: "2026-11-15T09:30:00Z", last_at: "2026-11-15T09:35:00Z", source: "instagram", campaign: "", city: "Mumbai", region: "", device: "phone", landing_path: "/", last_path: "/", pages: 4, returning_visitor: false, consent: false, seconds: 300 }, events: [{ at: "2026-11-15T09:31:00Z", name: "list_join", text: "Joined the Ranch Hat list" }] }] : undefined),
       (url) => (url.includes("/v1/people/of-visit/") ? [200, { person_id: "c1" }] : undefined),
     ]);
     show(<PeopleView />);

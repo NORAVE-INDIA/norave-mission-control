@@ -17,7 +17,8 @@ export const visitSchema = z.object({
   last_path: text,
   pages: z.number().default(0),
   returning_visitor: z.boolean().default(false),
-  consent: text,
+  // The server sends whether the shopper allowed their device to be remembered, as true or false.
+  consent: z.boolean().default(false),
   seconds: z.number().default(0),
 });
 export type Visit = z.infer<typeof visitSchema>;

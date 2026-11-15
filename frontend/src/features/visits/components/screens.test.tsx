@@ -35,7 +35,7 @@ const visit = (over: Record<string, unknown> = {}) => ({
   last_path: "/bag",
   pages: 4,
   returning_visitor: true,
-  consent: "all",
+  consent: true,
   seconds: 260,
   ...over,
 });
