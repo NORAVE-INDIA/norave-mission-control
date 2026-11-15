@@ -53,6 +53,44 @@ func TestCloudflareTurnstile(t *testing.T) {
 	}
 }
 
+// Production refuses Cloudflare's test secrets wherever they come from, and a token solved on another site fails.
+func TestCloudflareRefusesTestSecretsAndOtherSites(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		_ = r.ParseForm()
+		host := "mc.example.com"
+		if r.Form.Get("response") == "elsewhere" {
+			host = "evil.example"
+		}
+		if r.Form.Get("secret") == "test" {
+			host = "example.com" // what Cloudflare's test secrets always answer
+		}
+		_, _ = w.Write([]byte(`{"success":true,"hostname":"` + host + `"}`))
+	}))
+	defer srv.Close()
+	isTest := func(s string) bool { return s == "test" }
+	ctx := context.Background()
+
+	vault := func(context.Context) (string, error) { return "test", nil }
+	prod := Cloudflare{Secret: "real", SecretFunc: vault, URL: srv.URL, Refuse: isTest, IsTest: isTest, Hostname: "mc.example.com"}
+	if ok, err := prod.Verify(ctx, "good", ""); ok || err == nil || calls != 0 {
+		t.Fatalf("a test secret saved in the Vault must fail closed in production: %v %v (calls %d)", ok, err, calls)
+	}
+
+	site := Cloudflare{Secret: "real", URL: srv.URL, IsTest: isTest, Hostname: "MC.example.com"}
+	if ok, err := site.Verify(ctx, "good", ""); !ok || err != nil {
+		t.Fatalf("a token from our own site: %v %v", ok, err)
+	}
+	if ok, err := site.Verify(ctx, "elsewhere", ""); ok || err != nil {
+		t.Fatalf("a token from another site must fail: %v %v", ok, err)
+	}
+	local := Cloudflare{Secret: "test", URL: srv.URL, IsTest: isTest, Hostname: "localhost"}
+	if ok, err := local.Verify(ctx, "good", ""); !ok || err != nil {
+		t.Fatalf("a local run on the test secret still signs in: %v %v", ok, err)
+	}
+}
+
 func TestLockedProblemMessage(t *testing.T) {
 	now := mustTime(t, "2026-11-12T09:00:00Z") // 2:30 PM IST
 	p := lockedProblem(now.Add(15*60*1e9), now)

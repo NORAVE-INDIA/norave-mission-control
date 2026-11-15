@@ -313,17 +313,43 @@ func TestLoadVaultDevelopmentDefaults(t *testing.T) {
 	}
 }
 
-// The password only switch must never reach staging or production.
-func TestLooseSignInLimitsNeverInProduction(t *testing.T) {
+// Loose sign in limits are for a local run only: staging is on the public internet like production.
+func TestLooseSignInLimitsOnlyOnALocalRun(t *testing.T) {
 	for _, tc := range []struct {
 		env  string
 		want bool
-	}{{EnvDevelopment, true}, {EnvStaging, true}, {EnvProduction, false}} {
+	}{{EnvDevelopment, true}, {EnvStaging, false}, {EnvProduction, false}} {
 		c := Config{Env: tc.env}
 		_ = c.loadAuth(env(map[string]string{"APP_ENV": tc.env}))
 		if c.LooseSignInLimits != tc.want {
 			t.Fatalf("%s: LooseSignInLimits = %v, want %v", tc.env, c.LooseSignInLimits, tc.want)
 		}
+	}
+}
+
+// Cloudflare's test secrets switch the sign in check off, so production refuses them; staging may still use one.
+func TestProductionRefusesTurnstileTestSecrets(t *testing.T) {
+	for _, secret := range []string{TurnstileTestSecret, "2x0000000000000000000000000000000AA", " 3x0000000000000000000000000000000AA "} {
+		if !IsTurnstileTestSecret(secret) {
+			t.Fatalf("%q should be a test secret", secret)
+		}
+		c := Config{Env: EnvProduction}
+		errs := c.loadAuth(env(map[string]string{"APP_ENV": EnvProduction, "TURNSTILE_SECRET_KEY": secret}))
+		found := false
+		for _, err := range errs {
+			found = found || strings.Contains(err.Error(), "test secret")
+		}
+		if !found {
+			t.Fatalf("production accepted the test secret %q: %v", secret, errs)
+		}
+	}
+	if IsTurnstileTestSecret("0x4AAAAAAA-real-secret") {
+		t.Fatal("a real secret is not a test secret")
+	}
+	e := stagingEnv()
+	e["TURNSTILE_SECRET_KEY"] = TurnstileTestSecret
+	if _, err := Load(env(e)); err != nil {
+		t.Fatalf("staging may still run on the test secret: %v", err)
 	}
 }
 

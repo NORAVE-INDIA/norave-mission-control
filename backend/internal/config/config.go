@@ -101,6 +101,16 @@ const TurnstileTestSecret = "1x0000000000000000000000000000000AA"
 // TurnstileTestSiteKey is Cloudflare's published site key that always passes (development default).
 const TurnstileTestSiteKey = "1x00000000000000000000AA"
 
+// IsTurnstileTestSecret is true for Cloudflare's published test secrets (always passes, always fails, token
+// already used). They make the robot check do nothing, so production refuses them.
+func IsTurnstileTestSecret(s string) bool {
+	switch strings.TrimSpace(s) {
+	case TurnstileTestSecret, "2x0000000000000000000000000000000AA", "3x0000000000000000000000000000000AA":
+		return true
+	}
+	return false
+}
+
 // defaultDevBaseURL is where the Mission Control website runs locally.
 const defaultDevBaseURL = "http://localhost:3200"
 
@@ -264,7 +274,8 @@ func intOr(s string, def int) (int, error) {
 // loadAuth reads the sign in settings: session secret, 2FA key and Turnstile secret.
 func (c *Config) loadAuth(getenv func(string) string) []error {
 	var errs []error
-	c.LooseSignInLimits = c.Env != EnvProduction
+	// Only a local run: staging is on the public internet, so it keeps the production limits.
+	c.LooseSignInLimits = c.Env == EnvDevelopment
 
 	if v := strings.TrimSpace(getenv("DEV_SKIP_2FA")); v != "" {
 		on, err := strconv.ParseBool(v)
@@ -312,6 +323,9 @@ func (c *Config) loadAuth(getenv func(string) string) []error {
 		} else {
 			errs = append(errs, fmt.Errorf("TURNSTILE_SECRET_KEY is required outside development"))
 		}
+	}
+	if c.Env == EnvProduction && IsTurnstileTestSecret(c.TurnstileSecret) {
+		errs = append(errs, fmt.Errorf("TURNSTILE_SECRET_KEY is a Cloudflare test secret, which turns the sign in check off; production needs the real one"))
 	}
 	return errs
 }

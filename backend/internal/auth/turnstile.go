@@ -32,6 +32,15 @@ type Cloudflare struct {
 	SecretFunc func(ctx context.Context) (string, error)
 	URL        string       // TurnstileURL unless a test points it elsewhere
 	Client     *http.Client // nil uses a client with a 10 second timeout
+	// Refuse, when set, names secrets that must never be used (production refuses Cloudflare's test secrets,
+	// which pass every check). A refused secret, from the environment or the Vault, fails the check closed.
+	Refuse func(secret string) bool
+	// Hostname, when set, is the only site a token may come from (Mission Control's own address). A token
+	// solved on another site that uses the same widget is refused. Skipped for secrets Refuse would name
+	// (Cloudflare's test secrets always answer example.com), so a local run still signs in.
+	Hostname string
+	// IsTest names the test secrets, so the hostname check can skip them. Nil means none.
+	IsTest func(secret string) bool
 }
 
 // Verify posts the secret, the token and the visitor's address to Cloudflare.
@@ -54,6 +63,9 @@ func (c Cloudflare) Verify(ctx context.Context, token, remoteIP string) (bool, e
 			secret = v
 		}
 	}
+	if c.Refuse != nil && c.Refuse(secret) {
+		return false, errors.New("the turnstile secret is a test secret, which is refused here")
+	}
 	form := url.Values{"secret": {secret}, "response": {token}}
 	if remoteIP != "" {
 		form.Set("remoteip", remoteIP)
@@ -72,10 +84,14 @@ func (c Cloudflare) Verify(ctx context.Context, token, remoteIP string) (bool, e
 		return false, fmt.Errorf("turnstile answered %d", resp.StatusCode)
 	}
 	var out struct {
-		Success bool `json:"success"`
+		Success  bool   `json:"success"`
+		Hostname string `json:"hostname"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&out); err != nil {
 		return false, errors.New("turnstile answer was not understood")
+	}
+	if out.Success && c.Hostname != "" && !(c.IsTest != nil && c.IsTest(secret)) && !strings.EqualFold(out.Hostname, c.Hostname) {
+		return false, nil
 	}
 	return out.Success, nil
 }

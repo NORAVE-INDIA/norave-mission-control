@@ -7,6 +7,7 @@ package app
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -88,7 +89,14 @@ func Wire(deps *httpapi.Deps, p Params) {
 	}
 	ts := p.Turnstile
 	if ts == nil {
-		ts = auth.Cloudflare{Secret: cfg.TurnstileSecret, SecretFunc: secrets.Secret}
+		cf := auth.Cloudflare{Secret: cfg.TurnstileSecret, SecretFunc: secrets.Secret, IsTest: config.IsTurnstileTestSecret}
+		if u, err := url.Parse(cfg.PublicBaseURL); err == nil {
+			cf.Hostname = u.Hostname() // a token solved on any other site is refused
+		}
+		if cfg.Env == config.EnvProduction {
+			cf.Refuse = config.IsTurnstileTestSecret // a test secret saved in the Vault cannot switch the check off
+		}
+		ts = cf
 	}
 	// Nil services (keys not set up) make the Vault and Integrations routes answer 503.
 	var vaultSvc *vault.Service
@@ -114,7 +122,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		avatarBase = mediaBase
 	}
 	authSvc := auth.NewService(p.Pool, auth.Settings{
-		PublicBaseURL: cfg.PublicBaseURL, SessionSecret: cfg.SessionSecret, TOTPKey: cfg.TOTPKey, Dev: cfg.IsDev(), AllowQA: cfg.Env == config.EnvDevelopment || cfg.Env == config.EnvStaging, DevSkip2FA: cfg.DevSkip2FA, LooseSignInLimits: cfg.LooseSignInLimits,
+		PublicBaseURL: cfg.PublicBaseURL, SessionSecret: cfg.SessionSecret, TOTPKey: cfg.TOTPKey, Dev: cfg.IsDev(), AllowQA: cfg.Env == config.EnvDevelopment, DevSkip2FA: cfg.DevSkip2FA, LooseSignInLimits: cfg.LooseSignInLimits,
 		MediaBaseURL: avatarBase,
 	}, ts, p.Now)
 	store := p.Store

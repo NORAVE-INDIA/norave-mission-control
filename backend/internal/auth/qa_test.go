@@ -22,13 +22,13 @@ func TestIsQAEmail(t *testing.T) {
 	}
 }
 
-// A QA account works on development and staging runs. Production, and any run
-// that was not told it may, blocks it. A real address is never blocked.
+// A QA account works on a local development run only. Staging, production and any
+// run that was not told it may block it. A real address is never blocked.
 func TestQABlockedOnlyWhereNotAllowed(t *testing.T) {
 	allowed := &Service{set: Settings{AllowQA: true}}
 	blocked := &Service{set: Settings{}} // the zero value fails closed
 	if allowed.qaBlocked("qa-owner@qa.invalid") {
-		t.Error("a development or staging run must allow a QA account")
+		t.Error("a development run must allow a QA account")
 	}
 	if !blocked.qaBlocked("qa-owner@qa.invalid") {
 		t.Error("a run that is not told to allow QA accounts must block them")
