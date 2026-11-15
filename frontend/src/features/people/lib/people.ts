@@ -65,3 +65,12 @@ export function barWidths(days: readonly { joins: number }[]): number[] {
   const top = Math.max(0, ...days.map((d) => d.joins));
   return days.map((d) => (top > 0 ? Math.round((d.joins / top) * 100) : 0));
 }
+
+/** The confirmation after marking a list as told. */
+export function markedText(n: number): string {
+  if (n <= 0) return "Nobody was left to mark as told.";
+  return n === 1 ? "1 person marked as told." : `${n} people marked as told.`;
+}
+
+/** The confirmation after removing a person. */
+export const REMOVED_TEXT = "Removed from the list of people.";

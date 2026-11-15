@@ -1,7 +1,7 @@
 "use client";
 
 import { UserRound } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -75,6 +75,13 @@ export function PeopleView() {
     [],
   );
   const filtered = Boolean(q || listParam || days);
+  // Past the last page (the only person on it was removed, or an old bookmark): go to the last page instead of saying nobody is here.
+  const total = people.data?.total ?? 0;
+  const pastEnd = Boolean(people.data) && !people.isPlaceholderData && people.data?.people.length === 0 && total > 0 && page > 1;
+  const lastPage = Math.max(1, Math.ceil(total / size));
+  useEffect(() => {
+    if (pastEnd) go({ page: lastPage > 1 ? String(lastPage) : "" });
+  }, [pastEnd, lastPage, go]);
 
   return (
     <>
@@ -90,7 +97,7 @@ export function PeopleView() {
           <PxSelect label="Days they joined" value={days} items={DAY_CHOICES} onChange={(v) => go({ days: v, page: "" })} className="h-11 min-w-40 sm:h-9" />
         </div>
       </div>
-      {people.isPending ? (
+      {people.isPending || pastEnd ? (
         <div className="border border-border">
           <EntityTableSkeleton columns={COLUMNS} />
         </div>

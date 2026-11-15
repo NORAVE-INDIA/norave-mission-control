@@ -12,9 +12,11 @@ import { VisitSheet } from "@/features/visits/components/visit-sheet";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatDateIst, formatDateTime } from "@/lib/format";
 
+import { useTransientMessage } from "@/hooks/use-transient-message";
+
 import { usePerson, useRemovePerson } from "../api/hooks";
 import type { Join, PersonVisit } from "../api/schemas";
-import { whoText } from "../lib/people";
+import { REMOVED_TEXT, whoText } from "../lib/people";
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
@@ -74,6 +76,7 @@ export function PersonSheet({ id, onClose }: { id: string | null; onClose: () =>
   const remove = useRemovePerson();
   const [asking, setAsking] = useState(false);
   const [visit, setVisit] = useState<string | null>(null);
+  const [done, showDone] = useTransientMessage(6000);
   const person = detail.data?.person;
   const removeError = remove.error instanceof ApiError && remove.error.code === "HAS_ORDERS" ? remove.error.message : remove.error ? errorMessage(remove.error) : null;
 
@@ -92,9 +95,7 @@ export function PersonSheet({ id, onClose }: { id: string | null; onClose: () =>
           ) : undefined
         }
       >
-        {detail.error ? (
-          <p role="alert" className="p-4 text-sm text-danger sm:p-5">{errorMessage(detail.error)}</p>
-        ) : person ? (
+        {person ? (
           <>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-b border-border p-4 sm:p-5">
               {person.phone ? <Fact label="Mobile number" value={person.phone} /> : null}
@@ -128,11 +129,14 @@ export function PersonSheet({ id, onClose }: { id: string | null; onClose: () =>
               )}
             </div>
           </>
+        ) : detail.error ? (
+          <p role="alert" className="p-4 text-sm text-danger sm:p-5">{errorMessage(detail.error)}</p>
         ) : (
           <PersonSkeleton />
         )}
       </DetailSheet>
-      <VisitSheet id={visit} onClose={() => setVisit(null)} />
+      <VisitSheet id={visit} onClose={() => setVisit(null)} hidePersonLink />
+      <p role="status" aria-live="polite" className="sr-only">{done}</p>
       <ConfirmDialog
         open={asking}
         onOpenChange={(o) => !o && !remove.isPending && setAsking(false)}
@@ -143,7 +147,7 @@ export function PersonSheet({ id, onClose }: { id: string | null; onClose: () =>
         pending={remove.isPending}
         destructive
         error={removeError}
-        onConfirm={() => id && remove.mutate(id, { onSuccess: () => { setAsking(false); onClose(); } })}
+        onConfirm={() => id && remove.mutate(id, { onSuccess: () => { showDone(REMOVED_TEXT); setAsking(false); onClose(); } })}
       />
     </>
   );

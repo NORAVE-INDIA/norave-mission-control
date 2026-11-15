@@ -7,6 +7,7 @@ import { stubApi } from "@/test/api-mock";
 
 import { FunnelView } from "./funnel-view";
 import { LiveView } from "./live-view";
+import { VisitSheet } from "./visit-sheet";
 import { VisitorsView } from "./visitors-view";
 
 let role = "owner";
@@ -148,5 +149,37 @@ describe("Funnel", () => {
     expect(within(steps).getByText("20% carried on")).toBeInTheDocument();
     await waitFor(() => expect(within(steps).getByText("200")).toBeInTheDocument());
     expect(within(await screen.findByRole("table", { name: "Collections" })).getByText("Hats")).toBeInTheDocument();
+  });
+
+  it("says the share of visits, not a share above 100%, when a step is bigger than the one before", async () => {
+    stubApi([
+      (url) =>
+        url.includes("/v1/analytics/funnel")
+          ? [200, { steps: [{ key: "visit", label: "Visits", count: 200 }, { key: "product", label: "Opened a product", count: 100 }, { key: "size", label: "Picked a size", count: 10 }, { key: "bag", label: "Joined a list or added to the bag", count: 24 }], collections: [] }]
+          : undefined,
+    ]);
+    show(<FunnelView />);
+    const steps = await screen.findByRole("list", { name: "Funnel steps" });
+    expect(within(steps).getByText("12% of visits")).toBeInTheDocument();
+    expect(within(steps).queryByText(/240%|100% carried on/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Visit sheet link to a person", () => {
+  const routes = [
+    (url: string) => (url.includes("/v1/analytics/visits/v1") ? ([200, { visit: visit(), events: [] }] as [number, unknown]) : undefined),
+    (url: string) => (url.includes("/v1/people/of-visit/") ? ([200, { person_id: "c1" }] as [number, unknown]) : undefined),
+  ];
+  it("links a visit that belongs to a person", async () => {
+    stubApi(routes);
+    show(<VisitSheet id="v1" onClose={() => {}} />);
+    expect(await screen.findByRole("link", { name: "See the person" })).toBeInTheDocument();
+  });
+  it("leaves the link out when opened from that person's own panel", async () => {
+    const { calls } = stubApi(routes);
+    show(<VisitSheet id="v1" onClose={() => {}} hidePersonLink />);
+    await screen.findByText("What they did");
+    expect(screen.queryByRole("link", { name: "See the person" })).not.toBeInTheDocument();
+    expect(calls.some((c) => c.url.includes("/of-visit/"))).toBe(false);
   });
 });

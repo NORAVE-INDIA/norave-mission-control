@@ -66,11 +66,11 @@ function Summary({ visit }: { visit: Visit }) {
 }
 
 /** A visit opened from a list: what it was, then the timeline. */
-export function VisitSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
+export function VisitSheet({ id, onClose, hidePersonLink = false }: { id: string | null; onClose: () => void; /** Set when the visit is opened from that person's own panel, where the link would lead nowhere. */ hidePersonLink?: boolean }) {
   const detail = useVisit(id);
   const { can } = useSession();
   // A visit that belongs to a person links to them, for people allowed to look at people.
-  const person = usePersonOfVisit(id, can("people.view")).data?.person_id ?? null;
+  const person = usePersonOfVisit(id, can("people.view") && !hidePersonLink).data?.person_id ?? null;
   const visit = detail.data?.visit;
   return (
     <DetailSheet open={id !== null} onOpenChange={(o) => !o && onClose()} title={visit ? `Visit from ${sourceLabel(visit.source)}` : "Visit"} description={visit ? formatDateTime(new Date(visit.started_at)) : undefined}>
@@ -79,7 +79,7 @@ export function VisitSheet({ id, onClose }: { id: string | null; onClose: () => 
       ) : visit ? (
         <>
           <Summary visit={visit} />
-          {person ? (
+          {person && !hidePersonLink ? (
             <p className="border-b border-border px-4 py-3 text-sm text-foreground sm:px-5">
               This visit belongs to a person on a list.{" "}
               <Link href={`/people?open=${encodeURIComponent(person)}`} className="underline underline-offset-4">

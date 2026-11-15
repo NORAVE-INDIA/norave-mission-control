@@ -32,6 +32,8 @@ const person = (over: Record<string, unknown> = {}) => ({
   lists: [join(), join({ kind: "collection", id: "k1", name: "Belts", told_at: "2026-11-12T10:00:00Z" })],
   ...over,
 });
+// The list never carries a full contact: the server masks it. The one person view carries the full one.
+const masked = (over: Record<string, unknown> = {}) => person({ phone: "+91 98••• ••210", email: "a•••@example.invalid", ...over });
 const row = (over: Record<string, unknown> = {}) => ({ kind: "product", id: "p1", name: "Ranch Hat", slug: "ranch-hat", people: 12, agreed: 10, today: 3, week: 7, untold: 4, last_told_at: null, ...over });
 
 function show(ui: React.ReactNode) {
@@ -49,11 +51,12 @@ afterEach(() => vi.unstubAllGlobals());
 describe("People", () => {
   it("lists people with the phone as written for reading, and asks with the filters from the address", async () => {
     query = "q=9876&list=product%3Ap1&days=7";
-    const { calls } = stubApi([listsRoute, (url) => (url.includes("/v1/people?") ? [200, { people: [person()], total: 1 }] : undefined)]);
+    const { calls } = stubApi([listsRoute, (url) => (url.includes("/v1/people?") ? [200, { people: [masked()], total: 1 }] : undefined)]);
     show(<PeopleView />);
     const table = await screen.findByRole("table", { name: "People" });
-    expect(within(table).getByText("+91 98765 43210")).toBeInTheDocument();
-    expect(within(table).getByText("asha@example.invalid")).toBeInTheDocument();
+    expect(within(table).getByText("+91 98••• ••210")).toBeInTheDocument();
+    expect(within(table).getByText("a•••@example.invalid")).toBeInTheDocument();
+    expect(within(table).queryByText("+91 98765 43210")).not.toBeInTheDocument();
     expect(within(table).getByText("Ranch Hat")).toBeInTheDocument();
     expect(within(table).getByText("and 1 more")).toBeInTheDocument();
     expect(within(table).getByText("3:00 PM")).toBeInTheDocument();
@@ -67,21 +70,26 @@ describe("People", () => {
     const user = userEvent.setup();
     stubApi([
       listsRoute,
-      (url) => (url.includes("/v1/people?") ? [200, { people: [person()], total: 1 }] : undefined),
+      (url) => (url.includes("/v1/people?") ? [200, { people: [masked()], total: 1 }] : undefined),
       (url) => (url.endsWith("/v1/people/c1") ? [200, { person: person(), visits: [{ id: "v1", started_at: "2026-11-15T09:30:00Z", last_at: "2026-11-15T09:35:00Z", source: "Instagram", city: "Mumbai", device: "phone", landing_path: "/products/ranch-hat", pages: 4 }] }] : undefined),
       (url) => (url.includes("/v1/analytics/visits/v1") ? [200, { visit: { id: "v1", started_at: "2026-11-15T09:30:00Z", last_at: "2026-11-15T09:35:00Z", source: "instagram", campaign: "", city: "Mumbai", region: "", device: "phone", landing_path: "/", last_path: "/", pages: 4, returning_visitor: false, consent: "", seconds: 300 }, events: [{ at: "2026-11-15T09:31:00Z", name: "list_join", text: "Joined the Ranch Hat list" }] }] : undefined),
       (url) => (url.includes("/v1/people/of-visit/") ? [200, { person_id: "c1" }] : undefined),
     ]);
     show(<PeopleView />);
-    await user.click(within(await screen.findByRole("table", { name: "People" })).getByText("+91 98765 43210"));
+    await user.click(within(await screen.findByRole("table", { name: "People" })).getByText("+91 98••• ••210"));
     const lists = await screen.findByRole("list", { name: "Lists this person is on" });
     expect(within(lists).getByText("Joined 15 Nov 2026, not told yet")).toBeInTheDocument();
     expect(within(lists).getByText("Joined 15 Nov 2026, told 12 Nov 2026")).toBeInTheDocument();
     expect(screen.getByText("Agreed to be contacted")).toBeInTheDocument();
+    // The side panel shows the full contact.
+    expect(screen.getAllByText("+91 98765 43210").length).toBeGreaterThan(0);
+    expect(screen.getByText("asha@example.invalid")).toBeInTheDocument();
     await user.click(within(screen.getByRole("list", { name: "Visits of this person" })).getByRole("button"));
     const rail = await screen.findByRole("list", { name: "What this visit did" });
     expect(within(rail).getByText("Joined the Ranch Hat list")).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: "See the person" })).toBeInTheDocument();
+    // Opened from the person's own panel, a visit has no link back to that person.
+    await screen.findByText("Joined the Ranch Hat list");
+    expect(screen.queryByRole("link", { name: "See the person" })).not.toBeInTheDocument();
   });
 
   it("removes a person after the confirmation and says plainly when orders block it", async () => {
@@ -89,19 +97,32 @@ describe("People", () => {
     let attempts = 0;
     const { calls } = stubApi([
       listsRoute,
-      (url) => (url.includes("/v1/people?") ? [200, { people: [person()], total: 1 }] : undefined),
+      (url) => (url.includes("/v1/people?") ? [200, { people: [masked()], total: 1 }] : undefined),
       (url, init) => {
         if (url.endsWith("/v1/people/c1") && init.method === "DELETE") return attempts++ === 0 ? error(409, "HAS_ORDERS", "This person has orders, so their details have to stay for now.") : [204, null];
         return url.endsWith("/v1/people/c1") ? [200, { person: person(), visits: [] }] : undefined;
       },
     ]);
     show(<PeopleView />);
-    await user.click(within(await screen.findByRole("table", { name: "People" })).getByText("+91 98765 43210"));
+    await user.click(within(await screen.findByRole("table", { name: "People" })).getByText("+91 98••• ••210"));
     await user.click(await screen.findByRole("button", { name: "Remove this person" }));
     await user.click(screen.getByRole("button", { name: "Remove" }));
     expect(await screen.findByText("This person has orders, so their details have to stay for now.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(calls.filter((c) => c.init.method === "DELETE")).toHaveLength(2));
+    // Said out loud, and the removed person's panel is not asked for again behind the dialog.
+    expect(await screen.findByText("Removed from the list of people.")).toBeInTheDocument();
+    const detailCalls = calls.filter((c) => c.url.endsWith("/v1/people/c1") && c.init.method !== "DELETE");
+    expect(detailCalls).toHaveLength(1);
+    expect(screen.queryByText(/not here/i)).not.toBeInTheDocument();
+  });
+
+  it("goes to the last page when the page asked for is past the end, never saying nobody has joined", async () => {
+    query = "page=3";
+    stubApi([listsRoute, (url) => (url.includes("/v1/people?") ? [200, { people: url.includes("page=3") ? [] : [masked()], total: 25 }] : undefined)]);
+    show(<PeopleView />);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/people?page=2", { scroll: false }));
+    expect(screen.queryByText("Nobody has joined a list yet")).not.toBeInTheDocument();
   });
 
   it("hides Remove from operations, who only look", async () => {
@@ -109,11 +130,11 @@ describe("People", () => {
     const user = userEvent.setup();
     stubApi([
       listsRoute,
-      (url) => (url.includes("/v1/people?") ? [200, { people: [person()], total: 1 }] : undefined),
+      (url) => (url.includes("/v1/people?") ? [200, { people: [masked()], total: 1 }] : undefined),
       (url) => (url.endsWith("/v1/people/c1") ? [200, { person: person(), visits: [] }] : undefined),
     ]);
     show(<PeopleView />);
-    await user.click(within(await screen.findByRole("table", { name: "People" })).getByText("+91 98765 43210"));
+    await user.click(within(await screen.findByRole("table", { name: "People" })).getByText("+91 98••• ••210"));
     await screen.findByRole("list", { name: "Lists this person is on" });
     expect(screen.queryByRole("button", { name: "Remove this person" })).not.toBeInTheDocument();
     expect(screen.getByText("No visits are linked to this person.")).toBeInTheDocument();
@@ -150,11 +171,14 @@ describe("Lists", () => {
     const days = await screen.findByRole("list", { name: "Joins per day" });
     expect(within(days).getAllByRole("listitem")).toHaveLength(2);
     expect(screen.getByText("5 people joined in these days.")).toBeInTheDocument();
+    // The count is text in each row, so the bars are left out of what a screen reader reads.
+    expect(within(days).queryAllByRole("progressbar")).toHaveLength(0);
     expect(screen.getByText("The download holds only people who agreed to be contacted.")).toBeInTheDocument();
     expect(screen.queryByText(/csv/i)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Mark as told" }));
     await user.click(within(await screen.findByRole("alertdialog", {}, { timeout: 2000 }).catch(() => screen.getByRole("dialog"))).getByRole("button", { name: "Mark as told" }));
     await waitFor(() => expect(calls.some((c) => c.url.endsWith("/told") && c.init.method === "POST")).toBe(true));
+    expect(await screen.findByText("4 people marked as told.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Download the list" })).toBeInTheDocument();
   });
 

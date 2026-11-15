@@ -11,13 +11,14 @@ import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useSession } from "@/features/auth/components/session-provider";
 import { DateRangeField } from "@/features/visits/components/date-range-field";
 import { addDays, todayIst, type Range } from "@/features/visits/lib/visits";
+import { useTransientMessage } from "@/hooks/use-transient-message";
 import { errorMessage } from "@/lib/api/client";
 import { formatDateIst } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { useDownloadList, useListDays, useMarkTold } from "../api/hooks";
 import type { ListRow } from "../api/schemas";
-import { barWidths, listValue, toldText, untoldText } from "../lib/people";
+import { barWidths, listValue, markedText, toldText, untoldText } from "../lib/people";
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -49,7 +50,7 @@ function DayBars({ days }: { days: { day: string; joins: number }[] }) {
       {days.map((d, i) => (
         <li key={d.day} className="grid grid-cols-[5.5rem_1fr_2rem] items-center gap-3 text-xs">
           <span className="whitespace-nowrap text-muted-foreground tabular-nums">{formatDateIst(new Date(`${d.day}T00:00:00+05:30`))}</span>
-          <progress aria-label={`${d.joins} joined`} value={widths[i]} max={100} className="h-2 w-full appearance-none overflow-hidden bg-surface [&::-moz-progress-bar]:bg-foreground [&::-webkit-progress-bar]:bg-surface [&::-webkit-progress-value]:bg-foreground" />
+          <progress aria-hidden value={widths[i]} max={100} className="h-2 w-full appearance-none overflow-hidden bg-surface [&::-moz-progress-bar]:bg-foreground [&::-webkit-progress-bar]:bg-surface [&::-webkit-progress-value]:bg-foreground" />
           <span className="text-right text-foreground tabular-nums">{d.joins}</span>
         </li>
       ))}
@@ -62,6 +63,7 @@ export function ListSheet({ list, onClose }: { list: ListRow | null; onClose: ()
   const { can } = useSession();
   const [range, setRange] = useState<Range>(() => ({ from: addDays(todayIst(), -29), to: todayIst() }));
   const [asking, setAsking] = useState(false);
+  const [done, showDone] = useTransientMessage(6000);
   const days = useListDays(list?.kind ?? null, list?.id ?? null, range.from, range.to);
   const download = useDownloadList(list?.kind ?? "product", list?.id ?? "");
   const told = useMarkTold(list?.kind ?? "product", list?.id ?? "");
@@ -133,8 +135,9 @@ export function ListSheet({ list, onClose }: { list: ListRow | null; onClose: ()
         pendingLabel="Marking"
         pending={told.isPending}
         error={told.error ? errorMessage(told.error) : null}
-        onConfirm={() => told.mutate(undefined, { onSuccess: () => setAsking(false) })}
+        onConfirm={() => told.mutate(undefined, { onSuccess: (r) => { showDone(markedText(r.marked)); setAsking(false); } })}
       />
+      <p role="status" aria-live="polite" className="sr-only">{done}</p>
     </>
   );
 }

@@ -12,7 +12,8 @@ export const peopleKeys = {
   list: (query: string) => [...peopleKeys.lists(), query] as const,
   details: () => [...peopleKeys.all, "detail"] as const,
   detail: (id: string) => [...peopleKeys.details(), id] as const,
-  ofVisit: (visitId: string) => [...peopleKeys.all, "of-visit", visitId] as const,
+  ofVisits: () => [...peopleKeys.all, "of-visit"] as const,
+  ofVisit: (visitId: string) => [...peopleKeys.ofVisits(), visitId] as const,
   boards: () => [...peopleKeys.all, "board"] as const,
   board: () => [...peopleKeys.boards(), "all"] as const,
   days: (kind: string, id: string, from: string, to: string) => [...peopleKeys.boards(), "days", kind, id, from, to] as const,
@@ -82,6 +83,12 @@ export function useRemovePerson() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => apiSend("DELETE", `/v1/people/${encodeURIComponent(id)}`, undefined, noContent),
-    onSuccess: () => qc.invalidateQueries({ queryKey: peopleKeys.all }),
+    onSuccess: (_data, id) => {
+      // The person is gone: drop their detail instead of refetching it (that would answer "not here" behind the dialog).
+      qc.removeQueries({ queryKey: peopleKeys.detail(id) });
+      void qc.invalidateQueries({ queryKey: peopleKeys.lists() });
+      void qc.invalidateQueries({ queryKey: peopleKeys.boards() });
+      void qc.invalidateQueries({ queryKey: peopleKeys.ofVisits() });
+    },
   });
 }
