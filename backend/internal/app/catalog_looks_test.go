@@ -30,6 +30,8 @@ func (c *catEnv) testLooks(t *testing.T) {
 	mustCode(t, "publish", c.publishAs(c.owner.b, live, ""), 200, "")
 	draft := c.newProduct("look draft hat", c.skuPrefix("LKD"))
 	photo := c.lookPhoto(61, "A model in a hat and a belt")
+	// Treat it as a photo from before the check (its pixels never read): adding the look reads it once.
+	c.e.exec(`UPDATE catalog.media_assets SET clear_corners = NULL, subject_box = NULL WHERE id = $1::uuid`, photo)
 
 	// Who may do what: everyone with catalog view reads, only content.edit writes.
 	mustCode(t, "viewer reads", c.viewer.b.get("/v1/looks"), 200, "")
@@ -45,6 +47,9 @@ func (c *catEnv) testLooks(t *testing.T) {
 	// A new look is hidden, has no pins and cannot be shown yet.
 	r := c.editor.b.post("/v1/looks", map[string]any{"asset_id": photo, "title": "Summer ride"})
 	mustCode(t, "add look", c.wrote("add look", "look.created", r), 201, "")
+	if c.e.queryInt(`SELECT count(*) FROM catalog.media_assets WHERE id = $1::uuid AND clear_corners AND subject_box IS NOT NULL`, photo) != 1 {
+		t.Error("the older photo was not read when it became a look")
+	}
 	id := r.str("id")
 	if boolAt(r, "visible") || r.str("title") != "Summer ride" || r.num("piece_count") != 0 || boolAt(r, "can_show") {
 		t.Fatalf("new look: %s", r.body)

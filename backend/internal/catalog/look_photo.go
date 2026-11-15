@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"context"
 	"math"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
@@ -18,6 +19,13 @@ const (
 	lookCentreDrift  = 0.12      // the model's middle is at most this far from the photo's middle
 )
 
+// WithCutouts sets how a photo uploaded before look photos were checked is read
+// once, so it can still become a look without being uploaded again.
+func (s *Service) WithCutouts(f func(ctx context.Context, assetID string) error) *Service {
+	s.cutouts = f
+	return s
+}
+
 // lookPhotoProblem says why a photo cannot be a look, or nil when it can. w and
 // h are the photo's size, clear says whether its corners are see-through (nil:
 // not read yet) and box is the box around the model as {left, top, right,
@@ -26,7 +34,7 @@ func lookPhotoProblem(w, h int, clear *bool, box []int32) *httpapi.Problem {
 	field := "asset_id"
 	switch {
 	case clear == nil:
-		return unprocessable("LOOK_PHOTO_NOT_CHECKED", field, "This photo was added before look photos were checked. Upload it again to use it as a look.")
+		return unprocessable("LOOK_PHOTO_NOT_CHECKED", field, "This photo could not be checked. Delete it from the media library, then upload it again.")
 	case !*clear:
 		return unprocessable("LOOK_PHOTO_NOT_CUT_OUT", field, "A look needs the model cut out on a see-through background. This photo has a solid background.")
 	case w <= 0 || h <= 0 || math.Abs(float64(w)/float64(h)-lookRatio) > lookRatioDrift:

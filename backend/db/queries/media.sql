@@ -43,6 +43,16 @@ SELECT id FROM catalog.media_assets
 WHERE sha256 = sqlc.arg(sha256) AND status = 'ready' AND deleted_at IS NULL AND id <> sqlc.arg(except_id)::uuid
 LIMIT 1;
 
+-- name: GetMediaCutout :one
+-- What is known about a picture as a cut-out, and where its master copy is, to read it once when it is not known.
+SELECT id, master_key, clear_corners, subject_box FROM catalog.media_assets
+WHERE id = $1 AND status = 'ready' AND deleted_at IS NULL;
+
+-- name: SetMediaCutout :exec
+-- Saves what the pixels say about a picture uploaded before cut-outs were read. Never overwrites a known answer.
+UPDATE catalog.media_assets SET clear_corners = sqlc.arg(clear_corners), subject_box = sqlc.arg(subject_box)::int[]
+WHERE id = sqlc.arg(id) AND clear_corners IS NULL;
+
 -- name: UpdateMediaAlt :exec
 UPDATE catalog.media_assets SET alt_text = sqlc.arg(alt_text) WHERE id = sqlc.arg(id) AND status = 'ready';
 

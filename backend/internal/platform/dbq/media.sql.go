@@ -182,6 +182,31 @@ func (q *Queries) GetMediaAsset(ctx context.Context, id string) (GetMediaAssetRo
 	return i, err
 }
 
+const getMediaCutout = `-- name: GetMediaCutout :one
+SELECT id, master_key, clear_corners, subject_box FROM catalog.media_assets
+WHERE id = $1 AND status = 'ready' AND deleted_at IS NULL
+`
+
+type GetMediaCutoutRow struct {
+	ID           string  `json:"id"`
+	MasterKey    *string `json:"master_key"`
+	ClearCorners *bool   `json:"clear_corners"`
+	SubjectBox   []int32 `json:"subject_box"`
+}
+
+// What is known about a picture as a cut-out, and where its master copy is, to read it once when it is not known.
+func (q *Queries) GetMediaCutout(ctx context.Context, id string) (GetMediaCutoutRow, error) {
+	row := q.db.QueryRow(ctx, getMediaCutout, id)
+	var i GetMediaCutoutRow
+	err := row.Scan(
+		&i.ID,
+		&i.MasterKey,
+		&i.ClearCorners,
+		&i.SubjectBox,
+	)
+	return i, err
+}
+
 const listMediaByName = `-- name: ListMediaByName :many
 SELECT a.id, a.alt_text, a.original_filename, a.width, a.height, a.bytes, a.content_type, a.created_at,
        COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
@@ -588,6 +613,23 @@ WHERE id = $1 AND status = 'ready' AND deleted_at IS NOT NULL
 
 func (q *Queries) RestoreMedia(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, restoreMedia, id)
+	return err
+}
+
+const setMediaCutout = `-- name: SetMediaCutout :exec
+UPDATE catalog.media_assets SET clear_corners = $1, subject_box = $2::int[]
+WHERE id = $3 AND clear_corners IS NULL
+`
+
+type SetMediaCutoutParams struct {
+	ClearCorners *bool   `json:"clear_corners"`
+	SubjectBox   []int32 `json:"subject_box"`
+	ID           string  `json:"id"`
+}
+
+// Saves what the pixels say about a picture uploaded before cut-outs were read. Never overwrites a known answer.
+func (q *Queries) SetMediaCutout(ctx context.Context, arg SetMediaCutoutParams) error {
+	_, err := q.db.Exec(ctx, setMediaCutout, arg.ClearCorners, arg.SubjectBox, arg.ID)
 	return err
 }
 

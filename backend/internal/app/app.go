@@ -123,6 +123,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 	catalogSvc := catalog.NewService(p.Pool, mediaBase, p.Now).WithOutbox(dispatcher)
 	if p.Media != nil {
 		catalogSvc.WithModels(p.Media)
+		catalogSvc.WithCutouts(p.Media.FillCutout)
 	}
 	siteSvc := site.NewService(p.Pool, mediaBase, p.Now).WithOutbox(dispatcher).WithPreview(cfg.InternalKeys, cfg.StorePublicURL, cfg.PublicBaseURL)
 	queue := outbox.NewQueue(p.Pool, dispatcher)

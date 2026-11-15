@@ -300,6 +300,7 @@ func TestVariantsNeverUpscale(t *testing.T) {
 		{"500 by 400", 500, 400, []int{320}, []int{320}},
 		{"1000 by 700", 1000, 700, []int{320, 640, 960}, []int{320, 640}},
 		{"2000 by 1400", 2000, 1400, []int{320, 640, 960, 1280, 1920}, []int{320, 640, 960, 1280}},
+		{"2600 by 3250 keeps a loupe copy", 2600, 3250, []int{320, 640, 960, 1280, 1920, 2560}, []int{320, 640, 960, 1280, 1920, 2560}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			vs, err := Variants(context.Background(), halves(tc.w, tc.h), nil)
@@ -313,7 +314,7 @@ func TestVariantsNeverUpscale(t *testing.T) {
 				t.Errorf("1x1 widths = %v, want %v", got, tc.square)
 			}
 			for _, v := range vs {
-				if v.Width > tc.w || v.Width > 1920 || len(v.Data) == 0 {
+				if v.Width > tc.w || v.Width > Widths[len(Widths)-1] || len(v.Data) == 0 {
 					t.Errorf("variant %s/%d is wrong (source %d wide)", v.Ratio, v.Width, tc.w)
 				}
 			}

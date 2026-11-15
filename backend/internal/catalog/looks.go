@@ -233,6 +233,12 @@ func (s *Service) CreateLook(ctx context.Context, actor Actor, assetID, title st
 	if !auth.IsUUID(assetID) {
 		return LookItem{}, fieldProblem("asset_id", "Choose a photo from the media library.")
 	}
+	// A photo uploaded before look photos were checked is read now, once, so the check below can run on it.
+	if s.cutouts != nil {
+		if err := s.cutouts(ctx, assetID); err != nil {
+			slog.WarnContext(ctx, "Could not read an older photo for the lookbook check", "photo", assetID, "error", err)
+		}
+	}
 	var id string
 	err = s.inTx(ctx, func(q *dbq.Queries) error {
 		if err := q.LockLooks(ctx); err != nil {
