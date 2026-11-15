@@ -18,7 +18,30 @@ CREATE TABLE analytics.events (
   path text,
   session_key text,
   props jsonb,
-  occurred_at timestamp with time zone
+  occurred_at timestamp with time zone,
+  visit_id uuid
+);
+
+CREATE TABLE analytics.visits (
+  id uuid,
+  visitor_id text,
+  day_id text,
+  started_at timestamp with time zone,
+  last_at timestamp with time zone,
+  landing_path text,
+  last_path text,
+  source text,
+  medium text,
+  campaign text,
+  content text,
+  term text,
+  referrer_host text,
+  device text,
+  city text,
+  region text,
+  returning_visitor boolean,
+  consent boolean,
+  pages integer
 );
 
 CREATE TABLE commerce.customers (

@@ -1,0 +1,103 @@
+-- Visits to the store (S7c). The store writes analytics.visits and analytics.events; these only read them,
+-- plus the one store secret that marks team devices.
+
+-- name: AnalyticsLiveCount :one
+SELECT count(*)::bigint FROM analytics.visits WHERE last_at >= sqlc.arg(since)::timestamptz;
+
+-- name: AnalyticsLiveVisits :many
+SELECT id::text AS id, started_at, last_at, COALESCE(source, '')::text AS source, COALESCE(campaign, '')::text AS campaign,
+       COALESCE(city, '')::text AS city, COALESCE(region, '')::text AS region, COALESCE(device, '')::text AS device,
+       COALESCE(landing_path, '')::text AS landing_path, COALESCE(last_path, '')::text AS last_path,
+       COALESCE(pages, 0)::int AS pages, COALESCE(returning_visitor, false)::boolean AS returning_visitor,
+       COALESCE(consent, false)::boolean AS consent
+FROM analytics.visits
+WHERE last_at >= sqlc.arg(since)::timestamptz
+ORDER BY last_at DESC, id DESC
+LIMIT 20;
+
+-- name: AnalyticsLiveFeed :many
+SELECT e.occurred_at, v.id::text AS visit_id, COALESCE(e.name, '')::text AS name, COALESCE(e.path, '')::text AS path, e.props,
+       COALESCE(v.city, '')::text AS city, COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign,
+       COALESCE(v.returning_visitor, false)::boolean AS returning_visitor
+FROM analytics.events e
+JOIN analytics.visits v ON v.id = e.visit_id
+WHERE e.occurred_at >= sqlc.arg(since)::timestamptz AND e.name <> 'page_leave'
+ORDER BY e.occurred_at DESC, e.id DESC
+LIMIT 50;
+
+-- name: AnalyticsListVisits :many
+SELECT id::text AS id, started_at, last_at, COALESCE(source, '')::text AS source, COALESCE(campaign, '')::text AS campaign,
+       COALESCE(city, '')::text AS city, COALESCE(region, '')::text AS region, COALESCE(device, '')::text AS device,
+       COALESCE(landing_path, '')::text AS landing_path, COALESCE(last_path, '')::text AS last_path,
+       COALESCE(pages, 0)::int AS pages, COALESCE(returning_visitor, false)::boolean AS returning_visitor,
+       COALESCE(consent, false)::boolean AS consent
+FROM analytics.visits
+WHERE started_at >= sqlc.arg(from_at)::timestamptz AND started_at < sqlc.arg(to_at)::timestamptz
+  AND (sqlc.narg(source)::text IS NULL OR lower(source) = lower(sqlc.narg(source)::text))
+  AND (sqlc.narg(device)::text IS NULL OR device = sqlc.narg(device)::text)
+ORDER BY started_at DESC, id DESC
+LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
+
+-- name: AnalyticsCountVisits :one
+SELECT count(*)::bigint FROM analytics.visits
+WHERE started_at >= sqlc.arg(from_at)::timestamptz AND started_at < sqlc.arg(to_at)::timestamptz
+  AND (sqlc.narg(source)::text IS NULL OR lower(source) = lower(sqlc.narg(source)::text))
+  AND (sqlc.narg(device)::text IS NULL OR device = sqlc.narg(device)::text);
+
+-- name: AnalyticsGetVisit :one
+SELECT id::text AS id, started_at, last_at, COALESCE(source, '')::text AS source, COALESCE(campaign, '')::text AS campaign,
+       COALESCE(city, '')::text AS city, COALESCE(region, '')::text AS region, COALESCE(device, '')::text AS device,
+       COALESCE(landing_path, '')::text AS landing_path, COALESCE(last_path, '')::text AS last_path,
+       COALESCE(pages, 0)::int AS pages, COALESCE(returning_visitor, false)::boolean AS returning_visitor,
+       COALESCE(consent, false)::boolean AS consent
+FROM analytics.visits WHERE id = sqlc.arg(id)::uuid;
+
+-- name: AnalyticsVisitEvents :many
+SELECT occurred_at, COALESCE(name, '')::text AS name, COALESCE(path, '')::text AS path, props FROM analytics.events
+WHERE visit_id = sqlc.arg(id)::uuid
+ORDER BY occurred_at, id
+LIMIT 500;
+
+-- name: AnalyticsFunnel :one
+SELECT
+  (SELECT count(*) FROM analytics.visits WHERE started_at >= sqlc.arg(from_at)::timestamptz AND started_at < sqlc.arg(to_at)::timestamptz)::bigint AS visits,
+  count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'collection_view')::bigint AS collections,
+  count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'product_view')::bigint AS products,
+  count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'size_pick')::bigint AS sizes
+FROM analytics.events e
+JOIN analytics.visits v ON v.id = e.visit_id
+WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+  AND e.name IN ('collection_view', 'product_view', 'size_pick');
+
+-- name: AnalyticsFunnelCollections :many
+WITH ev AS (
+  SELECT e.visit_id, e.name, COALESCE(e.props->>'slug', '')::text AS slug
+  FROM analytics.events e
+  JOIN analytics.visits v ON v.id = e.visit_id
+  WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+    AND e.name IN ('collection_view', 'product_view', 'size_pick')
+), cv AS (
+  SELECT DISTINCT visit_id, slug FROM ev WHERE name = 'collection_view' AND slug <> ''
+), pv AS (
+  SELECT DISTINCT visit_id FROM ev WHERE name = 'product_view'
+), sp AS (
+  SELECT DISTINCT visit_id FROM ev WHERE name = 'size_pick'
+)
+SELECT cv.slug::text AS slug, count(*)::bigint AS visits,
+       count(pv.visit_id)::bigint AS products, count(sp.visit_id)::bigint AS sizes
+FROM cv
+LEFT JOIN pv ON pv.visit_id = cv.visit_id
+LEFT JOIN sp ON sp.visit_id = cv.visit_id
+GROUP BY cv.slug
+ORDER BY count(*) DESC, cv.slug;
+
+-- name: AnalyticsProductNames :many
+SELECT slug, name FROM catalog.products WHERE deleted_at IS NULL;
+
+-- name: AnalyticsCollectionNames :many
+SELECT slug, name FROM catalog.collections WHERE deleted_at IS NULL;
+
+-- name: AnalyticsInsertStoreSecretIfMissing :execrows
+INSERT INTO vault.store_secrets (name, ciphertext, nonce, key_version, updated_by)
+VALUES (sqlc.arg(name), sqlc.arg(ciphertext), sqlc.arg(nonce), sqlc.arg(key_version), sqlc.narg(actor))
+ON CONFLICT (name) DO NOTHING;
