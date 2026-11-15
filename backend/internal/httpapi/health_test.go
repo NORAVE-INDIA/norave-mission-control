@@ -13,7 +13,11 @@ type countingDB struct {
 	sawOK bool // the context was still live while the database was asked
 }
 
-func (c *countingDB) Ping(ctx context.Context) error { c.calls++; c.sawOK = ctx.Err() == nil; return c.err }
+func (c *countingDB) Ping(ctx context.Context) error {
+	c.calls++
+	c.sawOK = ctx.Err() == nil
+	return c.err
+}
 
 // /ready is open to anyone, so a flood of calls reaches the database at most once every readyTTL.
 func TestReadyCacheChecksTheDatabaseOncePerWindow(t *testing.T) {
