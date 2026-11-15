@@ -11,8 +11,10 @@ import { PageEditor } from "./page-editor";
 
 let granted: string[] = [];
 const push = vi.fn();
+const replace = vi.fn();
+let search = "";
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => "/pages/p_story001", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace }), usePathname: () => "/pages/p_story001", useSearchParams: () => new URLSearchParams(search) }));
 
 const FULL = ["content.view", "content.edit", "publish.run"];
 const PRODUCTS = { items: [{ id: "x1", name: "Classic belt", slug: "classic-belt", status: "active", variant_count: 1, available_total: 3, stock_state: "ok", updated_at: "2026-11-01T10:00:00Z" }], total: 1, page: 1, size: 100 };
@@ -48,6 +50,8 @@ const savePut = (reply: [number, unknown]) => (url: string, init: RequestInit) =
 beforeEach(() => {
   granted = FULL;
   push.mockClear();
+  replace.mockClear();
+  search = "";
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -277,5 +281,106 @@ describe("the home page", () => {
     const body = JSON.parse(String(calls.find((c) => c.init.method === "PUT")?.init.body));
     expect(body.pages.home.sections[0]).toMatchObject({ type: "hero", headline: "Home headline", hat: true });
     expect(body.pages.home.sections[2]).toMatchObject({ type: "featured", product_slug: "classic-belt" });
+  });
+});
+
+const LINK = "https://store.test/preview?t=abc";
+const previewPost = (reply: [number, unknown] = [200, { url: LINK, expires_at: "2026-11-14T10:15:00Z" }]) => (url: string, init: RequestInit) => (url.endsWith("/v1/site/preview-link") && init.method === "POST" ? reply : undefined);
+
+describe("Preview on the store", () => {
+  let tab: { closed: boolean; opener: unknown; location: { href: string }; close: ReturnType<typeof vi.fn>; document: { title: string; body: { textContent: string } } };
+  beforeEach(() => {
+    tab = { closed: false, opener: {}, location: { href: "" }, close: vi.fn(), document: { title: "", body: { textContent: "" } } };
+    vi.stubGlobal("open", vi.fn(() => tab));
+  });
+
+  it("opens the saved draft in a new tab without saving when nothing changed", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([products, previewPost()]);
+    show(site());
+    await user.click(screen.getByRole("button", { name: "Preview on the store" }));
+    await waitFor(() => expect(tab.location.href).toBe(LINK));
+    expect(calls.filter((c) => c.init.method === "PUT")).toHaveLength(0);
+  });
+  it("saves the typed changes first, then opens the preview", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([products, savePut([200, site({ draft_revision: 5 })]), previewPost()]);
+    show(site());
+    await user.type(screen.getByLabelText("Title"), "!");
+    await user.click(screen.getByRole("button", { name: "Preview on the store" }));
+    await waitFor(() => expect(tab.location.href).toBe(LINK));
+    const writes = calls.filter((c) => c.init.method === "PUT" || c.url.endsWith("/preview-link")).map((c) => c.init.method);
+    expect(writes).toEqual(["PUT", "POST"]);
+  });
+  it("does not open anything when a field needs a look", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([products, previewPost()]);
+    show(site());
+    await user.clear(screen.getByLabelText("Web address"));
+    await user.type(screen.getByLabelText("Web address"), "shipping");
+    await user.click(screen.getByRole("button", { name: "Preview on the store" }));
+    await waitFor(() => expect(tab.close).toHaveBeenCalled());
+    expect(calls.some((c) => c.url.endsWith("/preview-link"))).toBe(false);
+    expect(screen.getByText("Some fields need a look. They are marked above.")).toBeInTheDocument();
+  });
+  it("says in the bar when there is nothing to preview", async () => {
+    const user = userEvent.setup();
+    stubApi([products, previewPost(error(409, "NOTHING_TO_PREVIEW", "x"))]);
+    show(site());
+    await user.click(screen.getByRole("button", { name: "Preview on the store" }));
+    expect(await screen.findByText(/nothing to preview yet/i)).toBeInTheDocument();
+    expect(tab.close).toHaveBeenCalled();
+  });
+  it("is off without content.edit", () => {
+    granted = ["content.view"];
+    stubApi([products]);
+    show(site());
+    expect(screen.getByRole("button", { name: "Preview on the store" })).toBeDisabled();
+  });
+});
+
+describe("?publish=1", () => {
+  it("opens the Publish dialog once and removes the parameter", async () => {
+    search = "publish=1";
+    stubApi([products]);
+    show(site());
+    expect(await screen.findByRole("heading", { name: /^Publish site content/ })).toBeInTheDocument();
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(replace).toHaveBeenCalledWith("/pages/p_story001");
+  });
+  it("does not open it without the parameter", () => {
+    stubApi([products]);
+    show(site());
+    expect(screen.queryByRole("heading", { name: /^Publish site content/ })).not.toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+  it("only removes the parameter when there is nothing to publish", () => {
+    search = "publish=1";
+    stubApi([products]);
+    show(site({ draft_revision: null }));
+    expect(screen.queryByRole("heading", { name: /^Publish site content/ })).not.toBeInTheDocument();
+    expect(replace).toHaveBeenCalledWith("/pages/p_story001");
+  });
+});
+
+describe("dragging sections", () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `s_band${String(i).padStart(4, "0")}`, type: "band" }));
+  it("offers a handle on each section while there are fewer than 10, next to the Move buttons", () => {
+    stubApi([products]);
+    show(site());
+    expect(document.querySelectorAll("[data-drag-handle]")).toHaveLength(3);
+    expect(screen.getByRole("button", { name: /Move .* section 1 down/ })).toBeInTheDocument();
+  });
+  it("has no handles from 10 sections on, but keeps the Move buttons", () => {
+    stubApi([products]);
+    show(site({}, many(10)));
+    expect(document.querySelectorAll("[data-drag-handle]")).toHaveLength(0);
+    expect(screen.getAllByRole("button", { name: /^Move .* section \d+ (up|down)$/ })).toHaveLength(20);
+  });
+  it("has no handles without content.edit", () => {
+    granted = ["content.view"];
+    stubApi([products]);
+    show(site());
+    expect(document.querySelectorAll("[data-drag-handle]")).toHaveLength(0);
   });
 });

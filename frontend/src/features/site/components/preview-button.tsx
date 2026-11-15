@@ -1,0 +1,80 @@
+"use client";
+
+import { Eye } from "lucide-react";
+import { useState } from "react";
+
+import { Button } from "@/components/ui/button";
+
+import { ApiError } from "@/lib/api/client";
+
+import { previewMessage, usePreviewLink } from "../api/preview";
+
+type Props = {
+  /** Previewing needs the same permission as editing. */
+  canEdit: boolean;
+  dirty: boolean;
+  /** True when a saved draft exists. With no draft and no unsaved changes there is nothing to show. */
+  hasDraft?: boolean;
+  /** Saves the draft and says whether it worked. Called only when there are unsaved changes. */
+  ensureSaved: () => Promise<boolean>;
+  /** A sentence for the bar when the preview could not open, or null to clear it. */
+  onProblem: (message: string | null) => void;
+  /** True while something else is running, such as a save. */
+  disabled?: boolean;
+};
+
+const BLOCKED = "Your browser blocked the new tab. Allow pop-ups for this site, then try again.";
+
+/**
+ * "Preview on the store": saves first when there are unsaved changes, asks for a preview link and opens it in a new
+ * tab. The tab is opened on the click itself, before the waiting, because browsers only allow a pop-up straight
+ * from a click. It is sent to the link when that is ready and closed when anything goes wrong.
+ */
+export function PreviewButton({ canEdit, dirty, hasDraft = true, ensureSaved, onProblem, disabled = false }: Props) {
+  const link = usePreviewLink();
+  const [busy, setBusy] = useState(false);
+
+  const run = async () => {
+    if (busy) return;
+    if (!dirty && !hasDraft) {
+      onProblem(previewMessage(new ApiError(409, "NOTHING_TO_PREVIEW", "")));
+      return;
+    }
+    const tab = window.open("", "_blank");
+    if (tab) {
+      try {
+        tab.document.title = "Preview";
+        tab.document.body.textContent = "Opening the preview";
+      } catch {
+        // A tab that cannot be written to is still sent to the link later.
+      }
+    }
+    onProblem(null);
+    setBusy(true);
+    try {
+      if (dirty && !(await ensureSaved())) {
+        tab?.close();
+        return;
+      }
+      const { url } = await link.mutateAsync();
+      if (tab && !tab.closed) {
+        tab.opener = null;
+        tab.location.href = url;
+      } else if (!window.open(url, "_blank", "noopener")) {
+        onProblem(BLOCKED);
+      }
+    } catch (e) {
+      tab?.close();
+      onProblem(previewMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={!canEdit || disabled} aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={() => void run()}>
+      <Eye aria-hidden strokeWidth={1.5} />
+      Preview on the store
+    </Button>
+  );
+}
