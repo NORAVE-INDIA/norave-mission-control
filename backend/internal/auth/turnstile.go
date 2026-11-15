@@ -90,7 +90,8 @@ func (c Cloudflare) Verify(ctx context.Context, token, remoteIP string) (bool, e
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&out); err != nil {
 		return false, errors.New("turnstile answer was not understood")
 	}
-	if out.Success && c.Hostname != "" && !(c.IsTest != nil && c.IsTest(secret)) && !strings.EqualFold(out.Hostname, c.Hostname) {
+	testSecret := c.IsTest != nil && c.IsTest(secret)
+	if out.Success && c.Hostname != "" && !testSecret && !strings.EqualFold(out.Hostname, c.Hostname) {
 		return false, nil
 	}
 	return out.Success, nil
