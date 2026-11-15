@@ -42,7 +42,8 @@ const (
 
 var detailPattern = regexp.MustCompile(`\{([a-z_]+)\}`)
 
-// Details found in wording: only {lowercase_and_underscores} counts, any other brace stays as typed.
+// FindDetails lists the details found in wording: only {lowercase_and_underscores} counts, any other brace stays
+// as typed.
 func FindDetails(src string) []string {
 	var out []string
 	for _, m := range detailPattern.FindAllStringSubmatch(src, -1) {
