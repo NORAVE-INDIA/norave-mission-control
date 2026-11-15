@@ -107,7 +107,7 @@ export function LooksView() {
     <>
       <PageHeader
         title="Lookbook"
-        description="Photos of the pieces worn together. Tag each product on the photo and shoppers can tap a pin to open it. Looks show on any page with a Lookbook section and on the page of every tagged product."
+        description="Photos of the pieces worn together: the model cut out on a see-through background, full length, in a tall portrait. Tag each product on the photo and shoppers can tap a pin to open it. Looks show on any page with a Lookbook section and on the page of every tagged product."
         action={
           canEdit ? (
             <Button type="button" className={BUTTON} disabled={full || create.isPending} onClick={() => setPicking(true)}>

@@ -255,6 +255,13 @@ func (s *Service) CreateLook(ctx context.Context, actor Actor, assetID, title st
 		if ct := rows[0].ContentType; ct == nil || !strings.HasPrefix(*ct, "image/") {
 			return unprocessable("LOOK_PHOTO_NOT_IMAGE", "asset_id", "A look needs a photo.")
 		}
+		a := rows[0]
+		if a.Width == nil || a.Height == nil {
+			return unprocessable("LOOK_PHOTO_NOT_IMAGE", "asset_id", "A look needs a photo.")
+		}
+		if p := lookPhotoProblem(int(*a.Width), int(*a.Height), a.ClearCorners, a.SubjectBox); p != nil {
+			return p
+		}
 		if id, err = q.InsertLook(ctx, dbq.InsertLookParams{AssetID: assetID, Title: title, Position: int32(n)}); err != nil { //nolint:gosec // at most 24
 			return fmt.Errorf("save look: %w", err)
 		}

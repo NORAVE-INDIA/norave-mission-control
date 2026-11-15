@@ -31,7 +31,7 @@ UPDATE catalog.media_assets SET
   status = 'ready', content_type = sqlc.arg(content_type), bytes = sqlc.arg(bytes), width = sqlc.arg(width),
   height = sqlc.arg(height), sha256 = sqlc.arg(sha256), alt_text = sqlc.arg(alt_text), variant_version = 1,
   variants = sqlc.arg(variants), share_key = sqlc.arg(share_key), master_key = sqlc.arg(master_key), failure_reason = NULL,
-  has_alpha = sqlc.arg(has_alpha)
+  has_alpha = sqlc.arg(has_alpha), clear_corners = sqlc.arg(clear_corners), subject_box = sqlc.arg(subject_box)::int[]
 WHERE id = sqlc.arg(id) AND status = 'pending';
 
 -- name: MarkMediaFailed :exec

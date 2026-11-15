@@ -542,22 +542,24 @@ UPDATE catalog.media_assets SET
   status = 'ready', content_type = $1, bytes = $2, width = $3,
   height = $4, sha256 = $5, alt_text = $6, variant_version = 1,
   variants = $7, share_key = $8, master_key = $9, failure_reason = NULL,
-  has_alpha = $10
-WHERE id = $11 AND status = 'pending'
+  has_alpha = $10, clear_corners = $11, subject_box = $12::int[]
+WHERE id = $13 AND status = 'pending'
 `
 
 type MarkMediaReadyParams struct {
-	ContentType *string `json:"content_type"`
-	Bytes       *int64  `json:"bytes"`
-	Width       *int32  `json:"width"`
-	Height      *int32  `json:"height"`
-	Sha256      []byte  `json:"sha256"`
-	AltText     string  `json:"alt_text"`
-	Variants    []byte  `json:"variants"`
-	ShareKey    *string `json:"share_key"`
-	MasterKey   *string `json:"master_key"`
-	HasAlpha    *bool   `json:"has_alpha"`
-	ID          string  `json:"id"`
+	ContentType  *string `json:"content_type"`
+	Bytes        *int64  `json:"bytes"`
+	Width        *int32  `json:"width"`
+	Height       *int32  `json:"height"`
+	Sha256       []byte  `json:"sha256"`
+	AltText      string  `json:"alt_text"`
+	Variants     []byte  `json:"variants"`
+	ShareKey     *string `json:"share_key"`
+	MasterKey    *string `json:"master_key"`
+	HasAlpha     *bool   `json:"has_alpha"`
+	ClearCorners *bool   `json:"clear_corners"`
+	SubjectBox   []int32 `json:"subject_box"`
+	ID           string  `json:"id"`
 }
 
 func (q *Queries) MarkMediaReady(ctx context.Context, arg MarkMediaReadyParams) error {
@@ -572,6 +574,8 @@ func (q *Queries) MarkMediaReady(ctx context.Context, arg MarkMediaReadyParams) 
 		arg.ShareKey,
 		arg.MasterKey,
 		arg.HasAlpha,
+		arg.ClearCorners,
+		arg.SubjectBox,
 		arg.ID,
 	)
 	return err

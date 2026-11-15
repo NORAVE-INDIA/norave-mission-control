@@ -124,9 +124,10 @@ func (q *Queries) InsertLookPiece(ctx context.Context, arg InsertLookPieceParams
 const listLookPieces = `-- name: ListLookPieces :many
 SELECT lp.look_id, lp.product_id, lp.x::float8 AS x, lp.y::float8 AS y, lp.position,
        p.name, p.slug, p.status, p.deleted_at,
-       (SELECT min(v.price_paise) FROM catalog.variants v WHERE v.product_id = p.id AND v.status = 'active')::bigint AS price_paise,
-       (SELECT v.mrp_paise FROM catalog.variants v WHERE v.product_id = p.id AND v.status = 'active'
-         ORDER BY v.price_paise, v.position LIMIT 1)::bigint AS mrp_paise,
+       -- 0 when there is none (a draft with no price yet, a price with no MRP); the service shows 0 as no price.
+       COALESCE((SELECT min(v.price_paise) FROM catalog.variants v WHERE v.product_id = p.id AND v.status = 'active'), 0)::bigint AS price_paise,
+       COALESCE((SELECT v.mrp_paise FROM catalog.variants v WHERE v.product_id = p.id AND v.status = 'active'
+         ORDER BY v.price_paise, v.position LIMIT 1), 0)::bigint AS mrp_paise,
        (SELECT a.variants FROM catalog.product_images i JOIN catalog.media_assets a ON a.id = i.asset_id
          WHERE i.product_id = p.id AND a.deleted_at IS NULL ORDER BY i.position LIMIT 1) AS image_variants
   FROM catalog.look_pieces lp

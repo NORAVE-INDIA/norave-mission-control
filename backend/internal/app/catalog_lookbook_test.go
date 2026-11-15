@@ -27,6 +27,32 @@ func cutoutPNG(t *testing.T, seed, w, h int) []byte {
 	return buf.Bytes()
 }
 
+// lookCanvasPNG is a look on the locked look canvas: a 2:3 portrait, see-through, with a figure standing full length
+// in the middle from 4% to 96% of the height. The width changes with the run so every upload is a new picture.
+func (c *catEnv) lookCanvasPNG(seed int) []byte {
+	t := c.e.t
+	t.Helper()
+	w := 800 + 2*(c.runWidth()/2)
+	h := w * 3 / 2
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := h * 4 / 100; y < h*96/100; y++ {
+		for x := w * 2 / 5; x < w*3/5; x++ {
+			img.SetNRGBA(x, y, color.NRGBA{R: uint8((x + seed*37) % 256), G: uint8((y + seed*91) % 256), B: 40, A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// lookPhoto uploads a photo that passes the look photo check.
+func (c *catEnv) lookPhoto(seed int, alt string) string {
+	c.e.t.Helper()
+	return c.e.addImage(c.editor.b, fmt.Sprintf("lookphoto-%d-%s.png", seed, c.e.run), "image/png", c.lookCanvasPNG(seed), alt).str("id")
+}
+
 func (c *catEnv) look(seed int, alt string) string {
 	c.e.t.Helper()
 	r := c.e.addImage(c.editor.b, fmt.Sprintf("look-%d-%s.png", seed, c.e.run), "image/png", cutoutPNG(c.e.t, seed, c.runWidth()+300, 1300), alt)

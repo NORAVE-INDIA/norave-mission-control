@@ -290,21 +290,23 @@ func (q *Queries) LastPriceBoundary(ctx context.Context, arg LastPriceBoundaryPa
 }
 
 const listImageAssets = `-- name: ListImageAssets :many
-SELECT a.id, a.alt_text, a.variants, a.status, a.deleted_at, a.has_alpha, a.width, a.height, a.content_type
+SELECT a.id, a.alt_text, a.variants, a.status, a.deleted_at, a.has_alpha, a.width, a.height, a.content_type, a.clear_corners, a.subject_box
 FROM unnest($1::uuid[]) WITH ORDINALITY AS t(id, ord)
 JOIN catalog.media_assets a ON a.id = t.id ORDER BY t.ord
 `
 
 type ListImageAssetsRow struct {
-	ID          string     `json:"id"`
-	AltText     string     `json:"alt_text"`
-	Variants    []byte     `json:"variants"`
-	Status      string     `json:"status"`
-	DeletedAt   *time.Time `json:"deleted_at"`
-	HasAlpha    *bool      `json:"has_alpha"`
-	Width       *int32     `json:"width"`
-	Height      *int32     `json:"height"`
-	ContentType *string    `json:"content_type"`
+	ID           string     `json:"id"`
+	AltText      string     `json:"alt_text"`
+	Variants     []byte     `json:"variants"`
+	Status       string     `json:"status"`
+	DeletedAt    *time.Time `json:"deleted_at"`
+	HasAlpha     *bool      `json:"has_alpha"`
+	Width        *int32     `json:"width"`
+	Height       *int32     `json:"height"`
+	ContentType  *string    `json:"content_type"`
+	ClearCorners *bool      `json:"clear_corners"`
+	SubjectBox   []int32    `json:"subject_box"`
 }
 
 // Assets by id, in the order of the ids, for the pictures of a working copy.
@@ -327,6 +329,8 @@ func (q *Queries) ListImageAssets(ctx context.Context, ids []string) ([]ListImag
 			&i.Width,
 			&i.Height,
 			&i.ContentType,
+			&i.ClearCorners,
+			&i.SubjectBox,
 		); err != nil {
 			return nil, err
 		}
