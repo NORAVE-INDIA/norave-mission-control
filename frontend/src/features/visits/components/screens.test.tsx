@@ -86,11 +86,11 @@ describe("Live", () => {
       (url, init) => (url.endsWith("/v1/analytics/team-link") && init.method === "POST" ? [200, { url: "https://store.example/t/abc" }] : undefined),
     ]);
     show(<LiveView />);
-    await user.type(await screen.findByLabelText("Device name"), "Harman's phone");
+    await user.type(await screen.findByLabelText("Device name"), "Harman phone");
     await user.click(screen.getByRole("button", { name: "Make link" }));
     expect(await screen.findByDisplayValue("https://store.example/t/abc")).toBeInTheDocument();
     expect(screen.getByText("Open this link on the phone or laptop you want left out.")).toBeInTheDocument();
-    expect(JSON.parse(String(calls.find((c) => c.url.endsWith("/team-link"))?.init.body))).toEqual({ label: "Harman's phone" });
+    expect(JSON.parse(String(calls.find((c) => c.url.endsWith("/team-link"))?.init.body))).toEqual({ label: "Harman phone" });
   });
 });
 

@@ -45,8 +45,8 @@ export function TeamLinkCard() {
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="min-w-0 flex-1 sm:max-w-sm">
-            <FormField id={nameId} label="Device name" error={error}>
-              <Input {...fieldProps(nameId, error)} value={label} maxLength={NAME_MAX} disabled={make.isPending} placeholder="Harman's phone" onChange={(e) => { setLabel(e.target.value); setUrl(null); }} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
+            <FormField id={nameId} label="Device name" error={error} hint="Plain letters, numbers, spaces, - or _.">
+              <Input {...fieldProps(nameId, error, true)} value={label} maxLength={NAME_MAX} disabled={make.isPending} placeholder="Harman phone" onChange={(e) => { setLabel(e.target.value); setUrl(null); }} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
             </FormField>
           </div>
           <Button type="submit" className="h-11 px-4 sm:h-9" disabled={!name || make.isPending}>

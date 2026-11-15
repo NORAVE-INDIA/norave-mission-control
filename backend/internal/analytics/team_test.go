@@ -32,7 +32,7 @@ func TestSignAndLink(t *testing.T) {
 
 func TestLabelRule(t *testing.T) {
 	for label, ok := range map[string]bool{
-		"Simran phone": true, "a": true, "Harman_laptop-2": true, "Ñandú": true, strings.Repeat("a", 40): true,
+		"Simran phone": true, "a": true, "Harman_laptop-2": true, "Ñandú": false, "Simrán iPhone": false, strings.Repeat("a", 40): true,
 		"": false, strings.Repeat("a", 41): false, "a&b": false, "a/b": false, "x\ny": false, "a.b": false,
 	} {
 		if labelRe.MatchString(label) != ok {

@@ -32,7 +32,7 @@ import (
 // TeamKeyName is the store secret that holds the key.
 const TeamKeyName = "analytics_team_key"
 
-var labelRe = regexp.MustCompile(`^[\p{L}\p{N} _-]{1,40}$`)
+var labelRe = regexp.MustCompile(`^[A-Za-z0-9 _-]{1,40}$`)
 
 // Actor is the person doing it, for the audit log.
 type Actor struct {
@@ -91,7 +91,7 @@ func (s *Service) TeamLink(ctx context.Context, actor Actor, label string) (stri
 	label = strings.TrimSpace(label)
 	if !labelRe.MatchString(label) {
 		return "", &httpapi.Problem{Status: http.StatusBadRequest, Code: "VALIDATION", Message: "Please check the device name.",
-			Fields: map[string]string{"label": "Use 1 to 40 letters, numbers, spaces, dashes or underscores."}}
+			Fields: map[string]string{"label": "Use plain letters, numbers, spaces, - or _, up to 40."}}
 	}
 	var link string
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
