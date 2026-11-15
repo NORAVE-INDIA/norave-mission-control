@@ -17,6 +17,7 @@ import {
   acceptInviteSchema,
   inviteDoneSchema,
   inviteInfoSchema,
+  inviteSkippedSchema,
   loginResponseSchema,
   passwordChangedSchema,
   recoveryCodesSchema,
@@ -102,6 +103,15 @@ export function useFinishInvite(token: string) {
       markCodeAccepted();
       cacheSession(qc, done.session);
     },
+  });
+}
+
+/** Joins without an authenticator, after the person confirmed it. Needs the challenge cookie from choosing the password. */
+export function useSkipInviteCode(token: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiSend("POST", `/v1/auth/invites/${encodeURIComponent(token)}/skip-code`, {}, inviteSkippedSchema, { redirectOn401: false }),
+    onSuccess: (done) => cacheSession(qc, done.session),
   });
 }
 

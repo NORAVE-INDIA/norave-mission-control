@@ -3,21 +3,28 @@
 import { useId, useState } from "react";
 
 import { CodeInput } from "@/components/shared/code-input";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { ApiError, errorMessage } from "@/lib/api/client";
 
-import { useFinishInvite } from "../api/hooks";
+import { useFinishInvite, useSkipInviteCode } from "../api/hooks";
 import type { Enrol } from "../api/schemas";
 import { AuthenticatorQr } from "./authenticator-qr";
 
-type Props = { token: string; enrol: Enrol; onBack: () => void; onDone: (codes: string[]) => void };
+type Props = { token: string; enrol: Enrol; onBack: () => void; onDone: (codes: string[]) => void; onSkipped: () => void };
 
-/** Step 2 of 3: scan the QR (or type the key) and prove it works with a code. */
-export function InviteScanStep({ token, enrol, onBack, onDone }: Props) {
+/**
+ * Step 2 of 3: scan the QR (or type the key) and prove it works with a code. The
+ * person may also skip the code after confirming: the password alone then signs them in.
+ */
+export function InviteScanStep({ token, enrol, onBack, onDone, onSkipped }: Props) {
   const finish = useFinishInvite(token);
+  const skip = useSkipInviteCode(token);
   const errorId = useId();
   const [failures, setFailures] = useState(0);
+  const [confirmSkip, setConfirmSkip] = useState(false);
   const expired = finish.error instanceof ApiError && finish.error.code === "CHALLENGE_EXPIRED";
+  const busy = finish.isPending || finish.isSuccess || skip.isPending || skip.isSuccess;
 
   return (
     <div className="flex flex-col gap-6">
@@ -34,7 +41,7 @@ export function InviteScanStep({ token, enrol, onBack, onDone }: Props) {
           key={failures}
           autoFocus={failures > 0}
           label="Authentication code"
-          disabled={finish.isPending || finish.isSuccess}
+          disabled={busy}
           invalid={finish.isError}
           describedBy={finish.isError ? errorId : undefined}
           onComplete={(code) =>
@@ -53,8 +60,26 @@ export function InviteScanStep({ token, enrol, onBack, onDone }: Props) {
           <Button type="button" variant="outline" className="h-11 w-full" onClick={onBack}>
             Start again
           </Button>
-        ) : null}
+        ) : (
+          <Button type="button" variant="ghost" className="h-11 w-full text-muted-foreground" disabled={busy} onClick={() => setConfirmSkip(true)}>
+            Skip for now
+          </Button>
+        )}
       </div>
+
+      <ConfirmDialog
+        open={confirmSkip}
+        onOpenChange={(open) => {
+          if (!skip.isPending) setConfirmSkip(open);
+        }}
+        title="Continue without a login code?"
+        description="You will sign in with your password alone, so your account is less protected than with a code. You can turn the login code on any time in Account settings."
+        confirmLabel="Continue with my password"
+        pendingLabel="Setting up your account"
+        pending={skip.isPending}
+        error={skip.isError ? errorMessage(skip.error) : null}
+        onConfirm={() => skip.mutate(undefined, { onSuccess: onSkipped })}
+      />
     </div>
   );
 }

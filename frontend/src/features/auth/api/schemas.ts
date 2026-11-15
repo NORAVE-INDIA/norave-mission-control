@@ -93,6 +93,8 @@ export type AcceptInviteResult = z.infer<typeof acceptInviteSchema>;
 
 const codesSchema = z.array(z.string()).min(1);
 export const inviteDoneSchema = z.object({ recovery_codes: codesSchema, session: sessionSchema });
+/** Joining without an authenticator: signed in at once, no recovery codes to save. */
+export const inviteSkippedSchema = signedInSchema;
 export const recoveryCodesSchema = z.object({ recovery_codes: codesSchema });
 
 export const stepUpSchema = z.object({ step_up_until: z.string() });
