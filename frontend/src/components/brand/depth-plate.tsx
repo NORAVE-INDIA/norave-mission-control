@@ -25,6 +25,8 @@ type Props = {
   mark?: "night-light" | "sky-dark" | "none";
   /** Which part of the photo stays in frame, as a CSS object position, for example "50% 70%". */
   focus?: string;
+  /** What the pointer does: tilts the whole plate in 3D, or slowly zooms the photo and drifts it toward the pointer. */
+  hover?: "tilt" | "zoom";
 };
 
 const MARK = {
@@ -33,6 +35,8 @@ const MARK = {
 } as const;
 
 const SPRING = { stiffness: 140, damping: 22, mass: 0.6 };
+/** Slow and settled, so the zoom reads as a breath rather than a snap. */
+const ZOOM_SPRING = { stiffness: 50, damping: 20, mass: 1 };
 
 /**
  * An editorial photo plate built in three depth layers: the photo at the back, the
@@ -40,7 +44,7 @@ const SPRING = { stiffness: 140, damping: 22, mass: 0.6 };
  * zooms the photo while the horse turns; the pointer tilts the whole plate a few
  * degrees so the layers separate in 3D. Still for people who ask for less motion.
  */
-export function DepthPlate({ src, plate, eyebrow, title, subtitle, heading = "p", className, priority, mark = "night-light", focus = "50% 50%" }: Props) {
+export function DepthPlate({ src, plate, eyebrow, title, subtitle, heading = "p", className, priority, mark = "night-light", focus = "50% 50%", hover = "tilt" }: Props) {
   const ref = useRef<HTMLElement>(null);
   const still = useReducedMotion() ?? false;
 
@@ -56,15 +60,24 @@ export function DepthPlate({ src, plate, eyebrow, title, subtitle, heading = "p"
   const tiltX = useSpring(useTransform(py, [-0.5, 0.5], [2.5, -2.5]), SPRING);
   const tiltY = useSpring(useTransform(px, [-0.5, 0.5], [-3.5, 3.5]), SPRING);
 
+  const over = useMotionValue(0);
+  const zoom = useSpring(useTransform(over, [0, 1], [1, 1.06]), ZOOM_SPRING);
+  const driftX = useSpring(useTransform(px, [-0.5, 0.5], [10, -10]), ZOOM_SPRING);
+  const driftY = useSpring(useTransform(py, [-0.5, 0.5], [6, -6]), ZOOM_SPRING);
+  const tilting = !still && hover === "tilt";
+  const zooming = !still && hover === "zoom";
+
   const onMove = (e: React.PointerEvent<HTMLElement>) => {
     if (still || e.pointerType !== "mouse") return;
     const r = e.currentTarget.getBoundingClientRect();
     px.set((e.clientX - r.left) / r.width - 0.5);
     py.set((e.clientY - r.top) / r.height - 0.5);
+    over.set(1);
   };
   const onLeave = () => {
     px.set(0);
     py.set(0);
+    over.set(0);
   };
 
   const Heading = heading;
@@ -76,9 +89,11 @@ export function DepthPlate({ src, plate, eyebrow, title, subtitle, heading = "p"
         onPointerLeave={onLeave}
         className={cn("relative isolate overflow-hidden bg-ink [perspective:1400px]", className)}
       >
-        <m.div className="absolute inset-0 [transform-style:preserve-3d]" style={still ? undefined : { rotateX: tiltX, rotateY: tiltY }}>
+        <m.div className="absolute inset-0 [transform-style:preserve-3d]" style={tilting ? { rotateX: tiltX, rotateY: tiltY } : undefined}>
           <m.div className="brand-settle absolute -inset-[4%]" style={still ? undefined : { y: photoY, scale: photoScale }}>
-            <Image src={src} alt="" fill priority={priority} sizes="(min-width: 1024px) 70vw, 100vw" className="object-cover" style={{ objectPosition: focus }} />
+            <m.div className="absolute inset-0" style={zooming ? { scale: zoom, x: driftX, y: driftY } : undefined}>
+              <Image src={src} alt="" fill priority={priority} sizes="(min-width: 1024px) 70vw, 100vw" className="object-cover" style={{ objectPosition: focus }} />
+            </m.div>
           </m.div>
           <div className="photo-scrim film-grain absolute inset-0" />
           {mark !== "none" ? (

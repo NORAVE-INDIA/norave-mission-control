@@ -15,6 +15,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         priority
         focus="50% 68%"
         mark="none"
+        hover="zoom"
       />
       <div className="relative flex flex-col items-center justify-center overflow-hidden px-3 py-10 sm:px-6">
         <span aria-hidden className="horse-mark pointer-events-none absolute -right-24 -bottom-16 size-[30rem] text-foreground opacity-[0.035]" />
