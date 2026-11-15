@@ -342,6 +342,27 @@ type CatalogPublicClothingRailV1 struct {
 	ModelCredit   string      `json:"model_credit"`
 }
 
+type CatalogPublicCollectionProductsV1 struct {
+	CollectionID string `json:"collection_id"`
+	ProductID    string `json:"product_id"`
+	Position     int32  `json:"position"`
+}
+
+type CatalogPublicCollectionsV1 struct {
+	ID             string  `json:"id"`
+	Slug           string  `json:"slug"`
+	Name           string  `json:"name"`
+	Description    string  `json:"description"`
+	Position       int32   `json:"position"`
+	SeoTitle       *string `json:"seo_title"`
+	SeoDescription *string `json:"seo_description"`
+	CoverAssetID   *string `json:"cover_asset_id"`
+	CoverAlt       *string `json:"cover_alt"`
+	CoverWidth     *int32  `json:"cover_width"`
+	CoverHeight    *int32  `json:"cover_height"`
+	CoverVariants  []byte  `json:"cover_variants"`
+}
+
 type CatalogPublicLooksV1 struct {
 	ID       string `json:"id"`
 	Position int32  `json:"position"`
@@ -362,6 +383,21 @@ type CatalogPublicProductImagesV1 struct {
 	Width     *int32 `json:"width"`
 	Height    *int32 `json:"height"`
 	Variants  []byte `json:"variants"`
+}
+
+type CatalogPublicProductLegalV1 struct {
+	ID               string      `json:"id"`
+	CountryOfOrigin  string      `json:"country_of_origin"`
+	MakerKind        *string     `json:"maker_kind"`
+	MakerName        *string     `json:"maker_name"`
+	MakerAddress     *string     `json:"maker_address"`
+	NetQuantityCount *int32      `json:"net_quantity_count"`
+	NetQuantityUnit  *string     `json:"net_quantity_unit"`
+	MadeOn           pgtype.Date `json:"made_on"`
+	MadeKind         *string     `json:"made_kind"`
+	CareName         *string     `json:"care_name"`
+	CarePhone        *string     `json:"care_phone"`
+	CareEmail        *string     `json:"care_email"`
 }
 
 type CatalogPublicProductLooksV1 struct {

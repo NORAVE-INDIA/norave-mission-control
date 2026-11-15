@@ -31,6 +31,24 @@ func enqueueCollection(ctx context.Context, q *dbq.Queries, event, id, actorID s
 	})
 }
 
+// enqueueCollectionOrder tells the store the order of the categories changed, so it clears the list. It carries
+// only the collections tag, since no single collection page changed. Nothing is queued while no collection is
+// on the store.
+func enqueueCollectionOrder(ctx context.Context, q *dbq.Queries, actorID string) error {
+	id, err := q.FirstActiveCollectionID(ctx)
+	if noRows(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = outbox.Enqueue(ctx, q, outbox.Event{
+		Name: outbox.CollectionChanged, Entity: outbox.EntityCollection, EntityID: id, ActorID: actorID,
+		Tags: []string{"collections"},
+	})
+	return err
+}
+
 // collectionContent reads a collection as it is now: the live row, or with merge the live row under its
 // working copy, as a snapshot.
 func (s *Service) collectionContent(ctx context.Context, id string, merge bool) (map[string]any, error) {

@@ -105,6 +105,10 @@ SELECT id FROM catalog.products WHERE id = ANY(sqlc.arg(ids)::uuid[]) AND delete
 -- name: LiveCollectionIDs :many
 SELECT id FROM catalog.collections WHERE deleted_at IS NULL ORDER BY position, id;
 
+-- name: FirstActiveCollectionID :one
+-- The first collection on the store in display order, used to tell the store the order changed.
+SELECT id FROM catalog.collections WHERE deleted_at IS NULL AND status = 'active' ORDER BY position, id LIMIT 1;
+
 -- name: SetCollectionPosition :exec
 UPDATE catalog.collections SET position = sqlc.arg(position) WHERE id = sqlc.arg(id);
 

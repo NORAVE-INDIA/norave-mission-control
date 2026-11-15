@@ -52,6 +52,14 @@ SELECT id, alt_text, variants FROM catalog.media_assets WHERE id = $1;
 -- Whether a store product page exists for this web address right now (active, not in the trash).
 SELECT EXISTS (SELECT 1 FROM catalog_public.products_v1 WHERE slug = $1)::boolean AS on_store;
 
+-- name: CollectionOnStore :one
+-- Whether a store category page exists for this web address right now.
+SELECT EXISTS (SELECT 1 FROM catalog_public.collections_v1 WHERE slug = $1)::boolean AS on_store;
+
+-- name: AnyCollectionOnStore :one
+-- Whether the store has at least one category, so the page listing them exists.
+SELECT EXISTS (SELECT 1 FROM catalog_public.collections_v1)::boolean AS on_store;
+
 -- name: PreviewLinkAudited :one
 -- True when this person already has a preview link row for this draft revision (repeats are not logged again).
 SELECT EXISTS (

@@ -100,6 +100,18 @@ func (q *Queries) DeleteCollectionSlugHistory(ctx context.Context, arg DeleteCol
 	return err
 }
 
+const firstActiveCollectionID = `-- name: FirstActiveCollectionID :one
+SELECT id FROM catalog.collections WHERE deleted_at IS NULL AND status = 'active' ORDER BY position, id LIMIT 1
+`
+
+// The first collection on the store in display order, used to tell the store the order changed.
+func (q *Queries) FirstActiveCollectionID(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, firstActiveCollectionID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getCollection = `-- name: GetCollection :one
 SELECT id, slug, name, description, cover_asset_id, status, position, seo_title, seo_description, version, first_published_at, created_at, updated_at, deleted_at, deleted_by, published_version, published_at, archived_at FROM catalog.collections WHERE id = $1
 `

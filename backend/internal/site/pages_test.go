@@ -315,7 +315,9 @@ func fakePages(slugs ...string) pages {
 	for _, s := range slugs {
 		set[s] = true
 	}
-	return pages{contact: true, slugs: set, product: func(_ context.Context, slug string) (bool, error) { return slug == "classic-belt", nil }}
+	return pages{contact: true, slugs: set, product: func(_ context.Context, slug string) (bool, error) { return slug == "classic-belt", nil },
+		collection:    func(_ context.Context, slug string) (bool, error) { return slug == "boots", nil },
+		anyCollection: func(context.Context) (bool, error) { return true, nil }}
 }
 
 func codesOf(items []Item) []string {
@@ -410,6 +412,8 @@ func TestLiveContentPages(t *testing.T) {
 	cases := map[string]bool{
 		"/pages/our-story": true, "/pages/our-story/": true, "/pages/our-story#x": true, "/pages/our-story?a=1": true,
 		"/pages/other": false, "/pages/": false, "/pages/our-story/x": false, "/contact": true, "/products/classic-belt": true, "/products/gone": false,
+		"/collections": true, "/collections/": true, "/collections/boots": true, "/collections/boots/": true, "/collections/boots?x=1": true,
+		"/collections/hats": false, "/collections/boots/x": false, "/search": true, "/search?q=belt": true, "/search/": true, "/searching": false,
 	}
 	for href, want := range cases {
 		if got, err := p.live(ctx, href); err != nil || got != want {
@@ -421,6 +425,10 @@ func TestLiveContentPages(t *testing.T) {
 	set := liveSlugs(doc)
 	if !set["shown"] || set["hid"] {
 		t.Errorf("live slugs %v", set)
+	}
+	none := pages{anyCollection: func(context.Context) (bool, error) { return false, nil }}
+	if got, err := none.live(ctx, "/collections"); err != nil || got {
+		t.Errorf("no categories on the store: live(/collections) = %v %v", got, err)
 	}
 	rp := pages{contact: true, slugs: set}
 	items, _ := redirectsReadiness(ctx, rp, []Redirect{{From: "/pages/shown", To: "/"}, {From: "/old", To: "/pages/hid"}, {From: "/older", To: "/pages/shown"}})

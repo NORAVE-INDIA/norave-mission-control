@@ -10,6 +10,18 @@ import (
 	"time"
 )
 
+const anyCollectionOnStore = `-- name: AnyCollectionOnStore :one
+SELECT EXISTS (SELECT 1 FROM catalog_public.collections_v1)::boolean AS on_store
+`
+
+// Whether the store has at least one category, so the page listing them exists.
+func (q *Queries) AnyCollectionOnStore(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, anyCollectionOnStore)
+	var on_store bool
+	err := row.Scan(&on_store)
+	return on_store, err
+}
+
 const archiveSitePublished = `-- name: ArchiveSitePublished :exec
 UPDATE content.site_versions SET status = 'archived' WHERE status = 'published'
 `
@@ -17,6 +29,18 @@ UPDATE content.site_versions SET status = 'archived' WHERE status = 'published'
 func (q *Queries) ArchiveSitePublished(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, archiveSitePublished)
 	return err
+}
+
+const collectionOnStore = `-- name: CollectionOnStore :one
+SELECT EXISTS (SELECT 1 FROM catalog_public.collections_v1 WHERE slug = $1)::boolean AS on_store
+`
+
+// Whether a store category page exists for this web address right now.
+func (q *Queries) CollectionOnStore(ctx context.Context, slug string) (bool, error) {
+	row := q.db.QueryRow(ctx, collectionOnStore, slug)
+	var on_store bool
+	err := row.Scan(&on_store)
+	return on_store, err
 }
 
 const discardSiteDraft = `-- name: DiscardSiteDraft :one

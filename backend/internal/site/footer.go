@@ -229,11 +229,16 @@ type pages struct {
 	slugs   map[string]bool // content pages (/pages/<slug>) that are on the store: present and not hidden
 	// product says whether a product is on the store. Left nil, the database answers.
 	product func(ctx context.Context, slug string) (bool, error)
+	// collection says whether a category is on the store, and anyCollection whether there is any. Left nil, the
+	// database answers.
+	collection    func(ctx context.Context, slug string) (bool, error)
+	anyCollection func(ctx context.Context) (bool, error)
 }
 
 // live says whether a link leads to a page that exists today: an https address (its shape is checked already),
-// the home page, the contact page when it has details, a content page that is not hidden, or a product on the
-// store. Other store pages arrive with later steps and are added here then.
+// the home page, the contact page when it has details, a content page that is not hidden, a product on the
+// store, the categories page when at least one category is on the store, a category on the store, or search
+// (always there, with or without a query). Other store pages arrive with later steps and are added here then.
 func (p pages) live(ctx context.Context, href string) (bool, error) {
 	if !strings.HasPrefix(href, "/") {
 		return true, nil
@@ -248,9 +253,20 @@ func (p pages) live(ctx context.Context, href string) (bool, error) {
 	path = strings.TrimSuffix(path, "/")
 	slug, isProduct := strings.CutPrefix(path, "/products/")
 	pageSlug, isPage := strings.CutPrefix(path, "/pages/")
+	colSlug, isCollection := strings.CutPrefix(path, "/collections/")
 	switch {
-	case path == "":
+	case path == "", path == "/search":
 		return true, nil
+	case path == "/collections":
+		if p.anyCollection != nil {
+			return p.anyCollection(ctx)
+		}
+		return p.q.AnyCollectionOnStore(ctx)
+	case isCollection && colSlug != "" && !strings.Contains(colSlug, "/"):
+		if p.collection != nil {
+			return p.collection(ctx, colSlug)
+		}
+		return p.q.CollectionOnStore(ctx, colSlug)
 	case path == "/contact" && fragment == "grievance-officer":
 		return p.officer, nil
 	case path == "/contact":

@@ -479,7 +479,10 @@ func (s *Service) ReorderCollections(ctx context.Context, actor Actor, ids []str
 				return err
 			}
 		}
-		return record(ctx, q, actor, audit.ActionCollectionReordered, audit.EntityCollection, "", map[string]any{"name": "Collection order", "order": current}, map[string]any{"name": "Collection order", "order": ids})
+		if err := record(ctx, q, actor, audit.ActionCollectionReordered, audit.EntityCollection, "", map[string]any{"name": "Collection order", "order": current}, map[string]any{"name": "Collection order", "order": ids}); err != nil {
+			return err
+		}
+		return enqueueCollectionOrder(ctx, q, actor.ID)
 	})
 }
 
