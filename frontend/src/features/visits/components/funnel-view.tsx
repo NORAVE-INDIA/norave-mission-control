@@ -15,6 +15,8 @@ import { ease } from "@/lib/motion";
 import { useFunnel } from "../api/hooks";
 import type { CollectionRow } from "../api/schemas";
 import { funnelRows, parseRange, rangeError, type FunnelRow } from "../lib/visits";
+import { FunnelShape } from "./charts/funnel-shape";
+import { RankBars } from "./charts/rank-bars";
 import { CountUp } from "./count-up";
 import { DateRangeField } from "./date-range-field";
 
@@ -84,18 +86,28 @@ export function FunnelView() {
       </div>
       {funnel.error ? <p role="alert" className="text-sm text-danger">{rangeError(funnel.error)}</p> : null}
       <div className="grid gap-6">
-        <Panel title="From visit to list or bag" description="Each bar is against everyone who visited. The line under a step says how many of the step before carried on.">
+        <Panel title="From visit to list or bag" description="The shape follows visits to a product, a size and a list or the bag. Under it, each step against everyone who visited, and how many of the step before carried on.">
           {!funnel.data ? (
             funnel.error ? null : <FunnelSkeleton />
           ) : empty ? (
             <EmptyState icon={Filter} title="No visits in these days" text="Pick other days to see how far people got." />
           ) : (
-            <ol aria-label="Funnel steps" className="grid gap-6">
-              {rows.map((r, i) => (
-                <Step key={r.key} row={r} index={i} />
-              ))}
-            </ol>
+            <div className="grid gap-8">
+              <FunnelShape steps={funnel.data.steps} />
+              <ol aria-label="Funnel steps" className="grid gap-6 border-t border-border pt-6">
+                {rows.map((r, i) => (
+                  <Step key={r.key} row={r} index={i} />
+                ))}
+              </ol>
+            </div>
           )}
+        </Panel>
+        <Panel title="Collections that pulled people in" description="Visits that opened each collection, most first.">
+          <RankBars
+            rows={funnel.data ? collections.map((c) => ({ key: c.slug, label: c.name, value: c.visits })) : undefined}
+            label="Visits per collection"
+            empty="No collection was looked at in these days."
+          />
         </Panel>
         <Panel title="By collection" className="[&>div]:p-0">
           {!funnel.data ? (

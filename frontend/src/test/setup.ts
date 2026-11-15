@@ -23,6 +23,17 @@ Object.defineProperty(window, "matchMedia", {
   })),
 });
 
+// jsdom has no ResizeObserver; the charts measure their box with one. A stub that never fires keeps them at rest.
+if (!("ResizeObserver" in window)) {
+  class ResizeObserverStub {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  Object.defineProperty(window, "ResizeObserver", { writable: true, value: ResizeObserverStub });
+  Object.defineProperty(globalThis, "ResizeObserver", { writable: true, value: ResizeObserverStub });
+}
+
 // jsdom cannot draw. Dropdown pixels and the theme rocker skip drawing when there is no context.
 Object.defineProperty(HTMLCanvasElement.prototype, "getContext", { writable: true, value: () => null });
 
