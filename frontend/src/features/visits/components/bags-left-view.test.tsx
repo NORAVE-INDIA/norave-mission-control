@@ -51,5 +51,6 @@ describe("Bags left behind", () => {
   it("writes pieces and places in plain words", () => {
     expect(piecesText(bag({ lines: [{ name: "Belt", size: "32", colour: "Tan", quantity: 1, price_paise: 1 }] }))).toBe("Belt (32, Tan)");
     expect(fromText(bag({ source: "", city: "", device: "" }))).toBe("Not known");
+    expect(fromText(bag({ source: "a typed address", city: "", device: "" }))).toBe("A typed address");
   });
 });

@@ -24,7 +24,8 @@ export function piecesText(b: LeftBag): string {
 
 /** Where the bag's last visit came from, in a few words. */
 export function fromText(b: LeftBag): string {
-  return [b.source, b.city, b.device].filter(Boolean).join(", ") || "Not known";
+  const text = [b.source, b.city, b.device].filter(Boolean).join(", ");
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "Not known";
 }
 
 const COLUMNS: Column<LeftBag>[] = [
