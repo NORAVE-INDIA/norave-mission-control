@@ -284,13 +284,13 @@ func (s *Service) Today(ctx context.Context) (Today, error) {
 	if err != nil {
 		return Today{}, fmt.Errorf("count today's joins: %w", err)
 	}
-	prods, err := s.q.DemandProducts(ctx, dbq.DemandProductsParams{FromAt: f, ToAt: t})
+	top, err := s.q.DemandTopProduct(ctx, dbq.DemandTopProductParams{FromAt: f, ToAt: t})
 	if err != nil {
 		return Today{}, fmt.Errorf("find today's top product: %w", err)
 	}
 	out := Today{Live: int(live), Visitors: int(visitors), Joins: int(tot.Joins)}
-	if len(prods) > 0 && prods[0].Visits > 0 {
-		out.TopProduct = &TopProduct{Slug: prods[0].Slug, Name: prods[0].Name, Visits: int(prods[0].Visits)}
+	if len(top) > 0 && top[0].Visits > 0 {
+		out.TopProduct = &TopProduct{Slug: top[0].Slug, Name: top[0].Name, Visits: int(top[0].Visits)}
 	}
 	return out, nil
 }

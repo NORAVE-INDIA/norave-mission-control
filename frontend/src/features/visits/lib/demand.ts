@@ -32,10 +32,6 @@ export const RANK_BY = [
 ] as const;
 export type RankBy = (typeof RANK_BY)[number]["value"];
 
-export function isRankBy(v: string | null): v is RankBy {
-  return RANK_BY.some((r) => r.value === v);
-}
-
 /** Every product, most first by the chosen number, then by visits, then by name. Zero stays in the list. */
 export function rankProducts(products: readonly DemandProduct[], by: RankBy): DemandProduct[] {
   return [...products].sort((a, b) => b[by] - a[by] || b.visits - a.visits || a.name.localeCompare(b.name));
@@ -88,10 +84,6 @@ export const AUDIENCE_BY = [
   { value: "weekday", label: "Day" },
 ] as const;
 export type AudienceBy = (typeof AUDIENCE_BY)[number]["value"];
-
-export function isAudienceBy(v: string | null): v is AudienceBy {
-  return AUDIENCE_BY.some((a) => a.value === v);
-}
 
 const HOUR_LABEL = /^(\d{1,2})\s*(am|pm)$/i;
 

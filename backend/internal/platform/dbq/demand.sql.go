@@ -354,6 +354,50 @@ func (q *Queries) DemandProducts(ctx context.Context, arg DemandProductsParams) 
 	return items, nil
 }
 
+const demandTopProduct = `-- name: DemandTopProduct :many
+SELECT p.slug::text AS slug, p.name::text AS name, count(DISTINCT e.visit_id)::bigint AS visits
+FROM analytics.events e
+JOIN analytics.visits v ON v.id = e.visit_id
+JOIN catalog.products p ON p.slug = e.props->>'slug' AND p.status = 'active' AND p.deleted_at IS NULL
+WHERE v.started_at >= $1::timestamptz AND v.started_at < $2::timestamptz
+  AND e.name = 'product_view'
+GROUP BY p.slug, p.name
+ORDER BY 3 DESC, p.name, p.slug
+LIMIT 1
+`
+
+type DemandTopProductParams struct {
+	FromAt time.Time `json:"from_at"`
+	ToAt   time.Time `json:"to_at"`
+}
+
+type DemandTopProductRow struct {
+	Slug   string `json:"slug"`
+	Name   string `json:"name"`
+	Visits int64  `json:"visits"`
+}
+
+// The live product the visits of a range opened most, for the dashboard card (polled, so kept small).
+func (q *Queries) DemandTopProduct(ctx context.Context, arg DemandTopProductParams) ([]DemandTopProductRow, error) {
+	rows, err := q.db.Query(ctx, demandTopProduct, arg.FromAt, arg.ToAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DemandTopProductRow{}
+	for rows.Next() {
+		var i DemandTopProductRow
+		if err := rows.Scan(&i.Slug, &i.Name, &i.Visits); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const demandTotals = `-- name: DemandTotals :one
 
 SELECT

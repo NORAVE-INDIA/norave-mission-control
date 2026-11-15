@@ -158,3 +158,15 @@ WITH vs AS (
 SELECT DISTINCT ON (key) key::text AS key, slug::text AS slug, visits::bigint AS visits
 FROM opens
 ORDER BY key, visits DESC, slug;
+
+-- name: DemandTopProduct :many
+-- The live product the visits of a range opened most, for the dashboard card (polled, so kept small).
+SELECT p.slug::text AS slug, p.name::text AS name, count(DISTINCT e.visit_id)::bigint AS visits
+FROM analytics.events e
+JOIN analytics.visits v ON v.id = e.visit_id
+JOIN catalog.products p ON p.slug = e.props->>'slug' AND p.status = 'active' AND p.deleted_at IS NULL
+WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+  AND e.name = 'product_view'
+GROUP BY p.slug, p.name
+ORDER BY 3 DESC, p.name, p.slug
+LIMIT 1;
