@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
@@ -78,5 +78,36 @@ describe("MarkdownEditor", () => {
     await user.click(screen.getByRole("radio", { name: "Preview" }));
     expect(screen.getByRole("radio", { name: "Preview" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByLabelText("Body").parentElement).toHaveClass("hidden");
+  });
+});
+
+describe("MarkdownEditor details chips support", () => {
+  it("types text at the cursor through insertRef, replacing a selection", () => {
+    const insert: { current: ((t: string) => void) | null } = { current: null };
+    function Box() {
+      const [value, setValue] = useState("Hello Ravi");
+      return (
+        <>
+          <label htmlFor="f">Body</label>
+          <MarkdownEditor kind="text" name="body" field={{ id: "f" }} value={value} onChange={setValue} insertRef={insert} preview={false} />
+        </>
+      );
+    }
+    const { unmount } = render(<Box />);
+    const box = screen.getByLabelText("Body") as HTMLTextAreaElement;
+    select(box, 6, 10);
+    act(() => insert.current?.("{name}"));
+    expect(box).toHaveValue("Hello {name}");
+    unmount();
+    expect(insert.current).toBeNull();
+  });
+
+  it("can leave out its own preview and tells the screen when it gets focus", () => {
+    let focused = 0;
+    render(<MarkdownEditor kind="text" name="body" field={{ id: "f" }} value="x" onChange={() => {}} preview={false} onFocus={() => (focused += 1)} />);
+    expect(screen.queryByText("As shoppers will see it")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Preview" })).not.toBeInTheDocument();
+    fireEvent.focus(screen.getByRole("textbox"));
+    expect(focused).toBe(1);
   });
 });

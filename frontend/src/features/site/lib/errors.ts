@@ -13,8 +13,8 @@ export function mapSiteError(e: unknown): { errors: Errors; rest: string | null 
   if (!(e instanceof ApiError)) return { errors: {}, rest: errorMessage(e) };
   const errors: Errors = {};
   for (const [name, message] of Object.entries(e.fields ?? {})) {
-    // The footer's, the bar's, the menu's and the brand, contact, font, search and store mode refusals are kept by their full names in the editor, not put on a home field.
-    if (name.startsWith("footer") || name.startsWith("announcement") || name === "nav" || name.startsWith("nav.") || name.startsWith("brand") || name.startsWith("contact") || name.startsWith("fonts") || name.startsWith("theme") || name.startsWith("seo") || name.startsWith("mode") || name.startsWith("redirects")) continue;
+    // The footer's, the bar's, the menu's and the brand, contact, font, search, store mode and email refusals are kept by their full names in the editor, not put on a home field.
+    if (name.startsWith("footer") || name.startsWith("announcement") || name === "nav" || name.startsWith("nav.") || name.startsWith("brand") || name.startsWith("contact") || name.startsWith("fonts") || name.startsWith("theme") || name.startsWith("seo") || name.startsWith("mode") || name.startsWith("redirects") || name.startsWith("emails")) continue;
     const field = NAME_FIELD[name.split(".").pop() ?? ""];
     if (field) errors[field] = message;
   }

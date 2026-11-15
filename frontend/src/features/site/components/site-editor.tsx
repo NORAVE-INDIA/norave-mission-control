@@ -19,6 +19,7 @@ import { previewGreys } from "../lib/greys";
 import { sameBrand, toBrandBody, toBrandForm, validateBrand, type BrandErrors, type BrandValues } from "../lib/brand-form";
 import { sameAnnouncement, toAnnouncementBody, toAnnouncementForm, validateAnnouncement, type AnnouncementErrors, type AnnouncementValues } from "../lib/announcement-form";
 import { mapSiteError } from "../lib/errors";
+import { useEmailsSection } from "../lib/use-emails-section";
 import { sameFooter, toFooterBody, toFooterForm, validateFooter, type FooterErrors, type FooterValues } from "../lib/footer-form";
 import { sameForm, toDraftBody, toForm, validate, type Errors, type HomeValues } from "../lib/home-form";
 import { sameRedirects, toRedirectBody, toRedirectForm, validateRedirects, type RedirectErrors, type RedirectValues } from "../lib/redirect-form";
@@ -26,6 +27,7 @@ import { sameMenu, toMenuBody, toMenuForm, validateMenu, type MenuErrors, type M
 import { AnnouncementFields } from "./announcement-fields";
 import { BrandFields, ContactFields } from "./brand-fields";
 import { ContactPreview } from "./contact-preview";
+import { EmailFields } from "./email-fields";
 import { FontFields } from "./font-fields";
 import { GreyFields } from "./grey-fields";
 import { FooterFields } from "./footer-fields";
@@ -54,21 +56,23 @@ function jumpTo(item: ReadinessItem) {
 const EARLY: (keyof Errors)[] = ["eyebrow", "headline", "body", "hero"];
 
 /** The server's refusals for the footer, the announcement bar, the menu and the brand and contact details, kept by their full field names. */
-function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: AnnouncementErrors; menu: MenuErrors; brand: BrandErrors; redirects: RedirectErrors } {
+function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: AnnouncementErrors; menu: MenuErrors; brand: BrandErrors; redirects: RedirectErrors; emails: Record<string, string> } {
   const footer: FooterErrors = {};
   const announcement: AnnouncementErrors = {};
   const menu: MenuErrors = {};
   const redirects: RedirectErrors = {};
   const brand: BrandErrors = {};
-  if (!(e instanceof ApiError) || !e.fields) return { footer, announcement, menu, brand, redirects };
+  const emails: Record<string, string> = {};
+  if (!(e instanceof ApiError) || !e.fields) return { footer, announcement, menu, brand, redirects, emails };
   for (const [k, v] of Object.entries(e.fields)) {
     if (k.startsWith("footer")) footer[k] = String(v);
     else if (k.startsWith("announcement")) announcement[k] = String(v);
     else if (k === "nav" || k.startsWith("nav.")) menu[k] = String(v);
     else if (k.startsWith("redirects")) redirects[k] = String(v);
+    else if (k.startsWith("emails")) emails[k] = String(v);
     else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts") || k.startsWith("theme") || k.startsWith("seo") || k.startsWith("mode")) brand[k] = String(v);
   }
-  return { footer, announcement, menu, brand, redirects };
+  return { footer, announcement, menu, brand, redirects, emails };
 }
 
 /** The form, the preview and the bar for the site's brand, announcement bar, menu, home text, footer and contact details. */
@@ -92,7 +96,8 @@ export function SiteEditor({ site }: { site: Site }) {
   const [redirects, setRedirects] = useState<RedirectValues>(serverRedirects);
   const [brand, setBrand] = useState<BrandValues>(serverBrand);
   const canEdit = can("content.edit");
-  const dirty = canEdit && (!sameForm(values, base.form) || !sameFooter(footer, base.footer) || !sameAnnouncement(ann, base.announcement) || !sameMenu(menu, base.menu) || !sameRedirects(redirects, base.redirects) || !sameBrand(brand, base.brand));
+  const emails = useEmailsSection(site, canEdit);
+  const dirty = canEdit && (!sameForm(values, base.form) || !sameFooter(footer, base.footer) || !sameAnnouncement(ann, base.announcement) || !sameMenu(menu, base.menu) || !sameRedirects(redirects, base.redirects) || !sameBrand(brand, base.brand)) || emails.dirty;
   if (!dirty && (!sameForm(server, base.form) || !sameFooter(serverFooter, base.footer) || !sameAnnouncement(serverAnn, base.announcement) || !sameMenu(serverMenu, base.menu) || !sameRedirects(serverRedirects, base.redirects) || !sameBrand(serverBrand, base.brand) || serverRevision !== base.revision)) {
     // Syncing to a newer server copy while the form is untouched, so there is nothing of the person's to lose.
     setBase({ form: server, footer: serverFooter, announcement: serverAnn, menu: serverMenu, redirects: serverRedirects, brand: serverBrand, revision: serverRevision });
@@ -175,17 +180,19 @@ export function SiteEditor({ site }: { site: Site }) {
     setMenu(toMenuForm(s));
     setRedirects(toRedirectForm(s));
     setBrand(toBrandForm(s));
+    emails.reset(s);
   };
 
   const doSave = () => {
     setAttempted(true);
     setProblem(null);
-    if (Object.keys(live).length > 0 || Object.keys(liveFooter).length > 0 || Object.keys(liveAnn).length > 0 || Object.keys(liveMenu).length > 0 || Object.keys(liveRedirects).length > 0 || Object.keys(liveBrand).length > 0) {
+    emails.attempt();
+    if (emails.invalid || Object.keys(live).length > 0 || Object.keys(liveFooter).length > 0 || Object.keys(liveAnn).length > 0 || Object.keys(liveMenu).length > 0 || Object.keys(liveRedirects).length > 0 || Object.keys(liveBrand).length > 0) {
       setProblem("Some fields need a look. They are marked above.");
       return;
     }
     save.mutate(
-      { ...toDraftBody(values, base.revision), footer: toFooterBody(footer), announcement: toAnnouncementBody(ann), nav: toMenuBody(menu), redirects: toRedirectBody(redirects), ...toBrandBody(brand) },
+      { ...toDraftBody(values, base.revision), footer: toFooterBody(footer), announcement: toAnnouncementBody(ann), nav: toMenuBody(menu), redirects: toRedirectBody(redirects), ...toBrandBody(brand), ...emails.body() },
       {
         onSuccess: (s) => {
           reset(s);
@@ -196,12 +203,13 @@ export function SiteEditor({ site }: { site: Site }) {
           if (e instanceof ApiError && e.code === "STALE_VERSION") return setStale(true);
           const split = splitFieldErrors(e);
           const { errors, rest } = mapSiteError(e);
-          const marked = Object.keys(split.footer).length + Object.keys(split.announcement).length + Object.keys(split.menu).length + Object.keys(split.redirects).length + Object.keys(split.brand).length + Object.keys(errors).length > 0;
+          const marked = Object.keys(split.footer).length + Object.keys(split.announcement).length + Object.keys(split.menu).length + Object.keys(split.redirects).length + Object.keys(split.brand).length + Object.keys(split.emails).length + Object.keys(errors).length > 0;
           setFooterApi(split.footer);
           setAnnApi(split.announcement);
           setMenuApi(split.menu);
           setRedirectsApi(split.redirects);
           setBrandApi(split.brand);
+          emails.refused(split.emails);
           setApiErrors(errors);
           setProblem(marked ? "Some fields need a look. They are marked above." : (rest ?? "Some fields need a look. They are marked above."));
         },
@@ -220,6 +228,7 @@ export function SiteEditor({ site }: { site: Site }) {
       setMenuApi({});
       setRedirectsApi({});
       setBrandApi({});
+      emails.clearErrors();
     } finally {
       setReloading(false);
       setStale(false);
@@ -347,6 +356,15 @@ export function SiteEditor({ site }: { site: Site }) {
               <GreyFields values={brand.theme} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(theme) => changeBrand({ ...brand, theme })} />
             </div>
           </section>
+          <section id="emails" aria-labelledby="emails-title" className="mt-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="emails-title" className="font-display text-lg leading-snug text-foreground">Emails</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">The words of the emails customers get from NORAVE.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <EmailFields kinds={emails.kinds} values={emails.values} errors={emails.errors} disabled={!canEdit || save.isPending} onChange={emails.change} />
+            </div>
+          </section>
           <section id="redirects" aria-labelledby="redirects-title" className="mt-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
               <h2 id="redirects-title" data-site-field="redirects" tabIndex={-1} className="font-display text-lg leading-snug text-foreground outline-none">
@@ -397,7 +415,7 @@ export function SiteEditor({ site }: { site: Site }) {
         problem={problem}
         publishReason={publishReason}
         onSave={doSave}
-        onDiscard={() => (dirty ? (setValues(base.form), setFooter(base.footer), setAnn(base.announcement), setMenu(base.menu), setRedirects(base.redirects), setBrand(base.brand), setApiErrors({}), setFooterApi({}), setAnnApi({}), setMenuApi({}), setRedirectsApi({}), setBrandApi({}), setAttempted(false), setProblem(null)) : setAsk("discard"))}
+        onDiscard={() => (dirty ? (setValues(base.form), setFooter(base.footer), setAnn(base.announcement), setMenu(base.menu), setRedirects(base.redirects), setBrand(base.brand), setApiErrors({}), setFooterApi({}), setAnnApi({}), setMenuApi({}), setRedirectsApi({}), setBrandApi({}), emails.discard(), setAttempted(false), setProblem(null)) : setAsk("discard"))}
         onPublish={() => setAsk("publish")}
         onHistory={() => setAsk("history")}
       />
