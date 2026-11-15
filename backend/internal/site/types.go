@@ -49,6 +49,7 @@ type View struct {
 	Footer           Footer          `json:"footer"`
 	Announcement     Announcement    `json:"announcement"`
 	Notice           Notice          `json:"notice"`
+	Notify           Notify          `json:"notify"`
 	Nav              []FooterLink    `json:"nav"`
 	Brand            Brand           `json:"brand"`
 	Contact          Contact         `json:"contact"`
@@ -77,6 +78,7 @@ type DraftInput struct {
 	Footer       *Footer                   `json:"footer"`
 	Announcement *Announcement             `json:"announcement"`
 	Notice       *Notice                   `json:"notice"`
+	Notify       *Notify                   `json:"notify"`
 	Nav          *[]FooterLink             `json:"nav"`
 	Brand        *Brand                    `json:"brand"`
 	Contact      *Contact                  `json:"contact"`
