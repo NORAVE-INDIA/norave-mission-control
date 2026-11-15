@@ -15,7 +15,7 @@ RETURNING id, created_at;
 -- name: GetMediaAsset :one
 SELECT a.id, a.status, a.original_filename, a.declared_type, a.declared_bytes, a.content_type, a.bytes, a.width, a.height,
        a.alt_text, a.crops, a.variant_version, a.variants, a.share_key, a.master_key, a.failure_reason,
-       a.uploaded_by, COALESCE(u.full_name, '')::text AS uploaded_by_name, a.created_at, a.updated_at, a.deleted_at,
+       a.uploaded_by, COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.created_at, a.updated_at, a.deleted_at,
        (SELECT count(*) FROM catalog.media_usages mu WHERE mu.asset_id = a.id)::int AS usage_count
 FROM catalog.media_assets a
 LEFT JOIN admin.staff_users u ON u.id = a.uploaded_by
@@ -63,7 +63,7 @@ WHERE id = sqlc.arg(id) AND status = 'ready' AND deleted_at IS NOT NULL;
 
 -- name: ListMediaNewest :many
 SELECT a.id, a.alt_text, a.original_filename, a.width, a.height, a.bytes, a.content_type, a.created_at,
-       COALESCE(u.full_name, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
+       COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
        (SELECT count(*) FROM catalog.media_usages mu WHERE mu.asset_id = a.id)::int AS usage_count
 FROM catalog.media_assets a
 LEFT JOIN admin.staff_users u ON u.id = a.uploaded_by
@@ -75,7 +75,7 @@ LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
 -- name: ListMediaOldest :many
 SELECT a.id, a.alt_text, a.original_filename, a.width, a.height, a.bytes, a.content_type, a.created_at,
-       COALESCE(u.full_name, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
+       COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
        (SELECT count(*) FROM catalog.media_usages mu WHERE mu.asset_id = a.id)::int AS usage_count
 FROM catalog.media_assets a
 LEFT JOIN admin.staff_users u ON u.id = a.uploaded_by
@@ -87,7 +87,7 @@ LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
 -- name: ListMediaByName :many
 SELECT a.id, a.alt_text, a.original_filename, a.width, a.height, a.bytes, a.content_type, a.created_at,
-       COALESCE(u.full_name, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
+       COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
        (SELECT count(*) FROM catalog.media_usages mu WHERE mu.asset_id = a.id)::int AS usage_count
 FROM catalog.media_assets a
 LEFT JOIN admin.staff_users u ON u.id = a.uploaded_by

@@ -27,6 +27,54 @@ func (q *Queries) CreateStaff(ctx context.Context, arg CreateStaffParams) (strin
 	return id, err
 }
 
+const deleteStaff = `-- name: DeleteStaff :one
+DELETE FROM admin.staff_users WHERE id = $1 RETURNING avatar_key
+`
+
+// Removes the person for good: name, email, password, 2FA secret. Password resets go with it (ON DELETE CASCADE).
+func (q *Queries) DeleteStaff(ctx context.Context, id string) (*string, error) {
+	row := q.db.QueryRow(ctx, deleteStaff, id)
+	var avatar_key *string
+	err := row.Scan(&avatar_key)
+	return avatar_key, err
+}
+
+const deleteStaffChallenges = `-- name: DeleteStaffChallenges :exec
+DELETE FROM admin.mfa_challenges WHERE staff_id = $1
+`
+
+func (q *Queries) DeleteStaffChallenges(ctx context.Context, staffID string) error {
+	_, err := q.db.Exec(ctx, deleteStaffChallenges, staffID)
+	return err
+}
+
+const deleteStaffInvites = `-- name: DeleteStaffInvites :exec
+DELETE FROM admin.invites WHERE staff_id = $1
+`
+
+func (q *Queries) DeleteStaffInvites(ctx context.Context, staffID string) error {
+	_, err := q.db.Exec(ctx, deleteStaffInvites, staffID)
+	return err
+}
+
+const deleteStaffRecoveryCodes = `-- name: DeleteStaffRecoveryCodes :exec
+DELETE FROM admin.recovery_codes WHERE staff_id = $1
+`
+
+func (q *Queries) DeleteStaffRecoveryCodes(ctx context.Context, staffID string) error {
+	_, err := q.db.Exec(ctx, deleteStaffRecoveryCodes, staffID)
+	return err
+}
+
+const deleteStaffSessions = `-- name: DeleteStaffSessions :exec
+DELETE FROM admin.sessions WHERE staff_id = $1
+`
+
+func (q *Queries) DeleteStaffSessions(ctx context.Context, staffID string) error {
+	_, err := q.db.Exec(ctx, deleteStaffSessions, staffID)
+	return err
+}
+
 const getTeamMember = `-- name: GetTeamMember :one
 SELECT id, full_name, email, role, status, (totp_enabled_at IS NOT NULL AND two_factor_on)::boolean AS two_factor,
        last_login_at, created_at

@@ -120,7 +120,7 @@ func (q *Queries) FindReadyMediaBySHA(ctx context.Context, arg FindReadyMediaByS
 const getMediaAsset = `-- name: GetMediaAsset :one
 SELECT a.id, a.status, a.original_filename, a.declared_type, a.declared_bytes, a.content_type, a.bytes, a.width, a.height,
        a.alt_text, a.crops, a.variant_version, a.variants, a.share_key, a.master_key, a.failure_reason,
-       a.uploaded_by, COALESCE(u.full_name, '')::text AS uploaded_by_name, a.created_at, a.updated_at, a.deleted_at,
+       a.uploaded_by, COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.created_at, a.updated_at, a.deleted_at,
        (SELECT count(*) FROM catalog.media_usages mu WHERE mu.asset_id = a.id)::int AS usage_count
 FROM catalog.media_assets a
 LEFT JOIN admin.staff_users u ON u.id = a.uploaded_by
@@ -184,7 +184,7 @@ func (q *Queries) GetMediaAsset(ctx context.Context, id string) (GetMediaAssetRo
 
 const listMediaByName = `-- name: ListMediaByName :many
 SELECT a.id, a.alt_text, a.original_filename, a.width, a.height, a.bytes, a.content_type, a.created_at,
-       COALESCE(u.full_name, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
+       COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
        (SELECT count(*) FROM catalog.media_usages mu WHERE mu.asset_id = a.id)::int AS usage_count
 FROM catalog.media_assets a
 LEFT JOIN admin.staff_users u ON u.id = a.uploaded_by
@@ -257,7 +257,7 @@ func (q *Queries) ListMediaByName(ctx context.Context, arg ListMediaByNameParams
 
 const listMediaNewest = `-- name: ListMediaNewest :many
 SELECT a.id, a.alt_text, a.original_filename, a.width, a.height, a.bytes, a.content_type, a.created_at,
-       COALESCE(u.full_name, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
+       COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
        (SELECT count(*) FROM catalog.media_usages mu WHERE mu.asset_id = a.id)::int AS usage_count
 FROM catalog.media_assets a
 LEFT JOIN admin.staff_users u ON u.id = a.uploaded_by
@@ -330,7 +330,7 @@ func (q *Queries) ListMediaNewest(ctx context.Context, arg ListMediaNewestParams
 
 const listMediaOldest = `-- name: ListMediaOldest :many
 SELECT a.id, a.alt_text, a.original_filename, a.width, a.height, a.bytes, a.content_type, a.created_at,
-       COALESCE(u.full_name, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
+       COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
        (SELECT count(*) FROM catalog.media_usages mu WHERE mu.asset_id = a.id)::int AS usage_count
 FROM catalog.media_assets a
 LEFT JOIN admin.staff_users u ON u.id = a.uploaded_by

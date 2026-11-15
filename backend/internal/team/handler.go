@@ -21,7 +21,8 @@ func deadline(r *http.Request) (context.Context, context.CancelFunc) {
 
 // Routes registers the /team routes. stepUp is the middleware that demands a
 // fresh 2FA code, applied to everything that changes who can sign in: new and
-// renewed invites, role changes and disabling.
+// renewed invites, role changes, disabling and deleting for good (which also
+// asks for the owner's password every time).
 func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	h := &handler{s: s}
 	view := auth.Require(auth.PermTeamView)
@@ -30,6 +31,7 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	r.With(manage, stepUp).Post("/team/invites", h.invite)
 	r.With(manage, stepUp).Post("/team/{id}/invite", h.renew)
 	r.With(manage, stepUp).Patch("/team/{id}", h.update)
+	r.With(manage, stepUp).Delete("/team/{id}", h.remove)
 }
 
 // actorOf turns the signed in person into the actor of a change.
@@ -109,4 +111,29 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpapi.JSON(w, http.StatusOK, m)
+}
+
+type deleteRequest struct {
+	Password string `json:"password" validate:"required,max=1024"`
+}
+
+// remove deletes a disabled member for good. The owner's password comes in the
+// body and is checked on every delete.
+func (h *handler) remove(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !auth.IsUUID(id) {
+		httpapi.Fail(w, r, notFound())
+		return
+	}
+	var req deleteRequest
+	if !httpapi.DecodeStatus(w, r, &req, http.StatusBadRequest) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	if err := h.s.Delete(ctx, actorOf(r), id, req.Password); err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

@@ -42,6 +42,7 @@ const (
 	ActionRoleChanged        = "team.role_changed"
 	ActionDisabled           = "team.disabled"
 	ActionEnabled            = "team.enabled"
+	ActionDeleted            = "team.deleted"
 	ActionMediaUploaded      = "media.uploaded"
 	ActionMediaUpdated       = "media.updated"
 	ActionMediaDeleted       = "media.deleted"

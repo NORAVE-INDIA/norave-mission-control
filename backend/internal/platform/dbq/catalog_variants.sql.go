@@ -568,7 +568,7 @@ func (q *Queries) ListStockMovements(ctx context.Context, arg ListStockMovements
 
 const listVariantPrices = `-- name: ListVariantPrices :many
 SELECT vp.id, vp.kind, vp.price_paise, vp.mrp_paise, vp.starts_at, vp.ends_at, vp.note, vp.created_at, vp.cancelled_at,
-       COALESCE(u.full_name, '')::text AS created_by_name,
+       COALESCE(u.full_name, CASE WHEN vp.created_by IS NOT NULL THEN 'Former team member' END, '')::text AS created_by_name,
        (CASE WHEN vp.cancelled_at IS NOT NULL THEN 'cancelled'
              WHEN vp.starts_at > now() THEN 'scheduled'
              WHEN vp.ends_at IS NOT NULL AND vp.ends_at <= now() THEN 'ended'

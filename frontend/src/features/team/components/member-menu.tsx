@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, MoreHorizontal, ShieldCheck, UserCheck, UserX } from "lucide-react";
+import { KeyRound, MoreHorizontal, ShieldCheck, Trash2, UserCheck, UserX } from "lucide-react";
 import { memo } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,15 +8,16 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 
 import type { Member } from "../api/schemas";
 
-export type MemberAction = "role" | "disable" | "enable" | "invite";
+export type MemberAction = "role" | "disable" | "enable" | "invite" | "delete";
 
-type Props = { member: Member; onAction: (action: MemberAction, member: Member) => void };
+type Props = { member: Member; ownerView: boolean; onAction: (action: MemberAction, member: Member) => void };
 
-/** What can be done to a member, by their status. */
-export function actionsFor(member: Member): MemberAction[] {
+/** What can be done to a member, by their status. Only an owner may delete a disabled member for good. */
+export function actionsFor(member: Member, ownerView = false): MemberAction[] {
   const out: MemberAction[] = ["role"];
   if (member.status === "invited") out.push("invite");
   out.push(member.status === "disabled" ? "enable" : "disable");
+  if (member.status === "disabled" && ownerView) out.push("delete");
   return out;
 }
 
@@ -25,11 +26,12 @@ const LABEL: Record<MemberAction, { text: string; icon: typeof KeyRound }> = {
   invite: { text: "New invite link", icon: KeyRound },
   disable: { text: "Disable", icon: UserX },
   enable: { text: "Enable", icon: UserCheck },
+  delete: { text: "Delete for good", icon: Trash2 },
 };
 
 /** The row menu. Role changes, disabling and enabling ask for a fresh 2FA code when chosen. */
-export const MemberMenu = memo(function MemberMenu({ member, onAction }: Props) {
-  const actions = actionsFor(member);
+export const MemberMenu = memo(function MemberMenu({ member, ownerView, onAction }: Props) {
+  const actions = actionsFor(member, ownerView);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`Actions for ${member.full_name}`} className="size-11 md:size-9" />}>
@@ -38,7 +40,7 @@ export const MemberMenu = memo(function MemberMenu({ member, onAction }: Props) 
       <DropdownMenuContent align="end" className="w-52">
         {actions.map((a, i) => {
           const { text, icon: Icon } = LABEL[a];
-          const destructive = a === "disable";
+          const destructive = a === "disable" || a === "delete";
           return (
             <span key={a} className="contents">
               {destructive && i > 0 ? <DropdownMenuSeparator /> : null}
