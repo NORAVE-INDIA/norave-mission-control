@@ -15,16 +15,22 @@ import type { Enrol } from "@/features/auth/api/schemas";
 import { AuthenticatorQr } from "@/features/auth/components/authenticator-qr";
 import { useSession } from "@/features/auth/components/session-provider";
 import { signInMessage } from "@/features/auth/lib/messages";
-import { ApiError, errorMessage } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/client";
 
 import { NewCodesDialog } from "./new-codes-dialog";
 
-/** Asks for the password before the login code goes off. */
+/** Plain words for a refused change. Closing the confirm dialog leaves the change undone, so say why. */
+export function switchMessage(e: unknown): string {
+  if (e instanceof ApiError && e.code === "STEP_UP_REQUIRED") return "Confirm it is you first to change your login code.";
+  return signInMessage(e);
+}
+
+/** Asks for the password before the login code goes off. A fresh code is asked for too, by the confirm dialog. */
 function TurnOffDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const off = useLoginCodeOff();
   const [password, setPassword] = useState("");
   const passwordId = useId();
-  const error = off.isError ? signInMessage(off.error) : null;
+  const error = off.isError ? switchMessage(off.error) : null;
   const close = () => {
     setPassword("");
     off.reset();
@@ -173,7 +179,7 @@ export function LoginCodeSwitch() {
       {setup.isPending ? <p aria-live="polite" className="text-xs text-muted-foreground">Getting a new code ready</p> : null}
       {setup.isError ? (
         <p role="alert" className="text-sm text-danger">
-          {errorMessage(setup.error)}
+          {switchMessage(setup.error)}
         </p>
       ) : null}
       <TurnOffDialog open={turningOff} onClose={() => setTurningOff(false)} />

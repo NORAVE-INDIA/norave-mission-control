@@ -24,7 +24,14 @@ func TestLoginCodeOffAndOnAgain(t *testing.T) {
 		t.Fatalf("a new person starts with the login code on: %s", s.body)
 	}
 
-	// Turning it off needs the right password, and a wrong one says so without signing anyone out.
+	// Turning it off needs a fresh code first: an open session alone cannot switch it off.
+	if r := b.post("/v1/auth/login-code/off", map[string]string{"password": testPassword}); r.code != 403 || r.errCode() != "STEP_UP_REQUIRED" {
+		t.Fatalf("turn off without a fresh code: %d %s", r.code, r.body)
+	}
+	if r := b.post("/v1/auth/step-up", map[string]string{"code": e.nextCode(p)}); r.code != 200 {
+		t.Fatalf("step up before turning off: %d %s", r.code, r.body)
+	}
+	// Then the right password, and a wrong one says so without signing anyone out.
 	if r := b.post("/v1/auth/login-code/off", map[string]string{"password": "not-the-password-123"}); r.code != 401 || r.errCode() != "INVALID_CODE" {
 		t.Fatalf("wrong password to turn off: %d %s", r.code, r.body)
 	}
@@ -64,7 +71,14 @@ func TestLoginCodeOffAndOnAgain(t *testing.T) {
 		t.Fatalf("second password only sign in: %d %s", r.code, r.body)
 	}
 
-	// Turning it on again: scan a new authenticator, a wrong code is refused, the right one gives new backup codes.
+	// Turning it on again needs the password again first (the code is off), then: scan a new authenticator,
+	// a wrong code is refused, the right one gives new backup codes.
+	if r := c.post("/v1/auth/login-code/setup", nil); r.code != 403 || r.errCode() != "STEP_UP_REQUIRED" {
+		t.Fatalf("setup without confirming: %d %s", r.code, r.body)
+	}
+	if r := c.post("/v1/auth/step-up", map[string]string{"password": testPassword}); r.code != 200 {
+		t.Fatalf("password step up before setup: %d %s", r.code, r.body)
+	}
 	setup := c.post("/v1/auth/login-code/setup", nil)
 	if setup.code != 200 || setup.str("secret") == "" || setup.str("qr_png") == "" {
 		t.Fatalf("setup: %d %s", setup.code, setup.body)
@@ -83,6 +97,14 @@ func TestLoginCodeOffAndOnAgain(t *testing.T) {
 	}
 	if s := c.get("/v1/auth/session"); user(s)["two_factor"] != true {
 		t.Fatalf("the session should show the code on: %s", s.body)
+	}
+	// A new authenticator ends every other session of the person, and is not a fresh confirmation itself.
+	if s := b.get("/v1/auth/session"); s.code != 401 {
+		t.Fatalf("the first browser should be signed out by the new authenticator: %d %s", s.code, s.body)
+	}
+	e.clk.Advance(6 * time.Minute)
+	if r := c.post("/v1/auth/login-code/setup", nil); r.code != 403 || r.errCode() != "STEP_UP_REQUIRED" {
+		t.Fatalf("replacing the new authenticator needs a fresh code: %d %s", r.code, r.body)
 	}
 
 	// Now the code is asked for again, and only the new app's code works.

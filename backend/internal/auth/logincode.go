@@ -17,6 +17,13 @@ import (
 // Each person may turn their login code off in Account settings (owner decision 2026-11-13). Off: the
 // password alone signs them in and confirms sensitive actions. On again: they scan a new authenticator,
 // prove it with its first code and get new backup codes.
+//
+// Both ways need a fresh confirmation first (RequireStepUp on the routes): a fresh code while the code is on,
+// the password while it is off. So a session left open on a laptop cannot swap in someone else's authenticator
+// or switch the code off. Either change ends the person's other sessions.
+
+// reasonLoginCodeChanged is why the other sessions end when the login code is switched or replaced.
+const reasonLoginCodeChanged = "login code changed"
 
 func wrongPassword() *httpapi.Problem {
 	return &httpapi.Problem{Status: http.StatusUnauthorized, Code: "INVALID_CODE", Message: "That password is not right."}
@@ -64,6 +71,9 @@ func (s *Service) TurnLoginCodeOff(ctx context.Context, p *Principal, password s
 		}
 		if _, err := q.TurnLoginCodeOff(ctx, st.ID); err != nil {
 			return fmt.Errorf("turn login code off: %w", err)
+		}
+		if _, err := q.RevokeOtherSessions(ctx, dbq.RevokeOtherSessionsParams{StaffID: st.ID, KeepID: p.SessionID, At: s.now(), Reason: reasonLoginCodeChanged}); err != nil {
+			return fmt.Errorf("end other sessions: %w", err)
 		}
 		return audit.Record(ctx, q, audit.Entry{
 			ActorID: st.ID, ActorLabel: st.FullName, Action: audit.ActionLoginCodeOff, Entity: audit.EntityStaffUser, EntityID: st.ID,
@@ -115,8 +125,9 @@ func (s *Service) LoginCodeSetup(ctx context.Context, p *Principal) (EnrolStart,
 }
 
 // TurnLoginCodeOn checks the first code from the newly scanned app. When it is right the new secret
-// replaces the old one, the code is on again, the backup codes are replaced (returned once) and the
-// session counts as freshly confirmed, all in one transaction.
+// replaces the old one, the code is on again, the backup codes are replaced (returned once) and every other
+// session of the person ends, all in one transaction. It does not count as a fresh confirmation: that needs
+// a code from the step up dialog, like any other sensitive action.
 func (s *Service) TurnLoginCodeOn(ctx context.Context, p *Principal, mfaToken, code string) ([]string, error) {
 	ch, err := s.openChallenge(ctx, mfaToken, purposeSetup)
 	if err != nil {
@@ -182,8 +193,8 @@ func (s *Service) TurnLoginCodeOn(ctx context.Context, p *Principal, mfaToken, c
 				return fmt.Errorf("store recovery code: %w", err)
 			}
 		}
-		if err := q.SetSessionStepUp(ctx, dbq.SetSessionStepUpParams{ID: p.SessionID, At: now}); err != nil {
-			return fmt.Errorf("open step up: %w", err)
+		if _, err := q.RevokeOtherSessions(ctx, dbq.RevokeOtherSessionsParams{StaffID: st.ID, KeepID: p.SessionID, At: now, Reason: reasonLoginCodeChanged}); err != nil {
+			return fmt.Errorf("end other sessions: %w", err)
 		}
 		return audit.Record(ctx, q, audit.Entry{
 			ActorID: st.ID, ActorLabel: st.FullName, Action: audit.ActionLoginCodeOn, Entity: audit.EntityStaffUser, EntityID: st.ID,

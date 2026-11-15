@@ -51,8 +51,9 @@ func ProtectedRoutes(r chi.Router, s *Service) {
 	r.Delete("/auth/sessions/{id}", h.revokeSession)
 	r.Post("/auth/sessions/revoke-others", h.revokeOthers)
 	r.With(RequireStepUp(s.Now)).Post("/auth/recovery-codes", h.recoveryCodes)
-	r.With(limitByIP(s.limits().second)).Post("/auth/login-code/off", h.loginCodeOff)
-	r.With(limitByIP(s.limits().second)).Post("/auth/login-code/setup", h.loginCodeSetup)
+	// Switching the login code off or scanning a new authenticator needs a fresh confirmation first.
+	r.With(limitByIP(s.limits().second), RequireStepUp(s.Now)).Post("/auth/login-code/off", h.loginCodeOff)
+	r.With(limitByIP(s.limits().second), RequireStepUp(s.Now)).Post("/auth/login-code/setup", h.loginCodeSetup)
 	r.With(limitByIP(s.limits().second)).Post("/auth/login-code/on", h.loginCodeOn)
 	r.With(limitByIP(s.limits().second)).Post("/auth/password/change", h.changePassword)
 }
