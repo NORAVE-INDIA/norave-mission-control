@@ -11,6 +11,7 @@ import { LiveView } from "./live-view";
 import { TodayCards } from "./today-cards";
 import { VisitSheet } from "./visit-sheet";
 import { VisitorsView } from "./visitors-view";
+import { WeekChart } from "./week-chart";
 
 let role = "owner";
 let query = "";
@@ -290,5 +291,80 @@ describe("Dashboard today cards", () => {
     stubApi([(url) => (url.includes("/v1/analytics/today") ? [200, { live: 0, visitors: 0, joins: 0, top_product: null }] : undefined)]);
     show(<TodayCards />);
     expect(await screen.findByText("No product opened yet")).toBeInTheDocument();
+  });
+});
+
+const minutes = (busy: number[]) => ({
+  minutes: Array.from({ length: 60 }, (_, i) => ({ at: new Date(Date.UTC(2026, 10, 15, 13, i)).toISOString(), visits: busy.includes(i) ? 2 : 0 })),
+});
+const days = (n: number) => ({
+  days: Array.from({ length: n }, (_, i) => ({ day: `2026-11-${String(9 + i).padStart(2, "0")}`, visits: 10 + i, product_visits: 4 + i, joins: i % 2 })),
+});
+
+describe("Charts", () => {
+  it("draws the last hour on Live, minute by minute", async () => {
+    stubApi([
+      (url) => (url.includes("/v1/analytics/live/minutes") ? [200, minutes([3, 40, 41])] : undefined),
+      (url) => (url.includes("/v1/analytics/live") ? [200, { now: 1, visits: [visit()], feed: [] }] : undefined),
+    ]);
+    show(<LiveView />);
+    expect(await screen.findByRole("figure", { name: "Visits per minute over the last hour" })).toBeInTheDocument();
+    expect(screen.getByText("Last hour")).toBeInTheDocument();
+  });
+
+  it("says plainly when the last hour was quiet", async () => {
+    stubApi([
+      (url) => (url.includes("/v1/analytics/live/minutes") ? [200, minutes([])] : undefined),
+      (url) => (url.includes("/v1/analytics/live") ? [200, { now: 0, visits: [], feed: [] }] : undefined),
+    ]);
+    show(<LiveView />);
+    expect(await screen.findByText("Nobody did anything on the store in the last hour.")).toBeInTheDocument();
+  });
+
+  it("draws visits per day and the source and device split on Visitors, for the days in the address", async () => {
+    query = "from=2026-11-09&to=2026-11-15";
+    const { calls } = stubApi([
+      (url) => (url.includes("/v1/analytics/days?") ? [200, days(7)] : undefined),
+      (url) =>
+        url.includes("by=source")
+          ? [200, { by: "source", threshold: 100, rows: [{ key: "instagram", label: "Instagram", visits: 30 }, { key: "direct", label: "A typed address", visits: 10 }] }]
+          : undefined,
+      (url) => (url.includes("by=device") ? [200, { by: "device", threshold: 100, rows: [{ key: "phone", label: "Phone", visits: 36 }, { key: "computer", label: "Computer", visits: 4 }] }] : undefined),
+      (url) => (url.includes("/v1/analytics/visits?") ? [200, { visits: [visit()], total: 1 }] : undefined),
+    ]);
+    show(<VisitorsView />);
+    const perDay = await screen.findByRole("figure", { name: "Visits per day" });
+    expect(within(perDay).getByText("Opened a product")).toBeInTheDocument();
+    const source = await screen.findByRole("figure", { name: "Visits by source" });
+    expect(within(source).getByText("Instagram")).toBeInTheDocument();
+    expect(within(source).getByText("75%")).toBeInTheDocument();
+    expect(within(source).getByText("Typed address")).toBeInTheDocument();
+    const device = await screen.findByRole("figure", { name: "Visits by device" });
+    expect(within(device).getByText("Phone")).toBeInTheDocument();
+    expect(within(device).getByText("90%")).toBeInTheDocument();
+    expect(calls.some((c) => c.url.includes("/v1/analytics/days?from=2026-11-09&to=2026-11-15"))).toBe(true);
+  });
+
+  it("says plainly when nobody visited in the days, instead of an empty donut", async () => {
+    query = "from=2026-11-09&to=2026-11-15";
+    stubApi([
+      (url) => (url.includes("/v1/analytics/days?") ? [200, days(7)] : undefined),
+      (url) => (url.includes("/v1/analytics/demand/audience") ? [200, { by: url.includes("by=device") ? "device" : "source", threshold: 100, rows: [] }] : undefined),
+      (url) => (url.includes("/v1/analytics/visits?") ? [200, { visits: [], total: 0 }] : undefined),
+    ]);
+    show(<VisitorsView />);
+    expect(await screen.findAllByText("No visits in these days.")).toHaveLength(2);
+  });
+
+  it("draws the last 7 days on the dashboard with visits and list joins", async () => {
+    const { calls } = stubApi([(url) => (url.includes("/v1/analytics/days?") ? [200, days(7)] : undefined)]);
+    show(<WeekChart />);
+    const chart = await screen.findByRole("figure", { name: "Visits and list joins over the last 7 days" });
+    expect(within(chart).getByText("Joined a list")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Demand" })).toHaveAttribute("href", "/demand");
+    const asked = calls.find((c) => c.url.includes("/v1/analytics/days?"));
+    const params = new URL(asked!.url, "http://x").searchParams;
+    const span = (Date.parse(params.get("to")!) - Date.parse(params.get("from")!)) / 86_400_000;
+    expect(span).toBe(6);
   });
 });
