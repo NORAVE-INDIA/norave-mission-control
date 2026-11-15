@@ -164,12 +164,23 @@ func Wire(deps *httpapi.Deps, p Params) {
 		invoiceSvc.WithFiles(p.Media.Private())
 	}
 	// Email goes through Gmail when it is set up in Integrations, otherwise Resend, read on each send.
-	invoiceSvc.WithMailer(func(ctx context.Context) (invoice.Mailer, error) {
+	invoiceMailer := func(ctx context.Context) (invoice.Mailer, error) {
 		if p.InvoiceMailer != nil {
 			return p.InvoiceMailer(ctx)
 		}
 		m, err := integrations.MailerNow(ctx, p.Pool, cfg.VaultMasterKey)
 		return invoice.Mailer{Sender: m.Sender, From: m.From}, err
+	}
+	invoiceSvc.WithMailer(invoiceMailer)
+	// The words of customer emails come from the published site, and the test email in the site editor goes out
+	// through the same sender (so a test never uses the real one). Plain functions, so the sending packages never
+	// import the site package.
+	invoiceSvc.WithTemplate(func(ctx context.Context, kind string, vals map[string]string, info invoice.TemplateInfo) (string, string, string, error) {
+		return siteSvc.CustomerEmail(ctx, kind, vals, info.Brand, info.ContactEmail)
+	})
+	siteSvc.WithMailer(func(ctx context.Context) (site.Mailer, error) {
+		m, err := invoiceMailer(ctx)
+		return site.Mailer{Sender: m.Sender, From: m.From}, err
 	})
 	teamSvc := team.NewService(p.Pool, cfg.PublicBaseURL, cfg.IsDev(), p.Now)
 	// Forgot password links go out the same way as invoices and invites.

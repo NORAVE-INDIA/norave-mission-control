@@ -30,6 +30,8 @@ type Service struct {
 	files  Files  // nil: printed invoices are not stored
 	bucket string // the private bucket
 	mailer func(context.Context) (Mailer, error)
+	// template writes the words of the invoice email (WithTemplate).
+	template Template
 }
 
 // NewService builds the service. now is the clock (nil for the real one), so tests can stand on 31 March.

@@ -1,6 +1,8 @@
 package invoice
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -185,29 +187,71 @@ func TestLikeEscape(t *testing.T) {
 	}
 }
 
-func TestMaskEmailAndMessage(t *testing.T) {
+func TestMaskEmail(t *testing.T) {
 	for in, want := range map[string]string{"harpreet@gmail.com": "h***@gmail.com", "a@b.co": "a***@b.co", "nope": "***", "@x.com": "***"} {
 		if got := MaskEmail(in); got != want {
 			t.Errorf("MaskEmail(%q) = %q, want %q", in, got, want)
 		}
 	}
-	row := dbq.FinanceInvoice{BuyerName: "Test <Buyer>", TotalPaise: 249900, InvoiceDate: dateOf("2026-11-13")}
-	m := message("NORAVE <a@example.com>", "b@example.com", Seller{TradeName: "NORAVE", Email: "shop@example.com"}, row,
-		PDF{Number: "NRV/26-27/00001", FileName: "NRV-26-27-00001.pdf", Bytes: []byte("%PDF")})
-	if m.Subject != "Your NORAVE invoice NRV/26-27/00001" || m.ReplyTo != "shop@example.com" || m.Attachments[0].FileName != "NRV-26-27-00001.pdf" {
+}
+
+func TestEmailValues(t *testing.T) {
+	row := dbq.FinanceInvoice{BuyerName: "  Test <Buyer>  ", TotalPaise: 249900, InvoiceDate: dateOf("2026-11-13")}
+	v := emailValues(Seller{TradeName: "NORAVE", Email: "shop@example.com"}, row, PDF{Number: "NRV/26-27/00001"})
+	want := map[string]string{
+		"customer_name": "Test <Buyer>", "invoice_number": "NRV/26-27/00001", "invoice_date": "13 Nov 2026", "total": "₹2,499",
+		"brand": "NORAVE", "reply_line": "If anything on it looks wrong, reply to this email.",
+	}
+	for k, w := range want {
+		if v[k] != w {
+			t.Errorf("%s = %q, want %q", k, v[k], w)
+		}
+	}
+	// No seller email: no reply note. No names at all: the brand falls back to NORAVE and the name stays empty.
+	v = emailValues(Seller{}, dbq.FinanceInvoice{}, PDF{Number: "N/1"})
+	if v["reply_line"] != "" || v["brand"] != "NORAVE" || v["customer_name"] != "" {
+		t.Errorf("empty seller: %v", v)
+	}
+}
+
+func TestMessageUsesTheTemplate(t *testing.T) {
+	row := dbq.FinanceInvoice{BuyerName: "Test", TotalPaise: 249900, InvoiceDate: dateOf("2026-11-13")}
+	pdf := PDF{Number: "NRV/26-27/00001", FileName: "NRV-26-27-00001.pdf", Bytes: []byte("%PDF")}
+	var gotKind string
+	var gotVals map[string]string
+	var gotInfo TemplateInfo
+	s := (&Service{}).WithTemplate(func(_ context.Context, kind string, vals map[string]string, info TemplateInfo) (string, string, string, error) {
+		gotKind, gotVals, gotInfo = kind, vals, info
+		return "S " + vals["invoice_number"], "<p>H</p>", "T", nil
+	})
+	m := s.message(context.Background(), "NORAVE <a@example.com>", "b@example.com", Seller{TradeName: "NORAVE", Email: "shop@example.com"}, row, pdf)
+	if m.Subject != "S NRV/26-27/00001" || m.HTML != "<p>H</p>" || m.Text != "T" || m.ReplyTo != "shop@example.com" || m.To != "b@example.com" || m.Attachments[0].FileName != "NRV-26-27-00001.pdf" {
 		t.Fatalf("message: %+v", m)
 	}
-	if !strings.Contains(m.Text, "Your invoice NRV/26-27/00001 dated 13 Nov 2026 for ₹2,499 is attached.") || !strings.Contains(m.Text, "reply to this email") {
-		t.Errorf("text: %q", m.Text)
+	if gotKind != "invoice" || gotVals["total"] != "₹2,499" || gotInfo.Brand != "NORAVE" || gotInfo.ContactEmail != "shop@example.com" {
+		t.Errorf("asked for %q %v %+v", gotKind, gotVals, gotInfo)
 	}
-	if strings.Contains(m.HTML, "<Buyer>") || !strings.Contains(m.HTML, "Test &lt;Buyer&gt;") {
-		t.Errorf("the buyer's name must be escaped in the HTML: %q", m.HTML)
-	}
-	if strings.Contains(m.Text, "—") || strings.Contains(m.HTML, "—") {
-		t.Error("no em dashes in the email")
-	}
-	noReply := message("x@example.com", "b@example.com", Seller{}, row, PDF{Number: "N/1"})
-	if strings.Contains(noReply.Text, "reply to this email") || !strings.HasPrefix(noReply.Subject, "Your NORAVE invoice") {
-		t.Errorf("without a seller email: %+v", noReply)
+}
+
+// A wording that cannot be produced never blocks the send: the short fallback goes out.
+func TestMessageFallsBack(t *testing.T) {
+	row := dbq.FinanceInvoice{BuyerName: "Test <Buyer>"}
+	pdf := PDF{Number: "N/1", FileName: "n.pdf", Bytes: []byte("%PDF")}
+	for name, s := range map[string]*Service{
+		"not wired": {},
+		"fails": (&Service{}).WithTemplate(func(context.Context, string, map[string]string, TemplateInfo) (string, string, string, error) {
+			return "", "", "", errors.New("boom")
+		}),
+		"empty": (&Service{}).WithTemplate(func(context.Context, string, map[string]string, TemplateInfo) (string, string, string, error) {
+			return " ", "", "", nil
+		}),
+	} {
+		m := s.message(context.Background(), "x@example.com", "b@example.com", Seller{}, row, pdf)
+		if m.Subject != "Your NORAVE invoice N/1" || !strings.Contains(m.Text, "Your invoice N/1 is attached.") || !strings.Contains(m.HTML, "Your invoice N/1 is attached.") || len(m.Attachments) != 1 {
+			t.Errorf("%s: %+v", name, m)
+		}
+		if strings.Contains(m.Text, "—") || strings.Contains(m.HTML, "—") {
+			t.Errorf("%s: no em dashes in the email", name)
+		}
 	}
 }

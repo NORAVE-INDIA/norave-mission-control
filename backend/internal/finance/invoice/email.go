@@ -30,6 +30,20 @@ func (s *Service) WithMailer(f func(context.Context) (Mailer, error)) *Service {
 	return s
 }
 
+// TemplateInfo is what the footer of the email needs besides the details.
+type TemplateInfo struct{ Brand, ContactEmail string }
+
+// Template writes the email of one kind from the wording the owner published: the subject, the HTML and the
+// plain text. The app wires it from the site, so this package never imports it. It must not fail a send for a
+// bad wording, it uses the default for that.
+type Template func(ctx context.Context, kind string, vals map[string]string, info TemplateInfo) (subject, html, text string, err error)
+
+// WithTemplate sets where the words of the email come from.
+func (s *Service) WithTemplate(f Template) *Service {
+	s.template = f
+	return s
+}
+
 // maxEmailsPerHour is how often one invoice may be emailed in an hour, so a slip cannot flood a customer.
 const maxEmailsPerHour = 5
 
@@ -37,13 +51,7 @@ var errEmailNotSetUp = problem(http.StatusConflict, "EMAIL_NOT_SET_UP",
 	"Email is not set up yet. Download the PDF and send it on WhatsApp, or add the Resend key in Integrations.", nil)
 
 // MaskEmail hides most of an address for logs and history: harpreet@gmail.com becomes h***@gmail.com.
-func MaskEmail(e string) string {
-	at := strings.LastIndex(e, "@")
-	if at < 1 {
-		return "***"
-	}
-	return e[:1] + "***" + e[at:]
-}
+func MaskEmail(e string) string { return mail.MaskEmail(e) }
 
 // mailerNow is the current email setup, an empty Mailer when there is none.
 func (s *Service) mailerNow(ctx context.Context) (Mailer, error) {
@@ -89,7 +97,7 @@ func (s *Service) Email(ctx context.Context, actor Actor, id, to string) (Invoic
 	}
 	var sl Seller
 	_ = json.Unmarshal(row.Seller, &sl) // an issued invoice always has its seller copy; empty names fall back below
-	msg := message(m.From, to, sl, row, p)
+	msg := s.message(ctx, m.From, to, sl, row, p)
 	if _, err := m.Sender.Send(ctx, msg); err != nil {
 		return Invoice{}, sendProblem(ctx, p.Number, err)
 	}
@@ -105,36 +113,56 @@ func (s *Service) Email(ctx context.Context, actor Actor, id, to string) (Invoic
 	return s.Get(ctx, id)
 }
 
-// message is the email: a short plain note with the PDF attached, replies going to the seller's invoice email.
-func message(from, to string, sl Seller, row dbq.FinanceInvoice, p PDF) mail.Message {
-	brand := firstNonEmpty(sl.TradeName, sl.LegalName, "NORAVE")
+// emailValues are the details the wording of the invoice email can fill in. The reply note is only there when the
+// seller has an invoice email, so replies have somewhere to go.
+func emailValues(sl Seller, row dbq.FinanceInvoice, p PDF) map[string]string {
 	when := dateText(row.InvoiceDate)
 	if t, err := time.Parse(time.DateOnly, when); err == nil {
 		when = displayDate(t)
 	}
-	total := catalog.FormatRupees(row.TotalPaise)
-	hello := "Hello"
-	if n := strings.TrimSpace(row.BuyerName); n != "" {
-		hello += " " + n
-	}
-	lines := []string{
-		hello + ",",
-		fmt.Sprintf("Your invoice %s dated %s for %s is attached.", p.Number, when, total),
-	}
+	reply := ""
 	if sl.Email != "" {
-		lines = append(lines, "If anything on it looks wrong, reply to this email.")
+		reply = "If anything on it looks wrong, reply to this email."
 	}
-	lines = append(lines, "Thank you,\n"+brand)
-	var b strings.Builder
-	b.WriteString(`<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#000">`)
-	for _, l := range lines {
-		b.WriteString("<p>" + strings.ReplaceAll(html.EscapeString(l), "\n", "<br>") + "</p>")
+	return map[string]string{
+		"customer_name":  strings.TrimSpace(row.BuyerName),
+		"invoice_number": p.Number,
+		"invoice_date":   when,
+		"total":          catalog.FormatRupees(row.TotalPaise),
+		"brand":          firstNonEmpty(sl.TradeName, sl.LegalName, "NORAVE"),
+		"reply_line":     reply,
 	}
-	b.WriteString("</div>")
+}
+
+// message is the email: the owner's wording with the PDF attached, replies going to the seller's invoice email.
+func (s *Service) message(ctx context.Context, from, to string, sl Seller, row dbq.FinanceInvoice, p PDF) mail.Message {
+	vals := emailValues(sl, row, p)
+	subject, body, text := "", "", ""
+	if s.template != nil {
+		var err error
+		subject, body, text, err = s.template(ctx, "invoice", vals, TemplateInfo{Brand: vals["brand"], ContactEmail: sl.Email})
+		if err != nil {
+			slog.WarnContext(ctx, "Invoice email wording could not be made, sending the short fallback", "error", err)
+			subject = ""
+		}
+	}
+	if strings.TrimSpace(subject) == "" || strings.TrimSpace(body) == "" {
+		subject, body, text = fallbackWords(vals["brand"], p.Number)
+	}
 	return mail.Message{
-		From: from, To: to, ReplyTo: sl.Email, Subject: fmt.Sprintf("Your %s invoice %s", brand, p.Number),
-		Text: strings.Join(lines, "\n\n"), HTML: b.String(), Attachments: []mail.Attachment{{FileName: p.FileName, Content: p.Bytes}},
+		From: from, To: to, ReplyTo: sl.Email, Subject: subject, Text: text, HTML: body,
+		Attachments: []mail.Attachment{{FileName: p.FileName, Content: p.Bytes}},
 	}
+}
+
+// fallbackWords is the short email that goes out when the wording cannot be produced at all, so an invoice is
+// never held back by it.
+func fallbackWords(brand, number string) (subject, body, text string) {
+	subject = fmt.Sprintf("Your %s invoice %s", brand, number)
+	text = fmt.Sprintf("Your invoice %s is attached.\n\nThank you,\n%s", number, brand)
+	body = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#000"><p>` + html.EscapeString(fmt.Sprintf("Your invoice %s is attached.", number)) +
+		`</p><p>Thank you,<br>` + html.EscapeString(brand) + `</p></div>`
+	return subject, body, text
 }
 
 // sendProblem turns a failed send into a message the person can act on.
