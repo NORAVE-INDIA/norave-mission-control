@@ -14,7 +14,9 @@ import type { FunnelStep } from "../../api/schemas";
  * straight to a product, so it is not a step everyone passes, and drawing it would pinch the funnel shut.
  */
 const PATH = ["visits", "product", "size", "bag"] as const;
-const SHORT: Record<string, string> = { visits: "Visits", product: "Opened a product", size: "Picked a size", bag: "Joined or bagged" };
+const LONG: Record<string, string> = { visits: "Visits", product: "Opened a product", size: "Picked a size", bag: "Joined or bagged" };
+/** On a phone the names sit beside the shape in a narrow column, so each is one short word. */
+const SHORT: Record<string, string> = { visits: "Visits", product: "Product", size: "Size", bag: "Joined" };
 
 /** The funnel as a shape: how many visits reached each step on the way to a list or the bag. */
 export function FunnelShape({ steps, className }: { steps: readonly FunnelStep[] | undefined; className?: string }) {
@@ -23,9 +25,9 @@ export function FunnelShape({ steps, className }: { steps: readonly FunnelStep[]
     () =>
       PATH.flatMap((key) => {
         const s = steps?.find((x) => x.key === key);
-        return s ? [{ label: SHORT[key] ?? s.label, value: s.count }] : [];
+        return s ? [{ label: (mobile ? SHORT : LONG)[key] ?? s.label, value: s.count }] : [];
       }),
-    [steps],
+    [steps, mobile],
   );
   if (!steps) return <FunnelShapeSkeleton className={className} />;
   const summary = data.map((d) => `${d.label} ${d.value.toLocaleString("en-IN")}`).join(", ");

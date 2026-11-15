@@ -7,6 +7,7 @@ import { Grid } from "@/components/charts/grid";
 import { ChartTooltip } from "@/components/charts/tooltip";
 import { XAxis } from "@/components/charts/x-axis";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
 import type { DayPoint } from "../../api/schemas";
@@ -31,6 +32,7 @@ type DaysChartProps = {
 
 /** Visits per day as a soft area, with product opens or list joins as lines over it. Every day is drawn, quiet ones at zero. */
 export function DaysChart({ days, series = ["visits"], label, className }: DaysChartProps) {
+  const mobile = useIsMobile();
   const data = useMemo(
     () => (days ?? []).map((d) => ({ date: dayDate(d.day), visits: d.visits, product_visits: d.product_visits, joins: d.joins })),
     [days],
@@ -45,13 +47,13 @@ export function DaysChart({ days, series = ["visits"], label, className }: DaysC
   return (
     <figure aria-label={label} className={cn("m-0 grid gap-2", className)}>
       <div className="h-56 sm:h-72">
-        <AreaChart data={data} aspectRatio="auto" className="h-full" margin={{ left: 8, right: 8, top: 16, bottom: 28 }}>
+        <AreaChart data={data} aspectRatio="auto" className="h-full" margin={{ left: 20, right: 20, top: 16, bottom: 28 }}>
           <Grid horizontal />
           <Area dataKey={first} fill={LOOK[first].color} stroke={LOOK[first].color} fillOpacity={0.18} strokeWidth={1.5} />
           {rest.map((k) => (
             <Area key={k} dataKey={k} fill={LOOK[k].color} stroke={LOOK[k].color} fillOpacity={0} strokeWidth={1.5} />
           ))}
-          <XAxis numTicks={days.length > 14 ? 5 : Math.min(days.length, 7)} labels={labels} />
+          <XAxis numTicks={Math.min(days.length, mobile ? 4 : days.length > 14 ? 5 : 7)} labels={labels} />
           <ChartTooltip
             showDatePill={false}
             rows={(p) => series.map((k) => ({ color: LOOK[k].color, label: LOOK[k].label, value: Number(p[k] ?? 0).toLocaleString("en-IN") }))}

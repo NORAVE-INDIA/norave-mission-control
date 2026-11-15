@@ -18,7 +18,8 @@ export function Unfold({ children, className }: { children: React.ReactNode; cla
   const opacity = useTransform(scrollYProgress, [0, 1], [0.35, 1]);
   return (
     <LazyMotion features={domAnimation}>
-      <div ref={ref} className={cn("[perspective:1600px]", className)}>
+      {/* Clipped sideways only: while tilted back, the projected card is wider than the page and would scroll it. */}
+      <div ref={ref} className={cn("overflow-x-clip [perspective:1600px]", className)}>
         <m.div className="origin-top" style={still ? undefined : { rotateX, y, opacity }}>
           {children}
         </m.div>

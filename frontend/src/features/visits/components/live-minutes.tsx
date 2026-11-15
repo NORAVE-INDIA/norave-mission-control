@@ -34,7 +34,7 @@ export function LiveMinutes({ className }: { className?: string }) {
         <p className="py-6 text-sm text-muted-foreground">Nobody did anything on the store in the last hour.</p>
       ) : (
         <figure aria-label="Visits per minute over the last hour" className="m-0 h-44 sm:h-52">
-          <AreaChart data={data} aspectRatio="auto" className="h-full" margin={{ left: 8, right: 8, top: 12, bottom: 28 }}>
+          <AreaChart data={data} aspectRatio="auto" className="h-full" margin={{ left: 32, right: 32, top: 12, bottom: 28 }}>
             <Grid horizontal />
             <Area dataKey="visits" fill="var(--chart-1)" stroke="var(--chart-1)" fillOpacity={0.18} strokeWidth={1.5} />
             <XAxis numTicks={4} labels={labels} />
