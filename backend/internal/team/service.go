@@ -337,9 +337,10 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, role, stat
 			})
 		case *status == "active" && st.Status == "disabled":
 			// Someone who never finished joining goes back to invited, because
-			// without a password and 2FA they could not sign in.
+			// without a password they could not sign in. (A person who skipped the
+			// authenticator when joining has a password and signs in with it alone.)
 			next := "active"
-			if st.TotpEnabledAt == nil {
+			if st.PasswordHash == nil {
 				next = "invited"
 			}
 			if err := q.UpdateStaffStatus(ctx, dbq.UpdateStaffStatusParams{ID: id, Status: next, At: now}); err != nil {

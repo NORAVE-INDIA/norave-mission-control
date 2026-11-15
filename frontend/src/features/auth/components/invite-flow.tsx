@@ -60,7 +60,15 @@ export function InviteFlow({ token }: { token: string }) {
   }
 
   if (step.name === "scan") {
-    return <InviteScanStep token={token} enrol={step.enrol} onBack={() => setStep({ name: "password" })} onDone={(codes) => setStep({ name: "codes", codes })} />;
+    return (
+      <InviteScanStep
+        token={token}
+        enrol={step.enrol}
+        onBack={() => setStep({ name: "password" })}
+        onDone={(codes) => setStep({ name: "codes", codes })}
+        onSkipped={() => hardNavigate("/")}
+      />
+    );
   }
   if (step.name === "codes") {
     return <InviteCodesStep codes={step.codes} email={invite.data.email} onContinue={() => hardNavigate("/")} />;
