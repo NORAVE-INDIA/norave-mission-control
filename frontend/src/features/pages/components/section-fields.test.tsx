@@ -114,4 +114,21 @@ describe("section fields by type", () => {
     expect(get()).toMatchObject({ assetId: "", image: "" });
     expect(screen.getByText("No photograph yet. Choose one from the library.")).toBeInTheDocument();
   });
+
+  it("person: name, role and a few words, then the portrait with its description, and no caption", async () => {
+    stubApi([]);
+    const get = show("person", { heading: "Simran Dhindsa", eyebrow: "Partner", assetId: "a1", image: "https://m.test/a.webp", alt: "Simran" }, { heading: "Add a name." });
+    expect(screen.getByLabelText("Name")).toHaveValue("Simran Dhindsa");
+    expect(screen.getByLabelText("Role")).toHaveValue("Partner");
+    expect(screen.getByLabelText("A few words")).toBeInTheDocument();
+    expect(screen.getByLabelText("Description of the photograph")).toHaveValue("Simran");
+    expect(screen.queryByLabelText("Caption")).toBeNull();
+    expect(screen.getByText("Add a name.")).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText("Role"));
+    await userEvent.type(screen.getByLabelText("Role"), "Founding partner");
+    expect(get().eyebrow).toBe("Founding partner");
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(get()).toMatchObject({ assetId: "", image: "" });
+    expect(screen.getByText("Without a portrait the store shows the initials of the name.")).toBeInTheDocument();
+  });
 });

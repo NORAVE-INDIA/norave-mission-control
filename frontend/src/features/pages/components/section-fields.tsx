@@ -53,11 +53,25 @@ function UpdatedField({ value, error, disabled, onChange }: { value: string; err
   );
 }
 
+/** One person (About page): name, role, a few words and a portrait, in the order a person thinks of them. */
+function PersonFields({ section: s, errors: e, disabled, onChange }: Props) {
+  return (
+    <div className="grid gap-5">
+      <MdField label="Name" name="heading" kind="line" value={s.heading} max={LIMITS.personName} error={e.heading} disabled={disabled} onChange={(heading) => onChange({ heading })} />
+      <MdField label="Role" name="eyebrow" kind="line" value={s.eyebrow} max={LIMITS.personRole} error={e.eyebrow} disabled={disabled} onChange={(eyebrow) => onChange({ eyebrow })} />
+      <MdField label="A few words" name="text" kind="text" value={s.body} max={LIMITS.personWords} error={e.body} rows={4} disabled={disabled} onChange={(body) => onChange({ body })} />
+      <SectionImageField section={s} errors={{ photo: e.asset_id ?? e.focus, alt: e.alt }} disabled={disabled} onChange={onChange} />
+      <p className="text-sm text-muted-foreground">Without a portrait the store shows the initials of the name.</p>
+    </div>
+  );
+}
+
 /** The fields of one section, by its type. A type with no fields says so. */
 export function SectionFields({ section: s, errors: e, disabled, onChange }: Props) {
   const kind = kindOf(s.type);
   const hatId = useId();
   if (!kind) return <p className="text-sm text-muted-foreground">This kind of section is not available here.</p>;
+  if (s.type === "person") return <PersonFields section={s} errors={e} disabled={disabled} onChange={onChange} />;
   const has = (f: (typeof kind.fields)[number]) => kind.fields.includes(f);
   return (
     <div className="grid gap-5">

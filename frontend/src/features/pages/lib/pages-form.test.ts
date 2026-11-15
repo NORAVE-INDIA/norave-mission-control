@@ -65,7 +65,7 @@ describe("slugError", () => {
 
 describe("the section registry", () => {
   it("lists the nine types once each, with a line of words", () => {
-    expect(SECTION_KINDS.map((k) => k.type)).toEqual(["hero", "band", "featured", "products", "trending", "lookbook", "photo", "text", "document"]);
+    expect(SECTION_KINDS.map((k) => k.type)).toEqual(["hero", "band", "featured", "products", "trending", "lookbook", "photo", "text", "person", "document"]);
     for (const k of SECTION_KINDS) expect(k.description.length).toBeGreaterThan(10);
     expect(SECTION_KINDS.filter((k) => k.once).map((k) => k.type)).toEqual(["hero", "trending", "lookbook", "document"]);
   });
@@ -255,5 +255,25 @@ describe("the Document section", () => {
     expect(body.list[0].sections[0]).toMatchObject({ type: "document", heading: "Privacy", updated: "2026-11-16" });
     expect(body.list[0].sections[1].updated).toBeUndefined();
     expect(sectionSummary(doc({}))).toBe("Privacy");
+  });
+});
+
+describe("the Person section", () => {
+  const person = (patch: Partial<ReturnType<typeof blankSection>>) => ({ ...blankSection("person"), heading: "Simran Dhindsa", eyebrow: "Partner", ...patch });
+  it("takes a name, a role, a few words and a portrait", () => {
+    expect(validateSection(person({ body: "Looks after **the makers**.", assetId: "a1", alt: "Simran in the workshop" }), 0)).toEqual({});
+  });
+  it("names its own limits", () => {
+    expect(validateSection(person({ heading: "a".repeat(LIMITS.personName + 1) }), 0)["sections.0.heading"]).toMatch(/name/);
+    expect(validateSection(person({ eyebrow: "r".repeat(LIMITS.personRole + 1) }), 0)["sections.0.eyebrow"]).toMatch(/role/);
+    expect(validateSection(person({ body: "w".repeat(LIMITS.personWords + 1) }), 0)["sections.0.body"]).toMatch(/words/);
+  });
+  it("saves only a person's own fields, and sums itself up by name and role", () => {
+    const body = toPagesBody({ home: [], list: [{ ...blankPage("About", "about"), sections: [person({ body: "Hi", caption: "dropped", updated: "2026-11-16", assetId: "a1", alt: "Portrait" })] }] });
+    expect(body.list[0].sections[0]).toMatchObject({ type: "person", heading: "Simran Dhindsa", eyebrow: "Partner", body: "Hi", asset_id: "a1", alt: "Portrait" });
+    expect(body.list[0].sections[0].caption).toBeUndefined();
+    expect(body.list[0].sections[0].updated).toBeUndefined();
+    expect(sectionSummary(person({}))).toBe("Simran Dhindsa, Partner");
+    expect(sectionSummary(person({ heading: "", eyebrow: "" }))).toBe("No name yet");
   });
 });

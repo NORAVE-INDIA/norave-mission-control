@@ -200,10 +200,11 @@ export function validateSection(s: SectionValue, i: number): PageErrors {
     const msg = CONTROL.test(v) ? `The ${label} ${PLAIN_TEXT}` : markdownError(v, mk, label, max);
     if (msg) e[`${at}.${field}`] = msg;
   };
-  if (has("eyebrow")) md("eyebrow", s.eyebrow, "line", "eyebrow", LIMITS.eyebrow);
+  const person = s.type === "person";
+  if (has("eyebrow")) md("eyebrow", s.eyebrow, "line", person ? "role" : "eyebrow", person ? LIMITS.personRole : LIMITS.eyebrow);
   if (has("headline")) md("headline", s.headline, "line", "headline", LIMITS.headline);
-  if (has("heading")) md("heading", s.heading, "line", "heading", s.type === "lookbook" ? LIMITS.lookbookHeading : LIMITS.sectionHeading);
-  if (has("body")) md("body", s.body, s.type === "document" ? "doc" : "text", "text", s.type === "hero" ? LIMITS.heroBody : s.type === "document" ? LIMITS.docBody : LIMITS.textBody);
+  if (has("heading")) md("heading", s.heading, "line", person ? "name" : "heading", person ? LIMITS.personName : s.type === "lookbook" ? LIMITS.lookbookHeading : LIMITS.sectionHeading);
+  if (has("body")) md("body", s.body, s.type === "document" ? "doc" : "text", person ? "words" : "text", s.type === "hero" ? LIMITS.heroBody : s.type === "document" ? LIMITS.docBody : person ? LIMITS.personWords : LIMITS.textBody);
   if (has("updated") && s.updated.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(s.updated.trim())) e[`${at}.updated`] = "Use a day like 2026-11-16.";
   if (has("caption")) md("caption", s.caption, "line", "caption", LIMITS.caption);
   if (has("cta")) {
@@ -300,6 +301,8 @@ export function sectionSummary(s: SectionValue): string {
       return line(s.heading) || "Every look you show";
     case "document":
       return line(s.heading) || "No title yet";
+    case "person":
+      return [line(s.heading) || "No name yet", line(s.eyebrow)].filter(Boolean).join(", ");
     default:
       return "Not available";
   }
