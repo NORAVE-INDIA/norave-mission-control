@@ -69,15 +69,44 @@ var viewDefs = map[string]string{
 	"content_public.site_v1": `SELECT version, payload, published_at FROM content.site_versions s WHERE (status = 'published'::text);`,
 }
 
+// In the order the check reads them (view name, then column). A view added later joins the list in its own
+// migration, with the store's snapshot of these views (mc_public_v1.sql) regenerated alongside.
 var publicColumns = []string{
+	// 00020 to 00022: the clothing rail, with its pictures, its model and how each piece hangs.
+	"clothing_rail_v1.product_id uuid", "clothing_rail_v1.position integer", "clothing_rail_v1.hang text",
+	"clothing_rail_v1.front_variants jsonb", "clothing_rail_v1.front_width integer", "clothing_rail_v1.front_height integer",
+	"clothing_rail_v1.back_variants jsonb", "clothing_rail_v1.side_variants jsonb", "clothing_rail_v1.model_key text",
+	"clothing_rail_v1.model_credit text",
+	// 00029: live collections, their live products and their covers, for the store's collection pages.
+	"collection_products_v1.collection_id uuid", "collection_products_v1.product_id uuid", "collection_products_v1.position integer",
+	"collections_v1.id uuid", "collections_v1.slug text", "collections_v1.name text", "collections_v1.description text",
+	"collections_v1.position integer", "collections_v1.seo_title text", "collections_v1.seo_description text",
+	"collections_v1.cover_asset_id uuid", "collections_v1.cover_alt text", "collections_v1.cover_width integer",
+	"collections_v1.cover_height integer", "collections_v1.cover_variants jsonb",
+	// 00027: the runway lookbook's looks, with their pinned pieces.
+	"looks_v1.id uuid", "looks_v1.position integer", "looks_v1.title text", "looks_v1.asset_id uuid", "looks_v1.alt_text text",
+	"looks_v1.width integer", "looks_v1.height integer", "looks_v1.variants jsonb", "looks_v1.pieces jsonb",
 	// 00011: photos of live products and the low stock line, for the store.
 	"product_images_v1.product_id uuid", "product_images_v1.position integer", "product_images_v1.asset_id uuid",
 	"product_images_v1.alt_text text", "product_images_v1.width integer", "product_images_v1.height integer",
 	"product_images_v1.variants jsonb",
+	// 00029: the legal facts of live products.
+	"product_legal_v1.id uuid", "product_legal_v1.country_of_origin text", "product_legal_v1.maker_kind text",
+	"product_legal_v1.maker_name text", "product_legal_v1.maker_address text", "product_legal_v1.net_quantity_count integer",
+	"product_legal_v1.net_quantity_unit text", "product_legal_v1.made_on date", "product_legal_v1.made_kind text",
+	"product_legal_v1.care_name text", "product_legal_v1.care_phone text", "product_legal_v1.care_email text",
+	// 00014: a product's own lookbook photos.
+	"product_looks_v1.product_id uuid", "product_looks_v1.position integer", "product_looks_v1.asset_id uuid",
+	"product_looks_v1.alt_text text", "product_looks_v1.width integer", "product_looks_v1.height integer",
+	"product_looks_v1.variants jsonb", "product_looks_v1.piece_product_ids uuid[]",
+	// 00025: a product's search title and description.
+	"product_seo_v1.id uuid", "product_seo_v1.seo_title text", "product_seo_v1.seo_description text",
 	"products_v1.id uuid", "products_v1.slug text", "products_v1.name text", "products_v1.description text",
 	"products_v1.updated_at timestamp with time zone",
 	// 00030: how the product is sold, added as the last column so the running store is not affected.
 	"products_v1.sell_state text",
+	// 00017: the trending rail's order.
+	"trending_v1.product_id uuid", "trending_v1.position integer",
 	"variants_v1.id uuid", "variants_v1.product_id uuid", "variants_v1.sku text", "variants_v1.size text", "variants_v1.colour text",
 	"variants_v1.price_paise bigint", "variants_v1.mrp_paise bigint", "variants_v1.position integer", "variants_v1.available integer",
 	"variants_v2.id uuid", "variants_v2.product_id uuid", "variants_v2.sku text", "variants_v2.size text", "variants_v2.colour text",
