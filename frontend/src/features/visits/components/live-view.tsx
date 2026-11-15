@@ -14,6 +14,7 @@ import { useLive } from "../api/hooks";
 import type { Visit } from "../api/schemas";
 import { deviceLabel, lengthText, nowText, pagesText, placeText } from "../lib/visits";
 import { LiveFeed, LiveFeedSkeleton } from "./live-feed";
+import { LiveMinutes } from "./live-minutes";
 import { TeamLinkCard } from "./team-link-card";
 import { SourceCell, VisitCard } from "./visit-parts";
 import { VisitSheet } from "./visit-sheet";
@@ -38,8 +39,9 @@ export function LiveView() {
   return (
     <>
       <PageHeader title="Live" description="Who is on the store right now and what they are doing. This page updates by itself." />
-      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-3">
         {live.data ? <KpiTile label="On the store now" value={String(live.data.now)} hint={nowText(live.data.now)} /> : <KpiTileSkeleton />}
+        <LiveMinutes className="lg:col-span-2" />
       </div>
       {live.error && !live.data ? <p role="alert" className="mb-6 text-sm text-danger">{errorMessage(live.error)}</p> : null}
       <div className="grid gap-6">
