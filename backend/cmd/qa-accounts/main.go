@@ -103,7 +103,7 @@ func run(args []string) error {
 	// new invite link, and these links must never reach a log.
 	teamSvc := team.NewService(pool, cfg.PublicBaseURL, false, nil)
 	authSvc := auth.NewService(pool, auth.Settings{
-		PublicBaseURL: cfg.PublicBaseURL, SessionSecret: cfg.SessionSecret, TOTPKey: cfg.TOTPKey, Dev: true,
+		PublicBaseURL: cfg.PublicBaseURL, SessionSecret: cfg.SessionSecret, TOTPKey: cfg.TOTPKey, Dev: true, AllowQA: true,
 	}, nil, nil)
 
 	accounts, err := ensureAll(ctx, teamSvc, authSvc)
