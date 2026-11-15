@@ -6,6 +6,7 @@ import { z } from "zod";
 import { storeCollection } from "@/features/catalog/api/collection-hooks";
 import { collectionSchema, type Collection } from "@/features/catalog/api/collection-schemas";
 import { storeProduct } from "@/features/catalog/api/hooks";
+import { peopleKeys } from "@/features/people/api/hooks";
 import { productSchema, type Product } from "@/features/catalog/api/schemas";
 import { apiGet, apiSend, noContent } from "@/lib/api/client";
 
@@ -28,6 +29,8 @@ export function refreshAfterPublish(qc: QueryClient, t: Target) {
     qc.invalidateQueries({ queryKey: ["site"] }),
     qc.invalidateQueries({ queryKey: publishKeys.all(t) }),
     qc.invalidateQueries({ queryKey: ["outbox"] }),
+    // The people and lists screens show product and collection names.
+    qc.invalidateQueries({ queryKey: peopleKeys.all }),
   ]);
 }
 
