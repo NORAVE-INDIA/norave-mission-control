@@ -134,6 +134,7 @@ jobs:
         env:
           R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
           MEDIA_PUBLIC_BASE_URL: ${{ vars.MEDIA_PUBLIC_BASE_URL }}
+          STORE_PUBLIC_URL: ${{ vars.STAGING_STORE_URL }}
         run: |
           # Media storage: the account and public address come from repository variables and are
           # skipped when empty. The two R2 keys are added only once their secrets hold a value, so
@@ -150,6 +151,8 @@ jobs:
           STORE_INTERNAL_URL=$(gcloud run services describe store-api --project "$PROJECT" --region "$REGION" --format 'value(status.url)')
           if [ -z "$STORE_INTERNAL_URL" ]; then echo "::error::Could not find the store-api address"; exit 1; fi
           ENV_VARS="$ENV_VARS,STORE_INTERNAL_URL=$STORE_INTERNAL_URL"
+          # Preview links open the draft on the shopper facing store address.
+          ENV_VARS="$ENV_VARS,STORE_PUBLIC_URL=$STORE_PUBLIC_URL"
           SECRETS="ORIGIN_SECRET=mc-origin-secret:latest,DATABASE_URL=mc-database-url:latest,SESSION_SECRET=mc-session-secret:latest,TOTP_ENCRYPTION_KEY=mc-totp-encryption-key:latest,VAULT_MASTER_KEY=mc-vault-master-key:latest,STORE_SECRETS_KEY=store-secrets-key:latest,INTERNAL_HMAC_KEYS=internal-hmac-keys:latest"
           # "No enabled version yet" (an empty answer) is told apart from a real failure such as
           # permission denied: the first deploys without the key, the second fails the step. The
