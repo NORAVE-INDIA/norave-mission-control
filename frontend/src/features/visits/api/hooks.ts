@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { apiGet, apiSend, noContent } from "@/lib/api/client";
 
-import { audienceSchema, demandSchema, funnelSchema, todaySchema, liveSchema, teamLinkSchema, visitDetailSchema, visitListSchema } from "./schemas";
+import { audienceSchema, daysSchema, demandSchema, funnelSchema, heatSchema, minutesSchema, todaySchema, liveSchema, teamLinkSchema, visitDetailSchema, visitListSchema } from "./schemas";
 
 export const visitKeys = {
   all: ["visits"] as const,
@@ -18,6 +18,9 @@ export const visitKeys = {
   demand: (from: string, to: string) => [...visitKeys.all, "demand", from, to] as const,
   audience: (from: string, to: string, by: string) => [...visitKeys.all, "audience", from, to, by] as const,
   today: () => [...visitKeys.all, "today"] as const,
+  minutes: () => [...visitKeys.all, "minutes"] as const,
+  days: (from: string, to: string) => [...visitKeys.all, "days", from, to] as const,
+  heat: (from: string, to: string) => [...visitKeys.all, "heat", from, to] as const,
 };
 
 /** Who is on the store now. Asked again every 5 seconds, and only while the page is on screen. */
@@ -81,6 +84,35 @@ export function useToday(enabled = true) {
     enabled,
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
+  });
+}
+
+/** Visits per minute over the last hour, for the Live line. Asked again every 15 seconds while the page is on screen. */
+export function useMinutes() {
+  return useQuery({
+    queryKey: visitKeys.minutes(),
+    queryFn: ({ signal }) => apiGet("/v1/analytics/live/minutes", minutesSchema, signal),
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
+  });
+}
+
+/** Visits, product opens and list joins for every day of the range, for the area charts. `enabled` is false without the right to look. */
+export function useDays(from: string, to: string, enabled = true) {
+  return useQuery({
+    queryKey: visitKeys.days(from, to),
+    queryFn: ({ signal }) => apiGet(`/v1/analytics/days?${new URLSearchParams({ from, to })}`, daysSchema, signal),
+    enabled,
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** Visits by day of the week and hour (IST) for the range, for the heatmap. */
+export function useHeat(from: string, to: string) {
+  return useQuery({
+    queryKey: visitKeys.heat(from, to),
+    queryFn: ({ signal }) => apiGet(`/v1/analytics/heat?${new URLSearchParams({ from, to })}`, heatSchema, signal),
+    placeholderData: (previous) => previous,
   });
 }
 

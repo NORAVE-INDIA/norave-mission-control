@@ -74,3 +74,20 @@ export type AudienceRow = z.infer<typeof audienceRowSchema>;
 export const audienceSchema = z.object({ by: text, threshold: z.number().default(100), rows: z.array(audienceRowSchema).nullish().transform((v) => v ?? []) });
 
 export const todaySchema = z.object({ live: count, visitors: count, joins: count, top_product: topProductSchema });
+
+/** The charts' series: the last hour by minute, every day of a range, and the week by hour (all gaps sent as zero). */
+export const minutesSchema = z.object({
+  minutes: z.array(z.object({ at: z.string(), visits: count })).nullish().transform((v) => v ?? []),
+});
+export type MinutePoint = z.infer<typeof minutesSchema>["minutes"][number];
+
+export const daysSchema = z.object({
+  days: z.array(z.object({ day: z.string(), visits: count, product_visits: count, joins: count })).nullish().transform((v) => v ?? []),
+});
+export type DayPoint = z.infer<typeof daysSchema>["days"][number];
+
+export const heatSchema = z.object({
+  max: count,
+  cells: z.array(z.object({ weekday: z.number(), hour: z.number(), visits: count })).nullish().transform((v) => v ?? []),
+});
+export type HeatCell = z.infer<typeof heatSchema>["cells"][number];
