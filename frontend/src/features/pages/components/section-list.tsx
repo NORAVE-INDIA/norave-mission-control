@@ -16,7 +16,7 @@ type Props = {
   onChange: (sections: SectionValue[]) => void;
 };
 
-/** The sections of a page in order, with Move up and Move down on each (the focus stays on the button pressed). */
+/** The sections of a page in order, with Move up and Move down on each (the focus stays on the button pressed), and a drag handle while there are fewer than 10. */
 export function SectionList({ sections, errors, disabled, pending, justAdded, onChange }: Props) {
   const edit = (id: string, patch: Partial<SectionValue>) => onChange(sections.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   const remove = (id: string) => onChange(sections.filter((s) => s.id !== id));
@@ -29,6 +29,7 @@ export function SectionList({ sections, errors, disabled, pending, justAdded, on
       label="Sections of the page"
       layout="stacked"
       readOnly={disabled}
+      draggable
       pending={pending}
       className="border-0"
       renderItem={(s, i) => <SectionCard section={s} index={i} errors={errors} disabled={disabled} pending={pending} startOpen={s.id === justAdded} onChange={edit} onRemove={remove} />}

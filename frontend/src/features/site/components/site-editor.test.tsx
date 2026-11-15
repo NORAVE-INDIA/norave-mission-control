@@ -11,13 +11,19 @@ import { SiteEditor } from "./site-editor";
 
 let granted: string[] = [];
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/site", useSearchParams: () => new URLSearchParams() }));
+const replace = vi.fn();
+let search = "";
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace }), usePathname: () => "/site", useSearchParams: () => new URLSearchParams(search) }));
 
 const FULL = ["content.view", "content.edit", "publish.run"];
 const HERO = { asset_id: "a1", url: "https://m.test/a.webp", alt: "A tan boot", focus: { x: 50, y: 50 } };
 
 function site(over: Record<string, unknown> = {}, home: Record<string, unknown> = {}): Site {
   return siteSchema.parse({ seo: { title: "NORAVE", title_template: "%s | NORAVE", description: "" }, brand: { name: "NORAVE", tagline: "" }, home: { eyebrow: "Autumn", headline: "Boots made to last", body: "Hand finished.", cta: null, hero: HERO, ...home }, draft_revision: null, published_version: 1, has_unpublished_changes: false, readiness: [], ...over });
+}
+
+function siteJson(over: Record<string, unknown> = {}) {
+  return site(over);
 }
 
 function show(s: Site) {
@@ -30,6 +36,8 @@ function show(s: Site) {
 
 beforeEach(() => {
   granted = FULL;
+  replace.mockClear();
+  search = "";
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -180,5 +188,39 @@ describe("modes and guards", () => {
     await user.click(screen.getByRole("button", { name: "Publish" }));
     expect(await screen.findByRole("heading", { name: "Publish site content" })).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Write a headline." }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("Preview on the store", () => {
+  const LINK = "https://store.test/preview?t=abc";
+  let tab: { closed: boolean; opener: unknown; location: { href: string }; close: ReturnType<typeof vi.fn>; document: { title: string; body: { textContent: string } } };
+  beforeEach(() => {
+    tab = { closed: false, opener: {}, location: { href: "" }, close: vi.fn(), document: { title: "", body: { textContent: "" } } };
+    vi.stubGlobal("open", vi.fn(() => tab));
+  });
+  it("saves typed changes first, then opens the preview in a new tab", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? [200, siteJson({ draft_revision: 2 })] : url.endsWith("/preview-link") ? [200, { url: LINK, expires_at: "x" }] : undefined)]);
+    show(site());
+    await user.type(screen.getByLabelText("Eyebrow"), "!");
+    await user.click(screen.getByRole("button", { name: "Preview on the store" }));
+    await waitFor(() => expect(tab.location.href).toBe(LINK));
+    expect(calls.map((c) => c.init.method)).toEqual(["PUT", "POST"]);
+  });
+  it("is off without content.edit", () => {
+    granted = ["content.view"];
+    show(site());
+    expect(screen.getByRole("button", { name: "Preview on the store" })).toBeDisabled();
+  });
+});
+
+describe("?publish=1", () => {
+  it("opens the Publish dialog once and removes the parameter", async () => {
+    search = "publish=1";
+    stubApi([(url) => (url.includes("/diff") ? ([200, { from_label: "Live", to_label: "Draft", changes: [], unchanged_count: 0 }] as [number, unknown]) : undefined)]);
+    show(site({ draft_revision: 3 }));
+    expect(await screen.findByRole("heading", { name: /^Publish site content/ })).toBeInTheDocument();
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(replace).toHaveBeenCalledWith("/site");
   });
 });

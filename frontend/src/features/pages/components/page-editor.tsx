@@ -15,7 +15,9 @@ import { PublishDialogs } from "@/features/publish/components/publish-dialogs";
 import type { Ask, PublishFacts } from "@/features/publish/lib/facts";
 import { reloadSite } from "@/features/site/api/hooks";
 import type { Site } from "@/features/site/api/schemas";
+import { PreviewButton } from "@/features/site/components/preview-button";
 import { SiteBar } from "@/features/site/components/site-bar";
+import { usePublishParam } from "@/features/site/lib/use-publish-param";
 import { useTransientMessage } from "@/hooks/use-transient-message";
 import { ApiError } from "@/lib/api/client";
 
@@ -27,9 +29,6 @@ import { PageSettings } from "./page-settings";
 import { SectionList } from "./section-list";
 
 const SAVE_NOTE = "Some fields need a look. They are marked above.";
-
-/** Where "Preview on the store" goes once the preview link is built (another piece of work). Left empty until then. */
-const PREVIEW_SLOT: React.ReactNode = null;
 
 function jumpToReadiness() {
   document.getElementById("pages-readiness")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
@@ -98,11 +97,13 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
   };
   const reset = (s: Site) => setBase({ values: toPagesForm(s), revision: s.draft_revision ?? null });
 
-  const doSave = () => {
+  /** Saves the draft. `done` hears whether it worked, for "Preview on the store" which saves first. */
+  const doSave = (done?: (saved: boolean) => void) => {
     setAttempted(true);
     setProblem(null);
     if (Object.keys(live).length > 0) {
       setProblem(SAVE_NOTE);
+      done?.(false);
       return;
     }
     save(values, base.revision, {
@@ -112,8 +113,10 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
         setAttempted(false);
         setJustAdded(null);
         showNotice("Draft saved");
+        done?.(true);
       },
       onError: (e) => {
+        done?.(false);
         if (e instanceof ApiError && e.code === "STALE_VERSION") return setStale(true);
         const mapped = mapPagesError(e, values, id);
         setApiErrors(mapped.errors);
@@ -166,6 +169,7 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
     dirty,
   };
   const publishReason = dirty ? "Save the draft first, then publish." : !hasDraft ? "There are no changes to publish." : null;
+  usePublishParam(can("publish.run") && hasDraft && !dirty, () => setAsk("publish"));
   const pageReadiness = site.readiness.filter((i) => i.section === "pages");
 
   if (!isHome && !page) return null;
@@ -261,8 +265,8 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
         canPublish={can("publish.run")}
         problem={problem}
         publishReason={publishReason}
-        previewSlot={PREVIEW_SLOT}
-        onSave={doSave}
+        previewSlot={<PreviewButton canEdit={canEdit} dirty={dirty} hasDraft={hasDraft} disabled={isPending} ensureSaved={() => new Promise<boolean>((done) => doSave(done))} onProblem={setProblem} />}
+        onSave={() => doSave()}
         onDiscard={() => (dirty ? (setValues(base.values), clearErrors(), setAttempted(false)) : setAsk("discard"))}
         onPublish={() => setAsk("publish")}
         onHistory={() => setAsk("history")}
