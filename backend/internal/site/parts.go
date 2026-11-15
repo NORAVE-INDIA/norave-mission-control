@@ -6,7 +6,7 @@ package site
 // empty says whether a save carries nothing at all.
 func (in DraftInput) empty() bool {
 	return in.Home == nil && in.Footer == nil && in.Announcement == nil && in.Nav == nil && in.Brand == nil &&
-		in.Contact == nil && in.Fonts == nil && in.SEO == nil && in.Mode == nil && in.Redirects == nil && in.Pages == nil && in.Theme == nil
+		in.Contact == nil && in.Fonts == nil && in.SEO == nil && in.Mode == nil && in.Redirects == nil && in.Pages == nil && in.Theme == nil && in.Emails == nil
 }
 
 // checkParts validates every part sent with a save, except the home text, and returns each as the payload stores
@@ -45,6 +45,10 @@ func checkParts(in DraftInput) (map[string]any, map[string]string) {
 	if in.Theme != nil {
 		v, more := checkTheme(*in.Theme)
 		add("theme", v, more)
+	}
+	if in.Emails != nil {
+		v, more := checkEmails(*in.Emails)
+		add("emails", v, more) // only the kinds sent; SaveDraft merges them into the draft's
 	}
 	if in.SEO != nil {
 		v, more := checkSEO(*in.SEO)

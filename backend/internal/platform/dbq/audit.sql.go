@@ -10,6 +10,24 @@ import (
 	"time"
 )
 
+const countAuditActionSince = `-- name: CountAuditActionSince :one
+SELECT count(*) FROM admin.audit_log
+WHERE actor_id = $1::uuid AND action = $2::text AND created_at > $3::timestamptz
+`
+
+type CountAuditActionSinceParams struct {
+	ActorID string    `json:"actor_id"`
+	Action  string    `json:"action"`
+	Since   time.Time `json:"since"`
+}
+
+func (q *Queries) CountAuditActionSince(ctx context.Context, arg CountAuditActionSinceParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countAuditActionSince, arg.ActorID, arg.Action, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countAuditLog = `-- name: CountAuditLog :one
 SELECT count(*) FROM admin.audit_log
 WHERE ($1::uuid IS NULL OR actor_id = $1::uuid)
