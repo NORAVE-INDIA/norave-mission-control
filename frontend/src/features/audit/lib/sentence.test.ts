@@ -131,6 +131,12 @@ describe("People sentences", () => {
     expect(ACTION_OPTIONS.map((o) => o.value)).toEqual(expect.arrayContaining(["people.removed", "people.list_exported", "people.list_told"]));
   });
 
+  it("reads a leads download with its count", () => {
+    expect(describeAudit({ ...row, action: "leads.exported", entity: "lead", after: { leads: 1 } })).toBe("Downloaded 1 lead");
+    expect(describeAudit({ ...row, action: "leads.exported", entity: "lead", after: { leads: 40 } })).toBe("Downloaded 40 leads");
+    expect(ACTION_OPTIONS.map((o) => o.value)).toContain("leads.exported");
+  });
+
   it("reads an opened contact without showing it", () => {
     expect(describeAudit({ ...row, action: "people.revealed", after: { phone: true, email: false } })).toBe("Opened a person's full mobile number and email");
     expect(ACTION_OPTIONS.map((o) => o.value)).toContain("people.revealed");

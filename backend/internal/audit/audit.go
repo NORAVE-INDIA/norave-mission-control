@@ -130,6 +130,7 @@ const (
 	ActionLeadsSaved  = "leads.saved"
 	ActionLeadUpdated = "lead.updated"
 	ActionLeadDeleted = "lead.deleted"
+	ActionLeadsExport = "leads.exported"
 	// Seller details on invoices.
 	ActionSellerSaved    = "seller.saved"
 	ActionSignatureAdded = "seller.signature_added"

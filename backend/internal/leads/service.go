@@ -19,6 +19,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/csvsafe"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
@@ -317,11 +318,17 @@ func (s *Service) Summary(ctx context.Context) (Summary, error) {
 	return out, nil
 }
 
-// ExportCSV writes every lead as a CSV for the phone or a sheet.
-func (s *Service) ExportCSV(ctx context.Context, w io.Writer) error {
+// ExportCSV writes every lead as a CSV for the phone or a sheet. Names, addresses and websites come from outside
+// (Google Places, the scraper, an imported file), so every cell is made safe to open in a spreadsheet, and the
+// download is written to the audit log before anything is sent.
+func (s *Service) ExportCSV(ctx context.Context, actor Actor, w io.Writer) error {
 	rows, err := s.q.ExportLeads(ctx)
 	if err != nil {
 		return fmt.Errorf("export leads: %w", err)
+	}
+	if err := audit.Record(ctx, s.q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionLeadsExport,
+		Entity: audit.EntityLead, After: map[string]any{"leads": len(rows)}}); err != nil {
+		return fmt.Errorf("record the download: %w", err)
 	}
 	cw := csv.NewWriter(w)
 	_ = cw.Write([]string{"Kind", "Name", "Category", "Phone", "Website", "Address", "City", "Google Maps", "Rating", "Reviews", "Source", "Status", "Notes", "Next follow up", "Added"})
@@ -333,8 +340,8 @@ func (s *Service) ExportCSV(ctx context.Context, w io.Writer) error {
 		if n := intOf(r.Reviews); n != nil {
 			reviews = strconv.Itoa(*n)
 		}
-		_ = cw.Write([]string{r.Kind, r.Name, deref(r.Category), deref(r.Phone), deref(r.Website), deref(r.Address), deref(r.City), deref(r.MapsUrl),
-			rating, reviews, r.Source, r.Status, r.Notes, dateOf(r.NextFollowUp), r.CreatedAt.In(ist).Format("2 Jan 2006")})
+		_ = cw.Write(csvsafe.Row(r.Kind, r.Name, deref(r.Category), deref(r.Phone), deref(r.Website), deref(r.Address), deref(r.City), deref(r.MapsUrl),
+			rating, reviews, r.Source, r.Status, r.Notes, dateOf(r.NextFollowUp), r.CreatedAt.In(ist).Format("2 Jan 2006")))
 	}
 	cw.Flush()
 	return cw.Error()

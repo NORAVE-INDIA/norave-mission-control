@@ -43,7 +43,7 @@ func Routes(r chi.Router, s *Service) {
 		defer cancel()
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="norave-leads.csv"`)
-		if err := s.ExportCSV(ctx, w); err != nil {
+		if err := s.ExportCSV(ctx, actorOf(r), w); err != nil {
 			httpapi.Fail(w, r, err)
 		}
 	})

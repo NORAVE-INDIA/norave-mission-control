@@ -47,6 +47,7 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "leads.saved", label: "Leads added" },
   { value: "lead.updated", label: "Lead changed" },
   { value: "lead.deleted", label: "Lead deleted" },
+  { value: "leads.exported", label: "Leads downloaded" },
   { value: "look.created", label: "Look added" },
   { value: "look.updated", label: "Look changed" },
   { value: "look.reordered", label: "Looks reordered" },
@@ -248,6 +249,10 @@ export function describeCatalogAudit(item: AuditItem): string | null {
     case "lead.deleted": {
       const b = item.before as { name?: string } | null;
       return `Deleted the lead ${b?.name ?? ""}`.trim();
+    }
+    case "leads.exported": {
+      const n = (item.after as { leads?: number } | null)?.leads ?? 0;
+      return `Downloaded ${n} ${n === 1 ? "lead" : "leads"}`;
     }
     case "look.created":
       return `Added ${lookName(item)}`;
