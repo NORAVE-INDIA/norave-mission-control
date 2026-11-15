@@ -142,6 +142,13 @@ const (
 	ActionInvoiceEmailed    = "invoice.emailed"
 )
 
+// Actions recorded by the team device link of the visit counter.
+const (
+	ActionTeamLinkMade   = "analytics.team_link_made"
+	ActionTeamKeyCreated = "analytics.team_key_created"
+	ActionTeamKeyChanged = "analytics.team_key_changed"
+)
+
 // UnknownVisitor labels a failed sign in where nobody was identified.
 const UnknownVisitor = "unknown visitor"
 
@@ -165,6 +172,7 @@ const (
 	EntityLook        = "look"
 	EntitySeller      = "seller"
 	EntityInvoice     = "invoice"
+	EntityAnalytics   = "analytics"
 )
 
 // Entry is one thing that happened.

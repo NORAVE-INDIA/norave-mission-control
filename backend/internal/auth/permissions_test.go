@@ -49,7 +49,7 @@ func TestPermissionsDefaultDeny(t *testing.T) {
 	if got := PermissionsFor("nobody"); len(got) != 0 {
 		t.Errorf("unknown role must have no permissions, got %v", got)
 	}
-	if got := PermissionsFor("viewer"); len(got) != 6 || got[0] != "dashboard.view" || got[2] != "media.view" || got[3] != "catalog.view" || got[4] != "content.view" || got[5] != "amazon.view" {
+	if got := PermissionsFor("viewer"); len(got) != 7 || got[0] != "dashboard.view" || got[2] != "media.view" || got[3] != "catalog.view" || got[4] != "content.view" || got[5] != "amazon.view" || got[6] != "analytics.view" {
 		t.Errorf("viewer permissions = %v", got)
 	}
 }
@@ -95,6 +95,18 @@ func TestInvoicePermissions(t *testing.T) {
 		got := row{Can(role, PermSellerView), Can(role, PermSellerManage), Can(role, PermInvoicesView), Can(role, PermInvoicesIssue), Can(role, PermInvoicesCancel)}
 		if got != w {
 			t.Errorf("%s: got %+v, want %+v", role, got, w)
+		}
+	}
+}
+
+func TestAnalyticsPermissions(t *testing.T) {
+	for _, role := range []string{RoleOwner, RoleAdmin, RoleEditor, RoleOperations, RoleFinance, RoleViewer} {
+		if !Can(role, PermAnalyticsView) {
+			t.Errorf("%s must see visits", role)
+		}
+		want := role == RoleOwner || role == RoleAdmin
+		if Can(role, PermAnalyticsManage) != want {
+			t.Errorf("%s manage = %v, want %v", role, !want, want)
 		}
 	}
 }
