@@ -121,3 +121,13 @@ describe("Amazon sentences", () => {
     expect(ACTION_OPTIONS.map((o) => o.value)).toEqual(expect.arrayContaining(["amazon.checked", "variant.amazon_sku_set"]));
   });
 });
+
+describe("People sentences", () => {
+  const row = { id: "1", created_at: "2026-11-15T10:15:00Z", actor_label: "Simran Dhindsa", action: "", entity: "people", entity_id: "x", before: null, after: null, ip: null };
+  it("reads a removal, a download and a told list without any number or email", () => {
+    expect(describeAudit({ ...row, action: "people.removed", after: { lists: 2, list_names: ["Ranch Hat", "Belts"] } })).toContain("Removed a person who was on 2 lists (Ranch Hat, Belts)");
+    expect(describeAudit({ ...row, action: "people.list_exported", after: { list: "Ranch Hat", people: 1 } })).toContain("Downloaded the Ranch Hat list, 1 person");
+    expect(describeAudit({ ...row, action: "people.list_told", after: { list: "Ranch Hat", people: 12 } })).toContain("Marked the Ranch Hat list as told, 12 people");
+    expect(ACTION_OPTIONS.map((o) => o.value)).toEqual(expect.arrayContaining(["people.removed", "people.list_exported", "people.list_told"]));
+  });
+});

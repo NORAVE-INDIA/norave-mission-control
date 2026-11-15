@@ -14,7 +14,7 @@ import { formatDateIst, formatDateTime } from "@/lib/format";
 
 import { usePerson, useRemovePerson } from "../api/hooks";
 import type { Join, PersonVisit } from "../api/schemas";
-import { toldText, whoText } from "../lib/people";
+import { whoText } from "../lib/people";
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
@@ -30,7 +30,7 @@ function ListLine({ join }: { join: Join }) {
     <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b border-border py-2.5 last:border-b-0">
       <span className="text-sm text-foreground">{join.name}</span>
       <span className="text-xs text-muted-foreground">
-        Joined {formatDateIst(new Date(join.joined_at))}, {toldText(join.told_at).toLowerCase()}
+        Joined {formatDateIst(new Date(join.joined_at))}, {join.told_at ? `told ${formatDateIst(new Date(join.told_at))}` : "not told yet"}
       </span>
     </li>
   );

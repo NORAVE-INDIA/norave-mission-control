@@ -48,6 +48,27 @@ describe("product editor", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
+  it("chooses how the product is sold from three choices, each with its hint, and saves it with the other fields", async () => {
+    granted = ["catalog.view", "catalog.manage"];
+    const user = userEvent.setup();
+    show(product({ sell_state: "notify" }));
+    const choice = screen.getByRole("combobox", { name: "How it is sold" });
+    expect(choice).toHaveTextContent("Notify me");
+    expect(screen.getByText("Shoppers leave their number or email to hear when it opens. They cannot buy yet.", { selector: "p" })).toBeInTheDocument();
+    await user.click(choice);
+    expect(await screen.findAllByRole("option")).toHaveLength(3);
+    await user.click(screen.getByRole("option", { name: /Pre-order/ }));
+    expect(screen.getByText("Shoppers see that reservations open here soon. They cannot buy yet.", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("a viewer sees how it is sold but cannot change it", () => {
+    granted = ["catalog.view"];
+    show(product({ sell_state: "ready" }));
+    expect(screen.getByRole("combobox", { name: "How it is sold" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "How it is sold" })).toHaveTextContent("Ready to ship");
+  });
+
   it("typing makes the changes unsaved, and Discard puts them back", async () => {
     granted = ["catalog.view", "catalog.manage"];
     const user = userEvent.setup();

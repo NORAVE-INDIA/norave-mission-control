@@ -134,6 +134,31 @@ describe("apiSend", () => {
   });
 });
 
+describe("apiDownload", () => {
+  it("returns the file and the name the server suggested", async () => {
+    const { apiDownload } = await load("same-origin");
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("a,b", { status: 200, headers: { "Content-Disposition": 'attachment; filename="norave-ranch-hat-list-2026-11-15.csv"' } }))));
+    const out = await apiDownload("/v1/lists/product/p1/export");
+    expect(out.fileName).toBe("norave-ranch-hat-list-2026-11-15.csv");
+    expect(await out.blob.text()).toBe("a,b");
+    vi.unstubAllGlobals();
+  });
+
+  it("asks for a fresh code, then tries once more, and says why when it is refused", async () => {
+    const { apiDownload, setStepUpHandler } = await load("same-origin");
+    const handler = vi.fn(() => Promise.resolve(true));
+    setStepUpHandler(handler);
+    const fetchMock = vi.fn().mockImplementationOnce(() => reply(403, errBody("STEP_UP_REQUIRED"))).mockImplementationOnce(() => Promise.resolve(new Response("x", { status: 200 })));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(apiDownload("/v1/lists/product/p1/export")).resolves.toMatchObject({ fileName: "download" });
+    expect(handler).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.stubGlobal("fetch", vi.fn(() => reply(403, errBody("FORBIDDEN"))));
+    await expect(apiDownload("/v1/lists/product/p1/export")).rejects.toMatchObject({ code: "FORBIDDEN" });
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("safeNext", () => {
   it("only allows paths inside this site", async () => {
     const { safeNext, loginUrl } = await load("same-origin");

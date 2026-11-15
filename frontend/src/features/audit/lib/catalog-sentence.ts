@@ -70,6 +70,9 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "invoice.discarded", label: "Invoice draft discarded" },
   { value: "invoice.downloaded", label: "Invoice PDF downloaded" },
   { value: "invoice.emailed", label: "Invoice emailed" },
+  { value: "people.removed", label: "Person removed" },
+  { value: "people.list_exported", label: "List downloaded" },
+  { value: "people.list_told", label: "List marked as told" },
   { value: "subbrand.created", label: "Sub brand created" },
   { value: "subbrand.updated", label: "Sub brand changed" },
   { value: "subbrand.deleted", label: "Sub brand deleted" },
@@ -323,6 +326,19 @@ export function describeCatalogAudit(item: AuditItem): string | null {
     case "invoice.emailed": {
       const a = item.after as { name?: string; to?: string } | null;
       return `Emailed invoice ${a?.name ?? ""}${a?.to ? ` to ${a.to}` : ""}`;
+    }
+    case "people.removed": {
+      const a = item.after as { lists?: number; list_names?: string[] } | null;
+      const names = a?.list_names?.length ? ` (${a.list_names.join(", ")})` : "";
+      return `Removed a person who was on ${a?.lists ?? 0} ${a?.lists === 1 ? "list" : "lists"}${names}`;
+    }
+    case "people.list_exported": {
+      const a = item.after as { list?: string; people?: number } | null;
+      return `Downloaded the ${a?.list ?? "a"} list, ${a?.people ?? 0} ${a?.people === 1 ? "person" : "people"}`;
+    }
+    case "people.list_told": {
+      const a = item.after as { list?: string; people?: number } | null;
+      return `Marked the ${a?.list ?? "a"} list as told, ${a?.people ?? 0} ${a?.people === 1 ? "person" : "people"}`;
     }
     case "variant.amazon_sku_set": {
       const a = item.after as { name?: string; sku?: string; amazon_sku?: string | null } | null;
