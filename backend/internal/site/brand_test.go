@@ -141,3 +141,12 @@ func TestOfficerLink(t *testing.T) {
 		t.Error("with an officer the link lands")
 	}
 }
+
+func TestOfficerLinkWithEmailOnly(t *testing.T) {
+	// The owner's choice: an officer by title and email, no name. Links to their block on the contact page land.
+	c := Contact{Grievance: Grievance{Designation: "Grievance Officer", Email: "g@b.co"}}
+	p := pages{contact: c.hasPage(), officer: c.Grievance.Email != ""}
+	if live, err := p.live(t.Context(), "/contact#grievance-officer"); err != nil || !live {
+		t.Fatalf("an email only officer should be linkable: %v %v", live, err)
+	}
+}

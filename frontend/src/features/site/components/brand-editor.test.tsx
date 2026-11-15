@@ -77,8 +77,8 @@ describe("brand and contact", () => {
     const user = userEvent.setup();
     Element.prototype.scrollIntoView = vi.fn();
     stubApi([]);
-    show(site({ readiness: [{ code: "NO_GRIEVANCE_OFFICER", message: "Name the grievance officer. The e-commerce rules ask for one before you sell.", section: "contact", level: "warning" }] }));
-    await user.click(screen.getByRole("link", { name: /Name the grievance officer/ }));
-    expect(within(screen.getByRole("group", { name: "Grievance officer" })).getByLabelText("Name")).toHaveFocus();
+    show(site({ readiness: [{ code: "NO_GRIEVANCE_OFFICER", message: "Add the grievance officer's email. The e-commerce rules ask for one before you sell.", section: "contact", level: "warning" }] }));
+    await user.click(screen.getByRole("link", { name: /Add the grievance officer's email/ }));
+    expect(within(screen.getByRole("group", { name: "Grievance officer" })).getByLabelText("Email")).toHaveFocus();
   });
 });

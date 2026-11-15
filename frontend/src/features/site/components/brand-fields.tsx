@@ -59,7 +59,7 @@ export function ContactFields({ values, errors, disabled, onChange }: Props) {
           <Input {...fieldProps(ids.gRole, errors["contact.grievance.designation"])} value={values.officer.designation} disabled={disabled} placeholder="Proprietor" onChange={(e) => officer({ designation: e.target.value })} autoComplete="off" className={INPUT} />
         </FormField>
         <FormField id={ids.gEmail} label="Email" error={errors["contact.grievance.email"]}>
-          <Input {...fieldProps(ids.gEmail, errors["contact.grievance.email"])} type="email" inputMode="email" value={values.officer.email} disabled={disabled} onChange={(e) => officer({ email: e.target.value })} autoComplete="off" className={INPUT} />
+          <Input {...fieldProps(ids.gEmail, errors["contact.grievance.email"])} data-site-field="grievanceEmail" type="email" inputMode="email" value={values.officer.email} disabled={disabled} onChange={(e) => officer({ email: e.target.value })} autoComplete="off" className={INPUT} />
         </FormField>
         <FormField id={ids.gPhone} label="Phone" error={errors["contact.grievance.phone"]} hint="Optional">
           <Input {...fieldProps(ids.gPhone, errors["contact.grievance.phone"], true)} type="tel" inputMode="tel" value={values.officer.phone} disabled={disabled} onChange={(e) => officer({ phone: e.target.value })} autoComplete="off" className={INPUT} />
