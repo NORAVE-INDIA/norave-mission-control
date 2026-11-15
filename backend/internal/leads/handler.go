@@ -13,8 +13,9 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 )
 
-// Routes registers the leads routes. A nil service registers nothing.
-func Routes(r chi.Router, s *Service) {
+// Routes registers the leads routes. The download of every lead asks for a fresh code or password first (stepUp),
+// like every export. A nil service registers nothing.
+func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	if s == nil {
 		return
 	}
@@ -38,14 +39,20 @@ func Routes(r chi.Router, s *Service) {
 		out, err := s.Summary(ctx)
 		reply(w, r, out, err)
 	})
-	view.Get("/leads/export.csv", func(w http.ResponseWriter, r *http.Request) {
+	view.With(stepUp).Get("/leads/export.csv", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
+		file, err := s.ExportCSV(ctx, actorOf(r))
+		if err != nil {
+			httpapi.Fail(w, r, err) // a plain error, never a half file saved as the download
+			return
+		}
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="norave-leads.csv"`)
-		if err := s.ExportCSV(ctx, actorOf(r), w); err != nil {
-			httpapi.Fail(w, r, err)
-		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(file)))
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(file)
 	})
 	view.Get("/leads/{id}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)

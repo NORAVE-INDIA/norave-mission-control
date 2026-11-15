@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { apiGet, apiSend, noContent } from "@/lib/api/client";
+import { apiDownload, apiGet, apiSend, noContent, saveDownload } from "@/lib/api/client";
 
 import { leadListSchema, leadSchema, saveResultSchema, scrapeJobSchema, searchResultSchema, summarySchema, type LeadPatch, type Place } from "./schemas";
 
@@ -59,6 +59,11 @@ export function useStopScrape() {
     mutationFn: () => apiSend("DELETE", "/v1/leads/scrape", undefined, noContent),
     onSettled: () => qc.invalidateQueries({ queryKey: [...leadKeys.all, "scrape"] }),
   });
+}
+
+/** Saves every lead as a file on this device. Asks for a fresh code or password first (the dialog opens by itself). */
+export function useDownloadLeads() {
+  return useMutation({ mutationFn: async () => saveDownload(await apiDownload("/v1/leads/export.csv")) });
 }
 
 export function useSaveLeads() {

@@ -10,14 +10,14 @@ import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shar
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
-import { useLeads, useLeadsSummary } from "../api/hooks";
+import { useDownloadLeads, useLeads, useLeadsSummary } from "../api/hooks";
 import { LEAD_STATUSES, type Lead } from "../api/schemas";
 import { followUpText, kindLabel, statusLabel } from "../lib/contact";
 import { FindPlacesSheet } from "./find-places-sheet";
@@ -54,6 +54,7 @@ export function LeadsView() {
   const q = params.get("q") ?? "";
   const list = useLeads(q, status, "", page, size);
   const summary = useLeadsSummary();
+  const download = useDownloadLeads();
   const [finding, setFinding] = useState(false);
   const [mapping, setMapping] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -97,14 +98,15 @@ export function LeadsView() {
                 </Button>
               </>
             ) : null}
-            <a href="/v1/leads/export.csv" className={cn(buttonVariants({ variant: "outline" }), BUTTON)} download>
-              <Download aria-hidden /> Export CSV
-            </a>
+            <Button variant="outline" className={BUTTON} disabled={download.isPending} onClick={() => download.mutate()}>
+              <Download aria-hidden /> {download.isPending ? "Preparing" : "Export CSV"}
+            </Button>
           </div>
         }
       />
       <div className="mb-4 grid gap-1 text-sm" aria-live="polite">
         {notice ? <p className="text-foreground">{notice}</p> : null}
+        {download.error ? <p role="alert" className="text-danger">{errorMessage(download.error)}</p> : null}
         {summary.data && !connected && canManage ? (
           <p className="text-muted-foreground">
             {scraper ? "Search Google Maps runs on this Mac. " : ""}Find places needs a Google Places key. Add it in{" "}

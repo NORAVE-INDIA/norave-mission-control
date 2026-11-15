@@ -235,7 +235,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		site.Routes(r, siteSvc)
 		outbox.Routes(r, queue)
 		amazon.Routes(r, amazonSvc)
-		leads.Routes(r, leadsSvc)
+		leads.Routes(r, leadsSvc, stepUp)
 		analytics.Routes(r, analytics.NewService(p.Pool, cfg.StoreSecretsKey, cfg.StorePublicURL, p.Now), stepUp)
 		seller.Routes(r, seller.NewService(p.Pool, mediaBase, nil), stepUp)
 		invoice.Routes(r, invoiceSvc)
