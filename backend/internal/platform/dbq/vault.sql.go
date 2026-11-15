@@ -205,8 +205,8 @@ func (q *Queries) GetVaultRecordForUpdate(ctx context.Context, id string) (Vault
 
 const getVaultSummary = `-- name: GetVaultSummary :one
 SELECT i.id, i.name, i.category, i.hint, (i.notes_ciphertext IS NOT NULL)::boolean AS has_notes,
-       i.updated_at, COALESCE(u.full_name, '')::text AS updated_by_name,
-       i.last_revealed_at, COALESCE(r.full_name, '')::text AS last_revealed_by_name
+       i.updated_at, COALESCE(u.full_name, CASE WHEN i.updated_by IS NOT NULL THEN 'Former team member' END, '')::text AS updated_by_name,
+       i.last_revealed_at, COALESCE(r.full_name, CASE WHEN i.last_revealed_by IS NOT NULL THEN 'Former team member' END, '')::text AS last_revealed_by_name
 FROM vault.items i
 LEFT JOIN admin.staff_users u ON u.id = i.updated_by
 LEFT JOIN admin.staff_users r ON r.id = i.last_revealed_by
@@ -392,8 +392,8 @@ func (q *Queries) ListVaultCategories(ctx context.Context) ([]string, error) {
 
 const listVaultItems = `-- name: ListVaultItems :many
 SELECT i.id, i.name, i.category, i.hint, (i.notes_ciphertext IS NOT NULL)::boolean AS has_notes,
-       i.updated_at, COALESCE(u.full_name, '')::text AS updated_by_name,
-       i.last_revealed_at, COALESCE(r.full_name, '')::text AS last_revealed_by_name
+       i.updated_at, COALESCE(u.full_name, CASE WHEN i.updated_by IS NOT NULL THEN 'Former team member' END, '')::text AS updated_by_name,
+       i.last_revealed_at, COALESCE(r.full_name, CASE WHEN i.last_revealed_by IS NOT NULL THEN 'Former team member' END, '')::text AS last_revealed_by_name
 FROM vault.items i
 LEFT JOIN admin.staff_users u ON u.id = i.updated_by
 LEFT JOIN admin.staff_users r ON r.id = i.last_revealed_by
