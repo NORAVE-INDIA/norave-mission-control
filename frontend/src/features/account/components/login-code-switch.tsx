@@ -4,9 +4,7 @@ import { ShieldCheck, ShieldOff } from "lucide-react";
 import { useId, useState } from "react";
 
 import { CodeInput } from "@/components/shared/code-input";
-import { FormField, fieldProps } from "@/components/shared/form-field";
 import { FormModal } from "@/components/shared/form-modal";
-import { PasswordInput } from "@/components/shared/password-input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
@@ -25,14 +23,11 @@ export function switchMessage(e: unknown): string {
   return signInMessage(e);
 }
 
-/** Asks for the password before the login code goes off. A fresh code is asked for too, by the confirm dialog. */
+/** Confirms before the login code goes off. The fresh code the confirm dialog asks for is the only check needed. */
 function TurnOffDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const off = useLoginCodeOff();
-  const [password, setPassword] = useState("");
-  const passwordId = useId();
   const error = off.isError ? switchMessage(off.error) : null;
   const close = () => {
-    setPassword("");
     off.reset();
     onClose();
   };
@@ -48,22 +43,13 @@ function TurnOffDialog({ open, onClose }: { open: boolean; onClose: () => void }
       savingLabel="Turning off"
       destructive
       pending={off.isPending}
-      submitDisabled={password === ""}
-      onSubmit={() => {
-        if (password !== "") off.mutate({ password }, { onSuccess: close });
-      }}
+      onSubmit={() => off.mutate(undefined, { onSuccess: close })}
     >
-      <FormField id={passwordId} label="Your password" error={error ?? undefined}>
-        <PasswordInput
-          {...fieldProps(passwordId, error ?? undefined)}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          disabled={off.isPending}
-          autoComplete="current-password"
-          className="h-11"
-          autoFocus
-        />
-      </FormField>
+      {error ? (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
     </FormModal>
   );
 }
@@ -142,7 +128,7 @@ function TurnOnDialog({ enrol, onClose, onDone }: { enrol: Enrol | null; onClose
   );
 }
 
-/** The login code switch on the account page: off asks for the password, on sets up a new authenticator. */
+/** The login code switch on the account page: off asks for a fresh code, on sets up a new authenticator. */
 export function LoginCodeSwitch() {
   const { session } = useSession();
   const on = session.user.two_factor;

@@ -29,9 +29,9 @@ func wrongPassword() *httpapi.Problem {
 	return &httpapi.Problem{Status: http.StatusUnauthorized, Code: "INVALID_CODE", Message: "That password is not right."}
 }
 
-// TurnLoginCodeOff switches the login code off after the password confirms it is them. Wrong passwords
-// count toward the account lockout like any other.
-func (s *Service) TurnLoginCodeOff(ctx context.Context, p *Principal, password string) error {
+// TurnLoginCodeOff switches the login code off. The route asks for a fresh code first (RequireStepUp), which proves
+// it is the person better than their password would, so nothing more is asked here. Their other sessions end.
+func (s *Service) TurnLoginCodeOff(ctx context.Context, p *Principal) error {
 	st, err := s.q.GetStaffByID(ctx, p.StaffID)
 	if err != nil {
 		return fmt.Errorf("find account: %w", err)
@@ -39,36 +39,8 @@ func (s *Service) TurnLoginCodeOff(ctx context.Context, p *Principal, password s
 	if !st.TwoFactorOn {
 		return nil // already off
 	}
-	att, ok, err := s.reserveAttempt(ctx, st.ID)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return s.lockedFor(ctx, st.ID)
-	}
-	defer att.release(ctx)
-	good := false
-	if password != "" && st.PasswordHash != nil {
-		if good, err = VerifyPassword(ctx, password, *st.PasswordHash); err != nil {
-			return err
-		}
-	}
-	if !good {
-		att.settled = true
-		locked, err := s.registerFailure(ctx, st, true, "turn off login code")
-		if err != nil {
-			return err
-		}
-		if locked != nil {
-			return locked
-		}
-		return wrongPassword()
-	}
 	err = db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		if err := q.RefundAttempt(ctx, st.ID); err != nil {
-			return fmt.Errorf("give back try: %w", err)
-		}
 		if _, err := q.TurnLoginCodeOff(ctx, st.ID); err != nil {
 			return fmt.Errorf("turn login code off: %w", err)
 		}
@@ -83,7 +55,6 @@ func (s *Service) TurnLoginCodeOff(ctx context.Context, p *Principal, password s
 	if err != nil {
 		return err
 	}
-	att.settled = true
 	slog.InfoContext(ctx, "Login code turned off", "person", st.FullName)
 	return nil
 }
@@ -209,19 +180,11 @@ func (s *Service) TurnLoginCodeOn(ctx context.Context, p *Principal, mfaToken, c
 	return codes, nil
 }
 
-type loginCodeOffRequest struct {
-	Password string `json:"password" validate:"required,max=200"`
-}
-
 func (h *handler) loginCodeOff(w http.ResponseWriter, r *http.Request) {
-	var req loginCodeOffRequest
-	if !decode400(w, r, &req) {
-		return
-	}
 	p, _ := FromContext(r.Context())
 	ctx, cancel := deadline(r)
 	defer cancel()
-	if err := h.s.TurnLoginCodeOff(ctx, p, req.Password); err != nil {
+	if err := h.s.TurnLoginCodeOff(ctx, p); err != nil {
 		httpapi.Fail(w, r, err)
 		return
 	}

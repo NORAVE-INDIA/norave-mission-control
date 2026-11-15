@@ -25,17 +25,14 @@ func TestLoginCodeOffAndOnAgain(t *testing.T) {
 	}
 
 	// Turning it off needs a fresh code first: an open session alone cannot switch it off.
-	if r := b.post("/v1/auth/login-code/off", map[string]string{"password": testPassword}); r.code != 403 || r.errCode() != "STEP_UP_REQUIRED" {
+	if r := b.post("/v1/auth/login-code/off", map[string]string{}); r.code != 403 || r.errCode() != "STEP_UP_REQUIRED" {
 		t.Fatalf("turn off without a fresh code: %d %s", r.code, r.body)
 	}
 	if r := b.post("/v1/auth/step-up", map[string]string{"code": e.nextCode(p)}); r.code != 200 {
 		t.Fatalf("step up before turning off: %d %s", r.code, r.body)
 	}
-	// Then the right password, and a wrong one says so without signing anyone out.
-	if r := b.post("/v1/auth/login-code/off", map[string]string{"password": "not-the-password-123"}); r.code != 401 || r.errCode() != "INVALID_CODE" {
-		t.Fatalf("wrong password to turn off: %d %s", r.code, r.body)
-	}
-	if r := b.post("/v1/auth/login-code/off", map[string]string{"password": testPassword}); r.code != 204 {
+	// The fresh code is the confirmation: nothing more is asked.
+	if r := b.post("/v1/auth/login-code/off", map[string]string{}); r.code != 204 {
 		t.Fatalf("turn off: %d %s", r.code, r.body)
 	}
 	if s := b.get("/v1/auth/session"); user(s)["two_factor"] != false {

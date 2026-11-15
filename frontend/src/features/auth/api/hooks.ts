@@ -155,11 +155,11 @@ function setLoginCode(qc: QueryClient, on: boolean) {
   qc.setQueryData<SessionBody>(authKeys.session(), (old) => (old ? { ...old, user: { ...old.user, two_factor: on } } : old));
 }
 
-/** Turns the login code off; the password confirms it. */
+/** Turns the login code off; the fresh code asked for by the confirm dialog confirms it. */
 export function useLoginCodeOff() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { password: string }) => apiSend("POST", "/v1/auth/login-code/off", v, noContent, { redirectOn401: false }),
+    mutationFn: () => apiSend("POST", "/v1/auth/login-code/off", {}, noContent, { redirectOn401: false }),
     onSuccess: () => setLoginCode(qc, false),
   });
 }
