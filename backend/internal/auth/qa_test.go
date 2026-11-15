@@ -22,18 +22,18 @@ func TestIsQAEmail(t *testing.T) {
 	}
 }
 
-// A QA account works on a development run only. Everything else is blocked,
-// and a real address is never blocked.
-func TestQABlockedOnlyOutsideDevelopment(t *testing.T) {
-	dev := &Service{set: Settings{Dev: true}}
-	live := &Service{set: Settings{Dev: false}}
-	if dev.qaBlocked("qa-owner@qa.invalid") {
-		t.Error("a development run must allow a QA account")
+// A QA account works on development and staging runs. Production, and any run
+// that was not told it may, blocks it. A real address is never blocked.
+func TestQABlockedOnlyWhereNotAllowed(t *testing.T) {
+	allowed := &Service{set: Settings{AllowQA: true}}
+	blocked := &Service{set: Settings{}} // the zero value fails closed
+	if allowed.qaBlocked("qa-owner@qa.invalid") {
+		t.Error("a development or staging run must allow a QA account")
 	}
-	if !live.qaBlocked("qa-owner@qa.invalid") {
-		t.Error("outside development a QA account must be blocked")
+	if !blocked.qaBlocked("qa-owner@qa.invalid") {
+		t.Error("a run that is not told to allow QA accounts must block them")
 	}
-	for _, s := range []*Service{dev, live} {
+	for _, s := range []*Service{allowed, blocked} {
 		if s.qaBlocked("simran@norave.in") {
 			t.Error("a real account must never be blocked")
 		}

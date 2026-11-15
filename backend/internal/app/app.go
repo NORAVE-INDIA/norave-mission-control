@@ -114,7 +114,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		avatarBase = mediaBase
 	}
 	authSvc := auth.NewService(p.Pool, auth.Settings{
-		PublicBaseURL: cfg.PublicBaseURL, SessionSecret: cfg.SessionSecret, TOTPKey: cfg.TOTPKey, Dev: cfg.IsDev(), DevSkip2FA: cfg.DevSkip2FA, LooseSignInLimits: cfg.LooseSignInLimits,
+		PublicBaseURL: cfg.PublicBaseURL, SessionSecret: cfg.SessionSecret, TOTPKey: cfg.TOTPKey, Dev: cfg.IsDev(), AllowQA: cfg.Env == config.EnvDevelopment || cfg.Env == config.EnvStaging, DevSkip2FA: cfg.DevSkip2FA, LooseSignInLimits: cfg.LooseSignInLimits,
 		MediaBaseURL: avatarBase,
 	}, ts, p.Now)
 	store := p.Store

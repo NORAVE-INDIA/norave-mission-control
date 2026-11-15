@@ -11,17 +11,17 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 )
 
-// QA accounts (@qa.invalid) work on a development run only. These tests run the
-// same database through two routers: the normal one (a development run) and one
-// built as staging. A QA account must work on the first and look like a person
-// who does not exist on the second, while real accounts behave the same on both.
+// QA accounts (@qa.invalid) work on development and staging, never on production.
+// These tests run the same database through routers built for each environment.
+// A QA account must work on development and staging and look like a person who
+// does not exist on production, while real accounts behave the same on all.
 
-// stagingBrowser is a browser that talks to a router built as a staging run
-// over the same database.
-func (e *env) stagingBrowser() *browser {
+// envBrowser is a browser that talks to a router built for the named
+// environment over the same database.
+func (e *env) envBrowser(name string) *browser {
 	e.t.Helper()
 	cfg := e.cfg
-	cfg.Env = "staging"
+	cfg.Env = name
 	deps := httpapi.Deps{
 		Env: cfg.Env, Version: "test", RateLimitPerMin: 100000, RequestTimeout: 20 * time.Second, DB: e.pg, Started: time.Now(),
 	}
@@ -56,16 +56,16 @@ func (e *env) qaJoin(role string) *person {
 	p := &person{id: id, email: email, name: name, role: role, b: e.newBrowser()}
 	acc := p.b.post("/v1/auth/invites/"+token+"/accept", map[string]string{"password": testPassword})
 	if acc.code != 200 {
-		e.t.Fatalf("QA accept on a development run: %d %s", acc.code, acc.body)
+		e.t.Fatalf("QA accept on development: %d %s", acc.code, acc.body)
 	}
 	p.secret = acc.str("secret")
 	if r := p.b.post("/v1/auth/invites/"+token+"/2fa", map[string]string{"code": e.codeNow(p)}); r.code != 200 {
-		e.t.Fatalf("QA enrolment on a development run: %d %s", r.code, r.body)
+		e.t.Fatalf("QA enrolment on development: %d %s", r.code, r.body)
 	}
 	return p
 }
 
-func TestQAInviteIsARealLinkOnDevelopmentAndABadOneElsewhere(t *testing.T) {
+func TestQAInviteIsARealLinkOnDevelopmentAndABadOneProduction(t *testing.T) {
 	e := newEnv(t)
 	email := e.prefix + randHex(5) + "@qa.invalid"
 	var id string
@@ -78,31 +78,31 @@ func TestQAInviteIsARealLinkOnDevelopmentAndABadOneElsewhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := strings.TrimPrefix(link.URL, e.baseURL+"/invite/")
-	live := e.stagingBrowser()
+	live := e.envBrowser("production")
 	unknown := live.get("/v1/auth/invites/not-a-real-token")
 	if r := live.get("/v1/auth/invites/" + token); r.code != unknown.code || r.errCode() != unknown.errCode() || r.str("error", "message") != unknown.str("error", "message") {
-		t.Fatalf("outside development a QA invite must look like a bad link: %d %s", r.code, r.body)
+		t.Fatalf("on production a QA invite must look like a bad link: %d %s", r.code, r.body)
 	}
 	if r := live.post("/v1/auth/invites/"+token+"/accept", map[string]string{"password": testPassword}); r.code != 404 || r.errCode() != "INVITE_NOT_FOUND" {
-		t.Fatalf("outside development a QA invite cannot be accepted: %d %s", r.code, r.body)
+		t.Fatalf("on production a QA invite cannot be accepted: %d %s", r.code, r.body)
 	}
 	if r := live.post("/v1/auth/invites/"+token+"/2fa", map[string]string{"code": "123456"}); r.code != 404 || r.errCode() != "INVITE_NOT_FOUND" {
-		t.Fatalf("outside development a QA invite cannot finish enrolment: %d %s", r.code, r.body)
+		t.Fatalf("on production a QA invite cannot finish enrolment: %d %s", r.code, r.body)
 	}
 	if r := live.post("/v1/auth/invites/"+token+"/skip-code", nil); r.code != 404 || r.errCode() != "INVITE_NOT_FOUND" {
-		t.Fatalf("outside development a QA invite cannot skip the code: %d %s", r.code, r.body)
+		t.Fatalf("on production a QA invite cannot skip the code: %d %s", r.code, r.body)
 	}
 	dev := e.newBrowser()
 	if r := dev.get("/v1/auth/invites/" + token); r.code != 200 || r.str("email") != email {
-		t.Fatalf("a development run opens a QA invite: %d %s", r.code, r.body)
+		t.Fatalf("development opens a QA invite: %d %s", r.code, r.body)
 	}
 }
 
-func TestQASignInAndSessionWorkOnDevelopmentOnly(t *testing.T) {
+func TestQASignInAndSessionWorkOnDevelopmentAndStagingNotProduction(t *testing.T) {
 	e := newEnv(t)
 	qa := e.qaJoin(auth.RoleViewer)
 	real := e.join(auth.RoleViewer)
-	live := e.stagingBrowser
+	live := func() *browser { return e.envBrowser("production") }
 
 	// Development: the QA account signs in and its session is a session.
 	dev := e.signIn(qa)
@@ -110,33 +110,33 @@ func TestQASignInAndSessionWorkOnDevelopmentOnly(t *testing.T) {
 		t.Fatalf("QA session on development: %d %s", r.code, r.body)
 	}
 
-	// Elsewhere: that same cookie is no session at all.
+	// Production: that same cookie is no session at all.
 	cookie := dev.cookie(auth.SessionCookie)
 	other := live()
 	other.cookies[auth.SessionCookie] = cookie
 	anon := live().get("/v1/auth/session")
 	if r := other.get("/v1/auth/session"); r.code != anon.code || r.errCode() != anon.errCode() {
-		t.Fatalf("outside development a QA session must be no session: %d %s (a visitor gets %d)", r.code, r.body, anon.code)
+		t.Fatalf("on production a QA session must be no session: %d %s (a visitor gets %d)", r.code, r.body, anon.code)
 	}
 
-	// Elsewhere: sign in with the right password answers like an email nobody has.
+	// Production: sign in with the right password answers like an email nobody has.
 	ghost := live().post("/v1/auth/login", loginBody(e.ghostEmail(), testPassword, goodTurnstile))
 	if ghost.code != 401 {
 		t.Fatalf("unknown email: %d %s", ghost.code, ghost.body)
 	}
 	r := live().post("/v1/auth/login", loginBody(qa.email, testPassword, goodTurnstile))
 	if r.code != ghost.code || r.errCode() != ghost.errCode() || r.str("error", "message") != ghost.str("error", "message") {
-		t.Fatalf("a QA sign in outside development must look like an unknown email: %d %s vs %d %s", r.code, r.body, ghost.code, ghost.body)
+		t.Fatalf("a QA sign in on production must look like an unknown email: %d %s vs %d %s", r.code, r.body, ghost.code, ghost.body)
 	}
 	if got := r.header.Get("Set-Cookie"); got != "" {
-		t.Fatalf("no challenge cookie may be set for a QA sign in outside development: %q", got)
+		t.Fatalf("no challenge cookie may be set for a QA sign in on production: %q", got)
 	}
 	// It is still audited as a failed sign in, like any unknown email.
 	if e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.sign_in_failed' AND actor_label = 'unknown visitor' AND after->>'email' = $1`, auth.MaskEmail(qa.email)) < 1 {
 		t.Fatal("a refused QA sign in must still be recorded as a failed sign in")
 	}
 
-	// A challenge opened on a development run cannot be finished elsewhere.
+	// A challenge opened on development cannot be finished elsewhere.
 	devB := e.newBrowser()
 	if r := devB.post("/v1/auth/login", loginBody(qa.email, testPassword, goodTurnstile)); r.code != 200 {
 		t.Fatalf("QA password step on development: %d %s", r.code, r.body)
@@ -144,26 +144,26 @@ func TestQASignInAndSessionWorkOnDevelopmentOnly(t *testing.T) {
 	stolen := live()
 	stolen.cookies[auth.MFACookie] = devB.cookie(auth.MFACookie)
 	if r := stolen.post("/v1/auth/login/2fa", map[string]string{"code": e.nextCode(qa)}); r.code != 401 || r.errCode() != "CHALLENGE_EXPIRED" {
-		t.Fatalf("a QA challenge must not finish outside development: %d %s", r.code, r.body)
+		t.Fatalf("a QA challenge must not finish on production: %d %s", r.code, r.body)
 	}
 
 	// A real account is the same on both: it signs in on the staging router too.
 	b := live()
 	if r := b.post("/v1/auth/login", loginBody(real.email, testPassword, goodTurnstile)); r.code != 200 {
-		t.Fatalf("a real account must sign in outside development: %d %s", r.code, r.body)
+		t.Fatalf("a real account must sign in on production: %d %s", r.code, r.body)
 	}
 	if r := b.post("/v1/auth/login/2fa", map[string]string{"code": e.nextCode(real)}); r.code != 200 {
-		t.Fatalf("a real account 2fa outside development: %d %s", r.code, r.body)
+		t.Fatalf("a real account 2fa on production: %d %s", r.code, r.body)
 	}
 	if r := b.get("/v1/auth/session"); r.code != 200 || r.str("user", "email") != real.email {
-		t.Fatalf("a real session outside development: %d %s", r.code, r.body)
+		t.Fatalf("a real session on production: %d %s", r.code, r.body)
 	}
 	if r := real.b.get("/v1/auth/session"); r.code != 200 {
 		t.Fatalf("a real session on development: %d %s", r.code, r.body)
 	}
 }
 
-func TestQAPasswordResetIsRefusedOutsideDevelopment(t *testing.T) {
+func TestQAPasswordResetIsRefusedOnProduction(t *testing.T) {
 	e := newEnv(t)
 	qa := e.qaJoin(auth.RoleViewer)
 	real := e.join(auth.RoleViewer)
@@ -177,47 +177,65 @@ func TestQAPasswordResetIsRefusedOutsideDevelopment(t *testing.T) {
 		t.Fatalf("forgot on development: %d", r.code)
 	}
 	if !e.waitForEmails(before, 1) {
-		t.Fatal("a development run sends the QA reset link")
+		t.Fatal("development sends the QA reset link")
 	}
 	qaToken := resetLink.FindStringSubmatch(e.mailer.sent[len(e.mailer.sent)-1].Text)[1]
 	if r := devB.get("/v1/auth/password/reset/" + qaToken); r.code != 200 || r.str("email") != qa.email {
 		t.Fatalf("QA reset info on development: %d %s", r.code, r.body)
 	}
 
-	// Elsewhere: the same link is a bad link, and cannot set a password.
-	live := e.stagingBrowser()
+	// Production: the same link is a bad link, and cannot set a password.
+	live := e.envBrowser("production")
 	bad := live.get("/v1/auth/password/reset/not-a-real-token")
 	if r := live.get("/v1/auth/password/reset/" + qaToken); r.code != bad.code || r.errCode() != bad.errCode() || r.errCode() != "RESET_EXPIRED" {
-		t.Fatalf("a QA reset link outside development: %d %s", r.code, r.body)
+		t.Fatalf("a QA reset link on production: %d %s", r.code, r.body)
 	}
 	if r := live.post("/v1/auth/password/reset/"+qaToken, map[string]string{"password": "Another-Strong-Pass-77"}); r.code != 404 || r.errCode() != "RESET_EXPIRED" {
-		t.Fatalf("a QA reset link cannot set a password outside development: %d %s", r.code, r.body)
+		t.Fatalf("a QA reset link cannot set a password on production: %d %s", r.code, r.body)
 	}
 
-	// Elsewhere: asking for a QA link answers the same and sends and stores nothing.
+	// Production: asking for a QA link answers the same and sends and stores nothing.
 	e.exec(`UPDATE admin.password_resets SET created_at = created_at - interval '2 hours' WHERE staff_id = $1::uuid`, qa.id)
 	rows := e.queryInt(`SELECT count(*) FROM admin.password_resets WHERE staff_id = $1::uuid`, qa.id)
 	count := e.mailer.count()
 	if r := live.post("/v1/auth/password/forgot", map[string]string{"email": qa.email, "turnstile_token": goodTurnstile}); r.code != 202 {
-		t.Fatalf("forgot outside development: %d", r.code)
+		t.Fatalf("forgot on production: %d", r.code)
 	}
 	if e.waitForEmails(count, 1) {
-		t.Fatal("no reset email may go to a QA address outside development")
+		t.Fatal("no reset email may go to a QA address on production")
 	}
 	if got := e.queryInt(`SELECT count(*) FROM admin.password_resets WHERE staff_id = $1::uuid`, qa.id); got != rows {
-		t.Fatalf("no reset link may be made for a QA address outside development: %d rows became %d", rows, got)
+		t.Fatalf("no reset link may be made for a QA address on production: %d rows became %d", rows, got)
 	}
 
 	// A real account is the same on both: the link is made, emailed and works.
 	count = e.mailer.count()
 	if r := live.post("/v1/auth/password/forgot", map[string]string{"email": real.email, "turnstile_token": goodTurnstile}); r.code != 202 {
-		t.Fatalf("real forgot outside development: %d", r.code)
+		t.Fatalf("real forgot on production: %d", r.code)
 	}
 	if !e.waitForEmails(count, 1) {
-		t.Fatal("a real account still gets its reset link outside development")
+		t.Fatal("a real account still gets its reset link on production")
 	}
 	realToken := resetLink.FindStringSubmatch(e.mailer.sent[len(e.mailer.sent)-1].Text)[1]
 	if r := live.get("/v1/auth/password/reset/" + realToken); r.code != 200 || r.str("email") != real.email {
-		t.Fatalf("a real reset link outside development: %d %s", r.code, r.body)
+		t.Fatalf("a real reset link on production: %d %s", r.code, r.body)
+	}
+}
+
+func TestQAAccountWorksOnStaging(t *testing.T) {
+	e := newEnv(t)
+	qa := e.qaJoin(auth.RoleOwner)
+	b := e.envBrowser("staging")
+	if r := b.get("/v1/auth/session"); r.code != 401 {
+		t.Fatalf("a visitor on staging: %d", r.code)
+	}
+	if r := b.post("/v1/auth/login", loginBody(qa.email, testPassword, goodTurnstile)); r.code != 200 {
+		t.Fatalf("a QA account must sign in on staging: %d %s", r.code, r.body)
+	}
+	if r := b.post("/v1/auth/login/2fa", map[string]string{"code": e.nextCode(qa)}); r.code != 200 {
+		t.Fatalf("a QA account 2fa on staging: %d %s", r.code, r.body)
+	}
+	if r := b.get("/v1/auth/session"); r.code != 200 || r.str("user", "email") != qa.email {
+		t.Fatalf("a QA session on staging: %d %s", r.code, r.body)
 	}
 }

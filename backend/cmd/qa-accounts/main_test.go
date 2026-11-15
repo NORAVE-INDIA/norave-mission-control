@@ -107,14 +107,8 @@ func TestEnsureCreatesRefreshesAndFixesAccounts(t *testing.T) {
 	}
 }
 
-func TestSpecsAreTheFourQAAccounts(t *testing.T) {
-	want := map[string]string{"qa-owner@qa.invalid": "owner", "qa-admin@qa.invalid": "admin", "qa-operations@qa.invalid": "operations", "qa-viewer@qa.invalid": "viewer"}
-	if len(specs) != 4 {
-		t.Fatalf("%d specs", len(specs))
-	}
-	for _, s := range specs {
-		if want[s.email] != s.role || !auth.IsQAEmail(s.email) {
-			t.Errorf("unexpected spec %+v", s)
-		}
+func TestSpecIsTheOneQAOwner(t *testing.T) {
+	if len(specs) != 1 || specs[0].email != "qa-owner@qa.invalid" || specs[0].role != "owner" || specs[0].name != "QA Owner" || !auth.IsQAEmail(specs[0].email) {
+		t.Fatalf("unexpected specs %+v", specs)
 	}
 }

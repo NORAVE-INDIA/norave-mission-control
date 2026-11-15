@@ -12,9 +12,9 @@ func IsQAEmail(email string) bool {
 }
 
 // qaBlocked says a QA account must be treated as if it does not exist. QA
-// accounts work on a development run only: local development and staging share
-// one database, so the account is present on staging, and this is what keeps
-// it from ever signing in there. Real accounts are never blocked.
+// accounts work on development and staging, which share one database, and are
+// refused on production (and on any run that was not told it may allow them).
+// Real accounts are never blocked.
 func (s *Service) qaBlocked(email string) bool {
-	return !s.set.Dev && IsQAEmail(email)
+	return !s.set.AllowQA && IsQAEmail(email)
 }
