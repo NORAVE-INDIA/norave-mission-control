@@ -79,13 +79,13 @@ export function FunnelView() {
 
   return (
     <>
-      <PageHeader title="Funnel" description="How far people get, from opening the store to adding something to the bag. Pick up to 90 days." />
+      <PageHeader title="Funnel" description="How far people get, from opening the store to joining a list or adding something to the bag. Pick up to 90 days." />
       <div className="mb-6">
         <DateRangeField value={range} onChange={(r) => go({ from: r.from, to: r.to })} />
       </div>
       {funnel.error ? <p role="alert" className="text-sm text-danger">{errorMessage(funnel.error)}</p> : null}
       <div className="grid gap-6">
-        <Panel title="From visit to bag" description="Each bar is against everyone who visited. The line under a step says how many of the step before carried on.">
+        <Panel title="From visit to list or bag" description="Each bar is against everyone who visited. The line under a step says how many of the step before carried on.">
           {!funnel.data ? (
             funnel.error ? null : <FunnelSkeleton />
           ) : empty ? (
