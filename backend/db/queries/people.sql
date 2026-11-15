@@ -75,7 +75,7 @@ WITH j AS (
          count(*) FILTER (WHERE j.told_at IS NULL)::int AS untold,
          CASE WHEN count(j.told_at) > 0 THEN max(j.told_at) END AS last_told_at
   FROM commerce.list_joins j
-  JOIN commerce.customers c ON c.id = j.customer_id
+  JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
   GROUP BY j.list_kind, j.list_id
 )
 SELECT j.list_kind::text AS kind, j.list_id::text AS id, COALESCE(p.name, cl.name, '')::text AS name, COALESCE(p.slug, cl.slug, '')::text AS slug,
@@ -106,7 +106,7 @@ ORDER BY 1;
 -- Only the people who agreed to be contacted, oldest join first.
 SELECT COALESCE(c.phone, '')::text AS phone, COALESCE(c.email::text, '')::text AS email, j.joined_at
 FROM commerce.list_joins j
-JOIN commerce.customers c ON c.id = j.customer_id
+JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
 WHERE j.list_kind = sqlc.arg(kind)::text AND j.list_id = sqlc.arg(id)::uuid AND c.contact_ok
 ORDER BY j.joined_at, j.id;
 

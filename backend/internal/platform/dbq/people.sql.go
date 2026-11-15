@@ -271,7 +271,7 @@ func (q *Queries) PeopleListDays(ctx context.Context, arg PeopleListDaysParams) 
 const peopleListExport = `-- name: PeopleListExport :many
 SELECT COALESCE(c.phone, '')::text AS phone, COALESCE(c.email::text, '')::text AS email, j.joined_at
 FROM commerce.list_joins j
-JOIN commerce.customers c ON c.id = j.customer_id
+JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
 WHERE j.list_kind = $1::text AND j.list_id = $2::uuid AND c.contact_ok
 ORDER BY j.joined_at, j.id
 `
@@ -339,7 +339,7 @@ WITH j AS (
          count(*) FILTER (WHERE j.told_at IS NULL)::int AS untold,
          CASE WHEN count(j.told_at) > 0 THEN max(j.told_at) END AS last_told_at
   FROM commerce.list_joins j
-  JOIN commerce.customers c ON c.id = j.customer_id
+  JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
   GROUP BY j.list_kind, j.list_id
 )
 SELECT j.list_kind::text AS kind, j.list_id::text AS id, COALESCE(p.name, cl.name, '')::text AS name, COALESCE(p.slug, cl.slug, '')::text AS slug,
