@@ -95,8 +95,8 @@ func parseDay(field, v string, bad map[string]string) time.Time {
 }
 
 // dayRange turns two IST days into the moments the range starts and ends (the end is the start of the day after).
-// An empty day means today. limit is the most days allowed.
-func (s *Service) dayRange(from, to string, limit int) (time.Time, time.Time, error) {
+// An empty day means today. At most 90 days.
+func (s *Service) dayRange(from, to string) (time.Time, time.Time, error) {
 	today := s.now().In(ist).Format("2006-01-02")
 	if from == "" {
 		from = today
@@ -109,8 +109,8 @@ func (s *Service) dayRange(from, to string, limit int) (time.Time, time.Time, er
 	if len(bad) == 0 && t.Before(f) {
 		bad["to"] = "The last day cannot be before the first day."
 	}
-	if len(bad) == 0 && t.Sub(f) >= time.Duration(limit)*24*time.Hour {
-		bad["to"] = fmt.Sprintf("Choose %d days or fewer.", limit)
+	if len(bad) == 0 && t.Sub(f) >= maxDays*24*time.Hour {
+		bad["to"] = fmt.Sprintf("Choose %d days or fewer.", maxDays)
 	}
 	if len(bad) > 0 {
 		return time.Time{}, time.Time{}, invalid(bad)
@@ -184,7 +184,7 @@ func (s *Service) Days(ctx context.Context, kind, id, from, to string) (DaysView
 	if from == "" {
 		from = startOfDay(s.now(), 29).Format("2006-01-02")
 	}
-	f, t, err := s.dayRange(from, to, maxDays)
+	f, t, err := s.dayRange(from, to)
 	if err != nil {
 		return DaysView{}, err
 	}

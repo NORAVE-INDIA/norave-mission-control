@@ -62,20 +62,20 @@ func TestListRef(t *testing.T) {
 func TestDayRange(t *testing.T) {
 	now := time.Date(2026, 11, 15, 20, 0, 0, 0, time.UTC) // 1:30 AM on the 16th in IST
 	s := &Service{now: func() time.Time { return now }}
-	f, to, err := s.dayRange("", "", 90)
+	f, to, err := s.dayRange("", "")
 	if err != nil || f.Format("2006-01-02") != "2026-11-16" || to.Sub(f) != 24*time.Hour {
 		t.Errorf("today in IST: %v %v %v", f, to, err)
 	}
-	if _, _, err := s.dayRange("2026-11-10", "2026-11-05", 90); err == nil {
+	if _, _, err := s.dayRange("2026-11-10", "2026-11-05"); err == nil {
 		t.Error("an end before the start must be refused")
 	}
-	if _, _, err := s.dayRange("2026-01-01", "2026-11-05", 90); err == nil {
+	if _, _, err := s.dayRange("2026-01-01", "2026-11-05"); err == nil {
 		t.Error("more than 90 days must be refused")
 	}
-	if _, _, err := s.dayRange("2026-08-17", "2026-11-14", 90); err != nil {
+	if _, _, err := s.dayRange("2026-08-17", "2026-11-14"); err != nil {
 		t.Errorf("exactly 90 days is fine: %v", err)
 	}
-	if _, _, err := s.dayRange("nope", "", 90); err == nil {
+	if _, _, err := s.dayRange("nope", ""); err == nil {
 		t.Error("a bad day must be refused")
 	}
 }
