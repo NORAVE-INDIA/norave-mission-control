@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { apiGet, apiSend, noContent } from "@/lib/api/client";
 
-import { audienceSchema, daysSchema, demandSchema, funnelSchema, heatSchema, minutesSchema, todaySchema, liveSchema, teamLinkSchema, visitDetailSchema, visitListSchema } from "./schemas";
+import { audienceSchema, bagsLeftSchema, daysSchema, demandSchema, funnelSchema, heatSchema, minutesSchema, todaySchema, liveSchema, teamLinkSchema, visitDetailSchema, visitListSchema } from "./schemas";
 
 export const visitKeys = {
   all: ["visits"] as const,
@@ -18,6 +18,7 @@ export const visitKeys = {
   demand: (from: string, to: string) => [...visitKeys.all, "demand", from, to] as const,
   audience: (from: string, to: string, by: string) => [...visitKeys.all, "audience", from, to, by] as const,
   today: () => [...visitKeys.all, "today"] as const,
+  bagsLeft: () => [...visitKeys.all, "bags-left"] as const,
   minutes: () => [...visitKeys.all, "minutes"] as const,
   days: (from: string, to: string) => [...visitKeys.all, "days", from, to] as const,
   heat: (from: string, to: string) => [...visitKeys.all, "heat", from, to] as const,
@@ -124,4 +125,12 @@ export function useMakeTeamLink() {
 /** Changes the key behind the links. Asks for a fresh code first (the step up dialog opens by itself). */
 export function useRotateTeamKey() {
   return useMutation({ mutationFn: () => apiSend("POST", "/v1/analytics/team-key/rotate", undefined, noContent) });
+}
+
+/** Bags with something in them that nobody has changed for a day, newest first. */
+export function useBagsLeft() {
+  return useQuery({
+    queryKey: visitKeys.bagsLeft(),
+    queryFn: ({ signal }) => apiGet("/v1/analytics/bags-left", bagsLeftSchema, signal),
+  });
 }

@@ -2,35 +2,28 @@
 
 import { PageHeader } from "@/components/shared/page-header";
 import { PillGroup } from "@/components/shared/pill-group";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 
 import { useDemand } from "../api/hooks";
 import { DEMAND_RANGES, pillOf, pillRange } from "../lib/demand";
 import { parseRange, rangeError } from "../lib/visits";
-import { CountUp } from "./count-up";
 import { DateRangeField } from "./date-range-field";
 import { AudiencePanel } from "./demand-audience";
 import { DemandCharts } from "./demand-charts";
 import { CollectionsPanel, OptionsPanel, ProductsPanel } from "./demand-tables";
+import { StatStrip } from "./stat-strip";
 
 type Totals = { visits: number; product_visits: number; joins: number };
 
 function TotalsStrip({ totals }: { totals: Totals | undefined }) {
-  const items = [
-    { label: "Visits", value: totals?.visits },
-    { label: "Opened a product", value: totals?.product_visits },
-    { label: "Joined a list", value: totals?.joins },
-  ];
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-      {items.map((t) => (
-        <div key={t.label} className="flex min-w-0 flex-col gap-3 border border-border bg-background p-4 sm:p-5">
-          <p className="tracking-label text-[0.65rem] uppercase text-muted-foreground">{t.label}</p>
-          {t.value === undefined ? <Skeleton className="h-7 w-20" /> : <CountUp value={t.value} className="font-display text-3xl leading-none text-foreground tabular-nums" />}
-        </div>
-      ))}
-    </div>
+    <StatStrip
+      items={[
+        { label: "Visits", value: totals?.visits },
+        { label: "Opened a product", value: totals?.product_visits },
+        { label: "Joined a list", value: totals?.joins },
+      ]}
+    />
   );
 }
 

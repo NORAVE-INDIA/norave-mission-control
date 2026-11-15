@@ -76,6 +76,7 @@ export function ProductsPanel({ rows, threshold }: Props<DemandProduct>) {
       { id: "seconds", header: "Time on page", cell: (p) => <span className={`text-sm tabular-nums ${thin(p) ? "text-muted-foreground" : "text-foreground"}`}>{secondsText(p.seconds)}</span> },
       { id: "sizes", header: "Picked a size", cell: (p) => <Num value={p.sizes} thin={thin(p)} /> },
       { id: "joins", header: "List joins", cell: (p) => <Num value={p.joins} thin={thin(p)} /> },
+      { id: "bag_adds", header: "Bag adds", cell: (p) => <Num value={p.bag_adds} thin={thin(p)} /> },
     ];
   }, [threshold]);
   return (
@@ -105,6 +106,7 @@ export function ProductsPanel({ rows, threshold }: Props<DemandProduct>) {
                   <span>{secondsText(p.seconds)} on page</span>
                   <span>{countText(p.sizes)} picked a size</span>
                   <span>{countOf(p.joins, "join", "joins")}</span>
+                  <span>{countOf(p.bag_adds, "bag add", "bag adds")}</span>
                 </span>
               </div>
             )}

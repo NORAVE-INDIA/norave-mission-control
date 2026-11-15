@@ -54,7 +54,7 @@ export type TopProduct = NonNullable<z.infer<typeof topProductSchema>>;
 export const demandCollectionSchema = z.object({ id: z.string(), slug: z.string(), name: z.string(), pieces: count, visits: count, product_visits: count, seconds: count, joins: count });
 export type DemandCollection = z.infer<typeof demandCollectionSchema>;
 
-export const demandProductSchema = z.object({ id: z.string(), slug: z.string(), name: z.string(), sell_state: text, visits: count, seconds: count, sizes: count, joins: count });
+export const demandProductSchema = z.object({ id: z.string(), slug: z.string(), name: z.string(), sell_state: text, visits: count, seconds: count, sizes: count, joins: count, bag_adds: count });
 export type DemandProduct = z.infer<typeof demandProductSchema>;
 
 export const demandOptionSchema = z.object({ slug: z.string(), name: z.string(), kind: text, value: z.string(), visits: count });
@@ -91,3 +91,11 @@ export const heatSchema = z.object({
   cells: z.array(z.object({ weekday: z.number(), hour: z.number(), visits: count })).nullish().transform((v) => v ?? []),
 });
 export type HeatCell = z.infer<typeof heatSchema>["cells"][number];
+
+/** One piece in a bag left behind; price_paise is null when the piece is no longer on the store. */
+export const bagPieceSchema = z.object({ name: z.string(), size: text, colour: text, quantity: count, price_paise: z.number().nullable() });
+/** A bag nobody changed for a day (S8a): when, where its last visit came from, its pieces and their value today. */
+export const leftBagSchema = z.object({ id: z.string(), updated_at: z.string(), source: text, city: text, device: text, pieces: count, value_paise: count, lines: z.array(bagPieceSchema) });
+export const bagsLeftSchema = z.object({ bags: z.array(leftBagSchema), count, pieces: count, value_paise: count });
+export type LeftBag = z.infer<typeof leftBagSchema>;
+export type BagsLeft = z.infer<typeof bagsLeftSchema>;

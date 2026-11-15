@@ -17,6 +17,7 @@ import {
   ReceiptText,
   ScrollText,
   ShoppingBag,
+  ShoppingBasket,
   Stamp,
   Aperture,
   Filter,
@@ -73,6 +74,7 @@ export const NAV: NavGroup[] = [
       { title: "Visitors", icon: Footprints, href: "/visitors", permission: "analytics.view" },
       { title: "Funnel", icon: Filter, href: "/funnel", permission: "analytics.view" },
       { title: "Demand", icon: TrendingUp, href: "/demand", permission: "analytics.view" },
+      { title: "Bags left", icon: ShoppingBasket, href: "/bags-left", permission: "analytics.view" },
     ],
   },
   {
