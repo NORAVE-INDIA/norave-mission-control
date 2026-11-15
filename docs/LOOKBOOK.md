@@ -12,7 +12,21 @@ Each pin has a place on the photo, written as two numbers from 0 to 1. `x` runs 
 2. Choose **Add a look** and pick a photo from the media library, or upload one.
 3. The new look is added at the end, hidden, with no products tagged yet.
 
-**The photo.** Use a see-through PNG of the model on the locked look canvas: 1600 by 2400 pixels, the top of the hat at 4% from the top, the soles at 4% from the bottom, the body centred. Every look on the same canvas keeps the runway level on the store and puts the pins in about the same place each time (hat on the crown, belt on the buckle, boots on the shaft). The prompts and the script that locks the canvas are in the norave-post-maker skill (Lookbook look). Any photo is accepted, but a solid background shows on the store as a plain box.
+**The photo.** Use a see-through PNG of the model on the locked look canvas: 1600 by 2400 pixels, the top of the hat at 4% from the top, the soles at 4% from the bottom, the body centred. Every look on the same canvas keeps the runway level on the store and puts the pins in about the same place each time (hat on the crown, belt on the buckle, boots on the shaft). The prompts and the script that locks the canvas are in the norave-post-maker skill (Lookbook look).
+
+**Mission Control checks the photo when you add a look**, and says plainly what is wrong:
+
+| It refuses | Because |
+|---|---|
+| A solid background | the four corners are not see-through, so the model was not cut out |
+| Not two wide by three tall | every look shares one shape, so the runway stays level |
+| Too small (under 1200 pixels tall) | it would look soft on large screens |
+| The model not full length in the middle | the figure must fill at least 80% of the height, stop short of the top and bottom edges, and stand within 12% of the middle |
+| A photo uploaded before the check | its pixels were never read; upload it again |
+
+It reads the pixels once, when the photo is uploaded, and keeps the answer with the photo (`clear_corners` and `subject_box` on `catalog.media_assets`, migration `00028_media_cutout.sql`). It cannot tell who the model is (man or woman) or what they wear; that stays your eye. Looks added before the check are left as they are.
+
+Product photos: the media library also keeps a 2560 pixel wide copy of any photo uploaded that large, for the store's loupe. Upscale small product photos with a free AI upscaler (Upscayl, Real-ESRGAN, 2x) before upload so the loupe has real leather detail.
 
 ### Tag the products
 

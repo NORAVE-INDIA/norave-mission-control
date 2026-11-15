@@ -249,6 +249,8 @@ type CatalogMediaAsset struct {
 	DeletedBy        *string    `json:"deleted_by"`
 	MasterKey        *string    `json:"master_key"`
 	HasAlpha         *bool      `json:"has_alpha"`
+	ClearCorners     *bool      `json:"clear_corners"`
+	SubjectBox       []int32    `json:"subject_box"`
 }
 
 type CatalogMediaUsage struct {
