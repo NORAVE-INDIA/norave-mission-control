@@ -10,9 +10,10 @@ import (
 type countingDB struct {
 	calls int
 	err   error
+	sawOK bool // the context was still live while the database was asked
 }
 
-func (c *countingDB) Ping(context.Context) error { c.calls++; return c.err }
+func (c *countingDB) Ping(ctx context.Context) error { c.calls++; c.sawOK = ctx.Err() == nil; return c.err }
 
 // /ready is open to anyone, so a flood of calls reaches the database at most once every readyTTL.
 func TestReadyCacheChecksTheDatabaseOncePerWindow(t *testing.T) {
@@ -35,5 +36,20 @@ func TestReadyCacheChecksTheDatabaseOncePerWindow(t *testing.T) {
 	clock = clock.Add(time.Second)
 	if err := c.check(context.Background(), db); err == nil || db.calls != 2 {
 		t.Fatalf("a failure is kept for the window too: err %v, calls %d", err, db.calls)
+	}
+}
+
+// A caller that hangs up mid check never leaves its cancellation behind as "unreachable" for everyone else.
+func TestReadyCacheIgnoresTheCallersCancellation(t *testing.T) {
+	c := &readyCache{}
+	db := &countingDB{}
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	_ = c.check(gone, db) // may answer the caller's own cancellation, or the finished check
+	if err := c.check(context.Background(), db); err != nil {
+		t.Fatalf("a healthy database answered %v after another caller hung up", err)
+	}
+	if db.calls != 1 || !db.sawOK {
+		t.Fatalf("the check ran on the caller's cancelled context: calls %d, live %v", db.calls, db.sawOK)
 	}
 }
