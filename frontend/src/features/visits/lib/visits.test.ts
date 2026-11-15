@@ -41,6 +41,18 @@ describe("funnelRows", () => {
     expect(rows.map((r) => r.bar)).toEqual([100, 50, 13, 3]);
     expect(rows.map((r) => r.kept)).toEqual([null, 50, 25, 20]);
   });
+  it("never shows a step above 100% of the one before: it shows the share of all visits instead", () => {
+    const rows = funnelRows([
+      { key: "visit", label: "Visited", count: 200 },
+      { key: "product", label: "Opened a product", count: 100 },
+      { key: "size", label: "Chose a size", count: 10 },
+      { key: "bag", label: "Joined a list or added to the bag", count: 24 },
+    ]);
+    expect(rows.map((r) => r.kept)).toEqual([null, 50, 10, 12]);
+    expect(rows.map((r) => r.keptOf)).toEqual(["step", "step", "step", "visits"]);
+    expect(rows.every((r) => (r.kept ?? 0) <= 100)).toBe(true);
+    expect(funnelRows([{ key: "a", label: "A", count: 10 }, { key: "b", label: "B", count: 25 }])[1]).toMatchObject({ kept: 100, keptOf: "visits" });
+  });
   it("copes with no visits and an empty list", () => {
     expect(funnelRows([])).toEqual([]);
     const rows = funnelRows([{ key: "a", label: "A", count: 0 }, { key: "b", label: "B", count: 0 }]);

@@ -26,7 +26,7 @@ const Step = memo(function Step({ row, index }: { row: FunnelRow; index: number 
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <span className="text-sm text-foreground">{row.label}</span>
         <span className="flex items-baseline gap-3">
-          {row.kept !== null ? <span className="text-xs text-muted-foreground tabular-nums">{row.kept}% carried on</span> : null}
+          {row.kept !== null ? <span className="text-xs text-muted-foreground tabular-nums">{row.kept}% {row.keptOf === "visits" ? "of visits" : "carried on"}</span> : null}
           <CountUp value={row.count} className="font-display text-2xl leading-none text-foreground tabular-nums" />
         </span>
       </div>

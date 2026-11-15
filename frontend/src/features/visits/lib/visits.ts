@@ -57,19 +57,22 @@ export function nowText(n: number): string {
   return n === 1 ? "1 person is on the store." : `${n} people are on the store.`;
 }
 
-export type FunnelRow = { key: string; label: string; count: number; /** Width of the bar against the first step, 0 to 100. */ bar: number; /** Share of the step before that carried on, or null for the first step. */ kept: number | null };
+export type FunnelRow = { key: string; label: string; count: number; /** Width of the bar against the first step, 0 to 100. */ bar: number; /** Share of the step before that carried on, or null for the first step. When the step is bigger than the one before it (people open a product straight from Instagram, or join a list without a size) this is its share of all visits instead. */ kept: number | null; /** What `kept` is a share of. */ keptOf: "step" | "visits" };
 
 /** The funnel bars and how much each step kept from the one before it. */
 export function funnelRows(steps: readonly FunnelStep[]): FunnelRow[] {
   const first = steps[0]?.count ?? 0;
   return steps.map((s, i) => {
     const before = i === 0 ? 0 : steps[i - 1].count;
+    // A step cannot carry on more than 100% of the one before it: say its share of all visits instead.
+    const ofVisits = i > 0 && s.count > before;
     return {
       key: s.key,
       label: s.label,
       count: s.count,
       bar: first > 0 ? Math.min(100, Math.round((s.count / first) * 100)) : 0,
-      kept: i === 0 ? null : before > 0 ? Math.min(100, Math.round((s.count / before) * 100)) : 0,
+      kept: i === 0 ? null : ofVisits ? (first > 0 ? Math.min(100, Math.round((s.count / first) * 100)) : 0) : before > 0 ? Math.round((s.count / before) * 100) : 0,
+      keptOf: ofVisits ? "visits" : "step",
     };
   });
 }
