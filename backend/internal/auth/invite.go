@@ -261,6 +261,10 @@ func (s *Service) SkipEnrolmentCode(ctx context.Context, token, mfaToken string,
 	if err != nil {
 		return SessionResult{}, fmt.Errorf("find account: %w", err)
 	}
+	// Wrong first codes count toward the lockout, and skipping must not be a way around it.
+	if st.LockedUntil != nil && s.now().Before(*st.LockedUntil) {
+		return SessionResult{}, s.lockedFor(ctx, st.ID)
+	}
 	now := s.now()
 	var sess SessionResult
 	err = db.InTx(ctx, s.db, func(tx pgx.Tx) error {

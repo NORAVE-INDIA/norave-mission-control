@@ -59,8 +59,6 @@ UPDATE admin.staff_users SET
   totp_last_step = NULL,
   password_changed_at = $2::timestamptz,
   last_login_at = $2::timestamptz,
-  failed_logins = 0,
-  locked_until = NULL,
   two_factor_on = false,
   status = 'active'
 WHERE id = $3 AND status = 'invited'

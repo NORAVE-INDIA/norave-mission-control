@@ -157,11 +157,21 @@ func TestInviteSkipLoginCode(t *testing.T) {
 	if r := b.get("/v1/auth/invites/" + token); r.code != 404 || r.errCode() != "INVITE_USED" {
 		t.Fatalf("invite after skipping: %d %s", r.code, r.body)
 	}
-	if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action IN ('auth.enrolled', 'auth.login_code_off') AND actor_id = $1::uuid`, id); n != 2 {
-		t.Fatalf("audit rows for joining without a code: got %d, want 2", n)
+	// The challenge and the invite are used up, so neither step can be replayed.
+	if r := b.post("/v1/auth/invites/"+token+"/skip-code", map[string]string{}); r.code != 404 {
+		t.Fatalf("skip replayed: %d %s", r.code, r.body)
 	}
-	if n := e.queryInt(`SELECT count(*) FROM admin.staff_users WHERE id = $1::uuid AND status = 'active' AND NOT two_factor_on AND totp_secret_enc IS NULL`, id); n != 1 {
+	if r := b.post("/v1/auth/invites/"+token+"/2fa", map[string]string{"code": "000000"}); r.code != 404 {
+		t.Fatalf("code step after skipping: %d %s", r.code, r.body)
+	}
+	if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action IN ('auth.enrolled', 'auth.login_code_off', 'auth.signed_in') AND actor_id = $1::uuid`, id); n != 3 {
+		t.Fatalf("audit rows for joining without a code: got %d, want 3", n)
+	}
+	if n := e.queryInt(`SELECT count(*) FROM admin.staff_users WHERE id = $1::uuid AND status = 'active' AND NOT two_factor_on AND totp_secret_enc IS NULL AND totp_nonce IS NULL AND totp_enabled_at IS NULL`, id); n != 1 {
 		t.Fatalf("account not active with the login code off")
+	}
+	if n := e.queryInt(`SELECT count(*) FROM admin.recovery_codes WHERE staff_id = $1::uuid`, id); n != 0 {
+		t.Fatalf("recovery codes exist without an authenticator: %d", n)
 	}
 
 	// From now on the password alone signs them in, with no code screen.

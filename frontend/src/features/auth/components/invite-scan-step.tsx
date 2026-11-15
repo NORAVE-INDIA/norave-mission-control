@@ -23,8 +23,10 @@ export function InviteScanStep({ token, enrol, onBack, onDone, onSkipped }: Prop
   const errorId = useId();
   const [failures, setFailures] = useState(0);
   const [confirmSkip, setConfirmSkip] = useState(false);
-  const expired = finish.error instanceof ApiError && finish.error.code === "CHALLENGE_EXPIRED";
+  const challengeGone = (e: unknown) => e instanceof ApiError && e.code === "CHALLENGE_EXPIRED";
+  const expired = challengeGone(finish.error) || challengeGone(skip.error);
   const busy = finish.isPending || finish.isSuccess || skip.isPending || skip.isSuccess;
+  const skipping = skip.isPending || skip.isSuccess;
 
   return (
     <div className="flex flex-col gap-6">
@@ -70,15 +72,22 @@ export function InviteScanStep({ token, enrol, onBack, onDone, onSkipped }: Prop
       <ConfirmDialog
         open={confirmSkip}
         onOpenChange={(open) => {
-          if (!skip.isPending) setConfirmSkip(open);
+          if (!skipping) setConfirmSkip(open);
         }}
         title="Continue without a login code?"
         description="You will sign in with your password alone, so your account is less protected than with a code. You can turn the login code on any time in Account settings."
         confirmLabel="Continue with my password"
         pendingLabel="Setting up your account"
-        pending={skip.isPending}
-        error={skip.isError ? errorMessage(skip.error) : null}
-        onConfirm={() => skip.mutate(undefined, { onSuccess: onSkipped })}
+        pending={skipping}
+        error={skip.isError && !expired ? errorMessage(skip.error) : null}
+        onConfirm={() =>
+          skip.mutate(undefined, {
+            onSuccess: onSkipped,
+            onError: (e) => {
+              if (challengeGone(e)) setConfirmSkip(false);
+            },
+          })
+        }
       />
     </div>
   );
