@@ -110,3 +110,15 @@ func TestAnalyticsPermissions(t *testing.T) {
 		}
 	}
 }
+
+func TestPeoplePermissions(t *testing.T) {
+	want := map[string][2]bool{ // view, manage
+		"owner": {true, true}, "admin": {true, true}, "operations": {true, false},
+		"editor": {false, false}, "finance": {false, false}, "viewer": {false, false},
+	}
+	for role, w := range want {
+		if Can(role, PermPeopleView) != w[0] || Can(role, PermPeopleManage) != w[1] {
+			t.Errorf("%s: view %v manage %v", role, Can(role, PermPeopleView), Can(role, PermPeopleManage))
+		}
+	}
+}
