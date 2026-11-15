@@ -9,6 +9,7 @@ import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/components/session-provider";
+import { ProductBatchesSection } from "@/features/batches/components/product-batches-section";
 import { useTransientMessage } from "@/hooks/use-transient-message";
 import { ApiError, errorMessage } from "@/lib/api/client";
 
@@ -190,6 +191,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
           <VariantsSection product={product} disabled={!editable} />
           <PricesSection product={product} canPrice={can("price.change")} editable={editable} />
           <StockSection product={product} canAdjust={can("stock.adjust")} />
+          <ProductBatchesSection productId={product.id} productName={product.name} live={product.status === "active"} deleted={!!product.deleted_at} />
           <SeoSection disabled={sectionsOff} />
           <LegalSection product={product} disabled={sectionsOff} />
           <AmazonSection productId={product.id} disabled={sectionsOff} />

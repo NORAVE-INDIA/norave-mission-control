@@ -439,7 +439,11 @@ WITH ev AS (
 SELECT p.id::text AS id, p.slug::text AS slug, p.name::text AS name, p.sell_state::text AS sell_state,
        COALESCE(st.visits, 0)::bigint AS visits, COALESCE(st.ms, 0)::bigint AS ms,
        COALESCE(st.sizes, 0)::bigint AS sizes, COALESCE(st.joins, 0)::bigint AS joins,
-       COALESCE(st.bag_adds, 0)::bigint AS bag_adds
+       COALESCE(st.bag_adds, 0)::bigint AS bag_adds,
+       -- Pieces reserved in the range (S8c): batch numbers held by a confirmed payment and still held.
+       (SELECT count(*) FROM catalog.batch_pieces x JOIN catalog.batches b ON b.id = x.batch_id
+         WHERE b.product_id = p.id AND x.state = 'held'
+           AND x.held_at >= $1::timestamptz AND x.held_at < $2::timestamptz)::bigint AS reserved
 FROM catalog.products p
 LEFT JOIN st ON st.slug = p.slug
 WHERE p.status = 'active' AND p.deleted_at IS NULL
@@ -461,6 +465,7 @@ type DemandProductsRow struct {
 	Sizes     int64  `json:"sizes"`
 	Joins     int64  `json:"joins"`
 	BagAdds   int64  `json:"bag_adds"`
+	Reserved  int64  `json:"reserved"`
 }
 
 // Every live product, also those nobody opened, with what people did on it.
@@ -483,6 +488,7 @@ func (q *Queries) DemandProducts(ctx context.Context, arg DemandProductsParams) 
 			&i.Sizes,
 			&i.Joins,
 			&i.BagAdds,
+			&i.Reserved,
 		); err != nil {
 			return nil, err
 		}

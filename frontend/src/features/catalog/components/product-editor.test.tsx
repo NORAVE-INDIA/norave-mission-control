@@ -58,7 +58,7 @@ describe("product editor", () => {
     await user.click(choice);
     expect(await screen.findAllByRole("option")).toHaveLength(3);
     await user.click(screen.getByRole("option", { name: /Pre-order/ }));
-    expect(screen.getByText("Shoppers see that reservations open here soon. They cannot buy yet.", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText("Shoppers reserve pieces of an open batch. With no batch open, they leave their details for the next one.", { selector: "p" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 

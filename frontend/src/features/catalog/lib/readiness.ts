@@ -8,6 +8,7 @@ export const SECTIONS = [
   { id: "variants", label: "Variants" },
   { id: "prices", label: "Prices" },
   { id: "stock", label: "Stock" },
+  { id: "batches", label: "Batches" },
   { id: "seo", label: "SEO" },
   { id: "legal", label: "Tax and legal" },
   { id: "amazon", label: "Amazon" },

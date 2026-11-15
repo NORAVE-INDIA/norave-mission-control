@@ -1,6 +1,7 @@
 import {
   Activity,
   BadgePercent,
+  Boxes,
   FileText,
   Images,
   KeyRound,
@@ -55,6 +56,7 @@ export const NAV: NavGroup[] = [
     label: "Store",
     items: [
       { title: "Products", icon: Package, href: "/products", permission: "catalog.view" },
+      { title: "Batches", icon: Boxes, href: "/batches", permission: "batches.view" },
       { title: "Collections", icon: Layers, href: "/collections", permission: "catalog.view" },
       { title: "Trending", icon: Star, href: "/trending", permission: "catalog.view" },
       { title: "Lookbook", icon: Aperture, href: "/looks", permission: "catalog.view" },

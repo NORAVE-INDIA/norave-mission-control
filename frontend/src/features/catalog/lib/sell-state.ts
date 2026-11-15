@@ -2,7 +2,7 @@
 
 export const SELL_STATES = [
   { value: "notify", label: "Notify me", description: "Shoppers leave their number or email to hear when it opens. They cannot buy yet." },
-  { value: "preorder", label: "Pre-order", description: "Shoppers see that reservations open here soon. They cannot buy yet." },
+  { value: "preorder", label: "Pre-order", description: "Shoppers reserve pieces of an open batch. With no batch open, they leave their details for the next one." },
   { value: "ready", label: "Ready to ship", description: "Shoppers can add it to the bag and buy it now." },
 ] as const;
 

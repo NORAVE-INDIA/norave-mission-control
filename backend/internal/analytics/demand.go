@@ -44,6 +44,8 @@ type DemandProduct struct {
 	Joins     int    `json:"joins"`
 	// BagAdds is how many times a size of it went into a bag (S8a).
 	BagAdds int `json:"bag_adds"`
+	// Reserved is how many of its pieces were reserved in a batch in the range and are still held (S8c).
+	Reserved int `json:"reserved"`
 }
 
 // DemandOption is one size or colour people picked on a product.
@@ -161,7 +163,7 @@ func (s *Service) Demand(ctx context.Context, from, to string) (Demand, error) {
 	for _, p := range prods {
 		out.Products = append(out.Products, DemandProduct{
 			ID: p.ID, Slug: p.Slug, Name: p.Name, SellState: p.SellState, Visits: int(p.Visits),
-			Seconds: avgSeconds(p.Ms, p.Visits), Sizes: int(p.Sizes), Joins: int(p.Joins), BagAdds: int(p.BagAdds),
+			Seconds: avgSeconds(p.Ms, p.Visits), Sizes: int(p.Sizes), Joins: int(p.Joins), BagAdds: int(p.BagAdds), Reserved: int(p.Reserved),
 		})
 	}
 	for _, o := range opts {

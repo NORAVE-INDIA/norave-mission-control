@@ -57,7 +57,9 @@ export type Permission =
   | "analytics.view"
   | "analytics.manage"
   | "people.view"
-  | "people.manage";
+  | "people.manage"
+  | "batches.view"
+  | "batches.manage";
 
 export const sessionSchema = z.object({
   user: z.object({

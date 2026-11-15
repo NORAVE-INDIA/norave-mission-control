@@ -42,7 +42,11 @@ WITH ev AS (
 SELECT p.id::text AS id, p.slug::text AS slug, p.name::text AS name, p.sell_state::text AS sell_state,
        COALESCE(st.visits, 0)::bigint AS visits, COALESCE(st.ms, 0)::bigint AS ms,
        COALESCE(st.sizes, 0)::bigint AS sizes, COALESCE(st.joins, 0)::bigint AS joins,
-       COALESCE(st.bag_adds, 0)::bigint AS bag_adds
+       COALESCE(st.bag_adds, 0)::bigint AS bag_adds,
+       -- Pieces reserved in the range (S8c): batch numbers held by a confirmed payment and still held.
+       (SELECT count(*) FROM catalog.batch_pieces x JOIN catalog.batches b ON b.id = x.batch_id
+         WHERE b.product_id = p.id AND x.state = 'held'
+           AND x.held_at >= sqlc.arg(from_at)::timestamptz AND x.held_at < sqlc.arg(to_at)::timestamptz)::bigint AS reserved
 FROM catalog.products p
 LEFT JOIN st ON st.slug = p.slug
 WHERE p.status = 'active' AND p.deleted_at IS NULL
