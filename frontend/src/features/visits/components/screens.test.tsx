@@ -3,10 +3,12 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { stubApi } from "@/test/api-mock";
+import { error, stubApi } from "@/test/api-mock";
 
+import { DemandView } from "./demand-view";
 import { FunnelView } from "./funnel-view";
 import { LiveView } from "./live-view";
+import { TodayCards } from "./today-cards";
 import { VisitSheet } from "./visit-sheet";
 import { VisitorsView } from "./visitors-view";
 
@@ -181,5 +183,112 @@ describe("Visit sheet link to a person", () => {
     await screen.findByText("What they did");
     expect(screen.queryByRole("link", { name: "See the person" })).not.toBeInTheDocument();
     expect(calls.some((c) => c.url.includes("/of-visit/"))).toBe(false);
+  });
+});
+
+const demand = {
+  threshold: 100,
+  totals: { visits: 240, product_visits: 120, joins: 7 },
+  collections: [
+    { id: "c1", slug: "hats", name: "Hats", pieces: 2, visits: 150, product_visits: 90, seconds: 80, joins: 5 },
+    { id: "c2", slug: "belts", name: "Belts", pieces: 0, visits: 0, product_visits: 0, seconds: 0, joins: 0 },
+  ],
+  products: [
+    { id: "p1", slug: "ranch-hat", name: "Ranch Hat", sell_state: "preorder", visits: 120, seconds: 45, sizes: 10, joins: 3 },
+    { id: "p2", slug: "wallet", name: "Wallet", sell_state: "notify", visits: 0, seconds: 0, sizes: 0, joins: 0 },
+    { id: "p3", slug: "belt", name: "Belt", sell_state: "ready", visits: 30, seconds: 200, sizes: 40, joins: 1 },
+  ],
+  options: [{ slug: "ranch-hat", name: "Ranch Hat", kind: "size", value: "M", visits: 6 }, { slug: "ranch-hat", name: "Ranch Hat", kind: "colour", value: "Tan", visits: 4 }],
+};
+const audience = (by: string, rows: unknown[]) => ({ by, threshold: 100, rows });
+const demandRoutes = [
+  (url: string) => (url.includes("/v1/analytics/demand/audience") ? ([200, audience(new URL(url, "http://x").searchParams.get("by") ?? "", [])] as [number, unknown]) : undefined),
+  (url: string) => (url.includes("/v1/analytics/demand?") ? ([200, demand] as [number, unknown]) : undefined),
+];
+
+describe("Demand", () => {
+  it("shows totals, never zeros for a collection with no pieces, and every product", async () => {
+    stubApi(demandRoutes);
+    show(<DemandView />);
+    const collections = await screen.findByRole("table", { name: "Collections ranked" });
+    expect(within(collections).getAllByText("No pieces yet").length).toBeGreaterThan(0);
+    const products = screen.getByRole("table", { name: "Products ranked" });
+    expect(within(products).getByText("Wallet")).toBeInTheDocument();
+    expect(within(products).getByText("Pre-order")).toBeInTheDocument();
+    expect(within(products).getByText("Notify me")).toBeInTheDocument();
+    expect(within(products).getByText("3m 20s")).toBeInTheDocument();
+    expect(screen.getByText("Size M")).toBeInTheDocument();
+    expect(screen.getByText("Colour Tan")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("240")).toBeInTheDocument());
+  });
+
+  it("ranks products by the chosen number", async () => {
+    stubApi(demandRoutes);
+    show(<DemandView />);
+    const products = await screen.findByRole("table", { name: "Products ranked" });
+    const first = () => within(products).getAllByRole("row")[1];
+    expect(within(first()).getByText("Ranch Hat")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Sizes" }));
+    expect(within(first()).getByText("Belt")).toBeInTheDocument();
+  });
+
+  it("greys thin rows and says the note once under a table with a thin row", async () => {
+    stubApi(demandRoutes);
+    show(<DemandView />);
+    const table = await screen.findByRole("table", { name: "Products ranked" });
+    expect(screen.getAllByText("Fewer than 100 visits. Too few to say yet.")).toHaveLength(1);
+    expect(within(table).getByText("Wallet")).toHaveClass("text-muted-foreground");
+    expect(within(table).getByText("Ranch Hat")).toHaveClass("text-foreground");
+  });
+
+  it("sets the days in the address from a pill", async () => {
+    stubApi(demandRoutes);
+    show(<DemandView />);
+    await userEvent.click(await screen.findByRole("button", { name: "90 days" }));
+    expect(replace).toHaveBeenCalledWith(expect.stringMatching(/^\/visitors\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/), { scroll: false });
+  });
+
+  it("shows the server's message for a range over 90 days", async () => {
+    stubApi([(url) => (url.includes("/v1/analytics/demand?") ? error(400, "VALIDATION", "Choose 90 days or less. The steps are kept for 90 days.") : undefined)]);
+    show(<DemandView />);
+    expect(await screen.findByText("Choose 90 days or less. The steps are kept for 90 days.")).toBeInTheDocument();
+  });
+
+  it("splits the audience, with 12 hour labels, and explains an empty city", async () => {
+    stubApi([
+      (url) => {
+        if (!url.includes("/v1/analytics/demand/audience")) return undefined;
+        const by = new URL(url, "http://x").searchParams.get("by");
+        if (by === "hour") return [200, audience("hour", [{ key: "19", label: "7 PM", visits: 150, product_visits: 80, joins: 4, top_product: { slug: "ranch-hat", name: "Ranch Hat", visits: 50 } }])];
+        return [200, audience(by ?? "", [])];
+      },
+      ...demandRoutes,
+    ]);
+    show(<DemandView />);
+    expect(await screen.findByText("Nobody visited in these days.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "City" }));
+    expect(await screen.findByText("City and state show once the store runs behind Cloudflare.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Hour" }));
+    const table = await screen.findByRole("table", { name: "Audience by hour" });
+    expect(within(table).getByText("7 PM")).toBeInTheDocument();
+    expect(within(table).getByText("Ranch Hat")).toBeInTheDocument();
+  });
+});
+
+describe("Dashboard today cards", () => {
+  it("shows the four store cards from today", async () => {
+    stubApi([(url) => (url.includes("/v1/analytics/today") ? [200, { live: 3, visitors: 40, joins: 2, top_product: { slug: "ranch-hat", name: "Ranch Hat", visits: 12 } }] : undefined)]);
+    show(<TodayCards />);
+    expect(await screen.findByText("Ranch Hat")).toBeInTheDocument();
+    expect(screen.getByText("12 visits")).toBeInTheDocument();
+    expect(screen.getByText("Live now")).toBeInTheDocument();
+    expect(screen.getByText("40")).toBeInTheDocument();
+    expect(screen.getByText("List joins today")).toBeInTheDocument();
+  });
+
+  it("says plainly when no product was opened", async () => {
+    stubApi([(url) => (url.includes("/v1/analytics/today") ? [200, { live: 0, visitors: 0, joins: 0, top_product: null }] : undefined)]);
+    show(<TodayCards />);
+    expect(await screen.findByText("No product opened yet")).toBeInTheDocument();
   });
 });
