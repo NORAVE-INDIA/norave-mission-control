@@ -27,7 +27,8 @@ const (
 )
 
 // Widths are the sizes every ratio is cut at (never larger than the source).
-var Widths = []int{320, 640, 960, 1280, 1920}
+// 2560 is for the store's loupe, so a large product photo keeps its detail close up.
+var Widths = []int{320, 640, 960, 1280, 1920, 2560}
 
 // Ratio is one picture shape. Orig has no fixed shape.
 type Ratio struct {
