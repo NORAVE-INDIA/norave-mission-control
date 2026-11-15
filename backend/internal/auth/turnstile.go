@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -32,15 +33,15 @@ type Cloudflare struct {
 	SecretFunc func(ctx context.Context) (string, error)
 	URL        string       // TurnstileURL unless a test points it elsewhere
 	Client     *http.Client // nil uses a client with a 10 second timeout
-	// Refuse, when set, names secrets that must never be used (production refuses Cloudflare's test secrets,
-	// which pass every check). A refused secret, from the environment or the Vault, fails the check closed.
-	Refuse func(secret string) bool
-	// Hostname, when set, is the only site a token may come from (Mission Control's own address). A token
-	// solved on another site that uses the same widget is refused. Skipped for secrets Refuse would name
-	// (Cloudflare's test secrets always answer example.com), so a local run still signs in.
-	Hostname string
-	// IsTest names the test secrets, so the hostname check can skip them. Nil means none.
+	// IsTest names Cloudflare's test secrets, which pass every check and always answer example.com. Nil means none.
 	IsTest func(secret string) bool
+	// RefuseTests fails the check closed when the secret in use, from the environment or the Vault, is one IsTest
+	// names (production).
+	RefuseTests bool
+	// Hostname, when set, is the only site a token may come from (Mission Control's own address). A token solved on
+	// another site that uses the same widget is refused and logged. Skipped for test secrets, so a local run still
+	// signs in.
+	Hostname string
 }
 
 // Verify posts the secret, the token and the visitor's address to Cloudflare.
@@ -63,7 +64,8 @@ func (c Cloudflare) Verify(ctx context.Context, token, remoteIP string) (bool, e
 			secret = v
 		}
 	}
-	if c.Refuse != nil && c.Refuse(secret) {
+	testSecret := c.IsTest != nil && c.IsTest(secret)
+	if c.RefuseTests && testSecret {
 		return false, errors.New("the turnstile secret is a test secret, which is refused here")
 	}
 	form := url.Values{"secret": {secret}, "response": {token}}
@@ -90,8 +92,9 @@ func (c Cloudflare) Verify(ctx context.Context, token, remoteIP string) (bool, e
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&out); err != nil {
 		return false, errors.New("turnstile answer was not understood")
 	}
-	testSecret := c.IsTest != nil && c.IsTest(secret)
 	if out.Success && c.Hostname != "" && !testSecret && !strings.EqualFold(out.Hostname, c.Hostname) {
+		// Logged so a sign in that keeps failing here (a www address, another domain) can be found.
+		slog.WarnContext(ctx, "Sign in robot check came from another site", "want_host", c.Hostname, "got_host", out.Hostname)
 		return false, nil
 	}
 	return out.Success, nil

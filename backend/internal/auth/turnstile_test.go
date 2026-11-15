@@ -73,7 +73,7 @@ func TestCloudflareRefusesTestSecretsAndOtherSites(t *testing.T) {
 	ctx := context.Background()
 
 	vault := func(context.Context) (string, error) { return "test", nil }
-	prod := Cloudflare{Secret: "real", SecretFunc: vault, URL: srv.URL, Refuse: isTest, IsTest: isTest, Hostname: "mc.example.com"}
+	prod := Cloudflare{Secret: "real", SecretFunc: vault, URL: srv.URL, RefuseTests: true, IsTest: isTest, Hostname: "mc.example.com"}
 	if ok, err := prod.Verify(ctx, "good", ""); ok || err == nil || calls != 0 {
 		t.Fatalf("a test secret saved in the Vault must fail closed in production: %v %v (calls %d)", ok, err, calls)
 	}

@@ -6,6 +6,7 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
@@ -93,9 +94,11 @@ func Wire(deps *httpapi.Deps, p Params) {
 		if u, err := url.Parse(cfg.PublicBaseURL); err == nil {
 			cf.Hostname = u.Hostname() // a token solved on any other site is refused
 		}
-		if cfg.Env == config.EnvProduction {
-			cf.Refuse = config.IsTurnstileTestSecret // a test secret saved in the Vault cannot switch the check off
+		if cf.Hostname == "" && cfg.Env != config.EnvDevelopment {
+			slog.Warn("Sign in robot check cannot confirm the site: PUBLIC_BASE_URL has no address", "env", cfg.Env)
 		}
+		// A test secret saved in the Vault cannot switch the check off in production.
+		cf.RefuseTests = cfg.Env == config.EnvProduction
 		ts = cf
 	}
 	// Nil services (keys not set up) make the Vault and Integrations routes answer 503.
