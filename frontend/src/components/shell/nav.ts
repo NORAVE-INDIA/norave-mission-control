@@ -20,6 +20,7 @@ import {
   Stamp,
   Aperture,
   Filter,
+  TrendingUp,
   Footprints,
   ListChecks,
   UserRound,
@@ -71,6 +72,7 @@ export const NAV: NavGroup[] = [
       { title: "Live", icon: Radio, href: "/live", permission: "analytics.view" },
       { title: "Visitors", icon: Footprints, href: "/visitors", permission: "analytics.view" },
       { title: "Funnel", icon: Filter, href: "/funnel", permission: "analytics.view" },
+      { title: "Demand", icon: TrendingUp, href: "/demand", permission: "analytics.view" },
     ],
   },
   {

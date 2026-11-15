@@ -44,3 +44,33 @@ export type CollectionRow = z.infer<typeof collectionRowSchema>;
 export const funnelSchema = z.object({ steps: z.array(funnelStepSchema), collections: z.array(collectionRowSchema).default([]) });
 
 export const teamLinkSchema = z.object({ url: z.string() });
+
+/* Demand board (backend internal/analytics, S7f). Numbers default to 0 where the server may send none. */
+
+const count = z.number().nullish().transform((v) => v ?? 0);
+const topProductSchema = z.object({ slug: z.string(), name: z.string(), visits: count }).nullish().transform((v) => v ?? null);
+export type TopProduct = NonNullable<z.infer<typeof topProductSchema>>;
+
+export const demandCollectionSchema = z.object({ id: z.string(), slug: z.string(), name: z.string(), pieces: count, visits: count, product_visits: count, seconds: count, joins: count });
+export type DemandCollection = z.infer<typeof demandCollectionSchema>;
+
+export const demandProductSchema = z.object({ id: z.string(), slug: z.string(), name: z.string(), sell_state: text, visits: count, seconds: count, sizes: count, joins: count });
+export type DemandProduct = z.infer<typeof demandProductSchema>;
+
+export const demandOptionSchema = z.object({ slug: z.string(), name: z.string(), kind: text, value: z.string(), visits: count });
+export type DemandOption = z.infer<typeof demandOptionSchema>;
+
+export const demandSchema = z.object({
+  threshold: z.number().default(100),
+  totals: z.object({ visits: count, product_visits: count, joins: count }),
+  collections: z.array(demandCollectionSchema).nullish().transform((v) => v ?? []),
+  products: z.array(demandProductSchema).nullish().transform((v) => v ?? []),
+  options: z.array(demandOptionSchema).nullish().transform((v) => v ?? []),
+});
+
+export const audienceRowSchema = z.object({ key: z.union([z.string(), z.number()]).transform(String), label: z.string(), visits: count, product_visits: count, joins: count, top_product: topProductSchema });
+export type AudienceRow = z.infer<typeof audienceRowSchema>;
+
+export const audienceSchema = z.object({ by: text, threshold: z.number().default(100), rows: z.array(audienceRowSchema).nullish().transform((v) => v ?? []) });
+
+export const todaySchema = z.object({ live: count, visitors: count, joins: count, top_product: topProductSchema });
