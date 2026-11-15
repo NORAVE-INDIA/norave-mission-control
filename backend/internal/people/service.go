@@ -28,6 +28,7 @@ const (
 	ActionRemoved      = "people.removed"
 	ActionListExported = "people.list_exported"
 	ActionListTold     = "people.list_told"
+	ActionRevealed     = "people.revealed"
 )
 
 // EntityPeople is the audit entity of a person or a list.

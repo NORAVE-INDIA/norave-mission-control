@@ -130,4 +130,9 @@ describe("People sentences", () => {
     expect(describeAudit({ ...row, action: "people.list_told", after: { list: "Ranch Hat", people: 12 } })).toContain("Marked the Ranch Hat list as told, 12 people");
     expect(ACTION_OPTIONS.map((o) => o.value)).toEqual(expect.arrayContaining(["people.removed", "people.list_exported", "people.list_told"]));
   });
+
+  it("reads an opened contact without showing it", () => {
+    expect(describeAudit({ ...row, action: "people.revealed", after: { phone: true, email: false } })).toBe("Opened a person's full mobile number and email");
+    expect(ACTION_OPTIONS.map((o) => o.value)).toContain("people.revealed");
+  });
 });

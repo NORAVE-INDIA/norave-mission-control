@@ -217,6 +217,17 @@ func TestPeopleHTTP(t *testing.T) {
 		if len(one.arr("person", "lists")) != 2 || one.str("person", "phone") != "+91 90000 00001" || one.str("person", "email") != "test-"+e.run+"-a@example.invalid" || one.arr("visits") == nil {
 			t.Errorf("person: %s", one.body)
 		}
+		if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'people.revealed' AND entity_id = $1 AND actor_id = $2::uuid`, a, owner.id); n != 1 {
+			t.Errorf("opening a person in full should write one audit row, got %d", n)
+		}
+		// Operations may look but not manage: the contact stays partly hidden and nothing is recorded.
+		seen := ops.b.get("/v1/people/" + a)
+		if seen.code != 200 || seen.str("person", "phone") == "+91 90000 00001" || !strings.Contains(seen.str("person", "phone"), "•") || seen.str("person", "email") == "test-"+e.run+"-a@example.invalid" {
+			t.Errorf("operations should see the contact hidden: %s", seen.body)
+		}
+		if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'people.revealed' AND entity_id = $1 AND actor_id = $2::uuid`, a, ops.id); n != 0 {
+			t.Errorf("a hidden view should not be recorded as an opening, got %d", n)
+		}
 		mustCode(t, "no such person", owner.b.get("/v1/people/"+randUUID()), 404, "PERSON_NOT_FOUND")
 		mustCode(t, "not an id", owner.b.get("/v1/people/x"), 404, "PERSON_NOT_FOUND")
 		if v := owner.b.get("/v1/people/of-visit/" + randUUID()); v.code != 200 || v.json["person_id"] != nil {

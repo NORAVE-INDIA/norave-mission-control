@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
@@ -52,7 +53,8 @@ type Join struct {
 }
 
 // Person is one person. Phone is written for reading, +91 98765 43210. The list (List) returns phone and email
-// masked for every role; only the single person view (Get) and the download carry the full contact.
+// masked for every role; only the single person view (Get) for someone who may manage people, and the download,
+// carry the full contact, and both are written to the audit log.
 type Person struct {
 	ID        string    `json:"id"`
 	Phone     string    `json:"phone"`
@@ -253,8 +255,10 @@ func (s *Service) List(ctx context.Context, f Filter) (PersonList, error) {
 	return out, nil
 }
 
-// Get is one person with their lists and their visits.
-func (s *Service) Get(ctx context.Context, id string) (PersonDetail, error) {
+// Get is one person with their lists and their visits. Only someone who may manage people (full) sees the whole
+// mobile number and email, and every such opening is written to the audit log; everyone else sees them partly
+// hidden, as in the list. So paging through people one by one never hands out the whole list unrecorded.
+func (s *Service) Get(ctx context.Context, actor Actor, full bool, id string) (PersonDetail, error) {
 	missing := notFound("PERSON_NOT_FOUND", "That person is not here.")
 	if !uuidRe.MatchString(id) {
 		return PersonDetail{}, missing
@@ -274,8 +278,16 @@ func (s *Service) Get(ctx context.Context, id string) (PersonDetail, error) {
 	if err != nil {
 		return PersonDetail{}, fmt.Errorf("read the visits of the person: %w", err)
 	}
+	phone, email := MaskPhone(r.Phone), MaskEmail(r.Email)
+	if full {
+		phone, email = FormatPhone(r.Phone), r.Email
+		if err := audit.Record(ctx, s.q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: ActionRevealed, Entity: entityPeople,
+			EntityID: id, After: map[string]any{"phone": r.Phone != "", "email": r.Email != ""}}); err != nil {
+			return PersonDetail{}, fmt.Errorf("record the opening: %w", err)
+		}
+	}
 	out := PersonDetail{
-		Person: Person{ID: r.ID, Phone: FormatPhone(r.Phone), Email: r.Email, ContactOK: r.ContactOk, JoinedAt: utcOf(r.CreatedAt),
+		Person: Person{ID: r.ID, Phone: phone, Email: email, ContactOK: r.ContactOk, JoinedAt: utcOf(r.CreatedAt),
 			Source: campaignOr(r.Source, r.Campaign), City: r.City, Lists: []Join{}},
 		Visits: make([]PersonVisit, 0, len(visits)),
 	}

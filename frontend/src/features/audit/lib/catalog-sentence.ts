@@ -73,6 +73,7 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "people.removed", label: "Person removed" },
   { value: "people.list_exported", label: "List downloaded" },
   { value: "people.list_told", label: "List marked as told" },
+  { value: "people.revealed", label: "Contact opened" },
   { value: "subbrand.created", label: "Sub brand created" },
   { value: "subbrand.updated", label: "Sub brand changed" },
   { value: "subbrand.deleted", label: "Sub brand deleted" },
@@ -336,6 +337,8 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const a = item.after as { list?: string; people?: number } | null;
       return `Downloaded the ${a?.list ?? "a"} list, ${a?.people ?? 0} ${a?.people === 1 ? "person" : "people"}`;
     }
+    case "people.revealed":
+      return "Opened a person's full mobile number and email";
     case "people.list_told": {
       const a = item.after as { list?: string; people?: number } | null;
       return `Marked the ${a?.list ?? "a"} list as told, ${a?.people ?? 0} ${a?.people === 1 ? "person" : "people"}`;
