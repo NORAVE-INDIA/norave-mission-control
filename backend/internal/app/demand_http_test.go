@@ -189,6 +189,39 @@ func TestDemandHTTP(t *testing.T) {
 		}
 	})
 
+	t.Run("the chart series", func(t *testing.T) {
+		days := owner.b.get("/v1/analytics/days" + q)
+		mustCode(t, "days", days, 200, "")
+		ds := days.arr("days")
+		if len(ds) != 1 {
+			t.Fatalf("one day: %s", days.body)
+		}
+		if d := ds[0].(map[string]any); d["day"] != day.Format("2006-01-02") || d["visits"] != float64(3) || d["product_visits"] != float64(2) || d["joins"] != float64(1) {
+			t.Errorf("the test day: %v", d)
+		}
+		heat := owner.b.get("/v1/analytics/heat" + q)
+		mustCode(t, "heat", heat, 200, "")
+		cells := heat.arr("cells")
+		wd := int(day.Weekday()+6)%7 + 1 // Monday is 1
+		if len(cells) != 168 || heat.num("max") != 2 {
+			t.Fatalf("heat: %d cells, max %v", len(cells), heat.num("max"))
+		}
+		if c := cells[(wd-1)*24+19].(map[string]any); c["visits"] != float64(2) || c["hour"] != float64(19) {
+			t.Errorf("7 PM on the test day: %v", c)
+		}
+		mins := owner.b.get("/v1/analytics/live/minutes")
+		mustCode(t, "minutes", mins, 200, "")
+		if len(mins.arr("minutes")) != 60 {
+			t.Errorf("60 minutes: %s", mins.body)
+		}
+		if r := viewer.b.get("/v1/analytics/heat" + q); r.code != 200 {
+			t.Errorf("viewer heat: %d", r.code)
+		}
+		if r := e.newBrowser().get("/v1/analytics/days" + q); r.code != 401 {
+			t.Errorf("signed out days: %d", r.code)
+		}
+	})
+
 	t.Run("ranges", func(t *testing.T) {
 		long := "?from=" + day.AddDate(0, 0, -40).Format("2006-01-02") + "&to=" + day.AddDate(0, 0, 60).Format("2006-01-02")
 		if r := owner.b.get("/v1/analytics/demand" + long); r.code != 400 || r.errCode() != "VALIDATION" {

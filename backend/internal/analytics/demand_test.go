@@ -86,13 +86,42 @@ func TestDemandRefusals(t *testing.T) {
 	if !errors.As(err, &p) || p.Status != http.StatusBadRequest || p.Fields["to"] != "Choose 90 days or less. The steps are kept for 90 days." {
 		t.Fatalf("a range over 90 days should be refused: %v", err)
 	}
-	if _, err = s.Audience(context.Background(), "2026-08-01", "2026-11-15", "hour"); !errors.As(err, &p) || p.Fields["to"] == "" {
-		t.Fatalf("the audience refuses a range over 90 days too: %v", err)
+	if _, err = s.Audience(context.Background(), "2024-01-01", "2026-11-15", "hour"); !errors.As(err, &p) || p.Fields["to"] == "" {
+		t.Fatalf("the audience refuses a range over a year: %v", err)
 	}
 	if _, err = s.Audience(context.Background(), "", "", "postcode"); !errors.As(err, &p) || p.Fields["by"] == "" {
 		t.Fatalf("an unknown split should be refused: %v", err)
 	}
 	if _, err = s.Demand(context.Background(), "nope", ""); !errors.As(err, &p) || p.Fields["from"] == "" {
 		t.Fatalf("a bad day should be refused: %v", err)
+	}
+}
+
+func TestFillMinutes(t *testing.T) {
+	start := time.Date(2026, 11, 15, 13, 0, 0, 0, time.UTC)
+	got := fillMinutes(start, []dbq.ChartLiveMinutesRow{{At: start.Add(5 * time.Minute), Visits: 3}, {At: start.Add(59 * time.Minute), Visits: 1}})
+	if len(got) != 60 || !got[0].At.Equal(start) || got[5].Visits != 3 || got[59].Visits != 1 || got[6].Visits != 0 {
+		t.Fatalf("60 minutes with the gaps at zero: %+v", got)
+	}
+}
+
+func TestFillDays(t *testing.T) {
+	from := time.Date(2026, 11, 13, 0, 0, 0, 0, ist)
+	got := fillDays(from, from.AddDate(0, 0, 3), []dbq.ChartDaysRow{{Day: "2026-11-14", Visits: 4, ProductVisits: 2, Joins: 1}})
+	if len(got) != 3 || got[0].Day != "2026-11-13" || got[0].Visits != 0 || got[1].Visits != 4 || got[1].Joins != 1 || got[2].Day != "2026-11-15" {
+		t.Fatalf("every day, quiet days at zero: %+v", got)
+	}
+}
+
+func TestFillHeat(t *testing.T) {
+	h := fillHeat([]dbq.ChartHeatRow{{Weekday: 6, Hour: 19, Visits: 7}, {Weekday: 1, Hour: 0, Visits: 2}, {Weekday: 9, Hour: 3, Visits: 50}})
+	if len(h.Cells) != 168 || h.Max != 7 {
+		t.Fatalf("168 cells, max 7 (the bad weekday dropped): %d %d", len(h.Cells), h.Max)
+	}
+	if c := h.Cells[0]; c.Weekday != 1 || c.Hour != 0 || c.Visits != 2 {
+		t.Fatalf("Monday 12 AM first: %+v", c)
+	}
+	if c := h.Cells[5*24+19]; c.Weekday != 6 || c.Hour != 19 || c.Visits != 7 {
+		t.Fatalf("Saturday 7 PM: %+v", c)
 	}
 }

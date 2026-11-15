@@ -170,3 +170,43 @@ WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg
 GROUP BY p.slug, p.name
 ORDER BY 3 DESC, p.name, p.slug
 LIMIT 1;
+
+-- name: ChartLiveMinutes :many
+-- How many visits did something in each minute since a moment (the Live line). Minutes with none are filled in Go.
+SELECT date_trunc('minute', e.occurred_at)::timestamptz AS at, count(DISTINCT e.visit_id)::bigint AS visits
+FROM analytics.events e
+WHERE e.occurred_at >= sqlc.arg(since)::timestamptz
+GROUP BY 1
+ORDER BY 1;
+
+-- name: ChartDays :many
+-- Visits per IST day of a range, with those that opened a product and those that joined a list. Days with none are
+-- filled in Go. Product opens and joins come from raw events, which are kept 90 days.
+WITH vs AS (
+  SELECT v.id, (v.started_at AT TIME ZONE 'Asia/Kolkata')::date AS day
+  FROM analytics.visits v
+  WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+), per AS (
+  SELECT vs.day, vs.id,
+         COALESCE(bool_or(e.name = 'product_view'), false) AS opened,
+         COALESCE(bool_or(e.name = 'list_join'), false) AS joined
+  FROM vs
+  LEFT JOIN analytics.events e ON e.visit_id = vs.id AND e.name IN ('product_view', 'list_join')
+  GROUP BY vs.day, vs.id
+)
+SELECT to_char(day, 'YYYY-MM-DD')::text AS day, count(*)::bigint AS visits,
+       count(*) FILTER (WHERE opened)::bigint AS product_visits,
+       count(*) FILTER (WHERE joined)::bigint AS joins
+FROM per
+GROUP BY day
+ORDER BY day;
+
+-- name: ChartHeat :many
+-- Visits of a range by IST day of the week (1 Monday to 7 Sunday) and hour (0 to 23), for the heatmap.
+SELECT extract(isodow FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int AS weekday,
+       extract(hour FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int AS hour,
+       count(*)::bigint AS visits
+FROM analytics.visits v
+WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+GROUP BY 1, 2
+ORDER BY 1, 2;

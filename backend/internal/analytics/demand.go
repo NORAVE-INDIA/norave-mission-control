@@ -168,12 +168,13 @@ func (s *Service) Demand(ctx context.Context, from, to string) (Demand, error) {
 	return out, nil
 }
 
-// Audience splits the visits of a range by one thing about them.
+// Audience splits the visits of a range by one thing about them, up to a year (visits are kept for good; the product
+// opens and joins in each group only reach back 90 days, as raw events do).
 func (s *Service) Audience(ctx context.Context, from, to, by string) (Audience, error) {
 	if !audienceBy[by] {
 		return Audience{}, invalid(map[string]string{"by": "Use source, campaign, city, device, hour or weekday."})
 	}
-	f, t, err := s.demandRange(from, to)
+	f, t, err := s.dayRange(from, to)
 	if err != nil {
 		return Audience{}, err
 	}

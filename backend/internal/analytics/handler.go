@@ -69,6 +69,26 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.Audience(ctx, q.Get("from"), q.Get("to"), by)
 		reply(w, r, out, err)
 	})
+	view.Get("/analytics/live/minutes", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.Minutes(ctx)
+		reply(w, r, out, err)
+	})
+	view.Get("/analytics/days", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.Days(ctx, q.Get("from"), q.Get("to"))
+		reply(w, r, out, err)
+	})
+	view.Get("/analytics/heat", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.Heat(ctx, q.Get("from"), q.Get("to"))
+		reply(w, r, out, err)
+	})
 	view.Get("/analytics/today", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()

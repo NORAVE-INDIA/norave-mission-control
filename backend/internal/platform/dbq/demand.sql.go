@@ -10,6 +10,142 @@ import (
 	"time"
 )
 
+const chartDays = `-- name: ChartDays :many
+WITH vs AS (
+  SELECT v.id, (v.started_at AT TIME ZONE 'Asia/Kolkata')::date AS day
+  FROM analytics.visits v
+  WHERE v.started_at >= $1::timestamptz AND v.started_at < $2::timestamptz
+), per AS (
+  SELECT vs.day, vs.id,
+         COALESCE(bool_or(e.name = 'product_view'), false) AS opened,
+         COALESCE(bool_or(e.name = 'list_join'), false) AS joined
+  FROM vs
+  LEFT JOIN analytics.events e ON e.visit_id = vs.id AND e.name IN ('product_view', 'list_join')
+  GROUP BY vs.day, vs.id
+)
+SELECT to_char(day, 'YYYY-MM-DD')::text AS day, count(*)::bigint AS visits,
+       count(*) FILTER (WHERE opened)::bigint AS product_visits,
+       count(*) FILTER (WHERE joined)::bigint AS joins
+FROM per
+GROUP BY day
+ORDER BY day
+`
+
+type ChartDaysParams struct {
+	FromAt time.Time `json:"from_at"`
+	ToAt   time.Time `json:"to_at"`
+}
+
+type ChartDaysRow struct {
+	Day           string `json:"day"`
+	Visits        int64  `json:"visits"`
+	ProductVisits int64  `json:"product_visits"`
+	Joins         int64  `json:"joins"`
+}
+
+// Visits per IST day of a range, with those that opened a product and those that joined a list. Days with none are
+// filled in Go. Product opens and joins come from raw events, which are kept 90 days.
+func (q *Queries) ChartDays(ctx context.Context, arg ChartDaysParams) ([]ChartDaysRow, error) {
+	rows, err := q.db.Query(ctx, chartDays, arg.FromAt, arg.ToAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ChartDaysRow{}
+	for rows.Next() {
+		var i ChartDaysRow
+		if err := rows.Scan(
+			&i.Day,
+			&i.Visits,
+			&i.ProductVisits,
+			&i.Joins,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const chartHeat = `-- name: ChartHeat :many
+SELECT extract(isodow FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int AS weekday,
+       extract(hour FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int AS hour,
+       count(*)::bigint AS visits
+FROM analytics.visits v
+WHERE v.started_at >= $1::timestamptz AND v.started_at < $2::timestamptz
+GROUP BY 1, 2
+ORDER BY 1, 2
+`
+
+type ChartHeatParams struct {
+	FromAt time.Time `json:"from_at"`
+	ToAt   time.Time `json:"to_at"`
+}
+
+type ChartHeatRow struct {
+	Weekday int32 `json:"weekday"`
+	Hour    int32 `json:"hour"`
+	Visits  int64 `json:"visits"`
+}
+
+// Visits of a range by IST day of the week (1 Monday to 7 Sunday) and hour (0 to 23), for the heatmap.
+func (q *Queries) ChartHeat(ctx context.Context, arg ChartHeatParams) ([]ChartHeatRow, error) {
+	rows, err := q.db.Query(ctx, chartHeat, arg.FromAt, arg.ToAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ChartHeatRow{}
+	for rows.Next() {
+		var i ChartHeatRow
+		if err := rows.Scan(&i.Weekday, &i.Hour, &i.Visits); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const chartLiveMinutes = `-- name: ChartLiveMinutes :many
+SELECT date_trunc('minute', e.occurred_at)::timestamptz AS at, count(DISTINCT e.visit_id)::bigint AS visits
+FROM analytics.events e
+WHERE e.occurred_at >= $1::timestamptz
+GROUP BY 1
+ORDER BY 1
+`
+
+type ChartLiveMinutesRow struct {
+	At     time.Time `json:"at"`
+	Visits int64     `json:"visits"`
+}
+
+// How many visits did something in each minute since a moment (the Live line). Minutes with none are filled in Go.
+func (q *Queries) ChartLiveMinutes(ctx context.Context, since time.Time) ([]ChartLiveMinutesRow, error) {
+	rows, err := q.db.Query(ctx, chartLiveMinutes, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ChartLiveMinutesRow{}
+	for rows.Next() {
+		var i ChartLiveMinutesRow
+		if err := rows.Scan(&i.At, &i.Visits); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const demandAudience = `-- name: DemandAudience :many
 WITH vs AS (
   SELECT v.id,
