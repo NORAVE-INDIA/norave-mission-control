@@ -72,6 +72,10 @@ var viewDefs = map[string]string{
 // In the order the check reads them (view name, then column). A view added later joins the list in its own
 // migration, with the store's snapshot of these views (mc_public_v1.sql) regenerated alongside.
 var publicColumns = []string{
+	// 00031: the latest batch of each live product, for the store's batch block.
+	"batches_v1.id uuid", "batches_v1.product_id uuid", "batches_v1.number integer", "batches_v1.pieces integer",
+	"batches_v1.go_ahead integer", "batches_v1.closes_at timestamp with time zone", "batches_v1.dispatch_by date",
+	"batches_v1.extended boolean", "batches_v1.held integer", "batches_v1.taking boolean",
 	// 00020 to 00022: the clothing rail, with its pictures, its model and how each piece hangs.
 	"clothing_rail_v1.product_id uuid", "clothing_rail_v1.position integer", "clothing_rail_v1.hang text",
 	"clothing_rail_v1.front_variants jsonb", "clothing_rail_v1.front_width integer", "clothing_rail_v1.front_height integer",

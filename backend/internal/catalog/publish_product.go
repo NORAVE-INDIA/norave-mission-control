@@ -76,7 +76,7 @@ func (s *Service) applyWorkCopy(ctx context.Context, q *dbq.Queries, row dbq.Cat
 	}
 	if len(editPayload(live, merged)) > 0 {
 		if err := q.UpdateProduct(ctx, merged.params(row.ID)); err != nil {
-			return fmt.Errorf("update product: %w", err)
+			return batchOpenOr(fmt.Errorf("update product: %w", err))
 		}
 	}
 	if ids, ok := wc.strings(keyImages); ok {

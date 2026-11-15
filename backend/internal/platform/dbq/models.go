@@ -168,6 +168,44 @@ type CatalogAmazonCheckItem struct {
 	Differences []string `json:"differences"`
 }
 
+type CatalogBatch struct {
+	ID              string      `json:"id"`
+	ProductID       string      `json:"product_id"`
+	Number          int32       `json:"number"`
+	Pieces          int32       `json:"pieces"`
+	GoAhead         int32       `json:"go_ahead"`
+	OpensAt         time.Time   `json:"opens_at"`
+	ClosesAt        time.Time   `json:"closes_at"`
+	DispatchBy      pgtype.Date `json:"dispatch_by"`
+	FirstDispatchBy pgtype.Date `json:"first_dispatch_by"`
+	State           string      `json:"state"`
+	MakerName       *string     `json:"maker_name"`
+	CostPaise       *int64      `json:"cost_paise"`
+	Notes           *string     `json:"notes"`
+	OpenedAt        *time.Time  `json:"opened_at"`
+	ClosedAt        *time.Time  `json:"closed_at"`
+	WentAheadAt     *time.Time  `json:"went_ahead_at"`
+	ExtendedAt      *time.Time  `json:"extended_at"`
+	ArrivedAt       *time.Time  `json:"arrived_at"`
+	DispatchedAt    *time.Time  `json:"dispatched_at"`
+	CalledOffAt     *time.Time  `json:"called_off_at"`
+	Version         int32       `json:"version"`
+	CreatedBy       *string     `json:"created_by"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+}
+
+type CatalogBatchPiece struct {
+	ID        int64      `json:"id"`
+	BatchID   string     `json:"batch_id"`
+	PieceNo   int32      `json:"piece_no"`
+	VariantID string     `json:"variant_id"`
+	OrderID   string     `json:"order_id"`
+	State     string     `json:"state"`
+	HeldAt    time.Time  `json:"held_at"`
+	FreedAt   *time.Time `json:"freed_at"`
+}
+
 type CatalogClothingRail struct {
 	ProductID     string    `json:"product_id"`
 	Position      int32     `json:"position"`
@@ -353,6 +391,19 @@ type CatalogProductSlugHistory struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type CatalogPublicBatchesV1 struct {
+	ID         string      `json:"id"`
+	ProductID  string      `json:"product_id"`
+	Number     int32       `json:"number"`
+	Pieces     int32       `json:"pieces"`
+	GoAhead    int32       `json:"go_ahead"`
+	ClosesAt   time.Time   `json:"closes_at"`
+	DispatchBy pgtype.Date `json:"dispatch_by"`
+	Extended   interface{} `json:"extended"`
+	Held       int32       `json:"held"`
+	Taking     *bool       `json:"taking"`
+}
+
 type CatalogPublicClothingRailV1 struct {
 	ProductID     string      `json:"product_id"`
 	Position      int32       `json:"position"`
@@ -506,6 +557,7 @@ type CatalogStockMovement struct {
 	Note          *string   `json:"note"`
 	CreatedAt     time.Time `json:"created_at"`
 	RequestKey    *string   `json:"request_key"`
+	BatchID       *string   `json:"batch_id"`
 }
 
 type CatalogStockReservation struct {

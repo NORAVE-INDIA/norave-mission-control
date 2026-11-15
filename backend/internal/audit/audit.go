@@ -143,6 +143,19 @@ const (
 	ActionInvoiceEmailed    = "invoice.emailed"
 )
 
+// Actions recorded by pre-order batches (S8c).
+const (
+	ActionBatchCreated    = "batch.created"
+	ActionBatchUpdated    = "batch.updated"
+	ActionBatchOpened     = "batch.opened"
+	ActionBatchClosed     = "batch.closed"
+	ActionBatchWentAhead  = "batch.went_ahead"
+	ActionBatchExtended   = "batch.extended"
+	ActionBatchCalledOff  = "batch.called_off"
+	ActionBatchArrived    = "batch.arrived"
+	ActionBatchDispatched = "batch.dispatched"
+)
+
 // Actions recorded by the team device link of the visit counter.
 const (
 	ActionTeamLinkMade   = "analytics.team_link_made"
@@ -174,6 +187,7 @@ const (
 	EntitySeller      = "seller"
 	EntityInvoice     = "invoice"
 	EntityAnalytics   = "analytics"
+	EntityBatch       = "batch"
 )
 
 // Entry is one thing that happened.

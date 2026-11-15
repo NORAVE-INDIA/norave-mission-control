@@ -132,6 +132,8 @@ func (f *fixtures) cleanup(t *testing.T, mig *pgx.Conn) {
 		{`DELETE FROM catalog.product_slug_history WHERE product_id = ANY($1::uuid[])`, []any{f.products}},
 		{`DELETE FROM catalog.stock_movements WHERE variant_id IN (SELECT id FROM catalog.variants WHERE product_id = ANY($1::uuid[]))`, []any{f.products}},
 		{`DELETE FROM catalog.stock_reservations WHERE variant_id IN (SELECT id FROM catalog.variants WHERE product_id = ANY($1::uuid[]))`, []any{f.products}},
+		{`DELETE FROM catalog.batch_pieces WHERE batch_id IN (SELECT id FROM catalog.batches WHERE product_id = ANY($1::uuid[]))`, []any{f.products}},
+		{`DELETE FROM catalog.batches WHERE product_id = ANY($1::uuid[])`, []any{f.products}},
 		{`DELETE FROM catalog.variants WHERE product_id = ANY($1::uuid[])`, []any{f.products}},
 		{`DELETE FROM catalog.products WHERE id = ANY($1::uuid[])`, []any{f.products}},
 		{`UPDATE catalog.variants SET status = 'archived' WHERE product_id = ANY($1::uuid[])`, []any{f.retired}},

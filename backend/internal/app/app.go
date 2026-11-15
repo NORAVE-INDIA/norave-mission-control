@@ -235,6 +235,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		audit.Routes(r, dbq.New(p.Pool), auth.Require(auth.PermAuditView))
 		media.Routes(r, p.Media)
 		catalog.Routes(r, catalogSvc)
+		catalog.BatchRoutes(r, catalogSvc, stepUp)
 		site.Routes(r, siteSvc)
 		outbox.Routes(r, queue)
 		amazon.Routes(r, amazonSvc)

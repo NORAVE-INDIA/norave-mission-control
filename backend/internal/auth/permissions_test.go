@@ -49,7 +49,7 @@ func TestPermissionsDefaultDeny(t *testing.T) {
 	if got := PermissionsFor("nobody"); len(got) != 0 {
 		t.Errorf("unknown role must have no permissions, got %v", got)
 	}
-	if got := PermissionsFor("viewer"); len(got) != 7 || got[0] != "dashboard.view" || got[2] != "media.view" || got[3] != "catalog.view" || got[4] != "content.view" || got[5] != "amazon.view" || got[6] != "analytics.view" {
+	if got := PermissionsFor("viewer"); len(got) != 8 || got[0] != "dashboard.view" || got[2] != "media.view" || got[3] != "catalog.view" || got[4] != "content.view" || got[5] != "amazon.view" || got[6] != "analytics.view" || got[7] != "batches.view" {
 		t.Errorf("viewer permissions = %v", got)
 	}
 }
@@ -119,6 +119,18 @@ func TestPeoplePermissions(t *testing.T) {
 	for role, w := range want {
 		if Can(role, PermPeopleView) != w[0] || Can(role, PermPeopleManage) != w[1] {
 			t.Errorf("%s: view %v manage %v", role, Can(role, PermPeopleView), Can(role, PermPeopleManage))
+		}
+	}
+}
+
+func TestBatchPermissions(t *testing.T) {
+	want := map[string][2]bool{ // view, manage
+		"owner": {true, true}, "admin": {true, true}, "operations": {true, false},
+		"editor": {true, false}, "finance": {true, false}, "viewer": {true, false},
+	}
+	for role, w := range want {
+		if Can(role, PermBatchesView) != w[0] || Can(role, PermBatchesManage) != w[1] {
+			t.Errorf("%s: view %v manage %v", role, Can(role, PermBatchesView), Can(role, PermBatchesManage))
 		}
 	}
 }

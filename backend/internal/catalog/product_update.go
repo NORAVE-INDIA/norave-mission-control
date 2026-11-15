@@ -82,7 +82,7 @@ func (s *Service) UpdateProduct(ctx context.Context, actor Actor, id string, pat
 			}
 		} else {
 			if err := q.UpdateProduct(ctx, edit.params(id)); err != nil {
-				return fmt.Errorf("update product: %w", err)
+				return batchOpenOr(fmt.Errorf("update product: %w", err))
 			}
 			if edit.Name != before.Name {
 				if err := relabelImages(ctx, q, id, edit.Name); err != nil {

@@ -246,7 +246,7 @@ func (s *Service) restoreIntoDraft(ctx context.Context, q *dbq.Queries, actor Ac
 		}
 	}
 	if err := q.UpdateProduct(ctx, desired.params(row.ID)); err != nil {
-		return fmt.Errorf("update product: %w", err)
+		return batchOpenOr(fmt.Errorf("update product: %w", err))
 	}
 	if images != nil {
 		if err := replaceLiveImages(ctx, q, row.ID, desired.Name, images); err != nil {

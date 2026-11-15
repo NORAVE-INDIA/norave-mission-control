@@ -31,6 +31,7 @@ func TestCatalogHTTP(t *testing.T) {
 	t.Run("publish_flow", func(t *testing.T) { c.testPublishFlow(t) })
 	t.Run("publish_guards", func(t *testing.T) { c.testPublishGuards(t) })
 	t.Run("sell_state", func(t *testing.T) { c.testSellState(t) })
+	t.Run("batches", func(t *testing.T) { c.testBatches(t) })
 	t.Run("price_switch", func(t *testing.T) { c.testPriceSwitch(t) })
 	t.Run("outbox_edges", func(t *testing.T) { c.testOutboxEdges(t) })
 	t.Run("review_fixes", func(t *testing.T) { c.testReviewFixes(t) })

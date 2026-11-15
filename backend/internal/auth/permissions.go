@@ -51,6 +51,10 @@ const (
 	// mark it as told and remove a person.
 	PermPeopleView   Permission = "people.view"
 	PermPeopleManage Permission = "people.manage"
+
+	// Pre-order batches: everyone sees them; owners and admins plan, open, extend, call off and receive one.
+	PermBatchesView   Permission = "batches.view"
+	PermBatchesManage Permission = "batches.manage"
 )
 
 // Role names, as stored in admin.staff_users.role.
@@ -71,7 +75,7 @@ var allPermissions = []Permission{
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermSellerManage,
 	PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
-	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage,
+	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 }
 
 // adminPermissions is everything except the Vault and changing integration keys, which stay with owners.
@@ -81,21 +85,22 @@ var adminPermissions = []Permission{
 	PermIntegrationsView, PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange,
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
-	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage,
+	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the
 // catalog, the site and the Amazon check.
-var staffPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermContentView, PermAmazonView, PermAnalyticsView}
+var staffPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermContentView, PermAmazonView, PermAnalyticsView,
+	PermBatchesView}
 
 // editorPermissions adds managing media and the catalog to the staff basics, editing and publishing the
 // site and the catalog, and running the Amazon check. Editors never change prices and never restore a version.
 var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermMediaManage, PermCatalogView, PermCatalogManage,
-	PermContentView, PermContentEdit, PermPublishRun, PermAmazonView, PermAmazonCheck, PermAnalyticsView}
+	PermContentView, PermContentEdit, PermPublishRun, PermAmazonView, PermAmazonCheck, PermAnalyticsView, PermBatchesView}
 
 // operationsPermissions adds adjusting stock to the staff basics. Operations cannot edit products.
 var operationsPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermStockAdjust, PermContentView, PermAmazonView,
-	PermLeadsView, PermLeadsManage, PermAnalyticsView, PermPeopleView}
+	PermLeadsView, PermLeadsManage, PermAnalyticsView, PermPeopleView, PermBatchesView}
 
 var rolePermissions = map[string][]Permission{
 	RoleOwner:      allPermissions,
