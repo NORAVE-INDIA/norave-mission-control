@@ -33,6 +33,42 @@ func TestBatchesDatabase(t *testing.T) {
 	t.Run("open_batch_keeps_pre_order", func(t *testing.T) { testBatchGuard(t, fx, mc) })
 	t.Run("arrival_into_stock", func(t *testing.T) { testBatchArrival(t, fx, mc) })
 	t.Run("rights", func(t *testing.T) { testBatchRights(t, fx, mc, store) })
+	t.Run("the_store_sees_the_open_batch", func(t *testing.T) { testBatchViewPrefersOpen(t, fx, mc, store) })
+	t.Run("no_numbers_off_the_store", func(t *testing.T) { testBatchProductOffSale(t, fx, mc, store) })
+}
+
+// A higher numbered batch that already closed never hides the one taking reservations now.
+func testBatchViewPrefersOpen(t *testing.T, fx *fixtures, mc, store *pgx.Conn) {
+	product := fx.product(t, mc, "active", false)
+	batch(t, mc, product, "closed", 2, 5)
+	batch(t, mc, product, "open", 1, 5)
+	var number int
+	var taking bool
+	if err := store.QueryRow(context.Background(), `SELECT number, taking FROM catalog_public.batches_v1 WHERE product_id = $1::uuid`, product).Scan(&number, &taking); err != nil {
+		t.Fatal(err)
+	}
+	if number != 1 || !taking {
+		t.Errorf("the store sees batch %d taking %v, want the open batch 1", number, taking)
+	}
+}
+
+// A product taken off the store gives out no numbers, even with its batch open; a repeat still answers.
+func testBatchProductOffSale(t *testing.T, fx *fixtures, mc, store *pgx.Conn) {
+	product := fx.product(t, mc, "active", false)
+	v := fx.variant(t, product, "active", 0)
+	b := batch(t, mc, product, "open", 1, 5)
+	order := randUUID()
+	if _, err := reservePieces(store, order, b, v, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fx.mig.Exec(context.Background(), `UPDATE catalog.products SET deleted_at = now() WHERE id = $1::uuid`, product); err != nil {
+		t.Fatal(err)
+	}
+	_, err := reservePieces(store, randUUID(), b, v, 1)
+	wantCode(t, err, "NR003")
+	if again, err := reservePieces(store, order, b, v, 1); err != nil || len(again) != 1 {
+		t.Errorf("a repeat for a product taken off the store: %v %v", again, err)
+	}
 }
 
 // batch makes a batch for a product as Mission Control does, closing tomorrow.
@@ -282,6 +318,8 @@ func testBatchRights(t *testing.T, fx *fixtures, mc, store *pgx.Conn) {
 	// Numbers come only from the function.
 	wantDenied(t, mc, `INSERT INTO catalog.batch_pieces (batch_id, piece_no, variant_id, order_id) VALUES ($1::uuid, 1, $2::uuid, $3::uuid)`, b, v, randUUID())
 	wantDenied(t, mc, `SELECT catalog.reserve_batch_pieces($1::uuid, $2::uuid, $3::uuid, 1)`, randUUID(), b, v)
+	wantDenied(t, mc, `UPDATE catalog.batch_pieces SET piece_no = piece_no WHERE batch_id = $1::uuid`, b)
+	wantDenied(t, mc, `DELETE FROM catalog.batch_pieces WHERE batch_id = $1::uuid`, b)
 	// The store sees the view, never the tables with the maker and cost.
 	wantDenied(t, store, `SELECT maker_name FROM catalog.batches LIMIT 1`)
 	wantDenied(t, store, `SELECT order_id FROM catalog.batch_pieces LIMIT 1`)

@@ -171,4 +171,19 @@ func (c *catEnv) testBatches(t *testing.T) {
 	if n := len(list.arr("items")); n != 2 {
 		t.Errorf("list: %s", list.body)
 	}
+
+	// Calling off an older, closed batch while a newer one is open leaves the product Pre-order.
+	b3 := c.planBatch(t, id, 4)
+	mustCode(t, "open batch 03", c.wrote("open batch", "batch.opened", c.batchDo(t, b3.str("id"), "open", nil)), 200, "")
+	mustCode(t, "close batch 03", c.wrote("close batch", "batch.closed", c.batchDo(t, b3.str("id"), "close", nil)), 200, "")
+	b4 := c.planBatch(t, id, 4)
+	mustCode(t, "open batch 04", c.wrote("open batch", "batch.opened", c.batchDo(t, b4.str("id"), "open", nil)), 200, "")
+	r = c.batchDo(t, b3.str("id"), "call-off", map[string]any{"reason": "Merged into batch 04"})
+	mustCode(t, "call off the older batch", c.wrote("call off", "batch.called_off", r), 200, "")
+	if shown() != "preorder" {
+		t.Errorf("calling off an older batch moved the product to %q while batch 04 is open", shown())
+	}
+	if n := c.e.queryInt(`SELECT number FROM catalog_public.batches_v1 WHERE product_id = $1::uuid`, id); n != 4 {
+		t.Errorf("the store sees batch %d, want the open batch 4", n)
+	}
 }

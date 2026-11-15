@@ -59,8 +59,8 @@ CREATE TABLE catalog.batch_pieces (
 CREATE UNIQUE INDEX batch_pieces_held_key ON catalog.batch_pieces (batch_id, piece_no) WHERE state = 'held';
 CREATE INDEX batch_pieces_order_idx ON catalog.batch_pieces (order_id);
 CREATE INDEX batch_pieces_batch_idx ON catalog.batch_pieces (batch_id, state);
--- Numbers are only ever given out by reserve_batch_pieces. Mission Control may free them (calling a batch off).
-REVOKE INSERT, DELETE ON catalog.batch_pieces FROM mc_api;
+-- Numbers are only ever given out and freed by the functions below: Mission Control only reads them.
+REVOKE INSERT, UPDATE, DELETE ON catalog.batch_pieces FROM mc_api;
 
 -- Leftover pieces entering stock name their batch: one movement per size per batch.
 ALTER TABLE catalog.stock_movements ADD COLUMN batch_id uuid REFERENCES catalog.batches (id);
@@ -109,6 +109,12 @@ BEGIN
 
   IF v_batch.state <> 'open' OR pg_catalog.now() >= v_batch.closes_at THEN
     RAISE EXCEPTION USING ERRCODE = 'NR041', MESSAGE = 'BATCH_CLOSED', DETAIL = 'The batch is not taking reservations.';
+  END IF;
+
+  -- A product taken off the store (archived or in the trash) gives out no numbers, even with its batch open.
+  PERFORM 1 FROM catalog.products p WHERE p.id = v_batch.product_id AND p.status = 'active' AND p.deleted_at IS NULL;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION USING ERRCODE = 'NR003', MESSAGE = 'VARIANT_UNAVAILABLE', DETAIL = 'The product is not on sale.';
   END IF;
 
   PERFORM 1 FROM catalog.variants v
@@ -234,8 +240,9 @@ CREATE TRIGGER products_batch_guard BEFORE UPDATE OF sell_state ON catalog.produ
   FOR EACH ROW WHEN (OLD.sell_state IS DISTINCT FROM NEW.sell_state)
   EXECUTE FUNCTION catalog.products_batch_guard();
 
--- What the store sees: the latest batch of each live product that has opened and was not called off. Never the
--- maker, the cost or the notes. taking is true while it takes reservations: open, before it closes, a number free.
+-- What the store sees: per live product, its open batch, or else the latest one that has opened and was not called
+-- off. Never the maker, the cost or the notes. taking is true while it takes reservations: open, before it closes,
+-- a number free.
 CREATE VIEW catalog_public.batches_v1 AS
 SELECT DISTINCT ON (b.product_id)
        b.id, b.product_id, b.number, b.pieces, b.go_ahead, b.closes_at, b.dispatch_by,
@@ -247,7 +254,7 @@ SELECT DISTINCT ON (b.product_id)
   LEFT JOIN LATERAL (SELECT count(*) AS held FROM catalog.batch_pieces x
                       WHERE x.batch_id = b.id AND x.state = 'held') h ON true
  WHERE b.state NOT IN ('planned', 'called_off')
- ORDER BY b.product_id, b.number DESC;
+ ORDER BY b.product_id, (b.state = 'open') DESC, b.number DESC;
 GRANT SELECT ON catalog_public.batches_v1 TO store_api, mc_api, backup_reader;
 
 -- +goose Down

@@ -30,6 +30,17 @@ func (q *Queries) ArriveBatch(ctx context.Context, arg ArriveBatchParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const batchHeldCount = `-- name: BatchHeldCount :one
+SELECT count(*)::int FROM catalog.batch_pieces WHERE batch_id = $1 AND state = 'held'
+`
+
+func (q *Queries) BatchHeldCount(ctx context.Context, batchID string) (int32, error) {
+	row := q.db.QueryRow(ctx, batchHeldCount, batchID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const batchPieceList = `-- name: BatchPieceList :many
 SELECT x.piece_no, x.variant_id, v.size, v.colour, x.order_id, x.state, x.held_at, x.freed_at
 FROM catalog.batch_pieces x
@@ -83,7 +94,9 @@ SELECT v.id, v.size, v.colour, v.sku,
        (SELECT count(*) FROM catalog.batch_pieces x
          WHERE x.batch_id = $1 AND x.variant_id = v.id AND x.state = 'held')::int AS held
 FROM catalog.variants v
-WHERE v.product_id = $2 AND v.status = 'active'
+WHERE v.product_id = $2
+  AND (v.status = 'active' OR EXISTS (SELECT 1 FROM catalog.batch_pieces x
+                                       WHERE x.batch_id = $1 AND x.variant_id = v.id AND x.state = 'held'))
 ORDER BY v.position, v.size
 `
 
@@ -100,7 +113,8 @@ type BatchSizesRow struct {
 	Held   int32  `json:"held"`
 }
 
-// The product's sizes with how many numbers each holds in this batch, for the arrival form.
+// The product's sizes with how many numbers each holds in this batch, for the arrival form: every size on sale,
+// and any size taken off sale that still holds numbers, so no reserved piece is ever left out.
 func (q *Queries) BatchSizes(ctx context.Context, arg BatchSizesParams) ([]BatchSizesRow, error) {
 	rows, err := q.db.Query(ctx, batchSizes, arg.BatchID, arg.ProductID)
 	if err != nil {
@@ -513,6 +527,23 @@ func (q *Queries) OpenBatch(ctx context.Context, arg OpenBatchParams) (int64, er
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const otherOpenBatch = `-- name: OtherOpenBatch :one
+SELECT EXISTS (SELECT 1 FROM catalog.batches WHERE product_id = $1 AND state = 'open' AND id <> $2)::boolean
+`
+
+type OtherOpenBatchParams struct {
+	ProductID string `json:"product_id"`
+	ID        string `json:"id"`
+}
+
+// Whether another batch of the product is open, so calling an older one off leaves the product Pre-order.
+func (q *Queries) OtherOpenBatch(ctx context.Context, arg OtherOpenBatchParams) (bool, error) {
+	row := q.db.QueryRow(ctx, otherOpenBatch, arg.ProductID, arg.ID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const productListCount = `-- name: ProductListCount :one

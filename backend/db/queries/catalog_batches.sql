@@ -81,13 +81,23 @@ JOIN catalog.products p ON p.id = b.product_id
 WHERE b.id = $1;
 
 -- name: BatchSizes :many
--- The product's sizes with how many numbers each holds in this batch, for the arrival form.
+-- The product's sizes with how many numbers each holds in this batch, for the arrival form: every size on sale,
+-- and any size taken off sale that still holds numbers, so no reserved piece is ever left out.
 SELECT v.id, v.size, v.colour, v.sku,
        (SELECT count(*) FROM catalog.batch_pieces x
          WHERE x.batch_id = sqlc.arg(batch_id) AND x.variant_id = v.id AND x.state = 'held')::int AS held
 FROM catalog.variants v
-WHERE v.product_id = sqlc.arg(product_id) AND v.status = 'active'
+WHERE v.product_id = sqlc.arg(product_id)
+  AND (v.status = 'active' OR EXISTS (SELECT 1 FROM catalog.batch_pieces x
+                                       WHERE x.batch_id = sqlc.arg(batch_id) AND x.variant_id = v.id AND x.state = 'held'))
 ORDER BY v.position, v.size;
+
+-- name: BatchHeldCount :one
+SELECT count(*)::int FROM catalog.batch_pieces WHERE batch_id = $1 AND state = 'held';
+
+-- name: OtherOpenBatch :one
+-- Whether another batch of the product is open, so calling an older one off leaves the product Pre-order.
+SELECT EXISTS (SELECT 1 FROM catalog.batches WHERE product_id = sqlc.arg(product_id) AND state = 'open' AND id <> sqlc.arg(id))::boolean;
 
 -- name: BatchPieceList :many
 SELECT x.piece_no, x.variant_id, v.size, v.colour, x.order_id, x.state, x.held_at, x.freed_at

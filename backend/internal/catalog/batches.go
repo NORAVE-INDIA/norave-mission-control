@@ -259,6 +259,10 @@ func (s *Service) UpdateBatch(ctx context.Context, actor Actor, id string, versi
 // carrying a selling state of its own, so a later publish cannot undo it.
 func (s *Service) OpenBatch(ctx context.Context, actor Actor, id string, version int) (BatchDetail, error) {
 	return s.runBatch(ctx, actor, id, version, BatchActOpen, func(q *dbq.Queries, b dbq.LockBatchRow) (int64, any, any, error) {
+		// The product row is locked too, so a publish or restore running now waits and then meets the guard.
+		if _, err := q.LockProduct(ctx, b.ProductID); err != nil {
+			return 0, nil, nil, fmt.Errorf("lock product: %w", err)
+		}
 		if b.ProductStatus != "active" || b.ProductDeletedAt != nil {
 			return 0, nil, nil, problem(http.StatusUnprocessableEntity, "PRODUCT_NOT_LIVE", "Publish the product first, then open its batch.")
 		}
@@ -279,12 +283,11 @@ func (s *Service) OpenBatch(ctx context.Context, actor Actor, id string, version
 	})
 }
 
-// keepPreOrder makes the product Pre-order live and takes the selling state out of its working copy.
-func (s *Service) keepPreOrder(ctx context.Context, q *dbq.Queries, actor Actor, productID, current string) error {
-	if current != SellPreorder {
-		if err := q.SetProductSellState(ctx, dbq.SetProductSellStateParams{ID: productID, SellState: SellPreorder}); err != nil {
-			return fmt.Errorf("set pre-order: %w", err)
-		}
+// keepPreOrder makes the product Pre-order live and takes the selling state out of its working copy. It is written
+// every time, under the product lock, so the state read before the lock can never leave it off Pre-order.
+func (s *Service) keepPreOrder(ctx context.Context, q *dbq.Queries, actor Actor, productID, _ string) error {
+	if err := q.SetProductSellState(ctx, dbq.SetProductSellStateParams{ID: productID, SellState: SellPreorder}); err != nil {
+		return fmt.Errorf("set pre-order: %w", err)
 	}
 	wc, has, err := s.with(q).loadWorkCopy(ctx, entityProduct, productID)
 	if err != nil || !has {
@@ -357,13 +360,9 @@ func (s *Service) CallOffBatch(ctx context.Context, actor Actor, id string, vers
 		return BatchDetail{}, fieldsProblem(map[string]string{"reason": "Say why the batch is called off, in a few words."})
 	}
 	return s.runBatch(ctx, actor, id, version, BatchActCallOff, func(q *dbq.Queries, b dbq.LockBatchRow) (int64, any, any, error) {
-		sizes, err := q.BatchSizes(ctx, dbq.BatchSizesParams{BatchID: id, ProductID: b.ProductID})
+		held, err := q.BatchHeldCount(ctx, id)
 		if err != nil {
-			return 0, nil, nil, fmt.Errorf("read batch sizes: %w", err)
-		}
-		held := 0
-		for _, z := range sizes {
-			held += int(z.Held)
+			return 0, nil, nil, fmt.Errorf("count reserved pieces: %w", err)
 		}
 		if held > 0 {
 			return 0, nil, nil, problem(http.StatusConflict, "PIECES_RESERVED", fmt.Sprintf(
@@ -375,7 +374,12 @@ func (s *Service) CallOffBatch(ctx context.Context, actor Actor, id string, vers
 			return n, nil, nil, err
 		}
 		sell := b.ProductSellState
-		if b.State != BatchPlanned && sell == SellPreorder {
+		other, err := q.OtherOpenBatch(ctx, dbq.OtherOpenBatchParams{ProductID: b.ProductID, ID: id})
+		if err != nil {
+			return 0, nil, nil, fmt.Errorf("look for another open batch: %w", err)
+		}
+		// Back to Notify me only when this batch was the product's live one and no other batch is open.
+		if b.State != BatchPlanned && sell == SellPreorder && !other {
 			if err := q.SetProductSellState(ctx, dbq.SetProductSellStateParams{ID: b.ProductID, SellState: SellNotify}); err != nil {
 				return 0, nil, nil, batchOpenOr(fmt.Errorf("set notify me: %w", err))
 			}
