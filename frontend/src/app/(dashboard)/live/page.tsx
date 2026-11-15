@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Live" };
 
 export default function LivePage() {
   return (
-    <PermissionGate permission="dashboard.view">
+    <PermissionGate permission="analytics.view">
       <Suspense fallback={<PageHeader title="Live" />}>
         <LiveView />
       </Suspense>

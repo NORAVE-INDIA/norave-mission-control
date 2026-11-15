@@ -18,7 +18,7 @@ const NAME_MAX = 40;
 
 /** Makes the link that leaves one phone or laptop out of the counts. Owner and admin only. */
 export function TeamLinkCard() {
-  const { session } = useSession();
+  const { session, can } = useSession();
   const role = session.user.role;
   const nameId = useId();
   const [label, setLabel] = useState("");
@@ -27,7 +27,8 @@ export function TeamLinkCard() {
   const [done, showDone] = useTransientMessage(5000);
   const make = useMakeTeamLink();
   const rotate = useRotateTeamKey();
-  if (role !== "owner" && role !== "admin") return null;
+  // The server checks again: making links needs the manage right, changing the key is the owner's alone.
+  if (!can("analytics.manage")) return null;
 
   const name = label.trim();
   const error = make.error ? errorMessage(make.error) : undefined;

@@ -53,7 +53,9 @@ export type Permission =
   | "seller.manage"
   | "invoices.view"
   | "invoices.issue"
-  | "invoices.cancel";
+  | "invoices.cancel"
+  | "analytics.view"
+  | "analytics.manage";
 
 export const sessionSchema = z.object({
   user: z.object({

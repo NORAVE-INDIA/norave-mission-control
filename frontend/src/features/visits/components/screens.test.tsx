@@ -12,7 +12,11 @@ import { VisitorsView } from "./visitors-view";
 let role = "owner";
 let query = "";
 vi.mock("@/features/auth/components/session-provider", () => ({
-  useSession: () => ({ session: { user: { id: "u1", full_name: "Test Person", email: "t@example.invalid", role }, permissions: [] }, can: () => true }),
+  // Like the server: every role may look, only owner and admin may manage the device links.
+  useSession: () => ({
+    session: { user: { id: "u1", full_name: "Test Person", email: "t@example.invalid", role }, permissions: [] },
+    can: (p: string) => p !== "analytics.manage" || role === "owner" || role === "admin",
+  }),
 }));
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace }), usePathname: () => "/visitors", useSearchParams: () => new URLSearchParams(query) }));

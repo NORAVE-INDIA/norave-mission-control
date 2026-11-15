@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Visitors" };
 
 export default function VisitorsPage() {
   return (
-    <PermissionGate permission="dashboard.view">
+    <PermissionGate permission="analytics.view">
       <Suspense fallback={<PageHeader title="Visitors" />}>
         <VisitorsView />
       </Suspense>

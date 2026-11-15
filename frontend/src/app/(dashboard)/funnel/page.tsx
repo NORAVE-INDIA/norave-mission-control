@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Funnel" };
 
 export default function FunnelPage() {
   return (
-    <PermissionGate permission="dashboard.view">
+    <PermissionGate permission="analytics.view">
       <Suspense fallback={<PageHeader title="Funnel" />}>
         <FunnelView />
       </Suspense>

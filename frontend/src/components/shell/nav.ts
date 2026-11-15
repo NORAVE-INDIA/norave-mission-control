@@ -66,9 +66,9 @@ export const NAV: NavGroup[] = [
   {
     label: "Visits",
     items: [
-      { title: "Live", icon: Radio, href: "/live", permission: "dashboard.view" },
-      { title: "Visitors", icon: Footprints, href: "/visitors", permission: "dashboard.view" },
-      { title: "Funnel", icon: Filter, href: "/funnel", permission: "dashboard.view" },
+      { title: "Live", icon: Radio, href: "/live", permission: "analytics.view" },
+      { title: "Visitors", icon: Footprints, href: "/visitors", permission: "analytics.view" },
+      { title: "Funnel", icon: Filter, href: "/funnel", permission: "analytics.view" },
     ],
   },
   {
