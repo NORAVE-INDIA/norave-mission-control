@@ -111,6 +111,7 @@ Plan with `ecc:plan` and `ecc:blueprint`. Build with `ecc:golang-patterns`, `ecc
 ## Git and docs
 
 - Work on `dev`. Never touch `main` unless asked by name. Commit and push only when asked. No force push, hard reset or branch deletion without asking.
+- **Checks run alongside the push, never as a gate (owner rule, 2026-11-15):** commit and push the moment a change works, then start `golangci-lint run`, `go test ./...` and the frontend `npm run lint`, `typecheck` and `test` in the background at the same time, and watch the GitHub "CI and staging deploy" run (`gh run watch`) in the background too. Anything that fails, locally or in the pipeline, is fixed as its own follow up commit and push. Nothing waits for a check before committing. Reason: the page builder work was pushed on 2026-11-14 without the lint ever being run locally, and staging deploys stopped for a day before anyone saw it.
 - After every task give a one line commit message: `FEATURE:`, `ENHANCEMENT:`, `BUG:`, `REFACTOR:`, `STYLE:`, `CHORE:`. Written for users, plain words, no internal names, no em dashes. Never mention Claude or AI.
 - `.env` and `.env.local` are gitignored; never print or commit them, back them up before any reset. Keep `.env.example` in step with every new setting.
 - Scratch scripts and debug logging stay local and are removed when done.
