@@ -23,18 +23,18 @@ type photo struct {
 	s                  *Section
 }
 
-// photos lists the photo sections of a document, home first.
+// photos lists the sections that carry a photograph (photo sections and people), home first.
 func photos(doc *PagesDoc) []photo {
 	var out []photo
 	for i := range doc.Home.Sections {
-		if s := &doc.Home.Sections[i]; s.Type == typePhoto {
+		if s := &doc.Home.Sections[i]; hasPhoto(*s) {
 			out = append(out, photo{fmt.Sprintf("pages.home.sections.%d", i), "home", "home page", s})
 		}
 	}
 	for j := range doc.List {
 		pg := &doc.List[j]
 		for i := range pg.Sections {
-			if s := &pg.Sections[i]; s.Type == typePhoto {
+			if s := &pg.Sections[i]; hasPhoto(*s) {
 				out = append(out, photo{fmt.Sprintf("pages.list.%d.sections.%d", j, i), pg.ID, fmt.Sprintf("page %q", pg.Title), s})
 			}
 		}

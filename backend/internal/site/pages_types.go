@@ -23,6 +23,9 @@ const (
 	maxCaption      = 200
 	maxAlt          = 200
 	maxLookbookHead = 80
+	maxNameOnPage   = 80
+	maxPersonRole   = 60
+	maxPersonWords  = 600
 )
 
 // reservedSlugs are store addresses a page may not take. shipping-policy is allowed.
@@ -42,7 +45,12 @@ const (
 	typeText     = "text"
 	typeLookbook = "lookbook"
 	typeDocument = "document"
+	typePerson   = "person"
 )
+
+// hasPhoto says whether a section carries a photograph from the library: a photo section, and a person's portrait.
+// Saving, publishing, the library's in use warning and a restore all go through it.
+func hasPhoto(s Section) bool { return s.Type == typePhoto || s.Type == typePerson }
 
 // Section is one block of a page. Which fields it uses depends on its type, and the checker of the type drops the
 // rest. Image is the public address of the photograph: Mission Control fills it in when it saves and publishes, so

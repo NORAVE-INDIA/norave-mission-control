@@ -11,6 +11,7 @@ import (
 var sectionLabels = map[string]string{
 	typeHero: "Hero", typeBand: "Band", typeFeatured: "Featured product", typeProducts: "Products",
 	typeTrending: "Trending", typePhoto: "Photo", typeText: "Text", typeLookbook: "Lookbook", typeDocument: "Document",
+	typePerson: "Person",
 }
 
 // sectionsHome says whether the home page is built from sections. The flat form carries pages_home only then.
@@ -53,6 +54,14 @@ func sectionItems(ctx context.Context, p pages, ss []Section, where string) ([]I
 			}
 			if s.Body == "" {
 				missing(i, s, "the text")
+			}
+		case typePerson:
+			if s.Heading == "" {
+				missing(i, s, "a name")
+			}
+			// The portrait is optional (the store shows the initials until there is one); a chosen one needs words.
+			if s.AssetID != "" && s.Alt == "" {
+				add("SECTION_ALT_MISSING", "describe the photograph for people who cannot see it.", i, s)
 			}
 		case typeFeatured:
 			if s.ProductSlug == "" {

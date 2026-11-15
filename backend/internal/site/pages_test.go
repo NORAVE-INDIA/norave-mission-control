@@ -576,3 +576,70 @@ func TestDocumentSection(t *testing.T) {
 		t.Fatalf("change line: %s", line)
 	}
 }
+
+func TestPersonSection(t *testing.T) {
+	cases := []struct {
+		name  string
+		in    Section
+		field string // "" when it passes
+	}{
+		{"name only", Section{ID: "s_aaaa", Type: typePerson, Heading: "Simran Dhindsa"}, ""},
+		{"everything", Section{ID: "s_aaaa", Type: typePerson, Heading: "Harman Dhindsa", Eyebrow: "Partner", Body: "Looks after **the makers**.", AssetID: goodID, Alt: "Harman in the workshop", Focus: &Focus{X: 40, Y: 30}}, ""},
+		{"long name", Section{ID: "s_aaaa", Type: typePerson, Heading: strings.Repeat("a", 81)}, "heading"},
+		{"long role", Section{ID: "s_aaaa", Type: typePerson, Heading: "A", Eyebrow: strings.Repeat("r", 61)}, "eyebrow"},
+		{"long words", Section{ID: "s_aaaa", Type: typePerson, Heading: "A", Body: strings.Repeat("w", 601)}, "body"},
+		{"heading in the words", Section{ID: "s_aaaa", Type: typePerson, Heading: "A", Body: "## Me\n\nText"}, "body"},
+		{"not a library photo", Section{ID: "s_aaaa", Type: typePerson, Heading: "A", AssetID: "https://x.example/me.jpg"}, "asset_id"},
+		{"focus off the photo", Section{ID: "s_aaaa", Type: typePerson, Heading: "A", AssetID: goodID, Focus: &Focus{X: 120, Y: 30}}, "focus"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			bad := map[string]string{}
+			out := checkSection(c.in, "p", bad)
+			if c.field == "" {
+				if len(bad) != 0 {
+					t.Fatalf("refused: %v", bad)
+				}
+				if out.Heading != c.in.Heading || out.Eyebrow != c.in.Eyebrow || out.Body != c.in.Body || out.AssetID != c.in.AssetID || out.Alt != c.in.Alt {
+					t.Fatalf("lost a field: %+v", out)
+				}
+				return
+			}
+			if bad["p."+c.field] == "" {
+				t.Fatalf("want a refusal on %s, got %v", c.field, bad)
+			}
+		})
+	}
+	// A person keeps no caption, and the portrait goes through the same photograph handling as a photo section.
+	if out := checkSection(Section{ID: "s_aaaa", Type: typePerson, Heading: "A", Caption: "x"}, "p", map[string]string{}); out.Caption != "" {
+		t.Errorf("caption kept: %q", out.Caption)
+	}
+	doc := PagesDoc{List: []Page{page("p_aaaa", "about", Section{ID: "s_aaaa", Type: typeText, Body: "x"}, Section{ID: "s_bbbb", Type: typePerson, Heading: "A", AssetID: goodID})}}
+	if list := photos(&doc); len(list) != 1 || list[0].path != "pages.list.0.sections.1" {
+		t.Fatalf("a person's portrait is not handled as a photograph: %+v", list)
+	}
+}
+
+func TestPersonReadiness(t *testing.T) {
+	ctx := context.Background()
+	codes := func(s Section) []string {
+		items, err := sectionItems(ctx, pages{}, []Section{s}, "the page \"About\"")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, it := range items {
+			out = append(out, it.Code)
+		}
+		return out
+	}
+	if got := codes(Section{Type: typePerson}); len(got) != 1 || got[0] != "SECTION_FIELD_MISSING" {
+		t.Errorf("no name: %v", got)
+	}
+	if got := codes(Section{Type: typePerson, Heading: "A"}); len(got) != 0 {
+		t.Errorf("a person needs no portrait yet: %v", got)
+	}
+	if got := codes(Section{Type: typePerson, Heading: "A", AssetID: goodID}); len(got) != 1 || got[0] != "SECTION_ALT_MISSING" {
+		t.Errorf("portrait without words: %v", got)
+	}
+}

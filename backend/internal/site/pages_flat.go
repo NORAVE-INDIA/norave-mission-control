@@ -83,7 +83,7 @@ func photoLine(s Section) string {
 func pagesFlat(doc PagesDoc, out map[string]any) {
 	var media []string
 	for _, s := range doc.Home.Sections {
-		if s.Type == typePhoto {
+		if hasPhoto(s) {
 			media = append(media, photoLine(s))
 		}
 	}
@@ -102,7 +102,7 @@ func pagesFlat(doc PagesDoc, out map[string]any) {
 		text := p.Title + "\n" + p.SEO.Title + "\n" + p.SEO.Description + "\n" + sectionLines(p.Sections)
 		out[flatTextPrefix+p.ID] = capFlat(text, maxFlatPage)
 		for _, s := range p.Sections {
-			if s.Type == typePhoto {
+			if hasPhoto(s) {
 				media = append(media, photoLine(s))
 			}
 		}
