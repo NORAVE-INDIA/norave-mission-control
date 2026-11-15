@@ -3,7 +3,11 @@
 import { ShoppingBasket } from "lucide-react";
 
 import { EmptyState } from "@/components/shared/empty-state";
-import { type Column, EntityTable, EntityTableSkeleton } from "@/components/shared/entity-table";
+import {
+  type Column,
+  EntityTable,
+  EntityTableSkeleton,
+} from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { formatStamp } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
@@ -29,10 +33,38 @@ export function fromText(b: LeftBag): string {
 }
 
 const COLUMNS: Column<LeftBag>[] = [
-  { id: "when", header: "Last changed", cell: (b) => <span className="text-sm text-foreground">{formatStamp(b.updated_at)}</span> },
-  { id: "pieces", header: "In the bag", cell: (b) => <span className="text-sm text-foreground">{piecesText(b)}</span> },
-  { id: "value", header: "Value today", cell: (b) => <span className="text-sm tabular-nums text-foreground">{formatPaise(b.value_paise)}</span> },
-  { id: "from", header: "Came from", cell: (b) => <span className="text-sm text-muted-foreground">{fromText(b)}</span> },
+  {
+    id: "when",
+    header: "Last changed",
+    cell: (b) => (
+      <span className="text-sm text-foreground">
+        {formatStamp(b.updated_at)}
+      </span>
+    ),
+  },
+  {
+    id: "pieces",
+    header: "In the bag",
+    cell: (b) => (
+      <span className="text-sm text-foreground">{piecesText(b)}</span>
+    ),
+  },
+  {
+    id: "value",
+    header: "Value today",
+    cell: (b) => (
+      <span className="text-sm tabular-nums text-foreground">
+        {formatPaise(b.value_paise)}
+      </span>
+    ),
+  },
+  {
+    id: "from",
+    header: "Came from",
+    cell: (b) => (
+      <span className="text-sm text-muted-foreground">{fromText(b)}</span>
+    ),
+  },
 ];
 
 /**
@@ -43,13 +75,20 @@ export function BagsLeftView() {
   const { data, isPending, error } = useBagsLeft();
   return (
     <>
-      <PageHeader title="Bags left behind" description="Bags with something in them that nobody has changed for a day. Kept for 30 days." />
+      <PageHeader
+        title="Bags left behind"
+        description="Bags with something in them that nobody has changed for a day. Kept for 30 days."
+      />
       <div className="flex flex-col gap-8">
         <StatStrip
           items={[
             { label: "Bags", value: data?.count },
             { label: "Pieces", value: data?.pieces },
-            { label: "Value today", value: data?.value_paise, format: formatPaise },
+            {
+              label: "Value today",
+              value: data?.value_paise,
+              format: formatPaise,
+            },
           ]}
         />
         {error ? (
@@ -59,24 +98,40 @@ export function BagsLeftView() {
         ) : isPending ? (
           <EntityTableSkeleton columns={COLUMNS.length} />
         ) : data.bags.length === 0 ? (
-          <EmptyState icon={ShoppingBasket} title="No bags left behind" text="When a shopper leaves pieces in their bag for a day, the bag shows here." />
-        ) : (
-          <EntityTable
-            label="Bags left behind"
-            columns={COLUMNS}
-            rows={data.bags}
-            rowKey={(b) => b.id}
-            renderCard={(b) => (
-              <div className="grid gap-1.5">
-                <span className="text-sm text-foreground">{piecesText(b)}</span>
-                <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                  <span className="tabular-nums">{formatPaise(b.value_paise)}</span>
-                  <span>{formatStamp(b.updated_at)}</span>
-                  <span>{fromText(b)}</span>
-                </span>
-              </div>
-            )}
+          <EmptyState
+            icon={ShoppingBasket}
+            title="No bags left behind"
+            text="When a shopper leaves pieces in their bag for a day, the bag shows here."
           />
+        ) : (
+          <div className="flex flex-col gap-3">
+            <EntityTable
+              label="Bags left behind"
+              columns={COLUMNS}
+              rows={data.bags}
+              rowKey={(b) => b.id}
+              renderCard={(b) => (
+                <div className="grid gap-1.5">
+                  <span className="text-sm text-foreground">
+                    {piecesText(b)}
+                  </span>
+                  <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                    <span className="tabular-nums">
+                      {formatPaise(b.value_paise)}
+                    </span>
+                    <span>{formatStamp(b.updated_at)}</span>
+                    <span>{fromText(b)}</span>
+                  </span>
+                </div>
+              )}
+            />
+            {data.count > data.bags.length ? (
+              <p className="text-sm text-muted-foreground">
+                Showing the newest {data.bags.length} of {data.count} bags. The
+                totals above count them all.
+              </p>
+            ) : null}
+          </div>
         )}
       </div>
     </>

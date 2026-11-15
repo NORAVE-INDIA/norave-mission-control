@@ -24,3 +24,12 @@ WHERE b.updated_at < now() - interval '24 hours' AND b.expires_at > now()
 GROUP BY b.id, b.updated_at, v.source, v.campaign, v.city, v.device
 ORDER BY b.updated_at DESC
 LIMIT 200;
+
+-- name: BagsLeftTotals :one
+-- The totals over every bag left behind, not just the newest 200 the list shows: bags, pieces and their value today.
+SELECT count(DISTINCT b.id)::int AS bags, COALESCE(sum(l.quantity), 0)::int AS pieces,
+       COALESCE(sum(l.quantity::bigint * pv.price_paise), 0)::bigint AS value_paise
+FROM commerce.bags b
+JOIN commerce.bag_lines l ON l.bag_id = b.id
+LEFT JOIN catalog_public.variants_v2 pv ON pv.id = l.variant_id
+WHERE b.updated_at < now() - interval '24 hours' AND b.expires_at > now();

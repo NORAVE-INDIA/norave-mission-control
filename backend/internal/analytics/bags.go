@@ -30,7 +30,10 @@ type LeftBag struct {
 	Lines      []BagPiece `json:"lines"`
 }
 
-// BagsLeft is the bags left behind screen: the totals on top, then each bag.
+// BagsShown is the most bags the list holds, newest first. The totals always count every bag left behind.
+const BagsShown = 200
+
+// BagsLeft is the bags left behind screen: the totals over every bag on top, then the newest BagsShown bags.
 type BagsLeft struct {
 	Bags       []LeftBag `json:"bags"`
 	Count      int       `json:"count"`
@@ -56,22 +59,23 @@ func leftBag(r dbq.BagsLeftBehindRow) (LeftBag, error) {
 	return b, nil
 }
 
-// BagsLeft lists the bags left behind, newest first, with their totals.
+// BagsLeft lists the newest bags left behind, with the totals over all of them.
 func (s *Service) BagsLeft(ctx context.Context) (BagsLeft, error) {
 	rows, err := s.q.BagsLeftBehind(ctx)
 	if err != nil {
 		return BagsLeft{}, fmt.Errorf("list bags left behind: %w", err)
 	}
-	out := BagsLeft{Bags: make([]LeftBag, 0, len(rows))}
+	t, err := s.q.BagsLeftTotals(ctx)
+	if err != nil {
+		return BagsLeft{}, fmt.Errorf("count bags left behind: %w", err)
+	}
+	out := BagsLeft{Bags: make([]LeftBag, 0, len(rows)), Count: int(t.Bags), Pieces: int(t.Pieces), ValuePaise: t.ValuePaise}
 	for _, r := range rows {
 		b, err := leftBag(r)
 		if err != nil {
 			return BagsLeft{}, err
 		}
 		out.Bags = append(out.Bags, b)
-		out.Count++
-		out.Pieces += b.Pieces
-		out.ValuePaise += b.ValuePaise
 	}
 	return out, nil
 }

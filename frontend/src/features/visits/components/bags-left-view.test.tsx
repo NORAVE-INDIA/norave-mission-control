@@ -40,6 +40,14 @@ describe("Bags left behind", () => {
     expect(screen.getAllByText("₹6,998").length).toBeGreaterThan(0);
     expect(screen.getByText("Bags")).toBeInTheDocument();
     expect(screen.getAllByText("Instagram, Pune, phone").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Showing the newest/)).toBeNull();
+  });
+
+  it("counts every bag in the totals and says when the list shows only the newest", async () => {
+    stubApi([(url) => (url.includes("/v1/analytics/bags-left") ? [200, { bags: [bag()], count: 340, pieces: 512, value_paise: 99999900 }] : undefined)]);
+    show();
+    expect(await screen.findByText("Showing the newest 1 of 340 bags. The totals above count them all.")).toBeInTheDocument();
+    expect(screen.getByText("340")).toBeInTheDocument();
   });
 
   it("says plainly when there are none", async () => {
