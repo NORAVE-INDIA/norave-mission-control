@@ -23,6 +23,7 @@ var sectionCheckers = map[string]sectionChecker{
 	typeTrending: func(in Section, _ string, _ map[string]string) Section { return Section{} },
 	typePhoto:    checkPhotoSection,
 	typeText:     checkTextSection,
+	typeLookbook: checkLookbookSection,
 }
 
 var (
@@ -79,8 +80,28 @@ func checkFeaturedSection(in Section, p string, bad map[string]string) Section {
 	return Section{ProductSlug: slug}
 }
 
+// Layouts of a products section. A section saved before the choice existed is a grid.
+const (
+	layoutGrid = "grid"
+	layoutList = "list"
+)
+
 func checkProductsSection(in Section, p string, bad map[string]string) Section {
-	return Section{Heading: markdownValue(in.Heading, mdLine, "heading", maxSectionHead, p+".heading", bad)}
+	layout := in.Layout
+	switch layout {
+	case "":
+		layout = layoutGrid
+	case layoutGrid, layoutList:
+	default:
+		bad[p+".layout"] = "Choose grid or list."
+		layout = layoutGrid
+	}
+	return Section{Heading: markdownValue(in.Heading, mdLine, "heading", maxSectionHead, p+".heading", bad), Layout: layout}
+}
+
+// checkLookbookSection keeps the heading of the runway of looks. The looks themselves are set under Lookbook.
+func checkLookbookSection(in Section, p string, bad map[string]string) Section {
+	return Section{Heading: markdownValue(in.Heading, mdLine, "heading", maxLookbookHead, p+".heading", bad)}
 }
 
 func checkPhotoSection(in Section, p string, bad map[string]string) Section {
@@ -140,7 +161,7 @@ func checkSection(in Section, path string, bad map[string]string) Section {
 }
 
 // checkSections validates the sections of one page (or the home page): the count, unique ids, and at most one
-// hero and one trending section, so one heavy scene is active at a time.
+// hero, one trending and one lookbook section, so one heavy scene is active at a time.
 func checkSections(in []Section, path string, bad map[string]string) []Section {
 	if len(in) > maxSections {
 		bad[path] = fmt.Sprintf("Keep to %d sections.", maxSections)
@@ -155,7 +176,7 @@ func checkSections(in []Section, path string, bad map[string]string) []Section {
 			bad[sp+".id"] = "Two sections have the same id. Reload and try again."
 		}
 		ids[clean.ID] = true
-		if clean.Type == typeHero || clean.Type == typeTrending {
+		if clean.Type == typeHero || clean.Type == typeTrending || clean.Type == typeLookbook {
 			if once[clean.Type] {
 				bad[sp+".type"] = fmt.Sprintf("A page can have only one %s section.", clean.Type)
 			}

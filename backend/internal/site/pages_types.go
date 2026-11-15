@@ -21,6 +21,7 @@ const (
 	maxTextBody     = 2000
 	maxCaption      = 200
 	maxAlt          = 200
+	maxLookbookHead = 80
 )
 
 // reservedSlugs are store addresses a page may not take. shipping-policy is allowed.
@@ -38,6 +39,7 @@ const (
 	typeTrending = "trending"
 	typePhoto    = "photo"
 	typeText     = "text"
+	typeLookbook = "lookbook"
 )
 
 // Section is one block of a page. Which fields it uses depends on its type, and the checker of the type drops the
@@ -60,6 +62,8 @@ type Section struct {
 	Focus       *Focus `json:"focus,omitempty"`
 	Caption     string `json:"caption,omitempty"`
 	Align       string `json:"align,omitempty"`
+	// Layout is how a products section shows its products: grid (the default) or list.
+	Layout string `json:"layout,omitempty"`
 }
 
 // PageSEO is how a page shows in search results.

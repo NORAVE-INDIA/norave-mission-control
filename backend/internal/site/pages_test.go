@@ -35,6 +35,12 @@ func TestCheckSectionTypes(t *testing.T) {
 		{"featured bad slug", Section{ID: "s_aaaa", Type: typeFeatured, ProductSlug: "Classic Belt"}, "product_slug"},
 		{"products", Section{ID: "s_aaaa", Type: typeProducts, Heading: "New in"}, ""},
 		{"trending", Section{ID: "s_aaaa", Type: typeTrending}, ""},
+		{"products as a list", Section{ID: "s_aaaa", Type: typeProducts, Layout: "list"}, ""},
+		{"products as a grid", Section{ID: "s_aaaa", Type: typeProducts, Layout: "grid"}, ""},
+		{"products with a wild layout", Section{ID: "s_aaaa", Type: typeProducts, Layout: "carousel"}, "layout"},
+		{"lookbook", Section{ID: "s_aaaa", Type: typeLookbook, Heading: "Worn together"}, ""},
+		{"lookbook heading empty", Section{ID: "s_aaaa", Type: typeLookbook}, ""},
+		{"lookbook heading too long", Section{ID: "s_aaaa", Type: typeLookbook, Heading: strings.Repeat("a", maxLookbookHead+1)}, "heading"},
 		{"photo fine", Section{ID: "s_aaaa", Type: typePhoto, AssetID: goodID, Alt: "A hat", Focus: &Focus{X: 10, Y: 90}}, ""},
 		{"photo empty draft", Section{ID: "s_aaaa", Type: typePhoto}, ""},
 		{"photo bad asset", Section{ID: "s_aaaa", Type: typePhoto, AssetID: "nope"}, "asset_id"},
@@ -107,6 +113,7 @@ func TestCheckPagesDocument(t *testing.T) {
 		{"31 pages", PagesDoc{List: pageN(31)}, "pages.list"},
 		{"30 pages", PagesDoc{List: pageN(30)}, ""},
 		{"two heroes", PagesDoc{Home: HomePage{Sections: []Section{hero("s_aaaa"), hero("s_bbbb")}}}, "pages.home.sections.1.type"},
+		{"two lookbooks", PagesDoc{Home: HomePage{Sections: []Section{{ID: "s_aaaa", Type: typeLookbook}, {ID: "s_bbbb", Type: typeLookbook}}}}, "pages.home.sections.1.type"},
 		{"two trending", PagesDoc{List: []Page{page("p_aaaa", "ab", Section{ID: "s_aaaa", Type: typeTrending}, Section{ID: "s_bbbb", Type: typeTrending})}}, "pages.list.0.sections.1.type"},
 		{"hero on two pages is fine", PagesDoc{Home: HomePage{Sections: []Section{hero("s_aaaa")}}, List: []Page{page("p_aaaa", "ab", hero("s_aaaa"))}}, ""},
 		{"duplicate section ids", PagesDoc{Home: HomePage{Sections: []Section{{ID: "s_aaaa", Type: typeBand}, {ID: "s_aaaa", Type: typeText}}}}, "pages.home.sections.1.id"},
@@ -484,5 +491,35 @@ func TestSectionLineKeepsLineBreaks(t *testing.T) {
 				t.Fatalf("line must stay one line: %q %q", a, b)
 			}
 		})
+	}
+}
+
+func TestProductsLayoutDefaultsToGrid(t *testing.T) {
+	for in, want := range map[string]string{"": "grid", "grid": "grid", "list": "list"} {
+		bad := map[string]string{}
+		out := checkSection(Section{ID: "s_aaaa", Type: typeProducts, Layout: in}, "p", bad)
+		if out.Layout != want || len(bad) != 0 {
+			t.Errorf("layout %q became %q (%v), want %q", in, out.Layout, bad, want)
+		}
+	}
+	// Only a products section keeps a layout.
+	if out := checkSection(Section{ID: "s_aaaa", Type: typeText, Layout: "list"}, "p", map[string]string{}); out.Layout != "" {
+		t.Errorf("a text section keeps no layout: %+v", out)
+	}
+}
+
+func TestLayoutAndLookbookShowInTheFlatForm(t *testing.T) {
+	grid := PagesDoc{Home: HomePage{Sections: []Section{{ID: "s_aaaa", Type: typeProducts, Layout: "grid"}, {ID: "s_bbbb", Type: typeLookbook, Heading: "Worn together"}}}}
+	list := PagesDoc{Home: HomePage{Sections: []Section{{ID: "s_aaaa", Type: typeProducts, Layout: "list"}, {ID: "s_bbbb", Type: typeLookbook, Heading: "Worn together"}}}}
+	if !strings.Contains(str(flatOf(grid)["pages_home"]), "lookbook: | Worn together") {
+		t.Errorf("lookbook line: %q", flatOf(grid)["pages_home"])
+	}
+	if sameFlat(flatOf(grid), flatOf(list)) {
+		t.Error("switching a products section to a list must count as a change")
+	}
+	// A section saved before the choice existed (no layout) reads the same as a grid.
+	old := PagesDoc{Home: HomePage{Sections: []Section{{ID: "s_aaaa", Type: typeProducts}, {ID: "s_bbbb", Type: typeLookbook, Heading: "Worn together"}}}}
+	if !sameFlat(flatOf(old), flatOf(grid)) {
+		t.Error("no layout and grid are the same thing")
 	}
 }
