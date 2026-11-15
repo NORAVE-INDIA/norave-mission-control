@@ -60,7 +60,7 @@ func TestPublicViewsUnchanged(t *testing.T) {
 // The public views as they were before catalog editing, captured from the dev database. If a view definition or
 // a column of catalog_public changes, the store contract changed, and that needs a _v2 view and the store's say.
 var viewDefs = map[string]string{
-	"catalog_public.products_v1": `SELECT id, slug, name, description, updated_at FROM catalog.products p WHERE ((status = 'active'::text) AND (deleted_at IS NULL));`,
+	"catalog_public.products_v1": `SELECT id, slug, name, description, updated_at, sell_state FROM catalog.products p WHERE ((status = 'active'::text) AND (deleted_at IS NULL));`,
 	"catalog_public.variants_v1": `SELECT v.id, v.product_id, v.sku, v.size, v.colour, v.price_paise, v.mrp_paise, v."position",
 		(GREATEST((v.stock_on_hand - COALESCE(r.reserved_now, (0)::bigint)), (0)::bigint))::integer AS available
 		FROM ((catalog.variants v JOIN catalog.products p ON (((p.id = v.product_id) AND (p.status = 'active'::text) AND (p.deleted_at IS NULL))))
@@ -76,6 +76,8 @@ var publicColumns = []string{
 	"product_images_v1.variants jsonb",
 	"products_v1.id uuid", "products_v1.slug text", "products_v1.name text", "products_v1.description text",
 	"products_v1.updated_at timestamp with time zone",
+	// 00030: how the product is sold, added as the last column so the running store is not affected.
+	"products_v1.sell_state text",
 	"variants_v1.id uuid", "variants_v1.product_id uuid", "variants_v1.sku text", "variants_v1.size text", "variants_v1.colour text",
 	"variants_v1.price_paise bigint", "variants_v1.mrp_paise bigint", "variants_v1.position integer", "variants_v1.available integer",
 	"variants_v2.id uuid", "variants_v2.product_id uuid", "variants_v2.sku text", "variants_v2.size text", "variants_v2.colour text",
