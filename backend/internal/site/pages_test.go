@@ -531,3 +531,48 @@ func TestLayoutAndLookbookShowInTheFlatForm(t *testing.T) {
 		t.Error("no layout and grid are the same thing")
 	}
 }
+
+func TestDocumentSection(t *testing.T) {
+	long := strings.Repeat("Words. ", 30000/7+10)
+	cases := []struct {
+		name  string
+		in    Section
+		field string // "" when it passes
+	}{
+		{"fine", Section{ID: "s_aaaa", Type: typeDocument, Heading: "Privacy", Updated: "2026-11-16", Body: "Intro.\n\n## What we keep\n\nLists:\n\n- a\n- b\n\n### Cookies\n\nMore."}, ""},
+		{"no day is fine", Section{ID: "s_aaaa", Type: typeDocument, Heading: "Terms", Body: "## One\n\nText"}, ""},
+		{"bad day", Section{ID: "s_aaaa", Type: typeDocument, Heading: "Terms", Updated: "16-11-2026", Body: "Text"}, "updated"},
+		{"first level heading", Section{ID: "s_aaaa", Type: typeDocument, Heading: "Terms", Body: "# Terms\n\nText"}, "body"},
+		{"fourth level heading", Section{ID: "s_aaaa", Type: typeDocument, Heading: "Terms", Body: "#### Small\n\nText"}, "body"},
+		{"too long", Section{ID: "s_aaaa", Type: typeDocument, Heading: "Terms", Body: long}, "body"},
+		{"heading in the title", Section{ID: "s_aaaa", Type: typeDocument, Heading: "[Terms](https://x.com)", Body: "Text"}, "heading"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			bad := map[string]string{}
+			out := checkSection(c.in, "p", bad)
+			if c.field == "" {
+				if len(bad) != 0 {
+					t.Fatalf("refused: %v", bad)
+				}
+				if out.Updated != c.in.Updated || out.Body != c.in.Body {
+					t.Fatalf("lost a field: %+v", out)
+				}
+				return
+			}
+			if bad["p."+c.field] == "" {
+				t.Fatalf("want a refusal on %s, got %v", c.field, bad)
+			}
+		})
+	}
+	// Headings stay refused in a text section.
+	bad := map[string]string{}
+	checkSection(Section{ID: "s_aaaa", Type: typeText, Body: "## Part\n\nText"}, "p", bad)
+	if bad["p.body"] == "" {
+		t.Fatal("a text section must still refuse headings")
+	}
+	// The change list names the day.
+	if line := sectionLine(Section{Type: typeDocument, Heading: "Terms", Updated: "2026-11-16"}); !strings.Contains(line, "updated 2026-11-16") {
+		t.Fatalf("change line: %s", line)
+	}
+}

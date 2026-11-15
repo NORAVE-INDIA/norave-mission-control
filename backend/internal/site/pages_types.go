@@ -19,6 +19,7 @@ const (
 	maxHeroBody     = 600
 	maxSectionHead  = 120
 	maxTextBody     = 2000
+	maxDocBody      = 30000
 	maxCaption      = 200
 	maxAlt          = 200
 	maxLookbookHead = 80
@@ -40,6 +41,7 @@ const (
 	typePhoto    = "photo"
 	typeText     = "text"
 	typeLookbook = "lookbook"
+	typeDocument = "document"
 )
 
 // Section is one block of a page. Which fields it uses depends on its type, and the checker of the type drops the
@@ -64,6 +66,8 @@ type Section struct {
 	Align       string `json:"align,omitempty"`
 	// Layout is how a products section shows its products: grid (the default) or list.
 	Layout string `json:"layout,omitempty"`
+	// Updated is the day a document section was last changed (YYYY-MM-DD), shown as "Last updated".
+	Updated string `json:"updated,omitempty"`
 }
 
 // PageSEO is how a page shows in search results.

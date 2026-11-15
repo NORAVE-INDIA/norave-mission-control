@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
@@ -24,6 +25,7 @@ var sectionCheckers = map[string]sectionChecker{
 	typePhoto:    checkPhotoSection,
 	typeText:     checkTextSection,
 	typeLookbook: checkLookbookSection,
+	typeDocument: checkDocumentSection,
 }
 
 var (
@@ -33,7 +35,7 @@ var (
 
 // markdownValue cleans one text and checks it as Markdown of the given kind, with its refusal under field.
 func markdownValue(raw string, kind mdKind, label string, max int, field string, bad map[string]string) string {
-	v, ok := catalog.CleanText(raw, kind == mdText)
+	v, ok := catalog.CleanText(raw, kind != mdLine)
 	if !ok {
 		bad[field] = "Remove the special characters."
 		return v
@@ -140,6 +142,22 @@ func checkTextSection(in Section, p string, bad map[string]string) Section {
 	default:
 		bad[p+".align"] = "Choose left or center."
 		out.Align = "left"
+	}
+	return out
+}
+
+// checkDocumentSection validates a long reading page (Privacy, Terms): a title, the day it was last changed and
+// the body with ## and ### headings.
+func checkDocumentSection(in Section, p string, bad map[string]string) Section {
+	out := Section{
+		Heading: markdownValue(in.Heading, mdLine, "title", maxSectionHead, p+".heading", bad),
+		Body:    markdownValue(in.Body, mdDoc, "text", maxDocBody, p+".body", bad),
+		Updated: strings.TrimSpace(in.Updated),
+	}
+	if out.Updated != "" {
+		if _, err := time.Parse("2006-01-02", out.Updated); err != nil {
+			bad[p+".updated"] = "Use a day like 2026-11-16."
+		}
 	}
 	return out
 }

@@ -15,7 +15,9 @@ import (
 // uses the same rules (frontend src/lib/markdown.ts). Change all three together.
 //
 //   - a line (eyebrow, headline): bold and italic only;
-//   - a text (home body, footer note): paragraphs, bold, italic, links and lists.
+//   - a text (home body, footer note): paragraphs, bold, italic, links and lists;
+//   - a document (the Document section, for Privacy and Terms): a text plus headings of the second and third
+//     level (## and ###). A first level heading is refused: the section's own title is the page's only one.
 //
 // Pasted HTML is never rendered: the store shows it as the characters typed, so it is allowed and counted.
 
@@ -24,6 +26,7 @@ type mdKind int
 const (
 	mdLine mdKind = iota
 	mdText
+	mdDoc
 )
 
 // mdLink is a link inside a text that leads to a page on this store, checked before publishing.
@@ -53,8 +56,17 @@ func markdownHref(href string) bool {
 
 // what names a construct that a field cannot hold, as the owner sees it in the editor.
 func what(n ast.Node, kind mdKind) string {
-	switch n.(type) {
+	switch v := n.(type) {
 	case *ast.Heading:
+		if kind == mdDoc {
+			switch v.Level {
+			case 2, 3:
+				return ""
+			case 1:
+				return "page title (a line starting with a single #). Start each part with ## instead"
+			}
+			return "small heading (#### or more). Use ### for the smallest heading"
+		}
 		return "heading (a line starting with #)"
 	case *ast.Image:
 		return "picture (pictures go in the media library)"
@@ -87,9 +99,12 @@ func checkMarkdown(src string, kind mdKind) mdResult {
 			return ast.WalkContinue, nil
 		}
 		if name := what(n, kind); name != "" {
-			if kind == mdLine {
+			switch kind {
+			case mdLine:
 				out.problem = "This line can use bold and italic only. Take out the " + name + "."
-			} else {
+			case mdDoc:
+				out.problem = "This page can use headings (## and ###), bold, italic, links and lists. Take out the " + name + "."
+			default:
 				out.problem = "This text can use bold, italic, links and lists. Take out the " + name + "."
 			}
 			return ast.WalkStop, nil
@@ -160,7 +175,8 @@ func markdownLinks(src string) []mdLink {
 	if src == "" {
 		return nil
 	}
-	return checkMarkdown(src, mdText).links
+	// The document rules allow everything a text does plus headings, so links in any saved text are found.
+	return checkMarkdown(src, mdDoc).links
 }
 
 // rawFactor bounds the stored text: the limit counts the letters a shopper reads, and the Markdown around them
