@@ -32,6 +32,8 @@ export type SectionValue = {
   align: "left" | "center";
   /** How a products section shows its products. */
   layout: "grid" | "list";
+  /** The day a document was last changed, YYYY-MM-DD, or empty. */
+  updated: string;
 };
 
 export type PageValue = { id: string; slug: string; title: string; hidden: boolean; seoTitle: string; seoDescription: string; sections: SectionValue[] };
@@ -52,7 +54,7 @@ export function newId(prefix: "p" | "s"): string {
 }
 
 export function blankSection(type: string): SectionValue {
-  return { id: newId("s"), type, hidden: false, eyebrow: "", headline: "", heading: "", body: "", ctaLabel: "", ctaHref: "", hat: type === "hero", productSlug: "", assetId: "", image: "", alt: "", x: 50, y: 50, caption: "", align: "left", layout: "grid" };
+  return { id: newId("s"), type, hidden: false, eyebrow: "", headline: "", heading: "", body: "", ctaLabel: "", ctaHref: "", hat: type === "hero", productSlug: "", assetId: "", image: "", alt: "", x: 50, y: 50, caption: "", align: "left", layout: "grid", updated: "" };
 }
 
 export function blankPage(title: string, slug: string): PageValue {
@@ -80,6 +82,7 @@ function sectionFrom(s: PagesDoc["home"]["sections"][number]): SectionValue {
     caption: s.caption ?? "",
     align: s.align === "center" ? "center" : "left",
     layout: s.layout === "list" ? "list" : "grid",
+    updated: s.updated ?? "",
   };
 }
 
@@ -115,6 +118,7 @@ function sectionBody(s: SectionValue): SectionBody {
   if (has("caption")) out.caption = s.caption.trim();
   if (has("align")) out.align = s.align;
   if (has("layout")) out.layout = s.layout;
+  if (has("updated") && s.updated.trim()) out.updated = s.updated.trim();
   return out;
 }
 
@@ -191,7 +195,7 @@ export function validateSection(s: SectionValue, i: number): PageErrors {
   const kind = kindOf(s.type);
   if (!kind) return e;
   const has = (f: SectionField) => kind.fields.includes(f);
-  const md = (field: string, value: string, mk: "line" | "text", label: string, max: number) => {
+  const md = (field: string, value: string, mk: "line" | "text" | "doc", label: string, max: number) => {
     const v = value.trim();
     const msg = CONTROL.test(v) ? `The ${label} ${PLAIN_TEXT}` : markdownError(v, mk, label, max);
     if (msg) e[`${at}.${field}`] = msg;
@@ -199,7 +203,8 @@ export function validateSection(s: SectionValue, i: number): PageErrors {
   if (has("eyebrow")) md("eyebrow", s.eyebrow, "line", "eyebrow", LIMITS.eyebrow);
   if (has("headline")) md("headline", s.headline, "line", "headline", LIMITS.headline);
   if (has("heading")) md("heading", s.heading, "line", "heading", s.type === "lookbook" ? LIMITS.lookbookHeading : LIMITS.sectionHeading);
-  if (has("body")) md("body", s.body, "text", "text", s.type === "hero" ? LIMITS.heroBody : LIMITS.textBody);
+  if (has("body")) md("body", s.body, s.type === "document" ? "doc" : "text", "text", s.type === "hero" ? LIMITS.heroBody : s.type === "document" ? LIMITS.docBody : LIMITS.textBody);
+  if (has("updated") && s.updated.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(s.updated.trim())) e[`${at}.updated`] = "Use a day like 2026-11-16.";
   if (has("caption")) md("caption", s.caption, "line", "caption", LIMITS.caption);
   if (has("cta")) {
     const label = s.ctaLabel.trim();
@@ -293,6 +298,8 @@ export function sectionSummary(s: SectionValue): string {
       return "The trending rail";
     case "lookbook":
       return line(s.heading) || "Every look you show";
+    case "document":
+      return line(s.heading) || "No title yet";
     default:
       return "Not available";
   }

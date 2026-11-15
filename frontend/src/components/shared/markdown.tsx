@@ -3,7 +3,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import { visit } from "unist-util-visit";
 
-import { lineWords, safeHref, TEXT_ELEMENTS } from "@/lib/markdown";
+import { DOC_ELEMENTS, lineWords, safeHref, TEXT_ELEMENTS } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
 
 import { WordRuns } from "./word-runs";
@@ -24,6 +24,8 @@ const SCHEMA = {
   protocols: { href: ["https", "mailto"] },
   clobber: [],
 };
+
+const DOC_SCHEMA = { ...SCHEMA, tagNames: DOC_ELEMENTS };
 
 const LINK = "underline decoration-current/40 decoration-1 underline-offset-[0.22em]";
 
@@ -49,12 +51,25 @@ const COMPONENTS: Components = {
     ),
 };
 
-/** A Markdown text as the store will show it (the home body, the footer note). */
-export function Markdown({ text, className }: { text: string; className?: string }) {
+// A document's parts, as headings in the preview (the store sets them in its reading type).
+const DOC_COMPONENTS: Components = {
+  ...COMPONENTS,
+  h2: ({ children }) => <h2 className="pt-2 font-display text-lg text-foreground">{children}</h2>,
+  h3: ({ children }) => <h3 className="font-medium text-foreground">{children}</h3>,
+};
+
+/** A Markdown text as the store will show it (the home body, the footer note). `doc` also shows ## and ### parts. */
+export function Markdown({ text, className, doc = false }: { text: string; className?: string; doc?: boolean }) {
   if (!text.trim()) return null;
   return (
     <div className={cn("[&>*+*]:mt-[0.85em]", className)}>
-      <ReactMarkdown allowedElements={TEXT_ELEMENTS} unwrapDisallowed urlTransform={(url) => safeHref(url)} rehypePlugins={[rawAsText, [rehypeSanitize, SCHEMA]]} components={COMPONENTS}>
+      <ReactMarkdown
+        allowedElements={doc ? DOC_ELEMENTS : TEXT_ELEMENTS}
+        unwrapDisallowed
+        urlTransform={(url) => safeHref(url)}
+        rehypePlugins={[rawAsText, [rehypeSanitize, doc ? DOC_SCHEMA : SCHEMA]]}
+        components={doc ? DOC_COMPONENTS : COMPONENTS}
+      >
         {text}
       </ReactMarkdown>
     </div>

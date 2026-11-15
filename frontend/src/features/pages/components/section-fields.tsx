@@ -6,7 +6,10 @@ import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { LetterCount } from "@/components/shared/letter-count";
 import { MarkdownEditor } from "@/components/shared/markdown-editor";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { todayLocal } from "@/lib/datetime-parts";
 import { checkMarkdown, type MarkdownKind } from "@/lib/markdown";
 
 import type { PageErrors, SectionValue } from "../lib/pages-form";
@@ -35,6 +38,21 @@ type Props = {
   onChange: (patch: Partial<SectionValue>) => void;
 };
 
+/** The day a document was last changed, with a button that sets it to today. */
+function UpdatedField({ value, error, disabled, onChange }: { value: string; error?: string; disabled: boolean; onChange: (next: string) => void }) {
+  const id = useId();
+  return (
+    <FormField id={id} label="Last updated" error={error} hint="Shown under the title. Set it to today whenever the words change.">
+      <div className="flex flex-wrap items-center gap-2">
+        <Input type="date" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} {...fieldProps(id, error, true)} className="h-11 w-48 text-base sm:h-9 sm:text-sm" />
+        <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => onChange(todayLocal())} className="min-h-11 sm:min-h-8">
+          Today
+        </Button>
+      </div>
+    </FormField>
+  );
+}
+
 /** The fields of one section, by its type. A type with no fields says so. */
 export function SectionFields({ section: s, errors: e, disabled, onChange }: Props) {
   const kind = kindOf(s.type);
@@ -46,8 +64,16 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
       {kind.fields.length === 0 ? <p className="text-sm text-muted-foreground">Nothing to write here. It fills itself from the store.</p> : null}
       {has("eyebrow") ? <MdField label="Eyebrow" name="eyebrow" kind="line" value={s.eyebrow} max={LIMITS.eyebrow} error={e.eyebrow} disabled={disabled} onChange={(eyebrow) => onChange({ eyebrow })} /> : null}
       {has("headline") ? <MdField label="Headline" name="headline" kind="line" value={s.headline} max={LIMITS.headline} error={e.headline} disabled={disabled} onChange={(headline) => onChange({ headline })} /> : null}
-      {has("heading") ? <MdField label="Heading" name="heading" kind="line" value={s.heading} max={s.type === "lookbook" ? LIMITS.lookbookHeading : LIMITS.sectionHeading} error={e.heading} disabled={disabled} onChange={(heading) => onChange({ heading })} /> : null}
-      {has("body") ? <MdField label={s.type === "hero" ? "Body" : "Text"} name="text" kind="text" value={s.body} max={s.type === "hero" ? LIMITS.heroBody : LIMITS.textBody} error={e.body} rows={s.type === "hero" ? 4 : 6} disabled={disabled} onChange={(body) => onChange({ body })} /> : null}
+      {has("heading") ? <MdField label={s.type === "document" ? "Title" : "Heading"} name="heading" kind="line" value={s.heading} max={s.type === "lookbook" ? LIMITS.lookbookHeading : LIMITS.sectionHeading} error={e.heading} disabled={disabled} onChange={(heading) => onChange({ heading })} /> : null}
+      {has("updated") ? <UpdatedField value={s.updated} error={e.updated} disabled={disabled} onChange={(updated) => onChange({ updated })} /> : null}
+      {has("body") && s.type === "document" ? (
+        <div className="grid gap-1.5">
+          <MdField label="Text" name="text" kind="doc" value={s.body} max={LIMITS.docBody} error={e.body} rows={18} disabled={disabled} onChange={(body) => onChange({ body })} />
+          <p className="text-xs text-muted-foreground">Start each part with ## and its name, and a smaller part with ###. The store lists the parts at the top so people can jump to them.</p>
+        </div>
+      ) : has("body") ? (
+        <MdField label={s.type === "hero" ? "Body" : "Text"} name="text" kind="text" value={s.body} max={s.type === "hero" ? LIMITS.heroBody : LIMITS.textBody} error={e.body} rows={s.type === "hero" ? 4 : 6} disabled={disabled} onChange={(body) => onChange({ body })} />
+      ) : null}
       {has("cta") ? <CtaFields label={s.ctaLabel} href={s.ctaHref} errors={{ label: e["cta.label"], href: e["cta.href"], both: e.cta }} disabled={disabled} onChange={onChange} /> : null}
       {has("product_slug") ? <ProductPicker value={s.productSlug} error={e.product_slug} disabled={disabled} onChange={(productSlug) => onChange({ productSlug })} /> : null}
       {has("photo") ? <SectionImageField section={s} errors={{ photo: e.asset_id ?? e.focus, alt: e.alt }} disabled={disabled} onChange={onChange} /> : null}

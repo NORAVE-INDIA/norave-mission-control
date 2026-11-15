@@ -15,6 +15,8 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 
 /** The elements a text may hold. Anything else is unwrapped to its words. */
 export const TEXT_ELEMENTS = ["p", "strong", "em", "a", "ul", "ol", "li", "br"];
+/** A document (the Document section, Privacy and Terms) also has parts: ## and ### headings. */
+export const DOC_ELEMENTS = [...TEXT_ELEMENTS, "h2", "h3"];
 
 /**
  * Where a link may lead: a page on this store, an https address or an email
@@ -93,7 +95,8 @@ export function plainLine(words: Word[]): string {
   return words.map((w) => w.map((r) => r.text).join("")).join(" ");
 }
 
-export type MarkdownKind = "line" | "text";
+/** line: bold and italic. text: also links and lists. doc: a text with ## and ### headings (the Document section). */
+export type MarkdownKind = "line" | "text" | "doc";
 
 /** What a field holds: the letters a shopper reads, and what is wrong in plain words (null when nothing). */
 export type MarkdownCheck = { visible: number; problem: string | null };
@@ -115,6 +118,10 @@ function goodHref(url: string): boolean {
 function notAllowed(n: Nodes, kind: MarkdownKind): string | null {
   switch (n.type) {
     case "heading":
+      if (kind === "doc") {
+        if (n.depth === 2 || n.depth === 3) return null;
+        return n.depth === 1 ? "page title (a line starting with a single #). Start each part with ## instead" : "small heading (#### or more). Use ### for the smallest heading";
+      }
       return "heading (a line starting with #)";
     case "image":
     case "imageReference":
@@ -142,7 +149,12 @@ export function checkMarkdown(md: string, kind: MarkdownKind): MarkdownCheck {
     if (problem) return;
     const name = notAllowed(n, kind);
     if (name) {
-      problem = kind === "line" ? `This line can use bold and italic only. Take out the ${name}.` : `This text can use bold, italic, links and lists. Take out the ${name}.`;
+      problem =
+        kind === "line"
+          ? `This line can use bold and italic only. Take out the ${name}.`
+          : kind === "doc"
+            ? `This page can use headings (## and ###), bold, italic, links and lists. Take out the ${name}.`
+            : `This text can use bold, italic, links and lists. Take out the ${name}.`;
       return;
     }
     if (n.type === "link" && !goodHref(n.url)) {

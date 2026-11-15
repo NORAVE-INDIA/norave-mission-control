@@ -53,7 +53,7 @@ type ToolbarProps = { kind: MarkdownKind; name: string; disabled: boolean; onAct
 function Toolbar({ kind, name, disabled, onAction, className }: ToolbarProps) {
   return (
     <div role="group" aria-label={`Formatting for the ${name}`} className={cn("flex items-center gap-0.5", className)}>
-      {ACTIONS.filter((x) => kind === "text" || !x.text).map(({ action, label, keys, icon: Icon }) => (
+      {ACTIONS.filter((x) => kind !== "line" || !x.text).map(({ action, label, keys, icon: Icon }) => (
         <button
           key={action}
           type="button"
@@ -143,7 +143,7 @@ export function MarkdownEditor({ kind, name, value, onChange, field, disabled = 
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
-    const hit = ACTIONS.find((x) => x.keys?.toLowerCase() === e.key.toLowerCase() && (kind === "text" || !x.text));
+    const hit = ACTIONS.find((x) => x.keys?.toLowerCase() === e.key.toLowerCase() && (kind !== "line" || !x.text));
     if (!hit) return;
     e.preventDefault();
     run(hit.action);
@@ -188,7 +188,7 @@ export function MarkdownEditor({ kind, name, value, onChange, field, disabled = 
         </div>
         <section aria-label={`Preview of the ${name}`} className={cn("min-h-28 rounded-lg bg-surface px-3 py-2.5", mode === "write" && "hidden @2xl:block")}>
           <p className="mb-2 text-xs text-muted-foreground">As shoppers will see it</p>
-          {value.trim() ? <Markdown text={value} className="text-sm leading-relaxed text-pretty text-foreground" /> : <p className="text-sm text-muted-foreground">Nothing written yet.</p>}
+          {value.trim() ? <Markdown text={value} doc={kind === "doc"} className="text-sm leading-relaxed text-pretty text-foreground" /> : <p className="text-sm text-muted-foreground">Nothing written yet.</p>}
         </section>
       </div>
     </div>

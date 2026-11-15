@@ -64,10 +64,10 @@ describe("slugError", () => {
 });
 
 describe("the section registry", () => {
-  it("lists the eight types once each, with a line of words", () => {
-    expect(SECTION_KINDS.map((k) => k.type)).toEqual(["hero", "band", "featured", "products", "trending", "lookbook", "photo", "text"]);
+  it("lists the nine types once each, with a line of words", () => {
+    expect(SECTION_KINDS.map((k) => k.type)).toEqual(["hero", "band", "featured", "products", "trending", "lookbook", "photo", "text", "document"]);
     for (const k of SECTION_KINDS) expect(k.description.length).toBeGreaterThan(10);
-    expect(SECTION_KINDS.filter((k) => k.once).map((k) => k.type)).toEqual(["hero", "trending", "lookbook"]);
+    expect(SECTION_KINDS.filter((k) => k.once).map((k) => k.type)).toEqual(["hero", "trending", "lookbook", "document"]);
   });
   it("mirrors the server limits", () => {
     expect(LIMITS.pages).toBe(30);
@@ -234,5 +234,26 @@ describe("products layout and the lookbook section", () => {
   });
   it("allows one lookbook section a page", () => {
     expect(cannotAdd([blankSection("lookbook")], "lookbook")).toMatch(/only one lookbook/);
+  });
+});
+
+describe("the Document section", () => {
+  const doc = (patch: Partial<ReturnType<typeof blankSection>>) => ({ ...blankSection("document"), heading: "Privacy", body: "Intro.\n\n## What we keep\n\nText.\n\n### Cookies\n\nMore.", ...patch });
+  it("takes ## and ### parts and a day", () => {
+    expect(validateSection(doc({ updated: "2026-11-16" }), 0)).toEqual({});
+  });
+  it("refuses a page title heading, a too small heading and a bad day", () => {
+    expect(validateSection(doc({ body: "# Privacy\n\nText" }), 0)["sections.0.body"]).toMatch(/page title/);
+    expect(validateSection(doc({ body: "#### Tiny\n\nText" }), 0)["sections.0.body"]).toMatch(/small heading/);
+    expect(validateSection(doc({ updated: "16/11/2026" }), 0)["sections.0.updated"]).toBe("Use a day like 2026-11-16.");
+  });
+  it("still refuses headings in a text section", () => {
+    expect(validateSection({ ...blankSection("text"), body: "## Part" }, 0)["sections.0.body"]).toMatch(/heading/);
+  });
+  it("saves the day only for a document, and reads it back", () => {
+    const body = toPagesBody({ home: [], list: [{ ...blankPage("Privacy", "privacy"), sections: [doc({ updated: "2026-11-16" }), { ...blankSection("text"), body: "x", updated: "2026-11-16" }] }] });
+    expect(body.list[0].sections[0]).toMatchObject({ type: "document", heading: "Privacy", updated: "2026-11-16" });
+    expect(body.list[0].sections[1].updated).toBeUndefined();
+    expect(sectionSummary(doc({}))).toBe("Privacy");
   });
 });

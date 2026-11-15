@@ -1,4 +1,4 @@
-import { Aperture, Image as ImageIcon, LayoutTemplate, Minus, Sparkles, Star, Type, type LucideIcon, LayoutGrid } from "lucide-react";
+import { Aperture, FileText, Image as ImageIcon, LayoutTemplate, Minus, Sparkles, Star, Type, type LucideIcon, LayoutGrid } from "lucide-react";
 
 /** The most each part of a page may hold. Mirrors the limits in backend/internal/site/pages_types.go: change both together. */
 export const LIMITS = {
@@ -16,6 +16,7 @@ export const LIMITS = {
   sectionHeading: 120,
   lookbookHeading: 80,
   textBody: 2000,
+  docBody: 30000,
   caption: 200,
   alt: 200,
   ctaLabel: 30,
@@ -24,11 +25,11 @@ export const LIMITS = {
 /** Store addresses a page may not take. "shipping-policy" is allowed. */
 export const RESERVED_SLUGS: readonly string[] = ["contact", "products", "collections", "track", "cart", "checkout", "account", "search", "api", "media", "preview", "admin", "home", "pages"];
 
-export const SECTION_TYPES = ["hero", "band", "featured", "products", "trending", "photo", "text", "lookbook"] as const;
+export const SECTION_TYPES = ["hero", "band", "featured", "products", "trending", "photo", "text", "lookbook", "document"] as const;
 export type SectionType = (typeof SECTION_TYPES)[number];
 
 /** The fields a section can hold. A type keeps only its own when saved. */
-export type SectionField = "eyebrow" | "headline" | "heading" | "body" | "cta" | "hat" | "product_slug" | "photo" | "caption" | "align" | "layout";
+export type SectionField = "eyebrow" | "headline" | "heading" | "body" | "cta" | "hat" | "product_slug" | "photo" | "caption" | "align" | "layout" | "updated";
 
 export type SectionKind = {
   type: SectionType;
@@ -51,6 +52,7 @@ export const SECTION_KINDS: readonly SectionKind[] = [
   { type: "lookbook", label: "Lookbook", description: "A runway of the looks you set up under Lookbook.", icon: Aperture, fields: ["heading"], once: true },
   { type: "photo", label: "Photo", description: "A full width photograph with a caption.", icon: ImageIcon, fields: ["photo", "caption"], once: false },
   { type: "text", label: "Text", description: "A heading and words, with an optional button.", icon: Type, fields: ["eyebrow", "heading", "body", "cta", "align"], once: false },
+  { type: "document", label: "Document", description: "A long reading page in parts, like Privacy or Terms, with a contents list.", icon: FileText, fields: ["heading", "updated", "body"], once: true },
 ];
 
 export function kindOf(type: string): SectionKind | undefined {
