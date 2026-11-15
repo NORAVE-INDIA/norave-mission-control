@@ -98,13 +98,12 @@ func (c *catEnv) testLookbook(t *testing.T) {
 	if got := c.usages(b); got["look"] != "Product: "+name+", look 2" || len(got) != 1 {
 		t.Errorf("usage of look 2: %v", got)
 	}
-	// One look with the switch on cannot be published.
+	// One look with the switch on no longer blocks publishing: the per product lookbook is retired.
 	r = c.editor.b.put("/v1/products/"+id+"/lookbook", lookbookBody(true, map[string]any{"asset_id": a}))
 	mustCode(t, "one look", r, 200, "")
-	if !hasReadiness(r, "LOOKBOOK_TOO_FEW") {
-		t.Errorf("readiness must say the lookbook needs 2 looks: %s", r.body)
+	if hasReadiness(r, "LOOKBOOK_TOO_FEW") {
+		t.Errorf("the old lookbook must not block publishing: %s", r.body)
 	}
-	mustCode(t, "publish with one look", c.publishAs(c.owner.b, id, ""), 422, "NOT_READY")
 	if got := c.usages(b); len(got) != 0 {
 		t.Errorf("a removed look keeps no usage: %v", got)
 	}

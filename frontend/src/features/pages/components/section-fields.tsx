@@ -46,7 +46,7 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
       {kind.fields.length === 0 ? <p className="text-sm text-muted-foreground">Nothing to write here. It fills itself from the store.</p> : null}
       {has("eyebrow") ? <MdField label="Eyebrow" name="eyebrow" kind="line" value={s.eyebrow} max={LIMITS.eyebrow} error={e.eyebrow} disabled={disabled} onChange={(eyebrow) => onChange({ eyebrow })} /> : null}
       {has("headline") ? <MdField label="Headline" name="headline" kind="line" value={s.headline} max={LIMITS.headline} error={e.headline} disabled={disabled} onChange={(headline) => onChange({ headline })} /> : null}
-      {has("heading") ? <MdField label="Heading" name="heading" kind="line" value={s.heading} max={LIMITS.sectionHeading} error={e.heading} disabled={disabled} onChange={(heading) => onChange({ heading })} /> : null}
+      {has("heading") ? <MdField label="Heading" name="heading" kind="line" value={s.heading} max={s.type === "lookbook" ? LIMITS.lookbookHeading : LIMITS.sectionHeading} error={e.heading} disabled={disabled} onChange={(heading) => onChange({ heading })} /> : null}
       {has("body") ? <MdField label={s.type === "hero" ? "Body" : "Text"} name="text" kind="text" value={s.body} max={s.type === "hero" ? LIMITS.heroBody : LIMITS.textBody} error={e.body} rows={s.type === "hero" ? 4 : 6} disabled={disabled} onChange={(body) => onChange({ body })} /> : null}
       {has("cta") ? <CtaFields label={s.ctaLabel} href={s.ctaHref} errors={{ label: e["cta.label"], href: e["cta.href"], both: e.cta }} disabled={disabled} onChange={onChange} /> : null}
       {has("product_slug") ? <ProductPicker value={s.productSlug} error={e.product_slug} disabled={disabled} onChange={(productSlug) => onChange({ productSlug })} /> : null}
@@ -57,6 +57,13 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
           <span className="text-sm font-medium text-foreground">Alignment</span>
           <ChoiceToggle label="Alignment of the text" value={s.align} disabled={disabled} options={[{ value: "left", label: "Left" }, { value: "center", label: "Centre" }]} onChange={(align) => onChange({ align })} />
           {e.align ? <p role="alert" className="text-xs text-danger">{e.align}</p> : null}
+        </div>
+      ) : null}
+      {has("layout") ? (
+        <div className="grid gap-1.5">
+          <span className="text-sm font-medium text-foreground">Layout</span>
+          <ChoiceToggle label="How the products are shown" value={s.layout} disabled={disabled} options={[{ value: "grid", label: "Grid" }, { value: "list", label: "List" }]} onChange={(layout) => onChange({ layout })} />
+          {e.layout ? <p role="alert" className="text-xs text-danger">{e.layout}</p> : null}
         </div>
       ) : null}
       {has("hat") ? (

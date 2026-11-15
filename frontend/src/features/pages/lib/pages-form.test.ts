@@ -64,10 +64,10 @@ describe("slugError", () => {
 });
 
 describe("the section registry", () => {
-  it("lists the seven types once each, with a line of words", () => {
-    expect(SECTION_KINDS.map((k) => k.type)).toEqual(["hero", "band", "featured", "products", "trending", "photo", "text"]);
+  it("lists the eight types once each, with a line of words", () => {
+    expect(SECTION_KINDS.map((k) => k.type)).toEqual(["hero", "band", "featured", "products", "trending", "lookbook", "photo", "text"]);
     for (const k of SECTION_KINDS) expect(k.description.length).toBeGreaterThan(10);
-    expect(SECTION_KINDS.filter((k) => k.once).map((k) => k.type)).toEqual(["hero", "trending"]);
+    expect(SECTION_KINDS.filter((k) => k.once).map((k) => k.type)).toEqual(["hero", "trending", "lookbook"]);
   });
   it("mirrors the server limits", () => {
     expect(LIMITS.pages).toBe(30);
@@ -204,16 +204,35 @@ describe("sectionSummary", () => {
 
 describe("legacyStarter", () => {
   const home = site({}, { eyebrow: "Autumn", headline: "Boots", body: "Hand", cta: { label: "Shop", href: "/products" }, hero: { asset_id: "a1", url: "https://m.test/a.webp", alt: "Boot", focus: { x: 20, y: 70 } } }).home;
-  it("builds hero, photo, band, featured, products, trending in the store's order", () => {
+  it("builds hero, trending, featured, products, photo, band in the new home order", () => {
     const out = legacyStarter(home, "classic-belt");
-    expect(out.map((s) => s.type)).toEqual(["hero", "photo", "band", "featured", "products", "trending"]);
+    expect(out.map((s) => s.type)).toEqual(["hero", "trending", "featured", "products", "photo", "band"]);
     expect(out[0]).toMatchObject({ eyebrow: "Autumn", headline: "Boots", ctaHref: "/products", hat: true });
-    expect(out[1]).toMatchObject({ assetId: "a1", x: 20, y: 70, alt: "Boot" });
-    expect(out[3].productSlug).toBe("classic-belt");
+    expect(out[4]).toMatchObject({ assetId: "a1", x: 20, y: 70, alt: "Boot" });
+    expect(out[2].productSlug).toBe("classic-belt");
     expect(new Set(out.map((s) => s.id)).size).toBe(out.length);
   });
   it("leaves out the photograph and the featured product when there are none", () => {
     const out = legacyStarter({ ...home, hero: null }, null);
-    expect(out.map((s) => s.type)).toEqual(["hero", "band", "products", "trending"]);
+    expect(out.map((s) => s.type)).toEqual(["hero", "trending", "products", "band"]);
+  });
+});
+
+describe("products layout and the lookbook section", () => {
+  it("reads a missing layout as a grid and saves the choice for a products section only", () => {
+    const products = { ...blankSection("products"), layout: "list" as const };
+    expect(toPagesBody({ home: [products, blankSection("text")], list: [] }).home.sections).toMatchObject([{ type: "products", layout: "list" }, { type: "text" }]);
+    expect(toPagesBody({ home: [blankSection("text")], list: [] }).home.sections[0]).not.toHaveProperty("layout");
+    const form = toPagesForm(site({ home: { sections: [{ id: "s_aaaa", type: "products", hidden: false }] }, list: [] }));
+    expect(form.home[0].layout).toBe("grid");
+  });
+  it("keeps only the heading of a lookbook section and describes it", () => {
+    const look = { ...blankSection("lookbook"), heading: " Worn together ", body: "x" };
+    expect(toPagesBody({ home: [look], list: [] }).home.sections[0]).toEqual({ id: look.id, type: "lookbook", hidden: false, heading: "Worn together" });
+    expect(sectionSummary(look)).toBe("Worn together");
+    expect(sectionSummary(blankSection("lookbook"))).toBe("Every look you show");
+  });
+  it("allows one lookbook section a page", () => {
+    expect(cannotAdd([blankSection("lookbook")], "lookbook")).toMatch(/only one lookbook/);
   });
 });

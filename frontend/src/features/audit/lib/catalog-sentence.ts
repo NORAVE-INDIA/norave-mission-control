@@ -47,6 +47,11 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "leads.saved", label: "Leads added" },
   { value: "lead.updated", label: "Lead changed" },
   { value: "lead.deleted", label: "Lead deleted" },
+  { value: "look.created", label: "Look added" },
+  { value: "look.updated", label: "Look changed" },
+  { value: "look.reordered", label: "Looks reordered" },
+  { value: "look.pins_updated", label: "Look pins changed" },
+  { value: "look.deleted", label: "Look deleted" },
   { value: "trending.starred", label: "Starred for trending" },
   { value: "trending.unstarred", label: "Unstarred from trending" },
   { value: "trending.reordered", label: "Trending rail reordered" },
@@ -117,6 +122,11 @@ function skus(item: AuditItem): string {
 }
 
 const product = (i: AuditItem) => pick(i, ["name", "product", "product_name"], "a product");
+/** "the look Summer ride", or just "a look" when it has no title. */
+const lookName = (i: AuditItem) => {
+  const title = pick(i, ["title"], "");
+  return title ? `the look ${title}` : "a look";
+};
 const collection = (i: AuditItem) => pick(i, ["name", "collection"], "a collection");
 /** "the product Name", or just "a product" when the entry has no name, never "the product a product". */
 const named = (noun: string, label: string) => (label === `a ${noun}` ? label : `the ${noun} ${label}`);
@@ -235,6 +245,22 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const b = item.before as { name?: string } | null;
       return `Deleted the lead ${b?.name ?? ""}`.trim();
     }
+    case "look.created":
+      return `Added ${lookName(item)}`;
+    case "look.updated": {
+      const b = item.before as { visible?: boolean } | null;
+      const a = item.after as { visible?: boolean } | null;
+      if (a?.visible !== undefined && a.visible !== b?.visible) return `${a.visible ? "Showed" : "Hid"} ${lookName(item)} on the store`;
+      return `Changed the title of ${lookName(item)}`;
+    }
+    case "look.reordered":
+      return "Changed the order of the looks";
+    case "look.pins_updated": {
+      const n = num(item, "products");
+      return `Changed the products tagged in ${lookName(item)}${n === null ? "" : `, now ${n}`}`;
+    }
+    case "look.deleted":
+      return `Deleted ${lookName(item)}`;
     case "trending.starred":
       return `Starred ${product(item)} for the trending rail`;
     case "trending.unstarred":

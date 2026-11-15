@@ -275,7 +275,7 @@ describe("the home page", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Use the home text as sections" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Use the home text as sections" }));
     const rows = within(screen.getByRole("list", { name: "Sections of the page" })).getAllByRole("listitem");
-    expect(rows.map((r) => r.querySelector("p")?.textContent)).toEqual(["Hero", "Band", "Featured product", "Products", "Trending"]);
+    expect(rows.map((r) => r.querySelector("p")?.textContent)).toEqual(["Hero", "Trending", "Featured product", "Products", "Band"]);
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "PUT")).toBe(true));
     const body = JSON.parse(String(calls.find((c) => c.init.method === "PUT")?.init.body));
