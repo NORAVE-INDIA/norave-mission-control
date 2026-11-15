@@ -323,6 +323,7 @@ type CatalogProduct struct {
 	PublishedAt       *time.Time  `json:"published_at"`
 	ArchivedAt        *time.Time  `json:"archived_at"`
 	LookbookEnabled   bool        `json:"lookbook_enabled"`
+	SellState         string      `json:"sell_state"`
 }
 
 type CatalogProductImage struct {
@@ -446,6 +447,7 @@ type CatalogPublicProductsV1 struct {
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	UpdatedAt   time.Time `json:"updated_at"`
+	SellState   string    `json:"sell_state"`
 }
 
 type CatalogPublicTrendingV1 struct {
@@ -588,6 +590,24 @@ type CommerceCustomer struct {
 	AnonymisedAt pgtype.Timestamptz `json:"anonymised_at"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+	ContactOk    *bool              `json:"contact_ok"`
+	FirstVisitID *string            `json:"first_visit_id"`
+}
+
+type CommerceCustomerVisitor struct {
+	VisitorID  *string            `json:"visitor_id"`
+	CustomerID *string            `json:"customer_id"`
+	LinkedAt   pgtype.Timestamptz `json:"linked_at"`
+}
+
+type CommerceListJoin struct {
+	ID         *string            `json:"id"`
+	CustomerID *string            `json:"customer_id"`
+	ListKind   *string            `json:"list_kind"`
+	ListID     *string            `json:"list_id"`
+	VisitID    *string            `json:"visit_id"`
+	JoinedAt   pgtype.Timestamptz `json:"joined_at"`
+	ToldAt     pgtype.Timestamptz `json:"told_at"`
 }
 
 type CommerceOrder struct {

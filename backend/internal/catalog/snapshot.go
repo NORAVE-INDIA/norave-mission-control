@@ -23,6 +23,7 @@ func productSnapshot(edit productEdit, imgs []Image, looks []Look, subBrandName 
 		alts[i.AssetID] = i.AltText
 	}
 	m[keyImages], m["image_alts"], m["sub_brand_name"] = ids, alts, subBrandName
+	m["sell_state_name"] = sellStateName(edit.SellState)
 	lookSnapshotFields(m, looks)
 	list := make([]map[string]any, 0, len(variants))
 	for _, v := range variants {

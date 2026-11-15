@@ -74,7 +74,7 @@ UPDATE catalog.products SET
   maker_address = sqlc.narg(maker_address), net_quantity_count = sqlc.narg(net_quantity_count),
   net_quantity_unit = sqlc.narg(net_quantity_unit), made_on = sqlc.narg(made_on)::date, made_kind = sqlc.narg(made_kind),
   care_name = sqlc.narg(care_name), care_phone = sqlc.narg(care_phone), care_email = sqlc.narg(care_email),
-  lookbook_enabled = sqlc.arg(lookbook_enabled),
+  lookbook_enabled = sqlc.arg(lookbook_enabled), sell_state = sqlc.arg(sell_state),
   version = version + 1
 WHERE id = sqlc.arg(id);
 

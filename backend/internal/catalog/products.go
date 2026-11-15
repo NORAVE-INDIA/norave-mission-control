@@ -202,7 +202,7 @@ func displayName(name string) string { return name + " by NORAVE" }
 func productView(r dbq.CatalogProduct) *Product {
 	p := &Product{
 		ID: r.ID, Name: r.Name, Slug: r.Slug, Status: r.Status, Description: r.Description, SKUPrefix: deref(r.SkuPrefix),
-		SubBrandID: r.SubBrandID, UsesSize: r.UsesSize, UsesColour: r.UsesColour, SEOTitle: deref(r.SeoTitle),
+		SubBrandID: r.SubBrandID, UsesSize: r.UsesSize, UsesColour: r.UsesColour, SellState: r.SellState, SEOTitle: deref(r.SeoTitle),
 		SEODescription: deref(r.SeoDescription), HSNCode: deref(r.HsnCode), GSTRatePercent: percentOf(r.GstRateBp),
 		GSTOverRatePercent: percentOf(r.GstOverRateBp), GSTBandLimitPaise: r.GstBandLimitPaise, AmazonASIN: deref(r.AmazonAsin),
 		CountryOfOrigin: r.CountryOfOrigin, MakerKind: deref(r.MakerKind), MakerName: deref(r.MakerName), MakerAddress: deref(r.MakerAddress),

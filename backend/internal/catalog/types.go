@@ -109,6 +109,7 @@ type Product struct {
 	SubBrand           *SubBrand         `json:"sub_brand"`
 	UsesSize           bool              `json:"uses_size"`
 	UsesColour         bool              `json:"uses_colour"`
+	SellState          string            `json:"sell_state"`
 	SEOTitle           string            `json:"seo_title"`
 	SEODescription     string            `json:"seo_description"`
 	HSNCode            string            `json:"hsn_code"`
@@ -164,6 +165,7 @@ type ProductSummary struct {
 	OnSale         bool       `json:"on_sale"`
 	AvailableTotal int        `json:"available_total"`
 	StockState     string     `json:"stock_state"`
+	SellState      string     `json:"sell_state"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 	DeletedAt      *time.Time `json:"deleted_at"`
 	HasUnpublished bool       `json:"has_unpublished_changes"`

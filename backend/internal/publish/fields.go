@@ -26,6 +26,7 @@ var ProductFields = []Field{
 	{Key: "description", Label: "Description", Kind: KindText},
 	{Key: "image_asset_ids", Label: "Photographs", Kind: KindImage, AltKey: "image_alts"},
 	{Key: "lookbook_enabled", Label: "Lookbook shown", Kind: KindText},
+	{Key: "sell_state", Label: "How it is sold", Kind: KindText, NamesKey: "sell_state_name"},
 	// The looks themselves are restored from the "looks" key by the catalog restore, like the photographs.
 	{Key: "look_asset_ids", Label: "Lookbook looks", Kind: KindImage, AltKey: "look_alts", NoRestore: true},
 	{Key: "look_pieces", Label: "Pieces in the looks", Kind: KindText, NoRestore: true},

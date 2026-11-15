@@ -381,7 +381,7 @@ func (q *Queries) ListProductVariants(ctx context.Context, productID string) ([]
 const listProducts = `-- name: ListProducts :many
 
 SELECT p.id, p.name, p.slug, p.status, COALESCE(sb.name, '')::text AS sub_brand_name,
-       p.updated_at, p.created_at, p.deleted_at,
+       p.updated_at, p.created_at, p.deleted_at, p.sell_state,
        COALESCE(img.variants, '[]'::jsonb) AS image_variants,
        s.variant_count, s.price_min, s.price_max, s.on_sale, s.available_total, s.stock_state,
        count(*) OVER ()::bigint AS total_rows
@@ -455,6 +455,7 @@ type ListProductsRow struct {
 	UpdatedAt      time.Time  `json:"updated_at"`
 	CreatedAt      time.Time  `json:"created_at"`
 	DeletedAt      *time.Time `json:"deleted_at"`
+	SellState      string     `json:"sell_state"`
 	ImageVariants  []byte     `json:"image_variants"`
 	VariantCount   int32      `json:"variant_count"`
 	PriceMin       int64      `json:"price_min"`
@@ -496,6 +497,7 @@ func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]L
 			&i.UpdatedAt,
 			&i.CreatedAt,
 			&i.DeletedAt,
+			&i.SellState,
 			&i.ImageVariants,
 			&i.VariantCount,
 			&i.PriceMin,

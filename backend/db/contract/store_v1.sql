@@ -44,6 +44,12 @@ CREATE TABLE analytics.visits (
   pages integer
 );
 
+CREATE TABLE commerce.customer_visitors (
+  visitor_id text,
+  customer_id uuid,
+  linked_at timestamp with time zone
+);
+
 CREATE TABLE commerce.customers (
   id uuid,
   email public.citext,
@@ -51,7 +57,19 @@ CREATE TABLE commerce.customers (
   phone text,
   anonymised_at timestamp with time zone,
   created_at timestamp with time zone,
-  updated_at timestamp with time zone
+  updated_at timestamp with time zone,
+  contact_ok boolean,
+  first_visit_id uuid
+);
+
+CREATE TABLE commerce.list_joins (
+  id uuid,
+  customer_id uuid,
+  list_kind text,
+  list_id uuid,
+  visit_id uuid,
+  joined_at timestamp with time zone,
+  told_at timestamp with time zone
 );
 
 CREATE TABLE commerce.order_events (

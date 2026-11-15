@@ -87,7 +87,7 @@ func (s *Service) summaryOf(r dbq.ListProductsRow) ProductSummary {
 	sum := ProductSummary{
 		ID: r.ID, Name: r.Name, Slug: r.Slug, Status: r.Status, SubBrandName: r.SubBrandName,
 		ImageURL: s.imageURLPtr(r.ImageVariants, 320), VariantCount: int(r.VariantCount), OnSale: r.OnSale,
-		AvailableTotal: int(r.AvailableTotal), StockState: r.StockState, UpdatedAt: r.UpdatedAt.UTC(), DeletedAt: utc(r.DeletedAt),
+		AvailableTotal: int(r.AvailableTotal), StockState: r.StockState, SellState: r.SellState, UpdatedAt: r.UpdatedAt.UTC(), DeletedAt: utc(r.DeletedAt),
 	}
 	// A price is above zero, so zero means no variant has a price yet.
 	if r.PriceMin > 0 {

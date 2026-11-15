@@ -181,7 +181,7 @@ func rowWithEdit(r dbq.CatalogProduct, e productEdit) dbq.CatalogProduct {
 	r.CountryOfOrigin, r.MakerKind, r.MakerName, r.MakerAddress = p.CountryOfOrigin, p.MakerKind, p.MakerName, p.MakerAddress
 	r.NetQuantityCount, r.NetQuantityUnit, r.MadeOn, r.MadeKind = p.NetQuantityCount, p.NetQuantityUnit, p.MadeOn, p.MadeKind
 	r.CareName, r.CarePhone, r.CareEmail = p.CareName, p.CarePhone, p.CareEmail
-	r.LookbookEnabled = p.LookbookEnabled
+	r.LookbookEnabled, r.SellState = p.LookbookEnabled, p.SellState
 	return r
 }
 

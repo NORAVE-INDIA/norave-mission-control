@@ -4,7 +4,7 @@
 -- One row per product with its variant totals. Filters are optional (NULL means all). total_rows is the
 -- number of products that match, before paging. Sorting is one CASE per sort, each of a single type.
 SELECT p.id, p.name, p.slug, p.status, COALESCE(sb.name, '')::text AS sub_brand_name,
-       p.updated_at, p.created_at, p.deleted_at,
+       p.updated_at, p.created_at, p.deleted_at, p.sell_state,
        COALESCE(img.variants, '[]'::jsonb) AS image_variants,
        s.variant_count, s.price_min, s.price_max, s.on_sale, s.available_total, s.stock_state,
        count(*) OVER ()::bigint AS total_rows

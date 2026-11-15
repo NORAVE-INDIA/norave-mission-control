@@ -33,6 +33,26 @@ func (f *Field[T]) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// The three ways a product is sold. Notify me is the start: people join a list.
+const (
+	SellNotify   = "notify"
+	SellPreorder = "preorder"
+	SellReady    = "ready"
+)
+
+// sellStateName is the plain name of a selling state, for the changes view.
+func sellStateName(s string) string {
+	switch s {
+	case SellNotify:
+		return "Notify me"
+	case SellPreorder:
+		return "Pre-order"
+	case SellReady:
+		return "Ready to ship"
+	}
+	return ""
+}
+
 // ProductPatch is the body of PATCH /products/{id}. Every key except version is optional.
 // To add a product field: add it here, to productEdit, to textRules (or the number part of apply), to
 // editFields, to editFromRow and to params.
@@ -45,6 +65,7 @@ type ProductPatch struct {
 	SubBrandID         Field[string] `json:"sub_brand_id"`
 	UsesSize           Field[bool]   `json:"uses_size"`
 	UsesColour         Field[bool]   `json:"uses_colour"`
+	SellState          Field[string] `json:"sell_state"`
 	SEOTitle           Field[string] `json:"seo_title"`
 	SEODescription     Field[string] `json:"seo_description"`
 	HSNCode            Field[string] `json:"hsn_code"`
@@ -89,6 +110,7 @@ type productEdit struct {
 	CareEmail      string `json:"care_email"`
 	UsesSize       bool   `json:"uses_size"`
 	UsesColour     bool   `json:"uses_colour"`
+	SellState      string `json:"sell_state"`
 	// LookbookEnabled is set from the Lookbook section (SetLookbook), never from a patch.
 	LookbookEnabled bool   `json:"lookbook_enabled"`
 	GSTRate         *int   `json:"gst_rate_percent"` // GST in percent
@@ -119,7 +141,7 @@ func editFromRow(r dbq.CatalogProduct) productEdit {
 		SEOTitle: deref(r.SeoTitle), SEODescription: deref(r.SeoDescription), HSN: deref(r.HsnCode), ASIN: deref(r.AmazonAsin),
 		Country: r.CountryOfOrigin, MakerKind: deref(r.MakerKind), MakerName: deref(r.MakerName), MakerAddress: deref(r.MakerAddress),
 		NetUnit: deref(r.NetQuantityUnit), MadeKind: deref(r.MadeKind), CareName: deref(r.CareName), CarePhone: deref(r.CarePhone),
-		CareEmail: deref(r.CareEmail), UsesSize: r.UsesSize, UsesColour: r.UsesColour, LookbookEnabled: r.LookbookEnabled,
+		CareEmail: deref(r.CareEmail), UsesSize: r.UsesSize, UsesColour: r.UsesColour, LookbookEnabled: r.LookbookEnabled, SellState: r.SellState,
 		GSTRate: percentOf(r.GstRateBp), GSTOver: percentOf(r.GstOverRateBp), NetCount: intOf(r.NetQuantityCount), BandLimit: r.GstBandLimitPaise,
 	}
 	if r.MadeOn.Valid {
@@ -157,7 +179,7 @@ func (e productEdit) params(id string) dbq.UpdateProductParams {
 		CountryOfOrigin: e.Country, MakerKind: nilIfEmpty(e.MakerKind), MakerName: nilIfEmpty(e.MakerName),
 		MakerAddress: nilIfEmpty(e.MakerAddress), NetQuantityCount: countOf(e.NetCount), NetQuantityUnit: nilIfEmpty(e.NetUnit),
 		MadeOn: madeOn, MadeKind: nilIfEmpty(e.MadeKind), CareName: nilIfEmpty(e.CareName), CarePhone: nilIfEmpty(e.CarePhone),
-		CareEmail: nilIfEmpty(e.CareEmail), LookbookEnabled: e.LookbookEnabled,
+		CareEmail: nilIfEmpty(e.CareEmail), LookbookEnabled: e.LookbookEnabled, SellState: e.SellState,
 	}
 }
 
@@ -173,6 +195,7 @@ var editFields = []struct {
 	{"sub_brand_id", func(e *productEdit) any { return e.SubBrandID }},
 	{"uses_size", func(e *productEdit) any { return e.UsesSize }},
 	{"uses_colour", func(e *productEdit) any { return e.UsesColour }},
+	{"sell_state", func(e *productEdit) any { return e.SellState }},
 	{"seo_title", func(e *productEdit) any { return e.SEOTitle }},
 	{"seo_description", func(e *productEdit) any { return e.SEODescription }},
 	{"hsn_code", func(e *productEdit) any { return e.HSN }},
@@ -253,6 +276,8 @@ var textRules = []textRule[ProductPatch, productEdit]{
 			}
 			return v, ""
 		}},
+	{key: "sell_state", sent: func(p *ProductPatch) Field[string] { return p.SellState }, dst: func(e *productEdit) *string { return &e.SellState }, max: 10, required: true,
+		check: oneOf("Choose Notify me, Pre-order or Ready to ship.", SellNotify, SellPreorder, SellReady)},
 	{key: "seo_title", sent: func(p *ProductPatch) Field[string] { return p.SEOTitle }, dst: func(e *productEdit) *string { return &e.SEOTitle }, max: 70},
 	{key: "seo_description", sent: func(p *ProductPatch) Field[string] { return p.SEODescription }, dst: func(e *productEdit) *string { return &e.SEODescription }, max: 160},
 	{key: "hsn_code", sent: func(p *ProductPatch) Field[string] { return p.HSNCode }, dst: func(e *productEdit) *string { return &e.HSN }, max: 8,

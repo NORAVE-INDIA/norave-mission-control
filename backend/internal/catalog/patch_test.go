@@ -225,3 +225,29 @@ func TestCleanOptionValues(t *testing.T) {
 		}
 	}
 }
+
+func TestApplyPatchSellState(t *testing.T) {
+	for _, state := range []string{SellNotify, SellPreorder, SellReady} {
+		e := productEdit{Name: "Hat", Slug: "hat", Country: "India", SellState: SellNotify}
+		if bad := e.apply(decodePatch(t, `{"version":1,"sell_state":"`+state+`"}`), now); len(bad) != 0 || e.SellState != state {
+			t.Errorf("%s: state %q, problems %v", state, e.SellState, bad)
+		}
+	}
+	for _, body := range []string{`{"version":1,"sell_state":"sold"}`, `{"version":1,"sell_state":""}`} {
+		e := productEdit{Name: "Hat", Slug: "hat", Country: "India", SellState: SellReady}
+		if bad := e.apply(decodePatch(t, body), now); bad["sell_state"] == "" || e.SellState != SellReady {
+			t.Errorf("%s must be refused and keep the old state, got %q %v", body, e.SellState, bad)
+		}
+	}
+}
+
+func TestSellStateNames(t *testing.T) {
+	for state, want := range map[string]string{SellNotify: "Notify me", SellPreorder: "Pre-order", SellReady: "Ready to ship", "x": ""} {
+		if got := sellStateName(state); got != want {
+			t.Errorf("%q: %q", state, got)
+		}
+	}
+	if m := productSnapshot(productEdit{SellState: SellPreorder}, nil, nil, "", nil); m["sell_state"] != SellPreorder || m["sell_state_name"] != "Pre-order" {
+		t.Errorf("snapshot: %v %v", m["sell_state"], m["sell_state_name"])
+	}
+}

@@ -174,7 +174,7 @@ func (q *Queries) DuplicateProduct(ctx context.Context, arg DuplicateProductPara
 }
 
 const getProduct = `-- name: GetProduct :one
-SELECT id, slug, name, description, status, created_at, updated_at, deleted_at, sku_prefix, sub_brand_id, version, uses_size, uses_colour, first_published_at, seo_title, seo_description, hsn_code, gst_rate_bp, gst_over_rate_bp, gst_band_limit_paise, amazon_asin, country_of_origin, maker_kind, maker_name, maker_address, net_quantity_count, net_quantity_unit, made_on, made_kind, care_name, care_phone, care_email, deleted_by, published_version, published_at, archived_at, lookbook_enabled FROM catalog.products WHERE id = $1
+SELECT id, slug, name, description, status, created_at, updated_at, deleted_at, sku_prefix, sub_brand_id, version, uses_size, uses_colour, first_published_at, seo_title, seo_description, hsn_code, gst_rate_bp, gst_over_rate_bp, gst_band_limit_paise, amazon_asin, country_of_origin, maker_kind, maker_name, maker_address, net_quantity_count, net_quantity_unit, made_on, made_kind, care_name, care_phone, care_email, deleted_by, published_version, published_at, archived_at, lookbook_enabled, sell_state FROM catalog.products WHERE id = $1
 `
 
 func (q *Queries) GetProduct(ctx context.Context, id string) (CatalogProduct, error) {
@@ -218,6 +218,7 @@ func (q *Queries) GetProduct(ctx context.Context, id string) (CatalogProduct, er
 		&i.PublishedAt,
 		&i.ArchivedAt,
 		&i.LookbookEnabled,
+		&i.SellState,
 	)
 	return i, err
 }
@@ -590,7 +591,7 @@ func (q *Queries) ListSubBrands(ctx context.Context) ([]ListSubBrandsRow, error)
 }
 
 const lockProduct = `-- name: LockProduct :one
-SELECT id, slug, name, description, status, created_at, updated_at, deleted_at, sku_prefix, sub_brand_id, version, uses_size, uses_colour, first_published_at, seo_title, seo_description, hsn_code, gst_rate_bp, gst_over_rate_bp, gst_band_limit_paise, amazon_asin, country_of_origin, maker_kind, maker_name, maker_address, net_quantity_count, net_quantity_unit, made_on, made_kind, care_name, care_phone, care_email, deleted_by, published_version, published_at, archived_at, lookbook_enabled FROM catalog.products WHERE id = $1 FOR UPDATE
+SELECT id, slug, name, description, status, created_at, updated_at, deleted_at, sku_prefix, sub_brand_id, version, uses_size, uses_colour, first_published_at, seo_title, seo_description, hsn_code, gst_rate_bp, gst_over_rate_bp, gst_band_limit_paise, amazon_asin, country_of_origin, maker_kind, maker_name, maker_address, net_quantity_count, net_quantity_unit, made_on, made_kind, care_name, care_phone, care_email, deleted_by, published_version, published_at, archived_at, lookbook_enabled, sell_state FROM catalog.products WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockProduct(ctx context.Context, id string) (CatalogProduct, error) {
@@ -634,6 +635,7 @@ func (q *Queries) LockProduct(ctx context.Context, id string) (CatalogProduct, e
 		&i.PublishedAt,
 		&i.ArchivedAt,
 		&i.LookbookEnabled,
+		&i.SellState,
 	)
 	return i, err
 }
@@ -904,9 +906,9 @@ UPDATE catalog.products SET
   maker_address = $18, net_quantity_count = $19,
   net_quantity_unit = $20, made_on = $21::date, made_kind = $22,
   care_name = $23, care_phone = $24, care_email = $25,
-  lookbook_enabled = $26,
+  lookbook_enabled = $26, sell_state = $27,
   version = version + 1
-WHERE id = $27
+WHERE id = $28
 `
 
 type UpdateProductParams struct {
@@ -936,6 +938,7 @@ type UpdateProductParams struct {
 	CarePhone         *string     `json:"care_phone"`
 	CareEmail         *string     `json:"care_email"`
 	LookbookEnabled   bool        `json:"lookbook_enabled"`
+	SellState         string      `json:"sell_state"`
 	ID                string      `json:"id"`
 }
 
@@ -968,6 +971,7 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) er
 		arg.CarePhone,
 		arg.CareEmail,
 		arg.LookbookEnabled,
+		arg.SellState,
 		arg.ID,
 	)
 	return err
