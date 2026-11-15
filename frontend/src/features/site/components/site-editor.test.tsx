@@ -88,6 +88,7 @@ describe("site editor fields", () => {
       // The footer travels with every save, unchanged here.
       footer: { note: "", social: [], columns: [] },
       announcement: { text: "", href: "", on: false },
+      notice: { text: "", allow: "", day: "" },
       nav: [],
       brand: { name: "NORAVE", tagline: "" },
       fonts: { heading: "house", body: "inter" },

@@ -42,6 +42,7 @@ export type DraftBody = {
     columns: { title: string; links: { label: string; href: string; on: boolean }[] }[];
   };
   announcement?: { text: string; href: string; on: boolean };
+  notice?: { text: string; allow: string; day: string };
   nav?: { label: string; href: string; on: boolean }[];
   brand?: { name: string; tagline: string };
   fonts?: { heading: string; body: string };

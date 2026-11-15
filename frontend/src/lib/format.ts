@@ -52,3 +52,10 @@ export function formatStamp(iso: string | null | undefined): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "Unknown" : formatDateTime(d);
 }
+
+const clockSecFmt = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true, timeZone: IST });
+
+/** 3:45:09 PM, IST. */
+export function formatClockSeconds(d: Date): string {
+  return upperMeridiem(clockSecFmt.format(d));
+}

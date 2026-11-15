@@ -19,6 +19,9 @@ import {
   ShoppingBag,
   Stamp,
   Aperture,
+  Filter,
+  Footprints,
+  Radio,
   Star,
   Store,
   UserCog,
@@ -58,6 +61,14 @@ export const NAV: NavGroup[] = [
       { title: "Navigation", icon: Menu, href: "/site#menu", permission: "content.view" },
       // Brand and contact details are edited with the rest of the site, so it opens the Brand card on Site content.
       { title: "Brand and site", icon: Palette, href: "/site#brand", permission: "content.view" },
+    ],
+  },
+  {
+    label: "Visits",
+    items: [
+      { title: "Live", icon: Radio, href: "/live", permission: "dashboard.view" },
+      { title: "Visitors", icon: Footprints, href: "/visitors", permission: "dashboard.view" },
+      { title: "Funnel", icon: Filter, href: "/funnel", permission: "dashboard.view" },
     ],
   },
   {
