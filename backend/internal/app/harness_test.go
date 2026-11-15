@@ -227,7 +227,7 @@ func (e *env) cmdActor() team.Actor {
 func (e *env) cleanup() {
 	ctx := context.Background()
 	e.catalogCleanup()
-	rows, err := e.mig.Query(ctx, `SELECT id::text FROM admin.staff_users WHERE email LIKE $1`, e.prefix+"%@example.invalid")
+	rows, err := e.mig.Query(ctx, `SELECT id::text FROM admin.staff_users WHERE email LIKE $1`, e.prefix+"%.invalid")
 	if err != nil {
 		e.t.Errorf("cleanup: list test people: %v", err)
 		return

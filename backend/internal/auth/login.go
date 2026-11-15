@@ -65,7 +65,8 @@ func (s *Service) Login(ctx context.Context, in LoginInput, c Client) (LoginStar
 	// answer nor the time says whether an email has an account.
 	// An account that skipped the authenticator when joining has no authenticator date
 	// and its login code is off, so the password alone makes it usable.
-	usable := found && st.Status == "active" && st.PasswordHash != nil && (st.TotpEnabledAt != nil || !st.TwoFactorOn)
+	// A QA account outside a development run counts as an email nobody has.
+	usable := found && !s.qaBlocked(st.Email) && st.Status == "active" && st.PasswordHash != nil && (st.TotpEnabledAt != nil || !st.TwoFactorOn)
 	if !usable {
 		if err := DummyVerify(ctx, in.Password); err != nil {
 			return LoginStart{}, err
@@ -162,7 +163,7 @@ func (s *Service) CompleteLogin(ctx context.Context, challengeToken string, in S
 	if err != nil {
 		return SessionResult{}, fmt.Errorf("find account: %w", err)
 	}
-	if st.Status != "active" {
+	if st.Status != "active" || s.qaBlocked(st.Email) {
 		return SessionResult{}, challengeExpired()
 	}
 	tries, err := s.consumeChallengeAttempt(ctx, ch.ID)

@@ -90,8 +90,8 @@ func (s *Service) issueReset(ctx context.Context, email string) error {
 	if err != nil {
 		return fmt.Errorf("find account: %w", err)
 	}
-	if st.Status != "active" || st.PasswordHash == nil {
-		return nil // invited people use their invite link; disabled people cannot get back in this way
+	if st.Status != "active" || st.PasswordHash == nil || s.qaBlocked(st.Email) {
+		return nil // invited people use their invite link; disabled people cannot get back in this way; a QA account is not here
 	}
 	token, err := NewToken()
 	if err != nil {
@@ -220,7 +220,7 @@ func (s *Service) openReset(ctx context.Context, token string) (dbq.GetPasswordR
 	if err != nil {
 		return r, fmt.Errorf("find reset link: %w", err)
 	}
-	if r.UsedAt != nil || !s.now().Before(r.ExpiresAt) || r.Status != "active" {
+	if r.UsedAt != nil || !s.now().Before(r.ExpiresAt) || r.Status != "active" || s.qaBlocked(r.Email) {
 		return r, resetExpired()
 	}
 	return r, nil

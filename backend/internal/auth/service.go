@@ -175,7 +175,8 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Principal, error) 
 		return nil, fmt.Errorf("look up session: %w", err)
 	}
 	now := s.now()
-	if row.RevokedAt != nil || !now.Before(row.ExpiresAt) || now.Sub(row.LastSeenAt) >= SessionIdleTimeout || row.Status != "active" {
+	// A QA account's session is no session outside a development run.
+	if row.RevokedAt != nil || !now.Before(row.ExpiresAt) || now.Sub(row.LastSeenAt) >= SessionIdleTimeout || row.Status != "active" || s.qaBlocked(row.Email) {
 		return nil, nil //nolint:nilnil // anonymous is not an error
 	}
 	if err := s.q.TouchSession(ctx, dbq.TouchSessionParams{ID: row.SessionID, Now: now, Cutoff: now.Add(-time.Minute)}); err != nil {

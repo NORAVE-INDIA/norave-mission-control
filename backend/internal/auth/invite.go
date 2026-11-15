@@ -46,6 +46,8 @@ func (s *Service) loadInvite(ctx context.Context, token string) (dbq.GetInviteBy
 		return dbq.GetInviteByHashRow{}, fmt.Errorf("find invite: %w", err)
 	}
 	switch {
+	case s.qaBlocked(inv.Email):
+		return dbq.GetInviteByHashRow{}, inviteNotFound() // a QA invite outside a development run is a bad link
 	case inv.StaffStatus == "disabled":
 		return dbq.GetInviteByHashRow{}, inviteNotFound()
 	case inv.UsedAt != nil || inv.StaffStatus == "active":
