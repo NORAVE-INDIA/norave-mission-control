@@ -34,6 +34,7 @@ func PublicRoutes(r chi.Router, s *Service) {
 	r.With(invites).Get("/auth/invites/{token}", h.inviteInfo)
 	r.With(invites).Post("/auth/invites/{token}/accept", h.inviteAccept)
 	r.With(invites).Post("/auth/invites/{token}/2fa", h.inviteFinish)
+	r.With(invites).Post("/auth/invites/{token}/skip-code", h.inviteSkipCode)
 	resets := limitByIP(lim.second) // one shared counter for the forgot password endpoints
 	r.With(limitByIP(lim.login)).Post("/auth/password/forgot", h.forgotPassword)
 	r.With(resets).Get("/auth/password/reset/{token}", h.resetInfo)
@@ -238,6 +239,22 @@ func (h *handler) inviteFinish(w http.ResponseWriter, r *http.Request) {
 	SetSessionCookie(w, res.Session.Token)
 	ClearMFACookie(w)
 	httpapi.JSON(w, http.StatusOK, map[string]any{"recovery_codes": res.RecoveryCodes, "session": res.Session.Body})
+}
+
+// inviteSkipCode joins without an authenticator after the person confirmed it on the
+// invite page. It needs the invite link and the challenge cookie set when the password
+// was chosen, so only the browser that just set the password can skip the code.
+func (h *handler) inviteSkipCode(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := deadline(r)
+	defer cancel()
+	sess, err := h.s.SkipEnrolmentCode(ctx, chi.URLParam(r, "token"), cookieToken(r, MFACookie), ClientFrom(r))
+	if err != nil {
+		failChallenge(w, r, err)
+		return
+	}
+	SetSessionCookie(w, sess.Token)
+	ClearMFACookie(w)
+	httpapi.JSON(w, http.StatusOK, map[string]any{"next": "done", "session": sess.Body})
 }
 
 func (h *handler) stepUp(w http.ResponseWriter, r *http.Request) {

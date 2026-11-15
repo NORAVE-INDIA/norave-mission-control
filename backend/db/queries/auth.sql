@@ -54,6 +54,23 @@ UPDATE admin.staff_users SET
   status = 'active'
 WHERE id = sqlc.arg(id) AND status = 'invited';
 
+-- name: ActivateStaffWithoutCode :execrows
+-- The person skipped the authenticator when joining: the password alone signs
+-- them in, and the login code can be turned on later in Account settings.
+UPDATE admin.staff_users SET
+  password_hash = sqlc.arg(password_hash)::text,
+  totp_secret_enc = NULL,
+  totp_nonce = NULL,
+  totp_enabled_at = NULL,
+  totp_last_step = NULL,
+  password_changed_at = sqlc.arg(at)::timestamptz,
+  last_login_at = sqlc.arg(at)::timestamptz,
+  failed_logins = 0,
+  locked_until = NULL,
+  two_factor_on = false,
+  status = 'active'
+WHERE id = sqlc.arg(id) AND status = 'invited';
+
 -- name: ClearStaffCredentials :exec
 -- Break glass reset: the person has to be invited again.
 UPDATE admin.staff_users SET
