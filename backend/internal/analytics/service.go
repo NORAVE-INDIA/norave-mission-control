@@ -25,6 +25,8 @@ const (
 	feedWindow = 60 * time.Minute
 	namesTTL   = 30 * time.Second
 	maxDays    = 400
+	// funnelDays is how long raw events are kept, so a longer funnel range would cut the later steps.
+	funnelDays = 90
 )
 
 // ist is the store's day: every range the screens ask for is whole days in this zone.
@@ -370,6 +372,9 @@ func (s *Service) Funnel(ctx context.Context, from, to string) (Funnel, error) {
 	f, t, err := s.dayRange(from, to)
 	if err != nil {
 		return Funnel{}, err
+	}
+	if t.Sub(f) > funnelDays*24*time.Hour {
+		return Funnel{}, invalid(map[string]string{"to": "Choose 90 days or less. The steps are kept for 90 days."})
 	}
 	row, err := s.q.AnalyticsFunnel(ctx, dbq.AnalyticsFunnelParams{FromAt: f, ToAt: t})
 	if err != nil {

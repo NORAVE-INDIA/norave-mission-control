@@ -1,8 +1,13 @@
 package analytics
 
 import (
+	"context"
+	"errors"
+	"net/http"
 	"testing"
 	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 )
 
 func TestDayRange(t *testing.T) {
@@ -33,5 +38,19 @@ func TestVisitSeconds(t *testing.T) {
 	r.LastAt.Time = r.StartedAt.Time.Add(-time.Second)
 	if got := visitOf(r).Seconds; got != 0 {
 		t.Fatalf("negative seconds = %d", got)
+	}
+}
+
+func TestFunnelRangeLimit(t *testing.T) {
+	now := time.Date(2026, 11, 15, 20, 0, 0, 0, time.UTC)
+	s := &Service{now: func() time.Time { return now }}
+	_, err := s.Funnel(context.Background(), "2026-08-01", "2026-11-15") // 107 days
+	var p *httpapi.Problem
+	if !errors.As(err, &p) || p.Status != http.StatusBadRequest || p.Fields["to"] != "Choose 90 days or less. The steps are kept for 90 days." {
+		t.Fatalf("a range over 90 days should be refused: %v", err)
+	}
+	// 91 days is refused too; 90 days passes the check (it then needs the database, which is not set up here).
+	if _, err = s.Funnel(context.Background(), "2026-08-16", "2026-11-14"); err == nil || !errors.As(err, &p) {
+		t.Fatalf("91 days should be refused: %v", err)
 	}
 }
