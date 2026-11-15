@@ -45,4 +45,14 @@ describe("usePublishParam", () => {
     expect(open).not.toHaveBeenCalled();
     expect(replace).toHaveBeenCalledWith("/pages/home");
   });
+  it("opens again for a second publish link on the same mounted editor", () => {
+    search = "publish=1";
+    const open = vi.fn();
+    const { rerender } = renderHook(() => usePublishParam(true, open));
+    search = "";
+    rerender();
+    search = "publish=1";
+    rerender();
+    expect(open).toHaveBeenCalledTimes(2);
+  });
 });

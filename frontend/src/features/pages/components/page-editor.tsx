@@ -265,7 +265,7 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
         canPublish={can("publish.run")}
         problem={problem}
         publishReason={publishReason}
-        previewSlot={<PreviewButton canEdit={canEdit} dirty={dirty} disabled={isPending} ensureSaved={() => new Promise<boolean>((done) => doSave(done))} onProblem={setProblem} />}
+        previewSlot={<PreviewButton canEdit={canEdit} dirty={dirty} hasDraft={hasDraft} disabled={isPending} ensureSaved={() => new Promise<boolean>((done) => doSave(done))} onProblem={setProblem} />}
         onSave={() => doSave()}
         onDiscard={() => (dirty ? (setValues(base.values), clearErrors(), setAttempted(false)) : setAsk("discard"))}
         onPublish={() => setAsk("publish")}

@@ -15,7 +15,11 @@ export function usePublishParam(canOpen: boolean, open: () => void) {
   const handled = useRef(false);
   const wanted = params.get("publish") === "1";
   useEffect(() => {
-    if (!wanted || handled.current) return;
+    if (!wanted) {
+      handled.current = false;
+      return;
+    }
+    if (handled.current) return;
     handled.current = true;
     if (canOpen) open();
     const rest = new URLSearchParams(params.toString());

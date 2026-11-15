@@ -403,7 +403,7 @@ export function SiteEditor({ site }: { site: Site }) {
         canPublish={can("publish.run")}
         problem={problem}
         publishReason={publishReason}
-        previewSlot={<PreviewButton canEdit={canEdit} dirty={dirty} disabled={save.isPending} ensureSaved={() => new Promise<boolean>((done) => doSave(done))} onProblem={setProblem} />}
+        previewSlot={<PreviewButton canEdit={canEdit} dirty={dirty} hasDraft={hasDraft} disabled={save.isPending} ensureSaved={() => new Promise<boolean>((done) => doSave(done))} onProblem={setProblem} />}
         onSave={() => doSave()}
         onDiscard={() => (dirty ? (setValues(base.form), setFooter(base.footer), setAnn(base.announcement), setMenu(base.menu), setRedirects(base.redirects), setBrand(base.brand), setApiErrors({}), setFooterApi({}), setAnnApi({}), setMenuApi({}), setRedirectsApi({}), setBrandApi({}), setAttempted(false), setProblem(null)) : setAsk("discard"))}
         onPublish={() => setAsk("publish")}

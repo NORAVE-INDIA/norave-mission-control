@@ -89,14 +89,28 @@ describe("Preview on the store", () => {
     await userEvent.click(screen.getByRole("button", { name: "Preview on the store" }));
     await waitFor(() => expect(onProblem).toHaveBeenLastCalledWith(expect.stringMatching(/blocked/i)));
   });
-  it("shows Opening and stays off while the link is on its way", async () => {
+  it("keeps its label and its focus while the link is on its way", async () => {
     let release: (v: [number, unknown]) => void = () => {};
-    stubApi([() => new Promise<[number, unknown]>((r) => (release = r))]);
+    const { calls } = stubApi([() => new Promise<[number, unknown]>((r) => (release = r))]);
     show();
-    await userEvent.click(screen.getByRole("button", { name: "Preview on the store" }));
-    expect(await screen.findByRole("button", { name: "Opening the preview" })).toBeDisabled();
+    const button = screen.getByRole("button", { name: "Preview on the store" });
+    await userEvent.click(button);
+    await waitFor(() => expect(button).toHaveAttribute("aria-busy", "true"));
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(button);
+    expect(open).toHaveBeenCalledTimes(1);
     release([200, { url: LINK, expires_at: "x" }]);
     await waitFor(() => expect(tab.location.href).toBe(LINK));
-    expect(screen.getByRole("button", { name: "Preview on the store" })).toBeEnabled();
+    expect(calls).toHaveLength(1);
+    expect(button).not.toHaveAttribute("aria-busy");
+  });
+  it("says there is nothing to preview without opening a tab when there is no draft and no changes", async () => {
+    const { calls } = stubApi([ok]);
+    const { onProblem } = show({ hasDraft: false });
+    await userEvent.click(screen.getByRole("button", { name: "Preview on the store" }));
+    expect(open).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(0);
+    expect(onProblem).toHaveBeenLastCalledWith(expect.stringMatching(/nothing to preview/i));
   });
 });

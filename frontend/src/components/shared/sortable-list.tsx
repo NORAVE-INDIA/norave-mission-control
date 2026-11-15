@@ -110,7 +110,9 @@ export function SortableList<T>({ items, getId, getLabel, onReorder, renderItem,
   const finishDrag = () => {
     const next = orderToCommit(shown, ids);
     setShown(null);
-    if (next && !pending) onReorder(next);
+    if (!next) return;
+    if (pending) setAnnouncement("Wait for the save to finish, then move it again.");
+    else onReorder(next);
   };
   const ordered = canDrag && shown ? shown.map((id) => items[ids.indexOf(id)]).filter((x): x is T => x !== undefined) : items;
   const listClass = cn(grid ? "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" : "divide-y divide-border border border-border", layout === "stacked" && "@container", className);
@@ -148,7 +150,7 @@ export function SortableList<T>({ items, getId, getLabel, onReorder, renderItem,
   return (
     <>
       {canDrag ? (
-        <Reorder.Group as="ul" axis="y" values={shown ?? ids} onReorder={setShown} ref={list} aria-label={label} className={listClass}>
+        <Reorder.Group as="ul" axis="y" values={shown ?? ids} onReorder={setShown} ref={list} aria-label={label} aria-busy={pending || undefined} className={listClass}>
           {rows}
         </Reorder.Group>
       ) : (

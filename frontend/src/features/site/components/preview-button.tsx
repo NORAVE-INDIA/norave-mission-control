@@ -5,12 +5,16 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
+import { ApiError } from "@/lib/api/client";
+
 import { previewMessage, usePreviewLink } from "../api/preview";
 
 type Props = {
   /** Previewing needs the same permission as editing. */
   canEdit: boolean;
   dirty: boolean;
+  /** True when a saved draft exists. With no draft and no unsaved changes there is nothing to show. */
+  hasDraft?: boolean;
   /** Saves the draft and says whether it worked. Called only when there are unsaved changes. */
   ensureSaved: () => Promise<boolean>;
   /** A sentence for the bar when the preview could not open, or null to clear it. */
@@ -26,11 +30,16 @@ const BLOCKED = "Your browser blocked the new tab. Allow pop-ups for this site, 
  * tab. The tab is opened on the click itself, before the waiting, because browsers only allow a pop-up straight
  * from a click. It is sent to the link when that is ready and closed when anything goes wrong.
  */
-export function PreviewButton({ canEdit, dirty, ensureSaved, onProblem, disabled = false }: Props) {
+export function PreviewButton({ canEdit, dirty, hasDraft = true, ensureSaved, onProblem, disabled = false }: Props) {
   const link = usePreviewLink();
   const [busy, setBusy] = useState(false);
 
   const run = async () => {
+    if (busy) return;
+    if (!dirty && !hasDraft) {
+      onProblem(previewMessage(new ApiError(409, "NOTHING_TO_PREVIEW", "")));
+      return;
+    }
     const tab = window.open("", "_blank");
     if (tab) {
       try {
@@ -63,9 +72,9 @@ export function PreviewButton({ canEdit, dirty, ensureSaved, onProblem, disabled
   };
 
   return (
-    <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={!canEdit || disabled || busy} aria-label={busy ? "Opening the preview" : undefined} onClick={() => void run()}>
+    <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={!canEdit || disabled} aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={() => void run()}>
       <Eye aria-hidden strokeWidth={1.5} />
-      {busy ? "Opening" : "Preview on the store"}
+      Preview on the store
     </Button>
   );
 }
