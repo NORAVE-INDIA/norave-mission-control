@@ -141,6 +141,12 @@ func (n Names) action(e Event) (string, bool) {
 			return "joined a list", true
 		}
 		return "joined the " + n.listName(str(p["list"]), str(p["slug"])) + " list", true
+	case "bag_add":
+		return "added " + n.bagPiece(p, true) + " to the bag", true
+	case "bag_change":
+		return "changed " + n.bagPiece(p, false) + " to " + quantity(p) + " in the bag", true
+	case "bag_remove":
+		return "removed " + n.bagPiece(p, false) + " from the bag", true
 	case "notice":
 		switch str(p["choice"]) {
 		case "all":
@@ -150,6 +156,26 @@ func (n Names) action(e Event) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// bagPiece names a piece in the bag: "Ranch Belt in size M", with the number first when an add was for more than one.
+func (n Names) bagPiece(p map[string]any, counted bool) string {
+	piece := n.product(str(p["slug"]))
+	if size := str(p["size"]); size != "" {
+		piece += " in size " + clip(size, 40)
+	}
+	if q, ok := p["quantity"].(float64); counted && ok && q > 1 {
+		return fmt.Sprintf("%d of %s", int(q), piece)
+	}
+	return piece
+}
+
+// quantity is the number a bag line was changed to, in figures.
+func quantity(p map[string]any) string {
+	if q, ok := p["quantity"].(float64); ok && q >= 1 {
+		return fmt.Sprintf("%d", int(q))
+	}
+	return "a new amount"
 }
 
 func (n Names) product(slug string) string {

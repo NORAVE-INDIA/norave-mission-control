@@ -44,6 +44,26 @@ CREATE TABLE analytics.visits (
   pages integer
 );
 
+CREATE TABLE commerce.bag_lines (
+  id uuid,
+  bag_id uuid,
+  variant_id uuid,
+  quantity integer,
+  options jsonb,
+  piece_no integer,
+  price_paise_added integer,
+  added_at timestamp with time zone,
+  updated_at timestamp with time zone
+);
+
+CREATE TABLE commerce.bags (
+  id uuid,
+  visit_id uuid,
+  created_at timestamp with time zone,
+  updated_at timestamp with time zone,
+  expires_at timestamp with time zone
+);
+
 CREATE TABLE commerce.customer_visitors (
   visitor_id text,
   customer_id uuid,

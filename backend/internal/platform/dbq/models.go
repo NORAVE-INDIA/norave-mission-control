@@ -582,6 +582,26 @@ type CatalogVariantPrice struct {
 	RequestKey  *string    `json:"request_key"`
 }
 
+type CommerceBag struct {
+	ID        *string            `json:"id"`
+	VisitID   *string            `json:"visit_id"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+}
+
+type CommerceBagLine struct {
+	ID              *string            `json:"id"`
+	BagID           *string            `json:"bag_id"`
+	VariantID       *string            `json:"variant_id"`
+	Quantity        *int32             `json:"quantity"`
+	Options         []byte             `json:"options"`
+	PieceNo         *int32             `json:"piece_no"`
+	PricePaiseAdded *int32             `json:"price_paise_added"`
+	AddedAt         pgtype.Timestamptz `json:"added_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
 type CommerceCustomer struct {
 	ID           *string            `json:"id"`
 	Email        string             `json:"email"`

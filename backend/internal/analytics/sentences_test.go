@@ -54,7 +54,11 @@ func TestFeedSentences(t *testing.T) {
 		{"notice day", jaipur, ev("notice", "", map[string]any{"choice": "day"}), "A visitor from Jaipur, from Instagram, chose to be counted today only", true},
 		{"notice unknown", jaipur, ev("notice", "", map[string]any{"choice": "?"}), "", false},
 		{"page leave hidden", jaipur, ev("page_leave", "/", map[string]any{"ms": 5000.0}), "", false},
-		{"unknown event", jaipur, ev("bag_add", "", nil), "", false},
+		{"bag add", jaipur, ev("bag_add", "", map[string]any{"slug": "ranch-belt", "size": "32", "quantity": 1.0}), "A visitor from Jaipur, from Instagram, added Ranch Belt in size 32 to the bag", true},
+		{"bag add two", jaipur, ev("bag_add", "", map[string]any{"slug": "ranch-belt", "size": "32", "quantity": 2.0}), "A visitor from Jaipur, from Instagram, added 2 of Ranch Belt in size 32 to the bag", true},
+		{"bag change", jaipur, ev("bag_change", "", map[string]any{"slug": "ranch-belt", "size": "32", "quantity": 3.0}), "A visitor from Jaipur, from Instagram, changed Ranch Belt in size 32 to 3 in the bag", true},
+		{"bag remove no size", jaipur, ev("bag_remove", "", map[string]any{"slug": "ranch-belt", "quantity": 1.0}), "A visitor from Jaipur, from Instagram, removed Ranch Belt from the bag", true},
+		{"unknown event", jaipur, ev("made_up", "", nil), "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -84,7 +88,8 @@ func TestTimelineSentences(t *testing.T) {
 		{"leave no details", ev("page_leave", "/", nil), "Left the home page", true},
 		{"leave depth over 100", ev("page_leave", "/", map[string]any{"ms": 3000.0, "depth": 140.0}), "Spent 3 s on the home page, scrolled 100%", true},
 		{"list join", ev("list_join", "", map[string]any{"list": "product", "slug": "ranch-belt"}), "Joined the Ranch Belt list", true},
-		{"unknown", ev("bag_add", "", nil), "", false},
+		{"bag add", ev("bag_add", "", map[string]any{"slug": "ranch-belt", "size": "32", "quantity": 1.0}), "Added Ranch Belt in size 32 to the bag", true},
+		{"unknown", ev("made_up", "", nil), "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
