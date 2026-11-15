@@ -35,12 +35,28 @@ func slugOf(name string) string {
 	return s
 }
 
-// safeCell stops a spreadsheet from running a cell that starts like a formula.
+// safeCell stops a spreadsheet from running a cell that starts like a formula. A formula can start with = + - @,
+// and a spreadsheet skips leading spaces and line breaks before it looks, so those are looked past too.
 func safeCell(v string) string {
-	if v != "" && strings.ContainsRune("=-@\t\r", rune(v[0])) {
+	if v == "" {
+		return v
+	}
+	if strings.ContainsRune("\t\r\n", rune(v[0])) {
+		return "'" + v
+	}
+	if t := strings.TrimLeft(v, " \v\f"); t != "" && strings.ContainsRune("=+-@", rune(t[0])) {
 		return "'" + v
 	}
 	return v
+}
+
+// safeRow makes every cell of one row safe. Every cell of the download goes through here.
+func safeRow(cells ...string) []string {
+	out := make([]string, len(cells))
+	for i, c := range cells {
+		out[i] = safeCell(c)
+	}
+	return out
 }
 
 // Export is the download of one list: number, email and when they joined (IST, 12 hour), only people who agreed to
@@ -64,7 +80,7 @@ func (s *Service) Export(ctx context.Context, actor Actor, kind, id string) (Fil
 		w := csv.NewWriter(&buf)
 		_ = w.Write([]string{"Mobile number", "Email", "Joined"})
 		for _, r := range rows {
-			_ = w.Write([]string{FormatPhone(r.Phone), safeCell(r.Email), r.JoinedAt.Time.In(ist).Format("2 Jan 2006, 3:04 PM")})
+			_ = w.Write(safeRow(FormatPhone(r.Phone), r.Email, r.JoinedAt.Time.In(ist).Format("2 Jan 2006, 3:04 PM")))
 		}
 		w.Flush()
 		if err := w.Error(); err != nil {

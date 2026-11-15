@@ -31,7 +31,7 @@ func TestSourceLabel(t *testing.T) {
 }
 
 func TestSafeCell(t *testing.T) {
-	for in, want := range map[string]string{"a@b.c": "a@b.c", "=SUM(1)": "'=SUM(1)", "-1": "'-1", "@x": "'@x", "": ""} {
+	for in, want := range map[string]string{"a@b.c": "a@b.c", "=SUM(1)": "'=SUM(1)", "-1": "'-1", "@x": "'@x", "+1+1": "'+1+1", " =1": "'" + " =1", "\n=1": "'\n=1", "  ": "  ", "": "", "ok - fine": "ok - fine"} {
 		if got := safeCell(in); got != want {
 			t.Errorf("%q: %q", in, got)
 		}
