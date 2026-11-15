@@ -12,6 +12,8 @@ Each pin has a place on the photo, written as two numbers from 0 to 1. `x` runs 
 2. Choose **Add a look** and pick a photo from the media library, or upload one.
 3. The new look is added at the end, hidden, with no products tagged yet.
 
+**The photo.** Use a see-through PNG of the model on the locked look canvas: 1600 by 2400 pixels, the top of the hat at 4% from the top, the soles at 4% from the bottom, the body centred. Every look on the same canvas keeps the runway level on the store and puts the pins in about the same place each time (hat on the crown, belt on the buckle, boots on the shaft). The prompts and the script that locks the canvas are in the norave-post-maker skill (Lookbook look). Any photo is accepted, but a solid background shows on the store as a plain box.
+
 ### Tag the products
 
 Open the look. Then:
