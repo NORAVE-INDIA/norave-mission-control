@@ -96,8 +96,9 @@ func secondFactor(w http.ResponseWriter, r *http.Request) (SecondFactor, bool) {
 	return in, true
 }
 
-func cookieToken(r *http.Request, name string) string {
-	c, err := r.Cookie(name)
+// mfaToken is the challenge token from the second step cookie, empty when the cookie is missing.
+func mfaToken(r *http.Request) string {
+	c, err := r.Cookie(MFACookie)
 	if err != nil {
 		return ""
 	}
@@ -148,7 +149,7 @@ func (h *handler) login2FA(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := deadline(r)
 	defer cancel()
-	res, err := h.s.CompleteLogin(ctx, cookieToken(r, MFACookie), in, ClientFrom(r))
+	res, err := h.s.CompleteLogin(ctx, mfaToken(r), in, ClientFrom(r))
 	if err != nil {
 		failChallenge(w, r, err)
 		return
@@ -231,7 +232,7 @@ func (h *handler) inviteFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := deadline(r)
 	defer cancel()
-	res, err := h.s.FinishEnrolment(ctx, chi.URLParam(r, "token"), cookieToken(r, MFACookie), req.Code, ClientFrom(r))
+	res, err := h.s.FinishEnrolment(ctx, chi.URLParam(r, "token"), mfaToken(r), req.Code, ClientFrom(r))
 	if err != nil {
 		failChallenge(w, r, err)
 		return
@@ -247,7 +248,7 @@ func (h *handler) inviteFinish(w http.ResponseWriter, r *http.Request) {
 func (h *handler) inviteSkipCode(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := deadline(r)
 	defer cancel()
-	sess, err := h.s.SkipEnrolmentCode(ctx, chi.URLParam(r, "token"), cookieToken(r, MFACookie), ClientFrom(r))
+	sess, err := h.s.SkipEnrolmentCode(ctx, chi.URLParam(r, "token"), mfaToken(r), ClientFrom(r))
 	if err != nil {
 		failChallenge(w, r, err)
 		return

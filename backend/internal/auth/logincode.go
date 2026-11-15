@@ -238,7 +238,7 @@ func (h *handler) loginCodeOn(w http.ResponseWriter, r *http.Request) {
 	p, _ := FromContext(r.Context())
 	ctx, cancel := deadline(r)
 	defer cancel()
-	codes, err := h.s.TurnLoginCodeOn(ctx, p, cookieToken(r, MFACookie), req.Code)
+	codes, err := h.s.TurnLoginCodeOn(ctx, p, mfaToken(r), req.Code)
 	if err != nil {
 		failChallenge(w, r, err)
 		return
