@@ -63,11 +63,12 @@ SELECT
   (SELECT count(*) FROM analytics.visits WHERE started_at >= sqlc.arg(from_at)::timestamptz AND started_at < sqlc.arg(to_at)::timestamptz)::bigint AS visits,
   count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'collection_view')::bigint AS collections,
   count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'product_view')::bigint AS products,
-  count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'size_pick')::bigint AS sizes
+  count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'size_pick')::bigint AS sizes,
+  count(DISTINCT e.visit_id) FILTER (WHERE e.name IN ('list_join', 'bag_add'))::bigint AS bag
 FROM analytics.events e
 JOIN analytics.visits v ON v.id = e.visit_id
 WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
-  AND e.name IN ('collection_view', 'product_view', 'size_pick');
+  AND e.name IN ('collection_view', 'product_view', 'size_pick', 'list_join', 'bag_add');
 
 -- name: AnalyticsFunnelCollections :many
 WITH ev AS (

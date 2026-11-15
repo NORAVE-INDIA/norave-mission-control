@@ -46,6 +46,11 @@ const (
 	// Visits to the store: everyone sees them; owners and admins mark team devices.
 	PermAnalyticsView   Permission = "analytics.view"
 	PermAnalyticsManage Permission = "analytics.manage"
+
+	// People who joined a Notify me list: owners, admins and operations look; owners and admins download a list,
+	// mark it as told and remove a person.
+	PermPeopleView   Permission = "people.view"
+	PermPeopleManage Permission = "people.manage"
 )
 
 // Role names, as stored in admin.staff_users.role.
@@ -66,7 +71,7 @@ var allPermissions = []Permission{
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermSellerManage,
 	PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
-	PermAnalyticsView, PermAnalyticsManage,
+	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage,
 }
 
 // adminPermissions is everything except the Vault and changing integration keys, which stay with owners.
@@ -76,7 +81,7 @@ var adminPermissions = []Permission{
 	PermIntegrationsView, PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange,
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
-	PermAnalyticsView, PermAnalyticsManage,
+	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the
@@ -90,7 +95,7 @@ var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMedi
 
 // operationsPermissions adds adjusting stock to the staff basics. Operations cannot edit products.
 var operationsPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermStockAdjust, PermContentView, PermAmazonView,
-	PermLeadsView, PermLeadsManage, PermAnalyticsView}
+	PermLeadsView, PermLeadsManage, PermAnalyticsView, PermPeopleView}
 
 var rolePermissions = map[string][]Permission{
 	RoleOwner:      allPermissions,

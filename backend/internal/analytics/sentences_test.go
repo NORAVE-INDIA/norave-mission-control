@@ -47,6 +47,9 @@ func TestFeedSentences(t *testing.T) {
 		{"look", jaipur, ev("look_open", "", map[string]any{"look": "x", "slug": "ranch-belt"}), "A visitor from Jaipur, from Instagram, opened a lookbook look", true},
 		{"rail", jaipur, ev("rail_open", "", map[string]any{"slug": "ranch-belt"}), "A visitor from Jaipur, from Instagram, opened Ranch Belt from the rail", true},
 		{"link out", jaipur, ev("link_out", "", map[string]any{"host": "amazon.in"}), "A visitor from Jaipur, from Instagram, left for amazon.in", true},
+		{"list join product", jaipur, ev("list_join", "", map[string]any{"list": "product", "slug": "ranch-belt"}), "A visitor from Jaipur, from Instagram, joined the Ranch Belt list", true},
+		{"list join collection", jaipur, ev("list_join", "", map[string]any{"list": "collection", "slug": "belts"}), "A visitor from Jaipur, from Instagram, joined the Belts list", true},
+		{"list join unknown", jaipur, ev("list_join", "", map[string]any{"list": "product", "slug": "new-hat"}), "A visitor from Jaipur, from Instagram, joined the new-hat list", true},
 		{"notice all", jaipur, ev("notice", "", map[string]any{"choice": "all"}), "A visitor from Jaipur, from Instagram, allowed this device to be remembered", true},
 		{"notice day", jaipur, ev("notice", "", map[string]any{"choice": "day"}), "A visitor from Jaipur, from Instagram, chose to be counted today only", true},
 		{"notice unknown", jaipur, ev("notice", "", map[string]any{"choice": "?"}), "", false},
@@ -80,6 +83,7 @@ func TestTimelineSentences(t *testing.T) {
 		{"leave whole minutes", ev("page_leave", "/", map[string]any{"ms": 120000.0}), "Spent 2 min on the home page", true},
 		{"leave no details", ev("page_leave", "/", nil), "Left the home page", true},
 		{"leave depth over 100", ev("page_leave", "/", map[string]any{"ms": 3000.0, "depth": 140.0}), "Spent 3 s on the home page, scrolled 100%", true},
+		{"list join", ev("list_join", "", map[string]any{"list": "product", "slug": "ranch-belt"}), "Joined the Ranch Belt list", true},
 		{"unknown", ev("bag_add", "", nil), "", false},
 	}
 	for _, tt := range tests {

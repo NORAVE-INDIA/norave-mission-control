@@ -72,11 +72,12 @@ SELECT
   (SELECT count(*) FROM analytics.visits WHERE started_at >= $1::timestamptz AND started_at < $2::timestamptz)::bigint AS visits,
   count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'collection_view')::bigint AS collections,
   count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'product_view')::bigint AS products,
-  count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'size_pick')::bigint AS sizes
+  count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'size_pick')::bigint AS sizes,
+  count(DISTINCT e.visit_id) FILTER (WHERE e.name IN ('list_join', 'bag_add'))::bigint AS bag
 FROM analytics.events e
 JOIN analytics.visits v ON v.id = e.visit_id
 WHERE v.started_at >= $1::timestamptz AND v.started_at < $2::timestamptz
-  AND e.name IN ('collection_view', 'product_view', 'size_pick')
+  AND e.name IN ('collection_view', 'product_view', 'size_pick', 'list_join', 'bag_add')
 `
 
 type AnalyticsFunnelParams struct {
@@ -89,6 +90,7 @@ type AnalyticsFunnelRow struct {
 	Collections int64 `json:"collections"`
 	Products    int64 `json:"products"`
 	Sizes       int64 `json:"sizes"`
+	Bag         int64 `json:"bag"`
 }
 
 func (q *Queries) AnalyticsFunnel(ctx context.Context, arg AnalyticsFunnelParams) (AnalyticsFunnelRow, error) {
@@ -99,6 +101,7 @@ func (q *Queries) AnalyticsFunnel(ctx context.Context, arg AnalyticsFunnelParams
 		&i.Collections,
 		&i.Products,
 		&i.Sizes,
+		&i.Bag,
 	)
 	return i, err
 }

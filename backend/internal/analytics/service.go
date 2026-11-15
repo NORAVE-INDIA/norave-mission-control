@@ -394,6 +394,7 @@ func (s *Service) Funnel(ctx context.Context, from, to string) (Funnel, error) {
 			{"collection", "Opened a collection", int(row.Collections)},
 			{"product", "Opened a product", int(row.Products)},
 			{"size", "Picked a size", int(row.Sizes)},
+			{"bag", "Joined a list or added to the bag", int(row.Bag)},
 		},
 		Collections: make([]FunnelCollection, 0, len(cols)),
 	}
