@@ -44,7 +44,7 @@ type Contact struct {
 }
 
 // hasPage says whether the store's contact page has something to show, so links to it can be switched on.
-func (c Contact) hasPage() bool { return c.Email != "" || c.Grievance.Name != "" }
+func (c Contact) hasPage() bool { return c.Email != "" || c.Grievance.Email != "" }
 
 // checkBrand validates the name and line a person typed and returns them as the payload stores them.
 func checkBrand(in Brand) (map[string]any, map[string]string) {
@@ -77,8 +77,9 @@ func checkPhone(raw, field string, bad map[string]string) string {
 	return v
 }
 
-// checkContact validates customer care and the grievance officer. The officer is all or nothing: once any of it
-// is filled in, the name, designation and email are needed too.
+// checkContact validates customer care and the grievance officer. Once any of the officer is filled in, the
+// designation and email are needed too. The name may stay empty (owner, 16 Nov 2026: the partners share the role),
+// which the readiness check names as a gap in the e-commerce rules.
 func checkContact(in Contact) (map[string]any, map[string]string) {
 	bad := map[string]string{}
 	email := checkEmail(in.Email, "contact.email", bad)
@@ -90,7 +91,7 @@ func checkContact(in Contact) (map[string]any, map[string]string) {
 	gEmail := checkEmail(g.Email, "contact.grievance.email", bad)
 	gPhone := checkPhone(g.Phone, "contact.grievance.phone", bad)
 	if gName != "" || gRole != "" || gEmail != "" || gPhone != "" {
-		for field, v := range map[string]string{"name": gName, "designation": gRole, "email": gEmail} {
+		for field, v := range map[string]string{"designation": gRole, "email": gEmail} {
 			if v == "" && bad["contact.grievance."+field] == "" {
 				bad["contact.grievance."+field] = fmt.Sprintf("Add the grievance officer's %s, or clear the officer.", field)
 			}
@@ -138,8 +139,11 @@ func contactReadiness(c Contact) []Item {
 	if c.Email == "" {
 		out = append(out, Item{"NO_CARE_EMAIL", "Add a customer care email so shoppers can write to you.", "contact", levelWarning})
 	}
-	if c.Grievance.Name == "" {
-		out = append(out, Item{"NO_GRIEVANCE_OFFICER", "Name the grievance officer. The e-commerce rules ask for one before you sell.", "contact", levelWarning})
+	switch {
+	case c.Grievance.Email == "":
+		out = append(out, Item{"NO_GRIEVANCE_OFFICER", "Add the grievance officer's email. The e-commerce rules ask for one before you sell.", "contact", levelWarning})
+	case c.Grievance.Name == "":
+		out = append(out, Item{"NO_GRIEVANCE_NAME", "The grievance officer has no name. The e-commerce rules ask for one; the store shows the title and email only.", "contact", levelWarning})
 	}
 	return out
 }

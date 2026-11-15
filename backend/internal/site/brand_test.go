@@ -96,8 +96,19 @@ func TestContactReadinessAndPage(t *testing.T) {
 	if got := codes(full); got != "" {
 		t.Errorf("full: %s", got)
 	}
-	if (Contact{}).hasPage() || !(Contact{Email: "a@b.co"}).hasPage() || !(Contact{Grievance: Grievance{Name: "A"}}).hasPage() {
-		t.Error("the contact page has something to show once there is an email or an officer")
+	if (Contact{}).hasPage() || !(Contact{Email: "a@b.co"}).hasPage() || !(Contact{Grievance: Grievance{Designation: "Grievance Officer", Email: "g@b.co"}}).hasPage() {
+		t.Error("the contact page has something to show once there is an email or an officer's email")
+	}
+	// The owner's choice: an officer by title and email, no name. It saves, and the check names the gap.
+	noName := Contact{Email: "a@b.co", Grievance: Grievance{Designation: "Grievance Officer", Email: "g@b.co"}}
+	if _, bad := checkContact(noName); len(bad) > 0 {
+		t.Errorf("an officer with no name should save: %v", bad)
+	}
+	if got := codes(noName); got != "NO_GRIEVANCE_NAME" {
+		t.Errorf("no name: %s", got)
+	}
+	if _, bad := checkContact(Contact{Grievance: Grievance{Name: "A"}}); bad["contact.grievance.email"] == "" || bad["contact.grievance.designation"] == "" {
+		t.Errorf("a name alone still needs the title and email: %v", bad)
 	}
 	p := pages{contact: true}
 	for _, href := range []string{"/contact", "/contact#care", "/contact/"} {

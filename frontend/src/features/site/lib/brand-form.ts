@@ -88,9 +88,10 @@ export function validateBrand(v: BrandValues): BrandErrors {
   line(e, "contact.grievance.designation", o.designation, BRAND_MAX.designation, "designation");
   email(e, "contact.grievance.email", o.email);
   phone(e, "contact.grievance.phone", o.phone);
-  // The officer is all or nothing: once any of it is filled in, the name, designation and email are needed too.
+  // Once any of the officer is filled in, the designation and email are needed too. The name may stay empty (the
+  // partners share the role); the publish check names that as a gap in the e-commerce rules.
   if ([o.name, o.designation, o.email, o.phone].some((x) => x.trim())) {
-    for (const k of ["name", "designation", "email"] as const) {
+    for (const k of ["designation", "email"] as const) {
       const f = `contact.grievance.${k}`;
       if (!o[k].trim() && !e[f]) e[f] = `Add the grievance officer's ${k}, or clear the officer.`;
     }
