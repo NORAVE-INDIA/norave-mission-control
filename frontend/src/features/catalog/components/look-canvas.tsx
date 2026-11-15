@@ -11,6 +11,9 @@ import { LookPinCard } from "./look-pin-card";
 
 type Place = { x: number; y: number };
 
+/** How far a pointer may travel and still count as a tap, in pixels. */
+const TAP_SLOP = 4;
+
 type PinProps = {
   pin: LookPin;
   number: number;
@@ -24,13 +27,15 @@ type PinProps = {
 
 const Pin = memo(function Pin({ pin, number, selected, disabled, onSelect, onMove, onRemove, box }: PinProps) {
   const still = useReducedMotion() ?? false;
-  const drag = useRef(false);
+  // Where the finger or cursor took hold, so the pin follows the pointer without jumping to it.
+  const drag = useRef<{ dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
   const side = cardSide(pin.x);
   const above = cardAbove(pin.y);
 
   const place = (e: React.PointerEvent, final: boolean) => {
     const r = box();
-    if (r) onMove(pin.product_id, pointOnPhoto(r, e.clientX, e.clientY), final);
+    const d = drag.current;
+    if (r && d) onMove(pin.product_id, pointOnPhoto(r, e.clientX - d.dx, e.clientY - d.dy), final);
   };
   return (
     <div className="absolute z-10 size-0" style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }}>
@@ -41,18 +46,25 @@ const Pin = memo(function Pin({ pin, number, selected, disabled, onSelect, onMov
         onPointerDown={(e) => {
           if (disabled) return;
           e.stopPropagation();
-          drag.current = true;
+          const r = box();
+          drag.current = { dx: r ? e.clientX - (r.left + pin.x * r.width) : 0, dy: r ? e.clientY - (r.top + pin.y * r.height) : 0, sx: e.clientX, sy: e.clientY, moved: false };
           e.currentTarget.setPointerCapture(e.pointerId);
           onSelect(pin.product_id);
         }}
-        onPointerMove={(e) => drag.current && place(e, false)}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d) return;
+          if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < TAP_SLOP) return;
+          d.moved = true;
+          place(e, false);
+        }}
         onPointerUp={(e) => {
-          if (!drag.current) return;
-          drag.current = false;
-          place(e, true);
+          const d = drag.current;
+          drag.current = null;
+          if (d?.moved) onMove(pin.product_id, pointOnPhoto(box() ?? { left: 0, top: 0, width: 0, height: 0 }, e.clientX - d.dx, e.clientY - d.dy), true);
         }}
         onPointerCancel={() => {
-          drag.current = false;
+          drag.current = null;
         }}
         onClick={(e) => {
           e.stopPropagation();
@@ -117,6 +129,8 @@ type CanvasProps = {
 export function LookCanvas({ src, alt, pins, selected, disabled, onAdd, onSelect, onMove, onRemove, pending }: CanvasProps) {
   const frame = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState(false);
+  // A tap is judged on release, so a finger that starts a scroll (the browser cancels it) adds nothing.
+  const tap = useRef<{ id: number; x: number; y: number } | null>(null);
   const box = useCallback(() => frame.current?.getBoundingClientRect() ?? null, []);
   const move = useCallback((id: string, to: Place, final: boolean) => onMove(movePin(pins, id, to), final), [onMove, pins]);
 
@@ -128,8 +142,17 @@ export function LookCanvas({ src, alt, pins, selected, disabled, onAdd, onSelect
         aria-label="The look photo. Tap or click a spot to tag a product there."
         onPointerDown={(e) => {
           if (disabled || e.target !== e.currentTarget) return;
+          tap.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        }}
+        onPointerUp={(e) => {
+          const t = tap.current;
+          tap.current = null;
+          if (disabled || !t || t.id !== e.pointerId || Math.hypot(e.clientX - t.x, e.clientY - t.y) > TAP_SLOP) return;
           const r = box();
           if (r) onAdd(pointOnPhoto(r, e.clientX, e.clientY));
+        }}
+        onPointerCancel={() => {
+          tap.current = null;
         }}
         onClick={(e) => e.target === e.currentTarget && onSelect(null)}
         className={cn("relative w-full touch-manipulation bg-surface-strong ring-1 ring-border", !loaded && "aspect-[2/3]", !disabled && "cursor-crosshair")}

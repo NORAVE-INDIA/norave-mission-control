@@ -57,13 +57,50 @@ describe("LookCanvas", () => {
     const photo = screen.getByRole("group");
     photo.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 400, right: 200, bottom: 400, x: 0, y: 0, toJSON: () => ({}) });
     fireEvent.pointerDown(photo, { clientX: 50, clientY: 100 });
+    fireEvent.pointerUp(photo, { clientX: 50, clientY: 100 });
     expect(props.onAdd).toHaveBeenCalledWith({ x: 0.25, y: 0.25 });
+  });
+
+  it("a touch that turns into a scroll does not drop a pin", () => {
+    const props = setup();
+    const photo = screen.getByRole("group");
+    photo.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 400, right: 200, bottom: 400, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.pointerDown(photo, { clientX: 50, clientY: 100 });
+    fireEvent.pointerCancel(photo);
+    fireEvent.pointerUp(photo, { clientX: 50, clientY: 100 });
+    expect(props.onAdd).not.toHaveBeenCalled();
+  });
+
+  it("a press and release on a pin off its centre selects it without moving it", () => {
+    const props = setup();
+    const photo = screen.getByRole("group");
+    photo.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 400, right: 200, bottom: 400, x: 0, y: 0, toJSON: () => ({}) });
+    const hat = screen.getByRole("button", { name: /^Pin 1/ });
+    hat.setPointerCapture = vi.fn();
+    fireEvent.pointerDown(hat, { clientX: 108, clientY: 168, pointerId: 1 });
+    fireEvent.pointerUp(hat, { clientX: 108, clientY: 168, pointerId: 1 });
+    expect(props.onSelect).toHaveBeenCalledWith("a");
+    expect(props.onMove).not.toHaveBeenCalled();
+  });
+
+  it("dragging a pin keeps the spot where it was grabbed under the finger", () => {
+    const props = setup();
+    const photo = screen.getByRole("group");
+    photo.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 400, right: 200, bottom: 400, x: 0, y: 0, toJSON: () => ({}) });
+    const hat = screen.getByRole("button", { name: /^Pin 1/ });
+    hat.setPointerCapture = vi.fn();
+    // Pin centre is (100, 160); grabbed 8px right of it.
+    fireEvent.pointerDown(hat, { clientX: 108, clientY: 160, pointerId: 1 });
+    fireEvent.pointerMove(hat, { clientX: 128, clientY: 160, pointerId: 1 });
+    fireEvent.pointerUp(hat, { clientX: 128, clientY: 160, pointerId: 1 });
+    expect(props.onMove).toHaveBeenLastCalledWith([expect.objectContaining({ product_id: "a", x: 0.6, y: 0.4 }), expect.anything()], true);
   });
 
   it("a person who cannot edit cannot drop or remove pins", async () => {
     const user = userEvent.setup();
     const props = setup({ disabled: true });
     fireEvent.pointerDown(screen.getByRole("group"), { clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(screen.getByRole("group"), { clientX: 10, clientY: 10 });
     screen.getByRole("button", { name: /^Pin 1/ }).focus();
     await user.keyboard("{Delete}{ArrowLeft}");
     expect(props.onAdd).not.toHaveBeenCalled();

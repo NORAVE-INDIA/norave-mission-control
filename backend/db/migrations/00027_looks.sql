@@ -44,7 +44,7 @@ SELECT l.id, l.position, l.title, a.id AS asset_id, a.alt_text, a.width, a.heigh
 GRANT SELECT ON catalog_public.looks_v1 TO store_api, mc_api, backup_reader;
 
 -- Data step: every look of the old per product lookbook becomes a look. It is shown when that product's
--- lookbook switch was on. The owner product is a piece at (0.5, 0.4) and each old piece product sits at
+-- lookbook switch was on. Only live (active, not deleted) owner products are migrated, as the old view showed only those. The owner product is a piece at (0.5, 0.4) and each old piece product sits at
 -- x 0.85, with y spread from 0.2 down in steps of 0.12. Order follows the product then its look order, and
 -- only the first 24 looks fit (the limit). A product that repeats inside a look is tagged once.
 -- +goose StatementBegin
@@ -58,6 +58,7 @@ BEGIN
     SELECT pl.product_id, pl.asset_id, pl.piece_product_ids, p.lookbook_enabled, p.name
       FROM catalog.product_looks pl
       JOIN catalog.products p ON p.id = pl.product_id
+     WHERE p.status = 'active' AND p.deleted_at IS NULL
      ORDER BY p.created_at, p.id, pl.position
      LIMIT 24
   LOOP
