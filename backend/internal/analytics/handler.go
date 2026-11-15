@@ -51,6 +51,30 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.Funnel(ctx, q.Get("from"), q.Get("to"))
 		reply(w, r, out, err)
 	})
+	view.Get("/analytics/demand", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.Demand(ctx, q.Get("from"), q.Get("to"))
+		reply(w, r, out, err)
+	})
+	view.Get("/analytics/demand/audience", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		by := q.Get("by")
+		if by == "" {
+			by = "source"
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.Audience(ctx, q.Get("from"), q.Get("to"), by)
+		reply(w, r, out, err)
+	})
+	view.Get("/analytics/today", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.Today(ctx)
+		reply(w, r, out, err)
+	})
 	manage.Post("/analytics/team-link", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Label string `json:"label" validate:"required,max=200"`

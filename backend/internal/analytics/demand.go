@@ -1,0 +1,296 @@
+package analytics
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+)
+
+// Threshold is how many visits a row needs before it says anything: below it the board greys the row.
+const Threshold = 100
+
+// DemandTotals is the top line of the board.
+type DemandTotals struct {
+	Visits        int `json:"visits"`
+	ProductVisits int `json:"product_visits"`
+	Joins         int `json:"joins"`
+}
+
+// DemandCollection is one collection on the board. Pieces is 0 for a collection with nothing live in it, which the
+// board shows as empty, not as zero demand.
+type DemandCollection struct {
+	ID            string `json:"id"`
+	Slug          string `json:"slug"`
+	Name          string `json:"name"`
+	Pieces        int    `json:"pieces"`
+	Visits        int    `json:"visits"`
+	ProductVisits int    `json:"product_visits"`
+	Seconds       int    `json:"seconds"`
+	Joins         int    `json:"joins"`
+}
+
+// DemandProduct is one live product on the board, also when nobody opened it.
+type DemandProduct struct {
+	ID        string `json:"id"`
+	Slug      string `json:"slug"`
+	Name      string `json:"name"`
+	SellState string `json:"sell_state"`
+	Visits    int    `json:"visits"`
+	Seconds   int    `json:"seconds"`
+	Sizes     int    `json:"sizes"`
+	Joins     int    `json:"joins"`
+}
+
+// DemandOption is one size or colour people picked on a product.
+type DemandOption struct {
+	Slug   string `json:"slug"`
+	Name   string `json:"name"`
+	Kind   string `json:"kind"`
+	Value  string `json:"value"`
+	Visits int    `json:"visits"`
+}
+
+// Demand is the answer of GET /analytics/demand.
+type Demand struct {
+	Threshold   int                `json:"threshold"`
+	Totals      DemandTotals       `json:"totals"`
+	Collections []DemandCollection `json:"collections"`
+	Products    []DemandProduct    `json:"products"`
+	Options     []DemandOption     `json:"options"`
+}
+
+// TopProduct is the piece a group of visits opened most.
+type TopProduct struct {
+	Slug   string `json:"slug"`
+	Name   string `json:"name"`
+	Visits int    `json:"visits"`
+}
+
+// AudienceRow is one group of visits: one source, campaign, city, device, hour or day of the week.
+type AudienceRow struct {
+	Key           string      `json:"key"`
+	Label         string      `json:"label"`
+	Visits        int         `json:"visits"`
+	ProductVisits int         `json:"product_visits"`
+	Joins         int         `json:"joins"`
+	TopProduct    *TopProduct `json:"top_product"`
+}
+
+// Audience is the answer of GET /analytics/demand/audience.
+type Audience struct {
+	By        string        `json:"by"`
+	Threshold int           `json:"threshold"`
+	Rows      []AudienceRow `json:"rows"`
+}
+
+// Today is the answer of GET /analytics/today, for the dashboard cards.
+type Today struct {
+	Live       int         `json:"live"`
+	Visitors   int         `json:"visitors"`
+	Joins      int         `json:"joins"`
+	TopProduct *TopProduct `json:"top_product"`
+}
+
+// audienceBy is every way the audience can be split.
+var audienceBy = map[string]bool{"source": true, "campaign": true, "city": true, "device": true, "hour": true, "weekday": true}
+
+// demandRange is the board's range: whole IST days, at most 90 because raw events are kept 90 days.
+func (s *Service) demandRange(from, to string) (time.Time, time.Time, error) {
+	f, t, err := s.dayRange(from, to)
+	if err != nil {
+		return f, t, err
+	}
+	if t.Sub(f) > funnelDays*24*time.Hour {
+		return f, t, invalid(map[string]string{"to": "Choose 90 days or less. The steps are kept for 90 days."})
+	}
+	return f, t, nil
+}
+
+// avgSeconds is the time on a page per visit that opened it, in whole seconds.
+func avgSeconds(ms, visits int64) int {
+	if visits <= 0 || ms <= 0 {
+		return 0
+	}
+	return int(ms / visits / 1000)
+}
+
+// Demand ranks collections, products and options for a range of days.
+func (s *Service) Demand(ctx context.Context, from, to string) (Demand, error) {
+	f, t, err := s.demandRange(from, to)
+	if err != nil {
+		return Demand{}, err
+	}
+	tot, err := s.q.DemandTotals(ctx, dbq.DemandTotalsParams{FromAt: f, ToAt: t})
+	if err != nil {
+		return Demand{}, fmt.Errorf("count demand totals: %w", err)
+	}
+	cols, err := s.q.DemandCollections(ctx, dbq.DemandCollectionsParams{FromAt: f, ToAt: t})
+	if err != nil {
+		return Demand{}, fmt.Errorf("rank collections: %w", err)
+	}
+	prods, err := s.q.DemandProducts(ctx, dbq.DemandProductsParams{FromAt: f, ToAt: t})
+	if err != nil {
+		return Demand{}, fmt.Errorf("rank products: %w", err)
+	}
+	opts, err := s.q.DemandOptions(ctx, dbq.DemandOptionsParams{FromAt: f, ToAt: t})
+	if err != nil {
+		return Demand{}, fmt.Errorf("rank options: %w", err)
+	}
+	names, err := s.loadNames(ctx)
+	if err != nil {
+		return Demand{}, err
+	}
+	out := Demand{
+		Threshold:   Threshold,
+		Totals:      DemandTotals{Visits: int(tot.Visits), ProductVisits: int(tot.ProductVisits), Joins: int(tot.Joins)},
+		Collections: make([]DemandCollection, 0, len(cols)),
+		Products:    make([]DemandProduct, 0, len(prods)),
+		Options:     make([]DemandOption, 0, len(opts)),
+	}
+	for _, c := range cols {
+		out.Collections = append(out.Collections, DemandCollection{
+			ID: c.ID, Slug: c.Slug, Name: c.Name, Pieces: int(c.Pieces), Visits: int(c.Visits),
+			ProductVisits: int(c.ProductVisits), Seconds: avgSeconds(c.Ms, c.Visits), Joins: int(c.Joins),
+		})
+	}
+	for _, p := range prods {
+		out.Products = append(out.Products, DemandProduct{
+			ID: p.ID, Slug: p.Slug, Name: p.Name, SellState: p.SellState, Visits: int(p.Visits),
+			Seconds: avgSeconds(p.Ms, p.Visits), Sizes: int(p.Sizes), Joins: int(p.Joins),
+		})
+	}
+	for _, o := range opts {
+		out.Options = append(out.Options, DemandOption{Slug: o.Slug, Name: names.product(o.Slug), Kind: o.Kind, Value: o.Value, Visits: int(o.Visits)})
+	}
+	return out, nil
+}
+
+// Audience splits the visits of a range by one thing about them.
+func (s *Service) Audience(ctx context.Context, from, to, by string) (Audience, error) {
+	if !audienceBy[by] {
+		return Audience{}, invalid(map[string]string{"by": "Use source, campaign, city, device, hour or weekday."})
+	}
+	f, t, err := s.demandRange(from, to)
+	if err != nil {
+		return Audience{}, err
+	}
+	rows, err := s.q.DemandAudience(ctx, dbq.DemandAudienceParams{By: by, FromAt: f, ToAt: t})
+	if err != nil {
+		return Audience{}, fmt.Errorf("split the audience: %w", err)
+	}
+	tops, err := s.q.DemandAudienceTop(ctx, dbq.DemandAudienceTopParams{By: by, FromAt: f, ToAt: t})
+	if err != nil {
+		return Audience{}, fmt.Errorf("find each group's top product: %w", err)
+	}
+	names, err := s.loadNames(ctx)
+	if err != nil {
+		return Audience{}, err
+	}
+	return Audience{By: by, Threshold: Threshold, Rows: audienceRows(by, rows, tops, names)}, nil
+}
+
+// audienceRows names each group and adds its top product. Hours and days of the week come in their own order with
+// every one present, so a quiet hour shows as a quiet hour.
+func audienceRows(by string, rows []dbq.DemandAudienceRow, tops []dbq.DemandAudienceTopRow, names Names) []AudienceRow {
+	top := make(map[string]*TopProduct, len(tops))
+	for _, t := range tops {
+		top[t.Key] = &TopProduct{Slug: t.Slug, Name: names.product(t.Slug), Visits: int(t.Visits)}
+	}
+	row := func(key string, r dbq.DemandAudienceRow) AudienceRow {
+		return AudienceRow{Key: key, Label: audienceLabel(by, key), Visits: int(r.Visits), ProductVisits: int(r.ProductVisits), Joins: int(r.Joins), TopProduct: top[key]}
+	}
+	var keys []string
+	switch by {
+	case "hour":
+		for h := range 24 {
+			keys = append(keys, strconv.Itoa(h))
+		}
+	case "weekday":
+		for d := 1; d <= 7; d++ {
+			keys = append(keys, strconv.Itoa(d))
+		}
+	}
+	if keys == nil {
+		out := make([]AudienceRow, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, row(r.Key, r))
+		}
+		return out
+	}
+	byKey := make(map[string]dbq.DemandAudienceRow, len(rows))
+	for _, r := range rows {
+		byKey[r.Key] = r
+	}
+	out := make([]AudienceRow, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, row(k, byKey[k]))
+	}
+	return out
+}
+
+var weekdays = [...]string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
+
+// audienceLabel says a group's key in plain words: "Instagram", "Not tagged", "7 PM", "Saturday".
+func audienceLabel(by, key string) string {
+	switch by {
+	case "source":
+		return upperFirst(SourceLabel(key, ""))
+	case "campaign", "city", "device":
+		if key == "" {
+			if by == "campaign" {
+				return "Not tagged"
+			}
+			return "Not known"
+		}
+		if by == "device" {
+			return upperFirst(key)
+		}
+		return key
+	case "hour":
+		h, err := strconv.Atoi(key)
+		if err != nil || h < 0 || h > 23 {
+			return key
+		}
+		return time.Date(2026, 1, 1, h, 0, 0, 0, time.UTC).Format("3 PM")
+	case "weekday":
+		d, err := strconv.Atoi(key)
+		if err != nil || d < 1 || d > 7 {
+			return key
+		}
+		return weekdays[d-1]
+	}
+	return key
+}
+
+// Today is the dashboard's cards: who is on the store now, and today's visitors, list joins and top product. It
+// counts today the way the board does, so the two agree.
+func (s *Service) Today(ctx context.Context) (Today, error) {
+	f, t, err := s.dayRange("", "")
+	if err != nil {
+		return Today{}, err
+	}
+	live, err := s.q.AnalyticsLiveCount(ctx, s.now().Add(-nowWindow))
+	if err != nil {
+		return Today{}, fmt.Errorf("count live visits: %w", err)
+	}
+	visitors, err := s.q.DemandVisitors(ctx, dbq.DemandVisitorsParams{FromAt: f, ToAt: t})
+	if err != nil {
+		return Today{}, fmt.Errorf("count today's visitors: %w", err)
+	}
+	tot, err := s.q.DemandTotals(ctx, dbq.DemandTotalsParams{FromAt: f, ToAt: t})
+	if err != nil {
+		return Today{}, fmt.Errorf("count today's joins: %w", err)
+	}
+	prods, err := s.q.DemandProducts(ctx, dbq.DemandProductsParams{FromAt: f, ToAt: t})
+	if err != nil {
+		return Today{}, fmt.Errorf("find today's top product: %w", err)
+	}
+	out := Today{Live: int(live), Visitors: int(visitors), Joins: int(tot.Joins)}
+	if len(prods) > 0 && prods[0].Visits > 0 {
+		out.TopProduct = &TopProduct{Slug: prods[0].Slug, Name: prods[0].Name, Visits: int(prods[0].Visits)}
+	}
+	return out, nil
+}
