@@ -126,6 +126,64 @@ func TestInviteAcceptEnrolLoginSessionLogout(t *testing.T) {
 	}
 }
 
+// A person may skip the authenticator when joining, after confirming it: the password
+// alone then signs them in, the account says the login code is off, the invite is used
+// up, and the skip only works from the browser that just chose the password.
+func TestInviteSkipLoginCode(t *testing.T) {
+	e := newEnv(t)
+	_, email, _, token := e.addMember("editor")
+	b := e.newBrowser()
+
+	// Without choosing a password first there is no challenge cookie, so nothing to skip.
+	if r := b.post("/v1/auth/invites/"+token+"/skip-code", map[string]string{}); r.code != 401 || r.errCode() != "CHALLENGE_EXPIRED" {
+		t.Fatalf("skip before a password: %d %s", r.code, r.body)
+	}
+	if acc := b.post("/v1/auth/invites/"+token+"/accept", map[string]string{"password": testPassword}); acc.code != 200 {
+		t.Fatalf("accept invite: %d %s", acc.code, acc.body)
+	}
+	// Another browser holding only the link cannot skip for them.
+	if r := e.newBrowser().post("/v1/auth/invites/"+token+"/skip-code", map[string]string{}); r.code != 401 || r.errCode() != "CHALLENGE_EXPIRED" {
+		t.Fatalf("skip from another browser: %d %s", r.code, r.body)
+	}
+	skip := b.post("/v1/auth/invites/"+token+"/skip-code", map[string]string{})
+	if skip.code != 200 || skip.str("next") != "done" {
+		t.Fatalf("skip code: %d %s", skip.code, skip.body)
+	}
+	id := skip.json["session"].(map[string]any)["user"].(map[string]any)["id"].(string)
+	e.ids = append(e.ids, id)
+	if r := b.get("/v1/auth/session"); r.code != 200 || r.json["user"].(map[string]any)["two_factor"] != false {
+		t.Fatalf("session after skipping: %d %s", r.code, r.body)
+	}
+	if r := b.get("/v1/auth/invites/" + token); r.code != 404 || r.errCode() != "INVITE_USED" {
+		t.Fatalf("invite after skipping: %d %s", r.code, r.body)
+	}
+	// The challenge and the invite are used up, so neither step can be replayed.
+	if r := b.post("/v1/auth/invites/"+token+"/skip-code", map[string]string{}); r.code != 404 {
+		t.Fatalf("skip replayed: %d %s", r.code, r.body)
+	}
+	if r := b.post("/v1/auth/invites/"+token+"/2fa", map[string]string{"code": "000000"}); r.code != 404 {
+		t.Fatalf("code step after skipping: %d %s", r.code, r.body)
+	}
+	if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action IN ('auth.enrolled', 'auth.login_code_off', 'auth.signed_in') AND actor_id = $1::uuid`, id); n != 3 {
+		t.Fatalf("audit rows for joining without a code: got %d, want 3", n)
+	}
+	if n := e.queryInt(`SELECT count(*) FROM admin.staff_users WHERE id = $1::uuid AND status = 'active' AND NOT two_factor_on AND totp_secret_enc IS NULL AND totp_nonce IS NULL AND totp_enabled_at IS NULL`, id); n != 1 {
+		t.Fatalf("account not active with the login code off")
+	}
+	if n := e.queryInt(`SELECT count(*) FROM admin.recovery_codes WHERE staff_id = $1::uuid`, id); n != 0 {
+		t.Fatalf("recovery codes exist without an authenticator: %d", n)
+	}
+
+	// From now on the password alone signs them in, with no code screen.
+	b2 := e.newBrowser()
+	if r := b2.post("/v1/auth/login", map[string]string{"email": email, "password": testPassword, "turnstile_token": goodTurnstile}); r.code != 200 || r.str("next") != "done" {
+		t.Fatalf("password only sign in: %d %s", r.code, r.body)
+	}
+	if r := b2.get("/v1/auth/session"); r.code != 200 {
+		t.Fatalf("session after password only sign in: %d %s", r.code, r.body)
+	}
+}
+
 func TestInviteExpiredAndReissued(t *testing.T) {
 	e := newEnv(t)
 	id, _, _, token := e.addMember(auth.RoleViewer)

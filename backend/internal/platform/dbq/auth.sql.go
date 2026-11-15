@@ -50,6 +50,36 @@ func (q *Queries) ActivateStaff(ctx context.Context, arg ActivateStaffParams) (i
 	return result.RowsAffected(), nil
 }
 
+const activateStaffWithoutCode = `-- name: ActivateStaffWithoutCode :execrows
+UPDATE admin.staff_users SET
+  password_hash = $1::text,
+  totp_secret_enc = NULL,
+  totp_nonce = NULL,
+  totp_enabled_at = NULL,
+  totp_last_step = NULL,
+  password_changed_at = $2::timestamptz,
+  last_login_at = $2::timestamptz,
+  two_factor_on = false,
+  status = 'active'
+WHERE id = $3 AND status = 'invited'
+`
+
+type ActivateStaffWithoutCodeParams struct {
+	PasswordHash string    `json:"password_hash"`
+	At           time.Time `json:"at"`
+	ID           string    `json:"id"`
+}
+
+// The person skipped the authenticator when joining: the password alone signs
+// them in, and the login code can be turned on later in Account settings.
+func (q *Queries) ActivateStaffWithoutCode(ctx context.Context, arg ActivateStaffWithoutCodeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, activateStaffWithoutCode, arg.PasswordHash, arg.At, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const clearStaffCredentials = `-- name: ClearStaffCredentials :exec
 UPDATE admin.staff_users SET
   password_hash = NULL, totp_secret_enc = NULL, totp_nonce = NULL, totp_enabled_at = NULL,

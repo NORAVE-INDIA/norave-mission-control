@@ -63,7 +63,9 @@ func (s *Service) Login(ctx context.Context, in LoginInput, c Client) (LoginStar
 
 	// Every path runs one full password check, real or dummy, so neither the
 	// answer nor the time says whether an email has an account.
-	usable := found && st.Status == "active" && st.PasswordHash != nil && st.TotpEnabledAt != nil
+	// An account that skipped the authenticator when joining has no authenticator date
+	// and its login code is off, so the password alone makes it usable.
+	usable := found && st.Status == "active" && st.PasswordHash != nil && (st.TotpEnabledAt != nil || !st.TwoFactorOn)
 	if !usable {
 		if err := DummyVerify(ctx, in.Password); err != nil {
 			return LoginStart{}, err
