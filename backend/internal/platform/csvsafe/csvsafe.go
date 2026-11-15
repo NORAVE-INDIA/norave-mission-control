@@ -2,12 +2,20 @@
 // every download (People lists, leads) goes through Row.
 package csvsafe
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
+
+// phoneLike is a phone number as people write it: an optional + at the start, then digits, spaces, brackets, dots
+// and dashes. It cannot call anything, so it is left as typed and dials or imports as it is.
+var phoneLike = regexp.MustCompile(`^\+?[0-9][0-9 ().-]*$`)
 
 // Cell stops a spreadsheet from running a cell that starts like a formula. A formula can start with = + - @,
-// and a spreadsheet skips leading spaces and line breaks before it looks, so those are looked past too.
+// and a spreadsheet skips leading spaces and line breaks before it looks, so those are looked past too. A phone
+// number keeps its leading + untouched.
 func Cell(v string) string {
-	if v == "" {
+	if v == "" || phoneLike.MatchString(v) {
 		return v
 	}
 	if strings.ContainsRune("\t\r\n", rune(v[0])) {
