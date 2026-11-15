@@ -13,7 +13,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         subtitle="Hats, belts, boots and wallets, and everything behind them."
         className="h-72 sm:h-80 lg:sticky lg:top-0 lg:h-dvh"
         priority
-        mark="sky-dark"
+        focus="50% 68%"
+        mark="none"
       />
       <div className="relative flex flex-col items-center justify-center overflow-hidden px-3 py-10 sm:px-6">
         <span aria-hidden className="horse-mark pointer-events-none absolute -right-24 -bottom-16 size-[30rem] text-foreground opacity-[0.035]" />

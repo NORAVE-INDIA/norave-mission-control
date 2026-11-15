@@ -21,8 +21,8 @@ type Props = {
   /** Sizing, for example "h-72 lg:h-96". */
   className?: string;
   priority?: boolean;
-  /** Where the horse sits: in a dark corner in light ink, or up in a pale sky in dark ink. */
-  mark?: "night-light" | "sky-dark";
+  /** Where the horse sits: in a dark corner in light ink, up in a pale sky in dark ink, or not shown. */
+  mark?: "night-light" | "sky-dark" | "none";
   /** Which part of the photo stays in frame, as a CSS object position, for example "50% 70%". */
   focus?: string;
 };
@@ -81,11 +81,13 @@ export function DepthPlate({ src, plate, eyebrow, title, subtitle, heading = "p"
             <Image src={src} alt="" fill priority={priority} sizes="(min-width: 1024px) 70vw, 100vw" className="object-cover" style={{ objectPosition: focus }} />
           </m.div>
           <div className="photo-scrim film-grain absolute inset-0" />
-          <m.span
-            aria-hidden
-            className={cn("horse-mark absolute [transform:translateZ(70px)]", MARK[mark])}
-            style={still ? undefined : { rotateY: horseTurn }}
-          />
+          {mark !== "none" ? (
+            <m.span
+              aria-hidden
+              className={cn("horse-mark absolute [transform:translateZ(70px)]", MARK[mark])}
+              style={still ? undefined : { rotateY: horseTurn }}
+            />
+          ) : null}
           <m.div
             className="on-photo relative z-10 flex h-full flex-col justify-end gap-3 p-6 [transform:translateZ(40px)] sm:p-10 lg:p-12"
             style={still ? undefined : { y: wordsY, opacity: wordsFade }}
