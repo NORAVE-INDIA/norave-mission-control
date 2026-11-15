@@ -17,6 +17,7 @@ import { DEVICES, deviceLabel, lengthText, parseRange, pickOf, placeText, rangeE
 import { DateRangeField } from "./date-range-field";
 import { ReturningMark, SourceCell, VisitCard } from "./visit-parts";
 import { VisitSheet } from "./visit-sheet";
+import { VisitorsCharts } from "./visitors-charts";
 
 function When({ visit }: { visit: Visit }) {
   const d = new Date(visit.started_at);
@@ -63,8 +64,11 @@ export function VisitorsView() {
   return (
     <>
       <PageHeader title="Visitors" description="Every visit to the store. Open one to see what the person did." />
-      <div className="mb-4 grid min-w-0 gap-4">
+      <div className="mb-6 min-w-0">
         <DateRangeField value={range} onChange={(r) => go({ from: r.from, to: r.to, page: "" })} />
+      </div>
+      <VisitorsCharts range={range} />
+      <div className="mb-4 grid min-w-0 gap-4">
         <FilterChips label="Where they came from" allLabel="Any source" options={SOURCES} value={source} onChange={(v) => go({ source: v, page: "" })} />
         <FilterChips label="Which device" allLabel="Any device" options={DEVICES} value={device} onChange={(v) => go({ device: v, page: "" })} />
       </div>
