@@ -268,7 +268,7 @@ func (s *Service) CreateLook(ctx context.Context, actor Actor, assetID, title st
 		if p := lookPhotoProblem(int(*a.Width), int(*a.Height), a.ClearCorners, a.SubjectBox); p != nil {
 			return p
 		}
-		if id, err = q.InsertLook(ctx, dbq.InsertLookParams{AssetID: assetID, Title: title, Position: int32(n)}); err != nil { //nolint:gosec // at most 24
+		if id, err = q.InsertLook(ctx, dbq.InsertLookParams{AssetID: assetID, Title: title, Position: n}); err != nil {
 			return fmt.Errorf("save look: %w", err)
 		}
 		if err := media.Use(ctx, q, lookUsagePhoto(id, assetID, title)); err != nil {

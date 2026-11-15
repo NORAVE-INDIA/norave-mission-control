@@ -73,7 +73,7 @@ func (s *Service) PreviewLink(ctx context.Context, actor Actor) (*PreviewLink, e
 		if err := q.LockSiteTable(ctx); err != nil {
 			return err
 		}
-		seen, err := q.PreviewLinkAudited(ctx, dbq.PreviewLinkAuditedParams{ActorID: actor.ID, Version: int32(version), Revision: int32(revision)})
+		seen, err := q.PreviewLinkAudited(ctx, dbq.PreviewLinkAuditedParams{ActorID: actor.ID, Version: int32(version), Revision: int32(revision)}) //nolint:gosec // both were read from the database as small numbers
 		if err != nil || seen {
 			return err
 		}

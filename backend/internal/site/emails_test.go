@@ -74,7 +74,7 @@ func TestCheckEmailTemplate(t *testing.T) {
 		{"unknown detail in body", EmailTemplate{"s", "Order {order_id}"}, "emails.invoice.body", "{order_id}"},
 		{"other braces stay as typed", EmailTemplate{"{Name} { brand }", "{x1} {}"}, "", ""},
 		{"special characters", EmailTemplate{"s", "a\x01b"}, "emails.invoice.body", "special"},
-		{"direction marks", EmailTemplate{"a‮b", "x"}, "emails.invoice.subject", "special"},
+		{"direction marks", EmailTemplate{"a\u202eb", "x"}, "emails.invoice.subject", "special"},
 		{"private use characters", EmailTemplate{"s", "ab"}, "emails.invoice.body", "special"},
 	}
 	for _, tt := range tests {
