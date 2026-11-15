@@ -28,6 +28,7 @@ func Routes(r chi.Router, s *Service) {
 	h := &handler{s: s}
 	view := r.With(auth.Require(auth.PermCatalogView))
 	manage := r.With(auth.Require(auth.PermCatalogManage))
+	content := r.With(auth.Require(auth.PermContentEdit))
 	adjust := r.With(auth.Require(auth.PermStockAdjust))
 	price := r.With(auth.Require(auth.PermPriceChange))
 
@@ -81,6 +82,15 @@ func Routes(r chi.Router, s *Service) {
 	manage.Put("/clothing-rail/products/{id}/show", h.setRailShow)
 	manage.Put("/trending/products/{id}", h.starProduct)
 	manage.Delete("/trending/products/{id}", h.unstarProduct)
+
+	view.Get("/looks", h.listLooks)
+	content.Post("/looks", h.createLook)
+	content.Put("/looks/order", h.reorderLooks)
+	view.Get("/looks/{id}", h.getLook)
+	content.Patch("/looks/{id}", h.patchLook)
+	content.Put("/looks/{id}/pins", h.putLookPins)
+	content.Delete("/looks/{id}", h.deleteLook)
+	view.Get("/products/{id}/looks", h.productLooks)
 
 	publishRoutes(r, h)
 }

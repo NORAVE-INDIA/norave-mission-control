@@ -93,6 +93,12 @@ const (
 	ActionClothingRailReordered   = "clothing_rail.reordered"
 	ActionClothingRailModelSaved  = "clothing_rail.model_saved"
 	ActionClothingRailShowChanged = "clothing_rail.show_changed"
+	// Looks: a photo tagged with products by pins.
+	ActionLookCreated   = "look.created"
+	ActionLookUpdated   = "look.updated"
+	ActionLookReordered = "look.reordered"
+	ActionLookPins      = "look.pins_updated"
+	ActionLookDeleted   = "look.deleted"
 )
 
 // Actions recorded by publishing.
@@ -155,6 +161,7 @@ const (
 	EntityAmazonCheck = "amazon_check"
 	EntityLead        = "lead"
 	EntityTrending    = "trending"
+	EntityLook        = "look"
 	EntitySeller      = "seller"
 	EntityInvoice     = "invoice"
 )

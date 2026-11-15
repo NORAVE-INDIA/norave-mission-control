@@ -48,6 +48,9 @@ func sectionLine(s Section) string {
 	if s.Hat {
 		fields = append(fields, "hat")
 	}
+	if s.Layout == layoutList { // a grid is the default, so older documents do not show a change
+		fields = append(fields, "list layout")
+	}
 	for _, f := range fields {
 		if f != "" {
 			line += " | " + strings.ReplaceAll(f, "\n", " ↵ ")

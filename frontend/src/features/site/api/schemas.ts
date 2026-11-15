@@ -97,6 +97,7 @@ export const sectionSchema = z.object({
   focus: z.object({ x: z.number(), y: z.number() }).nullish(),
   caption: z.string().nullish(),
   align: z.string().nullish(),
+  layout: z.string().nullish(),
 });
 export type SectionDoc = z.infer<typeof sectionSchema>;
 

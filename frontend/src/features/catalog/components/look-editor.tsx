@@ -1,0 +1,253 @@
+"use client";
+
+import { Aperture, Plus, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { EmptyState } from "@/components/shared/empty-state";
+import { FormField, fieldProps } from "@/components/shared/form-field";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { useSession } from "@/features/auth/components/session-provider";
+import { ApiError, errorMessage } from "@/lib/api/client";
+import { formatPaise } from "@/lib/money";
+import { cn } from "@/lib/utils";
+
+import { MAX_PINS, MAX_TITLE, useDeleteLook, useLook, useSetPins, useUpdateLook, type Look, type LookPin } from "../api/looks";
+import { toPinInput } from "../lib/look-pins";
+import { AddProductsDialog } from "./add-products-dialog";
+import { LookCanvas } from "./look-canvas";
+
+const BUTTON = "h-11 px-4 sm:h-9";
+const SAVE_DELAY = 400;
+
+/** Loading look of the editor: the photo and the fields beside it. */
+export function LookEditorSkeleton() {
+  return (
+    <div aria-busy aria-label="Loading the look" className="grid gap-6 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
+      <Skeleton className="aspect-[2/3] w-full" />
+      <div className="flex flex-col gap-5">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="flex flex-col gap-2">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className={cn("h-9", skeletonWidth(i))} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+type Place = { x: number; y: number };
+
+function PinRow({ pin, number, selected, canEdit, onSelect, onRemove }: { pin: LookPin; number: number; selected: boolean; canEdit: boolean; onSelect: (id: string) => void; onRemove: (id: string) => void }) {
+  return (
+    <li className={cn("flex min-h-11 items-center gap-2 border-b border-border px-3 py-1.5 last:border-b-0", selected && "bg-surface")}>
+      <button type="button" onClick={() => onSelect(pin.product_id)} aria-pressed={selected} className="flex min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:underline">
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-foreground text-xs tabular-nums">{number}</span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm text-foreground">{pin.name}</span>
+          <span className="block truncate text-xs text-muted-foreground">{pin.price_paise !== null ? formatPaise(pin.price_paise) : "No price yet"}{pin.on_store ? "" : ", not on the store"}</span>
+        </span>
+      </button>
+      {canEdit ? (
+        <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${pin.name} from this look`} onClick={() => onRemove(pin.product_id)} className="size-11 sm:size-9">
+          <X aria-hidden strokeWidth={1.5} />
+        </Button>
+      ) : null}
+    </li>
+  );
+}
+
+/** The look's title and switch, saved as they change. */
+function LookDetails({ look, canEdit, onProblem }: { look: Look; canEdit: boolean; onProblem: (m: string | null) => void }) {
+  const titleId = useId();
+  const switchId = useId();
+  const update = useUpdateLook(look.id);
+  const [title, setTitle] = useState(look.title);
+  const [titleError, setTitleError] = useState<string | undefined>();
+  const saveTitle = () => {
+    const next = title.trim();
+    if (next === look.title) return;
+    setTitleError(undefined);
+    update.mutate({ title: next }, { onError: (e) => setTitleError(errorMessage(e)) });
+  };
+  const toggle = (visible: boolean) => {
+    onProblem(null);
+    update.mutate({ visible }, { onError: (e) => onProblem(`That did not save. ${errorMessage(e)}`) });
+  };
+  const blocked = !look.visible && !look.can_show;
+  return (
+    <div className="flex flex-col gap-5">
+      <FormField id={titleId} label="Title" error={titleError} hint="Shown with the look on the store. You can leave it empty.">
+        <Input {...fieldProps(titleId, titleError, true)} value={title} maxLength={MAX_TITLE} disabled={!canEdit} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+      </FormField>
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center gap-3">
+          <Switch id={switchId} checked={look.visible} disabled={!canEdit || update.isPending || blocked} onCheckedChange={toggle} aria-describedby={`${switchId}-note`} />
+          <label htmlFor={switchId} className="text-sm font-medium text-foreground">
+            Show this look on the store
+          </label>
+        </div>
+        <p id={`${switchId}-note`} className="text-xs text-muted-foreground">
+          {look.reason || (look.visible ? "Shoppers see this look now." : "Hidden. Shoppers do not see it.")}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** One look: its photo with pins, its title and its switch. Every change is live at once. */
+export function LookEditor({ id }: { id: string }) {
+  const router = useRouter();
+  const { can } = useSession();
+  const canEdit = can("content.edit");
+  const query = useLook(id);
+  const setPins = useSetPins(id);
+  const del = useDeleteLook();
+  const [local, setLocal] = useState<LookPin[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [pending, setPending] = useState<Place | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef(0);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const look = query.data;
+  const saved = look?.pins;
+  const pins = useMemo(() => local ?? saved ?? [], [local, saved]);
+  const { mutate } = setPins;
+
+  /** Saves pins after a short pause, so a run of arrow keys or a drag is one save. The page shows them at once. */
+  const commit = useCallback(
+    (next: LookPin[], wait: number) => {
+      setProblem(null);
+      setLocal(next);
+      const mine = ++latest.current;
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        mutate(toPinInput(next), {
+          onError: (e) => setProblem(`The pins were not saved. ${errorMessage(e)}`),
+          onSettled: () => {
+            if (latest.current === mine) setLocal(null);
+          },
+        });
+      }, wait);
+    },
+    [mutate],
+  );
+
+  const onMove = useCallback((next: LookPin[], final: boolean) => (final ? commit(next, SAVE_DELAY) : setLocal(next)), [commit]);
+  const onRemove = useCallback((pid: string) => commit(pins.filter((p) => p.product_id !== pid), 0), [commit, pins]);
+  const onAdd = useCallback(
+    (at: Place) => {
+      if (pins.length >= MAX_PINS) {
+        setProblem(`A look can tag at most ${MAX_PINS} products. Remove a pin to add another.`);
+        return;
+      }
+      setSelected(null);
+      setPending(at);
+      setAsking(true);
+    },
+    [pins.length],
+  );
+  const onPick = (ids: string[]) => {
+    const at = pending ?? { x: 0.5, y: 0.5 };
+    setProblem(null);
+    mutate(toPinInput([...pins, { product_id: ids[0], ...at }]), {
+      onSuccess: (saved) => setSelected(saved.pins.at(-1)?.product_id ?? null),
+      onError: (e) => setProblem(`The product was not tagged. ${errorMessage(e)}`),
+      onSettled: () => setPending(null),
+    });
+  };
+  const closePicker = (open: boolean) => {
+    setAsking(open);
+    if (!open && !setPins.isPending) setPending(null);
+  };
+
+  if (query.isPending) return <LookEditorSkeleton />;
+  if (!look) {
+    const missing = query.error instanceof ApiError && query.error.status === 404;
+    return (
+      <div className="border border-border">
+        <EmptyState
+          icon={Aperture}
+          title={missing ? "That look was not found" : "The look did not load"}
+          text={missing ? "It may have been deleted." : errorMessage(query.error)}
+          action={<Link href="/looks" className={cn(buttonVariants({ variant: "outline" }), BUTTON)}>Back to the lookbook</Link>}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
+        <div className="min-w-0">
+          <Link href="/looks" className="text-xs text-muted-foreground underline-offset-4 hover:underline">Back to the lookbook</Link>
+          <h1 className="font-display text-2xl text-foreground">{look.title || "Untitled look"}</h1>
+        </div>
+        {canEdit ? (
+          <Button type="button" variant="outline" className={BUTTON} onClick={() => setConfirmDelete(true)}>
+            <Trash2 aria-hidden strokeWidth={1.5} />
+            Delete look
+          </Button>
+        ) : null}
+      </div>
+      <p role="status" aria-live="polite" className={problem ? "border border-danger px-4 py-3 text-sm text-danger" : "sr-only"}>
+        {problem ?? (setPins.isPending ? "Saving the pins" : "")}
+      </p>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] lg:items-start">
+        <LookCanvas src={look.image_url ?? look.thumb_url} alt={look.alt_text} pins={pins} selected={selected} disabled={!canEdit || setPins.isPending} pending={pending} onAdd={onAdd} onSelect={setSelected} onMove={onMove} onRemove={onRemove} />
+        <div className="flex flex-col gap-6">
+          <LookDetails key={look.title} look={look} canEdit={canEdit} onProblem={setProblem} />
+          <section aria-labelledby="pins-heading" className="flex flex-col gap-2">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id="pins-heading" className="font-display text-lg text-foreground">Tagged products</h2>
+              <span className="text-xs text-muted-foreground tabular-nums">{`${pins.length} of ${MAX_PINS}`}</span>
+            </div>
+            <p className="text-xs text-muted-foreground">{canEdit ? "Tap the photo where a product is worn to tag it. Drag a pin to move it, or select it and use the arrow keys." : "Only people who edit the store can change the pins."}</p>
+            {pins.length === 0 ? (
+              <p className="border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">No products tagged yet.</p>
+            ) : (
+              <ul aria-label="Tagged products" className="border border-border">
+                {pins.map((p, i) => (
+                  <PinRow key={p.product_id} pin={p} number={i + 1} selected={selected === p.product_id} canEdit={canEdit} onSelect={setSelected} onRemove={onRemove} />
+                ))}
+              </ul>
+            )}
+            {canEdit ? (
+              <Button type="button" variant="outline" className={cn(BUTTON, "self-start")} disabled={pins.length >= MAX_PINS || setPins.isPending} onClick={() => onAdd({ x: 0.5, y: 0.5 })}>
+                <Plus aria-hidden strokeWidth={1.5} />
+                Tag a product
+              </Button>
+            ) : null}
+          </section>
+        </div>
+      </div>
+      <AddProductsDialog open={asking} onOpenChange={closePicker} exclude={pins.map((p) => p.product_id)} max={pins.length + 1} onPick={onPick} title="Tag a product" description="Choose the product worn at this spot. It shows with its name and price on the store." alreadyText="Already tagged in this look" />
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={(o) => !del.isPending && setConfirmDelete(o)}
+        title="Delete this look"
+        description="The look and its pins are removed and shoppers stop seeing it. The photo stays in the media library."
+        confirmLabel="Delete look"
+        pendingLabel="Deleting"
+        pending={del.isPending}
+        destructive
+        onConfirm={() => del.mutate(id, { onSuccess: () => router.push("/looks"), onError: (e) => { setConfirmDelete(false); setProblem(`The look was not deleted. ${errorMessage(e)}`); } })}
+      />
+    </div>
+  );
+}

@@ -77,18 +77,11 @@ func TestLookSnapshotRoundTrip(t *testing.T) {
 	}
 }
 
-func TestLookbookReadiness(t *testing.T) {
+// The per product lookbook is retired (looks are standalone now), so it never blocks publishing.
+func TestOldLookbookNeverBlocksPublishing(t *testing.T) {
 	p := &Product{Description: "x", SEODescription: "x", Lookbook: Lookbook{Enabled: true, Looks: []Look{{AssetID: lookA}}}}
-	if !hasCode(Readiness(p), "LOOKBOOK_TOO_FEW") {
-		t.Fatal("one look with the switch on must block publishing")
-	}
-	p.Lookbook.Looks = append(p.Lookbook.Looks, Look{AssetID: lookB})
 	if hasCode(Readiness(p), "LOOKBOOK_TOO_FEW") {
-		t.Fatal("two looks are enough")
-	}
-	p.Lookbook = Lookbook{Enabled: false}
-	if hasCode(Readiness(p), "LOOKBOOK_TOO_FEW") {
-		t.Fatal("the switch off never blocks")
+		t.Fatal("the old lookbook must not block publishing")
 	}
 }
 

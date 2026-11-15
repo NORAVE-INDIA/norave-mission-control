@@ -206,6 +206,25 @@ type CatalogEntityDraft struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type CatalogLook struct {
+	ID        string     `json:"id"`
+	AssetID   string     `json:"asset_id"`
+	Title     string     `json:"title"`
+	Position  int32      `json:"position"`
+	Visible   bool       `json:"visible"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	DeletedAt *time.Time `json:"deleted_at"`
+}
+
+type CatalogLookPiece struct {
+	LookID    string         `json:"look_id"`
+	ProductID string         `json:"product_id"`
+	X         pgtype.Numeric `json:"x"`
+	Y         pgtype.Numeric `json:"y"`
+	Position  int32          `json:"position"`
+}
+
 type CatalogMediaAsset struct {
 	ID               string     `json:"id"`
 	Status           string     `json:"status"`
@@ -319,6 +338,18 @@ type CatalogPublicClothingRailV1 struct {
 	SideVariants  []byte      `json:"side_variants"`
 	ModelKey      interface{} `json:"model_key"`
 	ModelCredit   string      `json:"model_credit"`
+}
+
+type CatalogPublicLooksV1 struct {
+	ID       string `json:"id"`
+	Position int32  `json:"position"`
+	Title    string `json:"title"`
+	AssetID  string `json:"asset_id"`
+	AltText  string `json:"alt_text"`
+	Width    *int32 `json:"width"`
+	Height   *int32 `json:"height"`
+	Variants []byte `json:"variants"`
+	Pieces   []byte `json:"pieces"`
 }
 
 type CatalogPublicProductImagesV1 struct {

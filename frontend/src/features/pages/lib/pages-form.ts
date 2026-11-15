@@ -30,6 +30,8 @@ export type SectionValue = {
   y: number;
   caption: string;
   align: "left" | "center";
+  /** How a products section shows its products. */
+  layout: "grid" | "list";
 };
 
 export type PageValue = { id: string; slug: string; title: string; hidden: boolean; seoTitle: string; seoDescription: string; sections: SectionValue[] };
@@ -50,7 +52,7 @@ export function newId(prefix: "p" | "s"): string {
 }
 
 export function blankSection(type: string): SectionValue {
-  return { id: newId("s"), type, hidden: false, eyebrow: "", headline: "", heading: "", body: "", ctaLabel: "", ctaHref: "", hat: type === "hero", productSlug: "", assetId: "", image: "", alt: "", x: 50, y: 50, caption: "", align: "left" };
+  return { id: newId("s"), type, hidden: false, eyebrow: "", headline: "", heading: "", body: "", ctaLabel: "", ctaHref: "", hat: type === "hero", productSlug: "", assetId: "", image: "", alt: "", x: 50, y: 50, caption: "", align: "left", layout: "grid" };
 }
 
 export function blankPage(title: string, slug: string): PageValue {
@@ -77,6 +79,7 @@ function sectionFrom(s: PagesDoc["home"]["sections"][number]): SectionValue {
     y: s.focus?.y ?? 50,
     caption: s.caption ?? "",
     align: s.align === "center" ? "center" : "left",
+    layout: s.layout === "list" ? "list" : "grid",
   };
 }
 
@@ -111,6 +114,7 @@ function sectionBody(s: SectionValue): SectionBody {
   }
   if (has("caption")) out.caption = s.caption.trim();
   if (has("align")) out.align = s.align;
+  if (has("layout")) out.layout = s.layout;
   return out;
 }
 
@@ -194,7 +198,7 @@ export function validateSection(s: SectionValue, i: number): PageErrors {
   };
   if (has("eyebrow")) md("eyebrow", s.eyebrow, "line", "eyebrow", LIMITS.eyebrow);
   if (has("headline")) md("headline", s.headline, "line", "headline", LIMITS.headline);
-  if (has("heading")) md("heading", s.heading, "line", "heading", LIMITS.sectionHeading);
+  if (has("heading")) md("heading", s.heading, "line", "heading", s.type === "lookbook" ? LIMITS.lookbookHeading : LIMITS.sectionHeading);
   if (has("body")) md("body", s.body, "text", "text", s.type === "hero" ? LIMITS.heroBody : LIMITS.textBody);
   if (has("caption")) md("caption", s.caption, "line", "caption", LIMITS.caption);
   if (has("cta")) {
@@ -282,26 +286,29 @@ export function sectionSummary(s: SectionValue): string {
     case "featured":
       return s.productSlug ? s.productSlug : "No product chosen yet";
     case "products":
-      return line(s.heading) || "Every product on the store";
+      return line(s.heading) || (s.layout === "list" ? "Every product, as a list" : "Every product on the store");
     case "band":
       return "A line of product names";
     case "trending":
       return "The trending rail";
+    case "lookbook":
+      return line(s.heading) || "Every look you show";
     default:
       return "Not available";
   }
 }
 
 /**
- * Today's home text and photograph as sections, in the order the store home shows them: the hero with the
- * house hat, the photograph, the band of names, the featured product, the grid of the rest, then the trending
- * rail. `featuredSlug` is the product the store features (its first); left out, the featured section is too.
+ * Today's home text and photograph as sections. The order the store home shows them: the hero with the house
+ * hat, the trending rail, the featured product, the products, then the photograph and the band of names.
+ * `featuredSlug` is the product the store features (its first); left out, the featured section is too.
  */
 export function legacyStarter(home: Site["home"], featuredSlug: string | null): SectionValue[] {
   const out: SectionValue[] = [{ ...blankSection("hero"), eyebrow: home.eyebrow ?? "", headline: home.headline ?? "", body: home.body ?? "", ctaLabel: home.cta?.label ?? "", ctaHref: home.cta?.href ?? "", hat: true }];
+  out.push(blankSection("trending"));
+  if (featuredSlug) out.push({ ...blankSection("featured"), productSlug: featuredSlug });
+  out.push(blankSection("products"));
   if (home.hero) out.push({ ...blankSection("photo"), assetId: home.hero.asset_id, image: home.hero.url ?? "", alt: home.hero.alt ?? "", x: home.hero.focus.x, y: home.hero.focus.y });
   out.push(blankSection("band"));
-  if (featuredSlug) out.push({ ...blankSection("featured"), productSlug: featuredSlug });
-  out.push(blankSection("products"), blankSection("trending"));
   return out;
 }

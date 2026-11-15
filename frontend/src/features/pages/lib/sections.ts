@@ -1,4 +1,4 @@
-import { Image as ImageIcon, LayoutTemplate, Minus, Sparkles, Star, Type, type LucideIcon, LayoutGrid } from "lucide-react";
+import { Aperture, Image as ImageIcon, LayoutTemplate, Minus, Sparkles, Star, Type, type LucideIcon, LayoutGrid } from "lucide-react";
 
 /** The most each part of a page may hold. Mirrors the limits in backend/internal/site/pages_types.go: change both together. */
 export const LIMITS = {
@@ -14,6 +14,7 @@ export const LIMITS = {
   headline: 120,
   heroBody: 600,
   sectionHeading: 120,
+  lookbookHeading: 80,
   textBody: 2000,
   caption: 200,
   alt: 200,
@@ -23,11 +24,11 @@ export const LIMITS = {
 /** Store addresses a page may not take. "shipping-policy" is allowed. */
 export const RESERVED_SLUGS: readonly string[] = ["contact", "products", "collections", "track", "cart", "checkout", "account", "search", "api", "media", "preview", "admin", "home", "pages"];
 
-export const SECTION_TYPES = ["hero", "band", "featured", "products", "trending", "photo", "text"] as const;
+export const SECTION_TYPES = ["hero", "band", "featured", "products", "trending", "photo", "text", "lookbook"] as const;
 export type SectionType = (typeof SECTION_TYPES)[number];
 
 /** The fields a section can hold. A type keeps only its own when saved. */
-export type SectionField = "eyebrow" | "headline" | "heading" | "body" | "cta" | "hat" | "product_slug" | "photo" | "caption" | "align";
+export type SectionField = "eyebrow" | "headline" | "heading" | "body" | "cta" | "hat" | "product_slug" | "photo" | "caption" | "align" | "layout";
 
 export type SectionKind = {
   type: SectionType;
@@ -45,8 +46,9 @@ export const SECTION_KINDS: readonly SectionKind[] = [
   { type: "hero", label: "Hero", description: "Big opening words with a button, beside the house hat.", icon: Sparkles, fields: ["eyebrow", "headline", "body", "cta", "hat"], once: true },
   { type: "band", label: "Band", description: "A slow line of product names across the page.", icon: Minus, fields: [], once: false },
   { type: "featured", label: "Featured product", description: "One product shown large.", icon: Star, fields: ["product_slug"], once: false },
-  { type: "products", label: "Products", description: "A grid of the products on the store.", icon: LayoutGrid, fields: ["heading"], once: false },
+  { type: "products", label: "Products", description: "The products on the store, as a grid or a list.", icon: LayoutGrid, fields: ["heading", "layout"], once: false },
   { type: "trending", label: "Trending", description: "The trending rail you set up under Trending.", icon: LayoutTemplate, fields: [], once: true },
+  { type: "lookbook", label: "Lookbook", description: "A runway of the looks you set up under Lookbook.", icon: Aperture, fields: ["heading"], once: true },
   { type: "photo", label: "Photo", description: "A full width photograph with a caption.", icon: ImageIcon, fields: ["photo", "caption"], once: false },
   { type: "text", label: "Text", description: "A heading and words, with an optional button.", icon: Type, fields: ["eyebrow", "heading", "body", "cta", "align"], once: false },
 ];

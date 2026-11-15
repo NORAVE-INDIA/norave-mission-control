@@ -40,6 +40,19 @@ func PriceTags(productID string) []string { return []string{"product:" + product
 // TrendingTags lists the trending rail on the home page.
 func TrendingTags() []string { return []string{"trending"} }
 
+// LooksTags lists the looks (the runway and the lookbook sections) and the page of every product tagged in
+// them, by id and slug. A look with more products than fit sends only the general tags.
+func LooksTags(products map[string]string) []string {
+	tags := []string{"looks", "products"}
+	if 2+2*len(products) > MaxTags {
+		return tags
+	}
+	for id, slug := range products {
+		tags = append(tags, "product:"+id, "product:"+slug)
+	}
+	return unique(tags)
+}
+
 // SiteTags lists the site document.
 func SiteTags() []string { return []string{"site"} }
 

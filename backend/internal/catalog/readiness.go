@@ -4,7 +4,6 @@ package catalog
 const (
 	sectionBasics   = "basics"
 	sectionImages   = "images"
-	sectionLookbook = "lookbook"
 	sectionVariants = "variants"
 	sectionPrices   = "prices"
 	sectionStock    = "stock"
@@ -32,8 +31,6 @@ var readinessChecks = []readinessCheck{
 		func(p *Product, _ []Variant) bool { return !has(p.Description) }},
 	{"NO_IMAGE", "Add at least one image.", sectionImages, levelRequired,
 		func(p *Product, _ []Variant) bool { return len(p.Images) == 0 }},
-	{"LOOKBOOK_TOO_FEW", "The lookbook is on but has fewer than 2 looks. Add a look or switch it off.", sectionLookbook, levelRequired,
-		func(p *Product, _ []Variant) bool { return p.Lookbook.Enabled && len(p.Lookbook.Looks) < MinLooks }},
 	{"NO_VARIANT", "Add at least one variant.", sectionVariants, levelRequired,
 		func(_ *Product, active []Variant) bool { return len(active) == 0 }},
 	{"NO_PRICE", "Set a price for every variant.", sectionPrices, levelRequired,
