@@ -137,6 +137,9 @@ func (n Names) action(e Event) (string, bool) {
 		}
 		return "left for another site", true
 	case "list_join":
+		if str(p["slug"]) == "" {
+			return "joined a list", true
+		}
 		return "joined the " + n.listName(str(p["list"]), str(p["slug"])) + " list", true
 	case "notice":
 		switch str(p["choice"]) {
@@ -161,9 +164,6 @@ func (n Names) product(slug string) string {
 
 // listName names the product or collection a list belongs to.
 func (n Names) listName(kind, slug string) string {
-	if slug == "" {
-		return "a"
-	}
 	if kind == "collection" {
 		return n.collection(slug)
 	}

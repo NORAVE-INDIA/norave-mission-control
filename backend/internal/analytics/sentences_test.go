@@ -116,3 +116,10 @@ func TestDedupe(t *testing.T) {
 		t.Fatalf("got %d lines, want 3: %+v", len(got), got)
 	}
 }
+
+func TestListJoinWithoutAName(t *testing.T) {
+	got, ok := testNames.Timeline(ev("list_join", "", map[string]any{"list": "product", "slug": ""}))
+	if !ok || got != "Joined a list" {
+		t.Errorf("got %q", got)
+	}
+}
