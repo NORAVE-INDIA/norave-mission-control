@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { DemandProduct } from "../api/schemas";
-import { audienceEmptyText, hourText, isThin, optionText, pillOf, pillRange, rankProducts, secondsText, sellStateLabel, thinNote } from "./demand";
+import { audienceEmptyText, countOf, hourText, isThin, optionText, pillOf, pillRange, rankProducts, secondsText, sellStateLabel, thinNote } from "./demand";
 
 const p = (name: string, over: Partial<DemandProduct> = {}): DemandProduct => ({ id: name, slug: name, name, sell_state: "ready", visits: 0, seconds: 0, sizes: 0, joins: 0, ...over });
 const now = new Date("2026-11-15T06:00:00Z");
@@ -71,5 +71,13 @@ describe("the small number rule", () => {
   });
   it("says the plain note", () => {
     expect(thinNote(100)).toBe("Fewer than 100 visits. Too few to say yet.");
+  });
+});
+
+describe("countOf", () => {
+  it("says one visit and many visits", () => {
+    expect(countOf(1, "visit", "visits")).toBe("1 visit");
+    expect(countOf(0, "join", "joins")).toBe("0 joins");
+    expect(countOf(1204, "visit", "visits")).toBe("1,204 visits");
   });
 });

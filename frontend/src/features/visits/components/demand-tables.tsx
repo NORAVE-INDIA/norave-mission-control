@@ -7,7 +7,7 @@ import { Panel } from "@/components/shared/panel";
 import { PillGroup } from "@/components/shared/pill-group";
 
 import type { DemandCollection, DemandOption, DemandProduct } from "../api/schemas";
-import { countText, isThin, optionText, rankProducts, RANK_BY, secondsText, sellStateLabel, type RankBy } from "../lib/demand";
+import { countOf, countText, isThin, optionText, rankProducts, RANK_BY, secondsText, sellStateLabel, type RankBy } from "../lib/demand";
 import { NameCell, Num, ThinNote } from "./demand-parts";
 
 type Props<T> = { rows: T[] | undefined; threshold: number };
@@ -49,10 +49,10 @@ export function CollectionsPanel({ rows, threshold }: Props<DemandCollection>) {
                   <span className="text-sm text-muted-foreground">No pieces yet</span>
                 ) : (
                   <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums text-muted-foreground">
-                    <span>{countText(c.visits)} visits</span>
+                    <span>{countOf(c.visits, "visit", "visits")}</span>
                     <span>{countText(c.product_visits)} went on to a piece</span>
                     <span>{secondsText(c.seconds)} on page</span>
-                    <span>{countText(c.joins)} joins</span>
+                    <span>{countOf(c.joins, "join", "joins")}</span>
                   </span>
                 )}
               </div>
@@ -83,7 +83,8 @@ export function ProductsPanel({ rows, threshold }: Props<DemandProduct>) {
       title="Products ranked"
       description="Every live product, also those nobody opened."
       className="[&>div]:p-0"
-      action={<PillGroup label="Rank by" options={RANK_BY} value={by} onChange={(v) => setBy(v as RankBy)} className="justify-end" />}
+      stackAction
+      action={<PillGroup label="Rank by" options={RANK_BY} value={by} onChange={(v) => setBy(v as RankBy)} className="sm:justify-end" />}
     >
       {!rows ? (
         <EntityTableSkeleton columns={5} rows={6} />
@@ -100,10 +101,10 @@ export function ProductsPanel({ rows, threshold }: Props<DemandProduct>) {
               <div className="grid gap-1.5">
                 <NameCell name={p.name} thin={isThin(p.visits, threshold)} note={sellStateLabel(p.sell_state)} />
                 <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums text-muted-foreground">
-                  <span>{countText(p.visits)} visits</span>
+                  <span>{countOf(p.visits, "visit", "visits")}</span>
                   <span>{secondsText(p.seconds)} on page</span>
                   <span>{countText(p.sizes)} picked a size</span>
-                  <span>{countText(p.joins)} joins</span>
+                  <span>{countOf(p.joins, "join", "joins")}</span>
                 </span>
               </div>
             )}
@@ -140,7 +141,7 @@ export function OptionsPanel({ rows }: { rows: DemandOption[] | undefined }) {
             <div className="grid gap-1">
               <span className="font-medium text-foreground">{o.name}</span>
               <span className="text-sm tabular-nums text-muted-foreground">
-                {optionText(o.kind, o.value)}, {countText(o.visits)} visits
+                {optionText(o.kind, o.value)}, {countOf(o.visits, "visit", "visits")}
               </span>
             </div>
           )}

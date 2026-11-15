@@ -8,7 +8,7 @@ import { PillGroup } from "@/components/shared/pill-group";
 
 import { useAudience } from "../api/hooks";
 import type { AudienceRow } from "../api/schemas";
-import { AUDIENCE_BY, audienceEmptyText, countText, hourText, isThin, type AudienceBy } from "../lib/demand";
+import { AUDIENCE_BY, audienceEmptyText, countOf, countText, hourText, isThin, type AudienceBy } from "../lib/demand";
 import { deviceLabel, rangeError, sourceLabel, type Range } from "../lib/visits";
 import { NameCell, Num, ThinNote } from "./demand-parts";
 
@@ -59,7 +59,7 @@ export function AudiencePanel({ range, threshold }: { range: Range; threshold: n
               <div className="grid gap-1.5">
                 <NameCell name={rowLabel(by, r)} thin={isThin(r.visits, limit)} />
                 <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums text-muted-foreground">
-                  <span>{countText(r.visits)} visits</span>
+                  <span>{countOf(r.visits, "visit", "visits")}</span>
                   <span>{countText(r.product_visits)} opened a product</span>
                   <span>{countText(r.joins)} joined a list</span>
                 </span>

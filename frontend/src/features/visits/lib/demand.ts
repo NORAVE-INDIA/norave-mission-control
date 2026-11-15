@@ -69,6 +69,11 @@ export function countText(n: number): string {
   return n.toLocaleString("en-IN");
 }
 
+/** A count with its word: "1 visit", "2 visits", "1,204 joins". */
+export function countOf(n: number, one: string, many: string): string {
+  return `${countText(n)} ${n === 1 ? one : many}`;
+}
+
 /** The option line: "Size M" or "Colour Tan". */
 export function optionText(kind: string, value: string): string {
   return `${kind === "colour" ? "Colour" : "Size"} ${value}`;
