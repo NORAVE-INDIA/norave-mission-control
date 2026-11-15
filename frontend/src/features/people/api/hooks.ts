@@ -28,11 +28,13 @@ export function usePeople(query: string) {
   });
 }
 
+/** One person. Opening a full contact is written to the audit log, so it is not asked again on window focus. */
 export function usePerson(id: string | null) {
   return useQuery({
     queryKey: peopleKeys.detail(id ?? ""),
     queryFn: ({ signal }) => apiGet(`/v1/people/${encodeURIComponent(id ?? "")}`, personDetailSchema, signal),
     enabled: id !== null,
+    refetchOnWindowFocus: false,
   });
 }
 

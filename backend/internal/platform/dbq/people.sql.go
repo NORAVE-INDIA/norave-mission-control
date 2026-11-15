@@ -431,6 +431,29 @@ func (q *Queries) PeopleRemove(ctx context.Context, id string) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const peopleRevealedSince = `-- name: PeopleRevealedSince :one
+SELECT EXISTS (
+  SELECT 1 FROM admin.audit_log
+  WHERE entity = 'people' AND entity_id = $1::text AND created_at > $2::timestamptz
+    AND action = 'people.revealed' AND actor_id = $3::uuid
+)::bool AS revealed
+`
+
+type PeopleRevealedSinceParams struct {
+	PersonID string    `json:"person_id"`
+	Since    time.Time `json:"since"`
+	ActorID  string    `json:"actor_id"`
+}
+
+// Whether this team member already opened this person's full contact since the given time. Served by
+// audit_log_entity_idx (entity, entity_id, created_at DESC), so it reads a handful of rows at most.
+func (q *Queries) PeopleRevealedSince(ctx context.Context, arg PeopleRevealedSinceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, peopleRevealedSince, arg.PersonID, arg.Since, arg.ActorID)
+	var revealed bool
+	err := row.Scan(&revealed)
+	return revealed, err
+}
+
 const peopleVisits = `-- name: PeopleVisits :many
 SELECT v.id::text AS id, v.started_at, v.last_at, COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign,
        COALESCE(v.city, '')::text AS city, COALESCE(v.device, '')::text AS device, COALESCE(v.landing_path, '')::text AS landing_path,

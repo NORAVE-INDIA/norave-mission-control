@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"strings"
 	"time"
@@ -255,6 +256,26 @@ func (s *Service) List(ctx context.Context, f Filter) (PersonList, error) {
 	return out, nil
 }
 
+// revealWindow is how long one audit row covers repeat openings of the same person by the same team member, so a
+// screen that refreshes (focus, reload) does not bury real openings under copies.
+const revealWindow = 10 * time.Minute
+
+// recordReveal writes the opening of a person's full contact to the audit log, once per team member and person in
+// revealWindow. Without a team member (the command line) it always writes.
+func (s *Service) recordReveal(ctx context.Context, actor Actor, id string, hasPhone, hasEmail bool) error {
+	if actor.ID != "" {
+		seen, err := s.q.PeopleRevealedSince(ctx, dbq.PeopleRevealedSinceParams{PersonID: id, Since: s.now().Add(-revealWindow), ActorID: actor.ID})
+		if err != nil {
+			return fmt.Errorf("check earlier openings: %w", err)
+		}
+		if seen {
+			return nil
+		}
+	}
+	return audit.Record(ctx, s.q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: ActionRevealed, Entity: entityPeople,
+		EntityID: id, After: map[string]any{"phone": hasPhone, "email": hasEmail}})
+}
+
 // Get is one person with their lists and their visits. Only someone who may manage people (full) sees the whole
 // mobile number and email, and every such opening is written to the audit log; everyone else sees them partly
 // hidden, as in the list. So paging through people one by one never hands out the whole list unrecorded.
@@ -281,8 +302,8 @@ func (s *Service) Get(ctx context.Context, actor Actor, full bool, id string) (P
 	phone, email := MaskPhone(r.Phone), MaskEmail(r.Email)
 	if full {
 		phone, email = FormatPhone(r.Phone), r.Email
-		if err := audit.Record(ctx, s.q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: ActionRevealed, Entity: entityPeople,
-			EntityID: id, After: map[string]any{"phone": r.Phone != "", "email": r.Email != ""}}); err != nil {
+		if err := s.recordReveal(ctx, actor, id, r.Phone != "", r.Email != ""); err != nil {
+			slog.ErrorContext(ctx, "Could not record opening a person's contact", "person", id, "err", err)
 			return PersonDetail{}, fmt.Errorf("record the opening: %w", err)
 		}
 	}

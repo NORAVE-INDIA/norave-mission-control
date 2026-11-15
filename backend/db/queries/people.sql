@@ -116,3 +116,12 @@ WHERE list_kind = sqlc.arg(kind)::text AND list_id = sqlc.arg(id)::uuid AND told
 
 -- name: PeopleRemove :execrows
 DELETE FROM commerce.customers WHERE id = sqlc.arg(id)::uuid;
+
+-- name: PeopleRevealedSince :one
+-- Whether this team member already opened this person's full contact since the given time. Served by
+-- audit_log_entity_idx (entity, entity_id, created_at DESC), so it reads a handful of rows at most.
+SELECT EXISTS (
+  SELECT 1 FROM admin.audit_log
+  WHERE entity = 'people' AND entity_id = sqlc.arg(person_id)::text AND created_at > sqlc.arg(since)::timestamptz
+    AND action = 'people.revealed' AND actor_id = sqlc.arg(actor_id)::uuid
+)::bool AS revealed;

@@ -217,8 +217,10 @@ func TestPeopleHTTP(t *testing.T) {
 		if len(one.arr("person", "lists")) != 2 || one.str("person", "phone") != "+91 90000 00001" || one.str("person", "email") != "test-"+e.run+"-a@example.invalid" || one.arr("visits") == nil {
 			t.Errorf("person: %s", one.body)
 		}
+		// Opening the same person again soon (a refresh) is covered by that row, not a new one.
+		mustCode(t, "the same person again", owner.b.get("/v1/people/"+a), 200, "")
 		if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'people.revealed' AND entity_id = $1 AND actor_id = $2::uuid`, a, owner.id); n != 1 {
-			t.Errorf("opening a person in full should write one audit row, got %d", n)
+			t.Errorf("opening a person in full twice in a few minutes should write one audit row, got %d", n)
 		}
 		// Operations may look but not manage: the contact stays partly hidden and nothing is recorded.
 		seen := ops.b.get("/v1/people/" + a)
