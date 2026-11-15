@@ -40,6 +40,12 @@ type Service struct {
 	storeBase   string
 	mcBase      string
 	draftRef    func(ctx context.Context) (version, revision int, ok bool, err error)
+	// The test email sender (WithMailer) and stand ins for reading the published payload and for counting and
+	// logging test emails (tests only).
+	mailer           func(ctx context.Context) (Mailer, error)
+	publishedPayload func(ctx context.Context) (map[string]any, bool, error)
+	emailTestCount   func(ctx context.Context, actorID string, since time.Time) (int64, error)
+	emailTestLog     func(ctx context.Context, actor Actor, kind, masked string) error
 }
 
 // NewService builds the service. mediaBaseURL is the public address in front of media keys.
@@ -188,6 +194,7 @@ func (s *Service) flat(ctx context.Context, d document) (map[string]any, error) 
 	brandFlat(brandOf(d.payload), contactOf(d.payload), out)
 	fontsFlat(fontsOf(d.payload), out)
 	themeFlat(themeOf(d.payload), out)
+	emailsFlat(emailsOf(d.payload), out)
 	seoFlat(seoOf(d.payload), out)
 	modeFlat(modeOf(d.payload), out)
 	redirectsFlat(redirectsOf(d.payload), out)
@@ -254,6 +261,7 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 	v.Brand, v.Contact = brandOf(shown.payload), contactOf(shown.payload)
 	v.Fonts = fontsOf(shown.payload)
 	v.Theme = themeOf(shown.payload)
+	v.Emails, v.EmailKinds = emailsOf(shown.payload), emailKindInfos()
 	v.SEO = seoOf(shown.payload)
 	v.Mode = modeOf(shown.payload)
 	v.Redirects = redirectsOf(shown.payload)
@@ -525,6 +533,9 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 		}
 		payload := withHome(base, home)
 		for k, v := range parts {
+			if patch, ok := v.(map[string]any); ok && k == "emails" {
+				v = mergeEmails(base["emails"], patch) // a kind not in the save keeps what the draft has
+			}
 			payload[k] = v
 		}
 		if has {
@@ -605,6 +616,7 @@ func withHome(base map[string]any, home map[string]any) map[string]any {
 
 func changedFields(a, b map[string]any) []string {
 	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "grievance", "font_heading", "font_body", "theme_greys", "seo_title", "seo_template", "seo_description", "mode_state", "mode_title", "mode_body", "redirects", "pages_home", "pages_media", "pages_list"}
+	keys = append(keys, emailKeys()...)
 	keys = append(keys, pageKeys(a, b)...)
 	out := []string{}
 	for _, k := range keys {

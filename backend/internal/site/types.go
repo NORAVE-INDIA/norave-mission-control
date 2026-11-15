@@ -1,6 +1,6 @@
 // Package site edits and publishes the home text and photograph of the store. The document is
 // content.site_versions: one working draft at most, one published row, older ones archived. S5b edits only
-// payload.home, S6f adds payload.footer, payload.announcement, payload.nav, payload.brand, payload.contact, payload.fonts, payload.theme, payload.seo, payload.mode, payload.redirects and payload.pages; every other
+// payload.home, S6f adds payload.footer, payload.announcement, payload.nav, payload.brand, payload.contact, payload.fonts, payload.theme, payload.emails, payload.seo, payload.mode, payload.redirects and payload.pages; every other
 // key is copied untouched.
 package site
 
@@ -45,43 +45,46 @@ type Item struct {
 
 // View is the answer of GET /site: the working draft when there is one, else the published home.
 type View struct {
-	Home             Home         `json:"home"`
-	Footer           Footer       `json:"footer"`
-	Announcement     Announcement `json:"announcement"`
-	Nav              []FooterLink `json:"nav"`
-	Brand            Brand        `json:"brand"`
-	Contact          Contact      `json:"contact"`
-	Fonts            Fonts        `json:"fonts"`
-	Theme            Theme        `json:"theme"`
-	SEO              SEO          `json:"seo"`
-	Mode             Mode         `json:"mode"`
-	Redirects        []Redirect   `json:"redirects"`
-	Pages            PagesDoc     `json:"pages"`
-	DraftRevision    *int         `json:"draft_revision"`
-	PublishedVersion *int         `json:"published_version"`
-	PublishedAt      *time.Time   `json:"published_at"`
-	HasUnpublished   bool         `json:"has_unpublished_changes"`
-	Readiness        []Item       `json:"readiness"`
-	CanEdit          bool         `json:"can_edit"`
-	CanPublish       bool         `json:"can_publish"`
+	Home             Home            `json:"home"`
+	Footer           Footer          `json:"footer"`
+	Announcement     Announcement    `json:"announcement"`
+	Nav              []FooterLink    `json:"nav"`
+	Brand            Brand           `json:"brand"`
+	Contact          Contact         `json:"contact"`
+	Fonts            Fonts           `json:"fonts"`
+	Theme            Theme           `json:"theme"`
+	Emails           Emails          `json:"emails"`
+	EmailKinds       []EmailKindInfo `json:"email_kinds"`
+	SEO              SEO             `json:"seo"`
+	Mode             Mode            `json:"mode"`
+	Redirects        []Redirect      `json:"redirects"`
+	Pages            PagesDoc        `json:"pages"`
+	DraftRevision    *int            `json:"draft_revision"`
+	PublishedVersion *int            `json:"published_version"`
+	PublishedAt      *time.Time      `json:"published_at"`
+	HasUnpublished   bool            `json:"has_unpublished_changes"`
+	Readiness        []Item          `json:"readiness"`
+	CanEdit          bool            `json:"can_edit"`
+	CanPublish       bool            `json:"can_publish"`
 }
 
 // DraftInput is the body of PUT /site/draft. Revision is nil when no draft exists yet. A part left out (nil)
 // keeps what the draft or the published site has.
 type DraftInput struct {
-	Revision     *int          `json:"revision"`
-	Home         *HomeInput    `json:"home"`
-	Footer       *Footer       `json:"footer"`
-	Announcement *Announcement `json:"announcement"`
-	Nav          *[]FooterLink `json:"nav"`
-	Brand        *Brand        `json:"brand"`
-	Contact      *Contact      `json:"contact"`
-	Fonts        *Fonts        `json:"fonts"`
-	Theme        *Theme        `json:"theme"`
-	SEO          *SEO          `json:"seo"`
-	Mode         *Mode         `json:"mode"`
-	Redirects    *[]Redirect   `json:"redirects"`
-	Pages        *PagesDoc     `json:"pages"`
+	Revision     *int                      `json:"revision"`
+	Home         *HomeInput                `json:"home"`
+	Footer       *Footer                   `json:"footer"`
+	Announcement *Announcement             `json:"announcement"`
+	Nav          *[]FooterLink             `json:"nav"`
+	Brand        *Brand                    `json:"brand"`
+	Contact      *Contact                  `json:"contact"`
+	Fonts        *Fonts                    `json:"fonts"`
+	Theme        *Theme                    `json:"theme"`
+	Emails       *map[string]EmailTemplate `json:"emails"`
+	SEO          *SEO                      `json:"seo"`
+	Mode         *Mode                     `json:"mode"`
+	Redirects    *[]Redirect               `json:"redirects"`
+	Pages        *PagesDoc                 `json:"pages"`
 }
 
 // HomeInput is the home text a person typed.

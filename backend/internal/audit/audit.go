@@ -114,6 +114,7 @@ const (
 	ActionSitePublished            = "site.published"
 	ActionSiteRestored             = "site.restored"
 	ActionSitePreviewLinkCreated   = "site.preview_link_created"
+	ActionSiteEmailTestSent        = "site.email_test_sent"
 	ActionPriceApplied             = "price.applied"
 	ActionOutboxRetried            = "outbox.retried"
 	ActionAmazonChecked            = "amazon.checked"

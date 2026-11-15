@@ -1,8 +1,9 @@
 "use client";
 
 import { Bold, Italic, Link2, List, ListOrdered } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { insertAtCursor } from "@/lib/insert-at-cursor";
 import { type Edit, linkEdit, listEdit, wrapEdit } from "@/lib/markdown-edit";
 import type { MarkdownKind } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
@@ -87,6 +88,12 @@ type Props = {
   placeholder?: string;
   /** Where the readiness list jumps to (`data-site-field`). */
   dataField?: string;
+  /** Gets a function that types text into the box where the cursor is (details chips use it), and is cleared on unmount. */
+  insertRef?: React.MutableRefObject<((text: string) => void) | null>;
+  /** Called when the box gets focus, so a screen with a second box knows which one was used last. */
+  onFocus?: () => void;
+  /** False leaves out the preview and the Write or Preview switch, for a screen that shows its own preview. */
+  preview?: boolean;
 };
 
 const FRAME =
@@ -97,7 +104,7 @@ const FRAME =
  * italic. A text (home body, footer note) adds links and lists, with a preview beside it when there is room
  * and a Write or Preview switch above it when there is not. ⌘B, ⌘I and ⌘K work in the box.
  */
-export function MarkdownEditor({ kind, name, value, onChange, field, disabled = false, rows = 4, placeholder, dataField }: Props) {
+export function MarkdownEditor({ kind, name, value, onChange, field, disabled = false, rows = 4, placeholder, dataField, insertRef, onFocus, preview = true }: Props) {
   const ref = useRef<Field | null>(null);
   const [mode, setMode] = useState<"write" | "preview">("write");
   // The selection to show once the edited text is in the box. Set right after the render that put it there,
@@ -109,6 +116,16 @@ export function MarkdownEditor({ kind, name, value, onChange, field, disabled = 
       pending.current = null;
       ref.current.setSelectionRange(e.selStart, e.selEnd);
     }
+  });
+
+  useEffect(() => {
+    if (!insertRef) return;
+    insertRef.current = (text) => {
+      if (ref.current && !disabled) insertAtCursor(ref.current, text, onChange);
+    };
+    return () => {
+      insertRef.current = null;
+    };
   });
 
   const run = (action: Action) => {
@@ -131,13 +148,22 @@ export function MarkdownEditor({ kind, name, value, onChange, field, disabled = 
     e.preventDefault();
     run(hit.action);
   };
-  const common = { ...field, value, disabled, placeholder, onKeyDown, "data-site-field": dataField, onChange: (e: React.ChangeEvent<Field>) => onChange(e.target.value) };
+  const common = { ...field, value, disabled, placeholder, onKeyDown, "data-site-field": dataField, onFocus, onChange: (e: React.ChangeEvent<Field>) => onChange(e.target.value) };
 
   if (kind === "line") {
     return (
       <div className={cn(FRAME, "flex items-center", disabled && "opacity-50")}>
         <input {...common} ref={(el) => void (ref.current = el)} autoComplete="off" className="h-11 min-w-0 flex-1 bg-transparent px-2.5 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed sm:h-9 sm:text-sm" />
         <Toolbar kind={kind} name={name} disabled={disabled} onAction={run} className="border-l border-border px-0.5" />
+      </div>
+    );
+  }
+
+  if (!preview) {
+    return (
+      <div className={cn(FRAME, disabled && "opacity-50")}>
+        <Toolbar kind={kind} name={name} disabled={disabled} onAction={run} className="border-b border-border px-0.5" />
+        <textarea {...common} ref={(el) => void (ref.current = el)} rows={rows} className="block min-h-20 w-full resize-y bg-transparent px-2.5 py-2 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed sm:text-sm" />
       </div>
     );
   }

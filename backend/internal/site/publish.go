@@ -283,12 +283,12 @@ func (s *Service) Diff(ctx context.Context, from, to string) (*DiffOut, error) {
 	if err != nil {
 		return nil, err
 	}
-	res := publish.Diff(append(slices.Clone(publish.SiteFields), pageFields(a, b)...), a, b)
+	res := publish.Diff(append(append(slices.Clone(publish.SiteFields), emailFields()...), pageFields(a, b)...), a, b)
 	if err := s.addThumbs(ctx, &res); err != nil {
 		return nil, err
 	}
 	if from == to {
-		res = publish.Result{Changes: []publish.Change{}, UnchangedCount: len(publish.SiteFields)}
+		res = publish.Result{Changes: []publish.Change{}, UnchangedCount: len(publish.SiteFields) + len(emailFields())}
 	}
 	return &DiffOut{FromLabel: fl, ToLabel: tl, Result: res}, nil
 }
@@ -444,7 +444,7 @@ func restoredPayload(base, home, old map[string]any) map[string]any {
 	if a, ok := old["announcement"]; ok {
 		out["announcement"] = a
 	}
-	for _, k := range []string{"nav", "brand", "contact", "fonts", "theme", "seo", "redirects", "pages"} {
+	for _, k := range []string{"nav", "brand", "contact", "fonts", "theme", "emails", "seo", "redirects", "pages"} {
 		if v, ok := old[k]; ok {
 			out[k] = v
 		}

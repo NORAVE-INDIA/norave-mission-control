@@ -56,6 +56,11 @@ describe("audit sentences", () => {
     expect(describeAudit(entry("media.restored"))).toBe("Restored an image");
     expect(describeAudit(entry("media.upload_discarded"))).toBe("Discarded an upload");
   });
+  it("describes the customer email test and lists it in the filter", () => {
+    expect(describeAudit(entry("site.email_test_sent", null, { kind: "invoice", to: "o***@example.com" }))).toBe("Sent a test of a customer email to their own address");
+    expect(ACTION_OPTIONS.map((o) => o.value)).toContain("site.email_test_sent");
+  });
+
   it("lists every media action in the filter", () => {
     const values = ACTION_OPTIONS.map((o) => o.value);
     for (const a of ["media.uploaded", "media.updated", "media.deleted", "media.restored", "media.upload_discarded"]) expect(values).toContain(a);

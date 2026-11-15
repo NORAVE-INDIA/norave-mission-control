@@ -54,6 +54,22 @@ export const fontsSchema = z.object({ heading: z.string().default("house"), body
 /** The store's greys (S6f), by key from the fixed set (lib/greys.ts). */
 export const themeSchema = z.object({ greys: z.string().default("neutral") });
 
+/** The words of every customer email (S6f), as a customer would get them, and the list of emails with their details. */
+export const emailTemplateSchema = z.object({ subject: z.string(), body: z.string() });
+export const emailKindSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  when: z.string(),
+  default_subject: z.string(),
+  default_body: z.string(),
+  placeholders: z.array(z.object({ name: z.string(), label: z.string(), required: z.boolean().default(false) })).default([]),
+});
+export type EmailKind = z.infer<typeof emailKindSchema>;
+
+/** What the preview and the test email answer. */
+export const emailPreviewSchema = z.object({ subject: z.string(), html: z.string(), text: z.string() });
+export const emailTestSchema = z.object({ sent_to: z.string() });
+
 /** The store's search and link preview defaults (S6f): plain text, never Markdown. */
 export const seoSchema = z.object({ title: z.string().default(""), title_template: z.string().default(""), description: z.string().default("") });
 
@@ -112,6 +128,8 @@ export const siteSchema = z.object({
   seo: seoSchema.default({ title: "", title_template: "", description: "" }),
   fonts: fontsSchema.default({ heading: "house", body: "inter" }),
   theme: themeSchema.default({ greys: "neutral" }),
+  emails: z.record(z.string(), emailTemplateSchema).default({}),
+  email_kinds: z.array(emailKindSchema).default([]),
   pages: pagesSchema.default({ home: { sections: [] }, list: [] }),
   contact: contactSchema.default({ email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } }),
   draft_revision: z.number().nullish(),

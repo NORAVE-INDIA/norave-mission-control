@@ -39,6 +39,7 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "site.published", label: "Site content published" },
   { value: "site.restored", label: "Site content restored" },
   { value: "site.preview_link_created", label: "Site preview link made" },
+  { value: "site.email_test_sent", label: "Customer email test sent" },
   { value: "price.applied", label: "Price applied on the store" },
   { value: "outbox.retried", label: "Store update retried" },
   { value: "amazon.checked", label: "Amazon check" },
@@ -209,6 +210,8 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       return "Restored an older version of the site content into a draft";
     case "site.preview_link_created":
       return "Made a preview link for the site draft";
+    case "site.email_test_sent":
+      return "Sent a test of a customer email to their own address";
     case "price.applied":
       return `The store took the new price of ${skus(item)}`;
     case "outbox.retried":

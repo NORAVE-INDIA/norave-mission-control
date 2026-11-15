@@ -46,6 +46,7 @@ export type DraftBody = {
   brand?: { name: string; tagline: string };
   fonts?: { heading: string; body: string };
   theme?: { greys: string };
+  emails?: Record<string, { subject: string; body: string }>;
   seo?: { title: string; title_template: string; description: string };
   mode?: { state: string; title: string; body: string };
   redirects?: { from: string; to: string }[];
