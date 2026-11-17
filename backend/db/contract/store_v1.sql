@@ -61,7 +61,16 @@ CREATE TABLE commerce.bags (
   visit_id uuid,
   created_at timestamp with time zone,
   updated_at timestamp with time zone,
-  expires_at timestamp with time zone
+  expires_at timestamp with time zone,
+  customer_id uuid
+);
+
+CREATE TABLE commerce.customer_identities (
+  id uuid,
+  customer_id uuid,
+  provider text,
+  linked_at timestamp with time zone,
+  last_used_at timestamp with time zone
 );
 
 CREATE TABLE commerce.customer_visitors (
@@ -79,7 +88,12 @@ CREATE TABLE commerce.customers (
   created_at timestamp with time zone,
   updated_at timestamp with time zone,
   contact_ok boolean,
-  first_visit_id uuid
+  first_visit_id uuid,
+  signed_up_at timestamp with time zone,
+  last_sign_in_at timestamp with time zone,
+  sign_in_blocked_at timestamp with time zone,
+  terms_accepted_at timestamp with time zone,
+  contact_ok_at timestamp with time zone
 );
 
 CREATE TABLE commerce.list_joins (
@@ -139,4 +153,23 @@ CREATE TABLE commerce.orders (
   version integer,
   created_at timestamp with time zone,
   updated_at timestamp with time zone
+);
+
+CREATE TABLE commerce.shopper_sessions (
+  id uuid,
+  customer_id uuid,
+  device text,
+  created_at timestamp with time zone,
+  last_seen_at timestamp with time zone,
+  idle_expires_at timestamp with time zone,
+  absolute_expires_at timestamp with time zone
+);
+
+CREATE TABLE commerce.sign_ins (
+  id bigint,
+  customer_id uuid,
+  visit_id uuid,
+  method text,
+  is_new boolean,
+  at timestamp with time zone
 );

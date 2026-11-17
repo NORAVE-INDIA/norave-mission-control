@@ -93,7 +93,7 @@ func TurnstileLike(key string) Integration {
 	return in
 }
 
-// Registry is the ordered list of integrations. Turnstile is live; the others
+// Registry is the ordered list of integrations. Turnstile and Google sign in are live; the others
 // answer NOT_YET_AVAILABLE until their own step switches them on.
 func Registry() []Integration {
 	return []Integration{
@@ -105,6 +105,15 @@ func Registry() []Integration {
 				{Key: "secret_key", Label: "Secret key", Secret: true, Store: true},
 			},
 			Tester: TurnstileTester{},
+		},
+		{
+			Key: GoogleSignInKey, Name: "Google sign in",
+			Description: "Lets shoppers sign in to the store with their Google account. Made in the Google Cloud console as an OAuth client of the Web application kind.",
+			Fields: []Field{
+				{Key: "client_id", Label: "Client ID", Store: true},
+				{Key: "client_secret", Label: "Client secret", Secret: true, Store: true},
+			},
+			Tester: GoogleSignInTester{},
 		},
 		{
 			Key: "razorpay", Name: "Razorpay", AvailableIn: "S17",
