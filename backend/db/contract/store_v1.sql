@@ -73,6 +73,11 @@ CREATE TABLE commerce.customer_identities (
   last_used_at timestamp with time zone
 );
 
+CREATE TABLE commerce.customer_passwords (
+  customer_id uuid,
+  set_at timestamp with time zone
+);
+
 CREATE TABLE commerce.customer_visitors (
   visitor_id text,
   customer_id uuid,
@@ -93,7 +98,8 @@ CREATE TABLE commerce.customers (
   last_sign_in_at timestamp with time zone,
   sign_in_blocked_at timestamp with time zone,
   terms_accepted_at timestamp with time zone,
-  contact_ok_at timestamp with time zone
+  contact_ok_at timestamp with time zone,
+  photo_url text
 );
 
 CREATE TABLE commerce.list_joins (

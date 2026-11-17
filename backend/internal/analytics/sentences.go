@@ -156,6 +156,14 @@ func (n Names) action(e Event) (string, bool) {
 		return "signed out", true
 	case "account_deleted":
 		return "deleted their account", true
+	case "account_signed_up_code":
+		return "signed up with an email code", true
+	case "account_signed_in_code":
+		return "signed in with an email code", true
+	case "account_signed_in_password":
+		return "signed in with a password", true
+	case "account_password_set":
+		return "set a password", true
 	case "notice":
 		switch str(p["choice"]) {
 		case "all":

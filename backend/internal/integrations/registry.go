@@ -143,10 +143,10 @@ func Registry() []Integration {
 		},
 		{
 			Key: GmailKey, Name: "Gmail",
-			Description: "Emails invites and invoices from a Gmail address to anyone, with no domain needed. Use an app password from the Google account (Security, then App passwords), not the normal password. Google allows about 500 emails a day. When Gmail is set up it is used instead of Resend.",
+			Description: "Emails invites and invoices, and the store's sign in codes for shoppers, from a Gmail address to anyone, with no domain needed. Use an app password from the Google account (Security, then App passwords), not the normal password. Google allows about 500 emails a day. When Gmail is set up it is used instead of Resend.",
 			Fields: []Field{
-				{Key: "address", Label: "Gmail address"},
-				{Key: "app_password", Label: "App password", Secret: true, Squash: true},
+				{Key: "address", Label: "Gmail address", Store: true},
+				{Key: "app_password", Label: "App password", Secret: true, Squash: true, Store: true},
 			},
 			Tester: GmailTester{},
 		},
