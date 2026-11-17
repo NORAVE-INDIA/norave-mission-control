@@ -18,6 +18,8 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
 import { useCreateLook, useLooks, useReorderLooks, useUpdateLook, type Look } from "../api/looks";
+import { FITTABLE_CODES } from "../lib/look-fit";
+import { LookFitDialog } from "./look-fit-dialog";
 
 const BUTTON = "h-11 px-4 sm:h-9";
 
@@ -93,10 +95,19 @@ export function LooksView() {
     setProblem(null);
     reorder.mutate(ids, { onError: (e) => setProblem(e instanceof ApiError && e.code === "STALE_ORDER" ? e.message : `The order was not saved. ${errorMessage(e)}`) });
   };
+  const [fitting, setFitting] = useState<{ id: string; reason: string } | null>(null);
   const onPick = useCallback(
     (ids: string[]) => {
       setProblem(null);
-      create.mutate({ asset_id: ids[0] }, { onSuccess: (look) => router.push(`/looks/${look.id}`), onError: (e) => setProblem(`The look was not added. ${errorMessage(e)}`) });
+      const id = ids[0];
+      create.mutate(
+        { asset_id: id },
+        {
+          onSuccess: (look) => router.push(`/looks/${look.id}`),
+          // A cut-out that is off the look frame is placed on it, never refused.
+          onError: (e) => (e instanceof ApiError && FITTABLE_CODES.has(e.code) ? setFitting({ id, reason: e.message }) : setProblem(`The look was not added. ${errorMessage(e)}`)),
+        },
+      );
     },
     [create, router],
   );
@@ -137,6 +148,7 @@ export function LooksView() {
         </section>
       )}
       <MediaPicker open={picking} onOpenChange={setPicking} title="Add a look" confirmLabel="Add look" onPick={onPick} />
+      <LookFitDialog assetId={fitting?.id ?? null} reason={fitting?.reason ?? ""} onClose={() => setFitting(null)} onAdded={(look) => router.push(`/looks/${look.id}`)} />
     </>
   );
 }
