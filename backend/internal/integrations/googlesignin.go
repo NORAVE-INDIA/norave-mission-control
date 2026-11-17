@@ -63,8 +63,11 @@ func (g GoogleSignInTester) Test(ctx context.Context, values map[string]string) 
 		return Outcome{Message: "Google says the client ID or the client secret is wrong.", Conclusive: true}, nil
 	case "deleted_client":
 		return Outcome{Message: "Google says this sign in client was deleted. Make a new one in the Google Cloud console.", Conclusive: true}, nil
-	case "invalid_grant", "redirect_uri_mismatch":
+	case "invalid_grant":
 		return Outcome{OK: true, Message: "Google accepted the client ID and the client secret.", Conclusive: true}, nil
+	case "redirect_uri_mismatch":
+		// Google did not say whether the secret is right, so nothing is recorded about the keys.
+		return Outcome{Message: "Google did not check the keys because the store's sign in address is not added to this client. Add it in the Google Cloud console and test again."}, nil
 	}
 	return googleUnreachable(), nil
 }

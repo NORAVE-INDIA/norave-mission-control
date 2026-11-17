@@ -17,6 +17,9 @@ func TestGoogleSignInTester(t *testing.T) {
 		case "right":
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":"invalid_grant","error_description":"Malformed auth code."}`))
+		case "mismatch":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"redirect_uri_mismatch"}`))
 		case "deleted":
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"error":"deleted_client"}`))
@@ -37,6 +40,7 @@ func TestGoogleSignInTester(t *testing.T) {
 		{"id", "wrong", false, true, "Google says the client ID or the client secret is wrong."},
 		{"id", "right", true, true, "Google accepted the client ID and the client secret."},
 		{"id", "deleted", false, true, "Google says this sign in client was deleted. Make a new one in the Google Cloud console."},
+		{"id", "mismatch", false, false, "Google did not check the keys because the store's sign in address is not added to this client. Add it in the Google Cloud console and test again."},
 		{"id", "garbage", false, false, "We could not get an answer from Google. Please try again in a moment."},
 		{"id", "down", false, false, "We could not get an answer from Google. Please try again in a moment."},
 		{"", "right", false, false, "Save the client ID and the client secret first."},
