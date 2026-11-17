@@ -13,3 +13,20 @@ preview_urls = false
 [env.staging.vars]
 API_ORIGIN = "https://mc-api-235073649765.asia-southeast1.run.app"
 WEB_ORIGIN = "https://mc-web-235073649765.asia-southeast1.run.app"
+
+# Production: a private, hard to guess address (also in the GitHub variable PROD_MC_URL). A route, not a
+# custom domain: a custom domain gets its own certificate, and every certificate is listed in public logs.
+# The route stays under the shared *.norave.in certificate, so the name is never published.
+# Its DNS record (A 192.0.2.1, proxied, a placeholder the Worker answers for) is made in Cloudflare. Deploy: npx wrangler deploy --env production
+# The origin secret is the value of mc-origin-secret in Secret Manager (norave-prod).
+[env.production]
+name = "norave-mc"
+workers_dev = false
+preview_urls = false
+routes = [
+  { pattern = "e1upbb5jjr.norave.in/*", zone_name = "norave.in" },
+]
+
+[env.production.vars]
+API_ORIGIN = "https://mc-api-fp2jvpxita-as.a.run.app"
+WEB_ORIGIN = "https://mc-web-fp2jvpxita-as.a.run.app"
