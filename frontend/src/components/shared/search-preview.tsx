@@ -28,7 +28,7 @@ export function SearchPreview(props: Props) {
   const p = searchPreview({ seoTitle: props.seoTitle, seoDescription: props.seoDescription, name: props.name, description: props.description });
   const crumb = crumbs(storeBase(), props.section, props.slug);
   return (
-    <div className="flex flex-col gap-3" aria-label="Search result preview" role="group">
+    <div className="flex min-w-0 flex-col gap-3" aria-label="Search result preview" role="group">
       <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap">
         <div className="flex min-w-0 flex-col gap-1.5">
           <p className="tracking-label text-[0.65rem] uppercase text-muted-foreground">On a computer</p>
