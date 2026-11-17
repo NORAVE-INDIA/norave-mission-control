@@ -441,9 +441,11 @@ jobs:
 
       - name: Brand photographs load through the image resizer
         run: |
-          # Until Cloudflare sends mc.norave.in to production (P3) there is no public address to check.
-          live=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$PUBLIC_URL/" || true)
-          case "$live" in 2*|3*) ;; *) echo "$PUBLIC_URL is not live yet ($live), skipped"; exit 0 ;; esac
+          # Skipped while the public address is not live, and in production, where Cloudflare Access asks every
+          # visitor (this runner too) to sign in first, so a robot cannot load the photo there.
+          live=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 10 "$PUBLIC_URL/" || true)
+          case "$live" in *cloudflareaccess.com*) echo "Behind Cloudflare Access, skipped"; exit 0 ;; esac
+          case "${live%% *}" in 2*|3*) ;; *) echo "$PUBLIC_URL is not live yet ($live), skipped"; exit 0 ;; esac
           # The resizer fetches the photo from the website itself. If that inner request is refused,
           # the dashboard photograph is blank while every page still answers 200, so check it here.
           code=$(curl -s -o /dev/null -w '%{http_code}' "$PUBLIC_URL/_next/image?url=%2Fbrand%2Fboots.webp&w=640&q=75")
