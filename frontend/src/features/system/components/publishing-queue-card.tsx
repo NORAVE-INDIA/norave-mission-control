@@ -52,7 +52,7 @@ function Stat({ label, value, warn }: { label: string; value: string; warn?: boo
 function QueueSkeleton() {
   return (
     <div aria-busy aria-label="Loading the publishing queue" className="grid gap-4">
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         {[0, 1, 2].map((i) => (
           <div key={i} className="flex flex-col gap-2">
             <Skeleton className="h-2.5 w-16" />
@@ -111,7 +111,7 @@ export function PublishingQueueCard({ className }: { className?: string }) {
         </div>
       ) : s ? (
         <div className="grid gap-4">
-          <dl className="grid grid-cols-3 gap-4">
+          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <Stat label="Waiting" value={String(s.pending)} />
             <Stat label="Gave up" value={String(s.dead)} warn={s.dead > 0} />
             <Stat label="Oldest waiting" value={s.oldest_pending_at ? formatStamp(s.oldest_pending_at) : "None"} />

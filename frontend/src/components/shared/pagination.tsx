@@ -35,7 +35,7 @@ export function Pagination<S extends number = PageSize>({ page, size, total, siz
       <p className="text-xs text-muted-foreground tabular-nums" aria-live="polite">
         {total === 0 ? "Nothing to show" : `Showing ${from} to ${to} of ${total}`}
       </p>
-      <div className="flex items-center justify-between gap-2 sm:justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
         <PxSelect label="Rows per page" value={String(size)} items={items} onChange={(v) => onSizeChange(Number(v) as S)} className="w-auto min-w-36" contentClassName="min-w-36" />
         <div className="flex items-center gap-1">
           <Button variant="outline" size="icon" aria-label="Previous page" disabled={page <= 1} onClick={() => onPageChange(page - 1)} className="size-11 sm:size-9">

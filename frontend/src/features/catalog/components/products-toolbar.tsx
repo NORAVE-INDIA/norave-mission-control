@@ -23,6 +23,8 @@ export function ProductsToolbar({ filters, onChange }: Props) {
   return (
     <div className="mb-5 flex flex-col gap-3 sm:mb-6">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        {/* Five tabs are wider than a small phone, so they slide sideways inside this strip instead of pushing the page. */}
+        <div className="min-w-0 overflow-x-auto [scrollbar-width:none]">
         <Tabs value={tabOf(filters)} onValueChange={(v) => onChange(v === "trash" ? { view: "trash" as ProductView, status: "all" } : { view: "live" as ProductView, status: v as StatusFilter })}>
           <TabsList aria-label="Products by status">
             {TABS.map((t) => (
@@ -32,6 +34,7 @@ export function ProductsToolbar({ filters, onChange }: Props) {
             ))}
           </TabsList>
         </Tabs>
+        </div>
         <DebouncedSearch value={filters.q} onCommit={(q) => onChange({ q })} label="Search products by name, web address or SKU" placeholder="Search name, web address or SKU" className="lg:w-96" />
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
