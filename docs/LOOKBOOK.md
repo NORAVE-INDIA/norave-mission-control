@@ -18,11 +18,13 @@ Each pin has a place on the photo, written as two numbers from 0 to 1. `x` runs 
 
 | It refuses | Because |
 |---|---|
-| A solid background | the four corners are not see-through, so the model was not cut out |
+| A solid background | the photo has no see-through pixels, so the model was not cut out |
 | Not two wide by three tall | every look shares one shape, so the runway stays level |
 | Too small (under 1200 pixels tall) | it would look soft on large screens |
 | The model not full length in the middle | the figure must fill at least 80% of the height, stop short of the top and bottom edges, and stand within 12% of the middle |
 | A photo uploaded before the check | its pixels were never read; upload it again |
+
+**A cut-out that is off the frame is placed, not refused.** When the photo is a see-through cut-out but the model touches an edge (a shoe in a corner, as most background removers export), or the photo is not two wide by three tall, too small for the frame as it is, or the model is not in the middle, Mission Control opens **Place on the look frame** instead of an error. The model starts at the house place: 90% of the frame's height, in the middle, so head and feet sit on the same dashed lines as every other fitted look. Drag the model to move it (arrow keys too, Shift for bigger steps), change its size with the slider (82% to 98%, or less when the photo is small), or press **Reset**. **Add look** saves a new photo named "<original> on the look frame" in the media library and adds the look from it. Nothing is cropped: the frame grows round the photo with see-through space, so no part of the model is ever lost, and the original photo is kept as it is. Fitting the same photo to the same place again reuses the photo made the first time. A photo with a real solid background, a JPEG or WebP (their stored copy has no see-through), or a model too small or too wide for the tall frame is refused with plain words.
 
 It reads the pixels once, when the photo is uploaded, and keeps the answer with the photo (`clear_corners` and `subject_box` on `catalog.media_assets`, migration `00028_media_cutout.sql`). It cannot tell who the model is (man or woman) or what they wear; that stays your eye. Looks added before the check are left as they are.
 
@@ -96,6 +98,15 @@ The down migration drops the view and the two tables only. The old `product_look
 | `DELETE /looks/{id}` | content.edit | Soft delete, closes the order gap, frees the photo usage |
 | `GET /products/{id}/looks` | catalog.view | Looks a product is tagged in |
 
+The look frame lives with the media library (`backend/internal/media/lookfit.go`, geometry in `media/process/lookfit.go`):
+
+| Route | Permission | Does |
+|---|---|---|
+| `GET /media/{id}/look-fit` | media.manage | The see-through copy to place, the photo size, the model's box `[left, top, right, bottom]`, the size range and gaps, and the house `place` `{height, x, y}`. 422 `LOOK_FIT_NOT_CUT_OUT`, `LOOK_FIT_TOO_SMALL`, `LOOK_FIT_TOO_WIDE` |
+| `POST /media/{id}/look-fit` | media.manage | `{"place":{height,x,y}}`: reads the stored copy, puts the model on a 2:3 see-through canvas (never enlarged, scaled down only past 2880 tall), and runs it through the normal upload path (checks, variants, audit). Returns the new photo, or the existing one with the same pixels. 422 `LOOK_FIT_PLACE` when the place would cut off the model |
+
+`POST /looks` answers `LOOK_PHOTO_EDGE` (a cut-out whose model reaches a corner), `LOOK_PHOTO_SHAPE`, `LOOK_PHOTO_SMALL` or `LOOK_PHOTO_FRAMING`; the screen opens the look frame for these four. The fit keeps a little inside the look check (size 82% to 98%, 1% above and below, 2.5% at the sides, 10% off the middle), and the browser runs the same sums (`frontend/src/features/catalog/lib/look-fit.ts`), so the frame never offers a place the server refuses. Owners, admins and editors can fit and add; operations, finance and viewers never see Add a look and the server refuses them.
+
 All writes happen in one transaction with the audit row and the store notice. A look is capped at 24 (`TOO_MANY_LOOKS`).
 
 ### Store notice and cache tags
@@ -108,7 +119,7 @@ Any change to a shown look (or one that was shown) queues the existing trending 
 
 ### Code
 
-Backend: `backend/internal/catalog/looks.go`, `looks_pins.go`, `handler_looks.go`, site sections in `backend/internal/site/pages_*.go`. Frontend: `frontend/src/features/catalog/components/` (`looks-view`, `look-editor`, `look-canvas`, `look-pin-card`, `product-looks-section`) and `lib/look-pins.ts`. The nav entry is **Lookbook** at `/looks`.
+Backend: `backend/internal/catalog/looks.go`, `looks_pins.go`, `handler_looks.go`, site sections in `backend/internal/site/pages_*.go`. Frontend: `frontend/src/features/catalog/components/` (`looks-view`, `look-editor`, `look-canvas`, `look-pin-card`, `product-looks-section`, `look-fit-dialog`, `look-fit-frame`) and `lib/look-pins.ts`, `lib/look-fit.ts`. The nav entry is **Lookbook** at `/looks`.
 
 ### Not now
 
