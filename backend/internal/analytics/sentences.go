@@ -233,6 +233,12 @@ func (n Names) page(path string) string {
 		return "search"
 	case "/contact":
 		return "the contact page"
+	case "/sign-in":
+		return "the sign in page"
+	case "/account":
+		return "their account"
+	case "/account/welcome":
+		return "the welcome after signing up"
 	}
 	if slug, ok := strings.CutPrefix(path, "/products/"); ok && !strings.Contains(slug, "/") {
 		return n.product(slug)
