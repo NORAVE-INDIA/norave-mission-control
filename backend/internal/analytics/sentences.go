@@ -147,6 +147,15 @@ func (n Names) action(e Event) (string, bool) {
 		return "changed " + n.bagPiece(p, false) + " to " + quantity(p) + " in the bag", true
 	case "bag_remove":
 		return "removed " + n.bagPiece(p, false) + " from the bag", true
+	// Shopper accounts (S8b). The store writes no name or email on these, and none is shown.
+	case "account_signed_up":
+		return "signed up with Google", true
+	case "account_signed_in":
+		return "signed in with Google", true
+	case "account_signed_out":
+		return "signed out", true
+	case "account_deleted":
+		return "deleted their account", true
 	case "notice":
 		switch str(p["choice"]) {
 		case "all":
