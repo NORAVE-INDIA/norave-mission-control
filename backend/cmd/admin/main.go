@@ -4,6 +4,9 @@
 //	go run ./cmd/admin reset-2fa <email>  clear a person's password and 2FA, print a new invite link
 //	go run ./cmd/admin unlock <email>     clear a person's failed sign ins and lockout
 //	go run ./cmd/admin list               names, roles, statuses and whether 2FA is on
+//	go run ./cmd/admin first-owner <email> <full name>
+//	                                      the very first owner of a new database, with their invite link;
+//	                                      refused once anyone at all is on the team
 //
 // It talks to the database in DATABASE_URL (the app role) and works in every
 // environment with only APP_ENV, DATABASE_URL and PUBLIC_BASE_URL set, so
@@ -18,12 +21,14 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/mail"
 	"os"
 	"strings"
 	"text/tabwriter"
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
@@ -31,7 +36,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/team"
 )
 
-const usage = "usage: admin invite <email> | reset-2fa <email> | unlock <email> | list"
+const usage = "usage: admin invite <email> | reset-2fa <email> | unlock <email> | list | first-owner <email> <full name>"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -47,6 +52,7 @@ type ops interface {
 	RenewInvite(ctx context.Context, actor team.Actor, id string) (team.InviteLink, error)
 	Reset2FA(ctx context.Context, actor team.Actor, id string) (team.InviteLink, error)
 	Unlock(ctx context.Context, actor team.Actor, id string) error
+	Invite(ctx context.Context, actor team.Actor, in team.InviteInput) (team.InviteResult, error)
 }
 
 func run(args []string) error {
@@ -61,6 +67,10 @@ func run(args []string) error {
 		}
 	case "list":
 		if len(args) != 1 {
+			return errors.New(usage)
+		}
+	case "first-owner":
+		if len(args) < 3 {
 			return errors.New(usage)
 		}
 	default:
@@ -104,6 +114,11 @@ func execute(ctx context.Context, svc ops, args []string, in io.Reader, out io.W
 	switch strings.ToLower(args[0]) {
 	case "list":
 		return list(ctx, svc, out)
+	case "first-owner":
+		if len(args) < 3 {
+			return errors.New(usage)
+		}
+		return firstOwner(ctx, svc, actor, args[1], strings.Join(args[2:], " "), out)
 	case "invite":
 		if len(args) != 2 {
 			return errors.New(usage)
@@ -153,6 +168,35 @@ func execute(ctx context.Context, svc ops, args []string, in io.Reader, out io.W
 		return nil
 	}
 	return errors.New(usage)
+}
+
+// firstOwner makes the first owner of a database nobody has joined yet, the only way in to a new production
+// Mission Control (the seed command refuses anything but development). It is refused once the team has anyone in
+// it, so it can never add a second owner behind the team's back; from then on owners invite people from Team.
+// The team check and the invite are two steps, which is fine for a tool only the operator runs by hand.
+func firstOwner(ctx context.Context, svc ops, actor team.Actor, email, name string, out io.Writer) error {
+	email, name = strings.TrimSpace(email), strings.Join(strings.Fields(name), " ")
+	// A dot after the @ as well: a typo such as "name@gmail" would make an owner whose link can never arrive.
+	if a, err := mail.ParseAddress(email); err != nil || a.Address != email || !strings.Contains(email[strings.LastIndex(email, "@"):], ".") {
+		return fmt.Errorf("%q is not an email address", email)
+	}
+	if name == "" {
+		return errors.New("type the person's full name after the email")
+	}
+	members, err := svc.List(ctx)
+	if err != nil {
+		return err
+	}
+	if n := len(members); n > 0 {
+		return fmt.Errorf("the team already has %d people, so there is no first owner to make. An owner adds people from Team in Mission Control, and \"invite <email>\" gives someone already added a new link", n)
+	}
+	res, err := svc.Invite(ctx, actor, team.InviteInput{Email: email, FullName: name, Role: auth.RoleOwner})
+	if err != nil {
+		return err
+	}
+	say(out, "%s is the first owner. Open this link to set a password and 2FA.\n", res.Member.FullName)
+	printLink(out, "Invite link for "+res.Member.FullName, res.InviteLink)
+	return nil
 }
 
 // confirmed reads one line from in and compares it with email, ignoring case and spaces.
