@@ -183,7 +183,7 @@ func (q *Queries) GetMediaAsset(ctx context.Context, id string) (GetMediaAssetRo
 }
 
 const getMediaCutout = `-- name: GetMediaCutout :one
-SELECT id, master_key, clear_corners, subject_box FROM catalog.media_assets
+SELECT id, master_key, clear_corners, subject_box, width FROM catalog.media_assets
 WHERE id = $1 AND status = 'ready' AND deleted_at IS NULL
 `
 
@@ -192,6 +192,7 @@ type GetMediaCutoutRow struct {
 	MasterKey    *string `json:"master_key"`
 	ClearCorners *bool   `json:"clear_corners"`
 	SubjectBox   []int32 `json:"subject_box"`
+	Width        *int32  `json:"width"`
 }
 
 // What is known about a picture as a cut-out, and where its master copy is, to read it once when it is not known.
@@ -203,6 +204,7 @@ func (q *Queries) GetMediaCutout(ctx context.Context, id string) (GetMediaCutout
 		&i.MasterKey,
 		&i.ClearCorners,
 		&i.SubjectBox,
+		&i.Width,
 	)
 	return i, err
 }

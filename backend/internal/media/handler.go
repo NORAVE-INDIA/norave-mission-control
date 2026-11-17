@@ -38,7 +38,8 @@ func Routes(r chi.Router, s *Service) {
 	manage.Delete("/media/uploads/{id}", h.discardUpload)
 	manage.Post("/media/{id}/confirm", h.confirm)
 	manage.Post("/media/{id}/restore", h.restore)
-	view.Get("/media/{id}/look-fit", h.lookFit)
+	// Only people who may make the fitted photo read the frame: reading an older photo saves what its pixels say.
+	manage.Get("/media/{id}/look-fit", h.lookFit)
 	manage.Post("/media/{id}/look-fit", h.fitLook)
 	manage.Patch("/media/{id}", h.update)
 	manage.Delete("/media/{id}", h.remove)

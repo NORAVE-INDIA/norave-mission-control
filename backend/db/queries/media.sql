@@ -45,7 +45,7 @@ LIMIT 1;
 
 -- name: GetMediaCutout :one
 -- What is known about a picture as a cut-out, and where its master copy is, to read it once when it is not known.
-SELECT id, master_key, clear_corners, subject_box FROM catalog.media_assets
+SELECT id, master_key, clear_corners, subject_box, width FROM catalog.media_assets
 WHERE id = $1 AND status = 'ready' AND deleted_at IS NULL;
 
 -- name: SetMediaCutout :exec

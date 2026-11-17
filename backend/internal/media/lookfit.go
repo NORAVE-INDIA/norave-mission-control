@@ -46,7 +46,7 @@ type LookFit struct {
 }
 
 const (
-	msgFitNotCutOut = "This photo has a solid background. A look needs the model cut out on a see-through background, saved as a PNG."
+	msgFitNotCutOut = "A look needs the model cut out on a see-through background, and this photo does not have one."
 	msgFitTooSmall  = "This photo is too small for a look and would look soft on large screens. Use a larger cut-out of the model."
 	msgFitTooWide   = "The model is too wide for the tall look frame. Use a photo of the model standing or sitting full length."
 	msgFitPlace     = "That place would cut off part of the model. Move the model back inside the frame."
@@ -87,9 +87,10 @@ func (s *Service) lookFitRow(ctx context.Context, id string) (dbq.GetMediaLookFi
 
 // LookFit says how a picture can be placed on the look frame, or why it cannot.
 func (s *Service) LookFit(ctx context.Context, id string) (LookFit, error) {
-	// A picture uploaded before cut-outs were read has no model box yet: read it once now.
+	// A picture uploaded before cut-outs were read has no model box yet: read it once now. A failure here is
+	// answered as one (storage down, try again), never as "no see-through background".
 	if err := s.FillCutout(ctx, id); err != nil {
-		slog.WarnContext(ctx, "Could not read an older photo for the look frame", "photo", id, "error", err)
+		return LookFit{}, err
 	}
 	row, err := s.lookFitRow(ctx, id)
 	if err != nil {
@@ -220,10 +221,11 @@ func (s *Service) fitPNG(ctx context.Context, masterKey string, p process.LookPl
 	return buf.Bytes(), nil
 }
 
-// fittedName names the new picture after the photo it came from.
+// fittedName names the new picture after the photo it came from. Fitting a fitted picture again keeps one suffix.
 func fittedName(original string) string {
-	base := strings.TrimSuffix(original, path.Ext(original))
-	const suffix = " on the look frame.png"
+	const marker = " on the look frame"
+	const suffix = marker + ".png"
+	base := strings.TrimSuffix(strings.TrimSuffix(original, path.Ext(original)), marker)
 	for utf8.RuneCountInString(base)+utf8.RuneCountInString(suffix) > 255 {
 		_, n := utf8.DecodeLastRuneInString(base)
 		base = base[:len(base)-n]

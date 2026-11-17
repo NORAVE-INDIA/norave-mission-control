@@ -65,7 +65,8 @@ export const lookKeys = {
   details: () => [...lookKeys.all, "detail"] as const,
   detail: (id: string) => [...lookKeys.details(), id] as const,
   ofProduct: (productId: string) => [...lookKeys.all, "product", productId] as const,
-  fit: (assetId: string) => [...lookKeys.all, "fit", assetId] as const,
+  /** Kept outside `all`, so saving a look never reloads the frame of the dialog that is closing. */
+  fit: (assetId: string) => ["catalog", "look-fit", assetId] as const,
 };
 
 const placeSchema = z.object({ height: z.number(), x: z.number(), y: z.number() });
