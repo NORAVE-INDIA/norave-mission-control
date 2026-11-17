@@ -16,7 +16,7 @@ import (
 const GoogleSignInKey = "google_signin"
 
 // GoogleTokenURL is Google's token address.
-const GoogleTokenURL = "https://oauth2.googleapis.com/token"
+const GoogleTokenURL = "https://oauth2.googleapis.com/token" //nolint:gosec // a public Google address, not a credential
 
 // GoogleSignInTester checks the Google sign in keys without signing anyone in. It trades a made up code: Google
 // answers "invalid_client" when the client ID or secret is wrong, and "invalid_grant" when they are right (the made
