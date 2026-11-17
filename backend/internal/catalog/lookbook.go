@@ -11,6 +11,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media/process"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/publish"
 )
@@ -21,10 +22,10 @@ import (
 
 // Limits of a lookbook.
 const (
-	MinLooks      = 2    // a runway needs more than one look
-	MaxLooks      = 12   // the carousel's limit
-	MaxLookPieces = 6    // pieces shown beside one look
-	MinLookHeight = 1200 // pixels: a full body look must be tall enough
+	MinLooks      = 2                     // a runway needs more than one look
+	MaxLooks      = 12                    // the carousel's limit
+	MaxLookPieces = 6                     // pieces shown beside one look
+	MinLookHeight = process.LookMinHeight // pixels: a full body look must be tall enough
 )
 
 // LookInput is one look as the editor sends it and as the working copy and a snapshot store it.
