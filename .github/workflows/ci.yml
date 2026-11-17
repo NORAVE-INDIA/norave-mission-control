@@ -4,11 +4,15 @@ name: CI and staging deploy
 # deploys to staging (Cloud Run, Singapore). Google login is keyless
 # (Workload Identity Federation): no key files live in GitHub.
 
+# A push that changes only docs or Markdown runs nothing, to stay inside the free
+# 2,000 build minutes a month (spend rule, 2026-11-17).
 on:
   push:
     branches: [dev]
+    paths-ignore: ["docs/**", "**/*.md"]
   pull_request:
     branches: [dev, main]
+    paths-ignore: ["docs/**", "**/*.md"]
 
 permissions:
   contents: read
