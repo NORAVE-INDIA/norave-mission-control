@@ -3,6 +3,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,8 +53,18 @@ func Error(w http.ResponseWriter, r *http.Request, status int, code, message str
 	}})
 }
 
-// Internal logs err with the request and answers a plain 500.
+// StatusClientClosed is the answer to a request the browser gave up on (the common 499), so the request log
+// shows it as a cancelled request rather than a fault.
+const StatusClientClosed = 499
+
+// Internal logs err with the request and answers a plain 500. A request the browser cancelled (a reload, or
+// moving to another page mid load) is not a fault: nobody is waiting, so it is noted quietly and answered 499.
 func Internal(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, context.Canceled) && r.Context().Err() != nil {
+		slog.DebugContext(r.Context(), "request cancelled by the browser")
+		w.WriteHeader(StatusClientClosed)
+		return
+	}
 	slog.ErrorContext(r.Context(), "request failed", "error", err)
 	Error(w, r, http.StatusInternalServerError, "INTERNAL", "Something went wrong on our side. Please try again.", nil)
 }
@@ -66,6 +77,8 @@ type Problem struct {
 	Message    string
 	Fields     map[string]string
 	RetryAfter time.Duration // sent as Retry-After when above zero
+	// Items is a list sent as fields.items (the readiness list of a NOT_READY answer).
+	Items any
 }
 
 func (p *Problem) Error() string { return p.Code + ": " + p.Message }
@@ -80,6 +93,16 @@ func Fail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	if p.RetryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(p.RetryAfter.Seconds()))))
+	}
+	if p.Items != nil {
+		fields := map[string]any{"items": p.Items}
+		for k, v := range p.Fields {
+			fields[k] = v
+		}
+		JSON(w, p.Status, map[string]any{"error": map[string]any{
+			"code": p.Code, "message": p.Message, "fields": fields, "request_id": logging.RequestID(r.Context()),
+		}})
+		return
 	}
 	Error(w, r, p.Status, p.Code, p.Message, p.Fields)
 }

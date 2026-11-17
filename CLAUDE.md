@@ -34,7 +34,7 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 
 ## Security rules (non negotiable)
 
-- **Auth:** Argon2id passwords, TOTP 2FA required for every account, opaque sessions hashed at rest (idle 30 min, absolute 12 h), CSRF token on every state change, Turnstile and rate limit on login, lockout after repeated failures.
+- **Auth:** Argon2id passwords, TOTP 2FA on by default for every account (each person may turn it off in Account settings, owner decision 2026-11-13; off means password only sign in and step up), opaque sessions hashed at rest (idle 30 min, absolute 12 h), CSRF token on every state change, Turnstile and rate limit on login, lockout after repeated failures.
 - **Authorization:** every route declares the permission it needs; checked in middleware and again in the service for object rules. Roles: owner, admin, editor, operations, finance, viewer. Default deny.
 - **Step up:** refunds, role changes, exports, Vault reveals and token creation ask for a fresh 2FA code.
 - **Vault:** AES-256-GCM envelope encryption under `VAULT_MASTER_KEY`. Values masked by default, owner only, never sent to the browser unless revealed after step up, never logged, every reveal and change audited.
@@ -49,14 +49,14 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 - **SQL:** sqlc only. No string built SQL, ever. Index every list filter and sort, check with `EXPLAIN`. Soft delete with `deleted_at` where the architecture says so; orders and invoices are never deleted.
 - **Validation:** every body and query param through `validator` tags plus service rules. Reject unknown JSON fields. 1 MB body limit.
 - **Errors:** one envelope `{"error":{"code","message","fields","request_id"}}`, correct status codes (400, 401, 403, 404, 409, 422, 429, 500, 503). Never 200 with an error. Never leak internals; log them.
-- **Money and tax:** integer paise, never floats. GST math (CGST plus SGST inside Punjab, IGST outside, HSN per line) in one package with table tests. Invoice numbers gapless per financial year, issued inside a locked transaction. Tax rules double checked with the owner's CA before launch.
+- **Money and tax:** integer paise, never floats. GST math (CGST plus SGST inside the home state, IGST outside, HSN per line) in one package with table tests. Invoice numbers gapless per financial year, issued inside a locked transaction. Tax rules double checked with the owner's CA before launch.
 - **Timeouts:** context deadline on every DB call and outside call (10s), retries with backoff, circuit breaker for outside services. Graceful shutdown on SIGTERM.
 
 ## Logging (every change ships its logs, like it ships a commit message)
 
 - `log/slog` only. Never `log.Printf` or `fmt.Printf`. Use `InfoContext`, `WarnContext`, `ErrorContext` with the request `ctx` so request ID and user follow.
 - Dev output is the pretty terminal view: 12 hour time, coloured level, emoji per event kind, one plain sentence, details on an indented line, this service in its own colour. Production is JSON. Set by `LOG_FORMAT`.
-- A good line reads like a sentence to a non developer: "Expense added by Simran through MCP, Rs 295 for e-signature". Message is a fixed phrase, details go in fields. Names over raw IDs.
+- A good line reads like a sentence to a non developer: "Expense added by Simran through MCP, ₹295 for e-signature". Message is a fixed phrase, details go in fields. Names over raw IDs.
 - Levels: ERROR someone must act, WARN handled problem or user mistake, INFO worth knowing, DEBUG noise.
 - Already automatic, do not duplicate: every request, MCP tool call, outside HTTP call, failed or slow query, panic, job run. New goroutines and jobs go through the logging job helpers.
 - Never log secrets, Vault values, tokens, request bodies, card data, OTP codes or full personal details.
@@ -67,15 +67,22 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 - **Fully responsive, always.** Mission Control is used on a phone too. Every page works at 360, 390, 768, 1024, 1280 and 1536 px: sidebar becomes a bottom sheet or drawer on phones, tables become cards, charts stay readable at 360 px, touch targets at least 44 px, no horizontal page scroll.
 - **Themes:** only light and dark, from CSS variables in `styles/tokens.css`. Never hex or Tailwind palette colours in components, never `style={{}}` for colour or layout. Chart colours read from tokens through one chart theme hook.
 - **Look:** calm, black and white, same brand family as the store, dense where data needs it but never cramped. Components from shadcn and Bklit are restyled to tokens.
+- **Analytics are shown visually (owner rule, 2026-11-15):** every screen with analytical data (Live, Visitors, Funnel, Demand, the dashboard, and later money, orders and stock) leads with charts and dashboard cards; tables are the detail underneath, never the only view. Charts come from Bklit (`npx shadcn@latest add @bklit/<chart>`: bar, area, line, funnel, pie, ring, radar); anything Bklit lacks (an hour by day heatmap) is built on the same chart tokens in `components/charts/`.
 - **Lists:** the URL query string is the source of truth for page, size, search, filters and sort. Shared entity table, pagination (10, 20, 50, 100), keep previous data while paging.
 - **Dialogs:** every form in the shared form modal, every delete in the shared confirm dialog. While saving, buttons say "Saving", inputs are disabled and the dialog cannot be dismissed.
 - **Data:** TanStack Query with the key hierarchy `all, lists, list(filters), details, detail(id)`. Every response parsed with Zod. One API client in `lib/api`; 401 sends to login, other errors map to friendly messages.
 - **Forms:** React Hook Form plus Zod, field errors from the API shown on the right field.
 - **Loading:** every loading state is a skeleton that mirrors the real layout with varied widths `W = [55, 70, 48, 65, 58, 72]`, exported beside the view. Never a spinner or blank space.
 - **Shared components first.** Search `components/` before building. If a pattern appears twice, extract it. Never a native `<select>`, `<input type="time">`, `window.confirm()` or `alert()`.
+- **Dropdowns:** every dropdown, now and later, is the shared Pixel Select style, the same in the store and Mission Control. Pick one lists use `components/shared/px-select.tsx`; action menus use `components/ui/dropdown-menu.tsx`; both use the pieces in `components/shared/dropdown/`. A button that grows into a panel uses `dropdown/expanding-popup.tsx`. Never build another dropdown.
+- **Fonts:** defaults are Gelasio (`--font-display`) and Inter (`--font-body`); the owner may switch them in Mission Control from the bundled set (S6f), so components always use the two tokens, never a font name. Components brought in from 21st.dev, shadcn or elsewhere lose their own fonts, canvas text included.
+- **Text from Mission Control is Markdown:** every shopper facing text is stored as Markdown and shown through the one shared Markdown component (no raw HTML, links only to store paths or https). SEO title and description, alt text, link addresses, button labels, SKUs and prices stay plain text.
+- **Animation:** always Motion (`motion/react`), never hand written CSS keyframes. Heavy content (WebGL, canvas) starts after the motion finishes.
 - **Motion:** Motion (`motion/react`), light use, shared tokens, respects `prefers-reduced-motion`. No `motion.div` per item in lists of 10 or more.
 - **Code:** TypeScript strict, no `any`. Never define a component inside another's body. `React.memo` list items. No file over 700 lines, plan a split past 500.
-- **Copy:** no em dashes or double dashes on screen. Prices like Rs 499. Times 12 hour with uppercase AM/PM. Dates like 12 Nov 2026.
+- **No location, ever (owner rule, 2026-11-12):** never write where NORAVE or its owner is based (Ludhiana, Patiala, Punjab, or India as a place) in code, copy, READMEs, banners, docs, commits or posts. It reads cheap for a luxury house. Write Amazon.in for the marketplace and IST for the time zone. Only where the exact word is needed to work: real handles and emails (@norave.india, norave.india@gmail.com), the GitHub organisation NORAVE-INDIA, official bodies (IP India, GS1 India), and country of origin on product data (a legal field).
+- **No technical details on screen:** copy never shows pixel sizes, file sizes in KB or MB, formats or other internals (for example "Saved as 512 by 512 pixels"). Say only what the person needs, in plain words.
+- **Copy:** no em dashes or double dashes on screen. Prices like ₹499. Times 12 hour with uppercase AM/PM. Dates like 12 Nov 2026.
 
 ## Testing
 
@@ -105,6 +112,7 @@ Plan with `ecc:plan` and `ecc:blueprint`. Build with `ecc:golang-patterns`, `ecc
 ## Git and docs
 
 - Work on `dev`. Never touch `main` unless asked by name. Commit and push only when asked. No force push, hard reset or branch deletion without asking.
+- **Commit at once, push only when asked, checks alongside (owner rule, 2026-11-15):** commit the moment a change works, in small commits, then start `golangci-lint run`, `go test ./...` and the frontend `npm run lint`, `typecheck` and `test` in the background at the same time. Anything that fails is fixed as its own follow up commit. Nothing waits for a check before committing. Never push on your own: push to `dev` only when the owner asks, then watch the GitHub "CI and staging deploy" run (`gh run watch`) in the background and fix anything it finds as a new commit. Reason: the page builder work was pushed on 2026-11-14 without the lint ever being run locally, and staging deploys stopped for a day before anyone saw it; and the owner decides what reaches staging.
 - After every task give a one line commit message: `FEATURE:`, `ENHANCEMENT:`, `BUG:`, `REFACTOR:`, `STYLE:`, `CHORE:`. Written for users, plain words, no internal names, no em dashes. Never mention Claude or AI.
 - `.env` and `.env.local` are gitignored; never print or commit them, back them up before any reset. Keep `.env.example` in step with every new setting.
 - Scratch scripts and debug logging stay local and are removed when done.

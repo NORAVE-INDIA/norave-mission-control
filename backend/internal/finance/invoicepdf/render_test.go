@@ -1,0 +1,224 @@
+package invoicepdf
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"errors"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
+	"regexp"
+	"testing"
+	"time"
+
+	"golang.org/x/image/font/sfnt"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
+)
+
+func signaturePNG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, 300, 100))
+	for x := 20; x < 280; x++ {
+		img.Set(x, 50+(x%20)-10, color.NRGBA{A: 255})
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func sample(t *testing.T) Doc {
+	t.Helper()
+	return Doc{
+		Number:   "NRV/26-27/00001",
+		Date:     "2026-11-13",
+		IssuedAt: time.Date(2026, 11, 13, 10, 30, 0, 0, time.UTC),
+		Seller: Seller{
+			TradeName: "NORAVE", LegalName: "Test Seller Legal", Address: []string{"12 Market Road", "", "Sometown 100001"},
+			GSTIN: "27AAPFU0939F1ZV", StateCode: "27", StateName: "Maharashtra", Email: "test@example.com",
+			SignatoryName: "Test Signer", SignatoryTitle: "Authorised signatory",
+			Terms: "Goods once sold are exchanged within 7 days.", Footer: "Thank you for choosing NORAVE.",
+			Signature: signaturePNG(t),
+		},
+		BillTo:     Party{Name: "Test Buyer", Address: []string{"1 Road", "City 110001"}, Phone: "+91 98765 43210"},
+		PlaceCode:  "07",
+		PlaceName:  "Delhi",
+		Interstate: true,
+		Lines: []Line{{
+			Description: "Classic Leather Belt, 34", SKU: "CLB-34", HSN: "42033000", Quantity: 2, Unit: "NOS",
+			PricePaise: 149900, DiscountPaise: 10000, RateBP: 1200, TaxablePaise: 258750, IGSTPaise: 31050, TotalPaise: 289800,
+		}},
+		Totals: gst.Totals{TaxablePaise: 258750, IGSTPaise: 31050, TotalPaise: 289800},
+		Words:  "Rupees Two Thousand Eight Hundred Ninety Eight Only",
+		HSN:    []gst.HSNRow{{HSN: "42033000", RateBP: 1200, TaxablePaise: 258750, IGSTPaise: 31050}},
+		Notes:  "Thank you.",
+	}
+}
+
+func render(t *testing.T, d Doc) []byte {
+	t.Helper()
+	b, err := Render(d)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if !bytes.HasPrefix(b, []byte("%PDF-")) {
+		t.Fatalf("not a PDF: %q", b[:min(len(b), 8)])
+	}
+	return b
+}
+
+var pageRe = regexp.MustCompile(`/Type /Page[^s]`)
+
+func pages(b []byte) int { return len(pageRe.FindAll(b, -1)) }
+
+func TestRenderIsTheSameEveryTime(t *testing.T) {
+	d := sample(t)
+	want := sha256.Sum256(render(t, d))
+	for i := range 20 {
+		if got := sha256.Sum256(render(t, d)); got != want {
+			t.Fatalf("render %d gave other bytes", i)
+		}
+	}
+	// The server's time zone does not matter: the same moment written in another zone prints the same.
+	d.IssuedAt = d.IssuedAt.In(time.FixedZone("X", -7*3600))
+	if got := sha256.Sum256(render(t, d)); got != want {
+		t.Fatal("the issue time's zone changed the bytes")
+	}
+}
+
+func TestRenderDiffersWhenTheInvoiceDoes(t *testing.T) {
+	a := render(t, sample(t))
+	d := sample(t)
+	d.Number = "NRV/26-27/00002"
+	if bytes.Equal(a, render(t, d)) {
+		t.Fatal("another number printed the same bytes")
+	}
+	if !bytes.Contains(a, []byte("/CreationDate(D:20261113160000")) {
+		t.Fatal("the creation date is not the issue time in IST")
+	}
+}
+
+func TestRenderCGSTAndSGSTInsideTheState(t *testing.T) {
+	d := sample(t)
+	d.Interstate, d.PlaceCode, d.PlaceName = false, "27", "Maharashtra"
+	d.Lines[0].IGSTPaise, d.Lines[0].CGSTPaise, d.Lines[0].SGSTPaise = 0, 15525, 15525
+	d.Totals = gst.Totals{TaxablePaise: 258750, CGSTPaise: 15525, SGSTPaise: 15525, TotalPaise: 289800}
+	d.HSN = []gst.HSNRow{{HSN: "42033000", RateBP: 1200, TaxablePaise: 258750, CGSTPaise: 15525, SGSTPaise: 15525}}
+	d.ShipTo = &Party{Name: "Gift Receiver", Address: []string{"9 Other Road", "Town 400001"}}
+	if n := pages(render(t, d)); n != 1 {
+		t.Fatalf("pages = %d, want 1", n)
+	}
+}
+
+func TestRenderRunsOntoMorePages(t *testing.T) {
+	d := sample(t)
+	line := d.Lines[0]
+	line.Description = "A rather long description of a hand stitched leather belt that wraps onto a second line, size 34"
+	d.Lines = nil
+	for range 100 {
+		d.Lines = append(d.Lines, line)
+	}
+	if n := pages(render(t, d)); n < 3 {
+		t.Fatalf("100 lines gave %d pages", n)
+	}
+}
+
+func TestRenderKeepsTheSignatureSeeThrough(t *testing.T) {
+	if !bytes.Contains(render(t, sample(t)), []byte("/SMask")) {
+		t.Fatal("the signature lost its see-through background")
+	}
+	d := sample(t)
+	d.Seller.Signature = nil
+	render(t, d) // no signature leaves the space to sign by hand
+	d.Seller.Signature = []byte("not a picture")
+	if _, err := Render(d); err == nil {
+		t.Fatal("a broken signature printed")
+	}
+}
+
+func TestRenderRefusesAnIncompleteInvoice(t *testing.T) {
+	for name, edit := range map[string]func(*Doc){
+		"no number": func(d *Doc) { d.Number = "" },
+		"no date":   func(d *Doc) { d.Date = "" },
+		"no lines":  func(d *Doc) { d.Lines = nil },
+	} {
+		d := sample(t)
+		edit(&d)
+		if _, err := Render(d); !errors.Is(err, ErrNotPrintable) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
+func TestFontsCarryTheRupeeSign(t *testing.T) {
+	var buf sfnt.Buffer
+	for fam, path := range fontsByFamily {
+		data, err := fontFiles.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := sfnt.Parse(data)
+		if err != nil {
+			t.Fatalf("%s: %v", fam, err)
+		}
+		for _, r := range "₹0123456789,.·" {
+			if g, err := f.GlyphIndex(&buf, r); err != nil || g == 0 {
+				t.Errorf("%s has no %q", fam, r)
+			}
+		}
+	}
+}
+
+func TestHelpers(t *testing.T) {
+	if got := percent(1200); got != "12%" {
+		t.Errorf("percent 1200 = %q", got)
+	}
+	if got := percent(250); got != "2.5%" {
+		t.Errorf("percent 250 = %q", got)
+	}
+	if got := day("2026-04-01"); got != "1 Apr 2026" {
+		t.Errorf("day = %q", got)
+	}
+	if got := unitName("PRS"); got != "Pairs" {
+		t.Errorf("unit = %q", got)
+	}
+}
+
+// TestWriteSample writes a sample to look at by eye: INVOICE_PDF_SAMPLE=/path/to/dir go test -run TestWriteSample
+func TestWriteSample(t *testing.T) {
+	dir := os.Getenv("INVOICE_PDF_SAMPLE")
+	if dir == "" {
+		t.Skip("set INVOICE_PDF_SAMPLE to a folder to write sample PDFs")
+	}
+	d := sample(t)
+	if err := os.WriteFile(filepath.Join(dir, "invoice-one.pdf"), render(t, d), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range 30 {
+		d.Lines = append(d.Lines, d.Lines[0])
+	}
+	d.ShipTo = &Party{Name: "Gift Receiver", Address: []string{"9 Other Road", "Town 400001"}}
+	if err := os.WriteFile(filepath.Join(dir, "invoice-long.pdf"), render(t, d), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSignatureShrinksToFitButNeverGrows(t *testing.T) {
+	cases := []struct {
+		pw, ph int
+		w, h   float64
+	}{
+		{56, 18, 56, 18},     // small: kept at its own size
+		{600, 200, 156, 52},  // large: shrunk to the box height
+		{1200, 100, 180, 15}, // wide: shrunk to the box width
+	}
+	for _, c := range cases {
+		if w, h := fit(c.pw, c.ph, 180, 52); w != c.w || h != c.h {
+			t.Errorf("fit(%d, %d) = %v x %v, want %v x %v", c.pw, c.ph, w, h, c.w, c.h)
+		}
+	}
+}

@@ -20,6 +20,10 @@ describe("password rules", () => {
   it("shows no rule as met for an empty password", () => {
     expect(checkPassword("", "a@b.co").every((r) => !r.met)).toBe(true);
   });
+  it("counts by character like the server, so six emoji are not twelve", () => {
+    expect(passwordAcceptable("🤠🤠🤠🤠🤠🤠", "akash@norave.in")).toBe(false);
+    expect(passwordAcceptable("🤠🤠🤠🤠🤠🤠🤠🤠🤠🤠🤠🤠", "akash@norave.in")).toBe(true);
+  });
   it("accepts only when every rule is met", () => {
     expect(passwordAcceptable("Quiet-river-lamp-92", "akash@norave.in")).toBe(true);
     expect(passwordAcceptable("akash-akash-akash", "akash@norave.in")).toBe(false);

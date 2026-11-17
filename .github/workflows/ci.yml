@@ -4,18 +4,27 @@ name: CI and staging deploy
 # deploys to staging (Cloud Run, Singapore). Google login is keyless
 # (Workload Identity Federation): no key files live in GitHub.
 
+# A push that changes only docs or Markdown runs nothing, to stay inside the free
+# 2,000 build minutes a month (spend rule, 2026-11-17).
 on:
   push:
     branches: [dev]
+    paths-ignore: ["docs/**", "**/*.md"]
   pull_request:
     branches: [dev, main]
+    paths-ignore: ["docs/**", "**/*.md"]
+  # A production release is started by hand on main ("Run workflow" in GitHub, or
+  # gh workflow run ci.yml --ref main) after the owner asked for it. The free GitHub plan has no
+  # approval rule for private repos, so this button is the approval (spend rule, 2026-11-17).
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A production run on main is never cancelled half way (new database, old code).
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   backend:
@@ -134,18 +143,26 @@ jobs:
         env:
           R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
           MEDIA_PUBLIC_BASE_URL: ${{ vars.MEDIA_PUBLIC_BASE_URL }}
+          STORE_PUBLIC_URL: ${{ vars.STAGING_STORE_URL }}
         run: |
           # Media storage: the account and public address come from repository variables and are
           # skipped when empty. The two R2 keys are added only once their secrets hold a value, so
           # the deploy keeps working before the owner has run staging-secrets-from-env.sh (the
           # media routes then answer 503 and the rest of the app works).
-          ENV_VARS="APP_ENV=staging,LOG_FORMAT=json,PUBLIC_BASE_URL=$PUBLIC_URL,CORS_ALLOWED_ORIGINS=$PUBLIC_URL,TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA,R2_BUCKET=norave-media,R2_PRIVATE_BUCKET=norave-private"
+          ENV_VARS="APP_ENV=staging,LOG_FORMAT=json,PUBLIC_BASE_URL=$PUBLIC_URL,CORS_ALLOWED_ORIGINS=$PUBLIC_URL,TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA,NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA,R2_BUCKET=norave-media,R2_PRIVATE_BUCKET=norave-private"
           if [ -n "$R2_ACCOUNT_ID" ]; then ENV_VARS="$ENV_VARS,R2_ACCOUNT_ID=$R2_ACCOUNT_ID"; fi
           if [ -n "$MEDIA_PUBLIC_BASE_URL" ]; then ENV_VARS="$ENV_VARS,MEDIA_PUBLIC_BASE_URL=$MEDIA_PUBLIC_BASE_URL"; fi
           # GOMEMLIMIT stays below the 2Gi Cloud Run limit (1600MiB, about 80 percent) so the Go garbage collector
           # works harder before the container is killed for running out of memory while decoding large photos.
           ENV_VARS="$ENV_VARS,GOMEMLIMIT=1600MiB"
-          SECRETS="ORIGIN_SECRET=mc-origin-secret:latest,DATABASE_URL=mc-database-url:latest,SESSION_SECRET=mc-session-secret:latest,TOTP_ENCRYPTION_KEY=mc-totp-encryption-key:latest"
+          # Publish messages go straight to the store API (its run.app address). The store lets signed calls to
+          # /internal/v1/ past its origin lock; the public Worker address only forwards /v1, so it cannot be used.
+          STORE_INTERNAL_URL=$(gcloud run services describe store-api --project "$PROJECT" --region "$REGION" --format 'value(status.url)')
+          if [ -z "$STORE_INTERNAL_URL" ]; then echo "::error::Could not find the store-api address"; exit 1; fi
+          ENV_VARS="$ENV_VARS,STORE_INTERNAL_URL=$STORE_INTERNAL_URL"
+          # Preview links open the draft on the shopper facing store address.
+          ENV_VARS="$ENV_VARS,STORE_PUBLIC_URL=$STORE_PUBLIC_URL"
+          SECRETS="ORIGIN_SECRET=mc-origin-secret:latest,DATABASE_URL=mc-database-url:latest,SESSION_SECRET=mc-session-secret:latest,TOTP_ENCRYPTION_KEY=mc-totp-encryption-key:latest,VAULT_MASTER_KEY=mc-vault-master-key:latest,STORE_SECRETS_KEY=store-secrets-key:latest,INTERNAL_HMAC_KEYS=internal-hmac-keys:latest"
           # "No enabled version yet" (an empty answer) is told apart from a real failure such as
           # permission denied: the first deploys without the key, the second fails the step. The
           # github-deployer account may list the versions of these two secrets (roles/secretmanager.viewer,
@@ -172,7 +189,7 @@ jobs:
             --set-env-vars "$ENV_VARS" \
             --set-secrets "$SECRETS"
           # The worker job gets the same settings without the sign in secrets it never uses.
-          WORKER_SECRETS=$(echo "$SECRETS" | tr ',' '\n' | grep -vE '^(SESSION_SECRET|TOTP_ENCRYPTION_KEY)=' | paste -sd, -)
+          WORKER_SECRETS=$(echo "$SECRETS" | tr ',' '\n' | grep -vE '^(SESSION_SECRET|TOTP_ENCRYPTION_KEY|VAULT_MASTER_KEY|STORE_SECRETS_KEY)=' | paste -sd, -)
           echo "WORKER_ENV_VARS=$ENV_VARS" >> "$GITHUB_ENV"
           echo "WORKER_SECRETS=$WORKER_SECRETS" >> "$GITHUB_ENV"
 
@@ -206,3 +223,187 @@ jobs:
             echo "$svc direct: $code"
             test "$code" = 403
           done
+
+      - name: Brand photographs load through the image resizer
+        run: |
+          # The resizer fetches the photo from the website itself. If that inner request is refused,
+          # the dashboard photograph is blank while every page still answers 200, so check it here.
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$PUBLIC_URL/_next/image?url=%2Fbrand%2Fboots.webp&w=640&q=75")
+          echo "resized brand photo: $code"
+          test "$code" = 200
+
+  # Production (S15a P2): the same steps as the job above with the production project, addresses and keys.
+  # Runs only when started by hand on main (see workflow_dispatch above), never on a push.
+  # GitHub may only log in to norave-prod from main.
+  deploy-production:
+    needs: [backend, frontend, edge]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.PROD_GCP_PROJECT_ID != ''
+    environment:
+      name: production
+      url: ${{ vars.PROD_MC_URL }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: deploy-mc-production
+      cancel-in-progress: false
+    env:
+      PROJECT: ${{ vars.PROD_GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      IMAGES: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.PROD_GCP_PROJECT_ID }}/norave
+      PUBLIC_URL: ${{ vars.PROD_MC_URL }}
+      TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.PROD_GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.PROD_GCP_DEPLOYER }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Production is ready for Mission Control
+        run: |
+          # Checked before the migration, so a missing piece stops the release before anything changes.
+          if ! gcloud run services describe store-api --project "$PROJECT" --region "$REGION" --format 'value(status.url)' >/dev/null 2>&1; then
+            echo "::error::The store is not in production yet. Release norave-store first, then Mission Control."
+            exit 1
+          fi
+          for name in mc-turnstile-secret-key mc-r2-access-key-id mc-r2-secret-access-key; do
+            found=$(gcloud secrets versions list "$name" --project "$PROJECT" --filter 'state=enabled' --limit 1 --format 'value(name)')
+            if [ -z "$found" ]; then
+              echo "::error::Secret $name in $PROJECT has no value yet. Add it before releasing (see HOSTING-STATUS.md, Pending)."
+              exit 1
+            fi
+          done
+      - run: gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build and push the API image
+        uses: docker/build-push-action@v7
+        with:
+          context: backend
+          push: true
+          tags: ${{ env.IMAGES }}/mc-api:${{ env.TAG }}
+          build-args: VERSION=${{ env.TAG }}
+          cache-from: type=gha,scope=mc-api
+          cache-to: type=gha,mode=max,scope=mc-api
+
+      - name: Build and push the website image
+        uses: docker/build-push-action@v7
+        with:
+          context: frontend
+          push: true
+          tags: ${{ env.IMAGES }}/mc-web:${{ env.TAG }}
+          build-args: |
+            NEXT_PUBLIC_API_URL=same-origin
+            NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars.PROD_TURNSTILE_SITE_KEY }}
+            NEXT_PUBLIC_STORE_URL=${{ vars.PROD_URL }}
+          cache-from: type=gha,scope=mc-web
+          cache-to: type=gha,mode=max,scope=mc-web
+
+      - name: Run database migrations
+        run: |
+          gcloud run jobs deploy mc-migrate --quiet --project "$PROJECT" --region "$REGION" \
+            --image "$IMAGES/mc-api:$TAG" --command /app/migrate --args up \
+            --service-account "mc-migrate-run@$PROJECT.iam.gserviceaccount.com" \
+            --set-env-vars APP_ENV=production,LOG_FORMAT=json \
+            --set-secrets MIGRATION_DATABASE_URL=mc-migration-database-url:latest \
+            --cpu 1 --memory 512Mi --max-retries 0 --task-timeout 300s
+          gcloud run jobs execute mc-migrate --quiet --project "$PROJECT" --region "$REGION" --wait
+
+      - name: Deploy the API
+        env:
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          MEDIA_PUBLIC_BASE_URL: ${{ vars.PROD_MEDIA_URL }}
+          TURNSTILE_SITE_KEY: ${{ vars.PROD_TURNSTILE_SITE_KEY }}
+          STORE_PUBLIC_URL: ${{ vars.PROD_URL }}
+        run: |
+          # Media storage: the account and public address come from repository variables and are
+          # skipped when empty. The two R2 keys are added only once their secrets hold a value, so
+          # the deploy keeps working before the owner has run staging-secrets-from-env.sh (the
+          # media routes then answer 503 and the rest of the app works).
+          ENV_VARS="APP_ENV=production,LOG_FORMAT=json,PUBLIC_BASE_URL=$PUBLIC_URL,CORS_ALLOWED_ORIGINS=$PUBLIC_URL,NEXT_PUBLIC_TURNSTILE_SITE_KEY=$TURNSTILE_SITE_KEY,R2_BUCKET=norave-media,R2_PRIVATE_BUCKET=norave-private"
+          if [ -n "$R2_ACCOUNT_ID" ]; then ENV_VARS="$ENV_VARS,R2_ACCOUNT_ID=$R2_ACCOUNT_ID"; fi
+          if [ -n "$MEDIA_PUBLIC_BASE_URL" ]; then ENV_VARS="$ENV_VARS,MEDIA_PUBLIC_BASE_URL=$MEDIA_PUBLIC_BASE_URL"; fi
+          # GOMEMLIMIT stays below the 2Gi Cloud Run limit (1600MiB, about 80 percent) so the Go garbage collector
+          # works harder before the container is killed for running out of memory while decoding large photos.
+          ENV_VARS="$ENV_VARS,GOMEMLIMIT=1600MiB"
+          # Publish messages go straight to the store API (its run.app address). The store lets signed calls to
+          # /internal/v1/ past its origin lock; the public Worker address only forwards /v1, so it cannot be used.
+          STORE_INTERNAL_URL=$(gcloud run services describe store-api --project "$PROJECT" --region "$REGION" --format 'value(status.url)')
+          if [ -z "$STORE_INTERNAL_URL" ]; then echo "::error::Could not find the store-api address"; exit 1; fi
+          ENV_VARS="$ENV_VARS,STORE_INTERNAL_URL=$STORE_INTERNAL_URL"
+          # Preview links open the draft on the shopper facing store address.
+          ENV_VARS="$ENV_VARS,STORE_PUBLIC_URL=$STORE_PUBLIC_URL"
+          SECRETS="TURNSTILE_SECRET_KEY=mc-turnstile-secret-key:latest,ORIGIN_SECRET=mc-origin-secret:latest,DATABASE_URL=mc-database-url:latest,SESSION_SECRET=mc-session-secret:latest,TOTP_ENCRYPTION_KEY=mc-totp-encryption-key:latest,VAULT_MASTER_KEY=mc-vault-master-key:latest,STORE_SECRETS_KEY=store-secrets-key:latest,INTERNAL_HMAC_KEYS=internal-hmac-keys:latest"
+          # "No enabled version yet" (an empty answer) is told apart from a real failure such as
+          # permission denied: the first deploys without the key, the second fails the step. The
+          # github-deployer account may list the versions of these two secrets (roles/secretmanager.viewer,
+          # set in gcp-staging-setup.sh) but cannot read their values.
+          for pair in R2_ACCESS_KEY_ID=mc-r2-access-key-id R2_SECRET_ACCESS_KEY=mc-r2-secret-access-key; do
+            name="${pair#*=}"
+            if ! found=$(gcloud secrets versions list "$name" --project "$PROJECT" --filter 'state=enabled' --limit 1 --format 'value(name)' 2>"$RUNNER_TEMP/secret-list.err"); then
+              echo "::error::Could not list the versions of secret $name (is github-deployer allowed to list them? run gcp-staging-setup.sh again)"
+              cat "$RUNNER_TEMP/secret-list.err"
+              exit 1
+            fi
+            if [ -n "$found" ]; then
+              SECRETS="$SECRETS,${pair%%=*}=$name:latest"
+            else
+              echo "Secret $name has no enabled version yet, deploying without it"
+            fi
+          done
+          # 2Gi memory and a 60 second timeout: confirming an upload decodes and re-encodes a photo inside the request (two at once, up to 40 megapixels each).
+          gcloud run deploy mc-api --quiet --project "$PROJECT" --region "$REGION" \
+            --image "$IMAGES/mc-api:$TAG" \
+            --service-account "mc-api-run@$PROJECT.iam.gserviceaccount.com" \
+            --allow-unauthenticated --port 8080 --cpu 1 --memory 2Gi \
+            --min-instances 0 --max-instances 2 --concurrency 80 --cpu-throttling --timeout 60 \
+            --set-env-vars "$ENV_VARS" \
+            --set-secrets "$SECRETS"
+          # The worker job gets the same settings without the sign in secrets it never uses.
+          WORKER_SECRETS=$(echo "$SECRETS" | tr ',' '\n' | grep -vE '^(TURNSTILE_SECRET_KEY|SESSION_SECRET|TOTP_ENCRYPTION_KEY|VAULT_MASTER_KEY|STORE_SECRETS_KEY)=' | paste -sd, -)
+          echo "WORKER_ENV_VARS=$ENV_VARS" >> "$GITHUB_ENV"
+          echo "WORKER_SECRETS=$WORKER_SECRETS" >> "$GITHUB_ENV"
+
+      - name: Deploy the worker job
+        run: |
+          # Cloud Scheduler (mc-jobs-tick, set up by gcp-staging-setup.sh) starts this job every 30 minutes.
+          # "worker tick" runs every periodic job that is due, today the media upload cleanup.
+          gcloud run jobs deploy mc-worker --quiet --project "$PROJECT" --region "$REGION" \
+            --image "$IMAGES/mc-api:$TAG" --command /app/worker --args tick \
+            --service-account "mc-worker-run@$PROJECT.iam.gserviceaccount.com" \
+            --set-env-vars "$WORKER_ENV_VARS" \
+            --set-secrets "$WORKER_SECRETS" \
+            --cpu 1 --memory 512Mi --max-retries 0 --task-timeout 600s
+
+      - name: Deploy the website
+        run: |
+          API_URL=$(gcloud run services describe mc-api --project "$PROJECT" --region "$REGION" --format 'value(status.url)')
+          gcloud run deploy mc-web --quiet --project "$PROJECT" --region "$REGION" \
+            --image "$IMAGES/mc-web:$TAG" \
+            --service-account "mc-web-run@$PROJECT.iam.gserviceaccount.com" \
+            --allow-unauthenticated --port 8080 --cpu 1 --memory 512Mi \
+            --min-instances 0 --max-instances 2 --concurrency 80 --cpu-throttling --timeout 60 \
+            --set-env-vars "APP_ENV=production,API_URL_INTERNAL=$API_URL" \
+            --set-secrets ORIGIN_SECRET=mc-origin-secret:latest
+
+      - name: Direct run.app addresses must refuse traffic
+        run: |
+          for svc in mc-api mc-web; do
+            url=$(gcloud run services describe "$svc" --project "$PROJECT" --region "$REGION" --format 'value(status.url)')
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$url/")
+            echo "$svc direct: $code"
+            test "$code" = 403
+          done
+
+      - name: Brand photographs load through the image resizer
+        run: |
+          # Until Cloudflare sends mc.norave.in to production (P3) there is no public address to check.
+          live=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$PUBLIC_URL/" || true)
+          case "$live" in 2*|3*) ;; *) echo "$PUBLIC_URL is not live yet ($live), skipped"; exit 0 ;; esac
+          # The resizer fetches the photo from the website itself. If that inner request is refused,
+          # the dashboard photograph is blank while every page still answers 200, so check it here.
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$PUBLIC_URL/_next/image?url=%2Fbrand%2Fboots.webp&w=640&q=75")
+          echo "resized brand photo: $code"
+          test "$code" = 200

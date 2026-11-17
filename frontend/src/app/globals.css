@@ -20,8 +20,11 @@
   --color-border-strong: var(--border-strong);
   --color-ring: var(--ring);
   --color-overlay: var(--overlay);
+  --color-photo-shade: var(--photo-shade);
+  --color-photo-text: var(--photo-text);
   --color-danger: var(--danger);
   --color-success: var(--success);
+  --color-search-link: var(--search-link);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
 
@@ -57,6 +60,7 @@
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
   --font-display: var(--font-display);
   --font-heading: var(--font-display);
+  --font-wordmark: var(--font-wordmark);
 
   --radius-sm: var(--radius-sm);
   --radius-md: var(--radius-sm);

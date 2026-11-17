@@ -5,20 +5,35 @@
 package app
 
 import (
+	"context"
+	"log/slog"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/amazon"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/analytics"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/seller"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/leads"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/people"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/system"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/team"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/vault"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/vault/crypto"
 )
 
 // Params is what the wiring needs.
@@ -35,6 +50,31 @@ type Params struct {
 	// Media is the media library service. Nil means media storage is not set
 	// up, and the media routes answer 503.
 	Media *media.Service
+	// MediaBaseURL is the public address in front of media keys for catalog image links. Empty uses the
+	// configured MEDIA_PUBLIC_BASE_URL (tests set it to match their fake store).
+	MediaBaseURL string
+	// Testers replaces the connection test of an integration (tests use fakes).
+	Testers map[string]integrations.Tester
+	// AmazonLister and AmazonCreds replace the Selling Partner API reader and the saved keys (tests only).
+	AmazonLister func(amazon.Credentials) amazon.Lister
+	AmazonCreds  func(context.Context) (amazon.Credentials, error)
+	// LeadsSearcher and LeadsKey replace the Google Places client and the saved key (tests only).
+	LeadsSearcher func(key string) leads.Searcher
+	LeadsKey      func(context.Context) (string, error)
+	// Store sends the signed calls to the store. Nil builds it from STORE_INTERNAL_URL and INTERNAL_HMAC_KEYS;
+	// when those are missing the calls stay queued and the tick job sends them later. Tests pass a client that
+	// points at a fake store.
+	Store *outbox.Client
+	// InvoiceFiles and InvoiceMailer replace where printed invoices are kept and how they are emailed (tests only).
+	InvoiceFiles  invoice.Files
+	InvoiceMailer func(context.Context) (invoice.Mailer, error)
+	// TeamMailer replaces how invite links are emailed (tests only).
+	TeamMailer func(context.Context) (team.Mailer, error)
+	// AuthMailer replaces how forgot password links are emailed (tests only).
+	AuthMailer func(context.Context) (auth.Mailer, error)
+	// TestTurnstileKey, set only by tests, makes the Turnstile keys be saved and read
+	// under this integration key instead of the real one.
+	TestTurnstileKey string
 }
 
 // Wire connects sign in, the team, the audit log and the system card to deps.
@@ -42,25 +82,168 @@ type Params struct {
 // the session probe.
 func Wire(deps *httpapi.Deps, p Params) {
 	cfg := p.Config
+	// The sign in secret is read from the Vault first (both keys saved, cached 60 seconds), then the environment
+	// only when no secret is saved. A saved secret that cannot be read makes sign in answer 503.
+	secrets := integrations.NewTurnstileSecrets(p.Pool, cfg.VaultMasterKey, p.Now)
+	if p.TestTurnstileKey != "" {
+		secrets.UseIntegration(p.TestTurnstileKey)
+	}
 	ts := p.Turnstile
 	if ts == nil {
-		ts = auth.Cloudflare{Secret: cfg.TurnstileSecret}
+		cf := auth.Cloudflare{Secret: cfg.TurnstileSecret, SecretFunc: secrets.Secret, IsTest: config.IsTurnstileTestSecret}
+		if u, err := url.Parse(cfg.PublicBaseURL); err == nil {
+			cf.Hostname = u.Hostname() // a token solved on any other site is refused
+		}
+		if cf.Hostname == "" && cfg.Env != config.EnvDevelopment {
+			slog.Warn("Sign in robot check cannot confirm the site: PUBLIC_BASE_URL has no address", "env", cfg.Env)
+		}
+		// A test secret saved in the Vault cannot switch the check off in production.
+		cf.RefuseTests = cfg.Env == config.EnvProduction
+		ts = cf
+	}
+	// Nil services (keys not set up) make the Vault and Integrations routes answer 503.
+	var vaultSvc *vault.Service
+	var intSvc *integrations.Service
+	if cfg.VaultConfigured() {
+		keys := crypto.Keys{Master: cfg.VaultMasterKey, Store: cfg.StoreSecretsKey}
+		vaultSvc = vault.NewService(p.Pool, keys.Master, p.Now)
+		intSvc = integrations.NewService(p.Pool, keys, secrets, p.Now)
+		if p.TestTurnstileKey != "" {
+			intSvc.WithTurnstileLike(integrations.TurnstileLike(p.TestTurnstileKey))
+		}
+		for k, t := range p.Testers {
+			intSvc.WithTester(k, t)
+		}
+	}
+	mediaBase := p.MediaBaseURL
+	if mediaBase == "" {
+		mediaBase = cfg.MediaPublicBaseURL
+	}
+	// Profile pictures live in the media bucket, so they show only when media storage is set up.
+	avatarBase := ""
+	if p.Media != nil {
+		avatarBase = mediaBase
 	}
 	authSvc := auth.NewService(p.Pool, auth.Settings{
-		PublicBaseURL: cfg.PublicBaseURL, SessionSecret: cfg.SessionSecret, TOTPKey: cfg.TOTPKey, Dev: cfg.IsDev(),
+		PublicBaseURL: cfg.PublicBaseURL, SessionSecret: cfg.SessionSecret, TOTPKey: cfg.TOTPKey, Dev: cfg.IsDev(), AllowQA: cfg.Env == config.EnvDevelopment, DevSkip2FA: cfg.DevSkip2FA, LooseSignInLimits: cfg.LooseSignInLimits,
+		MediaBaseURL: avatarBase,
 	}, ts, p.Now)
+	store := p.Store
+	if store == nil {
+		store, _ = outbox.NewClient(cfg.StoreInternalURL, cfg.InternalKeys, nil, p.Now) // missing settings leave the calls queued
+	}
+	dispatcher := outbox.NewDispatcher(p.Pool, store)
+	catalogSvc := catalog.NewService(p.Pool, mediaBase, p.Now).WithOutbox(dispatcher)
+	if p.Media != nil {
+		catalogSvc.WithModels(p.Media)
+		catalogSvc.WithCutouts(p.Media.FillCutout)
+	}
+	siteSvc := site.NewService(p.Pool, mediaBase, p.Now).WithOutbox(dispatcher).WithPreview(cfg.InternalKeys, cfg.StorePublicURL, cfg.PublicBaseURL)
+	queue := outbox.NewQueue(p.Pool, dispatcher)
+	// The Amazon check reads its four keys from the Vault on each use, so saving them in Integrations is all
+	// it takes to connect.
+	amazonSvc := amazon.NewService(p.Pool, p.Now)
+	amazonIn, _ := integrations.Find(integrations.AmazonKey)
+	amazonSvc.Creds = func(ctx context.Context) (amazon.Credentials, error) {
+		vals, err := integrations.Values(ctx, p.Pool, cfg.VaultMasterKey, amazonIn)
+		return integrations.AmazonCredentials(vals), err
+	}
+	if p.AmazonLister != nil {
+		amazonSvc.NewLister = p.AmazonLister
+	}
+	if p.AmazonCreds != nil {
+		amazonSvc.Creds = p.AmazonCreds
+	}
+	// Leads read the Google Places key from the Vault on each search, like the Amazon check.
+	leadsSvc := leads.NewService(p.Pool, p.Now)
+	leadsSvc.Scraper = leads.NewScraper()
+	placesIn, _ := integrations.Find(integrations.GooglePlacesKey)
+	leadsSvc.Key = func(ctx context.Context) (string, error) {
+		vals, err := integrations.Values(ctx, p.Pool, cfg.VaultMasterKey, placesIn)
+		return vals["api_key"], err
+	}
+	if p.LeadsSearcher != nil {
+		leadsSvc.NewSearcher = p.LeadsSearcher
+	}
+	if p.LeadsKey != nil {
+		leadsSvc.Key = p.LeadsKey
+	}
+	// Invoices: printed copies go to the private bucket beside the media; email reads the Resend settings from the
+	// Vault on each send, so saving the key in Integrations switches it on.
+	invoiceSvc := invoice.NewService(p.Pool, p.Now)
+	switch {
+	case p.InvoiceFiles != nil:
+		invoiceSvc.WithFiles(p.InvoiceFiles, "test-private")
+	case p.Media != nil:
+		invoiceSvc.WithFiles(p.Media.Private())
+	}
+	// Email goes through Gmail when it is set up in Integrations, otherwise Resend, read on each send.
+	invoiceMailer := func(ctx context.Context) (invoice.Mailer, error) {
+		if p.InvoiceMailer != nil {
+			return p.InvoiceMailer(ctx)
+		}
+		m, err := integrations.MailerNow(ctx, p.Pool, cfg.VaultMasterKey)
+		return invoice.Mailer{Sender: m.Sender, From: m.From}, err
+	}
+	invoiceSvc.WithMailer(invoiceMailer)
+	// The words of customer emails come from the published site, and the test email in the site editor goes out
+	// through the same sender (so a test never uses the real one). Plain functions, so the sending packages never
+	// import the site package.
+	invoiceSvc.WithTemplate(func(ctx context.Context, kind string, vals map[string]string, info invoice.TemplateInfo) (string, string, string, error) {
+		return siteSvc.CustomerEmail(ctx, kind, vals, info.Brand, info.ContactEmail)
+	})
+	siteSvc.WithMailer(func(ctx context.Context) (site.Mailer, error) {
+		m, err := invoiceMailer(ctx)
+		return site.Mailer{Sender: m.Sender, From: m.From}, err
+	})
 	teamSvc := team.NewService(p.Pool, cfg.PublicBaseURL, cfg.IsDev(), p.Now)
+	if p.Media != nil {
+		// A member deleted for good takes their profile picture file with them.
+		teamSvc.WithAvatarDrop(p.Media.DropAvatar)
+	}
+	// Forgot password links go out the same way as invoices and invites.
+	authSvc.WithMailer(func(ctx context.Context) (auth.Mailer, error) {
+		if p.AuthMailer != nil {
+			return p.AuthMailer(ctx)
+		}
+		m, err := integrations.MailerNow(ctx, p.Pool, cfg.VaultMasterKey)
+		return auth.Mailer{Sender: m.Sender, From: m.From}, err
+	})
+	// Invite links are emailed the same way as invoices.
+	teamSvc.WithMailer(func(ctx context.Context) (team.Mailer, error) {
+		if p.TeamMailer != nil {
+			return p.TeamMailer(ctx)
+		}
+		m, err := integrations.MailerNow(ctx, p.Pool, cfg.VaultMasterKey)
+		return team.Mailer{Sender: m.Sender, From: m.From}, err
+	})
 	chain := auth.NewChain(authSvc, cfg.SessionSecret, cfg.PublicBaseURL)
 	deps.LongTimeout, deps.LongRoute = media.LongTimeout, media.IsLongRoute
 
 	deps.V1Chain = append([]func(http.Handler) http.Handler{audit.Middleware}, chain.Middlewares()...)
 	deps.RequireAuth = auth.RequireAuth
-	deps.MountPublic = func(r chi.Router) { auth.PublicRoutes(r, authSvc) }
+	deps.MountPublic = func(r chi.Router) {
+		auth.PublicRoutes(r, authSvc)
+		integrations.PublicRoutes(r, secrets, cfg.TurnstileSiteKey)
+	}
 	deps.Mount = func(r chi.Router) {
+		stepUp := auth.RequireStepUp(authSvc.Now)
 		auth.ProtectedRoutes(r, authSvc)
-		team.Routes(r, teamSvc, auth.RequireStepUp(authSvc.Now))
+		vault.Routes(r, vaultSvc, stepUp)
+		integrations.Routes(r, intSvc, stepUp)
+		team.Routes(r, teamSvc, stepUp)
 		audit.Routes(r, dbq.New(p.Pool), auth.Require(auth.PermAuditView))
 		media.Routes(r, p.Media)
+		catalog.Routes(r, catalogSvc)
+		catalog.BatchRoutes(r, catalogSvc, stepUp)
+		site.Routes(r, siteSvc)
+		outbox.Routes(r, queue)
+		amazon.Routes(r, amazonSvc)
+		leads.Routes(r, leadsSvc, stepUp)
+		analytics.Routes(r, analytics.NewService(p.Pool, cfg.StoreSecretsKey, cfg.StorePublicURL, p.Now), stepUp)
+		seller.Routes(r, seller.NewService(p.Pool, mediaBase, nil), stepUp)
+		invoice.Routes(r, invoiceSvc)
+		people.Routes(r, people.NewService(p.Pool, p.Now), stepUp)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Require(auth.PermSystemView))
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger})

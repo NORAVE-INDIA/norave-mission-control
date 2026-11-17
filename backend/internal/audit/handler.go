@@ -16,7 +16,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
 )
 
-// istZone is India Standard Time, which the Audit log page filters by.
+// istZone is IST (UTC+5:30), which the Audit log page filters by.
 var istZone = time.FixedZone("IST", 5*3600+30*60)
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)

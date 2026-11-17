@@ -27,14 +27,17 @@ var scrubRules = []struct {
 	// Invite tokens in an API path (/v1/auth/invites/<token>/accept), for
 	// example inside a Go network error that prints the full URL.
 	{regexp.MustCompile(`(/invites/)[A-Za-z0-9_-]{20,}`), "${1}[redacted]"},
+	// Password reset tokens, the same way (/v1/auth/password/reset/<token>).
+	{regexp.MustCompile(`(/reset/)[A-Za-z0-9_-]{20,}`), "${1}[redacted]"},
 }
 
 // scrubHints are cheap substring checks so ordinary lines skip the regexes.
-var scrubHints = []string{"=", "://", "earer", "rzp_", "re_", "AIza", "sk-", "sk_", "/invites/", "ghp_", "gho_", "glpat", "eyJ"}
+var scrubHints = []string{"=", "://", "earer", "rzp_", "re_", "AIza", "sk-", "sk_", "/invites/", "/reset/", "ghp_", "gho_", "glpat", "eyJ"}
 
 // Scrub removes credentials from s. Exported so other packages can clean text
 // they put in an API response or a stored record.
 func Scrub(s string) string {
+	s = redactRegistered(s)
 	hit := false
 	for _, h := range scrubHints {
 		if strings.Contains(s, h) {

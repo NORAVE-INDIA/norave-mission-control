@@ -3,16 +3,28 @@ package auth
 import "testing"
 
 func TestPermissionMatrix(t *testing.T) {
-	all := []Permission{PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage}
+	all := []Permission{PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
+		PermVaultView, PermVaultManage, PermVaultReveal, PermIntegrationsView, PermIntegrationsManage,
+		PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange,
+		PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage}
 	want := map[string]map[Permission]bool{
 		"owner": {PermDashboardView: true, PermSystemView: true, PermTeamView: true, PermTeamManage: true, PermAuditView: true,
-			PermMediaView: true, PermMediaManage: true},
+			PermMediaView: true, PermMediaManage: true, PermVaultView: true, PermVaultManage: true, PermVaultReveal: true,
+			PermIntegrationsView: true, PermIntegrationsManage: true,
+			PermCatalogView: true, PermCatalogManage: true, PermStockAdjust: true, PermPriceChange: true,
+			PermContentView: true, PermContentEdit: true, PermPublishRun: true, PermPublishRestore: true, PermOutboxManage: true},
+		// Admins see the Integrations screen but never the Vault and cannot save keys.
 		"admin": {PermDashboardView: true, PermSystemView: true, PermTeamView: true, PermTeamManage: true, PermAuditView: true,
-			PermMediaView: true, PermMediaManage: true},
-		"editor":     {PermDashboardView: true, PermSystemView: true, PermMediaView: true, PermMediaManage: true},
-		"operations": {PermDashboardView: true, PermSystemView: true, PermMediaView: true},
-		"finance":    {PermDashboardView: true, PermSystemView: true, PermMediaView: true},
-		"viewer":     {PermDashboardView: true, PermSystemView: true, PermMediaView: true},
+			PermMediaView: true, PermMediaManage: true, PermIntegrationsView: true,
+			PermCatalogView: true, PermCatalogManage: true, PermStockAdjust: true, PermPriceChange: true,
+			PermContentView: true, PermContentEdit: true, PermPublishRun: true, PermPublishRestore: true, PermOutboxManage: true},
+		// Editors edit the catalog but never prices or stock, operations adjust stock but cannot edit products.
+		// Editors publish but never restore a version, operations, finance and viewer only look.
+		"editor": {PermDashboardView: true, PermSystemView: true, PermMediaView: true, PermMediaManage: true, PermCatalogView: true, PermCatalogManage: true,
+			PermContentView: true, PermContentEdit: true, PermPublishRun: true},
+		"operations": {PermDashboardView: true, PermSystemView: true, PermMediaView: true, PermCatalogView: true, PermStockAdjust: true, PermContentView: true},
+		"finance":    {PermDashboardView: true, PermSystemView: true, PermMediaView: true, PermCatalogView: true, PermContentView: true},
+		"viewer":     {PermDashboardView: true, PermSystemView: true, PermMediaView: true, PermCatalogView: true, PermContentView: true},
 	}
 	for role, perms := range want {
 		for _, p := range all {
@@ -37,7 +49,7 @@ func TestPermissionsDefaultDeny(t *testing.T) {
 	if got := PermissionsFor("nobody"); len(got) != 0 {
 		t.Errorf("unknown role must have no permissions, got %v", got)
 	}
-	if got := PermissionsFor("viewer"); len(got) != 3 || got[0] != "dashboard.view" || got[2] != "media.view" {
+	if got := PermissionsFor("viewer"); len(got) != 8 || got[0] != "dashboard.view" || got[2] != "media.view" || got[3] != "catalog.view" || got[4] != "content.view" || got[5] != "amazon.view" || got[6] != "analytics.view" || got[7] != "batches.view" {
 		t.Errorf("viewer permissions = %v", got)
 	}
 }
@@ -51,6 +63,74 @@ func TestValidRole(t *testing.T) {
 	for _, r := range []string{"", "Owner", "root"} {
 		if ValidRole(r) {
 			t.Errorf("%q should be invalid", r)
+		}
+	}
+}
+
+// Everyone can look at the Amazon check; only owners, admins and editors can run one.
+func TestAmazonPermissions(t *testing.T) {
+	for role, want := range map[string]bool{"owner": true, "admin": true, "editor": true, "operations": false, "finance": false, "viewer": false} {
+		if !Can(role, PermAmazonView) {
+			t.Errorf("%s must see the Amazon check", role)
+		}
+		if Can(role, PermAmazonCheck) != want {
+			t.Errorf("%s running a check = %v, want %v", role, !want, want)
+		}
+	}
+}
+
+// Seller details and invoices: owners do everything; admins see and issue but never cancel or change the seller;
+// finance sees, issues and cancels; everyone else is refused.
+func TestInvoicePermissions(t *testing.T) {
+	type row struct{ sellerView, sellerManage, view, issue, cancel bool }
+	want := map[string]row{
+		"owner":      {true, true, true, true, true},
+		"admin":      {true, false, true, true, false},
+		"finance":    {true, false, true, true, true},
+		"editor":     {},
+		"operations": {},
+		"viewer":     {},
+	}
+	for role, w := range want {
+		got := row{Can(role, PermSellerView), Can(role, PermSellerManage), Can(role, PermInvoicesView), Can(role, PermInvoicesIssue), Can(role, PermInvoicesCancel)}
+		if got != w {
+			t.Errorf("%s: got %+v, want %+v", role, got, w)
+		}
+	}
+}
+
+func TestAnalyticsPermissions(t *testing.T) {
+	for _, role := range []string{RoleOwner, RoleAdmin, RoleEditor, RoleOperations, RoleFinance, RoleViewer} {
+		if !Can(role, PermAnalyticsView) {
+			t.Errorf("%s must see visits", role)
+		}
+		want := role == RoleOwner || role == RoleAdmin
+		if Can(role, PermAnalyticsManage) != want {
+			t.Errorf("%s manage = %v, want %v", role, !want, want)
+		}
+	}
+}
+
+func TestPeoplePermissions(t *testing.T) {
+	want := map[string][2]bool{ // view, manage
+		"owner": {true, true}, "admin": {true, true}, "operations": {true, false},
+		"editor": {false, false}, "finance": {false, false}, "viewer": {false, false},
+	}
+	for role, w := range want {
+		if Can(role, PermPeopleView) != w[0] || Can(role, PermPeopleManage) != w[1] {
+			t.Errorf("%s: view %v manage %v", role, Can(role, PermPeopleView), Can(role, PermPeopleManage))
+		}
+	}
+}
+
+func TestBatchPermissions(t *testing.T) {
+	want := map[string][2]bool{ // view, manage
+		"owner": {true, true}, "admin": {true, true}, "operations": {true, false},
+		"editor": {true, false}, "finance": {true, false}, "viewer": {true, false},
+	}
+	for role, w := range want {
+		if Can(role, PermBatchesView) != w[0] || Can(role, PermBatchesManage) != w[1] {
+			t.Errorf("%s: view %v manage %v", role, Can(role, PermBatchesView), Can(role, PermBatchesManage))
 		}
 	}
 }

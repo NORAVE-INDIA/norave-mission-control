@@ -9,7 +9,8 @@ export const apiErrorSchema = z.object({
   error: z.object({
     code: z.string(),
     message: z.string(),
-    fields: z.record(z.string(), z.string()).optional(),
+    // Most values are sentences. `items` (NOT_READY) is a list, read by the publish dialog.
+    fields: z.record(z.string(), z.unknown()).optional(),
     request_id: z.string().optional(),
   }),
 });
@@ -24,6 +25,8 @@ export class ApiError extends Error {
     readonly fields?: Record<string, string>,
     /** Seconds to wait, from the Retry-After header on 429 answers. */
     readonly retryAfter?: number,
+    /** The list a NOT_READY answer carries in fields.items, not yet checked. */
+    readonly items?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -46,6 +49,8 @@ type RequestOptions = {
   redirectOn401?: boolean;
   /** Longer than the usual 10 seconds, for calls that do real work on the server (image processing). */
   timeoutMs?: number;
+  /** Extra headers, for example Idempotency-Key on price and stock changes so a retry never repeats them. */
+  headers?: Record<string, string>;
 };
 
 /** For answers with no body (204). */
@@ -92,8 +97,11 @@ async function request<T>(
   retried = false,
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  // A file upload (FormData) sets its own multipart Content-Type with the boundary.
+  const isForm = typeof FormData !== "undefined" && body instanceof FormData;
+  if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  if (opts.headers) Object.assign(headers, opts.headers);
   const timeout = AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS);
 
   let res: Response;
@@ -101,7 +109,7 @@ async function request<T>(
     res = await fetch(apiUrl(path), {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       credentials: "include",
       signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
     });
@@ -118,7 +126,9 @@ async function request<T>(
       if (await stepUpHandler()) return request(method, path, body, schema, opts, true);
     }
     const wait = Number(res.headers.get("Retry-After"));
-    throw new ApiError(res.status, e.code, e.message, e.request_id, e.fields, Number.isFinite(wait) && wait > 0 ? wait : undefined);
+    const texts: Record<string, string> = {};
+    for (const [name, value] of Object.entries(e.fields ?? {})) if (typeof value === "string") texts[name] = value;
+    throw new ApiError(res.status, e.code, e.message, e.request_id, e.fields ? texts : undefined, Number.isFinite(wait) && wait > 0 ? wait : undefined, e.fields?.items);
   }
   const parsed = schema.safeParse(json);
   if (!parsed.success) throw new ApiError(502, "BAD_SHAPE", "The server sent data in an unexpected shape.");
@@ -133,6 +143,47 @@ export function apiGet<T>(path: string, schema: z.ZodType<T>, signal?: AbortSign
 /** The one way the browser changes anything. Sends the CSRF token and parses the answer. */
 export function apiSend<T>(method: Exclude<Method, "GET">, path: string, body: unknown, schema: z.ZodType<T>, opts?: RequestOptions): Promise<T> {
   return request(method, path, body, schema, opts);
+}
+
+/** A file the server sent: its bytes and the name it suggested. */
+export type Download = { blob: Blob; fileName: string };
+
+/**
+ * Fetches a file behind sign in (a download of a list). Like every call it asks for a fresh code when the server
+ * wants one and then tries again. The browser saves the result with saveDownload.
+ */
+export async function apiDownload(path: string, retried = false): Promise<Download> {
+  let res: Response;
+  try {
+    res = await fetch(apiUrl(path), { method: "GET", credentials: "include", signal: AbortSignal.timeout(20_000) });
+  } catch {
+    throw new ApiError(0, "UNREACHABLE", "Mission Control's server could not be reached.");
+  }
+  if (!res.ok) {
+    const json: unknown = await res.json().catch(() => null);
+    const parsed = apiErrorSchema.safeParse(json);
+    if (!parsed.success) throw new ApiError(res.status, "UNKNOWN", "The server sent an unexpected answer.");
+    const e = parsed.data.error;
+    if (res.status === 401 && e.code === "UNAUTHENTICATED") onUnauthenticated();
+    if (res.status === 403 && e.code === "STEP_UP_REQUIRED" && !retried && stepUpHandler) {
+      if (await stepUpHandler()) return apiDownload(path, true);
+    }
+    throw new ApiError(res.status, e.code, e.message, e.request_id);
+  }
+  const named = /filename="?([^";]+)"?/i.exec(res.headers.get("Content-Disposition") ?? "")?.[1];
+  return { blob: await res.blob(), fileName: named ?? "download" };
+}
+
+/** Hands a downloaded file to the browser to save. */
+export function saveDownload({ blob, fileName }: Download) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** Plain words for any error, for showing to the team. */

@@ -14,8 +14,10 @@ export function emailLocalPart(email: string): string {
  */
 export function checkPassword(password: string, email: string): PasswordRule[] {
   const local = emailLocalPart(email);
+  // Counted by character like the server, so an emoji counts once, not twice.
+  const length = [...password].length;
   return [
-    { id: "length", label: `${PASSWORD_MIN} to ${PASSWORD_MAX} characters`, met: password.length >= PASSWORD_MIN && password.length <= PASSWORD_MAX },
+    { id: "length", label: `${PASSWORD_MIN} to ${PASSWORD_MAX} characters`, met: length >= PASSWORD_MIN && length <= PASSWORD_MAX },
     {
       id: "email",
       label: "Does not contain the first part of your email",

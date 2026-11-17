@@ -1,0 +1,134 @@
+package people
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+)
+
+// Routes registers the people and list routes. Looking needs people.view; downloading a list, marking it as told
+// and removing a person need people.manage, and the download and the removal also ask for a fresh code or password
+// (stepUp). A nil service registers nothing.
+func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
+	if s == nil {
+		return
+	}
+	view := r.With(auth.Require(auth.PermPeopleView))
+	manage := r.With(auth.Require(auth.PermPeopleManage))
+	ctx10 := func(r *http.Request) (context.Context, context.CancelFunc) {
+		return context.WithTimeout(r.Context(), 10*time.Second)
+	}
+
+	view.Get("/people", func(w http.ResponseWriter, r *http.Request) {
+		page, size, ok := paging(w, r)
+		if !ok {
+			return
+		}
+		q := r.URL.Query()
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.List(ctx, Filter{List: q.Get("list"), Q: q.Get("q"), From: q.Get("from"), To: q.Get("to"), Page: page, Size: size})
+		reply(w, r, out, err)
+	})
+	view.Get("/people/{id}", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		p, _ := auth.FromContext(r.Context())
+		out, err := s.Get(ctx, actorOf(r), auth.Can(p.Role, auth.PermPeopleManage), chi.URLParam(r, "id"))
+		reply(w, r, out, err)
+	})
+	view.Get("/people/of-visit/{id}", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		id, err := s.PersonOfVisit(ctx, chi.URLParam(r, "id"))
+		reply(w, r, map[string]any{"person_id": nilIfEmpty(id)}, err)
+	})
+	manage.With(stepUp).Delete("/people/{id}", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		if err := s.Remove(ctx, actorOf(r), chi.URLParam(r, "id")); err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	view.Get("/lists", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		items, err := s.Lists(ctx)
+		reply(w, r, map[string]any{"lists": items}, err)
+	})
+	view.Get("/lists/{kind}/{id}/days", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Days(ctx, chi.URLParam(r, "kind"), chi.URLParam(r, "id"), q.Get("from"), q.Get("to"))
+		reply(w, r, out, err)
+	})
+	// The list streams through Mission Control behind sign in, never as a public link.
+	manage.With(stepUp).Get("/lists/{kind}/{id}/export", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		f, err := s.Export(ctx, actorOf(r), chi.URLParam(r, "kind"), chi.URLParam(r, "id"))
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(f.Name))
+		w.Header().Set("Content-Length", strconv.Itoa(len(f.Bytes)))
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(f.Bytes)
+	})
+	manage.Post("/lists/{kind}/{id}/told", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		n, err := s.MarkTold(ctx, actorOf(r), chi.URLParam(r, "kind"), chi.URLParam(r, "id"))
+		reply(w, r, map[string]int{"marked": n}, err)
+	})
+}
+
+func actorOf(r *http.Request) Actor {
+	p, _ := auth.FromContext(r.Context())
+	return Actor{ID: p.StaffID, Name: p.FullName}
+}
+
+func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, v)
+}
+
+// paging reads page (from 1) and size (10, 20, 50 or 100; 20 when not given).
+func paging(w http.ResponseWriter, r *http.Request) (page, size int, ok bool) {
+	page, size = 1, 20
+	bad := func(field, msg string) (int, int, bool) {
+		httpapi.Fail(w, r, invalid(map[string]string{field: msg}))
+		return 0, 0, false
+	}
+	if v := r.URL.Query().Get("page"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 100000 {
+			return bad("page", "Use a page number from 1.")
+		}
+		page = n
+	}
+	if v := r.URL.Query().Get("size"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || (n != 10 && n != 20 && n != 50 && n != 100) {
+			return bad("size", "Use 10, 20, 50 or 100 a page.")
+		}
+		size = n
+	}
+	return page, size, true
+}

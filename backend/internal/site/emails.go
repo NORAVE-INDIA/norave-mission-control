@@ -1,0 +1,330 @@
+package site
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/mail"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/publish"
+)
+
+// Customer emails (S6f): the words of every email NORAVE sends to a customer, edited here and kept in the site
+// payload under "emails" ({"invoice": {"subject": "...", "body": "..."}}). Only what differs from the default
+// below is stored, so a missing kind or field means the built in wording and a later change to a default still
+// reaches an owner who never edited it. A sent email uses the published wording only.
+//
+// To add an email (login code, order confirmed, shipped): add one emailKind to emailKinds. The screen, the
+// checks, the history, the preview and the test email all read the list. The sending code asks for its kind
+// through Service.CustomerEmail; no sending package imports this one, the app wires a plain function.
+
+// emailDetail is one thing the wording can fill in, written {name}.
+type emailDetail struct {
+	Name     string
+	Label    string // what the owner sees on the chip, "Customer name"
+	Sample   string // what the preview shows
+	Max      int    // most letters a real value may have, 0 for the default
+	Required bool   // a save that drops it is refused (the login code email cannot lose its code)
+}
+
+// emailKind is one email: its words by default and the details it can use.
+type emailKind struct {
+	Key     string
+	Title   string // "Invoice email"
+	When    string // one plain sentence: when it is sent
+	Subject string
+	Body    string
+	Details []emailDetail
+}
+
+const (
+	maxEmailSubject = 120
+	maxEmailBody    = 2000
+	defaultMaxValue = 80
+)
+
+var emailKinds = []emailKind{
+	{
+		Key:     "invoice",
+		Title:   "Invoice email",
+		When:    "Sent when you email an invoice to a customer from Money, Invoices.",
+		Subject: "Your {brand} invoice {invoice_number}",
+		// A new line in the wording is a new line in the email, so the signature needs no special marks.
+		Body: "Hello {customer_name},\n\nYour invoice {invoice_number} dated {invoice_date} for {total} is attached.\n\n{reply_line}\n\nThank you,\n{brand}",
+		Details: []emailDetail{
+			{Name: "customer_name", Label: "Customer name", Sample: "Harpreet Kaur"},
+			{Name: "invoice_number", Label: "Invoice number", Sample: "NRV/26-27/00001"},
+			{Name: "invoice_date", Label: "Invoice date", Sample: "14 Nov 2026"},
+			{Name: "total", Label: "Total", Sample: "₹1,499"},
+			{Name: "brand", Label: "Brand name", Sample: "NORAVE"},
+			// Empty when the seller has no invoice email, so the sentence only appears when replies can arrive.
+			{Name: "reply_line", Label: "Reply note", Sample: "If anything on it looks wrong, reply to this email.", Max: 200},
+		},
+	},
+}
+
+func emailKindOf(key string) (emailKind, bool) {
+	for _, k := range emailKinds {
+		if k.Key == key {
+			return k, true
+		}
+	}
+	return emailKind{}, false
+}
+
+// EmailTemplate is the subject and body of one email.
+type EmailTemplate struct {
+	Subject string `json:"subject"`
+	Body    string `json:"body"`
+}
+
+// Emails is the wording of every email by kind, as a customer would get it (stored or default).
+type Emails map[string]EmailTemplate
+
+// EmailPlaceholder is a detail as the screen needs it.
+type EmailPlaceholder struct {
+	Name     string `json:"name"`
+	Label    string `json:"label"`
+	Required bool   `json:"required"`
+}
+
+// EmailKindInfo is one email as the screen needs it, so a new kind needs no change in the frontend.
+type EmailKindInfo struct {
+	Key            string             `json:"key"`
+	Title          string             `json:"title"`
+	When           string             `json:"when"`
+	DefaultSubject string             `json:"default_subject"`
+	DefaultBody    string             `json:"default_body"`
+	Placeholders   []EmailPlaceholder `json:"placeholders"`
+}
+
+func emailKindInfos() []EmailKindInfo {
+	out := make([]EmailKindInfo, 0, len(emailKinds))
+	for _, k := range emailKinds {
+		info := EmailKindInfo{Key: k.Key, Title: k.Title, When: k.When, DefaultSubject: k.Subject, DefaultBody: k.Body, Placeholders: []EmailPlaceholder{}}
+		for _, d := range k.Details {
+			info.Placeholders = append(info.Placeholders, EmailPlaceholder{Name: d.Name, Label: d.Label, Required: d.Required})
+		}
+		out = append(out, info)
+	}
+	return out
+}
+
+func (k emailKind) detailNames() []string {
+	out := make([]string, len(k.Details))
+	for i, d := range k.Details {
+		out[i] = d.Name
+	}
+	return out
+}
+
+// friendlyDetails lists what a person can fill in with the exact braces, "Customer name {customer_name}, ...".
+func (k emailKind) friendlyDetails() string {
+	parts := make([]string, len(k.Details))
+	for i, d := range k.Details {
+		parts[i] = d.Label + " {" + d.Name + "}"
+	}
+	return strings.Join(parts, ", ")
+}
+
+// checkEmailTemplate validates one email's words and returns them cleaned, with every refusal under the key of
+// its field (emails.invoice.subject, emails.invoice.body). The letters counted are the ones a reader sees, and
+// a detail counts as one.
+func checkEmailTemplate(k emailKind, t EmailTemplate) (EmailTemplate, map[string]string) {
+	bad := map[string]string{}
+	subjectKey, bodyKey := "emails."+k.Key+".subject", "emails."+k.Key+".body"
+	subject, okSubject := catalog.CleanText(t.Subject, false)
+	body, okBody := catalog.CleanText(t.Body, true)
+	switch {
+	case !okSubject:
+		bad[subjectKey] = "Keep the subject on one line, without special characters."
+	case mail.HasPrivate(subject) || mail.HasBidi(subject):
+		bad[subjectKey] = "Remove the special characters from the subject."
+	}
+	switch {
+	case !okBody:
+		bad[bodyKey] = "Remove the special characters."
+	case mail.HasPrivate(body) || mail.HasBidi(body):
+		bad[bodyKey] = "Remove the special characters."
+	}
+	names := k.detailNames()
+	if _, done := bad[subjectKey]; !done {
+		if msg := k.checkSubject(subject, names); msg != "" {
+			bad[subjectKey] = msg
+		}
+	}
+	if _, done := bad[bodyKey]; !done {
+		if msg := k.checkBody(body, names); msg != "" {
+			bad[bodyKey] = msg
+		}
+	}
+	if _, done := bad[bodyKey]; !done {
+		for _, d := range k.Details {
+			if d.Required && !strings.Contains(subject+body, "{"+d.Name+"}") {
+				bad[bodyKey] = fmt.Sprintf("This email needs {%s} (%s) in it.", d.Name, strings.ToLower(d.Label))
+				break
+			}
+		}
+	}
+	return EmailTemplate{Subject: subject, Body: body}, bad
+}
+
+// unknownDetail is the first {name} in text that the email cannot fill in, in the order written.
+func (k emailKind) unknownDetail(text string) string {
+	known := k.detailNames()
+	for _, n := range mail.FindDetails(text) {
+		if !contains(known, n) {
+			return n
+		}
+	}
+	return ""
+}
+
+func (k emailKind) unknownMessage(name string) string {
+	return fmt.Sprintf("{%s} is not available in this email. You can fill in: %s.", name, k.friendlyDetails())
+}
+
+func (k emailKind) checkSubject(subject string, names []string) string {
+	if n := k.unknownDetail(subject); n != "" {
+		return k.unknownMessage(n)
+	}
+	if utf8.RuneCountInString(subject) > maxEmailSubject*rawFactor {
+		return fmt.Sprintf("Keep the subject to %d letters or fewer.", maxEmailSubject)
+	}
+	n := utf8.RuneCountInString(mail.Protect(subject, names))
+	switch {
+	case n == 0:
+		return "Write a subject."
+	case n > maxEmailSubject:
+		return fmt.Sprintf("Keep the subject to %d letters or fewer. This is %d.", maxEmailSubject, n)
+	}
+	return ""
+}
+
+func (k emailKind) checkBody(body string, names []string) string {
+	if utf8.RuneCountInString(body) > maxEmailBody*rawFactor {
+		return fmt.Sprintf("Keep the email to %d letters or fewer.", maxEmailBody)
+	}
+	if n := k.unknownDetail(body); n != "" {
+		return k.unknownMessage(n)
+	}
+	protected := mail.Protect(body, names)
+	if mail.DetailInAddress(protected) {
+		return "A link address cannot hold a detail like {customer_name}. Use it in the words of the link instead."
+	}
+	if strings.TrimSpace(protected) == "" {
+		return "Write the email."
+	}
+	return markdownField(protected, mdText, "email", maxEmailBody)
+}
+
+// checkEmails validates the kinds a save carries. The answer holds one entry per kind sent: nil means "back to
+// the default" (a kind equal to its default, or with both fields empty), else only the fields that differ.
+func checkEmails(in map[string]EmailTemplate) (map[string]any, map[string]string) {
+	patch := map[string]any{}
+	bad := map[string]string{}
+	keys := make([]string, 0, len(in))
+	for key := range in {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		k, ok := emailKindOf(key)
+		if !ok {
+			bad["emails."+key] = "That email does not exist."
+			continue
+		}
+		t := in[key]
+		if strings.TrimSpace(t.Subject) == "" && strings.TrimSpace(t.Body) == "" {
+			patch[key] = nil
+			continue
+		}
+		clean, more := checkEmailTemplate(k, t)
+		merge(bad, more)
+		if len(more) > 0 {
+			continue
+		}
+		stored := map[string]any{}
+		if clean.Subject != k.Subject {
+			stored["subject"] = clean.Subject
+		}
+		if clean.Body != k.Body {
+			stored["body"] = clean.Body
+		}
+		if len(stored) == 0 {
+			patch[key] = nil
+			continue
+		}
+		patch[key] = stored
+	}
+	return patch, bad
+}
+
+// mergeEmails is the draft's emails with a save's kinds put in: a kind not in the save is kept as it is, a nil
+// one is removed. The map it reads is not changed.
+func mergeEmails(base any, patch map[string]any) map[string]any {
+	out := map[string]any{}
+	if m, ok := base.(map[string]any); ok {
+		for k, v := range m {
+			out[k] = v
+		}
+	}
+	for k, v := range patch {
+		if v == nil {
+			delete(out, k)
+		} else {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// emailsOf reads the wording of every email in a payload: what is stored, else the default. A payload without
+// the part, with a part of the wrong shape or with a kind no longer in the list shows the defaults.
+func emailsOf(payload map[string]any) Emails {
+	raw, _ := payload["emails"].(map[string]any)
+	out := Emails{}
+	for _, k := range emailKinds {
+		t := EmailTemplate{Subject: k.Subject, Body: k.Body}
+		if m, ok := raw[k.Key].(map[string]any); ok {
+			if s := str(m["subject"]); s != "" {
+				t.Subject = s
+			}
+			if s := str(m["body"]); s != "" {
+				t.Body = s
+			}
+		}
+		out[k.Key] = t
+	}
+	return out
+}
+
+// emailKeys are the flat keys of the history, one subject and one body per kind, from the list.
+func emailKeys() []string {
+	var out []string
+	for _, k := range emailKinds {
+		out = append(out, "emails_"+k.Key+"_subject", "emails_"+k.Key+"_body")
+	}
+	return out
+}
+
+// emailsFlat adds the wording a customer would get, for the history and the diff.
+func emailsFlat(e Emails, out map[string]any) {
+	for _, k := range emailKinds {
+		out["emails_"+k.Key+"_subject"] = e[k.Key].Subject
+		out["emails_"+k.Key+"_body"] = e[k.Key].Body
+	}
+}
+
+// emailFields are the lines of the version history for the emails.
+func emailFields() []publish.Field {
+	var out []publish.Field
+	for _, k := range emailKinds {
+		out = append(out,
+			publish.Field{Key: "emails_" + k.Key + "_subject", Label: k.Title + " subject", Kind: publish.KindText},
+			publish.Field{Key: "emails_" + k.Key + "_body", Label: k.Title + " body", Kind: publish.KindText})
+	}
+	return out
+}

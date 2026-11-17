@@ -23,10 +23,55 @@ export const ROLE_HINT: Record<Role, string> = {
   viewer: "Can look but not change.",
 };
 
-export type Permission = "dashboard.view" | "system.view" | "team.view" | "team.manage" | "audit.view" | "media.view" | "media.manage";
+export type Permission =
+  | "dashboard.view"
+  | "system.view"
+  | "team.view"
+  | "team.manage"
+  | "audit.view"
+  | "media.view"
+  | "media.manage"
+  | "vault.view"
+  | "vault.manage"
+  | "vault.reveal"
+  | "integrations.view"
+  | "integrations.manage"
+  | "catalog.view"
+  | "catalog.manage"
+  | "stock.adjust"
+  | "price.change"
+  | "content.view"
+  | "content.edit"
+  | "publish.run"
+  | "publish.restore"
+  | "outbox.manage"
+  | "amazon.view"
+  | "amazon.check"
+  | "leads.view"
+  | "leads.manage"
+  | "seller.view"
+  | "seller.manage"
+  | "invoices.view"
+  | "invoices.issue"
+  | "invoices.cancel"
+  | "analytics.view"
+  | "analytics.manage"
+  | "people.view"
+  | "people.manage"
+  | "batches.view"
+  | "batches.manage";
 
 export const sessionSchema = z.object({
-  user: z.object({ id: z.string(), full_name: z.string(), email: z.string(), role: roleSchema }),
+  user: z.object({
+    id: z.string(),
+    full_name: z.string(),
+    email: z.string(),
+    role: roleSchema,
+    /** The profile picture, a small square WebP. Null shows the initials. */
+    avatar_url: z.string().nullable().default(null),
+    /** Whether the login code is on. Off: the password alone signs in and confirms sensitive actions. */
+    two_factor: z.boolean().default(true),
+  }),
   permissions: z.array(z.string()),
   csrf_token: z.string(),
   expires_at: z.string(),
@@ -35,16 +80,27 @@ export const sessionSchema = z.object({
 });
 export type SessionBody = z.infer<typeof sessionSchema>;
 
-export const loginResponseSchema = z.object({ next: z.literal("2fa") });
+// "done" when the person's login code is off (or a local DEV_SKIP_2FA run): signed in with the password alone.
+const signedInSchema = z.object({ next: z.literal("done"), session: sessionSchema });
+export const loginResponseSchema = z.union([z.object({ next: z.literal("2fa") }), signedInSchema]);
 
 export const inviteInfoSchema = z.object({ full_name: z.string(), email: z.string() });
 export type InviteInfo = z.infer<typeof inviteInfoSchema>;
 
+/** Whose password an emailed reset link changes. */
+export const resetInfoSchema = z.object({ full_name: z.string(), email: z.string() });
+export const forgotSentSchema = z.object({ status: z.string() });
+
 export const enrolSchema = z.object({ otpauth_url: z.string(), qr_png: z.string(), secret: z.string() });
 export type Enrol = z.infer<typeof enrolSchema>;
+/** Choosing a password answers with the authenticator to scan, or (local DEV_SKIP_2FA) signed in already. */
+export const acceptInviteSchema = z.union([enrolSchema, signedInSchema]);
+export type AcceptInviteResult = z.infer<typeof acceptInviteSchema>;
 
 const codesSchema = z.array(z.string()).min(1);
 export const inviteDoneSchema = z.object({ recovery_codes: codesSchema, session: sessionSchema });
+/** Joining without an authenticator: signed in at once, no recovery codes to save. */
+export const inviteSkippedSchema = signedInSchema;
 export const recoveryCodesSchema = z.object({ recovery_codes: codesSchema });
 
 export const stepUpSchema = z.object({ step_up_until: z.string() });
@@ -64,3 +120,9 @@ export const deviceSessionsSchema = z.object({
 export type DeviceSession = z.infer<typeof deviceSessionsSchema>["items"][number];
 
 export const revokedSchema = z.object({ revoked: z.number() });
+
+/** A changed password and how many other devices it signed out. */
+export const passwordChangedSchema = z.object({ sessions_ended: z.number() });
+
+/** The public settings the sign in page needs before anyone is signed in. */
+export const authConfigSchema = z.object({ turnstile_site_key: z.string().min(1) });

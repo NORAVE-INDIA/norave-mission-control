@@ -1,0 +1,110 @@
+package catalog
+
+import "testing"
+
+func codes(items []ReadinessItem) map[string]string {
+	out := map[string]string{}
+	for _, i := range items {
+		out[i.Code] = i.Level
+	}
+	return out
+}
+
+func completeProduct() *Product {
+	rate, over, count, limit := 5, 18, 1, int64(250000)
+	month := "2026-03"
+	return &Product{
+		Description: "A felt hat.", SEODescription: "Felt hat.", HSNCode: "6506", GSTRatePercent: &rate,
+		MakerKind: "manufacturer", MakerName: "Agra Works", MakerAddress: "Agra", NetQuantityCount: &count, NetQuantityUnit: "unit",
+		MadeMonth: &month, MadeKind: "manufacture", CarePhone: "+91 98765 43210", GSTOverRatePercent: &over, GSTBandLimitPaise: &limit,
+		Images:   []Image{{AssetID: "a"}},
+		Variants: []Variant{{Status: "active", StockOnHand: 4, Price: &PriceView{PricePaise: 149900}}},
+	}
+}
+
+func TestReadinessEmptyProduct(t *testing.T) {
+	got := codes(Readiness(&Product{}))
+	want := []string{"NO_DESCRIPTION", "NO_IMAGE", "NO_VARIANT", "NO_SEO_DESCRIPTION", "NO_HSN", "NO_GST_RATE", "NO_LEGAL_MAKER",
+		"NO_LEGAL_QUANTITY", "NO_LEGAL_DATE", "NO_CARE_CONTACT"}
+	for _, c := range want {
+		if got[c] != "required" {
+			t.Errorf("%s should be required, got %q", c, got[c])
+		}
+	}
+	for _, c := range []string{"NO_PRICE", "NO_STOCK", "GST_BAND_EDGE"} {
+		if _, ok := got[c]; ok {
+			t.Errorf("%s must not fire on a product with no variants", c)
+		}
+	}
+}
+
+func TestReadinessCompleteProduct(t *testing.T) {
+	if got := Readiness(completeProduct()); len(got) != 0 {
+		t.Errorf("a complete product has nothing missing, got %v", got)
+	}
+}
+
+func TestReadinessVariantRules(t *testing.T) {
+	p := completeProduct()
+	p.Variants = []Variant{{Status: "active", Price: &PriceView{PricePaise: 149900}}, {Status: "active"}}
+	got := codes(Readiness(p))
+	if got["NO_PRICE"] != "required" {
+		t.Errorf("a variant without a price: %v", got)
+	}
+	if got["NO_STOCK"] != "warning" {
+		t.Errorf("all at zero stock is a warning: %v", got)
+	}
+	p.Variants = []Variant{{Status: "archived"}}
+	if _, ok := codes(Readiness(p))["NO_PRICE"]; ok {
+		t.Error("archived variants never need a price")
+	}
+	if codes(Readiness(p))["NO_VARIANT"] != "required" {
+		t.Error("only archived variants means no variant")
+	}
+}
+
+func TestReadinessCareContactAndSections(t *testing.T) {
+	p := completeProduct()
+	p.CarePhone, p.CareEmail = "", "care@norave.in"
+	if _, ok := codes(Readiness(p))["NO_CARE_CONTACT"]; ok {
+		t.Error("an email alone is enough")
+	}
+	p.CareEmail = ""
+	for _, i := range Readiness(p) {
+		if i.Code == "NO_CARE_CONTACT" && i.Section != "tax" {
+			t.Errorf("section = %s", i.Section)
+		}
+	}
+	empty := Readiness(&Product{})
+	sections := map[string]string{"NO_IMAGE": "images", "NO_VARIANT": "variants", "NO_DESCRIPTION": "basics", "NO_SEO_DESCRIPTION": "seo", "NO_HSN": "tax"}
+	for _, i := range empty {
+		if want, ok := sections[i.Code]; ok && i.Section != want {
+			t.Errorf("%s points at %s, want %s", i.Code, i.Section, want)
+		}
+		if i.Message == "" {
+			t.Errorf("%s has no message", i.Code)
+		}
+	}
+}
+
+func TestReadinessBandEdge(t *testing.T) {
+	// 5 percent up to ₹2,500 and 18 percent above: a price from ₹2,625 to ₹2,950 is close to the change.
+	tests := []struct {
+		paise int64
+		want  bool
+	}{{249900, false}, {262499, false}, {262500, true}, {280000, true}, {295000, true}, {295001, false}}
+	for _, tt := range tests {
+		p := completeProduct()
+		p.Variants = []Variant{{Status: "active", StockOnHand: 1, Price: &PriceView{PricePaise: tt.paise}}}
+		_, got := codes(Readiness(p))["GST_BAND_EDGE"]
+		if got != tt.want {
+			t.Errorf("price %d: edge = %v, want %v", tt.paise, got, tt.want)
+		}
+	}
+	p := completeProduct()
+	p.GSTOverRatePercent, p.GSTBandLimitPaise = nil, nil
+	p.Variants = []Variant{{Status: "active", StockOnHand: 1, Price: &PriceView{PricePaise: 280000}}}
+	if _, ok := codes(Readiness(p))["GST_BAND_EDGE"]; ok {
+		t.Error("no band, no edge warning")
+	}
+}

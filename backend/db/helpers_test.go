@@ -100,6 +100,8 @@ func randUUID() string {
 
 // fixtures tracks the catalog rows a run created so they can be removed.
 type fixtures struct {
+	// mig is the migrator connection. The app role may not write stock, so test variants are made through it.
+	mig *pgx.Conn
 	// products are removed completely at the end.
 	products []string
 	// retired products stay, archived and soft deleted, because the store
@@ -107,6 +109,9 @@ type fixtures struct {
 	// tests hold may delete those rows.
 	retired  []string
 	versions []int
+	// collections and subBrands are made by the catalog editing tests and removed with the rest.
+	collections []string
+	subBrands   []string
 }
 
 // cleanup removes what the run created, using the migrator role that owns
@@ -118,12 +123,22 @@ func (f *fixtures) cleanup(t *testing.T, mig *pgx.Conn) {
 		sql  string
 		args []any
 	}{
+		{`DELETE FROM catalog.collection_products WHERE collection_id = ANY($1::uuid[]) OR product_id = ANY($2::uuid[])`, []any{f.collections, f.products}},
+		{`DELETE FROM catalog.collection_slug_history WHERE collection_id = ANY($1::uuid[])`, []any{f.collections}},
+		{`DELETE FROM catalog.collections WHERE id = ANY($1::uuid[])`, []any{f.collections}},
+		{`DELETE FROM catalog.variant_prices WHERE variant_id IN (SELECT id FROM catalog.variants WHERE product_id = ANY($1::uuid[]))`, []any{f.products}},
+		{`DELETE FROM catalog.product_images WHERE product_id = ANY($1::uuid[])`, []any{f.products}},
+		{`DELETE FROM catalog.product_options WHERE product_id = ANY($1::uuid[])`, []any{f.products}},
+		{`DELETE FROM catalog.product_slug_history WHERE product_id = ANY($1::uuid[])`, []any{f.products}},
 		{`DELETE FROM catalog.stock_movements WHERE variant_id IN (SELECT id FROM catalog.variants WHERE product_id = ANY($1::uuid[]))`, []any{f.products}},
 		{`DELETE FROM catalog.stock_reservations WHERE variant_id IN (SELECT id FROM catalog.variants WHERE product_id = ANY($1::uuid[]))`, []any{f.products}},
+		{`DELETE FROM catalog.batch_pieces WHERE batch_id IN (SELECT id FROM catalog.batches WHERE product_id = ANY($1::uuid[]))`, []any{f.products}},
+		{`DELETE FROM catalog.batches WHERE product_id = ANY($1::uuid[])`, []any{f.products}},
 		{`DELETE FROM catalog.variants WHERE product_id = ANY($1::uuid[])`, []any{f.products}},
 		{`DELETE FROM catalog.products WHERE id = ANY($1::uuid[])`, []any{f.products}},
 		{`UPDATE catalog.variants SET status = 'archived' WHERE product_id = ANY($1::uuid[])`, []any{f.retired}},
 		{`UPDATE catalog.products SET status = 'archived', deleted_at = now() WHERE id = ANY($1::uuid[])`, []any{f.retired}},
+		{`DELETE FROM catalog.sub_brands WHERE id = ANY($1::uuid[])`, []any{f.subBrands}},
 		{`DELETE FROM content.site_versions WHERE version = ANY($1::int[])`, []any{f.versions}},
 	}
 	for _, s := range steps {
@@ -148,14 +163,15 @@ func (f *fixtures) product(t *testing.T, mc *pgx.Conn, status string, deleted bo
 	return id
 }
 
-// variant creates a catalog variant through the app role.
-func variant(t *testing.T, mc *pgx.Conn, productID, status string, stock int) string {
+// variant creates a catalog variant with stock through the migrator, because the app role cannot write stock.
+// The size is random so two variants of one product never clash.
+func (f *fixtures) variant(t *testing.T, productID, status string, stock int) string {
 	t.Helper()
 	var id string
-	err := mc.QueryRow(context.Background(),
+	err := f.mig.QueryRow(context.Background(),
 		`INSERT INTO catalog.variants (product_id, sku, size, price_paise, mrp_paise, stock_on_hand, status)
-		 VALUES ($1::uuid, $2::text, 'M', 149900, 199900, $3::int, $4::text) RETURNING id::text`,
-		productID, "TEST-"+strings.ToUpper(randHex(6)), stock, status).Scan(&id)
+		 VALUES ($1::uuid, $2::text, $3::text, 149900, 199900, $4::int, $5::text) RETURNING id::text`,
+		productID, "TEST-"+strings.ToUpper(randHex(6)), "S"+randHex(3), stock, status).Scan(&id)
 	if err != nil {
 		t.Fatalf("create test variant: %v", err)
 	}

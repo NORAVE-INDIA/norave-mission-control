@@ -9,6 +9,25 @@ import (
 	"context"
 )
 
+const seedSampleStock = `-- name: SeedSampleStock :exec
+SELECT r.stock_on_hand::int AS stock_on_hand
+FROM catalog.variants v,
+     LATERAL catalog.adjust_stock(v.id, 'add', $1::int, 'restock', 'seed', 'Opening stock',
+                                  md5('seed-opening:' || v.sku)::uuid) AS r(stock_on_hand, delta)
+WHERE v.sku = $2::text
+`
+
+type SeedSampleStockParams struct {
+	Quantity int32  `json:"quantity"`
+	Sku      string `json:"sku"`
+}
+
+// Opening stock through adjust_stock. The request key comes from the SKU, so running the seed twice adds it once.
+func (q *Queries) SeedSampleStock(ctx context.Context, arg SeedSampleStockParams) error {
+	_, err := q.db.Exec(ctx, seedSampleStock, arg.Quantity, arg.Sku)
+	return err
+}
+
 const upsertSampleProduct = `-- name: UpsertSampleProduct :one
 INSERT INTO catalog.products (slug, name, description, status)
 VALUES ($1, $2, $3, 'active')
@@ -31,25 +50,24 @@ func (q *Queries) UpsertSampleProduct(ctx context.Context, arg UpsertSampleProdu
 }
 
 const upsertSampleVariant = `-- name: UpsertSampleVariant :exec
-INSERT INTO catalog.variants (product_id, sku, size, colour, price_paise, mrp_paise, stock_on_hand, position)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO catalog.variants (product_id, sku, size, colour, price_paise, mrp_paise, position)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (sku) DO UPDATE
 SET product_id = EXCLUDED.product_id, size = EXCLUDED.size, colour = EXCLUDED.colour,
     price_paise = EXCLUDED.price_paise, mrp_paise = EXCLUDED.mrp_paise, position = EXCLUDED.position
 `
 
 type UpsertSampleVariantParams struct {
-	ProductID   string `json:"product_id"`
-	Sku         string `json:"sku"`
-	Size        string `json:"size"`
-	Colour      string `json:"colour"`
-	PricePaise  int64  `json:"price_paise"`
-	MrpPaise    *int64 `json:"mrp_paise"`
-	StockOnHand int32  `json:"stock_on_hand"`
-	Position    int32  `json:"position"`
+	ProductID  string `json:"product_id"`
+	Sku        string `json:"sku"`
+	Size       string `json:"size"`
+	Colour     string `json:"colour"`
+	PricePaise *int64 `json:"price_paise"`
+	MrpPaise   *int64 `json:"mrp_paise"`
+	Position   int32  `json:"position"`
 }
 
-// Stock is only set on first insert, so reseeding never undoes a test sale.
+// A new variant starts at zero stock (the app role cannot write stock), see SeedSampleStock.
 func (q *Queries) UpsertSampleVariant(ctx context.Context, arg UpsertSampleVariantParams) error {
 	_, err := q.db.Exec(ctx, upsertSampleVariant,
 		arg.ProductID,
@@ -58,7 +76,6 @@ func (q *Queries) UpsertSampleVariant(ctx context.Context, arg UpsertSampleVaria
 		arg.Colour,
 		arg.PricePaise,
 		arg.MrpPaise,
-		arg.StockOnHand,
 		arg.Position,
 	)
 	return err

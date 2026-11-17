@@ -17,15 +17,19 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/amazon"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/app"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/team"
 )
@@ -40,6 +44,8 @@ const (
 	goodTurnstile = "turnstile-ok"
 	badTurnstile  = "turnstile-bad"
 	downTurnstile = "turnstile-down"
+	// testTurnstile is the integration the tests save Turnstile keys under, so they never write the real ones.
+	testTurnstile = "test_turnstile"
 	testPassword  = "Correct-Horse-Battery-9"
 )
 
@@ -82,6 +88,7 @@ type env struct {
 	cfg     config.Config
 	clk     *clock
 	pool    auth.DB
+	pg      *pgxpool.Pool
 	mig     *pgx.Conn
 	team    *team.Service
 	store   media.Store
@@ -89,6 +96,10 @@ type env struct {
 	media   *media.Service
 	baseURL string
 	ids     []string
+	fake    *fakeStore         // the store the signed calls go to
+	amz     *fakeAmazonLister  // the Amazon the "Check now" path reads
+	disp    *outbox.Dispatcher // sends the rows the tests queue, like the tick job
+	mailer  *fakeMailer        // where invoice emails go
 
 	run    string // random per run, 8 hex characters
 	prefix string // test-<run>-, the start of every email this run creates
@@ -135,6 +146,8 @@ func newEnvWith(t *testing.T, store media.Store) *env {
 	if err != nil {
 		t.Fatalf("settings: %v", err)
 	}
+	cfg.DevSkip2FA = false        // tests always run the real two step sign in, whatever the local .env says
+	cfg.LooseSignInLimits = false // and the production sign in limits
 	if !cfg.IsDev() || os.Getenv("APP_ENV") != config.EnvDevelopment {
 		t.Fatal("database tests only run with APP_ENV=development against the dev branch")
 	}
@@ -160,11 +173,32 @@ func newEnvWith(t *testing.T, store media.Store) *env {
 		RequestTimeout: 20 * time.Second, DB: pool, Started: time.Now(),
 	}
 	ms := media.NewService(pool, store, mediaSettings(cfg, store), clk.Now)
-	app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pool, Started: time.Now(), Version: "test", Turnstile: fakeTurnstile{}, Now: clk.Now, Media: ms})
+	amz := &fakeAmazonLister{}
+	fm := &fakeMailer{}
+	fake := newFakeStore(t)
+	client, err := outbox.NewClient(fake.srv.URL, []outbox.Key{{ID: "k1", Key: []byte(testHMACKey)}}, nil, clk.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pool, Started: time.Now(), Version: "test", Turnstile: fakeTurnstile{}, Now: clk.Now, Media: ms, Store: client, MediaBaseURL: mediaSettings(cfg, store).PublicBaseURL,
+		TestTurnstileKey: testTurnstile, Testers: map[string]integrations.Tester{testTurnstile: fakeTester{}},
+		InvoiceMailer: fm.mailer,
+		AuthMailer: func(ctx context.Context) (auth.Mailer, error) {
+			m, err := fm.mailer(ctx)
+			return auth.Mailer{Sender: m.Sender, From: m.From}, err
+		},
+		TeamMailer: func(ctx context.Context) (team.Mailer, error) {
+			m, err := fm.mailer(ctx)
+			return team.Mailer{Sender: m.Sender, From: m.From}, err
+		},
+		AmazonLister: func(amazon.Credentials) amazon.Lister { return amz },
+		AmazonCreds: func(context.Context) (amazon.Credentials, error) {
+			return amazon.Credentials{ClientID: "test", ClientSecret: "test", RefreshToken: "test", SellerID: "test"}, nil
+		}})
 	run := randHex(4)
 	e := &env{
-		store: store, media: ms,
-		t: t, h: httpapi.NewRouter(deps), cfg: cfg, clk: clk, pool: pool, mig: mig,
+		store: store, media: ms, fake: fake, amz: amz, mailer: fm, disp: outbox.NewDispatcher(pool, client),
+		t: t, h: httpapi.NewRouter(deps), cfg: cfg, clk: clk, pool: pool, pg: pool, mig: mig,
 		team: team.NewService(pool, cfg.PublicBaseURL, false, clk.Now), baseURL: cfg.PublicBaseURL,
 		run: run, prefix: "test-" + run + "-", net: "fd00:" + run[:4] + ":" + run[4:] + "::",
 	}
@@ -192,7 +226,8 @@ func (e *env) cmdActor() team.Actor {
 // from addresses inside the run's own network (those have no person).
 func (e *env) cleanup() {
 	ctx := context.Background()
-	rows, err := e.mig.Query(ctx, `SELECT id::text FROM admin.staff_users WHERE email LIKE $1`, e.prefix+"%@example.invalid")
+	e.catalogCleanup()
+	rows, err := e.mig.Query(ctx, `SELECT id::text FROM admin.staff_users WHERE email LIKE $1`, e.prefix+"%.invalid")
 	if err != nil {
 		e.t.Errorf("cleanup: list test people: %v", err)
 		return
@@ -209,8 +244,12 @@ func (e *env) cleanup() {
 		`DELETE FROM admin.audit_log WHERE actor_id = ANY($1::uuid[]) OR entity_id = ANY($1::text[])
 		   OR ip <<= ($2::text || '/48')::inet OR actor_label = ('command line (' || $3::text || ')')
 		   OR request_id = ANY($4::text[])`,
+		`DELETE FROM catalog.product_looks WHERE asset_id IN (SELECT id FROM catalog.media_assets WHERE uploaded_by = ANY($1::uuid[]))`,
 		`DELETE FROM catalog.media_usages WHERE asset_id IN (SELECT id FROM catalog.media_assets WHERE uploaded_by = ANY($1::uuid[]))`,
 		`DELETE FROM catalog.media_assets WHERE uploaded_by = ANY($1::uuid[])`,
+		`DELETE FROM vault.items WHERE created_by = ANY($1::uuid[]) OR updated_by = ANY($1::uuid[])`,
+		`DELETE FROM vault.integration_tests WHERE tested_by = ANY($1::uuid[])`,
+		`DELETE FROM vault.store_secrets WHERE updated_by = ANY($1::uuid[])`,
 		`DELETE FROM admin.recovery_codes WHERE staff_id = ANY($1::uuid[])`,
 		`DELETE FROM admin.mfa_challenges WHERE staff_id = ANY($1::uuid[])`,
 		`DELETE FROM admin.sessions WHERE staff_id = ANY($1::uuid[])`,
@@ -284,6 +323,7 @@ type browser struct {
 	cookies map[string]string
 	csrf    string
 	ip      string
+	h       http.Handler // set to talk to another router, nil means the env's
 }
 
 // newBrowser returns a browser with its own address inside the run's network.
@@ -323,7 +363,11 @@ func (b *browser) call(method, path string, body any, mods ...func(*http.Request
 		m(req)
 	}
 	rec := httptest.NewRecorder()
-	b.e.h.ServeHTTP(rec, req)
+	h := b.h
+	if h == nil {
+		h = b.e.h
+	}
+	h.ServeHTTP(rec, req)
 
 	b.mu.Lock()
 	defer b.mu.Unlock()

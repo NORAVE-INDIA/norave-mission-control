@@ -42,11 +42,21 @@ func Routes(r chi.Router, s *Service) {
 	manage.Delete("/media/{id}", h.remove)
 	view.Get("/media", h.list)
 	view.Get("/media/{id}", h.get)
+	// Everyone signed in manages their own profile picture, so these need no permission.
+	own := r.With(h.configured)
+	own.Post("/account/avatar/uploads", h.createAvatarUpload)
+	own.Put("/account/avatar", h.saveAvatar)
+	own.Delete("/account/avatar", h.removeAvatar)
+	own.Get("/account/avatar/image", h.avatarImage)
 }
 
 // IsLongRoute reports whether a request runs image processing (confirm and
 // crop changes), so the router can give it a longer deadline.
 func IsLongRoute(r *http.Request) bool {
+	// Saving a clothing rail 3D model copies the whole file through storage.
+	if m, ok := strings.CutPrefix(r.URL.Path, "/v1/clothing-rail/products/"); ok && r.Method == http.MethodPut && strings.HasSuffix(m, "/model") {
+		return true
+	}
 	rest, ok := strings.CutPrefix(r.URL.Path, "/v1/media/")
 	if !ok || rest == "" {
 		return false
@@ -271,4 +281,68 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpapi.JSON(w, http.StatusOK, res)
+}
+
+type avatarUploadRequest struct {
+	ContentType string `json:"content_type" validate:"required,max=100"`
+	SizeBytes   int64  `json:"size_bytes" validate:"required,min=1"`
+}
+
+func (h *handler) createAvatarUpload(w http.ResponseWriter, r *http.Request) {
+	var req avatarUploadRequest
+	if !httpapi.DecodeStatus(w, r, &req, http.StatusBadRequest) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	t, err := h.s.CreateAvatarUpload(ctx, actorOf(r), AvatarUploadInput(req))
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusCreated, t)
+}
+
+type saveAvatarRequest struct {
+	UploadID string `json:"upload_id" validate:"required,max=64"`
+}
+
+func (h *handler) saveAvatar(w http.ResponseWriter, r *http.Request) {
+	var req saveAvatarRequest
+	if !httpapi.DecodeStatus(w, r, &req, http.StatusBadRequest) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), ProcessTimeout)
+	defer cancel()
+	v, err := h.s.SaveAvatar(ctx, actorOf(r), req.UploadID)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, v)
+}
+
+func (h *handler) removeAvatar(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := deadline(r)
+	defer cancel()
+	if err := h.s.RemoveAvatar(ctx, actorOf(r)); err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) avatarImage(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := deadline(r)
+	defer cancel()
+	data, err := h.s.AvatarImage(ctx, actorOf(r))
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/webp")
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data) //nolint:gosec // our own re-encoded WebP, sent as image/webp with nosniff
 }

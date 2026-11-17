@@ -19,13 +19,25 @@ type EntityTableProps<T> = {
   /** Names the table for screen readers. */
   label: string;
   className?: string;
+  /** Makes a whole table row clickable with the mouse. Keyboard users still reach the row's own link or button. */
+  onRowClick?: (row: T) => void;
 };
 
-type RowProps<T> = { row: T; columns: Column<T>[] };
+type RowProps<T> = { row: T; columns: Column<T>[]; onRowClick?: (row: T) => void };
 
-function RowInner<T>({ row, columns }: RowProps<T>) {
+function RowInner<T>({ row, columns, onRowClick }: RowProps<T>) {
   return (
-    <tr className="border-b border-border last:border-b-0 hover:bg-surface">
+    <tr
+      className={cn("border-b border-border last:border-b-0 hover:bg-surface", onRowClick && "cursor-pointer")}
+      onClick={
+        onRowClick
+          ? (e) => {
+              // A click on the row's own link or button does its own thing.
+              if (!(e.target as Element).closest("a, button, input, [role=menuitem]")) onRowClick(row);
+            }
+          : undefined
+      }
+    >
       {columns.map((c) => (
         <td key={c.id} className={cn("px-4 py-3 align-middle sm:px-5", c.className)}>
           {c.cell(row)}
@@ -37,7 +49,7 @@ function RowInner<T>({ row, columns }: RowProps<T>) {
 const Row = memo(RowInner) as typeof RowInner;
 
 /** A table from 768 px up, a list of cards on phones. Rows are memoised. */
-export function EntityTable<T>({ columns, rows, rowKey, renderCard, label, className }: EntityTableProps<T>) {
+export function EntityTable<T>({ columns, rows, rowKey, renderCard, label, className, onRowClick }: EntityTableProps<T>) {
   return (
     <div className={className}>
       <div className="hidden overflow-x-auto md:block">
@@ -54,7 +66,7 @@ export function EntityTable<T>({ columns, rows, rowKey, renderCard, label, class
           </thead>
           <tbody>
             {rows.map((row) => (
-              <Row key={rowKey(row)} row={row} columns={columns} />
+              <Row key={rowKey(row)} row={row} columns={columns} onRowClick={onRowClick} />
             ))}
           </tbody>
         </table>

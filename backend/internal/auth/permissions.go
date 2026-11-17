@@ -12,6 +12,49 @@ const (
 	PermAuditView     Permission = "audit.view"
 	PermMediaView     Permission = "media.view"
 	PermMediaManage   Permission = "media.manage"
+
+	PermVaultView          Permission = "vault.view"
+	PermVaultManage        Permission = "vault.manage"
+	PermVaultReveal        Permission = "vault.reveal"
+	PermIntegrationsView   Permission = "integrations.view"
+	PermIntegrationsManage Permission = "integrations.manage"
+
+	PermCatalogView   Permission = "catalog.view"
+	PermCatalogManage Permission = "catalog.manage"
+	PermStockAdjust   Permission = "stock.adjust"
+	PermPriceChange   Permission = "price.change"
+
+	PermContentView    Permission = "content.view"
+	PermContentEdit    Permission = "content.edit"
+	PermPublishRun     Permission = "publish.run"
+	PermPublishRestore Permission = "publish.restore"
+	PermOutboxManage   Permission = "outbox.manage"
+
+	PermAmazonView  Permission = "amazon.view"
+	PermAmazonCheck Permission = "amazon.check"
+
+	PermLeadsView   Permission = "leads.view"
+	PermLeadsManage Permission = "leads.manage"
+	// Seller details on invoices: owners change them, admins and finance see them.
+	PermSellerView   Permission = "seller.view"
+	PermSellerManage Permission = "seller.manage"
+	// GST invoices: owners, admins and finance see and issue them; only owners and finance cancel one.
+	PermInvoicesView   Permission = "invoices.view"
+	PermInvoicesIssue  Permission = "invoices.issue"
+	PermInvoicesCancel Permission = "invoices.cancel"
+
+	// Visits to the store: everyone sees them; owners and admins mark team devices.
+	PermAnalyticsView   Permission = "analytics.view"
+	PermAnalyticsManage Permission = "analytics.manage"
+
+	// People who joined a Notify me list: owners, admins and operations look; owners and admins download a list,
+	// mark it as told and remove a person.
+	PermPeopleView   Permission = "people.view"
+	PermPeopleManage Permission = "people.manage"
+
+	// Pre-order batches: everyone sees them; owners and admins plan, open, extend, call off and receive one.
+	PermBatchesView   Permission = "batches.view"
+	PermBatchesManage Permission = "batches.manage"
 )
 
 // Role names, as stored in admin.staff_users.role.
@@ -27,20 +70,44 @@ const (
 // allPermissions lists every permission in a stable order.
 var allPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
+	PermVaultView, PermVaultManage, PermVaultReveal, PermIntegrationsView, PermIntegrationsManage,
+	PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange,
+	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
+	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermSellerManage,
+	PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
+	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 }
 
-// staffPermissions is what every role has: the dashboard, system health and a look at the media library.
-var staffPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView}
+// adminPermissions is everything except the Vault and changing integration keys, which stay with owners.
+// Admins may look at the Integrations screen.
+var adminPermissions = []Permission{
+	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
+	PermIntegrationsView, PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange,
+	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
+	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
+	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
+}
 
-// editorPermissions adds managing media to the staff basics.
-var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermMediaManage}
+// staffPermissions is what every role has: the dashboard, system health and a look at the media library, the
+// catalog, the site and the Amazon check.
+var staffPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermContentView, PermAmazonView, PermAnalyticsView,
+	PermBatchesView}
+
+// editorPermissions adds managing media and the catalog to the staff basics, editing and publishing the
+// site and the catalog, and running the Amazon check. Editors never change prices and never restore a version.
+var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermMediaManage, PermCatalogView, PermCatalogManage,
+	PermContentView, PermContentEdit, PermPublishRun, PermAmazonView, PermAmazonCheck, PermAnalyticsView, PermBatchesView}
+
+// operationsPermissions adds adjusting stock to the staff basics. Operations cannot edit products.
+var operationsPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermStockAdjust, PermContentView, PermAmazonView,
+	PermLeadsView, PermLeadsManage, PermAnalyticsView, PermPeopleView, PermBatchesView}
 
 var rolePermissions = map[string][]Permission{
 	RoleOwner:      allPermissions,
-	RoleAdmin:      allPermissions,
+	RoleAdmin:      adminPermissions,
 	RoleEditor:     editorPermissions,
-	RoleOperations: staffPermissions,
-	RoleFinance:    staffPermissions,
+	RoleOperations: operationsPermissions,
+	RoleFinance:    append(staffPermissions[:len(staffPermissions):len(staffPermissions)], PermSellerView, PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel),
 	RoleViewer:     staffPermissions,
 }
 

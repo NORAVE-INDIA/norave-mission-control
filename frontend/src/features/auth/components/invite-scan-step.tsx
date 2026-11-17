@@ -1,31 +1,32 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 
 import { CodeInput } from "@/components/shared/code-input";
-import { CopyButton } from "@/components/shared/copy-button";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { ApiError, errorMessage } from "@/lib/api/client";
 
-import { useFinishInvite } from "../api/hooks";
+import { useFinishInvite, useSkipInviteCode } from "../api/hooks";
 import type { Enrol } from "../api/schemas";
+import { AuthenticatorQr } from "./authenticator-qr";
 
-type Props = { token: string; enrol: Enrol; onBack: () => void; onDone: (codes: string[]) => void };
+type Props = { token: string; enrol: Enrol; onBack: () => void; onDone: (codes: string[]) => void; onSkipped: () => void };
 
-/** Splits a key into groups of four so it is easy to read and type. */
-export function groupKey(secret: string): string {
-  return secret.replace(/\s+/g, "").replace(/(.{4})/g, "$1 ").trim();
-}
-
-/** Step 2 of 3: scan the QR (or type the key) and prove it works with a code. */
-export function InviteScanStep({ token, enrol, onBack, onDone }: Props) {
+/**
+ * Step 2 of 3: scan the QR (or type the key) and prove it works with a code. The
+ * person may also skip the code after confirming: the password alone then signs them in.
+ */
+export function InviteScanStep({ token, enrol, onBack, onDone, onSkipped }: Props) {
   const finish = useFinishInvite(token);
+  const skip = useSkipInviteCode(token);
   const errorId = useId();
-  const keyId = useId();
-  const [showKey, setShowKey] = useState(false);
   const [failures, setFailures] = useState(0);
-  const expired = finish.error instanceof ApiError && finish.error.code === "CHALLENGE_EXPIRED";
+  const [confirmSkip, setConfirmSkip] = useState(false);
+  const challengeGone = (e: unknown) => e instanceof ApiError && e.code === "CHALLENGE_EXPIRED";
+  const expired = challengeGone(finish.error) || challengeGone(skip.error);
+  const busy = finish.isPending || finish.isSuccess || skip.isPending || skip.isSuccess;
+  const skipping = skip.isPending || skip.isSuccess;
 
   return (
     <div className="flex flex-col gap-6">
@@ -35,35 +36,14 @@ export function InviteScanStep({ token, enrol, onBack, onDone }: Props) {
         <p className="text-sm text-muted-foreground">Scan this with an authenticator app such as Google Authenticator, 1Password or Authy, then enter the 6 digit code it shows.</p>
       </div>
 
-      <div className="flex justify-center">
-        {/* The QR is a data URL made by our own server, so a plain img is right. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={enrol.qr_png} alt="QR code for your authenticator app" width={200} height={200} className="size-[200px] bg-qr p-2" />
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <button
-          type="button"
-          aria-expanded={showKey}
-          aria-controls={keyId}
-          onClick={() => setShowKey((v) => !v)}
-          className="inline-flex min-h-11 w-fit items-center gap-1 self-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline sm:min-h-9"
-        >
-          Can&apos;t scan? Enter this key
-          <ChevronDown aria-hidden className={`size-4 transition-transform motion-reduce:transition-none ${showKey ? "rotate-180" : ""}`} strokeWidth={1.5} />
-        </button>
-        <div id={keyId} hidden={!showKey} className="flex flex-col items-center gap-2 border border-border bg-surface p-3">
-          <code className="break-normal text-balance text-center font-mono text-sm tracking-wider text-foreground">{groupKey(enrol.secret)}</code>
-          <CopyButton value={enrol.secret} label="Copy key" />
-        </div>
-      </div>
+      <AuthenticatorQr enrol={enrol} />
 
       <div className="flex flex-col gap-3">
         <CodeInput
           key={failures}
           autoFocus={failures > 0}
           label="Authentication code"
-          disabled={finish.isPending || finish.isSuccess}
+          disabled={busy}
           invalid={finish.isError}
           describedBy={finish.isError ? errorId : undefined}
           onComplete={(code) =>
@@ -82,8 +62,33 @@ export function InviteScanStep({ token, enrol, onBack, onDone }: Props) {
           <Button type="button" variant="outline" className="h-11 w-full" onClick={onBack}>
             Start again
           </Button>
-        ) : null}
+        ) : (
+          <Button type="button" variant="ghost" className="h-11 w-full text-muted-foreground" disabled={busy} onClick={() => setConfirmSkip(true)}>
+            Skip for now
+          </Button>
+        )}
       </div>
+
+      <ConfirmDialog
+        open={confirmSkip}
+        onOpenChange={(open) => {
+          if (!skipping) setConfirmSkip(open);
+        }}
+        title="Continue without a login code?"
+        description="You will sign in with your password alone, so your account is less protected than with a code. You can turn the login code on any time in Account settings."
+        confirmLabel="Continue with my password"
+        pendingLabel="Setting up your account"
+        pending={skipping}
+        error={skip.isError && !expired ? errorMessage(skip.error) : null}
+        onConfirm={() =>
+          skip.mutate(undefined, {
+            onSuccess: onSkipped,
+            onError: (e) => {
+              if (challengeGone(e)) setConfirmSkip(false);
+            },
+          })
+        }
+      />
     </div>
   );
 }

@@ -1,0 +1,155 @@
+import { z } from "zod";
+
+import { readinessItemSchema } from "@/features/publish/api/schemas";
+
+/** The home text and photograph as the editor API sends them. */
+
+export const heroSchema = z.object({
+  asset_id: z.string(),
+  url: z.string().nullish(),
+  alt: z.string().nullish(),
+  focus: z.object({ x: z.number(), y: z.number() }).default({ x: 50, y: 50 }),
+});
+export type Hero = z.infer<typeof heroSchema>;
+
+export const homeSchema = z.object({
+  eyebrow: z.string().nullish(),
+  headline: z.string().nullish(),
+  body: z.string().nullish(),
+  cta: z.object({ label: z.string(), href: z.string() }).nullish(),
+  hero: heroSchema.nullish(),
+});
+export type Home = z.infer<typeof homeSchema>;
+
+/** The footer (S6f). A link that is off waits for its page to be on the store. */
+export const footerSchema = z.object({
+  note: z.string().default(""),
+  social: z.array(z.object({ network: z.string(), href: z.string() })).default([]),
+  columns: z.array(z.object({ title: z.string(), links: z.array(z.object({ label: z.string(), href: z.string(), on: z.boolean() })).default([]) })).default([]),
+});
+export type Footer = z.infer<typeof footerSchema>;
+
+/** The announcement bar (S6f). Off keeps its words for later. */
+export const announcementSchema = z.object({ text: z.string().default(""), href: z.string().default(""), on: z.boolean().default(false) });
+export type Announcement = z.infer<typeof announcementSchema>;
+
+/** The notice that asks to count visits (S7c). Empty words mean the store's own defaults. */
+export const noticeSchema = z.object({ text: z.string().default(""), allow: z.string().default(""), day: z.string().default("") });
+export type Notice = z.infer<typeof noticeSchema>;
+
+/** The Notify me words (S7e). Empty words mean the store's own defaults. */
+export const notifySchema = z.object({ button: z.string().default(""), line: z.string().default(""), done: z.string().default("") });
+export type Notify = z.infer<typeof notifySchema>;
+
+/** The menu across the top of the store (S6f). A link that is off waits for its page to be on the store. */
+export const navSchema = z.array(z.object({ label: z.string(), href: z.string(), on: z.boolean() })).default([]);
+
+/** The store's name and the line under its wordmark (S6f). */
+export const brandSchema = z.object({ name: z.string().default(""), tagline: z.string().default("") });
+
+/** Customer care and the grievance officer (S6f), shown on the store's contact page. */
+const grievanceSchema = z.object({ name: z.string().default(""), designation: z.string().default(""), email: z.string().default(""), phone: z.string().default("") });
+export const contactSchema = z.object({
+  email: z.string().default(""),
+  phone: z.string().default(""),
+  hours: z.string().default(""),
+  grievance: grievanceSchema.default({ name: "", designation: "", email: "", phone: "" }),
+});
+
+/** The store's heading and body fonts (S6f), by key from the bundled set (lib/fonts.ts). */
+export const fontsSchema = z.object({ heading: z.string().default("house"), body: z.string().default("inter") });
+
+/** The store's greys (S6f), by key from the fixed set (lib/greys.ts). */
+export const themeSchema = z.object({ greys: z.string().default("neutral") });
+
+/** The words of every customer email (S6f), as a customer would get them, and the list of emails with their details. */
+export const emailTemplateSchema = z.object({ subject: z.string(), body: z.string() });
+export const emailKindSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  when: z.string(),
+  default_subject: z.string(),
+  default_body: z.string(),
+  placeholders: z.array(z.object({ name: z.string(), label: z.string(), required: z.boolean().default(false) })).default([]),
+});
+export type EmailKind = z.infer<typeof emailKindSchema>;
+
+/** What the preview and the test email answer. */
+export const emailPreviewSchema = z.object({ subject: z.string(), html: z.string(), text: z.string() });
+export const emailTestSchema = z.object({ sent_to: z.string() });
+
+/** The store's search and link preview defaults (S6f): plain text, never Markdown. */
+export const seoSchema = z.object({ title: z.string().default(""), title_template: z.string().default(""), description: z.string().default("") });
+
+/** Whether shoppers see the store, an opening soon page or a back shortly page (S6f). */
+export const modeSchema = z.object({ state: z.string().default("open"), title: z.string().default(""), body: z.string().default("") });
+
+/** Old store addresses and where they now lead (S6f). */
+export const redirectsSchema = z.array(z.object({ from: z.string(), to: z.string() })).default([]);
+
+/** One block of a page (S6f page builder). Which fields are used depends on its type. `image` is the public address the server baked in. */
+export const sectionSchema = z.object({
+  id: z.string(),
+  type: z.string(),
+  hidden: z.boolean().default(false),
+  eyebrow: z.string().nullish(),
+  headline: z.string().nullish(),
+  heading: z.string().nullish(),
+  body: z.string().nullish(),
+  cta: z.object({ label: z.string(), href: z.string() }).nullish(),
+  hat: z.boolean().nullish(),
+  product_slug: z.string().nullish(),
+  asset_id: z.string().nullish(),
+  image: z.string().nullish(),
+  alt: z.string().nullish(),
+  focus: z.object({ x: z.number(), y: z.number() }).nullish(),
+  caption: z.string().nullish(),
+  align: z.string().nullish(),
+  layout: z.string().nullish(),
+  updated: z.string().nullish(),
+});
+export type SectionDoc = z.infer<typeof sectionSchema>;
+
+export const pageSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string().default(""),
+  hidden: z.boolean().default(false),
+  seo: z.object({ title: z.string().default(""), description: z.string().default("") }).default({ title: "", description: "" }),
+  sections: z.array(sectionSchema).default([]),
+});
+export type PageDoc = z.infer<typeof pageSchema>;
+
+/** The home page sections and the content pages. No home sections means the store shows the older home text. */
+export const pagesSchema = z.object({
+  home: z.object({ sections: z.array(sectionSchema).default([]) }).default({ sections: [] }),
+  list: z.array(pageSchema).default([]),
+});
+export type PagesDoc = z.infer<typeof pagesSchema>;
+
+export const siteSchema = z.object({
+  home: homeSchema,
+  nav: navSchema,
+  footer: footerSchema.default({ note: "", social: [], columns: [] }),
+  announcement: announcementSchema.default({ text: "", href: "", on: false }),
+  notice: noticeSchema.default({ text: "", allow: "", day: "" }),
+  notify: notifySchema.default({ button: "", line: "", done: "" }),
+  brand: brandSchema.default({ name: "", tagline: "" }),
+  redirects: redirectsSchema,
+  mode: modeSchema.default({ state: "open", title: "", body: "" }),
+  seo: seoSchema.default({ title: "", title_template: "", description: "" }),
+  fonts: fontsSchema.default({ heading: "house", body: "inter" }),
+  theme: themeSchema.default({ greys: "neutral" }),
+  emails: z.record(z.string(), emailTemplateSchema).default({}),
+  email_kinds: z.array(emailKindSchema).default([]),
+  pages: pagesSchema.default({ home: { sections: [] }, list: [] }),
+  contact: contactSchema.default({ email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } }),
+  draft_revision: z.number().nullish(),
+  published_version: z.number().nullish(),
+  published_at: z.string().nullish(),
+  has_unpublished_changes: z.boolean().default(false),
+  readiness: z.array(readinessItemSchema).default([]),
+  can_edit: z.boolean().default(false),
+  can_publish: z.boolean().default(false),
+});
+export type Site = z.infer<typeof siteSchema>;

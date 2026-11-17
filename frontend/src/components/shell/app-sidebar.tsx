@@ -72,7 +72,7 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border p-3">
-        <ThemeSwitch withLabels stretch />
+        <ThemeSwitch withLabels stretch side="top" align="start" />
       </SidebarFooter>
     </Sidebar>
   );

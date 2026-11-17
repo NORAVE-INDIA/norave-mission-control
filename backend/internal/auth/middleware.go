@@ -130,6 +130,14 @@ func Require(p Permission) func(http.Handler) http.Handler {
 	}
 }
 
+// stepUpMessage asks for what confirms this person: a fresh code when their login code is on, else their password.
+func stepUpMessage(twoFactorOn bool) string {
+	if twoFactorOn {
+		return "Please enter a fresh code from your authenticator app."
+	}
+	return "Please confirm with your password."
+}
+
 // RequireStepUp demands a 2FA code entered within the last five minutes.
 func RequireStepUp(now func() time.Time) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
@@ -140,7 +148,7 @@ func RequireStepUp(now func() time.Time) func(http.Handler) http.Handler {
 				return
 			}
 			if who.StepUpUntil(now()) == nil {
-				httpapi.Error(w, r, http.StatusForbidden, "STEP_UP_REQUIRED", "Please enter a fresh code from your authenticator app.", nil)
+				httpapi.Error(w, r, http.StatusForbidden, "STEP_UP_REQUIRED", stepUpMessage(who.TwoFactorOn), nil)
 				return
 			}
 			next.ServeHTTP(w, r)

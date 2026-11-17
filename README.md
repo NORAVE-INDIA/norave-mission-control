@@ -1,7 +1,7 @@
 <a id="top"></a>
 
 <p align="center">
-  <img src="docs/images/banner.svg" alt="NORAVE Mission Control. White serif NORAVE wordmark with a small diamond on a black card, subtitle MISSION CONTROL, Ludhiana, ESTD 2026." width="100%">
+  <img src="docs/images/banner.svg" alt="NORAVE Mission Control. White serif NORAVE wordmark with a small diamond on a black card, subtitle MISSION CONTROL, ESTD 2026." width="100%">
 </p>
 
 <h3 align="center">The private control room that runs the NORAVE store and the business behind it.</h3>
@@ -48,7 +48,7 @@
 
 ## ◆ What it is
 
-NORAVE sells western wear (cowboy hats, leather belts, cowboy and Chelsea boots, leather wallets) from Ludhiana, Punjab. Mission Control is the back office for all of it. It is private and only the NORAVE team can open it.
+NORAVE sells western wear (cowboy hats, leather belts, cowboy and Chelsea boots, leather wallets). Mission Control is the back office for all of it. It is private and only the NORAVE team can open it.
 
 - **One rule shapes it.** The online store has no hardcoded content. Every product, price, image, word and link the store shows is edited here, so changing the store never needs a developer.
 - **It is also the business desk.** Orders, GST invoices, expenses, the Vault for secret keys, dashboards, the Amazon connection and a server that lets a coding agent do chores by chat.
@@ -198,7 +198,7 @@ The same checks run in CI on every push, so green on your computer means green t
 
 - **Backend:** chi router, sqlc for every query, money in whole paise, one error shape, `log/slog` only.
 - **Frontend:** TypeScript strict, colours only from `styles/tokens.css`, skeleton loading states, works from 360 px phones to wide desktops.
-- **Copy:** no dashes used as punctuation on screen, prices like Rs 499, times like 6:30 PM, dates like 12 Nov 2026.
+- **Copy:** no dashes used as punctuation on screen, prices like ₹499, times like 6:30 PM, dates like 12 Nov 2026.
 - **Git:** work on `dev`. `main` moves only when the owner asks.
 
 <p align="center"><img src="docs/images/divider.svg" alt="" width="100%"></p>
@@ -293,7 +293,7 @@ The three plan files live in the `norave-workspace` repo under `08-strategy/tech
 <p align="center">
   <img src="docs/images/norave-diamond.svg" alt="" width="44"><br>
   <sub><b>QUIET · CLEAN · CRAFTED</b></sub><br>
-  <sub>Built by Simran Dhindsa, Ludhiana, Punjab. ESTD 2026.</sub>
+  <sub>Built by Simran Dhindsa. ESTD 2026.</sub>
 </p>
 
 <p align="center">

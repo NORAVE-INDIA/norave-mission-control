@@ -1,0 +1,374 @@
+import { formatPaise } from "@/lib/money";
+
+import type { AuditItem } from "../api/schemas";
+
+/** The catalog actions the audit log knows, with plain names for the filter. */
+export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
+  { value: "product.created", label: "Product created" },
+  { value: "product.updated", label: "Product changed" },
+  { value: "product.images_updated", label: "Product images changed" },
+  { value: "product.lookbook_updated", label: "Product lookbook changed" },
+  { value: "product.deleted", label: "Product deleted" },
+  { value: "product.restored", label: "Product restored" },
+  { value: "product.duplicated", label: "Product duplicated" },
+  { value: "variant.generated", label: "Variants created" },
+  { value: "variant.updated", label: "Variant changed" },
+  { value: "variant.order_updated", label: "Variants reordered" },
+  { value: "price.set", label: "Price set" },
+  { value: "price.sale_ended", label: "Sale ended" },
+  { value: "price.cancelled", label: "Scheduled price cancelled" },
+  { value: "stock.adjusted", label: "Stock adjusted" },
+  { value: "batch.created", label: "Batch planned" },
+  { value: "batch.updated", label: "Batch changed" },
+  { value: "batch.opened", label: "Batch opened" },
+  { value: "batch.closed", label: "Batch closed" },
+  { value: "batch.went_ahead", label: "Batch went ahead" },
+  { value: "batch.extended", label: "Batch given a new date" },
+  { value: "batch.called_off", label: "Batch called off" },
+  { value: "batch.arrived", label: "Batch arrived" },
+  { value: "batch.dispatched", label: "Batch dispatched" },
+  { value: "collection.created", label: "Collection created" },
+  { value: "collection.updated", label: "Collection changed" },
+  { value: "collection.deleted", label: "Collection deleted" },
+  { value: "collection.restored", label: "Collection restored" },
+  { value: "collection.reordered", label: "Collections reordered" },
+  { value: "collection.products_updated", label: "Collection products changed" },
+  { value: "product.published", label: "Product published" },
+  { value: "product.unpublished", label: "Product unpublished" },
+  { value: "product.archived", label: "Product archived" },
+  { value: "product.unarchived", label: "Product unarchived" },
+  { value: "product.changes_discarded", label: "Product changes discarded" },
+  { value: "collection.published", label: "Collection published" },
+  { value: "collection.unpublished", label: "Collection unpublished" },
+  { value: "collection.archived", label: "Collection archived" },
+  { value: "collection.unarchived", label: "Collection unarchived" },
+  { value: "collection.changes_discarded", label: "Collection changes discarded" },
+  { value: "site.draft_saved", label: "Site content draft saved" },
+  { value: "site.draft_discarded", label: "Site content draft discarded" },
+  { value: "site.published", label: "Site content published" },
+  { value: "site.restored", label: "Site content restored" },
+  { value: "site.preview_link_created", label: "Site preview link made" },
+  { value: "site.email_test_sent", label: "Customer email test sent" },
+  { value: "price.applied", label: "Price applied on the store" },
+  { value: "outbox.retried", label: "Store update retried" },
+  { value: "amazon.checked", label: "Amazon check" },
+  { value: "variant.amazon_sku_set", label: "Amazon SKU changed" },
+  { value: "leads.saved", label: "Leads added" },
+  { value: "lead.updated", label: "Lead changed" },
+  { value: "lead.deleted", label: "Lead deleted" },
+  { value: "leads.exported", label: "Leads downloaded" },
+  { value: "look.created", label: "Look added" },
+  { value: "look.updated", label: "Look changed" },
+  { value: "look.reordered", label: "Looks reordered" },
+  { value: "look.pins_updated", label: "Look pins changed" },
+  { value: "look.deleted", label: "Look deleted" },
+  { value: "trending.starred", label: "Starred for trending" },
+  { value: "trending.unstarred", label: "Unstarred from trending" },
+  { value: "trending.reordered", label: "Trending rail reordered" },
+  { value: "trending.rail_saved", label: "Trending rail settings saved" },
+  { value: "trending.pictures_saved", label: "Clothing rail pictures saved" },
+  { value: "clothing_rail.added", label: "Added to the clothing rail" },
+  { value: "clothing_rail.removed", label: "Taken off the clothing rail" },
+  { value: "clothing_rail.reordered", label: "Clothing rail reordered" },
+  { value: "clothing_rail.model_saved", label: "Clothing rail 3D model saved" },
+  { value: "clothing_rail.show_changed", label: "Clothing rail pictures or 3D model chosen" },
+  { value: "seller.saved", label: "Seller details saved" },
+  { value: "seller.signature_added", label: "Invoice signature added" },
+  { value: "invoice.draft_saved", label: "Invoice draft saved" },
+  { value: "invoice.issued", label: "Invoice issued" },
+  { value: "invoice.cancelled", label: "Invoice cancelled" },
+  { value: "invoice.discarded", label: "Invoice draft discarded" },
+  { value: "invoice.downloaded", label: "Invoice PDF downloaded" },
+  { value: "invoice.emailed", label: "Invoice emailed" },
+  { value: "people.removed", label: "Person removed" },
+  { value: "people.list_exported", label: "List downloaded" },
+  { value: "people.list_told", label: "List marked as told" },
+  { value: "people.revealed", label: "Contact opened" },
+  { value: "subbrand.created", label: "Sub brand created" },
+  { value: "subbrand.updated", label: "Sub brand changed" },
+  { value: "subbrand.deleted", label: "Sub brand deleted" },
+];
+
+function field(value: unknown, key: string): unknown {
+  return value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;
+}
+
+function text(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/** ", version 3" when the entry recorded a version. */
+function versionText(item: AuditItem): string {
+  const v = num(item, "version");
+  return v === null ? "" : `, version ${v}`;
+}
+
+/** The first of these keys that holds text, looking at what was recorded after the change, then before. */
+function pick(item: AuditItem, keys: string[], fallback: string): string {
+  for (const side of [item.after, item.before]) for (const k of keys) {
+    const t = text(field(side, k));
+    if (t) return t;
+  }
+  return fallback;
+}
+
+function num(item: AuditItem, key: string): number | null {
+  for (const side of [item.after, item.before]) {
+    const v = field(side, key);
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+  }
+  return null;
+}
+
+/** The SKUs an entry is about: a list, one SKU, or "some variants". */
+function skus(item: AuditItem): string {
+  for (const side of [item.after, item.before]) {
+    const list = field(side, "skus") ?? field(side, "variants");
+    if (Array.isArray(list)) {
+      const names = list.filter((s): s is string => typeof s === "string");
+      if (names.length === 1) return names[0];
+      if (names.length > 1) return `${names.length} variants of ${pick(item, ["product", "product_name", "name"], "a product")}`;
+    }
+    const one = text(field(side, "sku"));
+    if (one) return one;
+  }
+  return "a variant";
+}
+
+const product = (i: AuditItem) => pick(i, ["name", "product", "product_name"], "a product");
+/** "the look Summer ride", or just "a look" when it has no title. */
+const lookName = (i: AuditItem) => {
+  const title = pick(i, ["title"], "");
+  return title ? `the look ${title}` : "a look";
+};
+const collection = (i: AuditItem) => pick(i, ["name", "collection"], "a collection");
+/** "the product Name", or just "a product" when the entry has no name, never "the product a product". */
+const named = (noun: string, label: string) => (label === `a ${noun}` ? label : `the ${noun} ${label}`);
+
+/**
+ * One plain sentence for a catalog audit entry, without the person (that has its own column),
+ * for example "Changed the price of NRV-HAT-M-TAN to ₹1,499". null for any other action.
+ */
+export function describeCatalogAudit(item: AuditItem): string | null {
+  switch (item.action) {
+    case "product.created":
+      return `Created ${named("product", product(item))}`;
+    case "product.updated":
+      return `Changed ${named("product", product(item))}`;
+    case "product.images_updated":
+      return `Changed the images of ${product(item)}`;
+    case "product.lookbook_updated": {
+      const on = (item.after as { enabled?: unknown } | null)?.enabled === true;
+      const looks = num(item, "looks");
+      const count = looks === null ? "" : `, ${looks} ${looks === 1 ? "look" : "looks"}`;
+      return `Lookbook ${on ? "on" : "off"} for ${product(item)}${count}`;
+    }
+    case "product.deleted":
+      return `Moved ${named("product", product(item))} to the trash`;
+    case "product.restored":
+      return `Restored ${named("product", product(item))}`;
+    case "product.duplicated":
+      return `Made a copy of ${product(item)}`;
+    case "variant.generated":
+      return `Created variants for ${product(item)}`;
+    case "variant.updated":
+      return `Changed the variant ${skus(item)}`;
+    case "variant.order_updated":
+      return `Changed the order of the variants of ${product(item)}`;
+    case "price.set": {
+      const price = num(item, "price_paise");
+      const sale = pick(item, ["kind"], "regular") === "sale";
+      const to = price === null ? "" : ` to ${formatPaise(price)}`;
+      return sale ? `Started a sale on ${skus(item)}${to}` : `Changed the price of ${skus(item)}${to}`;
+    }
+    case "price.sale_ended":
+      return `Ended the sale on ${skus(item)}`;
+    case "price.cancelled":
+      return `Cancelled a scheduled price for ${skus(item)}`;
+    case "stock.adjusted": {
+      const delta = num(item, "delta");
+      const after = num(item, "stock_on_hand") ?? num(item, "stock");
+      if (delta === null) return `Adjusted the stock of ${skus(item)}`;
+      const verb = delta > 0 ? `Added ${delta} to` : delta < 0 ? `Removed ${Math.abs(delta)} from` : "Checked";
+      return `${verb} the stock of ${skus(item)}${after === null ? "" : `, now ${after}`}`;
+    }
+    case "collection.created":
+      return `Created ${named("collection", collection(item))}`;
+    case "collection.updated":
+      return `Changed ${named("collection", collection(item))}`;
+    case "collection.deleted":
+      return `Moved ${named("collection", collection(item))} to the trash`;
+    case "collection.restored":
+      return `Restored ${named("collection", collection(item))}`;
+    case "collection.reordered":
+      return "Changed the order of the collections";
+    case "collection.products_updated":
+      return `Changed the products in ${collection(item)}`;
+    case "product.published":
+      return `Published ${product(item)}${versionText(item)}`;
+    case "product.unpublished":
+      return `Took ${product(item)} off the store`;
+    case "product.archived":
+      return `Archived ${named("product", product(item))}`;
+    case "product.unarchived":
+      return `Unarchived ${named("product", product(item))}`;
+    case "product.changes_discarded":
+      return `Discarded the unpublished changes to ${product(item)}`;
+    case "collection.published":
+      return `Published ${collection(item)}${versionText(item)}`;
+    case "collection.unpublished":
+      return `Took ${collection(item)} off the store`;
+    case "collection.archived":
+      return `Archived ${named("collection", collection(item))}`;
+    case "collection.unarchived":
+      return `Unarchived ${named("collection", collection(item))}`;
+    case "collection.changes_discarded":
+      return `Discarded the unpublished changes to ${collection(item)}`;
+    case "site.draft_saved":
+      return "Saved a draft of the site content";
+    case "site.draft_discarded":
+      return "Discarded the draft of the site content";
+    case "site.published":
+      return `Published the site content${versionText(item)}`;
+    case "site.restored":
+      return "Restored an older version of the site content into a draft";
+    case "site.preview_link_created":
+      return "Made a preview link for the site draft";
+    case "site.email_test_sent":
+      return "Sent a test of a customer email to their own address";
+    case "price.applied":
+      return `The store took the new price of ${skus(item)}`;
+    case "outbox.retried":
+      return "Sent a store update again";
+    case "amazon.checked": {
+      const a = item.after as { source?: string; status?: string; products?: number; differing?: number } | null;
+      const from = a?.source === "api" ? "by reading Amazon" : "from an uploaded report";
+      if (a?.status === "failed") return `Tried to compare the store with Amazon ${from}, but Amazon did not answer`;
+      return `Compared the store with Amazon ${from}: ${a?.differing ?? 0} of ${a?.products ?? 0} products need a look`;
+    }
+    case "leads.saved": {
+      const a = item.after as { saved?: number; source?: string } | null;
+      const n = a?.saved ?? 0;
+      return `Added ${n} ${n === 1 ? "lead" : "leads"} ${a?.source === "csv" ? "from a CSV" : "from Google"}`;
+    }
+    case "lead.updated": {
+      const a = item.after as { name?: string; status?: string } | null;
+      return `Changed the lead ${a?.name ?? ""}`.trim();
+    }
+    case "lead.deleted": {
+      const b = item.before as { name?: string } | null;
+      return `Deleted the lead ${b?.name ?? ""}`.trim();
+    }
+    case "leads.exported": {
+      const n = (item.after as { leads?: number } | null)?.leads ?? 0;
+      return `Downloaded ${n} ${n === 1 ? "lead" : "leads"}`;
+    }
+    case "look.created":
+      return `Added ${lookName(item)}`;
+    case "look.updated": {
+      const b = item.before as { visible?: boolean } | null;
+      const a = item.after as { visible?: boolean } | null;
+      if (a?.visible !== undefined && a.visible !== b?.visible) return `${a.visible ? "Showed" : "Hid"} ${lookName(item)} on the store`;
+      return `Changed the title of ${lookName(item)}`;
+    }
+    case "look.reordered":
+      return "Changed the order of the looks";
+    case "look.pins_updated": {
+      const n = num(item, "products");
+      return `Changed the products tagged in ${lookName(item)}${n === null ? "" : `, now ${n}`}`;
+    }
+    case "look.deleted":
+      return `Deleted ${lookName(item)}`;
+    case "trending.starred":
+      return `Starred ${product(item)} for the trending rail`;
+    case "trending.unstarred":
+      return `Took ${product(item)} off the trending rail`;
+    case "trending.reordered":
+      return "Changed the order of the trending rail";
+    case "trending.rail_saved": {
+      const a = item.after as { enabled?: boolean; style?: string } | null;
+      const style = a?.style === "clothing" ? " as the clothing rail" : a?.style === "hanging" ? " as the hanging rail" : "";
+      return a?.enabled ? `Saved the trending rail, showing on the home page${style}` : "Saved the trending rail, hidden from the home page";
+    }
+    case "clothing_rail.added":
+      return `Hung ${pick(item, ["name"], "a product")} on the clothing rail`;
+    case "clothing_rail.removed":
+      return `Took ${pick(item, ["name"], "a product")} off the clothing rail`;
+    case "clothing_rail.reordered":
+      return "Reordered the clothing rail";
+    case "clothing_rail.show_changed": {
+      const a = item.after as { name?: string; show?: string } | null;
+      return `${a?.name ?? "A product"} now shows its ${a?.show === "model" ? "3D model" : "pictures"} on the clothing rail`;
+    }
+    case "clothing_rail.model_saved": {
+      const a = item.after as { name?: string; model?: string } | null;
+      const name = a?.name ?? "a product";
+      return a?.model ? `Gave ${name} a 3D model on the clothing rail` : `Took away the 3D model of ${name} on the clothing rail`;
+    }
+    case "trending.pictures_saved": {
+      const a = item.after as { name?: string; front?: boolean } | null;
+      return a?.front ? `Saved the clothing rail pictures of ${a?.name ?? "a product"}` : `Took away the clothing rail pictures of ${a?.name ?? "a product"}`;
+    }
+    case "seller.saved": {
+      const a = item.after as { version?: number; gstin?: string } | null;
+      return `Saved the seller details for invoices, version ${a?.version ?? ""}`.trim();
+    }
+    case "seller.signature_added": {
+      const a = item.after as { method?: string } | null;
+      const how = a?.method === "typed" ? "typed" : a?.method === "uploaded" ? "uploaded" : "drawn";
+      return `Added a signature for invoices, ${how}`;
+    }
+    case "invoice.draft_saved": {
+      const a = item.after as { name?: string; created?: boolean } | null;
+      const what = (a?.name ?? "Draft invoice").replace(/^Draft invoice/, "a draft invoice");
+      return a?.created ? `Started ${what}` : `Saved ${what}`;
+    }
+    case "invoice.issued": {
+      const a = item.after as { name?: string; total?: number; buyer?: string } | null;
+      const to = a?.buyer ? ` to ${a.buyer}` : "";
+      return `Issued invoice ${a?.name ?? ""}${to}${typeof a?.total === "number" ? ` for ${formatPaise(a.total)}` : ""}`;
+    }
+    case "invoice.cancelled": {
+      const a = item.after as { name?: string; reason?: string } | null;
+      return `Cancelled invoice ${a?.name ?? ""}${a?.reason ? `: ${a.reason}` : ""}`;
+    }
+    case "invoice.discarded":
+      return "Discarded a draft invoice";
+    case "invoice.downloaded": {
+      const a = item.after as { name?: string; opened?: boolean } | null;
+      return `${a?.opened ? "Opened" : "Downloaded"} the PDF of invoice ${a?.name ?? ""}`.trim();
+    }
+    case "invoice.emailed": {
+      const a = item.after as { name?: string; to?: string } | null;
+      return `Emailed invoice ${a?.name ?? ""}${a?.to ? ` to ${a.to}` : ""}`;
+    }
+    case "people.removed": {
+      const a = item.after as { lists?: number; list_names?: string[] } | null;
+      const names = a?.list_names?.length ? ` (${a.list_names.join(", ")})` : "";
+      return `Removed a person who was on ${a?.lists ?? 0} ${a?.lists === 1 ? "list" : "lists"}${names}`;
+    }
+    case "people.list_exported": {
+      const a = item.after as { list?: string; people?: number } | null;
+      return `Downloaded the ${a?.list ?? "a"} list, ${a?.people ?? 0} ${a?.people === 1 ? "person" : "people"}`;
+    }
+    case "people.revealed":
+      return "Opened a person's full mobile number and email";
+    case "people.list_told": {
+      const a = item.after as { list?: string; people?: number } | null;
+      return `Marked the ${a?.list ?? "a"} list as told, ${a?.people ?? 0} ${a?.people === 1 ? "person" : "people"}`;
+    }
+    case "variant.amazon_sku_set": {
+      const a = item.after as { name?: string; sku?: string; amazon_sku?: string | null } | null;
+      const what = `${a?.name ?? "a product"} (${a?.sku ?? "a size"})`;
+      return a?.amazon_sku ? `Set the Amazon SKU of ${what} to ${a.amazon_sku}` : `Set ${what} to use its own SKU on Amazon`;
+    }
+    case "subbrand.created":
+      return `Added ${named("sub brand", pick(item, ["name"], "a sub brand"))}`;
+    case "subbrand.updated":
+      return `Changed ${named("sub brand", pick(item, ["name"], "a sub brand"))}`;
+    case "subbrand.deleted":
+      return `Deleted ${named("sub brand", pick(item, ["name"], "a sub brand"))}`;
+    default:
+      return null;
+  }
+}

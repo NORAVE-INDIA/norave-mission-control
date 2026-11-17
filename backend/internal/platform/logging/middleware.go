@@ -177,6 +177,8 @@ func logAccess(ctx context.Context, r *http.Request, rw *responseRecorder, in *i
 
 	level := slog.LevelInfo
 	switch {
+	case status == 499: // the browser cancelled it; nothing went wrong here
+		level = slog.LevelInfo
 	case status >= 500:
 		level = slog.LevelError
 	case status >= 400:
@@ -255,13 +257,13 @@ func parseIP(raw string) (string, bool) {
 	return addr.WithZone("").Unmap().String(), true
 }
 
-var invitePathPattern = regexp.MustCompile(`(/invites?/)[^/?#\s]*`)
+var invitePathPattern = regexp.MustCompile(`(/(?:invites?|reset)/)[^/?#\s]*`)
 
-// safePath is the request path as it may be logged. An invite token in the
-// path is a credential for as long as the invite lives, so everything after
-// /invites/ (or /invite/) is hidden.
+// safePath is the request path as it may be logged. An invite or password
+// reset token in the path is a credential for as long as the link lives, so
+// everything after /invites/ (or /invite/, or /reset/) is hidden.
 func safePath(p string) string {
-	if !strings.Contains(p, "/invite") {
+	if !strings.Contains(p, "/invite") && !strings.Contains(p, "/reset/") {
 		return p
 	}
 	return invitePathPattern.ReplaceAllString(p, "${1}[redacted]")

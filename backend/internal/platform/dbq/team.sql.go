@@ -27,8 +27,56 @@ func (q *Queries) CreateStaff(ctx context.Context, arg CreateStaffParams) (strin
 	return id, err
 }
 
+const deleteStaff = `-- name: DeleteStaff :one
+DELETE FROM admin.staff_users WHERE id = $1 RETURNING avatar_key
+`
+
+// Removes the person for good: name, email, password, 2FA secret. Password resets go with it (ON DELETE CASCADE).
+func (q *Queries) DeleteStaff(ctx context.Context, id string) (*string, error) {
+	row := q.db.QueryRow(ctx, deleteStaff, id)
+	var avatar_key *string
+	err := row.Scan(&avatar_key)
+	return avatar_key, err
+}
+
+const deleteStaffChallenges = `-- name: DeleteStaffChallenges :exec
+DELETE FROM admin.mfa_challenges WHERE staff_id = $1
+`
+
+func (q *Queries) DeleteStaffChallenges(ctx context.Context, staffID string) error {
+	_, err := q.db.Exec(ctx, deleteStaffChallenges, staffID)
+	return err
+}
+
+const deleteStaffInvites = `-- name: DeleteStaffInvites :exec
+DELETE FROM admin.invites WHERE staff_id = $1
+`
+
+func (q *Queries) DeleteStaffInvites(ctx context.Context, staffID string) error {
+	_, err := q.db.Exec(ctx, deleteStaffInvites, staffID)
+	return err
+}
+
+const deleteStaffRecoveryCodes = `-- name: DeleteStaffRecoveryCodes :exec
+DELETE FROM admin.recovery_codes WHERE staff_id = $1
+`
+
+func (q *Queries) DeleteStaffRecoveryCodes(ctx context.Context, staffID string) error {
+	_, err := q.db.Exec(ctx, deleteStaffRecoveryCodes, staffID)
+	return err
+}
+
+const deleteStaffSessions = `-- name: DeleteStaffSessions :exec
+DELETE FROM admin.sessions WHERE staff_id = $1
+`
+
+func (q *Queries) DeleteStaffSessions(ctx context.Context, staffID string) error {
+	_, err := q.db.Exec(ctx, deleteStaffSessions, staffID)
+	return err
+}
+
 const getTeamMember = `-- name: GetTeamMember :one
-SELECT id, full_name, email, role, status, (totp_enabled_at IS NOT NULL)::boolean AS two_factor,
+SELECT id, full_name, email, role, status, (totp_enabled_at IS NOT NULL AND two_factor_on)::boolean AS two_factor,
        last_login_at, created_at
 FROM admin.staff_users WHERE id = $1
 `
@@ -60,8 +108,23 @@ func (q *Queries) GetTeamMember(ctx context.Context, id string) (GetTeamMemberRo
 	return i, err
 }
 
+const inviteEmailWaitSeconds = `-- name: InviteEmailWaitSeconds :one
+SELECT COALESCE(GREATEST(0, EXTRACT(EPOCH FROM (MAX(created_at) + interval '1 minute' - now()))), 0)::float8
+FROM admin.audit_log
+WHERE entity = 'staff_user' AND entity_id = $1::text AND action = 'team.invite_emailed'
+`
+
+// Seconds left in the minute after an invite link was last emailed to this person, 0 when none was or the minute
+// is over. Worked out by the database, on the same clock that stamped the audit row.
+func (q *Queries) InviteEmailWaitSeconds(ctx context.Context, staffID string) (float64, error) {
+	row := q.db.QueryRow(ctx, inviteEmailWaitSeconds, staffID)
+	var column_1 float64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listTeam = `-- name: ListTeam :many
-SELECT id, full_name, email, role, status, (totp_enabled_at IS NOT NULL)::boolean AS two_factor,
+SELECT id, full_name, email, role, status, (totp_enabled_at IS NOT NULL AND two_factor_on)::boolean AS two_factor,
        last_login_at, created_at
 FROM admin.staff_users
 ORDER BY full_name, id
@@ -136,7 +199,7 @@ func (q *Queries) LockOwners(ctx context.Context) ([]string, error) {
 }
 
 const lockStaff = `-- name: LockStaff :one
-SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at FROM admin.staff_users WHERE id = $1 FOR UPDATE
+SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at, avatar_key, two_factor_on FROM admin.staff_users WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockStaff(ctx context.Context, id string) (AdminStaffUser, error) {
@@ -160,6 +223,8 @@ func (q *Queries) LockStaff(ctx context.Context, id string) (AdminStaffUser, err
 		&i.LastLoginAt,
 		&i.PasswordChangedAt,
 		&i.DisabledAt,
+		&i.AvatarKey,
+		&i.TwoFactorOn,
 	)
 	return i, err
 }

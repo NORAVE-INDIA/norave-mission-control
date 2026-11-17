@@ -1,0 +1,105 @@
+"use client";
+
+import { Users } from "lucide-react";
+import { useMemo, useState } from "react";
+
+import { EmptyState } from "@/components/shared/empty-state";
+import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
+import { FilterChips } from "@/components/shared/filter-chips";
+import { PageHeader } from "@/components/shared/page-header";
+import { Pagination } from "@/components/shared/pagination";
+import { useListParams } from "@/features/amazon/lib/use-list-params";
+import { formatClock, formatDateIst } from "@/lib/format";
+
+import { useVisits } from "../api/hooks";
+import type { Visit } from "../api/schemas";
+import { DEVICES, deviceLabel, lengthText, parseRange, pickOf, placeText, rangeError, SOURCES, visitsQuery } from "../lib/visits";
+import { DateRangeField } from "./date-range-field";
+import { ReturningMark, SourceCell, VisitCard } from "./visit-parts";
+import { VisitSheet } from "./visit-sheet";
+import { VisitorsCharts } from "./visitors-charts";
+
+function When({ visit }: { visit: Visit }) {
+  const d = new Date(visit.started_at);
+  return (
+    <span className="grid">
+      <span className="whitespace-nowrap text-sm tabular-nums">{formatClock(d)}</span>
+      <span className="whitespace-nowrap text-xs text-muted-foreground">{formatDateIst(d)}</span>
+    </span>
+  );
+}
+
+/** The Visitors page: every visit in the days chosen, filtered by where from and which device. */
+export function VisitorsView() {
+  const { params, page, size, go } = useListParams();
+  const range = parseRange(params);
+  const source = pickOf(params.get("source"), SOURCES);
+  const device = pickOf(params.get("device"), DEVICES);
+  const list = useVisits(visitsQuery({ ...range, source, device, page, size }));
+  const [open, setOpen] = useState<string | null>(null);
+
+  const columns = useMemo<Column<Visit>[]>(
+    () => [
+      {
+        id: "when",
+        header: "When",
+        cell: (v) => (
+          <span className="grid gap-1">
+            <When visit={v} />
+            {v.returning_visitor ? <ReturningMark /> : null}
+          </span>
+        ),
+      },
+      { id: "source", header: "Came from", cell: (v) => <SourceCell visit={v} /> },
+      { id: "place", header: "Place", cell: (v) => <span className="text-sm">{placeText(v)}</span> },
+      { id: "device", header: "Device", cell: (v) => <span className="text-sm">{deviceLabel(v.device)}</span> },
+      { id: "first", header: "First page", className: "max-w-[14rem]", cell: (v) => <span className="block truncate text-sm">{v.landing_path || "/"}</span> },
+      { id: "pages", header: "Pages", className: "tabular-nums", cell: (v) => <span className="text-sm">{v.pages}</span> },
+      { id: "length", header: "Length", className: "whitespace-nowrap tabular-nums", cell: (v) => <span className="text-sm">{lengthText(v.seconds)}</span> },
+    ],
+    [],
+  );
+
+  const filtered = Boolean(source || device);
+  return (
+    <>
+      <PageHeader title="Visitors" description="Every visit to the store. Open one to see what the person did." />
+      <div className="mb-6 min-w-0">
+        <DateRangeField value={range} onChange={(r) => go({ from: r.from, to: r.to, page: "" })} />
+      </div>
+      <VisitorsCharts range={range} />
+      <div className="mb-4 grid min-w-0 gap-4">
+        <FilterChips label="Where they came from" allLabel="Any source" options={SOURCES} value={source} onChange={(v) => go({ source: v, page: "" })} />
+        <FilterChips label="Which device" allLabel="Any device" options={DEVICES} value={device} onChange={(v) => go({ device: v, page: "" })} />
+      </div>
+      {list.isPending ? (
+        <div className="border border-border">
+          <EntityTableSkeleton columns={7} />
+        </div>
+      ) : list.error ? (
+        <p role="alert" className="text-sm text-danger">{rangeError(list.error)}</p>
+      ) : list.data.visits.length === 0 ? (
+        <div className="border border-border">
+          <EmptyState icon={Users} title={filtered ? "No visit matches" : "No visits in these days"} text={filtered ? "Try another source or device, or other days." : "Pick other days, or share the store and check back."} />
+        </div>
+      ) : (
+        <div className="border border-border">
+          <EntityTable
+            label="Visits"
+            columns={columns}
+            rows={list.data.visits}
+            rowKey={(v) => v.id}
+            onRowClick={(v) => setOpen(v.id)}
+            renderCard={(v) => (
+              <button type="button" onClick={() => setOpen(v.id)} className="block w-full text-left">
+                <VisitCard visit={v} page={v.landing_path} heading={<When visit={v} />} />
+              </button>
+            )}
+          />
+          <Pagination page={page} size={size} total={list.data.total} onPageChange={(p) => go({ page: String(p) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
+        </div>
+      )}
+      <VisitSheet id={open} onClose={() => setOpen(null)} />
+    </>
+  );
+}

@@ -34,7 +34,8 @@ SELECT n.nspname::text,
   JOIN pg_catalog.pg_type t ON t.oid = a.atttypid
  WHERE n.nspname = ANY ($1::text[])
    AND c.relkind IN ('r', 'v', 'p')
-   AND pg_catalog.has_table_privilege(current_user, c.oid, 'SELECT')
+   -- Column by column, so a table Mission Control may read only in part (the bag, without its key) lists just those.
+   AND pg_catalog.has_column_privilege(current_user, c.oid, a.attnum, 'SELECT')
  ORDER BY n.nspname, c.relname, a.attnum`
 
 type column struct {

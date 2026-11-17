@@ -1,0 +1,129 @@
+"use client";
+
+import { Package, Plus, SearchX } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useMemo, useState } from "react";
+
+import { EmptyState } from "@/components/shared/empty-state";
+import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
+import { PageHeader } from "@/components/shared/page-header";
+import { Pagination } from "@/components/shared/pagination";
+import { Button } from "@/components/ui/button";
+import { useSession } from "@/features/auth/components/session-provider";
+import { useTransientMessage } from "@/hooks/use-transient-message";
+import { errorMessage } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
+
+import { useProducts, useRestoreProduct } from "../api/hooks";
+import type { ProductSummary } from "../api/schemas";
+import { DEFAULT_FILTERS, hasFilters, parseFilters, toSearch, type ProductFilters } from "../lib/product-filters";
+import { NewProductDialog } from "./new-product-dialog";
+import { NameCell, PriceText, ProductCard, SellCell, StatusBadge, StockCell, UpdatedText } from "./product-row-parts";
+import { StarButton } from "./star-button";
+import { ProductsToolbar } from "./products-toolbar";
+import { RestoreDialog } from "./restore-dialog";
+
+const BUTTON = "h-11 px-4 sm:h-9";
+
+/** The products list. The address holds the page, size, search, filters, sort and the live or trash tab. */
+export function ProductsView() {
+  const { can } = useSession();
+  const canManage = can("catalog.manage");
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const filters = parseFilters(params);
+  const list = useProducts(filters, can("catalog.view"));
+  const [creating, setCreating] = useState(false);
+  const [restoring, setRestoring] = useState<{ id: string; name: string } | null>(null);
+  const [notice, showNotice] = useTransientMessage(5000);
+  const restore = useRestoreProduct();
+
+  const go = useCallback(
+    (next: ProductFilters) => {
+      const q = toSearch(next);
+      router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+    },
+    [router, pathname],
+  );
+  const now = () => parseFilters(new URLSearchParams(window.location.search));
+  // Changing the search, a filter, the sort or the tab goes back to page one.
+  const change = useCallback((patch: Partial<ProductFilters>) => go({ ...now(), page: 1, ...patch }), [go]);
+  const open = useCallback((p: ProductSummary) => router.push(`/products/${p.id}`), [router]);
+  const askRestore = useCallback((p: ProductSummary) => setRestoring({ id: p.id, name: p.name }), []);
+
+  const trash = filters.view === "trash";
+  const columns = useMemo<Column<ProductSummary>[]>(
+    () => [
+      ...(trash ? [] : [{ id: "star", header: "Trending", className: "w-16", cell: (p: ProductSummary) => <StarButton id={p.id} name={p.name} onNotice={showNotice} /> }]),
+      { id: "name", header: "Product", cell: (p) => <NameCell product={p} /> },
+      { id: "sub", header: "Sub brand", cell: (p) => <span className="text-sm text-muted-foreground">{p.sub_brand_name ?? "None"}</span> },
+      { id: "price", header: "Price", cell: (p) => <PriceText product={p} /> },
+      { id: "sell", header: "How it is sold", cell: (p) => <SellCell product={p} /> },
+      { id: "stock", header: "Stock", cell: (p) => <StockCell product={p} /> },
+      { id: "variants", header: "Variants", className: "tabular-nums", cell: (p) => <span className="text-sm text-muted-foreground">{p.variant_count}</span> },
+      { id: "updated", header: trash ? "Deleted" : "Updated", cell: (p) => <UpdatedText product={p} /> },
+      {
+        id: "status",
+        header: "Status",
+        className: "text-right",
+        cell: (p) =>
+          trash && canManage ? (
+            <Button type="button" variant="outline" className="h-9 px-3" onClick={() => askRestore(p)}>
+              Restore
+            </Button>
+          ) : (
+            <StatusBadge product={p} />
+          ),
+      },
+    ],
+    [trash, canManage, askRestore, showNotice],
+  );
+
+  const data = list.data;
+  const pastEnd = data !== undefined && data.total > 0 && data.items.length === 0 && filters.page > 1;
+  const newButton = canManage ? (
+    <Button className={cn(BUTTON, "w-full sm:w-auto")} onClick={() => setCreating(true)}>
+      <Plus aria-hidden strokeWidth={1.5} />
+      New product
+    </Button>
+  ) : undefined;
+
+  return (
+    <>
+      <PageHeader title="Products" description="Everything the store sells. A product shows on the store once it is published." action={newButton} />
+      <ProductsToolbar filters={filters} onChange={change} />
+      <p role="status" aria-live="polite" className={notice ? "mb-4 border border-border bg-surface px-4 py-3 text-sm text-foreground" : "sr-only"}>
+        {notice}
+      </p>
+
+      <div className={cn("border border-border", list.isFetching && !list.isPending && "opacity-70 transition-opacity")} aria-busy={list.isFetching}>
+        {list.isPending ? (
+          <EntityTableSkeleton columns={7} />
+        ) : list.isError && !data ? (
+          <EmptyState icon={Package} title="The products did not load" text={errorMessage(list.error)} action={<Button variant="outline" className={BUTTON} onClick={() => void list.refetch()}>Try again</Button>} />
+        ) : data && data.items.length === 0 ? (
+          pastEnd ? (
+            <EmptyState icon={Package} title="That page is past the end" action={<Button variant="outline" className={BUTTON} onClick={() => go({ ...filters, page: 1 })}>Go to the first page</Button>} />
+          ) : hasFilters(filters) ? (
+            <EmptyState icon={SearchX} title="No products match" text="Nothing fits those filters. Try a different word or clear them." action={<Button variant="outline" className={BUTTON} onClick={() => go({ ...DEFAULT_FILTERS, view: filters.view, size: filters.size })}>Clear filters</Button>} />
+          ) : trash ? (
+            <EmptyState icon={Package} title="Trash is empty" text="Deleted products wait here so you can bring them back." />
+          ) : filters.status !== "all" ? (
+            <EmptyState icon={Package} title="Nothing here" text="No products have this status yet." />
+          ) : (
+            <EmptyState icon={Package} title="No products yet" text={canManage ? "Add the first product. It starts as a draft." : "Ask an owner or admin to add the first product."} action={newButton} />
+          )
+        ) : data ? (
+          <>
+            <EntityTable label={trash ? "Deleted products" : "Products"} columns={columns} rows={data.items} rowKey={(p) => p.id} onRowClick={open} renderCard={(p) => <ProductCard product={p} restore={trash && canManage ? askRestore : undefined} star={trash ? undefined : <StarButton id={p.id} name={p.name} onNotice={showNotice} />} />} />
+            <Pagination page={filters.page} size={filters.size} total={data.total} onPageChange={(page) => go({ ...filters, page })} onSizeChange={(size) => go({ ...filters, size, page: 1 })} />
+          </>
+        ) : null}
+      </div>
+
+      <NewProductDialog open={creating} onOpenChange={setCreating} />
+      <RestoreDialog target={restoring} noun="product" run={(id, slug) => restore.mutateAsync({ id, slug })} onClose={() => setRestoring(null)} onRestored={(p) => showNotice(`${p.name} is back as a draft.`)} />
+    </>
+  );
+}

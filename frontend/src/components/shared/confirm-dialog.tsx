@@ -10,6 +10,8 @@ type ConfirmDialogProps = {
   confirmLabel: string;
   pendingLabel?: string;
   pending?: boolean;
+  /** Turns the confirm button off, for example while the details are still loading. */
+  submitDisabled?: boolean;
   destructive?: boolean;
   error?: string | null;
   onConfirm: () => void;

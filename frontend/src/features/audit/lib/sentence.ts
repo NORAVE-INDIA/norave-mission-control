@@ -1,6 +1,7 @@
 import { ROLE_LABEL, roleSchema } from "@/features/auth/api/schemas";
 
 import type { AuditItem } from "../api/schemas";
+import { CATALOG_ACTION_OPTIONS, describeCatalogAudit } from "./catalog-sentence";
 
 /** The actions the audit log knows, with plain names for the filter. */
 export const ACTION_OPTIONS: { value: string; label: string }[] = [
@@ -13,17 +14,32 @@ export const ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "auth.step_up", label: "Confirmed with a fresh code" },
   { value: "auth.recovery_codes_renewed", label: "New recovery codes" },
   { value: "auth.2fa_reset", label: "Sign in reset" },
+  { value: "auth.login_code_off", label: "Login code turned off" },
+  { value: "auth.login_code_on", label: "Login code turned on" },
+  { value: "auth.password_reset_asked", label: "Password reset link asked for" },
+  { value: "auth.password_reset", label: "Password reset" },
+  { value: "auth.password_changed", label: "Password changed" },
   { value: "session.revoked", label: "Device signed out" },
+  { value: "account.avatar_changed", label: "Profile picture changed" },
+  { value: "account.avatar_removed", label: "Profile picture removed" },
   { value: "team.invited", label: "Invited" },
   { value: "team.invite_renewed", label: "New invite link" },
+  { value: "team.invite_emailed", label: "Invite link emailed" },
   { value: "team.role_changed", label: "Role changed" },
   { value: "team.disabled", label: "Disabled" },
   { value: "team.enabled", label: "Enabled" },
+  { value: "team.deleted", label: "Deleted for good" },
   { value: "media.uploaded", label: "Image uploaded" },
   { value: "media.updated", label: "Image changed" },
   { value: "media.deleted", label: "Image moved to the trash" },
   { value: "media.restored", label: "Image restored" },
   { value: "media.upload_discarded", label: "Upload discarded" },
+  { value: "vault.created", label: "Vault item added" },
+  { value: "vault.updated", label: "Vault item changed" },
+  { value: "vault.deleted", label: "Vault item deleted" },
+  { value: "vault.revealed", label: "Vault value shown" },
+  { value: "integration.saved", label: "Integration saved" },
+  ...CATALOG_ACTION_OPTIONS,
 ];
 
 function field(value: unknown, key: string): unknown {
@@ -50,6 +66,15 @@ function imageName(item: AuditItem): string {
     if (n) return n;
   }
   return "an image";
+}
+
+/** The Vault item or integration an entry is about. The value itself is never recorded. */
+function vaultName(item: AuditItem, fallback: string): string {
+  for (const side of [item.after, item.before]) {
+    const n = text(field(side, "name")) ?? text(field(side, "integration"));
+    if (n) return n;
+  }
+  return fallback;
 }
 
 function roleWord(item: AuditItem): string {
@@ -91,6 +116,20 @@ export function describeAudit(item: AuditItem): string {
       return "Made new recovery codes";
     case "auth.2fa_reset":
       return `Reset the sign in of ${who}`;
+    case "auth.login_code_off":
+      return "Turned their login code off";
+    case "auth.login_code_on":
+      return "Turned their login code on with a new authenticator";
+    case "auth.password_reset_asked":
+      return "Asked for a link to choose a new password";
+    case "auth.password_reset":
+      return "Chose a new password from an emailed link";
+    case "auth.password_changed":
+      return "Changed their password";
+    case "account.avatar_changed":
+      return field(item.before, "picture") === true ? "Changed their profile picture" : "Added a profile picture";
+    case "account.avatar_removed":
+      return "Removed their profile picture";
     case "session.revoked": {
       const n = field(item.after, "revoked") ?? field(item.after, "count");
       return typeof n === "number" && n !== 1 ? `Signed out ${n} devices` : "Signed out a device";
@@ -99,12 +138,16 @@ export function describeAudit(item: AuditItem): string {
       return `Invited ${who} as ${roleWord(item)}`;
     case "team.invite_renewed":
       return `Made a new invite link for ${who}`;
+    case "team.invite_emailed":
+      return `Emailed the invite link to ${who}`;
     case "team.role_changed":
       return `Changed ${who}'s role to ${roleWord(item)}`;
     case "team.disabled":
       return `Disabled ${who}`;
     case "team.enabled":
       return `Enabled ${who}`;
+    case "team.deleted":
+      return `Deleted ${who} for good`;
     case "media.uploaded":
       return `Uploaded ${imageName(item)}`;
     case "media.updated":
@@ -115,8 +158,18 @@ export function describeAudit(item: AuditItem): string {
       return `Restored ${imageName(item)}`;
     case "media.upload_discarded":
       return "Discarded an upload";
+    case "vault.created":
+      return `Added ${vaultName(item, "a secret")} to the Vault`;
+    case "vault.updated":
+      return `Changed ${vaultName(item, "a secret")} in the Vault`;
+    case "vault.deleted":
+      return `Deleted ${vaultName(item, "a secret")} from the Vault`;
+    case "vault.revealed":
+      return `Looked at the value of ${vaultName(item, "a secret")}`;
+    case "integration.saved":
+      return `Saved the ${vaultName(item, "an integration")} settings`;
     default:
-      return humanise(item.action);
+      return describeCatalogAudit(item) ?? humanise(item.action);
   }
 }
 

@@ -81,6 +81,9 @@ func stagingEnv() map[string]string {
 		"APP_ENV": "staging", "DATABASE_URL": "postgres://x/y", "ORIGIN_SECRET": strings.Repeat("o", 40),
 		"PUBLIC_BASE_URL": "https://mc.example.com", "SESSION_SECRET": strings.Repeat("s", 40),
 		"TOTP_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)), "TURNSTILE_SECRET_KEY": "secret",
+		"VAULT_MASTER_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)), "STORE_SECRETS_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)),
+		"INTERNAL_HMAC_KEYS": "k1:" + base64.StdEncoding.EncodeToString(make([]byte, 32)), "STORE_INTERNAL_URL": "https://store.example.com",
+		"STORE_PUBLIC_URL": "https://store.example.com",
 	}
 }
 
@@ -261,5 +264,149 @@ func TestLoadMediaSettings(t *testing.T) {
 	// Jobs read the same settings, the operator command line does not need them.
 	if c, err := LoadForJobs(env(full)); err != nil || !c.MediaConfigured() {
 		t.Fatalf("jobs: %+v %v", c, err)
+	}
+}
+
+func TestLoadVaultKeys(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(map[string]string)
+		want   string
+	}{
+		{"master key required with database", func(m map[string]string) { delete(m, "VAULT_MASTER_KEY") }, "VAULT_MASTER_KEY is required"},
+		{"store key required with database", func(m map[string]string) { delete(m, "STORE_SECRETS_KEY") }, "STORE_SECRETS_KEY is required"},
+		{"master key not base64", func(m map[string]string) { m["VAULT_MASTER_KEY"] = "!!!" }, "VAULT_MASTER_KEY must be base64"},
+		{"store key wrong size", func(m map[string]string) {
+			m["STORE_SECRETS_KEY"] = base64.StdEncoding.EncodeToString(make([]byte, 16))
+		}, "STORE_SECRETS_KEY must be base64"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := stagingEnv()
+			tc.mutate(e)
+			if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want error with %q, got %v", tc.want, err)
+			}
+		})
+	}
+	c, err := Load(env(stagingEnv()))
+	if err != nil || !c.VaultConfigured() {
+		t.Fatalf("complete staging env should have the Vault on: %v", err)
+	}
+}
+
+func TestLoadVaultDevelopmentDefaults(t *testing.T) {
+	c, err := Load(env(map[string]string{"DATABASE_URL": "postgres://x/y", "TOTP_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32))}))
+	if err != nil {
+		t.Fatalf("development without Vault keys must still load: %v", err)
+	}
+	if c.VaultConfigured() {
+		t.Fatal("no keys, Vault must be off")
+	}
+	if c.TurnstileSiteKey != TurnstileTestSiteKey {
+		t.Fatalf("development site key = %q", c.TurnstileSiteKey)
+	}
+	e := stagingEnv()
+	e["NEXT_PUBLIC_TURNSTILE_SITE_KEY"] = "0xREAL"
+	if c, _ := Load(env(e)); c.TurnstileSiteKey != "0xREAL" {
+		t.Fatal("site key from the environment must win")
+	}
+}
+
+// Loose sign in limits are for a local run only: staging is on the public internet like production.
+func TestLooseSignInLimitsOnlyOnALocalRun(t *testing.T) {
+	for _, tc := range []struct {
+		env  string
+		want bool
+	}{{EnvDevelopment, true}, {EnvStaging, false}, {EnvProduction, false}} {
+		c := Config{Env: tc.env}
+		_ = c.loadAuth(env(map[string]string{"APP_ENV": tc.env}))
+		if c.LooseSignInLimits != tc.want {
+			t.Fatalf("%s: LooseSignInLimits = %v, want %v", tc.env, c.LooseSignInLimits, tc.want)
+		}
+	}
+}
+
+// Cloudflare's test secrets switch the sign in check off, so production refuses them; staging may still use one.
+func TestProductionRefusesTurnstileTestSecrets(t *testing.T) {
+	for _, secret := range []string{TurnstileTestSecret, "2x0000000000000000000000000000000AA", " 3x0000000000000000000000000000000AA "} {
+		if !IsTurnstileTestSecret(secret) {
+			t.Fatalf("%q should be a test secret", secret)
+		}
+		c := Config{Env: EnvProduction}
+		errs := c.loadAuth(env(map[string]string{"APP_ENV": EnvProduction, "TURNSTILE_SECRET_KEY": secret}))
+		found := false
+		for _, err := range errs {
+			found = found || strings.Contains(err.Error(), "test secret")
+		}
+		if !found {
+			t.Fatalf("production accepted the test secret %q: %v", secret, errs)
+		}
+	}
+	if IsTurnstileTestSecret("0x4AAAAAAA-real-secret") {
+		t.Fatal("a real secret is not a test secret")
+	}
+	e := stagingEnv()
+	e["TURNSTILE_SECRET_KEY"] = TurnstileTestSecret
+	if _, err := Load(env(e)); err != nil {
+		t.Fatalf("staging may still run on the test secret: %v", err)
+	}
+}
+
+func TestDevSkip2FAOnlyInDevelopment(t *testing.T) {
+	c, err := Load(env(map[string]string{"DEV_SKIP_2FA": "true"}))
+	if err != nil || !c.DevSkip2FA {
+		t.Fatalf("development should allow it, got on=%v err=%v", c.DevSkip2FA, err)
+	}
+	for _, e := range []string{"staging", "production"} {
+		_, err := Load(env(map[string]string{"APP_ENV": e, "DEV_SKIP_2FA": "true"}))
+		if err == nil || !strings.Contains(err.Error(), "DEV_SKIP_2FA") {
+			t.Fatalf("%s must refuse DEV_SKIP_2FA, got %v", e, err)
+		}
+	}
+	if _, err := Load(env(map[string]string{"DEV_SKIP_2FA": "maybe"})); err == nil {
+		t.Fatal("a value that is not true or false must be refused")
+	}
+	c, _ = Load(env(map[string]string{}))
+	if c.DevSkip2FA {
+		t.Fatal("it must be off unless set")
+	}
+}
+
+func TestLoadStoreCalls(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	cases := []struct {
+		name   string
+		change func(m map[string]string)
+		want   string
+	}{
+		{"keys required with database", func(m map[string]string) { delete(m, "INTERNAL_HMAC_KEYS") }, "INTERNAL_HMAC_KEYS is required"},
+		{"store address required with database", func(m map[string]string) { delete(m, "STORE_INTERNAL_URL") }, "STORE_INTERNAL_URL is required"},
+		{"short key", func(m map[string]string) {
+			m["INTERNAL_HMAC_KEYS"] = "k1:" + base64.StdEncoding.EncodeToString(make([]byte, 16))
+		}, "exactly 32 bytes"},
+		{"bad key id", func(m map[string]string) { m["INTERNAL_HMAC_KEYS"] = "K_1:" + key }, "id:base64key"},
+		{"http outside development", func(m map[string]string) { m["STORE_INTERNAL_URL"] = "http://store.example.com" }, "must use https"},
+		{"path in address", func(m map[string]string) { m["STORE_INTERNAL_URL"] = "https://store.example.com/x" }, "origin"},
+		{"public address required", func(m map[string]string) { delete(m, "STORE_PUBLIC_URL") }, "STORE_PUBLIC_URL is required"},
+		{"public address https", func(m map[string]string) { m["STORE_PUBLIC_URL"] = "http://store.example.com" }, "STORE_PUBLIC_URL must use https"},
+		{"public address path", func(m map[string]string) { m["STORE_PUBLIC_URL"] = "https://store.example.com/x" }, "STORE_PUBLIC_URL must be an origin"},
+	}
+	for _, c := range cases {
+		e := stagingEnv()
+		c.change(e)
+		if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: got %v, want %q", c.name, err, c.want)
+		}
+	}
+	e := stagingEnv()
+	e["INTERNAL_HMAC_KEYS"] = "k2:" + key + ",k1:" + key
+	cfg, err := Load(env(e))
+	if err != nil || len(cfg.InternalKeys) != 2 || cfg.InternalKeys[0].ID != "k2" {
+		t.Fatalf("two keys, first signs: %v %+v", err, cfg.InternalKeys)
+	}
+	dev := map[string]string{"APP_ENV": "development"}
+	if cfg, err := Load(env(dev)); err != nil || len(cfg.InternalKeys) != 0 {
+		t.Errorf("development without keys must load: %v", err)
 	}
 }

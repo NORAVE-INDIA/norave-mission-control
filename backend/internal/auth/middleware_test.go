@@ -181,6 +181,15 @@ func TestStepUpWindow(t *testing.T) {
 	}
 }
 
+func TestStepUpMessageAsksForWhatConfirmsThePerson(t *testing.T) {
+	if got := stepUpMessage(true); got != "Please enter a fresh code from your authenticator app." {
+		t.Errorf("login code on: %q", got)
+	}
+	if got := stepUpMessage(false); got != "Please confirm with your password." {
+		t.Errorf("login code off: %q", got)
+	}
+}
+
 func TestStepUpUntil(t *testing.T) {
 	now := time.Now()
 	p := &Principal{}

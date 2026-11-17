@@ -29,6 +29,10 @@ type Service struct {
 	baseURL string
 	dev     bool
 	now     func() time.Time
+	// mailer emails invite links; nil means links are only shown to copy.
+	mailer func(context.Context) (Mailer, error)
+	// dropAvatar removes a deleted member's profile picture file; nil leaves it.
+	dropAvatar func(ctx context.Context, key string)
 }
 
 // NewService builds the service. baseURL is PUBLIC_BASE_URL, used for invite
@@ -100,6 +104,9 @@ func notFound() *httpapi.Problem {
 type InviteLink struct {
 	URL       string    `json:"invite_url"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// Emailed says the link was sent to the person; EmailNote says why it was not, when it was not.
+	Emailed   bool   `json:"emailed"`
+	EmailNote string `json:"email_note,omitempty"`
 }
 
 // newInvite replaces any older invite of staffID with a new 7 day one inside
@@ -156,8 +163,8 @@ func (s *Service) Invite(ctx context.Context, actor Actor, in InviteInput) (Invi
 	var res InviteResult
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		if _, err := q.GetStaffByEmail(ctx, email); err == nil {
-			return alreadyInTeam()
+		if st, err := q.GetStaffByEmail(ctx, email); err == nil {
+			return alreadyThere(st.FullName, st.Status)
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("check email: %w", err)
 		}
@@ -187,7 +194,24 @@ func (s *Service) Invite(ctx context.Context, actor Actor, in InviteInput) (Invi
 		return InviteResult{}, err
 	}
 	s.logLink(ctx, name, res.URL)
+	res.InviteLink = s.emailInvite(ctx, actor, res.Member.ID, name, email, res.InviteLink)
 	return res, nil
+}
+
+// alreadyThere says what to do about an email that is already on the team, by where that person stands.
+func alreadyThere(name, status string) *httpapi.Problem {
+	if strings.TrimSpace(name) == "" {
+		name = "This person"
+	}
+	switch status {
+	case "invited":
+		return &httpapi.Problem{Status: http.StatusConflict, Code: "ALREADY_INVITED",
+			Message: name + " is already invited and has not joined yet. Send them a new link from the team list."}
+	case "disabled":
+		return &httpapi.Problem{Status: http.StatusConflict, Code: "MEMBER_DISABLED",
+			Message: name + " is on the team but disabled. Enable them from the team list."}
+	}
+	return &httpapi.Problem{Status: http.StatusConflict, Code: "ALREADY_IN_TEAM", Message: name + " has already joined the team."}
 }
 
 func alreadyInTeam() *httpapi.Problem {
@@ -197,7 +221,12 @@ func alreadyInTeam() *httpapi.Problem {
 // RenewInvite gives an invited member a new link and cancels the old ones.
 func (s *Service) RenewInvite(ctx context.Context, actor Actor, id string) (InviteLink, error) {
 	var link InviteLink
-	var name string
+	var name, email string
+	if st, err := s.q.GetStaffByID(ctx, id); err == nil {
+		if err := s.tooSoon(ctx, id, st.FullName); err != nil {
+			return InviteLink{}, err
+		}
+	}
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		st, err := q.LockStaff(ctx, id)
@@ -217,7 +246,7 @@ func (s *Service) RenewInvite(ctx context.Context, actor Actor, id string) (Invi
 		if err != nil {
 			return err
 		}
-		name = st.FullName
+		name, email = st.FullName, st.Email
 		return audit.Record(ctx, q, audit.Entry{
 			ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionInviteRenewed, Entity: audit.EntityStaffUser, EntityID: id,
 			After: map[string]any{"email": st.Email, "expires_at": link.ExpiresAt.Format(time.RFC3339)},
@@ -227,7 +256,7 @@ func (s *Service) RenewInvite(ctx context.Context, actor Actor, id string) (Invi
 		return InviteLink{}, err
 	}
 	s.logLink(ctx, name, link.URL)
-	return link, nil
+	return s.emailInvite(ctx, actor, id, name, email, link), nil
 }
 
 // FindByEmail looks a member up for the command line.
@@ -293,6 +322,9 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, role, stat
 			if err := q.UpdateStaffStatus(ctx, dbq.UpdateStaffStatusParams{ID: id, Status: "disabled", At: now}); err != nil {
 				return fmt.Errorf("disable member: %w", err)
 			}
+			if err := auth.CloseSignInDoors(ctx, q, id, now); err != nil {
+				return err
+			}
 			if err := q.RevokeInvitesForStaff(ctx, dbq.RevokeInvitesForStaffParams{StaffID: id, At: now}); err != nil {
 				return fmt.Errorf("cancel invites: %w", err)
 			}
@@ -305,9 +337,10 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, role, stat
 			})
 		case *status == "active" && st.Status == "disabled":
 			// Someone who never finished joining goes back to invited, because
-			// without a password and 2FA they could not sign in.
+			// without a password they could not sign in. (A person who skipped the
+			// authenticator when joining has a password and signs in with it alone.)
 			next := "active"
-			if st.TotpEnabledAt == nil {
+			if st.PasswordHash == nil {
 				next = "invited"
 			}
 			if err := q.UpdateStaffStatus(ctx, dbq.UpdateStaffStatusParams{ID: id, Status: next, At: now}); err != nil {
@@ -346,7 +379,12 @@ func (s *Service) endSessions(ctx context.Context, q *dbq.Queries, actor Actor, 
 // new invite link. It works for any status except disabled.
 func (s *Service) Reset2FA(ctx context.Context, actor Actor, id string) (InviteLink, error) {
 	var link InviteLink
-	var name string
+	var name, email string
+	if st, err := s.q.GetStaffByID(ctx, id); err == nil {
+		if err := s.tooSoon(ctx, id, st.FullName); err != nil {
+			return InviteLink{}, err
+		}
+	}
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		st, err := q.LockStaff(ctx, id)
@@ -363,6 +401,9 @@ func (s *Service) Reset2FA(ctx context.Context, actor Actor, id string) (InviteL
 		if err := q.ClearStaffCredentials(ctx, id); err != nil {
 			return fmt.Errorf("clear credentials: %w", err)
 		}
+		if err := auth.CloseSignInDoors(ctx, q, id, now); err != nil {
+			return err
+		}
 		if err := q.DeleteRecoveryCodes(ctx, id); err != nil {
 			return fmt.Errorf("clear recovery codes: %w", err)
 		}
@@ -373,7 +414,7 @@ func (s *Service) Reset2FA(ctx context.Context, actor Actor, id string) (InviteL
 		if err != nil {
 			return err
 		}
-		name = st.FullName
+		name, email = st.FullName, st.Email
 		return audit.Record(ctx, q, audit.Entry{
 			ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionTwoFactorReset, Entity: audit.EntityStaffUser, EntityID: id,
 			Before: map[string]any{"status": st.Status, "two_factor": st.TotpEnabledAt != nil, "full_name": st.FullName},
@@ -384,7 +425,7 @@ func (s *Service) Reset2FA(ctx context.Context, actor Actor, id string) (InviteL
 		return InviteLink{}, err
 	}
 	s.logLink(ctx, name, link.URL)
-	return link, nil
+	return s.emailInvite(ctx, actor, id, name, email, link), nil
 }
 
 // Unlock clears a person's failed sign in count and any lockout, for the

@@ -7,7 +7,7 @@ export type AuditFilters = {
   actor: string;
   /** One action, for example team.role_changed. Empty means any. */
   action: string;
-  /** Dates like 2026-11-12, India time. */
+  /** Dates like 2026-11-12, IST. */
   from: string;
   to: string;
 };

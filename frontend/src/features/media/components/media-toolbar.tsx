@@ -1,7 +1,7 @@
 "use client";
 
 import { DebouncedSearch } from "@/components/shared/debounced-search";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PxSelect } from "@/components/shared/px-select";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 
 import { SORTS, SORT_LABEL, type MediaFilters, type MediaSort, type MediaView } from "../lib/filters";
@@ -28,24 +28,7 @@ export function MediaToolbar({ filters, onChange }: Props) {
           placeholder="Search by name or description"
           className="sm:w-72"
         />
-        <Select
-          value={filters.sort}
-          items={SORT_ITEMS}
-          onValueChange={(v) => {
-            if (v) onChange({ sort: v as MediaSort });
-          }}
-        >
-          <SelectTrigger aria-label="Sort images" className="h-11 w-full text-base sm:h-9 sm:w-44 sm:text-sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent alignItemWithTrigger={false} className="min-w-44">
-            {SORT_ITEMS.map((i) => (
-              <SelectItem key={i.value} value={i.value} className="min-h-10 sm:min-h-8">
-                {i.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <PxSelect label="Sort images" value={filters.sort} items={SORT_ITEMS} onChange={(v) => onChange({ sort: v as MediaSort })} className="sm:w-44" contentClassName="min-w-44" />
       </div>
     </div>
   );

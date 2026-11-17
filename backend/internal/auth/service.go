@@ -32,6 +32,18 @@ type Settings struct {
 	SessionSecret string
 	TOTPKey       []byte
 	Dev           bool
+	// AllowQA lets @qa.invalid test accounts work: development and staging only, never production.
+	// The zero value blocks them.
+	AllowQA bool
+	// DevSkip2FA: local development only (config refuses it elsewhere). The code step
+	// is treated as passed and every session counts as freshly confirmed.
+	DevSkip2FA bool
+	// LooseSignInLimits: 100 sign in tries instead of 10, for local and staging only
+	// (config sets it false in production, tests force it false).
+	LooseSignInLimits bool
+	// MediaBaseURL is the public address in front of media keys, for the profile
+	// picture link. Empty means media storage is not set up: no picture is shown.
+	MediaBaseURL string
 }
 
 // Service holds the sign in rules: passwords, 2FA, sessions, invites.
@@ -41,6 +53,8 @@ type Service struct {
 	set       Settings
 	turnstile Turnstile
 	now       func() time.Time
+	// mailer sends the forgot password links; nil means email is not set up.
+	mailer func(context.Context) (Mailer, error)
 }
 
 // NewService builds the service. now is time.Now outside tests.
@@ -53,6 +67,9 @@ func NewService(d DB, set Settings, ts Turnstile, now func() time.Time) *Service
 
 // Now is the service clock, for the middleware that checks step up.
 func (s *Service) Now() time.Time { return s.now() }
+
+// DevSkip2FA reports the local development switch that skips authenticator codes.
+func (s *Service) DevSkip2FA() bool { return s.set.DevSkip2FA }
 
 // Client is where a request came from.
 type Client struct {
@@ -89,6 +106,10 @@ type SessionUser struct {
 	FullName string `json:"full_name"`
 	Email    string `json:"email"`
 	Role     string `json:"role"`
+	// AvatarURL is the person's profile picture, null when there is none.
+	AvatarURL *string `json:"avatar_url"`
+	// TwoFactor says whether the login code is on. Off means sensitive actions ask for the password.
+	TwoFactor bool `json:"two_factor"`
 }
 
 // SessionBody is the body of GET /auth/session and of the sign in answers.
@@ -108,13 +129,24 @@ func (s *Service) Body(p *Principal) SessionBody {
 		idle = p.ExpiresAt
 	}
 	return SessionBody{
-		User:          SessionUser{ID: p.StaffID, FullName: p.FullName, Email: p.Email, Role: p.Role},
+		User:          SessionUser{ID: p.StaffID, FullName: p.FullName, Email: p.Email, Role: p.Role, AvatarURL: AvatarURL(s.set.MediaBaseURL, p.AvatarKey), TwoFactor: p.TwoFactorOn},
 		Permissions:   PermissionsFor(p.Role),
 		CSRFToken:     CSRFToken(s.set.SessionSecret, p.SessionID),
 		ExpiresAt:     second(p.ExpiresAt),
 		IdleExpiresAt: second(idle),
 		StepUpUntil:   secondPtr(p.StepUpUntil(s.now())),
 	}
+}
+
+// AvatarURL is the public address of a profile picture key, or nil when there
+// is no picture or media storage is not set up.
+func AvatarURL(base string, key *string) *string {
+	base = strings.TrimRight(base, "/")
+	if key == nil || *key == "" || base == "" {
+		return nil
+	}
+	u := base + "/" + *key
+	return &u
 }
 
 func second(t time.Time) time.Time { return t.UTC().Truncate(time.Second) }
@@ -146,7 +178,8 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Principal, error) 
 		return nil, fmt.Errorf("look up session: %w", err)
 	}
 	now := s.now()
-	if row.RevokedAt != nil || !now.Before(row.ExpiresAt) || now.Sub(row.LastSeenAt) >= SessionIdleTimeout || row.Status != "active" {
+	// A QA account's session is no session outside a development run.
+	if row.RevokedAt != nil || !now.Before(row.ExpiresAt) || now.Sub(row.LastSeenAt) >= SessionIdleTimeout || row.Status != "active" || s.qaBlocked(row.Email) {
 		return nil, nil //nolint:nilnil // anonymous is not an error
 	}
 	if err := s.q.TouchSession(ctx, dbq.TouchSessionParams{ID: row.SessionID, Now: now, Cutoff: now.Add(-time.Minute)}); err != nil {
@@ -159,7 +192,8 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Principal, error) 
 	}
 	return &Principal{
 		SessionID: row.SessionID, StaffID: row.StaffID, FullName: row.FullName, Email: row.Email, Role: row.Role,
-		CreatedAt: row.CreatedAt, LastSeenAt: seen, ExpiresAt: row.ExpiresAt, StepUpAt: row.StepUpAt,
+		AvatarKey: row.AvatarKey, CreatedAt: row.CreatedAt, LastSeenAt: seen, ExpiresAt: row.ExpiresAt, StepUpAt: s.stepUpAt(row.StepUpAt),
+		TwoFactorOn: row.TwoFactorOn,
 	}, nil
 }
 
@@ -179,20 +213,22 @@ func (s *Service) newSession(ctx context.Context, q *dbq.Queries, st dbq.AdminSt
 	}
 	p := &Principal{
 		SessionID: id, StaffID: st.ID, FullName: st.FullName, Email: st.Email, Role: st.Role,
-		CreatedAt: now, LastSeenAt: now, ExpiresAt: expires,
+		AvatarKey: st.AvatarKey, CreatedAt: now, LastSeenAt: now, ExpiresAt: expires, TwoFactorOn: st.TwoFactorOn,
 	}
 	return SessionResult{ID: id, Token: token, Body: s.Body(p)}, nil
 }
 
-// SecondFactor is a code from the authenticator app or a recovery code.
+// SecondFactor is a code from the authenticator app or a recovery code, or the password for
+// someone whose login code is off.
 type SecondFactor struct {
 	Code         string
 	RecoveryCode string
+	Password     string
 }
 
 // Empty reports whether nothing was entered.
 func (f SecondFactor) Empty() bool {
-	return strings.TrimSpace(f.Code) == "" && strings.TrimSpace(f.RecoveryCode) == ""
+	return strings.TrimSpace(f.Code) == "" && strings.TrimSpace(f.RecoveryCode) == "" && f.Password == ""
 }
 
 // errWrongCode rolls a transaction back when the second factor did not check out.
@@ -203,6 +239,16 @@ var errWrongCode = errors.New("wrong code")
 // same one never works twice. It returns false for a wrong code and an error
 // only for a real fault.
 func (s *Service) checkSecondFactor(ctx context.Context, q *dbq.Queries, st dbq.AdminStaffUser, in SecondFactor) (bool, error) {
+	if s.set.DevSkip2FA {
+		return true, nil // local development only, see Settings.DevSkip2FA
+	}
+	if !st.TwoFactorOn {
+		// The login code is off, so the password confirms it is them.
+		if in.Password == "" || st.PasswordHash == nil {
+			return false, nil
+		}
+		return VerifyPassword(ctx, in.Password, *st.PasswordHash)
+	}
 	now := s.now()
 	if rc := strings.TrimSpace(in.RecoveryCode); rc != "" {
 		if !LooksLikeRecoveryCode(rc) {
@@ -243,7 +289,7 @@ func (s *Service) recordUnknownFailure(ctx context.Context, email string) error 
 var istZone = time.FixedZone("IST", 5*3600+30*60)
 
 // lockedProblem is the 429 for a locked account, with the time to try again
-// in 12 hour India time.
+// in 12 hour IST.
 func lockedProblem(until, now time.Time) *httpapi.Problem {
 	wait := until.Sub(now)
 	if wait < time.Second {
@@ -272,4 +318,14 @@ func validationProblem(field, message string) *httpapi.Problem {
 		Status: http.StatusBadRequest, Code: "VALIDATION", Message: "Please check the highlighted fields.",
 		Fields: map[string]string{field: message},
 	}
+}
+
+// stepUpAt is when the person last confirmed with a code. With the local
+// development switch every request counts as just confirmed.
+func (s *Service) stepUpAt(at *time.Time) *time.Time {
+	if s.set.DevSkip2FA {
+		now := s.now()
+		return &now
+	}
+	return at
 }

@@ -300,6 +300,7 @@ func TestVariantsNeverUpscale(t *testing.T) {
 		{"500 by 400", 500, 400, []int{320}, []int{320}},
 		{"1000 by 700", 1000, 700, []int{320, 640, 960}, []int{320, 640}},
 		{"2000 by 1400", 2000, 1400, []int{320, 640, 960, 1280, 1920}, []int{320, 640, 960, 1280}},
+		{"2600 by 3250 keeps a loupe copy", 2600, 3250, []int{320, 640, 960, 1280, 1920, 2560}, []int{320, 640, 960, 1280, 1920, 2560}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			vs, err := Variants(context.Background(), halves(tc.w, tc.h), nil)
@@ -313,7 +314,7 @@ func TestVariantsNeverUpscale(t *testing.T) {
 				t.Errorf("1x1 widths = %v, want %v", got, tc.square)
 			}
 			for _, v := range vs {
-				if v.Width > tc.w || v.Width > 1920 || len(v.Data) == 0 {
+				if v.Width > tc.w || v.Width > Widths[len(Widths)-1] || len(v.Data) == 0 {
 					t.Errorf("variant %s/%d is wrong (source %d wide)", v.Ratio, v.Width, tc.w)
 				}
 			}
@@ -739,5 +740,44 @@ func TestCropTooSmall(t *testing.T) {
 	}
 	if msg := CropTooSmall("1x1", Crop{X: 0, Y: 0, W: 0.5, H: 0.5}, 300, 300); msg == "" {
 		t.Error("half of a 300 pixel picture is smaller than the largest crop it can give, so it is too small")
+	}
+}
+
+// A lookbook look is a model cut out of the background, so the pipeline must keep see-through
+// pixels: the WebP variants carry the alpha and HasAlpha tells a cut-out from a plain photo.
+func TestVariantsKeepTransparency(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 400, 600))
+	for y := 0; y < 600; y++ {
+		for x := 0; x < 400; x++ {
+			if x > 100 && x < 300 {
+				img.SetNRGBA(x, y, color.NRGBA{R: 20, G: 20, B: 20, A: 255})
+			}
+		}
+	}
+	if !HasAlpha(img) {
+		t.Fatal("a picture with clear corners must report alpha")
+	}
+	if HasAlpha(halves(10, 10)) {
+		t.Fatal("a solid picture must not report alpha")
+	}
+	vs, err := Variants(context.Background(), img, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range vs {
+		if v.Ratio != RatioOrig {
+			continue
+		}
+		pic, err := DecodeStored(v.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, a := pic.At(2, 2).RGBA(); a != 0 {
+			t.Fatalf("variant %dpx: corner alpha %d, want 0 (the cut-out lost its transparency)", v.Width, a)
+		}
+		b := pic.Bounds()
+		if _, _, _, a := pic.At(b.Dx()/2, b.Dy()/2).RGBA(); a != 0xffff {
+			t.Fatalf("variant %dpx: centre alpha %d, want opaque", v.Width, a)
+		}
 	}
 }

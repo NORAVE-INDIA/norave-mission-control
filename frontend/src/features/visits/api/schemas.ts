@@ -1,0 +1,101 @@
+import { z } from "zod";
+
+/** The shapes the visits routes answer with (backend internal/analytics). */
+
+const text = z.string().nullish().transform((v) => v ?? "");
+
+export const visitSchema = z.object({
+  id: z.string(),
+  started_at: z.string(),
+  last_at: z.string(),
+  source: text,
+  campaign: text,
+  city: text,
+  region: text,
+  device: text,
+  landing_path: text,
+  last_path: text,
+  pages: z.number().default(0),
+  returning_visitor: z.boolean().default(false),
+  // The server sends whether the shopper allowed their device to be remembered, as true or false.
+  consent: z.boolean().default(false),
+  seconds: z.number().default(0),
+});
+export type Visit = z.infer<typeof visitSchema>;
+
+export const feedItemSchema = z.object({ at: z.string(), visit_id: z.string(), text: z.string() });
+export type FeedItem = z.infer<typeof feedItemSchema>;
+
+export const liveSchema = z.object({ now: z.number(), visits: z.array(visitSchema), feed: z.array(feedItemSchema) });
+
+export const visitListSchema = z.object({ visits: z.array(visitSchema), total: z.number() });
+
+export const visitEventSchema = z.object({ at: z.string(), name: z.string(), text: z.string() });
+export type VisitEvent = z.infer<typeof visitEventSchema>;
+
+export const visitDetailSchema = z.object({ visit: visitSchema, events: z.array(visitEventSchema) });
+
+export const funnelStepSchema = z.object({ key: z.string(), label: z.string(), count: z.number() });
+export type FunnelStep = z.infer<typeof funnelStepSchema>;
+
+export const collectionRowSchema = z.object({ slug: z.string(), name: z.string(), visits: z.number(), products: z.number(), sizes: z.number() });
+export type CollectionRow = z.infer<typeof collectionRowSchema>;
+
+export const funnelSchema = z.object({ steps: z.array(funnelStepSchema), collections: z.array(collectionRowSchema).default([]) });
+
+export const teamLinkSchema = z.object({ url: z.string() });
+
+/* Demand board (backend internal/analytics, S7f). Numbers default to 0 where the server may send none. */
+
+const count = z.number().nullish().transform((v) => v ?? 0);
+const topProductSchema = z.object({ slug: z.string(), name: z.string(), visits: count }).nullish().transform((v) => v ?? null);
+export type TopProduct = NonNullable<z.infer<typeof topProductSchema>>;
+
+export const demandCollectionSchema = z.object({ id: z.string(), slug: z.string(), name: z.string(), pieces: count, visits: count, product_visits: count, seconds: count, joins: count });
+export type DemandCollection = z.infer<typeof demandCollectionSchema>;
+
+export const demandProductSchema = z.object({ id: z.string(), slug: z.string(), name: z.string(), sell_state: text, visits: count, seconds: count, sizes: count, joins: count, bag_adds: count, reserved: count });
+export type DemandProduct = z.infer<typeof demandProductSchema>;
+
+export const demandOptionSchema = z.object({ slug: z.string(), name: z.string(), kind: text, value: z.string(), visits: count });
+export type DemandOption = z.infer<typeof demandOptionSchema>;
+
+export const demandSchema = z.object({
+  threshold: z.number().default(100),
+  totals: z.object({ visits: count, product_visits: count, joins: count }),
+  collections: z.array(demandCollectionSchema).nullish().transform((v) => v ?? []),
+  products: z.array(demandProductSchema).nullish().transform((v) => v ?? []),
+  options: z.array(demandOptionSchema).nullish().transform((v) => v ?? []),
+});
+
+export const audienceRowSchema = z.object({ key: z.union([z.string(), z.number()]).transform(String), label: z.string(), visits: count, product_visits: count, joins: count, top_product: topProductSchema });
+export type AudienceRow = z.infer<typeof audienceRowSchema>;
+
+export const audienceSchema = z.object({ by: text, threshold: z.number().default(100), rows: z.array(audienceRowSchema).nullish().transform((v) => v ?? []) });
+
+export const todaySchema = z.object({ live: count, visitors: count, joins: count, top_product: topProductSchema });
+
+/** The charts' series: the last hour by minute, every day of a range, and the week by hour (all gaps sent as zero). */
+export const minutesSchema = z.object({
+  minutes: z.array(z.object({ at: z.string(), visits: count })).nullish().transform((v) => v ?? []),
+});
+export type MinutePoint = z.infer<typeof minutesSchema>["minutes"][number];
+
+export const daysSchema = z.object({
+  days: z.array(z.object({ day: z.string(), visits: count, product_visits: count, joins: count })).nullish().transform((v) => v ?? []),
+});
+export type DayPoint = z.infer<typeof daysSchema>["days"][number];
+
+export const heatSchema = z.object({
+  max: count,
+  cells: z.array(z.object({ weekday: z.number(), hour: z.number(), visits: count })).nullish().transform((v) => v ?? []),
+});
+export type HeatCell = z.infer<typeof heatSchema>["cells"][number];
+
+/** One piece in a bag left behind; price_paise is null when the piece is no longer on the store. */
+export const bagPieceSchema = z.object({ name: z.string(), size: text, colour: text, quantity: count, price_paise: z.number().nullable() });
+/** A bag nobody changed for a day (S8a): when, where its last visit came from, its pieces and their value today. */
+export const leftBagSchema = z.object({ id: z.string(), updated_at: z.string(), source: text, city: text, device: text, pieces: count, value_paise: count, lines: z.array(bagPieceSchema) });
+export const bagsLeftSchema = z.object({ bags: z.array(leftBagSchema), count, pieces: count, value_paise: count });
+export type LeftBag = z.infer<typeof leftBagSchema>;
+export type BagsLeft = z.infer<typeof bagsLeftSchema>;

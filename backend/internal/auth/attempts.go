@@ -37,7 +37,7 @@ type attempt struct {
 // reserveAttempt takes one try from the account. ok is false when the account
 // is locked or all five tries are taken: nothing may be checked then.
 func (s *Service) reserveAttempt(ctx context.Context, staffID string) (a *attempt, ok bool, err error) {
-	_, err = s.q.ReserveAttempt(ctx, dbq.ReserveAttemptParams{ID: staffID, Now: s.now(), MaxFailures: maxFailures})
+	_, err = s.q.ReserveAttempt(ctx, dbq.ReserveAttemptParams{ID: staffID, Now: s.now(), MaxFailures: s.limits().failures})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -115,7 +115,7 @@ func (s *Service) registerFailure(ctx context.Context, st dbq.AdminStaffUser, kn
 		if err := audit.Record(ctx, q, entry); err != nil {
 			return err
 		}
-		if cur.FailedLogins < maxFailures {
+		if cur.FailedLogins < s.limits().failures {
 			return nil
 		}
 		until := now.Add(lockDuration)

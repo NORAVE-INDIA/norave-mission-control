@@ -1,6 +1,6 @@
 // Command worker runs one named job once and exits, for Cloud Scheduler and
 // for running a job by hand: go run ./cmd/worker <job>
-// Jobs are added here as their steps land (for example publish_outbox in S5b).
+// Jobs are added here as their steps land.
 // orphan_check compares the catalog with commerce and fails when they disagree.
 // media_cleanup ends media uploads nobody confirmed within an hour.
 package main
@@ -25,6 +25,12 @@ var jobs = map[string]func(ctx context.Context) error{
 	},
 	"orphan_check":  orphanCheckJob,
 	"media_cleanup": mediaCleanupJob,
+	// price_switch moves live prices when a scheduled price starts or a sale ends. outbox_dispatch sends the
+	// store calls that are waiting (retries included) and removes sent rows older than 30 days.
+	"price_switch":    priceSwitchJob,
+	"outbox_dispatch": outboxDispatchJob,
+	// amazon_purge removes Amazon checks older than 90 days.
+	"amazon_purge": amazonPurgeJob,
 }
 
 func main() {

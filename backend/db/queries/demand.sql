@@ -1,0 +1,218 @@
+-- The Demand board and the dashboard cards (S7f). Read only: the visits and events the store records, with names and
+-- collection membership from the catalogue. A visit belongs to a range by when it started, as in the Funnel, and list
+-- joins are counted from the list_join events, so removing a person never changes past numbers.
+
+-- name: DemandTotals :one
+SELECT
+  (SELECT count(*) FROM analytics.visits WHERE started_at >= sqlc.arg(from_at)::timestamptz AND started_at < sqlc.arg(to_at)::timestamptz)::bigint AS visits,
+  count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'product_view')::bigint AS product_visits,
+  count(*) FILTER (WHERE e.name = 'list_join')::bigint AS joins
+FROM analytics.events e
+JOIN analytics.visits v ON v.id = e.visit_id
+WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+  AND e.name IN ('product_view', 'list_join');
+
+-- name: DemandVisitors :one
+-- People in a range: a visitor number when they allowed it, else the day number.
+SELECT count(DISTINCT COALESCE(visitor_id, day_id))::bigint FROM analytics.visits
+WHERE started_at >= sqlc.arg(from_at)::timestamptz AND started_at < sqlc.arg(to_at)::timestamptz;
+
+-- name: DemandProducts :many
+-- Every live product, also those nobody opened, with what people did on it.
+WITH ev AS (
+  SELECT e.visit_id, e.name,
+         CASE WHEN e.name = 'page_leave' THEN substring(e.path FROM '^/products/([a-z0-9-]+)$') ELSE e.props->>'slug' END AS slug,
+         CASE WHEN e.name = 'page_leave' THEN COALESCE((e.props->>'ms')::numeric, 0) ELSE 0 END AS ms
+  FROM analytics.events e
+  JOIN analytics.visits v ON v.id = e.visit_id
+  WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+    AND (e.name IN ('product_view', 'size_pick', 'bag_add')
+      OR (e.name = 'list_join' AND e.props->>'list' = 'product')
+      OR (e.name = 'page_leave' AND e.path LIKE '/products/%'))
+), st AS (
+  SELECT slug,
+         count(DISTINCT visit_id) FILTER (WHERE name = 'product_view') AS visits,
+         sum(ms) AS ms,
+         count(DISTINCT visit_id) FILTER (WHERE name = 'size_pick') AS sizes,
+         count(*) FILTER (WHERE name = 'list_join') AS joins,
+         count(*) FILTER (WHERE name = 'bag_add') AS bag_adds
+  FROM ev WHERE COALESCE(slug, '') <> ''
+  GROUP BY slug
+)
+SELECT p.id::text AS id, p.slug::text AS slug, p.name::text AS name, p.sell_state::text AS sell_state,
+       COALESCE(st.visits, 0)::bigint AS visits, COALESCE(st.ms, 0)::bigint AS ms,
+       COALESCE(st.sizes, 0)::bigint AS sizes, COALESCE(st.joins, 0)::bigint AS joins,
+       COALESCE(st.bag_adds, 0)::bigint AS bag_adds,
+       -- Pieces reserved in the range (S8c): batch numbers held by a confirmed payment and still held.
+       (SELECT count(*) FROM catalog.batch_pieces x JOIN catalog.batches b ON b.id = x.batch_id
+         WHERE b.product_id = p.id AND x.state = 'held'
+           AND x.held_at >= sqlc.arg(from_at)::timestamptz AND x.held_at < sqlc.arg(to_at)::timestamptz)::bigint AS reserved
+FROM catalog.products p
+LEFT JOIN st ON st.slug = p.slug
+WHERE p.status = 'active' AND p.deleted_at IS NULL
+ORDER BY COALESCE(st.visits, 0) DESC, p.name, p.slug;
+
+-- name: DemandCollections :many
+-- Every active collection with its live pieces, the visits that opened it, the visits that went on to one of its
+-- pieces, the time on its page, and the joins on its own list and its pieces' lists.
+WITH ev AS (
+  SELECT e.visit_id, e.name, e.props->>'list' AS list,
+         CASE WHEN e.name = 'page_leave' THEN substring(e.path FROM '^/collections/([a-z0-9-]+)$') ELSE e.props->>'slug' END AS slug,
+         CASE WHEN e.name = 'page_leave' THEN COALESCE((e.props->>'ms')::numeric, 0) ELSE 0 END AS ms
+  FROM analytics.events e
+  JOIN analytics.visits v ON v.id = e.visit_id
+  WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+    AND (e.name IN ('collection_view', 'product_view', 'list_join')
+      OR (e.name = 'page_leave' AND e.path LIKE '/collections/%'))
+), members AS (
+  SELECT cp.collection_id, p.slug
+  FROM catalog.collection_products cp
+  JOIN catalog.products p ON p.id = cp.product_id AND p.status = 'active' AND p.deleted_at IS NULL
+), cv AS (
+  SELECT DISTINCT visit_id, slug FROM ev WHERE name = 'collection_view' AND COALESCE(slug, '') <> ''
+), pv AS (
+  SELECT DISTINCT visit_id, slug FROM ev WHERE name = 'product_view' AND COALESCE(slug, '') <> ''
+)
+SELECT c.id::text AS id, c.slug::text AS slug, c.name::text AS name,
+       (SELECT count(*) FROM members m WHERE m.collection_id = c.id)::bigint AS pieces,
+       (SELECT count(*) FROM cv WHERE cv.slug = c.slug)::bigint AS visits,
+       (SELECT count(DISTINCT cv.visit_id) FROM cv
+          JOIN pv ON pv.visit_id = cv.visit_id
+          JOIN members m ON m.collection_id = c.id AND m.slug = pv.slug
+        WHERE cv.slug = c.slug)::bigint AS product_visits,
+       (SELECT COALESCE(sum(ev.ms), 0) FROM ev WHERE ev.name = 'page_leave' AND ev.slug = c.slug)::bigint AS ms,
+       (SELECT count(*) FROM ev WHERE ev.name = 'list_join'
+          AND ((ev.list = 'collection' AND ev.slug = c.slug)
+            OR (ev.list = 'product' AND ev.slug IN (SELECT m.slug FROM members m WHERE m.collection_id = c.id))))::bigint AS joins
+FROM catalog.collections c
+WHERE c.status = 'active' AND c.deleted_at IS NULL
+ORDER BY 5 DESC, c.name, c.slug;
+
+-- name: DemandOptions :many
+-- The sizes and colours people picked, per product, most picked first.
+WITH picks AS (
+  SELECT e.visit_id, e.props->>'slug' AS slug, 'size'::text AS kind, e.props->>'size' AS value
+  FROM analytics.events e
+  JOIN analytics.visits v ON v.id = e.visit_id
+  WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+    AND e.name = 'size_pick'
+  UNION ALL
+  SELECT e.visit_id, e.props->>'slug', 'colour'::text, e.props->>'colour'
+  FROM analytics.events e
+  JOIN analytics.visits v ON v.id = e.visit_id
+  WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+    AND e.name = 'size_pick'
+)
+SELECT slug::text AS slug, kind::text AS kind, value::text AS value, count(DISTINCT visit_id)::bigint AS visits
+FROM picks
+WHERE COALESCE(slug, '') <> '' AND COALESCE(value, '') <> ''
+GROUP BY slug, kind, value
+ORDER BY 4 DESC, slug, kind, value
+LIMIT 100;
+
+-- name: DemandAudience :many
+-- The visits of a range split by one thing about them (by: source, campaign, city, device, hour or weekday, the
+-- last two in IST), with how many opened a product and how many joined a list.
+WITH vs AS (
+  SELECT v.id,
+         (CASE sqlc.arg(by)::text
+            WHEN 'source' THEN lower(COALESCE(v.source, ''))
+            WHEN 'campaign' THEN COALESCE(v.campaign, '')
+            WHEN 'city' THEN COALESCE(v.city, '')
+            WHEN 'device' THEN COALESCE(v.device, '')
+            WHEN 'hour' THEN extract(hour FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int::text
+            ELSE extract(isodow FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int::text
+          END)::text AS key
+  FROM analytics.visits v
+  WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+), per AS (
+  SELECT vs.key, vs.id,
+         COALESCE(bool_or(e.name = 'product_view'), false) AS opened,
+         COALESCE(bool_or(e.name = 'list_join'), false) AS joined
+  FROM vs
+  LEFT JOIN analytics.events e ON e.visit_id = vs.id AND e.name IN ('product_view', 'list_join')
+  GROUP BY vs.key, vs.id
+)
+SELECT key::text AS key, count(*)::bigint AS visits,
+       count(*) FILTER (WHERE opened)::bigint AS product_visits,
+       count(*) FILTER (WHERE joined)::bigint AS joins
+FROM per
+GROUP BY key
+ORDER BY 2 DESC, key;
+
+-- name: DemandAudienceTop :many
+-- The product each group opened most (by visits), one row per group.
+WITH vs AS (
+  SELECT v.id,
+         (CASE sqlc.arg(by)::text
+            WHEN 'source' THEN lower(COALESCE(v.source, ''))
+            WHEN 'campaign' THEN COALESCE(v.campaign, '')
+            WHEN 'city' THEN COALESCE(v.city, '')
+            WHEN 'device' THEN COALESCE(v.device, '')
+            WHEN 'hour' THEN extract(hour FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int::text
+            ELSE extract(isodow FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int::text
+          END)::text AS key
+  FROM analytics.visits v
+  WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+), opens AS (
+  SELECT vs.key, e.props->>'slug' AS slug, count(DISTINCT e.visit_id) AS visits
+  FROM vs
+  JOIN analytics.events e ON e.visit_id = vs.id AND e.name = 'product_view'
+  WHERE COALESCE(e.props->>'slug', '') <> ''
+  GROUP BY vs.key, e.props->>'slug'
+)
+SELECT DISTINCT ON (key) key::text AS key, slug::text AS slug, visits::bigint AS visits
+FROM opens
+ORDER BY key, visits DESC, slug;
+
+-- name: DemandTopProduct :many
+-- The live product the visits of a range opened most, for the dashboard card (polled, so kept small).
+SELECT p.slug::text AS slug, p.name::text AS name, count(DISTINCT e.visit_id)::bigint AS visits
+FROM analytics.events e
+JOIN analytics.visits v ON v.id = e.visit_id
+JOIN catalog.products p ON p.slug = e.props->>'slug' AND p.status = 'active' AND p.deleted_at IS NULL
+WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+  AND e.name = 'product_view'
+GROUP BY p.slug, p.name
+ORDER BY 3 DESC, p.name, p.slug
+LIMIT 1;
+
+-- name: ChartLiveMinutes :many
+-- How many visits did something in each minute since a moment (the Live line). Minutes with none are filled in Go.
+SELECT date_trunc('minute', e.occurred_at)::timestamptz AS at, count(DISTINCT e.visit_id)::bigint AS visits
+FROM analytics.events e
+WHERE e.occurred_at >= sqlc.arg(since)::timestamptz
+GROUP BY 1
+ORDER BY 1;
+
+-- name: ChartDays :many
+-- Visits per IST day of a range, with those that opened a product and those that joined a list. Days with none are
+-- filled in Go. Product opens and joins come from raw events, which are kept 90 days.
+WITH vs AS (
+  SELECT v.id, (v.started_at AT TIME ZONE 'Asia/Kolkata')::date AS day
+  FROM analytics.visits v
+  WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+), per AS (
+  SELECT vs.day, vs.id,
+         COALESCE(bool_or(e.name = 'product_view'), false) AS opened,
+         COALESCE(bool_or(e.name = 'list_join'), false) AS joined
+  FROM vs
+  LEFT JOIN analytics.events e ON e.visit_id = vs.id AND e.name IN ('product_view', 'list_join')
+  GROUP BY vs.day, vs.id
+)
+SELECT to_char(day, 'YYYY-MM-DD')::text AS day, count(*)::bigint AS visits,
+       count(*) FILTER (WHERE opened)::bigint AS product_visits,
+       count(*) FILTER (WHERE joined)::bigint AS joins
+FROM per
+GROUP BY day
+ORDER BY day;
+
+-- name: ChartHeat :many
+-- Visits of a range by IST day of the week (1 Monday to 7 Sunday) and hour (0 to 23), for the heatmap.
+SELECT extract(isodow FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int AS weekday,
+       extract(hour FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int AS hour,
+       count(*)::bigint AS visits
+FROM analytics.visits v
+WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+GROUP BY 1, 2
+ORDER BY 1, 2;

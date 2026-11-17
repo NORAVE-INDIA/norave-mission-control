@@ -15,7 +15,7 @@ RETURNING id, created_at;
 -- name: GetMediaAsset :one
 SELECT a.id, a.status, a.original_filename, a.declared_type, a.declared_bytes, a.content_type, a.bytes, a.width, a.height,
        a.alt_text, a.crops, a.variant_version, a.variants, a.share_key, a.master_key, a.failure_reason,
-       a.uploaded_by, COALESCE(u.full_name, '')::text AS uploaded_by_name, a.created_at, a.updated_at, a.deleted_at,
+       a.uploaded_by, COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.created_at, a.updated_at, a.deleted_at,
        (SELECT count(*) FROM catalog.media_usages mu WHERE mu.asset_id = a.id)::int AS usage_count
 FROM catalog.media_assets a
 LEFT JOIN admin.staff_users u ON u.id = a.uploaded_by
@@ -30,7 +30,8 @@ FROM catalog.media_assets WHERE id = $1 FOR UPDATE;
 UPDATE catalog.media_assets SET
   status = 'ready', content_type = sqlc.arg(content_type), bytes = sqlc.arg(bytes), width = sqlc.arg(width),
   height = sqlc.arg(height), sha256 = sqlc.arg(sha256), alt_text = sqlc.arg(alt_text), variant_version = 1,
-  variants = sqlc.arg(variants), share_key = sqlc.arg(share_key), master_key = sqlc.arg(master_key), failure_reason = NULL
+  variants = sqlc.arg(variants), share_key = sqlc.arg(share_key), master_key = sqlc.arg(master_key), failure_reason = NULL,
+  has_alpha = sqlc.arg(has_alpha), clear_corners = sqlc.arg(clear_corners), subject_box = sqlc.arg(subject_box)::int[]
 WHERE id = sqlc.arg(id) AND status = 'pending';
 
 -- name: MarkMediaFailed :exec
@@ -41,6 +42,16 @@ WHERE id = sqlc.arg(id) AND status = 'pending';
 SELECT id FROM catalog.media_assets
 WHERE sha256 = sqlc.arg(sha256) AND status = 'ready' AND deleted_at IS NULL AND id <> sqlc.arg(except_id)::uuid
 LIMIT 1;
+
+-- name: GetMediaCutout :one
+-- What is known about a picture as a cut-out, and where its master copy is, to read it once when it is not known.
+SELECT id, master_key, clear_corners, subject_box FROM catalog.media_assets
+WHERE id = $1 AND status = 'ready' AND deleted_at IS NULL;
+
+-- name: SetMediaCutout :exec
+-- Saves what the pixels say about a picture uploaded before cut-outs were read. Never overwrites a known answer.
+UPDATE catalog.media_assets SET clear_corners = sqlc.arg(clear_corners), subject_box = sqlc.arg(subject_box)::int[]
+WHERE id = sqlc.arg(id) AND clear_corners IS NULL;
 
 -- name: UpdateMediaAlt :exec
 UPDATE catalog.media_assets SET alt_text = sqlc.arg(alt_text) WHERE id = sqlc.arg(id) AND status = 'ready';
@@ -62,7 +73,7 @@ WHERE id = sqlc.arg(id) AND status = 'ready' AND deleted_at IS NOT NULL;
 
 -- name: ListMediaNewest :many
 SELECT a.id, a.alt_text, a.original_filename, a.width, a.height, a.bytes, a.content_type, a.created_at,
-       COALESCE(u.full_name, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
+       COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
        (SELECT count(*) FROM catalog.media_usages mu WHERE mu.asset_id = a.id)::int AS usage_count
 FROM catalog.media_assets a
 LEFT JOIN admin.staff_users u ON u.id = a.uploaded_by
@@ -74,7 +85,7 @@ LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
 -- name: ListMediaOldest :many
 SELECT a.id, a.alt_text, a.original_filename, a.width, a.height, a.bytes, a.content_type, a.created_at,
-       COALESCE(u.full_name, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
+       COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
        (SELECT count(*) FROM catalog.media_usages mu WHERE mu.asset_id = a.id)::int AS usage_count
 FROM catalog.media_assets a
 LEFT JOIN admin.staff_users u ON u.id = a.uploaded_by
@@ -86,7 +97,7 @@ LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
 -- name: ListMediaByName :many
 SELECT a.id, a.alt_text, a.original_filename, a.width, a.height, a.bytes, a.content_type, a.created_at,
-       COALESCE(u.full_name, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
+       COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
        (SELECT count(*) FROM catalog.media_usages mu WHERE mu.asset_id = a.id)::int AS usage_count
 FROM catalog.media_assets a
 LEFT JOIN admin.staff_users u ON u.id = a.uploaded_by

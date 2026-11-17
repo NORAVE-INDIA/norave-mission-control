@@ -23,8 +23,11 @@
   --border-strong: #cfcfcf;
   --ring: #111111;
   --overlay: rgb(0 0 0 / 0.4);
+  --photo-shade: rgb(0 0 0 / 0.7);  /* darkening under words laid on a photograph, same in both themes */
+  --photo-text: #ffffff;
   --danger: #b42318;
   --success: #1f7a3f;
+  --search-link: #1a0dab;       /* the blue title in the search preview */
 
   --primary: #111111;
   --primary-foreground: #ffffff;
@@ -89,6 +92,7 @@
   --overlay: rgb(0 0 0 / 0.65);
   --danger: #f97066;
   --success: #47cd89;
+  --search-link: #8ab4f8;
 
   --primary: #f2f2f2;
   --primary-foreground: #0a0a0a;
@@ -153,6 +157,7 @@
     --overlay: rgb(0 0 0 / 0.65);
     --danger: #f97066;
     --success: #47cd89;
+    --search-link: #8ab4f8;
     --primary: #f2f2f2;
     --primary-foreground: #0a0a0a;
 
@@ -216,6 +221,10 @@
   /* Type. Fonts are bundled by next/font and passed in as variables. */
   --font-display: var(--font-gelasio), Georgia, "Times New Roman", serif;
   --font-body: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Big headlines (class font-luxe) and the wordmark, as on the store. The site previews swap the display, headline
+     and body fonts for the ones being picked (features/site/lib/fonts.ts); the wordmark keeps Gelasio. */
+  --font-headline: var(--font-cormorant), var(--font-gelasio), Georgia, serif;
+  --font-wordmark: var(--font-gelasio), Georgia, "Times New Roman", serif;
   --tracking-wordmark: 0.42em;
   --tracking-label: 0.22em;
 
@@ -228,6 +237,13 @@
   --duration-fast: 160ms;
   --duration-base: 320ms;
   --duration-slow: 700ms;
+  --duration-menu: 220ms;       /* dropdowns unfolding */
+
+  /* Theme switch: the Glow Rocker scene. The same in both themes, it shows both. */
+  --rocker-day: #cfcfcf;       /* floor and plate in daylight */
+  --rocker-night: #141414;     /* floor and plate at night */
+  --rocker-glow: #f2f2f2;      /* the light under the lifted edge */
+  --rocker-label: #ffffff;     /* lit labels and dots */
 
   /* Layout */
   --gutter: clamp(1rem, 4vw, 3rem);
@@ -240,5 +256,6 @@
     --duration-fast: 0ms;
     --duration-base: 0ms;
     --duration-slow: 0ms;
+    --duration-menu: 0ms;
   }
 }

@@ -54,7 +54,7 @@ func TestDatabase(t *testing.T) {
 		t.Skip("the store tables are missing: run the other repo's migrations first")
 	}
 
-	fx := &fixtures{}
+	fx := &fixtures{mig: mig}
 	t.Cleanup(func() { fx.cleanup(t, mig) })
 
 	t.Run("mc_api_privileges", func(t *testing.T) { testAPIPrivileges(t, mc) })
@@ -98,7 +98,8 @@ func testAPIPrivileges(t *testing.T, mc *pgx.Conn) {
 			t.Fatal(err)
 		}
 		seen++
-		if !sel {
+		// The store's signed call tables (S5b) are for the store alone: Mission Control needs neither to read nor to write them.
+		if !sel && name != "commerce.internal_events" && name != "commerce.internal_nonces" {
 			t.Errorf("mc_api cannot SELECT %s", name)
 		}
 		if ins || upd || del {
@@ -191,7 +192,7 @@ func testStockFunctions(t *testing.T, fx *fixtures, mc, store *pgx.Conn) {
 	product := fx.product(t, mc, "active", false)
 
 	t.Run("reserve_then_commit", func(t *testing.T) {
-		v := variant(t, mc, product, "active", 5)
+		v := fx.variant(t, product, "active", 5)
 		order := randUUID()
 		res, err := reserve(store, order, v, 2, session)
 		if err != nil {
@@ -228,13 +229,13 @@ func testStockFunctions(t *testing.T, fx *fixtures, mc, store *pgx.Conn) {
 	})
 
 	t.Run("over_reserve", func(t *testing.T) {
-		v := variant(t, mc, product, "active", 5)
+		v := fx.variant(t, product, "active", 5)
 		_, err := reserve(store, randUUID(), v, 6, session)
 		wantCode(t, err, "NR001")
 	})
 
 	t.Run("bad_arguments", func(t *testing.T) {
-		v := variant(t, mc, product, "active", 5)
+		v := fx.variant(t, product, "active", 5)
 		for _, qty := range []int{0, 11} {
 			_, err := reserve(store, randUUID(), v, qty, session)
 			wantCode(t, err, "22023")
@@ -250,9 +251,9 @@ func testStockFunctions(t *testing.T, fx *fixtures, mc, store *pgx.Conn) {
 		draft := fx.product(t, mc, "draft", false)
 		deleted := fx.product(t, mc, "active", true)
 		cases := map[string]string{
-			"draft product":    variant(t, mc, draft, "active", 5),
-			"deleted product":  variant(t, mc, deleted, "active", 5),
-			"archived variant": variant(t, mc, product, "archived", 5),
+			"draft product":    fx.variant(t, draft, "active", 5),
+			"deleted product":  fx.variant(t, deleted, "active", 5),
+			"archived variant": fx.variant(t, product, "archived", 5),
 		}
 		for name, v := range cases {
 			_, err := reserve(store, randUUID(), v, 1, session)
@@ -265,7 +266,7 @@ func testStockFunctions(t *testing.T, fx *fixtures, mc, store *pgx.Conn) {
 	})
 
 	t.Run("idempotent_reserve", func(t *testing.T) {
-		v := variant(t, mc, product, "active", 5)
+		v := fx.variant(t, product, "active", 5)
 		order := randUUID()
 		first, err := reserve(store, order, v, 2, session)
 		if err != nil {
@@ -295,7 +296,7 @@ func testStockFunctions(t *testing.T, fx *fixtures, mc, store *pgx.Conn) {
 	})
 
 	t.Run("too_many_reservations_per_session", func(t *testing.T) {
-		v := variant(t, mc, product, "active", 40)
+		v := fx.variant(t, product, "active", 40)
 		busy := "test-" + randHex(6)
 		for i := 0; i < 20; i++ {
 			if _, err := reserve(store, randUUID(), v, 1, busy); err != nil {
@@ -307,7 +308,7 @@ func testStockFunctions(t *testing.T, fx *fixtures, mc, store *pgx.Conn) {
 	})
 
 	t.Run("release", func(t *testing.T) {
-		v := variant(t, mc, product, "active", 5)
+		v := fx.variant(t, product, "active", 5)
 		order := randUUID()
 		res, err := reserve(store, order, v, 1, session)
 		if err != nil {
@@ -344,7 +345,7 @@ func testLifecycle(t *testing.T, fx *fixtures, mc, store *pgx.Conn) {
 	// Orders keep pointing at these variants, so they are archived at the end, not removed.
 	fx.products = fx.products[:len(fx.products)-1]
 	fx.retired = append(fx.retired, product)
-	v := variant(t, mc, product, "active", 5)
+	v := fx.variant(t, product, "active", 5)
 
 	var order string
 	err := store.QueryRow(ctx, `INSERT INTO commerce.orders (email, subtotal_paise, total_paise)
@@ -445,10 +446,10 @@ func testViews(t *testing.T, fx *fixtures, mc, store *pgx.Conn) {
 		t.Fatalf("products_v1 shows %v, want only %s", visible, active)
 	}
 
-	live := variant(t, mc, active, "active", 5)
-	archived := variant(t, mc, active, "archived", 5)
-	onDraft := variant(t, mc, draft, "active", 5)
-	onDeleted := variant(t, mc, deleted, "active", 5)
+	live := fx.variant(t, active, "active", 5)
+	archived := fx.variant(t, active, "archived", 5)
+	onDraft := fx.variant(t, draft, "active", 5)
+	onDeleted := fx.variant(t, deleted, "active", 5)
 	var n int
 	err = store.QueryRow(ctx, `SELECT count(*) FROM catalog_public.variants_v1 WHERE id = ANY($1::uuid[])`,
 		[]string{live, archived, onDraft, onDeleted}).Scan(&n)

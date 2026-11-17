@@ -5,7 +5,7 @@ import { useEffect, useId, useState } from "react";
 import { FormField } from "@/components/shared/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PxSelect } from "@/components/shared/px-select";
 
 import { dateRangeBackwards, hasFilters, type AuditFilters } from "../lib/filters";
 import { ACTION_OPTIONS } from "../lib/sentence";
@@ -44,24 +44,7 @@ export function AuditFiltersBar({ filters, onChange, onClear }: Props) {
         <Input id={personId} value={person} onChange={(e) => setDraft(e.target.value)} placeholder="Part of a name" autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
       </FormField>
       <FormField id={actionId} label="What happened">
-        <Select
-          value={filters.action || ANY}
-          items={ITEMS}
-          onValueChange={(v) => {
-            if (v) onChange({ action: v === ANY ? "" : v });
-          }}
-        >
-          <SelectTrigger id={actionId} className="h-11 w-full text-base sm:h-9 sm:text-sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent alignItemWithTrigger={false} className="min-w-56">
-            {ITEMS.map((i) => (
-              <SelectItem key={i.value} value={i.value} className="min-h-10 sm:min-h-8">
-                {i.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <PxSelect id={actionId} value={filters.action || ANY} items={ITEMS} contentClassName="min-w-56" onChange={(v) => onChange({ action: v === ANY ? "" : v })} />
       </FormField>
       <FormField id={fromId} label="From date" error={backwards ? "The end date must not be before the start date." : undefined}>
         <Input id={fromId} type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => onChange({ from: e.target.value })} className="h-11 text-base sm:h-9 sm:text-sm" />

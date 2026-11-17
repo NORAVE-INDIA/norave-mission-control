@@ -5,6 +5,8 @@ export const duration = {
   fast: 0.16,
   base: 0.32,
   slow: 0.7,
+  /** dropdowns unfolding */
+  menu: 0.22,
 } as const;
 
 export const fadeUp = {

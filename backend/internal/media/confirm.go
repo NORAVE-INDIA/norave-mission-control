@@ -108,6 +108,8 @@ func (s *Service) Confirm(ctx context.Context, actor Actor, id, altRaw string) (
 	if err != nil {
 		return nil, s.processError(err)
 	}
+	hasAlpha := process.HasAlpha(img)
+	cutout := process.ReadCutout(img)
 	master, err := process.MakeMaster(img, info.ContentType)
 	if err != nil {
 		return nil, s.processError(err)
@@ -129,7 +131,7 @@ func (s *Service) Confirm(ctx context.Context, actor Actor, id, altRaw string) (
 	}
 	fctx, fcancel := detach(ctx)
 	defer fcancel()
-	finished, err := s.finishUpload(fctx, actor, id, alt, sum[:], info.ContentType, int64(len(data)), b.Dx(), b.Dy(), infos, shareKey, masterKey)
+	finished, err := s.finishUpload(fctx, actor, id, alt, sum[:], info.ContentType, int64(len(data)), b.Dx(), b.Dy(), hasAlpha, cutout, infos, shareKey, masterKey)
 	if err != nil || finished {
 		// Not committed by this attempt: its own files are not referenced by anything.
 		s.deleteKeys(fctx, keysOf(infos, shareKey))
@@ -249,7 +251,7 @@ func (s *Service) writeVariants(ctx context.Context, id, tag string, vs []proces
 
 // finishUpload makes the row ready and audits it in one transaction. finished
 // is true when another request already completed this image first.
-func (s *Service) finishUpload(ctx context.Context, actor Actor, id, alt string, sum []byte, contentType string, size int64, w, h int, infos []VariantInfo, shareKey, masterKey string) (finished bool, err error) {
+func (s *Service) finishUpload(ctx context.Context, actor Actor, id, alt string, sum []byte, contentType string, size int64, w, h int, hasAlpha bool, cutout process.Cutout, infos []VariantInfo, shareKey, masterKey string) (finished bool, err error) {
 	variants, err := json.Marshal(infos)
 	if err != nil {
 		return false, fmt.Errorf("encode variants: %w", err)
@@ -270,7 +272,8 @@ func (s *Service) finishUpload(ctx context.Context, actor Actor, id, alt string,
 		w32, h32 := int32(w), int32(h) //nolint:gosec // bounded by the 12,000 pixel side limit
 		if err := q.MarkMediaReady(ctx, dbq.MarkMediaReadyParams{
 			ID: id, ContentType: &contentType, Bytes: &size, Width: &w32, Height: &h32, Sha256: sum, AltText: alt,
-			Variants: variants, ShareKey: &shareKey, MasterKey: &masterKey,
+			Variants: variants, ShareKey: &shareKey, MasterKey: &masterKey, HasAlpha: &hasAlpha,
+			ClearCorners: &cutout.ClearCorners, SubjectBox: subjectBox(cutout),
 		}); err != nil {
 			return err
 		}
@@ -289,4 +292,14 @@ func (s *Service) finishUpload(ctx context.Context, actor Actor, id, alt string,
 		return false, s.fail(ctx, id, duplicate(existing))
 	}
 	return false, err
+}
+
+// subjectBox stores the box around the solid part of a picture as {left, top,
+// right, bottom}, or nothing when no part is solid.
+func subjectBox(c process.Cutout) []int32 {
+	r := c.Subject
+	if r.Empty() {
+		return nil
+	}
+	return []int32{int32(r.Min.X), int32(r.Min.Y), int32(r.Max.X), int32(r.Max.Y)} //nolint:gosec // bounded by the 12,000 pixel side limit
 }

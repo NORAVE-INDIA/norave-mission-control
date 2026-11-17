@@ -120,7 +120,7 @@ func (q *Queries) FindReadyMediaBySHA(ctx context.Context, arg FindReadyMediaByS
 const getMediaAsset = `-- name: GetMediaAsset :one
 SELECT a.id, a.status, a.original_filename, a.declared_type, a.declared_bytes, a.content_type, a.bytes, a.width, a.height,
        a.alt_text, a.crops, a.variant_version, a.variants, a.share_key, a.master_key, a.failure_reason,
-       a.uploaded_by, COALESCE(u.full_name, '')::text AS uploaded_by_name, a.created_at, a.updated_at, a.deleted_at,
+       a.uploaded_by, COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.created_at, a.updated_at, a.deleted_at,
        (SELECT count(*) FROM catalog.media_usages mu WHERE mu.asset_id = a.id)::int AS usage_count
 FROM catalog.media_assets a
 LEFT JOIN admin.staff_users u ON u.id = a.uploaded_by
@@ -182,9 +182,34 @@ func (q *Queries) GetMediaAsset(ctx context.Context, id string) (GetMediaAssetRo
 	return i, err
 }
 
+const getMediaCutout = `-- name: GetMediaCutout :one
+SELECT id, master_key, clear_corners, subject_box FROM catalog.media_assets
+WHERE id = $1 AND status = 'ready' AND deleted_at IS NULL
+`
+
+type GetMediaCutoutRow struct {
+	ID           string  `json:"id"`
+	MasterKey    *string `json:"master_key"`
+	ClearCorners *bool   `json:"clear_corners"`
+	SubjectBox   []int32 `json:"subject_box"`
+}
+
+// What is known about a picture as a cut-out, and where its master copy is, to read it once when it is not known.
+func (q *Queries) GetMediaCutout(ctx context.Context, id string) (GetMediaCutoutRow, error) {
+	row := q.db.QueryRow(ctx, getMediaCutout, id)
+	var i GetMediaCutoutRow
+	err := row.Scan(
+		&i.ID,
+		&i.MasterKey,
+		&i.ClearCorners,
+		&i.SubjectBox,
+	)
+	return i, err
+}
+
 const listMediaByName = `-- name: ListMediaByName :many
 SELECT a.id, a.alt_text, a.original_filename, a.width, a.height, a.bytes, a.content_type, a.created_at,
-       COALESCE(u.full_name, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
+       COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
        (SELECT count(*) FROM catalog.media_usages mu WHERE mu.asset_id = a.id)::int AS usage_count
 FROM catalog.media_assets a
 LEFT JOIN admin.staff_users u ON u.id = a.uploaded_by
@@ -257,7 +282,7 @@ func (q *Queries) ListMediaByName(ctx context.Context, arg ListMediaByNameParams
 
 const listMediaNewest = `-- name: ListMediaNewest :many
 SELECT a.id, a.alt_text, a.original_filename, a.width, a.height, a.bytes, a.content_type, a.created_at,
-       COALESCE(u.full_name, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
+       COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
        (SELECT count(*) FROM catalog.media_usages mu WHERE mu.asset_id = a.id)::int AS usage_count
 FROM catalog.media_assets a
 LEFT JOIN admin.staff_users u ON u.id = a.uploaded_by
@@ -330,7 +355,7 @@ func (q *Queries) ListMediaNewest(ctx context.Context, arg ListMediaNewestParams
 
 const listMediaOldest = `-- name: ListMediaOldest :many
 SELECT a.id, a.alt_text, a.original_filename, a.width, a.height, a.bytes, a.content_type, a.created_at,
-       COALESCE(u.full_name, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
+       COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
        (SELECT count(*) FROM catalog.media_usages mu WHERE mu.asset_id = a.id)::int AS usage_count
 FROM catalog.media_assets a
 LEFT JOIN admin.staff_users u ON u.id = a.uploaded_by
@@ -541,21 +566,25 @@ const markMediaReady = `-- name: MarkMediaReady :exec
 UPDATE catalog.media_assets SET
   status = 'ready', content_type = $1, bytes = $2, width = $3,
   height = $4, sha256 = $5, alt_text = $6, variant_version = 1,
-  variants = $7, share_key = $8, master_key = $9, failure_reason = NULL
-WHERE id = $10 AND status = 'pending'
+  variants = $7, share_key = $8, master_key = $9, failure_reason = NULL,
+  has_alpha = $10, clear_corners = $11, subject_box = $12::int[]
+WHERE id = $13 AND status = 'pending'
 `
 
 type MarkMediaReadyParams struct {
-	ContentType *string `json:"content_type"`
-	Bytes       *int64  `json:"bytes"`
-	Width       *int32  `json:"width"`
-	Height      *int32  `json:"height"`
-	Sha256      []byte  `json:"sha256"`
-	AltText     string  `json:"alt_text"`
-	Variants    []byte  `json:"variants"`
-	ShareKey    *string `json:"share_key"`
-	MasterKey   *string `json:"master_key"`
-	ID          string  `json:"id"`
+	ContentType  *string `json:"content_type"`
+	Bytes        *int64  `json:"bytes"`
+	Width        *int32  `json:"width"`
+	Height       *int32  `json:"height"`
+	Sha256       []byte  `json:"sha256"`
+	AltText      string  `json:"alt_text"`
+	Variants     []byte  `json:"variants"`
+	ShareKey     *string `json:"share_key"`
+	MasterKey    *string `json:"master_key"`
+	HasAlpha     *bool   `json:"has_alpha"`
+	ClearCorners *bool   `json:"clear_corners"`
+	SubjectBox   []int32 `json:"subject_box"`
+	ID           string  `json:"id"`
 }
 
 func (q *Queries) MarkMediaReady(ctx context.Context, arg MarkMediaReadyParams) error {
@@ -569,6 +598,9 @@ func (q *Queries) MarkMediaReady(ctx context.Context, arg MarkMediaReadyParams) 
 		arg.Variants,
 		arg.ShareKey,
 		arg.MasterKey,
+		arg.HasAlpha,
+		arg.ClearCorners,
+		arg.SubjectBox,
 		arg.ID,
 	)
 	return err
@@ -581,6 +613,23 @@ WHERE id = $1 AND status = 'ready' AND deleted_at IS NOT NULL
 
 func (q *Queries) RestoreMedia(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, restoreMedia, id)
+	return err
+}
+
+const setMediaCutout = `-- name: SetMediaCutout :exec
+UPDATE catalog.media_assets SET clear_corners = $1, subject_box = $2::int[]
+WHERE id = $3 AND clear_corners IS NULL
+`
+
+type SetMediaCutoutParams struct {
+	ClearCorners *bool   `json:"clear_corners"`
+	SubjectBox   []int32 `json:"subject_box"`
+	ID           string  `json:"id"`
+}
+
+// Saves what the pixels say about a picture uploaded before cut-outs were read. Never overwrites a known answer.
+func (q *Queries) SetMediaCutout(ctx context.Context, arg SetMediaCutoutParams) error {
+	_, err := q.db.Exec(ctx, setMediaCutout, arg.ClearCorners, arg.SubjectBox, arg.ID)
 	return err
 }
 

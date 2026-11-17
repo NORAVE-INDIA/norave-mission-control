@@ -1,0 +1,130 @@
+package analytics
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+var testNames = Names{
+	Products:    map[string]string{"ranch-belt": "Ranch Belt"},
+	Collections: map[string]string{"belts": "Belts"},
+	Pages:       map[string]string{"our-story": "Our story"},
+}
+
+func ev(name, path string, props map[string]any) Event {
+	return Event{Name: name, Path: path, Props: props}
+}
+
+func TestFeedSentences(t *testing.T) {
+	jaipur := Who{City: "Jaipur", Source: "instagram"}
+	tests := []struct {
+		name string
+		who  Who
+		e    Event
+		want string
+		ok   bool
+	}{
+		{"product", jaipur, ev("product_view", "/products/ranch-belt", map[string]any{"slug": "ranch-belt"}), "A visitor from Jaipur, from Instagram, opened Ranch Belt", true},
+		{"unknown product falls back to the slug", jaipur, ev("product_view", "", map[string]any{"slug": "new-hat"}), "A visitor from Jaipur, from Instagram, opened new-hat", true},
+		{"no city, whatsapp", Who{Source: "WhatsApp"}, ev("page_view", "/", nil), "A visitor, from WhatsApp, opened the home page", true},
+		{"direct", Who{Source: "direct"}, ev("page_view", "/", nil), "A visitor, from a typed address, opened the home page", true},
+		{"returning", Who{City: "Delhi", Source: "google", Returning: true}, ev("page_view", "/contact", nil), "A returning visitor from Delhi, from Google, opened the contact page", true},
+		{"campaign name", Who{Source: "newsletter", Campaign: "Diwali"}, ev("page_view", "/", nil), "A visitor, from Diwali, opened the home page", true},
+		{"other source", Who{Source: "example.com"}, ev("page_view", "/", nil), "A visitor, from example.com, opened the home page", true},
+		{"collection page", jaipur, ev("page_view", "/collections/belts", nil), "A visitor from Jaipur, from Instagram, opened the Belts collection", true},
+		{"content page title", jaipur, ev("page_view", "/pages/our-story", nil), "A visitor from Jaipur, from Instagram, opened Our story", true},
+		{"unknown path", jaipur, ev("page_view", "/mystery/page/", nil), "A visitor from Jaipur, from Instagram, opened /mystery/page", true},
+		{"collection view", jaipur, ev("collection_view", "", map[string]any{"slug": "belts"}), "A visitor from Jaipur, from Instagram, opened the Belts collection", true},
+		{"search many", jaipur, ev("search", "", map[string]any{"q": " belt ", "results": 3.0}), "A visitor from Jaipur, from Instagram, searched “belt”, 3 results", true},
+		{"search one", jaipur, ev("search", "", map[string]any{"q": "belt", "results": 1.0}), "A visitor from Jaipur, from Instagram, searched “belt”, 1 result", true},
+		{"search none", jaipur, ev("search", "", map[string]any{"q": "hat", "results": 0.0}), "A visitor from Jaipur, from Instagram, searched “hat”, 0 results", true},
+		{"filter all three", jaipur, ev("filter", "", map[string]any{"slug": "belts", "size": "M", "colour": "Black", "available": true}), "A visitor from Jaipur, from Instagram, filtered the Belts collection by size M, colour Black and in stock", true},
+		{"filter stock", jaipur, ev("filter", "", map[string]any{"slug": "belts", "available": "true"}), "A visitor from Jaipur, from Instagram, filtered the Belts collection by in stock", true},
+		{"sort price", jaipur, ev("sort", "", map[string]any{"slug": "belts", "sort": "price_asc"}), "A visitor from Jaipur, from Instagram, sorted the Belts collection by price, low to high", true},
+		{"size pick", jaipur, ev("size_pick", "", map[string]any{"slug": "ranch-belt", "size": "34"}), "A visitor from Jaipur, from Instagram, picked size 34 on Ranch Belt", true},
+		{"swipe", jaipur, ev("photo_swipe", "", map[string]any{"slug": "ranch-belt", "index": 2.0}), "A visitor from Jaipur, from Instagram, looked through the photos of Ranch Belt", true},
+		{"look", jaipur, ev("look_open", "", map[string]any{"look": "x", "slug": "ranch-belt"}), "A visitor from Jaipur, from Instagram, opened a lookbook look", true},
+		{"rail", jaipur, ev("rail_open", "", map[string]any{"slug": "ranch-belt"}), "A visitor from Jaipur, from Instagram, opened Ranch Belt from the rail", true},
+		{"link out", jaipur, ev("link_out", "", map[string]any{"host": "amazon.in"}), "A visitor from Jaipur, from Instagram, left for amazon.in", true},
+		{"list join product", jaipur, ev("list_join", "", map[string]any{"list": "product", "slug": "ranch-belt"}), "A visitor from Jaipur, from Instagram, joined the Ranch Belt list", true},
+		{"list join collection", jaipur, ev("list_join", "", map[string]any{"list": "collection", "slug": "belts"}), "A visitor from Jaipur, from Instagram, joined the Belts list", true},
+		{"list join unknown", jaipur, ev("list_join", "", map[string]any{"list": "product", "slug": "new-hat"}), "A visitor from Jaipur, from Instagram, joined the new-hat list", true},
+		{"notice all", jaipur, ev("notice", "", map[string]any{"choice": "all"}), "A visitor from Jaipur, from Instagram, allowed this device to be remembered", true},
+		{"notice day", jaipur, ev("notice", "", map[string]any{"choice": "day"}), "A visitor from Jaipur, from Instagram, chose to be counted today only", true},
+		{"notice unknown", jaipur, ev("notice", "", map[string]any{"choice": "?"}), "", false},
+		{"page leave hidden", jaipur, ev("page_leave", "/", map[string]any{"ms": 5000.0}), "", false},
+		{"bag add", jaipur, ev("bag_add", "", map[string]any{"slug": "ranch-belt", "size": "32", "quantity": 1.0}), "A visitor from Jaipur, from Instagram, added Ranch Belt in size 32 to the bag", true},
+		{"bag add two", jaipur, ev("bag_add", "", map[string]any{"slug": "ranch-belt", "size": "32", "quantity": 2.0}), "A visitor from Jaipur, from Instagram, added 2 of Ranch Belt in size 32 to the bag", true},
+		{"bag change", jaipur, ev("bag_change", "", map[string]any{"slug": "ranch-belt", "size": "32", "quantity": 3.0}), "A visitor from Jaipur, from Instagram, changed Ranch Belt in size 32 to 3 in the bag", true},
+		{"bag remove no size", jaipur, ev("bag_remove", "", map[string]any{"slug": "ranch-belt", "quantity": 1.0}), "A visitor from Jaipur, from Instagram, removed Ranch Belt from the bag", true},
+		{"unknown event", jaipur, ev("made_up", "", nil), "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := testNames.Feed(tt.who, tt.e)
+			if ok != tt.ok || got != tt.want {
+				t.Fatalf("got %q, %v; want %q, %v", got, ok, tt.want, tt.ok)
+			}
+			if strings.ContainsAny(got, "—–") || strings.Contains(got, "--") {
+				t.Fatalf("%q has a dash", got)
+			}
+		})
+	}
+}
+
+func TestTimelineSentences(t *testing.T) {
+	tests := []struct {
+		name string
+		e    Event
+		want string
+		ok   bool
+	}{
+		{"product", ev("product_view", "", map[string]any{"slug": "ranch-belt"}), "Opened Ranch Belt", true},
+		{"search", ev("search", "", map[string]any{"q": "belt", "results": 3.0}), "Searched “belt”, 3 results", true},
+		{"leave minutes", ev("page_leave", "/products/ranch-belt", map[string]any{"ms": 80000.0, "depth": 75.0}), "Spent 1 min 20 s on Ranch Belt, scrolled 75%", true},
+		{"leave seconds", ev("page_leave", "/", map[string]any{"ms": 45000.0, "depth": 100.0}), "Spent 45 s on the home page, scrolled 100%", true},
+		{"leave whole minutes", ev("page_leave", "/", map[string]any{"ms": 120000.0}), "Spent 2 min on the home page", true},
+		{"leave no details", ev("page_leave", "/", nil), "Left the home page", true},
+		{"leave depth over 100", ev("page_leave", "/", map[string]any{"ms": 3000.0, "depth": 140.0}), "Spent 3 s on the home page, scrolled 100%", true},
+		{"list join", ev("list_join", "", map[string]any{"list": "product", "slug": "ranch-belt"}), "Joined the Ranch Belt list", true},
+		{"bag add", ev("bag_add", "", map[string]any{"slug": "ranch-belt", "size": "32", "quantity": 1.0}), "Added Ranch Belt in size 32 to the bag", true},
+		{"unknown", ev("made_up", "", nil), "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := testNames.Timeline(tt.e)
+			if ok != tt.ok || got != tt.want {
+				t.Fatalf("got %q, %v; want %q, %v", got, ok, tt.want, tt.ok)
+			}
+		})
+	}
+}
+
+func TestSearchClipsLongWords(t *testing.T) {
+	got, _ := testNames.Timeline(ev("search", "", map[string]any{"q": strings.Repeat("a", 100), "results": 0.0}))
+	if !strings.Contains(got, strings.Repeat("a", 60)+"...") || strings.Contains(got, strings.Repeat("a", 61)) {
+		t.Fatalf("not clipped: %q", got)
+	}
+}
+
+func TestDedupe(t *testing.T) {
+	t0 := time.Date(2026, 11, 15, 10, 0, 0, 0, time.UTC)
+	in := []line{
+		{t0, "a", "Opened Ranch Belt"},
+		{t0.Add(time.Second), "a", "Opened Ranch Belt"},
+		{t0.Add(2 * time.Second), "b", "Opened Ranch Belt"},
+		{t0.Add(30 * time.Second), "a", "Opened Ranch Belt"},
+	}
+	got := dedupe(in)
+	if len(got) != 3 {
+		t.Fatalf("got %d lines, want 3: %+v", len(got), got)
+	}
+}
+
+func TestListJoinWithoutAName(t *testing.T) {
+	got, ok := testNames.Timeline(ev("list_join", "", map[string]any{"list": "product", "slug": ""}))
+	if !ok || got != "Joined a list" {
+		t.Errorf("got %q", got)
+	}
+}

@@ -1,0 +1,154 @@
+"use client";
+
+import { useState } from "react";
+
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { DetailSheet } from "@/components/shared/detail-sheet";
+import { Button } from "@/components/ui/button";
+import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
+import { useSession } from "@/features/auth/components/session-provider";
+import { deviceLabel, pagesText } from "@/features/visits/lib/visits";
+import { VisitSheet } from "@/features/visits/components/visit-sheet";
+import { ApiError, errorMessage } from "@/lib/api/client";
+import { formatDateIst, formatDateTime } from "@/lib/format";
+
+import { useTransientMessage } from "@/hooks/use-transient-message";
+
+import { usePerson, useRemovePerson } from "../api/hooks";
+import type { Join, PersonVisit } from "../api/schemas";
+import { REMOVED_TEXT, whoText } from "../lib/people";
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="grid gap-0.5">
+      <dt className="tracking-label text-[0.65rem] uppercase text-muted-foreground">{label}</dt>
+      <dd className="text-sm break-words text-foreground">{value}</dd>
+    </div>
+  );
+}
+
+function ListLine({ join }: { join: Join }) {
+  return (
+    <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b border-border py-2.5 last:border-b-0">
+      <span className="text-sm text-foreground">{join.name}</span>
+      <span className="text-xs text-muted-foreground">
+        Joined {formatDateIst(new Date(join.joined_at))}, {join.told_at ? `told ${formatDateIst(new Date(join.told_at))}` : "not told yet"}
+      </span>
+    </li>
+  );
+}
+
+function VisitLine({ visit, onOpen }: { visit: PersonVisit; onOpen: (id: string) => void }) {
+  return (
+    <li className="border-b border-border last:border-b-0">
+      <button type="button" onClick={() => onOpen(visit.id)} className="grid min-h-11 w-full gap-0.5 py-2.5 text-left transition-colors hover:text-foreground focus-visible:text-foreground">
+        <span className="text-sm text-foreground">{formatDateTime(new Date(visit.started_at))}</span>
+        <span className="text-xs text-muted-foreground">
+          {[visit.city, deviceLabel(visit.device), pagesText(visit.pages)].filter(Boolean).join(", ")}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+export function PersonSkeleton() {
+  return (
+    <div aria-busy aria-label="Loading" className="grid gap-5 p-4 sm:p-5">
+      <div className="grid grid-cols-2 gap-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="grid gap-1.5">
+            <Skeleton className="h-2.5 w-16" />
+            <Skeleton className={`h-4 ${skeletonWidth(i)}`} />
+          </div>
+        ))}
+      </div>
+      {Array.from({ length: 3 }, (_, i) => (
+        <Skeleton key={i} className={`h-4 ${skeletonWidth(i + 2)}`} />
+      ))}
+    </div>
+  );
+}
+
+/** One person: how to reach them, their lists with told dates and their visits. Each visit opens as its timeline. */
+export function PersonSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
+  const { can } = useSession();
+  const detail = usePerson(id);
+  const remove = useRemovePerson();
+  const [asking, setAsking] = useState(false);
+  const [visit, setVisit] = useState<string | null>(null);
+  const [done, showDone] = useTransientMessage(6000);
+  const person = detail.data?.person;
+  const removeError = remove.error instanceof ApiError && remove.error.code === "HAS_ORDERS" ? remove.error.message : remove.error ? errorMessage(remove.error) : null;
+
+  return (
+    <>
+      <DetailSheet
+        open={id !== null}
+        onOpenChange={(o) => !o && onClose()}
+        title={person ? whoText(person) : "Person"}
+        description={person ? `Joined ${formatDateTime(new Date(person.joined_at))}` : undefined}
+        footer={
+          person && can("people.manage") ? (
+            <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" onClick={() => { remove.reset(); setAsking(true); }}>
+              Remove this person
+            </Button>
+          ) : undefined
+        }
+      >
+        {person ? (
+          <>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-b border-border p-4 sm:p-5">
+              {person.phone ? <Fact label="Mobile number" value={person.phone} /> : null}
+              {person.email ? <Fact label="Email" value={person.email} /> : null}
+              <Fact label="Contact" value={person.contact_ok ? "Agreed to be contacted" : "Has not agreed to be contacted"} />
+              <Fact label="First came from" value={person.source || "Not known"} />
+              <Fact label="Place" value={person.city || "Not known"} />
+            </dl>
+            <div className="border-b border-border p-4 sm:p-5">
+              <h3 className="mb-1 text-sm font-medium text-foreground">Lists</h3>
+              {person.lists.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Not on any list.</p>
+              ) : (
+                <ul aria-label="Lists this person is on">
+                  {person.lists.map((j) => (
+                    <ListLine key={`${j.kind}:${j.id}`} join={j} />
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="p-4 sm:p-5">
+              <h3 className="mb-1 text-sm font-medium text-foreground">Visits</h3>
+              {detail.data?.visits.length ? (
+                <ul aria-label="Visits of this person">
+                  {detail.data.visits.map((v) => (
+                    <VisitLine key={v.id} visit={v} onOpen={setVisit} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">No visits are linked to this person.</p>
+              )}
+            </div>
+          </>
+        ) : detail.error ? (
+          <p role="alert" className="p-4 text-sm text-danger sm:p-5">{errorMessage(detail.error)}</p>
+        ) : (
+          <PersonSkeleton />
+        )}
+      </DetailSheet>
+      <VisitSheet id={visit} onClose={() => setVisit(null)} hidePersonLink />
+      <p role="status" aria-live="polite" className="sr-only">{done}</p>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={(o) => !o && !remove.isPending && setAsking(false)}
+        title="Remove this person?"
+        description="Their details, lists and device link are deleted. Their visits stay without a name, so the day's numbers do not change. This cannot be undone."
+        confirmLabel="Remove"
+        pendingLabel="Removing"
+        pending={remove.isPending}
+        destructive
+        error={removeError}
+        onConfirm={() => id && remove.mutate(id, { onSuccess: () => { showDone(REMOVED_TEXT); setAsking(false); onClose(); } })}
+      />
+    </>
+  );
+}

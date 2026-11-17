@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+
+import { goodPhone, sameBrand, toBrandBody, validateBrand, type BrandValues } from "./brand-form";
+
+const blank: BrandValues = { name: "NORAVE", tagline: "", email: "", phone: "", hours: "", officer: { name: "", designation: "", email: "", phone: "" }, fonts: { heading: "house", body: "inter" }, theme: { greys: "neutral" }, seo: { title: "NORAVE", template: "%s | NORAVE", description: "" }, mode: { state: "open", title: "", body: "" } };
+
+describe("brand and contact form", () => {
+  it("accepts a name alone, and a full set of details", () => {
+    expect(validateBrand(blank)).toEqual({});
+    const full = { ...blank, tagline: "ESTD 2026", email: "care@example.com", phone: "+91 98765 43210", hours: "Monday to Saturday, 10 AM to 6 PM IST", officer: { name: "Asha Rao", designation: "Proprietor", email: "grievance@example.com", phone: "" } };
+    expect(validateBrand(full)).toEqual({});
+  });
+
+  it("asks for the name and refuses long lines", () => {
+    expect(validateBrand({ ...blank, name: "  " })["brand.name"]).toMatch(/Give the store its name/);
+    expect(validateBrand({ ...blank, tagline: "a".repeat(41) })["brand.tagline"]).toMatch(/40 characters/);
+    // An emoji is one letter, as the server counts it.
+    expect(validateBrand({ ...blank, tagline: "\u{1F920}".repeat(21) })).toEqual({});
+  });
+
+  it("refuses an email or phone that cannot be used", () => {
+    const e = validateBrand({ ...blank, email: "care at example", phone: "12345" });
+    expect(e["contact.email"]).toMatch(/email address/);
+    expect(e["contact.phone"]).toMatch(/8 to 15 digits/);
+    expect(goodPhone("+91 98765 43210")).toBe(true);
+    expect(goodPhone("98-765-43210")).toBe(false);
+  });
+
+  it("wants the whole grievance officer once any of it is filled in", () => {
+    const e = validateBrand({ ...blank, officer: { ...blank.officer, name: "Asha Rao" } });
+    expect(Object.keys(e).sort()).toEqual(["contact.grievance.designation", "contact.grievance.email"]);
+  });
+
+  it("ignores surrounding spaces when comparing and saving", () => {
+    expect(sameBrand(blank, { ...blank, name: " NORAVE " })).toBe(true);
+    expect(sameBrand(blank, { ...blank, email: "a@b.co" })).toBe(false);
+    expect(toBrandBody({ ...blank, phone: " +91  98765 43210 " }).contact.phone).toBe("+91 98765 43210");
+  });
+});

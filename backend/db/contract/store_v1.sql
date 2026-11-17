@@ -18,7 +18,56 @@ CREATE TABLE analytics.events (
   path text,
   session_key text,
   props jsonb,
-  occurred_at timestamp with time zone
+  occurred_at timestamp with time zone,
+  visit_id uuid
+);
+
+CREATE TABLE analytics.visits (
+  id uuid,
+  visitor_id text,
+  day_id text,
+  started_at timestamp with time zone,
+  last_at timestamp with time zone,
+  landing_path text,
+  last_path text,
+  source text,
+  medium text,
+  campaign text,
+  content text,
+  term text,
+  referrer_host text,
+  device text,
+  city text,
+  region text,
+  returning_visitor boolean,
+  consent boolean,
+  pages integer
+);
+
+CREATE TABLE commerce.bag_lines (
+  id uuid,
+  bag_id uuid,
+  variant_id uuid,
+  quantity integer,
+  options jsonb,
+  piece_no integer,
+  price_paise_added integer,
+  added_at timestamp with time zone,
+  updated_at timestamp with time zone
+);
+
+CREATE TABLE commerce.bags (
+  id uuid,
+  visit_id uuid,
+  created_at timestamp with time zone,
+  updated_at timestamp with time zone,
+  expires_at timestamp with time zone
+);
+
+CREATE TABLE commerce.customer_visitors (
+  visitor_id text,
+  customer_id uuid,
+  linked_at timestamp with time zone
 );
 
 CREATE TABLE commerce.customers (
@@ -28,7 +77,19 @@ CREATE TABLE commerce.customers (
   phone text,
   anonymised_at timestamp with time zone,
   created_at timestamp with time zone,
-  updated_at timestamp with time zone
+  updated_at timestamp with time zone,
+  contact_ok boolean,
+  first_visit_id uuid
+);
+
+CREATE TABLE commerce.list_joins (
+  id uuid,
+  customer_id uuid,
+  list_kind text,
+  list_id uuid,
+  visit_id uuid,
+  joined_at timestamp with time zone,
+  told_at timestamp with time zone
 );
 
 CREATE TABLE commerce.order_events (

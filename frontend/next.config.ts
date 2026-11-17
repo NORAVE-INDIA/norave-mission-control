@@ -1,12 +1,30 @@
 import type { NextConfig } from "next";
 
+import { securityHeaders } from "./src/lib/security-headers";
+
 const nextConfig: NextConfig = {
   // Small self contained server for the Docker image (Cloud Run).
   output: "standalone",
+  // Local development only: lets a phone on the same Wi-Fi (192.168.x.x) open the dev site and run it.
+  // Without this the dev server refuses the page's scripts from that address and nothing responds to taps.
+  allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "*.local"],
+  // The Next.js "N" badge sits over the bottom left corner on phones (over the theme button).
+  devIndicators: false,
+  // Pages do not announce the framework they run on.
+  poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
-  // Image processing can take up to a minute. Without this the local dev proxy gives up after 30 seconds.
-  experimental: { proxyTimeout: 60_000 },
+  experimental: {
+    // Image processing can take up to a minute. Without this the local dev proxy gives up after 30 seconds.
+    proxyTimeout: 60_000,
+    // Mission Control loads its data in the browser after sign in, so the development check for instant
+    // navigation has nothing to measure and only drops each page with an error. Check just the pages that ask.
+    instantInsights: { validationLevel: "manual-warning" },
+  },
+  // Framing, type sniffing, referrer and device rules on every page (see src/lib/security-headers.ts).
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders(process.env.NODE_ENV === "development") }];
+  },
   // The browser talks to the API on this site's own address, so login cookies stay first party
   // and no credentialed cross origin requests are needed.
   async rewrites() {

@@ -1,0 +1,323 @@
+package people
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+)
+
+// ListRow is one product or collection with people on it.
+type ListRow struct {
+	Kind       string     `json:"kind"`
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	Slug       string     `json:"slug"`
+	People     int        `json:"people"`
+	Agreed     int        `json:"agreed"`
+	Today      int        `json:"today"`
+	Week       int        `json:"week"`
+	Untold     int        `json:"untold"`
+	LastToldAt *time.Time `json:"last_told_at"`
+}
+
+// DayCount is the joins of one IST day.
+type DayCount struct {
+	Day   string `json:"day"`
+	Joins int    `json:"joins"`
+}
+
+// DaysView is the joins per day of one list.
+type DaysView struct {
+	Name  string     `json:"name"`
+	Total int        `json:"total"`
+	Days  []DayCount `json:"days"`
+}
+
+// Join is one list a person is on.
+type Join struct {
+	Kind     string     `json:"kind"`
+	ID       string     `json:"id"`
+	Name     string     `json:"name"`
+	Slug     string     `json:"slug"`
+	JoinedAt time.Time  `json:"joined_at"`
+	ToldAt   *time.Time `json:"told_at"`
+}
+
+// Person is one person. Phone is written for reading, +91 98765 43210. The list (List) returns phone and email
+// masked for every role; only the single person view (Get) for someone who may manage people, and the download,
+// carry the full contact, and both are written to the audit log.
+type Person struct {
+	ID        string    `json:"id"`
+	Phone     string    `json:"phone"`
+	Email     string    `json:"email"`
+	ContactOK bool      `json:"contact_ok"`
+	JoinedAt  time.Time `json:"joined_at"`
+	Source    string    `json:"source"`
+	City      string    `json:"city"`
+	Lists     []Join    `json:"lists"`
+}
+
+// PersonList is a page of people.
+type PersonList struct {
+	People []Person `json:"people"`
+	Total  int      `json:"total"`
+}
+
+// PersonVisit is one visit of a person. It opens as the usual visit timeline.
+type PersonVisit struct {
+	ID          string    `json:"id"`
+	StartedAt   time.Time `json:"started_at"`
+	LastAt      time.Time `json:"last_at"`
+	Source      string    `json:"source"`
+	City        string    `json:"city"`
+	Device      string    `json:"device"`
+	LandingPath string    `json:"landing_path"`
+	Pages       int       `json:"pages"`
+}
+
+// PersonDetail is one person with their visits.
+type PersonDetail struct {
+	Person Person        `json:"person"`
+	Visits []PersonVisit `json:"visits"`
+}
+
+// Filter is what the people list is asked for.
+type Filter struct {
+	List     string // "", product:<id> or collection:<id>
+	Q        string
+	From, To string // YYYY-MM-DD in IST, "" for no limit
+	Page     int
+	Size     int
+}
+
+var digitsRe = regexp.MustCompile(`\D`)
+
+// FormatPhone writes +919876543210 as +91 98765 43210. Anything else is returned as it is.
+func FormatPhone(p string) string {
+	if len(p) == 13 && strings.HasPrefix(p, "+91") {
+		return p[:3] + " " + p[3:8] + " " + p[8:]
+	}
+	return p
+}
+
+// MaskPhone hides the middle of a number for the list: +919876543210 becomes +91 98••• ••210. Anything that is not
+// a +91 number keeps only its last three digits.
+func MaskPhone(p string) string {
+	if p == "" {
+		return ""
+	}
+	if len(p) == 13 && strings.HasPrefix(p, "+91") {
+		return p[:3] + " " + p[3:5] + "••• ••" + p[10:]
+	}
+	if len(p) > 6 {
+		return "•••" + p[len(p)-3:]
+	}
+	return "•••"
+}
+
+// MaskEmail hides all but the first letter of the name: sana@gmail.com becomes s•••@gmail.com.
+func MaskEmail(e string) string {
+	if e == "" {
+		return ""
+	}
+	name, domain, ok := strings.Cut(e, "@")
+	if !ok || name == "" {
+		return "•••"
+	}
+	return string([]rune(name)[:1]) + "•••@" + domain
+}
+
+func utcOf(t pgtype.Timestamptz) time.Time { return t.Time.UTC() }
+
+func toldOf(t pgtype.Timestamptz) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	u := t.Time.UTC()
+	return &u
+}
+
+func campaignOr(source, campaign string) string {
+	return sourceLabel(source, campaign)
+}
+
+// sourceLabel says where a person first came from in plain words (the same words the visits use).
+func sourceLabel(source, campaign string) string {
+	switch strings.ToLower(strings.TrimSpace(source)) {
+	case "instagram", "ig":
+		return "Instagram"
+	case "whatsapp":
+		return "WhatsApp"
+	case "google":
+		return "Google"
+	case "facebook", "fb":
+		return "Facebook"
+	case "", "direct", "(direct)":
+		return "A typed address"
+	}
+	if c := strings.TrimSpace(campaign); c != "" {
+		return c
+	}
+	return strings.TrimSpace(source)
+}
+
+func joinsOf(rows []dbq.PeopleJoinsRow) map[string][]Join {
+	by := map[string][]Join{}
+	for _, r := range rows {
+		by[r.CustomerID] = append(by[r.CustomerID], Join{
+			Kind: r.ListKind, ID: r.ListID, Name: nameOrFallback(r.Name, r.ListKind), Slug: r.Slug, JoinedAt: utcOf(r.JoinedAt), ToldAt: toldOf(r.ToldAt),
+		})
+	}
+	return by
+}
+
+// List is one page of people, newest first, each with the lists they are on.
+func (s *Service) List(ctx context.Context, f Filter) (PersonList, error) {
+	params := dbq.PeopleListParams{PageSize: int32(f.Size), PageOffset: int32((f.Page - 1) * f.Size)} //nolint:gosec // checked by the handler
+	if f.List != "" {
+		kind, id, ok := strings.Cut(f.List, ":")
+		if !ok || listRef(kind, id) != nil {
+			return PersonList{}, invalid(map[string]string{"list": "Choose a list from the menu."})
+		}
+		params.ListKind, params.ListID = &kind, &id
+	}
+	if f.From != "" || f.To != "" {
+		bad := map[string]string{}
+		from, to := f.From, f.To
+		if from == "" {
+			from = to
+		}
+		if to == "" {
+			to = from
+		}
+		a, b := parseDay("from", from, bad), parseDay("to", to, bad)
+		if len(bad) == 0 && b.Before(a) {
+			bad["to"] = "The last day cannot be before the first day."
+		}
+		if len(bad) > 0 {
+			return PersonList{}, invalid(bad)
+		}
+		b = b.AddDate(0, 0, 1)
+		params.FromAt, params.ToAt = &a, &b
+	}
+	if q := strings.TrimSpace(f.Q); q != "" {
+		if len([]rune(q)) > 100 {
+			return PersonList{}, invalid(map[string]string{"q": "Search with up to 100 characters."})
+		}
+		e := pattern(q)
+		params.Q = &e
+		if d := digitsRe.ReplaceAllString(q, ""); len(d) >= 3 {
+			d = strings.TrimPrefix(d, "91")
+			if len(d) >= 3 {
+				params.Digits = &d
+			}
+		}
+	}
+	rows, err := s.q.PeopleList(ctx, params)
+	if err != nil {
+		return PersonList{}, fmt.Errorf("read the people: %w", err)
+	}
+	out := PersonList{People: make([]Person, 0, len(rows))}
+	ids := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out.Total = int(r.TotalRows)
+		ids = append(ids, r.ID)
+		out.People = append(out.People, Person{ID: r.ID, Phone: MaskPhone(r.Phone), Email: MaskEmail(r.Email), ContactOK: r.ContactOk,
+			JoinedAt: utcOf(r.CreatedAt), Source: campaignOr(r.Source, r.Campaign), City: r.City, Lists: []Join{}})
+	}
+	if len(rows) == 0 && f.Page > 1 {
+		params.PageSize, params.PageOffset = 1, 0
+		if first, err := s.q.PeopleList(ctx, params); err == nil && len(first) > 0 {
+			out.Total = int(first[0].TotalRows)
+		}
+	}
+	if len(ids) > 0 {
+		joins, err := s.q.PeopleJoins(ctx, ids)
+		if err != nil {
+			return PersonList{}, fmt.Errorf("read the lists of the people: %w", err)
+		}
+		by := joinsOf(joins)
+		for i := range out.People {
+			if l := by[out.People[i].ID]; l != nil {
+				out.People[i].Lists = l
+			}
+		}
+	}
+	return out, nil
+}
+
+// revealWindow is how long one audit row covers repeat openings of the same person by the same team member, so a
+// screen that refreshes (focus, reload) does not bury real openings under copies.
+const revealWindow = 10 * time.Minute
+
+// recordReveal writes the opening of a person's full contact to the audit log, once per team member and person in
+// revealWindow. Without a team member (the command line) it always writes.
+func (s *Service) recordReveal(ctx context.Context, actor Actor, id string, hasPhone, hasEmail bool) error {
+	if actor.ID != "" {
+		seen, err := s.q.PeopleRevealedSince(ctx, dbq.PeopleRevealedSinceParams{PersonID: id, Since: s.now().Add(-revealWindow), ActorID: actor.ID})
+		if err != nil {
+			return fmt.Errorf("check earlier openings: %w", err)
+		}
+		if seen {
+			return nil
+		}
+	}
+	return audit.Record(ctx, s.q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: ActionRevealed, Entity: entityPeople,
+		EntityID: id, After: map[string]any{"phone": hasPhone, "email": hasEmail}})
+}
+
+// Get is one person with their lists and their visits. Only someone who may manage people (full) sees the whole
+// mobile number and email, and every such opening is written to the audit log; everyone else sees them partly
+// hidden, as in the list. So paging through people one by one never hands out the whole list unrecorded.
+func (s *Service) Get(ctx context.Context, actor Actor, full bool, id string) (PersonDetail, error) {
+	missing := notFound("PERSON_NOT_FOUND", "That person is not here.")
+	if !uuidRe.MatchString(id) {
+		return PersonDetail{}, missing
+	}
+	r, err := s.q.PeopleGet(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return PersonDetail{}, missing
+	}
+	if err != nil {
+		return PersonDetail{}, fmt.Errorf("read the person: %w", err)
+	}
+	joins, err := s.q.PeopleJoins(ctx, []string{id})
+	if err != nil {
+		return PersonDetail{}, fmt.Errorf("read the lists of the person: %w", err)
+	}
+	visits, err := s.q.PeopleVisits(ctx, id)
+	if err != nil {
+		return PersonDetail{}, fmt.Errorf("read the visits of the person: %w", err)
+	}
+	phone, email := MaskPhone(r.Phone), MaskEmail(r.Email)
+	if full {
+		phone, email = FormatPhone(r.Phone), r.Email
+		if err := s.recordReveal(ctx, actor, id, r.Phone != "", r.Email != ""); err != nil {
+			slog.ErrorContext(ctx, "Could not record opening a person's contact", "person", id, "err", err)
+			return PersonDetail{}, fmt.Errorf("record the opening: %w", err)
+		}
+	}
+	out := PersonDetail{
+		Person: Person{ID: r.ID, Phone: phone, Email: email, ContactOK: r.ContactOk, JoinedAt: utcOf(r.CreatedAt),
+			Source: campaignOr(r.Source, r.Campaign), City: r.City, Lists: []Join{}},
+		Visits: make([]PersonVisit, 0, len(visits)),
+	}
+	if l := joinsOf(joins)[id]; l != nil {
+		out.Person.Lists = l
+	}
+	for _, v := range visits {
+		out.Visits = append(out.Visits, PersonVisit{ID: v.ID, StartedAt: utcOf(v.StartedAt), LastAt: utcOf(v.LastAt),
+			Source: campaignOr(v.Source, v.Campaign), City: v.City, Device: v.Device, LandingPath: v.LandingPath, Pages: int(v.Pages)})
+	}
+	return out, nil
+}

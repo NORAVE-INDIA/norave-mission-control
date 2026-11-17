@@ -1,0 +1,489 @@
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { useSession } from "@/features/auth/components/session-provider";
+import { useUnsavedGuard } from "@/features/catalog/lib/unsaved-guard";
+import { PublishDialogs } from "@/features/publish/components/publish-dialogs";
+import type { Ask, PublishFacts } from "@/features/publish/lib/facts";
+import type { ReadinessItem } from "@/features/publish/api/schemas";
+import { useTransientMessage } from "@/hooks/use-transient-message";
+import { ApiError } from "@/lib/api/client";
+
+import { reloadSite, useSaveDraft } from "../api/hooks";
+import type { Site } from "../api/schemas";
+import { previewFonts } from "../lib/fonts";
+import { previewGreys } from "../lib/greys";
+import { sameBrand, toBrandBody, toBrandForm, validateBrand, type BrandErrors, type BrandValues } from "../lib/brand-form";
+import { sameAnnouncement, toAnnouncementBody, toAnnouncementForm, validateAnnouncement, type AnnouncementErrors, type AnnouncementValues } from "../lib/announcement-form";
+import { sameNotify, toNotifyBody, toNotifyForm, validateNotify, type NotifyValues } from "../lib/notify-form";
+import { sameNotice, toNoticeBody, toNoticeForm, validateNotice, type NoticeErrors, type NoticeValues } from "../lib/notice-form";
+import { mapSiteError } from "../lib/errors";
+import { useEmailsSection } from "../lib/use-emails-section";
+import { usePublishParam } from "../lib/use-publish-param";
+import { sameFooter, toFooterBody, toFooterForm, validateFooter, type FooterErrors, type FooterValues } from "../lib/footer-form";
+import { sameForm, toDraftBody, toForm, validate, type Errors, type HomeValues } from "../lib/home-form";
+import { sameRedirects, toRedirectBody, toRedirectForm, validateRedirects, type RedirectErrors, type RedirectValues } from "../lib/redirect-form";
+import { sameMenu, toMenuBody, toMenuForm, validateMenu, type MenuErrors, type MenuValues } from "../lib/menu-form";
+import { AnnouncementFields } from "./announcement-fields";
+import { BrandFields, ContactFields } from "./brand-fields";
+import { ContactPreview } from "./contact-preview";
+import { EmailFields } from "./email-fields";
+import { FontFields } from "./font-fields";
+import { GreyFields } from "./grey-fields";
+import { FooterFields } from "./footer-fields";
+import { FooterPreview } from "./footer-preview";
+import { HomeFields } from "./home-fields";
+import { HomePreview } from "./home-preview";
+import { MenuFields } from "./menu-fields";
+import { NoticeFields } from "./notice-fields";
+import { NotifyFields } from "./notify-fields";
+import { PreviewButton } from "./preview-button";
+import { RedirectFields } from "./redirect-fields";
+import { ModeFields } from "./mode-fields";
+import { SeoFields } from "./seo-fields";
+import { SiteBar } from "./site-bar";
+import { TopPreview } from "./top-preview";
+
+/** Where each readiness code is fixed. */
+const CODE_FIELD: Record<string, string> = { NO_HEADLINE: "headline", NO_BODY: "body", NO_HERO: "hero", NO_EYEBROW: "eyebrow", FOOTER_LINK_MISSING: "footer", ANNOUNCEMENT_LINK_MISSING: "announcementHref", NAV_LINK_MISSING: "menu", NO_CARE_EMAIL: "contactEmail", NO_GRIEVANCE_OFFICER: "grievanceEmail", NO_GRIEVANCE_NAME: "grievanceName", STORE_NOT_OPEN: "modeState", REDIRECT_LINK_MISSING: "redirects", REDIRECT_HIDES_PAGE: "redirects" };
+
+function jumpTo(item: ReadinessItem) {
+  // A link in a text that leads nowhere is fixed in that text: the home body ("text") or the footer note.
+  const name = CODE_FIELD[item.code] ?? (item.section === "text" ? "body" : item.section);
+  const el = name === "hero" ? document.getElementById("site-hero") : document.querySelector<HTMLElement>(`[data-site-field="${name}"]`);
+  el?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+  el?.focus({ preventScroll: true });
+}
+
+/** Only these show before the first Save or Publish, so a half typed button is not nagged about. */
+const EARLY: (keyof Errors)[] = ["eyebrow", "headline", "body", "hero"];
+
+/** The server's refusals for the footer, the announcement bar, the menu and the brand and contact details, kept by their full field names. */
+function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: AnnouncementErrors; notice: NoticeErrors; menu: MenuErrors; brand: BrandErrors; redirects: RedirectErrors; emails: Record<string, string> } {
+  const footer: FooterErrors = {};
+  const announcement: AnnouncementErrors = {};
+  const notice: NoticeErrors = {};
+  const menu: MenuErrors = {};
+  const redirects: RedirectErrors = {};
+  const brand: BrandErrors = {};
+  const emails: Record<string, string> = {};
+  if (!(e instanceof ApiError) || !e.fields) return { footer, announcement, notice, menu, brand, redirects, emails };
+  for (const [k, v] of Object.entries(e.fields)) {
+    if (k.startsWith("footer")) footer[k] = String(v);
+    else if (k.startsWith("announcement")) announcement[k] = String(v);
+    else if (k.startsWith("notice") || k.startsWith("notify")) notice[k] = String(v);
+    else if (k === "nav" || k.startsWith("nav.")) menu[k] = String(v);
+    else if (k.startsWith("redirects")) redirects[k] = String(v);
+    else if (k.startsWith("emails")) emails[k] = String(v);
+    else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts") || k.startsWith("theme") || k.startsWith("seo") || k.startsWith("mode")) brand[k] = String(v);
+  }
+  return { footer, announcement, notice, menu, brand, redirects, emails };
+}
+
+/** The form, the preview and the bar for the site's brand, announcement bar, menu, home text, footer and contact details. */
+export function SiteEditor({ site }: { site: Site }) {
+  const { can } = useSession();
+  const qc = useQueryClient();
+  const server = useMemo(() => toForm(site), [site]);
+  const serverFooter = useMemo(() => toFooterForm(site), [site]);
+  const serverAnn = useMemo(() => toAnnouncementForm(site), [site]);
+  const serverNotice = useMemo(() => toNoticeForm(site), [site]);
+  const serverNotify = useMemo(() => toNotifyForm(site), [site]);
+  const serverMenu = useMemo(() => toMenuForm(site), [site]);
+  const serverRedirects = useMemo(() => toRedirectForm(site), [site]);
+  const serverBrand = useMemo(() => toBrandForm(site), [site]);
+  const serverRevision = site.draft_revision ?? null;
+  // What the form was loaded or last saved from. A reload that brings someone else's save never moves it
+  // while there is typed text, so a save always names the revision the person was looking at.
+  const [base, setBase] = useState({ form: server, footer: serverFooter, announcement: serverAnn, notice: serverNotice, notify: serverNotify, menu: serverMenu, redirects: serverRedirects, brand: serverBrand, revision: serverRevision });
+  const [values, setValues] = useState(server);
+  const [footer, setFooter] = useState<FooterValues>(serverFooter);
+  const [ann, setAnn] = useState<AnnouncementValues>(serverAnn);
+  const [visitNote, setVisitNote] = useState<NoticeValues>(serverNotice);
+  const [notifyWords, setNotifyWords] = useState<NotifyValues>(serverNotify);
+  const [menu, setMenu] = useState<MenuValues>(serverMenu);
+  const [redirects, setRedirects] = useState<RedirectValues>(serverRedirects);
+  const [brand, setBrand] = useState<BrandValues>(serverBrand);
+  const canEdit = can("content.edit");
+  const emails = useEmailsSection(site, canEdit);
+  const dirty = canEdit && (!sameForm(values, base.form) || !sameFooter(footer, base.footer) || !sameAnnouncement(ann, base.announcement) || !sameNotice(visitNote, base.notice) || !sameNotify(notifyWords, base.notify) || !sameMenu(menu, base.menu) || !sameRedirects(redirects, base.redirects) || !sameBrand(brand, base.brand)) || emails.dirty;
+  if (!dirty && (!sameForm(server, base.form) || !sameFooter(serverFooter, base.footer) || !sameAnnouncement(serverAnn, base.announcement) || !sameNotice(serverNotice, base.notice) || !sameNotify(serverNotify, base.notify) || !sameMenu(serverMenu, base.menu) || !sameRedirects(serverRedirects, base.redirects) || !sameBrand(serverBrand, base.brand) || serverRevision !== base.revision)) {
+    // Syncing to a newer server copy while the form is untouched, so there is nothing of the person's to lose.
+    setBase({ form: server, footer: serverFooter, announcement: serverAnn, notice: serverNotice, notify: serverNotify, menu: serverMenu, redirects: serverRedirects, brand: serverBrand, revision: serverRevision });
+    setValues(server);
+    setFooter(serverFooter);
+    setAnn(serverAnn);
+    setVisitNote(serverNotice);
+    setNotifyWords(serverNotify);
+    setMenu(serverMenu);
+    setRedirects(serverRedirects);
+    setBrand(serverBrand);
+  }
+
+  const save = useSaveDraft();
+  const guard = useUnsavedGuard(dirty);
+  const [attempted, setAttempted] = useState(false);
+  const [apiErrors, setApiErrors] = useState<Errors>({});
+  const [footerApi, setFooterApi] = useState<FooterErrors>({});
+  const [annApi, setAnnApi] = useState<AnnouncementErrors>({});
+  const [noticeApi, setNoticeApi] = useState<NoticeErrors>({});
+  const [menuApi, setMenuApi] = useState<MenuErrors>({});
+  const [redirectsApi, setRedirectsApi] = useState<RedirectErrors>({});
+  const [brandApi, setBrandApi] = useState<BrandErrors>({});
+  const [problem, setProblem] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
+  const [reloading, setReloading] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [notice, showNotice] = useTransientMessage(4000);
+
+  const live = validate(values);
+  const shown: Errors = { ...(attempted ? live : Object.fromEntries(EARLY.filter((k) => live[k]).map((k) => [k, live[k]]))), ...apiErrors };
+  const liveFooter = validateFooter(footer);
+  // Before the first Save only a note that is too long shows; a half typed link is not nagged about.
+  const shownFooter: FooterErrors = { ...(attempted ? liveFooter : liveFooter["footer.note"] ? { "footer.note": liveFooter["footer.note"] } : {}), ...footerApi };
+  const liveAnn = validateAnnouncement(ann);
+  // Before the first Save only a line with a mistake in it shows; switching the bar on is not nagged about.
+  const shownAnn: AnnouncementErrors = { ...(attempted ? liveAnn : ann.text.trim() && liveAnn["announcement.text"] ? { "announcement.text": liveAnn["announcement.text"] } : {}), ...annApi };
+  const liveNotice = { ...validateNotice(visitNote), ...validateNotify(notifyWords) };
+  const shownNotice: NoticeErrors = { ...liveNotice, ...noticeApi };
+  const liveMenu = validateMenu(menu);
+  const liveRedirects = validateRedirects(redirects);
+  // A row being typed is not nagged about until the first Save.
+  const shownRedirects: RedirectErrors = { ...(attempted ? liveRedirects : {}), ...redirectsApi };
+  // Before the first Save only too many links shows; a half typed link is not nagged about.
+  const shownMenu: MenuErrors = { ...(attempted ? liveMenu : liveMenu.nav ? { nav: liveMenu.nav } : {}), ...menuApi };
+  const liveBrand = validateBrand(brand);
+  // Before the first Save only a missing name, a line that is too long or a mistyped address shows; a half
+  // filled grievance officer is not nagged about.
+  const shownBrand: BrandErrors = { ...(attempted ? liveBrand : Object.fromEntries(Object.entries(liveBrand).filter(([, v]) => !v.startsWith("Add the grievance officer") && !v.startsWith("Write the headline shoppers see")))), ...brandApi };
+  const change = (patch: Partial<HomeValues>) => {
+    setValues((v) => ({ ...v, ...patch }));
+    setApiErrors({});
+    setProblem(null);
+  };
+  const changeFooter = (next: FooterValues) => {
+    setFooter(next);
+    setFooterApi({});
+    setProblem(null);
+  };
+  const changeAnn = (next: AnnouncementValues) => {
+    setAnn(next);
+    setAnnApi({});
+    setProblem(null);
+  };
+  const changeNotice = (next: NoticeValues) => {
+    setVisitNote(next);
+    setNoticeApi({});
+    setProblem(null);
+  };
+  const changeNotify = (next: NotifyValues) => {
+    setNotifyWords(next);
+    setNoticeApi({});
+    setProblem(null);
+  };
+  const changeRedirects = (next: RedirectValues) => {
+    setRedirects(next);
+    setRedirectsApi({});
+    setProblem(null);
+  };
+  const changeMenu = (next: MenuValues) => {
+    setMenu(next);
+    setMenuApi({});
+    setProblem(null);
+  };
+  const changeBrand = (next: BrandValues) => {
+    setBrand(next);
+    setBrandApi({});
+    setProblem(null);
+  };
+  const reset = (s: Site) => {
+    setBase({ form: toForm(s), footer: toFooterForm(s), announcement: toAnnouncementForm(s), notice: toNoticeForm(s), notify: toNotifyForm(s), menu: toMenuForm(s), redirects: toRedirectForm(s), brand: toBrandForm(s), revision: s.draft_revision ?? null });
+    setValues(toForm(s));
+    setFooter(toFooterForm(s));
+    setAnn(toAnnouncementForm(s));
+    setVisitNote(toNoticeForm(s));
+    setNotifyWords(toNotifyForm(s));
+    setMenu(toMenuForm(s));
+    setRedirects(toRedirectForm(s));
+    setBrand(toBrandForm(s));
+    emails.reset(s);
+  };
+
+  /** Saves the draft. `done` hears whether it worked, for "Preview on the store" which saves first. */
+  const doSave = (done?: (saved: boolean) => void) => {
+    setAttempted(true);
+    setProblem(null);
+    emails.attempt();
+    if (emails.invalid || Object.keys(live).length > 0 || Object.keys(liveFooter).length > 0 || Object.keys(liveAnn).length > 0 || Object.keys(liveNotice).length > 0 || Object.keys(liveMenu).length > 0 || Object.keys(liveRedirects).length > 0 || Object.keys(liveBrand).length > 0) {
+      setProblem("Some fields need a look. They are marked above.");
+      done?.(false);
+      return;
+    }
+    save.mutate(
+      { ...toDraftBody(values, base.revision), footer: toFooterBody(footer), announcement: toAnnouncementBody(ann), notice: toNoticeBody(visitNote), notify: toNotifyBody(notifyWords), nav: toMenuBody(menu), redirects: toRedirectBody(redirects), ...toBrandBody(brand), ...emails.body() },
+      {
+        onSuccess: (s) => {
+          reset(s);
+          setAttempted(false);
+          showNotice("Draft saved");
+          done?.(true);
+        },
+        onError: (e) => {
+          done?.(false);
+          if (e instanceof ApiError && e.code === "STALE_VERSION") return setStale(true);
+          const split = splitFieldErrors(e);
+          const { errors, rest } = mapSiteError(e);
+          const marked = Object.keys(split.footer).length + Object.keys(split.announcement).length + Object.keys(split.notice).length + Object.keys(split.menu).length + Object.keys(split.redirects).length + Object.keys(split.brand).length + Object.keys(split.emails).length + Object.keys(errors).length > 0;
+          setFooterApi(split.footer);
+          setAnnApi(split.announcement);
+          setNoticeApi(split.notice);
+          setMenuApi(split.menu);
+          setRedirectsApi(split.redirects);
+          setBrandApi(split.brand);
+          emails.refused(split.emails);
+          setApiErrors(errors);
+          setProblem(marked ? "Some fields need a look. They are marked above." : (rest ?? "Some fields need a look. They are marked above."));
+        },
+      },
+    );
+  };
+
+  const reload = async () => {
+    setReloading(true);
+    try {
+      const fresh = await reloadSite(qc);
+      reset(fresh);
+      setApiErrors({});
+      setFooterApi({});
+      setAnnApi({});
+      setMenuApi({});
+      setRedirectsApi({});
+      setBrandApi({});
+      emails.clearErrors();
+    } finally {
+      setReloading(false);
+      setStale(false);
+    }
+  };
+
+  const hasDraft = base.revision !== null;
+  const facts: PublishFacts = {
+    target: { kind: "site" },
+    name: "Site content",
+    status: (site.published_version ?? 0) > 0 ? "active" : "draft",
+    deleted: false,
+    publishedVersion: site.published_version ?? 0,
+    hasChanges: hasDraft,
+    version: base.revision ?? 0,
+    lock: { revision: base.revision ?? 0 },
+    readiness: site.readiness,
+    dirty,
+  };
+  usePublishParam(can("publish.run") && hasDraft && !dirty, () => setAsk("publish"));
+  const publishReason = dirty ? "Save the draft first, then publish." : !hasDraft ? "There are no changes to publish." : null;
+  const empty = !site.published_version && !hasDraft && sameForm(values, toForm({ ...site, home: {} }));
+
+  return (
+    <>
+      <div className="mt-4 grid gap-4">
+        {!canEdit ? (
+          <div role="status" className="border border-border bg-surface px-4 py-3 text-sm text-foreground">
+            Your role can look at the site content but not change it.
+          </div>
+        ) : null}
+        {empty ? (
+          <div role="status" className="border border-border bg-surface px-4 py-3 text-sm text-foreground">
+            The store has no home text yet. Write it and publish.
+          </div>
+        ) : null}
+        {notice ? (
+          <p role="status" className="border border-border bg-surface px-4 py-3 text-sm text-foreground">
+            {notice}
+          </p>
+        ) : null}
+      </div>
+      <div className="mt-4 grid grid-cols-1 gap-6 pb-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
+        <div className="order-last lg:order-none">
+          <section id="mode" aria-labelledby="mode-title" className="mb-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="mode-title" className="font-display text-lg leading-snug text-foreground">Store mode</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">Open for shoppers, or one page while the store is getting ready or being worked on.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <ModeFields values={brand.mode} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(mode) => changeBrand({ ...brand, mode })} />
+            </div>
+          </section>
+          <section id="brand" aria-labelledby="brand-title" className="mb-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="brand-title" className="font-display text-lg leading-snug text-foreground">Brand</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">The name in the top bar and footer of every store page, and the small line under it.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <BrandFields values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
+            </div>
+          </section>
+          <section id="announcement" aria-labelledby="announcement-title" className="mb-6 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="announcement-title" className="font-display text-lg leading-snug text-foreground">Announcement bar</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">One line above the top bar of every store page.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <AnnouncementFields values={ann} errors={shownAnn} disabled={!canEdit || save.isPending} onChange={changeAnn} />
+            </div>
+          </section>
+          <section id="notice" aria-labelledby="notice-title" className="mb-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="notice-title" className="font-display text-lg leading-snug text-foreground">Visit counting notice</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">Shown to a new shopper once, asking to count their visit.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <NoticeFields values={visitNote} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeNotice} />
+            </div>
+          </section>
+          <section id="notify" aria-labelledby="notify-title" className="mb-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="notify-title" className="font-display text-lg leading-snug text-foreground">Notify me words</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">Shown on a product that is not open yet, where shoppers leave their details to hear when it opens.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <NotifyFields values={notifyWords} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeNotify} />
+            </div>
+          </section>
+          <section id="menu" aria-labelledby="menu-title" className="mb-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              {/* A menu link that leads nowhere jumps here: the card names the link in its message. */}
+              <h2 id="menu-title" data-site-field="menu" tabIndex={-1} className="font-display text-lg leading-snug text-foreground outline-none">
+                Menu
+              </h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">The links across the top of every store page.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <MenuFields values={menu} errors={shownMenu} disabled={!canEdit || save.isPending} onChange={changeMenu} />
+            </div>
+          </section>
+          <section aria-labelledby="home-title" className="border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="home-title" className="font-display text-lg leading-snug text-foreground">Home page</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">The words and photograph at the top of the store.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <HomeFields values={values} errors={shown} disabled={!canEdit || save.isPending} onChange={change} />
+            </div>
+          </section>
+          <section id="footer" aria-labelledby="footer-title" className="mt-6 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="footer-title" className="font-display text-lg leading-snug text-foreground">Footer</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">The note, social links and links at the foot of every store page.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <FooterFields values={footer} errors={shownFooter} disabled={!canEdit || save.isPending} onChange={changeFooter} />
+            </div>
+          </section>
+          <section id="contact" aria-labelledby="contact-title" className="mt-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="contact-title" className="font-display text-lg leading-snug text-foreground">Contact</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">How shoppers reach you, shown on the store&apos;s contact page at /contact.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <ContactFields values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
+            </div>
+          </section>
+          <section id="fonts" aria-labelledby="fonts-title" className="mt-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="fonts-title" className="font-display text-lg leading-snug text-foreground">Fonts</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">The heading and body fonts of every store page. The previews show your pick before you publish.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <FontFields values={brand.fonts} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(fonts) => changeBrand({ ...brand, fonts })} />
+            </div>
+          </section>
+          <section id="greys" aria-labelledby="greys-title" className="mt-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="greys-title" className="font-display text-lg leading-snug text-foreground">Greys</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">The shade of grey across the store. The previews show your pick before you publish.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <GreyFields values={brand.theme} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(theme) => changeBrand({ ...brand, theme })} />
+            </div>
+          </section>
+          <section id="emails" aria-labelledby="emails-title" className="mt-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="emails-title" className="font-display text-lg leading-snug text-foreground">Emails</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">The words of the emails customers get from NORAVE.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <EmailFields kinds={emails.kinds} values={emails.values} errors={emails.errors} disabled={!canEdit || save.isPending} onChange={emails.change} />
+            </div>
+          </section>
+          <section id="redirects" aria-labelledby="redirects-title" className="mt-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="redirects-title" data-site-field="redirects" tabIndex={-1} className="font-display text-lg leading-snug text-foreground outline-none">
+                Redirects
+              </h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">Old store addresses and where they now lead, for shoppers and search engines.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <RedirectFields values={redirects} errors={shownRedirects} disabled={!canEdit || save.isPending} onChange={changeRedirects} />
+            </div>
+          </section>
+          <section id="seo" aria-labelledby="seo-title" className="mt-6 scroll-mt-20 border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="seo-title" className="font-display text-lg leading-snug text-foreground">Search results</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">How the store shows in search engines and when a link is shared.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <SeoFields values={brand.seo} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(seo) => changeBrand({ ...brand, seo })} />
+            </div>
+          </section>
+          {site.readiness.length > 0 ? (
+            <ul aria-label="Before publishing" className="mt-4 border border-border px-4 py-2 text-sm">
+              {site.readiness.map((i) => (
+                <li key={`${i.code}-${i.message}`}>
+                  <a href={`#${i.section}`} onClick={(e) => { e.preventDefault(); jumpTo(i); }} className={i.level === "required" ? "flex min-h-11 items-center font-medium text-foreground underline-offset-4 hover:underline sm:min-h-8" : "flex min-h-11 items-center text-muted-foreground underline-offset-4 hover:underline sm:min-h-8"}>
+                    {i.message}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        {/* The picked greys inside the previews only, built from the fixed list. */}
+        {previewGreys(brand.theme.greys, "[data-site-previews]") ? <style>{previewGreys(brand.theme.greys, "[data-site-previews]")}</style> : null}
+        <div data-testid="site-previews" data-site-previews="" style={previewFonts(brand.fonts)} className="order-first grid gap-4 font-sans lg:sticky lg:top-20 lg:order-none lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto">
+          <TopPreview announcement={ann} menu={menu} brand={brand} />
+          <HomePreview values={values} />
+          <FooterPreview values={footer} brandName={brand.name} />
+          <ContactPreview values={brand} />
+        </div>
+      </div>
+      <SiteBar
+        dirty={dirty}
+        saving={save.isPending}
+        hasDraft={hasDraft}
+        canEdit={canEdit}
+        canPublish={can("publish.run")}
+        problem={problem}
+        publishReason={publishReason}
+        previewSlot={<PreviewButton canEdit={canEdit} dirty={dirty} hasDraft={hasDraft} disabled={save.isPending} ensureSaved={() => new Promise<boolean>((done) => doSave(done))} onProblem={setProblem} />}
+        onSave={() => doSave()}
+        onDiscard={() => (dirty ? (setValues(base.form), setFooter(base.footer), setAnn(base.announcement), setVisitNote(base.notice), setNotifyWords(base.notify), setMenu(base.menu), setRedirects(base.redirects), setBrand(base.brand), setApiErrors({}), setFooterApi({}), setAnnApi({}), setNoticeApi({}), setMenuApi({}), setRedirectsApi({}), setBrandApi({}), emails.discard(), setAttempted(false), setProblem(null)) : setAsk("discard"))}
+        onPublish={() => setAsk("publish")}
+        onHistory={() => setAsk("history")}
+      />
+      <PublishDialogs
+        facts={facts}
+        ask={ask}
+        onClose={() => setAsk(null)}
+        onJump={jumpTo}
+        onDone={showNotice}
+        onRestored={() => showNotice("Restored into a draft. Review it, then publish.")}
+        onStale={() => setStale(true)}
+      />
+      <ConfirmDialog open={stale} onOpenChange={(o) => !o && !reloading && setStale(false)} title="Someone else changed the site content" description="Reload to see their changes. That replaces what you typed. Choose Cancel to keep your text on the page so you can copy it first." confirmLabel="Reload" pendingLabel="Reloading" pending={reloading} onConfirm={() => void reload()} />
+      <ConfirmDialog open={guard.leaving !== null} onOpenChange={(o) => !o && guard.stay()} title="Leave without saving?" description="You have changes that are not saved. If you leave now they are lost." confirmLabel="Leave" onConfirm={guard.leave} destructive />
+    </>
+  );
+}

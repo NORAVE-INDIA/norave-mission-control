@@ -27,3 +27,7 @@ WHERE (sqlc.narg(actor_id)::uuid IS NULL OR actor_id = sqlc.narg(actor_id)::uuid
   AND (sqlc.narg(entity)::text IS NULL OR entity = sqlc.narg(entity)::text)
   AND (sqlc.narg(from_at)::timestamptz IS NULL OR created_at >= sqlc.narg(from_at)::timestamptz)
   AND (sqlc.narg(to_at)::timestamptz IS NULL OR created_at < sqlc.narg(to_at)::timestamptz);
+
+-- name: CountAuditActionSince :one
+SELECT count(*) FROM admin.audit_log
+WHERE actor_id = sqlc.arg(actor_id)::uuid AND action = sqlc.arg(action)::text AND created_at > sqlc.arg(since)::timestamptz;

@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -44,6 +45,17 @@ func run() error {
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
 		return fmt.Errorf("settings: %w", err)
+	}
+
+	// If a Vault key ever reaches a log line, it is redacted.
+	for _, k := range [][]byte{cfg.VaultMasterKey, cfg.StoreSecretsKey} {
+		if len(k) > 0 {
+			logging.RegisterSecret(base64.StdEncoding.EncodeToString(k))
+		}
+	}
+
+	for _, k := range cfg.InternalKeys {
+		logging.RegisterSecret(base64.StdEncoding.EncodeToString(k.Key))
 	}
 
 	var pinger httpapi.Pinger

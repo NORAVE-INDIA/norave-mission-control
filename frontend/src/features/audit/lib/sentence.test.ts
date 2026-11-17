@@ -29,6 +29,12 @@ describe("audit sentences", () => {
     expect(describeAudit(entry("auth.unlocked", null, { full_name: "Akash Boparai" }))).toBe("Cleared the sign in lock for Akash Boparai");
     expect(describeAudit(entry("auth.unlocked", null, null))).toBe("Cleared a sign in lock");
     expect(describeAudit(entry("auth.2fa_reset", null, { full_name: "Akash Boparai" }))).toBe("Reset the sign in of Akash Boparai");
+    expect(describeAudit(entry("auth.login_code_off"))).toBe("Turned their login code off");
+    expect(describeAudit(entry("auth.login_code_on"))).toBe("Turned their login code on with a new authenticator");
+    expect(describeAudit(entry("team.invite_emailed", null, { full_name: "Akash Boparai" }))).toBe("Emailed the invite link to Akash Boparai");
+    expect(describeAudit(entry("auth.password_reset_asked"))).toBe("Asked for a link to choose a new password");
+    expect(describeAudit(entry("auth.password_reset"))).toBe("Chose a new password from an emailed link");
+    expect(describeAudit(entry("auth.password_changed"))).toBe("Changed their password");
   });
   it("counts devices signed out", () => {
     expect(describeAudit(entry("session.revoked"))).toBe("Signed out a device");
@@ -50,9 +56,23 @@ describe("audit sentences", () => {
     expect(describeAudit(entry("media.restored"))).toBe("Restored an image");
     expect(describeAudit(entry("media.upload_discarded"))).toBe("Discarded an upload");
   });
+  it("describes the customer email test and lists it in the filter", () => {
+    expect(describeAudit(entry("site.email_test_sent", null, { kind: "invoice", to: "o***@example.com" }))).toBe("Sent a test of a customer email to their own address");
+    expect(ACTION_OPTIONS.map((o) => o.value)).toContain("site.email_test_sent");
+  });
+
   it("lists every media action in the filter", () => {
     const values = ACTION_OPTIONS.map((o) => o.value);
     for (const a of ["media.uploaded", "media.updated", "media.deleted", "media.restored", "media.upload_discarded"]) expect(values).toContain(a);
+  });
+  it("describes Vault and integration actions without any value", () => {
+    expect(describeAudit(entry("vault.created", null, { name: "Razorpay key", category: "API" }))).toBe("Added Razorpay key to the Vault");
+    expect(describeAudit(entry("vault.revealed", null, { name: "Razorpay key" }))).toBe("Looked at the value of Razorpay key");
+    expect(describeAudit(entry("vault.deleted", { name: "Old key" }, null))).toBe("Deleted Old key from the Vault");
+    expect(describeAudit(entry("vault.updated"))).toBe("Changed a secret in the Vault");
+    expect(describeAudit(entry("integration.saved", null, { integration: "Cloudflare Turnstile" }))).toBe("Saved the Cloudflare Turnstile settings");
+    const values = ACTION_OPTIONS.map((o) => o.value);
+    for (const a of ["vault.created", "vault.updated", "vault.deleted", "vault.revealed", "integration.saved"]) expect(values).toContain(a);
   });
   it("turns an unknown action into words instead of showing the code", () => {
     expect(describeAudit(entry("catalog.product_published"))).toBe("Catalog product published");
@@ -63,5 +83,62 @@ describe("audit sentences", () => {
   it("knows when there is nothing to expand", () => {
     expect(hasDetails(entry("auth.signed_in"))).toBe(false);
     expect(hasDetails(entry("team.role_changed", { role: "viewer" }, null))).toBe(true);
+  });
+});
+
+describe("catalog sentences", () => {
+  const made = (action: string, after: unknown) => entry(action, null, after);
+  it("says what happened to a price", () => {
+    expect(describeAudit(made("price.set", { skus: ["NRV-HAT-M-TAN"], kind: "regular", price_paise: 149900 }))).toBe("Changed the price of NRV-HAT-M-TAN to ₹1,499");
+    expect(describeAudit(made("price.set", { skus: ["A-1", "A-2", "A-3"], kind: "sale", price_paise: 99900, name: "Classic felt hat" }))).toBe("Started a sale on 3 variants of Classic felt hat to ₹999");
+  });
+  it("says what happened to stock", () => {
+    expect(describeAudit(made("stock.adjusted", { sku: "NRV-BELT-32-BLK", delta: 20, stock_on_hand: 25 }))).toBe("Added 20 to the stock of NRV-BELT-32-BLK, now 25");
+    expect(describeAudit(made("stock.adjusted", { sku: "NRV-BELT-32-BLK", delta: -3 }))).toBe("Removed 3 from the stock of NRV-BELT-32-BLK");
+  });
+  it("does not say 'the product a product' when the entry has no name", () => {
+    expect(describeAudit(made("product.created", {}))).toBe("Created a product");
+    expect(describeAudit(made("product.updated", {}))).toBe("Changed a product");
+    expect(describeAudit(made("product.deleted", {}))).toBe("Moved a product to the trash");
+    expect(describeAudit(made("product.restored", {}))).toBe("Restored a product");
+    expect(describeAudit(made("collection.created", {}))).toBe("Created a collection");
+    expect(describeAudit(made("subbrand.deleted", {}))).toBe("Deleted a sub brand");
+  });
+  it("names products and collections, and is in the filter list", () => {
+    expect(describeAudit(made("product.created", { name: "Classic felt hat" }))).toBe("Created the product Classic felt hat");
+    expect(describeAudit(made("collection.products_updated", { name: "Hats" }))).toBe("Changed the products in Hats");
+    expect(describeAudit(made("collection.reordered", {}))).toBe("Changed the order of the collections");
+    expect(ACTION_OPTIONS.map((o) => o.value)).toEqual(expect.arrayContaining(["price.set", "stock.adjusted", "collection.reordered", "subbrand.deleted"]));
+  });
+});
+
+describe("Amazon sentences", () => {
+  it("reads an Amazon check and an Amazon SKU change", () => {
+    const check = { id: "1", created_at: "2026-11-12T10:15:00Z", actor_label: "Simran Dhindsa", action: "amazon.checked", entity: "amazon_check", entity_id: "c", before: null, after: { source: "report", status: "done", products: 6, differing: 2 }, ip: null };
+    expect(describeAudit(check)).toContain("Compared the store with Amazon from an uploaded report: 2 of 6 products need a look");
+    const sku = { ...check, action: "variant.amazon_sku_set", entity: "variant", after: { name: "Classic Leather Belt", sku: "CLB-32", amazon_sku: "AMZ-32" } };
+    expect(describeAudit(sku)).toContain("Set the Amazon SKU of Classic Leather Belt (CLB-32) to AMZ-32");
+    expect(ACTION_OPTIONS.map((o) => o.value)).toEqual(expect.arrayContaining(["amazon.checked", "variant.amazon_sku_set"]));
+  });
+});
+
+describe("People sentences", () => {
+  const row = { id: "1", created_at: "2026-11-15T10:15:00Z", actor_label: "Simran Dhindsa", action: "", entity: "people", entity_id: "x", before: null, after: null, ip: null };
+  it("reads a removal, a download and a told list without any number or email", () => {
+    expect(describeAudit({ ...row, action: "people.removed", after: { lists: 2, list_names: ["Ranch Hat", "Belts"] } })).toContain("Removed a person who was on 2 lists (Ranch Hat, Belts)");
+    expect(describeAudit({ ...row, action: "people.list_exported", after: { list: "Ranch Hat", people: 1 } })).toContain("Downloaded the Ranch Hat list, 1 person");
+    expect(describeAudit({ ...row, action: "people.list_told", after: { list: "Ranch Hat", people: 12 } })).toContain("Marked the Ranch Hat list as told, 12 people");
+    expect(ACTION_OPTIONS.map((o) => o.value)).toEqual(expect.arrayContaining(["people.removed", "people.list_exported", "people.list_told"]));
+  });
+
+  it("reads a leads download with its count", () => {
+    expect(describeAudit({ ...row, action: "leads.exported", entity: "lead", after: { leads: 1 } })).toBe("Downloaded 1 lead");
+    expect(describeAudit({ ...row, action: "leads.exported", entity: "lead", after: { leads: 40 } })).toBe("Downloaded 40 leads");
+    expect(ACTION_OPTIONS.map((o) => o.value)).toContain("leads.exported");
+  });
+
+  it("reads an opened contact without showing it", () => {
+    expect(describeAudit({ ...row, action: "people.revealed", after: { phone: true, email: false } })).toBe("Opened a person's full mobile number and email");
+    expect(ACTION_OPTIONS.map((o) => o.value)).toContain("people.revealed");
   });
 });

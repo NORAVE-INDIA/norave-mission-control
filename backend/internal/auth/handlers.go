@@ -26,13 +26,19 @@ func deadline(r *http.Request) (context.Context, context.CancelFunc) {
 // Paths are registered flat, so ProtectedRoutes can add its own under /auth.
 func PublicRoutes(r chi.Router, s *Service) {
 	h := &handler{s: s}
-	invites := limitByIP(secondLimit) // one shared counter for the three invite endpoints
-	r.With(limitByIP(loginLimit)).Post("/auth/login", h.login)
-	r.With(limitByIP(secondLimit)).Post("/auth/login/2fa", h.login2FA)
+	lim := s.limits()
+	invites := limitByIP(lim.second) // one shared counter for the three invite endpoints
+	r.With(limitByIP(lim.login)).Post("/auth/login", h.login)
+	r.With(limitByIP(lim.second)).Post("/auth/login/2fa", h.login2FA)
 	r.Get("/auth/session", h.session)
 	r.With(invites).Get("/auth/invites/{token}", h.inviteInfo)
 	r.With(invites).Post("/auth/invites/{token}/accept", h.inviteAccept)
 	r.With(invites).Post("/auth/invites/{token}/2fa", h.inviteFinish)
+	r.With(invites).Post("/auth/invites/{token}/skip-code", h.inviteSkipCode)
+	resets := limitByIP(lim.second) // one shared counter for the forgot password endpoints
+	r.With(limitByIP(lim.login)).Post("/auth/password/forgot", h.forgotPassword)
+	r.With(resets).Get("/auth/password/reset/{token}", h.resetInfo)
+	r.With(resets).Post("/auth/password/reset/{token}", h.resetPassword)
 }
 
 // ProtectedRoutes registers the /auth routes for a signed in person. The
@@ -40,11 +46,16 @@ func PublicRoutes(r chi.Router, s *Service) {
 func ProtectedRoutes(r chi.Router, s *Service) {
 	h := &handler{s: s}
 	r.Post("/auth/logout", h.logout)
-	r.With(limitByIP(secondLimit)).Post("/auth/step-up", h.stepUp)
+	r.With(limitByIP(s.limits().second)).Post("/auth/step-up", h.stepUp)
 	r.Get("/auth/sessions", h.sessions)
 	r.Delete("/auth/sessions/{id}", h.revokeSession)
 	r.Post("/auth/sessions/revoke-others", h.revokeOthers)
 	r.With(RequireStepUp(s.Now)).Post("/auth/recovery-codes", h.recoveryCodes)
+	// Switching the login code off or scanning a new authenticator needs a fresh confirmation first.
+	r.With(limitByIP(s.limits().second), RequireStepUp(s.Now)).Post("/auth/login-code/off", h.loginCodeOff)
+	r.With(limitByIP(s.limits().second), RequireStepUp(s.Now)).Post("/auth/login-code/setup", h.loginCodeSetup)
+	r.With(limitByIP(s.limits().second)).Post("/auth/login-code/on", h.loginCodeOn)
+	r.With(limitByIP(s.limits().second)).Post("/auth/password/change", h.changePassword)
 }
 
 type loginRequest struct {
@@ -56,6 +67,7 @@ type loginRequest struct {
 type codeRequest struct {
 	Code         string `json:"code" validate:"omitempty,max=32"`
 	RecoveryCode string `json:"recovery_code" validate:"omitempty,max=32"`
+	Password     string `json:"password" validate:"omitempty,max=200"`
 }
 
 type enrolCodeRequest struct {
@@ -85,8 +97,9 @@ func secondFactor(w http.ResponseWriter, r *http.Request) (SecondFactor, bool) {
 	return in, true
 }
 
-func cookieToken(r *http.Request, name string) string {
-	c, err := r.Cookie(name)
+// mfaToken is the challenge token from the second step cookie, empty when the cookie is missing.
+func mfaToken(r *http.Request) string {
+	c, err := r.Cookie(MFACookie)
 	if err != nil {
 		return ""
 	}
@@ -109,9 +122,21 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := deadline(r)
 	defer cancel()
-	token, err := h.s.Login(ctx, LoginInput(req), ClientFrom(r))
+	start, err := h.s.Login(ctx, LoginInput(req), ClientFrom(r))
 	if err != nil {
 		httpapi.Fail(w, r, err)
+		return
+	}
+	token := start.Token
+	if h.s.DevSkip2FA() || !start.CodeOn {
+		// Login code turned off (or local development): finish the sign in now, without the code screen.
+		res, err := h.s.CompleteLogin(ctx, token, SecondFactor{}, ClientFrom(r))
+		if err != nil {
+			failChallenge(w, r, err)
+			return
+		}
+		SetSessionCookie(w, res.Token)
+		httpapi.JSON(w, http.StatusOK, map[string]any{"next": "done", "session": res.Body})
 		return
 	}
 	SetMFACookie(w, token)
@@ -125,7 +150,7 @@ func (h *handler) login2FA(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := deadline(r)
 	defer cancel()
-	res, err := h.s.CompleteLogin(ctx, cookieToken(r, MFACookie), in, ClientFrom(r))
+	res, err := h.s.CompleteLogin(ctx, mfaToken(r), in, ClientFrom(r))
 	if err != nil {
 		failChallenge(w, r, err)
 		return
@@ -180,6 +205,23 @@ func (h *handler) inviteAccept(w http.ResponseWriter, r *http.Request) {
 		httpapi.Fail(w, r, err)
 		return
 	}
+	if h.s.DevSkip2FA() {
+		// Local development only: set the authenticator up behind the scenes and sign
+		// in, so joining is the password alone. The account looks like any other.
+		code, err := CurrentTOTP(start.Secret, h.s.Now())
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		res, err := h.s.FinishEnrolment(ctx, chi.URLParam(r, "token"), start.MFAToken, code, ClientFrom(r))
+		if err != nil {
+			failChallenge(w, r, err)
+			return
+		}
+		SetSessionCookie(w, res.Session.Token)
+		httpapi.JSON(w, http.StatusOK, map[string]any{"next": "done", "session": res.Session.Body})
+		return
+	}
 	SetMFACookie(w, start.MFAToken)
 	httpapi.JSON(w, http.StatusOK, start)
 }
@@ -191,7 +233,7 @@ func (h *handler) inviteFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := deadline(r)
 	defer cancel()
-	res, err := h.s.FinishEnrolment(ctx, chi.URLParam(r, "token"), cookieToken(r, MFACookie), req.Code, ClientFrom(r))
+	res, err := h.s.FinishEnrolment(ctx, chi.URLParam(r, "token"), mfaToken(r), req.Code, ClientFrom(r))
 	if err != nil {
 		failChallenge(w, r, err)
 		return
@@ -199,6 +241,22 @@ func (h *handler) inviteFinish(w http.ResponseWriter, r *http.Request) {
 	SetSessionCookie(w, res.Session.Token)
 	ClearMFACookie(w)
 	httpapi.JSON(w, http.StatusOK, map[string]any{"recovery_codes": res.RecoveryCodes, "session": res.Session.Body})
+}
+
+// inviteSkipCode joins without an authenticator after the person confirmed it on the
+// invite page. It needs the invite link and the challenge cookie set when the password
+// was chosen, so only the browser that just set the password can skip the code.
+func (h *handler) inviteSkipCode(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := deadline(r)
+	defer cancel()
+	sess, err := h.s.SkipEnrolmentCode(ctx, chi.URLParam(r, "token"), mfaToken(r), ClientFrom(r))
+	if err != nil {
+		failChallenge(w, r, err)
+		return
+	}
+	SetSessionCookie(w, sess.Token)
+	ClearMFACookie(w)
+	httpapi.JSON(w, http.StatusOK, map[string]any{"next": "done", "session": sess.Body})
 }
 
 func (h *handler) stepUp(w http.ResponseWriter, r *http.Request) {

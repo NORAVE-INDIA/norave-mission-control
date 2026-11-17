@@ -5,6 +5,7 @@ import {
   THEME_COOKIE,
   isThemePreference,
   resolveTheme,
+  type ResolvedTheme,
   type ThemePreference,
 } from "./theme";
 
@@ -28,4 +29,16 @@ export function setThemePreference(pref: ThemePreference): void {
 export function subscribeTheme(onChange: () => void): () => void {
   window.addEventListener(THEME_CHANGE_EVENT, onChange);
   return () => window.removeEventListener(THEME_CHANGE_EVENT, onChange);
+}
+
+/** The theme on screen right now, also when "Device" picked it. */
+export function getResolvedTheme(): ResolvedTheme {
+  return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+}
+
+/** Calls back whenever the theme on screen changes, whatever changed it. */
+export function subscribeResolvedTheme(onChange: () => void): () => void {
+  const mo = new MutationObserver(onChange);
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  return () => mo.disconnect();
 }

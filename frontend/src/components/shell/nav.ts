@@ -1,11 +1,14 @@
 import {
   Activity,
   BadgePercent,
+  Boxes,
+  FileText,
   Images,
   KeyRound,
   Landmark,
   Layers,
   LayoutDashboard,
+  MapPinned,
   Megaphone,
   Menu,
   Package,
@@ -15,6 +18,16 @@ import {
   ReceiptText,
   ScrollText,
   ShoppingBag,
+  ShoppingBasket,
+  Stamp,
+  Aperture,
+  Filter,
+  TrendingUp,
+  Footprints,
+  ListChecks,
+  UserRound,
+  Radio,
+  Star,
   Store,
   UserCog,
   Users,
@@ -42,12 +55,35 @@ export const NAV: NavGroup[] = [
   {
     label: "Store",
     items: [
-      { title: "Products", icon: Package },
-      { title: "Collections", icon: Layers },
+      { title: "Products", icon: Package, href: "/products", permission: "catalog.view" },
+      { title: "Batches", icon: Boxes, href: "/batches", permission: "batches.view" },
+      { title: "Collections", icon: Layers, href: "/collections", permission: "catalog.view" },
+      { title: "Trending", icon: Star, href: "/trending", permission: "catalog.view" },
+      { title: "Lookbook", icon: Aperture, href: "/looks", permission: "catalog.view" },
+      { title: "Site content", icon: PanelsTopLeft, href: "/site", permission: "content.view" },
       { title: "Media", icon: Images, href: "/media", permission: "media.view" },
-      { title: "Pages", icon: PanelsTopLeft },
-      { title: "Navigation", icon: Menu },
-      { title: "Brand and site", icon: Palette },
+      { title: "Pages", icon: FileText, href: "/pages", permission: "content.view" },
+      // The menu is edited with the rest of the site, so it opens the Menu card on Site content.
+      { title: "Navigation", icon: Menu, href: "/site#menu", permission: "content.view" },
+      // Brand and contact details are edited with the rest of the site, so it opens the Brand card on Site content.
+      { title: "Brand and site", icon: Palette, href: "/site#brand", permission: "content.view" },
+    ],
+  },
+  {
+    label: "Visits",
+    items: [
+      { title: "Live", icon: Radio, href: "/live", permission: "analytics.view" },
+      { title: "Visitors", icon: Footprints, href: "/visitors", permission: "analytics.view" },
+      { title: "Funnel", icon: Filter, href: "/funnel", permission: "analytics.view" },
+      { title: "Demand", icon: TrendingUp, href: "/demand", permission: "analytics.view" },
+      { title: "Bags left", icon: ShoppingBasket, href: "/bags-left", permission: "analytics.view" },
+    ],
+  },
+  {
+    label: "People",
+    items: [
+      { title: "People", icon: UserRound, href: "/people", permission: "people.view" },
+      { title: "Lists", icon: ListChecks, href: "/lists", permission: "people.view" },
     ],
   },
   {
@@ -61,7 +97,8 @@ export const NAV: NavGroup[] = [
   {
     label: "Money",
     items: [
-      { title: "Invoices", icon: ReceiptText },
+      { title: "Invoices", icon: ReceiptText, href: "/invoices", permission: "invoices.view" },
+      { title: "Seller details", icon: Stamp, href: "/invoices/seller", permission: "seller.view" },
       { title: "Expenses", icon: Wallet },
       { title: "GST reports", icon: Landmark },
     ],
@@ -69,19 +106,20 @@ export const NAV: NavGroup[] = [
   {
     label: "Channels",
     items: [
-      { title: "Amazon", icon: Store },
+      { title: "Amazon", icon: Store, href: "/amazon", permission: "amazon.view" },
+      { title: "Leads", icon: MapPinned, href: "/leads", permission: "leads.view" },
       { title: "Social media", icon: Megaphone },
     ],
   },
   {
     label: "Settings",
     items: [
-      { title: "Vault", icon: KeyRound },
+      { title: "Vault", icon: KeyRound, href: "/vault", permission: "vault.view" },
       { title: "Team", icon: UserCog, href: "/team", permission: "team.view" },
       { title: "Audit log", icon: ScrollText, href: "/audit", permission: "audit.view" },
-      { title: "Integrations", icon: Plug },
+      { title: "Integrations", icon: Plug, href: "/integrations", permission: "integrations.view" },
       { title: "Tools", icon: Wrench },
-      { title: "System", icon: Activity },
+      { title: "System", icon: Activity, href: "/system", permission: "system.view" },
     ],
   },
 ];

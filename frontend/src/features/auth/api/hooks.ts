@@ -1,17 +1,25 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
 import { ApiError, apiGet, apiSend, hardNavigate, noContent, setCsrfToken } from "@/lib/api/client";
+import { env } from "@/lib/env";
 
 import { markCodeAccepted } from "../lib/code-clock";
 import { authKeys } from "./keys";
 import {
-  deviceSessionsSchema,
+  resetInfoSchema,
+  forgotSentSchema,
   enrolSchema,
+  authConfigSchema,
+  deviceSessionsSchema,
+  acceptInviteSchema,
   inviteDoneSchema,
   inviteInfoSchema,
+  inviteSkippedSchema,
   loginResponseSchema,
+  passwordChangedSchema,
   recoveryCodesSchema,
   revokedSchema,
   sessionSchema,
@@ -82,7 +90,7 @@ export function useInviteInfo(token: string) {
 export function useAcceptInvite(token: string) {
   return useMutation({
     mutationFn: (v: { password: string }) =>
-      apiSend("POST", `/v1/auth/invites/${encodeURIComponent(token)}/accept`, v, enrolSchema, { redirectOn401: false }),
+      apiSend("POST", `/v1/auth/invites/${encodeURIComponent(token)}/accept`, v, acceptInviteSchema, { redirectOn401: false }),
   });
 }
 
@@ -98,11 +106,20 @@ export function useFinishInvite(token: string) {
   });
 }
 
+/** Joins without an authenticator, after the person confirmed it. Needs the challenge cookie from choosing the password. */
+export function useSkipInviteCode(token: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiSend("POST", `/v1/auth/invites/${encodeURIComponent(token)}/skip-code`, {}, inviteSkippedSchema, { redirectOn401: false }),
+    onSuccess: (done) => cacheSession(qc, done.session),
+  });
+}
+
 /** Asks for a fresh 2FA code. Used by the step up dialog. */
 export function useStepUp() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { code: string } | { recovery_code: string }) => apiSend("POST", "/v1/auth/step-up", v, stepUpSchema, { redirectOn401: false }),
+    mutationFn: (v: { code: string } | { recovery_code: string } | { password: string }) => apiSend("POST", "/v1/auth/step-up", v, stepUpSchema, { redirectOn401: false }),
     onSuccess: (out) => {
       markCodeAccepted();
       qc.setQueryData<SessionBody>(authKeys.session(), (old) => (old ? { ...old, step_up_until: out.step_up_until } : old));
@@ -133,8 +150,100 @@ export function useRevokeOtherDevices() {
   });
 }
 
+/** Keeps the cached session's login code switch in step after it changes. */
+function setLoginCode(qc: QueryClient, on: boolean) {
+  qc.setQueryData<SessionBody>(authKeys.session(), (old) => (old ? { ...old, user: { ...old.user, two_factor: on } } : old));
+}
+
+/** Turns the login code off; the fresh code asked for by the confirm dialog confirms it. */
+export function useLoginCodeOff() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiSend("POST", "/v1/auth/login-code/off", {}, noContent, { redirectOn401: false }),
+    onSuccess: () => setLoginCode(qc, false),
+  });
+}
+
+/** Starts turning the login code on: a new authenticator to scan. */
+export function useLoginCodeSetup() {
+  return useMutation({
+    mutationFn: () => apiSend("POST", "/v1/auth/login-code/setup", undefined, enrolSchema),
+  });
+}
+
+/** Finishes turning the login code on with the first code from the new app. Answers with new backup codes. */
+export function useLoginCodeOn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { code: string }) => apiSend("POST", "/v1/auth/login-code/on", v, recoveryCodesSchema, { redirectOn401: false }),
+    onSuccess: () => {
+      markCodeAccepted();
+      setLoginCode(qc, true);
+    },
+  });
+}
+
+/** Asks for a link to choose a new password. The answer is the same whether or not the email is on the team. */
+export function useForgotPassword() {
+  return useMutation({
+    mutationFn: (v: { email: string; turnstile_token: string }) => apiSend("POST", "/v1/auth/password/forgot", v, forgotSentSchema, { redirectOn401: false }),
+  });
+}
+
+/** Whose password an emailed reset link changes; a 404 means the link cannot be used. */
+export function useResetInfo(token: string) {
+  return useQuery({
+    queryKey: authKeys.reset(token),
+    queryFn: ({ signal }) => apiGet(`/v1/auth/password/reset/${encodeURIComponent(token)}`, resetInfoSchema, signal, { redirectOn401: false }),
+    retry: false,
+    staleTime: Infinity,
+  });
+}
+
+/** Saves the new password from an emailed link. */
+export function useResetPassword(token: string) {
+  return useMutation({
+    mutationFn: (v: { password: string }) => apiSend("POST", `/v1/auth/password/reset/${encodeURIComponent(token)}`, v, noContent, { redirectOn401: false }),
+  });
+}
+
+/** Changes your own password. The current one confirms it is you, and every other device is signed out. */
+export function useChangePassword() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { current_password: string; new_password: string }) =>
+      apiSend("POST", "/v1/auth/password/change", v, passwordChangedSchema, { redirectOn401: false }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: authKeys.devices() }),
+  });
+}
+
 export function useRenewRecoveryCodes() {
   return useMutation({
     mutationFn: () => apiSend("POST", "/v1/auth/recovery-codes", undefined, recoveryCodesSchema),
   });
+}
+
+/** How long the sign in page waits for the server's site key before using the built in one. */
+const SITE_KEY_WAIT_MS = 1500;
+
+/**
+ * The Cloudflare site key for the sign in check. The server's key (the one saved in the Vault) wins.
+ * While it loads, or if it cannot be read, the key built into this site is used, so sign in is never blocked.
+ */
+export function useTurnstileSiteKey(): { siteKey: string; ready: boolean } {
+  const config = useQuery({
+    queryKey: authKeys.config(),
+    queryFn: ({ signal }) => apiGet("/v1/auth/config", authConfigSchema, signal, { redirectOn401: false }),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setWaited(true), SITE_KEY_WAIT_MS);
+    return () => clearTimeout(t);
+  }, []);
+  return {
+    siteKey: config.data?.turnstile_site_key ?? env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+    ready: !config.isPending || waited,
+  };
 }

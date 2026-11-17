@@ -60,7 +60,7 @@ func NewRouter(d Deps) http.Handler {
 	r.Use(bodyLimit)
 	r.Use(requestTimeout(d.RequestTimeout, d.LongTimeout, d.LongRoute))
 
-	h := health{db: d.DB, version: d.Version, started: d.Started}
+	h := health{db: d.DB, version: d.Version, started: d.Started, cache: &readyCache{}}
 	// Not /healthz: Google's front end in front of Cloud Run answers that path
 	// itself with a 404, so it never reaches us.
 	r.Get("/health", h.live)

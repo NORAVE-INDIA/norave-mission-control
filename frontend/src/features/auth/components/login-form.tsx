@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useId, useState } from "react";
@@ -10,10 +11,11 @@ import { FormField, fieldProps } from "@/components/shared/form-field";
 import { PasswordInput } from "@/components/shared/password-input";
 import { Turnstile } from "@/components/shared/turnstile";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
-import { ApiError, safeNext } from "@/lib/api/client";
+import { ApiError, hardNavigate, safeNext } from "@/lib/api/client";
 
-import { useLogin } from "../api/hooks";
+import { useLogin, useTurnstileSiteKey } from "../api/hooks";
 import { signInMessage } from "../lib/messages";
 
 const schema = z.object({
@@ -27,6 +29,7 @@ export function LoginForm() {
   const router = useRouter();
   const next = safeNext(useSearchParams().get("next"));
   const login = useLogin();
+  const { siteKey, ready } = useTurnstileSiteKey();
   const emailId = useId();
   const passwordId = useId();
   const [token, setToken] = useState<string | null>(null);
@@ -51,7 +54,8 @@ export function LoginForm() {
     login.mutate(
       { email: values.email, password: values.password, turnstile_token: token },
       {
-        onSuccess: () => router.push(next === "/" ? "/login/verify" : `/login/verify?next=${encodeURIComponent(next)}`),
+        onSuccess: (res) =>
+          res.next === "done" ? hardNavigate(next) : router.push(next === "/" ? "/login/verify" : `/login/verify?next=${encodeURIComponent(next)}`),
         onError: (e) => {
           // A Cloudflare pass can be used once, so every failure starts the check again.
           setResetSignal((n) => n + 1);
@@ -71,7 +75,7 @@ export function LoginForm() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1.5">
         <h1 className="font-display text-2xl text-foreground">Sign in</h1>
-        <p className="text-sm text-muted-foreground">Use your NORAVE email. You will be asked for a code next.</p>
+        <p className="text-sm text-muted-foreground">Use your NORAVE email. If your login code is on, you will be asked for it next.</p>
       </div>
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
         <FormField id={emailId} label="Email" error={errors.email?.message}>
@@ -97,14 +101,22 @@ export function LoginForm() {
             className="h-11 text-base"
           />
         </FormField>
-        <Turnstile
-          resetSignal={resetSignal}
-          onToken={(t) => {
-            setToken(t);
-            if (t) setFormError((m) => (m === "Please complete the check and try again." ? null : m));
-          }}
-          onUnavailable={() => setCheckProblem("The security check could not load. Check your connection and refresh the page.")}
-        />
+        <Link href="/login/forgot" className="-mt-2 inline-flex min-h-11 w-fit items-center self-end text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline sm:min-h-9">
+          Forgot password?
+        </Link>
+        {ready ? (
+          <Turnstile
+            siteKey={siteKey}
+            resetSignal={resetSignal}
+            onToken={(t) => {
+              setToken(t);
+              if (t) setFormError((m) => (m === "Please complete the check and try again." ? null : m));
+            }}
+            onUnavailable={() => setCheckProblem("The security check could not load. Check your connection and refresh the page.")}
+          />
+        ) : (
+          <Skeleton className="mx-auto h-[65px] w-full max-w-[300px]" />
+        )}
         {checkProblem ? (
           <p role="alert" className="text-center text-xs text-danger">
             {checkProblem}

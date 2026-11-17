@@ -1,0 +1,52 @@
+import type { ReadinessItem } from "../api/schemas";
+
+/** The editor sections in page order. The one list the section bar, the scroll links and the readiness links all use. */
+export const SECTIONS = [
+  { id: "basics", label: "Basics" },
+  { id: "images", label: "Images" },
+  { id: "lookbook", label: "Lookbook" },
+  { id: "variants", label: "Variants" },
+  { id: "prices", label: "Prices" },
+  { id: "stock", label: "Stock" },
+  { id: "batches", label: "Batches" },
+  { id: "seo", label: "SEO" },
+  { id: "legal", label: "Tax and legal" },
+  { id: "amazon", label: "Amazon" },
+] as const;
+
+export type SectionId = (typeof SECTIONS)[number]["id"];
+
+/** Where each readiness code is fixed. The server also sends a section, which is used for any code not listed here. */
+const CODE_SECTION: Record<string, SectionId> = {
+  NO_IMAGE: "images",
+  LOOKBOOK_TOO_FEW: "lookbook",
+  NO_VARIANT: "variants",
+  NO_PRICE: "prices",
+  NO_STOCK: "stock",
+  NO_SEO_DESCRIPTION: "seo",
+  NO_DESCRIPTION: "basics",
+  NO_HSN: "legal",
+  NO_GST_RATE: "legal",
+  GST_BAND_EDGE: "legal",
+  NO_LEGAL_MAKER: "legal",
+  NO_LEGAL_QUANTITY: "legal",
+  NO_LEGAL_DATE: "legal",
+  NO_CARE_CONTACT: "legal",
+};
+
+const IDS = new Set<string>(SECTIONS.map((s) => s.id));
+
+/** The section a readiness item links to. Unknown means Basics. */
+export function sectionFor(item: Pick<ReadinessItem, "code" | "section">): SectionId {
+  return CODE_SECTION[item.code] ?? (IDS.has(item.section) ? (item.section as SectionId) : "basics");
+}
+
+/** The page address piece that scrolls to a section. */
+export function sectionAnchor(id: SectionId): string {
+  return `section-${id}`;
+}
+
+/** Items still needed to publish, then the quiet warnings. */
+export function splitReadiness(items: readonly ReadinessItem[]): { required: ReadinessItem[]; warnings: ReadinessItem[] } {
+  return { required: items.filter((i) => i.level === "required"), warnings: items.filter((i) => i.level === "warning") };
+}

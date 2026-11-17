@@ -1,0 +1,16 @@
+import type { Metadata } from "next";
+
+import { PageHeader } from "@/components/shared/page-header";
+import { PermissionGate } from "@/components/shared/permission-gate";
+import { SystemOverview } from "@/features/system/components/system-overview";
+
+export const metadata: Metadata = { title: "System" };
+
+export default function SystemPage() {
+  return (
+    <PermissionGate permission="system.view">
+      <PageHeader title="System" description="How the server, the database and the publishing queue are doing." />
+      <SystemOverview />
+    </PermissionGate>
+  );
+}

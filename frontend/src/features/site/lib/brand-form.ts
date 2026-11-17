@@ -1,0 +1,121 @@
+import type { Site } from "../api/schemas";
+import { toModeState, validateMode, type ModeValues } from "./mode-form";
+
+/**
+ * The brand and contact form (S6f): the store's name and the line under it, its heading and body fonts, its title
+ * and description in search results, customer care, and the grievance officer. The same rules as the server (backend internal/site/brand.go), so mistakes show while typing. Errors are
+ * keyed by the server's field names, so a refusal from the server lands on the same field.
+ */
+
+export const BRAND_MAX = { name: 30, tagline: 40, hours: 80, person: 60, designation: 60, seoTitle: 60, seoTemplate: 70, seoDescription: 160 } as const;
+
+/** Where a page's own title goes in the title pattern. */
+export const PAGE_PLACEHOLDER = "%s";
+
+export type BrandValues = {
+  name: string;
+  tagline: string;
+  email: string;
+  phone: string;
+  hours: string;
+  officer: { name: string; designation: string; email: string; phone: string };
+  fonts: { heading: string; body: string };
+  theme: { greys: string };
+  seo: { title: string; template: string; description: string };
+  mode: ModeValues;
+};
+export type BrandErrors = Record<string, string>;
+
+export function toBrandForm(site: Site): BrandValues {
+  const c = site.contact;
+  return { name: site.brand.name, tagline: site.brand.tagline, email: c.email, phone: c.phone, hours: c.hours, officer: { ...c.grievance }, fonts: { ...site.fonts }, theme: { greys: site.theme.greys }, seo: { title: site.seo.title, template: site.seo.title_template, description: site.seo.description }, mode: { state: toModeState(site.mode.state), title: site.mode.title, body: site.mode.body } };
+}
+
+const trimmed = (v: BrandValues): BrandValues => ({
+  name: v.name.trim(),
+  tagline: v.tagline.trim(),
+  email: v.email.trim(),
+  phone: v.phone.trim(),
+  hours: v.hours.trim(),
+  officer: { name: v.officer.name.trim(), designation: v.officer.designation.trim(), email: v.officer.email.trim(), phone: v.officer.phone.trim() },
+  fonts: { ...v.fonts },
+  theme: { greys: v.theme.greys },
+  seo: { title: v.seo.title.trim(), template: v.seo.template.trim(), description: v.seo.description.trim() },
+  mode: { state: v.mode.state, title: v.mode.title.trim(), body: v.mode.body.trim() },
+});
+
+/** True when two forms say the same thing. Surrounding spaces do not count. */
+export function sameBrand(a: BrandValues, b: BrandValues): boolean {
+  return JSON.stringify(trimmed(a)) === JSON.stringify(trimmed(b));
+}
+
+const CONTROL = /[\u0000-\u001f\u007f]/;
+
+/** Letters as the server counts them: an emoji is one, not two. */
+export const letters = (v: string) => [...v.trim()].length;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@.]+$/;
+
+/** A phone number the server keeps: digits and spaces, an optional plus first, 8 to 15 digits. */
+export function goodPhone(p: string): boolean {
+  const v = p.trim();
+  const digits = v.replace(/\D/g, "").length;
+  return /^\+?[0-9 ]+$/.test(v) && digits >= 8 && digits <= 15 && v.length <= 20;
+}
+
+function line(e: BrandErrors, field: string, value: string, max: number, what: string) {
+  if (CONTROL.test(value)) e[field] = "Remove the special characters.";
+  else if (letters(value) > max) e[field] = `Keep the ${what} to ${max} characters or fewer.`;
+}
+
+function email(e: BrandErrors, field: string, value: string) {
+  if (value.trim() && !EMAIL.test(value.trim())) e[field] = "Use an email address like care@example.com.";
+}
+
+function phone(e: BrandErrors, field: string, value: string) {
+  if (value.trim() && !goodPhone(value)) e[field] = "Use a phone number of 8 to 15 digits, like +91 98765 43210.";
+}
+
+export function validateBrand(v: BrandValues): BrandErrors {
+  const e: BrandErrors = {};
+  line(e, "brand.name", v.name, BRAND_MAX.name, "name");
+  if (!v.name.trim() && !e["brand.name"]) e["brand.name"] = "Give the store its name.";
+  line(e, "brand.tagline", v.tagline, BRAND_MAX.tagline, "line");
+  email(e, "contact.email", v.email);
+  phone(e, "contact.phone", v.phone);
+  line(e, "contact.hours", v.hours, BRAND_MAX.hours, "hours");
+  const o = v.officer;
+  line(e, "contact.grievance.name", o.name, BRAND_MAX.person, "name");
+  line(e, "contact.grievance.designation", o.designation, BRAND_MAX.designation, "designation");
+  email(e, "contact.grievance.email", o.email);
+  phone(e, "contact.grievance.phone", o.phone);
+  // Once any of the officer is filled in, the designation and email are needed too. The name may stay empty (the
+  // partners share the role); the publish check names that as a gap in the e-commerce rules.
+  if ([o.name, o.designation, o.email, o.phone].some((x) => x.trim())) {
+    for (const k of ["designation", "email"] as const) {
+      const f = `contact.grievance.${k}`;
+      if (!o[k].trim() && !e[f]) e[f] = `Add the grievance officer's ${k}, or clear the officer.`;
+    }
+  }
+  line(e, "seo.title", v.seo.title, BRAND_MAX.seoTitle, "title");
+  if (!v.seo.title.trim() && !e["seo.title"]) e["seo.title"] = "Give the store a title for search results.";
+  line(e, "seo.title_template", v.seo.template, BRAND_MAX.seoTemplate, "pattern");
+  const tmpl = v.seo.template.trim();
+  if (!e["seo.title_template"] && tmpl.split(PAGE_PLACEHOLDER).length !== 2) e["seo.title_template"] = "Put %s once where the page's own title goes, like %s | NORAVE.";
+  else if (!e["seo.title_template"] && tmpl.split("%").length !== 2) e["seo.title_template"] = "Use the % sign only in %s.";
+  line(e, "seo.description", v.seo.description, BRAND_MAX.seoDescription, "description");
+  Object.assign(e, validateMode(v.mode));
+  return e;
+}
+
+/** The site settings parts of the draft save: brand, fonts, greys, search results, store mode and contact. */
+export function toBrandBody(v: BrandValues) {
+  const t = trimmed(v);
+  return {
+    brand: { name: t.name, tagline: t.tagline },
+    fonts: t.fonts,
+    theme: t.theme,
+    seo: { title: t.seo.title, title_template: t.seo.template, description: t.seo.description },
+    mode: t.mode,
+    contact: { email: t.email, phone: t.phone.replace(/\s+/g, " "), hours: t.hours, grievance: t.officer },
+  };
+}

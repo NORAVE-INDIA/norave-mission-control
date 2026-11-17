@@ -89,8 +89,8 @@ func TestInviteAcceptEnrolLoginSessionLogout(t *testing.T) {
 	if s.code != 200 || s.str("user", "id") != id || s.str("csrf_token") == "" || s.str("expires_at") == "" || s.str("idle_expires_at") == "" {
 		t.Fatalf("session: %d %s", s.code, s.body)
 	}
-	if perms, _ := s.json["permissions"].([]any); len(perms) != 3 {
-		t.Fatalf("a viewer has three permissions, got %v", s.json["permissions"])
+	if perms, _ := s.json["permissions"].([]any); len(perms) != len(auth.PermissionsFor(auth.RoleViewer)) {
+		t.Fatalf("a viewer gets exactly the viewer permissions, got %v", s.json["permissions"])
 	}
 	if s.json["step_up_until"] != nil {
 		t.Fatal("no step up yet")
@@ -123,6 +123,64 @@ func TestInviteAcceptEnrolLoginSessionLogout(t *testing.T) {
 	}
 	if e.queryInt(`SELECT count(*) FROM admin.sessions WHERE staff_id = $1::uuid AND revoked_at IS NULL`, id) != 1 {
 		t.Fatal("each sign in is a new session, the signed out one stays revoked")
+	}
+}
+
+// A person may skip the authenticator when joining, after confirming it: the password
+// alone then signs them in, the account says the login code is off, the invite is used
+// up, and the skip only works from the browser that just chose the password.
+func TestInviteSkipLoginCode(t *testing.T) {
+	e := newEnv(t)
+	_, email, _, token := e.addMember("editor")
+	b := e.newBrowser()
+
+	// Without choosing a password first there is no challenge cookie, so nothing to skip.
+	if r := b.post("/v1/auth/invites/"+token+"/skip-code", map[string]string{}); r.code != 401 || r.errCode() != "CHALLENGE_EXPIRED" {
+		t.Fatalf("skip before a password: %d %s", r.code, r.body)
+	}
+	if acc := b.post("/v1/auth/invites/"+token+"/accept", map[string]string{"password": testPassword}); acc.code != 200 {
+		t.Fatalf("accept invite: %d %s", acc.code, acc.body)
+	}
+	// Another browser holding only the link cannot skip for them.
+	if r := e.newBrowser().post("/v1/auth/invites/"+token+"/skip-code", map[string]string{}); r.code != 401 || r.errCode() != "CHALLENGE_EXPIRED" {
+		t.Fatalf("skip from another browser: %d %s", r.code, r.body)
+	}
+	skip := b.post("/v1/auth/invites/"+token+"/skip-code", map[string]string{})
+	if skip.code != 200 || skip.str("next") != "done" {
+		t.Fatalf("skip code: %d %s", skip.code, skip.body)
+	}
+	id := skip.json["session"].(map[string]any)["user"].(map[string]any)["id"].(string)
+	e.ids = append(e.ids, id)
+	if r := b.get("/v1/auth/session"); r.code != 200 || r.json["user"].(map[string]any)["two_factor"] != false {
+		t.Fatalf("session after skipping: %d %s", r.code, r.body)
+	}
+	if r := b.get("/v1/auth/invites/" + token); r.code != 404 || r.errCode() != "INVITE_USED" {
+		t.Fatalf("invite after skipping: %d %s", r.code, r.body)
+	}
+	// The challenge and the invite are used up, so neither step can be replayed.
+	if r := b.post("/v1/auth/invites/"+token+"/skip-code", map[string]string{}); r.code != 404 {
+		t.Fatalf("skip replayed: %d %s", r.code, r.body)
+	}
+	if r := b.post("/v1/auth/invites/"+token+"/2fa", map[string]string{"code": "000000"}); r.code != 404 {
+		t.Fatalf("code step after skipping: %d %s", r.code, r.body)
+	}
+	if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action IN ('auth.enrolled', 'auth.login_code_off', 'auth.signed_in') AND actor_id = $1::uuid`, id); n != 3 {
+		t.Fatalf("audit rows for joining without a code: got %d, want 3", n)
+	}
+	if n := e.queryInt(`SELECT count(*) FROM admin.staff_users WHERE id = $1::uuid AND status = 'active' AND NOT two_factor_on AND totp_secret_enc IS NULL AND totp_nonce IS NULL AND totp_enabled_at IS NULL`, id); n != 1 {
+		t.Fatalf("account not active with the login code off")
+	}
+	if n := e.queryInt(`SELECT count(*) FROM admin.recovery_codes WHERE staff_id = $1::uuid`, id); n != 0 {
+		t.Fatalf("recovery codes exist without an authenticator: %d", n)
+	}
+
+	// From now on the password alone signs them in, with no code screen.
+	b2 := e.newBrowser()
+	if r := b2.post("/v1/auth/login", map[string]string{"email": email, "password": testPassword, "turnstile_token": goodTurnstile}); r.code != 200 || r.str("next") != "done" {
+		t.Fatalf("password only sign in: %d %s", r.code, r.body)
+	}
+	if r := b2.get("/v1/auth/session"); r.code != 200 {
+		t.Fatalf("session after password only sign in: %d %s", r.code, r.body)
 	}
 }
 
@@ -182,8 +240,9 @@ func TestLoginFailuresLockTheAccount(t *testing.T) {
 	if b.cookie(auth.MFACookie) != "" {
 		t.Fatal("a locked account must not get a challenge")
 	}
-	// Audit: exactly the five counted failures and the lock.
-	if e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.sign_in_failed' AND after->>'email' = $1`, auth.MaskEmail(p.email)) != 5 {
+	// Audit: exactly the five counted failures and the lock. Every test email masks to the same text, so only
+	// this run's own addresses are counted, whatever another run left in the shared database.
+	if e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.sign_in_failed' AND after->>'email' = $1 AND ip <<= ($2::text || '/48')::inet`, auth.MaskEmail(p.email), e.net) != 5 {
 		t.Fatal("five failed sign ins should be audited, and none after the lock")
 	}
 	if e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.locked' AND actor_id = $1::uuid`, p.id) != 1 {

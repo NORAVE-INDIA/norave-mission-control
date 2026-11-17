@@ -4,15 +4,17 @@ type PanelProps = {
   title: string;
   description?: string;
   action?: React.ReactNode;
+  /** Puts a wide action (a row of pills) under the title on phones instead of squeezing the title beside it. */
+  stackAction?: boolean;
   children: React.ReactNode;
   className?: string;
 };
 
 /** A titled, bordered area of a page. Never nest one inside another. */
-export function Panel({ title, description, action, children, className }: PanelProps) {
+export function Panel({ title, description, action, stackAction, children, className }: PanelProps) {
   return (
     <section className={cn("flex min-w-0 flex-col border border-border bg-background", className)}>
-      <header className="flex items-start justify-between gap-4 border-b border-border px-4 py-3 sm:px-5">
+      <header className={cn("flex items-start justify-between gap-4 border-b border-border px-4 py-3 sm:px-5", stackAction && "flex-col gap-3 sm:flex-row sm:gap-4")}>
         <div className="min-w-0">
           <h2 className="text-sm font-medium text-foreground">{title}</h2>
           {description ? <p className="mt-0.5 text-xs text-muted-foreground">{description}</p> : null}

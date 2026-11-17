@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -320,5 +321,30 @@ func TestRequestTimeoutLongRoutes(t *testing.T) {
 	plain.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/long", nil))
 	if rec.Code != http.StatusGatewayTimeout {
 		t.Errorf("no long routes configured: status %d", rec.Code)
+	}
+}
+
+// A request the browser gave up on is answered 499 and is not reported as a fault; a real failure still is.
+func TestCancelledRequestIsNotAFault(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r := httptest.NewRequest(http.MethodGet, "/v1/auth/session", nil).WithContext(ctx)
+	w := httptest.NewRecorder()
+	Internal(w, r, fmt.Errorf("look up session: %w", context.Canceled))
+	if w.Code != StatusClientClosed || w.Body.Len() != 0 {
+		t.Fatalf("cancelled request: %d %q", w.Code, w.Body.String())
+	}
+
+	// The same error while the browser is still waiting is a real fault.
+	live := httptest.NewRequest(http.MethodGet, "/v1/auth/session", nil)
+	w = httptest.NewRecorder()
+	Internal(w, live, fmt.Errorf("look up session: %w", context.Canceled))
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("live request: %d", w.Code)
+	}
+	w = httptest.NewRecorder()
+	Internal(w, live, errors.New("database is down"))
+	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "INTERNAL") {
+		t.Fatalf("real failure: %d %s", w.Code, w.Body.String())
 	}
 }
