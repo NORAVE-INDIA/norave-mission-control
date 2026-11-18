@@ -275,6 +275,8 @@ func (s *Service) Save(ctx context.Context, actor Actor, key string, typed map[s
 			return View{}, problem(http.StatusRequestEntityTooLarge, "VALUE_TOO_LARGE", "That value is too large. The most is 8 KB.")
 		case why != "":
 			bad[k] = why
+		case in.Key == RazorpayKey && k == "key_id" && v != "" && RazorpayMode(v) == "":
+			bad[k] = "A Razorpay key ID starts with rzp_test_ or rzp_live_."
 		case v != "":
 			changes[k] = v
 		}

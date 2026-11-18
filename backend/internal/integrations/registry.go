@@ -93,7 +93,7 @@ func TurnstileLike(key string) Integration {
 	return in
 }
 
-// Registry is the ordered list of integrations. Turnstile and Google sign in are live; the others
+// Registry is the ordered list of integrations. Those with an AvailableIn step
 // answer NOT_YET_AVAILABLE until their own step switches them on.
 func Registry() []Integration {
 	return []Integration{
@@ -116,13 +116,14 @@ func Registry() []Integration {
 			Tester: GoogleSignInTester{},
 		},
 		{
-			Key: "razorpay", Name: "Razorpay", AvailableIn: "S17",
-			Description: "Takes card, UPI and net banking payments in the store.",
+			Key: RazorpayKey, Name: "Razorpay",
+			Description: "Takes UPI, card and net banking payments in the store. Make the keys in the Razorpay dashboard under Account and settings, then API keys; test keys start with rzp_test_ and live keys with rzp_live_. The webhook secret is the one you type when adding the store's webhook address in Razorpay.",
 			Fields: []Field{
 				{Key: "key_id", Label: "Key ID", Store: true},
 				{Key: "key_secret", Label: "Key secret", Secret: true, Store: true},
 				{Key: "webhook_secret", Label: "Webhook secret", Secret: true, Store: true},
 			},
+			Tester: RazorpayTester{},
 		},
 		{
 			Key: "shiprocket", Name: "Shiprocket", AvailableIn: "S10a",

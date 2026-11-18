@@ -62,13 +62,13 @@ func TestIntegrationsAdminViewsButOnlyOwnersSave(t *testing.T) {
 	for _, it := range list.json["items"].([]any) {
 		keys = append(keys, it.(map[string]any)["key"].(string))
 	}
-	if strings.Join(keys, ",") != "turnstile,razorpay,shiprocket,resend,gmail,amazon,google_places,test_turnstile" {
+	if strings.Join(keys, ",") != "turnstile,google_signin,razorpay,shiprocket,resend,gmail,amazon,google_places,test_turnstile" {
 		t.Fatalf("integrations: %v", keys)
 	}
 	if tr := integrationOf(list, "test_turnstile"); tr["status"] != "live" || tr["store_uses"] != true || tr["last_tested_at"] != nil {
 		t.Fatalf("turnstile: %v", tr)
 	}
-	if rz := integrationOf(list, "razorpay"); rz["status"] != "later" || rz["available_in_step"] != "S17" {
+	if rz := integrationOf(list, "razorpay"); rz["status"] != "live" || rz["available_in_step"] != nil {
 		t.Fatalf("razorpay: %v", rz)
 	}
 	if f := fieldOf(list, "test_turnstile", "secret_key"); f["secret"] != true || f["set"] != false {
@@ -243,7 +243,12 @@ func TestIntegrationsSaveTestAndStoreSecrets(t *testing.T) {
 func TestIntegrationsNotYetAvailableAndUnknown(t *testing.T) {
 	e := newEnv(t)
 	o := e.owner()
-	for _, key := range []string{"razorpay", "shiprocket"} {
+	// Razorpay is live since S9a: a key ID of the wrong shape is refused before anything is written. Tests
+	// never save a good Razorpay key, so the real rows stay the owner's.
+	if r := o.b.call("PUT", "/v1/integrations/razorpay", map[string]any{"fields": map[string]string{"key_id": "abc123"}}); r.code != 400 || !strings.Contains(string(r.body), "rzp_test_") {
+		t.Errorf("save razorpay with a bad key ID: %d %s", r.code, r.body)
+	}
+	for _, key := range []string{"shiprocket"} {
 		r := o.b.call("PUT", "/v1/integrations/"+key, map[string]any{"fields": map[string]string{"api_key": "x"}})
 		if r.code != 409 || r.errCode() != "NOT_YET_AVAILABLE" {
 			t.Errorf("save %s: %d %s", key, r.code, r.body)
