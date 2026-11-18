@@ -105,7 +105,10 @@ jobs:
       - uses: golang/govulncheck-action@v1.1.0
         with:
           work-dir: backend
+          # Go is set up and cached by the step above; an empty version and no cache stop a second, failing setup.
+          go-version-input: ''
           go-version-file: backend/go.mod
+          cache: false
 
   frontend:
     needs: changes
