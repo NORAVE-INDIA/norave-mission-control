@@ -217,6 +217,53 @@ func TestPeopleAccountsHTTP(t *testing.T) {
 		}
 	})
 
+	t.Run("the sheet shows the bag's pieces and the activity", func(t *testing.T) {
+		r := owner.b.get("/v1/people/" + acct)
+		lines := r.arr("account", "bag", "lines")
+		if len(lines) != 1 || lines[0].(map[string]any)["name"] != "A piece no longer on the store" || lines[0].(map[string]any)["quantity"] != float64(2) || lines[0].(map[string]any)["price_paise"] != nil {
+			t.Errorf("bag lines: %s", r.body)
+		}
+		if r.num("activity", "visits") != 0 || r.json["activity"].(map[string]any)["last_seen_at"] != nil || len(r.arr("activity", "products")) != 0 {
+			t.Errorf("no visits yet: %s", r.body)
+		}
+		// A visit the shopper signed in on, where they opened the test product twice and saw 3 pages.
+		ctx := context.Background()
+		var visit string
+		if err := p.store.QueryRow(ctx, `INSERT INTO analytics.visits (day_id, started_at, last_at, landing_path, last_path, source, device, pages)
+			VALUES ($1::text, now() - interval '1 hour', now() - interval '50 minutes', '/', '/', 'instagram', 'phone', 3) RETURNING id::text`,
+			"test-"+e.run+"-acct-visit").Scan(&visit); err != nil {
+			t.Fatalf("seed a visit: %v", err)
+		}
+		t.Cleanup(func() {
+			_, _ = p.store.Exec(ctx, `DELETE FROM analytics.events WHERE visit_id = $1::uuid`, visit)
+			_, _ = p.store.Exec(ctx, `DELETE FROM analytics.visits WHERE id = $1::uuid`, visit)
+		})
+		slug := e.queryStr(`SELECT slug FROM catalog.products WHERE id = $1::uuid`, p.product)
+		for i := 0; i < 2; i++ {
+			if _, err := p.store.Exec(ctx, `INSERT INTO analytics.events (visit_id, name, path, props) VALUES ($1::uuid, 'product_view', '/products/' || $2::text, jsonb_build_object('slug', $2::text))`, visit, slug); err != nil {
+				t.Fatalf("seed a product view: %v", err)
+			}
+		}
+		token := make([]byte, 32)
+		_, _ = rand.Read(token)
+		if _, err := p.store.Exec(ctx, `SELECT * FROM commerce.sign_in_google($1::text, $2::text, '', '', $3::bytea, NULL, 'Mac, Chrome', $4::uuid)`,
+			"test-sub-"+e.run+"-acct", "test-"+e.run+"-acct@example.invalid", token, visit); err != nil {
+			t.Fatalf("sign in on the visit: %v", err)
+		}
+		r = ops.b.get("/v1/people/" + acct)
+		products := r.arr("activity", "products")
+		if r.num("activity", "visits") != 1 || r.num("activity", "pages") != 3 || r.str("activity", "last_seen_at") == "" || len(products) != 1 ||
+			products[0].(map[string]any)["name"] != "Test People Hat "+e.run || products[0].(map[string]any)["visits"] != float64(1) {
+			t.Errorf("activity: %s", r.body)
+		}
+		if len(r.arr("visits")) != 1 {
+			t.Errorf("the visit signed in on is in the visit list: %s", r.body)
+		}
+		if v := owner.b.get("/v1/people/of-visit/" + visit); v.str("person_id") != acct {
+			t.Errorf("Visitors links the visit to the person: %s", v.body)
+		}
+	})
+
 	t.Run("remove ends the sessions and the bag", func(t *testing.T) {
 		if r := owner.b.del("/v1/people/" + acct); r.code != 204 {
 			t.Fatalf("remove: %d %s", r.code, r.body)

@@ -46,6 +46,7 @@ type AccountBag struct {
 	Pieces     int       `json:"pieces"`
 	ValuePaise int64     `json:"value_paise"`
 	UpdatedAt  time.Time `json:"updated_at"`
+	Lines      []BagLine `json:"lines"`
 }
 
 // Account is the account part of a person's sheet. LastMethod is google, email_code, password or "" (no sign in
@@ -133,6 +134,9 @@ func (s *Service) accountOf(ctx context.Context, r dbq.PeopleGetRow) (*Account, 
 		return nil, fmt.Errorf("read the bag of the person: %w", err)
 	default:
 		a.Bag = &AccountBag{Pieces: int(bag.Pieces), ValuePaise: bag.ValuePaise, UpdatedAt: bag.UpdatedAt.UTC()}
+		if a.Bag.Lines, err = bagLinesOf(ctx, s.q, r.ID); err != nil {
+			return nil, err
+		}
 	}
 	return a, nil
 }

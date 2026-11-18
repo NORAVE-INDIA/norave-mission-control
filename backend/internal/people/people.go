@@ -89,9 +89,11 @@ type PersonVisit struct {
 
 // PersonDetail is one person with their account (nil without one) and their visits.
 type PersonDetail struct {
-	Person  Person        `json:"person"`
-	Account *Account      `json:"account"`
-	Visits  []PersonVisit `json:"visits"`
+	Person      Person        `json:"person"`
+	ContactOKAt *time.Time    `json:"contact_ok_at"`
+	Account     *Account      `json:"account"`
+	Activity    Activity      `json:"activity"`
+	Visits      []PersonVisit `json:"visits"`
 }
 
 // Filter is what the people list is asked for.
@@ -332,6 +334,10 @@ func (s *Service) Get(ctx context.Context, actor Actor, full bool, id string) (P
 	if out.Account, err = s.accountOf(ctx, r); err != nil {
 		return PersonDetail{}, err
 	}
+	if out.Activity, err = activityOf(ctx, s.q, id); err != nil {
+		return PersonDetail{}, err
+	}
+	out.ContactOKAt = timeOrNil(r.ContactOkAt)
 	for _, v := range visits {
 		out.Visits = append(out.Visits, PersonVisit{ID: v.ID, StartedAt: utcOf(v.StartedAt), LastAt: utcOf(v.LastAt),
 			Source: campaignOr(v.Source, v.Campaign), City: v.City, Device: v.Device, LandingPath: v.LandingPath, Pages: int(v.Pages)})

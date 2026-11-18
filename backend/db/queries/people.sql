@@ -184,3 +184,50 @@ SELECT commerce.mc_end_shopper_sessions(sqlc.arg(id)::uuid)::int AS ended;
 -- Blocks (also signing them out everywhere) or unblocks a person's sign in through the store's guarded function.
 -- False when nothing changed.
 SELECT commerce.mc_set_sign_in_blocked(sqlc.arg(id)::uuid, sqlc.arg(blocked)::bool)::bool AS changed;
+
+-- name: PeopleBagLines :many
+-- What is in a person's account bag now (S8b-4): each piece with its size, colour and today's price. A piece no
+-- longer on the store has no price.
+SELECT COALESCE(p.name, 'A piece no longer on the store')::text AS name, COALESCE(cv.size, '')::text AS size,
+       COALESCE(cv.colour, '')::text AS colour, l.quantity, pv.price_paise
+FROM commerce.bags b
+JOIN commerce.bag_lines l ON l.bag_id = b.id
+LEFT JOIN catalog.variants cv ON cv.id = l.variant_id
+LEFT JOIN catalog.products p ON p.id = cv.product_id
+LEFT JOIN catalog_public.variants_v2 pv ON pv.id = l.variant_id
+WHERE b.customer_id = sqlc.arg(id)::uuid AND b.expires_at > now()
+ORDER BY l.added_at, l.id
+LIMIT 20;
+
+-- name: PeopleActivity :one
+-- How active a person is on the store, over the same visits PeopleVisits shows (joined or signed in on, first visit,
+-- a device they allowed to be linked): how many visits, the last time they were there, pages seen.
+WITH mine AS (
+  SELECT v.id, v.last_at, v.pages
+  FROM analytics.visits v
+  WHERE v.id IN (SELECT j.visit_id FROM commerce.list_joins j WHERE j.customer_id = sqlc.arg(id)::uuid AND j.visit_id IS NOT NULL)
+     OR v.id = (SELECT c.first_visit_id FROM commerce.customers c WHERE c.id = sqlc.arg(id)::uuid)
+     OR v.visitor_id IN (SELECT cv.visitor_id FROM commerce.customer_visitors cv WHERE cv.customer_id = sqlc.arg(id)::uuid)
+     OR v.id IN (SELECT s.visit_id FROM commerce.sign_ins s WHERE s.customer_id = sqlc.arg(id)::uuid AND s.visit_id IS NOT NULL)
+)
+SELECT count(*)::int AS visits, max(last_at) AS last_seen_at, COALESCE(sum(pages), 0)::int AS pages
+FROM mine;
+
+-- name: PeopleProductsViewed :many
+-- The products a person looked at most, over the same visits: how many of their visits opened each one.
+WITH mine AS (
+  SELECT v.id
+  FROM analytics.visits v
+  WHERE v.id IN (SELECT j.visit_id FROM commerce.list_joins j WHERE j.customer_id = sqlc.arg(id)::uuid AND j.visit_id IS NOT NULL)
+     OR v.id = (SELECT c.first_visit_id FROM commerce.customers c WHERE c.id = sqlc.arg(id)::uuid)
+     OR v.visitor_id IN (SELECT cv.visitor_id FROM commerce.customer_visitors cv WHERE cv.customer_id = sqlc.arg(id)::uuid)
+     OR v.id IN (SELECT s.visit_id FROM commerce.sign_ins s WHERE s.customer_id = sqlc.arg(id)::uuid AND s.visit_id IS NOT NULL)
+)
+SELECT p.name::text AS name, p.slug::text AS slug, count(DISTINCT e.visit_id)::int AS visits, max(e.occurred_at)::timestamptz AS last_at
+FROM analytics.events e
+JOIN mine m ON m.id = e.visit_id
+JOIN catalog.products p ON p.slug = e.props->>'slug'
+WHERE e.name = 'product_view'
+GROUP BY p.name, p.slug
+ORDER BY visits DESC, last_at DESC
+LIMIT 5;

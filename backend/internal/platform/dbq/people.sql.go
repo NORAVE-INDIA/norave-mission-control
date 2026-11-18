@@ -32,6 +32,34 @@ func (q *Queries) PeopleAccountCounts(ctx context.Context, todayFrom time.Time) 
 	return i, err
 }
 
+const peopleActivity = `-- name: PeopleActivity :one
+WITH mine AS (
+  SELECT v.id, v.last_at, v.pages
+  FROM analytics.visits v
+  WHERE v.id IN (SELECT j.visit_id FROM commerce.list_joins j WHERE j.customer_id = $1::uuid AND j.visit_id IS NOT NULL)
+     OR v.id = (SELECT c.first_visit_id FROM commerce.customers c WHERE c.id = $1::uuid)
+     OR v.visitor_id IN (SELECT cv.visitor_id FROM commerce.customer_visitors cv WHERE cv.customer_id = $1::uuid)
+     OR v.id IN (SELECT s.visit_id FROM commerce.sign_ins s WHERE s.customer_id = $1::uuid AND s.visit_id IS NOT NULL)
+)
+SELECT count(*)::int AS visits, max(last_at) AS last_seen_at, COALESCE(sum(pages), 0)::int AS pages
+FROM mine
+`
+
+type PeopleActivityRow struct {
+	Visits     int32       `json:"visits"`
+	LastSeenAt interface{} `json:"last_seen_at"`
+	Pages      int32       `json:"pages"`
+}
+
+// How active a person is on the store, over the same visits PeopleVisits shows (joined or signed in on, first visit,
+// a device they allowed to be linked): how many visits, the last time they were there, pages seen.
+func (q *Queries) PeopleActivity(ctx context.Context, id string) (PeopleActivityRow, error) {
+	row := q.db.QueryRow(ctx, peopleActivity, id)
+	var i PeopleActivityRow
+	err := row.Scan(&i.Visits, &i.LastSeenAt, &i.Pages)
+	return i, err
+}
+
 const peopleBag = `-- name: PeopleBag :one
 SELECT COALESCE(sum(l.quantity), 0)::int AS pieces,
        COALESCE(sum(l.quantity::bigint * pv.price_paise), 0)::bigint AS value_paise,
@@ -56,6 +84,55 @@ func (q *Queries) PeopleBag(ctx context.Context, id string) (PeopleBagRow, error
 	var i PeopleBagRow
 	err := row.Scan(&i.Pieces, &i.ValuePaise, &i.UpdatedAt)
 	return i, err
+}
+
+const peopleBagLines = `-- name: PeopleBagLines :many
+SELECT COALESCE(p.name, 'A piece no longer on the store')::text AS name, COALESCE(cv.size, '')::text AS size,
+       COALESCE(cv.colour, '')::text AS colour, l.quantity, pv.price_paise
+FROM commerce.bags b
+JOIN commerce.bag_lines l ON l.bag_id = b.id
+LEFT JOIN catalog.variants cv ON cv.id = l.variant_id
+LEFT JOIN catalog.products p ON p.id = cv.product_id
+LEFT JOIN catalog_public.variants_v2 pv ON pv.id = l.variant_id
+WHERE b.customer_id = $1::uuid AND b.expires_at > now()
+ORDER BY l.added_at, l.id
+LIMIT 20
+`
+
+type PeopleBagLinesRow struct {
+	Name       string `json:"name"`
+	Size       string `json:"size"`
+	Colour     string `json:"colour"`
+	Quantity   *int32 `json:"quantity"`
+	PricePaise *int64 `json:"price_paise"`
+}
+
+// What is in a person's account bag now (S8b-4): each piece with its size, colour and today's price. A piece no
+// longer on the store has no price.
+func (q *Queries) PeopleBagLines(ctx context.Context, id string) ([]PeopleBagLinesRow, error) {
+	rows, err := q.db.Query(ctx, peopleBagLines, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PeopleBagLinesRow{}
+	for rows.Next() {
+		var i PeopleBagLinesRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Size,
+			&i.Colour,
+			&i.Quantity,
+			&i.PricePaise,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const peopleByVisits = `-- name: PeopleByVisits :many
@@ -574,6 +651,58 @@ func (q *Queries) PeopleMarkTold(ctx context.Context, arg PeopleMarkToldParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const peopleProductsViewed = `-- name: PeopleProductsViewed :many
+WITH mine AS (
+  SELECT v.id
+  FROM analytics.visits v
+  WHERE v.id IN (SELECT j.visit_id FROM commerce.list_joins j WHERE j.customer_id = $1::uuid AND j.visit_id IS NOT NULL)
+     OR v.id = (SELECT c.first_visit_id FROM commerce.customers c WHERE c.id = $1::uuid)
+     OR v.visitor_id IN (SELECT cv.visitor_id FROM commerce.customer_visitors cv WHERE cv.customer_id = $1::uuid)
+     OR v.id IN (SELECT s.visit_id FROM commerce.sign_ins s WHERE s.customer_id = $1::uuid AND s.visit_id IS NOT NULL)
+)
+SELECT p.name::text AS name, p.slug::text AS slug, count(DISTINCT e.visit_id)::int AS visits, max(e.occurred_at)::timestamptz AS last_at
+FROM analytics.events e
+JOIN mine m ON m.id = e.visit_id
+JOIN catalog.products p ON p.slug = e.props->>'slug'
+WHERE e.name = 'product_view'
+GROUP BY p.name, p.slug
+ORDER BY visits DESC, last_at DESC
+LIMIT 5
+`
+
+type PeopleProductsViewedRow struct {
+	Name   string    `json:"name"`
+	Slug   string    `json:"slug"`
+	Visits int32     `json:"visits"`
+	LastAt time.Time `json:"last_at"`
+}
+
+// The products a person looked at most, over the same visits: how many of their visits opened each one.
+func (q *Queries) PeopleProductsViewed(ctx context.Context, id string) ([]PeopleProductsViewedRow, error) {
+	rows, err := q.db.Query(ctx, peopleProductsViewed, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PeopleProductsViewedRow{}
+	for rows.Next() {
+		var i PeopleProductsViewedRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Slug,
+			&i.Visits,
+			&i.LastAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const peopleRemove = `-- name: PeopleRemove :execrows
