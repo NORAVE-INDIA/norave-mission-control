@@ -48,7 +48,7 @@ const (
 	testTurnstile = "test_turnstile"
 	// testRazorpay is the Razorpay copy the payments switch tests save keys and move the switch under.
 	testRazorpay = "test_razorpay"
-	testPassword  = "Correct-Horse-Battery-9"
+	testPassword = "Correct-Horse-Battery-9"
 )
 
 // fakeTurnstile stands in for Cloudflare.
