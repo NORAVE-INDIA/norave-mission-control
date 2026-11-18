@@ -451,6 +451,16 @@ func (q *Queries) ListVaultItems(ctx context.Context, arg ListVaultItemsParams) 
 	return items, nil
 }
 
+const lockPaymentsSwitch = `-- name: LockPaymentsSwitch :exec
+SELECT pg_advisory_xact_lock(hashtext('norave.payments_switch'))
+`
+
+// Held until the transaction ends, so two changes to the payments switch (or a Razorpay key save) take turns.
+func (q *Queries) LockPaymentsSwitch(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockPaymentsSwitch)
+	return err
+}
+
 const lockRevealQuota = `-- name: LockRevealQuota :exec
 SELECT pg_advisory_xact_lock(hashtextextended('vault.reveal:' || $1::text, 0))
 `

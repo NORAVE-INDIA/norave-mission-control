@@ -122,7 +122,7 @@ describe("People", () => {
     stubApi([listsRoute, (url) => (url.includes("/v1/people?") ? [200, { people: url.includes("page=3") ? [] : [masked()], total: 25 }] : undefined)]);
     show(<PeopleView />);
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/people?page=2", { scroll: false }));
-    expect(screen.queryByText("Nobody has joined a list yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nobody is here yet")).not.toBeInTheDocument();
   });
 
   it("hides Remove from operations, who only look", async () => {
@@ -143,7 +143,101 @@ describe("People", () => {
   it("explains an empty list and an empty search", async () => {
     stubApi([listsRoute, (url) => (url.includes("/v1/people?") ? [200, { people: [], total: 0 }] : undefined)]);
     show(<PeopleView />);
-    expect(await screen.findByText("Nobody has joined a list yet")).toBeInTheDocument();
+    expect(await screen.findByText("Nobody is here yet")).toBeInTheDocument();
+  });
+});
+
+const account = (over: Record<string, unknown> = {}) => ({
+  signed_up_at: "2026-11-16T06:30:00Z",
+  last_sign_in_at: "2026-11-18T04:00:00Z",
+  last_method: "google",
+  google: true,
+  password_set_at: null,
+  blocked_at: null,
+  terms_accepted_at: "2026-11-16T06:30:00Z",
+  contact_ok_at: null,
+  photo_url: "",
+  devices: [{ id: "s1", name: "iPhone, Safari", signed_in_at: "2026-11-16T06:30:00Z", last_seen_at: "2026-11-18T04:00:00Z" }],
+  bag: { pieces: 2, value_paise: 299800, updated_at: "2026-11-17T10:00:00Z", lines: [{ name: "Ranch Hat", size: "M", colour: "Black", quantity: 2, price_paise: 149900 }] },
+  ...over,
+});
+const shopper = (over: Record<string, unknown> = {}) => person({ name: "Asha Kaur", phone: "", lists: [], account: { signed_up_at: "2026-11-16T06:30:00Z", google: true, blocked: false }, ...over });
+
+describe("People with accounts", () => {
+  it("names the account in the list and asks with the account filter from the address", async () => {
+    query = "account=yes";
+    const { calls } = stubApi([
+      listsRoute,
+      (url) => (url.includes("/v1/people?") ? [200, { people: [shopper({ email: "a•••@example.invalid" }), masked({ account: { signed_up_at: "2026-11-17T06:30:00Z", google: false, blocked: true } }), masked({ id: "c3" })], total: 3 }] : undefined),
+    ]);
+    show(<PeopleView />);
+    const table = await screen.findByRole("table", { name: "People" });
+    expect(within(table).getByText("Asha Kaur")).toBeInTheDocument();
+    expect(within(table).getByText("Google")).toBeInTheDocument();
+    expect(within(table).getByText("Since 16 Nov 2026")).toBeInTheDocument();
+    expect(within(table).getByText("Blocked")).toBeInTheDocument();
+    expect(within(table).getByText("Notify me only")).toBeInTheDocument();
+    expect(calls.find((c) => c.url.includes("/v1/people?"))?.url).toContain("account=yes");
+  });
+
+  it("shows the account in the sheet, and an owner signs the shopper out everywhere and blocks them", async () => {
+    const user = userEvent.setup();
+    let blocked = false;
+    const { calls } = stubApi([
+      listsRoute,
+      (url) => (url.includes("/v1/people?") ? [200, { people: [shopper()], total: 1 }] : undefined),
+      (url, init) => (url.endsWith("/v1/people/c1/sign-out") && init.method === "POST" ? [200, { devices: 1 }] : undefined),
+      (url, init) => {
+        if (url.endsWith("/v1/people/c1/block") && init.method === "POST") {
+          blocked = true;
+          return [204, null];
+        }
+        return undefined;
+      },
+      (url) => (url.endsWith("/v1/people/c1") ? [200, { person: shopper(), contact_ok_at: "2026-11-17T06:30:00Z", account: account(blocked ? { blocked_at: "2026-11-18T05:00:00Z", devices: [] } : {}), activity: { visits: 4, last_seen_at: "2026-11-18T04:00:00Z", pages: 12, products: [{ name: "Ranch Hat", slug: "ranch-hat", visits: 3, last_at: "2026-11-18T04:00:00Z" }] }, visits: [] }] : undefined),
+    ]);
+    show(<PeopleView />);
+    await user.click(within(await screen.findByRole("table", { name: "People" })).getByText("Asha Kaur"));
+    const devices = await screen.findByRole("list", { name: "Devices this shopper is signed in on" });
+    expect(within(devices).getByText("iPhone, Safari")).toBeInTheDocument();
+    expect(screen.getByText("Google or an email code")).toBeInTheDocument();
+    expect(screen.getByText("2 pieces, ₹2,998")).toBeInTheDocument();
+    expect(screen.getByText(/with Google$/)).toBeInTheDocument();
+    const bag = screen.getByRole("list", { name: "Pieces in this shopper's bag" });
+    expect(within(bag).getByText("Ranch Hat")).toBeInTheDocument();
+    expect(within(bag).getByText("Size M, Black")).toBeInTheDocument();
+    expect(within(bag).getByText("2 × ₹1,499")).toBeInTheDocument();
+    expect(screen.getByText("Agreed to be contacted, changed 17 Nov 2026")).toBeInTheDocument();
+    expect(screen.getByText("12")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Products this person looked at most" })).getByText("On 3 visits, last 18 Nov 2026")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sign out everywhere" }));
+    expect(screen.getByText("They are signed out on every device. Their bag stays with the account, and they can sign in again.")).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: "Sign out everywhere" }).at(-1)!);
+    expect(await screen.findByText("Signed out on every device.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Block sign in" }));
+    await user.click(screen.getAllByRole("button", { name: "Block sign in" }).at(-1)!);
+    expect(await screen.findByText("Sign in blocked since 18 Nov 2026")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Unblock sign in" })).toBeInTheDocument();
+    // Blocked and signed out everywhere: nothing left to sign out.
+    expect(screen.queryByRole("button", { name: "Sign out everywhere" })).not.toBeInTheDocument();
+    expect(calls.filter((c) => c.init.method === "POST").map((c) => c.url.split("/").pop())).toEqual(["sign-out", "block"]);
+  });
+
+  it("shows operations the account but no buttons, with the reason in plain words", async () => {
+    role = "operations";
+    const user = userEvent.setup();
+    stubApi([
+      listsRoute,
+      (url) => (url.includes("/v1/people?") ? [200, { people: [shopper()], total: 1 }] : undefined),
+      (url) => (url.endsWith("/v1/people/c1") ? [200, { person: shopper(), account: account({ password_set_at: "2026-11-17T00:00:00Z", bag: null }), visits: [] }] : undefined),
+    ]);
+    show(<PeopleView />);
+    await user.click(within(await screen.findByRole("table", { name: "People" })).getByText("Asha Kaur"));
+    expect(await screen.findByText("Only owners and admins sign a shopper out or block them.")).toBeInTheDocument();
+    expect(screen.getByText("Google, an email code or a password")).toBeInTheDocument();
+    expect(screen.getByText("Empty")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign out everywhere" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Block sign in" })).not.toBeInTheDocument();
   });
 });
 

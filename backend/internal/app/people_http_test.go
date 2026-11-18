@@ -385,7 +385,10 @@ func TestPeopleHTTP(t *testing.T) {
 			t.Fatalf("read the foreign keys: %v", err)
 		}
 		defer rows.Close()
-		cascades := map[string]bool{"commerce.list_joins": true, "commerce.customer_tokens": true, "commerce.customer_visitors": true}
+		// The lists tables (S7e) and the account tables (S8b) go with the person; orders never do.
+		cascades := map[string]bool{"commerce.list_joins": true, "commerce.customer_tokens": true, "commerce.customer_visitors": true,
+			"commerce.customer_identities": true, "commerce.shopper_sessions": true, "commerce.sign_ins": true, "commerce.bags": true,
+			"commerce.customer_passwords": true}
 		n := 0
 		for rows.Next() {
 			var table, name, rule string
@@ -394,7 +397,7 @@ func TestPeopleHTTP(t *testing.T) {
 			}
 			n++
 			if want := map[bool]string{true: "c", false: "a"}[cascades[table]]; rule != want {
-				t.Errorf("%s (%s) has delete rule %q, want %q: only the three lists tables may cascade from a customer", table, name, rule, want)
+				t.Errorf("%s (%s) has delete rule %q, want %q: only the lists and account tables may cascade from a customer", table, name, rule, want)
 			}
 		}
 		if n < 3 {

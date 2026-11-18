@@ -53,6 +53,8 @@ const (
 	ActionVaultRevealed      = "vault.revealed"
 	ActionIntegrationSaved   = "integration.saved"
 	ActionIntegrationTested  = "integration.tested"
+	// ActionPaymentsSwitched is the payments switch moving between the simulator, Razorpay test and live.
+	ActionPaymentsSwitched = "payments.switched"
 	// ActionMediaUploadDiscarded is an unfinished upload its owner removed.
 	ActionMediaUploadDiscarded = "media.upload_discarded"
 )

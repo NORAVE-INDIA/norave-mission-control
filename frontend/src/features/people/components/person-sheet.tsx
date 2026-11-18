@@ -17,14 +17,14 @@ import { useTransientMessage } from "@/hooks/use-transient-message";
 import { usePerson, useRemovePerson } from "../api/hooks";
 import type { Join, PersonVisit } from "../api/schemas";
 import { REMOVED_TEXT, whoText } from "../lib/people";
+import { AccountPart } from "./account-part";
+import { ActivityPart } from "./activity-part";
+import { Fact } from "./fact";
 
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="grid gap-0.5">
-      <dt className="tracking-label text-[0.65rem] uppercase text-muted-foreground">{label}</dt>
-      <dd className="text-sm break-words text-foreground">{value}</dd>
-    </div>
-  );
+/** "Agreed to be contacted, changed 18 Nov 2026", with the day only when the shopper changed it from their account. */
+function contactText(ok: boolean, at: string | null): string {
+  const base = ok ? "Agreed to be contacted" : "Has not agreed to be contacted";
+  return at ? `${base}, changed ${formatDateIst(new Date(at))}` : base;
 }
 
 function ListLine({ join }: { join: Join }) {
@@ -85,7 +85,7 @@ export function PersonSheet({ id, onClose }: { id: string | null; onClose: () =>
       <DetailSheet
         open={id !== null}
         onOpenChange={(o) => !o && onClose()}
-        title={person ? whoText(person) : "Person"}
+        title={person ? person.name || whoText(person) : "Person"}
         description={person ? `Joined ${formatDateTime(new Date(person.joined_at))}` : undefined}
         footer={
           person && can("people.manage") ? (
@@ -100,10 +100,12 @@ export function PersonSheet({ id, onClose }: { id: string | null; onClose: () =>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-b border-border p-4 sm:p-5">
               {person.phone ? <Fact label="Mobile number" value={person.phone} /> : null}
               {person.email ? <Fact label="Email" value={person.email} /> : null}
-              <Fact label="Contact" value={person.contact_ok ? "Agreed to be contacted" : "Has not agreed to be contacted"} />
+              <Fact label="Contact" value={contactText(person.contact_ok, detail.data?.contact_ok_at ?? null)} />
               <Fact label="First came from" value={person.source || "Not known"} />
               <Fact label="Place" value={person.city || "Not known"} />
             </dl>
+            {detail.data?.account ? <AccountPart personId={person.id} name={person.name || person.email} account={detail.data.account} /> : null}
+            {detail.data ? <ActivityPart activity={detail.data.activity} /> : null}
             <div className="border-b border-border p-4 sm:p-5">
               <h3 className="mb-1 text-sm font-medium text-foreground">Lists</h3>
               {person.lists.length === 0 ? (
@@ -141,7 +143,11 @@ export function PersonSheet({ id, onClose }: { id: string | null; onClose: () =>
         open={asking}
         onOpenChange={(o) => !o && !remove.isPending && setAsking(false)}
         title="Remove this person?"
-        description="Their details, lists and device link are deleted. Their visits stay without a name, so the day's numbers do not change. This cannot be undone."
+        description={
+          detail.data?.account
+            ? "Their details, account, lists and bag are deleted, and they are signed out everywhere. Their visits stay without a name, so the day's numbers do not change. This cannot be undone."
+            : "Their details, lists and device link are deleted. Their visits stay without a name, so the day's numbers do not change. This cannot be undone."
+        }
         confirmLabel="Remove"
         pendingLabel="Removing"
         pending={remove.isPending}

@@ -120,3 +120,20 @@ func TestDefaultFrom(t *testing.T) {
 		t.Errorf("to alone must be a valid range: %v", err)
 	}
 }
+
+func TestGooglePhoto(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://lh3.googleusercontent.com/a/x=s96":        "https://lh3.googleusercontent.com/a/x=s96",
+		"https://googleusercontent.com/a":                  "https://googleusercontent.com/a",
+		"http://lh3.googleusercontent.com/a":               "",
+		"https://evil.example/googleusercontent.com":       "",
+		"https://lh3.googleusercontent.com.evil.example/a": "",
+		"https://user@lh3.googleusercontent.com/a":         "",
+		"https://lh3.googleusercontent.com:8443/a":         "",
+		"": "",
+	} {
+		if got := googlePhoto(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}

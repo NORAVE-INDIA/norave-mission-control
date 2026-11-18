@@ -75,6 +75,9 @@ type Params struct {
 	// TestTurnstileKey, set only by tests, makes the Turnstile keys be saved and read
 	// under this integration key instead of the real one.
 	TestTurnstileKey string
+	// TestRazorpayKey, set only by tests, gives the payments switch its own copy of Razorpay and its own
+	// switch row, so tests never touch the real keys or move the store's real switch.
+	TestRazorpayKey string
 }
 
 // Wire connects sign in, the team, the audit log and the system card to deps.
@@ -110,6 +113,9 @@ func Wire(deps *httpapi.Deps, p Params) {
 		intSvc = integrations.NewService(p.Pool, keys, secrets, p.Now)
 		if p.TestTurnstileKey != "" {
 			intSvc.WithTurnstileLike(integrations.TurnstileLike(p.TestTurnstileKey))
+		}
+		if p.TestRazorpayKey != "" {
+			intSvc.WithRazorpayLike(integrations.RazorpayLike(p.TestRazorpayKey))
 		}
 		for k, t := range p.Testers {
 			intSvc.WithTester(k, t)

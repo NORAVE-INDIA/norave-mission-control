@@ -97,3 +97,7 @@ ON CONFLICT (integration_key) DO UPDATE SET tested_at = EXCLUDED.tested_at, ok =
 
 -- name: ClearIntegrationTest :exec
 DELETE FROM vault.integration_tests WHERE integration_key = $1;
+
+-- name: LockPaymentsSwitch :exec
+-- Held until the transaction ends, so two changes to the payments switch (or a Razorpay key save) take turns.
+SELECT pg_advisory_xact_lock(hashtext('norave.payments_switch'));

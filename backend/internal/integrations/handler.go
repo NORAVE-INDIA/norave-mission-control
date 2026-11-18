@@ -25,6 +25,41 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	manage := r.With(auth.Require(auth.PermIntegrationsManage), h.configured)
 	manage.With(stepUp).Put("/integrations/{key}", h.save)
 	manage.Post("/integrations/{key}/test", h.test)
+	// The payments switch sits on the Razorpay card. Admins see it and may switch between the simulator and
+	// Razorpay test; only owners turn on real payments (checked again in the service).
+	r.With(auth.Require(auth.PermIntegrationsView), h.configured).Get("/integrations/razorpay/payments", h.payments)
+	r.With(auth.Require(auth.PermPaymentsSwitch), h.configured, stepUp).Put("/integrations/razorpay/payments", h.switchPayments)
+}
+
+func (h *handler) payments(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := deadline(r)
+	defer cancel()
+	v, err := h.s.PaymentsEngine(ctx)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, v)
+}
+
+type switchRequest struct {
+	Engine string `json:"engine" validate:"required,oneof=simulator razorpay_test razorpay_live"`
+}
+
+func (h *handler) switchPayments(w http.ResponseWriter, r *http.Request) {
+	var req switchRequest
+	if !httpapi.DecodeStatus(w, r, &req, http.StatusBadRequest) {
+		return
+	}
+	p, _ := auth.FromContext(r.Context())
+	ctx, cancel := deadline(r)
+	defer cancel()
+	v, err := h.s.SetPaymentsEngine(ctx, actorOf(r), p.Role, req.Engine)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, v)
 }
 
 func (h *handler) configured(next http.Handler) http.Handler {

@@ -2,28 +2,46 @@
 -- marks a list as told (told_at only) and removes a person on request. The one tap tokens are never read here.
 
 -- name: PeopleList :many
--- One page of people who joined a list. Filters are optional (NULL means all). q matches an email or number.
+-- One page of people who joined a list or made an account (S8b-4). Filters are optional (NULL means all). A list
+-- looks at list joins only; a day range takes a join or a sign up in those days. account is 'yes' (has an account) or 'no' (Notify me only). q matches a
+-- name, an email or a number.
 SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email::text, '')::text AS email,
-       c.contact_ok::boolean AS contact_ok, c.created_at,
+       COALESCE(c.full_name, '')::text AS full_name, c.contact_ok::boolean AS contact_ok, c.created_at,
+       c.signed_up_at, c.sign_in_blocked_at,
+       EXISTS (SELECT 1 FROM commerce.customer_identities i WHERE i.customer_id = c.id AND i.provider = 'google')::bool AS has_google,
        COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
 WHERE c.anonymised_at IS NULL
-  AND EXISTS (
-    SELECT 1 FROM commerce.list_joins j
-    WHERE j.customer_id = c.id
-      AND (sqlc.narg(list_kind)::text IS NULL OR (j.list_kind = sqlc.narg(list_kind)::text AND j.list_id = sqlc.narg(list_id)::uuid))
-      AND (sqlc.narg(from_at)::timestamptz IS NULL OR j.joined_at >= sqlc.narg(from_at)::timestamptz)
-      AND (sqlc.narg(to_at)::timestamptz IS NULL OR j.joined_at < sqlc.narg(to_at)::timestamptz))
+  AND (
+    (sqlc.narg(list_kind)::text IS NULL AND c.signed_up_at IS NOT NULL
+     AND (sqlc.narg(from_at)::timestamptz IS NULL OR c.signed_up_at >= sqlc.narg(from_at)::timestamptz)
+     AND (sqlc.narg(to_at)::timestamptz IS NULL OR c.signed_up_at < sqlc.narg(to_at)::timestamptz))
+    OR EXISTS (
+      SELECT 1 FROM commerce.list_joins j
+      WHERE j.customer_id = c.id
+        AND (sqlc.narg(list_kind)::text IS NULL OR (j.list_kind = sqlc.narg(list_kind)::text AND j.list_id = sqlc.narg(list_id)::uuid))
+        AND (sqlc.narg(from_at)::timestamptz IS NULL OR j.joined_at >= sqlc.narg(from_at)::timestamptz)
+        AND (sqlc.narg(to_at)::timestamptz IS NULL OR j.joined_at < sqlc.narg(to_at)::timestamptz)))
+  AND (sqlc.narg(account)::text IS NULL
+       OR (sqlc.narg(account)::text = 'yes' AND c.signed_up_at IS NOT NULL)
+       OR (sqlc.narg(account)::text = 'no' AND c.signed_up_at IS NULL))
   AND (sqlc.narg(q)::text IS NULL OR c.email::text ILIKE '%' || sqlc.narg(q)::text || '%'
+       OR c.full_name ILIKE '%' || sqlc.narg(q)::text || '%'
        OR (sqlc.narg(digits)::text IS NOT NULL AND c.phone LIKE '%' || sqlc.narg(digits)::text || '%'))
 ORDER BY c.created_at DESC, c.id DESC
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
 -- name: PeopleGet :one
+-- One person with their account (S8b-4): never a token, a password or Google's account number.
 SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email::text, '')::text AS email,
-       c.contact_ok::boolean AS contact_ok, c.created_at,
+       COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.photo_url, '')::text AS photo_url,
+       c.contact_ok::boolean AS contact_ok, c.created_at, c.contact_ok_at,
+       c.signed_up_at, c.last_sign_in_at, c.sign_in_blocked_at, c.terms_accepted_at,
+       EXISTS (SELECT 1 FROM commerce.customer_identities i WHERE i.customer_id = c.id AND i.provider = 'google')::bool AS has_google,
+       (SELECT pw.set_at FROM commerce.customer_passwords pw WHERE pw.customer_id = c.id) AS password_set_at,
+       COALESCE((SELECT s.method FROM commerce.sign_ins s WHERE s.customer_id = c.id ORDER BY s.at DESC, s.id DESC LIMIT 1), '')::text AS last_method,
        COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city
 FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
@@ -41,8 +59,8 @@ WHERE j.customer_id = ANY(sqlc.arg(ids)::uuid[])
 ORDER BY j.joined_at DESC, j.id DESC;
 
 -- name: PeopleVisits :many
--- The visits of one person: the ones they joined on, their first one, and every visit of a device they allowed to
--- be linked. Newest first.
+-- The visits of one person: the ones they joined or signed in on, their first one, and every visit of a device they
+-- allowed to be linked. Newest first.
 SELECT v.id::text AS id, v.started_at, v.last_at, COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign,
        COALESCE(v.city, '')::text AS city, COALESCE(v.device, '')::text AS device, COALESCE(v.landing_path, '')::text AS landing_path,
        COALESCE(v.pages, 0)::int AS pages
@@ -50,17 +68,20 @@ FROM analytics.visits v
 WHERE v.id IN (SELECT j.visit_id FROM commerce.list_joins j WHERE j.customer_id = sqlc.arg(id)::uuid AND j.visit_id IS NOT NULL)
    OR v.id = (SELECT c.first_visit_id FROM commerce.customers c WHERE c.id = sqlc.arg(id)::uuid)
    OR v.visitor_id IN (SELECT cv.visitor_id FROM commerce.customer_visitors cv WHERE cv.customer_id = sqlc.arg(id)::uuid)
+   OR v.id IN (SELECT s.visit_id FROM commerce.sign_ins s WHERE s.customer_id = sqlc.arg(id)::uuid AND s.visit_id IS NOT NULL)
 ORDER BY v.started_at DESC, v.id DESC
 LIMIT 50;
 
 -- name: PeopleByVisits :many
--- Which of these visits belong to a person (joined on, first visit or a linked device), for the link in Visitors.
+-- Which of these visits belong to a person (joined or signed in on, first visit or a linked device), for the link in
+-- Visitors.
 SELECT DISTINCT ON (v.id) v.id::text AS visit_id, c.id::text AS person_id
 FROM analytics.visits v
 JOIN commerce.customers c ON c.anonymised_at IS NULL AND (
      c.first_visit_id = v.id
   OR EXISTS (SELECT 1 FROM commerce.list_joins j WHERE j.customer_id = c.id AND j.visit_id = v.id)
-  OR EXISTS (SELECT 1 FROM commerce.customer_visitors cv WHERE cv.customer_id = c.id AND cv.visitor_id = v.visitor_id))
+  OR EXISTS (SELECT 1 FROM commerce.customer_visitors cv WHERE cv.customer_id = c.id AND cv.visitor_id = v.visitor_id)
+  OR EXISTS (SELECT 1 FROM commerce.sign_ins s WHERE s.customer_id = c.id AND s.visit_id = v.id))
 WHERE v.id = ANY(sqlc.arg(ids)::uuid[])
 ORDER BY v.id, c.created_at;
 
@@ -105,7 +126,8 @@ ORDER BY 1;
 
 -- name: PeopleListExport :many
 -- Only the people who agreed to be contacted, or said yes to being told about this list (S8b-3), oldest join first.
-SELECT COALESCE(c.phone, '')::text AS phone, COALESCE(c.email::text, '')::text AS email, j.joined_at
+SELECT COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.phone, '')::text AS phone,
+       COALESCE(c.email::text, '')::text AS email, j.joined_at
 FROM commerce.list_joins j
 JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
 WHERE j.list_kind = sqlc.arg(kind)::text AND j.list_id = sqlc.arg(id)::uuid AND (c.contact_ok OR j.told_ok)
@@ -126,3 +148,86 @@ SELECT EXISTS (
   WHERE entity = 'people' AND entity_id = sqlc.arg(person_id)::text AND created_at > sqlc.arg(since)::timestamptz
     AND action = 'people.revealed' AND actor_id = sqlc.arg(actor_id)::uuid
 )::bool AS revealed;
+
+-- name: PeopleDevices :many
+-- The devices a person is signed in on now (S8b-4), newest use first. Never the token.
+SELECT s.id::text AS id, s.device, s.created_at, s.last_seen_at
+FROM commerce.shopper_sessions s
+WHERE s.customer_id = sqlc.arg(id)::uuid AND s.idle_expires_at > now() AND s.absolute_expires_at > now()
+ORDER BY s.last_seen_at DESC, s.id DESC
+LIMIT 20;
+
+-- name: PeopleBag :one
+-- A person's account bag now (S8b-4): its pieces and their value at today's price, and when it last changed. No row
+-- when the bag is empty, expired or missing.
+SELECT COALESCE(sum(l.quantity), 0)::int AS pieces,
+       COALESCE(sum(l.quantity::bigint * pv.price_paise), 0)::bigint AS value_paise,
+       max(b.updated_at)::timestamptz AS updated_at
+FROM commerce.bags b
+JOIN commerce.bag_lines l ON l.bag_id = b.id
+LEFT JOIN catalog_public.variants_v2 pv ON pv.id = l.variant_id
+WHERE b.customer_id = sqlc.arg(id)::uuid AND b.expires_at > now()
+HAVING count(l.id) > 0;
+
+-- name: PeopleAccountCounts :one
+-- The Accounts card (S8b-4): every account, and the ones made since the start of today in IST.
+SELECT count(*)::int AS total,
+       count(*) FILTER (WHERE c.signed_up_at >= sqlc.arg(today_from)::timestamptz)::int AS today
+FROM commerce.customers c
+WHERE c.signed_up_at IS NOT NULL AND c.anonymised_at IS NULL;
+
+-- name: PeopleEndSessions :one
+-- Signs a person out on every device through the store's guarded function (S8b-1). Returns how many sessions ended.
+SELECT commerce.mc_end_shopper_sessions(sqlc.arg(id)::uuid)::int AS ended;
+
+-- name: PeopleSetSignInBlocked :one
+-- Blocks (also signing them out everywhere) or unblocks a person's sign in through the store's guarded function.
+-- False when nothing changed.
+SELECT commerce.mc_set_sign_in_blocked(sqlc.arg(id)::uuid, sqlc.arg(blocked)::bool)::bool AS changed;
+
+-- name: PeopleBagLines :many
+-- What is in a person's account bag now (S8b-4): each piece with its size, colour and today's price. A piece no
+-- longer on the store has no price.
+SELECT COALESCE(p.name, 'A piece no longer on the store')::text AS name, COALESCE(cv.size, '')::text AS size,
+       COALESCE(cv.colour, '')::text AS colour, l.quantity, pv.price_paise
+FROM commerce.bags b
+JOIN commerce.bag_lines l ON l.bag_id = b.id
+LEFT JOIN catalog.variants cv ON cv.id = l.variant_id
+LEFT JOIN catalog.products p ON p.id = cv.product_id
+LEFT JOIN catalog_public.variants_v2 pv ON pv.id = l.variant_id
+WHERE b.customer_id = sqlc.arg(id)::uuid AND b.expires_at > now()
+ORDER BY l.added_at, l.id
+LIMIT 20;
+
+-- name: PeopleActivity :one
+-- How active a person is on the store, over the same visits PeopleVisits shows (joined or signed in on, first visit,
+-- a device they allowed to be linked): how many visits, the last time they were there, pages seen.
+WITH mine AS (
+  SELECT v.id, v.last_at, v.pages
+  FROM analytics.visits v
+  WHERE v.id IN (SELECT j.visit_id FROM commerce.list_joins j WHERE j.customer_id = sqlc.arg(id)::uuid AND j.visit_id IS NOT NULL)
+     OR v.id = (SELECT c.first_visit_id FROM commerce.customers c WHERE c.id = sqlc.arg(id)::uuid)
+     OR v.visitor_id IN (SELECT cv.visitor_id FROM commerce.customer_visitors cv WHERE cv.customer_id = sqlc.arg(id)::uuid)
+     OR v.id IN (SELECT s.visit_id FROM commerce.sign_ins s WHERE s.customer_id = sqlc.arg(id)::uuid AND s.visit_id IS NOT NULL)
+)
+SELECT count(*)::int AS visits, max(last_at) AS last_seen_at, COALESCE(sum(pages), 0)::int AS pages
+FROM mine;
+
+-- name: PeopleProductsViewed :many
+-- The products a person looked at most, over the same visits: how many of their visits opened each one.
+WITH mine AS (
+  SELECT v.id
+  FROM analytics.visits v
+  WHERE v.id IN (SELECT j.visit_id FROM commerce.list_joins j WHERE j.customer_id = sqlc.arg(id)::uuid AND j.visit_id IS NOT NULL)
+     OR v.id = (SELECT c.first_visit_id FROM commerce.customers c WHERE c.id = sqlc.arg(id)::uuid)
+     OR v.visitor_id IN (SELECT cv.visitor_id FROM commerce.customer_visitors cv WHERE cv.customer_id = sqlc.arg(id)::uuid)
+     OR v.id IN (SELECT s.visit_id FROM commerce.sign_ins s WHERE s.customer_id = sqlc.arg(id)::uuid AND s.visit_id IS NOT NULL)
+)
+SELECT p.name::text AS name, p.slug::text AS slug, count(DISTINCT e.visit_id)::int AS visits, max(e.occurred_at)::timestamptz AS last_at
+FROM analytics.events e
+JOIN mine m ON m.id = e.visit_id
+JOIN catalog.products p ON p.slug = e.props->>'slug'
+WHERE e.name = 'product_view'
+GROUP BY p.name, p.slug
+ORDER BY visits DESC, last_at DESC
+LIMIT 5;
