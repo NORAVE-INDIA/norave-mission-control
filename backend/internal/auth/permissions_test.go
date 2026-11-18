@@ -49,7 +49,7 @@ func TestPermissionsDefaultDeny(t *testing.T) {
 	if got := PermissionsFor("nobody"); len(got) != 0 {
 		t.Errorf("unknown role must have no permissions, got %v", got)
 	}
-	if got := PermissionsFor("viewer"); len(got) != 8 || got[0] != "dashboard.view" || got[2] != "media.view" || got[3] != "catalog.view" || got[4] != "content.view" || got[5] != "amazon.view" || got[6] != "analytics.view" || got[7] != "batches.view" {
+	if got := PermissionsFor("viewer"); len(got) != 9 || got[0] != "dashboard.view" || got[2] != "media.view" || got[3] != "catalog.view" || got[4] != "content.view" || got[5] != "amazon.view" || got[6] != "analytics.view" || got[7] != "batches.view" || got[8] != "orders.view" {
 		t.Errorf("viewer permissions = %v", got)
 	}
 }
@@ -131,6 +131,28 @@ func TestBatchPermissions(t *testing.T) {
 	for role, w := range want {
 		if Can(role, PermBatchesView) != w[0] || Can(role, PermBatchesManage) != w[1] {
 			t.Errorf("%s: view %v manage %v", role, Can(role, PermBatchesView), Can(role, PermBatchesManage))
+		}
+	}
+}
+
+// Orders and payments (S9a): everyone sees the orders list; editors and viewers never see an address or phone;
+// owners and admins cancel and refund and move the payments switch between the simulator and Razorpay's test
+// mode; only owners turn on real payments.
+func TestOrderAndPaymentPermissions(t *testing.T) {
+	perms := []Permission{PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive}
+	want := map[string][5]bool{
+		"owner":      {true, true, true, true, true},
+		"admin":      {true, true, true, true, false},
+		"finance":    {true, true, false, false, false},
+		"operations": {true, true, false, false, false},
+		"editor":     {true, false, false, false, false},
+		"viewer":     {true, false, false, false, false},
+	}
+	for role, w := range want {
+		for i, p := range perms {
+			if Can(role, p) != w[i] {
+				t.Errorf("Can(%s, %s) = %v, want %v", role, p, Can(role, p), w[i])
+			}
 		}
 	}
 }
