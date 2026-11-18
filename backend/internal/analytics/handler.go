@@ -92,7 +92,9 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	view.Get("/analytics/bags-left", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		out, err := s.BagsLeft(ctx)
+		// The person behind an account's bag is named only for roles that may see People (checked here, on the server).
+		p, _ := auth.FromContext(r.Context())
+		out, err := s.BagsLeft(ctx, auth.Can(p.Role, auth.PermPeopleView))
 		reply(w, r, out, err)
 	})
 	view.Get("/analytics/today", func(w http.ResponseWriter, r *http.Request) {

@@ -670,6 +670,7 @@ type CommerceCustomer struct {
 	SignInBlockedAt pgtype.Timestamptz `json:"sign_in_blocked_at"`
 	TermsAcceptedAt pgtype.Timestamptz `json:"terms_accepted_at"`
 	ContactOkAt     pgtype.Timestamptz `json:"contact_ok_at"`
+	PhotoUrl        *string            `json:"photo_url"`
 }
 
 type CommerceCustomerIdentity struct {
@@ -678,6 +679,11 @@ type CommerceCustomerIdentity struct {
 	Provider   *string            `json:"provider"`
 	LinkedAt   pgtype.Timestamptz `json:"linked_at"`
 	LastUsedAt pgtype.Timestamptz `json:"last_used_at"`
+}
+
+type CommerceCustomerPassword struct {
+	CustomerID *string            `json:"customer_id"`
+	SetAt      pgtype.Timestamptz `json:"set_at"`
 }
 
 type CommerceCustomerVisitor struct {
