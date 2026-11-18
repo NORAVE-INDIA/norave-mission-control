@@ -1,17 +1,17 @@
 name: CI and staging deploy
 
-# Every push and pull request runs the checks. A push to dev that passes them
-# deploys to staging (Cloud Run, Singapore). Google login is keyless
-# (Workload Identity Federation): no key files live in GitHub.
+# A push to stage runs the checks and, when they pass, deploys to staging (Cloud Run, Singapore).
+# A push to dev runs nothing, to save the free build minutes (owner rule, 2026-11-18). Google login is keyless
+# (Workload Identity Federation, it accepts only refs/heads/stage): no key files live in GitHub.
 
 # A push that changes only docs or Markdown runs nothing, to stay inside the free
 # 2,000 build minutes a month (spend rule, 2026-11-17).
 on:
   push:
-    branches: [dev]
+    branches: [stage]
     paths-ignore: ["docs/**", "**/*.md"]
   pull_request:
-    branches: [dev, main]
+    branches: [stage, main]
     paths-ignore: ["docs/**", "**/*.md"]
   # A production release is started by hand on main ("Run workflow" in GitHub, or
   # gh workflow run ci.yml --ref main) after the owner asked for it. The free GitHub plan has no
@@ -117,7 +117,7 @@ jobs:
     # Runs when the checks of every changed part passed (an unchanged part's checks are skipped, not failed).
     if: >-
       always() && !cancelled() && !contains(needs.*.result, 'failure') &&
-      github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.GCP_PROJECT_ID != '' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/stage' && vars.GCP_PROJECT_ID != '' &&
       (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true')
     runs-on: ubuntu-latest
     permissions:
