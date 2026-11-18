@@ -156,6 +156,20 @@ export function byIds(sections: readonly SectionValue[], ids: readonly string[])
   return [...picked, ...sections.filter((s) => !ids.includes(s.id))];
 }
 
+/** Whether a page has partner profiles (person sections), and whether they all show on the store. */
+export function partnersState(sections: readonly SectionValue[]): "none" | "shown" | "hidden" | "mixed" {
+  const people = sections.filter((s) => s.type === "person");
+  if (people.length === 0) return "none";
+  const hidden = people.filter((s) => s.hidden).length;
+  if (hidden === 0) return "shown";
+  return hidden === people.length ? "hidden" : "mixed";
+}
+
+/** Every partner profile shown or hidden at once. Other sections and the order stay as they are. */
+export function setPartnersShown(sections: readonly SectionValue[], shown: boolean): SectionValue[] {
+  return sections.map((s) => (s.type === "person" ? { ...s, hidden: !shown } : s));
+}
+
 /** Why a section of this type cannot be added now, or null when it can. */
 export function cannotAdd(sections: readonly SectionValue[], type: SectionType): string | null {
   if (sections.length >= LIMITS.sections) return `A page can have up to ${LIMITS.sections} sections.`;

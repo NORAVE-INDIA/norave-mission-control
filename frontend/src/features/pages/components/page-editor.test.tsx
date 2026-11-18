@@ -384,3 +384,57 @@ describe("dragging sections", () => {
     expect(document.querySelectorAll("[data-drag-handle]")).toHaveLength(0);
   });
 });
+
+describe("the partners switch", () => {
+  const PEOPLE = [
+    { id: "s_text0001", type: "text", heading: "The partners", body: "", align: "center" },
+    { id: "s_pers0001", type: "person", heading: "Harman Dhindsa", eyebrow: "Partner", image: "https://media.example/h.webp", alt: "Harman" },
+    { id: "s_pers0002", type: "person", heading: "Simran Dhindsa", eyebrow: "Partner", image: "https://media.example/s.webp", alt: "Simran" },
+  ];
+  const partners = () => screen.getByRole("switch", { name: /Show the partners/ });
+
+  it("is not there on a page without partner profiles", () => {
+    stubApi([products]);
+    show(site());
+    expect(screen.queryByRole("switch", { name: /Show the partners/ })).not.toBeInTheDocument();
+  });
+
+  it("hides every partner at once and the save sends them hidden, the text stays", async () => {
+    const { calls } = stubApi([products, savePut([200, site({ draft_revision: 5 }, PEOPLE)])]);
+    show(site({}, PEOPLE));
+    expect(partners()).toBeChecked();
+    await userEvent.click(partners());
+    expect(partners()).not.toBeChecked();
+    expect(screen.getByText("The partner profiles are kept here but left off the store.")).toBeInTheDocument();
+    expect(screen.getAllByText("Hidden")).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(calls.some((c) => c.init.method === "PUT")).toBe(true));
+    const body = JSON.parse(String(calls.find((c) => c.init.method === "PUT")!.init.body));
+    const sent = body.pages.list.find((p: { id: string }) => p.id === "p_story001").sections;
+    expect(sent.map((s: { id: string; hidden: boolean }) => [s.id, s.hidden])).toEqual([
+      ["s_text0001", false],
+      ["s_pers0001", true],
+      ["s_pers0002", true],
+    ]);
+  });
+
+  it("says when only some are hidden, and one switch shows them all", async () => {
+    stubApi([products]);
+    show(site({}, [PEOPLE[1], { ...PEOPLE[2], hidden: true }]));
+    expect(partners()).not.toBeChecked();
+    expect(screen.getByText("Some partner profiles are hidden. Switch on to show them all.")).toBeInTheDocument();
+    await userEvent.click(partners());
+    expect(partners()).toBeChecked();
+    expect(screen.queryByText("Hidden")).not.toBeInTheDocument();
+  });
+
+  it("cannot be changed by a role that only looks at pages", async () => {
+    granted = ["content.view"];
+    stubApi([products]);
+    show(site({}, PEOPLE));
+    expect(partners()).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(partners());
+    expect(partners()).toBeChecked();
+    expect(screen.getByText("Your role can look at the pages but not change them.")).toBeInTheDocument();
+  });
+});
