@@ -100,3 +100,27 @@ func TestPaymentsSwitch(t *testing.T) {
 		t.Fatalf("each real move is in the audit log once, got %d", n)
 	}
 }
+
+// A switch saved by a Mission Control with another key (local and staging share the development database) reads as
+// the simulator, never live, so the card loads and keys can be saved; setting it again writes it with this key.
+func TestPaymentsSwitchSavedWithAnotherKey(t *testing.T) {
+	e := newEnv(t)
+	freeRazorpay(e)
+	o := e.join(auth.RoleOwner)
+	e.exec(`INSERT INTO vault.store_secrets (name, ciphertext, nonce, key_version, updated_by)
+		VALUES ('test_razorpay_payments_engine', '\x00112233445566778899aabbccddeeff00'::bytea, '\x00112233445566778899aabb'::bytea, 1, $1::uuid)`, o.id)
+	const path = "/v1/integrations/razorpay/payments"
+	if r := o.b.get(path); r.code != 200 || engineOf(r) != "simulator" {
+		t.Fatalf("an unreadable switch must read as the simulator: %d %s", r.code, r.body)
+	}
+	e.stepUp(o, o.b)
+	if r := o.b.call("PUT", "/v1/integrations/"+testRazorpay, map[string]any{"fields": map[string]string{"key_id": "rzp_test_" + e.run, "key_secret": "secret" + e.run}}); r.code != 200 {
+		t.Fatalf("keys save over an unreadable switch: %d %s", r.code, r.body)
+	}
+	if r := o.b.call("PUT", path, map[string]any{"engine": "simulator"}); r.code != 200 || engineOf(r) != "simulator" {
+		t.Fatalf("setting the switch again: %d %s", r.code, r.body)
+	}
+	if r := o.b.get(path); r.code != 200 || engineOf(r) != "simulator" {
+		t.Fatalf("the switch reads after it was set again: %d %s", r.code, r.body)
+	}
+}

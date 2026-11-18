@@ -2,7 +2,9 @@ package integrations
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
@@ -90,7 +92,10 @@ func (s *Service) paymentsView(ctx context.Context, d dbq.DBTX) (PaymentsView, e
 		return PaymentsView{}, err
 	}
 	values, err := Values(ctx, d, s.keys.Master, s.razorpay())
-	if err != nil {
+	if errors.Is(err, errUndecryptable) {
+		// Keys saved by another Mission Control are no keys here until they are saved again.
+		values = map[string]string{}
+	} else if err != nil {
 		return PaymentsView{}, err
 	}
 	return PaymentsView{Engine: engine, KeyMode: RazorpayMode(values["key_id"]), SecretSaved: values["key_secret"] != ""}, nil
@@ -107,6 +112,12 @@ func (s *Service) readEngine(ctx context.Context, q *dbq.Queries) (string, error
 		return "", fmt.Errorf("read payments switch: %w", err)
 	}
 	plain, err := crypto.OpenStoreSecret(s.keys.Store, name, row.Ciphertext, row.Nonce)
+	if errors.Is(err, crypto.ErrDecrypt) {
+		// Saved by a Mission Control with another key (local and staging share the development database). Read as the
+		// simulator, never as live, so the card loads and the next save or switch writes it again with this server's key.
+		slog.ErrorContext(ctx, "The payments switch was saved with another key and is read as the test checkout until it is set again")
+		return EngineSimulator, nil
+	}
 	if err != nil {
 		return "", fmt.Errorf("open payments switch: %w", err)
 	}
