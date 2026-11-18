@@ -11,8 +11,9 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 
 import { useIntegrations } from "../api/hooks";
 import { IntegrationCard } from "./integration-card";
+import { PaymentsSwitch } from "./payments-switch";
 
-/** The outside services NORAVE connects to. Turnstile is live, the rest switch on in their own steps. */
+/** The outside services NORAVE connects to. Most are live; the rest switch on in their own steps. */
 export function IntegrationsView() {
   const { can } = useSession();
   const list = useIntegrations(can("integrations.view"));
@@ -44,7 +45,12 @@ export function IntegrationsView() {
       ) : (
         <div className="grid items-start gap-6 xl:grid-cols-2">
           {list.data.items.map((i) => (
-            <IntegrationCard key={i.key} integration={i} canManage={can("integrations.manage")} />
+            <IntegrationCard
+              key={i.key}
+              integration={i}
+              canManage={can("integrations.manage")}
+              extra={i.key === "razorpay" && i.status === "live" ? <PaymentsSwitch rights={{ canSwitch: can("payments.switch"), canLive: can("payments.live") }} /> : undefined}
+            />
           ))}
         </div>
       )}

@@ -17,8 +17,9 @@ type Props<T extends string> = {
 };
 
 /**
- * A two way switch: one choice is always on, and picking the other switches straight away. Arrow keys move
- * between the choices that can be picked. Used for the home page rail and for a piece's pictures or 3D model.
+ * A switch between a few choices: one is always on, and picking another switches straight away. Arrow keys move
+ * between the choices that can be picked. Two columns by default; pass grid classes for more. Used for the home
+ * page rail, a piece's pictures or 3D model, and the payments switch.
  */
 export function ChoiceToggle<T extends string>({ label, options, value, onChange, disabled = false, className, itemClassName }: Props<T>) {
   const usable = options.filter((o) => !o.disabled);
