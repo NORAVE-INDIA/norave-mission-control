@@ -38,6 +38,9 @@ type Service struct {
 	// extra is an integration only tests register (see TurnstileLike). When it
 	// is set, it also takes the place of Turnstile for saving and reading keys.
 	extra *Integration
+	// razorpayLike is a test only copy of Razorpay (see RazorpayLike). When it is set, the payments switch
+	// reads its keys and writes its own switch row, so tests never touch the real ones.
+	razorpayLike *Integration
 }
 
 // NewService builds the service. secrets is refreshed when Turnstile keys are saved.
@@ -65,11 +68,20 @@ func (s *Service) WithTurnstileLike(in Integration) *Service {
 	return s
 }
 
-// all is the registry plus the test only integration.
+// WithRazorpayLike adds a test only copy of Razorpay that the payments switch uses instead of the real one.
+func (s *Service) WithRazorpayLike(in Integration) *Service {
+	s.razorpayLike = &in
+	return s
+}
+
+// all is the registry plus the test only integrations.
 func (s *Service) all() []Integration {
 	list := Registry()
 	if s.extra != nil {
 		list = append(list, *s.extra)
+	}
+	if s.razorpayLike != nil {
+		list = append(list, *s.razorpayLike)
 	}
 	return list
 }
@@ -275,7 +287,7 @@ func (s *Service) Save(ctx context.Context, actor Actor, key string, typed map[s
 			return View{}, problem(http.StatusRequestEntityTooLarge, "VALUE_TOO_LARGE", "That value is too large. The most is 8 KB.")
 		case why != "":
 			bad[k] = why
-		case in.Key == RazorpayKey && k == "key_id" && v != "" && RazorpayMode(v) == "":
+		case (in.Key == RazorpayKey || s.isRazorpay(in.Key)) && k == "key_id" && v != "" && RazorpayMode(v) == "":
 			bad[k] = "A Razorpay key ID starts with rzp_test_ or rzp_live_."
 		case v != "":
 			changes[k] = v
@@ -293,6 +305,9 @@ func (s *Service) Save(ctx context.Context, actor Actor, key string, typed map[s
 	changed := []string{}
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
+		if err := s.checkKeyAgainstSwitch(ctx, q, in, changes); err != nil {
+			return err
+		}
 		for _, f := range in.Fields { // registry order keeps the audit row stable
 			v, ok := changes[f.Key]
 			if !ok {

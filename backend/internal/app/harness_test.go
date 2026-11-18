@@ -46,6 +46,8 @@ const (
 	downTurnstile = "turnstile-down"
 	// testTurnstile is the integration the tests save Turnstile keys under, so they never write the real ones.
 	testTurnstile = "test_turnstile"
+	// testRazorpay is the Razorpay copy the payments switch tests save keys and move the switch under.
+	testRazorpay = "test_razorpay"
 	testPassword  = "Correct-Horse-Battery-9"
 )
 
@@ -181,7 +183,7 @@ func newEnvWith(t *testing.T, store media.Store) *env {
 		t.Fatal(err)
 	}
 	app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pool, Started: time.Now(), Version: "test", Turnstile: fakeTurnstile{}, Now: clk.Now, Media: ms, Store: client, MediaBaseURL: mediaSettings(cfg, store).PublicBaseURL,
-		TestTurnstileKey: testTurnstile, Testers: map[string]integrations.Tester{testTurnstile: fakeTester{}},
+		TestTurnstileKey: testTurnstile, TestRazorpayKey: testRazorpay, Testers: map[string]integrations.Tester{testTurnstile: fakeTester{}},
 		InvoiceMailer: fm.mailer,
 		AuthMailer: func(ctx context.Context) (auth.Mailer, error) {
 			m, err := fm.mailer(ctx)
