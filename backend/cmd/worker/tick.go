@@ -31,6 +31,8 @@ var tickJobs = []tickEntry{
 	{name: "media_cleanup", due: everyTick},
 	// Prices first, so the calls they queue go out in the same run.
 	{name: "price_switch", due: everyTick},
+	// Queued before the dispatch, so it goes out in the same run; the hour is its dedupe key, so twice an hour is once.
+	{name: "store_hourly", due: everyTick},
 	{name: "outbox_dispatch", due: everyTick},
 	{name: "amazon_purge", due: oncePerDay},
 }

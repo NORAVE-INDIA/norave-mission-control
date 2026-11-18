@@ -24,6 +24,8 @@ const (
 	PriceChanged          = "price.changed"
 	SitePublished         = "site.published"
 	TrendingChanged       = "trending.changed"
+	// StoreHourly is not a change: the tick queues it once an hour so the store runs its own hourly clean up.
+	StoreHourly = "store.hourly"
 )
 
 // Entities an event can be about.
@@ -32,6 +34,7 @@ const (
 	EntityCollection = "collection"
 	EntitySite       = "site"
 	EntityTrending   = "trending"
+	EntityStore      = "store"
 )
 
 // MaxTags is the most tags one event carries.
