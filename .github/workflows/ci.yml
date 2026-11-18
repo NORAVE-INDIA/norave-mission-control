@@ -27,11 +27,20 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # Which parts changed, so a push builds and tests only those (spend rule, 2026-11-17: GitHub's free
-  # 2,000 minutes a month). A change outside backend/, frontend/ and edge/ (this file, for example), a
-  # pull request, a production run or a first push runs everything.
+  # Which parts changed, so a run builds and tests only those (spend rule, 2026-11-17: GitHub's free
+  # 2,000 minutes a month; GitHub bills every job as at least a whole minute).
+  # - A stage push compares with the newest stage commit whose run passed, so a failed or cancelled
+  #   run's changes are checked again on the next push.
+  # - A production run on main whose code is exactly that passed stage commit runs no checks again; it
+  #   only builds and deploys. If main differs from it, every check runs.
+  # - A change outside backend/, frontend/ and edge/ (this file, for example), a pull request or a
+  #   first run runs everything.
+  # The edge tests take seconds, so they run in this job instead of a job of their own.
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       backend: ${{ steps.diff.outputs.backend }}
       frontend: ${{ steps.diff.outputs.frontend }}
@@ -42,16 +51,33 @@ jobs:
           fetch-depth: 0
       - id: diff
         env:
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           all() { for p in backend frontend edge; do echo "$p=true" >> "$GITHUB_OUTPUT"; done; echo "Running every part"; }
-          if [ "$GITHUB_EVENT_NAME" != push ] || [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then all; exit 0; fi
-          files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+          green=$(gh run list --workflow ci.yml --branch stage --event push --status success -L 1 --json headSha -q '.[0].headSha' || true)
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            if [ -n "$green" ] && [ "$green" = "$(git rev-parse origin/stage)" ] && git diff --quiet "$green" HEAD; then
+              for p in backend frontend edge; do echo "$p=false" >> "$GITHUB_OUTPUT"; done
+              echo "main is the same code as stage $green, which passed every check, so they are not run again"
+              exit 0
+            fi
+            all; exit 0
+          fi
+          if [ "$GITHUB_EVENT_NAME" != push ] || [ -z "$green" ] || ! git merge-base --is-ancestor "$green" HEAD; then all; exit 0; fi
+          echo "Comparing with $green, the newest stage commit that passed"
+          files=$(git diff --name-only "$green" "$GITHUB_SHA")
           if echo "$files" | grep -qvE '^(backend|frontend|edge|docs)/|\.md$'; then all; exit 0; fi
           for p in backend frontend edge; do
             if echo "$files" | grep -q "^$p/"; then echo "$p=true"; else echo "$p=false"; fi >> "$GITHUB_OUTPUT"
           done
           cat "$GITHUB_OUTPUT"
+      - if: steps.diff.outputs.edge == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - if: steps.diff.outputs.edge == 'true'
+        working-directory: edge
+        run: npm test
 
   backend:
     needs: changes
@@ -68,7 +94,10 @@ jobs:
           cache-dependency-path: backend/go.sum
       - run: go build ./...
       - run: go vet ./...
-      - run: go test -race ./...
+      # The photo resizer runs no goroutines, so the race checker finds nothing there, yet makes its
+      # tests 35 times slower (165s instead of 5s). Its tests still run, without the race checker.
+      - run: go test -race $(go list ./... | grep -v '/internal/media/process$')
+      - run: go test ./internal/media/process
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0
@@ -98,22 +127,8 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  edge:
-    needs: changes
-    if: needs.changes.outputs.edge == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: edge
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - run: npm test
-
   deploy-staging:
-    needs: [changes, backend, frontend, edge]
+    needs: [changes, backend, frontend]
     # Runs when the checks of every changed part passed (an unchanged part's checks are skipped, not failed).
     if: >-
       always() && !cancelled() && !contains(needs.*.result, 'failure') &&
@@ -278,8 +293,11 @@ jobs:
   # Runs only when started by hand on main (see workflow_dispatch above), never on a push.
   # GitHub may only log in to norave-prod from main.
   deploy-production:
-    needs: [backend, frontend, edge]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.PROD_GCP_PROJECT_ID != ''
+    needs: [changes, backend, frontend]
+    # Checks skipped because stage already passed this same code count as passed; any failure stops it.
+    if: >-
+      always() && !cancelled() && !contains(needs.*.result, 'failure') &&
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.PROD_GCP_PROJECT_ID != ''
     environment:
       name: production
       url: ${{ vars.PROD_MC_URL }}
