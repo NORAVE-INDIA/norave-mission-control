@@ -57,14 +57,16 @@ type Join struct {
 // masked for every role; only the single person view (Get) for someone who may manage people, and the download,
 // carry the full contact, and both are written to the audit log.
 type Person struct {
-	ID        string    `json:"id"`
-	Phone     string    `json:"phone"`
-	Email     string    `json:"email"`
-	ContactOK bool      `json:"contact_ok"`
-	JoinedAt  time.Time `json:"joined_at"`
-	Source    string    `json:"source"`
-	City      string    `json:"city"`
-	Lists     []Join    `json:"lists"`
+	ID        string        `json:"id"`
+	Name      string        `json:"name"`
+	Account   *AccountBrief `json:"account"`
+	Phone     string        `json:"phone"`
+	Email     string        `json:"email"`
+	ContactOK bool          `json:"contact_ok"`
+	JoinedAt  time.Time     `json:"joined_at"`
+	Source    string        `json:"source"`
+	City      string        `json:"city"`
+	Lists     []Join        `json:"lists"`
 }
 
 // PersonList is a page of people.
@@ -85,15 +87,17 @@ type PersonVisit struct {
 	Pages       int       `json:"pages"`
 }
 
-// PersonDetail is one person with their visits.
+// PersonDetail is one person with their account (nil without one) and their visits.
 type PersonDetail struct {
-	Person Person        `json:"person"`
-	Visits []PersonVisit `json:"visits"`
+	Person  Person        `json:"person"`
+	Account *Account      `json:"account"`
+	Visits  []PersonVisit `json:"visits"`
 }
 
 // Filter is what the people list is asked for.
 type Filter struct {
 	List     string // "", product:<id> or collection:<id>
+	Account  string // "", "yes" (has an account) or "no" (Notify me only)
 	Q        string
 	From, To string // YYYY-MM-DD in IST, "" for no limit
 	Page     int
@@ -191,6 +195,14 @@ func (s *Service) List(ctx context.Context, f Filter) (PersonList, error) {
 		}
 		params.ListKind, params.ListID = &kind, &id
 	}
+	switch f.Account {
+	case "":
+	case "yes", "no":
+		a := f.Account
+		params.Account = &a
+	default:
+		return PersonList{}, invalid(map[string]string{"account": "Choose Everyone, With an account or Notify me only."})
+	}
 	if f.From != "" || f.To != "" {
 		bad := map[string]string{}
 		from, to := f.From, f.To
@@ -232,7 +244,8 @@ func (s *Service) List(ctx context.Context, f Filter) (PersonList, error) {
 	for _, r := range rows {
 		out.Total = int(r.TotalRows)
 		ids = append(ids, r.ID)
-		out.People = append(out.People, Person{ID: r.ID, Phone: MaskPhone(r.Phone), Email: MaskEmail(r.Email), ContactOK: r.ContactOk,
+		out.People = append(out.People, Person{ID: r.ID, Name: r.FullName, Account: briefOf(r.SignedUpAt, r.SignInBlockedAt, r.HasGoogle),
+			Phone: MaskPhone(r.Phone), Email: MaskEmail(r.Email), ContactOK: r.ContactOk,
 			JoinedAt: utcOf(r.CreatedAt), Source: campaignOr(r.Source, r.Campaign), City: r.City, Lists: []Join{}})
 	}
 	if len(rows) == 0 && f.Page > 1 {
@@ -308,12 +321,16 @@ func (s *Service) Get(ctx context.Context, actor Actor, full bool, id string) (P
 		}
 	}
 	out := PersonDetail{
-		Person: Person{ID: r.ID, Phone: phone, Email: email, ContactOK: r.ContactOk, JoinedAt: utcOf(r.CreatedAt),
+		Person: Person{ID: r.ID, Name: r.FullName, Account: briefOf(r.SignedUpAt, r.SignInBlockedAt, r.HasGoogle),
+			Phone: phone, Email: email, ContactOK: r.ContactOk, JoinedAt: utcOf(r.CreatedAt),
 			Source: campaignOr(r.Source, r.Campaign), City: r.City, Lists: []Join{}},
 		Visits: make([]PersonVisit, 0, len(visits)),
 	}
 	if l := joinsOf(joins)[id]; l != nil {
 		out.Person.Lists = l
+	}
+	if out.Account, err = s.accountOf(ctx, r); err != nil {
+		return PersonDetail{}, err
 	}
 	for _, v := range visits {
 		out.Visits = append(out.Visits, PersonVisit{ID: v.ID, StartedAt: utcOf(v.StartedAt), LastAt: utcOf(v.LastAt),

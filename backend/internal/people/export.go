@@ -36,7 +36,7 @@ func slugOf(name string) string {
 	return s
 }
 
-// Export is the download of one list: number, email and when they joined (IST, 12 hour), only people who agreed to
+// Export is the download of one list: name (for accounts, S8b-4), number, email and when they joined (IST, 12 hour), only people who agreed to
 // be contacted. The audit row holds the list name and how many people, never a number or email.
 func (s *Service) Export(ctx context.Context, actor Actor, kind, id string) (File, error) {
 	if err := listRef(kind, id); err != nil {
@@ -55,9 +55,9 @@ func (s *Service) Export(ctx context.Context, actor Actor, kind, id string) (Fil
 		}
 		var buf bytes.Buffer
 		w := csv.NewWriter(&buf)
-		_ = w.Write([]string{"Mobile number", "Email", "Joined"})
+		_ = w.Write([]string{"Name", "Mobile number", "Email", "Joined"})
 		for _, r := range rows {
-			_ = w.Write(csvsafe.Row(FormatPhone(r.Phone), r.Email, r.JoinedAt.Time.In(ist).Format("2 Jan 2006, 3:04 PM")))
+			_ = w.Write(csvsafe.Row(r.FullName, FormatPhone(r.Phone), r.Email, r.JoinedAt.Time.In(ist).Format("2 Jan 2006, 3:04 PM")))
 		}
 		w.Flush()
 		if err := w.Error(); err != nil {
