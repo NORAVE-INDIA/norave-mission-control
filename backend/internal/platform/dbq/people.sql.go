@@ -274,8 +274,9 @@ FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
 WHERE c.anonymised_at IS NULL
   AND (
-    ($1::text IS NULL AND $2::timestamptz IS NULL AND $3::timestamptz IS NULL
-     AND c.signed_up_at IS NOT NULL)
+    ($1::text IS NULL AND c.signed_up_at IS NOT NULL
+     AND ($2::timestamptz IS NULL OR c.signed_up_at >= $2::timestamptz)
+     AND ($3::timestamptz IS NULL OR c.signed_up_at < $3::timestamptz))
     OR EXISTS (
       SELECT 1 FROM commerce.list_joins j
       WHERE j.customer_id = c.id
@@ -322,8 +323,8 @@ type PeopleListRow struct {
 
 // People and Lists (S7e). The store writes commerce.customers and commerce.list_joins; Mission Control reads them,
 // marks a list as told (told_at only) and removes a person on request. The one tap tokens are never read here.
-// One page of people who joined a list or made an account (S8b-4). Filters are optional (NULL means all). A list or
-// a day range looks at list joins only. account is 'yes' (has an account) or 'no' (Notify me only). q matches a
+// One page of people who joined a list or made an account (S8b-4). Filters are optional (NULL means all). A list
+// looks at list joins only; a day range takes a join or a sign up in those days. account is 'yes' (has an account) or 'no' (Notify me only). q matches a
 // name, an email or a number.
 func (q *Queries) PeopleList(ctx context.Context, arg PeopleListParams) ([]PeopleListRow, error) {
 	rows, err := q.db.Query(ctx, peopleList,

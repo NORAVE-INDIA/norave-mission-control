@@ -6,7 +6,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useTransientMessage } from "@/hooks/use-transient-message";
-import { errorMessage } from "@/lib/api/client";
+import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatDateIst, formatDateTime } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 
@@ -38,6 +38,9 @@ const ASK: Record<AccountAction, { title: string; description: string; confirm: 
     done: "Sign in unblocked.",
   },
 };
+
+/** Answers that mean the sheet was out of date, not that something broke. */
+const STALE = new Set(["ALREADY_BLOCKED", "NOT_BLOCKED", "NO_ACCOUNT"]);
 
 /** The Google photo, or the first letter of the name or email in a circle. The photo loads without telling Google
  * which page asked for it. */
@@ -130,7 +133,14 @@ export function AccountPart({ personId, name, account }: { personId: string; nam
         pending={action.isPending}
         destructive={asking === "block"}
         error={action.error ? errorMessage(action.error) : null}
-        onConfirm={() => asking && action.mutate(asking, { onSuccess: () => { showDone(ASK[asking].done); setAsking(null); } })}
+        onConfirm={() =>
+          asking &&
+          action.mutate(asking, {
+            onSuccess: () => { showDone(ASK[asking].done); setAsking(null); },
+            // Someone else already blocked or unblocked them: the sheet refreshes, so close and say what happened.
+            onError: (e) => { if (e instanceof ApiError && STALE.has(e.code)) { showDone(e.message); setAsking(null); } },
+          })
+        }
       />
     </section>
   );

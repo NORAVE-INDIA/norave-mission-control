@@ -114,6 +114,14 @@ func TestPeopleAccountsHTTP(t *testing.T) {
 		if byName := owner.b.get("/v1/people?q=" + urlEscape("shopper acct "+e.run)); byName.num("total") != 1 || find(byName, acct) == nil {
 			t.Errorf("search by name: %s", byName.body)
 		}
+		// A day range takes a sign up in those days, so an account made today on no list is in "today".
+		today := time.Now().In(istZone).Format("2006-01-02")
+		if days := owner.b.get("/v1/people?size=100&account=yes&from=" + today + "&to=" + today + "&q=" + urlEscape("test-"+e.run)); find(days, acct) == nil {
+			t.Errorf("an account made today must be in today's range: %s", days.body)
+		}
+		if old := owner.b.get("/v1/people?size=100&account=yes&from=2026-01-01&to=2026-01-02&q=" + urlEscape("test-"+e.run)); find(old, acct) != nil {
+			t.Errorf("an account made today is not in an old range: %s", old.body)
+		}
 		mustCode(t, "bad account filter", owner.b.get("/v1/people?account=maybe"), 400, "VALIDATION")
 	})
 

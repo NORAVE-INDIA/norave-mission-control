@@ -2,8 +2,8 @@
 -- marks a list as told (told_at only) and removes a person on request. The one tap tokens are never read here.
 
 -- name: PeopleList :many
--- One page of people who joined a list or made an account (S8b-4). Filters are optional (NULL means all). A list or
--- a day range looks at list joins only. account is 'yes' (has an account) or 'no' (Notify me only). q matches a
+-- One page of people who joined a list or made an account (S8b-4). Filters are optional (NULL means all). A list
+-- looks at list joins only; a day range takes a join or a sign up in those days. account is 'yes' (has an account) or 'no' (Notify me only). q matches a
 -- name, an email or a number.
 SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email::text, '')::text AS email,
        COALESCE(c.full_name, '')::text AS full_name, c.contact_ok::boolean AS contact_ok, c.created_at,
@@ -15,8 +15,9 @@ FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
 WHERE c.anonymised_at IS NULL
   AND (
-    (sqlc.narg(list_kind)::text IS NULL AND sqlc.narg(from_at)::timestamptz IS NULL AND sqlc.narg(to_at)::timestamptz IS NULL
-     AND c.signed_up_at IS NOT NULL)
+    (sqlc.narg(list_kind)::text IS NULL AND c.signed_up_at IS NOT NULL
+     AND (sqlc.narg(from_at)::timestamptz IS NULL OR c.signed_up_at >= sqlc.narg(from_at)::timestamptz)
+     AND (sqlc.narg(to_at)::timestamptz IS NULL OR c.signed_up_at < sqlc.narg(to_at)::timestamptz))
     OR EXISTS (
       SELECT 1 FROM commerce.list_joins j
       WHERE j.customer_id = c.id
