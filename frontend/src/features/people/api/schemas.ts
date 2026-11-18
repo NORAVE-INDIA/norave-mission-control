@@ -15,8 +15,14 @@ export const joinSchema = z.object({
 });
 export type Join = z.infer<typeof joinSchema>;
 
+/** The account in the list: when they signed up, whether they use Google, whether sign in is blocked (S8b-4). */
+export const accountBriefSchema = z.object({ signed_up_at: z.string(), google: z.boolean(), blocked: z.boolean() });
+export type AccountBrief = z.infer<typeof accountBriefSchema>;
+
 export const personSchema = z.object({
   id: z.string(),
+  name: text,
+  account: accountBriefSchema.nullish().transform((v) => v ?? null),
   phone: text,
   email: text,
   contact_ok: z.boolean().default(false),
@@ -41,7 +47,34 @@ export const personVisitSchema = z.object({
 });
 export type PersonVisit = z.infer<typeof personVisitSchema>;
 
-export const personDetailSchema = z.object({ person: personSchema, visits: z.array(personVisitSchema).default([]) });
+export const deviceSchema = z.object({ id: z.string(), name: z.string(), signed_in_at: z.string(), last_seen_at: z.string() });
+export type Device = z.infer<typeof deviceSchema>;
+
+/** The account part of a person's sheet. last_method is how they last got in; "" when no sign in is recorded. */
+export const accountSchema = z.object({
+  signed_up_at: z.string(),
+  last_sign_in_at: when,
+  last_method: z.enum(["google", "email_code", "password", ""]).catch(""),
+  google: z.boolean(),
+  password_set_at: when,
+  blocked_at: when,
+  terms_accepted_at: when,
+  contact_ok_at: when,
+  photo_url: text,
+  devices: z.array(deviceSchema).default([]),
+  bag: z.object({ pieces: z.number(), value_paise: z.number(), updated_at: z.string() }).nullish().transform((v) => v ?? null),
+});
+export type Account = z.infer<typeof accountSchema>;
+
+export const personDetailSchema = z.object({
+  person: personSchema,
+  account: accountSchema.nullish().transform((v) => v ?? null),
+  visits: z.array(personVisitSchema).default([]),
+});
+
+export const accountCountsSchema = z.object({ total: z.number(), today: z.number() });
+
+export const signedOutSchema = z.object({ devices: z.number() });
 
 export const listRowSchema = z.object({
   kind: z.enum(["product", "collection"]),

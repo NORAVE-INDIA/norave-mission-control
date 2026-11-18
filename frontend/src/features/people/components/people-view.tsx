@@ -15,16 +15,35 @@ import { formatClock, formatDateIst } from "@/lib/format";
 
 import { useLists, usePeople } from "../api/hooks";
 import type { Person } from "../api/schemas";
-import { DAY_CHOICES, listValue, peopleQuery, whoText } from "../lib/people";
+import { ACCOUNT_CHOICES, DAY_CHOICES, accountText, listValue, peopleQuery, whoText } from "../lib/people";
 import { PersonSheet } from "./person-sheet";
 
 function Contact({ person }: { person: Person }) {
+  // An account has a name: it leads, and the contact goes under it.
+  const under = person.name ? whoText(person) : person.phone && person.email ? person.email : "";
   return (
     <span className="grid min-w-0">
-      <span className="font-medium whitespace-nowrap text-foreground tabular-nums">{whoText(person)}</span>
-      {person.phone && person.email ? <span className="truncate text-xs text-muted-foreground">{person.email}</span> : null}
+      <span className="truncate font-medium text-foreground tabular-nums">{person.name || whoText(person)}</span>
+      {under ? <span className="truncate text-xs text-muted-foreground">{under}</span> : null}
     </span>
   );
+}
+
+function AccountCell({ person }: { person: Person }) {
+  const a = accountText(person.account);
+  if (!a) return <span className="text-sm text-muted-foreground">Notify me only</span>;
+  return (
+    <span className="grid">
+      <span className={person.account?.blocked ? "text-sm font-medium text-danger" : "text-sm"}>{a.label}</span>
+      <span className="text-xs whitespace-nowrap text-muted-foreground">Since {a.day}</span>
+    </span>
+  );
+}
+
+/** The account on a phone card: "Google account", "Blocked account" or "Notify me only". */
+function accountCardText(p: Person): string {
+  const a = accountText(p.account);
+  return a ? `${a.label} account` : "Notify me only";
 }
 
 function Lists({ person }: { person: Person }) {
@@ -48,16 +67,18 @@ function Joined({ person }: { person: Person }) {
   );
 }
 
-const COLUMNS = 6;
+const COLUMNS = 7;
 
-/** The People page: everyone who joined a list, searched by number or email, filtered by list and days. */
+/** The People page: everyone who joined a list or made an account, searched by name, number or email, filtered by
+ * account, list and days. */
 export function PeopleView() {
   const { params, page, size, go } = useListParams();
   const q = params.get("q") ?? "";
   const listParam = params.get("list") ?? "";
   const days = params.get("days") ?? "";
+  const account = params.get("account") ?? "";
   const lists = useLists();
-  const people = usePeople(peopleQuery({ q, list: listParam, days, page, size }));
+  const people = usePeople(peopleQuery({ q, list: listParam, account, days, page, size }));
   // A person can be opened from the address (the link in a visit), then from a click.
   const [clicked, setOpen] = useState<string | null>(null);
   const open = clicked ?? params.get("open");
@@ -65,7 +86,8 @@ export function PeopleView() {
   const listItems = useMemo(() => [{ value: "", label: "All lists" }, ...(lists.data?.lists ?? []).map((l) => ({ value: listValue(l), label: l.name }))], [lists.data]);
   const columns = useMemo<Column<Person>[]>(
     () => [
-      { id: "who", header: "Contact", cell: (p) => <Contact person={p} /> },
+      { id: "who", header: "Person", className: "max-w-[16rem]", cell: (p) => <Contact person={p} /> },
+      { id: "account", header: "Account", cell: (p) => <AccountCell person={p} /> },
       { id: "agreed", header: "Agreed", cell: (p) => <span className="text-sm">{p.contact_ok ? "Yes" : "No"}</span> },
       { id: "lists", header: "Lists", className: "max-w-[14rem]", cell: (p) => <Lists person={p} /> },
       { id: "source", header: "First came from", cell: (p) => <span className="text-sm">{p.source || "Not known"}</span> },
@@ -74,7 +96,7 @@ export function PeopleView() {
     ],
     [],
   );
-  const filtered = Boolean(q || listParam || days);
+  const filtered = Boolean(q || listParam || days || account);
   // Past the last page (the only person on it was removed, or an old bookmark): go to the last page instead of saying nobody is here.
   const total = people.data?.total ?? 0;
   const pastEnd = Boolean(people.data) && !people.isPlaceholderData && people.data?.people.length === 0 && total > 0 && page > 1;
@@ -85,9 +107,13 @@ export function PeopleView() {
 
   return (
     <>
-      <PageHeader title="People" description="Everyone who left their details to hear when something opens. Open a person to see their lists and visits." />
+      <PageHeader title="People" description="Everyone who left their details to hear when something opens, and everyone with an account. Open a person to see their account, lists and visits." />
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <DebouncedSearch label="Search by mobile number or email" placeholder="Mobile number or email" value={q} onCommit={(v) => go({ q: v, page: "" })} className="w-full sm:w-72" />
+        <DebouncedSearch label="Search by name, mobile number or email" placeholder="Name, mobile number or email" value={q} onCommit={(v) => go({ q: v, page: "" })} className="w-full sm:w-72" />
+        <div className="grid gap-1.5">
+          <span className="tracking-label text-[0.65rem] uppercase text-muted-foreground">Who</span>
+          <PxSelect label="Who to show" value={account} items={ACCOUNT_CHOICES} onChange={(v) => go({ account: v, page: "" })} className="h-11 min-w-44 sm:h-9" />
+        </div>
         <div className="grid gap-1.5">
           <span className="tracking-label text-[0.65rem] uppercase text-muted-foreground">List</span>
           <PxSelect label="Choose a list" value={listParam} items={listItems} onChange={(v) => go({ list: v, page: "" })} className="h-11 min-w-48 sm:h-9" />
@@ -105,7 +131,7 @@ export function PeopleView() {
         <p role="alert" className="text-sm text-danger">{errorMessage(people.error)}</p>
       ) : people.data.people.length === 0 ? (
         <div className="border border-border">
-          <EmptyState icon={UserRound} title={filtered ? "Nobody matches" : "Nobody has joined a list yet"} text={filtered ? "Try another number, list or days." : "People appear here as soon as someone leaves their details on a product that is not open yet."} />
+          <EmptyState icon={UserRound} title={filtered ? "Nobody matches" : "Nobody is here yet"} text={filtered ? "Try another name, number, list or days." : "People appear here as soon as someone leaves their details on a product that is not open yet, or makes an account."} />
         </div>
       ) : (
         <div className="border border-border">
@@ -120,7 +146,7 @@ export function PeopleView() {
                 <Contact person={p} />
                 <Lists person={p} />
                 <span className="text-xs text-muted-foreground">
-                  {[p.source || "Not known", p.contact_ok ? "Agreed to be contacted" : "Has not agreed", formatDateIst(new Date(p.joined_at))].join(", ")}
+                  {[accountCardText(p), p.source || "Not known", p.contact_ok ? "Agreed to be contacted" : "Has not agreed", formatDateIst(new Date(p.joined_at))].join(", ")}
                 </span>
               </button>
             )}

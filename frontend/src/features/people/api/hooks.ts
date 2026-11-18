@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiDownload, apiGet, apiSend, noContent, saveDownload } from "@/lib/api/client";
 
-import { daysSchema, listsSchema, ofVisitSchema, personDetailSchema, personListSchema, toldSchema } from "./schemas";
+import { accountCountsSchema, daysSchema, listsSchema, ofVisitSchema, personDetailSchema, personListSchema, signedOutSchema, toldSchema } from "./schemas";
 
 export const peopleKeys = {
   all: ["people"] as const,
@@ -15,6 +15,7 @@ export const peopleKeys = {
   ofVisits: () => [...peopleKeys.all, "of-visit"] as const,
   ofVisit: (visitId: string) => [...peopleKeys.ofVisits(), visitId] as const,
   boards: () => [...peopleKeys.all, "board"] as const,
+  accounts: () => [...peopleKeys.all, "accounts"] as const,
   board: () => [...peopleKeys.boards(), "all"] as const,
   days: (kind: string, id: string, from: string, to: string) => [...peopleKeys.boards(), "days", kind, id, from, to] as const,
 };
@@ -91,6 +92,28 @@ export function useRemovePerson() {
       void qc.invalidateQueries({ queryKey: peopleKeys.lists() });
       void qc.invalidateQueries({ queryKey: peopleKeys.boards() });
       void qc.invalidateQueries({ queryKey: peopleKeys.ofVisits() });
+    },
+  });
+}
+
+/** The Accounts card: every account and the new ones today. Only asked when allowed to look at People. */
+export function useAccountCounts(enabled: boolean) {
+  return useQuery({ queryKey: peopleKeys.accounts(), queryFn: ({ signal }) => apiGet("/v1/people/accounts", accountCountsSchema, signal), enabled });
+}
+
+/** An action on a shopper's account (S8b-4): sign out everywhere, block or unblock their sign in. */
+export type AccountAction = "sign-out" | "block" | "unblock";
+
+export function useAccountAction(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (action: AccountAction) =>
+      action === "sign-out"
+        ? apiSend("POST", `/v1/people/${encodeURIComponent(id)}/sign-out`, undefined, signedOutSchema).then(() => undefined)
+        : apiSend("POST", `/v1/people/${encodeURIComponent(id)}/${action}`, undefined, noContent).then(() => undefined),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: peopleKeys.detail(id) });
+      void qc.invalidateQueries({ queryKey: peopleKeys.lists() });
     },
   });
 }

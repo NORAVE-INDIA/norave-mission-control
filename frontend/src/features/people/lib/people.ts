@@ -1,7 +1,7 @@
 import { addDays, todayIst } from "@/features/visits/lib/visits";
 import { formatDateIst } from "@/lib/format";
 
-import type { Join, ListRow } from "../api/schemas";
+import type { Account, AccountBrief, Join, ListRow } from "../api/schemas";
 
 /** Plain words and address parts for people and lists. */
 
@@ -10,6 +10,13 @@ export const DAY_CHOICES = [
   { value: "today", label: "Today" },
   { value: "7", label: "Last 7 days" },
   { value: "30", label: "Last 30 days" },
+] as const;
+
+/** Who is in the list: everyone, only people with an account, or only people who joined Notify me (S8b-4). */
+export const ACCOUNT_CHOICES = [
+  { value: "", label: "Everyone" },
+  { value: "yes", label: "With an account" },
+  { value: "no", label: "Notify me only" },
 ] as const;
 
 /** The days chosen in the address as a range, or null for any day. */
@@ -27,10 +34,11 @@ export function listValue(l: Pick<ListRow | Join, "kind" | "id">): string {
 }
 
 /** The query string for the people list. */
-export function peopleQuery(f: { q: string; list: string; days: string; page: number; size: number }, now: Date = new Date()): string {
+export function peopleQuery(f: { q: string; list: string; account?: string; days: string; page: number; size: number }, now: Date = new Date()): string {
   const q = new URLSearchParams({ page: String(f.page), size: String(f.size) });
   if (f.q.trim()) q.set("q", f.q.trim());
   if (f.list) q.set("list", f.list);
+  if (f.account === "yes" || f.account === "no") q.set("account", f.account);
   const r = daysRange(f.days, now);
   if (r) {
     q.set("from", r.from);
@@ -43,6 +51,35 @@ export function peopleQuery(f: { q: string; list: string; days: string; page: nu
 export function whoText(p: { phone: string; email: string }): string {
   return p.phone || p.email || "No details";
 }
+
+/** The account in a few words for the list: "Blocked", "Google" or "Email", with the day they signed up. */
+export function accountText(a: AccountBrief | null): { label: string; day: string } | null {
+  if (!a) return null;
+  return { label: a.blocked ? "Blocked" : a.google ? "Google" : "Email", day: formatDateIst(new Date(a.signed_up_at)) };
+}
+
+/** How a shopper got in, for "Last signed in 18 Nov 2026 with Google". */
+export function methodText(m: Account["last_method"]): string {
+  if (m === "google") return "with Google";
+  if (m === "email_code") return "with an email code";
+  if (m === "password") return "with a password";
+  return "";
+}
+
+/** The ways a shopper can sign in, in a sentence. An email code always works for an account. */
+export function waysInText(a: Pick<Account, "google" | "password_set_at">): string {
+  const ways = [a.google ? "Google" : null, "an email code", a.password_set_at ? "a password" : null].filter((w): w is string => w !== null);
+  const text = ways.length === 1 ? ways[0] : `${ways.slice(0, -1).join(", ")} or ${ways[ways.length - 1]}`;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** "2 pieces" or "1 piece". */
+export function piecesText(n: number): string {
+  return n === 1 ? "1 piece" : `${n} pieces`;
+}
+
+/** The line beside the account buttons for someone who may look but not act. */
+export const ACCOUNT_ACTIONS_REFUSED = "Only owners and admins sign a shopper out or block them.";
 
 /** The kind of list in a word. */
 export function kindLabel(kind: "product" | "collection"): string {

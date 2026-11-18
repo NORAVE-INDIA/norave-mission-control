@@ -17,15 +17,8 @@ import { useTransientMessage } from "@/hooks/use-transient-message";
 import { usePerson, useRemovePerson } from "../api/hooks";
 import type { Join, PersonVisit } from "../api/schemas";
 import { REMOVED_TEXT, whoText } from "../lib/people";
-
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="grid gap-0.5">
-      <dt className="tracking-label text-[0.65rem] uppercase text-muted-foreground">{label}</dt>
-      <dd className="text-sm break-words text-foreground">{value}</dd>
-    </div>
-  );
-}
+import { AccountPart } from "./account-part";
+import { Fact } from "./fact";
 
 function ListLine({ join }: { join: Join }) {
   return (
@@ -85,7 +78,7 @@ export function PersonSheet({ id, onClose }: { id: string | null; onClose: () =>
       <DetailSheet
         open={id !== null}
         onOpenChange={(o) => !o && onClose()}
-        title={person ? whoText(person) : "Person"}
+        title={person ? person.name || whoText(person) : "Person"}
         description={person ? `Joined ${formatDateTime(new Date(person.joined_at))}` : undefined}
         footer={
           person && can("people.manage") ? (
@@ -104,6 +97,7 @@ export function PersonSheet({ id, onClose }: { id: string | null; onClose: () =>
               <Fact label="First came from" value={person.source || "Not known"} />
               <Fact label="Place" value={person.city || "Not known"} />
             </dl>
+            {detail.data?.account ? <AccountPart personId={person.id} name={person.name || person.email} account={detail.data.account} /> : null}
             <div className="border-b border-border p-4 sm:p-5">
               <h3 className="mb-1 text-sm font-medium text-foreground">Lists</h3>
               {person.lists.length === 0 ? (
@@ -141,7 +135,11 @@ export function PersonSheet({ id, onClose }: { id: string | null; onClose: () =>
         open={asking}
         onOpenChange={(o) => !o && !remove.isPending && setAsking(false)}
         title="Remove this person?"
-        description="Their details, lists and device link are deleted. Their visits stay without a name, so the day's numbers do not change. This cannot be undone."
+        description={
+          detail.data?.account
+            ? "Their details, account, lists and bag are deleted, and they are signed out everywhere. Their visits stay without a name, so the day's numbers do not change. This cannot be undone."
+            : "Their details, lists and device link are deleted. Their visits stay without a name, so the day's numbers do not change. This cannot be undone."
+        }
         confirmLabel="Remove"
         pendingLabel="Removing"
         pending={remove.isPending}
