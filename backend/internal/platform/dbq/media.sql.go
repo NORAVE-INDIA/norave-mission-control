@@ -183,7 +183,7 @@ func (q *Queries) GetMediaAsset(ctx context.Context, id string) (GetMediaAssetRo
 }
 
 const getMediaCutout = `-- name: GetMediaCutout :one
-SELECT id, master_key, clear_corners, subject_box FROM catalog.media_assets
+SELECT id, master_key, clear_corners, subject_box, width FROM catalog.media_assets
 WHERE id = $1 AND status = 'ready' AND deleted_at IS NULL
 `
 
@@ -192,6 +192,7 @@ type GetMediaCutoutRow struct {
 	MasterKey    *string `json:"master_key"`
 	ClearCorners *bool   `json:"clear_corners"`
 	SubjectBox   []int32 `json:"subject_box"`
+	Width        *int32  `json:"width"`
 }
 
 // What is known about a picture as a cut-out, and where its master copy is, to read it once when it is not known.
@@ -203,6 +204,44 @@ func (q *Queries) GetMediaCutout(ctx context.Context, id string) (GetMediaCutout
 		&i.MasterKey,
 		&i.ClearCorners,
 		&i.SubjectBox,
+		&i.Width,
+	)
+	return i, err
+}
+
+const getMediaLookFit = `-- name: GetMediaLookFit :one
+SELECT id, original_filename, alt_text, width, height, has_alpha, subject_box, master_key, variants
+FROM catalog.media_assets
+WHERE id = $1 AND status = 'ready' AND deleted_at IS NULL
+`
+
+type GetMediaLookFitRow struct {
+	ID               string  `json:"id"`
+	OriginalFilename string  `json:"original_filename"`
+	AltText          string  `json:"alt_text"`
+	Width            *int32  `json:"width"`
+	Height           *int32  `json:"height"`
+	HasAlpha         *bool   `json:"has_alpha"`
+	SubjectBox       []int32 `json:"subject_box"`
+	MasterKey        *string `json:"master_key"`
+	Variants         []byte  `json:"variants"`
+}
+
+// What fitting a picture to the look frame needs: its size, whether it has see-through pixels, the box around the
+// model, where its master copy is, and its pictures.
+func (q *Queries) GetMediaLookFit(ctx context.Context, id string) (GetMediaLookFitRow, error) {
+	row := q.db.QueryRow(ctx, getMediaLookFit, id)
+	var i GetMediaLookFitRow
+	err := row.Scan(
+		&i.ID,
+		&i.OriginalFilename,
+		&i.AltText,
+		&i.Width,
+		&i.Height,
+		&i.HasAlpha,
+		&i.SubjectBox,
+		&i.MasterKey,
+		&i.Variants,
 	)
 	return i, err
 }

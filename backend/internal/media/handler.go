@@ -38,6 +38,9 @@ func Routes(r chi.Router, s *Service) {
 	manage.Delete("/media/uploads/{id}", h.discardUpload)
 	manage.Post("/media/{id}/confirm", h.confirm)
 	manage.Post("/media/{id}/restore", h.restore)
+	// Only people who may make the fitted photo read the frame: reading an older photo saves what its pixels say.
+	manage.Get("/media/{id}/look-fit", h.lookFit)
+	manage.Post("/media/{id}/look-fit", h.fitLook)
 	manage.Patch("/media/{id}", h.update)
 	manage.Delete("/media/{id}", h.remove)
 	view.Get("/media", h.list)
@@ -62,9 +65,13 @@ func IsLongRoute(r *http.Request) bool {
 		return false
 	}
 	switch r.Method {
+	case http.MethodGet:
+		// Reading an older photo for the look frame may fetch its stored copy.
+		id, tail, _ := strings.Cut(rest, "/")
+		return id != "" && tail == "look-fit"
 	case http.MethodPost:
 		id, tail, _ := strings.Cut(rest, "/")
-		return id != "" && tail == "confirm"
+		return id != "" && (tail == "confirm" || tail == "look-fit")
 	case http.MethodPatch:
 		return !strings.Contains(rest, "/")
 	}
@@ -149,6 +156,40 @@ func (h *handler) confirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a, err := h.s.Confirm(r.Context(), actorOf(r), id, req.AltText)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, a)
+}
+
+func (h *handler) lookFit(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(w, r)
+	if !ok {
+		return
+	}
+	f, err := h.s.LookFit(r.Context(), id)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, f)
+}
+
+type fitLookRequest struct {
+	Place *process.LookPlace `json:"place" validate:"required"`
+}
+
+func (h *handler) fitLook(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(w, r)
+	if !ok {
+		return
+	}
+	var req fitLookRequest
+	if !httpapi.DecodeStatus(w, r, &req, http.StatusBadRequest) {
+		return
+	}
+	a, err := h.s.FitLook(r.Context(), actorOf(r), id, *req.Place)
 	if err != nil {
 		httpapi.Fail(w, r, err)
 		return

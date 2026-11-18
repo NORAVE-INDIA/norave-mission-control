@@ -20,9 +20,25 @@ type fakeOps struct {
 	unlocked []string
 	system   []bool
 	labelled []string
+	// emptyTeam makes List return nobody, as on a brand new database.
+	emptyTeam bool
+	invited   []team.InviteInput
+}
+
+func (f *fakeOps) Invite(_ context.Context, a team.Actor, in team.InviteInput) (team.InviteResult, error) {
+	f.invited = append(f.invited, in)
+	f.system = append(f.system, a.System)
+	f.labelled = append(f.labelled, a.Name)
+	return team.InviteResult{
+		Member:     team.Member{FullName: in.FullName, Email: in.Email, Role: in.Role, Status: "invited"},
+		InviteLink: team.InviteLink{URL: "https://mc.example.com/invite/first", ExpiresAt: time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC)},
+	}, nil
 }
 
 func (f *fakeOps) List(context.Context) ([]team.Member, error) {
+	if f.emptyTeam {
+		return nil, nil
+	}
 	return []team.Member{
 		{FullName: "Simran Dhindsa", Email: "s@example.com", Role: "owner", Status: "active", TwoFactor: true},
 		{FullName: "Akash Boparai", Email: "a@example.com", Role: "owner", Status: "invited"},
@@ -149,9 +165,58 @@ func TestListShowsNamesRolesStatusAndTwoFactor(t *testing.T) {
 }
 
 func TestRunRejectsBadArguments(t *testing.T) {
-	for _, args := range [][]string{nil, {"nope"}, {"invite"}, {"invite", "a", "b"}, {"list", "extra"}, {"reset-2fa"}, {"unlock"}, {"unlock", "a", "b"}} {
+	for _, args := range [][]string{nil, {"nope"}, {"invite"}, {"invite", "a", "b"}, {"list", "extra"}, {"reset-2fa"}, {"unlock"}, {"unlock", "a", "b"}, {"first-owner"}, {"first-owner", "a@example.com"}} {
 		if err := run(args); err == nil {
 			t.Errorf("run(%v) should be refused", args)
+		}
+	}
+}
+
+func TestFirstOwnerMakesTheOnlyOwnerOnAnEmptyTeam(t *testing.T) {
+	f := &fakeOps{emptyTeam: true}
+	var out bytes.Buffer
+	err := execute(context.Background(), f, []string{"first-owner", " s@example.com ", "Simran", "Dhindsa"}, strings.NewReader(""), &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.invited) != 1 {
+		t.Fatalf("invited = %v", f.invited)
+	}
+	got := f.invited[0]
+	if got.Email != "s@example.com" || got.FullName != "Simran Dhindsa" || got.Role != "owner" {
+		t.Fatalf("invite = %+v", got)
+	}
+	if !f.system[0] || !strings.HasPrefix(f.labelled[0], "command line (") {
+		t.Fatalf("must act as the command line: system=%v label=%v", f.system, f.labelled)
+	}
+	for _, want := range []string{"Simran Dhindsa", "https://mc.example.com/invite/first", "3:30 PM"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output missing %q: %q", want, out.String())
+		}
+	}
+}
+
+func TestFirstOwnerRefusedOnceAnyoneIsOnTheTeam(t *testing.T) {
+	f := &fakeOps{} // List returns two people
+	err := execute(context.Background(), f, []string{"first-owner", "x@example.com", "Someone"}, strings.NewReader(""), &bytes.Buffer{})
+	if err == nil || len(f.invited) != 0 {
+		t.Fatalf("a team with people must refuse a first owner: err=%v invited=%v", err, f.invited)
+	}
+	if !strings.Contains(err.Error(), "2 people") {
+		t.Fatalf("the refusal should say why: %v", err)
+	}
+}
+
+func TestFirstOwnerChecksEmailAndName(t *testing.T) {
+	for _, args := range [][]string{
+		{"first-owner", "not-an-email", "Simran"},
+		{"first-owner", "Simran <s@example.com>", "Simran"},
+		{"first-owner", "s@example.com", "  "},
+		{"first-owner", "s@gmail", "Simran"},
+	} {
+		f := &fakeOps{emptyTeam: true}
+		if err := execute(context.Background(), f, args, strings.NewReader(""), &bytes.Buffer{}); err == nil || len(f.invited) != 0 {
+			t.Errorf("%v should be refused: err=%v invited=%v", args, err, f.invited)
 		}
 	}
 }

@@ -635,11 +635,12 @@ type CatalogVariantPrice struct {
 }
 
 type CommerceBag struct {
-	ID        *string            `json:"id"`
-	VisitID   *string            `json:"visit_id"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
-	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	ID         *string            `json:"id"`
+	VisitID    *string            `json:"visit_id"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+	CustomerID *string            `json:"customer_id"`
 }
 
 type CommerceBagLine struct {
@@ -655,15 +656,28 @@ type CommerceBagLine struct {
 }
 
 type CommerceCustomer struct {
-	ID           *string            `json:"id"`
-	Email        string             `json:"email"`
-	FullName     *string            `json:"full_name"`
-	Phone        *string            `json:"phone"`
-	AnonymisedAt pgtype.Timestamptz `json:"anonymised_at"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
-	ContactOk    *bool              `json:"contact_ok"`
-	FirstVisitID *string            `json:"first_visit_id"`
+	ID              *string            `json:"id"`
+	Email           string             `json:"email"`
+	FullName        *string            `json:"full_name"`
+	Phone           *string            `json:"phone"`
+	AnonymisedAt    pgtype.Timestamptz `json:"anonymised_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	ContactOk       *bool              `json:"contact_ok"`
+	FirstVisitID    *string            `json:"first_visit_id"`
+	SignedUpAt      pgtype.Timestamptz `json:"signed_up_at"`
+	LastSignInAt    pgtype.Timestamptz `json:"last_sign_in_at"`
+	SignInBlockedAt pgtype.Timestamptz `json:"sign_in_blocked_at"`
+	TermsAcceptedAt pgtype.Timestamptz `json:"terms_accepted_at"`
+	ContactOkAt     pgtype.Timestamptz `json:"contact_ok_at"`
+}
+
+type CommerceCustomerIdentity struct {
+	ID         *string            `json:"id"`
+	CustomerID *string            `json:"customer_id"`
+	Provider   *string            `json:"provider"`
+	LinkedAt   pgtype.Timestamptz `json:"linked_at"`
+	LastUsedAt pgtype.Timestamptz `json:"last_used_at"`
 }
 
 type CommerceCustomerVisitor struct {
@@ -729,6 +743,25 @@ type CommerceOrderLine struct {
 	Quantity       *int32             `json:"quantity"`
 	LineTotalPaise *int64             `json:"line_total_paise"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type CommerceShopperSession struct {
+	ID                *string            `json:"id"`
+	CustomerID        *string            `json:"customer_id"`
+	Device            *string            `json:"device"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	LastSeenAt        pgtype.Timestamptz `json:"last_seen_at"`
+	IdleExpiresAt     pgtype.Timestamptz `json:"idle_expires_at"`
+	AbsoluteExpiresAt pgtype.Timestamptz `json:"absolute_expires_at"`
+}
+
+type CommerceSignIn struct {
+	ID         *int64             `json:"id"`
+	CustomerID *string            `json:"customer_id"`
+	VisitID    *string            `json:"visit_id"`
+	Method     *string            `json:"method"`
+	IsNew      *bool              `json:"is_new"`
+	At         pgtype.Timestamptz `json:"at"`
 }
 
 type ContentPublicSiteV1 struct {

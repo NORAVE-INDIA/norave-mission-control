@@ -27,7 +27,35 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Which parts changed, so a push builds and tests only those (spend rule, 2026-11-17: GitHub's free
+  # 2,000 minutes a month). A change outside backend/, frontend/ and edge/ (this file, for example), a
+  # pull request, a production run or a first push runs everything.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.diff.outputs.backend }}
+      frontend: ${{ steps.diff.outputs.frontend }}
+      edge: ${{ steps.diff.outputs.edge }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          all() { for p in backend frontend edge; do echo "$p=true" >> "$GITHUB_OUTPUT"; done; echo "Running every part"; }
+          if [ "$GITHUB_EVENT_NAME" != push ] || [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then all; exit 0; fi
+          files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+          if echo "$files" | grep -qvE '^(backend|frontend|edge|docs)/|\.md$'; then all; exit 0; fi
+          for p in backend frontend edge; do
+            if echo "$files" | grep -q "^$p/"; then echo "$p=true"; else echo "$p=false"; fi >> "$GITHUB_OUTPUT"
+          done
+          cat "$GITHUB_OUTPUT"
+
   backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -51,6 +79,8 @@ jobs:
           go-version-file: backend/go.mod
 
   frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -69,6 +99,8 @@ jobs:
       - run: npm run build
 
   edge:
+    needs: changes
+    if: needs.changes.outputs.edge == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -81,8 +113,12 @@ jobs:
       - run: npm test
 
   deploy-staging:
-    needs: [backend, frontend, edge]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.GCP_PROJECT_ID != ''
+    needs: [changes, backend, frontend, edge]
+    # Runs when the checks of every changed part passed (an unchanged part's checks are skipped, not failed).
+    if: >-
+      always() && !cancelled() && !contains(needs.*.result, 'failure') &&
+      github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.GCP_PROJECT_ID != '' &&
+      (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -107,6 +143,7 @@ jobs:
       - uses: docker/setup-buildx-action@v4
 
       - name: Build and push the API image
+        if: needs.changes.outputs.backend == 'true'
         uses: docker/build-push-action@v7
         with:
           context: backend
@@ -117,6 +154,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=mc-api
 
       - name: Build and push the website image
+        if: needs.changes.outputs.frontend == 'true'
         uses: docker/build-push-action@v7
         with:
           context: frontend
@@ -130,6 +168,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=mc-web
 
       - name: Run database migrations
+        if: needs.changes.outputs.backend == 'true'
         run: |
           gcloud run jobs deploy mc-migrate --quiet --project "$PROJECT" --region "$REGION" \
             --image "$IMAGES/mc-api:$TAG" --command /app/migrate --args up \
@@ -140,6 +179,7 @@ jobs:
           gcloud run jobs execute mc-migrate --quiet --project "$PROJECT" --region "$REGION" --wait
 
       - name: Deploy the API
+        if: needs.changes.outputs.backend == 'true'
         env:
           R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
           MEDIA_PUBLIC_BASE_URL: ${{ vars.MEDIA_PUBLIC_BASE_URL }}
@@ -194,6 +234,7 @@ jobs:
           echo "WORKER_SECRETS=$WORKER_SECRETS" >> "$GITHUB_ENV"
 
       - name: Deploy the worker job
+        if: needs.changes.outputs.backend == 'true'
         run: |
           # Cloud Scheduler (mc-jobs-tick, set up by gcp-staging-setup.sh) starts this job every 30 minutes.
           # "worker tick" runs every periodic job that is due, today the media upload cleanup.
@@ -205,6 +246,7 @@ jobs:
             --cpu 1 --memory 512Mi --max-retries 0 --task-timeout 600s
 
       - name: Deploy the website
+        if: needs.changes.outputs.frontend == 'true'
         run: |
           API_URL=$(gcloud run services describe mc-api --project "$PROJECT" --region "$REGION" --format 'value(status.url)')
           gcloud run deploy mc-web --quiet --project "$PROJECT" --region "$REGION" \
@@ -399,9 +441,11 @@ jobs:
 
       - name: Brand photographs load through the image resizer
         run: |
-          # Until Cloudflare sends mc.norave.in to production (P3) there is no public address to check.
-          live=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$PUBLIC_URL/" || true)
-          case "$live" in 2*|3*) ;; *) echo "$PUBLIC_URL is not live yet ($live), skipped"; exit 0 ;; esac
+          # Skipped while the public address is not live, and in production, where Cloudflare Access asks every
+          # visitor (this runner too) to sign in first, so a robot cannot load the photo there.
+          live=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 10 "$PUBLIC_URL/" || true)
+          case "$live" in *cloudflareaccess.com*) echo "Behind Cloudflare Access, skipped"; exit 0 ;; esac
+          case "${live%% *}" in 2*|3*) ;; *) echo "$PUBLIC_URL is not live yet ($live), skipped"; exit 0 ;; esac
           # The resizer fetches the photo from the website itself. If that inner request is refused,
           # the dashboard photograph is blank while every page still answers 200, so check it here.
           code=$(curl -s -o /dev/null -w '%{http_code}' "$PUBLIC_URL/_next/image?url=%2Fbrand%2Fboots.webp&w=640&q=75")

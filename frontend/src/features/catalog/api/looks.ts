@@ -3,6 +3,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
+import { PROCESSING_TIMEOUT_MS } from "@/features/media/api/hooks";
+import { mediaKeys } from "@/features/media/api/keys";
+import { mediaAssetSchema } from "@/features/media/api/schemas";
 import { apiGet, apiSend, noContent } from "@/lib/api/client";
 
 /** Looks (S6h): one photo tagged with up to 8 products by pins. Every change is live at once, like stock. */
@@ -62,7 +65,52 @@ export const lookKeys = {
   details: () => [...lookKeys.all, "detail"] as const,
   detail: (id: string) => [...lookKeys.details(), id] as const,
   ofProduct: (productId: string) => [...lookKeys.all, "product", productId] as const,
+  /** Kept outside `all`, so saving a look never reloads the frame of the dialog that is closing. */
+  fit: (assetId: string) => ["catalog", "look-fit", assetId] as const,
 };
+
+const placeSchema = z.object({ height: z.number(), x: z.number(), y: z.number() });
+
+/** How a cut-out can be placed on the look frame: the photo, the box round the model, and the limits. */
+export const lookFitSchema = z.object({
+  image_url: z.string(),
+  width: z.number(),
+  height: z.number(),
+  subject: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+  min_height: z.number(),
+  max_height: z.number(),
+  edge_gap: z.number(),
+  side_gap: z.number(),
+  centre_drift: z.number(),
+  /** The house place, where every fitted look stands unless moved. */
+  place: placeSchema,
+});
+export type LookFit = z.infer<typeof lookFitSchema>;
+
+/** The look frame for a photo. A refusal (a solid background, a photo too small) comes back as the error, in plain words. */
+export function useLookFit(assetId: string | null) {
+  return useQuery({
+    queryKey: lookKeys.fit(assetId ?? ""),
+    enabled: assetId !== null,
+    retry: false,
+    queryFn: ({ signal }) => apiGet(`/v1/media/${enc(assetId ?? "")}/look-fit`, lookFitSchema, signal, { timeoutMs: PROCESSING_TIMEOUT_MS }),
+  });
+}
+
+/**
+ * Fits the photo to the look frame at the chosen place (a new photo in the media library, the original kept), then
+ * adds the look from it. Fitting the same photo to the same place twice reuses the photo made the first time.
+ */
+export function useFitAndCreateLook() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ assetId, place }: { assetId: string; place: { height: number; x: number; y: number } }) => {
+      const fitted = await apiSend("POST", `/v1/media/${enc(assetId)}/look-fit`, { place }, mediaAssetSchema, { timeoutMs: PROCESSING_TIMEOUT_MS });
+      return apiSend("POST", "/v1/looks", { asset_id: fitted.id }, lookSchema);
+    },
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: lookKeys.all }), qc.invalidateQueries({ queryKey: mediaKeys.all })]),
+  });
+}
 
 const enc = encodeURIComponent;
 

@@ -45,7 +45,7 @@ LIMIT 1;
 
 -- name: GetMediaCutout :one
 -- What is known about a picture as a cut-out, and where its master copy is, to read it once when it is not known.
-SELECT id, master_key, clear_corners, subject_box FROM catalog.media_assets
+SELECT id, master_key, clear_corners, subject_box, width FROM catalog.media_assets
 WHERE id = $1 AND status = 'ready' AND deleted_at IS NULL;
 
 -- name: SetMediaCutout :exec
@@ -137,3 +137,10 @@ SELECT id FROM catalog.media_assets
 WHERE status = 'pending' AND created_at < sqlc.arg(cutoff)::timestamptz
   AND (sqlc.narg(owner)::uuid IS NULL OR uploaded_by = sqlc.narg(owner)::uuid)
 ORDER BY created_at LIMIT sqlc.arg(max_rows)::int;
+
+-- name: GetMediaLookFit :one
+-- What fitting a picture to the look frame needs: its size, whether it has see-through pixels, the box around the
+-- model, where its master copy is, and its pictures.
+SELECT id, original_filename, alt_text, width, height, has_alpha, subject_box, master_key, variants
+FROM catalog.media_assets
+WHERE id = $1 AND status = 'ready' AND deleted_at IS NULL;

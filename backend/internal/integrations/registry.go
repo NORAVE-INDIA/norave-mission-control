@@ -93,7 +93,7 @@ func TurnstileLike(key string) Integration {
 	return in
 }
 
-// Registry is the ordered list of integrations. Turnstile is live; the others
+// Registry is the ordered list of integrations. Turnstile and Google sign in are live; the others
 // answer NOT_YET_AVAILABLE until their own step switches them on.
 func Registry() []Integration {
 	return []Integration{
@@ -105,6 +105,15 @@ func Registry() []Integration {
 				{Key: "secret_key", Label: "Secret key", Secret: true, Store: true},
 			},
 			Tester: TurnstileTester{},
+		},
+		{
+			Key: GoogleSignInKey, Name: "Google sign in",
+			Description: "Lets shoppers sign in to the store with their Google account. Made in the Google Cloud console as an OAuth client of the Web application kind.",
+			Fields: []Field{
+				{Key: "client_id", Label: "Client ID", Store: true},
+				{Key: "client_secret", Label: "Client secret", Secret: true, Store: true},
+			},
+			Tester: GoogleSignInTester{},
 		},
 		{
 			Key: "razorpay", Name: "Razorpay", AvailableIn: "S17",
@@ -134,10 +143,10 @@ func Registry() []Integration {
 		},
 		{
 			Key: GmailKey, Name: "Gmail",
-			Description: "Emails invites and invoices from a Gmail address to anyone, with no domain needed. Use an app password from the Google account (Security, then App passwords), not the normal password. Google allows about 500 emails a day. When Gmail is set up it is used instead of Resend.",
+			Description: "Emails invites and invoices, and the store's sign in codes for shoppers, from a Gmail address to anyone, with no domain needed. Use an app password from the Google account (Security, then App passwords), not the normal password. Google allows about 500 emails a day. When Gmail is set up it is used instead of Resend.",
 			Fields: []Field{
-				{Key: "address", Label: "Gmail address"},
-				{Key: "app_password", Label: "App password", Secret: true, Squash: true},
+				{Key: "address", Label: "Gmail address", Store: true},
+				{Key: "app_password", Label: "App password", Secret: true, Squash: true, Store: true},
 			},
 			Tester: GmailTester{},
 		},

@@ -265,7 +265,7 @@ func (s *Service) CreateLook(ctx context.Context, actor Actor, assetID, title st
 		if a.Width == nil || a.Height == nil {
 			return unprocessable("LOOK_PHOTO_NOT_IMAGE", "asset_id", "A look needs a photo.")
 		}
-		if p := lookPhotoProblem(int(*a.Width), int(*a.Height), a.ClearCorners, a.SubjectBox); p != nil {
+		if p := lookPhotoProblem(int(*a.Width), int(*a.Height), a.ClearCorners, a.HasAlpha, a.SubjectBox); p != nil {
 			return p
 		}
 		if id, err = q.InsertLook(ctx, dbq.InsertLookParams{AssetID: assetID, Title: title, Position: n}); err != nil {

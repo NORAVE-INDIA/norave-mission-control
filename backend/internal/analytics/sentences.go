@@ -147,6 +147,23 @@ func (n Names) action(e Event) (string, bool) {
 		return "changed " + n.bagPiece(p, false) + " to " + quantity(p) + " in the bag", true
 	case "bag_remove":
 		return "removed " + n.bagPiece(p, false) + " from the bag", true
+	// Shopper accounts (S8b). The store writes no name or email on these, and none is shown.
+	case "account_signed_up":
+		return "signed up with Google", true
+	case "account_signed_in":
+		return "signed in with Google", true
+	case "account_signed_out":
+		return "signed out", true
+	case "account_deleted":
+		return "deleted their account", true
+	case "account_signed_up_code":
+		return "signed up with an email code", true
+	case "account_signed_in_code":
+		return "signed in with an email code", true
+	case "account_signed_in_password":
+		return "signed in with a password", true
+	case "account_password_set":
+		return "set a password", true
 	case "notice":
 		switch str(p["choice"]) {
 		case "all":
@@ -224,6 +241,12 @@ func (n Names) page(path string) string {
 		return "search"
 	case "/contact":
 		return "the contact page"
+	case "/sign-in":
+		return "the sign in page"
+	case "/account":
+		return "their account"
+	case "/account/welcome":
+		return "the welcome after signing up"
 	}
 	if slug, ok := strings.CutPrefix(path, "/products/"); ok && !strings.Contains(slug, "/") {
 		return n.product(slug)

@@ -19,8 +19,8 @@ func TestRegistry(t *testing.T) {
 			t.Fatalf("duplicate integration %s", in.Key)
 		}
 		seen[in.Key] = true
-		if in.Live() != (in.Key == "turnstile" || in.Key == "amazon" || in.Key == "google_places" || in.Key == "resend" || in.Key == "gmail") {
-			t.Errorf("%s: only turnstile, amazon, google_places, resend and gmail are live today", in.Key)
+		if in.Live() != (in.Key == "turnstile" || in.Key == GoogleSignInKey || in.Key == "amazon" || in.Key == "google_places" || in.Key == "resend" || in.Key == "gmail") {
+			t.Errorf("%s: only turnstile, google_signin, amazon, google_places, resend and gmail are live today", in.Key)
 		}
 		if in.Live() && in.Tester == nil {
 			t.Errorf("%s is live and needs a tester", in.Key)
@@ -37,10 +37,17 @@ func TestRegistry(t *testing.T) {
 			}
 		}
 	}
-	for _, key := range []string{"turnstile", "razorpay", "shiprocket", "resend", "gmail", "amazon", "google_places"} {
+	for _, key := range []string{"turnstile", GoogleSignInKey, "razorpay", "shiprocket", "resend", "gmail", "amazon", "google_places"} {
 		if _, ok := Find(key); !ok {
 			t.Errorf("%s missing", key)
 		}
+	}
+	gs, _ := Find(GoogleSignInKey)
+	if id, _ := gs.Field("client_id"); gs.StoreName(id) != "google_signin_client_id" || !id.Store || id.Secret {
+		t.Fatalf("google sign in client ID field wrong: %+v", id)
+	}
+	if sec, _ := gs.Field("client_secret"); gs.StoreName(sec) != "google_signin_client_secret" || !sec.Store || !sec.Secret {
+		t.Fatalf("google sign in secret field wrong: %+v", sec)
 	}
 	tr, _ := Find("turnstile")
 	f, _ := tr.Field("secret_key")
