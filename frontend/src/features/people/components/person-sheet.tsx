@@ -18,7 +18,14 @@ import { usePerson, useRemovePerson } from "../api/hooks";
 import type { Join, PersonVisit } from "../api/schemas";
 import { REMOVED_TEXT, whoText } from "../lib/people";
 import { AccountPart } from "./account-part";
+import { ActivityPart } from "./activity-part";
 import { Fact } from "./fact";
+
+/** "Agreed to be contacted, changed 18 Nov 2026", with the day only when the shopper changed it from their account. */
+function contactText(ok: boolean, at: string | null): string {
+  const base = ok ? "Agreed to be contacted" : "Has not agreed to be contacted";
+  return at ? `${base}, changed ${formatDateIst(new Date(at))}` : base;
+}
 
 function ListLine({ join }: { join: Join }) {
   return (
@@ -93,11 +100,12 @@ export function PersonSheet({ id, onClose }: { id: string | null; onClose: () =>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-b border-border p-4 sm:p-5">
               {person.phone ? <Fact label="Mobile number" value={person.phone} /> : null}
               {person.email ? <Fact label="Email" value={person.email} /> : null}
-              <Fact label="Contact" value={person.contact_ok ? "Agreed to be contacted" : "Has not agreed to be contacted"} />
+              <Fact label="Contact" value={contactText(person.contact_ok, detail.data?.contact_ok_at ?? null)} />
               <Fact label="First came from" value={person.source || "Not known"} />
               <Fact label="Place" value={person.city || "Not known"} />
             </dl>
             {detail.data?.account ? <AccountPart personId={person.id} name={person.name || person.email} account={detail.data.account} /> : null}
+            {detail.data ? <ActivityPart activity={detail.data.activity} /> : null}
             <div className="border-b border-border p-4 sm:p-5">
               <h3 className="mb-1 text-sm font-medium text-foreground">Lists</h3>
               {person.lists.length === 0 ? (

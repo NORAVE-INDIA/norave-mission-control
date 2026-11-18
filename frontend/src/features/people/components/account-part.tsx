@@ -11,7 +11,7 @@ import { formatDateIst, formatDateTime } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 
 import { type AccountAction, useAccountAction } from "../api/hooks";
-import type { Account, Device } from "../api/schemas";
+import type { Account, BagLine, Device } from "../api/schemas";
 import { ACCOUNT_ACTIONS_REFUSED, methodText, piecesText, waysInText } from "../lib/people";
 import { Fact } from "./fact";
 
@@ -57,6 +57,21 @@ function Avatar({ photo, name }: { photo: string; name: string }) {
   );
 }
 
+/** One piece in the bag: its name, then size, colour and how many at today's price. */
+function BagLineItem({ line }: { line: BagLine }) {
+  const what = [line.size && `Size ${line.size}`, line.colour].filter(Boolean).join(", ");
+  const price = line.price_paise === null ? "No longer on the store" : `${line.quantity} × ${formatPaise(line.price_paise)}`;
+  return (
+    <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b border-border py-2.5 last:border-b-0">
+      <span className="grid">
+        <span className="text-sm text-foreground">{line.name}</span>
+        {what ? <span className="text-xs text-muted-foreground">{what}</span> : null}
+      </span>
+      <span className="text-xs text-muted-foreground tabular-nums">{price}</span>
+    </li>
+  );
+}
+
 function DeviceLine({ device }: { device: Device }) {
   return (
     <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b border-border py-2.5 last:border-b-0">
@@ -98,6 +113,16 @@ export function AccountPart({ personId, name, account }: { personId: string; nam
         <Fact label="Bag now" value={account.bag ? `${piecesText(account.bag.pieces)}${account.bag.value_paise > 0 ? `, ${formatPaise(account.bag.value_paise)}` : ""}` : "Empty"} />
         {account.terms_accepted_at ? <Fact label="Terms accepted" value={formatDateIst(new Date(account.terms_accepted_at))} /> : null}
       </dl>
+      {account.bag && account.bag.lines.length > 0 ? (
+        <>
+          <h4 className="mt-5 mb-1 text-sm font-medium text-foreground">In the bag</h4>
+          <ul aria-label="Pieces in this shopper's bag">
+            {account.bag.lines.map((l, i) => (
+              <BagLineItem key={i} line={l} />
+            ))}
+          </ul>
+        </>
+      ) : null}
       <h4 className="mt-5 mb-1 text-sm font-medium text-foreground">Signed in on</h4>
       {account.devices.length === 0 ? (
         <p className="text-sm text-muted-foreground">Not signed in on any device now.</p>

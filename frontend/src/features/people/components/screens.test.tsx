@@ -158,7 +158,7 @@ const account = (over: Record<string, unknown> = {}) => ({
   contact_ok_at: null,
   photo_url: "",
   devices: [{ id: "s1", name: "iPhone, Safari", signed_in_at: "2026-11-16T06:30:00Z", last_seen_at: "2026-11-18T04:00:00Z" }],
-  bag: { pieces: 2, value_paise: 299800, updated_at: "2026-11-17T10:00:00Z" },
+  bag: { pieces: 2, value_paise: 299800, updated_at: "2026-11-17T10:00:00Z", lines: [{ name: "Ranch Hat", size: "M", colour: "Black", quantity: 2, price_paise: 149900 }] },
   ...over,
 });
 const shopper = (over: Record<string, unknown> = {}) => person({ name: "Asha Kaur", phone: "", lists: [], account: { signed_up_at: "2026-11-16T06:30:00Z", google: true, blocked: false }, ...over });
@@ -194,7 +194,7 @@ describe("People with accounts", () => {
         }
         return undefined;
       },
-      (url) => (url.endsWith("/v1/people/c1") ? [200, { person: shopper(), account: account(blocked ? { blocked_at: "2026-11-18T05:00:00Z", devices: [] } : {}), visits: [] }] : undefined),
+      (url) => (url.endsWith("/v1/people/c1") ? [200, { person: shopper(), contact_ok_at: "2026-11-17T06:30:00Z", account: account(blocked ? { blocked_at: "2026-11-18T05:00:00Z", devices: [] } : {}), activity: { visits: 4, last_seen_at: "2026-11-18T04:00:00Z", pages: 12, products: [{ name: "Ranch Hat", slug: "ranch-hat", visits: 3, last_at: "2026-11-18T04:00:00Z" }] }, visits: [] }] : undefined),
     ]);
     show(<PeopleView />);
     await user.click(within(await screen.findByRole("table", { name: "People" })).getByText("Asha Kaur"));
@@ -203,6 +203,13 @@ describe("People with accounts", () => {
     expect(screen.getByText("Google or an email code")).toBeInTheDocument();
     expect(screen.getByText("2 pieces, ₹2,998")).toBeInTheDocument();
     expect(screen.getByText(/with Google$/)).toBeInTheDocument();
+    const bag = screen.getByRole("list", { name: "Pieces in this shopper's bag" });
+    expect(within(bag).getByText("Ranch Hat")).toBeInTheDocument();
+    expect(within(bag).getByText("Size M, Black")).toBeInTheDocument();
+    expect(within(bag).getByText("2 × ₹1,499")).toBeInTheDocument();
+    expect(screen.getByText("Agreed to be contacted, changed 17 Nov 2026")).toBeInTheDocument();
+    expect(screen.getByText("12")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Products this person looked at most" })).getByText("On 3 visits, last 18 Nov 2026")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Sign out everywhere" }));
     expect(screen.getByText("They are signed out on every device. Their bag stays with the account, and they can sign in again.")).toBeInTheDocument();
     await user.click(screen.getAllByRole("button", { name: "Sign out everywhere" }).at(-1)!);
