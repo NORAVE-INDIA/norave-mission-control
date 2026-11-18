@@ -101,7 +101,7 @@ export function ListSheet({ list, onClose }: { list: ListRow | null; onClose: ()
           <>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-b border-border p-4 sm:grid-cols-3 sm:p-5">
               <Stat label="People" value={String(list.people)} />
-              <Stat label="Agreed to be contacted" value={String(list.agreed)} />
+              <Stat label="Agreed to be told" value={String(list.agreed)} />
               <Stat label="Joined today" value={String(list.today)} />
               <Stat label="Last 7 days" value={String(list.week)} />
               <Stat label="Not told yet" value={String(list.untold)} />
@@ -121,7 +121,7 @@ export function ListSheet({ list, onClose }: { list: ListRow | null; onClose: ()
               ) : (
                 <DaysSkeleton />
               )}
-              {manage ? <p className="text-xs text-muted-foreground">The download holds only people who agreed to be contacted.</p> : null}
+              {manage ? <p className="text-xs text-muted-foreground">The download holds only people who agreed to be contacted or asked to be told about this one.</p> : null}
             </div>
           </>
         ) : null}

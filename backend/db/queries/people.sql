@@ -69,7 +69,8 @@ ORDER BY v.id, c.created_at;
 WITH j AS (
   SELECT j.list_kind, j.list_id,
          count(*)::int AS people,
-         count(*) FILTER (WHERE c.contact_ok)::int AS agreed,
+         -- Agreed to be told about this list: agreed in general, or a signed in shopper's yes to this list (S8b-3).
+         count(*) FILTER (WHERE c.contact_ok OR j.told_ok)::int AS agreed,
          count(*) FILTER (WHERE j.joined_at >= sqlc.arg(today_from)::timestamptz)::int AS today,
          count(*) FILTER (WHERE j.joined_at >= sqlc.arg(week_from)::timestamptz)::int AS week,
          count(*) FILTER (WHERE j.told_at IS NULL)::int AS untold,
@@ -103,11 +104,11 @@ GROUP BY 1
 ORDER BY 1;
 
 -- name: PeopleListExport :many
--- Only the people who agreed to be contacted, oldest join first.
+-- Only the people who agreed to be contacted, or said yes to being told about this list (S8b-3), oldest join first.
 SELECT COALESCE(c.phone, '')::text AS phone, COALESCE(c.email::text, '')::text AS email, j.joined_at
 FROM commerce.list_joins j
 JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
-WHERE j.list_kind = sqlc.arg(kind)::text AND j.list_id = sqlc.arg(id)::uuid AND c.contact_ok
+WHERE j.list_kind = sqlc.arg(kind)::text AND j.list_id = sqlc.arg(id)::uuid AND (c.contact_ok OR j.told_ok)
 ORDER BY j.joined_at, j.id;
 
 -- name: PeopleMarkTold :execrows
