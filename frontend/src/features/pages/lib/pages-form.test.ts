@@ -12,6 +12,8 @@ import {
   legacyStarter,
   mapPagesError,
   newId,
+  partnersState,
+  setPartnersShown,
   samePages,
   sectionSummary,
   sectionsOf,
@@ -275,5 +277,32 @@ describe("the Person section", () => {
     expect(body.list[0].sections[0].updated).toBeUndefined();
     expect(sectionSummary(person({}))).toBe("Simran Dhindsa, Partner");
     expect(sectionSummary(person({ heading: "", eyebrow: "" }))).toBe("No name yet");
+  });
+});
+
+describe("the partners switch", () => {
+  const person = (hidden: boolean) => ({ ...blankSection("person"), hidden });
+  const text = blankSection("text");
+
+  it("has nothing to switch on a page without partners", () => {
+    expect(partnersState([text])).toBe("none");
+  });
+
+  it("is on when every partner shows, off when every one is hidden, mixed otherwise", () => {
+    expect(partnersState([text, person(false), person(false)])).toBe("shown");
+    expect(partnersState([person(true), person(true)])).toBe("hidden");
+    expect(partnersState([person(false), person(true)])).toBe("mixed");
+  });
+
+  it("shows or hides every partner at once and leaves other sections and the order alone", () => {
+    const before = [text, person(false), { ...text, id: "s_other", hidden: true }, person(true)];
+    const off = setPartnersShown(before, false);
+    expect(off.map((s) => s.id)).toEqual(before.map((s) => s.id));
+    expect(off.filter((s) => s.type === "person").every((s) => s.hidden)).toBe(true);
+    expect(off[0].hidden).toBe(false);
+    expect(off[2].hidden).toBe(true);
+    const on = setPartnersShown(off, true);
+    expect(on.filter((s) => s.type === "person").every((s) => !s.hidden)).toBe(true);
+    expect(on[2].hidden).toBe(true);
   });
 });

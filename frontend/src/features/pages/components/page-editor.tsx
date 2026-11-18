@@ -26,6 +26,7 @@ import { blankSection, HOME_ID, legacyStarter, mapPagesError, samePages, section
 import { type SectionType } from "../lib/sections";
 import { AddSectionSheet } from "./add-section-sheet";
 import { PageSettings } from "./page-settings";
+import { PartnersSwitch } from "./partners-switch";
 import { SectionList } from "./section-list";
 
 const SAVE_NOTE = "Some fields need a look. They are marked above.";
@@ -226,6 +227,7 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
                 {shown.sections}
               </p>
             ) : null}
+            <PartnersSwitch sections={sections} disabled={disabled} onChange={setSections} />
             {sections.length > 0 ? (
               <SectionList sections={sections} errors={shown} disabled={!canEdit} pending={isPending} justAdded={justAdded} onChange={setSections} />
             ) : (

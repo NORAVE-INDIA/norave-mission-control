@@ -109,7 +109,8 @@ CREATE TABLE commerce.list_joins (
   list_id uuid,
   visit_id uuid,
   joined_at timestamp with time zone,
-  told_at timestamp with time zone
+  told_at timestamp with time zone,
+  told_ok boolean
 );
 
 CREATE TABLE commerce.order_events (

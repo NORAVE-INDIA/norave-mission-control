@@ -19,9 +19,13 @@ type BagPiece struct {
 }
 
 // LeftBag is a bag nobody has changed for a day: what is in it, its value today and where its last visit came from.
+// SignedIn says it belongs to an account (S8b-3). PersonID names that person only for roles that may see People;
+// for everyone else it is left out of the answer.
 type LeftBag struct {
 	ID         string     `json:"id"`
 	UpdatedAt  time.Time  `json:"updated_at"`
+	SignedIn   bool       `json:"signed_in"`
+	PersonID   string     `json:"person_id,omitempty"`
 	Source     string     `json:"source"`
 	City       string     `json:"city"`
 	Device     string     `json:"device"`
@@ -42,8 +46,12 @@ type BagsLeft struct {
 }
 
 // leftBag reads one row: its pieces, how many, and their value today (pieces no longer on the store add nothing).
-func leftBag(r dbq.BagsLeftBehindRow) (LeftBag, error) {
-	b := LeftBag{ID: r.ID, Source: SourceLabel(r.Source, r.Campaign), City: r.City, Device: r.Device}
+// withPeople keeps whose bag it is; without it only the Signed in mark stays.
+func leftBag(r dbq.BagsLeftBehindRow, withPeople bool) (LeftBag, error) {
+	b := LeftBag{ID: r.ID, Source: SourceLabel(r.Source, r.Campaign), City: r.City, Device: r.Device, SignedIn: r.PersonID != ""}
+	if withPeople {
+		b.PersonID = r.PersonID
+	}
 	if r.UpdatedAt.Valid {
 		b.UpdatedAt = r.UpdatedAt.Time
 	}
@@ -59,8 +67,9 @@ func leftBag(r dbq.BagsLeftBehindRow) (LeftBag, error) {
 	return b, nil
 }
 
-// BagsLeft lists the newest bags left behind, with the totals over all of them.
-func (s *Service) BagsLeft(ctx context.Context) (BagsLeft, error) {
+// BagsLeft lists the newest bags left behind, with the totals over all of them. withPeople: the caller may see People,
+// so an account's bag names its person.
+func (s *Service) BagsLeft(ctx context.Context, withPeople bool) (BagsLeft, error) {
 	rows, err := s.q.BagsLeftBehind(ctx)
 	if err != nil {
 		return BagsLeft{}, fmt.Errorf("list bags left behind: %w", err)
@@ -71,7 +80,7 @@ func (s *Service) BagsLeft(ctx context.Context) (BagsLeft, error) {
 	}
 	out := BagsLeft{Bags: make([]LeftBag, 0, len(rows)), Count: int(t.Bags), Pieces: int(t.Pieces), ValuePaise: t.ValuePaise}
 	for _, r := range rows {
-		b, err := leftBag(r)
+		b, err := leftBag(r, withPeople)
 		if err != nil {
 			return BagsLeft{}, err
 		}

@@ -173,7 +173,7 @@ describe("Lists", () => {
     expect(screen.getByText("5 people joined in these days.")).toBeInTheDocument();
     // The count is text in each row, so the bars are left out of what a screen reader reads.
     expect(within(days).queryAllByRole("progressbar")).toHaveLength(0);
-    expect(screen.getByText("The download holds only people who agreed to be contacted.")).toBeInTheDocument();
+    expect(screen.getByText("The download holds only people who agreed to be contacted or asked to be told about this one.")).toBeInTheDocument();
     expect(screen.queryByText(/csv/i)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Mark as told" }));
     await user.click(within(await screen.findByRole("alertdialog", {}, { timeout: 2000 }).catch(() => screen.getByRole("dialog"))).getByRole("button", { name: "Mark as told" }));

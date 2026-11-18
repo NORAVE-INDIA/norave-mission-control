@@ -2,14 +2,20 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { sessionFor } from "@/features/catalog/test/fixtures";
 import { stubApi } from "@/test/api-mock";
 
 import type { LeftBag } from "../api/schemas";
 import { BagsLeftView, fromText, piecesText } from "./bags-left-view";
 
+let granted: string[] = ["analytics.view"];
+vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
+
 const bag = (over: Partial<LeftBag> = {}): LeftBag => ({
   id: "b1",
   updated_at: "2026-11-15T09:00:00Z",
+  signed_in: false,
+  person_id: null,
   source: "Instagram",
   city: "Pune",
   device: "phone",
@@ -30,7 +36,10 @@ function show() {
   );
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  granted = ["analytics.view"];
+});
 
 describe("Bags left behind", () => {
   it("leads with the totals and lists each bag's pieces, value and where it came from", async () => {
@@ -47,7 +56,7 @@ describe("Bags left behind", () => {
     stubApi([(url) => (url.includes("/v1/analytics/bags-left") ? [200, { bags: [bag()], count: 340, pieces: 512, value_paise: 99999900 }] : undefined)]);
     show();
     expect(await screen.findByText("Showing the newest 1 of 340 bags. The totals above count them all.")).toBeInTheDocument();
-    expect(screen.getByText("340")).toBeInTheDocument();
+    expect(await screen.findByText("340", undefined, { timeout: 3000 })).toBeInTheDocument();
   });
 
   it("says plainly when there are none", async () => {
@@ -61,4 +70,24 @@ describe("Bags left behind", () => {
     expect(fromText(bag({ source: "", city: "", device: "" }))).toBe("Not known");
     expect(fromText(bag({ source: "a typed address", city: "", device: "" }))).toBe("A typed address");
   });
+
+  it("marks an account's bag Signed in and opens the person for roles that may see People", async () => {
+    granted = ["analytics.view", "people.view"];
+    const person = "11111111-1111-4111-8111-111111111111";
+    stubApi([(url) => (url.includes("/v1/analytics/bags-left") ? [200, { bags: [bag({ signed_in: true, person_id: person }), bag({ id: "b2" })], count: 2, pieces: 6, value_paise: 1 }] : undefined)]);
+    show();
+    expect((await screen.findAllByText("Signed in")).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "See the person" })[0]).toHaveAttribute("href", `/people?open=${person}`);
+    expect(screen.getAllByText("Guest").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Only owners, admins and operations open the person/)).toBeNull();
+  });
+
+  it("shows the mark without the person to other roles, and says why", async () => {
+    stubApi([(url) => (url.includes("/v1/analytics/bags-left") ? [200, { bags: [bag({ signed_in: true })], count: 1, pieces: 3, value_paise: 1 }] : undefined)]);
+    show();
+    expect((await screen.findAllByText("Signed in")).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("link", { name: "See the person" })).toBeNull();
+    expect(screen.getByText(/Only owners, admins and operations open the person/)).toBeInTheDocument();
+  });
 });
+

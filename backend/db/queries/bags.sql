@@ -1,10 +1,11 @@
--- Bags left behind (S8a). Read only: the store keeps a bag per browser; Mission Control sees what is in the ones
--- nobody has touched for a day, never the key that opens them and never a person (a bag has none).
+-- Bags left behind (S8a). Read only: the store keeps a bag per browser, or per account once the shopper signs in
+-- (S8b-3); Mission Control sees what is in the ones nobody has touched for a day, never the key that opens them. A
+-- guest bag has no person; an account's bag says whose it is (shown only to roles that may see People).
 
 -- name: BagsLeftBehind :many
 -- Bags with something in them, last changed at least a day ago and not yet expired, newest first, with where their
 -- last visit came from and their pieces at today's price. A piece no longer on the store has no price.
-SELECT b.id::text AS id, b.updated_at,
+SELECT b.id::text AS id, b.updated_at, COALESCE(b.customer_id::text, '')::text AS person_id,
        COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign,
        COALESCE(v.city, '')::text AS city, COALESCE(v.device, '')::text AS device,
        json_agg(json_build_object(
@@ -21,7 +22,7 @@ LEFT JOIN catalog.variants cv ON cv.id = l.variant_id
 LEFT JOIN catalog.products p ON p.id = cv.product_id
 LEFT JOIN catalog_public.variants_v2 pv ON pv.id = l.variant_id
 WHERE b.updated_at < now() - interval '24 hours' AND b.expires_at > now()
-GROUP BY b.id, b.updated_at, v.source, v.campaign, v.city, v.device
+GROUP BY b.id, b.updated_at, b.customer_id, v.source, v.campaign, v.city, v.device
 ORDER BY b.updated_at DESC
 LIMIT 200;
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { ShoppingBasket } from "lucide-react";
+import Link from "next/link";
 
 import { EmptyState } from "@/components/shared/empty-state";
 import {
@@ -9,6 +10,8 @@ import {
   EntityTableSkeleton,
 } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
+import { Badge } from "@/components/ui/badge";
+import { useSession } from "@/features/auth/components/session-provider";
 import { formatStamp } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 
@@ -32,7 +35,27 @@ export function fromText(b: LeftBag): string {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : "Not known";
 }
 
+/** Whose bag: a guest's, or an account's (with the person for roles that may see People). */
+export function Owner({ bag }: { bag: LeftBag }) {
+  if (!bag.signed_in) return <span className="text-sm text-muted-foreground">Guest</span>;
+  return (
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <Badge variant="outline">Signed in</Badge>
+      {bag.person_id ? (
+        <Link href={`/people?open=${encodeURIComponent(bag.person_id)}`} className="text-sm text-foreground underline underline-offset-4">
+          See the person
+        </Link>
+      ) : null}
+    </span>
+  );
+}
+
 const COLUMNS: Column<LeftBag>[] = [
+  {
+    id: "who",
+    header: "Whose",
+    cell: (b) => <Owner bag={b} />,
+  },
   {
     id: "when",
     header: "Last changed",
@@ -68,11 +91,15 @@ const COLUMNS: Column<LeftBag>[] = [
 ];
 
 /**
- * Bags left behind: bags with something in them that nobody has changed for a day. A bag belongs to a browser, not a
- * person, so there is nobody to write to yet; the screen shows what people wanted and where they came from.
+ * Bags left behind: bags with something in them that nobody has changed for a day. A guest's bag belongs to a browser
+ * and has nobody behind it; a signed in shopper's bag shows Signed in, and roles that may see People can open the
+ * person. Nobody is written to from here (bag reminders need their own yes, S16c).
  */
 export function BagsLeftView() {
   const { data, isPending, error } = useBagsLeft();
+  const { can } = useSession();
+  // Said once under the list, never as a dead button: why the person does not open for this role.
+  const hiddenPeople = !can("people.view") && (data?.bags.some((b) => b.signed_in) ?? false);
   return (
     <>
       <PageHeader
@@ -122,9 +149,15 @@ export function BagsLeftView() {
                     <span>{formatStamp(b.updated_at)}</span>
                     <span>{fromText(b)}</span>
                   </span>
+                  <Owner bag={b} />
                 </div>
               )}
             />
+            {hiddenPeople ? (
+              <p className="text-sm text-muted-foreground">
+                Signed in means the bag belongs to a shopper&apos;s account. Only owners, admins and operations open the person.
+              </p>
+            ) : null}
             {data.count > data.bags.length ? (
               <p className="text-sm text-muted-foreground">
                 Showing the newest {data.bags.length} of {data.count} bags. The
