@@ -100,12 +100,10 @@ function EventRow({ event }: { event: OrderEvent }) {
   );
 }
 
-const W = [55, 70, 48, 65, 58, 72];
-
 export function OrderSkeleton() {
   return (
     <div aria-busy aria-label="Loading" className="grid gap-5 p-4 sm:p-5">
-      {W.map((_, i) => (
+      {Array.from({ length: 6 }, (_, i) => (
         <div key={i} className="flex justify-between gap-4">
           <Skeleton className={`h-4 ${skeletonWidth(i)}`} />
           <Skeleton className="h-4 w-14" />

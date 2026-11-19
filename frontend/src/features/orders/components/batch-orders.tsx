@@ -40,10 +40,14 @@ export function BatchOrders({ batchId }: { batchId: string }) {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
   const orders = useBatchOrders(batchId, page, size);
+  // Past the last page (the list shrank): back to the first page instead of saying there are none.
+  const pastEnd = Boolean(orders.data) && !orders.isPlaceholderData && orders.data?.items.length === 0 && page > 1;
+  // Set while rendering, React's way to adjust state from what just came back, so no effect runs a second render.
+  if (pastEnd) setPage(1);
 
   return (
     <Panel title="Orders" description="Orders holding pieces of this batch, newest first." className="[&>div]:p-0">
-      {orders.isPending ? (
+      {orders.isPending || pastEnd ? (
         <EntityTableSkeleton columns={COLUMNS.length} rows={3} />
       ) : orders.error ? (
         <p role="alert" className="p-4 text-sm text-danger">{errorMessage(orders.error)}</p>

@@ -185,6 +185,9 @@ func atOrNil(t pgtype.Timestamptz) *time.Time {
 	return &u
 }
 
+// likeEscape makes % and _ in a search plain letters, so "NRV_12" never matches "NRVA12".
+var likeEscape = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
 func orNil(s string) *string {
 	if s == "" {
 		return nil
@@ -202,7 +205,8 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 		return Page{}, invalid("q", "Search with up to 100 letters.")
 	}
 	rows, err := s.q.OrdersList(ctx, dbq.OrdersListParams{
-		Status: orNil(f.Status), Q: orNil(q), PageSize: int32(f.Size), PageOffset: int32((f.Page - 1) * f.Size),
+		Status: orNil(f.Status), Q: orNil(likeEscape.Replace(q)),
+		PageSize: int32(f.Size), PageOffset: int32((f.Page - 1) * f.Size), //nolint:gosec // checked by the handler
 	})
 	if err != nil {
 		return Page{}, fmt.Errorf("list orders: %w", err)
@@ -224,7 +228,7 @@ func (s *Service) ByBatch(ctx context.Context, batchID string, page, size int) (
 	if !uuidRe.MatchString(batchID) {
 		return Page{}, &httpapi.Problem{Status: http.StatusNotFound, Code: "BATCH_NOT_FOUND", Message: "That batch is not here."}
 	}
-	rows, err := s.q.OrdersByBatch(ctx, dbq.OrdersByBatchParams{BatchID: batchID, PageSize: int32(size), PageOffset: int32((page - 1) * size)})
+	rows, err := s.q.OrdersByBatch(ctx, dbq.OrdersByBatchParams{BatchID: batchID, PageSize: int32(size), PageOffset: int32((page - 1) * size)}) //nolint:gosec // checked by the handler
 	if err != nil {
 		return Page{}, fmt.Errorf("list batch orders: %w", err)
 	}

@@ -304,11 +304,12 @@ const ordersByBatch = `-- name: OrdersByBatch :many
 SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name, '')::text AS ship_name,
        o.status, o.total_paise, o.is_test, o.created_at, o.paid_at,
        COALESCE(sum(l.quantity), 0)::int AS pieces,
-       COALESCE(array_agg(n ORDER BY n) FILTER (WHERE n IS NOT NULL), '{}')::int[] AS piece_nos,
+       -- The piece numbers are gathered apart, so a line holding two numbers never counts its pieces twice.
+       COALESCE((SELECT array_agg(n ORDER BY n) FROM commerce.order_lines l2 CROSS JOIN LATERAL unnest(l2.piece_nos) AS n
+                 WHERE l2.order_id = o.id AND l2.batch_id = $1::uuid), '{}')::int[] AS piece_nos,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.orders o
 JOIN commerce.order_lines l ON l.order_id = o.id AND l.batch_id = $1::uuid
-LEFT JOIN LATERAL unnest(l.piece_nos) AS n ON true
 WHERE o.status <> 'pending_payment'
 GROUP BY o.id
 ORDER BY o.created_at DESC, o.id DESC

@@ -77,13 +77,12 @@ export function OrdersView() {
     [],
   );
   const filtered = Boolean(q || status);
-  // Past the last page (an old bookmark): go to the last page instead of saying there are no orders.
-  const total = orders.data?.total ?? 0;
-  const pastEnd = Boolean(orders.data) && !orders.isPlaceholderData && orders.data?.items.length === 0 && total > 0 && page > 1;
-  const lastPage = Math.max(1, Math.ceil(total / size));
+  // Past the last page (an old bookmark): the server sends no rows and no total there, so go back to the first page
+  // instead of saying there are no orders.
+  const pastEnd = Boolean(orders.data) && !orders.isPlaceholderData && orders.data?.items.length === 0 && page > 1;
   useEffect(() => {
-    if (pastEnd) go({ page: lastPage > 1 ? String(lastPage) : "" });
-  }, [pastEnd, lastPage, go]);
+    if (pastEnd) go({ page: "" });
+  }, [pastEnd, go]);
 
   return (
     <>
