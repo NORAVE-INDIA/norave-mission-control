@@ -26,6 +26,7 @@ export const ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "team.invite_renewed", label: "New invite link" },
   { value: "team.invite_emailed", label: "Invite link emailed" },
   { value: "team.password_reset_sent", label: "Password reset sent" },
+  { value: "team.password_set", label: "Password set for someone" },
   { value: "team.role_changed", label: "Role changed" },
   { value: "team.disabled", label: "Disabled" },
   { value: "team.enabled", label: "Enabled" },
@@ -143,6 +144,8 @@ export function describeAudit(item: AuditItem): string {
       return `Emailed the invite link to ${who}`;
     case "team.password_reset_sent":
       return `Emailed ${who} a password reset link`;
+    case "team.password_set":
+      return `Set a new password for ${who}`;
     case "team.role_changed":
       return `Changed ${who}'s role to ${roleWord(item)}`;
     case "team.disabled":

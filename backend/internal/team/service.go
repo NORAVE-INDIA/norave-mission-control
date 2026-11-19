@@ -33,6 +33,8 @@ type Service struct {
 	mailer func(context.Context) (Mailer, error)
 	// reset emails a password reset link to a member; nil means it is not wired.
 	reset func(ctx context.Context, byID, byName, staffID string) error
+	// setPassword sets a member's password directly; nil means it is not wired.
+	setPassword func(ctx context.Context, byID, byName, staffID, password string) error
 	// dropAvatar removes a deleted member's profile picture file; nil leaves it.
 	dropAvatar func(ctx context.Context, key string)
 }

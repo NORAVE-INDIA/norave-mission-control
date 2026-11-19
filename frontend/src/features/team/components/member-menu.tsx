@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, Mail, MoreHorizontal, ShieldCheck, Trash2, UserCheck, UserX } from "lucide-react";
+import { KeyRound, LockKeyhole, Mail, MoreHorizontal, ShieldCheck, Trash2, UserCheck, UserX } from "lucide-react";
 import { memo } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 
 import type { Member } from "../api/schemas";
 
-export type MemberAction = "role" | "reset" | "disable" | "enable" | "invite" | "delete";
+export type MemberAction = "role" | "reset" | "password" | "disable" | "enable" | "invite" | "delete";
 
 type Props = { member: Member; ownerView: boolean; onAction: (action: MemberAction, member: Member) => void };
 
@@ -16,7 +16,7 @@ type Props = { member: Member; ownerView: boolean; onAction: (action: MemberActi
  * owner may delete a disabled member for good. */
 export function actionsFor(member: Member, ownerView = false): MemberAction[] {
   const out: MemberAction[] = ["role"];
-  if (member.status === "active") out.push("reset");
+  if (member.status === "active") out.push("reset", "password");
   if (member.status === "invited") out.push("invite");
   out.push(member.status === "disabled" ? "enable" : "disable");
   if (member.status === "disabled" && ownerView) out.push("delete");
@@ -26,6 +26,7 @@ export function actionsFor(member: Member, ownerView = false): MemberAction[] {
 const LABEL: Record<MemberAction, { text: string; icon: typeof KeyRound }> = {
   role: { text: "Change role", icon: ShieldCheck },
   reset: { text: "Send password reset", icon: Mail },
+  password: { text: "Set new password", icon: LockKeyhole },
   invite: { text: "New invite link", icon: KeyRound },
   disable: { text: "Disable", icon: UserX },
   enable: { text: "Enable", icon: UserCheck },

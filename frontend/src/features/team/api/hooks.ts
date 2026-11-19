@@ -37,6 +37,13 @@ export function useSendPasswordReset() {
   });
 }
 
+/** Sets a member's new password directly. Nothing comes back; the API asks for a fresh 2FA code first. */
+export function useSetMemberPassword() {
+  return useMutation({
+    mutationFn: ({ id, password }: { id: string; password: string }) => apiSend("PUT", `/v1/team/${encodeURIComponent(id)}/password`, { password }, noContent),
+  });
+}
+
 /** Changes a role or disables or enables a member. The API asks for a fresh 2FA code first. */
 export function useUpdateMember() {
   const qc = useQueryClient();
