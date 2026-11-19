@@ -131,7 +131,7 @@ SELECT count(DISTINCT x.order_id)::int FROM catalog.batch_pieces x WHERE x.batch
 -- the order's version and who may make it.
 
 -- name: OrderForFulfil :one
-SELECT o.number, o.status, o.version, o.is_test,
+SELECT o.number, o.status, o.version, o.is_test, COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb,
        EXISTS (SELECT 1 FROM commerce.order_lines l JOIN catalog.batches b ON b.id = l.batch_id
                WHERE l.order_id = o.id AND b.state NOT IN ('ready', 'dispatched'))::bool AS waiting
 FROM commerce.orders o WHERE o.id = sqlc.arg(id)::uuid;
@@ -164,7 +164,12 @@ VALUES (sqlc.arg(order_id)::uuid, sqlc.narg(charge_paise), sqlc.narg(created_by)
 ON CONFLICT (order_id) DO UPDATE SET charge_paise = EXCLUDED.charge_paise, updated_at = now();
 
 -- name: BatchOrdersWaiting :one
--- Orders holding a batch's pieces that have not left us yet: the batch is not dispatched while any waits.
-SELECT count(DISTINCT o.id)::int FROM commerce.orders o
+-- Orders holding a batch's pieces that have not left us yet: the batch is not dispatched while any waits. on_other
+-- counts those that also wait for another batch to arrive, so the message can say why they cannot go yet.
+SELECT count(DISTINCT o.id)::int AS waiting,
+       (count(DISTINCT o.id) FILTER (WHERE EXISTS (
+         SELECT 1 FROM commerce.order_lines l2 JOIN catalog.batches b2 ON b2.id = l2.batch_id
+         WHERE l2.order_id = o.id AND b2.id <> sqlc.arg(batch_id)::uuid AND b2.state NOT IN ('ready', 'dispatched'))))::int AS on_other
+FROM commerce.orders o
 JOIN commerce.order_lines l ON l.order_id = o.id AND l.batch_id = sqlc.arg(batch_id)::uuid
 WHERE o.status IN ('paid', 'packed');

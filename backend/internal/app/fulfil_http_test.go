@@ -111,6 +111,12 @@ func TestFulfilHTTP(t *testing.T) {
 			t.Errorf("an editor sees what the parcel cost: %v", ed.json["charge_paise"])
 		}
 		mustCode(t, "ship again", post(ops, one, "ship", map[string]any{"courier": "Shiprocket", "tracking": awb, "version": version(one) - 1}), 200, "")
+		r = post(ops, one, "ship", map[string]any{"courier": "DTDC", "tracking": "OTHER" + awb, "version": version(one) - 1})
+		mustCode(t, "ship again with another tracking number", r, 409, "ALREADY_SHIPPED")
+		if !strings.Contains(string(r.body), awb) {
+			t.Errorf("the refusal names the saved tracking number: %s", r.body)
+		}
+		mustCode(t, "no version", post(ops, one, "ship", map[string]any{"courier": "Shiprocket", "tracking": awb}), 422, "VALIDATION")
 		if n := notices(one, "order.shipped"); n != 1 {
 			t.Errorf("order.shipped notices = %d, want 1", n)
 		}
@@ -132,6 +138,11 @@ func TestFulfilHTTP(t *testing.T) {
 		d := owner.b.get("/v1/orders/" + two)
 		if d.str("courier") != "Shiprocket" || d.str("tracking") != awb+"Y" || d.str("tracking_url") != "https://shiprocket.co/tracking/"+awb+"Y" {
 			t.Fatalf("after correcting %s", d.body)
+		}
+		same := post(ops, two, "tracking", map[string]any{"courier": "Shiprocket", "tracking": strings.ToLower(awb + "Y"), "reason": "Typed it again", "version": version(two)})
+		mustCode(t, "correct with nothing changed", same, 422, "VALIDATION")
+		if !strings.Contains(same.field("tracking"), "already has") {
+			t.Errorf("message: %s", same.body)
 		}
 		if n := notices(two, "order.tracking"); n != 1 {
 			t.Errorf("order.tracking notices = %d, want 1", n)
