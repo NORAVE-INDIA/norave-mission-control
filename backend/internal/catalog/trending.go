@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
@@ -144,6 +145,65 @@ func (s *Service) Star(ctx context.Context, actor Actor, productID string) error
 	}
 	if oid != "" {
 		slog.InfoContext(ctx, fmt.Sprintf("%s starred for the trending rail by %s", name, actor.Name))
+		s.dispatch(ctx, []string{oid})
+	}
+	return nil
+}
+
+// StarMany hangs products at the end of the rail, in the order given, the way Star does one. Products already
+// starred are skipped. All or none: a full rail refuses the whole request.
+func (s *Service) StarMany(ctx context.Context, actor Actor, productIDs []string) error {
+	if len(productIDs) == 0 || len(productIDs) > MaxTrending {
+		return fieldProblem("ids", fmt.Sprintf("Choose 1 to %d products.", MaxTrending))
+	}
+	var oid string
+	var names []string
+	err := s.inTx(ctx, func(q *dbq.Queries) error {
+		if err := q.LockTrending(ctx); err != nil {
+			return err
+		}
+		ids, err := q.TrendingProductIDs(ctx)
+		if err != nil {
+			return err
+		}
+		var by *string
+		if auth.IsUUID(actor.ID) {
+			by = &actor.ID
+		}
+		for _, id := range productIDs {
+			id = strings.ToLower(id)
+			if contains(ids, id) {
+				continue
+			}
+			p, err := lockProduct(ctx, q, id)
+			if err != nil {
+				return err
+			}
+			if len(ids) >= MaxTrending {
+				return railFull()
+			}
+			if err := q.InsertTrending(ctx, dbq.InsertTrendingParams{
+				ProductID: id, Position: int32(len(ids)), StarredBy: by, StarredByName: actor.Name, //nolint:gosec // at most 12
+			}); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+			names = append(names, p.Name)
+			if err := record(ctx, q, actor, audit.ActionTrendingStarred, audit.EntityProduct, id, nil, map[string]any{"name": p.Name, "position": len(ids)}); err != nil {
+				return err
+			}
+		}
+		if len(names) == 0 {
+			return nil
+		}
+		oid, err = enqueueTrending(ctx, q, actor)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if oid != "" {
+		slog.InfoContext(ctx, fmt.Sprintf("%s starred for the trending rail by %s", strings.Join(names, ", "), actor.Name))
 		s.dispatch(ctx, []string{oid})
 	}
 	return nil

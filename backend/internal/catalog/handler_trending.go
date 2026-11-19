@@ -193,6 +193,20 @@ func (h *handler) setRailStyle(w http.ResponseWriter, r *http.Request) {
 	httpapi.JSON(w, http.StatusOK, rail)
 }
 
+func (h *handler) starProducts(w http.ResponseWriter, r *http.Request) {
+	var req orderBody
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	if err := h.s.StarMany(ctx, actorOf(r), *req.IDs); err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *handler) addToClothingRail(w http.ResponseWriter, r *http.Request) {
 	var req orderBody
 	if !decodeBody(w, r, &req) {

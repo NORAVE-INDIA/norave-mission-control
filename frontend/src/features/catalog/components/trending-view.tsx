@@ -1,15 +1,12 @@
 "use client";
 
 import { ExternalLink, House, Info, Shirt, Star, type LucideIcon } from "lucide-react";
-import Link from "next/link";
-import { memo, useCallback, useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
 
 import { TitleIcon } from "@/components/shared/title-icon";
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
-import { SortableList } from "@/components/shared/sortable-list";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,36 +18,13 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 import { storeBase } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
-import { RAIL_STYLES, useRailStyle, useReorderTrending, useSaveRail, useStar, useTrending, type TrendingItem, type TrendingRail } from "../api/trending";
+import { RAIL_STYLES, useRailStyle, useSaveRail, useTrending, type TrendingRail } from "../api/trending";
 import { ClothingRailSection } from "./clothing-rail-section";
-import { RailPreview } from "./rail-preview";
-import { ProductThumb } from "./product-row-parts";
+import { StarredSection } from "./starred-section";
 
 const BUTTON = "h-11 px-4 sm:h-9";
 const EYEBROW_MAX = 40;
 const HEADING_MAX = 80;
-
-type RowProps = { item: TrendingItem; canManage: boolean; onUnstar: (item: TrendingItem) => void };
-
-const StarredRow = memo(function StarredRow({ item, canManage, onUnstar }: RowProps) {
-  return (
-    <div className={cn("flex min-w-0 items-center gap-3", !item.on_store && "opacity-60")}>
-      <ProductThumb url={item.image_url} />
-      <div className="min-w-0 flex-1">
-        <Link href={`/products/${item.product_id}`} className="flex min-h-11 flex-col justify-center truncate text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline">
-          {item.name}
-          <span className="truncate text-xs font-normal text-muted-foreground">{item.starred_by_name ? `Starred by ${item.starred_by_name}` : "Starred"}</span>
-        </Link>
-      </div>
-      {item.on_store ? null : <Badge variant="outline">Not on the store</Badge>}
-      {canManage ? (
-        <Button type="button" variant="outline" className="h-11 shrink-0 px-3 sm:h-9" aria-label={`Unstar ${item.name}`} onClick={() => onUnstar(item)}>
-          Unstar
-        </Button>
-      ) : null}
-    </div>
-  );
-});
 
 const RAIL_ICONS: Record<TrendingRail["style"], LucideIcon> = { hanging: Star, clothing: Shirt };
 const RAIL_CHOICES = RAIL_STYLES.map((o) => ({ ...o, icon: RAIL_ICONS[o.value] }));
@@ -187,8 +161,6 @@ export function TrendingView() {
   const { can } = useSession();
   const canManage = can("catalog.manage");
   const trending = useTrending();
-  const reorder = useReorderTrending();
-  const star = useStar();
   const [notice, showNotice] = useTransientMessage(5000);
   const [problem, setProblem] = useState<string | null>(null);
   const onToggled = useCallback(
@@ -197,21 +169,6 @@ export function TrendingView() {
       if (msg) showNotice(msg);
     },
     [showNotice],
-  );
-
-  const onReorder = (ids: string[]) => {
-    setProblem(null);
-    reorder.mutate(ids, { onError: (e) => setProblem(e instanceof ApiError && e.code === "STALE_ORDER" ? e.message : `The order was not saved. ${errorMessage(e)}`) });
-  };
-  const onUnstar = useCallback(
-    (item: TrendingItem) => {
-      setProblem(null);
-      star.mutate(
-        { id: item.product_id, name: item.name, star: false },
-        { onSuccess: () => showNotice(`${item.name} is off the trending rail.`), onError: (e) => setProblem(`That did not save. ${errorMessage(e)}`) },
-      );
-    },
-    [star, showNotice],
   );
 
   const data = trending.data;
@@ -234,23 +191,7 @@ export function TrendingView() {
           {data.rail.style === "clothing" ? (
             <ClothingRailSection items={data.clothing} max={data.max} canManage={canManage} onNotice={showNotice} onProblem={setProblem} />
           ) : (
-            <>
-          <RailPreview items={data.items} canMove={canManage} pending={reorder.isPending} onReorder={onReorder} />
-          <section aria-labelledby="starred-heading" className="flex flex-col gap-3">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 id="starred-heading" className="flex items-center gap-2 font-display text-lg text-foreground"><TitleIcon icon={Star} />Starred</h2>
-              <span className="text-xs text-muted-foreground tabular-nums">{`${data.items.length} of ${data.max}`}</span>
-            </div>
-            {data.items.length >= data.max ? <p className="text-xs text-muted-foreground">{`The rail holds ${data.max}. Unstar one to add another.`}</p> : null}
-            {data.items.length === 0 ? (
-              <div className="border border-border">
-                <EmptyState icon={Star} title="Nothing is starred yet" text="Star a product from the Products list or its editor and it hangs here." action={<Link href="/products" className="inline-flex h-11 items-center border border-border px-4 text-sm sm:h-9">Go to Products</Link>} />
-              </div>
-            ) : (
-              <SortableList items={data.items} getId={(i) => i.product_id} getLabel={(i) => i.name} label="Starred products, in rail order" pending={reorder.isPending} readOnly={!canManage} draggable dragLimit={data.max + 1} onReorder={onReorder} renderItem={(i) => <StarredRow item={i} canManage={canManage} onUnstar={onUnstar} />} />
-            )}
-          </section>
-            </>
+            <StarredSection items={data.items} max={data.max} canManage={canManage} onNotice={showNotice} onProblem={setProblem} />
           )}
         </div>
       ) : null}

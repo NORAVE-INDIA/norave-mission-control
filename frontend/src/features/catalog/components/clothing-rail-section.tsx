@@ -131,7 +131,7 @@ export function ClothingRailSection({ items, max, canManage, onNotice, onProblem
         title="Add to the clothing rail"
         description="Tick the products to hang on the clothing rail. They go at the end, in the order you tick them."
         alreadyText="Already on the clothing rail"
-        max={max - items.length}
+        max={max}
         onPick={(ids) => {
           onProblem(null);
           add.mutate(ids, {

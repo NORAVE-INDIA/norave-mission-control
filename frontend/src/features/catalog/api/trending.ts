@@ -186,6 +186,15 @@ export function useRailStyle() {
 }
 
 /** Hangs products on the clothing rail, in the order picked. */
+/** Stars several products at once, at the end of the hanging rail in the order picked. All or none, like the clothing rail. */
+export function useStarMany() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => apiSend("PUT", "/v1/trending/products", { ids }, noContent),
+    onSettled: () => qc.invalidateQueries({ queryKey: trendingKeys.all }),
+  });
+}
+
 export function useAddToClothingRail() {
   const qc = useQueryClient();
   return useMutation({
