@@ -150,6 +150,7 @@ export function describeAudit(item: AuditItem): string {
     case "orders.cancelled_refunded": {
       const number = text(field(item.after, "number"));
       const reason = text(field(item.after, "reason"));
+      if (field(item.after, "retry") === true) return `Sent the refund for ${number || "an order"} again`;
       return `Cancelled and refunded ${number || "an order"}${reason ? `: ${reason}` : ""}`;
     }
     case "team.role_changed":

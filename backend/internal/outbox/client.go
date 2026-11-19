@@ -20,7 +20,9 @@ import (
 const EventsPath = "/internal/v1/events"
 
 const (
-	callTimeout  = 5 * time.Second
+	callTimeout = 5 * time.Second
+	// postTimeout is longer: a refund waits for the payment engine behind the store.
+	postTimeout  = 25 * time.Second
 	maxReplyBody = 64 * 1024
 )
 
@@ -32,6 +34,7 @@ type Client struct {
 	baseURL string
 	keys    []Key
 	http    *http.Client
+	slow    *http.Client
 	now     func() time.Time
 }
 
@@ -53,7 +56,9 @@ func NewClient(baseURL string, keys []Key, httpClient *http.Client, now func() t
 	if now == nil {
 		now = time.Now
 	}
-	return &Client{baseURL: baseURL, keys: keys, http: &c, now: now}, nil
+	slow := c
+	slow.Timeout = postTimeout
+	return &Client{baseURL: baseURL, keys: keys, http: &c, slow: &slow, now: now}, nil
 }
 
 // callBody is what the store receives. It is built from the row and holds no content text and no secret.
@@ -80,11 +85,12 @@ func (c *Client) Post(ctx context.Context, path string, body []byte) (int, []byt
 	if err != nil {
 		return 0, nil, err
 	}
-	resp, err := c.do(ctx, path, id, body)
+	resp, err := c.do(ctx, c.slow, path, id, body)
 	if err != nil {
 		return 0, nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	// A status with a body cut short is still the store's answer: the status is returned with the error.
 	reply, err := io.ReadAll(io.LimitReader(resp.Body, maxReplyBody))
 	return resp.StatusCode, reply, err
 }
@@ -101,7 +107,7 @@ func newEventID() (string, error) {
 }
 
 // do sends one signed POST.
-func (c *Client) do(ctx context.Context, path, eventID string, body []byte) (*http.Response, error) {
+func (c *Client) do(ctx context.Context, hc *http.Client, path, eventID string, body []byte) (*http.Response, error) {
 	nonce, err := NewNonce()
 	if err != nil {
 		return nil, err
@@ -119,7 +125,7 @@ func (c *Client) do(ctx context.Context, path, eventID string, body []byte) (*ht
 	req.Header.Set("X-Norave-Nonce", nonce)
 	req.Header.Set("X-Norave-Event-Id", eventID)
 	req.Header.Set("X-Norave-Signature", sig)
-	return c.http.Do(req) //nolint:gosec // baseURL is the store address from config, checked in NewClient
+	return hc.Do(req) //nolint:gosec // baseURL is the store address from config, checked in NewClient
 }
 
 // Send makes one signed attempt for the row. A new timestamp, nonce and signature are made on every attempt.
@@ -129,7 +135,7 @@ func (c *Client) Send(ctx context.Context, row dbq.OpsOutbox) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	resp, err := c.do(ctx, EventsPath, row.ID, body)
+	resp, err := c.do(ctx, c.http, EventsPath, row.ID, body)
 	if err != nil {
 		return 0, err
 	}

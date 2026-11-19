@@ -61,9 +61,15 @@ func TestCanCancel(t *testing.T) {
 		{"waiting for payment", "pending_payment", nil, false},
 	}
 	for _, tt := range tests {
-		if err := canCancel(tt.status, tt.refunds); (err == nil) != tt.ok {
+		if err := canCancel(tt.status, true, tt.refunds); (err == nil) != tt.ok {
 			t.Errorf("%s: canCancel = %v, want ok %v", tt.name, err, tt.ok)
 		}
+	}
+}
+
+func TestCanCancelNeedsMoneyReceived(t *testing.T) {
+	if canCancel("paid", false, nil) == nil || canCancel("cancelled", false, nil) == nil {
+		t.Error("an order with no money received has nothing to refund")
 	}
 }
 

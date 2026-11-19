@@ -20,7 +20,8 @@ type Props = { order: OrderDetail; retry: boolean; onClose: () => void; onDone: 
  * fresh code or password; asking twice never refunds twice, so a retry after a failed refund is safe. */
 export function CancelOrderDialog({ order, retry, onClose, onDone }: Props) {
   const cancel = useCancelOrder();
-  const [reason, setReason] = useState(retry ? order.cancel_reason : "");
+  // A retry starts from the reason given when it was cancelled, still editable (an order cancelled another way may have none).
+  const [reason, setReason] = useState(retry ? order.cancel_reason.slice(0, MAX) : "");
   const id = useId();
   const fieldError = cancel.error instanceof ApiError && cancel.error.code === "VALIDATION" ? errorMessage(cancel.error) : undefined;
   const total = formatPaise(order.total_paise);
@@ -58,13 +59,13 @@ export function CancelOrderDialog({ order, retry, onClose, onDone }: Props) {
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           maxLength={MAX}
-          disabled={cancel.isPending || retry}
+          disabled={cancel.isPending}
           placeholder="For example, the shopper asked to cancel"
           className="min-h-24 text-base"
-          autoFocus={!retry}
+          autoFocus
         />
       </FormField>
-      {retry ? null : <LetterCount n={reason.length} max={MAX} />}
+      <LetterCount n={reason.length} max={MAX} />
     </ConfirmDialog>
   );
 }
