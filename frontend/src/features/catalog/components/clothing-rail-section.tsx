@@ -16,6 +16,7 @@ import { useAddToClothingRail, useRemoveFromClothingRail, useReorderClothingRail
 import { AddProductsDialog } from "./add-products-dialog";
 import { ProductThumb } from "./product-row-parts";
 import { RailPicturesDialog } from "./rail-pictures-dialog";
+import { RailPreview } from "./rail-preview";
 
 const BUTTON = "h-11 px-4 sm:h-9";
 
@@ -107,18 +108,21 @@ export function ClothingRailSection({ items, max, canManage, onNotice, onProblem
           />
         </div>
       ) : (
-        <SortableList
-          items={items}
-          getId={(i) => i.product_id}
-          getLabel={(i) => i.name}
-          label="Clothing rail products, in rail order"
-          pending={reorder.isPending}
-          readOnly={!canManage}
-          draggable
-          dragLimit={max + 1}
-          onReorder={onReorder}
-          renderItem={(i) => <ClothingRow item={i} canManage={canManage} onPictures={onPictures} onRemove={onRemove} />}
-        />
+        <>
+          <RailPreview items={items} look="clothing" canMove={canManage} pending={reorder.isPending} onReorder={onReorder} />
+          <SortableList
+            items={items}
+            getId={(i) => i.product_id}
+            getLabel={(i) => i.name}
+            label="Clothing rail products, in rail order"
+            pending={reorder.isPending}
+            readOnly={!canManage}
+            draggable
+            dragLimit={max + 1}
+            onReorder={onReorder}
+            renderItem={(i) => <ClothingRow item={i} canManage={canManage} onPictures={onPictures} onRemove={onRemove} />}
+          />
+        </>
       )}
       <AddProductsDialog
         open={adding}
