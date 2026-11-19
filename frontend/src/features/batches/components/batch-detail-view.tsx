@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 
 import { type Column, EntityTable } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
@@ -13,6 +13,8 @@ import { useTransientMessage } from "@/hooks/use-transient-message";
 import { formatStamp } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
+
+import { BatchOrders } from "@/features/orders/components/batch-orders";
 
 import { useBatch } from "../api/hooks";
 import type { BatchAction, BatchDetail, BatchNumber, BatchSize } from "../api/schemas";
@@ -150,7 +152,7 @@ export function BatchDetailView({ id }: { id: string }) {
             ) : null}
           </dl>
           <p className="mt-5 text-sm text-muted-foreground">
-            A piece is reserved, and gets its number, when its payment is confirmed. Payments come with checkout.{" "}
+            A piece is reserved, and gets its number, when its payment is confirmed.{" "}
             <Link href={`/products/${b.product_id}`} className="text-foreground underline underline-offset-4">
               Open the product
             </Link>
@@ -168,6 +170,12 @@ export function BatchDetailView({ id }: { id: string }) {
               ) : null}
             </p>
           </Panel>
+        ) : null}
+
+        {can("orders.view") ? (
+          <Suspense fallback={null}>
+            <BatchOrders batchId={b.id} />
+          </Suspense>
         ) : null}
 
         <Panel title="Sizes">

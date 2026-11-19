@@ -110,6 +110,6 @@ export const leftBagSchema = z.object({
   value_paise: count,
   lines: z.array(bagPieceSchema),
 });
-export const bagsLeftSchema = z.object({ bags: z.array(leftBagSchema), count, pieces: count, value_paise: count });
+export const bagsLeftSchema = z.object({ bags: z.array(leftBagSchema), page: count, size: count, count, pieces: count, value_paise: count });
 export type LeftBag = z.infer<typeof leftBagSchema>;
 export type BagsLeft = z.infer<typeof bagsLeftSchema>;

@@ -1,11 +1,13 @@
 "use client";
 
 import { ListChecks } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
+import { Pagination, pageCount } from "@/components/shared/pagination";
+import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { errorMessage } from "@/lib/api/client";
 
 import { useLists } from "../api/hooks";
@@ -48,7 +50,15 @@ export function ListsView() {
     ],
     [],
   );
-  const rows = lists.data?.lists ?? [];
+  const { page, size, go } = useListParams();
+  const all = lists.data?.lists;
+  const rows = all ?? [];
+  // shortcut: pages in the browser, since there is one list per product or collection and People's filter needs them all.
+  const shown = useMemo(() => (all ?? []).slice((page - 1) * size, page * size), [all, page, size]);
+  const lastPage = pageCount(rows.length, size);
+  useEffect(() => {
+    if (all && page > lastPage) go({ page: lastPage > 1 ? String(lastPage) : "" });
+  }, [all, page, lastPage, go]);
   const chosen = rows.find((l) => listValue(l) === open) ?? null;
 
   return (
@@ -69,7 +79,7 @@ export function ListsView() {
           <EntityTable
             label="Lists"
             columns={columns}
-            rows={rows}
+            rows={shown}
             rowKey={listValue}
             onRowClick={(l) => setOpen(listValue(l))}
             renderCard={(l) => (
@@ -84,6 +94,7 @@ export function ListsView() {
               </button>
             )}
           />
+          <Pagination page={page} size={size} total={rows.length} onPageChange={(n) => go({ page: String(n) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
         </div>
       )}
       <ListSheet list={chosen} onClose={() => setOpen(null)} />

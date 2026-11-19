@@ -34,12 +34,11 @@ type LeftBag struct {
 	Lines      []BagPiece `json:"lines"`
 }
 
-// BagsShown is the most bags the list holds, newest first. The totals always count every bag left behind.
-const BagsShown = 200
-
-// BagsLeft is the bags left behind screen: the totals over every bag on top, then the newest BagsShown bags.
+// BagsLeft is the bags left behind screen: the totals over every bag on top, then one page of bags, newest first.
 type BagsLeft struct {
 	Bags       []LeftBag `json:"bags"`
+	Page       int       `json:"page"`
+	Size       int       `json:"size"`
 	Count      int       `json:"count"`
 	Pieces     int       `json:"pieces"`
 	ValuePaise int64     `json:"value_paise"`
@@ -67,10 +66,10 @@ func leftBag(r dbq.BagsLeftBehindRow, withPeople bool) (LeftBag, error) {
 	return b, nil
 }
 
-// BagsLeft lists the newest bags left behind, with the totals over all of them. withPeople: the caller may see People,
+// BagsLeft lists one page of bags left behind, with the totals over all of them. withPeople: the caller may see People,
 // so an account's bag names its person.
-func (s *Service) BagsLeft(ctx context.Context, withPeople bool) (BagsLeft, error) {
-	rows, err := s.q.BagsLeftBehind(ctx)
+func (s *Service) BagsLeft(ctx context.Context, withPeople bool, page, size int) (BagsLeft, error) {
+	rows, err := s.q.BagsLeftBehind(ctx, dbq.BagsLeftBehindParams{PageSize: int32(size), PageOffset: int32((page - 1) * size)}) //nolint:gosec // bounded by paging
 	if err != nil {
 		return BagsLeft{}, fmt.Errorf("list bags left behind: %w", err)
 	}
@@ -78,7 +77,7 @@ func (s *Service) BagsLeft(ctx context.Context, withPeople bool) (BagsLeft, erro
 	if err != nil {
 		return BagsLeft{}, fmt.Errorf("count bags left behind: %w", err)
 	}
-	out := BagsLeft{Bags: make([]LeftBag, 0, len(rows)), Count: int(t.Bags), Pieces: int(t.Pieces), ValuePaise: t.ValuePaise}
+	out := BagsLeft{Bags: make([]LeftBag, 0, len(rows)), Page: page, Size: size, Count: int(t.Bags), Pieces: int(t.Pieces), ValuePaise: t.ValuePaise}
 	for _, r := range rows {
 		b, err := leftBag(r, withPeople)
 		if err != nil {

@@ -31,9 +31,14 @@ LEFT JOIN catalog.products p ON p.id = cv.product_id
 LEFT JOIN catalog_public.variants_v2 pv ON pv.id = l.variant_id
 WHERE b.updated_at < now() - interval '24 hours' AND b.expires_at > now()
 GROUP BY b.id, b.updated_at, b.customer_id, v.source, v.campaign, v.city, v.device
-ORDER BY b.updated_at DESC
-LIMIT 200
+ORDER BY b.updated_at DESC, b.id
+LIMIT $2::int OFFSET $1::int
 `
+
+type BagsLeftBehindParams struct {
+	PageOffset int32 `json:"page_offset"`
+	PageSize   int32 `json:"page_size"`
+}
 
 type BagsLeftBehindRow struct {
 	ID        string             `json:"id"`
@@ -49,10 +54,10 @@ type BagsLeftBehindRow struct {
 // Bags left behind (S8a). Read only: the store keeps a bag per browser, or per account once the shopper signs in
 // (S8b-3); Mission Control sees what is in the ones nobody has touched for a day, never the key that opens them. A
 // guest bag has no person; an account's bag says whose it is (shown only to roles that may see People).
-// Bags with something in them, last changed at least a day ago and not yet expired, newest first, with where their
+// One page of bags with something in them, last changed at least a day ago and not yet expired, newest first, with where their
 // last visit came from and their pieces at today's price. A piece no longer on the store has no price.
-func (q *Queries) BagsLeftBehind(ctx context.Context) ([]BagsLeftBehindRow, error) {
-	rows, err := q.db.Query(ctx, bagsLeftBehind)
+func (q *Queries) BagsLeftBehind(ctx context.Context, arg BagsLeftBehindParams) ([]BagsLeftBehindRow, error) {
+	rows, err := q.db.Query(ctx, bagsLeftBehind, arg.PageOffset, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +100,7 @@ type BagsLeftTotalsRow struct {
 	ValuePaise int64 `json:"value_paise"`
 }
 
-// The totals over every bag left behind, not just the newest 200 the list shows: bags, pieces and their value today.
+// The totals over every bag left behind, not just the page the list shows: bags, pieces and their value today.
 func (q *Queries) BagsLeftTotals(ctx context.Context) (BagsLeftTotalsRow, error) {
 	row := q.db.QueryRow(ctx, bagsLeftTotals)
 	var i BagsLeftTotalsRow

@@ -1,0 +1,144 @@
+package orders
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+)
+
+// StorePost makes one signed call to the store's internal routes (outbox.Client.Post).
+type StorePost func(ctx context.Context, path string, body []byte) (int, []byte, error)
+
+// WithStore lets the service cancel and refund orders through the store, which holds the payment keys.
+func (s *Service) WithStore(post StorePost) *Service {
+	s.post = post
+	return s
+}
+
+// Actor is the person doing it, for the audit log and the order's timeline.
+type Actor struct {
+	ID   string
+	Name string
+}
+
+// Cancelled is what Cancel answers: the refund the store made, "processed" once the money is on its way back and
+// "pending" while the payment engine still has it.
+type Cancelled struct {
+	RefundStatus string `json:"refund_status"`
+}
+
+func problem(status int, code, msg string) error {
+	return &httpapi.Problem{Status: status, Code: code, Message: msg}
+}
+
+// canCancel says whether Mission Control may ask for a cancel and refund: a paid order (the store checks again that
+// it is not packed, under the order's lock), or a cancelled one whose money came in and whose refund has not gone
+// through yet (a retry). captured says whether a payment was received.
+func canCancel(status string, captured bool, refunds []Refund) error {
+	if !captured {
+		return problem(http.StatusConflict, "NOT_PAID", "No money was received for this order, so there is nothing to refund.")
+	}
+	switch status {
+	case "paid":
+		return nil
+	case "cancelled":
+		for _, r := range refunds {
+			if r.Status == "processed" {
+				return problem(http.StatusConflict, "ALREADY_REFUNDED", "This order is already refunded.")
+			}
+		}
+		return nil
+	case "refunded":
+		return problem(http.StatusConflict, "ALREADY_REFUNDED", "This order is already refunded.")
+	}
+	return problem(http.StatusConflict, "CANNOT_CANCEL", "Only a paid order that is not packed yet can be cancelled here.")
+}
+
+// Cancel cancels a paid order that is not packed yet and refunds it in full. The store frees its batch pieces or
+// returns its stock, writes the timeline and emails the shopper; asking again never refunds twice.
+func (s *Service) Cancel(ctx context.Context, a Actor, id, reason string) (Cancelled, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" || utf8.RuneCountInString(reason) > 300 {
+		return Cancelled{}, &httpapi.Problem{Status: http.StatusBadRequest, Code: "VALIDATION", Message: "Please check the reason.",
+			Fields: map[string]string{"reason": "Say why, in up to 300 letters."}}
+	}
+	if !uuidRe.MatchString(id) {
+		return Cancelled{}, notFound()
+	}
+	if s.post == nil {
+		return Cancelled{}, problem(http.StatusServiceUnavailable, "STORE_NOT_SET_UP", "Mission Control cannot reach the store yet, so orders cannot be refunded here.")
+	}
+	o, err := s.q.OrderGet(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Cancelled{}, notFound()
+	}
+	if err != nil {
+		return Cancelled{}, fmt.Errorf("get order: %w", err)
+	}
+	rows, err := s.q.OrderRefunds(ctx, id)
+	if err != nil {
+		return Cancelled{}, fmt.Errorf("order refunds: %w", err)
+	}
+	refunds := make([]Refund, 0, len(rows))
+	for _, r := range rows {
+		refunds = append(refunds, Refund{Status: v(r.Status)})
+	}
+	pays, err := s.q.OrderPayments(ctx, id)
+	if err != nil {
+		return Cancelled{}, fmt.Errorf("order payments: %w", err)
+	}
+	captured := false
+	for _, p := range pays {
+		captured = captured || v(p.Status) == "captured"
+	}
+	if err := canCancel(v(o.Status), captured, refunds); err != nil {
+		return Cancelled{}, err
+	}
+	body, err := json.Marshal(map[string]string{"reason": reason, "actor": "mc:" + strings.ToLower(a.ID)})
+	if err != nil {
+		return Cancelled{}, err
+	}
+	code, reply, err := s.post(ctx, "/internal/v1/orders/"+id+"/refund", body)
+	if err != nil && code == 0 {
+		slog.WarnContext(ctx, "The store did not answer a refund", "order", v(o.Number), "error", err)
+		return Cancelled{}, problem(http.StatusServiceUnavailable, "STORE_UNREACHABLE", "The store did not answer. Try again, an order is never refunded twice.")
+	}
+	switch code {
+	case http.StatusOK:
+	case http.StatusConflict:
+		return Cancelled{}, problem(http.StatusConflict, "CANNOT_CANCEL", "This order can no longer be cancelled here. It may be packed already.")
+	case http.StatusNotFound:
+		return Cancelled{}, notFound()
+	default:
+		slog.WarnContext(ctx, "The store refused a refund", "order", v(o.Number), "status", code)
+		return Cancelled{}, problem(http.StatusServiceUnavailable, "STORE_UNREACHABLE", "The store could not make the refund just now. Try again, an order is never refunded twice.")
+	}
+	var out struct {
+		Status string `json:"status"`
+	}
+	// The store said yes; a reply cut short still means the refund is made, so it is shown as on its way.
+	if json.Unmarshal(reply, &out) != nil || out.Status == "" {
+		out.Status = "pending"
+	}
+	retry := v(o.Status) == "cancelled"
+	if err := audit.Record(ctx, s.q, audit.Entry{
+		ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrderCancelled, Entity: "order", EntityID: id,
+		Before: map[string]any{"number": v(o.Number), "status": v(o.Status)},
+		After:  map[string]any{"number": v(o.Number), "status": "cancelled", "refund": out.Status, "reason": reason, "amount_paise": v(o.TotalPaise), "retry": retry},
+	}); err != nil {
+		// The refund is made and cannot be taken back; a missing audit row is logged loudly rather than reported as a failure.
+		slog.ErrorContext(ctx, "Order refunded but its audit row was not written", "order", v(o.Number), "error", err)
+	}
+	slog.InfoContext(ctx, "Order cancelled and refunded", "order", v(o.Number), "by", a.Name, "amount_paise", v(o.TotalPaise), "refund", out.Status)
+	return Cancelled{RefundStatus: out.Status}, nil
+}

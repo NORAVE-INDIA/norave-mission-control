@@ -741,6 +741,14 @@ type CommerceOrder struct {
 	HoldExpiresAt  pgtype.Timestamptz `json:"hold_expires_at"`
 }
 
+type CommerceOrderEmail struct {
+	ID      *int64             `json:"id"`
+	OrderID *string            `json:"order_id"`
+	Kind    *string            `json:"kind"`
+	Status  *string            `json:"status"`
+	At      pgtype.Timestamptz `json:"at"`
+}
+
 type CommerceOrderEvent struct {
 	ID         *int64             `json:"id"`
 	OrderID    *string            `json:"order_id"`

@@ -26,6 +26,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/leads"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/orders"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/people"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
@@ -225,7 +226,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 		return team.Mailer{Sender: m.Sender, From: m.From}, err
 	})
 	chain := auth.NewChain(authSvc, cfg.SessionSecret, cfg.PublicBaseURL)
-	deps.LongTimeout, deps.LongRoute = media.LongTimeout, media.IsLongRoute
+	deps.LongTimeout = media.LongTimeout
+	deps.LongRoute = func(r *http.Request) bool { return media.IsLongRoute(r) || orders.IsLongRoute(r) }
 
 	deps.V1Chain = append([]func(http.Handler) http.Handler{audit.Middleware}, chain.Middlewares()...)
 	deps.RequireAuth = auth.RequireAuth
@@ -251,6 +253,11 @@ func Wire(deps *httpapi.Deps, p Params) {
 		seller.Routes(r, seller.NewService(p.Pool, mediaBase, nil), stepUp)
 		invoice.Routes(r, invoiceSvc)
 		people.Routes(r, people.NewService(p.Pool, p.Now), stepUp)
+		ordersSvc := orders.NewService(p.Pool)
+		if store != nil {
+			ordersSvc.WithStore(store.Post)
+		}
+		orders.Routes(r, ordersSvc, stepUp)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Require(auth.PermSystemView))
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger})

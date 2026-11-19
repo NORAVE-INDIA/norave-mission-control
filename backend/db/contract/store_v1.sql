@@ -113,6 +113,14 @@ CREATE TABLE commerce.list_joins (
   told_ok boolean
 );
 
+CREATE TABLE commerce.order_emails (
+  id bigint,
+  order_id uuid,
+  kind text,
+  status text,
+  at timestamp with time zone
+);
+
 CREATE TABLE commerce.order_events (
   id bigint,
   order_id uuid,

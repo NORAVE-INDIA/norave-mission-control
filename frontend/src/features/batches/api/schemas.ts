@@ -70,7 +70,13 @@ export const batchDetailSchema = batchSchema.extend({
 });
 export type BatchDetail = z.infer<typeof batchDetailSchema>;
 
-export const batchListSchema = z.object({ items: z.array(batchSchema) });
+export const batchListSchema = z.object({
+  items: z.array(batchSchema),
+  total: z.number(),
+  page: z.number(),
+  size: z.number(),
+  totals: z.object({ open: z.number(), reserved: z.number(), due: z.number() }),
+});
 
 /** A planned batch as the form sends it: days as YYYY-MM-DD. */
 export type BatchInput = {
@@ -81,3 +87,11 @@ export type BatchInput = {
   dispatch_by: string;
   notes: string;
 };
+
+/** One round of refunding a batch's orders before it is called off. */
+export const batchRefundsSchema = z.object({
+  refunded: z.number().int(),
+  left: z.number().int(),
+  failed: z.array(z.object({ number: z.string(), message: z.string() })),
+});
+export type BatchRefunds = z.infer<typeof batchRefundsSchema>;

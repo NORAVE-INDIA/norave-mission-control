@@ -1,0 +1,364 @@
+// Package orders is Mission Control's side of the store's orders (S9a-3): the list, one order with its lines,
+// payments, refunds and timeline, and a batch's orders. The store writes every order; this package only reads them.
+// The delivery address copy, phone and GSTIN are returned only to people with orders.view_contact.
+package orders
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+)
+
+var uuidRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// Statuses an order can be in; the filter accepts only these.
+var Statuses = map[string]bool{
+	"pending_payment": true, "paid": true, "packed": true, "shipped": true, "delivered": true,
+	"cancelled": true, "returned": true, "refunded": true,
+}
+
+// Service reads the store's orders.
+type Service struct {
+	q    *dbq.Queries
+	post StorePost
+}
+
+// NewService builds the service.
+func NewService(d auth.DB) *Service { return &Service{q: dbq.New(d)} }
+
+// Row is one order in a list.
+type Row struct {
+	ID         string     `json:"id"`
+	Number     string     `json:"number"`
+	Shopper    string     `json:"shopper"`
+	Email      string     `json:"email"`
+	Status     string     `json:"status"`
+	TotalPaise int64      `json:"total_paise"`
+	Pieces     int32      `json:"pieces"`
+	PayMethod  string     `json:"pay_method"`
+	PayStatus  string     `json:"pay_status"`
+	PieceNos   []int32    `json:"piece_nos,omitempty"`
+	IsTest     bool       `json:"is_test"`
+	CreatedAt  time.Time  `json:"created_at"`
+	PaidAt     *time.Time `json:"paid_at"`
+}
+
+// Page is one page of orders and how many there are in all.
+type Page struct {
+	Items []Row `json:"items"`
+	Total int64 `json:"total"`
+	Page  int   `json:"page"`
+	Size  int   `json:"size"`
+}
+
+// Filter narrows the list. Contact is true for people who may see the shopper's name and email (orders.view_contact).
+type Filter struct {
+	Status, Q  string
+	Page, Size int
+	Contact    bool
+}
+
+// Address is the copy of the delivery address taken at Pay.
+type Address struct {
+	Name     string `json:"name"`
+	Phone    string `json:"phone"`
+	Line1    string `json:"line1"`
+	Line2    string `json:"line2"`
+	Landmark string `json:"landmark"`
+	City     string `json:"city"`
+	State    string `json:"state"`
+	Pincode  string `json:"pincode"`
+	Note     string `json:"note"`
+	GSTIN    string `json:"gstin"`
+}
+
+// Line is one thing bought.
+type Line struct {
+	ID             string  `json:"id"`
+	ProductName    string  `json:"product_name"`
+	SKU            string  `json:"sku"`
+	Size           string  `json:"size"`
+	Colour         string  `json:"colour"`
+	UnitPricePaise int64   `json:"unit_price_paise"`
+	Quantity       int32   `json:"quantity"`
+	LineTotalPaise int64   `json:"line_total_paise"`
+	BatchID        string  `json:"batch_id"`
+	BatchNumber    int32   `json:"batch_number"`
+	DispatchBy     string  `json:"dispatch_by"`
+	PieceNos       []int32 `json:"piece_nos"`
+}
+
+// Payment is one attempt to pay.
+type Payment struct {
+	ID                string     `json:"id"`
+	Engine            string     `json:"engine"`
+	Mode              string     `json:"mode"`
+	ProviderOrderID   string     `json:"provider_order_id"`
+	ProviderPaymentID string     `json:"provider_payment_id"`
+	AmountPaise       int64      `json:"amount_paise"`
+	Status            string     `json:"status"`
+	Method            string     `json:"method"`
+	FailureReason     string     `json:"failure_reason"`
+	CapturedAt        *time.Time `json:"captured_at"`
+	CreatedAt         time.Time  `json:"created_at"`
+}
+
+// Refund is money sent back.
+type Refund struct {
+	ID               string    `json:"id"`
+	AmountPaise      int64     `json:"amount_paise"`
+	Reason           string    `json:"reason"`
+	ProviderRefundID string    `json:"provider_refund_id"`
+	Status           string    `json:"status"`
+	By               string    `json:"by"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+// Event is one step on the timeline.
+type Event struct {
+	From string    `json:"from"`
+	To   string    `json:"to"`
+	By   string    `json:"by"`
+	Note string    `json:"note"`
+	At   time.Time `json:"at"`
+}
+
+// Email is one order email the store tried: kind is paid, unfilled or cancelled; status is sent, failed or
+// not_set_up.
+type Email struct {
+	Kind   string    `json:"kind"`
+	Status string    `json:"status"`
+	At     time.Time `json:"at"`
+}
+
+// Detail is one order in full.
+type Detail struct {
+	ID            string     `json:"id"`
+	Number        string     `json:"number"`
+	Email         string     `json:"email"`
+	CustomerID    string     `json:"customer_id"`
+	Status        string     `json:"status"`
+	SubtotalPaise int64      `json:"subtotal_paise"`
+	ShippingPaise int64      `json:"shipping_paise"`
+	DiscountPaise int64      `json:"discount_paise"`
+	TotalPaise    int64      `json:"total_paise"`
+	Shopper       string     `json:"shopper"`
+	Address       *Address   `json:"address"`
+	PayEngine     string     `json:"pay_engine"`
+	PayMode       string     `json:"pay_mode"`
+	IsTest        bool       `json:"is_test"`
+	CreatedAt     time.Time  `json:"created_at"`
+	PaidAt        *time.Time `json:"paid_at"`
+	CancelledAt   *time.Time `json:"cancelled_at"`
+	CancelReason  string     `json:"cancel_reason"`
+	Lines         []Line     `json:"lines"`
+	Payments      []Payment  `json:"payments"`
+	Refunds       []Refund   `json:"refunds"`
+	Timeline      []Event    `json:"timeline"`
+	Emails        []Email    `json:"emails"`
+}
+
+func notFound() error {
+	return &httpapi.Problem{Status: http.StatusNotFound, Code: "ORDER_NOT_FOUND", Message: "That order is not here."}
+}
+
+func invalid(field, msg string) error {
+	return &httpapi.Problem{Status: http.StatusBadRequest, Code: "VALIDATION", Message: "Please check the filters.", Fields: map[string]string{field: msg}}
+}
+
+// v reads a column the contract snapshot marks as nullable; the store's own constraints keep them filled.
+func v[T any](p *T) T {
+	var zero T
+	if p == nil {
+		return zero
+	}
+	return *p
+}
+
+func at(t pgtype.Timestamptz) time.Time { return t.Time.UTC() }
+
+func atOrNil(t pgtype.Timestamptz) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	u := t.Time.UTC()
+	return &u
+}
+
+// likeEscape makes % and _ in a search plain letters, so "NRV_12" never matches "NRVA12".
+var likeEscape = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// hide leaves out a shopper's detail for people without orders.view_contact.
+func hide(s string, show bool) string {
+	if !show {
+		return ""
+	}
+	return s
+}
+
+func orNil(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// List returns one page of orders.
+func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
+	if f.Status != "" && !Statuses[f.Status] {
+		return Page{}, invalid("status", "Choose a status from the list.")
+	}
+	q := strings.TrimSpace(f.Q)
+	if len(q) > 100 {
+		return Page{}, invalid("q", "Search with up to 100 letters.")
+	}
+	rows, err := s.q.OrdersList(ctx, dbq.OrdersListParams{
+		Status: orNil(f.Status), Q: orNil(likeEscape.Replace(q)), Contact: f.Contact,
+		PageSize: int32(f.Size), PageOffset: int32((f.Page - 1) * f.Size), //nolint:gosec // checked by the handler
+	})
+	if err != nil {
+		return Page{}, fmt.Errorf("list orders: %w", err)
+	}
+	out := Page{Items: make([]Row, 0, len(rows)), Page: f.Page, Size: f.Size}
+	for _, r := range rows {
+		out.Total = r.TotalRows
+		out.Items = append(out.Items, Row{
+			ID: r.ID, Number: v(r.Number), Shopper: hide(r.ShipName, f.Contact), Email: hide(r.Email, f.Contact), Status: v(r.Status),
+			TotalPaise: v(r.TotalPaise), Pieces: r.Pieces, PayMethod: r.PayMethod, PayStatus: r.PayStatus,
+			IsTest: v(r.IsTest), CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt),
+		})
+	}
+	return out, nil
+}
+
+// ByBatch returns one page of the paid and later orders holding pieces of a batch. contact adds the shopper's name and email.
+func (s *Service) ByBatch(ctx context.Context, batchID string, page, size int, contact bool) (Page, error) {
+	if !uuidRe.MatchString(batchID) {
+		return Page{}, &httpapi.Problem{Status: http.StatusNotFound, Code: "BATCH_NOT_FOUND", Message: "That batch is not here."}
+	}
+	rows, err := s.q.OrdersByBatch(ctx, dbq.OrdersByBatchParams{BatchID: batchID, PageSize: int32(size), PageOffset: int32((page - 1) * size)}) //nolint:gosec // checked by the handler
+	if err != nil {
+		return Page{}, fmt.Errorf("list batch orders: %w", err)
+	}
+	out := Page{Items: make([]Row, 0, len(rows)), Page: page, Size: size}
+	for _, r := range rows {
+		out.Total = r.TotalRows
+		out.Items = append(out.Items, Row{
+			ID: r.ID, Number: v(r.Number), Shopper: hide(r.ShipName, contact), Email: hide(r.Email, contact), Status: v(r.Status),
+			TotalPaise: v(r.TotalPaise), Pieces: r.Pieces, PieceNos: r.PieceNos, IsTest: v(r.IsTest),
+			CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt),
+		})
+	}
+	return out, nil
+}
+
+// byName shows who did it: a team member by name, the store or the shopper in words.
+func byName(actor, name string) string {
+	switch {
+	case name != "":
+		return name
+	case actor == "store":
+		return "Store"
+	case actor == "shopper":
+		return "Shopper"
+	case strings.HasPrefix(actor, "mc:"):
+		return "A former team member"
+	}
+	return actor
+}
+
+// Get returns one order. withContact adds the shopper's name and email, the address copy, phone and GSTIN.
+func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail, error) {
+	if !uuidRe.MatchString(id) {
+		return Detail{}, notFound()
+	}
+	o, err := s.q.OrderGet(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Detail{}, notFound()
+	}
+	if err != nil {
+		return Detail{}, fmt.Errorf("get order: %w", err)
+	}
+	d := Detail{
+		ID: o.ID, Number: v(o.Number), Email: hide(o.Email, withContact), CustomerID: hide(o.CustomerID, withContact), Status: v(o.Status),
+		SubtotalPaise: v(o.SubtotalPaise), ShippingPaise: v(o.ShippingPaise), DiscountPaise: v(o.DiscountPaise),
+		TotalPaise: v(o.TotalPaise), Shopper: hide(o.ShipName, withContact), PayEngine: o.PayEngine, PayMode: o.PayMode,
+		IsTest: v(o.IsTest), CreatedAt: at(o.CreatedAt), PaidAt: atOrNil(o.PaidAt), CancelledAt: atOrNil(o.CancelledAt),
+		CancelReason: o.CancelReason,
+	}
+	if withContact && o.ShipLine1 != "" {
+		d.Address = &Address{
+			Name: o.ShipName, Phone: o.ShipPhone, Line1: o.ShipLine1, Line2: o.ShipLine2, Landmark: o.ShipLandmark,
+			City: o.ShipCity, State: gst.StateName(o.ShipStateCode), Pincode: o.ShipPincode, Note: o.ShipNote, GSTIN: o.Gstin,
+		}
+	}
+	lines, err := s.q.OrderLines(ctx, id)
+	if err != nil {
+		return Detail{}, fmt.Errorf("order lines: %w", err)
+	}
+	d.Lines = make([]Line, 0, len(lines))
+	for _, l := range lines {
+		day := ""
+		if l.DispatchBy.Valid {
+			day = l.DispatchBy.Time.Format(time.DateOnly)
+		}
+		d.Lines = append(d.Lines, Line{
+			ID: l.ID, ProductName: v(l.ProductName), SKU: v(l.Sku), Size: v(l.Size), Colour: v(l.Colour),
+			UnitPricePaise: v(l.UnitPricePaise), Quantity: v(l.Quantity), LineTotalPaise: v(l.LineTotalPaise),
+			BatchID: l.BatchID, BatchNumber: l.BatchNumber, DispatchBy: day, PieceNos: l.PieceNos,
+		})
+	}
+	pays, err := s.q.OrderPayments(ctx, id)
+	if err != nil {
+		return Detail{}, fmt.Errorf("order payments: %w", err)
+	}
+	d.Payments = make([]Payment, 0, len(pays))
+	for _, p := range pays {
+		d.Payments = append(d.Payments, Payment{
+			ID: p.ID, Engine: v(p.Engine), Mode: v(p.Mode), ProviderOrderID: v(p.ProviderOrderID),
+			ProviderPaymentID: p.ProviderPaymentID, AmountPaise: v(p.AmountPaise), Status: v(p.Status), Method: p.Method,
+			FailureReason: p.FailureReason, CapturedAt: atOrNil(p.CapturedAt), CreatedAt: at(p.CreatedAt),
+		})
+	}
+	refunds, err := s.q.OrderRefunds(ctx, id)
+	if err != nil {
+		return Detail{}, fmt.Errorf("order refunds: %w", err)
+	}
+	d.Refunds = make([]Refund, 0, len(refunds))
+	for _, r := range refunds {
+		d.Refunds = append(d.Refunds, Refund{
+			ID: r.ID, AmountPaise: v(r.AmountPaise), Reason: v(r.Reason), ProviderRefundID: r.ProviderRefundID,
+			Status: v(r.Status), By: byName(v(r.Actor), r.ActorName), CreatedAt: at(r.CreatedAt), UpdatedAt: at(r.UpdatedAt),
+		})
+	}
+	events, err := s.q.OrderEvents(ctx, id)
+	if err != nil {
+		return Detail{}, fmt.Errorf("order timeline: %w", err)
+	}
+	d.Timeline = make([]Event, 0, len(events))
+	for _, e := range events {
+		d.Timeline = append(d.Timeline, Event{From: e.FromStatus, To: v(e.ToStatus), By: byName(v(e.Actor), e.ActorName), Note: e.Note, At: at(e.CreatedAt)})
+	}
+	mails, err := s.q.OrderEmails(ctx, id)
+	if err != nil {
+		return Detail{}, fmt.Errorf("order emails: %w", err)
+	}
+	d.Emails = make([]Email, 0, len(mails))
+	for _, m := range mails {
+		d.Emails = append(d.Emails, Email{Kind: v(m.Kind), Status: v(m.Status), At: at(m.At)})
+	}
+	return d, nil
+}

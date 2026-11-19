@@ -3,7 +3,7 @@
 -- guest bag has no person; an account's bag says whose it is (shown only to roles that may see People).
 
 -- name: BagsLeftBehind :many
--- Bags with something in them, last changed at least a day ago and not yet expired, newest first, with where their
+-- One page of bags with something in them, last changed at least a day ago and not yet expired, newest first, with where their
 -- last visit came from and their pieces at today's price. A piece no longer on the store has no price.
 SELECT b.id::text AS id, b.updated_at, COALESCE(b.customer_id::text, '')::text AS person_id,
        COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign,
@@ -23,11 +23,11 @@ LEFT JOIN catalog.products p ON p.id = cv.product_id
 LEFT JOIN catalog_public.variants_v2 pv ON pv.id = l.variant_id
 WHERE b.updated_at < now() - interval '24 hours' AND b.expires_at > now()
 GROUP BY b.id, b.updated_at, b.customer_id, v.source, v.campaign, v.city, v.device
-ORDER BY b.updated_at DESC
-LIMIT 200;
+ORDER BY b.updated_at DESC, b.id
+LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
 -- name: BagsLeftTotals :one
--- The totals over every bag left behind, not just the newest 200 the list shows: bags, pieces and their value today.
+-- The totals over every bag left behind, not just the page the list shows: bags, pieces and their value today.
 SELECT count(DISTINCT b.id)::int AS bags, COALESCE(sum(l.quantity), 0)::int AS pieces,
        COALESCE(sum(l.quantity::bigint * pv.price_paise), 0)::bigint AS value_paise
 FROM commerce.bags b
