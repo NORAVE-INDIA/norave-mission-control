@@ -109,9 +109,16 @@ export function SortableList<T>({ items, getId, getLabel, onReorder, renderItem,
   const grid = layout === "tiles";
   const ids = items.map(getId);
   const canDrag = draggable && !grid && !readOnly && !disabled && items.length < dragLimit;
+  const savedKey = ids.join(" ");
+  // Keep the dropped order on screen until the saved order arrives (or the save ends), so the row never flashes back.
+  const [seen, setSeen] = useState({ savedKey, pending });
+  if (seen.savedKey !== savedKey || seen.pending !== pending) {
+    if (seen.savedKey !== savedKey || (seen.pending && !pending)) setShown(null);
+    setSeen({ savedKey, pending });
+  }
   const finishDrag = () => {
     const next = orderToCommit(shown, ids);
-    setShown(null);
+    if (!next || pending) setShown(null);
     if (!next) return;
     if (pending) setAnnouncement("Wait for the save to finish, then move it again.");
     else onReorder(next);

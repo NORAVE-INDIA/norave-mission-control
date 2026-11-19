@@ -52,13 +52,13 @@ const StarredRow = memo(function StarredRow({ item, canManage, onUnstar }: RowPr
   );
 });
 
+const RAIL_ICONS: Record<TrendingRail["style"], LucideIcon> = { hanging: Star, clothing: Shirt };
+const RAIL_CHOICES = RAIL_STYLES.map((o) => ({ ...o, icon: RAIL_ICONS[o.value] }));
+
 /**
  * The toggle between the two rails. Each keeps its own products; switching shows the other on the home page at
  * once, and the list below follows it.
  */
-const RAIL_ICONS: Record<TrendingRail["style"], LucideIcon> = { hanging: Star, clothing: Shirt };
-const RAIL_CHOICES = RAIL_STYLES.map((o) => ({ ...o, icon: RAIL_ICONS[o.value] }));
-
 function RailToggle({ style, canManage, onChanged }: { style: TrendingRail["style"]; canManage: boolean; onChanged: (msg: string | null, problem?: string) => void }) {
   const save = useRailStyle();
   const pick = (next: TrendingRail["style"]) => {
@@ -90,7 +90,7 @@ function RailToggle({ style, canManage, onChanged }: { style: TrendingRail["styl
         options={RAIL_CHOICES}
         value={style}
         onChange={pick}
-        disabled={!canManage || save.isPending}
+        disabled={!canManage}
         className="sm:inline-grid sm:w-auto sm:self-start"
         itemClassName="sm:min-w-56"
       />

@@ -1,7 +1,7 @@
 "use client";
 
 import { Reorder, useReducedMotion } from "motion/react";
-import { memo, useState } from "react";
+import { useState } from "react";
 
 import { orderToCommit } from "@/components/shared/sortable-list";
 import { cn } from "@/lib/utils";
@@ -19,7 +19,7 @@ export function withShownOrder(all: readonly string[], shown: readonly string[])
 type PieceProps = { item: TrendingItem; tilt: number; canMove: boolean; still: boolean; onDragEnd: () => void };
 
 /** One piece hanging from the rod. Picked up it straightens and lifts off the rod; dropped it swings back to its tilt. */
-const Piece = memo(function Piece({ item, tilt, canMove, still, onDragEnd }: PieceProps) {
+function Piece({ item, tilt, canMove, still, onDragEnd }: PieceProps) {
   return (
     <Reorder.Item
       as="li"
@@ -38,7 +38,7 @@ const Piece = memo(function Piece({ item, tilt, canMove, still, onDragEnd }: Pie
       </div>
     </Reorder.Item>
   );
-});
+}
 
 type Props = { items: readonly TrendingItem[]; canMove: boolean; pending: boolean; onReorder: (ids: string[]) => void };
 
@@ -54,10 +54,17 @@ export function RailPreview({ items, canMove, pending, onReorder }: Props) {
   // While a piece is dragged the order shown is kept here, and saved once, on drop.
   const [shown, setShown] = useState<string[] | null>(null);
   const movable = canMove && !pending && onRail.length > 1;
+  // Keep the dropped order on screen until the saved order arrives (or the save ends), so the piece never flashes back.
+  const savedKey = ids.join(" ");
+  const [seen, setSeen] = useState({ savedKey, pending });
+  if (seen.savedKey !== savedKey || seen.pending !== pending) {
+    if (seen.savedKey !== savedKey || (seen.pending && !pending)) setShown(null);
+    setSeen({ savedKey, pending });
+  }
   const drop = () => {
     const next = orderToCommit(shown, ids);
-    setShown(null);
-    if (next && !pending) onReorder(withShownOrder(items.map((i) => i.product_id), next));
+    if (!next || pending) setShown(null);
+    else onReorder(withShownOrder(items.map((i) => i.product_id), next));
   };
   const ordered = shown ? shown.map((id) => onRail[ids.indexOf(id)]).filter((i): i is TrendingItem => i !== undefined) : onRail;
   return (
@@ -65,8 +72,8 @@ export function RailPreview({ items, canMove, pending, onReorder }: Props) {
       <div aria-hidden>
         <div className="h-1.5 rounded-full bg-foreground" />
         <Reorder.Group as="ul" axis="x" values={shown ?? ids} onReorder={setShown} className="-mt-0.5 flex justify-center gap-1.5 sm:gap-3">
-          {ordered.map((i) => (
-            <Piece key={i.product_id} item={i} tilt={ids.indexOf(i.product_id) % 2 ? -3 : 2} canMove={movable} still={still} onDragEnd={drop} />
+          {ordered.map((i, n) => (
+            <Piece key={i.product_id} item={i} tilt={n % 2 ? -3 : 2} canMove={movable} still={still} onDragEnd={drop} />
           ))}
         </Reorder.Group>
       </div>

@@ -98,6 +98,20 @@ describe("a draggable SortableList", () => {
     fireEvent.click(screen.getByRole("button", { name: "end drag r2" }));
     expect(onReorder).not.toHaveBeenCalled();
   });
+  it("keeps the dropped order on screen until the saved order arrives", async () => {
+    const user = userEvent.setup();
+    const onReorder = vi.fn();
+    // The caller has not updated its rows yet, as while a save starts.
+    const { rerender } = render(<SortableList label="Rows" items={make(3)} draggable getId={(r) => r.id} getLabel={(r) => r.name} renderItem={(r) => <span>{r.name}</span>} onReorder={onReorder} />);
+    await user.click(screen.getByRole("button", { name: "test reorder" }));
+    fireEvent.click(screen.getByRole("button", { name: "end drag r2" }));
+    expect(onReorder).toHaveBeenCalledWith(["r2", "r0", "r1"]);
+    expect(order()).toEqual(["Row 2", "Row 0", "Row 1"]);
+    // The save ends without the rows changing (it failed and was put back): the saved order shows again.
+    rerender(<SortableList label="Rows" items={make(3)} draggable pending getId={(r) => r.id} getLabel={(r) => r.name} renderItem={(r) => <span>{r.name}</span>} onReorder={onReorder} />);
+    rerender(<SortableList label="Rows" items={make(3)} draggable getId={(r) => r.id} getLabel={(r) => r.name} renderItem={(r) => <span>{r.name}</span>} onReorder={onReorder} />);
+    expect(order()).toEqual(["Row 0", "Row 1", "Row 2"]);
+  });
   it("keeps Move up and Move down on every row", () => {
     render(<Harness count={3} />);
     expect(screen.getAllByRole("button", { name: /^Move Row \d (up|down)$/ })).toHaveLength(6);
