@@ -252,7 +252,11 @@ func Wire(deps *httpapi.Deps, p Params) {
 		seller.Routes(r, seller.NewService(p.Pool, mediaBase, nil), stepUp)
 		invoice.Routes(r, invoiceSvc)
 		people.Routes(r, people.NewService(p.Pool, p.Now), stepUp)
-		orders.Routes(r, orders.NewService(p.Pool))
+		ordersSvc := orders.NewService(p.Pool)
+		if store != nil {
+			ordersSvc.WithStore(store.Post)
+		}
+		orders.Routes(r, ordersSvc, stepUp)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Require(auth.PermSystemView))
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger})

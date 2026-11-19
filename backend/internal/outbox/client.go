@@ -3,8 +3,10 @@ package outbox
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -14,7 +16,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
-// EventsPath is the one internal route of the store.
+// EventsPath is the store's internal route for publish events. Post reaches its other internal routes.
 const EventsPath = "/internal/v1/events"
 
 const (
@@ -71,6 +73,55 @@ func Body(row dbq.OpsOutbox) ([]byte, error) {
 	})
 }
 
+// Post makes one signed call to another internal route of the store (for example an order's refund) and returns
+// the status and the reply body (at most 64 KB). Each call gets its own event id, timestamp, nonce and signature.
+func (c *Client) Post(ctx context.Context, path string, body []byte) (int, []byte, error) {
+	id, err := newEventID()
+	if err != nil {
+		return 0, nil, err
+	}
+	resp, err := c.do(ctx, path, id, body)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	reply, err := io.ReadAll(io.LimitReader(resp.Body, maxReplyBody))
+	return resp.StatusCode, reply, err
+}
+
+// newEventID returns a random version 4 UUID, the shape the store checks an event id against.
+func newEventID() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
+}
+
+// do sends one signed POST.
+func (c *Client) do(ctx context.Context, path, eventID string, body []byte) (*http.Response, error) {
+	nonce, err := NewNonce()
+	if err != nil {
+		return nil, err
+	}
+	key := c.keys[0]
+	ts := strconv.FormatInt(c.now().Unix(), 10)
+	sig := Sign(key.Key, Canonical(http.MethodPost, path, key.ID, ts, nonce, body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Norave-Key-Id", key.ID)
+	req.Header.Set("X-Norave-Timestamp", ts)
+	req.Header.Set("X-Norave-Nonce", nonce)
+	req.Header.Set("X-Norave-Event-Id", eventID)
+	req.Header.Set("X-Norave-Signature", sig)
+	return c.http.Do(req) //nolint:gosec // baseURL is the store address from config, checked in NewClient
+}
+
 // Send makes one signed attempt for the row. A new timestamp, nonce and signature are made on every attempt.
 // It returns the status the store answered, or an error when there was no answer.
 func (c *Client) Send(ctx context.Context, row dbq.OpsOutbox) (int, error) {
@@ -78,24 +129,7 @@ func (c *Client) Send(ctx context.Context, row dbq.OpsOutbox) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	nonce, err := NewNonce()
-	if err != nil {
-		return 0, err
-	}
-	key := c.keys[0]
-	ts := strconv.FormatInt(c.now().Unix(), 10)
-	sig := Sign(key.Key, Canonical(http.MethodPost, EventsPath, key.ID, ts, nonce, body))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+EventsPath, bytes.NewReader(body))
-	if err != nil {
-		return 0, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Norave-Key-Id", key.ID)
-	req.Header.Set("X-Norave-Timestamp", ts)
-	req.Header.Set("X-Norave-Nonce", nonce)
-	req.Header.Set("X-Norave-Event-Id", row.ID)
-	req.Header.Set("X-Norave-Signature", sig)
-	resp, err := c.http.Do(req) //nolint:gosec // baseURL is the store address from config, checked in NewClient
+	resp, err := c.do(ctx, EventsPath, row.ID, body)
 	if err != nil {
 		return 0, err
 	}

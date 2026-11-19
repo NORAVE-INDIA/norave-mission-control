@@ -53,3 +53,13 @@ export function ordersQuery(f: { q: string; status: string; page: number; size: 
   if (STATUS_LABELS[f.status]) q.set("status", f.status);
   return q.toString();
 }
+
+const EMAIL_KINDS: Record<string, string> = { paid: "Order confirmed email", unfilled: "Could not be filled email", cancelled: "Cancelled and refunded email" };
+
+/** "Cancelled and refunded email sent", "... not sent, email is not set up on the store", "... could not be sent". */
+export function emailText(kind: string, status: string): string {
+  const what = EMAIL_KINDS[kind] ?? "Order email";
+  if (status === "sent") return `${what} sent`;
+  if (status === "not_set_up") return `${what} not sent, email is not set up on the store`;
+  return `${what} could not be sent`;
+}

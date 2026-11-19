@@ -11,6 +11,37 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const orderEmails = `-- name: OrderEmails :many
+SELECT e.kind, e.status, e.at FROM commerce.order_emails e WHERE e.order_id = $1::uuid ORDER BY e.at, e.id
+`
+
+type OrderEmailsRow struct {
+	Kind   *string            `json:"kind"`
+	Status *string            `json:"status"`
+	At     pgtype.Timestamptz `json:"at"`
+}
+
+// The order emails the store tried, and how each went (sent, failed, or email not set up).
+func (q *Queries) OrderEmails(ctx context.Context, orderID string) ([]OrderEmailsRow, error) {
+	rows, err := q.db.Query(ctx, orderEmails, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrderEmailsRow{}
+	for rows.Next() {
+		var i OrderEmailsRow
+		if err := rows.Scan(&i.Kind, &i.Status, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const orderEvents = `-- name: OrderEvents :many
 SELECT e.id, COALESCE(e.from_status, '')::text AS from_status, e.to_status, e.actor,
        COALESCE(s.full_name, '')::text AS actor_name, COALESCE(e.note, '')::text AS note, e.created_at

@@ -85,6 +85,9 @@ export type Refund = z.infer<typeof refundSchema>;
 export const eventSchema = z.object({ from: text, to: z.string(), by: text, note: text, at: z.string() });
 export type OrderEvent = z.infer<typeof eventSchema>;
 
+export const emailSchema = z.object({ kind: z.string(), status: z.string(), at: z.string() });
+export type OrderEmail = z.infer<typeof emailSchema>;
+
 export const orderDetailSchema = z.object({
   id: z.string(),
   number: z.string(),
@@ -108,5 +111,8 @@ export const orderDetailSchema = z.object({
   payments: z.array(paymentSchema),
   refunds: z.array(refundSchema),
   timeline: z.array(eventSchema),
+  emails: z.array(emailSchema).nullish().transform((v) => v ?? []),
 });
 export type OrderDetail = z.infer<typeof orderDetailSchema>;
+
+export const cancelledSchema = z.object({ refund_status: z.string() });

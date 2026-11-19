@@ -13,8 +13,9 @@ import (
 )
 
 // Routes registers the order routes, all behind orders.view. The shopper's name, email, address and phone come only
-// with orders.view_contact. A batch's orders also need batches.view. A nil service registers nothing.
-func Routes(r chi.Router, s *Service) {
+// with orders.view_contact. A batch's orders also need batches.view. Cancel and refund needs orders.refund (owners
+// and admins) and a fresh code or password (stepUp). A nil service registers nothing.
+func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	if s == nil {
 		return
 	}
@@ -37,6 +38,20 @@ func Routes(r chi.Router, s *Service) {
 		ctx, cancel := ctx10(r)
 		defer cancel()
 		out, err := s.Get(ctx, chi.URLParam(r, "id"), contact(r))
+		reply(w, r, out, err)
+	})
+	view.With(auth.Require(auth.PermOrdersRefund), stepUp).Post("/orders/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Reason string `json:"reason" validate:"required,max=1200"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		// Longer than a read: the store calls the payment engine, which has its own time limit.
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		p, _ := auth.FromContext(r.Context())
+		out, err := s.Cancel(ctx, Actor{ID: p.StaffID, Name: p.FullName}, chi.URLParam(r, "id"), in.Reason)
 		reply(w, r, out, err)
 	})
 	view.With(auth.Require(auth.PermBatchesView)).Get("/batches/{id}/orders", func(w http.ResponseWriter, r *http.Request) {

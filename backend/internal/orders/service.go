@@ -30,7 +30,10 @@ var Statuses = map[string]bool{
 }
 
 // Service reads the store's orders.
-type Service struct{ q *dbq.Queries }
+type Service struct {
+	q    *dbq.Queries
+	post StorePost
+}
 
 // NewService builds the service.
 func NewService(d auth.DB) *Service { return &Service{q: dbq.New(d)} }
@@ -133,6 +136,14 @@ type Event struct {
 	At   time.Time `json:"at"`
 }
 
+// Email is one order email the store tried: kind is paid, unfilled or cancelled; status is sent, failed or
+// not_set_up.
+type Email struct {
+	Kind   string    `json:"kind"`
+	Status string    `json:"status"`
+	At     time.Time `json:"at"`
+}
+
 // Detail is one order in full.
 type Detail struct {
 	ID            string     `json:"id"`
@@ -157,6 +168,7 @@ type Detail struct {
 	Payments      []Payment  `json:"payments"`
 	Refunds       []Refund   `json:"refunds"`
 	Timeline      []Event    `json:"timeline"`
+	Emails        []Email    `json:"emails"`
 }
 
 func notFound() error {
@@ -339,6 +351,14 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 	d.Timeline = make([]Event, 0, len(events))
 	for _, e := range events {
 		d.Timeline = append(d.Timeline, Event{From: e.FromStatus, To: v(e.ToStatus), By: byName(v(e.Actor), e.ActorName), Note: e.Note, At: at(e.CreatedAt)})
+	}
+	mails, err := s.q.OrderEmails(ctx, id)
+	if err != nil {
+		return Detail{}, fmt.Errorf("order emails: %w", err)
+	}
+	d.Emails = make([]Email, 0, len(mails))
+	for _, m := range mails {
+		d.Emails = append(d.Emails, Email{Kind: v(m.Kind), Status: v(m.Status), At: at(m.At)})
 	}
 	return d, nil
 }

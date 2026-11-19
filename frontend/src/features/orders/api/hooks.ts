@@ -1,10 +1,10 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { apiGet } from "@/lib/api/client";
+import { apiGet, apiSend } from "@/lib/api/client";
 
-import { orderDetailSchema, orderPageSchema } from "./schemas";
+import { cancelledSchema, orderDetailSchema, orderPageSchema } from "./schemas";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -40,5 +40,14 @@ export function useOrder(id: string | null) {
     queryKey: orderKeys.detail(id ?? ""),
     queryFn: ({ signal }) => apiGet(`/v1/orders/${encodeURIComponent(id ?? "")}`, orderDetailSchema, signal),
     enabled: id !== null,
+  });
+}
+
+/** Cancels a paid order and refunds it in full. The API asks for a fresh code or password first; asking twice never refunds twice. */
+export function useCancelOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/cancel`, { reason }, cancelledSchema),
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }

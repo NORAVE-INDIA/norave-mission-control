@@ -83,3 +83,7 @@ FROM commerce.order_events e
 LEFT JOIN admin.staff_users s ON s.id = CASE WHEN e.actor ~ '^mc:[0-9a-f-]{36}$' THEN substr(e.actor, 4)::uuid END
 WHERE e.order_id = sqlc.arg(order_id)::uuid
 ORDER BY e.created_at, e.id;
+
+-- name: OrderEmails :many
+-- The order emails the store tried, and how each went (sent, failed, or email not set up).
+SELECT e.kind, e.status, e.at FROM commerce.order_emails e WHERE e.order_id = sqlc.arg(order_id)::uuid ORDER BY e.at, e.id;

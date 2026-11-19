@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { engineText, ordersQuery, paymentText, piecesText, statusText } from "./orders";
+import { emailText, engineText, ordersQuery, paymentText, piecesText, statusText } from "./orders";
 
 describe("order words", () => {
   it("says how the payment went", () => {
@@ -23,5 +23,10 @@ describe("order words", () => {
   it("builds the address part, leaving out an unknown status", () => {
     expect(ordersQuery({ q: " NRV-10 ", status: "paid", page: 2, size: 50 })).toBe("page=2&size=50&q=NRV-10&status=paid");
     expect(ordersQuery({ q: "", status: "lost", page: 1, size: 20 })).toBe("page=1&size=20");
+  });
+  it("says how each order email went", () => {
+    expect(emailText("cancelled", "sent")).toBe("Cancelled and refunded email sent");
+    expect(emailText("paid", "not_set_up")).toBe("Order confirmed email not sent, email is not set up on the store");
+    expect(emailText("unfilled", "failed")).toBe("Could not be filled email could not be sent");
   });
 });

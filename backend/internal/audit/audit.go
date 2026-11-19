@@ -34,6 +34,7 @@ const (
 	ActionPasswordReset      = "auth.password_reset"
 	ActionPasswordResetSent  = "team.password_reset_sent"
 	ActionPasswordSet        = "team.password_set"
+	ActionOrderCancelled     = "orders.cancelled_refunded"
 	ActionPasswordChanged    = "auth.password_changed"
 	ActionSessionRevoked     = "session.revoked"
 	ActionAvatarChanged      = "account.avatar_changed"
