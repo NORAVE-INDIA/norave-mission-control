@@ -2,13 +2,14 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, MoreHorizontal } from "lucide-react";
+import { ArrowLeft, FileText, Image, MoreHorizontal, Search, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { TitleIcon } from "@/components/shared/title-icon";
 import { SearchPreview } from "@/components/shared/search-preview";
 import { PublishStatus } from "@/components/shared/publish-status";
 import { Button } from "@/components/ui/button";
@@ -38,11 +39,14 @@ import { TextAreaField, TextField } from "./form-fields";
 import { RestoreDialog } from "./restore-dialog";
 import { SaveBar } from "./save-bar";
 
-function Box({ id, title, description, children }: { id: string; title: string; description?: string; children: React.ReactNode }) {
+function Box({ id, title, icon, description, children }: { id: string; title: string; icon: LucideIcon; description?: string; children: React.ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-32 border border-border bg-background">
       <header className="border-b border-border px-4 py-3 sm:px-5">
-        <h2 id={`${id}-title`} tabIndex={-1} className="font-display text-lg leading-snug text-foreground outline-none">{title}</h2>
+        <h2 id={`${id}-title`} tabIndex={-1} className="flex items-center gap-2 font-display text-lg leading-snug text-foreground outline-none">
+          <TitleIcon icon={icon} />
+          {title}
+        </h2>
         {description ? <p className="mt-0.5 text-sm text-muted-foreground">{description}</p> : null}
       </header>
       <div className="p-4 sm:p-5">{children}</div>
@@ -185,7 +189,7 @@ export function CollectionEditorBody({ collection }: { collection: Collection })
             ) : null}
           </div>
         ) : null}
-        <Box id="coll-basics" title="Basics" description="What the collection is called and where it lives on the store.">
+        <Box id="coll-basics" title="Basics" icon={FileText} description="What the collection is called and where it lives on the store.">
           <FieldGroup disabled={off}>
             <TextField<CollectionFormValues> name="name" label="Name" />
             <div className="grid gap-2">
@@ -201,10 +205,10 @@ export function CollectionEditorBody({ collection }: { collection: Collection })
             <TextAreaField<CollectionFormValues> name="description" label="Description" counter={COLLECTION_DESCRIPTION_MAX} rows={4} />
           </FieldGroup>
         </Box>
-        <Box id="coll-cover" title="Cover" description="The picture that stands for this collection. It saves straight away.">
+        <Box id="coll-cover" title="Cover" icon={Image} description="The picture that stands for this collection. It saves straight away.">
           <CollectionCover collection={collection} disabled={!editable} />
         </Box>
-        <Box id="coll-seo" title="SEO" description="How this collection looks in search results.">
+        <Box id="coll-seo" title="SEO" icon={Search} description="How this collection looks in search results.">
           <div className="grid grid-cols-1 gap-5">
             <FieldGroup disabled={off}>
               <TextField<CollectionFormValues> name="seo_title" label="SEO title" counter={SEO_TITLE_MAX} />

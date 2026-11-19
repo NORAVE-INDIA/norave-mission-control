@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { UserRound } from "lucide-react";
 
+import { TitleIcon } from "@/components/shared/title-icon";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -100,7 +102,7 @@ export function AccountPart({ personId, name, account }: { personId: string; nam
       <div className="mb-4 flex items-center gap-3">
         <Avatar photo={account.photo_url} name={name} />
         <div className="grid min-w-0">
-          <h3 id="account-heading" className="truncate text-sm font-medium text-foreground">{name || "Account"}</h3>
+          <h3 id="account-heading" className="flex items-center gap-2 truncate text-sm font-medium text-foreground"><TitleIcon icon={UserRound} />{name || "Account"}</h3>
           <p className={blocked ? "text-xs font-medium text-danger" : "text-xs text-muted-foreground"}>
             {blocked && account.blocked_at ? `Sign in blocked since ${formatDateIst(new Date(account.blocked_at))}` : "Has an account"}
           </p>

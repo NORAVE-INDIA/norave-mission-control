@@ -4,6 +4,7 @@ import type { LucideIcon } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { TitleIcon } from "@/components/shared/title-icon";
 import { cn } from "@/lib/utils";
 
 /** The pieces long forms share (seller details, invoices, delivery): a labelled text box and a bordered section. */
@@ -58,7 +59,7 @@ export function Section({ title, icon: Icon, text, action, children }: { title: 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           <h2 className="flex items-center gap-2 font-display text-lg text-foreground">
-            {Icon ? <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} /> : null}
+            {Icon ? <TitleIcon icon={Icon} /> : null}
             {title}
           </h2>
           {text ? <p className="text-xs text-muted-foreground">{text}</p> : null}

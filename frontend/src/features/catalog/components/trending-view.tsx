@@ -4,6 +4,7 @@ import { Star } from "lucide-react";
 import Link from "next/link";
 import { memo, useCallback, useId, useState } from "react";
 
+import { TitleIcon } from "@/components/shared/title-icon";
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -234,7 +235,7 @@ export function TrendingView() {
           <RailPreview items={data.items} />
           <section aria-labelledby="starred-heading" className="flex flex-col gap-3">
             <div className="flex items-baseline justify-between gap-3">
-              <h2 id="starred-heading" className="font-display text-lg text-foreground">Starred</h2>
+              <h2 id="starred-heading" className="flex items-center gap-2 font-display text-lg text-foreground"><TitleIcon icon={Star} />Starred</h2>
               <span className="text-xs text-muted-foreground tabular-nums">{`${data.items.length} of ${data.max}`}</span>
             </div>
             {data.items.length >= data.max ? <p className="text-xs text-muted-foreground">{`The rail holds ${data.max}. Unstar one to add another.`}</p> : null}

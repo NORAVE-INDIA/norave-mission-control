@@ -1,10 +1,11 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { LayoutList, Plus, Settings2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
+import { TitleIcon } from "@/components/shared/title-icon";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { useProducts } from "@/features/catalog/api/hooks";
@@ -200,7 +201,7 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
         {page ? (
           <section aria-labelledby="page-settings-title" className="border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="page-settings-title" className="font-display text-lg leading-snug text-foreground">Page details</h2>
+              <h2 id="page-settings-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Settings2} />Page details</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">The name, web address and search results of this page.</p>
             </header>
             <div className="p-4 sm:p-5">
@@ -211,7 +212,7 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
         <section aria-labelledby="page-sections-title" className="border border-border bg-background">
           <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
             <div className="min-w-0">
-              <h2 id="page-sections-title" className="font-display text-lg leading-snug text-foreground">Sections</h2>
+              <h2 id="page-sections-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={LayoutList} />Sections</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">{isHome ? "What the home page shows, from top to bottom." : "What this page shows, from top to bottom."}</p>
             </div>
             {canEdit ? (

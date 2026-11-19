@@ -1,3 +1,4 @@
+import { TitleIcon } from "@/components/shared/title-icon";
 import { cn } from "@/lib/utils";
 
 import { sectionAnchor, type SectionId } from "../lib/readiness";
@@ -21,7 +22,7 @@ export function EditorSection({ id, title, description, action, children, classN
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
         <div className="min-w-0">
           <h2 id={headingId} data-section-heading tabIndex={-1} className="flex items-center gap-2 font-display text-lg leading-snug text-foreground outline-none">
-            <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
+            <TitleIcon icon={Icon} />
             {title}
           </h2>
           {description ? <p className="mt-0.5 text-sm text-muted-foreground">{description}</p> : null}

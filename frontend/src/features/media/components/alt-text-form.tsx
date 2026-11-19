@@ -1,7 +1,9 @@
 "use client";
 
 import { useId, useState } from "react";
+import { TextQuote } from "lucide-react";
 
+import { TitleIcon } from "@/components/shared/title-icon";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -27,7 +29,7 @@ export function AltTextForm({ asset, canEdit }: { asset: MediaAsset; canEdit: bo
   if (!canEdit) {
     return (
       <section className="flex flex-col gap-1.5 px-4 py-5 sm:px-5">
-        <h3 className="text-sm font-medium text-foreground">Description</h3>
+        <h3 className="flex items-center gap-2 text-sm font-medium text-foreground"><TitleIcon icon={TextQuote} />Description</h3>
         <p className="text-sm text-foreground text-pretty">{asset.alt_text}</p>
       </section>
     );

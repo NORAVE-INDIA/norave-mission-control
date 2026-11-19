@@ -1,9 +1,10 @@
 "use client";
 
-import { Shirt } from "lucide-react";
+import { GalleryHorizontal, Shirt } from "lucide-react";
 import Link from "next/link";
 import { memo, useCallback, useState } from "react";
 
+import { TitleIcon } from "@/components/shared/title-icon";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SortableList } from "@/components/shared/sortable-list";
 import { Badge } from "@/components/ui/badge";
@@ -85,7 +86,7 @@ export function ClothingRailSection({ items, max, canManage, onNotice, onProblem
   return (
     <section aria-labelledby="clothing-heading" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 id="clothing-heading" className="font-display text-lg text-foreground">On the clothing rail</h2>
+        <h2 id="clothing-heading" className="flex items-center gap-2 font-display text-lg text-foreground"><TitleIcon icon={GalleryHorizontal} />On the clothing rail</h2>
         <div className="flex items-center gap-3">
           <span className="text-xs text-muted-foreground tabular-nums">{`${items.length} of ${max}`}</span>
           {canManage ? (

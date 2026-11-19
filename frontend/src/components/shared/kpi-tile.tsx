@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import { TitleIcon } from "@/components/shared/title-icon";
 import { cn } from "@/lib/utils";
 
 type KpiTileProps = {
@@ -20,7 +21,7 @@ export function KpiTile({ label, icon: Icon, value, hint, emptyText = "No data y
     <div className={cn("flex min-w-0 flex-col gap-3 border border-border bg-background p-4 sm:p-5", className)}>
       <div className="flex items-center justify-between gap-2">
         <p className="tracking-label text-[0.65rem] uppercase text-muted-foreground">{label}</p>
-        {Icon ? <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} /> : null}
+        {Icon ? <TitleIcon icon={Icon} /> : null}
       </div>
       {value === null ? (
         <p className="text-sm text-muted-foreground">{emptyText}</p>
