@@ -1,5 +1,7 @@
 "use client";
 
+import { UserRound } from "lucide-react";
+
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { useSession } from "@/features/auth/components/session-provider";
 
@@ -12,11 +14,11 @@ export function AccountsCard() {
   const allowed = can("people.view");
   const counts = useAccountCounts(allowed);
   if (!allowed) return null;
-  if (!counts.data) return counts.error ? <KpiTile label="Accounts" value={null} emptyText="Could not load" /> : <KpiTileSkeleton />;
+  if (!counts.data) return counts.error ? <KpiTile label="Accounts" icon={UserRound} value={null} emptyText="Could not load" /> : <KpiTileSkeleton />;
   const { total, today } = counts.data;
   return (
     <KpiTile
-      label="Accounts"
+      label="Accounts" icon={UserRound}
       value={total === 0 ? null : total.toLocaleString("en-IN")}
       emptyText="No accounts yet"
       hint={total === 0 ? undefined : today === 0 ? "None new today" : today === 1 ? "1 new today" : `${today.toLocaleString("en-IN")} new today`}
