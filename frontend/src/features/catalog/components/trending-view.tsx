@@ -1,6 +1,6 @@
 "use client";
 
-import { Star } from "lucide-react";
+import { ExternalLink, House, Info, Shirt, Star, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { memo, useCallback, useId, useState } from "react";
 
@@ -18,6 +18,7 @@ import { Switch } from "@/components/ui/switch";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useTransientMessage } from "@/hooks/use-transient-message";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import { storeBase } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
 import { RAIL_STYLES, useRailStyle, useReorderTrending, useSaveRail, useStar, useTrending, type TrendingItem, type TrendingRail } from "../api/trending";
@@ -54,6 +55,9 @@ const StarredRow = memo(function StarredRow({ item, canManage, onUnstar }: RowPr
  * The toggle between the two rails. Each keeps its own products; switching shows the other on the home page at
  * once, and the list below follows it.
  */
+const RAIL_ICONS: Record<TrendingRail["style"], LucideIcon> = { hanging: Star, clothing: Shirt };
+const RAIL_CHOICES = RAIL_STYLES.map((o) => ({ ...o, icon: RAIL_ICONS[o.value] }));
+
 function RailToggle({ style, canManage, onChanged }: { style: TrendingRail["style"]; canManage: boolean; onChanged: (msg: string | null, problem?: string) => void }) {
   const save = useRailStyle();
   const pick = (next: TrendingRail["style"]) => {
@@ -64,19 +68,36 @@ function RailToggle({ style, canManage, onChanged }: { style: TrendingRail["styl
       onError: (e) => onChanged(null, `The rail did not switch. ${errorMessage(e)}`),
     });
   };
+  const line = save.isPending ? "Switching the rail." : !canManage ? "Only owners, admins and editors switch the rail." : "The one in black is live on the home page. Each rail keeps its own products, so switching loses nothing.";
+  const base = storeBase();
   return (
-    <div className="flex flex-col gap-2">
+    <section aria-labelledby="rail-toggle-heading" className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="rail-toggle-heading" className="flex items-center gap-2 text-sm font-medium text-foreground">
+          <TitleIcon icon={House} />
+          Rail on the home page
+        </h2>
+        {base ? (
+          <a href={base} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline sm:min-h-0">
+            See it on the store
+            <ExternalLink aria-hidden className="size-3.5" strokeWidth={1.5} />
+          </a>
+        ) : null}
+      </div>
       <ChoiceToggle
         label="Rail on the home page"
-        options={RAIL_STYLES}
+        options={RAIL_CHOICES}
         value={style}
         onChange={pick}
-        disabled={!canManage}
+        disabled={!canManage || save.isPending}
         className="sm:inline-grid sm:w-auto sm:self-start"
         itemClassName="sm:min-w-56"
       />
-      <p className="text-xs text-muted-foreground">Each rail keeps its own products. The home page shows the one switched on.</p>
-    </div>
+      <p role="status" aria-live="polite" className="flex items-start gap-1.5 text-xs text-muted-foreground">
+        <Info aria-hidden className="mt-px size-3.5 shrink-0" strokeWidth={1.5} />
+        {line}
+      </p>
+    </section>
   );
 }
 
