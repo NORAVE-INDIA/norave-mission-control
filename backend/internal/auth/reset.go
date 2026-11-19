@@ -80,8 +80,8 @@ func waitUntil(ctx context.Context, t time.Time) {
 	}
 }
 
-// issueReset makes and emails a link for an active team member. The person's row is locked while the
-// recent links are counted, so parallel requests cannot all slip under the limits.
+// issueReset makes and emails a link for an active team member who asked on the sign in page. It quietly does
+// nothing for anyone else, or when a link went out moments ago.
 func (s *Service) issueReset(ctx context.Context, email string) error {
 	st, err := s.q.GetStaffByEmail(ctx, strings.TrimSpace(email))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -93,13 +93,74 @@ func (s *Service) issueReset(ctx context.Context, email string) error {
 	if st.Status != "active" || st.PasswordHash == nil || s.qaBlocked(st.Email) {
 		return nil // invited people use their invite link; disabled people cannot get back in this way; a QA account is not here
 	}
-	token, err := NewToken()
+	link, expires, held, err := s.makeReset(ctx, st, "", "")
+	if err != nil || held {
+		return err
+	}
+	// The send outlives a visitor who closes the page, but not the limit.
+	sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), resetSendLimit)
+	defer cancel()
+	_ = s.sendResetEmail(sendCtx, st.FullName, st.Email, "", link, expires) // logged inside; the answer never says
+	return nil
+}
+
+// SendResetFor is an owner or admin emailing a member a reset link from the Team page. Unlike the sign in page it
+// says plainly what happened, since the asker already sees the team. The link goes only to the member's inbox and
+// is never shown to the asker, because it sets a password without asking for 2FA.
+func (s *Service) SendResetFor(ctx context.Context, byID, byName, staffID string) error {
+	st, err := s.q.GetStaffByID(ctx, staffID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return &httpapi.Problem{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "That team member was not found."}
+	}
+	if err != nil {
+		return fmt.Errorf("find account: %w", err)
+	}
+	switch {
+	case st.Status == "invited" || (st.Status == "active" && st.PasswordHash == nil):
+		return &httpapi.Problem{Status: http.StatusConflict, Code: "NOT_JOINED", Message: st.FullName + " has not joined yet. Send them a new invite instead."}
+	case st.Status != "active":
+		return &httpapi.Problem{Status: http.StatusConflict, Code: "DISABLED", Message: st.FullName + " is disabled. Enable them first."}
+	}
+	if !s.emailReady(ctx) {
+		return &httpapi.Problem{Status: http.StatusConflict, Code: "EMAIL_NOT_SET_UP", Message: "Email is not set up, so no link can be sent. Add Resend or Gmail in Integrations first."}
+	}
+	link, expires, held, err := s.makeReset(ctx, st, byID, byName)
 	if err != nil {
 		return err
 	}
+	if held {
+		return &httpapi.Problem{Status: http.StatusTooManyRequests, Code: "RESET_JUST_SENT", RetryAfter: resetGap,
+			Message: "A reset link went to " + st.FullName + " moments ago. Ask them to check their inbox, or try again in a minute."}
+	}
+	if err := s.sendResetEmail(ctx, st.FullName, st.Email, byName, link, expires); err != nil {
+		return &httpapi.Problem{Status: http.StatusServiceUnavailable, Code: "EMAIL_FAILED", Message: "The email could not be sent. Check email in Integrations and try again."}
+	}
+	return nil
+}
+
+// emailReady says whether a sender is set up right now.
+func (s *Service) emailReady(ctx context.Context) bool {
+	if s.mailer == nil {
+		return false
+	}
+	m, err := s.mailer(ctx)
+	return err == nil && m.Sender != nil
+}
+
+// makeReset replaces st's open links with a new one and audits who asked (byID empty: the person themselves).
+// The row is locked while recent links are counted, so parallel requests cannot all slip under the limits; held
+// says a link went out too recently and nothing was made.
+func (s *Service) makeReset(ctx context.Context, st dbq.AdminStaffUser, byID, byName string) (link string, expires time.Time, held bool, err error) {
+	token, err := NewToken()
+	if err != nil {
+		return "", time.Time{}, false, err
+	}
 	now := s.now()
-	expires := now.Add(resetLife)
-	held := false
+	expires = now.Add(resetLife)
+	actorID, actorLabel, action := st.ID, st.FullName, audit.ActionPasswordResetAsked
+	if byID != "" {
+		actorID, actorLabel, action = byID, byName, audit.ActionPasswordResetSent
+	}
 	err = db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		locked, err := q.LockStaff(ctx, st.ID)
@@ -129,47 +190,45 @@ func (s *Service) issueReset(ctx context.Context, email string) error {
 			return fmt.Errorf("create reset link: %w", err)
 		}
 		return audit.Record(ctx, q, audit.Entry{
-			ActorID: st.ID, ActorLabel: st.FullName, Action: audit.ActionPasswordResetAsked, Entity: audit.EntityStaffUser, EntityID: st.ID,
-			After: map[string]any{"email": MaskEmail(st.Email), "expires_at": expires.UTC().Format(time.RFC3339)},
+			ActorID: actorID, ActorLabel: actorLabel, Action: action, Entity: audit.EntityStaffUser, EntityID: st.ID,
+			After: map[string]any{"full_name": st.FullName, "email": MaskEmail(st.Email), "expires_at": expires.UTC().Format(time.RFC3339)},
 		})
 	})
 	if err != nil {
-		return err
+		return "", time.Time{}, false, err
 	}
 	if held {
 		slog.InfoContext(ctx, "Password reset link held back, one was sent moments ago", "person", st.FullName)
-		return nil
+		return "", time.Time{}, true, nil
 	}
-	link := strings.TrimRight(s.set.PublicBaseURL, "/") + "/reset/" + token
+	link = strings.TrimRight(s.set.PublicBaseURL, "/") + "/reset/" + token
 	if s.set.Dev {
 		slog.InfoContext(ctx, "Password reset link for "+st.FullName, "url", link)
 	}
-	// The send outlives a visitor who closes the page, but not the limit.
-	sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), resetSendLimit)
-	defer cancel()
-	s.sendResetEmail(sendCtx, st.FullName, st.Email, link, expires)
-	return nil
+	return link, expires, false, nil
 }
 
-func (s *Service) sendResetEmail(ctx context.Context, name, to, link string, expires time.Time) {
+// sendResetEmail emails the link; by is who sent it from the Team page, empty when the person asked.
+func (s *Service) sendResetEmail(ctx context.Context, name, to, by, link string, expires time.Time) error {
 	if s.mailer == nil {
 		slog.WarnContext(ctx, "Password reset email not sent, email is not set up")
-		return
+		return errors.New("email not set up")
 	}
 	m, err := s.mailer(ctx)
 	if err != nil || m.Sender == nil {
 		slog.WarnContext(ctx, "Password reset email not sent, email is not set up", "error", err)
-		return
+		return errors.New("email not set up")
 	}
-	if _, err := m.Sender.Send(ctx, resetMessage(m.From, to, name, link, expires)); err != nil {
+	if _, err := m.Sender.Send(ctx, resetMessage(m.From, to, name, by, link, expires)); err != nil {
 		slog.WarnContext(ctx, "Password reset email could not be sent", "person", name, "error", err)
-		return
+		return err
 	}
 	slog.InfoContext(ctx, "Password reset email sent", "person", name)
+	return nil
 }
 
 // resetMessage is the email in the house style.
-func resetMessage(from, to, name, link string, expires time.Time) mail.Message {
+func resetMessage(from, to, name, by, link string, expires time.Time) mail.Message {
 	first := ""
 	if f := strings.Fields(name); len(f) > 0 {
 		first = f[0]
@@ -179,17 +238,23 @@ func resetMessage(from, to, name, link string, expires time.Time) mail.Message {
 		title = "Choose a new password, " + first + "."
 	}
 	closes := expires.In(istZone).Format("3:04 PM") + " IST"
+	who := "Someone, hopefully you, asked to reset the password for NORAVE Mission Control."
+	footer := "If you did not ask for this, you can ignore this email. Your password stays the same."
+	if b := strings.TrimSpace(by); b != "" {
+		who = b + " sent you this link to reset your password for NORAVE Mission Control."
+		footer = "If you were not expecting this, you can ignore this email. Your password stays the same."
+	}
 	b := mail.Branded{
 		Preheader: "Your link to choose a new password. It works once, for 30 minutes.",
 		Title:     title,
 		Lines: []string{
-			"Someone, hopefully you, asked to reset the password for NORAVE Mission Control.",
+			who,
 			"Open the link below to choose a new one. You will be signed out on every device, so sign in again with the new password.",
 		},
 		Button: "Choose a new password",
 		URL:    link,
 		Note:   "The link works once and closes in 30 minutes, at " + closes + ". It replaces any earlier reset link.",
-		Footer: "If you did not ask for this, you can ignore this email. Your password stays the same.",
+		Footer: footer,
 	}
 	html, err := b.HTML()
 	if err != nil {

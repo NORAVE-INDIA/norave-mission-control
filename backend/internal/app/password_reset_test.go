@@ -219,3 +219,80 @@ func TestDisablingSomeoneClosesTheirResetLink(t *testing.T) {
 		t.Fatal("no reset link may stay open after disabling")
 	}
 }
+
+func TestTeamManagerSendsAResetLinkToTheMemberOnly(t *testing.T) {
+	e := newEnv(t)
+	owner := e.join(auth.RoleOwner)
+	admin := e.join(auth.RoleAdmin)
+	editor := e.join(auth.RoleEditor)
+	viewer := e.join(auth.RoleViewer)
+	e.stepUp(owner, owner.b)
+	e.stepUp(admin, admin.b)
+	send := func(by *person, id string) *resp { return by.b.post("/v1/team/"+id+"/password-reset", nil) }
+
+	// Without email nothing can be sent, and the screen says why.
+	if r := send(owner, viewer.id); r.code != 409 || r.errCode() != "EMAIL_NOT_SET_UP" {
+		t.Fatalf("no email: %d %s", r.code, r.body)
+	}
+	e.mailer.set(true, nil)
+	t.Cleanup(func() { e.mailer.set(false, nil) })
+
+	// The owner sends one: it goes to the member's inbox, says who sent it, and the answer carries no link.
+	before := e.mailer.count()
+	r := send(owner, viewer.id)
+	if r.code != 204 || strings.Contains(string(r.body), "/reset/") {
+		t.Fatalf("owner sends: %d %s", r.code, r.body)
+	}
+	if !e.waitForEmails(before, 1) {
+		t.Fatal("the reset email never went out")
+	}
+	m := e.mailer.sent[len(e.mailer.sent)-1]
+	match := resetLink.FindStringSubmatch(m.Text)
+	if m.To != viewer.email || match == nil || !strings.Contains(m.Text, owner.name+" sent you this link") {
+		t.Fatalf("reset email: to %s text %q", m.To, m.Text)
+	}
+
+	// A second one straight away is held back so the first keeps working.
+	if r := send(owner, viewer.id); r.code != 429 || r.errCode() != "RESET_JUST_SENT" {
+		t.Fatalf("second send: %d %s", r.code, r.body)
+	}
+
+	// The link works: the member chooses a new password and signs in with it.
+	newPassword := "Bridle-Stitch-Canyon-58"
+	if r := e.newBrowser().post("/v1/auth/password/reset/"+match[1], map[string]string{"password": newPassword}); r.code != 204 {
+		t.Fatalf("reset: %d %s", r.code, r.body)
+	}
+	if r := e.newBrowser().post("/v1/auth/login", loginBody(viewer.email, newPassword, goodTurnstile)); r.code != 200 {
+		t.Fatalf("new password signs in: %d %s", r.code, r.body)
+	}
+
+	// Who may not: an admin to an owner, anyone to themselves, an editor at all.
+	if r := send(admin, owner.id); r.code != 403 || r.errCode() != "FORBIDDEN" {
+		t.Fatalf("admin to owner: %d %s", r.code, r.body)
+	}
+	if r := send(owner, owner.id); r.code != 403 {
+		t.Fatalf("to yourself: %d %s", r.code, r.body)
+	}
+	if r := send(editor, viewer.id); r.code != 403 {
+		t.Fatalf("editor: %d %s", r.code, r.body)
+	}
+	// An admin may send one to an editor.
+	if r := send(admin, editor.id); r.code != 204 {
+		t.Fatalf("admin to editor: %d %s", r.code, r.body)
+	}
+	if e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'team.password_reset_sent' AND entity_id IN ($1, $2)`, viewer.id, editor.id) != 2 {
+		t.Fatal("each sent link should be audited with who sent it")
+	}
+
+	// Someone who has not joined is told to use an invite.
+	email := e.testEmail()
+	inv := owner.b.post("/v1/team/invites", inviteBody(email, "Test Waiting", "viewer"))
+	if inv.code != 201 {
+		t.Fatalf("invite: %d %s", inv.code, inv.body)
+	}
+	id := inv.str("member", "id")
+	e.ids = append(e.ids, id)
+	if r := send(owner, id); r.code != 409 || r.errCode() != "NOT_JOINED" {
+		t.Fatalf("invited person: %d %s", r.code, r.body)
+	}
+}

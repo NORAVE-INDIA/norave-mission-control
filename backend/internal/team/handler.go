@@ -30,6 +30,7 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	r.With(view).Get("/team", h.list)
 	r.With(manage, stepUp).Post("/team/invites", h.invite)
 	r.With(manage, stepUp).Post("/team/{id}/invite", h.renew)
+	r.With(manage, stepUp).Post("/team/{id}/password-reset", h.sendReset)
 	r.With(manage, stepUp).Patch("/team/{id}", h.update)
 	r.With(manage, stepUp).Delete("/team/{id}", h.remove)
 }
@@ -91,6 +92,21 @@ func (h *handler) renew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpapi.JSON(w, http.StatusOK, link)
+}
+
+func (h *handler) sendReset(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !auth.IsUUID(id) {
+		httpapi.Fail(w, r, notFound())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), dbTimeout+15*time.Second) // the email is sent inside the request
+	defer cancel()
+	if err := h.s.SendPasswordReset(ctx, actorOf(r), id); err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *handler) update(w http.ResponseWriter, r *http.Request) {
