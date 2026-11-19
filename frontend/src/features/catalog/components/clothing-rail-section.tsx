@@ -114,6 +114,8 @@ export function ClothingRailSection({ items, max, canManage, onNotice, onProblem
           label="Clothing rail products, in rail order"
           pending={reorder.isPending}
           readOnly={!canManage}
+          draggable
+          dragLimit={max + 1}
           onReorder={onReorder}
           renderItem={(i) => <ClothingRow item={i} canManage={canManage} onPictures={onPictures} onRemove={onRemove} />}
         />

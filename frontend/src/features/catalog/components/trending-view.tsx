@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 
 import { RAIL_STYLES, useRailStyle, useReorderTrending, useSaveRail, useStar, useTrending, type TrendingItem, type TrendingRail } from "../api/trending";
 import { ClothingRailSection } from "./clothing-rail-section";
+import { RailPreview } from "./rail-preview";
 import { ProductThumb } from "./product-row-parts";
 
 const BUTTON = "h-11 px-4 sm:h-9";
@@ -98,25 +99,6 @@ function RailToggle({ style, canManage, onChanged }: { style: TrendingRail["styl
         {line}
       </p>
     </section>
-  );
-}
-
-/** A still picture of the rail: a rod with the starred pieces hanging in order. */
-function RailPreview({ items }: { items: readonly TrendingItem[] }) {
-  const shown = items.filter((i) => i.on_store);
-  return (
-    <div aria-hidden className="overflow-hidden border border-border bg-surface px-4 pt-5 pb-4">
-      <div className="h-1.5 rounded-full bg-foreground" />
-      <div className="-mt-0.5 flex justify-center gap-3 overflow-hidden">
-        {shown.map((i, n) => (
-          <div key={i.product_id} className={cn("flex shrink-0 flex-col items-center", n % 2 ? "-rotate-3" : "rotate-2")}>
-            <span className="h-3 w-px bg-muted-foreground" />
-            <ProductThumb url={i.image_url} size="size-14" />
-          </div>
-        ))}
-      </div>
-      <p className="mt-3 text-center text-xs text-muted-foreground">{shown.length ? `${shown.length} on the rail` : "Nothing hangs on the rail yet"}</p>
-    </div>
   );
 }
 
@@ -253,7 +235,7 @@ export function TrendingView() {
             <ClothingRailSection items={data.clothing} max={data.max} canManage={canManage} onNotice={showNotice} onProblem={setProblem} />
           ) : (
             <>
-          <RailPreview items={data.items} />
+          <RailPreview items={data.items} canMove={canManage} pending={reorder.isPending} onReorder={onReorder} />
           <section aria-labelledby="starred-heading" className="flex flex-col gap-3">
             <div className="flex items-baseline justify-between gap-3">
               <h2 id="starred-heading" className="flex items-center gap-2 font-display text-lg text-foreground"><TitleIcon icon={Star} />Starred</h2>
@@ -265,7 +247,7 @@ export function TrendingView() {
                 <EmptyState icon={Star} title="Nothing is starred yet" text="Star a product from the Products list or its editor and it hangs here." action={<Link href="/products" className="inline-flex h-11 items-center border border-border px-4 text-sm sm:h-9">Go to Products</Link>} />
               </div>
             ) : (
-              <SortableList items={data.items} getId={(i) => i.product_id} getLabel={(i) => i.name} label="Starred products, in rail order" pending={reorder.isPending} readOnly={!canManage} onReorder={onReorder} renderItem={(i) => <StarredRow item={i} canManage={canManage} onUnstar={onUnstar} />} />
+              <SortableList items={data.items} getId={(i) => i.product_id} getLabel={(i) => i.name} label="Starred products, in rail order" pending={reorder.isPending} readOnly={!canManage} draggable dragLimit={data.max + 1} onReorder={onReorder} renderItem={(i) => <StarredRow item={i} canManage={canManage} onUnstar={onUnstar} />} />
             )}
           </section>
             </>

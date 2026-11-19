@@ -35,13 +35,14 @@ vi.mock("motion/react", async (importOriginal) => {
 type Row = { id: string; name: string };
 const make = (n: number): Row[] => Array.from({ length: n }, (_, i) => ({ id: `r${i}`, name: `Row ${i}` }));
 
-function Harness({ count = 3, draggable = true, readOnly = false, disabled = false, pending = false, onReorder = () => {} }: { count?: number; draggable?: boolean; readOnly?: boolean; disabled?: boolean; pending?: boolean; onReorder?: (ids: string[]) => void }) {
+function Harness({ count = 3, draggable = true, readOnly = false, disabled = false, pending = false, dragLimit, onReorder = () => {} }: { count?: number; draggable?: boolean; readOnly?: boolean; disabled?: boolean; pending?: boolean; dragLimit?: number; onReorder?: (ids: string[]) => void }) {
   const [rows, setRows] = useState(make(count));
   return (
     <SortableList
       label="Rows"
       items={rows}
       draggable={draggable}
+      dragLimit={dragLimit}
       readOnly={readOnly}
       disabled={disabled}
       pending={pending}
@@ -76,6 +77,10 @@ describe("a draggable SortableList", () => {
     render(<Harness count={10} />);
     expect(document.querySelector("[data-reorder-group]")).toBeNull();
     expect(document.querySelectorAll("[data-drag-handle]")).toHaveLength(0);
+  });
+  it("lets a list with a small fixed cap raise the limit", () => {
+    render(<Harness count={12} dragLimit={13} />);
+    expect(document.querySelectorAll("[data-drag-handle]")).toHaveLength(12);
   });
   it("stays a plain list when not asked to drag, read only or disabled", () => {
     for (const props of [{ draggable: false }, { readOnly: true }, { disabled: true }]) {

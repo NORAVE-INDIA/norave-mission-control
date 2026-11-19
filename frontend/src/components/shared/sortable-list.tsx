@@ -48,6 +48,8 @@ type SortableListProps<T> = {
   readOnly?: boolean;
   /** Let a row be dragged by its handle too, while the list has fewer than DRAG_LIMIT rows. The buttons stay. Not for tiles. */
   draggable?: boolean;
+  /** Drag is offered below this many rows. A list with a small fixed cap (the trending rail holds 12) may raise it. */
+  dragLimit?: number;
   className?: string;
 };
 
@@ -79,7 +81,7 @@ function DragRow({ id, className, locked, onDragEnd, children, boxClass, buttons
  * the same button of the item, so a person can press it again and again. With `draggable`, and
  * fewer than DRAG_LIMIT rows, a row can also be dragged by its handle.
  */
-export function SortableList<T>({ items, getId, getLabel, onReorder, renderItem, label, layout = "rows", disabled = false, pending = false, readOnly = false, draggable = false, className }: SortableListProps<T>) {
+export function SortableList<T>({ items, getId, getLabel, onReorder, renderItem, label, layout = "rows", disabled = false, pending = false, readOnly = false, draggable = false, dragLimit = DRAG_LIMIT, className }: SortableListProps<T>) {
   const list = useRef<HTMLUListElement>(null);
   const focusNext = useRef<{ id: string; by: -1 | 1 } | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -106,7 +108,7 @@ export function SortableList<T>({ items, getId, getLabel, onReorder, renderItem,
 
   const grid = layout === "tiles";
   const ids = items.map(getId);
-  const canDrag = draggable && !grid && !readOnly && !disabled && items.length < DRAG_LIMIT;
+  const canDrag = draggable && !grid && !readOnly && !disabled && items.length < dragLimit;
   const finishDrag = () => {
     const next = orderToCommit(shown, ids);
     setShown(null);
