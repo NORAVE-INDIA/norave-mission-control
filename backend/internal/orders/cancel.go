@@ -14,6 +14,8 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
 // StorePost makes one signed call to the store's internal routes (outbox.Client.Post).
@@ -49,7 +51,7 @@ func canCancel(status string, captured bool, refunds []Refund) error {
 		return problem(http.StatusConflict, "NOT_PAID", "No money was received for this order, so there is nothing to refund.")
 	}
 	switch status {
-	case "paid":
+	case "paid", "packed":
 		return nil
 	case "cancelled":
 		for _, r := range refunds {
@@ -61,7 +63,7 @@ func canCancel(status string, captured bool, refunds []Refund) error {
 	case "refunded":
 		return problem(http.StatusConflict, "ALREADY_REFUNDED", "This order is already refunded.")
 	}
-	return problem(http.StatusConflict, "CANNOT_CANCEL", "Only a paid order that is not packed yet can be cancelled here.")
+	return problem(http.StatusConflict, "CANNOT_CANCEL", "Only an order that has not left us can be cancelled here.")
 }
 
 // Cancel cancels a paid order that is not packed yet and refunds it in full. The store frees its batch pieces or
@@ -103,6 +105,21 @@ func (s *Service) Cancel(ctx context.Context, a Actor, id, reason string) (Cance
 	}
 	if err := canCancel(v(o.Status), captured, refunds); err != nil {
 		return Cancelled{}, err
+	}
+	// A packed order has not left us: Mission Control cancels it first (its pieces go back to stock or the batch),
+	// then the store refunds it as a cancelled order. If the refund does not go through, asking again finishes it.
+	if v(o.Status) == "packed" {
+		err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
+			q := dbq.New(tx)
+			if _, err := q.CancelPackedOrder(ctx, dbq.CancelPackedOrderParams{OrderID: id, Actor: actorOf(a), Note: reason, ExpectedVersion: v(o.Version)}); err != nil {
+				return err
+			}
+			return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionPackedCancelled, Entity: "order", EntityID: id,
+				Before: map[string]any{"number": v(o.Number), "status": "packed"}, After: map[string]any{"number": v(o.Number), "status": "cancelled", "reason": reason}})
+		})
+		if err != nil {
+			return Cancelled{}, moveErr(err)
+		}
 	}
 	body, err := json.Marshal(map[string]string{"reason": reason, "actor": "mc:" + strings.ToLower(a.ID)})
 	if err != nil {

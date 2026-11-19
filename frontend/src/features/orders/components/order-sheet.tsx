@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { History, IndianRupee, Mail, MapPin, RotateCcw, ShoppingBag, type LucideIcon } from "lucide-react";
 
 import { CopyButton } from "@/components/shared/copy-button";
 import { DetailSheet } from "@/components/shared/detail-sheet";
+import { Timeline, type TimelineItem } from "@/components/shared/timeline";
+import { TitleIcon } from "@/components/shared/title-icon";
 import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -17,17 +20,21 @@ import { useOrder } from "../api/hooks";
 import type { Address, Line, OrderDetail, OrderEmail, OrderEvent, Payment, Refund } from "../api/schemas";
 import { emailText, engineText, methodText, piecesText, statusText } from "../lib/orders";
 import { CancelOrderDialog } from "./cancel-order-dialog";
-import { OrderStatus, TestMark } from "./order-parts";
+import { FulfilPart } from "./order-fulfil";
+import { OrderStatus, STATUS_ICONS, TestMark } from "./order-parts";
 
 /** "12 Dec 2026" from a "2026-12-12" day, read in IST. */
 function dayText(day: string): string {
   return day ? formatDateIst(new Date(`${day}T00:00:00+05:30`)) : "";
 }
 
-function Part({ title, children }: { title: string; children: React.ReactNode }) {
+function Part({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: React.ReactNode }) {
   return (
     <section className="border-b border-border p-4 last:border-b-0 sm:p-5">
-      <h3 className="mb-2 text-sm font-medium text-foreground">{title}</h3>
+      <h3 className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
+        <TitleIcon icon={Icon} />
+        {title}
+      </h3>
       {children}
     </section>
   );
@@ -128,13 +135,18 @@ function EmailRow({ email }: { email: OrderEmail }) {
   );
 }
 
-function EventRow({ event }: { event: OrderEvent }) {
-  return (
-    <li className="grid gap-0.5 border-b border-border py-2.5 last:border-b-0">
-      <span className="text-sm text-foreground">{event.from ? `${statusText(event.from)} to ${statusText(event.to).toLowerCase()}` : statusText(event.to)}</span>
-      <span className="text-xs text-muted-foreground">{[`by ${event.by}`, formatDateTime(new Date(event.at)), event.note].filter(Boolean).join(", ")}</span>
-    </li>
-  );
+/** The order's steps, oldest first, led by when it was placed unless the first event already is the placing. */
+export function timelineItems(o: Pick<OrderDetail, "created_at" | "timeline">): TimelineItem[] {
+  const steps: TimelineItem[] = o.timeline.map((e: OrderEvent, i) => ({
+    key: `${e.at}-${i}`,
+    icon: STATUS_ICONS[e.to],
+    // A note on the same state (a tracking correction) is titled by the state alone.
+    title: e.from && e.from !== e.to ? `${statusText(e.from)} to ${statusText(e.to).toLowerCase()}` : statusText(e.to),
+    meta: [`by ${e.by}`, formatDateTime(new Date(e.at)), e.note].filter(Boolean).join(", "),
+    tone: e.to === "cancelled" ? "danger" : "default",
+  }));
+  if (o.timeline[0] && !o.timeline[0].from) return steps;
+  return [{ key: "placed", icon: ShoppingBag, title: "Order placed", meta: formatDateTime(new Date(o.created_at)) }, ...steps];
 }
 
 export function OrderSkeleton() {
@@ -150,10 +162,10 @@ export function OrderSkeleton() {
   );
 }
 
-/** What Cancel and refund can do now: "cancel" a paid order, "retry" a cancelled one whose refund has not gone
- * through, or nothing. The server checks the same and that the order is not packed. */
+/** What Cancel and refund can do now: "cancel" an order that has not left us (paid or packed), "retry" a cancelled
+ * one whose refund has not gone through, or nothing. The server checks the same. */
 export function refundAction(o: OrderDetail): "cancel" | "retry" | null {
-  if (o.status === "paid") return "cancel";
+  if (o.status === "paid" || o.status === "packed") return "cancel";
   if (o.status === "cancelled" && o.payments.some((p) => p.status === "captured") && !o.refunds.some((r) => r.status === "processed")) return "retry";
   return null;
 }
@@ -196,7 +208,8 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
               {o.is_test ? <TestMark /> : null}
               <span className="text-sm text-muted-foreground">{[o.shopper, o.email].filter(Boolean).join(", ")}</span>
             </div>
-            <Part title="What was bought">
+            <FulfilPart order={o} onDone={showDone} />
+            <Part title="What was bought" icon={ShoppingBag}>
               <ul aria-label="Pieces in this order">
                 {o.lines.map((l) => (
                   <LineRow key={l.id} line={l} />
@@ -208,10 +221,10 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
                 <div className="flex justify-between font-medium"><dt>Total</dt><dd className="tabular-nums">{formatPaise(o.total_paise)}</dd></div>
               </dl>
             </Part>
-            <Part title="Delivery">
+            <Part title="Delivery" icon={MapPin}>
               {o.address ? <AddressPart address={o.address} /> : <p className="text-sm text-muted-foreground">{can("orders.view_contact") ? "No address on this order yet." : "Only owners, admins, operations and finance see who ordered, the address and phone."}</p>}
             </Part>
-            <Part title="Money received">
+            <Part title="Money received" icon={IndianRupee}>
               {o.payments.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No payment was started.</p>
               ) : (
@@ -223,7 +236,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
               )}
             </Part>
             {o.refunds.length > 0 || o.cancel_reason ? (
-              <Part title="Cancel and refund">
+              <Part title="Cancel and refund" icon={RotateCcw}>
                 {o.cancel_reason ? <p className="mb-2 text-sm text-foreground">Cancelled{o.cancelled_at ? ` ${formatDateTime(new Date(o.cancelled_at))}` : ""}: {o.cancel_reason}</p> : null}
                 <ul aria-label="Refunds of this order">
                   {o.refunds.map((r) => (
@@ -232,7 +245,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
                 </ul>
               </Part>
             ) : null}
-            <Part title="Emails to the shopper">
+            <Part title="Emails to the shopper" icon={Mail}>
               {o.emails.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No email was sent for this order yet.</p>
               ) : (
@@ -243,16 +256,8 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
                 </ul>
               )}
             </Part>
-            <Part title="Timeline">
-              {o.timeline.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Placed, waiting for payment.</p>
-              ) : (
-                <ul aria-label="What happened to this order">
-                  {o.timeline.map((e, i) => (
-                    <EventRow key={`${e.at}-${i}`} event={e} />
-                  ))}
-                </ul>
-              )}
+            <Part title="Timeline" icon={History}>
+              <Timeline label="What happened to this order" items={timelineItems(o)} />
             </Part>
           </>
         ) : order.error ? (

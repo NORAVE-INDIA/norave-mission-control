@@ -1,8 +1,12 @@
 "use client";
 
+import type { LucideIcon } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { useId } from "react";
+
 import { cn } from "@/lib/utils";
 
-export type ChoiceOption<T extends string> = { value: T; label: string; description?: string; disabled?: boolean };
+export type ChoiceOption<T extends string> = { value: T; label: string; description?: string; disabled?: boolean; icon?: LucideIcon };
 
 type Props<T extends string> = {
   /** What is being chosen, read out by screen readers. */
@@ -23,6 +27,8 @@ type Props<T extends string> = {
  */
 export function ChoiceToggle<T extends string>({ label, options, value, onChange, disabled = false, className, itemClassName }: Props<T>) {
   const usable = options.filter((o) => !o.disabled);
+  const id = useId();
+  const reduce = useReducedMotion();
   const move = (step: number) => {
     const i = usable.findIndex((o) => o.value === value);
     const next = usable[(i + step + usable.length) % usable.length];
@@ -32,6 +38,7 @@ export function ChoiceToggle<T extends string>({ label, options, value, onChange
     <div role="radiogroup" aria-label={label} className={cn("grid grid-cols-2 gap-1 border border-border bg-surface p-1", className)}>
       {options.map((o) => {
         const on = value === o.value;
+        const Icon = o.icon;
         return (
           <button
             key={o.value}
@@ -47,13 +54,18 @@ export function ChoiceToggle<T extends string>({ label, options, value, onChange
               }
             }}
             className={cn(
-              "flex min-h-11 flex-col items-start gap-0.5 px-4 py-2 text-left transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed",
-              on ? "bg-foreground text-background" : "text-foreground enabled:hover:bg-background disabled:text-muted-foreground",
+              "relative flex min-h-11 flex-col items-start gap-0.5 px-4 py-2 text-left transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed",
+              on ? "text-background" : "text-foreground enabled:hover:bg-background disabled:text-muted-foreground",
               itemClassName,
             )}
           >
-            <span className="text-sm font-medium">{o.label}</span>
-            {o.description ? <span className={cn("text-xs text-pretty", on ? "text-background/75" : "text-muted-foreground")}>{o.description}</span> : null}
+            {/* The black block slides to the picked choice, so the switch is seen to move. */}
+            {on ? <motion.span layoutId={`${id}-on`} aria-hidden className="absolute inset-0 bg-foreground" transition={reduce ? { duration: 0 } : { type: "spring", duration: 0.28, bounce: 0 }} /> : null}
+            <span className="relative flex items-center gap-2 text-sm font-medium">
+              {Icon ? <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.5} /> : null}
+              {o.label}
+            </span>
+            {o.description ? <span className={cn("relative text-xs text-pretty", on ? "text-background/75" : "text-muted-foreground")}>{o.description}</span> : null}
           </button>
         );
       })}

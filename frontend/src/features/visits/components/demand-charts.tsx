@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { CalendarClock, ChartColumn, Compass, Eye } from "lucide-react";
 
 import { DAY_NAMES, HourHeatmap, hourName } from "@/components/charts/hour-heatmap";
 import { Panel } from "@/components/shared/panel";
@@ -44,20 +45,20 @@ export function DemandCharts({ range, products, threshold }: DemandChartsProps) 
 
   return (
     <div className="grid gap-6">
-      <Panel title="Visits and list joins per day" description="Every day of the range, quiet days at zero.">
+      <Panel title="Visits and list joins per day" icon={ChartColumn} description="Every day of the range, quiet days at zero.">
         <DaysChart days={days.data?.days} series={["visits", "joins"]} label="Visits and list joins per day" />
       </Panel>
       <div className="grid gap-6 lg:grid-cols-2">
-        <Panel title="Pieces opened most" description="Visits that opened each product, most first.">
+        <Panel title="Pieces opened most" icon={Eye} description="Visits that opened each product, most first.">
           <RankBars rows={top} label="Pieces opened most" empty="Nobody opened a product in these days." />
           {anyThin ? <p className="mt-4 text-xs text-muted-foreground">{thinNote(threshold)}</p> : null}
         </Panel>
-        <Panel title="Where they come from" description="Visits by source.">
+        <Panel title="Where they come from" icon={Compass} description="Visits by source.">
           <ShareDonut rows={shares} total="Visits" label="Visits by source" empty="No visits in these days." />
         </Panel>
       </div>
       <Panel
-        title="When people come"
+        title="When people come" icon={CalendarClock}
         description={
           peak ? `Busiest: ${DAY_NAMES[peak.weekday]} around ${hourName(peak.hour)}, ${countOf(peak.visits, "visit", "visits")}.` : "Visits by day of the week and hour, in IST."
         }

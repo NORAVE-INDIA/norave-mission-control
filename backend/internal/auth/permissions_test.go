@@ -156,3 +156,23 @@ func TestOrderAndPaymentPermissions(t *testing.T) {
 		}
 	}
 }
+
+// Delivery settings (S9c): everyone who sees orders sees them; only owners and admins change them.
+func TestDeliveryPermissions(t *testing.T) {
+	want := map[string]bool{"owner": true, "admin": true, "finance": false, "operations": false, "editor": false, "viewer": false}
+	for role, w := range want {
+		if Can(role, PermDeliveryManage) != w {
+			t.Errorf("Can(%s, delivery.manage) = %v, want %v", role, Can(role, PermDeliveryManage), w)
+		}
+	}
+}
+
+// Pack, dispatch and delivered (S10a1-1): owners, admins and operations only.
+func TestFulfilPermissions(t *testing.T) {
+	want := map[string]bool{"owner": true, "admin": true, "operations": true, "finance": false, "editor": false, "viewer": false}
+	for role, w := range want {
+		if Can(role, PermOrdersFulfil) != w {
+			t.Errorf("Can(%s, orders.fulfil) = %v, want %v", role, Can(role, PermOrdersFulfil), w)
+		}
+	}
+}

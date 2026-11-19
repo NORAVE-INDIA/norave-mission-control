@@ -35,10 +35,67 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.List(ctx, Filter{Status: q.Get("status"), Q: q.Get("q"), Page: page, Size: size, Contact: contact(r)})
 		reply(w, r, out, err)
 	})
+	view.Get("/orders/counts", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Counts(ctx)
+		reply(w, r, out, err)
+	})
 	view.Get("/orders/{id}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := ctx10(r)
 		defer cancel()
 		out, err := s.Get(ctx, chi.URLParam(r, "id"), contact(r))
+		// What a parcel cost is money: only people who pack and dispatch, or who keep the invoices, see it.
+		if p, _ := auth.FromContext(r.Context()); !auth.Can(p.Role, auth.PermOrdersFulfil) && !auth.Can(p.Role, auth.PermInvoicesView) {
+			out.ChargePaise = nil
+		}
+		reply(w, r, out, err)
+	})
+	// Pack, dispatch and delivered (S10a1-1): owners, admins and operations.
+	fulfil := view.With(auth.Require(auth.PermOrdersFulfil))
+	fulfil.Post("/orders/{id}/pack", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Version int `json:"version" validate:"min=1"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Pack(ctx, actor(r), chi.URLParam(r, "id"), in.Version)
+		reply(w, r, out, err)
+	})
+	fulfil.Post("/orders/{id}/ship", func(w http.ResponseWriter, r *http.Request) {
+		var in ShipInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Ship(ctx, actor(r), chi.URLParam(r, "id"), in)
+		reply(w, r, out, err)
+	})
+	fulfil.Post("/orders/{id}/deliver", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			DeliveredOn string `json:"delivered_on" validate:"max=10"`
+			Version     int    `json:"version" validate:"min=1"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Deliver(ctx, actor(r), chi.URLParam(r, "id"), in.DeliveredOn, in.Version)
+		reply(w, r, out, err)
+	})
+	fulfil.Post("/orders/{id}/tracking", func(w http.ResponseWriter, r *http.Request) {
+		var in TrackingInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.CorrectTracking(ctx, actor(r), chi.URLParam(r, "id"), in)
 		reply(w, r, out, err)
 	})
 	view.With(auth.Require(auth.PermOrdersRefund), stepUp).Post("/orders/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
@@ -77,6 +134,11 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.ByBatch(ctx, chi.URLParam(r, "id"), page, size, contact(r))
 		reply(w, r, out, err)
 	})
+}
+
+func actor(r *http.Request) Actor {
+	p, _ := auth.FromContext(r.Context())
+	return Actor{ID: p.StaffID, Name: p.FullName}
 }
 
 // contact says whether the person may see the shopper's name, email, address and phone.

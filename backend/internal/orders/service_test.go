@@ -56,7 +56,7 @@ func TestCanCancel(t *testing.T) {
 		{"cancelled with a failed refund is a retry", "cancelled", []Refund{{Status: "failed"}}, true},
 		{"cancelled and refunded", "cancelled", []Refund{{Status: "processed"}}, false},
 		{"refunded", "refunded", nil, false},
-		{"packed", "packed", nil, false},
+		{"packed has not left us, so it can be cancelled (S10a1-1)", "packed", nil, true},
 		{"shipped", "shipped", nil, false},
 		{"waiting for payment", "pending_payment", nil, false},
 	}

@@ -1,8 +1,9 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Columns3, Plus } from "lucide-react";
 import { memo, useId } from "react";
 
+import { TitleIcon } from "@/components/shared/title-icon";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { SortableList } from "@/components/shared/sortable-list";
 import { Button } from "@/components/ui/button";
@@ -76,7 +77,7 @@ export function FooterColumns({ columns, errors, disabled, onChange }: Props) {
   return (
     <div className="grid gap-3">
       <div>
-        <h3 className="text-sm font-medium text-foreground">Link columns</h3>
+        <h3 className="flex items-center gap-2 text-sm font-medium text-foreground"><TitleIcon icon={Columns3} />Link columns</h3>
         <p className="text-xs text-pretty text-muted-foreground">A link that is off waits until its page is on the store. Shoppers only see links that are on.</p>
       </div>
       {errors["footer.columns"] ? <p className="text-xs text-danger">{errors["footer.columns"]}</p> : null}

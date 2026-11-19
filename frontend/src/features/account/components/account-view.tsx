@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound } from "lucide-react";
+import { KeyRound, UserRound } from "lucide-react";
 import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -39,7 +39,7 @@ export function AccountView() {
     <>
       <PageHeader title="Your account" description="Your details and how you sign in." />
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="You">
+        <Panel title="You" icon={UserRound}>
           <dl className="divide-y divide-border">
             <Row label="Photo">
               <AvatarField />
@@ -55,7 +55,7 @@ export function AccountView() {
           </dl>
         </Panel>
 
-        <Panel title="Signing in" description="Your password, and whether signing in also asks for a code from your authenticator app.">
+        <Panel title="Signing in" icon={KeyRound} description="Your password, and whether signing in also asks for a code from your authenticator app.">
           <div className="flex flex-col gap-5">
             <ChangePassword />
             <div className="border-t border-border pt-5">

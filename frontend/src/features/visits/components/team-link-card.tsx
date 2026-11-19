@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { EyeOff } from "lucide-react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { CopyButton } from "@/components/shared/copy-button";
@@ -34,7 +35,7 @@ export function TeamLinkCard() {
   const error = make.error ? errorMessage(make.error) : undefined;
 
   return (
-    <Panel title="Do not count this device" description="Visits from your own phone or laptop would blur the numbers. Make a link and open it on that device.">
+    <Panel title="Do not count this device" icon={EyeOff} description="Visits from your own phone or laptop would blur the numbers. Make a link and open it on that device.">
       <form
         className="grid gap-4"
         onSubmit={(e) => {

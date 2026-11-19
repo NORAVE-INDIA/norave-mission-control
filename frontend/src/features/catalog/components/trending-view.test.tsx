@@ -40,11 +40,12 @@ describe("TrendingView", () => {
     expect(screen.queryByText("Nothing is starred yet")).not.toBeInTheDocument();
   });
 
-  it("shows an empty state with a way to Products", async () => {
+  it("shows an empty state with a way to add products", async () => {
     stubApi([() => page([])]);
     show();
     expect(await screen.findByText("Nothing is starred yet")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Go to Products" })).toHaveAttribute("href", "/products");
+    // The heading row and the empty state both offer it, like the clothing rail.
+    expect(screen.getAllByRole("button", { name: "Add products" })).toHaveLength(2);
     expect(screen.getByText("0 of 12")).toBeInTheDocument();
   });
 

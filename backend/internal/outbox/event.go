@@ -26,6 +26,10 @@ const (
 	TrendingChanged       = "trending.changed"
 	// StoreHourly is not a change: the tick queues it once an hour so the store runs its own hourly clean up.
 	StoreHourly = "store.hourly"
+	// An order moved in Mission Control (S10a1-1): the store sends the shopper's email for it.
+	OrderShipped   = "order.shipped"
+	OrderDelivered = "order.delivered"
+	OrderTracking  = "order.tracking"
 )
 
 // Entities an event can be about.
@@ -35,6 +39,7 @@ const (
 	EntitySite       = "site"
 	EntityTrending   = "trending"
 	EntityStore      = "store"
+	EntityOrder      = "order"
 )
 
 // MaxTags is the most tags one event carries.

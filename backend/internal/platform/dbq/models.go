@@ -739,6 +739,7 @@ type CommerceOrder struct {
 	IsTest         *bool              `json:"is_test"`
 	IdempotencyKey *string            `json:"idempotency_key"`
 	HoldExpiresAt  pgtype.Timestamptz `json:"hold_expires_at"`
+	TrackUrl       *string            `json:"track_url"`
 }
 
 type CommerceOrderEmail struct {
@@ -832,6 +833,12 @@ type CommerceSignIn struct {
 	Method     *string            `json:"method"`
 	IsNew      *bool              `json:"is_new"`
 	At         pgtype.Timestamptz `json:"at"`
+}
+
+type ContentPublicDeliveryV1 struct {
+	Version      int32 `json:"version"`
+	ReadyMinDays int32 `json:"ready_min_days"`
+	ReadyMaxDays int32 `json:"ready_max_days"`
 }
 
 type ContentPublicSiteV1 struct {
@@ -1002,6 +1009,17 @@ type FinanceSellerSignature struct {
 	CreatedAt     time.Time `json:"created_at"`
 }
 
+type OpsDeliverySetting struct {
+	ID            string    `json:"id"`
+	Version       int32     `json:"version"`
+	ReadyMinDays  int32     `json:"ready_min_days"`
+	ReadyMaxDays  int32     `json:"ready_max_days"`
+	Couriers      []byte    `json:"couriers"`
+	CreatedBy     *string   `json:"created_by"`
+	CreatedByName string    `json:"created_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
 type OpsLead struct {
 	ID            string         `json:"id"`
 	Kind          string         `json:"kind"`
@@ -1024,6 +1042,15 @@ type OpsLead struct {
 	CreatedByName string         `json:"created_by_name"`
 	CreatedAt     time.Time      `json:"created_at"`
 	UpdatedAt     time.Time      `json:"updated_at"`
+}
+
+type OpsOrderParcel struct {
+	OrderID       string    `json:"order_id"`
+	ChargePaise   *int64    `json:"charge_paise"`
+	CreatedBy     *string   `json:"created_by"`
+	CreatedByName string    `json:"created_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 type OpsOutbox struct {

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
+import { ShoppingBag } from "lucide-react";
+
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { Pagination } from "@/components/shared/pagination";
 import { Panel } from "@/components/shared/panel";
@@ -46,7 +48,7 @@ export function BatchOrders({ batchId }: { batchId: string }) {
   }, [pastEnd, go]);
 
   return (
-    <Panel title="Orders" description="Orders holding pieces of this batch, newest first." className="[&>div]:p-0">
+    <Panel title="Orders" icon={ShoppingBag} description="Orders holding pieces of this batch, newest first." className="[&>div]:p-0">
       {orders.isPending || pastEnd ? (
         <EntityTableSkeleton columns={COLUMNS.length} rows={3} />
       ) : orders.error ? (

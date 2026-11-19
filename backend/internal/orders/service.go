@@ -31,12 +31,13 @@ var Statuses = map[string]bool{
 
 // Service reads the store's orders.
 type Service struct {
+	db   auth.DB
 	q    *dbq.Queries
 	post StorePost
 }
 
 // NewService builds the service.
-func NewService(d auth.DB) *Service { return &Service{q: dbq.New(d)} }
+func NewService(d auth.DB) *Service { return &Service{db: d, q: dbq.New(d)} }
 
 // Row is one order in a list.
 type Row struct {
@@ -53,6 +54,15 @@ type Row struct {
 	IsTest     bool       `json:"is_test"`
 	CreatedAt  time.Time  `json:"created_at"`
 	PaidAt     *time.Time `json:"paid_at"`
+	// LeaveBy is the day the order should leave us (YYYY-MM-DD), empty when no line has one. Waiting says a
+	// pre-order piece waits for its batch (WaitingBatch) to arrive.
+	LeaveBy      string     `json:"leave_by"`
+	Waiting      bool       `json:"waiting"`
+	WaitingBatch int32      `json:"waiting_batch"`
+	Courier      string     `json:"courier"`
+	Tracking     string     `json:"tracking"`
+	ShippedAt    *time.Time `json:"shipped_at"`
+	DeliveredAt  *time.Time `json:"delivered_at"`
 }
 
 // Page is one page of orders and how many there are in all.
@@ -98,6 +108,8 @@ type Line struct {
 	BatchNumber    int32   `json:"batch_number"`
 	DispatchBy     string  `json:"dispatch_by"`
 	PieceNos       []int32 `json:"piece_nos"`
+	// Arrived is false while a pre-order piece's batch has not arrived, so the order cannot be packed yet.
+	Arrived bool `json:"arrived"`
 }
 
 // Payment is one attempt to pay.
@@ -164,11 +176,19 @@ type Detail struct {
 	PaidAt        *time.Time `json:"paid_at"`
 	CancelledAt   *time.Time `json:"cancelled_at"`
 	CancelReason  string     `json:"cancel_reason"`
-	Lines         []Line     `json:"lines"`
-	Payments      []Payment  `json:"payments"`
-	Refunds       []Refund   `json:"refunds"`
-	Timeline      []Event    `json:"timeline"`
-	Emails        []Email    `json:"emails"`
+	Version       int32      `json:"version"`
+	Courier       string     `json:"courier"`
+	Tracking      string     `json:"tracking"`
+	TrackURL      string     `json:"tracking_url"`
+	ShippedAt     *time.Time `json:"shipped_at"`
+	DeliveredAt   *time.Time `json:"delivered_at"`
+	// ChargePaise is what the courier charged for the parcel, typed at dispatch; nil when not typed or not shown.
+	ChargePaise *int64    `json:"charge_paise"`
+	Lines       []Line    `json:"lines"`
+	Payments    []Payment `json:"payments"`
+	Refunds     []Refund  `json:"refunds"`
+	Timeline    []Event   `json:"timeline"`
+	Emails      []Email   `json:"emails"`
 }
 
 func notFound() error {
@@ -239,9 +259,32 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 			ID: r.ID, Number: v(r.Number), Shopper: hide(r.ShipName, f.Contact), Email: hide(r.Email, f.Contact), Status: v(r.Status),
 			TotalPaise: v(r.TotalPaise), Pieces: r.Pieces, PayMethod: r.PayMethod, PayStatus: r.PayStatus,
 			IsTest: v(r.IsTest), CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt),
+			LeaveBy: dayOf(r.LeaveBy), Waiting: r.Waiting, WaitingBatch: r.WaitingBatch, Courier: r.Courier, Tracking: r.Awb,
+			ShippedAt: atOrNil(r.ShippedAt), DeliveredAt: atOrNil(r.DeliveredAt),
 		})
 	}
 	return out, nil
+}
+
+// Counts is how many orders are in each state, for the tabs.
+func (s *Service) Counts(ctx context.Context) (map[string]int32, error) {
+	rows, err := s.q.OrderStatusCounts(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("count orders: %w", err)
+	}
+	out := map[string]int32{}
+	for _, r := range rows {
+		out[v(r.Status)] = r.N
+	}
+	return out, nil
+}
+
+// dayOf is a database day as YYYY-MM-DD, empty when not set.
+func dayOf(d pgtype.Date) string {
+	if !d.Valid {
+		return ""
+	}
+	return d.Time.Format(time.DateOnly)
 }
 
 // ByBatch returns one page of the paid and later orders holding pieces of a batch. contact adds the shopper's name and email.
@@ -297,7 +340,8 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		SubtotalPaise: v(o.SubtotalPaise), ShippingPaise: v(o.ShippingPaise), DiscountPaise: v(o.DiscountPaise),
 		TotalPaise: v(o.TotalPaise), Shopper: hide(o.ShipName, withContact), PayEngine: o.PayEngine, PayMode: o.PayMode,
 		IsTest: v(o.IsTest), CreatedAt: at(o.CreatedAt), PaidAt: atOrNil(o.PaidAt), CancelledAt: atOrNil(o.CancelledAt),
-		CancelReason: o.CancelReason,
+		CancelReason: o.CancelReason, Version: v(o.Version), Courier: o.Courier, Tracking: o.Awb, TrackURL: o.TrackUrl,
+		ShippedAt: atOrNil(o.ShippedAt), DeliveredAt: atOrNil(o.DeliveredAt), ChargePaise: o.ChargePaise,
 	}
 	if withContact && o.ShipLine1 != "" {
 		d.Address = &Address{
@@ -318,7 +362,7 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		d.Lines = append(d.Lines, Line{
 			ID: l.ID, ProductName: v(l.ProductName), SKU: v(l.Sku), Size: v(l.Size), Colour: v(l.Colour),
 			UnitPricePaise: v(l.UnitPricePaise), Quantity: v(l.Quantity), LineTotalPaise: v(l.LineTotalPaise),
-			BatchID: l.BatchID, BatchNumber: l.BatchNumber, DispatchBy: day, PieceNos: l.PieceNos,
+			BatchID: l.BatchID, BatchNumber: l.BatchNumber, DispatchBy: day, PieceNos: l.PieceNos, Arrived: l.Arrived,
 		})
 	}
 	pays, err := s.q.OrderPayments(ctx, id)

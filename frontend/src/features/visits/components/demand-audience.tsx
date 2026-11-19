@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Users } from "lucide-react";
 
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { Panel } from "@/components/shared/panel";
@@ -38,7 +39,7 @@ export function AudiencePanel({ range, threshold }: { range: Range; threshold: n
     ];
   }, [by, limit]);
   return (
-    <Panel title="Audience" description="The same visits, split by who they are and when they came." className="[&>div]:p-0">
+    <Panel title="Audience" icon={Users} description="The same visits, split by who they are and when they came." className="[&>div]:p-0">
       <div className="border-b border-border px-4 py-3 sm:px-5">
         <PillGroup label="Split by" options={AUDIENCE_BY} value={by} onChange={(v) => setBy(v as AudienceBy)} />
       </div>

@@ -461,6 +461,19 @@ func (s *Service) ArriveBatch(ctx context.Context, actor Actor, id string, versi
 // DispatchBatch marks every piece of the batch dispatched.
 func (s *Service) DispatchBatch(ctx context.Context, actor Actor, id string, version int) (BatchDetail, error) {
 	return s.runBatch(ctx, actor, id, version, BatchActDispatch, func(q *dbq.Queries, b dbq.LockBatchRow) (int64, any, any, error) {
+		// A batch is dispatched only when every order holding its pieces has left us (S10a1-1).
+		waiting, err := q.BatchOrdersWaiting(ctx, id)
+		if err != nil {
+			return 0, nil, nil, fmt.Errorf("count orders to send: %w", err)
+		}
+		if waiting > 0 {
+			word := "orders"
+			if waiting == 1 {
+				word = "order"
+			}
+			return 0, nil, nil, problem(http.StatusConflict, "ORDERS_WAITING", fmt.Sprintf(
+				"%d %s of this batch %s not left us yet. Dispatch them from Orders first.", waiting, word, map[bool]string{true: "has", false: "have"}[waiting == 1]))
+		}
 		n, err := q.DispatchBatch(ctx, dbq.DispatchBatchParams{ID: id, Version: b.Version})
 		return n, map[string]any{"state": b.State}, map[string]any{"state": BatchDispatched}, err
 	})

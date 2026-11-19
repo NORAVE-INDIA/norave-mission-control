@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { ChartColumn } from "lucide-react";
 
 import { Panel } from "@/components/shared/panel";
 
@@ -36,7 +37,7 @@ export function VisitorsCharts({ range }: { range: Range }) {
   const days = useDays(range.from, range.to);
   return (
     <div className="mb-6 grid gap-4 sm:gap-6">
-      <Panel title="Visits per day" description="Every visit, and those that opened a product. Days are in IST.">
+      <Panel title="Visits per day" icon={ChartColumn} description="Every visit, and those that opened a product. Days are in IST.">
         {days.error && !days.data ? (
           <p role="alert" className="py-6 text-sm text-danger">{rangeError(days.error)}</p>
         ) : (

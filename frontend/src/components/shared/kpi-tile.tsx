@@ -1,8 +1,13 @@
+import type { LucideIcon } from "lucide-react";
+
 import { Skeleton } from "@/components/ui/skeleton";
+import { TitleIcon } from "@/components/shared/title-icon";
 import { cn } from "@/lib/utils";
 
 type KpiTileProps = {
   label: string;
+  /** A small mark beside the label, so the tile is found at a glance. */
+  icon?: LucideIcon;
   /** Formatted value; null shows the empty state. */
   value: string | null;
   hint?: string;
@@ -11,10 +16,13 @@ type KpiTileProps = {
 };
 
 /** One headline number. Without data it says so plainly instead of showing 0. */
-export function KpiTile({ label, value, hint, emptyText = "No data yet", className }: KpiTileProps) {
+export function KpiTile({ label, icon: Icon, value, hint, emptyText = "No data yet", className }: KpiTileProps) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-3 border border-border bg-background p-4 sm:p-5", className)}>
-      <p className="tracking-label text-[0.65rem] uppercase text-muted-foreground">{label}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="tracking-label text-[0.65rem] uppercase text-muted-foreground">{label}</p>
+        {Icon ? <TitleIcon icon={Icon} /> : null}
+      </div>
       {value === null ? (
         <p className="text-sm text-muted-foreground">{emptyText}</p>
       ) : (
@@ -28,7 +36,10 @@ export function KpiTile({ label, value, hint, emptyText = "No data yet", classNa
 export function KpiTileSkeleton() {
   return (
     <div aria-hidden className="flex flex-col gap-3 border border-border p-4 sm:p-5">
-      <Skeleton className="h-2.5 w-20" />
+      <div className="flex items-center justify-between gap-2">
+        <Skeleton className="h-2.5 w-20" />
+        <Skeleton className="size-4" />
+      </div>
       <Skeleton className="h-7 w-28" />
       <Skeleton className="h-2.5 w-36" />
     </div>

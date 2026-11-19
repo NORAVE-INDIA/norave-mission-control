@@ -2,7 +2,9 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { BellRing, Contact, Gem, House, Mail, Megaphone, Menu, Palette, PanelBottom, Search, ShieldCheck, Signpost, Store, Type } from "lucide-react";
 
+import { TitleIcon } from "@/components/shared/title-icon";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useUnsavedGuard } from "@/features/catalog/lib/unsaved-guard";
@@ -309,7 +311,7 @@ export function SiteEditor({ site }: { site: Site }) {
         <div className="order-last lg:order-none">
           <section id="mode" aria-labelledby="mode-title" className="mb-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="mode-title" className="font-display text-lg leading-snug text-foreground">Store mode</h2>
+              <h2 id="mode-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Store} />Store mode</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">Open for shoppers, or one page while the store is getting ready or being worked on.</p>
             </header>
             <div className="p-4 sm:p-5">
@@ -318,7 +320,7 @@ export function SiteEditor({ site }: { site: Site }) {
           </section>
           <section id="brand" aria-labelledby="brand-title" className="mb-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="brand-title" className="font-display text-lg leading-snug text-foreground">Brand</h2>
+              <h2 id="brand-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Gem} />Brand</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">The name in the top bar and footer of every store page, and the small line under it.</p>
             </header>
             <div className="p-4 sm:p-5">
@@ -327,7 +329,7 @@ export function SiteEditor({ site }: { site: Site }) {
           </section>
           <section id="announcement" aria-labelledby="announcement-title" className="mb-6 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="announcement-title" className="font-display text-lg leading-snug text-foreground">Announcement bar</h2>
+              <h2 id="announcement-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Megaphone} />Announcement bar</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">One line above the top bar of every store page.</p>
             </header>
             <div className="p-4 sm:p-5">
@@ -336,7 +338,7 @@ export function SiteEditor({ site }: { site: Site }) {
           </section>
           <section id="notice" aria-labelledby="notice-title" className="mb-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="notice-title" className="font-display text-lg leading-snug text-foreground">Visit counting notice</h2>
+              <h2 id="notice-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={ShieldCheck} />Visit counting notice</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">Shown to a new shopper once, asking to count their visit.</p>
             </header>
             <div className="p-4 sm:p-5">
@@ -345,7 +347,7 @@ export function SiteEditor({ site }: { site: Site }) {
           </section>
           <section id="notify" aria-labelledby="notify-title" className="mb-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="notify-title" className="font-display text-lg leading-snug text-foreground">Notify me words</h2>
+              <h2 id="notify-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={BellRing} />Notify me words</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">Shown on a product that is not open yet, where shoppers leave their details to hear when it opens.</p>
             </header>
             <div className="p-4 sm:p-5">
@@ -355,7 +357,7 @@ export function SiteEditor({ site }: { site: Site }) {
           <section id="menu" aria-labelledby="menu-title" className="mb-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
               {/* A menu link that leads nowhere jumps here: the card names the link in its message. */}
-              <h2 id="menu-title" data-site-field="menu" tabIndex={-1} className="font-display text-lg leading-snug text-foreground outline-none">
+              <h2 id="menu-title" data-site-field="menu" tabIndex={-1} className="flex items-center gap-2 font-display text-lg leading-snug text-foreground outline-none"><TitleIcon icon={Menu} />
                 Menu
               </h2>
               <p className="mt-0.5 text-sm text-muted-foreground">The links across the top of every store page.</p>
@@ -366,7 +368,7 @@ export function SiteEditor({ site }: { site: Site }) {
           </section>
           <section aria-labelledby="home-title" className="border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="home-title" className="font-display text-lg leading-snug text-foreground">Home page</h2>
+              <h2 id="home-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={House} />Home page</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">The words and photograph at the top of the store.</p>
             </header>
             <div className="p-4 sm:p-5">
@@ -375,7 +377,7 @@ export function SiteEditor({ site }: { site: Site }) {
           </section>
           <section id="footer" aria-labelledby="footer-title" className="mt-6 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="footer-title" className="font-display text-lg leading-snug text-foreground">Footer</h2>
+              <h2 id="footer-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={PanelBottom} />Footer</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">The note, social links and links at the foot of every store page.</p>
             </header>
             <div className="p-4 sm:p-5">
@@ -384,7 +386,7 @@ export function SiteEditor({ site }: { site: Site }) {
           </section>
           <section id="contact" aria-labelledby="contact-title" className="mt-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="contact-title" className="font-display text-lg leading-snug text-foreground">Contact</h2>
+              <h2 id="contact-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Contact} />Contact</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">How shoppers reach you, shown on the store&apos;s contact page at /contact.</p>
             </header>
             <div className="p-4 sm:p-5">
@@ -393,7 +395,7 @@ export function SiteEditor({ site }: { site: Site }) {
           </section>
           <section id="fonts" aria-labelledby="fonts-title" className="mt-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="fonts-title" className="font-display text-lg leading-snug text-foreground">Fonts</h2>
+              <h2 id="fonts-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Type} />Fonts</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">The heading and body fonts of every store page. The previews show your pick before you publish.</p>
             </header>
             <div className="p-4 sm:p-5">
@@ -402,7 +404,7 @@ export function SiteEditor({ site }: { site: Site }) {
           </section>
           <section id="greys" aria-labelledby="greys-title" className="mt-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="greys-title" className="font-display text-lg leading-snug text-foreground">Greys</h2>
+              <h2 id="greys-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Palette} />Greys</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">The shade of grey across the store. The previews show your pick before you publish.</p>
             </header>
             <div className="p-4 sm:p-5">
@@ -411,7 +413,7 @@ export function SiteEditor({ site }: { site: Site }) {
           </section>
           <section id="emails" aria-labelledby="emails-title" className="mt-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="emails-title" className="font-display text-lg leading-snug text-foreground">Emails</h2>
+              <h2 id="emails-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Mail} />Emails</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">The words of the emails customers get from NORAVE.</p>
             </header>
             <div className="p-4 sm:p-5">
@@ -420,7 +422,7 @@ export function SiteEditor({ site }: { site: Site }) {
           </section>
           <section id="redirects" aria-labelledby="redirects-title" className="mt-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="redirects-title" data-site-field="redirects" tabIndex={-1} className="font-display text-lg leading-snug text-foreground outline-none">
+              <h2 id="redirects-title" data-site-field="redirects" tabIndex={-1} className="flex items-center gap-2 font-display text-lg leading-snug text-foreground outline-none"><TitleIcon icon={Signpost} />
                 Redirects
               </h2>
               <p className="mt-0.5 text-sm text-muted-foreground">Old store addresses and where they now lead, for shoppers and search engines.</p>
@@ -431,7 +433,7 @@ export function SiteEditor({ site }: { site: Site }) {
           </section>
           <section id="seo" aria-labelledby="seo-title" className="mt-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="seo-title" className="font-display text-lg leading-snug text-foreground">Search results</h2>
+              <h2 id="seo-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Search} />Search results</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">How the store shows in search engines and when a link is shared.</p>
             </header>
             <div className="p-4 sm:p-5">

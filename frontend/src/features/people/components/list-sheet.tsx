@@ -1,9 +1,10 @@
 "use client";
 
-import { Download } from "lucide-react";
+import { ChartColumn, Download } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { TitleIcon } from "@/components/shared/title-icon";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DetailSheet } from "@/components/shared/detail-sheet";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -109,7 +110,7 @@ export function ListSheet({ list, onClose }: { list: ListRow | null; onClose: ()
             </dl>
             {download.error ? <p role="alert" className="px-4 pt-4 text-sm text-danger sm:px-5">{errorMessage(download.error)}</p> : null}
             <div className="grid gap-4 p-4 sm:p-5">
-              <h3 className="text-sm font-medium text-foreground">Joins per day</h3>
+              <h3 className="flex items-center gap-2 text-sm font-medium text-foreground"><TitleIcon icon={ChartColumn} />Joins per day</h3>
               <DateRangeField value={range} onChange={setRange} />
               {days.error ? (
                 <p role="alert" className="text-sm text-danger">{errorMessage(days.error)}</p>

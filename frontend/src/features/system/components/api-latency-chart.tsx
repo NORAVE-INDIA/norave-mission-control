@@ -1,5 +1,7 @@
 "use client";
 
+import { Gauge } from "lucide-react";
+
 import { LiveLine } from "@/components/charts/live-line";
 import { LiveLineChart } from "@/components/charts/live-line-chart";
 import { LiveXAxis } from "@/components/charts/live-x-axis";
@@ -26,6 +28,7 @@ export function ApiLatencyChart({ latency, className }: { latency: ApiLatency; c
     <Panel
       className={className}
       title="Server response time"
+      icon={Gauge}
       description="Measured every 2 seconds from this browser"
       action={
         <span
