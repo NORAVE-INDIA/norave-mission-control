@@ -739,6 +739,7 @@ type CommerceOrder struct {
 	IsTest         *bool              `json:"is_test"`
 	IdempotencyKey *string            `json:"idempotency_key"`
 	HoldExpiresAt  pgtype.Timestamptz `json:"hold_expires_at"`
+	TrackUrl       *string            `json:"track_url"`
 }
 
 type CommerceOrderEmail struct {
@@ -1041,6 +1042,15 @@ type OpsLead struct {
 	CreatedByName string         `json:"created_by_name"`
 	CreatedAt     time.Time      `json:"created_at"`
 	UpdatedAt     time.Time      `json:"updated_at"`
+}
+
+type OpsOrderParcel struct {
+	OrderID       string    `json:"order_id"`
+	ChargePaise   *int64    `json:"charge_paise"`
+	CreatedBy     *string   `json:"created_by"`
+	CreatedByName string    `json:"created_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 type OpsOutbox struct {

@@ -166,3 +166,13 @@ func TestDeliveryPermissions(t *testing.T) {
 		}
 	}
 }
+
+// Pack, dispatch and delivered (S10a1-1): owners, admins and operations only.
+func TestFulfilPermissions(t *testing.T) {
+	want := map[string]bool{"owner": true, "admin": true, "operations": true, "finance": false, "editor": false, "viewer": false}
+	for role, w := range want {
+		if Can(role, PermOrdersFulfil) != w {
+			t.Errorf("Can(%s, orders.fulfil) = %v, want %v", role, Can(role, PermOrdersFulfil), w)
+		}
+	}
+}

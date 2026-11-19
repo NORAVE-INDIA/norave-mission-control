@@ -145,6 +145,27 @@ func checkTrackURL(s string) string {
 	return ""
 }
 
+// Couriers reads the couriers of the current settings, for dispatch.
+func Couriers(ctx context.Context, q *dbq.Queries) ([]Courier, error) {
+	row, err := q.CurrentDeliverySettings(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read couriers: %w", err)
+	}
+	var out []Courier
+	if err := json.Unmarshal(row.Couriers, &out); err != nil {
+		return nil, fmt.Errorf("read couriers: %w", err)
+	}
+	return out, nil
+}
+
+// TrackLink is the courier's tracking page for one tracking number, or "" when the courier has no tracking address.
+func TrackLink(c Courier, number string) string {
+	if c.TrackURL == "" {
+		return ""
+	}
+	return strings.Replace(c.TrackURL, NumberMarker, url.PathEscape(number), 1)
+}
+
 // Get reads the current settings and the history.
 func (s *Service) Get(ctx context.Context) (Settings, error) {
 	row, err := s.q.CurrentDeliverySettings(ctx)

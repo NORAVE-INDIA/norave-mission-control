@@ -1,0 +1,172 @@
+package app_test
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/joho/godotenv"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+)
+
+// Pack, dispatch and delivered (S10a1-1) through the real router and database. The store's migrator (read from the
+// store's own .env) makes two paid test orders, because only the store may take payment; orders are never deleted,
+// so they stay as test orders on the development database, with an example.invalid email.
+func TestFulfilHTTP(t *testing.T) {
+	e := newEnv(t)
+	storeEnv, err := godotenv.Read(filepath.Join("..", "..", "..", "..", "norave-store", "backend", ".env"))
+	if err != nil || storeEnv["MIGRATION_DATABASE_URL"] == "" {
+		t.Skip("the store's .env is needed to make paid test orders")
+	}
+	ctx := context.Background()
+	store, err := pgx.Connect(ctx, storeEnv["MIGRATION_DATABASE_URL"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close(context.Background()) })
+	paid := func() string {
+		var id string
+		if err := store.QueryRow(ctx, `INSERT INTO commerce.orders (email, status, subtotal_paise, total_paise, is_test, paid_at, pay_engine, pay_mode,
+		    ship_name, ship_phone, ship_line1, ship_city, ship_state_code, ship_pincode)
+		  VALUES ($1, 'paid', 149900, 149900, true, now(), 'simulator', 'test', 'Test Shopper', '+919876543210', '1 Test Road', 'Test City', '07', '110001')
+		  RETURNING id::text`, e.prefix+randHex(4)+"@example.invalid").Scan(&id); err != nil {
+			t.Fatalf("make a paid test order: %v", err)
+		}
+		if _, err := store.Exec(ctx, `INSERT INTO commerce.order_lines (order_id, variant_id, product_name, sku, size, unit_price_paise, quantity, line_total_paise, dispatch_by)
+		  VALUES ($1::uuid, uuidv7(), 'Test Belt', 'TEST-BELT', 'M', 149900, 1, 149900, current_date + 3)`, id); err != nil {
+			t.Fatalf("make its line: %v", err)
+		}
+		return id
+	}
+	one, two := paid(), paid()
+	owner, ops := e.join(auth.RoleOwner), e.join(auth.RoleOperations)
+	finance, editor := e.join(auth.RoleFinance), e.join(auth.RoleEditor)
+	version := func(id string) int {
+		r := owner.b.get("/v1/orders/" + id)
+		mustCode(t, "read order", r, 200, "")
+		return int(r.num("version"))
+	}
+	post := func(p *person, id, step string, body map[string]any) *resp {
+		return p.b.post("/v1/orders/"+id+"/"+step, body)
+	}
+	notices := func(id, event string) int {
+		return e.queryInt(`SELECT count(*) FROM ops.outbox WHERE entity = 'order' AND entity_id = $1 AND event = $2`, id, event)
+	}
+	awb := strings.ToUpper("T" + randHex(8))
+	// storeInt counts in the store's tables, which Mission Control's migrator cannot read.
+	storeInt := func(sql string, args ...any) int {
+		var n int
+		if err := store.QueryRow(ctx, sql, args...).Scan(&n); err != nil {
+			t.Fatalf("store query: %v", err)
+		}
+		return n
+	}
+
+	t.Run("only owners, admins and operations pack", func(t *testing.T) {
+		for role, p := range map[string]*person{"finance": finance, "editor": editor} {
+			if r := post(p, one, "pack", map[string]any{"version": version(one)}); r.code != 403 {
+				t.Errorf("%s pack: %d %s, want 403", role, r.code, r.body)
+			}
+		}
+	})
+
+	t.Run("pack, and a second tap is done too", func(t *testing.T) {
+		v := version(one)
+		r := post(ops, one, "pack", map[string]any{"version": v})
+		mustCode(t, "pack", r, 200, "")
+		if r.str("status") != "packed" || int(r.num("version")) != v+1 {
+			t.Fatalf("pack answer %s", r.body)
+		}
+		mustCode(t, "pack again with the old version", post(ops, one, "pack", map[string]any{"version": v}), 200, "")
+		if n := storeInt(`SELECT count(*) FROM commerce.order_events WHERE order_id = $1::uuid AND to_status = 'packed'`, one); n != 1 {
+			t.Errorf("packed %d times", n)
+		}
+	})
+
+	t.Run("dispatch checks the courier and the tracking number", func(t *testing.T) {
+		r := post(ops, one, "ship", map[string]any{"courier": "Nobody Express", "tracking": "12", "version": version(one)})
+		mustCode(t, "bad dispatch", r, 422, "VALIDATION")
+		if r.field("courier") == "" || r.field("tracking") == "" {
+			t.Errorf("fields: %s", r.body)
+		}
+		if r := post(ops, two, "ship", map[string]any{"courier": "Shiprocket", "tracking": awb, "version": version(two)}); r.code != 409 {
+			t.Errorf("dispatch before packing: %d %s, want 409", r.code, r.body)
+		}
+	})
+
+	t.Run("dispatch keeps the tracking link, the charge and one notice for the email", func(t *testing.T) {
+		r := post(ops, one, "ship", map[string]any{"courier": "Shiprocket", "tracking": " " + awb + " ", "charge_paise": 8500, "version": version(one)})
+		mustCode(t, "ship", r, 200, "")
+		d := owner.b.get("/v1/orders/" + one)
+		if d.str("status") != "shipped" || d.str("tracking") != awb || d.str("tracking_url") != "https://shiprocket.co/tracking/"+awb || d.num("charge_paise") != 8500 {
+			t.Fatalf("after dispatch %s", d.body)
+		}
+		if ed := editor.b.get("/v1/orders/" + one); ed.json["charge_paise"] != nil {
+			t.Errorf("an editor sees what the parcel cost: %v", ed.json["charge_paise"])
+		}
+		mustCode(t, "ship again", post(ops, one, "ship", map[string]any{"courier": "Shiprocket", "tracking": awb, "version": version(one) - 1}), 200, "")
+		if n := notices(one, "order.shipped"); n != 1 {
+			t.Errorf("order.shipped notices = %d, want 1", n)
+		}
+	})
+
+	t.Run("a tracking number already on another order is refused", func(t *testing.T) {
+		mustCode(t, "pack two", post(ops, two, "pack", map[string]any{"version": version(two)}), 200, "")
+		r := post(ops, two, "ship", map[string]any{"courier": "Delhivery", "tracking": strings.ToLower(awb), "version": version(two)})
+		mustCode(t, "same tracking", r, 422, "VALIDATION")
+		if !strings.Contains(r.field("tracking"), "Another order") {
+			t.Errorf("message: %s", r.body)
+		}
+	})
+
+	t.Run("tracking is corrected with a reason while on its way", func(t *testing.T) {
+		mustCode(t, "ship two", post(ops, two, "ship", map[string]any{"courier": "Delhivery", "tracking": awb + "X", "version": version(two)}), 200, "")
+		r := post(ops, two, "tracking", map[string]any{"courier": "Shiprocket", "tracking": awb + "Y", "reason": "Typed the wrong number", "version": version(two)})
+		mustCode(t, "correct", r, 200, "")
+		d := owner.b.get("/v1/orders/" + two)
+		if d.str("courier") != "Shiprocket" || d.str("tracking") != awb+"Y" || d.str("tracking_url") != "https://shiprocket.co/tracking/"+awb+"Y" {
+			t.Fatalf("after correcting %s", d.body)
+		}
+		if n := notices(two, "order.tracking"); n != 1 {
+			t.Errorf("order.tracking notices = %d, want 1", n)
+		}
+		if n := storeInt(`SELECT count(*) FROM commerce.order_events WHERE order_id = $1::uuid AND note LIKE 'Tracking corrected: Typed%'`, two); n != 1 {
+			t.Errorf("timeline rows for the correction = %d", n)
+		}
+	})
+
+	t.Run("delivered on a day, never a later one", func(t *testing.T) {
+		ist := time.FixedZone("IST", 5*3600+30*60)
+		tomorrow := time.Now().In(ist).AddDate(0, 0, 1).Format(time.DateOnly)
+		r := post(ops, one, "deliver", map[string]any{"delivered_on": tomorrow, "version": version(one)})
+		mustCode(t, "tomorrow", r, 422, "VALIDATION")
+		if r.field("delivered_on") == "" {
+			t.Errorf("fields: %s", r.body)
+		}
+		today := time.Now().In(ist).Format(time.DateOnly)
+		mustCode(t, "deliver", post(ops, one, "deliver", map[string]any{"delivered_on": today, "version": version(one)}), 200, "")
+		if n := notices(one, "order.delivered"); n != 1 {
+			t.Errorf("order.delivered notices = %d, want 1", n)
+		}
+		if r := post(ops, one, "tracking", map[string]any{"courier": "Shiprocket", "tracking": awb + "Z", "reason": "Too late", "version": version(one)}); r.code != http.StatusConflict {
+			t.Errorf("correcting a delivered order: %d %s, want 409", r.code, r.body)
+		}
+	})
+
+	t.Run("every step is in the audit log with who did it", func(t *testing.T) {
+		for _, action := range []string{"order.packed", "order.shipped", "order.delivered"} {
+			if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE entity_id = $1 AND action = $2 AND actor_id = $3::uuid`, one, action, ops.id); n != 1 {
+				t.Errorf("%s audit rows = %d, want 1", action, n)
+			}
+		}
+		if n := storeInt(`SELECT count(*) FROM commerce.order_events WHERE order_id = $1::uuid AND actor = $2`, one, fmt.Sprintf("mc:%s", ops.id)); n != 3 {
+			t.Errorf("timeline rows by the packer = %d, want 3", n)
+		}
+	})
+}
