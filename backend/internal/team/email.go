@@ -137,10 +137,29 @@ func firstWord(s string) string {
 	return ""
 }
 
-// WithPasswordReset sets how a reset link is emailed (auth.Service.SendResetFor), so the Team page can send one.
-func (s *Service) WithPasswordReset(f func(ctx context.Context, byID, byName, staffID string) error) *Service {
-	s.reset = f
+// WithPasswordReset sets how a reset link is emailed (auth.Service.SendResetFor) and how a password is set
+// directly (auth.Service.SetPasswordFor), so the Team page can do both.
+func (s *Service) WithPasswordReset(send func(ctx context.Context, byID, byName, staffID string) error, set func(ctx context.Context, byID, byName, staffID, password string) error) *Service {
+	s.reset, s.setPassword = send, set
 	return s
+}
+
+// SetMemberPassword sets a member's password directly, with the same who may rules as a reset link.
+func (s *Service) SetMemberPassword(ctx context.Context, actor Actor, id, password string) error {
+	if s.setPassword == nil {
+		return &httpapi.Problem{Status: http.StatusServiceUnavailable, Code: "RESET_UNAVAILABLE", Message: "Passwords cannot be set right now."}
+	}
+	st, err := s.q.GetStaffByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return notFound()
+	}
+	if err != nil {
+		return fmt.Errorf("find member: %w", err)
+	}
+	if err := checkReset(actor, Target{ID: st.ID, Role: st.Role, Status: st.Status}); err != nil {
+		return err
+	}
+	return s.setPassword(ctx, actor.ID, actor.Name, id, password)
 }
 
 // SendPasswordReset emails a member a link to choose a new password. Owners and admins may send one, only an

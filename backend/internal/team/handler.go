@@ -31,6 +31,7 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	r.With(manage, stepUp).Post("/team/invites", h.invite)
 	r.With(manage, stepUp).Post("/team/{id}/invite", h.renew)
 	r.With(manage, stepUp).Post("/team/{id}/password-reset", h.sendReset)
+	r.With(manage, stepUp).Put("/team/{id}/password", h.setPassword)
 	r.With(manage, stepUp).Patch("/team/{id}", h.update)
 	r.With(manage, stepUp).Delete("/team/{id}", h.remove)
 }
@@ -103,6 +104,30 @@ func (h *handler) sendReset(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), dbTimeout+10*time.Second) // the email is sent inside the request, capped at 8 seconds
 	defer cancel()
 	if err := h.s.SendPasswordReset(ctx, actorOf(r), id); err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type setPasswordRequest struct {
+	Password string `json:"password" validate:"required,max=1024"`
+}
+
+// setPassword sets a member's new password, typed by an owner or admin.
+func (h *handler) setPassword(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !auth.IsUUID(id) {
+		httpapi.Fail(w, r, notFound())
+		return
+	}
+	var req setPasswordRequest
+	if !httpapi.DecodeStatus(w, r, &req, http.StatusBadRequest) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	if err := h.s.SetMemberPassword(ctx, actorOf(r), id, req.Password); err != nil {
 		httpapi.Fail(w, r, err)
 		return
 	}

@@ -152,6 +152,58 @@ func (s *Service) SendResetFor(ctx context.Context, byID, byName, staffID string
 	return nil
 }
 
+// SetPasswordFor is an owner or admin choosing a new password for a member directly, with no email. It closes
+// the member's open reset links and signs them out everywhere in one transaction; their 2FA stays as it is.
+func (s *Service) SetPasswordFor(ctx context.Context, byID, byName, staffID, password string) error {
+	if strings.TrimSpace(byID) == "" {
+		return errors.New("set password: who set it is required")
+	}
+	st, err := s.q.GetStaffByID(ctx, staffID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && s.qaBlocked(st.Email)) {
+		return &httpapi.Problem{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "That team member was not found."}
+	}
+	if err != nil {
+		return fmt.Errorf("find account: %w", err)
+	}
+	if p := notResettable(st); p != nil {
+		return p
+	}
+	if err := ValidatePassword(password, st.Email); err != nil {
+		return validationProblem("password", err.Error())
+	}
+	hash, err := HashPassword(ctx, password)
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	err = db.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		set, err := q.SetStaffPassword(ctx, dbq.SetStaffPasswordParams{ID: st.ID, PasswordHash: hash, At: now})
+		if err != nil {
+			return fmt.Errorf("set password: %w", err)
+		}
+		if set != 1 {
+			return &httpapi.Problem{Status: http.StatusConflict, Code: "CHANGED", Message: "This person changed a moment ago. Refresh the page and try again."}
+		}
+		if err := closeSignInDoors(ctx, q, st.ID, now); err != nil {
+			return err
+		}
+		ended, err := q.RevokeSessionsForStaff(ctx, dbq.RevokeSessionsForStaffParams{At: now, Reason: "password set by " + byName, StaffID: st.ID})
+		if err != nil {
+			return fmt.Errorf("sign out everywhere: %w", err)
+		}
+		return audit.Record(ctx, q, audit.Entry{
+			ActorID: byID, ActorLabel: byName, Action: audit.ActionPasswordSet, Entity: audit.EntityStaffUser, EntityID: st.ID,
+			After: map[string]any{"full_name": st.FullName, "sessions_ended": ended},
+		})
+	})
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "Password set for a team member", "person", st.FullName, "by", byName)
+	return nil
+}
+
 // notResettable is why st cannot be sent a reset link, or nil when they can.
 func notResettable(st dbq.AdminStaffUser) *httpapi.Problem {
 	switch {

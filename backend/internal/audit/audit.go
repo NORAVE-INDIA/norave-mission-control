@@ -33,6 +33,7 @@ const (
 	ActionPasswordResetAsked = "auth.password_reset_asked"
 	ActionPasswordReset      = "auth.password_reset"
 	ActionPasswordResetSent  = "team.password_reset_sent"
+	ActionPasswordSet        = "team.password_set"
 	ActionPasswordChanged    = "auth.password_changed"
 	ActionSessionRevoked     = "session.revoked"
 	ActionAvatarChanged      = "account.avatar_changed"
