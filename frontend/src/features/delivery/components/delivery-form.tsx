@@ -26,7 +26,7 @@ type RowProps = {
   errors: Record<string, string>;
   disabled: boolean;
   canRemove: boolean;
-  onChange: (c: Courier) => void;
+  onChange: (c: Courier, field: keyof Courier) => void;
   onRemove: () => void;
 };
 
@@ -35,12 +35,12 @@ function CourierRow({ id, index, courier, errors, disabled, canRemove, onChange,
   const key = `couriers.${index}`;
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 border-t border-border pt-4 first:border-t-0 first:pt-0 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] md:gap-x-4">
-      <Field id={`${id}-n${index}`} label="Courier" value={courier.name} onChange={(name) => onChange({ ...courier, name })} error={errors[`${key}.name`]} max={40} disabled={disabled} />
+      <Field id={`${id}-n${index}`} label="Courier" value={courier.name} onChange={(name) => onChange({ ...courier, name }, "name")} error={errors[`${key}.name`]} max={40} disabled={disabled} />
       <Field
         id={`${id}-t${index}`}
         label="Tracking address"
         value={courier.track_url}
-        onChange={(track_url) => onChange({ ...courier, track_url })}
+        onChange={(track_url) => onChange({ ...courier, track_url }, "track_url")}
         error={errors[`${key}.track_url`]}
         max={300}
         disabled={disabled}
@@ -72,6 +72,9 @@ export function DeliveryForm({ delivery, canManage, onSaved }: Props) {
   const save = useSaveDelivery();
   const busy = save.isPending;
   const locked = !canManage || busy;
+  // Typing in a field clears its message. Removing a row moves the rows below it up, so every row message goes.
+  const clear = (key: string) => setErrors((old) => (old[key] ? { ...old, [key]: "" } : old));
+  const clearRows = () => setErrors((old) => Object.fromEntries(Object.entries(old).filter(([k]) => !k.startsWith("couriers."))));
   const lo = days(min);
   const hi = days(max);
 
@@ -90,8 +93,8 @@ export function DeliveryForm({ delivery, canManage, onSaved }: Props) {
       <fieldset disabled={locked} className="m-0 grid min-w-0 gap-5 border-0 p-0">
         <Section title="Ready to ship" icon={PackageCheck} text="How many working days a piece in stock takes to leave us. Working days are Monday to Saturday.">
           <div className="grid gap-x-4 sm:grid-cols-2">
-            <Field id={`${id}-min`} label="From" value={min} onChange={setMin} error={errors.ready_min_days} max={2} inputMode="numeric" hint="Working days, 1 to 30." />
-            <Field id={`${id}-max`} label="To" value={max} onChange={setMax} error={errors.ready_max_days} max={2} inputMode="numeric" hint="Each order gets the last of these days as its leave-by date." />
+            <Field id={`${id}-min`} label="From" value={min} onChange={(v) => (setMin(v), clear("ready_min_days"))} error={errors.ready_min_days} max={2} inputMode="numeric" hint="Working days, 1 to 30." />
+            <Field id={`${id}-max`} label="To" value={max} onChange={(v) => (setMax(v), clear("ready_max_days"))} error={errors.ready_max_days} max={2} inputMode="numeric" hint="Each order gets the last of these days as its leave-by date." />
           </div>
           <p className="border border-border bg-surface px-4 py-3 text-sm text-foreground">Shoppers read: {lo > 0 && hi >= lo ? promiseOf(lo, hi) : "fix the days above"}</p>
         </Section>
@@ -117,8 +120,14 @@ export function DeliveryForm({ delivery, canManage, onSaved }: Props) {
                 errors={errors}
                 disabled={locked}
                 canRemove={couriers.length > 1}
-                onChange={(next) => setCouriers((old) => old.map((o, j) => (j === i ? next : o)))}
-                onRemove={() => setCouriers((old) => old.filter((_, j) => j !== i))}
+                onChange={(next, field) => {
+                  setCouriers((old) => old.map((o, j) => (j === i ? next : o)));
+                  clear(`couriers.${i}.${field}`);
+                }}
+                onRemove={() => {
+                  setCouriers((old) => old.filter((_, j) => j !== i));
+                  clearRows();
+                }}
               />
             ))}
           </ul>

@@ -74,6 +74,19 @@ describe("DeliveryForm", () => {
     expect(await screen.findByText("Put {number} once where the tracking number goes.")).toBeInTheDocument();
   });
 
+  it("clears a row's message when it is edited, and every row message when a row is removed", async () => {
+    const user = userEvent.setup();
+    stubApi([() => error(422, "VALIDATION", "Please check the highlighted fields.", { "couriers.0.name": "Write the courier's name.", "couriers.1.track_url": "Put {number} once where the tracking number goes." })]);
+    show(true);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Write the courier's name.")).toBeInTheDocument();
+    await user.type(screen.getAllByLabelText("Courier")[0], "x");
+    expect(screen.queryByText("Write the courier's name.")).not.toBeInTheDocument();
+    expect(screen.getByText("Put {number} once where the tracking number goes.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Remove Shiprocket/ }));
+    expect(screen.queryByText("Put {number} once where the tracking number goes.")).not.toBeInTheDocument();
+  });
+
   it("never removes the last courier", async () => {
     const user = userEvent.setup();
     show(true);
