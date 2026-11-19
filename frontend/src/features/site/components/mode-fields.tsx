@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { Hourglass, Store, Wrench, type LucideIcon } from "lucide-react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { FormField, fieldProps } from "@/components/shared/form-field";
@@ -15,10 +16,10 @@ import { MODE_MAX, type ModeState, type ModeValues } from "../lib/mode-form";
 type Props = { values: ModeValues; errors: BrandErrors; disabled: boolean; onChange: (next: ModeValues) => void };
 
 const STATES = [
-  { value: "open", label: "Open" },
-  { value: "coming_soon", label: "Opening soon" },
-  { value: "maintenance", label: "Back shortly" },
-] as const satisfies readonly { value: ModeState; label: string }[];
+  { value: "open", label: "Open", icon: Store },
+  { value: "coming_soon", label: "Opening soon", icon: Hourglass },
+  { value: "maintenance", label: "Back shortly", icon: Wrench },
+] as const satisfies readonly { value: ModeState; label: string; icon: LucideIcon }[];
 
 /** The small line above the closed page's headline, as the store shows it. */
 const EYEBROW: Record<ModeState, string> = { open: "", coming_soon: "Opening soon", maintenance: "Back shortly" };
