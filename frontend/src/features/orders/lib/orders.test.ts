@@ -30,3 +30,14 @@ describe("order words", () => {
     expect(emailText("unfilled", "failed")).toBe("Could not be filled email could not be sent");
   });
 });
+
+describe("pack and dispatch words", () => {
+  it("reads today in IST and calls an order late only after its day", async () => {
+    const { isLate, todayIst } = await import("./orders");
+    const at = new Date("2026-11-20T19:00:00Z"); // 21 Nov 12:30 AM IST
+    expect(todayIst(at)).toBe("2026-11-21");
+    expect(isLate("2026-11-20", at)).toBe(true);
+    expect(isLate("2026-11-21", at)).toBe(false);
+    expect(isLate("", at)).toBe(false);
+  });
+});

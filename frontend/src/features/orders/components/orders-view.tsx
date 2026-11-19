@@ -8,16 +8,16 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
-import { PxSelect } from "@/components/shared/px-select";
+import { PillGroup } from "@/components/shared/pill-group";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
 import { errorMessage } from "@/lib/api/client";
 import { formatClock, formatDateIst } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 
-import { useOrders } from "../api/hooks";
+import { useOrderCounts, useOrders } from "../api/hooks";
 import type { OrderRow } from "../api/schemas";
-import { STATUS_CHOICES, ordersQuery, paymentText } from "../lib/orders";
+import { TABS, isLate, ordersQuery, paymentText } from "../lib/orders";
 import { OrderSheet } from "./order-sheet";
 import { OrderStatus, ShopperText, TestMark } from "./order-parts";
 
@@ -49,11 +49,37 @@ function Placed({ order }: { order: OrderRow }) {
   );
 }
 
+/** "12 Dec 2026" from a "2026-12-12" day, read in IST. */
+function dayText(day: string): string {
+  return day ? formatDateIst(new Date(`${day}T00:00:00+05:30`)) : "";
+}
+
+/** What comes next for the order: when it should leave us (late in red, or waiting for its batch), where it is on the
+ * road, or the day it arrived. */
+function Next({ order }: { order: OrderRow }) {
+  if (order.status === "paid" || order.status === "packed") {
+    if (order.waiting) return <span className="text-sm whitespace-nowrap text-muted-foreground">Waiting for Batch {String(order.waiting_batch).padStart(2, "0")}</span>;
+    if (!order.leave_by) return null;
+    const late = isLate(order.leave_by);
+    return <span className={late ? "text-sm whitespace-nowrap text-danger" : "text-sm whitespace-nowrap"}>{late ? "Late, was due " : "Leaves by "}{dayText(order.leave_by)}</span>;
+  }
+  if (order.status === "shipped") {
+    return (
+      <span className="grid">
+        <span className="text-sm whitespace-nowrap">{order.courier}</span>
+        <span className="font-mono text-xs text-muted-foreground">{order.tracking}</span>
+      </span>
+    );
+  }
+  if (order.status === "delivered" && order.delivered_at) return <span className="text-sm whitespace-nowrap">Delivered {formatDateIst(new Date(order.delivered_at))}</span>;
+  return null;
+}
+
 function piecesWord(n: number): string {
   return n === 1 ? "1 piece" : `${n} pieces`;
 }
 
-const COLUMNS = 6;
+const COLUMNS = 7;
 
 /** The Orders page: every order placed on the store, newest first, searched by number, name or email and filtered by
  * status. An order opens in a side panel with its lines, address, payments and timeline. */
@@ -64,6 +90,11 @@ export function OrdersView() {
   const q = params.get("q") ?? "";
   const status = params.get("status") ?? "";
   const orders = useOrders(ordersQuery({ q, status, page, size }));
+  const counts = useOrderCounts().data;
+  const tabs = TABS.map((t) => {
+    const n = t.value ? counts?.[t.value] : undefined;
+    return { value: t.value, label: n ? `${t.label} ${n}` : t.label };
+  });
   // An order can be opened from the address (a link from a batch), then from a click.
   const [clicked, setOpen] = useState<string | null>(null);
   const open = clicked ?? params.get("open");
@@ -75,6 +106,7 @@ export function OrdersView() {
       { id: "shopper", header: "Shopper", className: "max-w-[16rem]", cell: (o) => <Shopper order={o} /> },
       { id: "total", header: "Total", cell: (o) => <span className="grid"><span className="text-sm tabular-nums">{formatPaise(o.total_paise)}</span><span className="text-xs text-muted-foreground">{piecesWord(o.pieces)}</span></span> },
       { id: "status", header: "Status", cell: (o) => <OrderStatus status={o.status} /> },
+      { id: "next", header: "Next", cell: (o) => <Next order={o} /> },
       { id: "payment", header: "Payment", cell: (o) => <span className="text-sm whitespace-nowrap">{paymentText(o.pay_status, o.pay_method)}</span> },
     ],
     [],
@@ -92,10 +124,7 @@ export function OrdersView() {
       <PageHeader title="Orders" description="Every order placed on the store, newest first. Open an order to see what was bought, where it goes and how it was paid." />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <DebouncedSearch label={contact ? "Search by order number, name or email" : "Search by order number"} placeholder={contact ? "Order number, name or email" : "Order number"} value={q} onCommit={(v) => go({ q: v, page: "" })} className="w-full sm:w-72" />
-        <div className="grid gap-1.5">
-          <span className="tracking-label text-[0.65rem] uppercase text-muted-foreground">Status</span>
-          <PxSelect label="Order status" value={status} items={STATUS_CHOICES} onChange={(v) => go({ status: v, page: "" })} className="h-11 min-w-48 sm:h-9" />
-        </div>
+        <PillGroup label="Orders by where they are" options={tabs} value={status} onChange={(v) => go({ status: v, page: "" })} />
       </div>
       {orders.isPending || pastEnd ? (
         <div className="border border-border">
@@ -125,6 +154,7 @@ export function OrdersView() {
                 <span className="text-xs text-muted-foreground">
                   {[formatPaise(o.total_paise), piecesWord(o.pieces), paymentText(o.pay_status, o.pay_method), formatDateIst(new Date(o.created_at))].join(", ")}
                 </span>
+                <Next order={o} />
               </button>
             )}
           />

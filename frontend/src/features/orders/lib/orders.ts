@@ -4,7 +4,7 @@ export const STATUS_LABELS: Record<string, string> = {
   pending_payment: "Waiting for payment",
   paid: "Paid",
   packed: "Packed",
-  shipped: "Shipped",
+  shipped: "On its way",
   delivered: "Delivered",
   cancelled: "Cancelled",
   returned: "Returned",
@@ -54,7 +54,34 @@ export function ordersQuery(f: { q: string; status: string; page: number; size: 
   return q.toString();
 }
 
-const EMAIL_KINDS: Record<string, string> = { paid: "Order confirmed email", unfilled: "Could not be filled email", cancelled: "Cancelled and refunded email" };
+const EMAIL_KINDS: Record<string, string> = {
+  paid: "Order confirmed email",
+  unfilled: "Could not be filled email",
+  cancelled: "Cancelled and refunded email",
+  shipped: "On its way email",
+  delivered: "Delivered email",
+  tracking: "New tracking number email",
+};
+
+/** The tabs of the orders list, in the order the work flows. "" is every order. */
+export const TABS = [
+  { value: "paid", label: "To pack" },
+  { value: "packed", label: "Packed" },
+  { value: "shipped", label: "On its way" },
+  { value: "delivered", label: "Delivered" },
+  { value: "cancelled", label: "Cancelled" },
+  { value: "", label: "All" },
+] as const;
+
+/** Today in IST as YYYY-MM-DD. */
+export function todayIst(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
+/** Whether an order to pack is past the day it should have left us. */
+export function isLate(leaveBy: string, now = new Date()): boolean {
+  return leaveBy !== "" && leaveBy < todayIst(now);
+}
 
 /** "Cancelled and refunded email sent", "... not sent, email is not set up on the store", "... could not be sent". */
 export function emailText(kind: string, status: string): string {

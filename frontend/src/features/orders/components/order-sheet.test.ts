@@ -18,4 +18,8 @@ describe("order timeline", () => {
   it("marks a cancel in red", () => {
     expect(timelineItems({ created_at: at, timeline: [ev("paid", "cancelled")] })[1].tone).toBe("danger");
   });
+
+  it("titles a tracking correction by its state alone", () => {
+    expect(timelineItems({ created_at: at, timeline: [ev("shipped", "shipped")] })[1].title).toBe("On its way");
+  });
 });
