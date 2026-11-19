@@ -70,6 +70,8 @@ export const TABS = [
   { value: "shipped", label: "On its way" },
   { value: "delivered", label: "Delivered" },
   { value: "cancelled", label: "Cancelled" },
+  { value: "returned", label: "Returned" },
+  { value: "refunded", label: "Refunded" },
   { value: "", label: "All" },
 ] as const;
 
