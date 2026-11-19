@@ -70,7 +70,13 @@ export const batchDetailSchema = batchSchema.extend({
 });
 export type BatchDetail = z.infer<typeof batchDetailSchema>;
 
-export const batchListSchema = z.object({ items: z.array(batchSchema) });
+export const batchListSchema = z.object({
+  items: z.array(batchSchema),
+  total: z.number(),
+  page: z.number(),
+  size: z.number(),
+  totals: z.object({ open: z.number(), reserved: z.number(), due: z.number() }),
+});
 
 /** A planned batch as the form sends it: days as YYYY-MM-DD. */
 export type BatchInput = {

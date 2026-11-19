@@ -63,15 +63,23 @@ SELECT catalog.receive_batch_stock(sqlc.arg(batch_id)::uuid, sqlc.arg(variant_id
 UPDATE catalog.products SET sell_state = sqlc.arg(sell_state) WHERE id = sqlc.arg(id);
 
 -- name: ListBatches :many
--- Every batch, the ones still moving first, then the newest. Held numbers are counted live.
+-- One page of batches, the ones still moving first, then the newest. Held numbers are counted live.
 SELECT b.id, b.product_id, p.name AS product_name, p.slug AS product_slug, b.number, b.pieces, b.go_ahead,
        b.opens_at, b.closes_at, b.dispatch_by, b.first_dispatch_by, b.state, b.version, b.created_at,
-       (SELECT count(*) FROM catalog.batch_pieces x WHERE x.batch_id = b.id AND x.state = 'held')::int AS held
+       (SELECT count(*) FROM catalog.batch_pieces x WHERE x.batch_id = b.id AND x.state = 'held')::int AS held,
+       count(*) OVER ()::bigint AS total_rows
 FROM catalog.batches b
 JOIN catalog.products p ON p.id = b.product_id
 WHERE (sqlc.narg(product_id)::uuid IS NULL OR b.product_id = sqlc.narg(product_id)::uuid)
-ORDER BY (b.state IN ('dispatched', 'called_off')), b.created_at DESC
-LIMIT 200;
+ORDER BY (b.state IN ('dispatched', 'called_off')), b.created_at DESC, b.id
+LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
+
+-- name: MovingBatches :many
+-- The batches not yet dispatched or called off, for the totals over the list. There are only ever a few.
+SELECT b.state, b.opens_at, b.closes_at, b.dispatch_by, b.first_dispatch_by,
+       (SELECT count(*) FROM catalog.batch_pieces x WHERE x.batch_id = b.id AND x.state = 'held')::int AS held
+FROM catalog.batches b
+WHERE b.state NOT IN ('dispatched', 'called_off');
 
 -- name: GetBatch :one
 SELECT b.*, p.name AS product_name, p.slug AS product_slug,

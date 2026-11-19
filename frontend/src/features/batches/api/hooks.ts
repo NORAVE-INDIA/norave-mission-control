@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiGet, apiSend } from "@/lib/api/client";
 
@@ -9,16 +9,19 @@ import { type BatchAction, type BatchInput, batchDetailSchema, batchListSchema }
 export const batchKeys = {
   all: ["batches"] as const,
   lists: () => [...batchKeys.all, "list"] as const,
-  list: (productId: string) => [...batchKeys.lists(), productId] as const,
+  list: (productId: string, page = 1, size = 20) => [...batchKeys.lists(), productId, page, size] as const,
   details: () => [...batchKeys.all, "detail"] as const,
   detail: (id: string) => [...batchKeys.details(), id] as const,
 };
 
-/** Every batch, or one product's ("" for all), the moving ones first. */
-export function useBatches(productId = "") {
+/** One page of batches, or of one product's ("" for all), the moving ones first, with totals over every moving batch. */
+export function useBatches(productId = "", page = 1, size = 20) {
+  const q = new URLSearchParams({ page: String(page), size: String(size) });
+  if (productId) q.set("product", productId);
   return useQuery({
-    queryKey: batchKeys.list(productId),
-    queryFn: ({ signal }) => apiGet(`/v1/batches${productId ? `?${new URLSearchParams({ product: productId })}` : ""}`, batchListSchema, signal),
+    queryKey: batchKeys.list(productId, page, size),
+    queryFn: ({ signal }) => apiGet(`/v1/batches?${q}`, batchListSchema, signal),
+    placeholderData: keepPreviousData,
   });
 }
 

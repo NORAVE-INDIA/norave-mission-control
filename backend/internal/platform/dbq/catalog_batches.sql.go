@@ -356,13 +356,20 @@ func (q *Queries) InsertBatch(ctx context.Context, arg InsertBatchParams) (strin
 const listBatches = `-- name: ListBatches :many
 SELECT b.id, b.product_id, p.name AS product_name, p.slug AS product_slug, b.number, b.pieces, b.go_ahead,
        b.opens_at, b.closes_at, b.dispatch_by, b.first_dispatch_by, b.state, b.version, b.created_at,
-       (SELECT count(*) FROM catalog.batch_pieces x WHERE x.batch_id = b.id AND x.state = 'held')::int AS held
+       (SELECT count(*) FROM catalog.batch_pieces x WHERE x.batch_id = b.id AND x.state = 'held')::int AS held,
+       count(*) OVER ()::bigint AS total_rows
 FROM catalog.batches b
 JOIN catalog.products p ON p.id = b.product_id
 WHERE ($1::uuid IS NULL OR b.product_id = $1::uuid)
-ORDER BY (b.state IN ('dispatched', 'called_off')), b.created_at DESC
-LIMIT 200
+ORDER BY (b.state IN ('dispatched', 'called_off')), b.created_at DESC, b.id
+LIMIT $3::int OFFSET $2::int
 `
+
+type ListBatchesParams struct {
+	ProductID  *string `json:"product_id"`
+	PageOffset int32   `json:"page_offset"`
+	PageSize   int32   `json:"page_size"`
+}
 
 type ListBatchesRow struct {
 	ID              string      `json:"id"`
@@ -380,11 +387,12 @@ type ListBatchesRow struct {
 	Version         int32       `json:"version"`
 	CreatedAt       time.Time   `json:"created_at"`
 	Held            int32       `json:"held"`
+	TotalRows       int64       `json:"total_rows"`
 }
 
-// Every batch, the ones still moving first, then the newest. Held numbers are counted live.
-func (q *Queries) ListBatches(ctx context.Context, productID *string) ([]ListBatchesRow, error) {
-	rows, err := q.db.Query(ctx, listBatches, productID)
+// One page of batches, the ones still moving first, then the newest. Held numbers are counted live.
+func (q *Queries) ListBatches(ctx context.Context, arg ListBatchesParams) ([]ListBatchesRow, error) {
+	rows, err := q.db.Query(ctx, listBatches, arg.ProductID, arg.PageOffset, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -408,6 +416,7 @@ func (q *Queries) ListBatches(ctx context.Context, productID *string) ([]ListBat
 			&i.Version,
 			&i.CreatedAt,
 			&i.Held,
+			&i.TotalRows,
 		); err != nil {
 			return nil, err
 		}
@@ -495,6 +504,50 @@ func (q *Queries) LockBatch(ctx context.Context, id string) (LockBatchRow, error
 		&i.ProductSellState,
 	)
 	return i, err
+}
+
+const movingBatches = `-- name: MovingBatches :many
+SELECT b.state, b.opens_at, b.closes_at, b.dispatch_by, b.first_dispatch_by,
+       (SELECT count(*) FROM catalog.batch_pieces x WHERE x.batch_id = b.id AND x.state = 'held')::int AS held
+FROM catalog.batches b
+WHERE b.state NOT IN ('dispatched', 'called_off')
+`
+
+type MovingBatchesRow struct {
+	State           string      `json:"state"`
+	OpensAt         time.Time   `json:"opens_at"`
+	ClosesAt        time.Time   `json:"closes_at"`
+	DispatchBy      pgtype.Date `json:"dispatch_by"`
+	FirstDispatchBy pgtype.Date `json:"first_dispatch_by"`
+	Held            int32       `json:"held"`
+}
+
+// The batches not yet dispatched or called off, for the totals over the list. There are only ever a few.
+func (q *Queries) MovingBatches(ctx context.Context) ([]MovingBatchesRow, error) {
+	rows, err := q.db.Query(ctx, movingBatches)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MovingBatchesRow{}
+	for rows.Next() {
+		var i MovingBatchesRow
+		if err := rows.Scan(
+			&i.State,
+			&i.OpensAt,
+			&i.ClosesAt,
+			&i.DispatchBy,
+			&i.FirstDispatchBy,
+			&i.Held,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const nextBatchNumber = `-- name: NextBatchNumber :one

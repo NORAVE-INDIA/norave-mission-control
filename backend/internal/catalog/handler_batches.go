@@ -62,12 +62,22 @@ type arriveBody struct {
 func (h *handler) listBatches(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := deadline(r)
 	defer cancel()
-	items, err := h.s.ListBatches(ctx, r.URL.Query().Get("product"))
+	page, size, p := pageParams(r, listSizes, 20)
+	if p != nil {
+		httpapi.Fail(w, r, p)
+		return
+	}
+	items, total, err := h.s.ListBatches(ctx, r.URL.Query().Get("product"), page, size)
 	if err != nil {
 		httpapi.Fail(w, r, err)
 		return
 	}
-	httpapi.JSON(w, http.StatusOK, map[string]any{"items": items})
+	totals, err := h.s.BatchTotalsNow(ctx)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]any{"items": items, "total": total, "page": page, "size": size, "totals": totals})
 }
 
 func (h *handler) getBatch(w http.ResponseWriter, r *http.Request) {

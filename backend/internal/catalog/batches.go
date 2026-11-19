@@ -121,27 +121,56 @@ func (s *Service) batchOf(b Batch, opens, closes time.Time, dispatch, first pgty
 	return b
 }
 
-// ListBatches lists every batch, or one product's, the moving ones first.
-func (s *Service) ListBatches(ctx context.Context, productID string) ([]Batch, error) {
+// BatchTotals are the counts over every batch still moving, shown above the list whatever page is open.
+type BatchTotals struct {
+	Open     int `json:"open"`
+	Reserved int `json:"reserved"`
+	Due      int `json:"due"`
+}
+
+// ListBatches lists one page of batches, or of one product's, the moving ones first, with the total.
+func (s *Service) ListBatches(ctx context.Context, productID string, page, size int) ([]Batch, int, error) {
 	var pid *string
 	if productID != "" {
 		if !auth.IsUUID(productID) {
-			return nil, notFound("product")
+			return nil, 0, notFound("product")
 		}
 		pid = &productID
 	}
-	rows, err := s.q.ListBatches(ctx, pid)
+	rows, err := s.q.ListBatches(ctx, dbq.ListBatchesParams{ProductID: pid, PageSize: int32(size), PageOffset: int32((page - 1) * size)}) //nolint:gosec // page and size are bounded by pageParams
 	if err != nil {
-		return nil, fmt.Errorf("list batches: %w", err)
+		return nil, 0, fmt.Errorf("list batches: %w", err)
 	}
 	out := make([]Batch, 0, len(rows))
+	total := 0
 	for _, r := range rows {
+		total = int(r.TotalRows)
 		out = append(out, s.batchOf(Batch{
 			ID: r.ID, ProductID: r.ProductID, ProductName: r.ProductName, ProductSlug: r.ProductSlug, Number: int(r.Number),
 			Pieces: int(r.Pieces), GoAhead: int(r.GoAhead), Held: int(r.Held), State: r.State, Version: int(r.Version), CreatedAt: r.CreatedAt.UTC(),
 		}, r.OpensAt, r.ClosesAt, r.DispatchBy, r.FirstDispatchBy))
 	}
-	return out, nil
+	return out, total, nil
+}
+
+// BatchTotalsNow counts open batches, reserved pieces and batches due within 3 days or late, over every moving batch.
+func (s *Service) BatchTotalsNow(ctx context.Context) (BatchTotals, error) {
+	rows, err := s.q.MovingBatches(ctx)
+	if err != nil {
+		return BatchTotals{}, fmt.Errorf("moving batches: %w", err)
+	}
+	var t BatchTotals
+	for _, r := range rows {
+		b := s.batchOf(Batch{State: r.State, Held: int(r.Held)}, r.OpensAt, r.ClosesAt, r.DispatchBy, r.FirstDispatchBy)
+		if b.State == BatchOpen {
+			t.Open++
+		}
+		t.Reserved += b.Held
+		if b.ClockRed && b.State != BatchPlanned {
+			t.Due++
+		}
+	}
+	return t, nil
 }
 
 // GetBatch is one batch with its sizes, its numbers and its product's Notify me list.
