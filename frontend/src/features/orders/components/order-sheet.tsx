@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { CircleX, Clock, IndianRupee, Package, PackageCheck, RotateCcw, ShoppingBag, Truck, Undo2, type LucideIcon } from "lucide-react";
 
 import { CopyButton } from "@/components/shared/copy-button";
 import { DetailSheet } from "@/components/shared/detail-sheet";
+import { Timeline, type TimelineItem } from "@/components/shared/timeline";
 import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -128,13 +130,28 @@ function EmailRow({ email }: { email: OrderEmail }) {
   );
 }
 
-function EventRow({ event }: { event: OrderEvent }) {
-  return (
-    <li className="grid gap-0.5 border-b border-border py-2.5 last:border-b-0">
-      <span className="text-sm text-foreground">{event.from ? `${statusText(event.from)} to ${statusText(event.to).toLowerCase()}` : statusText(event.to)}</span>
-      <span className="text-xs text-muted-foreground">{[`by ${event.by}`, formatDateTime(new Date(event.at)), event.note].filter(Boolean).join(", ")}</span>
-    </li>
-  );
+const STATUS_ICONS: Record<string, LucideIcon> = {
+  pending_payment: Clock,
+  paid: IndianRupee,
+  packed: Package,
+  shipped: Truck,
+  delivered: PackageCheck,
+  cancelled: CircleX,
+  returned: Undo2,
+  refunded: RotateCcw,
+};
+
+/** The order's steps, oldest first, led by when it was placed unless the first event already is the placing. */
+export function timelineItems(o: Pick<OrderDetail, "created_at" | "timeline">): TimelineItem[] {
+  const steps: TimelineItem[] = o.timeline.map((e: OrderEvent, i) => ({
+    key: `${e.at}-${i}`,
+    icon: STATUS_ICONS[e.to],
+    title: e.from ? `${statusText(e.from)} to ${statusText(e.to).toLowerCase()}` : statusText(e.to),
+    meta: [`by ${e.by}`, formatDateTime(new Date(e.at)), e.note].filter(Boolean).join(", "),
+    tone: e.to === "cancelled" ? "danger" : "default",
+  }));
+  if (o.timeline[0] && !o.timeline[0].from) return steps;
+  return [{ key: "placed", icon: ShoppingBag, title: "Order placed", meta: formatDateTime(new Date(o.created_at)) }, ...steps];
 }
 
 export function OrderSkeleton() {
@@ -244,15 +261,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
               )}
             </Part>
             <Part title="Timeline">
-              {o.timeline.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Placed, waiting for payment.</p>
-              ) : (
-                <ul aria-label="What happened to this order">
-                  {o.timeline.map((e, i) => (
-                    <EventRow key={`${e.at}-${i}`} event={e} />
-                  ))}
-                </ul>
-              )}
+              <Timeline label="What happened to this order" items={timelineItems(o)} />
             </Part>
           </>
         ) : order.error ? (
