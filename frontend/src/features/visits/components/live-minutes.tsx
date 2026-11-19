@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { Clock } from "lucide-react";
 
 import { Area, AreaChart } from "@/components/charts/area-chart";
 import { Grid } from "@/components/charts/grid";
@@ -23,7 +24,7 @@ export function LiveMinutes({ className }: { className?: string }) {
   const quiet = points !== undefined && points.every((m) => m.visits === 0);
 
   return (
-    <Panel title="Last hour" description="Visits doing something on the store, minute by minute." className={className}>
+    <Panel title="Last hour" icon={Clock} description="Visits doing something on the store, minute by minute." className={className}>
       {!points ? (
         minutes.error ? (
           <p className="py-6 text-sm text-muted-foreground">The last hour could not load. It tries again by itself.</p>

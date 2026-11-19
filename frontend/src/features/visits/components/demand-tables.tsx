@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { LayoutGrid, Package, Ruler } from "lucide-react";
 
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { Panel } from "@/components/shared/panel";
@@ -30,7 +31,7 @@ export function CollectionsPanel({ rows, threshold }: Props<DemandCollection>) {
     ];
   }, [threshold]);
   return (
-    <Panel title="Collections ranked" description="Visits that opened the collection, and those that went on to a piece in it." className="[&>div]:p-0">
+    <Panel title="Collections ranked" icon={LayoutGrid} description="Visits that opened the collection, and those that went on to a piece in it." className="[&>div]:p-0">
       {!rows ? (
         <EntityTableSkeleton columns={5} rows={4} />
       ) : rows.length === 0 ? (
@@ -82,7 +83,7 @@ export function ProductsPanel({ rows, threshold }: Props<DemandProduct>) {
   }, [threshold]);
   return (
     <Panel
-      title="Products ranked"
+      title="Products ranked" icon={Package}
       description="Every live product, also those nobody opened."
       className="[&>div]:p-0"
       stackAction
@@ -130,7 +131,7 @@ export function OptionsPanel({ rows }: { rows: DemandOption[] | undefined }) {
     [],
   );
   return (
-    <Panel title="Options picked" description="The sizes and colours people chose, most picked first." className="[&>div]:p-0">
+    <Panel title="Options picked" icon={Ruler} description="The sizes and colours people chose, most picked first." className="[&>div]:p-0">
       {!rows ? (
         <EntityTableSkeleton columns={3} rows={4} />
       ) : rows.length === 0 ? (
