@@ -60,17 +60,27 @@ func (q *Queries) BatchOrdersToRefund(ctx context.Context, batchID string) ([]Ba
 }
 
 const batchOrdersWaiting = `-- name: BatchOrdersWaiting :one
-SELECT count(DISTINCT o.id)::int FROM commerce.orders o
+SELECT count(DISTINCT o.id)::int AS waiting,
+       (count(DISTINCT o.id) FILTER (WHERE EXISTS (
+         SELECT 1 FROM commerce.order_lines l2 JOIN catalog.batches b2 ON b2.id = l2.batch_id
+         WHERE l2.order_id = o.id AND b2.id <> $1::uuid AND b2.state NOT IN ('ready', 'dispatched'))))::int AS on_other
+FROM commerce.orders o
 JOIN commerce.order_lines l ON l.order_id = o.id AND l.batch_id = $1::uuid
 WHERE o.status IN ('paid', 'packed')
 `
 
-// Orders holding a batch's pieces that have not left us yet: the batch is not dispatched while any waits.
-func (q *Queries) BatchOrdersWaiting(ctx context.Context, batchID string) (int32, error) {
+type BatchOrdersWaitingRow struct {
+	Waiting int32 `json:"waiting"`
+	OnOther int32 `json:"on_other"`
+}
+
+// Orders holding a batch's pieces that have not left us yet: the batch is not dispatched while any waits. on_other
+// counts those that also wait for another batch to arrive, so the message can say why they cannot go yet.
+func (q *Queries) BatchOrdersWaiting(ctx context.Context, batchID string) (BatchOrdersWaitingRow, error) {
 	row := q.db.QueryRow(ctx, batchOrdersWaiting, batchID)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+	var i BatchOrdersWaitingRow
+	err := row.Scan(&i.Waiting, &i.OnOther)
+	return i, err
 }
 
 const batchState = `-- name: BatchState :one
@@ -246,7 +256,7 @@ func (q *Queries) OrderEvents(ctx context.Context, orderID string) ([]OrderEvent
 
 const orderForFulfil = `-- name: OrderForFulfil :one
 
-SELECT o.number, o.status, o.version, o.is_test,
+SELECT o.number, o.status, o.version, o.is_test, COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb,
        EXISTS (SELECT 1 FROM commerce.order_lines l JOIN catalog.batches b ON b.id = l.batch_id
                WHERE l.order_id = o.id AND b.state NOT IN ('ready', 'dispatched'))::bool AS waiting
 FROM commerce.orders o WHERE o.id = $1::uuid
@@ -257,6 +267,8 @@ type OrderForFulfilRow struct {
 	Status  *string `json:"status"`
 	Version *int32  `json:"version"`
 	IsTest  *bool   `json:"is_test"`
+	Courier string  `json:"courier"`
+	Awb     string  `json:"awb"`
 	Waiting bool    `json:"waiting"`
 }
 
@@ -270,6 +282,8 @@ func (q *Queries) OrderForFulfil(ctx context.Context, id string) (OrderForFulfil
 		&i.Status,
 		&i.Version,
 		&i.IsTest,
+		&i.Courier,
+		&i.Awb,
 		&i.Waiting,
 	)
 	return i, err

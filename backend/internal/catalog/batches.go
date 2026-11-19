@@ -466,13 +466,17 @@ func (s *Service) DispatchBatch(ctx context.Context, actor Actor, id string, ver
 		if err != nil {
 			return 0, nil, nil, fmt.Errorf("count orders to send: %w", err)
 		}
-		if waiting > 0 {
+		if waiting.Waiting > 0 {
 			word := "orders"
-			if waiting == 1 {
+			if waiting.Waiting == 1 {
 				word = "order"
 			}
-			return 0, nil, nil, problem(http.StatusConflict, "ORDERS_WAITING", fmt.Sprintf(
-				"%d %s of this batch %s not left us yet. Dispatch them from Orders first.", waiting, word, map[bool]string{true: "has", false: "have"}[waiting == 1]))
+			msg := fmt.Sprintf("%d %s of this batch %s not left us yet. Dispatch them from Orders first.", waiting.Waiting, word,
+				map[bool]string{true: "has", false: "have"}[waiting.Waiting == 1])
+			if waiting.OnOther > 0 {
+				msg += fmt.Sprintf(" %d of them also %s for another batch to arrive.", waiting.OnOther, map[bool]string{true: "waits", false: "wait"}[waiting.OnOther == 1])
+			}
+			return 0, nil, nil, problem(http.StatusConflict, "ORDERS_WAITING", msg)
 		}
 		n, err := q.DispatchBatch(ctx, dbq.DispatchBatchParams{ID: id, Version: b.Version})
 		return n, map[string]any{"state": b.State}, map[string]any{"state": BatchDispatched}, err

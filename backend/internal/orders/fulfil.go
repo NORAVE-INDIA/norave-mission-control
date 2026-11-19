@@ -42,18 +42,18 @@ type Moved struct {
 
 // ShipInput is the dispatch form.
 type ShipInput struct {
-	Courier     string `json:"courier"`
-	Tracking    string `json:"tracking"`
+	Courier     string `json:"courier" validate:"max=80"`
+	Tracking    string `json:"tracking" validate:"max=80"`
 	ChargePaise *int64 `json:"charge_paise"`
-	Version     int    `json:"version"`
+	Version     int    `json:"version" validate:"min=1"`
 }
 
 // TrackingInput corrects the tracking while the parcel is on its way.
 type TrackingInput struct {
-	Courier  string `json:"courier"`
-	Tracking string `json:"tracking"`
-	Reason   string `json:"reason"`
-	Version  int    `json:"version"`
+	Courier  string `json:"courier" validate:"max=80"`
+	Tracking string `json:"tracking" validate:"max=80"`
+	Reason   string `json:"reason" validate:"max=1200"`
+	Version  int    `json:"version" validate:"min=1"`
 }
 
 func fieldProblem(fields map[string]string) error {
@@ -139,15 +139,24 @@ func (s *Service) read(ctx context.Context, id string) (dbq.OrderForFulfilRow, e
 
 // move runs one step. Already at the step is answered as done (a double tap, or a second person a moment later), a
 // state the step cannot start from is refused plainly, and check adds the step's own rule. A version that changed in
-// between (STALE_VERSION) is read again and answered as done when the order reached the same step meanwhile.
-func (s *Service) move(ctx context.Context, id, from, to string, check func(o dbq.OrderForFulfilRow) error,
+// between (STALE_VERSION) is read again and answered as done when the order reached the same step meanwhile. same,
+// when set, refuses "done" for an order that reached the step with other details (another tracking number).
+func (s *Service) move(ctx context.Context, id, from, to string, check, same func(o dbq.OrderForFulfilRow) error,
 	run func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error)) (Moved, error) {
 	o, err := s.read(ctx, id)
 	if err != nil {
 		return Moved{}, err
 	}
-	if v(o.Status) == to {
+	done := func(o dbq.OrderForFulfilRow) (Moved, error) {
+		if same != nil {
+			if err := same(o); err != nil {
+				return Moved{}, err
+			}
+		}
 		return Moved{Status: to, Version: int(v(o.Version))}, nil
+	}
+	if v(o.Status) == to {
+		return done(o)
 	}
 	if v(o.Status) != from {
 		return Moved{}, problem(http.StatusConflict, "CANNOT_MOVE", "This order is "+statusWords[v(o.Status)]+", so it cannot take that step.")
@@ -167,7 +176,7 @@ func (s *Service) move(ctx context.Context, id, from, to string, check func(o db
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.Code == "NR006" {
 			if again, rerr := s.q.OrderForFulfil(ctx, id); rerr == nil && v(again.Status) == to {
-				return Moved{Status: to, Version: int(v(again.Version))}, nil
+				return done(again)
 			}
 		}
 		return Moved{}, moveErr(err)
@@ -182,7 +191,7 @@ func (s *Service) Pack(ctx context.Context, a Actor, id string, version int) (Mo
 			return problem(http.StatusConflict, "BATCH_NOT_ARRIVED", "A piece in this order waits for its batch to arrive, so it cannot be packed yet.")
 		}
 		return nil
-	}, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
+	}, nil, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
 		n, err := q.PackOrder(ctx, dbq.PackOrderParams{OrderID: id, Actor: actorOf(a), ExpectedVersion: int32(version)}) //nolint:gosec // a small version number
 		if err != nil {
 			return 0, err
@@ -208,7 +217,14 @@ func (s *Service) Ship(ctx context.Context, a Actor, id string, in ShipInput) (M
 		return Moved{}, fieldProblem(bad)
 	}
 	link := delivery.TrackLink(c, tracking)
-	return s.move(ctx, id, "packed", "shipped", nil, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
+	sameParcel := func(o dbq.OrderForFulfilRow) error {
+		if o.Courier == c.Name && strings.EqualFold(o.Awb, tracking) {
+			return nil
+		}
+		return problem(http.StatusConflict, "ALREADY_SHIPPED", "This order was already dispatched with "+o.Courier+", tracking number "+o.Awb+
+			". To change it, use Correct the tracking.")
+	}
+	return s.move(ctx, id, "packed", "shipped", nil, sameParcel, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
 		var url *string
 		if link != "" {
 			url = &link
@@ -243,7 +259,7 @@ func (s *Service) Deliver(ctx context.Context, a Actor, id, on string, version i
 	if err != nil {
 		return Moved{}, fieldProblem(map[string]string{"delivered_on": "Choose the day it arrived."})
 	}
-	return s.move(ctx, id, "shipped", "delivered", nil, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
+	return s.move(ctx, id, "shipped", "delivered", nil, nil, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
 		n, err := q.DeliverOrder(ctx, dbq.DeliverOrderParams{OrderID: id, Actor: actorOf(a), DeliveredOn: dateOf(day), ExpectedVersion: int32(version)}) //nolint:gosec // a small version number
 		if err != nil {
 			return 0, err
@@ -280,6 +296,9 @@ func (s *Service) CorrectTracking(ctx context.Context, a Actor, id string, in Tr
 	}
 	if v(o.Status) != "shipped" {
 		return Moved{}, problem(http.StatusConflict, "CANNOT_MOVE", "Tracking is corrected only while the parcel is on its way.")
+	}
+	if o.Courier == c.Name && strings.EqualFold(o.Awb, tracking) {
+		return Moved{}, fieldProblem(map[string]string{"tracking": "This is the tracking number it already has. Type the new one."})
 	}
 	var url *string
 	if link := delivery.TrackLink(c, tracking); link != "" {
