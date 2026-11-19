@@ -104,7 +104,7 @@ export function ClothingRailSection({ items, max, canManage, onNotice, onProblem
             icon={Shirt}
             title="Nothing hangs on the clothing rail yet"
             text="Add jackets, shirts or any other product, then give each its cut-out pictures."
-            action={canManage ? <Button className={BUTTON} onClick={() => setAdding(true)}>Add products</Button> : undefined}
+            action={canManage ? <Button className={BUTTON} disabled={add.isPending} onClick={() => setAdding(true)}>{add.isPending ? "Adding" : "Add products"}</Button> : undefined}
           />
         </div>
       ) : (

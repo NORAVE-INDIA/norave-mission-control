@@ -92,7 +92,7 @@ export function StarredSection({ items, max, canManage, onNotice, onProblem }: P
             icon={Star}
             title="Nothing is starred yet"
             text="Add products here, or star one from the Products list or its editor, and it hangs on the rail."
-            action={canManage ? <Button className={BUTTON} onClick={() => setAdding(true)}>Add products</Button> : undefined}
+            action={canManage ? <Button className={BUTTON} disabled={add.isPending} onClick={() => setAdding(true)}>{add.isPending ? "Adding" : "Add products"}</Button> : undefined}
           />
         </div>
       ) : (

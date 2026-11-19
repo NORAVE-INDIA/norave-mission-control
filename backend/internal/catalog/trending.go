@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -158,7 +159,25 @@ func (s *Service) StarMany(ctx context.Context, actor Actor, productIDs []string
 	}
 	var oid string
 	var names []string
+	var wanted []string
+	for _, id := range productIDs {
+		if id = strings.ToLower(id); !contains(wanted, id) {
+			wanted = append(wanted, id)
+		}
+	}
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
+		// The products first, in one fixed order, then the rail: the order Star takes its locks in, so a bulk add and
+		// a single star never wait on each other. An unknown product is refused before anything is added.
+		byID := make(map[string]string, len(wanted))
+		sorted := append([]string(nil), wanted...)
+		sort.Strings(sorted)
+		for _, id := range sorted {
+			p, err := lockProduct(ctx, q, id)
+			if err != nil {
+				return err
+			}
+			byID[id] = p.Name
+		}
 		if err := q.LockTrending(ctx); err != nil {
 			return err
 		}
@@ -170,15 +189,11 @@ func (s *Service) StarMany(ctx context.Context, actor Actor, productIDs []string
 		if auth.IsUUID(actor.ID) {
 			by = &actor.ID
 		}
-		for _, id := range productIDs {
-			id = strings.ToLower(id)
+		for _, id := range wanted {
 			if contains(ids, id) {
 				continue
 			}
-			p, err := lockProduct(ctx, q, id)
-			if err != nil {
-				return err
-			}
+			name := byID[id]
 			if len(ids) >= MaxTrending {
 				return railFull()
 			}
@@ -188,8 +203,8 @@ func (s *Service) StarMany(ctx context.Context, actor Actor, productIDs []string
 				return err
 			}
 			ids = append(ids, id)
-			names = append(names, p.Name)
-			if err := record(ctx, q, actor, audit.ActionTrendingStarred, audit.EntityProduct, id, nil, map[string]any{"name": p.Name, "position": len(ids)}); err != nil {
+			names = append(names, name)
+			if err := record(ctx, q, actor, audit.ActionTrendingStarred, audit.EntityProduct, id, nil, map[string]any{"name": name, "position": len(ids)}); err != nil {
 				return err
 			}
 		}
