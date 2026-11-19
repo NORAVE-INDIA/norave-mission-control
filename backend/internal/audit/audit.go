@@ -32,6 +32,14 @@ const (
 	ActionLoginCodeOn        = "auth.login_code_on"
 	ActionPasswordResetAsked = "auth.password_reset_asked"
 	ActionPasswordReset      = "auth.password_reset"
+	ActionPasswordResetSent  = "team.password_reset_sent"
+	ActionPasswordSet        = "team.password_set"
+	ActionOrderCancelled     = "orders.cancelled_refunded"
+	ActionOrderPacked        = "order.packed"
+	ActionOrderShipped       = "order.shipped"
+	ActionOrderDelivered     = "order.delivered"
+	ActionTrackingCorrected  = "order.tracking_corrected"
+	ActionPackedCancelled    = "order.packed_cancelled"
 	ActionPasswordChanged    = "auth.password_changed"
 	ActionSessionRevoked     = "session.revoked"
 	ActionAvatarChanged      = "account.avatar_changed"
@@ -53,6 +61,8 @@ const (
 	ActionVaultRevealed      = "vault.revealed"
 	ActionIntegrationSaved   = "integration.saved"
 	ActionIntegrationTested  = "integration.tested"
+	// ActionPaymentsSwitched is the payments switch moving between the simulator, Razorpay test and live.
+	ActionPaymentsSwitched = "payments.switched"
 	// ActionMediaUploadDiscarded is an unfinished upload its owner removed.
 	ActionMediaUploadDiscarded = "media.upload_discarded"
 )
@@ -133,6 +143,7 @@ const (
 	ActionLeadsExport = "leads.exported"
 	// Seller details on invoices.
 	ActionSellerSaved    = "seller.saved"
+	ActionDeliverySaved  = "delivery.saved"
 	ActionSignatureAdded = "seller.signature_added"
 	// GST invoices.
 	ActionInvoiceDraftSaved = "invoice.draft_saved"
@@ -185,6 +196,7 @@ const (
 	EntityTrending    = "trending"
 	EntityLook        = "look"
 	EntitySeller      = "seller"
+	EntityDelivery    = "delivery"
 	EntityInvoice     = "invoice"
 	EntityAnalytics   = "analytics"
 	EntityBatch       = "batch"

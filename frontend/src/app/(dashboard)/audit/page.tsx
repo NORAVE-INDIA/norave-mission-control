@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { History } from "lucide-react";
 
 import { PermissionGate } from "@/components/shared/permission-gate";
 import { Panel } from "@/components/shared/panel";
@@ -16,7 +17,7 @@ export default function AuditPage() {
         fallback={
           <>
             <PageHeader title="Audit log" />
-            <Panel title="Activity" className="[&>div]:p-0">
+            <Panel title="Activity" icon={History} className="[&>div]:p-0">
               <AuditListSkeleton />
             </Panel>
           </>

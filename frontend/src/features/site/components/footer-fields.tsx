@@ -1,8 +1,9 @@
 "use client";
 
-import { Plus, X } from "lucide-react";
+import { Plus, Share2, X } from "lucide-react";
 import { useId } from "react";
 
+import { TitleIcon } from "@/components/shared/title-icon";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { MarkdownEditor } from "@/components/shared/markdown-editor";
 import { PxSelect } from "@/components/shared/px-select";
@@ -70,7 +71,7 @@ export function FooterFields({ values, errors, disabled, onChange }: Props) {
       </FormField>
       <div className="grid gap-2">
         <div>
-          <h3 className="text-sm font-medium text-foreground">Social links</h3>
+          <h3 className="flex items-center gap-2 text-sm font-medium text-foreground"><TitleIcon icon={Share2} />Social links</h3>
           <p className="text-xs text-pretty text-muted-foreground">Each link must go to that network&apos;s own site.</p>
         </div>
         {errors["footer.social"] ? <p className="text-xs text-danger">{errors["footer.social"]}</p> : null}

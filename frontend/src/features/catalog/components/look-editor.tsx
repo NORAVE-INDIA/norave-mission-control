@@ -1,10 +1,11 @@
 "use client";
 
-import { Aperture, Plus, Trash2, X } from "lucide-react";
+import { Aperture, Plus, Tag, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { TitleIcon } from "@/components/shared/title-icon";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { FormField, fieldProps } from "@/components/shared/form-field";
@@ -214,7 +215,7 @@ export function LookEditor({ id }: { id: string }) {
           <LookDetails key={look.title} look={look} canEdit={canEdit} onProblem={setProblem} />
           <section aria-labelledby="pins-heading" className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-3">
-              <h2 id="pins-heading" className="font-display text-lg text-foreground">Tagged products</h2>
+              <h2 id="pins-heading" className="flex items-center gap-2 font-display text-lg text-foreground"><TitleIcon icon={Tag} />Tagged products</h2>
               <span className="text-xs text-muted-foreground tabular-nums">{`${pins.length} of ${MAX_PINS}`}</span>
             </div>
             <p className="text-xs text-muted-foreground">{canEdit ? "Tap the photo where a product is worn to tag it. Drag a pin to move it, or select it and use the arrow keys." : "Only people who edit the store can change the pins."}</p>

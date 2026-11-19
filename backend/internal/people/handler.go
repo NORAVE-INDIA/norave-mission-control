@@ -14,7 +14,8 @@ import (
 
 // Routes registers the people and list routes. Looking needs people.view; downloading a list, marking it as told
 // and removing a person need people.manage, and the download and the removal also ask for a fresh code or password
-// (stepUp). A nil service registers nothing.
+// (stepUp). Signing an account out everywhere, blocking and unblocking its sign in (S8b-4) need people.manage too.
+// A nil service registers nothing.
 func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	if s == nil {
 		return
@@ -33,7 +34,14 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		q := r.URL.Query()
 		ctx, cancel := ctx10(r)
 		defer cancel()
-		out, err := s.List(ctx, Filter{List: q.Get("list"), Q: q.Get("q"), From: q.Get("from"), To: q.Get("to"), Page: page, Size: size})
+		out, err := s.List(ctx, Filter{List: q.Get("list"), Account: q.Get("account"), Q: q.Get("q"), From: q.Get("from"), To: q.Get("to"), Page: page, Size: size})
+		reply(w, r, out, err)
+	})
+	// Before /people/{id}, so "accounts" is never read as a person's id.
+	view.Get("/people/accounts", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.AccountCounts(ctx)
 		reply(w, r, out, err)
 	})
 	view.Get("/people/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -57,6 +65,22 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+	})
+	manage.Post("/people/{id}/sign-out", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		n, err := s.SignOutEverywhere(ctx, actorOf(r), chi.URLParam(r, "id"))
+		reply(w, r, map[string]int{"devices": n}, err)
+	})
+	manage.Post("/people/{id}/block", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		noContent(w, r, s.SetSignInBlocked(ctx, actorOf(r), chi.URLParam(r, "id"), true))
+	})
+	manage.Post("/people/{id}/unblock", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		noContent(w, r, s.SetSignInBlocked(ctx, actorOf(r), chi.URLParam(r, "id"), false))
 	})
 	view.Get("/lists", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := ctx10(r)
@@ -99,6 +123,14 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 func actorOf(r *http.Request) Actor {
 	p, _ := auth.FromContext(r.Context())
 	return Actor{ID: p.StaffID, Name: p.FullName}
+}
+
+func noContent(w http.ResponseWriter, r *http.Request, err error) {
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func reply(w http.ResponseWriter, r *http.Request, v any, err error) {

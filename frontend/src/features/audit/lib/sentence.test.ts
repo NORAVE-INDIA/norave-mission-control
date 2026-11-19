@@ -22,6 +22,7 @@ describe("audit sentences", () => {
   it("covers invites and sign in events", () => {
     expect(describeAudit(entry("team.invited", null, { full_name: "Akash Boparai", role: "owner" }))).toBe("Invited Akash Boparai as owner");
     expect(describeAudit(entry("team.invite_renewed", null, { email: "a@b.co" }))).toBe("Made a new invite link for a@b.co");
+    expect(describeAudit(entry("team.password_reset_sent", null, { full_name: "Test Person", email: "t***@b.co" }))).toBe("Emailed Test Person a password reset link");
     expect(describeAudit(entry("auth.signed_in"))).toBe("Signed in");
     expect(describeAudit(entry("auth.sign_in_failed", null, { email: "s***@gmail.com" }))).toBe("Failed sign in for s***@gmail.com");
     expect(describeAudit(entry("auth.sign_in_failed"))).toBe("Failed sign in");

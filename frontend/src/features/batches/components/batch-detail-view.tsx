@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { BellRing, Bookmark, Hash, History, Ruler } from "lucide-react";
 
 import { type Column, EntityTable } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
@@ -13,6 +14,8 @@ import { useTransientMessage } from "@/hooks/use-transient-message";
 import { formatStamp } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
+
+import { BatchOrders } from "@/features/orders/components/batch-orders";
 
 import { useBatch } from "../api/hooks";
 import type { BatchAction, BatchDetail, BatchNumber, BatchSize } from "../api/schemas";
@@ -116,7 +119,7 @@ export function BatchDetailView({ id }: { id: string }) {
         </p>
       ) : null}
       <div className="flex flex-col gap-6">
-        <Panel title="Reservations">
+        <Panel title="Reservations" icon={Bookmark}>
           <dl className="grid gap-5 sm:grid-cols-4">
             <Fact label="State">
               <BatchStateBadge state={b.state} />
@@ -150,7 +153,7 @@ export function BatchDetailView({ id }: { id: string }) {
             ) : null}
           </dl>
           <p className="mt-5 text-sm text-muted-foreground">
-            A piece is reserved, and gets its number, when its payment is confirmed. Payments come with checkout.{" "}
+            A piece is reserved, and gets its number, when its payment is confirmed.{" "}
             <Link href={`/products/${b.product_id}`} className="text-foreground underline underline-offset-4">
               Open the product
             </Link>
@@ -158,7 +161,7 @@ export function BatchDetailView({ id }: { id: string }) {
         </Panel>
 
         {b.state === "planned" || b.state === "open" ? (
-          <Panel title="Notify me list" description="People who asked to hear when this piece opens.">
+          <Panel title="Notify me list" icon={BellRing} description="People who asked to hear when this piece opens.">
             <p className="text-sm text-foreground">
               {b.list_people === 0 ? "Nobody is on the list yet." : `${b.list_people} on the list, ${b.list_untold} not told yet.`}{" "}
               {b.list_people > 0 ? (
@@ -170,7 +173,13 @@ export function BatchDetailView({ id }: { id: string }) {
           </Panel>
         ) : null}
 
-        <Panel title="Sizes">
+        {can("orders.view") ? (
+          <Suspense fallback={null}>
+            <BatchOrders batchId={b.id} />
+          </Suspense>
+        ) : null}
+
+        <Panel title="Sizes" icon={Ruler}>
           <EntityTable
             label="Sizes in the batch"
             columns={SIZE_COLUMNS}
@@ -185,7 +194,7 @@ export function BatchDetailView({ id }: { id: string }) {
           />
         </Panel>
 
-        <Panel title="Piece numbers" description="Given out one by one as payments are confirmed. A freed number goes to the next shopper.">
+        <Panel title="Piece numbers" icon={Hash} description="Given out one by one as payments are confirmed. A freed number goes to the next shopper.">
           {b.numbers.length === 0 ? (
             <p className="text-sm text-muted-foreground">No piece is reserved yet.</p>
           ) : (
@@ -207,7 +216,7 @@ export function BatchDetailView({ id }: { id: string }) {
         </Panel>
 
         {steps.length > 0 || b.notes ? (
-          <Panel title="History and notes">
+          <Panel title="History and notes" icon={History}>
             {steps.length > 0 ? (
               <ol className="grid gap-2">
                 {steps.map((s) => (

@@ -1,6 +1,6 @@
 "use client";
 
-import { RotateCw } from "lucide-react";
+import { RotateCw, Send } from "lucide-react";
 import { memo, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -91,6 +91,7 @@ export function PublishingQueueCard({ className }: { className?: string }) {
   return (
     <Panel
       title="Publishing queue"
+      icon={Send}
       description="Changes on their way to the store"
       className={className}
       action={

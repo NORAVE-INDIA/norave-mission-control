@@ -1,0 +1,92 @@
+/** Words for orders on screen. */
+
+export const STATUS_LABELS: Record<string, string> = {
+  pending_payment: "Waiting for payment",
+  paid: "Paid",
+  packed: "Packed",
+  shipped: "On its way",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+  returned: "Returned",
+  refunded: "Refunded",
+};
+
+export const STATUS_CHOICES = [{ value: "", label: "Every status" }, ...Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))];
+
+export function statusText(status: string): string {
+  return STATUS_LABELS[status] ?? status;
+}
+
+// The simulator reports its payments as "test".
+const METHODS: Record<string, string> = { test: "the simulator", upi: "UPI", card: "Card", netbanking: "Netbanking", wallet: "Wallet", emi: "EMI", paylater: "Pay later" };
+
+export function methodText(method: string): string {
+  return METHODS[method] ?? (method ? method[0].toUpperCase() + method.slice(1) : "");
+}
+
+/** How the last payment went, in words: "Paid by UPI", "Payment failed", "Payment started". */
+export function paymentText(status: string, method: string): string {
+  if (status === "captured") return method ? `Paid by ${methodText(method)}` : "Paid";
+  if (status === "failed") return "Payment failed";
+  if (status === "created") return "Payment started";
+  return "No payment yet";
+}
+
+/** "Simulator", "Razorpay test" or "Razorpay". */
+export function engineText(engine: string, mode: string): string {
+  if (engine === "simulator") return "Simulator";
+  if (engine === "razorpay") return mode === "live" ? "Razorpay" : "Razorpay test";
+  return "Not chosen";
+}
+
+/** "Piece 07" or "Pieces 07, 08". */
+export function piecesText(nos: number[]): string {
+  if (nos.length === 0) return "";
+  const list = nos.map((n) => String(n).padStart(2, "0")).join(", ");
+  return nos.length === 1 ? `Piece ${list}` : `Pieces ${list}`;
+}
+
+/** The address part for the orders list. */
+export function ordersQuery(f: { q: string; status: string; page: number; size: number }): string {
+  const q = new URLSearchParams({ page: String(f.page), size: String(f.size) });
+  if (f.q.trim()) q.set("q", f.q.trim());
+  if (STATUS_LABELS[f.status]) q.set("status", f.status);
+  return q.toString();
+}
+
+const EMAIL_KINDS: Record<string, string> = {
+  paid: "Order confirmed email",
+  unfilled: "Could not be filled email",
+  cancelled: "Cancelled and refunded email",
+  shipped: "On its way email",
+  delivered: "Delivered email",
+  tracking: "New tracking number email",
+};
+
+/** The tabs of the orders list, in the order the work flows. "" is every order. */
+export const TABS = [
+  { value: "paid", label: "To pack" },
+  { value: "packed", label: "Packed" },
+  { value: "shipped", label: "On its way" },
+  { value: "delivered", label: "Delivered" },
+  { value: "cancelled", label: "Cancelled" },
+  { value: "", label: "All" },
+] as const;
+
+/** Today in IST as YYYY-MM-DD. */
+export function todayIst(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
+/** Whether an order to pack is past the day it should have left us. */
+export function isLate(leaveBy: string, now = new Date()): boolean {
+  return leaveBy !== "" && leaveBy < todayIst(now);
+}
+
+/** "Cancelled and refunded email sent", "... not sent, email is not set up on the store", "... could not be sent". */
+export function emailText(kind: string, status: string): string {
+  const what = EMAIL_KINDS[kind] ?? "Order email";
+  if (status === "sent") return `${what} sent`;
+  if (status === "not_set_up") return `${what} not sent, email is not set up on the store`;
+  return `${what} could not be sent`;
+}

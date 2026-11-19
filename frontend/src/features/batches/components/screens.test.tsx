@@ -75,8 +75,8 @@ describe("Batches", () => {
   it("lists batches with the count, the closing day and a red clock when the date is near", async () => {
     stubApi([
       (url) =>
-        url.endsWith("/v1/batches")
-          ? [200, { items: [batch(), batch({ id: "b2", label: "Batch 02", product_name: "Classic Belt", state: "being_made", taking: false, held: 25, days_to_dispatch: 2, clock_red: true, actions: ["extend", "call_off", "arrive"] })] }]
+        url.includes("/v1/batches?")
+          ? [200, { total: 2, page: 1, size: 20, totals: { open: 1, reserved: 37, due: 1 }, items: [batch(), batch({ id: "b2", label: "Batch 02", product_name: "Classic Belt", state: "being_made", taking: false, held: 25, days_to_dispatch: 2, clock_red: true, actions: ["extend", "call_off", "arrive"] })] }]
           : undefined,
     ]);
     show(<BatchesView />);
@@ -93,7 +93,7 @@ describe("Batches", () => {
   });
 
   it("says so when there are none", async () => {
-    stubApi([(url) => (url.endsWith("/v1/batches") ? [200, { items: [] }] : undefined)]);
+    stubApi([(url) => (url.includes("/v1/batches?") ? [200, { items: [], total: 0, page: 1, size: 20, totals: { open: 0, reserved: 0, due: 0 } }] : undefined)]);
     show(<BatchesView />);
     expect(await screen.findByText("No batches yet")).toBeInTheDocument();
   });
@@ -138,15 +138,67 @@ describe("A batch", () => {
 
   it("puts a refused call off on the screen in the server's words", async () => {
     stubApi([
-      (url) => (url.endsWith("/call-off") ? error(409, "PIECES_RESERVED", "12 pieces are reserved. Calling off a batch with reservations refunds every order, and that comes with checkout.") : undefined),
-      (url) => (url.endsWith("/v1/batches/b1") ? [200, detail()] : undefined),
+      (url) => (url.endsWith("/call-off") ? error(409, "BAD_TRANSITION", "This batch is dispatched, so that cannot be done.") : undefined),
+      (url) => (url.endsWith("/v1/batches/b1") ? [200, detail({ held: 0 })] : undefined),
     ]);
     show(<BatchDetailView id="b1" />);
     await userEvent.click(await screen.findByRole("button", { name: "Call off" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.type(within(dialog).getByLabelText("Why"), "Maker let us down");
     await userEvent.click(within(dialog).getByRole("button", { name: "Call off" }));
-    expect(await within(dialog).findByText(/12 pieces are reserved/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/so that cannot be done/)).toBeInTheDocument();
+  });
+
+  it("refunds every order of a batch with reserved pieces in rounds, then calls it off", async () => {
+    let round = 0;
+    const { calls } = stubApi([
+      (url) => (url.endsWith("/close") ? [200, detail({ state: "closed", held: 3, version: 4 })] : undefined),
+      (url) => (url.endsWith("/refund-orders") ? [200, ++round === 1 ? { refunded: 2, left: 1, failed: [] } : { refunded: 1, left: 0, failed: [] }] : undefined),
+      (url) => (url.endsWith("/call-off") ? [200, detail({ state: "called_off", actions: [], held: 0 })] : undefined),
+      (url) => (url.endsWith("/v1/batches/b1") ? [200, detail({ held: 3 })] : undefined),
+    ]);
+    show(<BatchDetailView id="b1" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Call off" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/3 reserved pieces belong to paid orders/)).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText("Why"), "Maker let us down");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Call off and refund" }));
+    expect(await screen.findByText(/called off and its orders are refunded/)).toBeInTheDocument();
+    const urls = calls.map((c) => c.url).filter((u) => /\/(close|refund-orders|call-off)$/.test(u));
+    expect(urls.map((u) => u.split("/").pop())).toEqual(["close", "refund-orders", "refund-orders", "call-off"]);
+    expect(JSON.parse(String(calls.find((c) => c.url.endsWith("/refund-orders"))?.init.body))).toEqual({ reason: "Maker let us down" });
+  });
+
+  it("stops and names the order when a refund will not go through", async () => {
+    const { calls } = stubApi([
+      (url) => (url.endsWith("/close") ? [200, detail({ state: "closed", held: 1 })] : undefined),
+      (url) => (url.endsWith("/refund-orders") ? [200, { refunded: 0, left: 1, failed: [{ number: "NRV-1042", message: "It may be packed already." }] }] : undefined),
+      (url) => (url.endsWith("/v1/batches/b1") ? [200, detail({ held: 1 })] : undefined),
+    ]);
+    show(<BatchDetailView id="b1" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Call off" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Why"), "Maker let us down");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Call off and refund" }));
+    expect(await within(dialog).findByText(/NRV-1042: It may be packed already/)).toBeInTheDocument();
+    expect(calls.some((c) => c.url.endsWith("/call-off"))).toBe(false);
+  });
+
+  it("refunds a payment that came in after the page loaded and calls off on its own", async () => {
+    let tries = 0;
+    const { calls } = stubApi([
+      (url) => (url.endsWith("/call-off") ? (++tries === 1 ? error(409, "PIECES_RESERVED", "1 pieces are still reserved, so their orders are refunded first. Try calling off again.") : [200, detail({ state: "called_off", actions: [], held: 0 })]) : undefined),
+      (url) => (url.endsWith("/refund-orders") ? [200, { refunded: 1, left: 0, failed: [] }] : undefined),
+      (url) => (url.endsWith("/v1/batches/b1") ? [200, detail({ held: 0 })] : undefined),
+    ]);
+    show(<BatchDetailView id="b1" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Call off" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Why"), "Maker let us down");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Call off" }));
+    expect(await screen.findByText(/called off and its orders are refunded/)).toBeInTheDocument();
+    const urls = calls.map((c) => c.url).filter((u) => /\/(close|refund-orders|call-off)$/.test(u));
+    expect(urls.map((u) => u.split("/").pop())).toEqual(["call-off", "refund-orders", "call-off"]);
   });
 
   it("refuses an arrival with fewer good pieces than reserved before sending it", async () => {

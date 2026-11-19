@@ -25,6 +25,9 @@ export const ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "team.invited", label: "Invited" },
   { value: "team.invite_renewed", label: "New invite link" },
   { value: "team.invite_emailed", label: "Invite link emailed" },
+  { value: "team.password_reset_sent", label: "Password reset sent" },
+  { value: "team.password_set", label: "Password set for someone" },
+  { value: "orders.cancelled_refunded", label: "Order cancelled and refunded" },
   { value: "team.role_changed", label: "Role changed" },
   { value: "team.disabled", label: "Disabled" },
   { value: "team.enabled", label: "Enabled" },
@@ -140,6 +143,16 @@ export function describeAudit(item: AuditItem): string {
       return `Made a new invite link for ${who}`;
     case "team.invite_emailed":
       return `Emailed the invite link to ${who}`;
+    case "team.password_reset_sent":
+      return `Emailed ${who} a password reset link`;
+    case "team.password_set":
+      return `Set a new password for ${who}`;
+    case "orders.cancelled_refunded": {
+      const number = text(field(item.after, "number"));
+      const reason = text(field(item.after, "reason"));
+      if (field(item.after, "retry") === true) return `Sent the refund for ${number || "an order"} again`;
+      return `Cancelled and refunded ${number || "an order"}${reason ? `: ${reason}` : ""}`;
+    }
     case "team.role_changed":
       return `Changed ${who}'s role to ${roleWord(item)}`;
     case "team.disabled":

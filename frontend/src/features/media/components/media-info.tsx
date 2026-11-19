@@ -1,3 +1,6 @@
+import { Info, Link2 } from "lucide-react";
+
+import { TitleIcon } from "@/components/shared/title-icon";
 import { formatDateIst, formatClock } from "@/lib/format";
 
 import type { MediaAsset } from "../api/schemas";
@@ -21,7 +24,7 @@ export function MediaInfo({ asset }: { asset: MediaAsset }) {
   if (asset.deleted_at) rows.push(["Deleted on", stamp(asset.deleted_at)]);
   return (
     <section aria-labelledby="media-info-title" className="border-t border-border px-4 py-5 sm:px-5">
-      <h3 id="media-info-title" className="mb-3 text-sm font-medium text-foreground">
+      <h3 id="media-info-title" className="flex items-center gap-2 mb-3 text-sm font-medium text-foreground"><TitleIcon icon={Info} />
         Details
       </h3>
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-sm">
@@ -40,7 +43,7 @@ export function MediaInfo({ asset }: { asset: MediaAsset }) {
 export function UsedIn({ asset }: { asset: MediaAsset }) {
   return (
     <section aria-labelledby="media-used-title" className="border-t border-border px-4 py-5 sm:px-5">
-      <h3 id="media-used-title" className="mb-3 text-sm font-medium text-foreground">
+      <h3 id="media-used-title" className="flex items-center gap-2 mb-3 text-sm font-medium text-foreground"><TitleIcon icon={Link2} />
         Used in
       </h3>
       {asset.usages.length === 0 ? (

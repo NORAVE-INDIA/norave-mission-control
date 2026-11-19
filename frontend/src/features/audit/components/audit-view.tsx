@@ -1,6 +1,6 @@
 "use client";
 
-import { ScrollText } from "lucide-react";
+import { History, ScrollText } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 
@@ -43,7 +43,7 @@ export function AuditView() {
   return (
     <>
       <PageHeader title="Audit log" description="Who changed what, and when. Nothing here can be edited or removed." />
-      <Panel title="Activity" description={data ? `${data.total} ${data.total === 1 ? "entry" : "entries"}` : undefined} className="[&>div]:p-0">
+      <Panel title="Activity" icon={History} description={data ? `${data.total} ${data.total === 1 ? "entry" : "entries"}` : undefined} className="[&>div]:p-0">
         <AuditFiltersBar filters={filters} onChange={change} onClear={clear} />
         {dateRangeBackwards(filters) ? (
           <EmptyState icon={ScrollText} title="Check the dates" text="The end date must not be before the start date." />

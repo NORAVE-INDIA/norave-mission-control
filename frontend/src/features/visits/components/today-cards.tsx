@@ -1,5 +1,7 @@
 "use client";
 
+import { BellPlus, Radio, TrendingUp, Users } from "lucide-react";
+
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { useSession } from "@/features/auth/components/session-provider";
 
@@ -15,10 +17,10 @@ export function TodayCards() {
   if (!today.data) {
     return today.error ? (
       <>
-        <KpiTile label="Live now" value={null} emptyText="Could not load" />
-        <KpiTile label="Visitors today" value={null} emptyText="Could not load" />
-        <KpiTile label="List joins today" value={null} emptyText="Could not load" />
-        <KpiTile label="Top product today" value={null} emptyText="Could not load" />
+        <KpiTile label="Live now" icon={Radio} value={null} emptyText="Could not load" />
+        <KpiTile label="Visitors today" icon={Users} value={null} emptyText="Could not load" />
+        <KpiTile label="List joins today" icon={BellPlus} value={null} emptyText="Could not load" />
+        <KpiTile label="Top product today" icon={TrendingUp} value={null} emptyText="Could not load" />
       </>
     ) : (
       <>
@@ -31,10 +33,10 @@ export function TodayCards() {
   const d = today.data;
   return (
     <>
-      <KpiTile label="Live now" value={countText(d.live)} hint={d.live === 1 ? "person on the store" : "people on the store"} />
-      <KpiTile label="Visitors today" value={countText(d.visitors)} />
-      <KpiTile label="List joins today" value={countText(d.joins)} />
-      <KpiTile label="Top product today" value={d.top_product?.name ?? null} emptyText="No product opened yet" hint={d.top_product ? `${countText(d.top_product.visits)} ${d.top_product.visits === 1 ? "visit" : "visits"}` : undefined} />
+      <KpiTile label="Live now" icon={Radio} value={countText(d.live)} hint={d.live === 1 ? "person on the store" : "people on the store"} />
+      <KpiTile label="Visitors today" icon={Users} value={countText(d.visitors)} />
+      <KpiTile label="List joins today" icon={BellPlus} value={countText(d.joins)} />
+      <KpiTile label="Top product today" icon={TrendingUp} value={d.top_product?.name ?? null} emptyText="No product opened yet" hint={d.top_product ? `${countText(d.top_product.visits)} ${d.top_product.visits === 1 ? "visit" : "visits"}` : undefined} />
     </>
   );
 }

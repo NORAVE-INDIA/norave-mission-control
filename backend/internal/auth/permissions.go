@@ -55,6 +55,20 @@ const (
 	// Pre-order batches: everyone sees them; owners and admins plan, open, extend, call off and receive one.
 	PermBatchesView   Permission = "batches.view"
 	PermBatchesManage Permission = "batches.manage"
+
+	// Orders and payments (S9a): everyone sees the orders list; owners, admins, finance and operations also see the
+	// address and phone; owners and admins cancel and refund and move the payments switch between the simulator
+	// and Razorpay's test mode; only owners turn on real payments.
+	PermOrdersView        Permission = "orders.view"
+	PermOrdersViewContact Permission = "orders.view_contact"
+	PermOrdersRefund      Permission = "orders.refund"
+	PermPaymentsSwitch    Permission = "payments.switch"
+	PermPaymentsLive      Permission = "payments.live"
+
+	// Delivery settings (S9c): everyone who sees orders sees them; owners and admins change them.
+	PermDeliveryManage Permission = "delivery.manage"
+	// Pack, dispatch and delivered (S10a1-1): owners, admins and operations.
+	PermOrdersFulfil Permission = "orders.fulfil"
 )
 
 // Role names, as stored in admin.staff_users.role.
@@ -76,9 +90,11 @@ var allPermissions = []Permission{
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermSellerManage,
 	PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
+	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive, PermDeliveryManage, PermOrdersFulfil,
 }
 
-// adminPermissions is everything except the Vault and changing integration keys, which stay with owners.
+// adminPermissions is everything except the Vault, changing integration keys and turning on real payments,
+// which stay with owners.
 // Admins may look at the Integrations screen.
 var adminPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
@@ -86,29 +102,31 @@ var adminPermissions = []Permission{
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
+	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermDeliveryManage, PermOrdersFulfil,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the
 // catalog, the site and the Amazon check.
 var staffPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermContentView, PermAmazonView, PermAnalyticsView,
-	PermBatchesView}
+	PermBatchesView, PermOrdersView}
 
 // editorPermissions adds managing media and the catalog to the staff basics, editing and publishing the
 // site and the catalog, and running the Amazon check. Editors never change prices and never restore a version.
 var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermMediaManage, PermCatalogView, PermCatalogManage,
-	PermContentView, PermContentEdit, PermPublishRun, PermAmazonView, PermAmazonCheck, PermAnalyticsView, PermBatchesView}
+	PermContentView, PermContentEdit, PermPublishRun, PermAmazonView, PermAmazonCheck, PermAnalyticsView, PermBatchesView, PermOrdersView}
 
 // operationsPermissions adds adjusting stock to the staff basics. Operations cannot edit products.
 var operationsPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermStockAdjust, PermContentView, PermAmazonView,
-	PermLeadsView, PermLeadsManage, PermAnalyticsView, PermPeopleView, PermBatchesView}
+	PermLeadsView, PermLeadsManage, PermAnalyticsView, PermPeopleView, PermBatchesView, PermOrdersView, PermOrdersViewContact, PermOrdersFulfil}
 
 var rolePermissions = map[string][]Permission{
 	RoleOwner:      allPermissions,
 	RoleAdmin:      adminPermissions,
 	RoleEditor:     editorPermissions,
 	RoleOperations: operationsPermissions,
-	RoleFinance:    append(staffPermissions[:len(staffPermissions):len(staffPermissions)], PermSellerView, PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel),
-	RoleViewer:     staffPermissions,
+	RoleFinance: append(staffPermissions[:len(staffPermissions):len(staffPermissions)], PermSellerView, PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
+		PermOrdersViewContact),
+	RoleViewer: staffPermissions,
 }
 
 // Can reports whether role has permission p. Unknown roles and unknown

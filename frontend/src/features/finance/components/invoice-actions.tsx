@@ -14,7 +14,7 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
 import { invoiceKeys, invoicePdfUrl, useEmailInvoice, type Invoice } from "../api/invoices";
-import { BUTTON } from "./form-bits";
+import { BUTTON } from "@/components/shared/form-bits";
 
 const PRESS = "transition-transform duration-150 ease-out active:scale-[0.97]";
 

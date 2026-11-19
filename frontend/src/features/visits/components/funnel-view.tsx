@@ -1,6 +1,6 @@
 "use client";
 
-import { Filter } from "lucide-react";
+import { Filter, LayoutGrid, Rows3 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { memo, useMemo } from "react";
 
@@ -86,7 +86,7 @@ export function FunnelView() {
       </div>
       {funnel.error ? <p role="alert" className="text-sm text-danger">{rangeError(funnel.error)}</p> : null}
       <div className="grid gap-6">
-        <Panel title="From visit to list or bag" description="The shape follows visits to a product, a size and a list or the bag. Under it, each step against everyone who visited, and how many of the step before carried on.">
+        <Panel title="From visit to list or bag" icon={Filter} description="The shape follows visits to a product, a size and a list or the bag. Under it, each step against everyone who visited, and how many of the step before carried on.">
           {!funnel.data ? (
             funnel.error ? null : <FunnelSkeleton />
           ) : empty ? (
@@ -102,14 +102,14 @@ export function FunnelView() {
             </div>
           )}
         </Panel>
-        <Panel title="Collections that pulled people in" description="Visits that opened each collection, most first.">
+        <Panel title="Collections that pulled people in" icon={LayoutGrid} description="Visits that opened each collection, most first.">
           <RankBars
             rows={funnel.data ? collections.map((c) => ({ key: c.slug, label: c.name, value: c.visits })) : undefined}
             label="Visits per collection"
             empty="No collection was looked at in these days."
           />
         </Panel>
-        <Panel title="By collection" className="[&>div]:p-0">
+        <Panel title="By collection" icon={Rows3} className="[&>div]:p-0">
           {!funnel.data ? (
             <EntityTableSkeleton columns={4} rows={4} />
           ) : collections.length === 0 ? (

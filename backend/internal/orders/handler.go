@@ -1,0 +1,193 @@
+package orders
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+)
+
+// Routes registers the order routes, all behind orders.view. The shopper's name, email, address and phone come only
+// with orders.view_contact. A batch's orders also need batches.view. Cancel and refund needs orders.refund (owners
+// and admins) and a fresh code or password (stepUp). A nil service registers nothing.
+func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
+	if s == nil {
+		return
+	}
+	view := r.With(auth.Require(auth.PermOrdersView))
+	ctx10 := func(r *http.Request) (context.Context, context.CancelFunc) {
+		return context.WithTimeout(r.Context(), 10*time.Second)
+	}
+	view.Get("/orders", func(w http.ResponseWriter, r *http.Request) {
+		page, size, ok := paging(w, r)
+		if !ok {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		q := r.URL.Query()
+		out, err := s.List(ctx, Filter{Status: q.Get("status"), Q: q.Get("q"), Page: page, Size: size, Contact: contact(r)})
+		reply(w, r, out, err)
+	})
+	view.Get("/orders/counts", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Counts(ctx)
+		reply(w, r, out, err)
+	})
+	view.Get("/orders/{id}", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Get(ctx, chi.URLParam(r, "id"), contact(r))
+		// What a parcel cost is money: only people who pack and dispatch, or who keep the invoices, see it.
+		if p, _ := auth.FromContext(r.Context()); !auth.Can(p.Role, auth.PermOrdersFulfil) && !auth.Can(p.Role, auth.PermInvoicesView) {
+			out.ChargePaise = nil
+		}
+		reply(w, r, out, err)
+	})
+	// Pack, dispatch and delivered (S10a1-1): owners, admins and operations.
+	fulfil := view.With(auth.Require(auth.PermOrdersFulfil))
+	fulfil.Post("/orders/{id}/pack", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Version int `json:"version" validate:"min=1"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Pack(ctx, actor(r), chi.URLParam(r, "id"), in.Version)
+		reply(w, r, out, err)
+	})
+	fulfil.Post("/orders/{id}/ship", func(w http.ResponseWriter, r *http.Request) {
+		var in ShipInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Ship(ctx, actor(r), chi.URLParam(r, "id"), in)
+		reply(w, r, out, err)
+	})
+	fulfil.Post("/orders/{id}/deliver", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			DeliveredOn string `json:"delivered_on" validate:"max=10"`
+			Version     int    `json:"version" validate:"min=1"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Deliver(ctx, actor(r), chi.URLParam(r, "id"), in.DeliveredOn, in.Version)
+		reply(w, r, out, err)
+	})
+	fulfil.Post("/orders/{id}/tracking", func(w http.ResponseWriter, r *http.Request) {
+		var in TrackingInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.CorrectTracking(ctx, actor(r), chi.URLParam(r, "id"), in)
+		reply(w, r, out, err)
+	})
+	view.With(auth.Require(auth.PermOrdersRefund), stepUp).Post("/orders/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Reason string `json:"reason" validate:"required,max=1200"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		// Longer than a read: the store calls the payment engine, which has its own time limit (a long route, IsLongRoute).
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		p, _ := auth.FromContext(r.Context())
+		out, err := s.Cancel(ctx, Actor{ID: p.StaffID, Name: p.FullName}, chi.URLParam(r, "id"), in.Reason)
+		reply(w, r, out, err)
+	})
+	// Calling off a batch with reserved pieces: its orders are refunded in rounds first, then the batch is called off.
+	view.With(auth.Require(auth.PermOrdersRefund), auth.Require(auth.PermBatchesManage), stepUp).Post("/batches/{id}/refund-orders", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Reason string `json:"reason" validate:"required,max=4000"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		p, _ := auth.FromContext(r.Context())
+		out, err := s.RefundBatch(r.Context(), Actor{ID: p.StaffID, Name: p.FullName}, chi.URLParam(r, "id"), in.Reason)
+		reply(w, r, out, err)
+	})
+	view.With(auth.Require(auth.PermBatchesView)).Get("/batches/{id}/orders", func(w http.ResponseWriter, r *http.Request) {
+		page, size, ok := paging(w, r)
+		if !ok {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.ByBatch(ctx, chi.URLParam(r, "id"), page, size, contact(r))
+		reply(w, r, out, err)
+	})
+}
+
+func actor(r *http.Request) Actor {
+	p, _ := auth.FromContext(r.Context())
+	return Actor{ID: p.StaffID, Name: p.FullName}
+}
+
+// contact says whether the person may see the shopper's name, email, address and phone.
+func contact(r *http.Request) bool {
+	p, _ := auth.FromContext(r.Context())
+	return auth.Can(p.Role, auth.PermOrdersViewContact)
+}
+
+func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, v)
+}
+
+// paging reads page (from 1) and size (10, 20, 50 or 100; 20 when not given).
+func paging(w http.ResponseWriter, r *http.Request) (page, size int, ok bool) {
+	page, size = 1, 20
+	if s := r.URL.Query().Get("page"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 1 || n > 100000 {
+			httpapi.Fail(w, r, invalid("page", "Use a page number from 1."))
+			return 0, 0, false
+		}
+		page = n
+	}
+	if s := r.URL.Query().Get("size"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || (n != 10 && n != 20 && n != 50 && n != 100) {
+			httpapi.Fail(w, r, invalid("size", "Use 10, 20, 50 or 100 a page."))
+			return 0, 0, false
+		}
+		size = n
+	}
+	return page, size, true
+}
+
+// IsLongRoute picks the routes that wait on the payment engine, so they get the long request time limit: one refund
+// may take up to the store client's 25 seconds, and a round of a batch's refunds adds its budget on top.
+func IsLongRoute(r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		return false
+	}
+	for _, p := range []string{"/v1/orders/", "/v1/batches/"} {
+		if rest, ok := strings.CutPrefix(r.URL.Path, p); ok {
+			id, tail, _ := strings.Cut(rest, "/")
+			return id != "" && (p == "/v1/orders/" && tail == "cancel" || p == "/v1/batches/" && tail == "refund-orders")
+		}
+	}
+	return false
+}

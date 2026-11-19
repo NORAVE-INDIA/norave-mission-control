@@ -1,24 +1,27 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiGet, apiSend } from "@/lib/api/client";
 
-import { type BatchAction, type BatchInput, batchDetailSchema, batchListSchema } from "./schemas";
+import { type BatchAction, type BatchInput, batchDetailSchema, batchListSchema, batchRefundsSchema } from "./schemas";
 
 export const batchKeys = {
   all: ["batches"] as const,
   lists: () => [...batchKeys.all, "list"] as const,
-  list: (productId: string) => [...batchKeys.lists(), productId] as const,
+  list: (productId: string, page = 1, size = 20) => [...batchKeys.lists(), productId, page, size] as const,
   details: () => [...batchKeys.all, "detail"] as const,
   detail: (id: string) => [...batchKeys.details(), id] as const,
 };
 
-/** Every batch, or one product's ("" for all), the moving ones first. */
-export function useBatches(productId = "") {
+/** One page of batches, or of one product's ("" for all), the moving ones first, with totals over every moving batch. */
+export function useBatches(productId = "", page = 1, size = 20) {
+  const q = new URLSearchParams({ page: String(page), size: String(size) });
+  if (productId) q.set("product", productId);
   return useQuery({
-    queryKey: batchKeys.list(productId),
-    queryFn: ({ signal }) => apiGet(`/v1/batches${productId ? `?${new URLSearchParams({ product: productId })}` : ""}`, batchListSchema, signal),
+    queryKey: batchKeys.list(productId, page, size),
+    queryFn: ({ signal }) => apiGet(`/v1/batches?${q}`, batchListSchema, signal),
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -79,4 +82,20 @@ export function useBatchAction(id: string, version: number) {
       void qc.invalidateQueries({ queryKey: ["people"] });
     },
   });
+}
+
+/** One round of cancelling and refunding the paid orders holding pieces of a batch being called off. Asks for a fresh
+ * code or password first; asking again never refunds an order twice. */
+export function refundBatchOrders(id: string, reason: string) {
+  return apiSend("POST", `/v1/batches/${encodeURIComponent(id)}/refund-orders`, { reason }, batchRefundsSchema);
+}
+
+/** The batch as it is now, outside the cache, for a step that needs its latest version. */
+export function readBatch(id: string) {
+  return apiGet(`/v1/batches/${encodeURIComponent(id)}`, batchDetailSchema);
+}
+
+/** One batch action with a given version, outside a hook, for the call off steps that run one after another. */
+export function batchStep(id: string, action: "close" | "call_off", version: number, body: Record<string, string> = {}) {
+  return apiSend("POST", `/v1/batches/${encodeURIComponent(id)}/${ACTION_PATH[action]}`, { version, ...body }, batchDetailSchema);
 }

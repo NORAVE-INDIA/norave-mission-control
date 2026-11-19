@@ -113,6 +113,14 @@ CREATE TABLE commerce.list_joins (
   told_ok boolean
 );
 
+CREATE TABLE commerce.order_emails (
+  id bigint,
+  order_id uuid,
+  kind text,
+  status text,
+  at timestamp with time zone
+);
+
 CREATE TABLE commerce.order_events (
   id bigint,
   order_id uuid,
@@ -136,7 +144,10 @@ CREATE TABLE commerce.order_lines (
   unit_price_paise bigint,
   quantity integer,
   line_total_paise bigint,
-  created_at timestamp with time zone
+  created_at timestamp with time zone,
+  batch_id uuid,
+  dispatch_by date,
+  piece_nos integer[]
 );
 
 CREATE TABLE commerce.orders (
@@ -158,6 +169,59 @@ CREATE TABLE commerce.orders (
   cancelled_at timestamp with time zone,
   cancel_reason text,
   version integer,
+  created_at timestamp with time zone,
+  updated_at timestamp with time zone,
+  ship_name text,
+  ship_phone text,
+  ship_line1 text,
+  ship_line2 text,
+  ship_landmark text,
+  ship_city text,
+  ship_state_code text,
+  ship_pincode text,
+  ship_note text,
+  gstin text,
+  pay_engine text,
+  pay_mode text,
+  is_test boolean,
+  idempotency_key text,
+  hold_expires_at timestamp with time zone,
+  track_url text
+);
+
+CREATE TABLE commerce.payment_events (
+  id bigint,
+  engine text,
+  event_id text,
+  kind text,
+  received_at timestamp with time zone
+);
+
+CREATE TABLE commerce.payments (
+  id uuid,
+  order_id uuid,
+  engine text,
+  mode text,
+  provider_order_id text,
+  provider_payment_id text,
+  amount_paise bigint,
+  status text,
+  method text,
+  failure_reason text,
+  captured_at timestamp with time zone,
+  created_at timestamp with time zone,
+  updated_at timestamp with time zone
+);
+
+CREATE TABLE commerce.refunds (
+  id uuid,
+  order_id uuid,
+  payment_id uuid,
+  amount_paise bigint,
+  reason text,
+  provider_refund_id text,
+  status text,
+  actor text,
   created_at timestamp with time zone,
   updated_at timestamp with time zone
 );

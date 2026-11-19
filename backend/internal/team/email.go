@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
@@ -133,4 +135,59 @@ func firstWord(s string) string {
 		return f[0]
 	}
 	return ""
+}
+
+// WithPasswordReset sets how a reset link is emailed (auth.Service.SendResetFor) and how a password is set
+// directly (auth.Service.SetPasswordFor), so the Team page can do both.
+func (s *Service) WithPasswordReset(send func(ctx context.Context, byID, byName, staffID string) error, set func(ctx context.Context, byID, byName, staffID, password string) error) *Service {
+	s.reset, s.setPassword = send, set
+	return s
+}
+
+// SetMemberPassword sets a member's password directly, with the same who may rules as a reset link.
+func (s *Service) SetMemberPassword(ctx context.Context, actor Actor, id, password string) error {
+	if s.setPassword == nil {
+		return &httpapi.Problem{Status: http.StatusServiceUnavailable, Code: "RESET_UNAVAILABLE", Message: "Passwords cannot be set right now."}
+	}
+	st, err := s.q.GetStaffByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return notFound()
+	}
+	if err != nil {
+		return fmt.Errorf("find member: %w", err)
+	}
+	if err := checkReset(actor, Target{ID: st.ID, Role: st.Role, Status: st.Status}); err != nil {
+		return err
+	}
+	return s.setPassword(ctx, actor.ID, actor.Name, id, password)
+}
+
+// SendPasswordReset emails a member a link to choose a new password. Owners and admins may send one, only an
+// owner to an owner, and never to themselves (their own password changes on the Account page).
+func (s *Service) SendPasswordReset(ctx context.Context, actor Actor, id string) error {
+	if s.reset == nil {
+		return &httpapi.Problem{Status: http.StatusServiceUnavailable, Code: "RESET_UNAVAILABLE", Message: "Password reset links cannot be sent right now."}
+	}
+	st, err := s.q.GetStaffByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return notFound()
+	}
+	if err != nil {
+		return fmt.Errorf("find member: %w", err)
+	}
+	if err := checkReset(actor, Target{ID: st.ID, Role: st.Role, Status: st.Status}); err != nil {
+		return err
+	}
+	return s.reset(ctx, actor.ID, actor.Name, id)
+}
+
+// checkReset is who may send whom a reset link; whether the person can use one is checked where it is made.
+func checkReset(actor Actor, t Target) error {
+	if t.ID == actor.ID {
+		return forbidden("Change your own password on your Account page.")
+	}
+	if t.Role == auth.RoleOwner && !actor.isOwner() {
+		return forbidden("Only an owner can send an owner a password reset.")
+	}
+	return nil
 }

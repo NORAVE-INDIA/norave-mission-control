@@ -10,6 +10,7 @@ import { BagsLeftView, fromText, piecesText } from "./bags-left-view";
 
 let granted: string[] = ["analytics.view"];
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/bags-left", useSearchParams: () => new URLSearchParams() }));
 
 const bag = (over: Partial<LeftBag> = {}): LeftBag => ({
   id: "b1",
@@ -52,11 +53,11 @@ describe("Bags left behind", () => {
     expect(screen.queryByText(/Showing the newest/)).toBeNull();
   });
 
-  it("counts every bag in the totals and says when the list shows only the newest", async () => {
-    stubApi([(url) => (url.includes("/v1/analytics/bags-left") ? [200, { bags: [bag()], count: 340, pieces: 512, value_paise: 99999900 }] : undefined)]);
+  it("counts every bag in the totals and pages the list instead of cutting it", async () => {
+    stubApi([(url) => (url.includes("/v1/analytics/bags-left") ? [200, { bags: [bag()], page: 1, size: 20, count: 340, pieces: 512, value_paise: 99999900 }] : undefined)]);
     show();
-    expect(await screen.findByText("Showing the newest 1 of 340 bags. The totals above count them all.")).toBeInTheDocument();
     expect(await screen.findByText("340", undefined, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByText(/Showing the newest/)).not.toBeInTheDocument();
   });
 
   it("says plainly when there are none", async () => {

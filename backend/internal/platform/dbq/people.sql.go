@@ -12,13 +12,137 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const peopleAccountCounts = `-- name: PeopleAccountCounts :one
+SELECT count(*)::int AS total,
+       count(*) FILTER (WHERE c.signed_up_at >= $1::timestamptz)::int AS today
+FROM commerce.customers c
+WHERE c.signed_up_at IS NOT NULL AND c.anonymised_at IS NULL
+`
+
+type PeopleAccountCountsRow struct {
+	Total int32 `json:"total"`
+	Today int32 `json:"today"`
+}
+
+// The Accounts card (S8b-4): every account, and the ones made since the start of today in IST.
+func (q *Queries) PeopleAccountCounts(ctx context.Context, todayFrom time.Time) (PeopleAccountCountsRow, error) {
+	row := q.db.QueryRow(ctx, peopleAccountCounts, todayFrom)
+	var i PeopleAccountCountsRow
+	err := row.Scan(&i.Total, &i.Today)
+	return i, err
+}
+
+const peopleActivity = `-- name: PeopleActivity :one
+WITH mine AS (
+  SELECT v.id, v.last_at, v.pages
+  FROM analytics.visits v
+  WHERE v.id IN (SELECT j.visit_id FROM commerce.list_joins j WHERE j.customer_id = $1::uuid AND j.visit_id IS NOT NULL)
+     OR v.id = (SELECT c.first_visit_id FROM commerce.customers c WHERE c.id = $1::uuid)
+     OR v.visitor_id IN (SELECT cv.visitor_id FROM commerce.customer_visitors cv WHERE cv.customer_id = $1::uuid)
+     OR v.id IN (SELECT s.visit_id FROM commerce.sign_ins s WHERE s.customer_id = $1::uuid AND s.visit_id IS NOT NULL)
+)
+SELECT count(*)::int AS visits, max(last_at) AS last_seen_at, COALESCE(sum(pages), 0)::int AS pages
+FROM mine
+`
+
+type PeopleActivityRow struct {
+	Visits     int32       `json:"visits"`
+	LastSeenAt interface{} `json:"last_seen_at"`
+	Pages      int32       `json:"pages"`
+}
+
+// How active a person is on the store, over the same visits PeopleVisits shows (joined or signed in on, first visit,
+// a device they allowed to be linked): how many visits, the last time they were there, pages seen.
+func (q *Queries) PeopleActivity(ctx context.Context, id string) (PeopleActivityRow, error) {
+	row := q.db.QueryRow(ctx, peopleActivity, id)
+	var i PeopleActivityRow
+	err := row.Scan(&i.Visits, &i.LastSeenAt, &i.Pages)
+	return i, err
+}
+
+const peopleBag = `-- name: PeopleBag :one
+SELECT COALESCE(sum(l.quantity), 0)::int AS pieces,
+       COALESCE(sum(l.quantity::bigint * pv.price_paise), 0)::bigint AS value_paise,
+       max(b.updated_at)::timestamptz AS updated_at
+FROM commerce.bags b
+JOIN commerce.bag_lines l ON l.bag_id = b.id
+LEFT JOIN catalog_public.variants_v2 pv ON pv.id = l.variant_id
+WHERE b.customer_id = $1::uuid AND b.expires_at > now()
+HAVING count(l.id) > 0
+`
+
+type PeopleBagRow struct {
+	Pieces     int32     `json:"pieces"`
+	ValuePaise int64     `json:"value_paise"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+// A person's account bag now (S8b-4): its pieces and their value at today's price, and when it last changed. No row
+// when the bag is empty, expired or missing.
+func (q *Queries) PeopleBag(ctx context.Context, id string) (PeopleBagRow, error) {
+	row := q.db.QueryRow(ctx, peopleBag, id)
+	var i PeopleBagRow
+	err := row.Scan(&i.Pieces, &i.ValuePaise, &i.UpdatedAt)
+	return i, err
+}
+
+const peopleBagLines = `-- name: PeopleBagLines :many
+SELECT COALESCE(p.name, 'A piece no longer on the store')::text AS name, COALESCE(cv.size, '')::text AS size,
+       COALESCE(cv.colour, '')::text AS colour, l.quantity, pv.price_paise
+FROM commerce.bags b
+JOIN commerce.bag_lines l ON l.bag_id = b.id
+LEFT JOIN catalog.variants cv ON cv.id = l.variant_id
+LEFT JOIN catalog.products p ON p.id = cv.product_id
+LEFT JOIN catalog_public.variants_v2 pv ON pv.id = l.variant_id
+WHERE b.customer_id = $1::uuid AND b.expires_at > now()
+ORDER BY l.added_at, l.id
+LIMIT 20
+`
+
+type PeopleBagLinesRow struct {
+	Name       string `json:"name"`
+	Size       string `json:"size"`
+	Colour     string `json:"colour"`
+	Quantity   *int32 `json:"quantity"`
+	PricePaise *int64 `json:"price_paise"`
+}
+
+// What is in a person's account bag now (S8b-4): each piece with its size, colour and today's price. A piece no
+// longer on the store has no price.
+func (q *Queries) PeopleBagLines(ctx context.Context, id string) ([]PeopleBagLinesRow, error) {
+	rows, err := q.db.Query(ctx, peopleBagLines, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PeopleBagLinesRow{}
+	for rows.Next() {
+		var i PeopleBagLinesRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Size,
+			&i.Colour,
+			&i.Quantity,
+			&i.PricePaise,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const peopleByVisits = `-- name: PeopleByVisits :many
 SELECT DISTINCT ON (v.id) v.id::text AS visit_id, c.id::text AS person_id
 FROM analytics.visits v
 JOIN commerce.customers c ON c.anonymised_at IS NULL AND (
      c.first_visit_id = v.id
   OR EXISTS (SELECT 1 FROM commerce.list_joins j WHERE j.customer_id = c.id AND j.visit_id = v.id)
-  OR EXISTS (SELECT 1 FROM commerce.customer_visitors cv WHERE cv.customer_id = c.id AND cv.visitor_id = v.visitor_id))
+  OR EXISTS (SELECT 1 FROM commerce.customer_visitors cv WHERE cv.customer_id = c.id AND cv.visitor_id = v.visitor_id)
+  OR EXISTS (SELECT 1 FROM commerce.sign_ins s WHERE s.customer_id = c.id AND s.visit_id = v.id))
 WHERE v.id = ANY($1::uuid[])
 ORDER BY v.id, c.created_at
 `
@@ -28,7 +152,8 @@ type PeopleByVisitsRow struct {
 	PersonID string `json:"person_id"`
 }
 
-// Which of these visits belong to a person (joined on, first visit or a linked device), for the link in Visitors.
+// Which of these visits belong to a person (joined or signed in on, first visit or a linked device), for the link in
+// Visitors.
 func (q *Queries) PeopleByVisits(ctx context.Context, ids []string) ([]PeopleByVisitsRow, error) {
 	rows, err := q.db.Query(ctx, peopleByVisits, ids)
 	if err != nil {
@@ -49,9 +174,67 @@ func (q *Queries) PeopleByVisits(ctx context.Context, ids []string) ([]PeopleByV
 	return items, nil
 }
 
+const peopleDevices = `-- name: PeopleDevices :many
+SELECT s.id::text AS id, s.device, s.created_at, s.last_seen_at
+FROM commerce.shopper_sessions s
+WHERE s.customer_id = $1::uuid AND s.idle_expires_at > now() AND s.absolute_expires_at > now()
+ORDER BY s.last_seen_at DESC, s.id DESC
+LIMIT 20
+`
+
+type PeopleDevicesRow struct {
+	ID         string             `json:"id"`
+	Device     *string            `json:"device"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	LastSeenAt pgtype.Timestamptz `json:"last_seen_at"`
+}
+
+// The devices a person is signed in on now (S8b-4), newest use first. Never the token.
+func (q *Queries) PeopleDevices(ctx context.Context, id string) ([]PeopleDevicesRow, error) {
+	rows, err := q.db.Query(ctx, peopleDevices, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PeopleDevicesRow{}
+	for rows.Next() {
+		var i PeopleDevicesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Device,
+			&i.CreatedAt,
+			&i.LastSeenAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const peopleEndSessions = `-- name: PeopleEndSessions :one
+SELECT commerce.mc_end_shopper_sessions($1::uuid)::int AS ended
+`
+
+// Signs a person out on every device through the store's guarded function (S8b-1). Returns how many sessions ended.
+func (q *Queries) PeopleEndSessions(ctx context.Context, id string) (int32, error) {
+	row := q.db.QueryRow(ctx, peopleEndSessions, id)
+	var ended int32
+	err := row.Scan(&ended)
+	return ended, err
+}
+
 const peopleGet = `-- name: PeopleGet :one
 SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email::text, '')::text AS email,
-       c.contact_ok::boolean AS contact_ok, c.created_at,
+       COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.photo_url, '')::text AS photo_url,
+       c.contact_ok::boolean AS contact_ok, c.created_at, c.contact_ok_at,
+       c.signed_up_at, c.last_sign_in_at, c.sign_in_blocked_at, c.terms_accepted_at,
+       EXISTS (SELECT 1 FROM commerce.customer_identities i WHERE i.customer_id = c.id AND i.provider = 'google')::bool AS has_google,
+       (SELECT pw.set_at FROM commerce.customer_passwords pw WHERE pw.customer_id = c.id) AS password_set_at,
+       COALESCE((SELECT s.method FROM commerce.sign_ins s WHERE s.customer_id = c.id ORDER BY s.at DESC, s.id DESC LIMIT 1), '')::text AS last_method,
        COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city
 FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
@@ -59,16 +242,27 @@ WHERE c.id = $1::uuid AND c.anonymised_at IS NULL
 `
 
 type PeopleGetRow struct {
-	ID        string             `json:"id"`
-	Phone     string             `json:"phone"`
-	Email     string             `json:"email"`
-	ContactOk bool               `json:"contact_ok"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-	Source    string             `json:"source"`
-	Campaign  string             `json:"campaign"`
-	City      string             `json:"city"`
+	ID              string             `json:"id"`
+	Phone           string             `json:"phone"`
+	Email           string             `json:"email"`
+	FullName        string             `json:"full_name"`
+	PhotoUrl        string             `json:"photo_url"`
+	ContactOk       bool               `json:"contact_ok"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	ContactOkAt     pgtype.Timestamptz `json:"contact_ok_at"`
+	SignedUpAt      pgtype.Timestamptz `json:"signed_up_at"`
+	LastSignInAt    pgtype.Timestamptz `json:"last_sign_in_at"`
+	SignInBlockedAt pgtype.Timestamptz `json:"sign_in_blocked_at"`
+	TermsAcceptedAt pgtype.Timestamptz `json:"terms_accepted_at"`
+	HasGoogle       bool               `json:"has_google"`
+	PasswordSetAt   pgtype.Timestamptz `json:"password_set_at"`
+	LastMethod      string             `json:"last_method"`
+	Source          string             `json:"source"`
+	Campaign        string             `json:"campaign"`
+	City            string             `json:"city"`
 }
 
+// One person with their account (S8b-4): never a token, a password or Google's account number.
 func (q *Queries) PeopleGet(ctx context.Context, id string) (PeopleGetRow, error) {
 	row := q.db.QueryRow(ctx, peopleGet, id)
 	var i PeopleGetRow
@@ -76,8 +270,18 @@ func (q *Queries) PeopleGet(ctx context.Context, id string) (PeopleGetRow, error
 		&i.ID,
 		&i.Phone,
 		&i.Email,
+		&i.FullName,
+		&i.PhotoUrl,
 		&i.ContactOk,
 		&i.CreatedAt,
+		&i.ContactOkAt,
+		&i.SignedUpAt,
+		&i.LastSignInAt,
+		&i.SignInBlockedAt,
+		&i.TermsAcceptedAt,
+		&i.HasGoogle,
+		&i.PasswordSetAt,
+		&i.LastMethod,
 		&i.Source,
 		&i.Campaign,
 		&i.City,
@@ -138,29 +342,40 @@ func (q *Queries) PeopleJoins(ctx context.Context, ids []string) ([]PeopleJoinsR
 const peopleList = `-- name: PeopleList :many
 
 SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email::text, '')::text AS email,
-       c.contact_ok::boolean AS contact_ok, c.created_at,
+       COALESCE(c.full_name, '')::text AS full_name, c.contact_ok::boolean AS contact_ok, c.created_at,
+       c.signed_up_at, c.sign_in_blocked_at,
+       EXISTS (SELECT 1 FROM commerce.customer_identities i WHERE i.customer_id = c.id AND i.provider = 'google')::bool AS has_google,
        COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
 WHERE c.anonymised_at IS NULL
-  AND EXISTS (
-    SELECT 1 FROM commerce.list_joins j
-    WHERE j.customer_id = c.id
-      AND ($1::text IS NULL OR (j.list_kind = $1::text AND j.list_id = $2::uuid))
-      AND ($3::timestamptz IS NULL OR j.joined_at >= $3::timestamptz)
-      AND ($4::timestamptz IS NULL OR j.joined_at < $4::timestamptz))
-  AND ($5::text IS NULL OR c.email::text ILIKE '%' || $5::text || '%'
-       OR ($6::text IS NOT NULL AND c.phone LIKE '%' || $6::text || '%'))
+  AND (
+    ($1::text IS NULL AND c.signed_up_at IS NOT NULL
+     AND ($2::timestamptz IS NULL OR c.signed_up_at >= $2::timestamptz)
+     AND ($3::timestamptz IS NULL OR c.signed_up_at < $3::timestamptz))
+    OR EXISTS (
+      SELECT 1 FROM commerce.list_joins j
+      WHERE j.customer_id = c.id
+        AND ($1::text IS NULL OR (j.list_kind = $1::text AND j.list_id = $4::uuid))
+        AND ($2::timestamptz IS NULL OR j.joined_at >= $2::timestamptz)
+        AND ($3::timestamptz IS NULL OR j.joined_at < $3::timestamptz)))
+  AND ($5::text IS NULL
+       OR ($5::text = 'yes' AND c.signed_up_at IS NOT NULL)
+       OR ($5::text = 'no' AND c.signed_up_at IS NULL))
+  AND ($6::text IS NULL OR c.email::text ILIKE '%' || $6::text || '%'
+       OR c.full_name ILIKE '%' || $6::text || '%'
+       OR ($7::text IS NOT NULL AND c.phone LIKE '%' || $7::text || '%'))
 ORDER BY c.created_at DESC, c.id DESC
-LIMIT $8::int OFFSET $7::int
+LIMIT $9::int OFFSET $8::int
 `
 
 type PeopleListParams struct {
 	ListKind   *string    `json:"list_kind"`
-	ListID     *string    `json:"list_id"`
 	FromAt     *time.Time `json:"from_at"`
 	ToAt       *time.Time `json:"to_at"`
+	ListID     *string    `json:"list_id"`
+	Account    *string    `json:"account"`
 	Q          *string    `json:"q"`
 	Digits     *string    `json:"digits"`
 	PageOffset int32      `json:"page_offset"`
@@ -168,26 +383,33 @@ type PeopleListParams struct {
 }
 
 type PeopleListRow struct {
-	ID        string             `json:"id"`
-	Phone     string             `json:"phone"`
-	Email     string             `json:"email"`
-	ContactOk bool               `json:"contact_ok"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-	Source    string             `json:"source"`
-	Campaign  string             `json:"campaign"`
-	City      string             `json:"city"`
-	TotalRows int64              `json:"total_rows"`
+	ID              string             `json:"id"`
+	Phone           string             `json:"phone"`
+	Email           string             `json:"email"`
+	FullName        string             `json:"full_name"`
+	ContactOk       bool               `json:"contact_ok"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	SignedUpAt      pgtype.Timestamptz `json:"signed_up_at"`
+	SignInBlockedAt pgtype.Timestamptz `json:"sign_in_blocked_at"`
+	HasGoogle       bool               `json:"has_google"`
+	Source          string             `json:"source"`
+	Campaign        string             `json:"campaign"`
+	City            string             `json:"city"`
+	TotalRows       int64              `json:"total_rows"`
 }
 
 // People and Lists (S7e). The store writes commerce.customers and commerce.list_joins; Mission Control reads them,
 // marks a list as told (told_at only) and removes a person on request. The one tap tokens are never read here.
-// One page of people who joined a list. Filters are optional (NULL means all). q matches an email or number.
+// One page of people who joined a list or made an account (S8b-4). Filters are optional (NULL means all). A list
+// looks at list joins only; a day range takes a join or a sign up in those days. account is 'yes' (has an account) or 'no' (Notify me only). q matches a
+// name, an email or a number.
 func (q *Queries) PeopleList(ctx context.Context, arg PeopleListParams) ([]PeopleListRow, error) {
 	rows, err := q.db.Query(ctx, peopleList,
 		arg.ListKind,
-		arg.ListID,
 		arg.FromAt,
 		arg.ToAt,
+		arg.ListID,
+		arg.Account,
 		arg.Q,
 		arg.Digits,
 		arg.PageOffset,
@@ -204,8 +426,12 @@ func (q *Queries) PeopleList(ctx context.Context, arg PeopleListParams) ([]Peopl
 			&i.ID,
 			&i.Phone,
 			&i.Email,
+			&i.FullName,
 			&i.ContactOk,
 			&i.CreatedAt,
+			&i.SignedUpAt,
+			&i.SignInBlockedAt,
+			&i.HasGoogle,
 			&i.Source,
 			&i.Campaign,
 			&i.City,
@@ -269,7 +495,8 @@ func (q *Queries) PeopleListDays(ctx context.Context, arg PeopleListDaysParams) 
 }
 
 const peopleListExport = `-- name: PeopleListExport :many
-SELECT COALESCE(c.phone, '')::text AS phone, COALESCE(c.email::text, '')::text AS email, j.joined_at
+SELECT COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.phone, '')::text AS phone,
+       COALESCE(c.email::text, '')::text AS email, j.joined_at
 FROM commerce.list_joins j
 JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
 WHERE j.list_kind = $1::text AND j.list_id = $2::uuid AND (c.contact_ok OR j.told_ok)
@@ -282,6 +509,7 @@ type PeopleListExportParams struct {
 }
 
 type PeopleListExportRow struct {
+	FullName string             `json:"full_name"`
 	Phone    string             `json:"phone"`
 	Email    string             `json:"email"`
 	JoinedAt pgtype.Timestamptz `json:"joined_at"`
@@ -297,7 +525,12 @@ func (q *Queries) PeopleListExport(ctx context.Context, arg PeopleListExportPara
 	items := []PeopleListExportRow{}
 	for rows.Next() {
 		var i PeopleListExportRow
-		if err := rows.Scan(&i.Phone, &i.Email, &i.JoinedAt); err != nil {
+		if err := rows.Scan(
+			&i.FullName,
+			&i.Phone,
+			&i.Email,
+			&i.JoinedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -420,6 +653,58 @@ func (q *Queries) PeopleMarkTold(ctx context.Context, arg PeopleMarkToldParams) 
 	return result.RowsAffected(), nil
 }
 
+const peopleProductsViewed = `-- name: PeopleProductsViewed :many
+WITH mine AS (
+  SELECT v.id
+  FROM analytics.visits v
+  WHERE v.id IN (SELECT j.visit_id FROM commerce.list_joins j WHERE j.customer_id = $1::uuid AND j.visit_id IS NOT NULL)
+     OR v.id = (SELECT c.first_visit_id FROM commerce.customers c WHERE c.id = $1::uuid)
+     OR v.visitor_id IN (SELECT cv.visitor_id FROM commerce.customer_visitors cv WHERE cv.customer_id = $1::uuid)
+     OR v.id IN (SELECT s.visit_id FROM commerce.sign_ins s WHERE s.customer_id = $1::uuid AND s.visit_id IS NOT NULL)
+)
+SELECT p.name::text AS name, p.slug::text AS slug, count(DISTINCT e.visit_id)::int AS visits, max(e.occurred_at)::timestamptz AS last_at
+FROM analytics.events e
+JOIN mine m ON m.id = e.visit_id
+JOIN catalog.products p ON p.slug = e.props->>'slug'
+WHERE e.name = 'product_view'
+GROUP BY p.name, p.slug
+ORDER BY visits DESC, last_at DESC
+LIMIT 5
+`
+
+type PeopleProductsViewedRow struct {
+	Name   string    `json:"name"`
+	Slug   string    `json:"slug"`
+	Visits int32     `json:"visits"`
+	LastAt time.Time `json:"last_at"`
+}
+
+// The products a person looked at most, over the same visits: how many of their visits opened each one.
+func (q *Queries) PeopleProductsViewed(ctx context.Context, id string) ([]PeopleProductsViewedRow, error) {
+	rows, err := q.db.Query(ctx, peopleProductsViewed, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PeopleProductsViewedRow{}
+	for rows.Next() {
+		var i PeopleProductsViewedRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Slug,
+			&i.Visits,
+			&i.LastAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const peopleRemove = `-- name: PeopleRemove :execrows
 DELETE FROM commerce.customers WHERE id = $1::uuid
 `
@@ -455,6 +740,24 @@ func (q *Queries) PeopleRevealedSince(ctx context.Context, arg PeopleRevealedSin
 	return revealed, err
 }
 
+const peopleSetSignInBlocked = `-- name: PeopleSetSignInBlocked :one
+SELECT commerce.mc_set_sign_in_blocked($1::uuid, $2::bool)::bool AS changed
+`
+
+type PeopleSetSignInBlockedParams struct {
+	ID      string `json:"id"`
+	Blocked bool   `json:"blocked"`
+}
+
+// Blocks (also signing them out everywhere) or unblocks a person's sign in through the store's guarded function.
+// False when nothing changed.
+func (q *Queries) PeopleSetSignInBlocked(ctx context.Context, arg PeopleSetSignInBlockedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, peopleSetSignInBlocked, arg.ID, arg.Blocked)
+	var changed bool
+	err := row.Scan(&changed)
+	return changed, err
+}
+
 const peopleVisits = `-- name: PeopleVisits :many
 SELECT v.id::text AS id, v.started_at, v.last_at, COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign,
        COALESCE(v.city, '')::text AS city, COALESCE(v.device, '')::text AS device, COALESCE(v.landing_path, '')::text AS landing_path,
@@ -463,6 +766,7 @@ FROM analytics.visits v
 WHERE v.id IN (SELECT j.visit_id FROM commerce.list_joins j WHERE j.customer_id = $1::uuid AND j.visit_id IS NOT NULL)
    OR v.id = (SELECT c.first_visit_id FROM commerce.customers c WHERE c.id = $1::uuid)
    OR v.visitor_id IN (SELECT cv.visitor_id FROM commerce.customer_visitors cv WHERE cv.customer_id = $1::uuid)
+   OR v.id IN (SELECT s.visit_id FROM commerce.sign_ins s WHERE s.customer_id = $1::uuid AND s.visit_id IS NOT NULL)
 ORDER BY v.started_at DESC, v.id DESC
 LIMIT 50
 `
@@ -479,8 +783,8 @@ type PeopleVisitsRow struct {
 	Pages       int32              `json:"pages"`
 }
 
-// The visits of one person: the ones they joined on, their first one, and every visit of a device they allowed to
-// be linked. Newest first.
+// The visits of one person: the ones they joined or signed in on, their first one, and every visit of a device they
+// allowed to be linked. Newest first.
 func (q *Queries) PeopleVisits(ctx context.Context, id string) ([]PeopleVisitsRow, error) {
 	rows, err := q.db.Query(ctx, peopleVisits, id)
 	if err != nil {

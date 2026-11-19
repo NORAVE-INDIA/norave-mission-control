@@ -1,12 +1,15 @@
 "use client";
 
-import { Boxes } from "lucide-react";
+import { Bookmark, Boxes, CalendarClock, PackageOpen } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 
 import { EmptyState } from "@/components/shared/empty-state";
 import { type Column, EntityTable, EntityTableSkeleton } from "@/components/shared/entity-table";
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { PageHeader } from "@/components/shared/page-header";
+import { Pagination } from "@/components/shared/pagination";
+import { useListParams } from "@/features/amazon/lib/use-list-params";
 
 import { useBatches } from "../api/hooks";
 import type { Batch } from "../api/schemas";
@@ -50,23 +53,20 @@ function BatchCard({ batch: b }: { batch: Batch }) {
 }
 
 /** The figures at the top: batches open now, pieces reserved in batches still moving, and batches due soon. */
-function totals(items: Batch[]) {
-  const moving = items.filter((b) => b.state !== "dispatched" && b.state !== "called_off");
-  return {
-    open: items.filter((b) => b.state === "open").length,
-    reserved: moving.reduce((n, b) => n + b.held, 0),
-    due: moving.filter((b) => b.clock_red && b.state !== "planned").length,
-  };
-}
-
 /**
  * Every pre-order batch, the ones still moving first: how many of its pieces are reserved, when reservations close
  * and the dispatch clock, red from 3 days before the date. A batch is planned from its product's page.
  */
 export function BatchesView() {
   const router = useRouter();
-  const { data, isPending, error } = useBatches();
-  const t = totals(data?.items ?? []);
+  const { page, size, go } = useListParams();
+  const { data, isPending, error } = useBatches("", page, size);
+  const t = data?.totals ?? { open: 0, reserved: 0, due: 0 };
+  // Past the last page (an old link): go to the last page instead of showing nothing.
+  const lastPage = Math.max(1, Math.ceil((data?.total ?? 0) / size));
+  useEffect(() => {
+    if (data && data.items.length === 0 && data.total > 0 && page > lastPage) go({ page: lastPage > 1 ? String(lastPage) : "" });
+  }, [data, page, lastPage, go]);
   return (
     <>
       <PageHeader title="Batches" description="Pre-order batches. Plan one from its product's page, under Batches." />
@@ -76,9 +76,9 @@ export function BatchesView() {
             [0, 1, 2].map((i) => <KpiTileSkeleton key={i} />)
           ) : (
             <>
-              <KpiTile label="Open now" value={String(t.open)} />
-              <KpiTile label="Pieces reserved" value={String(t.reserved)} hint="In batches not yet dispatched" />
-              <KpiTile label="Due in 3 days or late" value={String(t.due)} />
+              <KpiTile label="Open now" icon={PackageOpen} value={String(t.open)} />
+              <KpiTile label="Pieces reserved" icon={Bookmark} value={String(t.reserved)} hint="In batches not yet dispatched" />
+              <KpiTile label="Due in 3 days or late" icon={CalendarClock} value={String(t.due)} />
             </>
           )}
         </div>
@@ -88,10 +88,13 @@ export function BatchesView() {
           </p>
         ) : isPending ? (
           <EntityTableSkeleton columns={COLUMNS.length} />
-        ) : data.items.length === 0 ? (
+        ) : data.total === 0 ? (
           <EmptyState icon={Boxes} title="No batches yet" text="Open a product and plan its first batch under Batches." />
         ) : (
-          <EntityTable label="Batches" columns={COLUMNS} rows={data.items} rowKey={(b) => b.id} renderCard={(b) => <BatchCard batch={b} />} onRowClick={(b) => router.push(`/batches/${b.id}`)} />
+          <div>
+            <EntityTable label="Batches" columns={COLUMNS} rows={data.items} rowKey={(b) => b.id} renderCard={(b) => <BatchCard batch={b} />} onRowClick={(b) => router.push(`/batches/${b.id}`)} />
+            <Pagination page={page} size={size} total={data.total} onPageChange={(n) => go({ page: String(n) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
+          </div>
         )}
       </div>
     </>

@@ -29,3 +29,15 @@ export const integrationListSchema = z.object({ items: z.array(integrationSchema
 
 export const testResultSchema = z.object({ ok: z.boolean(), message: z.string() });
 export type TestResult = z.infer<typeof testResultSchema>;
+
+/** The payments switch on the Razorpay card: which engine the store's checkout uses, and what the saved keys allow. */
+export const paymentsEngineSchema = z.enum(["simulator", "razorpay_test", "razorpay_live"]);
+export type PaymentsEngine = z.infer<typeof paymentsEngineSchema>;
+
+export const paymentsSchema = z.object({
+  engine: paymentsEngineSchema,
+  /** "test" or "live" from the saved key ID, "" when none is saved. */
+  key_mode: z.enum(["", "test", "live"]),
+  secret_saved: z.boolean(),
+});
+export type Payments = z.infer<typeof paymentsSchema>;

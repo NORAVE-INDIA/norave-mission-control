@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -77,6 +78,23 @@ func TestCleanRailStyleAndPictures(t *testing.T) {
 			var p *httpapi.Problem
 			if !errors.As(err, &p) || p.Fields[tc.bad] == "" {
 				t.Fatalf("want a message on %s, got %v", tc.bad, err)
+			}
+		})
+	}
+}
+
+func TestStarManyChecksTheCount(t *testing.T) {
+	many := make([]string, MaxTrending+1)
+	for _, tc := range []struct {
+		name string
+		ids  []string
+	}{{"none", nil}, {"more than the rail holds", many}} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Refused before any database work, so an empty service is enough.
+			err := (&Service{}).StarMany(context.Background(), Actor{}, tc.ids)
+			var p *httpapi.Problem
+			if !errors.As(err, &p) || p.Fields["ids"] == "" {
+				t.Fatalf("want a message on ids, got %v", err)
 			}
 		})
 	}

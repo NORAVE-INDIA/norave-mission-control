@@ -2,7 +2,9 @@
 
 import { memo, useId, useState } from "react";
 import { Controller, useFormContext, useWatch } from "react-hook-form";
+import { Scale } from "lucide-react";
 
+import { TitleIcon } from "@/components/shared/title-icon";
 import { FormField } from "@/components/shared/form-field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -93,7 +95,7 @@ export const LegalSection = memo(function LegalSection({ product, disabled }: { 
         <p className="text-xs text-muted-foreground">Prices include GST. Your CA confirms these rates.</p>
 
         <div className="grid gap-4 border-t border-border pt-4">
-          <h3 className="text-sm font-medium text-foreground">Legal Metrology</h3>
+          <h3 className="flex items-center gap-2 text-sm font-medium text-foreground"><TitleIcon icon={Scale} />Legal Metrology</h3>
           <TextField name="country_of_origin" label="Country of origin" />
           <div className="grid gap-4 sm:grid-cols-2">
             <SelectField name="maker_kind" label="Who makes it" items={MAKER_ITEMS} />

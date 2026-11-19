@@ -2,6 +2,7 @@
 
 import { ShoppingBasket } from "lucide-react";
 import Link from "next/link";
+import { useEffect } from "react";
 
 import { EmptyState } from "@/components/shared/empty-state";
 import {
@@ -10,6 +11,8 @@ import {
   EntityTableSkeleton,
 } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
+import { Pagination } from "@/components/shared/pagination";
+import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { Badge } from "@/components/ui/badge";
 import { useSession } from "@/features/auth/components/session-provider";
 import { formatStamp } from "@/lib/format";
@@ -96,7 +99,13 @@ const COLUMNS: Column<LeftBag>[] = [
  * person. Nobody is written to from here (bag reminders need their own yes, S16c).
  */
 export function BagsLeftView() {
-  const { data, isPending, error } = useBagsLeft();
+  const { page, size, go } = useListParams();
+  const { data, isPending, error } = useBagsLeft(page, size);
+  // Past the last page (bags expired since, or an old link): go to the last page instead of showing nothing.
+  const lastPage = Math.max(1, Math.ceil((data?.count ?? 0) / size));
+  useEffect(() => {
+    if (data && data.bags.length === 0 && data.count > 0 && page > lastPage) go({ page: lastPage > 1 ? String(lastPage) : "" });
+  }, [data, page, lastPage, go]);
   const { can } = useSession();
   // Said once under the list, never as a dead button: why the person does not open for this role.
   const hiddenPeople = !can("people.view") && (data?.bags.some((b) => b.signed_in) ?? false);
@@ -124,7 +133,7 @@ export function BagsLeftView() {
           </p>
         ) : isPending ? (
           <EntityTableSkeleton columns={COLUMNS.length} />
-        ) : data.bags.length === 0 ? (
+        ) : data.count === 0 ? (
           <EmptyState
             icon={ShoppingBasket}
             title="No bags left behind"
@@ -158,12 +167,7 @@ export function BagsLeftView() {
                 Signed in means the bag belongs to a shopper&apos;s account. Only owners, admins and operations open the person.
               </p>
             ) : null}
-            {data.count > data.bags.length ? (
-              <p className="text-sm text-muted-foreground">
-                Showing the newest {data.bags.length} of {data.count} bags. The
-                totals above count them all.
-              </p>
-            ) : null}
+            <Pagination page={page} size={size} total={data.count} onPageChange={(n) => go({ page: String(n) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
           </div>
         )}
       </div>

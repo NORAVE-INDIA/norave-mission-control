@@ -20,12 +20,14 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/delivery"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/seller"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/leads"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/orders"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/people"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
@@ -75,6 +77,9 @@ type Params struct {
 	// TestTurnstileKey, set only by tests, makes the Turnstile keys be saved and read
 	// under this integration key instead of the real one.
 	TestTurnstileKey string
+	// TestRazorpayKey, set only by tests, gives the payments switch its own copy of Razorpay and its own
+	// switch row, so tests never touch the real keys or move the store's real switch.
+	TestRazorpayKey string
 }
 
 // Wire connects sign in, the team, the audit log and the system card to deps.
@@ -110,6 +115,9 @@ func Wire(deps *httpapi.Deps, p Params) {
 		intSvc = integrations.NewService(p.Pool, keys, secrets, p.Now)
 		if p.TestTurnstileKey != "" {
 			intSvc.WithTurnstileLike(integrations.TurnstileLike(p.TestTurnstileKey))
+		}
+		if p.TestRazorpayKey != "" {
+			intSvc.WithRazorpayLike(integrations.RazorpayLike(p.TestRazorpayKey))
 		}
 		for k, t := range p.Testers {
 			intSvc.WithTester(k, t)
@@ -197,6 +205,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		return site.Mailer{Sender: m.Sender, From: m.From}, err
 	})
 	teamSvc := team.NewService(p.Pool, cfg.PublicBaseURL, cfg.IsDev(), p.Now)
+	teamSvc.WithPasswordReset(authSvc.SendResetFor, authSvc.SetPasswordFor)
 	if p.Media != nil {
 		// A member deleted for good takes their profile picture file with them.
 		teamSvc.WithAvatarDrop(p.Media.DropAvatar)
@@ -218,7 +227,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 		return team.Mailer{Sender: m.Sender, From: m.From}, err
 	})
 	chain := auth.NewChain(authSvc, cfg.SessionSecret, cfg.PublicBaseURL)
-	deps.LongTimeout, deps.LongRoute = media.LongTimeout, media.IsLongRoute
+	deps.LongTimeout = media.LongTimeout
+	deps.LongRoute = func(r *http.Request) bool { return media.IsLongRoute(r) || orders.IsLongRoute(r) }
 
 	deps.V1Chain = append([]func(http.Handler) http.Handler{audit.Middleware}, chain.Middlewares()...)
 	deps.RequireAuth = auth.RequireAuth
@@ -243,7 +253,13 @@ func Wire(deps *httpapi.Deps, p Params) {
 		analytics.Routes(r, analytics.NewService(p.Pool, cfg.StoreSecretsKey, cfg.StorePublicURL, p.Now), stepUp)
 		seller.Routes(r, seller.NewService(p.Pool, mediaBase, nil), stepUp)
 		invoice.Routes(r, invoiceSvc)
+		delivery.Routes(r, delivery.NewService(p.Pool))
 		people.Routes(r, people.NewService(p.Pool, p.Now), stepUp)
+		ordersSvc := orders.NewService(p.Pool)
+		if store != nil {
+			ordersSvc.WithStore(store.Post)
+		}
+		orders.Routes(r, ordersSvc, stepUp)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Require(auth.PermSystemView))
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger})

@@ -156,6 +156,7 @@ SELECT o.id, o.event, o.entity, o.entity_id, o.status, o.attempts, o.last_status
        (CASE o.entity
           WHEN 'product' THEN COALESCE((SELECT p.name FROM catalog.products p WHERE p.id = o.entity_id::uuid), 'A product')
           WHEN 'collection' THEN COALESCE((SELECT c.name FROM catalog.collections c WHERE c.id = o.entity_id::uuid), 'A collection')
+          WHEN 'store' THEN 'Store hourly clean up'
           ELSE 'Site' END)::text AS about,
        count(*) OVER ()::bigint AS total_rows
 FROM ops.outbox o

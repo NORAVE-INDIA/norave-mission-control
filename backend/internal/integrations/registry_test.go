@@ -19,8 +19,8 @@ func TestRegistry(t *testing.T) {
 			t.Fatalf("duplicate integration %s", in.Key)
 		}
 		seen[in.Key] = true
-		if in.Live() != (in.Key == "turnstile" || in.Key == GoogleSignInKey || in.Key == "amazon" || in.Key == "google_places" || in.Key == "resend" || in.Key == "gmail") {
-			t.Errorf("%s: only turnstile, google_signin, amazon, google_places, resend and gmail are live today", in.Key)
+		if in.Live() != (in.Key == "turnstile" || in.Key == GoogleSignInKey || in.Key == "amazon" || in.Key == "google_places" || in.Key == "resend" || in.Key == "gmail" || in.Key == RazorpayKey) {
+			t.Errorf("%s: only shiprocket waits for its step today", in.Key)
 		}
 		if in.Live() && in.Tester == nil {
 			t.Errorf("%s is live and needs a tester", in.Key)
@@ -48,6 +48,13 @@ func TestRegistry(t *testing.T) {
 	}
 	if sec, _ := gs.Field("client_secret"); gs.StoreName(sec) != "google_signin_client_secret" || !sec.Store || !sec.Secret {
 		t.Fatalf("google sign in secret field wrong: %+v", sec)
+	}
+	rp, _ := Find(RazorpayKey)
+	for key, name := range map[string]string{"key_id": "razorpay_key_id", "key_secret": "razorpay_key_secret", "webhook_secret": "razorpay_webhook_secret"} {
+		// The store reads exactly these names (S9a), so they must never change.
+		if f, ok := rp.Field(key); !ok || !f.Store || rp.StoreName(f) != name || f.Secret == (key == "key_id") {
+			t.Fatalf("razorpay %s field wrong: %+v", key, f)
+		}
 	}
 	tr, _ := Find("turnstile")
 	f, _ := tr.Field("secret_key")

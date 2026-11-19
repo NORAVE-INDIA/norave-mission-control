@@ -27,7 +27,7 @@ export function ProductBatchesSection({ productId, productName, live, deleted }:
   const { can } = useSession();
   const router = useRouter();
   const [planning, setPlanning] = useState(false);
-  const { data, isPending, error } = useBatches(productId);
+  const { data, isPending, error } = useBatches(productId, 1, 100); // a product has a handful of batches
   const open = data?.items.find((b) => b.state === "open");
   const action =
     can("batches.manage") && !deleted ? (

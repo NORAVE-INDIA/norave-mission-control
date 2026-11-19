@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { Check, Plug, TriangleAlert } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 import { Panel } from "@/components/shared/panel";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,12 @@ import { isDirty, integrationState, missingFields, saveBody, stateLabel, stepLab
 import { PublicField, SecretField } from "./integration-field";
 import { IntegrationStatusBadge } from "./integration-status";
 
-type Props = { integration: Integration; canManage: boolean };
+type Props = {
+  integration: Integration;
+  canManage: boolean;
+  /** More settings under the keys, such as the payments switch on the Razorpay card. */
+  extra?: ReactNode;
+};
 
 /** Cloudflare turned the typed secret down, so nothing was saved. Shown on the secret field. */
 export const TURNSTILE_SECRET_REJECTED = "Cloudflare says this secret key is wrong, so it was not saved.";
@@ -32,7 +37,7 @@ export function lastTestLine(i: Pick<Integration, "last_tested_at" | "last_test_
  * One integration: what it is for, its settings, Save (with a fresh code) and Test connection.
  * Later integrations are listed but locked, with the step that switches them on.
  */
-export function IntegrationCard({ integration, canManage }: Props) {
+export function IntegrationCard({ integration, canManage, extra }: Props) {
   const later = integration.status === "later";
   const editable = canManage && !later;
   const save = useSaveIntegration(integration.key);
@@ -81,7 +86,7 @@ export function IntegrationCard({ integration, canManage }: Props) {
     : null;
 
   return (
-    <Panel title={integration.name} description={integration.description} action={<IntegrationStatusBadge integration={integration} />}>
+    <Panel title={integration.name} icon={Plug} description={integration.description} action={<IntegrationStatusBadge integration={integration} />}>
       <form
         noValidate
         aria-label={`${integration.name} settings`}
@@ -155,6 +160,7 @@ export function IntegrationCard({ integration, canManage }: Props) {
           </div>
         ) : null}
       </form>
+      {extra}
     </Panel>
   );
 }
