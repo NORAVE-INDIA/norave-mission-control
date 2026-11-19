@@ -381,8 +381,8 @@ func (s *Service) ExtendBatch(ctx context.Context, actor Actor, id string, versi
 	})
 }
 
-// CallOffBatch ends a batch for good. While pieces are reserved it is refused: calling off then refunds every
-// order, and refunds come with checkout (S9a). The product goes back to Notify me when it was Pre-order.
+// CallOffBatch ends a batch for good. While pieces are reserved it is refused: the screen first refunds every
+// order holding one (orders.RefundBatch), then calls off. The product goes back to Notify me when it was Pre-order.
 func (s *Service) CallOffBatch(ctx context.Context, actor Actor, id string, version int, reason string) (BatchDetail, error) {
 	why, ok := CleanText(reason, true)
 	if !ok || len([]rune(why)) < 3 || tooLong(why, maxBatchNotes) {
@@ -395,7 +395,7 @@ func (s *Service) CallOffBatch(ctx context.Context, actor Actor, id string, vers
 		}
 		if held > 0 {
 			return 0, nil, nil, problem(http.StatusConflict, "PIECES_RESERVED", fmt.Sprintf(
-				"%d pieces are reserved. Calling off a batch with reservations refunds every order, and that comes with checkout.", held))
+				"%d pieces are still reserved, so their orders are refunded first. Try calling off again.", held))
 		}
 		notes := strings.TrimSpace(deref(b.Notes) + "\n\nCalled off: " + why)
 		n, err := q.CallOffBatch(ctx, dbq.CallOffBatchParams{ID: id, Version: b.Version, Notes: nilIfEmpty(tail(notes, maxBatchNotes))})

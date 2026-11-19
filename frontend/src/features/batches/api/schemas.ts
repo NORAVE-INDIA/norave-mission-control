@@ -87,3 +87,11 @@ export type BatchInput = {
   dispatch_by: string;
   notes: string;
 };
+
+/** One round of refunding a batch's orders before it is called off. */
+export const batchRefundsSchema = z.object({
+  refunded: z.number().int(),
+  left: z.number().int(),
+  failed: z.array(z.object({ number: z.string(), message: z.string() })),
+});
+export type BatchRefunds = z.infer<typeof batchRefundsSchema>;

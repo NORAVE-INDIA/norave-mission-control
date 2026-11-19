@@ -87,3 +87,20 @@ ORDER BY e.created_at, e.id;
 -- name: OrderEmails :many
 -- The order emails the store tried, and how each went (sent, failed, or email not set up).
 SELECT e.kind, e.status, e.at FROM commerce.order_emails e WHERE e.order_id = sqlc.arg(order_id)::uuid ORDER BY e.at, e.id;
+
+-- name: BatchState :one
+-- A batch's state, so its orders are refunded only while it can still be called off.
+SELECT b.state FROM catalog.batches b WHERE b.id = sqlc.arg(batch_id)::uuid;
+
+-- name: BatchOrdersToRefund :many
+-- The paid orders still holding pieces of a batch, oldest first, for calling the batch off.
+SELECT o.id::text AS id, o.number, o.created_at
+FROM commerce.orders o
+WHERE o.status = 'paid'
+  AND EXISTS (SELECT 1 FROM catalog.batch_pieces x WHERE x.batch_id = sqlc.arg(batch_id)::uuid AND x.order_id = o.id AND x.state = 'held')
+ORDER BY o.created_at, o.id
+LIMIT 100;
+
+-- name: BatchHeldOrders :one
+-- How many orders still hold pieces of a batch.
+SELECT count(DISTINCT x.order_id)::int FROM catalog.batch_pieces x WHERE x.batch_id = sqlc.arg(batch_id)::uuid AND x.state = 'held';

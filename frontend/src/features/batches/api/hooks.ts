@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { apiGet, apiSend } from "@/lib/api/client";
 
-import { type BatchAction, type BatchInput, batchDetailSchema, batchListSchema } from "./schemas";
+import { type BatchAction, type BatchInput, batchDetailSchema, batchListSchema, batchRefundsSchema } from "./schemas";
 
 export const batchKeys = {
   all: ["batches"] as const,
@@ -82,4 +82,10 @@ export function useBatchAction(id: string, version: number) {
       void qc.invalidateQueries({ queryKey: ["people"] });
     },
   });
+}
+
+/** One round of cancelling and refunding the paid orders holding pieces of a batch being called off. Asks for a fresh
+ * code or password first; asking again never refunds an order twice. */
+export function refundBatchOrders(id: string, reason: string) {
+  return apiSend("POST", `/v1/batches/${encodeURIComponent(id)}/refund-orders`, { reason }, batchRefundsSchema);
 }

@@ -54,6 +54,18 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.Cancel(ctx, Actor{ID: p.StaffID, Name: p.FullName}, chi.URLParam(r, "id"), in.Reason)
 		reply(w, r, out, err)
 	})
+	// Calling off a batch with reserved pieces: its orders are refunded in rounds first, then the batch is called off.
+	view.With(auth.Require(auth.PermOrdersRefund), auth.Require(auth.PermBatchesManage), stepUp).Post("/batches/{id}/refund-orders", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Reason string `json:"reason" validate:"required,max=4000"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		p, _ := auth.FromContext(r.Context())
+		out, err := s.RefundBatch(r.Context(), Actor{ID: p.StaffID, Name: p.FullName}, chi.URLParam(r, "id"), in.Reason)
+		reply(w, r, out, err)
+	})
 	view.With(auth.Require(auth.PermBatchesView)).Get("/batches/{id}/orders", func(w http.ResponseWriter, r *http.Request) {
 		page, size, ok := paging(w, r)
 		if !ok {

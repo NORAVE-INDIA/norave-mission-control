@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
@@ -11,9 +12,9 @@ import { FormModal } from "@/components/shared/form-modal";
 import { PriceInput } from "@/components/shared/price-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage } from "@/lib/api/client";
+import { ApiError, errorMessage } from "@/lib/api/client";
 
-import { useBatchAction } from "../api/hooks";
+import { batchKeys, refundBatchOrders, useBatchAction } from "../api/hooks";
 import type { BatchAction, BatchDetail } from "../api/schemas";
 import { dayLabel, sizeLabel } from "../lib/batch";
 import { showApiError } from "./batch-plan-dialog";
@@ -162,32 +163,78 @@ const callOffSchema = z.object({ reason: z.string().trim().min(3, "Say why, in a
 function CallOff({ batch, onClose, onDone }: Props) {
   const reasonId = useId();
   const run = useBatchAction(batch.id, batch.version);
+  const qc = useQueryClient();
+  const [refunding, setRefunding] = useState(false);
+  const [progress, setProgress] = useState("");
   const {
     register,
     handleSubmit,
     setError,
     formState: { errors },
   } = useForm<{ reason: string }>({ resolver: zodResolver(callOffSchema), defaultValues: { reason: "" } });
-  const submit = handleSubmit((v) =>
-    run.mutate({ action: "call_off", body: v }, { onSuccess: () => onDone(`${batch.label} is called off.`), onError: (e) => showApiError(e, setError, ["reason"]) }),
-  );
+  const held = batch.held > 0;
+  // Every paid order holding a piece is refunded first, in rounds, then the batch is called off.
+  const refundAll = async (reason: string) => {
+    setRefunding(true);
+    let done = 0;
+    let before = Infinity;
+    try {
+      // A round that refunds nothing, or leaves as many as before, stops the loop; so does a cap far above any batch.
+      for (let round = 0; round < 50; round++) {
+        const r = await refundBatchOrders(batch.id, reason);
+        done += r.refunded;
+        setProgress(`${done} ${done === 1 ? "order" : "orders"} refunded, ${r.left} left.`);
+        if (r.left === 0) return true;
+        if (r.refunded === 0 || r.left >= before) {
+          const why = r.failed.map((f) => `${f.number}: ${f.message}`).join(" ");
+          setError("root", { message: why || `${r.left} orders still hold pieces and could not be refunded here.` });
+          return false;
+        }
+        before = r.left;
+      }
+      setError("root", { message: "Some orders are still left. Try calling off again." });
+      return false;
+    } catch (e) {
+      showApiError(e, setError, ["reason"]);
+      return false;
+    } finally {
+      setRefunding(false);
+      void qc.invalidateQueries({ queryKey: ["orders"] });
+    }
+  };
+  const submit = handleSubmit(async (v) => {
+    if (held && !(await refundAll(v.reason))) return;
+    run.mutate({ action: "call_off", body: v }, { onSuccess: () => onDone(held ? `${batch.label} is called off and its orders are refunded.` : `${batch.label} is called off.`), onError: (e) => {
+        showApiError(e, setError, ["reason"]);
+        // A shopper paid since the page loaded: read the batch again so the next press refunds that order too.
+        if (e instanceof ApiError && e.code === "PIECES_RESERVED") void qc.invalidateQueries({ queryKey: batchKeys.detail(batch.id) });
+      },
+    });
+  });
   const back = batch.state === "planned" ? "" : ` ${batch.product_name} goes back to Notify me on the store.`;
+  const refunds = held ? ` Its ${batch.held} reserved ${batch.held === 1 ? "piece belongs" : "pieces belong"} to paid orders, so each order is cancelled and refunded in full and its shopper is emailed. This cannot be undone.` : "";
+  const pending = refunding || run.isPending;
   return (
     <FormModal
       open
       onOpenChange={(o) => !o && onClose()}
       title={`Call off ${batch.label}?`}
-      description={`The batch ends for good.${back}`}
-      submitLabel="Call off"
-      savingLabel="Calling off"
+      description={`The batch ends for good.${back}${refunds}`}
+      submitLabel={held ? "Call off and refund" : "Call off"}
+      savingLabel={refunding ? "Refunding" : "Calling off"}
       destructive
-      pending={run.isPending}
+      pending={pending}
       error={errors.root?.message}
       onSubmit={() => void submit()}
     >
-      <FormField id={reasonId} label="Why" error={errors.reason?.message}>
-        <Textarea {...fieldProps(reasonId, errors.reason?.message)} {...register("reason")} rows={3} autoFocus disabled={run.isPending} className="text-base sm:text-sm" />
+      <FormField id={reasonId} label="Why" error={errors.reason?.message} hint={held ? "Shown on each order's timeline too." : undefined}>
+        <Textarea {...fieldProps(reasonId, errors.reason?.message, held)} {...register("reason")} rows={3} autoFocus disabled={pending} className="text-base sm:text-sm" />
       </FormField>
+      {progress ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {progress}
+        </p>
+      ) : null}
     </FormModal>
   );
 }

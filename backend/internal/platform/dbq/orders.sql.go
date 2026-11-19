@@ -11,6 +11,66 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const batchHeldOrders = `-- name: BatchHeldOrders :one
+SELECT count(DISTINCT x.order_id)::int FROM catalog.batch_pieces x WHERE x.batch_id = $1::uuid AND x.state = 'held'
+`
+
+// How many orders still hold pieces of a batch.
+func (q *Queries) BatchHeldOrders(ctx context.Context, batchID string) (int32, error) {
+	row := q.db.QueryRow(ctx, batchHeldOrders, batchID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const batchOrdersToRefund = `-- name: BatchOrdersToRefund :many
+SELECT o.id::text AS id, o.number, o.created_at
+FROM commerce.orders o
+WHERE o.status = 'paid'
+  AND EXISTS (SELECT 1 FROM catalog.batch_pieces x WHERE x.batch_id = $1::uuid AND x.order_id = o.id AND x.state = 'held')
+ORDER BY o.created_at, o.id
+LIMIT 100
+`
+
+type BatchOrdersToRefundRow struct {
+	ID        string             `json:"id"`
+	Number    *string            `json:"number"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+// The paid orders still holding pieces of a batch, oldest first, for calling the batch off.
+func (q *Queries) BatchOrdersToRefund(ctx context.Context, batchID string) ([]BatchOrdersToRefundRow, error) {
+	rows, err := q.db.Query(ctx, batchOrdersToRefund, batchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BatchOrdersToRefundRow{}
+	for rows.Next() {
+		var i BatchOrdersToRefundRow
+		if err := rows.Scan(&i.ID, &i.Number, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const batchState = `-- name: BatchState :one
+SELECT b.state FROM catalog.batches b WHERE b.id = $1::uuid
+`
+
+// A batch's state, so its orders are refunded only while it can still be called off.
+func (q *Queries) BatchState(ctx context.Context, batchID string) (string, error) {
+	row := q.db.QueryRow(ctx, batchState, batchID)
+	var state string
+	err := row.Scan(&state)
+	return state, err
+}
+
 const orderEmails = `-- name: OrderEmails :many
 SELECT e.kind, e.status, e.at FROM commerce.order_emails e WHERE e.order_id = $1::uuid ORDER BY e.at, e.id
 `
