@@ -94,13 +94,13 @@ func (s *Service) issueReset(ctx context.Context, email string) error {
 		return nil // invited people use their invite link; disabled people cannot get back in this way; a QA account is not here
 	}
 	link, expires, held, err := s.makeReset(ctx, st, "", "")
-	if err != nil || held {
+	if err != nil || held != "" {
 		return err
 	}
 	// The send outlives a visitor who closes the page, but not the limit.
 	sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), resetSendLimit)
 	defer cancel()
-	_ = s.sendResetEmail(sendCtx, st.FullName, st.Email, "", link, expires) // logged inside; the answer never says
+	_ = s.sendResetEmail(sendCtx, nil, st.FullName, st.Email, "", link, expires) // logged inside; the answer never says
 	return nil
 }
 
@@ -108,52 +108,84 @@ func (s *Service) issueReset(ctx context.Context, email string) error {
 // says plainly what happened, since the asker already sees the team. The link goes only to the member's inbox and
 // is never shown to the asker, because it sets a password without asking for 2FA.
 func (s *Service) SendResetFor(ctx context.Context, byID, byName, staffID string) error {
+	if strings.TrimSpace(byID) == "" {
+		return errors.New("send reset: who sent it is required") // the audit and the email name the sender
+	}
 	st, err := s.q.GetStaffByID(ctx, staffID)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && s.qaBlocked(st.Email)) {
 		return &httpapi.Problem{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "That team member was not found."}
 	}
 	if err != nil {
 		return fmt.Errorf("find account: %w", err)
 	}
-	switch {
-	case st.Status == "invited" || (st.Status == "active" && st.PasswordHash == nil):
-		return &httpapi.Problem{Status: http.StatusConflict, Code: "NOT_JOINED", Message: st.FullName + " has not joined yet. Send them a new invite instead."}
-	case st.Status != "active":
-		return &httpapi.Problem{Status: http.StatusConflict, Code: "DISABLED", Message: st.FullName + " is disabled. Enable them first."}
+	if p := notResettable(st); p != nil {
+		return p
 	}
-	if !s.emailReady(ctx) {
+	m, ready := s.readyMailer(ctx)
+	if !ready {
 		return &httpapi.Problem{Status: http.StatusConflict, Code: "EMAIL_NOT_SET_UP", Message: "Email is not set up, so no link can be sent. Add Resend or Gmail in Integrations first."}
 	}
 	link, expires, held, err := s.makeReset(ctx, st, byID, byName)
 	if err != nil {
 		return err
 	}
-	if held {
+	switch held {
+	case heldRecent:
 		return &httpapi.Problem{Status: http.StatusTooManyRequests, Code: "RESET_JUST_SENT", RetryAfter: resetGap,
-			Message: "A reset link went to " + st.FullName + " moments ago. Ask them to check their inbox, or try again in a minute."}
+			Message: "A reset link was made for " + st.FullName + " less than a minute ago. If it has not arrived, try again in a minute."}
+	case heldHour:
+		return &httpapi.Problem{Status: http.StatusTooManyRequests, Code: "RESET_LIMIT", RetryAfter: time.Hour,
+			Message: st.FullName + " has been sent " + fmt.Sprint(resetPerHour) + " reset links in the last hour. Try again later."}
+	case heldGone:
+		if now, err := s.q.GetStaffByID(ctx, staffID); err == nil {
+			if p := notResettable(now); p != nil {
+				return p
+			}
+		}
+		return &httpapi.Problem{Status: http.StatusConflict, Code: "CHANGED", Message: "This person changed a moment ago. Refresh the page and try again."}
 	}
-	if err := s.sendResetEmail(ctx, st.FullName, st.Email, byName, link, expires); err != nil {
-		return &httpapi.Problem{Status: http.StatusServiceUnavailable, Code: "EMAIL_FAILED", Message: "The email could not be sent. Check email in Integrations and try again."}
+	sendCtx, cancel := context.WithTimeout(ctx, resetSendLimit)
+	defer cancel()
+	if err := s.sendResetEmail(sendCtx, &m, st.FullName, st.Email, byName, link, expires); err != nil {
+		return &httpapi.Problem{Status: http.StatusServiceUnavailable, Code: "EMAIL_FAILED", Message: "The email could not be sent. Check email in Integrations, then try again in a minute."}
 	}
 	return nil
 }
 
-// emailReady says whether a sender is set up right now.
-func (s *Service) emailReady(ctx context.Context) bool {
+// notResettable is why st cannot be sent a reset link, or nil when they can.
+func notResettable(st dbq.AdminStaffUser) *httpapi.Problem {
+	switch {
+	case st.Status == "invited" || (st.Status == "active" && st.PasswordHash == nil):
+		return &httpapi.Problem{Status: http.StatusConflict, Code: "NOT_JOINED", Message: st.FullName + " has not joined yet. Send them a new invite instead."}
+	case st.Status != "active":
+		return &httpapi.Problem{Status: http.StatusConflict, Code: "DISABLED", Message: st.FullName + " is disabled. Enable them first."}
+	}
+	return nil
+}
+
+// readyMailer reads the email settings once; ready is false when no sender is set up.
+func (s *Service) readyMailer(ctx context.Context) (Mailer, bool) {
 	if s.mailer == nil {
-		return false
+		return Mailer{}, false
 	}
 	m, err := s.mailer(ctx)
-	return err == nil && m.Sender != nil
+	return m, err == nil && m.Sender != nil
 }
+
+// Why makeReset made no link.
+const (
+	heldRecent = "recent" // one went out under resetGap ago
+	heldHour   = "hour"   // resetPerHour already in the last hour
+	heldGone   = "gone"   // the person was disabled or reset meanwhile
+)
 
 // makeReset replaces st's open links with a new one and audits who asked (byID empty: the person themselves).
 // The row is locked while recent links are counted, so parallel requests cannot all slip under the limits; held
-// says a link went out too recently and nothing was made.
-func (s *Service) makeReset(ctx context.Context, st dbq.AdminStaffUser, byID, byName string) (link string, expires time.Time, held bool, err error) {
+// says why nothing was made ("" when a link was).
+func (s *Service) makeReset(ctx context.Context, st dbq.AdminStaffUser, byID, byName string) (link string, expires time.Time, held string, err error) {
 	token, err := NewToken()
 	if err != nil {
-		return "", time.Time{}, false, err
+		return "", time.Time{}, "", err
 	}
 	now := s.now()
 	expires = now.Add(resetLife)
@@ -168,7 +200,7 @@ func (s *Service) makeReset(ctx context.Context, st dbq.AdminStaffUser, byID, by
 			return fmt.Errorf("lock account: %w", err)
 		}
 		if locked.Status != "active" || locked.PasswordHash == nil {
-			held = true
+			held = heldGone
 			return nil
 		}
 		recent, err := q.PasswordResetsSince(ctx, dbq.PasswordResetsSinceParams{StaffID: st.ID, Since: now.Add(-resetGap)})
@@ -179,8 +211,12 @@ func (s *Service) makeReset(ctx context.Context, st dbq.AdminStaffUser, byID, by
 		if err != nil {
 			return fmt.Errorf("count reset links: %w", err)
 		}
-		if recent > 0 || hour >= resetPerHour {
-			held = true
+		if recent > 0 {
+			held = heldRecent
+			return nil
+		}
+		if hour >= resetPerHour {
+			held = heldHour
 			return nil
 		}
 		if err := q.EndPasswordResets(ctx, dbq.EndPasswordResetsParams{At: now, StaffID: st.ID}); err != nil {
@@ -195,28 +231,27 @@ func (s *Service) makeReset(ctx context.Context, st dbq.AdminStaffUser, byID, by
 		})
 	})
 	if err != nil {
-		return "", time.Time{}, false, err
+		return "", time.Time{}, "", err
 	}
-	if held {
-		slog.InfoContext(ctx, "Password reset link held back, one was sent moments ago", "person", st.FullName)
-		return "", time.Time{}, true, nil
+	if held != "" {
+		slog.InfoContext(ctx, "Password reset link held back", "person", st.FullName, "why", held)
+		return "", time.Time{}, held, nil
 	}
 	link = strings.TrimRight(s.set.PublicBaseURL, "/") + "/reset/" + token
 	if s.set.Dev {
 		slog.InfoContext(ctx, "Password reset link for "+st.FullName, "url", link)
 	}
-	return link, expires, false, nil
+	return link, expires, "", nil
 }
 
-// sendResetEmail emails the link; by is who sent it from the Team page, empty when the person asked.
-func (s *Service) sendResetEmail(ctx context.Context, name, to, by, link string, expires time.Time) error {
-	if s.mailer == nil {
+// sendResetEmail emails the link; by is who sent it from the Team page, empty when the person asked. ready is the
+// sender already read, or nil to read it now.
+func (s *Service) sendResetEmail(ctx context.Context, ready *Mailer, name, to, by, link string, expires time.Time) error {
+	m, ok := Mailer{}, ready != nil
+	if ok {
+		m = *ready
+	} else if m, ok = s.readyMailer(ctx); !ok {
 		slog.WarnContext(ctx, "Password reset email not sent, email is not set up")
-		return errors.New("email not set up")
-	}
-	m, err := s.mailer(ctx)
-	if err != nil || m.Sender == nil {
-		slog.WarnContext(ctx, "Password reset email not sent, email is not set up", "error", err)
 		return errors.New("email not set up")
 	}
 	if _, err := m.Sender.Send(ctx, resetMessage(m.From, to, name, by, link, expires)); err != nil {

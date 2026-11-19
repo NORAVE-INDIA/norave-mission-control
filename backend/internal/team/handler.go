@@ -100,7 +100,7 @@ func (h *handler) sendReset(w http.ResponseWriter, r *http.Request) {
 		httpapi.Fail(w, r, notFound())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), dbTimeout+15*time.Second) // the email is sent inside the request
+	ctx, cancel := context.WithTimeout(r.Context(), dbTimeout+10*time.Second) // the email is sent inside the request, capped at 8 seconds
 	defer cancel()
 	if err := h.s.SendPasswordReset(ctx, actorOf(r), id); err != nil {
 		httpapi.Fail(w, r, err)
