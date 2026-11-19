@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 
+import { TitleIcon } from "@/components/shared/title-icon";
 import { cn } from "@/lib/utils";
 
 type PanelProps = {
@@ -21,7 +22,7 @@ export function Panel({ title, icon: Icon, description, action, stackAction, chi
       <header className={cn("flex items-start justify-between gap-4 border-b border-border px-4 py-3 sm:px-5", stackAction && "flex-col gap-3 sm:flex-row sm:gap-4")}>
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
-            {Icon ? <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} /> : null}
+            {Icon ? <TitleIcon icon={Icon} /> : null}
             {title}
           </h2>
           {description ? <p className="mt-0.5 text-xs text-muted-foreground">{description}</p> : null}

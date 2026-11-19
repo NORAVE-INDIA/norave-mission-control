@@ -6,6 +6,7 @@ import { History, IndianRupee, Mail, MapPin, RotateCcw, ShoppingBag, type Lucide
 import { CopyButton } from "@/components/shared/copy-button";
 import { DetailSheet } from "@/components/shared/detail-sheet";
 import { Timeline, type TimelineItem } from "@/components/shared/timeline";
+import { TitleIcon } from "@/components/shared/title-icon";
 import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -30,7 +31,7 @@ function Part({ title, icon: Icon, children }: { title: string; icon: LucideIcon
   return (
     <section className="border-b border-border p-4 last:border-b-0 sm:p-5">
       <h3 className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
-        <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
+        <TitleIcon icon={Icon} />
         {title}
       </h3>
       {children}

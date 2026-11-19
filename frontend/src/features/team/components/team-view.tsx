@@ -101,7 +101,7 @@ export function TeamView() {
       <p role="status" aria-live="polite" className={notice || problem || renew.isPending ? "mb-4 border border-border bg-surface px-4 py-3 text-sm text-foreground" : "sr-only"}>
         {problem ?? (renew.isPending ? "Creating a new invite link" : notice)}
       </p>
-      <Panel title="Members" description={team.data ? `${team.data.items.length} in the team` : undefined} className="[&>div]:p-0">
+      <Panel title="Members" icon={Users} description={team.data ? `${team.data.items.length} in the team` : undefined} className="[&>div]:p-0">
         {team.isPending ? (
           <EntityTableSkeleton columns={5} />
         ) : team.isError ? (

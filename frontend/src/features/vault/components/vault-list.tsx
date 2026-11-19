@@ -1,3 +1,5 @@
+import { FolderLock } from "lucide-react";
+
 import { Panel } from "@/components/shared/panel";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 
@@ -19,7 +21,7 @@ export function VaultList({ items, ...actions }: Props) {
   return (
     <div className="flex flex-col gap-6">
       {groupByCategory(items).map((g) => (
-        <Panel key={g.category} title={g.category} description={g.items.length === 1 ? "1 item" : `${g.items.length} items`} className="[&>div]:p-0">
+        <Panel key={g.category} title={g.category} icon={FolderLock} description={g.items.length === 1 ? "1 item" : `${g.items.length} items`} className="[&>div]:p-0">
           <ul className="divide-y divide-border">
             {g.items.map((item) => (
               <VaultRow key={item.id} item={item} {...actions} />

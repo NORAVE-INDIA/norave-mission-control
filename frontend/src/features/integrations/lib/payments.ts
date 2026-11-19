@@ -1,3 +1,5 @@
+import { FlaskConical, IndianRupee, TestTube } from "lucide-react";
+
 import type { ChoiceOption } from "@/components/shared/choice-toggle";
 
 import type { Payments, PaymentsEngine } from "../api/schemas";
@@ -16,9 +18,9 @@ export function engineOptions(p: Payments, rights: SwitchRights): ChoiceOption<P
   // Someone who may not turn real payments off cannot leave that position either.
   const locked = !rights.canSwitch || (p.engine === "razorpay_live" && !rights.canLive);
   return [
-    { value: "simulator", label: ENGINE_LABEL.simulator, description: "Our own test window. No money moves.", disabled: locked },
-    { value: "razorpay_test", label: ENGINE_LABEL.razorpay_test, description: "Razorpay's window with test keys. No money moves.", disabled: locked || !keysFor("test") },
-    { value: "razorpay_live", label: ENGINE_LABEL.razorpay_live, description: "Razorpay with live keys. Shoppers pay for real.", disabled: locked || !rights.canLive || !keysFor("live") },
+    { value: "simulator", label: ENGINE_LABEL.simulator, icon: FlaskConical, description: "Our own test window. No money moves.", disabled: locked },
+    { value: "razorpay_test", label: ENGINE_LABEL.razorpay_test, icon: TestTube, description: "Razorpay's window with test keys. No money moves.", disabled: locked || !keysFor("test") },
+    { value: "razorpay_live", label: ENGINE_LABEL.razorpay_live, icon: IndianRupee, description: "Razorpay with live keys. Shoppers pay for real.", disabled: locked || !rights.canLive || !keysFor("live") },
   ];
 }
 

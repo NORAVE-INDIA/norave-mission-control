@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { MapPin, UserRound } from "lucide-react";
 
 import { PxSelect } from "@/components/shared/px-select";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -56,7 +57,7 @@ export function InvoiceBuyer({ v, set, setShipSame, errors, states, homeState, d
       : `Place of supply ${placeName} (${place}). Another state, so IGST.`;
   return (
     <>
-      <Section title="Buyer" text="A business buyer adds its GSTIN so it can claim the tax back.">
+      <Section title="Buyer" icon={UserRound} text="A business buyer adds its GSTIN so it can claim the tax back.">
         <div className="grid gap-x-4 gap-y-1 md:grid-cols-2">
           <Field id={`${id}-name`} label="Name" value={v.buyer_name} onChange={set("buyer_name")} error={errors.buyer_name} max={120} disabled={disabled} autoComplete="off" />
           <Field id={`${id}-gstin`} label="GSTIN" value={v.buyer_gstin} onChange={set("buyer_gstin")} error={errors.buyer_gstin} hint="Only for a business buyer" max={15} upper disabled={disabled} autoComplete="off" />
@@ -65,7 +66,7 @@ export function InvoiceBuyer({ v, set, setShipSame, errors, states, homeState, d
         </div>
       </Section>
 
-      <Section title="Addresses" text={supply}>
+      <Section title="Addresses" icon={MapPin} text={supply}>
         <div className="grid gap-x-4 gap-y-1 md:grid-cols-2">
           <Field id={`${id}-b1`} label="Billing address" value={v.bill_line1} onChange={set("bill_line1")} error={errors.bill_line1} max={120} disabled={disabled} className="md:col-span-2" autoComplete="off" />
           <Field id={`${id}-b2`} label="Address line 2" value={v.bill_line2} onChange={set("bill_line2")} error={errors.bill_line2} hint="Optional" max={120} disabled={disabled} className="md:col-span-2" autoComplete="off" />

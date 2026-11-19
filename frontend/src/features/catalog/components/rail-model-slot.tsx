@@ -1,6 +1,6 @@
 "use client";
 
-import { Box } from "lucide-react";
+import { Box, Images } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
@@ -114,8 +114,8 @@ export function RailModelSlot({ item, onBusy, onSaved }: { item: ClothingItem; o
 export function RailShowSwitch({ item, disabled }: { item: ClothingItem; disabled: boolean }) {
   const save = useRailShow(item.product_id);
   const options = [
-    { value: "pictures" as const, label: "Pictures", description: item.pictures.front ? "The cut-outs" : "The photo in a frame" },
-    { value: "model" as const, label: "3D model", description: item.model ? "The real 3D piece" : "Upload one below first", disabled: !item.model },
+    { value: "pictures" as const, label: "Pictures", icon: Images, description: item.pictures.front ? "The cut-outs" : "The photo in a frame" },
+    { value: "model" as const, label: "3D model", icon: Box, description: item.model ? "The real 3D piece" : "Upload one below first", disabled: !item.model },
   ];
   return (
     <div className="grid gap-1.5">

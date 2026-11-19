@@ -1,5 +1,7 @@
 "use client";
 
+import { TriangleAlert } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -52,7 +54,10 @@ export function FormModal({
     >
       <DialogContent showCloseButton={!pending} className="sm:max-w-md">
         <DialogHeader className="pr-8">
-          <DialogTitle className="font-display text-lg leading-snug">{title}</DialogTitle>
+          <DialogTitle className="flex items-start gap-2 font-display text-lg leading-snug">
+            {destructive ? <TriangleAlert aria-hidden className="mt-1 size-4 shrink-0 text-danger" strokeWidth={1.5} /> : null}
+            {title}
+          </DialogTitle>
           {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
         <form

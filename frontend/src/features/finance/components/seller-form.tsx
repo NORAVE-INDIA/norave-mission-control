@@ -1,6 +1,6 @@
 "use client";
 
-import { ImagePlus, PenLine } from "lucide-react";
+import { Building2, Hash, ImagePlus, MapPin, PenLine, Signature, Type } from "lucide-react";
 import { useId, useState } from "react";
 
 import { MediaPicker } from "@/components/shared/media-picker";
@@ -118,7 +118,7 @@ export function SellerForm({ seller, canManage, onSaved }: Props) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-5">
       <fieldset disabled={locked} className="m-0 grid min-w-0 gap-5 border-0 p-0">
-        <Section title="Business" text="As on the GST registration certificate.">
+        <Section title="Business" icon={Building2} text="As on the GST registration certificate.">
           <div className="grid gap-x-4 md:grid-cols-2">
             <Field id={`${id}-legal`} label="Legal name" value={v.legal_name} onChange={set("legal_name")} error={errors.legal_name} max={120} />
             <Field id={`${id}-trade`} label="Trade name" value={v.trade_name} onChange={set("trade_name")} error={errors.trade_name} max={120} />
@@ -135,7 +135,7 @@ export function SellerForm({ seller, canManage, onSaved }: Props) {
           </div>
         </Section>
 
-        <Section title="Address" text="Printed under the name on every invoice. The state comes from the GSTIN.">
+        <Section title="Address" icon={MapPin} text="Printed under the name on every invoice. The state comes from the GSTIN.">
           <div className="grid gap-x-4 md:grid-cols-2">
             <Field id={`${id}-a1`} label="Address line 1" value={v.address_line1} onChange={set("address_line1")} error={errors.address_line1} max={120} />
             <Field id={`${id}-a2`} label="Address line 2" value={v.address_line2} onChange={set("address_line2")} error={errors.address_line2} max={120} hint="Optional." />
@@ -146,7 +146,7 @@ export function SellerForm({ seller, canManage, onSaved }: Props) {
           </div>
         </Section>
 
-        <Section title="Logo and signature" text="The signature sits over the signatory's name at the foot of the invoice.">
+        <Section title="Logo and signature" icon={Signature} text="The signature sits over the signatory's name at the foot of the invoice.">
           <div className="grid gap-2">
             <span className="text-sm font-medium text-foreground">Logo</span>
             <LogoChoice assetId={v.logo_asset_id} savedUrl={profile?.logo_url ?? null} disabled={locked} onPick={() => setPicking(true)} onRemove={() => setV((old) => ({ ...old, logo_asset_id: null }))} />
@@ -182,7 +182,7 @@ export function SellerForm({ seller, canManage, onSaved }: Props) {
           </div>
         </Section>
 
-        <Section title="Invoice numbers" text="One series per financial year, April to March. Numbers are given only when an invoice is issued, so there are no gaps.">
+        <Section title="Invoice numbers" icon={Hash} text="One series per financial year, April to March. Numbers are given only when an invoice is issued, so there are no gaps.">
           <div className="grid items-start gap-x-4 md:grid-cols-2">
             <Field id={`${id}-prefix`} label="Series letters" value={v.series_prefix} onChange={set("series_prefix")} error={errors.series_prefix} max={4} upper hint="2 to 4 capital letters." />
             <div className="grid gap-1.5">
@@ -192,7 +192,7 @@ export function SellerForm({ seller, canManage, onSaved }: Props) {
           </div>
         </Section>
 
-        <Section title="Words on the invoice">
+        <Section title="Words on the invoice" icon={Type}>
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-terms`}>Terms</Label>
             <Textarea id={`${id}-terms`} value={v.terms} maxLength={600} rows={4} onChange={(e) => set("terms")(e.target.value)} aria-invalid={!!errors.terms} />

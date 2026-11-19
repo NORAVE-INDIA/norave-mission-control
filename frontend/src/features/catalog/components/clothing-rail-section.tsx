@@ -1,9 +1,10 @@
 "use client";
 
-import { Shirt } from "lucide-react";
+import { GalleryHorizontal, Shirt } from "lucide-react";
 import Link from "next/link";
 import { memo, useCallback, useState } from "react";
 
+import { TitleIcon } from "@/components/shared/title-icon";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SortableList } from "@/components/shared/sortable-list";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +16,7 @@ import { useAddToClothingRail, useRemoveFromClothingRail, useReorderClothingRail
 import { AddProductsDialog } from "./add-products-dialog";
 import { ProductThumb } from "./product-row-parts";
 import { RailPicturesDialog } from "./rail-pictures-dialog";
+import { RailPreview } from "./rail-preview";
 
 const BUTTON = "h-11 px-4 sm:h-9";
 
@@ -85,7 +87,7 @@ export function ClothingRailSection({ items, max, canManage, onNotice, onProblem
   return (
     <section aria-labelledby="clothing-heading" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 id="clothing-heading" className="font-display text-lg text-foreground">On the clothing rail</h2>
+        <h2 id="clothing-heading" className="flex items-center gap-2 font-display text-lg text-foreground"><TitleIcon icon={GalleryHorizontal} />On the clothing rail</h2>
         <div className="flex items-center gap-3">
           <span className="text-xs text-muted-foreground tabular-nums">{`${items.length} of ${max}`}</span>
           {canManage ? (
@@ -102,20 +104,25 @@ export function ClothingRailSection({ items, max, canManage, onNotice, onProblem
             icon={Shirt}
             title="Nothing hangs on the clothing rail yet"
             text="Add jackets, shirts or any other product, then give each its cut-out pictures."
-            action={canManage ? <Button className={BUTTON} onClick={() => setAdding(true)}>Add products</Button> : undefined}
+            action={canManage ? <Button className={BUTTON} disabled={add.isPending} onClick={() => setAdding(true)}>{add.isPending ? "Adding" : "Add products"}</Button> : undefined}
           />
         </div>
       ) : (
-        <SortableList
-          items={items}
-          getId={(i) => i.product_id}
-          getLabel={(i) => i.name}
-          label="Clothing rail products, in rail order"
-          pending={reorder.isPending}
-          readOnly={!canManage}
-          onReorder={onReorder}
-          renderItem={(i) => <ClothingRow item={i} canManage={canManage} onPictures={onPictures} onRemove={onRemove} />}
-        />
+        <>
+          <RailPreview items={items} look="clothing" canMove={canManage} pending={reorder.isPending} onReorder={onReorder} />
+          <SortableList
+            items={items}
+            getId={(i) => i.product_id}
+            getLabel={(i) => i.name}
+            label="Clothing rail products, in rail order"
+            pending={reorder.isPending}
+            readOnly={!canManage}
+            draggable
+            dragLimit={max + 1}
+            onReorder={onReorder}
+            renderItem={(i) => <ClothingRow item={i} canManage={canManage} onPictures={onPictures} onRemove={onRemove} />}
+          />
+        </>
       )}
       <AddProductsDialog
         open={adding}
@@ -124,7 +131,7 @@ export function ClothingRailSection({ items, max, canManage, onNotice, onProblem
         title="Add to the clothing rail"
         description="Tick the products to hang on the clothing rail. They go at the end, in the order you tick them."
         alreadyText="Already on the clothing rail"
-        max={max - items.length}
+        max={max}
         onPick={(ids) => {
           onProblem(null);
           add.mutate(ids, {

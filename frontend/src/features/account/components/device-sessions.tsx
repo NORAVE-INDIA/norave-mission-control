@@ -1,6 +1,6 @@
 "use client";
 
-import { Laptop, Smartphone } from "lucide-react";
+import { Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
 import { memo, useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -55,7 +55,7 @@ export function DeviceSessions() {
 
   return (
     <Panel
-      title="Where you are signed in"
+      title="Where you are signed in" icon={MonitorSmartphone}
       description="Sign out any you do not recognise."
       className="[&>div]:p-0"
       action={
