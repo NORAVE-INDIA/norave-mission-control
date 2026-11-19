@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState } from "react";
+import { CalendarDays, FilePlus, ListOrdered } from "lucide-react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -189,7 +190,7 @@ export function InvoiceEditor({ invoice, initialSource }: Props) {
           </p>
         ) : null}
 
-        <Section title="Start" text="Where this sale came from.">
+        <Section title="Start" icon={FilePlus} text="Where this sale came from.">
           <Tabs className="min-w-0 overflow-x-auto overscroll-x-contain" value={v.source} onValueChange={(s) => !locked && setV((old) => ({ ...old, source: String(s), reference: s === "order" || s === "amazon_order" ? old.reference : "" }))}>
             <TabsList aria-label="Where this sale came from" className="w-max">
               {STARTS.map((s) => (
@@ -224,7 +225,7 @@ export function InvoiceEditor({ invoice, initialSource }: Props) {
 
         <InvoiceBuyer v={v} set={set} setShipSame={(same) => setV((old) => ({ ...old, ship_same: same }))} errors={errors} states={states} homeState={homeState} disabled={locked} />
 
-        <Section title="Lines" text="Prices include GST. The tax is taken out of them, line by line, after any discount.">
+        <Section title="Lines" icon={ListOrdered} text="Prices include GST. The tax is taken out of them, line by line, after any discount.">
           <InvoiceLines lines={v.lines} taxes={taxes} errors={errors} disabled={locked} onChange={setLines} />
           <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 border-t border-border pt-3 text-sm sm:ml-auto sm:min-w-72" aria-live="polite">
             <dt className="text-muted-foreground">Taxable value</dt>
@@ -236,7 +237,7 @@ export function InvoiceEditor({ invoice, initialSource }: Props) {
           </dl>
         </Section>
 
-        <Section title="Date and note">
+        <Section title="Date and note" icon={CalendarDays}>
           <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
             <div className="grid min-w-0 content-start gap-1.5">
               <Label htmlFor={`${fid}-date`}>Invoice date</Label>
