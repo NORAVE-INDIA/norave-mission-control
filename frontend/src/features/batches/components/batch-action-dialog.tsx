@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/client";
 
-import { batchKeys, refundBatchOrders, useBatchAction } from "../api/hooks";
+import { batchKeys, batchStep, readBatch, refundBatchOrders, useBatchAction } from "../api/hooks";
 import type { BatchAction, BatchDetail } from "../api/schemas";
 import { dayLabel, sizeLabel } from "../lib/batch";
 import { showApiError } from "./batch-plan-dialog";
@@ -162,7 +162,6 @@ const callOffSchema = z.object({ reason: z.string().trim().min(3, "Say why, in a
 
 function CallOff({ batch, onClose, onDone }: Props) {
   const reasonId = useId();
-  const run = useBatchAction(batch.id, batch.version);
   const qc = useQueryClient();
   const [refunding, setRefunding] = useState(false);
   const [progress, setProgress] = useState("");
@@ -175,7 +174,6 @@ function CallOff({ batch, onClose, onDone }: Props) {
   const held = batch.held > 0;
   // Every paid order holding a piece is refunded first, in rounds, then the batch is called off.
   const refundAll = async (reason: string) => {
-    setRefunding(true);
     let done = 0;
     let before = Infinity;
     try {
@@ -197,23 +195,38 @@ function CallOff({ batch, onClose, onDone }: Props) {
     } catch (e) {
       showApiError(e, setError, ["reason"]);
       return false;
-    } finally {
-      setRefunding(false);
-      void qc.invalidateQueries({ queryKey: ["orders"] });
     }
   };
-  const submit = handleSubmit(async (v) => {
-    if (held && !(await refundAll(v.reason))) return;
-    run.mutate({ action: "call_off", body: v }, { onSuccess: () => onDone(held ? `${batch.label} is called off and its orders are refunded.` : `${batch.label} is called off.`), onError: (e) => {
-        showApiError(e, setError, ["reason"]);
-        // A shopper paid since the page loaded: read the batch again so the next press refunds that order too.
-        if (e instanceof ApiError && e.code === "PIECES_RESERVED") void qc.invalidateQueries({ queryKey: batchKeys.detail(batch.id) });
-      },
-    });
-  });
+  // Reservations close first so nobody new reserves, then the orders are refunded and the batch is called off with
+  // its latest version. A payment that slipped in before the close gets one more round.
+  const callOff = async (reason: string) => {
+    setRefunding(true);
+    try {
+      let b = batch;
+      if (b.held > 0 && b.state === "open") b = await batchStep(b.id, "close", b.version);
+      for (let attempt = 0; ; attempt++) {
+        if ((b.held > 0 || attempt > 0) && !(await refundAll(reason))) return;
+        b = await readBatch(b.id);
+        try {
+          const out = await batchStep(b.id, "call_off", b.version, { reason });
+          qc.setQueryData(batchKeys.detail(out.id), out);
+          onDone(held || attempt > 0 ? `${batch.label} is called off and its orders are refunded.` : `${batch.label} is called off.`);
+          return;
+        } catch (e) {
+          if (!(e instanceof ApiError && e.code === "PIECES_RESERVED") || attempt >= 2) throw e;
+        }
+      }
+    } catch (e) {
+      showApiError(e, setError, ["reason"]);
+    } finally {
+      setRefunding(false);
+      for (const key of [batchKeys.all, ["catalog"], ["people"], ["orders"]]) void qc.invalidateQueries({ queryKey: key });
+    }
+  };
+  const submit = handleSubmit((v) => callOff(v.reason));
   const back = batch.state === "planned" ? "" : ` ${batch.product_name} goes back to Notify me on the store.`;
-  const refunds = held ? ` Its ${batch.held} reserved ${batch.held === 1 ? "piece belongs" : "pieces belong"} to paid orders, so each order is cancelled and refunded in full and its shopper is emailed. This cannot be undone.` : "";
-  const pending = refunding || run.isPending;
+  const refunds = held ? ` Its ${batch.held} reserved ${batch.held === 1 ? "piece belongs" : "pieces belong"} to paid orders, so reservations close first, then each order is cancelled and refunded in full and its shopper is emailed. This cannot be undone.` : "";
+  const pending = refunding;
   return (
     <FormModal
       open
@@ -221,7 +234,7 @@ function CallOff({ batch, onClose, onDone }: Props) {
       title={`Call off ${batch.label}?`}
       description={`The batch ends for good.${back}${refunds}`}
       submitLabel={held ? "Call off and refund" : "Call off"}
-      savingLabel={refunding ? "Refunding" : "Calling off"}
+      savingLabel={progress ? "Refunding" : "Calling off"}
       destructive
       pending={pending}
       error={errors.root?.message}

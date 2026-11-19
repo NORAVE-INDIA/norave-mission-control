@@ -152,6 +152,7 @@ describe("A batch", () => {
   it("refunds every order of a batch with reserved pieces in rounds, then calls it off", async () => {
     let round = 0;
     const { calls } = stubApi([
+      (url) => (url.endsWith("/close") ? [200, detail({ state: "closed", held: 3, version: 4 })] : undefined),
       (url) => (url.endsWith("/refund-orders") ? [200, ++round === 1 ? { refunded: 2, left: 1, failed: [] } : { refunded: 1, left: 0, failed: [] }] : undefined),
       (url) => (url.endsWith("/call-off") ? [200, detail({ state: "called_off", actions: [], held: 0 })] : undefined),
       (url) => (url.endsWith("/v1/batches/b1") ? [200, detail({ held: 3 })] : undefined),
@@ -163,13 +164,14 @@ describe("A batch", () => {
     await userEvent.type(within(dialog).getByLabelText("Why"), "Maker let us down");
     await userEvent.click(within(dialog).getByRole("button", { name: "Call off and refund" }));
     expect(await screen.findByText(/called off and its orders are refunded/)).toBeInTheDocument();
-    const urls = calls.map((c) => c.url).filter((u) => u.endsWith("/refund-orders") || u.endsWith("/call-off"));
-    expect(urls.map((u) => u.split("/").pop())).toEqual(["refund-orders", "refund-orders", "call-off"]);
+    const urls = calls.map((c) => c.url).filter((u) => /\/(close|refund-orders|call-off)$/.test(u));
+    expect(urls.map((u) => u.split("/").pop())).toEqual(["close", "refund-orders", "refund-orders", "call-off"]);
     expect(JSON.parse(String(calls.find((c) => c.url.endsWith("/refund-orders"))?.init.body))).toEqual({ reason: "Maker let us down" });
   });
 
   it("stops and names the order when a refund will not go through", async () => {
     const { calls } = stubApi([
+      (url) => (url.endsWith("/close") ? [200, detail({ state: "closed", held: 1 })] : undefined),
       (url) => (url.endsWith("/refund-orders") ? [200, { refunded: 0, left: 1, failed: [{ number: "NRV-1042", message: "It may be packed already." }] }] : undefined),
       (url) => (url.endsWith("/v1/batches/b1") ? [200, detail({ held: 1 })] : undefined),
     ]);
@@ -182,20 +184,21 @@ describe("A batch", () => {
     expect(calls.some((c) => c.url.endsWith("/call-off"))).toBe(false);
   });
 
-  it("reads the batch again when a shopper paid after the page loaded", async () => {
-    let held = 0;
+  it("refunds a payment that came in after the page loaded and calls off on its own", async () => {
+    let tries = 0;
     const { calls } = stubApi([
-      (url) => (url.endsWith("/call-off") ? ((held = 1), error(409, "PIECES_RESERVED", "1 pieces are still reserved, so their orders are refunded first. Try calling off again.")) : undefined),
-      (url) => (url.endsWith("/v1/batches/b1") ? [200, detail({ held })] : undefined),
+      (url) => (url.endsWith("/call-off") ? (++tries === 1 ? error(409, "PIECES_RESERVED", "1 pieces are still reserved, so their orders are refunded first. Try calling off again.") : [200, detail({ state: "called_off", actions: [], held: 0 })]) : undefined),
+      (url) => (url.endsWith("/refund-orders") ? [200, { refunded: 1, left: 0, failed: [] }] : undefined),
+      (url) => (url.endsWith("/v1/batches/b1") ? [200, detail({ held: 0 })] : undefined),
     ]);
     show(<BatchDetailView id="b1" />);
     await userEvent.click(await screen.findByRole("button", { name: "Call off" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.type(within(dialog).getByLabelText("Why"), "Maker let us down");
     await userEvent.click(within(dialog).getByRole("button", { name: "Call off" }));
-    expect(await within(dialog).findByText(/still reserved/)).toBeInTheDocument();
-    expect(await within(dialog).findByRole("button", { name: "Call off and refund" })).toBeInTheDocument();
-    expect(calls.filter((c) => c.url.endsWith("/v1/batches/b1")).length).toBeGreaterThan(1);
+    expect(await screen.findByText(/called off and its orders are refunded/)).toBeInTheDocument();
+    const urls = calls.map((c) => c.url).filter((u) => /\/(close|refund-orders|call-off)$/.test(u));
+    expect(urls.map((u) => u.split("/").pop())).toEqual(["call-off", "refund-orders", "call-off"]);
   });
 
   it("refuses an arrival with fewer good pieces than reserved before sending it", async () => {

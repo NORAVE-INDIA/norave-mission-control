@@ -89,3 +89,13 @@ export function useBatchAction(id: string, version: number) {
 export function refundBatchOrders(id: string, reason: string) {
   return apiSend("POST", `/v1/batches/${encodeURIComponent(id)}/refund-orders`, { reason }, batchRefundsSchema);
 }
+
+/** The batch as it is now, outside the cache, for a step that needs its latest version. */
+export function readBatch(id: string) {
+  return apiGet(`/v1/batches/${encodeURIComponent(id)}`, batchDetailSchema);
+}
+
+/** One batch action with a given version, outside a hook, for the call off steps that run one after another. */
+export function batchStep(id: string, action: "close" | "call_off", version: number, body: Record<string, string> = {}) {
+  return apiSend("POST", `/v1/batches/${encodeURIComponent(id)}/${ACTION_PATH[action]}`, { version, ...body }, batchDetailSchema);
+}

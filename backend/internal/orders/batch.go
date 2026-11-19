@@ -14,9 +14,8 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 )
 
-// roundBudget is how long one round keeps starting refunds; the screen asks again until none are left.
-// shortcut: one slow payment engine answer can still carry a round past the request's time limit; the refund is then
-// made anyway and the next round sees it, so a round per order is the upgrade if live refunds turn out slow.
+// roundBudget is how long one round keeps starting refunds; the screen asks again until none are left. The route
+// has the long time limit (IsLongRoute), so the budget plus one slow refund (25 seconds at most) still fits.
 const roundBudget = 5 * time.Second
 
 // BatchRefunds is one round of refunding a batch's orders before it is called off.

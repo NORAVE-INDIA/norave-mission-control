@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -47,8 +48,8 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		if !httpapi.Decode(w, r, &in) {
 			return
 		}
-		// Longer than a read: the store calls the payment engine, which has its own time limit.
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		// Longer than a read: the store calls the payment engine, which has its own time limit (a long route, IsLongRoute).
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
 		p, _ := auth.FromContext(r.Context())
 		out, err := s.Cancel(ctx, Actor{ID: p.StaffID, Name: p.FullName}, chi.URLParam(r, "id"), in.Reason)
@@ -112,4 +113,19 @@ func paging(w http.ResponseWriter, r *http.Request) (page, size int, ok bool) {
 		size = n
 	}
 	return page, size, true
+}
+
+// IsLongRoute picks the routes that wait on the payment engine, so they get the long request time limit: one refund
+// may take up to the store client's 25 seconds, and a round of a batch's refunds adds its budget on top.
+func IsLongRoute(r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		return false
+	}
+	for _, p := range []string{"/v1/orders/", "/v1/batches/"} {
+		if rest, ok := strings.CutPrefix(r.URL.Path, p); ok {
+			id, tail, _ := strings.Cut(rest, "/")
+			return id != "" && (p == "/v1/orders/" && tail == "cancel" || p == "/v1/batches/" && tail == "refund-orders")
+		}
+	}
+	return false
 }

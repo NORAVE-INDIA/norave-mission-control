@@ -226,7 +226,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 		return team.Mailer{Sender: m.Sender, From: m.From}, err
 	})
 	chain := auth.NewChain(authSvc, cfg.SessionSecret, cfg.PublicBaseURL)
-	deps.LongTimeout, deps.LongRoute = media.LongTimeout, media.IsLongRoute
+	deps.LongTimeout = media.LongTimeout
+	deps.LongRoute = func(r *http.Request) bool { return media.IsLongRoute(r) || orders.IsLongRoute(r) }
 
 	deps.V1Chain = append([]func(http.Handler) http.Handler{audit.Middleware}, chain.Middlewares()...)
 	deps.RequireAuth = auth.RequireAuth

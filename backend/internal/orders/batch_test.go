@@ -73,3 +73,22 @@ func TestBatchReason(t *testing.T) {
 		t.Fatalf("got %d letters", utf8.RuneCountInString(long))
 	}
 }
+
+func TestIsLongRoute(t *testing.T) {
+	for _, c := range []struct {
+		method, path string
+		want         bool
+	}{
+		{http.MethodPost, "/v1/orders/abc/cancel", true},
+		{http.MethodPost, "/v1/batches/abc/refund-orders", true},
+		{http.MethodGet, "/v1/orders/abc/cancel", false},
+		{http.MethodPost, "/v1/batches/abc/call-off", false},
+		{http.MethodPost, "/v1/orders//cancel", false},
+		{http.MethodPost, "/v1/orders/abc/refund-orders", false},
+	} {
+		r, _ := http.NewRequest(c.method, c.path, nil)
+		if got := IsLongRoute(r); got != c.want {
+			t.Errorf("%s %s = %v", c.method, c.path, got)
+		}
+	}
+}
