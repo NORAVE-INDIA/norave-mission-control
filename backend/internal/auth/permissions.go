@@ -64,6 +64,9 @@ const (
 	PermOrdersRefund      Permission = "orders.refund"
 	PermPaymentsSwitch    Permission = "payments.switch"
 	PermPaymentsLive      Permission = "payments.live"
+
+	// Delivery settings (S9c): everyone who sees orders sees them; owners and admins change them.
+	PermDeliveryManage Permission = "delivery.manage"
 )
 
 // Role names, as stored in admin.staff_users.role.
@@ -85,7 +88,7 @@ var allPermissions = []Permission{
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermSellerManage,
 	PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
-	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive,
+	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive, PermDeliveryManage,
 }
 
 // adminPermissions is everything except the Vault, changing integration keys and turning on real payments,
@@ -97,7 +100,7 @@ var adminPermissions = []Permission{
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
-	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch,
+	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermDeliveryManage,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the

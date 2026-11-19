@@ -156,3 +156,13 @@ func TestOrderAndPaymentPermissions(t *testing.T) {
 		}
 	}
 }
+
+// Delivery settings (S9c): everyone who sees orders sees them; only owners and admins change them.
+func TestDeliveryPermissions(t *testing.T) {
+	want := map[string]bool{"owner": true, "admin": true, "finance": false, "operations": false, "editor": false, "viewer": false}
+	for role, w := range want {
+		if Can(role, PermDeliveryManage) != w {
+			t.Errorf("Can(%s, delivery.manage) = %v, want %v", role, Can(role, PermDeliveryManage), w)
+		}
+	}
+}

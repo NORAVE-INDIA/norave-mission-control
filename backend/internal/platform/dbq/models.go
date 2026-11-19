@@ -834,6 +834,12 @@ type CommerceSignIn struct {
 	At         pgtype.Timestamptz `json:"at"`
 }
 
+type ContentPublicDeliveryV1 struct {
+	Version      int32 `json:"version"`
+	ReadyMinDays int32 `json:"ready_min_days"`
+	ReadyMaxDays int32 `json:"ready_max_days"`
+}
+
 type ContentPublicSiteV1 struct {
 	Version     int32      `json:"version"`
 	Payload     []byte     `json:"payload"`
@@ -997,6 +1003,17 @@ type FinanceSellerSignature struct {
 	Width         int32     `json:"width"`
 	Height        int32     `json:"height"`
 	Method        string    `json:"method"`
+	CreatedBy     *string   `json:"created_by"`
+	CreatedByName string    `json:"created_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+type OpsDeliverySetting struct {
+	ID            string    `json:"id"`
+	Version       int32     `json:"version"`
+	ReadyMinDays  int32     `json:"ready_min_days"`
+	ReadyMaxDays  int32     `json:"ready_max_days"`
+	Couriers      []byte    `json:"couriers"`
 	CreatedBy     *string   `json:"created_by"`
 	CreatedByName string    `json:"created_by_name"`
 	CreatedAt     time.Time `json:"created_at"`

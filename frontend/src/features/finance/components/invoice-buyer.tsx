@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
 import type { InvoiceInput } from "../api/invoices";
-import { Field, Section } from "./form-bits";
+import { Field, Section } from "@/components/shared/form-bits";
 
 type Props = {
   v: InvoiceInput;

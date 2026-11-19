@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
-/** The pieces the seller details and invoice forms share: a labelled text box and a bordered section. */
+/** The pieces long forms share (seller details, invoices, delivery): a labelled text box and a bordered section. */
 
 export const BUTTON = "h-11 px-4 sm:h-9";
 

@@ -29,7 +29,7 @@ import {
   type LineTax,
 } from "../api/invoices";
 import { useSeller, type Seller } from "../api/seller";
-import { BUTTON, Field, Section } from "./form-bits";
+import { BUTTON, Field, Section } from "@/components/shared/form-bits";
 import { InvoiceBuyer } from "./invoice-buyer";
 import { InvoiceLines } from "./invoice-lines";
 import { InvoicePaper, type PaperSeller } from "./invoice-paper";

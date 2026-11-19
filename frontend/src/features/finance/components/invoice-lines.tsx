@@ -12,7 +12,7 @@ import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { RATES, UNITS, type LineInput, type LineTax, type ProductSize } from "../api/invoices";
-import { BUTTON } from "./form-bits";
+import { BUTTON } from "@/components/shared/form-bits";
 import { ProductPicker } from "./product-picker";
 
 export function emptyLine(): LineInput {

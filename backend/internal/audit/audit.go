@@ -138,6 +138,7 @@ const (
 	ActionLeadsExport = "leads.exported"
 	// Seller details on invoices.
 	ActionSellerSaved    = "seller.saved"
+	ActionDeliverySaved  = "delivery.saved"
 	ActionSignatureAdded = "seller.signature_added"
 	// GST invoices.
 	ActionInvoiceDraftSaved = "invoice.draft_saved"
@@ -190,6 +191,7 @@ const (
 	EntityTrending    = "trending"
 	EntityLook        = "look"
 	EntitySeller      = "seller"
+	EntityDelivery    = "delivery"
 	EntityInvoice     = "invoice"
 	EntityAnalytics   = "analytics"
 	EntityBatch       = "batch"

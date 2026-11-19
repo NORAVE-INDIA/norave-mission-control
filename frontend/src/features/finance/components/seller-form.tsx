@@ -13,7 +13,7 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
 import { signatureSrc, useAddSignature, useSaveSeller, type Seller, type SellerInput, type SellerProfile } from "../api/seller";
-import { BUTTON, Field, Section } from "./form-bits";
+import { BUTTON, Field, Section } from "@/components/shared/form-bits";
 import { SignaturePad } from "./signature-pad";
 
 function toInput(p: SellerProfile | null): SellerInput {
