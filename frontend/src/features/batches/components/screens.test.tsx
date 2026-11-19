@@ -75,8 +75,8 @@ describe("Batches", () => {
   it("lists batches with the count, the closing day and a red clock when the date is near", async () => {
     stubApi([
       (url) =>
-        url.endsWith("/v1/batches")
-          ? [200, { items: [batch(), batch({ id: "b2", label: "Batch 02", product_name: "Classic Belt", state: "being_made", taking: false, held: 25, days_to_dispatch: 2, clock_red: true, actions: ["extend", "call_off", "arrive"] })] }]
+        url.includes("/v1/batches?")
+          ? [200, { total: 2, page: 1, size: 20, totals: { open: 1, reserved: 37, due: 1 }, items: [batch(), batch({ id: "b2", label: "Batch 02", product_name: "Classic Belt", state: "being_made", taking: false, held: 25, days_to_dispatch: 2, clock_red: true, actions: ["extend", "call_off", "arrive"] })] }]
           : undefined,
     ]);
     show(<BatchesView />);
@@ -93,7 +93,7 @@ describe("Batches", () => {
   });
 
   it("says so when there are none", async () => {
-    stubApi([(url) => (url.endsWith("/v1/batches") ? [200, { items: [] }] : undefined)]);
+    stubApi([(url) => (url.includes("/v1/batches?") ? [200, { items: [], total: 0, page: 1, size: 20, totals: { open: 0, reserved: 0, due: 0 } }] : undefined)]);
     show(<BatchesView />);
     expect(await screen.findByText("No batches yet")).toBeInTheDocument();
   });

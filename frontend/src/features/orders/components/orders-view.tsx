@@ -1,0 +1,135 @@
+"use client";
+
+import { ShoppingBag } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+
+import { DebouncedSearch } from "@/components/shared/debounced-search";
+import { EmptyState } from "@/components/shared/empty-state";
+import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
+import { PageHeader } from "@/components/shared/page-header";
+import { Pagination } from "@/components/shared/pagination";
+import { PxSelect } from "@/components/shared/px-select";
+import { useListParams } from "@/features/amazon/lib/use-list-params";
+import { errorMessage } from "@/lib/api/client";
+import { formatClock, formatDateIst } from "@/lib/format";
+import { formatPaise } from "@/lib/money";
+
+import { useOrders } from "../api/hooks";
+import type { OrderRow } from "../api/schemas";
+import { STATUS_CHOICES, ordersQuery, paymentText } from "../lib/orders";
+import { OrderSheet } from "./order-sheet";
+import { OrderStatus, TestMark } from "./order-parts";
+
+function NumberCell({ order }: { order: OrderRow }) {
+  return (
+    <span className="flex items-center gap-2">
+      <span className="font-medium text-foreground tabular-nums">{order.number}</span>
+      {order.is_test ? <TestMark /> : null}
+    </span>
+  );
+}
+
+function Shopper({ order }: { order: OrderRow }) {
+  return (
+    <span className="grid min-w-0">
+      <span className="truncate text-sm text-foreground">{order.shopper || order.email}</span>
+      {order.shopper ? <span className="truncate text-xs text-muted-foreground">{order.email}</span> : null}
+    </span>
+  );
+}
+
+function Placed({ order }: { order: OrderRow }) {
+  const d = new Date(order.created_at);
+  return (
+    <span className="grid">
+      <span className="text-sm whitespace-nowrap tabular-nums">{formatClock(d)}</span>
+      <span className="text-xs whitespace-nowrap text-muted-foreground">{formatDateIst(d)}</span>
+    </span>
+  );
+}
+
+function piecesWord(n: number): string {
+  return n === 1 ? "1 piece" : `${n} pieces`;
+}
+
+const COLUMNS = 6;
+
+/** The Orders page: every order placed on the store, newest first, searched by number, name or email and filtered by
+ * status. An order opens in a side panel with its lines, address, payments and timeline. */
+export function OrdersView() {
+  const { params, page, size, go } = useListParams();
+  const q = params.get("q") ?? "";
+  const status = params.get("status") ?? "";
+  const orders = useOrders(ordersQuery({ q, status, page, size }));
+  // An order can be opened from the address (a link from a batch), then from a click.
+  const [clicked, setOpen] = useState<string | null>(null);
+  const open = clicked ?? params.get("open");
+
+  const columns = useMemo<Column<OrderRow>[]>(
+    () => [
+      { id: "number", header: "Order", cell: (o) => <NumberCell order={o} /> },
+      { id: "placed", header: "Placed", cell: (o) => <Placed order={o} /> },
+      { id: "shopper", header: "Shopper", className: "max-w-[16rem]", cell: (o) => <Shopper order={o} /> },
+      { id: "total", header: "Total", cell: (o) => <span className="grid"><span className="text-sm tabular-nums">{formatPaise(o.total_paise)}</span><span className="text-xs text-muted-foreground">{piecesWord(o.pieces)}</span></span> },
+      { id: "status", header: "Status", cell: (o) => <OrderStatus status={o.status} /> },
+      { id: "payment", header: "Payment", cell: (o) => <span className="text-sm whitespace-nowrap">{paymentText(o.pay_status, o.pay_method)}</span> },
+    ],
+    [],
+  );
+  const filtered = Boolean(q || status);
+  // Past the last page (an old bookmark): go to the last page instead of saying there are no orders.
+  const total = orders.data?.total ?? 0;
+  const pastEnd = Boolean(orders.data) && !orders.isPlaceholderData && orders.data?.items.length === 0 && total > 0 && page > 1;
+  const lastPage = Math.max(1, Math.ceil(total / size));
+  useEffect(() => {
+    if (pastEnd) go({ page: lastPage > 1 ? String(lastPage) : "" });
+  }, [pastEnd, lastPage, go]);
+
+  return (
+    <>
+      <PageHeader title="Orders" description="Every order placed on the store, newest first. Open an order to see what was bought, where it goes and how it was paid." />
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <DebouncedSearch label="Search by order number, name or email" placeholder="Order number, name or email" value={q} onCommit={(v) => go({ q: v, page: "" })} className="w-full sm:w-72" />
+        <div className="grid gap-1.5">
+          <span className="tracking-label text-[0.65rem] uppercase text-muted-foreground">Status</span>
+          <PxSelect label="Order status" value={status} items={STATUS_CHOICES} onChange={(v) => go({ status: v, page: "" })} className="h-11 min-w-48 sm:h-9" />
+        </div>
+      </div>
+      {orders.isPending || pastEnd ? (
+        <div className="border border-border">
+          <EntityTableSkeleton columns={COLUMNS} />
+        </div>
+      ) : orders.error ? (
+        <p role="alert" className="text-sm text-danger">{errorMessage(orders.error)}</p>
+      ) : orders.data.items.length === 0 ? (
+        <div className="border border-border">
+          <EmptyState icon={ShoppingBag} title={filtered ? "No orders match" : "No orders yet"} text={filtered ? "Try another number, name or status." : "Orders appear here as soon as a shopper presses Pay on the store."} />
+        </div>
+      ) : (
+        <div className="border border-border">
+          <EntityTable
+            label="Orders"
+            columns={columns}
+            rows={orders.data.items}
+            rowKey={(o) => o.id}
+            onRowClick={(o) => setOpen(o.id)}
+            renderCard={(o) => (
+              <button type="button" onClick={() => setOpen(o.id)} className="grid w-full gap-1.5 text-left">
+                <span className="flex items-center justify-between gap-2">
+                  <NumberCell order={o} />
+                  <OrderStatus status={o.status} />
+                </span>
+                <Shopper order={o} />
+                <span className="text-xs text-muted-foreground">
+                  {[formatPaise(o.total_paise), piecesWord(o.pieces), paymentText(o.pay_status, o.pay_method), formatDateIst(new Date(o.created_at))].join(", ")}
+                </span>
+              </button>
+            )}
+          />
+          <Pagination page={page} size={size} total={orders.data.total} onPageChange={(n) => go({ page: String(n) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
+        </div>
+      )}
+      <OrderSheet id={open} onClose={() => { setOpen(null); if (params.get("open")) go({ open: "" }); }} />
+    </>
+  );
+}

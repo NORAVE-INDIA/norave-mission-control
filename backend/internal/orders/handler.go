@@ -1,0 +1,83 @@
+package orders
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+)
+
+// Routes registers the order routes, all behind orders.view. The address and phone come only with
+// orders.view_contact. A batch's orders also need batches.view. A nil service registers nothing.
+func Routes(r chi.Router, s *Service) {
+	if s == nil {
+		return
+	}
+	view := r.With(auth.Require(auth.PermOrdersView))
+	ctx10 := func(r *http.Request) (context.Context, context.CancelFunc) {
+		return context.WithTimeout(r.Context(), 10*time.Second)
+	}
+	view.Get("/orders", func(w http.ResponseWriter, r *http.Request) {
+		page, size, ok := paging(w, r)
+		if !ok {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		q := r.URL.Query()
+		out, err := s.List(ctx, Filter{Status: q.Get("status"), Q: q.Get("q"), Page: page, Size: size})
+		reply(w, r, out, err)
+	})
+	view.Get("/orders/{id}", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		p, _ := auth.FromContext(r.Context())
+		out, err := s.Get(ctx, chi.URLParam(r, "id"), auth.Can(p.Role, auth.PermOrdersViewContact))
+		reply(w, r, out, err)
+	})
+	view.With(auth.Require(auth.PermBatchesView)).Get("/batches/{id}/orders", func(w http.ResponseWriter, r *http.Request) {
+		page, size, ok := paging(w, r)
+		if !ok {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.ByBatch(ctx, chi.URLParam(r, "id"), page, size)
+		reply(w, r, out, err)
+	})
+}
+
+func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, v)
+}
+
+// paging reads page (from 1) and size (10, 20, 50 or 100; 20 when not given).
+func paging(w http.ResponseWriter, r *http.Request) (page, size int, ok bool) {
+	page, size = 1, 20
+	if s := r.URL.Query().Get("page"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 1 || n > 100000 {
+			httpapi.Fail(w, r, invalid("page", "Use a page number from 1."))
+			return 0, 0, false
+		}
+		page = n
+	}
+	if s := r.URL.Query().Get("size"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || (n != 10 && n != 20 && n != 50 && n != 100) {
+			httpapi.Fail(w, r, invalid("size", "Use 10, 20, 50 or 100 a page."))
+			return 0, 0, false
+		}
+		size = n
+	}
+	return page, size, true
+}

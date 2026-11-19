@@ -14,6 +14,8 @@ import { formatStamp } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
+import { BatchOrders } from "@/features/orders/components/batch-orders";
+
 import { useBatch } from "../api/hooks";
 import type { BatchAction, BatchDetail, BatchNumber, BatchSize } from "../api/schemas";
 import { ACTION_WORDS, dayLabel, sizeLabel } from "../lib/batch";
@@ -150,7 +152,7 @@ export function BatchDetailView({ id }: { id: string }) {
             ) : null}
           </dl>
           <p className="mt-5 text-sm text-muted-foreground">
-            A piece is reserved, and gets its number, when its payment is confirmed. Payments come with checkout.{" "}
+            A piece is reserved, and gets its number, when its payment is confirmed.{" "}
             <Link href={`/products/${b.product_id}`} className="text-foreground underline underline-offset-4">
               Open the product
             </Link>
@@ -169,6 +171,8 @@ export function BatchDetailView({ id }: { id: string }) {
             </p>
           </Panel>
         ) : null}
+
+        {can("orders.view") ? <BatchOrders batchId={b.id} /> : null}
 
         <Panel title="Sizes">
           <EntityTable

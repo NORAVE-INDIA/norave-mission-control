@@ -1,0 +1,112 @@
+import { z } from "zod";
+
+/** The shapes the order routes answer with (backend internal/orders). */
+
+const text = z.string().nullish().transform((v) => v ?? "");
+const when = z.string().nullish().transform((v) => v ?? null);
+const nos = z.array(z.number()).nullish().transform((v) => v ?? []);
+
+export const orderRowSchema = z.object({
+  id: z.string(),
+  number: z.string(),
+  shopper: text,
+  email: text,
+  status: z.string(),
+  total_paise: z.number(),
+  pieces: z.number(),
+  pay_method: text,
+  pay_status: text,
+  piece_nos: nos,
+  is_test: z.boolean(),
+  created_at: z.string(),
+  paid_at: when,
+});
+export type OrderRow = z.infer<typeof orderRowSchema>;
+
+export const orderPageSchema = z.object({ items: z.array(orderRowSchema), total: z.number(), page: z.number(), size: z.number() });
+
+export const addressSchema = z.object({
+  name: text,
+  phone: text,
+  line1: text,
+  line2: text,
+  landmark: text,
+  city: text,
+  state: text,
+  pincode: text,
+  note: text,
+  gstin: text,
+});
+export type Address = z.infer<typeof addressSchema>;
+
+export const lineSchema = z.object({
+  id: z.string(),
+  product_name: z.string(),
+  sku: text,
+  size: text,
+  colour: text,
+  unit_price_paise: z.number(),
+  quantity: z.number(),
+  line_total_paise: z.number(),
+  batch_id: text,
+  batch_number: z.number(),
+  dispatch_by: text,
+  piece_nos: nos,
+});
+export type Line = z.infer<typeof lineSchema>;
+
+export const paymentSchema = z.object({
+  id: z.string(),
+  engine: z.string(),
+  mode: z.string(),
+  provider_order_id: text,
+  provider_payment_id: text,
+  amount_paise: z.number(),
+  status: z.string(),
+  method: text,
+  failure_reason: text,
+  captured_at: when,
+  created_at: z.string(),
+});
+export type Payment = z.infer<typeof paymentSchema>;
+
+export const refundSchema = z.object({
+  id: z.string(),
+  amount_paise: z.number(),
+  reason: text,
+  provider_refund_id: text,
+  status: z.string(),
+  by: text,
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+export type Refund = z.infer<typeof refundSchema>;
+
+export const eventSchema = z.object({ from: text, to: z.string(), by: text, note: text, at: z.string() });
+export type OrderEvent = z.infer<typeof eventSchema>;
+
+export const orderDetailSchema = z.object({
+  id: z.string(),
+  number: z.string(),
+  email: text,
+  customer_id: text,
+  status: z.string(),
+  subtotal_paise: z.number(),
+  shipping_paise: z.number(),
+  discount_paise: z.number(),
+  total_paise: z.number(),
+  shopper: text,
+  address: addressSchema.nullish().transform((v) => v ?? null),
+  pay_engine: text,
+  pay_mode: text,
+  is_test: z.boolean(),
+  created_at: z.string(),
+  paid_at: when,
+  cancelled_at: when,
+  cancel_reason: text,
+  lines: z.array(lineSchema),
+  payments: z.array(paymentSchema),
+  refunds: z.array(refundSchema),
+  timeline: z.array(eventSchema),
+});
+export type OrderDetail = z.infer<typeof orderDetailSchema>;

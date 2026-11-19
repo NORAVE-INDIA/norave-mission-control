@@ -89,7 +89,7 @@ export const NAV: NavGroup[] = [
   {
     label: "Sales",
     items: [
-      { title: "Orders", icon: ShoppingBag },
+      { title: "Orders", icon: ShoppingBag, href: "/orders", permission: "orders.view" },
       { title: "Customers", icon: Users },
       { title: "Discounts", icon: BadgePercent },
     ],

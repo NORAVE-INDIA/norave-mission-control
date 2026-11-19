@@ -1,0 +1,55 @@
+/** Words for orders on screen. */
+
+export const STATUS_LABELS: Record<string, string> = {
+  pending_payment: "Waiting for payment",
+  paid: "Paid",
+  packed: "Packed",
+  shipped: "Shipped",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+  returned: "Returned",
+  refunded: "Refunded",
+};
+
+export const STATUS_CHOICES = [{ value: "", label: "Every status" }, ...Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))];
+
+export function statusText(status: string): string {
+  return STATUS_LABELS[status] ?? status;
+}
+
+// The simulator reports its payments as "test".
+const METHODS: Record<string, string> = { test: "the simulator", upi: "UPI", card: "Card", netbanking: "Netbanking", wallet: "Wallet", emi: "EMI", paylater: "Pay later" };
+
+export function methodText(method: string): string {
+  return METHODS[method] ?? (method ? method[0].toUpperCase() + method.slice(1) : "");
+}
+
+/** How the last payment went, in words: "Paid by UPI", "Payment failed", "Payment started". */
+export function paymentText(status: string, method: string): string {
+  if (status === "captured") return method ? `Paid by ${methodText(method)}` : "Paid";
+  if (status === "failed") return "Payment failed";
+  if (status === "created") return "Payment started";
+  return "No payment yet";
+}
+
+/** "Simulator", "Razorpay test" or "Razorpay". */
+export function engineText(engine: string, mode: string): string {
+  if (engine === "simulator") return "Simulator";
+  if (engine === "razorpay") return mode === "live" ? "Razorpay" : "Razorpay test";
+  return "Not chosen";
+}
+
+/** "Piece 07" or "Pieces 07, 08". */
+export function piecesText(nos: number[]): string {
+  if (nos.length === 0) return "";
+  const list = nos.map((n) => String(n).padStart(2, "0")).join(", ");
+  return nos.length === 1 ? `Piece ${list}` : `Pieces ${list}`;
+}
+
+/** The address part for the orders list. */
+export function ordersQuery(f: { q: string; status: string; page: number; size: number }): string {
+  const q = new URLSearchParams({ page: String(f.page), size: String(f.size) });
+  if (f.q.trim()) q.set("q", f.q.trim());
+  if (STATUS_LABELS[f.status]) q.set("status", f.status);
+  return q.toString();
+}
