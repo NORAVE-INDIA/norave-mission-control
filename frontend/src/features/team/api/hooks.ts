@@ -30,6 +30,13 @@ export function useRenewInvite() {
   });
 }
 
+/** Emails a member a link to choose a new password. The link never comes back here; the API asks for a fresh 2FA code. */
+export function useSendPasswordReset() {
+  return useMutation({
+    mutationFn: (id: string) => apiSend("POST", `/v1/team/${encodeURIComponent(id)}/password-reset`, undefined, noContent),
+  });
+}
+
 /** Changes a role or disables or enables a member. The API asks for a fresh 2FA code first. */
 export function useUpdateMember() {
   const qc = useQueryClient();

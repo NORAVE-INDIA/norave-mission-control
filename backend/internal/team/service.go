@@ -31,6 +31,8 @@ type Service struct {
 	now     func() time.Time
 	// mailer emails invite links; nil means links are only shown to copy.
 	mailer func(context.Context) (Mailer, error)
+	// reset emails a password reset link to a member; nil means it is not wired.
+	reset func(ctx context.Context, byID, byName, staffID string) error
 	// dropAvatar removes a deleted member's profile picture file; nil leaves it.
 	dropAvatar func(ctx context.Context, key string)
 }

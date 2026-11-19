@@ -203,6 +203,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		return site.Mailer{Sender: m.Sender, From: m.From}, err
 	})
 	teamSvc := team.NewService(p.Pool, cfg.PublicBaseURL, cfg.IsDev(), p.Now)
+	teamSvc.WithPasswordReset(authSvc.SendResetFor)
 	if p.Media != nil {
 		// A member deleted for good takes their profile picture file with them.
 		teamSvc.WithAvatarDrop(p.Media.DropAvatar)
