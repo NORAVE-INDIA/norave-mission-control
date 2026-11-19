@@ -60,10 +60,11 @@ type Page struct {
 	Size  int   `json:"size"`
 }
 
-// Filter narrows the list.
+// Filter narrows the list. Contact is true for people who may see the shopper's name and email (orders.view_contact).
 type Filter struct {
 	Status, Q  string
 	Page, Size int
+	Contact    bool
 }
 
 // Address is the copy of the delivery address taken at Pay.
@@ -188,6 +189,14 @@ func atOrNil(t pgtype.Timestamptz) *time.Time {
 // likeEscape makes % and _ in a search plain letters, so "NRV_12" never matches "NRVA12".
 var likeEscape = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
+// hide leaves out a shopper's detail for people without orders.view_contact.
+func hide(s string, show bool) string {
+	if !show {
+		return ""
+	}
+	return s
+}
+
 func orNil(s string) *string {
 	if s == "" {
 		return nil
@@ -205,7 +214,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 		return Page{}, invalid("q", "Search with up to 100 letters.")
 	}
 	rows, err := s.q.OrdersList(ctx, dbq.OrdersListParams{
-		Status: orNil(f.Status), Q: orNil(likeEscape.Replace(q)),
+		Status: orNil(f.Status), Q: orNil(likeEscape.Replace(q)), Contact: f.Contact,
 		PageSize: int32(f.Size), PageOffset: int32((f.Page - 1) * f.Size), //nolint:gosec // checked by the handler
 	})
 	if err != nil {
@@ -215,7 +224,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 	for _, r := range rows {
 		out.Total = r.TotalRows
 		out.Items = append(out.Items, Row{
-			ID: r.ID, Number: v(r.Number), Shopper: r.ShipName, Email: r.Email, Status: v(r.Status),
+			ID: r.ID, Number: v(r.Number), Shopper: hide(r.ShipName, f.Contact), Email: hide(r.Email, f.Contact), Status: v(r.Status),
 			TotalPaise: v(r.TotalPaise), Pieces: r.Pieces, PayMethod: r.PayMethod, PayStatus: r.PayStatus,
 			IsTest: v(r.IsTest), CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt),
 		})
@@ -223,8 +232,8 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 	return out, nil
 }
 
-// ByBatch returns one page of the paid and later orders holding pieces of a batch.
-func (s *Service) ByBatch(ctx context.Context, batchID string, page, size int) (Page, error) {
+// ByBatch returns one page of the paid and later orders holding pieces of a batch. contact adds the shopper's name and email.
+func (s *Service) ByBatch(ctx context.Context, batchID string, page, size int, contact bool) (Page, error) {
 	if !uuidRe.MatchString(batchID) {
 		return Page{}, &httpapi.Problem{Status: http.StatusNotFound, Code: "BATCH_NOT_FOUND", Message: "That batch is not here."}
 	}
@@ -236,7 +245,7 @@ func (s *Service) ByBatch(ctx context.Context, batchID string, page, size int) (
 	for _, r := range rows {
 		out.Total = r.TotalRows
 		out.Items = append(out.Items, Row{
-			ID: r.ID, Number: v(r.Number), Shopper: r.ShipName, Email: r.Email, Status: v(r.Status),
+			ID: r.ID, Number: v(r.Number), Shopper: hide(r.ShipName, contact), Email: hide(r.Email, contact), Status: v(r.Status),
 			TotalPaise: v(r.TotalPaise), Pieces: r.Pieces, PieceNos: r.PieceNos, IsTest: v(r.IsTest),
 			CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt),
 		})
@@ -259,7 +268,7 @@ func byName(actor, name string) string {
 	return actor
 }
 
-// Get returns one order. withContact adds the address copy, phone and GSTIN.
+// Get returns one order. withContact adds the shopper's name and email, the address copy, phone and GSTIN.
 func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail, error) {
 	if !uuidRe.MatchString(id) {
 		return Detail{}, notFound()
@@ -272,9 +281,9 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		return Detail{}, fmt.Errorf("get order: %w", err)
 	}
 	d := Detail{
-		ID: o.ID, Number: v(o.Number), Email: o.Email, CustomerID: o.CustomerID, Status: v(o.Status),
+		ID: o.ID, Number: v(o.Number), Email: hide(o.Email, withContact), CustomerID: hide(o.CustomerID, withContact), Status: v(o.Status),
 		SubtotalPaise: v(o.SubtotalPaise), ShippingPaise: v(o.ShippingPaise), DiscountPaise: v(o.DiscountPaise),
-		TotalPaise: v(o.TotalPaise), Shopper: o.ShipName, PayEngine: o.PayEngine, PayMode: o.PayMode,
+		TotalPaise: v(o.TotalPaise), Shopper: hide(o.ShipName, withContact), PayEngine: o.PayEngine, PayMode: o.PayMode,
 		IsTest: v(o.IsTest), CreatedAt: at(o.CreatedAt), PaidAt: atOrNil(o.PaidAt), CancelledAt: atOrNil(o.CancelledAt),
 		CancelReason: o.CancelReason,
 	}

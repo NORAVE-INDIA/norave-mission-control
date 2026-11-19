@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { PxSelect } from "@/components/shared/px-select";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
+import { useSession } from "@/features/auth/components/session-provider";
 import { errorMessage } from "@/lib/api/client";
 import { formatClock, formatDateIst } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
@@ -18,7 +19,7 @@ import { useOrders } from "../api/hooks";
 import type { OrderRow } from "../api/schemas";
 import { STATUS_CHOICES, ordersQuery, paymentText } from "../lib/orders";
 import { OrderSheet } from "./order-sheet";
-import { OrderStatus, TestMark } from "./order-parts";
+import { OrderStatus, ShopperText, TestMark } from "./order-parts";
 
 function NumberCell({ order }: { order: OrderRow }) {
   return (
@@ -32,8 +33,8 @@ function NumberCell({ order }: { order: OrderRow }) {
 function Shopper({ order }: { order: OrderRow }) {
   return (
     <span className="grid min-w-0">
-      <span className="truncate text-sm text-foreground">{order.shopper || order.email}</span>
-      {order.shopper ? <span className="truncate text-xs text-muted-foreground">{order.email}</span> : null}
+      <ShopperText order={order} />
+      {order.shopper && order.email ? <span className="truncate text-xs text-muted-foreground">{order.email}</span> : null}
     </span>
   );
 }
@@ -58,6 +59,8 @@ const COLUMNS = 6;
  * status. An order opens in a side panel with its lines, address, payments and timeline. */
 export function OrdersView() {
   const { params, page, size, go } = useListParams();
+  // Roles without the shopper's details search by order number only, the server matches nothing else for them.
+  const contact = useSession().can("orders.view_contact");
   const q = params.get("q") ?? "";
   const status = params.get("status") ?? "";
   const orders = useOrders(ordersQuery({ q, status, page, size }));
@@ -88,7 +91,7 @@ export function OrdersView() {
     <>
       <PageHeader title="Orders" description="Every order placed on the store, newest first. Open an order to see what was bought, where it goes and how it was paid." />
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <DebouncedSearch label="Search by order number, name or email" placeholder="Order number, name or email" value={q} onCommit={(v) => go({ q: v, page: "" })} className="w-full sm:w-72" />
+        <DebouncedSearch label={contact ? "Search by order number, name or email" : "Search by order number"} placeholder={contact ? "Order number, name or email" : "Order number"} value={q} onCommit={(v) => go({ q: v, page: "" })} className="w-full sm:w-72" />
         <div className="grid gap-1.5">
           <span className="tracking-label text-[0.65rem] uppercase text-muted-foreground">Status</span>
           <PxSelect label="Order status" value={status} items={STATUS_CHOICES} onChange={(v) => go({ status: v, page: "" })} className="h-11 min-w-48 sm:h-9" />
@@ -102,7 +105,7 @@ export function OrdersView() {
         <p role="alert" className="text-sm text-danger">{errorMessage(orders.error)}</p>
       ) : orders.data.items.length === 0 ? (
         <div className="border border-border">
-          <EmptyState icon={ShoppingBag} title={filtered ? "No orders match" : "No orders yet"} text={filtered ? "Try another number, name or status." : "Orders appear here as soon as a shopper presses Pay on the store."} />
+          <EmptyState icon={ShoppingBag} title={filtered ? "No orders match" : "No orders yet"} text={filtered ? (contact ? "Try another number, name or status." : "Try another order number or status.") : "Orders appear here as soon as a shopper presses Pay on the store."} />
         </div>
       ) : (
         <div className="border border-border">

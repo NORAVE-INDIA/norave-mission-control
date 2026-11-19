@@ -144,7 +144,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
             {o.address ? (
               <AddressPart address={o.address} />
             ) : (
-              <p className="text-sm text-muted-foreground">{can("orders.view_contact") ? "No address on this order yet." : "Only owners, admins, operations and finance see the address and phone."}</p>
+              <p className="text-sm text-muted-foreground">{can("orders.view_contact") ? "No address on this order yet." : "Only owners, admins, operations and finance see who ordered, the address and phone."}</p>
             )}
           </Part>
           <Part title="Payment">

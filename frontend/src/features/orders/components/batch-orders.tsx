@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-
+import { useEffect } from "react";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { Pagination } from "@/components/shared/pagination";
 import { Panel } from "@/components/shared/panel";
+import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { errorMessage } from "@/lib/api/client";
 import { formatDateIst } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
@@ -13,7 +13,7 @@ import { formatPaise } from "@/lib/money";
 import { useBatchOrders } from "../api/hooks";
 import type { OrderRow } from "../api/schemas";
 import { piecesText } from "../lib/orders";
-import { OrderStatus, TestMark } from "./order-parts";
+import { HIDDEN, OrderStatus, ShopperText, TestMark } from "./order-parts";
 
 function OrderLink({ order }: { order: OrderRow }) {
   return (
@@ -28,7 +28,7 @@ function OrderLink({ order }: { order: OrderRow }) {
 
 const COLUMNS: Column<OrderRow>[] = [
   { id: "number", header: "Order", cell: (o) => <OrderLink order={o} /> },
-  { id: "shopper", header: "Shopper", className: "max-w-[14rem]", cell: (o) => <span className="block truncate text-sm">{o.shopper || o.email}</span> },
+  { id: "shopper", header: "Shopper", className: "max-w-[14rem]", cell: (o) => <ShopperText order={o} /> },
   { id: "pieces", header: "Pieces", cell: (o) => <span className="text-sm tabular-nums">{piecesText(o.piece_nos) || `${o.pieces}`}</span> },
   { id: "total", header: "Total", cell: (o) => <span className="text-sm tabular-nums">{formatPaise(o.total_paise)}</span> },
   { id: "status", header: "Status", cell: (o) => <OrderStatus status={o.status} /> },
@@ -36,14 +36,14 @@ const COLUMNS: Column<OrderRow>[] = [
 
 /** The paid and later orders holding pieces of one batch, paged on the server since a batch can take many orders. */
 export function BatchOrders({ batchId }: { batchId: string }) {
-  // shortcut: the page lives in this panel, not the address, since the batch page has no other list; move it to the address if one is added.
-  const [page, setPage] = useState(1);
-  const [size, setSize] = useState(20);
+  // The page and size live in the address like every list, so back and a shared link keep them.
+  const { page, size, go } = useListParams();
   const orders = useBatchOrders(batchId, page, size);
   // Past the last page (the list shrank): back to the first page instead of saying there are none.
   const pastEnd = Boolean(orders.data) && !orders.isPlaceholderData && orders.data?.items.length === 0 && page > 1;
-  // Set while rendering, React's way to adjust state from what just came back, so no effect runs a second render.
-  if (pastEnd) setPage(1);
+  useEffect(() => {
+    if (pastEnd) go({ page: "" });
+  }, [pastEnd, go]);
 
   return (
     <Panel title="Orders" description="Orders holding pieces of this batch, newest first." className="[&>div]:p-0">
@@ -67,12 +67,12 @@ export function BatchOrders({ batchId }: { batchId: string }) {
                   <OrderStatus status={o.status} />
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {[o.shopper || o.email, piecesText(o.piece_nos), formatPaise(o.total_paise), formatDateIst(new Date(o.created_at))].filter(Boolean).join(", ")}
+                  {[o.shopper || o.email || HIDDEN, piecesText(o.piece_nos), formatPaise(o.total_paise), formatDateIst(new Date(o.created_at))].filter(Boolean).join(", ")}
                 </span>
               </div>
             )}
           />
-          <Pagination page={page} size={size} total={orders.data.total} onPageChange={setPage} onSizeChange={(n) => { setSize(n); setPage(1); }} />
+          <Pagination page={page} size={size} total={orders.data.total} onPageChange={(n) => go({ page: String(n) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
         </>
       )}
     </Panel>

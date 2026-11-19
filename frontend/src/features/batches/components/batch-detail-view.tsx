@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 
 import { type Column, EntityTable } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
@@ -172,7 +172,11 @@ export function BatchDetailView({ id }: { id: string }) {
           </Panel>
         ) : null}
 
-        {can("orders.view") ? <BatchOrders batchId={b.id} /> : null}
+        {can("orders.view") ? (
+          <Suspense fallback={null}>
+            <BatchOrders batchId={b.id} />
+          </Suspense>
+        ) : null}
 
         <Panel title="Sizes">
           <EntityTable

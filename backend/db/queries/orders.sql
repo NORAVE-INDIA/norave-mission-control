@@ -2,19 +2,21 @@
 -- address copy and phone are read only for people with orders.view_contact, the service leaves them out otherwise.
 
 -- name: OrdersList :many
--- One page of orders, newest first. status is optional (NULL means all); q matches the order number, the email or
--- the name on the order.
+-- One page of orders, newest first. status is optional (NULL means all); q matches the order number, and the email
+-- or the name on the order only when contact is true (people who may see them), so a search never reveals them.
 SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name, '')::text AS ship_name,
        o.status, o.total_paise, o.is_test, o.created_at, o.paid_at,
        COALESCE((SELECT sum(l.quantity) FROM commerce.order_lines l WHERE l.order_id = o.id), 0)::int AS pieces,
-       COALESCE((SELECT p.method FROM commerce.payments p WHERE p.order_id = o.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1), '')::text AS pay_method,
-       COALESCE((SELECT p.status FROM commerce.payments p WHERE p.order_id = o.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1), '')::text AS pay_status,
+       COALESCE(lp.method, '')::text AS pay_method, COALESCE(lp.status, '')::text AS pay_status,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.orders o
+LEFT JOIN LATERAL (
+    SELECT p.method, p.status FROM commerce.payments p WHERE p.order_id = o.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1
+) lp ON true
 WHERE (sqlc.narg(status)::text IS NULL OR o.status = sqlc.narg(status)::text)
   AND (sqlc.narg(q)::text IS NULL OR o.number ILIKE '%' || sqlc.narg(q)::text || '%'
-       OR o.email::text ILIKE '%' || sqlc.narg(q)::text || '%'
-       OR o.ship_name ILIKE '%' || sqlc.narg(q)::text || '%')
+       OR (sqlc.arg(contact)::bool AND (o.email::text ILIKE '%' || sqlc.narg(q)::text || '%'
+                                        OR o.ship_name ILIKE '%' || sqlc.narg(q)::text || '%')))
 ORDER BY o.created_at DESC, o.id DESC
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
@@ -68,15 +70,16 @@ ORDER BY p.created_at, p.id;
 SELECT r.id::text AS id, r.amount_paise, r.reason, COALESCE(r.provider_refund_id, '')::text AS provider_refund_id,
        r.status, r.actor, COALESCE(s.full_name, '')::text AS actor_name, r.created_at, r.updated_at
 FROM commerce.refunds r
-LEFT JOIN admin.staff_users s ON r.actor LIKE 'mc:%' AND s.id::text = substr(r.actor, 4)
+LEFT JOIN admin.staff_users s ON s.id = CASE WHEN r.actor ~ '^mc:[0-9a-f-]{36}$' THEN substr(r.actor, 4)::uuid END
 WHERE r.order_id = sqlc.arg(order_id)::uuid
 ORDER BY r.created_at, r.id;
 
 -- name: OrderEvents :many
--- The order's timeline. A Mission Control actor is shown by name.
+-- The order's timeline. A Mission Control actor is shown by name; the id is cast only when well formed, so the
+-- staff key is matched by its index and a strange actor never breaks the query.
 SELECT e.id, COALESCE(e.from_status, '')::text AS from_status, e.to_status, e.actor,
        COALESCE(s.full_name, '')::text AS actor_name, COALESCE(e.note, '')::text AS note, e.created_at
 FROM commerce.order_events e
-LEFT JOIN admin.staff_users s ON e.actor LIKE 'mc:%' AND s.id::text = substr(e.actor, 4)
+LEFT JOIN admin.staff_users s ON s.id = CASE WHEN e.actor ~ '^mc:[0-9a-f-]{36}$' THEN substr(e.actor, 4)::uuid END
 WHERE e.order_id = sqlc.arg(order_id)::uuid
 ORDER BY e.created_at, e.id;

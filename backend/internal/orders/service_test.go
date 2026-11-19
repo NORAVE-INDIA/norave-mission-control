@@ -36,3 +36,9 @@ func TestListRefusesBadFilters(t *testing.T) {
 		t.Error("a bad order id was accepted")
 	}
 }
+
+func TestHideLeavesOutShopperDetails(t *testing.T) {
+	if hide("asha@example.invalid", false) != "" || hide("Asha", true) != "Asha" {
+		t.Error("hide must blank a detail without orders.view_contact and keep it with it")
+	}
+}

@@ -12,8 +12,8 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 )
 
-// Routes registers the order routes, all behind orders.view. The address and phone come only with
-// orders.view_contact. A batch's orders also need batches.view. A nil service registers nothing.
+// Routes registers the order routes, all behind orders.view. The shopper's name, email, address and phone come only
+// with orders.view_contact. A batch's orders also need batches.view. A nil service registers nothing.
 func Routes(r chi.Router, s *Service) {
 	if s == nil {
 		return
@@ -30,14 +30,13 @@ func Routes(r chi.Router, s *Service) {
 		ctx, cancel := ctx10(r)
 		defer cancel()
 		q := r.URL.Query()
-		out, err := s.List(ctx, Filter{Status: q.Get("status"), Q: q.Get("q"), Page: page, Size: size})
+		out, err := s.List(ctx, Filter{Status: q.Get("status"), Q: q.Get("q"), Page: page, Size: size, Contact: contact(r)})
 		reply(w, r, out, err)
 	})
 	view.Get("/orders/{id}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := ctx10(r)
 		defer cancel()
-		p, _ := auth.FromContext(r.Context())
-		out, err := s.Get(ctx, chi.URLParam(r, "id"), auth.Can(p.Role, auth.PermOrdersViewContact))
+		out, err := s.Get(ctx, chi.URLParam(r, "id"), contact(r))
 		reply(w, r, out, err)
 	})
 	view.With(auth.Require(auth.PermBatchesView)).Get("/batches/{id}/orders", func(w http.ResponseWriter, r *http.Request) {
@@ -47,9 +46,15 @@ func Routes(r chi.Router, s *Service) {
 		}
 		ctx, cancel := ctx10(r)
 		defer cancel()
-		out, err := s.ByBatch(ctx, chi.URLParam(r, "id"), page, size)
+		out, err := s.ByBatch(ctx, chi.URLParam(r, "id"), page, size, contact(r))
 		reply(w, r, out, err)
 	})
+}
+
+// contact says whether the person may see the shopper's name, email, address and phone.
+func contact(r *http.Request) bool {
+	p, _ := auth.FromContext(r.Context())
+	return auth.Can(p.Role, auth.PermOrdersViewContact)
 }
 
 func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
