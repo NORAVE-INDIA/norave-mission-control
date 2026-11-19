@@ -1,3 +1,5 @@
+import { CircleX, Clock, IndianRupee, Package, PackageCheck, RotateCcw, Truck, Undo2, type LucideIcon } from "lucide-react";
+
 import { cn } from "@/lib/utils";
 
 import type { OrderRow } from "../api/schemas";
@@ -10,10 +12,24 @@ const STYLE: Record<string, string> = {
   refunded: "border-border text-muted-foreground",
 };
 
-/** The order's status. The words are always there, so colour is never the only signal. */
+/** One icon per order status, shared by the status pill and the order timeline. */
+export const STATUS_ICONS: Record<string, LucideIcon> = {
+  pending_payment: Clock,
+  paid: IndianRupee,
+  packed: Package,
+  shipped: Truck,
+  delivered: PackageCheck,
+  cancelled: CircleX,
+  returned: Undo2,
+  refunded: RotateCcw,
+};
+
+/** The order's status. The words are always there, so colour and icon are never the only signal. */
 export function OrderStatus({ status, className }: { status: string; className?: string }) {
+  const Icon = STATUS_ICONS[status];
   return (
-    <span className={cn("inline-flex h-5 w-fit shrink-0 items-center rounded-4xl border px-2 text-xs font-medium whitespace-nowrap", STYLE[status] ?? "border-border text-foreground", className)}>
+    <span className={cn("inline-flex h-5 w-fit shrink-0 items-center gap-1 rounded-4xl border px-2 text-xs font-medium whitespace-nowrap", STYLE[status] ?? "border-border text-foreground", className)}>
+      {Icon ? <Icon aria-hidden className="size-3 shrink-0" strokeWidth={2} /> : null}
       {statusText(status)}
     </span>
   );

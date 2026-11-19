@@ -1,6 +1,6 @@
 "use client";
 
-import { Bold, Italic, Link2, List, ListOrdered } from "lucide-react";
+import { Bold, Eye, Italic, Link2, List, ListOrdered, PenLine } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { insertAtCursor } from "@/lib/insert-at-cursor";
@@ -173,8 +173,8 @@ export function MarkdownEditor({ kind, name, value, onChange, field, disabled = 
       <ChoiceToggle
         label={`Write or preview the ${name}`}
         options={[
-          { value: "write", label: "Write" },
-          { value: "preview", label: "Preview" },
+          { value: "write", label: "Write", icon: PenLine },
+          { value: "preview", label: "Preview", icon: Eye },
         ]}
         value={mode}
         onChange={setMode}

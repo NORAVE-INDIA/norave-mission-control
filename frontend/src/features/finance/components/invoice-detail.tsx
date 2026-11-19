@@ -17,7 +17,7 @@ import { formatStamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { useCancelInvoice, useInvoice, type Invoice } from "../api/invoices";
-import { BUTTON } from "./form-bits";
+import { BUTTON } from "@/components/shared/form-bits";
 import { InvoiceActions } from "./invoice-actions";
 import { InvoiceEditor } from "./invoice-editor";
 import { InvoicePaper } from "./invoice-paper";

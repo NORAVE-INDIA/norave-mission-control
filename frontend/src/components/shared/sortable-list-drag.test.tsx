@@ -35,13 +35,14 @@ vi.mock("motion/react", async (importOriginal) => {
 type Row = { id: string; name: string };
 const make = (n: number): Row[] => Array.from({ length: n }, (_, i) => ({ id: `r${i}`, name: `Row ${i}` }));
 
-function Harness({ count = 3, draggable = true, readOnly = false, disabled = false, pending = false, onReorder = () => {} }: { count?: number; draggable?: boolean; readOnly?: boolean; disabled?: boolean; pending?: boolean; onReorder?: (ids: string[]) => void }) {
+function Harness({ count = 3, draggable = true, readOnly = false, disabled = false, pending = false, dragLimit, onReorder = () => {} }: { count?: number; draggable?: boolean; readOnly?: boolean; disabled?: boolean; pending?: boolean; dragLimit?: number; onReorder?: (ids: string[]) => void }) {
   const [rows, setRows] = useState(make(count));
   return (
     <SortableList
       label="Rows"
       items={rows}
       draggable={draggable}
+      dragLimit={dragLimit}
       readOnly={readOnly}
       disabled={disabled}
       pending={pending}
@@ -77,6 +78,10 @@ describe("a draggable SortableList", () => {
     expect(document.querySelector("[data-reorder-group]")).toBeNull();
     expect(document.querySelectorAll("[data-drag-handle]")).toHaveLength(0);
   });
+  it("lets a list with a small fixed cap raise the limit", () => {
+    render(<Harness count={12} dragLimit={13} />);
+    expect(document.querySelectorAll("[data-drag-handle]")).toHaveLength(12);
+  });
   it("stays a plain list when not asked to drag, read only or disabled", () => {
     for (const props of [{ draggable: false }, { readOnly: true }, { disabled: true }]) {
       const { unmount } = render(<Harness {...props} />);
@@ -92,6 +97,20 @@ describe("a draggable SortableList", () => {
     await user.click(screen.getByRole("button", { name: "test reorder" }));
     fireEvent.click(screen.getByRole("button", { name: "end drag r2" }));
     expect(onReorder).not.toHaveBeenCalled();
+  });
+  it("keeps the dropped order on screen until the saved order arrives", async () => {
+    const user = userEvent.setup();
+    const onReorder = vi.fn();
+    // The caller has not updated its rows yet, as while a save starts.
+    const { rerender } = render(<SortableList label="Rows" items={make(3)} draggable getId={(r) => r.id} getLabel={(r) => r.name} renderItem={(r) => <span>{r.name}</span>} onReorder={onReorder} />);
+    await user.click(screen.getByRole("button", { name: "test reorder" }));
+    fireEvent.click(screen.getByRole("button", { name: "end drag r2" }));
+    expect(onReorder).toHaveBeenCalledWith(["r2", "r0", "r1"]);
+    expect(order()).toEqual(["Row 2", "Row 0", "Row 1"]);
+    // The save ends without the rows changing (it failed and was put back): the saved order shows again.
+    rerender(<SortableList label="Rows" items={make(3)} draggable pending getId={(r) => r.id} getLabel={(r) => r.name} renderItem={(r) => <span>{r.name}</span>} onReorder={onReorder} />);
+    rerender(<SortableList label="Rows" items={make(3)} draggable getId={(r) => r.id} getLabel={(r) => r.name} renderItem={(r) => <span>{r.name}</span>} onReorder={onReorder} />);
+    expect(order()).toEqual(["Row 0", "Row 1", "Row 2"]);
   });
   it("keeps Move up and Move down on every row", () => {
     render(<Harness count={3} />);

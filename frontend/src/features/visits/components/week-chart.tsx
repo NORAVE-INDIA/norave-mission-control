@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
+import { ChartColumn } from "lucide-react";
 
 import { Panel } from "@/components/shared/panel";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -21,6 +22,7 @@ export function WeekChart({ className }: { className?: string }) {
   return (
     <Panel
       title="Visits, last 7 days"
+      icon={ChartColumn}
       description="Visits and list joins for each day, in IST."
       className={className}
       action={

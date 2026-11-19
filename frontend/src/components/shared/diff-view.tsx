@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -27,8 +28,9 @@ function Words({ value, removed }: { value: string; removed?: boolean }) {
     <>
       <span className={cn("break-words whitespace-pre-wrap", removed && "line-through decoration-danger")}>{shown}</span>
       {long ? (
-        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="mt-1 block min-h-8 text-xs text-foreground underline underline-offset-4">
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="mt-1 flex min-h-8 items-center gap-1 text-xs text-foreground underline underline-offset-4">
           {open ? "Show less" : "Show all"}
+          {open ? <ChevronUp aria-hidden className="size-3.5" strokeWidth={1.5} /> : <ChevronDown aria-hidden className="size-3.5" strokeWidth={1.5} />}
         </button>
       ) : null}
     </>

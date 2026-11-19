@@ -23,7 +23,7 @@ import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { SOURCE_LABEL, STATUS_LABEL, useInvoices, type InvoiceRow } from "../api/invoices";
-import { BUTTON } from "./form-bits";
+import { BUTTON } from "@/components/shared/form-bits";
 
 const TABS = [
   { value: "", label: "All" },

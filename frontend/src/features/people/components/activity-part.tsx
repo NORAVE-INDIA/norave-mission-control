@@ -1,3 +1,6 @@
+import { Activity as ActivityIcon } from "lucide-react";
+
+import { TitleIcon } from "@/components/shared/title-icon";
 import { formatDateIst, formatDateTime } from "@/lib/format";
 
 import type { Activity } from "../api/schemas";
@@ -13,7 +16,7 @@ function visitsText(n: number): string {
 export function ActivityPart({ activity }: { activity: Activity }) {
   return (
     <section aria-labelledby="activity-heading" className="border-b border-border p-4 sm:p-5">
-      <h3 id="activity-heading" className="mb-3 text-sm font-medium text-foreground">On the store</h3>
+      <h3 id="activity-heading" className="flex items-center gap-2 mb-3 text-sm font-medium text-foreground"><TitleIcon icon={ActivityIcon} />On the store</h3>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
         <Fact label="Visits" value={String(activity.visits)} />
         <Fact label="Last on the store" value={activity.last_seen_at ? formatDateTime(new Date(activity.last_seen_at)) : "Not yet"} />

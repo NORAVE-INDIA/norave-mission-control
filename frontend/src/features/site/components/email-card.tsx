@@ -1,8 +1,9 @@
 "use client";
 
-import { RotateCcw, Send } from "lucide-react";
+import { Mail, RotateCcw, Send } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
+import { TitleIcon } from "@/components/shared/title-icon";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { LetterCount } from "@/components/shared/letter-count";
@@ -65,7 +66,7 @@ export function EmailCard({ kind, value, errors, disabled, onChange }: Props) {
   return (
     <article aria-labelledby={`${ids.subject}-title`} className="grid gap-5">
       <header className="grid gap-1">
-        <h3 id={`${ids.subject}-title`} className="font-display text-base leading-snug text-foreground">{kind.title}</h3>
+        <h3 id={`${ids.subject}-title`} className="flex items-center gap-2 font-display text-base leading-snug text-foreground"><TitleIcon icon={Mail} />{kind.title}</h3>
         <p className="text-sm text-muted-foreground">{kind.when}</p>
         <p className="text-sm text-muted-foreground">Customers get the published wording. Save and publish to change it.</p>
       </header>

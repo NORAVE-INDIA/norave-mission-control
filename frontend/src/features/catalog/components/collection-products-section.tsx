@@ -1,8 +1,9 @@
 "use client";
 
-import { Plus, X } from "lucide-react";
+import { Package, Plus, X } from "lucide-react";
 import { memo, useState } from "react";
 
+import { TitleIcon } from "@/components/shared/title-icon";
 import { SortableList } from "@/components/shared/sortable-list";
 import { StockBadge } from "@/components/shared/stock-badge";
 import { Button } from "@/components/ui/button";
@@ -55,7 +56,7 @@ export const CollectionProductsSection = memo(function CollectionProductsSection
     <section id="coll-products" aria-labelledby="coll-products-title" className="scroll-mt-32 border border-border bg-background">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
         <div>
-          <h2 id="coll-products-title" tabIndex={-1} className="font-display text-lg leading-snug text-foreground outline-none">
+          <h2 id="coll-products-title" tabIndex={-1} className="flex items-center gap-2 font-display text-lg leading-snug text-foreground outline-none"><TitleIcon icon={Package} />
             Products in this collection
           </h2>
           <p className="mt-0.5 text-sm text-muted-foreground">The order here is the order the store shows. Changes save straight away.</p>

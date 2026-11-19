@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw, Upload } from "lucide-react";
+import { CircleCheck, CircleOff, ListChecks, RefreshCw, TriangleAlert, Upload } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -95,10 +95,10 @@ export function AmazonView() {
           [0, 1, 2, 3].map((i) => <KpiTileSkeleton key={i} />)
         ) : (
           <>
-            <KpiTile label="Products checked" value={last ? String(s?.products ?? 0) : null} emptyText="No check yet" />
-            <KpiTile label="Differ from Amazon" value={last ? String(s?.differs ?? 0) : null} emptyText="No check yet" />
-            <KpiTile label="Match Amazon" value={last ? String(s?.match ?? 0) : null} emptyText="No check yet" />
-            <KpiTile label="Not on Amazon" value={last ? String(s?.not_on_amazon ?? 0) : null} emptyText="No check yet" />
+            <KpiTile label="Products checked" icon={ListChecks} value={last ? String(s?.products ?? 0) : null} emptyText="No check yet" />
+            <KpiTile label="Differ from Amazon" icon={TriangleAlert} value={last ? String(s?.differs ?? 0) : null} emptyText="No check yet" />
+            <KpiTile label="Match Amazon" icon={CircleCheck} value={last ? String(s?.match ?? 0) : null} emptyText="No check yet" />
+            <KpiTile label="Not on Amazon" icon={CircleOff} value={last ? String(s?.not_on_amazon ?? 0) : null} emptyText="No check yet" />
           </>
         )}
       </div>

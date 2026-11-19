@@ -1,10 +1,13 @@
 "use client";
 
+import type { LucideIcon } from "lucide-react";
+
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { TitleIcon } from "@/components/shared/title-icon";
 import { cn } from "@/lib/utils";
 
-/** The pieces the seller details and invoice forms share: a labelled text box and a bordered section. */
+/** The pieces long forms share (seller details, invoices, delivery): a labelled text box and a bordered section. */
 
 export const BUTTON = "h-11 px-4 sm:h-9";
 
@@ -50,12 +53,15 @@ export function Field({ id, label, value, onChange, error, hint, max, inputMode,
 }
 
 /** A bordered part of a long form, with a display heading and a quiet line under it. */
-export function Section({ title, text, action, children }: { title: string; text?: string; action?: React.ReactNode; children: React.ReactNode }) {
+export function Section({ title, icon: Icon, text, action, children }: { title: string; icon?: LucideIcon; text?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 border border-border p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="font-display text-lg text-foreground">{title}</h2>
+          <h2 className="flex items-center gap-2 font-display text-lg text-foreground">
+            {Icon ? <TitleIcon icon={Icon} /> : null}
+            {title}
+          </h2>
           {text ? <p className="text-xs text-muted-foreground">{text}</p> : null}
         </div>
         {action}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, TriangleAlert } from "lucide-react";
+import { Check, Plug, TriangleAlert } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { Panel } from "@/components/shared/panel";
@@ -86,7 +86,7 @@ export function IntegrationCard({ integration, canManage, extra }: Props) {
     : null;
 
   return (
-    <Panel title={integration.name} description={integration.description} action={<IntegrationStatusBadge integration={integration} />}>
+    <Panel title={integration.name} icon={Plug} description={integration.description} action={<IntegrationStatusBadge integration={integration} />}>
       <form
         noValidate
         aria-label={`${integration.name} settings`}

@@ -1,0 +1,75 @@
+package app_test
+
+import (
+	"testing"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+)
+
+// Delivery settings (S9c) through the real router and database. ops.delivery_settings is append only, so each run
+// adds two versions (a change and the change back), leaves the settings as they were, and checks only relative
+// changes: a version goes up by one, a save with nothing new adds nothing.
+func TestDeliveryHTTP(t *testing.T) {
+	e := newEnv(t)
+	owner, admin := e.join(auth.RoleOwner), e.join(auth.RoleAdmin)
+	others := map[string]*person{"operations": e.join(auth.RoleOperations), "finance": e.join(auth.RoleFinance), "editor": e.join(auth.RoleEditor), "viewer": e.join(auth.RoleViewer)}
+
+	read := func() (int, map[string]any) {
+		r := owner.b.get("/v1/delivery")
+		mustCode(t, "read delivery", r, 200, "")
+		return int(r.num("version")), map[string]any{"ready_min_days": r.json["ready_min_days"], "ready_max_days": r.json["ready_max_days"], "couriers": r.json["couriers"]}
+	}
+	saved := func(r *resp) int {
+		return e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE request_id = $1::text AND action = 'delivery.saved'`, r.header.Get("X-Request-ID"))
+	}
+	version, form := read()
+
+	t.Run("everyone reads, only owners and admins save", func(t *testing.T) {
+		for role, p := range others {
+			if r := p.b.get("/v1/delivery"); r.code != 200 {
+				t.Errorf("%s read: %d %s", role, r.code, r.body)
+			}
+			if r := p.b.put("/v1/delivery", form); r.code != 403 || r.errCode() != "FORBIDDEN" {
+				t.Errorf("%s save: %d %s, want 403 FORBIDDEN", role, r.code, r.body)
+			}
+		}
+		if r := e.newBrowser().get("/v1/delivery"); r.code != 401 {
+			t.Errorf("signed out: %d", r.code)
+		}
+		r := admin.b.put("/v1/delivery", form)
+		mustCode(t, "admin saves the same", r, 200, "")
+		if v, _ := read(); v != version || saved(r) != 0 {
+			t.Errorf("a save with nothing new added a version (%d to %d) or an audit row", version, v)
+		}
+	})
+
+	t.Run("a bad form is refused with fields and adds nothing", func(t *testing.T) {
+		r := owner.b.put("/v1/delivery", map[string]any{"ready_min_days": 4, "ready_max_days": 2, "couriers": []any{}})
+		mustCode(t, "bad form", r, 422, "VALIDATION")
+		if r.field("ready_max_days") == "" || r.field("couriers") == "" {
+			t.Errorf("fields: %s", r.body)
+		}
+		if v, _ := read(); v != version {
+			t.Errorf("a refused save added a version")
+		}
+	})
+
+	t.Run("a change adds one version and one audit row, and the change back restores it", func(t *testing.T) {
+		changed := map[string]any{"ready_min_days": form["ready_min_days"], "couriers": form["couriers"]}
+		if form["ready_max_days"].(float64) < 30 {
+			changed["ready_max_days"] = form["ready_max_days"].(float64) + 1
+		} else {
+			changed["ready_max_days"] = form["ready_max_days"].(float64) - 1
+		}
+		r := owner.b.put("/v1/delivery", changed)
+		mustCode(t, "change", r, 200, "")
+		if v, _ := read(); v != version+1 || saved(r) != 1 || r.num("ready_max_days") != changed["ready_max_days"] {
+			t.Fatalf("change: version %d (was %d), audit %d, body %s", v, version, saved(r), r.body)
+		}
+		back := owner.b.put("/v1/delivery", form)
+		mustCode(t, "change back", back, 200, "")
+		if v, now := read(); v != version+2 || now["ready_max_days"] != form["ready_max_days"] {
+			t.Errorf("change back: version %d, max %v", v, now["ready_max_days"])
+		}
+	})
+}

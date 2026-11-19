@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { AlignCenter, AlignLeft, LayoutGrid, List } from "lucide-react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { FormField, fieldProps } from "@/components/shared/form-field";
@@ -95,14 +96,14 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
       {has("align") ? (
         <div className="grid gap-1.5">
           <span className="text-sm font-medium text-foreground">Alignment</span>
-          <ChoiceToggle label="Alignment of the text" value={s.align} disabled={disabled} options={[{ value: "left", label: "Left" }, { value: "center", label: "Centre" }]} onChange={(align) => onChange({ align })} />
+          <ChoiceToggle label="Alignment of the text" value={s.align} disabled={disabled} options={[{ value: "left", label: "Left", icon: AlignLeft }, { value: "center", label: "Centre", icon: AlignCenter }]} onChange={(align) => onChange({ align })} />
           {e.align ? <p role="alert" className="text-xs text-danger">{e.align}</p> : null}
         </div>
       ) : null}
       {has("layout") ? (
         <div className="grid gap-1.5">
           <span className="text-sm font-medium text-foreground">Layout</span>
-          <ChoiceToggle label="How the products are shown" value={s.layout} disabled={disabled} options={[{ value: "grid", label: "Grid" }, { value: "list", label: "List" }]} onChange={(layout) => onChange({ layout })} />
+          <ChoiceToggle label="How the products are shown" value={s.layout} disabled={disabled} options={[{ value: "grid", label: "Grid", icon: LayoutGrid }, { value: "list", label: "List", icon: List }]} onChange={(layout) => onChange({ layout })} />
           {e.layout ? <p role="alert" className="text-xs text-danger">{e.layout}</p> : null}
         </div>
       ) : null}

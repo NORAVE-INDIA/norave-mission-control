@@ -1,6 +1,6 @@
 "use client";
 
-import { Boxes } from "lucide-react";
+import { Bookmark, Boxes, CalendarClock, PackageOpen } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
@@ -76,9 +76,9 @@ export function BatchesView() {
             [0, 1, 2].map((i) => <KpiTileSkeleton key={i} />)
           ) : (
             <>
-              <KpiTile label="Open now" value={String(t.open)} />
-              <KpiTile label="Pieces reserved" value={String(t.reserved)} hint="In batches not yet dispatched" />
-              <KpiTile label="Due in 3 days or late" value={String(t.due)} />
+              <KpiTile label="Open now" icon={PackageOpen} value={String(t.open)} />
+              <KpiTile label="Pieces reserved" icon={Bookmark} value={String(t.reserved)} hint="In batches not yet dispatched" />
+              <KpiTile label="Due in 3 days or late" icon={CalendarClock} value={String(t.due)} />
             </>
           )}
         </div>

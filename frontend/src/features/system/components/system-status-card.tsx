@@ -1,6 +1,6 @@
 "use client";
 
-import { RotateCw } from "lucide-react";
+import { RotateCw, Server } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { Panel } from "@/components/shared/panel";
@@ -46,6 +46,7 @@ export function SystemStatusCard({ serverOnline }: { serverOnline: boolean | nul
   return (
     <Panel
       title="System"
+      icon={Server}
       description="Mission Control server and database"
       action={
         <Button

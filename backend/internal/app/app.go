@@ -20,6 +20,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/delivery"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/seller"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
@@ -252,6 +253,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		analytics.Routes(r, analytics.NewService(p.Pool, cfg.StoreSecretsKey, cfg.StorePublicURL, p.Now), stepUp)
 		seller.Routes(r, seller.NewService(p.Pool, mediaBase, nil), stepUp)
 		invoice.Routes(r, invoiceSvc)
+		delivery.Routes(r, delivery.NewService(p.Pool))
 		people.Routes(r, people.NewService(p.Pool, p.Now), stepUp)
 		ordersSvc := orders.NewService(p.Pool)
 		if store != nil {

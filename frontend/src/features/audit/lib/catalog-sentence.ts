@@ -74,6 +74,7 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "clothing_rail.show_changed", label: "Clothing rail pictures or 3D model chosen" },
   { value: "seller.saved", label: "Seller details saved" },
   { value: "seller.signature_added", label: "Invoice signature added" },
+  { value: "delivery.saved", label: "Delivery settings saved" },
   { value: "invoice.draft_saved", label: "Invoice draft saved" },
   { value: "invoice.issued", label: "Invoice issued" },
   { value: "invoice.cancelled", label: "Invoice cancelled" },
@@ -312,6 +313,10 @@ export function describeCatalogAudit(item: AuditItem): string | null {
     case "seller.saved": {
       const a = item.after as { version?: number; gstin?: string } | null;
       return `Saved the seller details for invoices, version ${a?.version ?? ""}`.trim();
+    }
+    case "delivery.saved": {
+      const a = item.after as { version?: number; ready_min_days?: number; ready_max_days?: number } | null;
+      return `Saved the delivery settings, version ${a?.version ?? ""}, ${a?.ready_min_days ?? ""} to ${a?.ready_max_days ?? ""} working days`;
     }
     case "seller.signature_added": {
       const a = item.after as { method?: string } | null;

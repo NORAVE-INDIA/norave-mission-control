@@ -1,0 +1,96 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { error, stubApi } from "@/test/api-mock";
+
+import { promiseOf, type Delivery } from "../api/delivery";
+import { DeliveryForm } from "./delivery-form";
+
+function page(version = 1): Delivery {
+  return {
+    version,
+    ready_min_days: 2,
+    ready_max_days: 4,
+    couriers: [
+      { name: "Shiprocket", track_url: "https://shiprocket.co/tracking/{number}" },
+      { name: "India Post", track_url: "" },
+    ],
+    created_by_name: "NORAVE",
+    created_at: "2026-11-19T10:00:00Z",
+    versions: [],
+  };
+}
+
+function show(canManage: boolean) {
+  const onSaved = vi.fn();
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+      <DeliveryForm delivery={page()} canManage={canManage} onSaved={onSaved} />
+    </QueryClientProvider>,
+  );
+  return { onSaved };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("promiseOf", () => {
+  it("reads like the store's promise", () => {
+    expect(promiseOf(2, 4)).toBe("Leaves us in 2 to 4 working days");
+    expect(promiseOf(3, 3)).toBe("Leaves us in 3 working days");
+    expect(promiseOf(1, 1)).toBe("Leaves us in 1 working day");
+  });
+});
+
+describe("DeliveryForm", () => {
+  it("is read only and says why for someone without delivery.manage", () => {
+    show(false);
+    expect(screen.getByLabelText("From")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    expect(screen.getByText("Only owners and admins change delivery settings.")).toBeInTheDocument();
+  });
+
+  it("shows the shopper's words as the days change, and saves a new courier", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([(u, init) => (u.endsWith("/v1/delivery") && init.method === "PUT" ? [200, page(2)] : undefined)]);
+    const { onSaved } = show(true);
+    expect(screen.getByText("Shoppers read: Leaves us in 2 to 4 working days")).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("To"));
+    await user.type(screen.getByLabelText("To"), "5");
+    expect(screen.getByText("Shoppers read: Leaves us in 2 to 5 working days")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add courier" }));
+    await user.type(screen.getAllByLabelText("Courier")[2], "Delhivery");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith("Saved as version 2. Orders already paid keep the date they were given."));
+    expect(JSON.parse(String(calls[0].init.body))).toMatchObject({ ready_min_days: 2, ready_max_days: 5, couriers: [{ name: "Shiprocket" }, { name: "India Post" }, { name: "Delhivery", track_url: "" }] });
+  });
+
+  it("shows a courier's field error from the server", async () => {
+    const user = userEvent.setup();
+    stubApi([() => error(422, "VALIDATION", "Please check the highlighted fields.", { "couriers.1.track_url": "Put {number} once where the tracking number goes." })]);
+    show(true);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Put {number} once where the tracking number goes.")).toBeInTheDocument();
+  });
+
+  it("clears a row's message when it is edited, and every row message when a row is removed", async () => {
+    const user = userEvent.setup();
+    stubApi([() => error(422, "VALIDATION", "Please check the highlighted fields.", { "couriers.0.name": "Write the courier's name.", "couriers.1.track_url": "Put {number} once where the tracking number goes." })]);
+    show(true);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Write the courier's name.")).toBeInTheDocument();
+    await user.type(screen.getAllByLabelText("Courier")[0], "x");
+    expect(screen.queryByText("Write the courier's name.")).not.toBeInTheDocument();
+    expect(screen.getByText("Put {number} once where the tracking number goes.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Remove Shiprocket/ }));
+    expect(screen.queryByText("Put {number} once where the tracking number goes.")).not.toBeInTheDocument();
+  });
+
+  it("never removes the last courier", async () => {
+    const user = userEvent.setup();
+    show(true);
+    await user.click(screen.getByRole("button", { name: "Remove India Post" }));
+    expect(screen.getByRole("button", { name: "Remove Shiprocket" })).toBeDisabled();
+  });
+});

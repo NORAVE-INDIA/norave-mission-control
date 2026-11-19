@@ -1,8 +1,9 @@
 "use client";
 
-import { Minus, Plus, RotateCcw } from "lucide-react";
+import { Crop, Minus, Plus, RotateCcw } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
+import { TitleIcon } from "@/components/shared/title-icon";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { ApiError, errorMessage } from "@/lib/api/client";
@@ -65,7 +66,7 @@ export function CropSection({ asset }: { asset: MediaAsset }) {
   return (
     <section aria-labelledby={`${hintId}-title`} className="flex flex-col gap-3 border-t border-border px-4 py-5 sm:px-5">
       <div>
-        <h3 id={`${hintId}-title`} className="text-sm font-medium text-foreground">
+        <h3 id={`${hintId}-title`} className="flex items-center gap-2 text-sm font-medium text-foreground"><TitleIcon icon={Crop} />
           Crops
         </h3>
         <p id={hintId} className="mt-0.5 text-xs text-muted-foreground">

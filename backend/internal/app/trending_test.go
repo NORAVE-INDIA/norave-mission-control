@@ -134,6 +134,7 @@ func TestTrendingHTTP(t *testing.T) {
 	star := func(id string) *resp { return owner.b.call("PUT", "/v1/trending/products/"+id, nil) }
 	unstar := func(id string) *resp { return owner.b.del("/v1/trending/products/" + id) }
 	reorder := func(ids []string) *resp { return owner.b.put("/v1/trending/order", map[string]any{"ids": ids}) }
+	starMany := func(ids []string) *resp { return owner.b.put("/v1/trending/products", map[string]any{"ids": ids}) }
 
 	products := make([]string, 13)
 	for i := range products {
@@ -168,6 +169,18 @@ func TestTrendingHTTP(t *testing.T) {
 			t.Fatalf("rail order %v, want %v", got, p[:3])
 		}
 		expectNoChange("star unknown product", 404, "trending.starred", func() *resp { return star("00000000-0000-7000-8000-000000000000") })
+	})
+
+	t.Run("star many adds the new ones at the end and skips the starred", func(t *testing.T) {
+		expectChange("star many", 204, "trending.starred", func() *resp { return starMany([]string{p[1], p[3]}) })
+		if got := e.trendOrder(); !sameIDs(got, p[:4]) {
+			t.Fatalf("rail order %v, want %v", got, p[:4])
+		}
+		expectNoChange("star many, all starred", 204, "trending.starred", func() *resp { return starMany([]string{p[0], p[3]}) })
+		mustCode(t, "unstar to put it back", unstar(p[3]), 204, "")
+		if got := e.trendOrder(); !sameIDs(got, p[:3]) {
+			t.Fatalf("rail order %v, want %v", got, p[:3])
+		}
 	})
 
 	t.Run("reorder with the right list works", func(t *testing.T) {
@@ -271,10 +284,11 @@ func TestTrendingHTTP(t *testing.T) {
 	t.Run("a role without catalog.manage is refused", func(t *testing.T) {
 		before, order := outboxCount(), e.trendOrder()
 		for label, r := range map[string]*resp{
-			"star":    viewer.b.call("PUT", "/v1/trending/products/"+p[1], nil),
-			"unstar":  viewer.b.del("/v1/trending/products/" + p[1]),
-			"reorder": viewer.b.put("/v1/trending/order", map[string]any{"ids": order}),
-			"rail":    viewer.b.put("/v1/trending/rail", map[string]any{"enabled": true, "eyebrow": "x", "heading": "x"}),
+			"star":      viewer.b.call("PUT", "/v1/trending/products/"+p[1], nil),
+			"star many": viewer.b.put("/v1/trending/products", map[string]any{"ids": []string{p[4]}}),
+			"unstar":    viewer.b.del("/v1/trending/products/" + p[1]),
+			"reorder":   viewer.b.put("/v1/trending/order", map[string]any{"ids": order}),
+			"rail":      viewer.b.put("/v1/trending/rail", map[string]any{"enabled": true, "eyebrow": "x", "heading": "x"}),
 		} {
 			if r.code != 403 || r.errCode() != "FORBIDDEN" {
 				t.Errorf("%s as viewer: %d %s, want 403 FORBIDDEN", label, r.code, r.body)

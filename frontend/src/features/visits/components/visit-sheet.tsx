@@ -1,9 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import {
+  ArrowUpDown, BellPlus, BookOpen, CircleMinus, ExternalLink, Eye, FileText, GalleryHorizontal, Images, Info, KeyRound,
+  LayoutGrid, LogIn, LogOut, Ruler, Search, ShoppingBag, SlidersHorizontal, UserRoundPlus, UserRoundX, type LucideIcon,
+} from "lucide-react";
 
 import { DetailSheet } from "@/components/shared/detail-sheet";
-import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
+import { Timeline, TimelineSkeleton } from "@/components/shared/timeline";
 import { errorMessage } from "@/lib/api/client";
 import { formatClockSeconds, formatDateTime } from "@/lib/format";
 
@@ -23,33 +27,42 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** One visit as a vertical rail: a dot and a sentence for everything the person did, oldest first. */
+const EVENT_ICONS: Record<string, LucideIcon> = {
+  page_view: FileText,
+  product_view: Eye,
+  collection_view: LayoutGrid,
+  search: Search,
+  filter: SlidersHorizontal,
+  sort: ArrowUpDown,
+  size_pick: Ruler,
+  photo_swipe: Images,
+  look_open: BookOpen,
+  rail_open: GalleryHorizontal,
+  link_out: ExternalLink,
+  list_join: BellPlus,
+  bag_add: ShoppingBag,
+  bag_change: ShoppingBag,
+  bag_remove: CircleMinus,
+  account_signed_up: UserRoundPlus,
+  account_signed_up_code: UserRoundPlus,
+  account_signed_in: LogIn,
+  account_signed_in_code: LogIn,
+  account_signed_in_password: LogIn,
+  account_signed_out: LogOut,
+  account_password_set: KeyRound,
+  account_deleted: UserRoundX,
+  notice: Info,
+};
+
+/** One visit as connected steps: an icon and a sentence for everything the person did, oldest first. */
 export function VisitTimeline({ events }: { events: VisitEvent[] }) {
   if (events.length === 0) return <p className="text-sm text-muted-foreground">Nothing was recorded for this visit yet.</p>;
-  return (
-    <ol aria-label="What this visit did" className="relative ml-1.5 border-l border-border">
-      {events.map((e, i) => (
-        <li key={`${e.at}-${i}`} className="relative pb-5 pl-5 last:pb-0">
-          <span aria-hidden className={i === events.length - 1 ? "absolute top-1.5 -left-[4.5px] size-2 rounded-full bg-foreground" : "absolute top-1.5 -left-[4.5px] size-2 rounded-full bg-muted-foreground"} />
-          <p className="text-xs text-muted-foreground tabular-nums">{formatClockSeconds(new Date(e.at))}</p>
-          <p className="text-sm text-foreground">{e.text}</p>
-        </li>
-      ))}
-    </ol>
-  );
+  const items = events.map((e, i) => ({ key: `${e.at}-${i}`, icon: EVENT_ICONS[e.name], title: e.text, meta: formatClockSeconds(new Date(e.at)) }));
+  return <Timeline label="What this visit did" items={items} />;
 }
 
 export function VisitTimelineSkeleton() {
-  return (
-    <div aria-busy aria-label="Loading" className="relative ml-1.5 border-l border-border">
-      {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="grid gap-1.5 pb-5 pl-5">
-          <Skeleton className="h-2.5 w-16" />
-          <Skeleton className={`h-4 ${skeletonWidth(i)}`} />
-        </div>
-      ))}
-    </div>
-  );
+  return <TimelineSkeleton />;
 }
 
 function Summary({ visit }: { visit: Visit }) {
