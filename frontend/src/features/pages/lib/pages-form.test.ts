@@ -228,6 +228,16 @@ describe("products layout and the lookbook section", () => {
     const form = toPagesForm(site({ home: { sections: [{ id: "s_aaaa", type: "products", hidden: false }] }, list: [] }));
     expect(form.home[0].layout).toBe("grid");
   });
+  it("saves how many pieces and the link words only when set, and reads them back", () => {
+    const products = { ...blankSection("products"), count: 12, viewAll: " Every piece " };
+    expect(toPagesBody({ home: [products], list: [] }).home.sections[0]).toMatchObject({ count: 12, view_all: "Every piece" });
+    const plain = toPagesBody({ home: [blankSection("products")], list: [] }).home.sections[0];
+    expect(plain).not.toHaveProperty("count");
+    expect(plain).not.toHaveProperty("view_all");
+    expect(toPagesBody({ home: [{ ...blankSection("text"), count: 4, viewAll: "x" }], list: [] }).home.sections[0]).not.toHaveProperty("count");
+    const form = toPagesForm(site({ home: { sections: [{ id: "s_aaaa", type: "products", hidden: false, count: 4, view_all: "See all" }] }, list: [] }));
+    expect([form.home[0].count, form.home[0].viewAll]).toEqual([4, "See all"]);
+  });
   it("keeps only the heading of a lookbook section and describes it", () => {
     const look = { ...blankSection("lookbook"), heading: " Worn together ", body: "x" };
     expect(toPagesBody({ home: [look], list: [] }).home.sections[0]).toEqual({ id: look.id, type: "lookbook", hidden: false, heading: "Worn together" });

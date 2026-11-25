@@ -24,7 +24,7 @@ export function reloadSite(qc: QueryClient) {
 
 /** The pages document a save sends. Photographs send only the asset, the description and the focus point. */
 export type PagesBody = { home: { sections: SectionBody[] }; list: { id: string; slug: string; title: string; hidden: boolean; seo: { title: string; description: string }; sections: SectionBody[] }[] };
-export type SectionBody = { id: string; type: string; hidden: boolean; eyebrow?: string; headline?: string; heading?: string; body?: string; cta?: { label: string; href: string } | null; hat?: boolean; product_slug?: string; asset_id?: string; alt?: string; focus?: { x: number; y: number }; caption?: string; align?: string; layout?: string; updated?: string };
+export type SectionBody = { id: string; type: string; hidden: boolean; eyebrow?: string; headline?: string; heading?: string; body?: string; cta?: { label: string; href: string } | null; hat?: boolean; product_slug?: string; asset_id?: string; alt?: string; focus?: { x: number; y: number }; caption?: string; align?: string; layout?: string; count?: number; view_all?: string; updated?: string };
 
 /** What the draft save sends: the revision it started from and the home fields. Hero sends only the asset and the focus point. */
 export type DraftBody = {

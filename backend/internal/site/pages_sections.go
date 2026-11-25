@@ -99,7 +99,15 @@ func checkProductsSection(in Section, p string, bad map[string]string) Section {
 		bad[p+".layout"] = "Choose grid or list."
 		layout = layoutGrid
 	}
-	return Section{Heading: markdownValue(in.Heading, mdLine, "heading", maxSectionHead, p+".heading", bad), Layout: layout}
+	if in.Count < 0 || in.Count > maxShowCount {
+		bad[p+".count"] = fmt.Sprintf("Show from 1 to %d pieces.", maxShowCount)
+	}
+	return Section{
+		Heading: markdownValue(in.Heading, mdLine, "heading", maxSectionHead, p+".heading", bad),
+		Layout:  layout,
+		Count:   in.Count,
+		ViewAll: cleanLine(in.ViewAll, maxButtonLabel, p+".view_all", "link text", bad),
+	}
 }
 
 // checkLookbookSection keeps the heading of the runway of looks. The looks themselves are set under Lookbook.

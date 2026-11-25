@@ -32,6 +32,10 @@ export type SectionValue = {
   align: "left" | "center";
   /** How a products section shows its products. */
   layout: "grid" | "list";
+  /** How many pieces a products section shows; 0 leaves it to the store, which shows 8. */
+  count: number;
+  /** The words of the link to the shop page under a products section; empty leaves it to the store. */
+  viewAll: string;
   /** The day a document was last changed, YYYY-MM-DD, or empty. */
   updated: string;
 };
@@ -54,7 +58,7 @@ export function newId(prefix: "p" | "s"): string {
 }
 
 export function blankSection(type: string): SectionValue {
-  return { id: newId("s"), type, hidden: false, eyebrow: "", headline: "", heading: "", body: "", ctaLabel: "", ctaHref: "", hat: type === "hero", productSlug: "", assetId: "", image: "", alt: "", x: 50, y: 50, caption: "", align: "left", layout: "grid", updated: "" };
+  return { id: newId("s"), type, hidden: false, eyebrow: "", headline: "", heading: "", body: "", ctaLabel: "", ctaHref: "", hat: type === "hero", productSlug: "", assetId: "", image: "", alt: "", x: 50, y: 50, caption: "", align: "left", layout: "grid", count: 0, viewAll: "", updated: "" };
 }
 
 export function blankPage(title: string, slug: string): PageValue {
@@ -82,6 +86,8 @@ function sectionFrom(s: PagesDoc["home"]["sections"][number]): SectionValue {
     caption: s.caption ?? "",
     align: s.align === "center" ? "center" : "left",
     layout: s.layout === "list" ? "list" : "grid",
+    count: s.count ?? 0,
+    viewAll: s.view_all ?? "",
     updated: s.updated ?? "",
   };
 }
@@ -118,6 +124,8 @@ function sectionBody(s: SectionValue): SectionBody {
   if (has("caption")) out.caption = s.caption.trim();
   if (has("align")) out.align = s.align;
   if (has("layout")) out.layout = s.layout;
+  if (has("count") && s.count > 0) out.count = s.count;
+  if (has("view_all") && s.viewAll.trim()) out.view_all = s.viewAll.trim();
   if (has("updated") && s.updated.trim()) out.updated = s.updated.trim();
   return out;
 }

@@ -106,6 +106,8 @@ export const sectionSchema = z.object({
   caption: z.string().nullish(),
   align: z.string().nullish(),
   layout: z.string().nullish(),
+  count: z.number().int().nullish(),
+  view_all: z.string().nullish(),
   updated: z.string().nullish(),
 });
 export type SectionDoc = z.infer<typeof sectionSchema>;

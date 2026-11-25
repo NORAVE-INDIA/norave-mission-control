@@ -23,6 +23,8 @@ export const LIMITS = {
   caption: 200,
   alt: 200,
   ctaLabel: 30,
+  /** The most pieces a products section shows; the rest are on the shop page. */
+  showCount: 24,
 } as const;
 
 /** Store addresses a page may not take. "shipping-policy" is allowed. */
@@ -32,7 +34,7 @@ export const SECTION_TYPES = ["hero", "band", "featured", "products", "trending"
 export type SectionType = (typeof SECTION_TYPES)[number];
 
 /** The fields a section can hold. A type keeps only its own when saved. */
-export type SectionField = "eyebrow" | "headline" | "heading" | "body" | "cta" | "hat" | "product_slug" | "photo" | "caption" | "align" | "layout" | "updated";
+export type SectionField = "eyebrow" | "headline" | "heading" | "body" | "cta" | "hat" | "product_slug" | "photo" | "caption" | "align" | "layout" | "count" | "view_all" | "updated";
 
 export type SectionKind = {
   type: SectionType;
@@ -50,7 +52,7 @@ export const SECTION_KINDS: readonly SectionKind[] = [
   { type: "hero", label: "Hero", description: "Big opening words with a button, beside the house hat.", icon: Sparkles, fields: ["eyebrow", "headline", "body", "cta", "hat"], once: true },
   { type: "band", label: "Band", description: "A slow line of product names across the page.", icon: Minus, fields: [], once: false },
   { type: "featured", label: "Featured product", description: "One product shown large.", icon: Star, fields: ["product_slug"], once: false },
-  { type: "products", label: "Products", description: "The products on the store, as a grid or a list.", icon: LayoutGrid, fields: ["heading", "layout"], once: false },
+  { type: "products", label: "Products", description: "The products on the store, as a grid or a list.", icon: LayoutGrid, fields: ["heading", "layout", "count", "view_all"], once: false },
   { type: "trending", label: "Trending", description: "The trending rail you set up under Trending.", icon: LayoutTemplate, fields: [], once: true },
   { type: "lookbook", label: "Lookbook", description: "A runway of the looks you set up under Lookbook.", icon: Aperture, fields: ["heading"], once: true },
   { type: "photo", label: "Photo", description: "A full width photograph with a caption.", icon: ImageIcon, fields: ["photo", "caption"], once: false },

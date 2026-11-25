@@ -26,6 +26,8 @@ const (
 	maxNameOnPage   = 80
 	maxPersonRole   = 60
 	maxPersonWords  = 600
+	// maxShowCount is the most pieces a products section may show on a page; the rest are on the shop page.
+	maxShowCount = 24
 )
 
 // reservedSlugs are store addresses a page may not take. shipping-policy is allowed.
@@ -74,6 +76,10 @@ type Section struct {
 	Align       string `json:"align,omitempty"`
 	// Layout is how a products section shows its products: grid (the default) or list.
 	Layout string `json:"layout,omitempty"`
+	// Count is how many pieces a products section shows (1 to 24); 0 leaves it to the store, which shows 8.
+	Count int `json:"count,omitempty"`
+	// ViewAll is the words of the link to the shop page under a products section; empty leaves it to the store.
+	ViewAll string `json:"view_all,omitempty"`
 	// Updated is the day a document section was last changed (YYYY-MM-DD), shown as "Last updated".
 	Updated string `json:"updated,omitempty"`
 }

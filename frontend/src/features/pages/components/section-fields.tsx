@@ -67,6 +67,26 @@ function PersonFields({ section: s, errors: e, disabled, onChange }: Props) {
   );
 }
 
+/** What the store shows when a products section has no count of its own. Mirrors the store's default. */
+const DEFAULT_SHOWN = 8;
+const COUNTS = [4, 8, 12, 24];
+
+/** The four usual counts, plus the saved one when it is another (set through the agent tools, say). */
+function countOptions(count: number) {
+  const all = count > 0 && !COUNTS.includes(count) ? [...COUNTS, count].sort((a, b) => a - b) : COUNTS;
+  return all.map((n) => ({ value: String(n), label: String(n) }));
+}
+
+/** The plain words of the link to the shop page, like a button's text: never Markdown. */
+function ViewAllField({ value, error, disabled, onChange }: { value: string; error?: string; disabled: boolean; onChange: (next: string) => void }) {
+  const id = useId();
+  return (
+    <FormField id={id} label="Link to the shop page" error={error} hint={<LetterCount n={value.length} max={LIMITS.ctaLabel} />}>
+      <Input {...fieldProps(id, error, true)} value={value} placeholder="View all" disabled={disabled} onChange={(e) => onChange(e.target.value)} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
+    </FormField>
+  );
+}
+
 /** The fields of one section, by its type. A type with no fields says so. */
 export function SectionFields({ section: s, errors: e, disabled, onChange }: Props) {
   const kind = kindOf(s.type);
@@ -107,6 +127,15 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
           {e.layout ? <p role="alert" className="text-xs text-danger">{e.layout}</p> : null}
         </div>
       ) : null}
+      {has("count") ? (
+        <div className="grid gap-1.5">
+          <span className="text-sm font-medium text-foreground">Pieces shown</span>
+          <ChoiceToggle label="How many pieces are shown" value={String(s.count || DEFAULT_SHOWN)} disabled={disabled} options={countOptions(s.count)} className="grid-cols-4" onChange={(n) => onChange({ count: Number(n) })} />
+          <p className="text-xs text-muted-foreground">The rest are on the shop page, behind the link below.</p>
+          {e.count ? <p role="alert" className="text-xs text-danger">{e.count}</p> : null}
+        </div>
+      ) : null}
+      {has("view_all") ? <ViewAllField value={s.viewAll} error={e.view_all} disabled={disabled} onChange={(viewAll) => onChange({ viewAll })} /> : null}
       {has("hat") ? (
         <div className="flex items-center gap-2">
           <Switch id={hatId} checked={s.hat} disabled={disabled} onCheckedChange={(hat) => onChange({ hat })} />

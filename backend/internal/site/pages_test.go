@@ -38,6 +38,10 @@ func TestCheckSectionTypes(t *testing.T) {
 		{"products as a list", Section{ID: "s_aaaa", Type: typeProducts, Layout: "list"}, ""},
 		{"products as a grid", Section{ID: "s_aaaa", Type: typeProducts, Layout: "grid"}, ""},
 		{"products with a wild layout", Section{ID: "s_aaaa", Type: typeProducts, Layout: "carousel"}, "layout"},
+		{"products showing 8 with a view all", Section{ID: "s_aaaa", Type: typeProducts, Count: 8, ViewAll: "See every piece"}, ""},
+		{"products showing too many", Section{ID: "s_aaaa", Type: typeProducts, Count: maxShowCount + 1}, "count"},
+		{"products showing a negative count", Section{ID: "s_aaaa", Type: typeProducts, Count: -1}, "count"},
+		{"products view all too long", Section{ID: "s_aaaa", Type: typeProducts, ViewAll: strings.Repeat("a", maxButtonLabel+1)}, "view_all"},
 		{"lookbook", Section{ID: "s_aaaa", Type: typeLookbook, Heading: "Worn together"}, ""},
 		{"lookbook heading empty", Section{ID: "s_aaaa", Type: typeLookbook}, ""},
 		{"lookbook heading too long", Section{ID: "s_aaaa", Type: typeLookbook, Heading: strings.Repeat("a", maxLookbookHead+1)}, "heading"},
@@ -513,6 +517,22 @@ func TestProductsLayoutDefaultsToGrid(t *testing.T) {
 	// Only a products section keeps a layout.
 	if out := checkSection(Section{ID: "s_aaaa", Type: typeText, Layout: "list"}, "p", map[string]string{}); out.Layout != "" {
 		t.Errorf("a text section keeps no layout: %+v", out)
+	}
+}
+
+func TestProductsCountAndViewAll(t *testing.T) {
+	bad := map[string]string{}
+	out := checkSection(Section{ID: "s_aaaa", Type: typeProducts, Count: 12, ViewAll: "  Every piece "}, "p", bad)
+	if out.Count != 12 || out.ViewAll != "Every piece" || len(bad) != 0 {
+		t.Errorf("kept %d %q (%v), want 12 \"Every piece\"", out.Count, out.ViewAll, bad)
+	}
+	// Zero means the store's default, so a section saved before the choice existed keeps working.
+	if out := checkSection(Section{ID: "s_aaaa", Type: typeProducts}, "p", map[string]string{}); out.Count != 0 || out.ViewAll != "" {
+		t.Errorf("an empty section keeps no count or label: %+v", out)
+	}
+	// Only a products section keeps them.
+	if out := checkSection(Section{ID: "s_aaaa", Type: typeText, Count: 4, ViewAll: "x"}, "p", map[string]string{}); out.Count != 0 || out.ViewAll != "" {
+		t.Errorf("a text section keeps no count or label: %+v", out)
 	}
 }
 
