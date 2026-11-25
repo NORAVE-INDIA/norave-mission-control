@@ -99,13 +99,15 @@ func checkProductsSection(in Section, p string, bad map[string]string) Section {
 		bad[p+".layout"] = "Choose grid or list."
 		layout = layoutGrid
 	}
-	if in.Count < 0 || in.Count > maxShowCount {
+	count := in.Count
+	if count < 0 || count > maxShowCount {
 		bad[p+".count"] = fmt.Sprintf("Show from 1 to %d pieces.", maxShowCount)
+		count = 0
 	}
 	return Section{
 		Heading: markdownValue(in.Heading, mdLine, "heading", maxSectionHead, p+".heading", bad),
 		Layout:  layout,
-		Count:   in.Count,
+		Count:   count,
 		ViewAll: cleanLine(in.ViewAll, maxButtonLabel, p+".view_all", "link text", bad),
 	}
 }
