@@ -20,6 +20,7 @@ import { useOrder } from "../api/hooks";
 import type { Address, Line, OrderDetail, OrderEmail, OrderEvent, Payment, Refund } from "../api/schemas";
 import { emailText, engineText, methodText, piecesText, statusText } from "../lib/orders";
 import { CancelOrderDialog } from "./cancel-order-dialog";
+import { FulfilPart } from "./order-fulfil";
 import { OrderStatus, STATUS_ICONS, TestMark } from "./order-parts";
 
 /** "12 Dec 2026" from a "2026-12-12" day, read in IST. */
@@ -139,7 +140,8 @@ export function timelineItems(o: Pick<OrderDetail, "created_at" | "timeline">): 
   const steps: TimelineItem[] = o.timeline.map((e: OrderEvent, i) => ({
     key: `${e.at}-${i}`,
     icon: STATUS_ICONS[e.to],
-    title: e.from ? `${statusText(e.from)} to ${statusText(e.to).toLowerCase()}` : statusText(e.to),
+    // A note on the same state (a tracking correction) is titled by the state alone.
+    title: e.from && e.from !== e.to ? `${statusText(e.from)} to ${statusText(e.to).toLowerCase()}` : statusText(e.to),
     meta: [`by ${e.by}`, formatDateTime(new Date(e.at)), e.note].filter(Boolean).join(", "),
     tone: e.to === "cancelled" ? "danger" : "default",
   }));
@@ -160,10 +162,10 @@ export function OrderSkeleton() {
   );
 }
 
-/** What Cancel and refund can do now: "cancel" a paid order, "retry" a cancelled one whose refund has not gone
- * through, or nothing. The server checks the same and that the order is not packed. */
+/** What Cancel and refund can do now: "cancel" an order that has not left us (paid or packed), "retry" a cancelled
+ * one whose refund has not gone through, or nothing. The server checks the same. */
 export function refundAction(o: OrderDetail): "cancel" | "retry" | null {
-  if (o.status === "paid") return "cancel";
+  if (o.status === "paid" || o.status === "packed") return "cancel";
   if (o.status === "cancelled" && o.payments.some((p) => p.status === "captured") && !o.refunds.some((r) => r.status === "processed")) return "retry";
   return null;
 }
@@ -206,6 +208,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
               {o.is_test ? <TestMark /> : null}
               <span className="text-sm text-muted-foreground">{[o.shopper, o.email].filter(Boolean).join(", ")}</span>
             </div>
+            <FulfilPart order={o} onDone={showDone} />
             <Part title="What was bought" icon={ShoppingBag}>
               <ul aria-label="Pieces in this order">
                 {o.lines.map((l) => (

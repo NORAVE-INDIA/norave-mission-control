@@ -185,7 +185,8 @@ CREATE TABLE commerce.orders (
   pay_mode text,
   is_test boolean,
   idempotency_key text,
-  hold_expires_at timestamp with time zone
+  hold_expires_at timestamp with time zone,
+  track_url text
 );
 
 CREATE TABLE commerce.payment_events (

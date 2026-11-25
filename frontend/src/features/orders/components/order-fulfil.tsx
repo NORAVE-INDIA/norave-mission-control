@@ -1,0 +1,281 @@
+"use client";
+
+import { ExternalLink, PackageCheck } from "lucide-react";
+import { useId, useState } from "react";
+
+import { FormModal } from "@/components/shared/form-modal";
+import { PriceInput } from "@/components/shared/price-input";
+import { PxSelect } from "@/components/shared/px-select";
+import { TitleIcon } from "@/components/shared/title-icon";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useSession } from "@/features/auth/components/session-provider";
+import { useDelivery } from "@/features/delivery/api/delivery";
+import { ApiError, errorMessage } from "@/lib/api/client";
+import { formatDateIst } from "@/lib/format";
+import { formatPaise } from "@/lib/money";
+import { cn } from "@/lib/utils";
+
+import { type ShipBody, type TrackingBody, useOrderStep } from "../api/hooks";
+import type { Line, OrderDetail } from "../api/schemas";
+import { piecesText, todayIst } from "../lib/orders";
+
+/** Pack, dispatch and delivered on the order (S10a1-1). Nothing is printed here; every paper comes with the invoice step. */
+
+const BUTTON = "h-11 px-4 sm:h-9";
+
+type Done = (message: string) => void;
+type Errors = Record<string, string>;
+
+function errorsOf(err: unknown): Errors {
+  return err instanceof ApiError && err.fields ? err.fields : { form: errorMessage(err) };
+}
+
+function Note({ children, tone = "muted" }: { children: React.ReactNode; tone?: "muted" | "danger" }) {
+  return <p role={tone === "danger" ? "alert" : undefined} className={cn("text-sm", tone === "danger" ? "text-danger" : "text-muted-foreground")}>{children}</p>;
+}
+
+function FieldNote({ id, error, hint }: { id: string; error?: string; hint?: string }) {
+  return <p id={id} className={cn("text-xs", error ? "text-danger" : "text-muted-foreground")}>{error || hint || " "}</p>;
+}
+
+function batchLabel(n: number): string {
+  return `Batch ${String(n).padStart(2, "0")}`;
+}
+
+/** One piece to tick before the order is packed: what it is, the size and colour, the SKU and its piece number. */
+function PieceCheck({ line, checked, disabled, onChange }: { line: Line; checked: boolean; disabled: boolean; onChange: (v: boolean) => void }) {
+  const id = useId();
+  const what = [line.size, line.colour, line.quantity > 1 ? `${line.quantity} pieces` : "", line.sku, piecesText(line.piece_nos)].filter(Boolean).join(", ");
+  return (
+    <li className="flex items-start gap-3 border-b border-border py-2.5 last:border-b-0">
+      <Checkbox id={id} checked={checked} disabled={disabled} onCheckedChange={(c) => onChange(c === true)} className="mt-0.5" />
+      <Label htmlFor={id} className="grid gap-0.5 font-normal">
+        <span className="text-sm text-foreground">{line.product_name}</span>
+        <span className="text-xs text-muted-foreground">{what}</span>
+        {!line.arrived ? <span className="text-xs text-danger">Waiting for {batchLabel(line.batch_number)} to arrive</span> : null}
+      </Label>
+    </li>
+  );
+}
+
+function PackStep({ order, allowed, onDone }: { order: OrderDetail; allowed: boolean; onDone: Done }) {
+  const [ticked, setTicked] = useState<Record<string, boolean>>({});
+  const [errors, setErrors] = useState<Errors>({});
+  const pack = useOrderStep<{ version: number }>("pack");
+  const waiting = order.lines.filter((l) => !l.arrived);
+  const all = order.lines.every((l) => ticked[l.id]);
+  const submit = () => {
+    setErrors({});
+    pack.mutate({ id: order.id, body: { version: order.version } }, { onSuccess: () => onDone("Packed. It now waits in Packed to be dispatched."), onError: (e) => setErrors(errorsOf(e)) });
+  };
+  return (
+    <div className="grid gap-3">
+      <Note>Tick each piece as it goes into the box. Mark packed opens when every piece is ticked.</Note>
+      <ul aria-label="Pieces to pack">
+        {order.lines.map((l) => (
+          <PieceCheck key={l.id} line={l} checked={Boolean(ticked[l.id])} disabled={!allowed || pack.isPending} onChange={(v) => setTicked((t) => ({ ...t, [l.id]: v }))} />
+        ))}
+      </ul>
+      {waiting.length > 0 ? <Note tone="danger">This order can be packed once {batchLabel(waiting[0].batch_number)} has arrived and is received under Batches.</Note> : null}
+      {errors.form ? <Note tone="danger">{errors.form}</Note> : null}
+      {allowed ? (
+        <Button type="button" className={cn(BUTTON, "justify-self-start")} disabled={!all || waiting.length > 0 || pack.isPending} onClick={submit}>
+          {pack.isPending ? "Saving" : "Mark packed"}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+type CourierFieldsProps = {
+  courier: string;
+  tracking: string;
+  onCourier: (v: string) => void;
+  onTracking: (v: string) => void;
+  errors: Errors;
+  disabled: boolean;
+};
+
+/** The courier and tracking number boxes, shared by Dispatch and Correct the tracking. */
+function CourierFields({ courier, tracking, onCourier, onTracking, errors, disabled }: CourierFieldsProps) {
+  const id = useId();
+  const delivery = useDelivery();
+  const items = (delivery.data?.couriers ?? []).map((c) => ({ value: c.name, label: c.name }));
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-1.5">
+        <Label htmlFor={`${id}-c`}>Courier</Label>
+        <PxSelect id={`${id}-c`} label="Courier" value={courier} items={items} placeholder={delivery.isPending ? "Loading couriers" : "Choose a courier"} onChange={onCourier} disabled={disabled} invalid={!!errors.courier} describedBy={`${id}-cn`} className="h-11 sm:h-9" />
+        <FieldNote id={`${id}-cn`} error={errors.courier} hint="From Sales, Delivery." />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor={`${id}-t`}>Tracking number</Label>
+        <Input id={`${id}-t`} value={tracking} maxLength={40} autoComplete="off" spellCheck={false} disabled={disabled} aria-invalid={!!errors.tracking} aria-describedby={`${id}-tn`} onChange={(e) => onTracking(e.target.value)} className="h-11 font-mono sm:h-9" />
+        <FieldNote id={`${id}-tn`} error={errors.tracking} hint="As the courier gave it." />
+      </div>
+    </div>
+  );
+}
+
+function ShipStep({ order, allowed, onDone }: { order: OrderDetail; allowed: boolean; onDone: Done }) {
+  const id = useId();
+  const [courier, setCourier] = useState("");
+  const [tracking, setTracking] = useState("");
+  const [charge, setCharge] = useState<number | null>(null);
+  const [errors, setErrors] = useState<Errors>({});
+  const ship = useOrderStep<ShipBody>("ship");
+  if (!allowed) return <Note>Packed. It waits to be dispatched.</Note>;
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrors({});
+    ship.mutate(
+      { id: order.id, body: { courier, tracking, charge_paise: charge, version: order.version } },
+      { onSuccess: () => onDone(`Dispatched with ${courier}. The shopper is emailed the tracking.`), onError: (err) => setErrors(errorsOf(err)) },
+    );
+  };
+  const onCourier = (v: string) => {
+    setCourier(v);
+    setErrors((x) => ({ ...x, courier: "" }));
+  };
+  const onTracking = (v: string) => {
+    setTracking(v);
+    setErrors((x) => ({ ...x, tracking: "" }));
+  };
+  return (
+    <form onSubmit={submit} className="grid gap-3">
+      <CourierFields courier={courier} tracking={tracking} onCourier={onCourier} onTracking={onTracking} errors={errors} disabled={ship.isPending} />
+      <div className="grid gap-1.5 sm:max-w-[50%]">
+        <Label htmlFor={`${id}-p`}>What the courier charged</Label>
+        <PriceInput id={`${id}-p`} value={charge} onChange={setCharge} disabled={ship.isPending} aria-describedby={`${id}-pn`} className="h-11 sm:h-9" />
+        <FieldNote id={`${id}-pn`} error={errors.charge_paise} hint="Optional. Only the team sees it, for profit per order." />
+      </div>
+      {errors.form ? <Note tone="danger">{errors.form}</Note> : null}
+      <Button type="submit" className={cn(BUTTON, "justify-self-start")} disabled={ship.isPending || !courier || !tracking.trim()}>
+        {ship.isPending ? "Saving" : "Dispatch"}
+      </Button>
+    </form>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap justify-between gap-x-4">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+/** Where the parcel is: the courier, the tracking number with its link, and what it cost for those who may see it. */
+function ParcelFacts({ order }: { order: OrderDetail }) {
+  return (
+    <dl className="grid gap-1 text-sm">
+      <Fact label="Courier">{order.courier}</Fact>
+      <Fact label="Tracking number"><span className="font-mono">{order.tracking}</span></Fact>
+      {order.shipped_at ? <Fact label="Left us">{formatDateIst(new Date(order.shipped_at))}</Fact> : null}
+      {order.delivered_at ? <Fact label="Delivered">{formatDateIst(new Date(order.delivered_at))}</Fact> : null}
+      {order.charge_paise !== null ? <Fact label="Courier charged"><span className="tabular-nums">{formatPaise(order.charge_paise)}</span></Fact> : null}
+      {order.tracking_url ? (
+        <a href={order.tracking_url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1.5 self-start text-sm text-foreground underline underline-offset-4 sm:min-h-9">
+          Open the courier&apos;s tracking <ExternalLink aria-hidden strokeWidth={1.5} className="size-3.5" />
+        </a>
+      ) : null}
+    </dl>
+  );
+}
+
+function CorrectTracking({ order, onClose, onDone }: { order: OrderDetail; onClose: () => void; onDone: Done }) {
+  const id = useId();
+  const [courier, setCourier] = useState(order.courier);
+  const [tracking, setTracking] = useState(order.tracking);
+  const [reason, setReason] = useState("");
+  const [errors, setErrors] = useState<Errors>({});
+  const fix = useOrderStep<TrackingBody>("tracking");
+  const submit = () => {
+    setErrors({});
+    fix.mutate(
+      { id: order.id, body: { courier, tracking, reason, version: order.version } },
+      {
+        onSuccess: () => {
+          onClose();
+          onDone("Tracking corrected. The shopper is emailed the new number.");
+        },
+        onError: (err) => setErrors(errorsOf(err)),
+      },
+    );
+  };
+  return (
+    <FormModal open onOpenChange={(v) => !v && onClose()} title="Correct the tracking" description="For a wrong courier or number while the parcel is on its way. The shopper is emailed the new one." submitLabel="Save" pending={fix.isPending} error={errors.form} onSubmit={submit}>
+      <CourierFields courier={courier} tracking={tracking} onCourier={setCourier} onTracking={setTracking} errors={errors} disabled={fix.isPending} />
+      <div className="grid gap-1.5">
+        <Label htmlFor={`${id}-r`}>Why</Label>
+        <Input id={`${id}-r`} value={reason} maxLength={300} disabled={fix.isPending} aria-invalid={!!errors.reason} aria-describedby={`${id}-rn`} onChange={(e) => setReason(e.target.value)} className="h-11 sm:h-9" />
+        <FieldNote id={`${id}-rn`} error={errors.reason} hint="For example: typed the wrong number." />
+      </div>
+    </FormModal>
+  );
+}
+
+function ShippedStep({ order, allowed, onDone }: { order: OrderDetail; allowed: boolean; onDone: Done }) {
+  const id = useId();
+  const [day, setDay] = useState(() => todayIst());
+  const [errors, setErrors] = useState<Errors>({});
+  const [fixing, setFixing] = useState(false);
+  const deliver = useOrderStep<{ delivered_on: string; version: number }>("deliver");
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrors({});
+    deliver.mutate({ id: order.id, body: { delivered_on: day, version: order.version } }, { onSuccess: () => onDone("Marked delivered. The shopper is emailed."), onError: (err) => setErrors(errorsOf(err)) });
+  };
+  return (
+    <div className="grid gap-4">
+      <ParcelFacts order={order} />
+      {allowed ? (
+        <>
+          <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor={`${id}-d`}>Day it arrived</Label>
+              <Input id={`${id}-d`} type="date" value={day} max={todayIst()} disabled={deliver.isPending} aria-invalid={!!errors.delivered_on} aria-describedby={`${id}-dn`} onChange={(e) => setDay(e.target.value)} className="h-11 w-44 sm:h-9" />
+            </div>
+            <Button type="submit" className={BUTTON} disabled={deliver.isPending || !day}>
+              {deliver.isPending ? "Saving" : "Mark delivered"}
+            </Button>
+            <Button type="button" variant="ghost" className={BUTTON} disabled={deliver.isPending} onClick={() => setFixing(true)}>
+              Correct the tracking
+            </Button>
+          </form>
+          <FieldNote id={`${id}-dn`} error={errors.delivered_on || errors.form} hint="From the courier's tracking." />
+          {fixing ? <CorrectTracking order={order} onClose={() => setFixing(false)} onDone={onDone} /> : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+const SHOWN = new Set(["paid", "packed", "shipped", "delivered"]);
+
+/** The Pack and dispatch part of an order. Everyone who sees orders sees where it is; only owners, admins and
+ * operations act, and everyone else is told why. */
+export function FulfilPart({ order, onDone }: { order: OrderDetail; onDone: Done }) {
+  const { can } = useSession();
+  if (!SHOWN.has(order.status)) return null;
+  const allowed = can("orders.fulfil");
+  return (
+    <section className="border-b border-border p-4 sm:p-5">
+      <h3 className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
+        <TitleIcon icon={PackageCheck} />
+        Pack and dispatch
+      </h3>
+      <div className="grid gap-3">
+        {!allowed && order.status !== "delivered" ? <Note>Only owners, admins and operations pack and dispatch orders.</Note> : null}
+        {order.status === "paid" ? <PackStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
+        {order.status === "packed" ? <ShipStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
+        {order.status === "shipped" ? <ShippedStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
+        {order.status === "delivered" ? <ParcelFacts order={order} /> : null}
+      </div>
+    </section>
+  );
+}

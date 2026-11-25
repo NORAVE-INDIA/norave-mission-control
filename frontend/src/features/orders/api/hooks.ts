@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiGet, apiSend } from "@/lib/api/client";
 
-import { cancelledSchema, orderDetailSchema, orderPageSchema } from "./schemas";
+import { cancelledSchema, countsSchema, movedSchema, orderDetailSchema, orderPageSchema } from "./schemas";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -13,7 +13,25 @@ export const orderKeys = {
   batch: (batchId: string, page: number, size: number) => [...orderKeys.lists(), "batch", batchId, page, size] as const,
   details: () => [...orderKeys.all, "detail"] as const,
   detail: (id: string) => [...orderKeys.details(), id] as const,
+  counts: () => [...orderKeys.all, "counts"] as const,
 };
+
+/** How many orders are in each state, for the tabs. */
+export function useOrderCounts() {
+  return useQuery({ queryKey: orderKeys.counts(), queryFn: ({ signal }) => apiGet("/v1/orders/counts", countsSchema, signal) });
+}
+
+export type ShipBody = { courier: string; tracking: string; charge_paise: number | null; version: number };
+export type TrackingBody = { courier: string; tracking: string; reason: string; version: number };
+
+/** One step of pack and dispatch (S10a1-1): pack, ship, deliver or tracking. Every list, count and the order refresh after it. */
+export function useOrderStep<B>(step: "pack" | "ship" | "deliver" | "tracking") {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: B }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/${step}`, body, movedSchema),
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
 
 /** One page of orders. `query` is the address part from ordersQuery. */
 export function useOrders(query: string) {

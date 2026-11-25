@@ -1,0 +1,328 @@
+package orders
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/delivery"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+)
+
+// Pack, dispatch and delivered (S10a1-1, step 13b-1). Mission Control moves the order itself through the store's
+// order functions, which check the move, the order's version and who may make it. The audit row and, for dispatch
+// and delivery, a signed notice asking the store to email the shopper are written in the same transaction, so a
+// dispatch never waits on the store; the email follows when the store answers the retried notice.
+
+// MaxCharge is the most a courier may have charged for one parcel, ₹1,00,000.
+const MaxCharge = 10000000
+
+var trackingRe = regexp.MustCompile(`^[A-Za-z0-9-]{6,30}$`)
+
+// Moved is what a pack, dispatch or delivery answers: the order's state and version now.
+type Moved struct {
+	Status  string `json:"status"`
+	Version int    `json:"version"`
+}
+
+// ShipInput is the dispatch form.
+type ShipInput struct {
+	Courier     string `json:"courier" validate:"max=80"`
+	Tracking    string `json:"tracking" validate:"max=80"`
+	ChargePaise *int64 `json:"charge_paise"`
+	Version     int    `json:"version" validate:"min=1"`
+}
+
+// TrackingInput corrects the tracking while the parcel is on its way.
+type TrackingInput struct {
+	Courier  string `json:"courier" validate:"max=80"`
+	Tracking string `json:"tracking" validate:"max=80"`
+	Reason   string `json:"reason" validate:"max=1200"`
+	Version  int    `json:"version" validate:"min=1"`
+}
+
+func fieldProblem(fields map[string]string) error {
+	return &httpapi.Problem{Status: http.StatusUnprocessableEntity, Code: "VALIDATION", Message: "Please check the highlighted fields.", Fields: fields}
+}
+
+func dateOf(t time.Time) pgtype.Date { return pgtype.Date{Time: t, Valid: true} }
+
+// cleanTracking trims a typed tracking number and drops the spaces people paste from a courier's page.
+func cleanTracking(s string) string { return strings.ReplaceAll(strings.TrimSpace(s), " ", "") }
+
+// pickCourier finds the courier by name in Sales, Delivery and checks the tracking number. The tracking link is
+// built from it and kept on the order, so renaming a courier later never breaks it.
+func pickCourier(couriers []delivery.Courier, name, tracking string) (delivery.Courier, map[string]string) {
+	bad := map[string]string{}
+	var picked delivery.Courier
+	for _, c := range couriers {
+		if c.Name == strings.TrimSpace(name) {
+			picked = c
+		}
+	}
+	if picked.Name == "" {
+		bad["courier"] = "Choose a courier from the list."
+	}
+	if !trackingRe.MatchString(tracking) {
+		bad["tracking"] = "Type the tracking number: 6 to 30 letters and numbers."
+	}
+	return picked, bad
+}
+
+// moveErr turns the store's order function errors into plain answers.
+func moveErr(err error) error {
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) {
+		return err
+	}
+	switch pg.Code {
+	case "NR006":
+		return problem(http.StatusConflict, "STALE_VERSION", "This order changed while you had it open. It is shown again as it is now.")
+	case "NR005":
+		return problem(http.StatusConflict, "CANNOT_MOVE", "This order cannot take that step from where it is now.")
+	case "NR007":
+		return notFound()
+	case "NR060":
+		return fieldProblem(map[string]string{"tracking": "Another order already has this tracking number."})
+	case "NR061":
+		return fieldProblem(map[string]string{"delivered_on": "Choose today or an earlier day, not before it left us."})
+	case "22023":
+		return fieldProblem(map[string]string{"tracking": "Type the tracking number: 6 to 30 letters and numbers."})
+	}
+	return err
+}
+
+// statusWords is each order state as a person reads it in a sentence.
+var statusWords = map[string]string{
+	"pending_payment": "waiting for payment", "paid": "to pack", "packed": "packed", "shipped": "on its way",
+	"delivered": "delivered", "cancelled": "cancelled", "returned": "returned", "refunded": "refunded",
+}
+
+func actorOf(a Actor) string { return "mc:" + strings.ToLower(a.ID) }
+
+func staffID(a Actor) *string {
+	if auth.IsUUID(a.ID) {
+		return &a.ID
+	}
+	return nil
+}
+
+// read finds the order a step works on.
+func (s *Service) read(ctx context.Context, id string) (dbq.OrderForFulfilRow, error) {
+	if !uuidRe.MatchString(id) {
+		return dbq.OrderForFulfilRow{}, notFound()
+	}
+	o, err := s.q.OrderForFulfil(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return o, notFound()
+	}
+	if err != nil {
+		return o, fmt.Errorf("read order: %w", err)
+	}
+	return o, nil
+}
+
+// move runs one step. Already at the step is answered as done (a double tap, or a second person a moment later), a
+// state the step cannot start from is refused plainly, and check adds the step's own rule. A version that changed in
+// between (STALE_VERSION) is read again and answered as done when the order reached the same step meanwhile. same,
+// when set, refuses "done" for an order that reached the step with other details (another tracking number).
+func (s *Service) move(ctx context.Context, id, from, to string, check, same func(o dbq.OrderForFulfilRow) error,
+	run func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error)) (Moved, error) {
+	o, err := s.read(ctx, id)
+	if err != nil {
+		return Moved{}, err
+	}
+	done := func(o dbq.OrderForFulfilRow) (Moved, error) {
+		if same != nil {
+			if err := same(o); err != nil {
+				return Moved{}, err
+			}
+		}
+		return Moved{Status: to, Version: int(v(o.Version))}, nil
+	}
+	if v(o.Status) == to {
+		return done(o)
+	}
+	if v(o.Status) != from {
+		return Moved{}, problem(http.StatusConflict, "CANNOT_MOVE", "This order is "+statusWords[v(o.Status)]+", so it cannot take that step.")
+	}
+	if check != nil {
+		if err := check(o); err != nil {
+			return Moved{}, err
+		}
+	}
+	var version int32
+	err = db.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		var err error
+		version, err = run(dbq.New(tx), o)
+		return err
+	})
+	if err != nil {
+		var pg *pgconn.PgError
+		if errors.As(err, &pg) && pg.Code == "NR006" {
+			if again, rerr := s.q.OrderForFulfil(ctx, id); rerr == nil && v(again.Status) == to {
+				return done(again)
+			}
+		}
+		return Moved{}, moveErr(err)
+	}
+	return Moved{Status: to, Version: int(version)}, nil
+}
+
+// Pack marks a paid order packed once every piece is there: a pre-order piece waits until its batch has arrived.
+func (s *Service) Pack(ctx context.Context, a Actor, id string, version int) (Moved, error) {
+	return s.move(ctx, id, "paid", "packed", func(o dbq.OrderForFulfilRow) error {
+		if o.Waiting {
+			return problem(http.StatusConflict, "BATCH_NOT_ARRIVED", "A piece in this order waits for its batch to arrive, so it cannot be packed yet.")
+		}
+		return nil
+	}, nil, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
+		n, err := q.PackOrder(ctx, dbq.PackOrderParams{OrderID: id, Actor: actorOf(a), ExpectedVersion: int32(version)}) //nolint:gosec // a small version number
+		if err != nil {
+			return 0, err
+		}
+		slog.InfoContext(ctx, fmt.Sprintf("Order %s packed by %s", v(o.Number), a.Name))
+		return n, audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrderPacked, Entity: "order", EntityID: id,
+			Before: map[string]any{"number": v(o.Number), "status": "paid"}, After: map[string]any{"number": v(o.Number), "status": "packed"}})
+	})
+}
+
+// Ship dispatches a packed order with its courier and tracking number, and asks the store to email the shopper.
+func (s *Service) Ship(ctx context.Context, a Actor, id string, in ShipInput) (Moved, error) {
+	tracking := cleanTracking(in.Tracking)
+	couriers, err := delivery.Couriers(ctx, s.q)
+	if err != nil {
+		return Moved{}, err
+	}
+	c, bad := pickCourier(couriers, in.Courier, tracking)
+	if in.ChargePaise != nil && (*in.ChargePaise < 0 || *in.ChargePaise > MaxCharge) {
+		bad["charge_paise"] = "Type what the courier charged, up to ₹1,00,000."
+	}
+	if len(bad) > 0 {
+		return Moved{}, fieldProblem(bad)
+	}
+	link := delivery.TrackLink(c, tracking)
+	sameParcel := func(o dbq.OrderForFulfilRow) error {
+		if o.Courier == c.Name && strings.EqualFold(o.Awb, tracking) {
+			return nil
+		}
+		return problem(http.StatusConflict, "ALREADY_SHIPPED", "This order was already dispatched with "+o.Courier+", tracking number "+o.Awb+
+			". To change it, use Correct the tracking.")
+	}
+	return s.move(ctx, id, "packed", "shipped", nil, sameParcel, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
+		var url *string
+		if link != "" {
+			url = &link
+		}
+		n, err := q.ShipOrder(ctx, dbq.ShipOrderParams{OrderID: id, Actor: actorOf(a), Courier: c.Name, Awb: tracking, TrackUrl: url,
+			ExpectedVersion: int32(in.Version)}) //nolint:gosec // a small version number
+		if err != nil {
+			return 0, err
+		}
+		if in.ChargePaise != nil {
+			if err := q.SaveOrderParcel(ctx, dbq.SaveOrderParcelParams{OrderID: id, ChargePaise: in.ChargePaise, CreatedBy: staffID(a), CreatedByName: a.Name}); err != nil {
+				return 0, err
+			}
+		}
+		if _, err := outbox.Enqueue(ctx, q, outbox.Event{Name: outbox.OrderShipped, Entity: outbox.EntityOrder, EntityID: id,
+			Tags: []string{"orders"}, DedupeKey: outbox.OrderShipped + ":" + id, ActorID: a.ID}); err != nil {
+			return 0, err
+		}
+		slog.InfoContext(ctx, fmt.Sprintf("Order %s dispatched by %s with %s", v(o.Number), a.Name, c.Name), "tracking", tracking)
+		after := map[string]any{"number": v(o.Number), "status": "shipped", "courier": c.Name, "tracking": tracking}
+		if in.ChargePaise != nil {
+			after["charge_paise"] = *in.ChargePaise
+		}
+		return n, audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrderShipped, Entity: "order", EntityID: id,
+			Before: map[string]any{"number": v(o.Number), "status": "packed"}, After: after})
+	})
+}
+
+// Deliver marks an order delivered on a day (today or earlier) and asks the store to email the shopper.
+func (s *Service) Deliver(ctx context.Context, a Actor, id, on string, version int) (Moved, error) {
+	day, err := time.Parse(time.DateOnly, strings.TrimSpace(on))
+	if err != nil {
+		return Moved{}, fieldProblem(map[string]string{"delivered_on": "Choose the day it arrived."})
+	}
+	return s.move(ctx, id, "shipped", "delivered", nil, nil, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
+		n, err := q.DeliverOrder(ctx, dbq.DeliverOrderParams{OrderID: id, Actor: actorOf(a), DeliveredOn: dateOf(day), ExpectedVersion: int32(version)}) //nolint:gosec // a small version number
+		if err != nil {
+			return 0, err
+		}
+		if _, err := outbox.Enqueue(ctx, q, outbox.Event{Name: outbox.OrderDelivered, Entity: outbox.EntityOrder, EntityID: id,
+			Tags: []string{"orders"}, DedupeKey: outbox.OrderDelivered + ":" + id, ActorID: a.ID}); err != nil {
+			return 0, err
+		}
+		slog.InfoContext(ctx, fmt.Sprintf("Order %s marked delivered by %s", v(o.Number), a.Name), "on", day.Format(time.DateOnly))
+		return n, audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrderDelivered, Entity: "order", EntityID: id,
+			Before: map[string]any{"number": v(o.Number), "status": "shipped"}, After: map[string]any{"number": v(o.Number), "status": "delivered", "on": day.Format(time.DateOnly)}})
+	})
+}
+
+// CorrectTracking changes a wrong courier or tracking number while the parcel is on its way, with a reason, and
+// asks the store to email the shopper the new one.
+func (s *Service) CorrectTracking(ctx context.Context, a Actor, id string, in TrackingInput) (Moved, error) {
+	tracking := cleanTracking(in.Tracking)
+	couriers, err := delivery.Couriers(ctx, s.q)
+	if err != nil {
+		return Moved{}, err
+	}
+	c, bad := pickCourier(couriers, in.Courier, tracking)
+	reason := strings.TrimSpace(in.Reason)
+	if n := utf8.RuneCountInString(reason); n < 3 || n > 300 {
+		bad["reason"] = "Say why, in a few words."
+	}
+	if len(bad) > 0 {
+		return Moved{}, fieldProblem(bad)
+	}
+	o, err := s.read(ctx, id)
+	if err != nil {
+		return Moved{}, err
+	}
+	if v(o.Status) != "shipped" {
+		return Moved{}, problem(http.StatusConflict, "CANNOT_MOVE", "Tracking is corrected only while the parcel is on its way.")
+	}
+	if o.Courier == c.Name && strings.EqualFold(o.Awb, tracking) {
+		return Moved{}, fieldProblem(map[string]string{"tracking": "This is the tracking number it already has. Type the new one."})
+	}
+	var url *string
+	if link := delivery.TrackLink(c, tracking); link != "" {
+		url = &link
+	}
+	var version int32
+	err = db.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		q := dbq.New(tx)
+		var err error
+		version, err = q.CorrectTracking(ctx, dbq.CorrectTrackingParams{OrderID: id, Actor: actorOf(a), Courier: c.Name, Awb: tracking, TrackUrl: url,
+			Note: reason, ExpectedVersion: int32(in.Version)}) //nolint:gosec // a small version number
+		if err != nil {
+			return err
+		}
+		if _, err := outbox.Enqueue(ctx, q, outbox.Event{Name: outbox.OrderTracking, Entity: outbox.EntityOrder, EntityID: id, Tags: []string{"orders"},
+			DedupeKey: fmt.Sprintf("%s:%s:%d", outbox.OrderTracking, id, version), ActorID: a.ID}); err != nil {
+			return err
+		}
+		return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionTrackingCorrected, Entity: "order", EntityID: id,
+			Before: map[string]any{"number": v(o.Number)}, After: map[string]any{"number": v(o.Number), "courier": c.Name, "tracking": tracking, "reason": reason}})
+	})
+	if err != nil {
+		return Moved{}, moveErr(err)
+	}
+	slog.InfoContext(ctx, fmt.Sprintf("Tracking of order %s corrected by %s", v(o.Number), a.Name), "courier", c.Name, "tracking", tracking)
+	return Moved{Status: "shipped", Version: int(version)}, nil
+}

@@ -20,6 +20,14 @@ export const orderRowSchema = z.object({
   is_test: z.boolean(),
   created_at: z.string(),
   paid_at: when,
+  // When it should leave us (YYYY-MM-DD), and whether a pre-order piece waits for its batch to arrive (S10a1-1).
+  leave_by: text,
+  waiting: z.boolean().nullish().transform((v) => v ?? false),
+  waiting_batch: z.number().nullish().transform((v) => v ?? 0),
+  courier: text,
+  tracking: text,
+  shipped_at: when,
+  delivered_at: when,
 });
 export type OrderRow = z.infer<typeof orderRowSchema>;
 
@@ -52,6 +60,8 @@ export const lineSchema = z.object({
   batch_number: z.number(),
   dispatch_by: text,
   piece_nos: nos,
+  // False while a pre-order piece's batch has not arrived, so the order cannot be packed yet.
+  arrived: z.boolean().nullish().transform((v) => v ?? true),
 });
 export type Line = z.infer<typeof lineSchema>;
 
@@ -107,6 +117,14 @@ export const orderDetailSchema = z.object({
   paid_at: when,
   cancelled_at: when,
   cancel_reason: text,
+  version: z.number(),
+  courier: text,
+  tracking: text,
+  tracking_url: text,
+  shipped_at: when,
+  delivered_at: when,
+  // What the courier charged, typed at dispatch; null when not typed or not shown to this role.
+  charge_paise: z.number().nullish().transform((v) => v ?? null),
   lines: z.array(lineSchema),
   payments: z.array(paymentSchema),
   refunds: z.array(refundSchema),
@@ -116,3 +134,9 @@ export const orderDetailSchema = z.object({
 export type OrderDetail = z.infer<typeof orderDetailSchema>;
 
 export const cancelledSchema = z.object({ refund_status: z.string() });
+
+/** What a pack, dispatch or delivery answers: the order's state and version now. */
+export const movedSchema = z.object({ status: z.string(), version: z.number() });
+
+/** How many orders are in each state, for the tabs. */
+export const countsSchema = z.record(z.string(), z.number());

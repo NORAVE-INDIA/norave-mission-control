@@ -8,17 +8,34 @@ SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name,
        o.status, o.total_paise, o.is_test, o.created_at, o.paid_at,
        COALESCE((SELECT sum(l.quantity) FROM commerce.order_lines l WHERE l.order_id = o.id), 0)::int AS pieces,
        COALESCE(lp.method, '')::text AS pay_method, COALESCE(lp.status, '')::text AS pay_status,
+       d.leave_by::date AS leave_by, COALESCE(d.waiting, false)::bool AS waiting, COALESCE(d.waiting_batch, 0)::int AS waiting_batch,
+       COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb, o.shipped_at, o.delivered_at,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.orders o
 LEFT JOIN LATERAL (
     SELECT p.method, p.status FROM commerce.payments p WHERE p.order_id = o.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1
 ) lp ON true
+-- When the order should leave us (its latest line date), and whether a pre-order piece waits for its batch to arrive.
+LEFT JOIN LATERAL (
+    SELECT max(l.dispatch_by) AS leave_by,
+           bool_or(b.id IS NOT NULL AND b.state NOT IN ('ready', 'dispatched')) AS waiting,
+           min(b.number) FILTER (WHERE b.state NOT IN ('ready', 'dispatched')) AS waiting_batch
+    FROM commerce.order_lines l LEFT JOIN catalog.batches b ON b.id = l.batch_id
+    WHERE l.order_id = o.id
+) d ON true
 WHERE (sqlc.narg(status)::text IS NULL OR o.status = sqlc.narg(status)::text)
   AND (sqlc.narg(q)::text IS NULL OR o.number ILIKE '%' || sqlc.narg(q)::text || '%'
        OR (sqlc.arg(contact)::bool AND (o.email::text ILIKE '%' || sqlc.narg(q)::text || '%'
                                         OR o.ship_name ILIKE '%' || sqlc.narg(q)::text || '%')))
-ORDER BY o.created_at DESC, o.id DESC
+-- To pack (paid) is a queue: the earliest leave-by date first, then the oldest order. Every other list is newest first.
+ORDER BY CASE WHEN sqlc.narg(status)::text = 'paid' THEN d.leave_by END ASC NULLS LAST,
+         CASE WHEN sqlc.narg(status)::text = 'paid' THEN o.created_at END ASC,
+         o.created_at DESC, o.id DESC
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
+
+-- name: OrderStatusCounts :many
+-- How many orders are in each state, for the tabs. Orders still waiting for payment are not counted.
+SELECT o.status, count(*)::int AS n FROM commerce.orders o WHERE o.status <> 'pending_payment' GROUP BY o.status;
 
 -- name: OrdersByBatch :many
 -- One page of the paid and later orders holding pieces of one batch, newest first.
@@ -45,14 +62,19 @@ SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.customer_i
        COALESCE(o.ship_state_code, '')::text AS ship_state_code, COALESCE(o.ship_pincode, '')::text AS ship_pincode,
        COALESCE(o.ship_note, '')::text AS ship_note, COALESCE(o.gstin, '')::text AS gstin,
        COALESCE(o.pay_engine, '')::text AS pay_engine, COALESCE(o.pay_mode, '')::text AS pay_mode, o.is_test,
-       o.created_at, o.paid_at, o.cancelled_at, COALESCE(o.cancel_reason, '')::text AS cancel_reason
+       o.created_at, o.paid_at, o.cancelled_at, COALESCE(o.cancel_reason, '')::text AS cancel_reason,
+       o.version, COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb,
+       COALESCE(o.track_url, '')::text AS track_url, o.shipped_at, o.delivered_at,
+       (SELECT p.charge_paise FROM ops.order_parcels p WHERE p.order_id = o.id) AS charge_paise
 FROM commerce.orders o
 WHERE o.id = sqlc.arg(id)::uuid;
 
 -- name: OrderLines :many
 SELECT l.id::text AS id, l.product_name, l.sku, l.size, l.colour, l.unit_price_paise, l.quantity, l.line_total_paise,
        COALESCE(l.batch_id::text, '')::text AS batch_id, COALESCE(b.number, 0)::int AS batch_number, l.dispatch_by,
-       COALESCE(l.piece_nos, '{}')::int[] AS piece_nos
+       COALESCE(l.piece_nos, '{}')::int[] AS piece_nos,
+       -- A pre-order piece can be packed once its batch has arrived; a Ready to ship piece always can.
+       (b.id IS NULL OR b.state IN ('ready', 'dispatched'))::bool AS arrived
 FROM commerce.order_lines l
 LEFT JOIN catalog.batches b ON b.id = l.batch_id
 WHERE l.order_id = sqlc.arg(order_id)::uuid
@@ -104,3 +126,50 @@ LIMIT 100;
 -- name: BatchHeldOrders :one
 -- How many orders still hold pieces of a batch.
 SELECT count(DISTINCT x.order_id)::int FROM catalog.batch_pieces x WHERE x.batch_id = sqlc.arg(batch_id)::uuid AND x.state = 'held';
+
+-- Pack, dispatch and delivered (S10a1-1). Each runs the store's own order function as mc_api, which checks the move,
+-- the order's version and who may make it.
+
+-- name: OrderForFulfil :one
+SELECT o.number, o.status, o.version, o.is_test, COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb,
+       EXISTS (SELECT 1 FROM commerce.order_lines l JOIN catalog.batches b ON b.id = l.batch_id
+               WHERE l.order_id = o.id AND b.state NOT IN ('ready', 'dispatched'))::bool AS waiting
+FROM commerce.orders o WHERE o.id = sqlc.arg(id)::uuid;
+
+-- name: PackOrder :one
+SELECT commerce.transition_order(sqlc.arg(order_id)::uuid, 'packed', sqlc.arg(actor)::text, NULL, NULL, NULL,
+                                 sqlc.arg(expected_version)::int)::int AS version;
+
+-- name: CancelPackedOrder :one
+-- A packed order cancelled in Mission Control (nothing has left us): its pieces go back, then the store refunds it.
+SELECT commerce.transition_order(sqlc.arg(order_id)::uuid, 'cancelled', sqlc.arg(actor)::text, sqlc.arg(note)::text, NULL, NULL,
+                                 sqlc.arg(expected_version)::int)::int AS version;
+
+-- name: ShipOrder :one
+SELECT commerce.mc_ship_order(sqlc.arg(order_id)::uuid, sqlc.arg(actor)::text, sqlc.arg(courier)::text, sqlc.arg(awb)::text,
+                              sqlc.narg(track_url)::text, sqlc.arg(expected_version)::int)::int AS version;
+
+-- name: DeliverOrder :one
+SELECT commerce.mc_deliver_order(sqlc.arg(order_id)::uuid, sqlc.arg(actor)::text, sqlc.arg(delivered_on)::date,
+                                 sqlc.arg(expected_version)::int)::int AS version;
+
+-- name: CorrectTracking :one
+SELECT commerce.mc_correct_tracking(sqlc.arg(order_id)::uuid, sqlc.arg(actor)::text, sqlc.arg(courier)::text, sqlc.arg(awb)::text,
+                                    sqlc.narg(track_url)::text, sqlc.arg(note)::text, sqlc.arg(expected_version)::int)::int AS version;
+
+-- name: SaveOrderParcel :exec
+-- What the courier charged for this parcel, typed at dispatch.
+INSERT INTO ops.order_parcels (order_id, charge_paise, created_by, created_by_name)
+VALUES (sqlc.arg(order_id)::uuid, sqlc.narg(charge_paise), sqlc.narg(created_by)::uuid, sqlc.arg(created_by_name))
+ON CONFLICT (order_id) DO UPDATE SET charge_paise = EXCLUDED.charge_paise, updated_at = now();
+
+-- name: BatchOrdersWaiting :one
+-- Orders holding a batch's pieces that have not left us yet: the batch is not dispatched while any waits. on_other
+-- counts those that also wait for another batch to arrive, so the message can say why they cannot go yet.
+SELECT count(DISTINCT o.id)::int AS waiting,
+       (count(DISTINCT o.id) FILTER (WHERE EXISTS (
+         SELECT 1 FROM commerce.order_lines l2 JOIN catalog.batches b2 ON b2.id = l2.batch_id
+         WHERE l2.order_id = o.id AND b2.id <> sqlc.arg(batch_id)::uuid AND b2.state NOT IN ('ready', 'dispatched'))))::int AS on_other
+FROM commerce.orders o
+JOIN commerce.order_lines l ON l.order_id = o.id AND l.batch_id = sqlc.arg(batch_id)::uuid
+WHERE o.status IN ('paid', 'packed');

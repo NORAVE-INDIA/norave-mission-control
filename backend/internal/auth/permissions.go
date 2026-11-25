@@ -67,6 +67,8 @@ const (
 
 	// Delivery settings (S9c): everyone who sees orders sees them; owners and admins change them.
 	PermDeliveryManage Permission = "delivery.manage"
+	// Pack, dispatch and delivered (S10a1-1): owners, admins and operations.
+	PermOrdersFulfil Permission = "orders.fulfil"
 )
 
 // Role names, as stored in admin.staff_users.role.
@@ -88,7 +90,7 @@ var allPermissions = []Permission{
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermSellerManage,
 	PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
-	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive, PermDeliveryManage,
+	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive, PermDeliveryManage, PermOrdersFulfil,
 }
 
 // adminPermissions is everything except the Vault, changing integration keys and turning on real payments,
@@ -100,7 +102,7 @@ var adminPermissions = []Permission{
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
-	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermDeliveryManage,
+	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermDeliveryManage, PermOrdersFulfil,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the
@@ -115,7 +117,7 @@ var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMedi
 
 // operationsPermissions adds adjusting stock to the staff basics. Operations cannot edit products.
 var operationsPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermStockAdjust, PermContentView, PermAmazonView,
-	PermLeadsView, PermLeadsManage, PermAnalyticsView, PermPeopleView, PermBatchesView, PermOrdersView, PermOrdersViewContact}
+	PermLeadsView, PermLeadsManage, PermAnalyticsView, PermPeopleView, PermBatchesView, PermOrdersView, PermOrdersViewContact, PermOrdersFulfil}
 
 var rolePermissions = map[string][]Permission{
 	RoleOwner:      allPermissions,
