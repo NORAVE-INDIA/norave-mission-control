@@ -55,7 +55,7 @@ func (s *Service) loadInvite(ctx context.Context, token string) (dbq.GetInviteBy
 			Message: "This invite was already used to set up the account. Sign in instead."}
 	case inv.RevokedAt != nil:
 		return dbq.GetInviteByHashRow{}, &httpapi.Problem{Status: http.StatusNotFound, Code: "INVITE_REPLACED",
-			Message: "A newer invitation was sent, so this link no longer works. Open the most recent email from NORAVE."}
+			Message: "A newer invitation was sent, so this link no longer works. Open the most recent email from NORAVÉ."}
 	case inv.StaffStatus != "invited":
 		return dbq.GetInviteByHashRow{}, inviteNotFound()
 	}

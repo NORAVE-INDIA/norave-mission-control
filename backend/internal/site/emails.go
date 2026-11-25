@@ -58,7 +58,7 @@ var emailKinds = []emailKind{
 			{Name: "invoice_number", Label: "Invoice number", Sample: "NRV/26-27/00001"},
 			{Name: "invoice_date", Label: "Invoice date", Sample: "14 Nov 2026"},
 			{Name: "total", Label: "Total", Sample: "₹1,499"},
-			{Name: "brand", Label: "Brand name", Sample: "NORAVE"},
+			{Name: "brand", Label: "Brand name", Sample: "NORAVÉ"},
 			// Empty when the seller has no invoice email, so the sentence only appears when replies can arrive.
 			{Name: "reply_line", Label: "Reply note", Sample: "If anything on it looks wrong, reply to this email.", Max: 200},
 		},

@@ -325,10 +325,10 @@ func resetMessage(from, to, name, by, link string, expires time.Time) mail.Messa
 		title = "Choose a new password, " + first + "."
 	}
 	closes := expires.In(istZone).Format("3:04 PM") + " IST"
-	who := "Someone, hopefully you, asked to reset the password for NORAVE Mission Control."
+	who := "Someone, hopefully you, asked to reset the password for NORAVÉ Mission Control."
 	footer := "If you did not ask for this, you can ignore this email. Your password stays the same."
 	if b := strings.TrimSpace(by); b != "" {
-		who = b + " sent you this link to reset your password for NORAVE Mission Control."
+		who = b + " sent you this link to reset your password for NORAVÉ Mission Control."
 		footer = "If you were not expecting this, you can ignore this email. Your password stays the same."
 	}
 	b := mail.Branded{
@@ -347,7 +347,7 @@ func resetMessage(from, to, name, by, link string, expires time.Time) mail.Messa
 	if err != nil {
 		html = ""
 	}
-	return mail.Message{From: from, To: to, Subject: "Reset your NORAVE Mission Control password", Text: b.Text(), HTML: html}
+	return mail.Message{From: from, To: to, Subject: "Reset your NORAVÉ Mission Control password", Text: b.Text(), HTML: html}
 }
 
 // ResetInfo is what the reset page shows before a new password is chosen.

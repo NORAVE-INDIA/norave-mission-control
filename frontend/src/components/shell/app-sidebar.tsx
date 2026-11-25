@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -18,16 +19,40 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 
-import { NAV } from "./nav";
+import { NAV, activeHref } from "./nav";
+
+function onHashMove(change: () => void) {
+  window.addEventListener("hashchange", change);
+  window.addEventListener("popstate", change);
+  return () => {
+    window.removeEventListener("hashchange", change);
+    window.removeEventListener("popstate", change);
+  };
+}
+
+/** The #part of the address, so a link to a part of a page (Navigation is /site#menu) can be the lit one. */
+function useHash() {
+  return useSyncExternalStore(
+    onHashMove,
+    () => window.location.hash,
+    () => "",
+  );
+}
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const hash = useHash();
+  // The link just tapped is lit at once, before its page has loaded; it gives way when the address moves on.
+  const [picked, setPicked] = useState<{ href: string; from: string } | null>(null);
   const { isMobile, setOpenMobile } = useSidebar();
   const { can } = useSession();
   const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(i.permission)) })).filter((g) => g.items.length > 0);
   const closeOnPhone = () => {
     if (isMobile) setOpenMobile(false);
   };
+  const here = pathname + hash;
+  const lit =
+    picked && picked.from === here ? picked.href : activeHref(groups.flatMap((g) => g.items.flatMap((i) => (i.href ? [i.href] : []))), pathname, hash);
 
   return (
     <Sidebar>
@@ -50,8 +75,16 @@ export function AppSidebar() {
                 <SidebarMenuItem key={title}>
                   {href ? (
                     <SidebarMenuButton
-                      isActive={pathname === href || (href !== "/" && pathname.startsWith(`${href}/`))}
-                      render={<Link href={href} onClick={closeOnPhone} />}
+                      isActive={href === lit}
+                      render={
+                        <Link
+                          href={href}
+                          onClick={() => {
+                            setPicked({ href, from: here });
+                            closeOnPhone();
+                          }}
+                        />
+                      }
                       className="h-10 md:h-9"
                     >
                       <Icon strokeWidth={1.5} />

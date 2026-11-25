@@ -243,7 +243,7 @@ func customerHTML(subject string, blocks []block, brand, contact string) string 
 		`<table role="presentation" width="100%" style="border-collapse:collapse;background:#f3f0ea;"><tr><td align="center" style="padding:40px 16px;">` +
 		`<table role="presentation" width="100%" style="border-collapse:collapse;max-width:600px;">` +
 		`<tr><td align="center" style="padding:0 0 28px;"><div style="font-family:` + fontSerif + `;font-size:11px;line-height:1;color:#0c0b0a;">&#9670;</div>` +
-		`<div style="font-family:` + fontSerif + `;font-size:24px;line-height:1;font-weight:400;letter-spacing:0.36em;padding-left:0.36em;text-transform:uppercase;color:#0c0b0a;margin-top:12px;">NORAVE</div></td></tr>` +
+		`<div style="font-family:` + fontSerif + `;font-size:24px;line-height:1;font-weight:400;letter-spacing:0.36em;padding-left:0.36em;text-transform:uppercase;color:#0c0b0a;margin-top:12px;">NORAVÉ</div></td></tr>` +
 		`<tr><td style="background:#ffffff;border:1px solid #e6e1d8;padding:36px 32px 24px;font-family:` + fontSans + `;font-size:15px;line-height:1.7;color:#1c1b19;">`)
 	writeBlocks(&b, blocks)
 	b.WriteString(`</td></tr><tr><td align="center" style="padding:24px 12px 0;font-family:` + fontSans + `;font-size:12px;line-height:1.6;color:#6b665e;">`)
@@ -315,7 +315,8 @@ func writeInlines(b *strings.Builder, in []inline) {
 // ---- plain text ----------------------------------------------------------------------------------------
 
 func customerText(blocks []block, brand, contact string) string {
-	body := strings.Join(textBlocks(blocks, ""), "\n\n")
+	// The same diamond and wordmark that head the HTML version.
+	body := "◆\nNORAVÉ\n\n" + strings.Join(textBlocks(blocks, ""), "\n\n")
 	var foot []string
 	if brand != "" {
 		foot = append(foot, brand)

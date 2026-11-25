@@ -111,7 +111,7 @@ func inviteMessage(from, to, name, by string, link InviteLink) mail.Message {
 		Preheader: "Choose your password and step inside. The link works once.",
 		Title:     title,
 		Lines: []string{
-			who + " into NORAVE Mission Control, the quiet room where the house is run.",
+			who + " into NORAVÉ Mission Control, the quiet room where the house is run.",
 			"Choose your password to finish setting up your account.",
 		},
 		Button: "Set up my account",
@@ -123,9 +123,9 @@ func inviteMessage(from, to, name, by string, link InviteLink) mail.Message {
 	if err != nil {
 		html = ""
 	}
-	subject := "Your invitation to NORAVE Mission Control"
+	subject := "Your invitation to NORAVÉ Mission Control"
 	if first != "" {
-		subject = first + ", your invitation to NORAVE Mission Control"
+		subject = first + ", your invitation to NORAVÉ Mission Control"
 	}
 	return mail.Message{From: from, To: to, Subject: subject, Text: b.Text(), HTML: html}
 }
