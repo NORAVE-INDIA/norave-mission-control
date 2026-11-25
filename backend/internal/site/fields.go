@@ -29,7 +29,7 @@ const (
 // reads, with no marketing words, so the store never shows text nobody wrote. S6 replaces it.
 func Starter() map[string]any {
 	return map[string]any{
-		"brand":        map[string]any{"name": "NORAVE", "tagline": ""},
+		"brand":        map[string]any{"name": "NORAVÉ", "tagline": ""},
 		"contact":      map[string]any{"email": "", "phone": "", "hours": "", "grievance": map[string]any{"name": "", "designation": "", "email": "", "phone": ""}},
 		"fonts":        map[string]any{"heading": defaultHeading, "body": defaultBody},
 		"theme":        map[string]any{"greys": defaultGreys},
@@ -43,7 +43,7 @@ func Starter() map[string]any {
 		"pages":        map[string]any{"home": map[string]any{"sections": []any{}}, "list": []any{}},
 		"footer":       map[string]any{"columns": []any{}, "social": []any{}, "note": ""},
 		"home":         map[string]any{"eyebrow": "", "headline": "", "body": "", "cta": nil},
-		"seo":          map[string]any{"title": "NORAVE", "title_template": "%s | NORAVE", "description": ""},
+		"seo":          map[string]any{"title": "NORAVÉ", "title_template": "%s | NORAVÉ", "description": ""},
 	}
 }
 

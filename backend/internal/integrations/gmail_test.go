@@ -58,7 +58,7 @@ func TestGmailMailer(t *testing.T) {
 	}
 	m := GmailMailer(map[string]string{"address": " norave.india@gmail.com ", "app_password": "abcd efgh ijkl mnop"})
 	s, ok := m.Sender.(*pmail.SMTP)
-	if !ok || m.From != "NORAVE <norave.india@gmail.com>" || s.Password != "abcdefghijklmnop" {
+	if !ok || m.From != "NORAVÉ <norave.india@gmail.com>" || s.Password != "abcdefghijklmnop" {
 		t.Fatalf("gmail mailer: %+v", m)
 	}
 	if !errors.Is(pmail.ErrSMTPNotAuthorized, pmail.ErrSMTPNotAuthorized) {

@@ -76,7 +76,7 @@ var brandedTemplate = template.Must(template.New("branded").Parse(`<!doctype htm
   <table role="presentation" width="100%" style="max-width:560px;">
     <tr><td align="center" style="padding:0 0 36px;">
       <div class="nrv-ink" style="font-family:Gelasio, Georgia, 'Times New Roman', serif;font-size:11px;line-height:1;color:#0c0b0a;">&#9670;</div>
-      <div class="nrv-ink nrv-mark" style="font-family:Gelasio, Georgia, 'Times New Roman', serif;font-size:26px;line-height:1;font-weight:400;letter-spacing:0.36em;padding-left:0.36em;text-transform:uppercase;color:#0c0b0a;margin-top:14px;">NORAVE</div>
+      <div class="nrv-ink nrv-mark" style="font-family:Gelasio, Georgia, 'Times New Roman', serif;font-size:26px;line-height:1;font-weight:400;letter-spacing:0.36em;padding-left:0.36em;text-transform:uppercase;color:#0c0b0a;margin-top:14px;">NORAVÉ</div>
       <div class="nrv-muted" style="font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:10px;line-height:1;font-weight:500;letter-spacing:0.32em;padding-left:0.32em;text-transform:uppercase;color:#6b665e;margin-top:12px;">Mission Control</div>
     </td></tr>
     <tr><td class="nrv-card" style="background:#ffffff;border:1px solid #e6e1d8;padding:52px 52px 44px;">
@@ -113,7 +113,7 @@ var brandedTemplate = template.Must(template.New("branded").Parse(`<!doctype htm
       {{- if .Footer}}
       <p class="nrv-muted" style="margin:0 0 18px;max-width:420px;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:12px;line-height:1.6;color:#6b665e;text-align:center;">{{.Footer}}</p>
       {{- end}}
-      <p class="nrv-muted" style="margin:0;font-family:Gelasio, Georgia, 'Times New Roman', serif;font-size:11px;line-height:1;letter-spacing:0.32em;padding-left:0.32em;text-transform:uppercase;color:#6b665e;">NORAVE &nbsp;&#183;&nbsp; Estd 2026</p>
+      <p class="nrv-muted" style="margin:0;font-family:Gelasio, Georgia, 'Times New Roman', serif;font-size:11px;line-height:1;letter-spacing:0.32em;padding-left:0.32em;text-transform:uppercase;color:#6b665e;">NORAVÉ &nbsp;&#183;&nbsp; Estd 2026</p>
     </td></tr>
   </table>
 </td></tr>
@@ -133,7 +133,7 @@ func (b Branded) HTML() (string, error) {
 
 // Text is the plain version for mail apps that show no HTML, in the same order as the HTML.
 func (b Branded) Text() string {
-	parts := []string{"NORAVE", b.Title}
+	parts := []string{"◆\nNORAVÉ", b.Title}
 	parts = append(parts, b.Lines...)
 	if b.URL != "" {
 		label := strings.TrimSpace(b.Button)

@@ -54,7 +54,7 @@ func GmailMailer(values map[string]string) Mailer {
 	if address == "" || pass == "" {
 		return Mailer{}
 	}
-	return Mailer{Sender: pmail.NewGmail(address, pass), From: "NORAVE <" + address + ">"}
+	return Mailer{Sender: pmail.NewGmail(address, pass), From: "NORAVÉ <" + address + ">"}
 }
 
 // MailerNow is the sender for invites and invoices, read on each send: Gmail when it is set up, otherwise

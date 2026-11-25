@@ -28,7 +28,7 @@ func (t ResendTester) Test(ctx context.Context, values map[string]string) (Outco
 		return Outcome{Message: "Save the API key first."}, nil
 	}
 	if from := strings.TrimSpace(values["from"]); from != "" && !fromShape.MatchString(from) {
-		return Outcome{Message: "Send from should look like NORAVE <invoices@yourdomain> or invoices@yourdomain.", Conclusive: true}, nil
+		return Outcome{Message: "Send from should look like NORAVÉ <invoices@yourdomain> or invoices@yourdomain.", Conclusive: true}, nil
 	}
 	c := mail.NewResend(key)
 	if t.Base != "" {
