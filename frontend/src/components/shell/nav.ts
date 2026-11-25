@@ -125,3 +125,14 @@ export const NAV: NavGroup[] = [
     ],
   },
 ];
+
+/**
+ * The one sidebar link to light for where the person is. A link with a #part (Navigation, Brand and site) wins on
+ * its own part of the page; otherwise the link whose page this is, or a page under it, the closest one winning (Seller
+ * details at /invoices/seller, not Invoices).
+ */
+export function activeHref(hrefs: string[], pathname: string, hash: string): string | undefined {
+  if (hash && hrefs.includes(pathname + hash)) return pathname + hash;
+  const matches = hrefs.filter((h) => !h.includes("#") && (h === pathname || (h !== "/" && pathname.startsWith(`${h}/`))));
+  return matches.sort((a, b) => b.length - a.length)[0];
+}
