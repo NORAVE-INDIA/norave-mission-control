@@ -418,6 +418,7 @@ func TestLiveContentPages(t *testing.T) {
 		"/pages/other": false, "/pages/": false, "/pages/our-story/x": false, "/contact": true, "/products/classic-belt": true, "/products/gone": false,
 		"/collections": true, "/collections/": true, "/collections/boots": true, "/collections/boots/": true, "/collections/boots?x=1": true,
 		"/collections/hats": false, "/collections/boots/x": false, "/search": true, "/search?q=belt": true, "/search/": true, "/searching": false,
+		"/shop": true, "/shop?sort=price_asc": true, "/shop/": true, "/shop#top": true, "/shopping": false, "/shop/x": false,
 	}
 	for href, want := range cases {
 		if got, err := p.live(ctx, href); err != nil || got != want {
