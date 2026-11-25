@@ -28,7 +28,7 @@ type Field struct {
 	Label  string
 	Secret bool // masked everywhere, revealed never
 	Store  bool // the store needs it, so saving also writes a store secret
-	// Spaces lets the value hold spaces inside it, for example a sender written as NORAVE <invoices@norave.in>.
+	// Spaces lets the value hold spaces inside it, for example a sender written as NORAVÉ <invoices@norave.in>.
 	// Line breaks and control characters are still refused.
 	Spaces bool
 	// Squash removes every space before saving, for a key shown in groups such as a Google app password

@@ -315,7 +315,8 @@ func writeInlines(b *strings.Builder, in []inline) {
 // ---- plain text ----------------------------------------------------------------------------------------
 
 func customerText(blocks []block, brand, contact string) string {
-	body := strings.Join(textBlocks(blocks, ""), "\n\n")
+	// The same diamond and wordmark that head the HTML version.
+	body := "◆\nNORAVÉ\n\n" + strings.Join(textBlocks(blocks, ""), "\n\n")
 	var foot []string
 	if brand != "" {
 		foot = append(foot, brand)
