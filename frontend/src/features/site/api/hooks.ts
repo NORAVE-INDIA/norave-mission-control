@@ -44,6 +44,7 @@ export type DraftBody = {
   announcement?: { text: string; href: string; on: boolean };
   notice?: { text: string; allow: string; day: string };
   notify?: { button: string; line: string; done: string };
+  checkout?: Record<"lede" | "note1_title" | "note1_line" | "note2_title" | "note2_line" | "note3_title" | "note3_line" | "closing", string>;
   nav?: { label: string; href: string; on: boolean }[];
   brand?: { name: string; tagline: string };
   fonts?: { heading: string; body: string };

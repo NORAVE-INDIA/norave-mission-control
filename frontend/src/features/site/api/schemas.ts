@@ -41,6 +41,21 @@ export type Notice = z.infer<typeof noticeSchema>;
 export const notifySchema = z.object({ button: z.string().default(""), line: z.string().default(""), done: z.string().default("") });
 export type Notify = z.infer<typeof notifySchema>;
 
+/** The checkout words: the line under the title, the three reassurances beside Pay and the closing line. Empty
+ * words mean the store's own defaults. */
+const word = z.string().default("");
+export const checkoutSchema = z.object({
+  lede: word,
+  note1_title: word,
+  note1_line: word,
+  note2_title: word,
+  note2_line: word,
+  note3_title: word,
+  note3_line: word,
+  closing: word,
+});
+export type Checkout = z.infer<typeof checkoutSchema>;
+
 /** The menu across the top of the store (S6f). A link that is off waits for its page to be on the store. */
 export const navSchema = z.array(z.object({ label: z.string(), href: z.string(), on: z.boolean() })).default([]);
 
@@ -136,6 +151,7 @@ export const siteSchema = z.object({
   announcement: announcementSchema.default({ text: "", href: "", on: false }),
   notice: noticeSchema.default({ text: "", allow: "", day: "" }),
   notify: notifySchema.default({ button: "", line: "", done: "" }),
+  checkout: checkoutSchema.default(checkoutSchema.parse({})),
   brand: brandSchema.default({ name: "", tagline: "" }),
   redirects: redirectsSchema,
   mode: modeSchema.default({ state: "open", title: "", body: "" }),
