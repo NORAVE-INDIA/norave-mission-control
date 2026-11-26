@@ -21,6 +21,8 @@ func TestCheckCheckout(t *testing.T) {
 		{name: "title too long", in: Checkout{Note2Title: strings.Repeat("a", maxCheckoutTitle+1)}, field: "checkout.note2_title", says: "40"},
 		{name: "line too long", in: Checkout{Note1Line: strings.Repeat("a", maxCheckoutLine+1)}, field: "checkout.note1_line", says: "160"},
 		{name: "a link that runs code", in: Checkout{Lede: "[x](javascript:alert(1))"}, field: "checkout.lede"},
+		{name: "the line under Pay is plain text", in: Checkout{PayLine: "UPI and cards, secured by Razorpay."}, want: map[string]any{"pay_line": "UPI and cards, secured by Razorpay."}},
+		{name: "a long line under Pay", in: Checkout{PayLine: strings.Repeat("a", 121)}, field: "checkout.pay_line", says: "120 characters"},
 		{name: "control character", in: Checkout{Closing: "Hi\u0007"}, field: "checkout.closing", says: "special characters"},
 	}
 	for _, tt := range tests {

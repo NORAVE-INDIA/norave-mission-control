@@ -89,7 +89,7 @@ describe("site editor fields", () => {
       footer: { note: "", social: [], columns: [] },
       announcement: { text: "", href: "", on: false },
       notice: { text: "", allow: "", day: "" }, notify: { button: "", line: "", done: "" },
-      checkout: { lede: "", note1_title: "", note1_line: "", note2_title: "", note2_line: "", note3_title: "", note3_line: "", closing: "" },
+      checkout: { lede: "", note1_title: "", note1_line: "", note2_title: "", note2_line: "", note3_title: "", note3_line: "", pay_line: "", closing: "" },
       nav: [],
       brand: { name: "NORAVE", tagline: "" },
       fonts: { heading: "house", body: "inter" },

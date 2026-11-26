@@ -7,7 +7,7 @@ import (
 )
 
 // The checkout words (checkout redesign, 26 Nov 2026): the line under the Checkout title, the three short
-// reassurances beside Pay (a title and a line each) and the closing line under the order. Edited in Mission Control
+// reassurances beside Pay (a title and a line each), the line under Pay and the closing line under the order. Edited in Mission Control
 // and published with the rest of the site. Every part is optional: the store has plain defaults for what is empty.
 
 // Limits of the checkout words.
@@ -19,7 +19,7 @@ const (
 )
 
 // Checkout is the checkout words as the editor shows them and saves them. Lede and the three lines are Markdown
-// (bold, italic, links); the titles and the closing line are plain text.
+// (bold, italic, links); the titles, the line under Pay and the closing line are plain text.
 type Checkout struct {
 	Lede       string `json:"lede"`
 	Note1Title string `json:"note1_title"`
@@ -28,6 +28,7 @@ type Checkout struct {
 	Note2Line  string `json:"note2_line"`
 	Note3Title string `json:"note3_title"`
 	Note3Line  string `json:"note3_line"`
+	PayLine    string `json:"pay_line"`
 	Closing    string `json:"closing"`
 }
 
@@ -68,6 +69,7 @@ func checkCheckout(in Checkout) (any, map[string]string) {
 	md("note2_line", in.Note2Line, maxCheckoutLine)
 	plain("note3_title", in.Note3Title, maxCheckoutTitle)
 	md("note3_line", in.Note3Line, maxCheckoutLine)
+	plain("pay_line", in.PayLine, maxCheckoutClosing)
 	plain("closing", in.Closing, maxCheckoutClosing)
 	if len(bad) > 0 || len(out) == 0 {
 		return nil, bad
@@ -83,16 +85,16 @@ func checkoutOf(payload map[string]any) Checkout {
 	}
 	return Checkout{Lede: str(c["lede"]), Note1Title: str(c["note1_title"]), Note1Line: str(c["note1_line"]),
 		Note2Title: str(c["note2_title"]), Note2Line: str(c["note2_line"]), Note3Title: str(c["note3_title"]),
-		Note3Line: str(c["note3_line"]), Closing: str(c["closing"])}
+		Note3Line: str(c["note3_line"]), PayLine: str(c["pay_line"]), Closing: str(c["closing"])}
 }
 
 // checkoutKeys are the readable fields of the checkout words in the history and the diff.
 var checkoutKeys = []string{"checkout_lede", "checkout_note1_title", "checkout_note1_line", "checkout_note2_title",
-	"checkout_note2_line", "checkout_note3_title", "checkout_note3_line", "checkout_closing"}
+	"checkout_note2_line", "checkout_note3_title", "checkout_note3_line", "checkout_pay_line", "checkout_closing"}
 
 // checkoutFlat adds the words as readable fields for the history and the diff, in the order of checkoutKeys.
 func checkoutFlat(c Checkout, out map[string]any) {
-	for i, v := range []string{c.Lede, c.Note1Title, c.Note1Line, c.Note2Title, c.Note2Line, c.Note3Title, c.Note3Line, c.Closing} {
+	for i, v := range []string{c.Lede, c.Note1Title, c.Note1Line, c.Note2Title, c.Note2Line, c.Note3Title, c.Note3Line, c.PayLine, c.Closing} {
 		out[checkoutKeys[i]] = v
 	}
 }

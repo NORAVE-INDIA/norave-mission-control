@@ -33,7 +33,7 @@ function WordField({ k, label, values, errors, disabled, onChange }: Props & { k
   );
 }
 
-/** The checkout words: the line under the title, the three reassurances beside Pay and the closing line. */
+/** The checkout words: the line under the title, the three reassurances beside Pay, the line under Pay and the closing line. */
 export function CheckoutFields(props: Props) {
   return (
     <div className="grid gap-5">
@@ -45,6 +45,7 @@ export function CheckoutFields(props: Props) {
           <WordField {...props} k={`note${n}_line`} label={`Reassurance ${n}, line`} />
         </fieldset>
       ))}
+      <WordField {...props} k="pay_line" label="Line under Pay" />
       <WordField {...props} k="closing" label="Closing line under the order" />
       <p className="text-sm text-muted-foreground">Leave a box empty to use the words the store already has, shown faintly inside it.</p>
     </div>

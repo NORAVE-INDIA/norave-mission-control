@@ -4,7 +4,7 @@ import type { Site } from "../api/schemas";
 
 /**
  * The checkout words (checkout redesign): the line under the Checkout title, the three reassurances beside Pay (a
- * title and a line each) and the closing line under the order. Empty means the store's own words. The same limits as
+ * title and a line each), the line under Pay and the closing line under the order. Empty means the store's own words. The same limits as
  * the server; errors are keyed by the server's field names.
  */
 
@@ -21,6 +21,7 @@ export const CHECKOUT_DEFAULTS = {
   note2_line: "Packed by hand and sent to your door.",
   note3_title: "Full refund",
   note3_line: "Cancel any time until your order leaves us.",
+  pay_line: "UPI, cards and netbanking, secured by Razorpay.",
   closing: "Made in small batches. Each piece is numbered.",
 } as const;
 
@@ -34,7 +35,7 @@ const MARKDOWN: ReadonlySet<CheckoutKey> = new Set(["lede", "note1_line", "note2
 
 export function checkoutMax(k: CheckoutKey): number {
   if (k === "lede") return CHECKOUT_LEDE_MAX;
-  if (k === "closing") return CHECKOUT_CLOSING_MAX;
+  if (k === "closing" || k === "pay_line") return CHECKOUT_CLOSING_MAX;
   return k.endsWith("_title") ? CHECKOUT_TITLE_MAX : CHECKOUT_LINE_MAX;
 }
 

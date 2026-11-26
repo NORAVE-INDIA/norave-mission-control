@@ -98,6 +98,7 @@ var SiteFields = []Field{
 	{Key: "checkout_note2_line", Label: "Checkout, reassurance 2 line", Kind: KindText},
 	{Key: "checkout_note3_title", Label: "Checkout, reassurance 3 title", Kind: KindText},
 	{Key: "checkout_note3_line", Label: "Checkout, reassurance 3 line", Kind: KindText},
+	{Key: "checkout_pay_line", Label: "Checkout, line under Pay", Kind: KindText},
 	{Key: "checkout_closing", Label: "Checkout, closing line", Kind: KindText},
 	{Key: "seo_title", Label: "Title in search results", Kind: KindText},
 	{Key: "seo_template", Label: "Page title pattern", Kind: KindText},

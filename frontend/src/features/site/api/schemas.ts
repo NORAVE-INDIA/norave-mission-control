@@ -52,6 +52,7 @@ export const checkoutSchema = z.object({
   note2_line: word,
   note3_title: word,
   note3_line: word,
+  pay_line: word,
   closing: word,
 });
 export type Checkout = z.infer<typeof checkoutSchema>;
