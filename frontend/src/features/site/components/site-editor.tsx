@@ -218,6 +218,7 @@ export function SiteEditor({ site }: { site: Site }) {
     setAnn(toAnnouncementForm(s));
     setVisitNote(toNoticeForm(s));
     setNotifyWords(toNotifyForm(s));
+    setCheckoutWords(toCheckoutForm(s));
     setMenu(toMenuForm(s));
     setRedirects(toRedirectForm(s));
     setBrand(toBrandForm(s));
