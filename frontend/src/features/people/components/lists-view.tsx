@@ -25,6 +25,7 @@ function Name({ list }: { list: ListRow }) {
 }
 
 function Told({ list }: { list: ListRow }) {
+  if (list.kind === "batch") return <span className="text-sm text-muted-foreground">Download it each time a batch opens</span>;
   return (
     <span className="grid">
       <span className="text-sm">{untoldText(list.untold)}</span>
@@ -63,7 +64,7 @@ export function ListsView() {
 
   return (
     <>
-      <PageHeader title="Lists" description="One list for every product or collection that is not open yet. Open one to see joins per day, download it or mark it as told." />
+      <PageHeader title="Lists" description="One list for every product or collection that is not open yet, and one for everyone who asked to hear of every new batch. Open one to see joins per day, download it or mark it as told." />
       {lists.isPending ? (
         <div className="border border-border">
           <EntityTableSkeleton columns={6} />
@@ -90,7 +91,7 @@ export function ListsView() {
                   <span>{l.today} today</span>
                   <span>{l.week} in 7 days</span>
                 </span>
-                <span className="text-xs text-muted-foreground">{untoldText(l.untold)}</span>
+                <span className="text-xs text-muted-foreground">{l.kind === "batch" ? "Download it each time a batch opens" : untoldText(l.untold)}</span>
               </button>
             )}
           />

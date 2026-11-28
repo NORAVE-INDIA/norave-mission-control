@@ -82,7 +82,8 @@ export function piecesText(n: number): string {
 export const ACCOUNT_ACTIONS_REFUSED = "Only owners and admins sign a shopper out or block them.";
 
 /** The kind of list in a word. */
-export function kindLabel(kind: "product" | "collection"): string {
+export function kindLabel(kind: "product" | "collection" | "batch"): string {
+  if (kind === "batch") return "Everyone who asked to hear of every batch";
   return kind === "collection" ? "Collection" : "Product";
 }
 

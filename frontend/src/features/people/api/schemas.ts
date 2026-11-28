@@ -102,7 +102,7 @@ export const accountCountsSchema = z.object({ total: z.number(), today: z.number
 export const signedOutSchema = z.object({ devices: z.number() });
 
 export const listRowSchema = z.object({
-  kind: z.enum(["product", "collection"]),
+  kind: z.enum(["product", "collection", "batch"]),
   id: z.string(),
   name: z.string(),
   slug: text,

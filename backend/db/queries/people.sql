@@ -17,6 +17,11 @@ FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
 WHERE c.anonymised_at IS NULL
   AND (
+    -- The Every new batch list: who agreed to every batch (a signup, or an account that ticked it), on that day.
+    (sqlc.arg(batch)::bool AND c.contact_ok AND (c.signup_page IS NOT NULL OR c.signed_up_at IS NOT NULL)
+     AND (sqlc.narg(from_at)::timestamptz IS NULL OR COALESCE(c.contact_ok_at, c.created_at) >= sqlc.narg(from_at)::timestamptz)
+     AND (sqlc.narg(to_at)::timestamptz IS NULL OR COALESCE(c.contact_ok_at, c.created_at) < sqlc.narg(to_at)::timestamptz))
+    OR (NOT sqlc.arg(batch)::bool AND (
     (sqlc.narg(list_kind)::text IS NULL AND c.signed_up_at IS NOT NULL
      AND (sqlc.narg(from_at)::timestamptz IS NULL OR c.signed_up_at >= sqlc.narg(from_at)::timestamptz)
      AND (sqlc.narg(to_at)::timestamptz IS NULL OR c.signed_up_at < sqlc.narg(to_at)::timestamptz))
@@ -28,7 +33,7 @@ WHERE c.anonymised_at IS NULL
       WHERE j.customer_id = c.id
         AND (sqlc.narg(list_kind)::text IS NULL OR (j.list_kind = sqlc.narg(list_kind)::text AND j.list_id = sqlc.narg(list_id)::uuid))
         AND (sqlc.narg(from_at)::timestamptz IS NULL OR j.joined_at >= sqlc.narg(from_at)::timestamptz)
-        AND (sqlc.narg(to_at)::timestamptz IS NULL OR j.joined_at < sqlc.narg(to_at)::timestamptz)))
+        AND (sqlc.narg(to_at)::timestamptz IS NULL OR j.joined_at < sqlc.narg(to_at)::timestamptz)))))
   AND (sqlc.narg(account)::text IS NULL
        OR (sqlc.narg(account)::text = 'yes' AND c.signed_up_at IS NOT NULL)
        OR (sqlc.narg(account)::text = 'no' AND c.signed_up_at IS NULL))
@@ -237,3 +242,30 @@ WHERE e.name = 'product_view'
 GROUP BY p.name, p.slug
 ORDER BY visits DESC, last_at DESC
 LIMIT 5;
+
+-- The Every new batch list (S6j): people who agreed to hear of every new batch, from a signup section or by ticking
+-- it on their account. A guest who joined one product's list agreed to that piece only, so is not here. The day is
+-- when they agreed (contact_ok_at), else when they were made.
+
+-- name: PeopleBatchCounts :one
+SELECT count(*)::int AS people,
+       count(*) FILTER (WHERE COALESCE(c.contact_ok_at, c.created_at) >= sqlc.arg(today_from)::timestamptz)::int AS today,
+       count(*) FILTER (WHERE COALESCE(c.contact_ok_at, c.created_at) >= sqlc.arg(week_from)::timestamptz)::int AS week
+FROM commerce.customers c
+WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR c.signed_up_at IS NOT NULL);
+
+-- name: PeopleBatchDays :many
+SELECT (COALESCE(c.contact_ok_at, c.created_at) AT TIME ZONE 'Asia/Kolkata')::date AS day, count(*)::int AS joins
+FROM commerce.customers c
+WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR c.signed_up_at IS NOT NULL)
+  AND COALESCE(c.contact_ok_at, c.created_at) >= sqlc.arg(from_at)::timestamptz
+  AND COALESCE(c.contact_ok_at, c.created_at) < sqlc.arg(to_at)::timestamptz
+GROUP BY 1
+ORDER BY 1;
+
+-- name: PeopleBatchExport :many
+SELECT COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.phone, '')::text AS phone,
+       COALESCE(c.email::text, '')::text AS email, COALESCE(c.contact_ok_at, c.created_at)::timestamptz AS joined_at
+FROM commerce.customers c
+WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR c.signed_up_at IS NOT NULL)
+ORDER BY 4, c.id;

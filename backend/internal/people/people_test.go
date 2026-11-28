@@ -43,7 +43,10 @@ func TestListRef(t *testing.T) {
 	if listRef("product", id) != nil || listRef("collection", id) != nil {
 		t.Error("a product and a collection are lists")
 	}
-	for _, c := range [][2]string{{"shoe", id}, {"product", "x"}, {"", ""}} {
+	if listRef(kindBatch, idBatch) != nil {
+		t.Error("every new batch is a list")
+	}
+	for _, c := range [][2]string{{"shoe", id}, {"product", "x"}, {"", ""}, {kindBatch, id}, {"product", idBatch}} {
 		var p *httpapi.Problem
 		if err := listRef(c[0], c[1]); !errors.As(err, &p) || p.Status != 404 {
 			t.Errorf("%v must be a 404", c)

@@ -197,7 +197,11 @@ func (s *Service) List(ctx context.Context, f Filter) (PersonList, error) {
 		if !ok || listRef(kind, id) != nil {
 			return PersonList{}, invalid(map[string]string{"list": "Choose a list from the menu."})
 		}
-		params.ListKind, params.ListID = &kind, &id
+		if isBatch(kind, id) {
+			params.Batch = true
+		} else {
+			params.ListKind, params.ListID = &kind, &id
+		}
 	}
 	switch f.Account {
 	case "":
