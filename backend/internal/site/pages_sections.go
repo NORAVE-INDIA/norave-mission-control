@@ -27,6 +27,7 @@ var sectionCheckers = map[string]sectionChecker{
 	typeLookbook: checkLookbookSection,
 	typeDocument: checkDocumentSection,
 	typePerson:   checkPersonSection,
+	typeTiles:    checkTilesSection,
 }
 
 var (
@@ -115,6 +116,11 @@ func checkProductsSection(in Section, p string, bad map[string]string) Section {
 // checkLookbookSection keeps the heading of the runway of looks. The looks themselves are set under Lookbook.
 func checkLookbookSection(in Section, p string, bad map[string]string) Section {
 	return Section{Heading: markdownValue(in.Heading, mdLine, "heading", maxLookbookHead, p+".heading", bad)}
+}
+
+// checkTilesSection keeps the heading above the category tiles. The tiles come from the categories on the store.
+func checkTilesSection(in Section, p string, bad map[string]string) Section {
+	return Section{Heading: markdownValue(in.Heading, mdLine, "heading", maxSectionHead, p+".heading", bad)}
 }
 
 func checkPhotoSection(in Section, p string, bad map[string]string) Section {
@@ -216,7 +222,7 @@ func checkSections(in []Section, path string, bad map[string]string) []Section {
 			bad[sp+".id"] = "Two sections have the same id. Reload and try again."
 		}
 		ids[clean.ID] = true
-		if clean.Type == typeHero || clean.Type == typeTrending || clean.Type == typeLookbook {
+		if clean.Type == typeHero || clean.Type == typeTrending || clean.Type == typeLookbook || clean.Type == typeTiles {
 			if once[clean.Type] {
 				bad[sp+".type"] = fmt.Sprintf("A page can have only one %s section.", clean.Type)
 			}

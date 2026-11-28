@@ -48,6 +48,8 @@ const (
 	typeLookbook = "lookbook"
 	typeDocument = "document"
 	typePerson   = "person"
+	// typeTiles is a tile per category on the store, with its cover; the categories are set up under Collections.
+	typeTiles = "tiles"
 )
 
 // hasPhoto says whether a section carries a photograph from the library: a photo section, and a person's portrait.

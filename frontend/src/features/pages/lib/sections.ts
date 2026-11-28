@@ -1,4 +1,4 @@
-import { Aperture, FileText, Image as ImageIcon, LayoutTemplate, Minus, Sparkles, Star, Type, UserRound, type LucideIcon, LayoutGrid } from "lucide-react";
+import { Aperture, FileText, Grid2x2, Image as ImageIcon, LayoutTemplate, Minus, Sparkles, Star, Type, UserRound, type LucideIcon, LayoutGrid } from "lucide-react";
 
 /** The most each part of a page may hold. Mirrors the limits in backend/internal/site/pages_types.go: change both together. */
 export const LIMITS = {
@@ -30,7 +30,7 @@ export const LIMITS = {
 /** Store addresses a page may not take. "shipping-policy" is allowed. */
 export const RESERVED_SLUGS: readonly string[] = ["contact", "products", "collections", "track", "cart", "checkout", "account", "search", "api", "media", "preview", "admin", "home", "pages"];
 
-export const SECTION_TYPES = ["hero", "band", "featured", "products", "trending", "photo", "text", "lookbook", "document", "person"] as const;
+export const SECTION_TYPES = ["hero", "band", "featured", "products", "trending", "photo", "text", "lookbook", "document", "person", "tiles"] as const;
 export type SectionType = (typeof SECTION_TYPES)[number];
 
 /** The fields a section can hold. A type keeps only its own when saved. */
@@ -54,6 +54,7 @@ export const SECTION_KINDS: readonly SectionKind[] = [
   { type: "featured", label: "Featured product", description: "One product shown large.", icon: Star, fields: ["product_slug"], once: false },
   { type: "products", label: "Products", description: "The products on the store, as a grid or a list.", icon: LayoutGrid, fields: ["heading", "layout", "count", "view_all"], once: false },
   { type: "trending", label: "Trending", description: "The trending rail you set up under Trending.", icon: LayoutTemplate, fields: [], once: true },
+  { type: "tiles", label: "Category tiles", description: "A photo tile for each category, using the cover set under Collections.", icon: Grid2x2, fields: ["heading"], once: true },
   { type: "lookbook", label: "Lookbook", description: "A runway of the looks you set up under Lookbook.", icon: Aperture, fields: ["heading"], once: true },
   { type: "photo", label: "Photo", description: "A full width photograph with a caption.", icon: ImageIcon, fields: ["photo", "caption"], once: false },
   { type: "text", label: "Text", description: "A heading and words, with an optional button.", icon: Type, fields: ["eyebrow", "heading", "body", "cta", "align"], once: false },

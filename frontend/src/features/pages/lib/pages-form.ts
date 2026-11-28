@@ -321,6 +321,8 @@ export function sectionSummary(s: SectionValue): string {
       return "The trending rail";
     case "lookbook":
       return line(s.heading) || "Every look you show";
+    case "tiles":
+      return line(s.heading) || "A tile for each category";
     case "document":
       return line(s.heading) || "No title yet";
     case "person":
