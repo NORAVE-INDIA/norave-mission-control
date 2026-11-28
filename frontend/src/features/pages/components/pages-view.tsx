@@ -24,6 +24,8 @@ import { PagesListSkeleton } from "./pages-skeleton";
 const count = (n: number) => `${n} ${n === 1 ? "section" : "sections"}`;
 
 function Row({ href, icon: Icon, title, line, badges }: { href: string; icon: typeof FileText; title: string; line: string; badges?: React.ReactNode }) {
+  // A role that only looks opens the page to read it, so the button says so.
+  const action = useSession().can("content.edit") ? "Edit" : "View";
   return (
     <li className="flex min-w-0 items-center gap-3 px-4 py-3 sm:px-5">
       <Icon aria-hidden strokeWidth={1.5} className="size-5 shrink-0 text-muted-foreground" />
@@ -34,8 +36,8 @@ function Row({ href, icon: Icon, title, line, badges }: { href: string; icon: ty
         </p>
         <p className="truncate text-sm text-muted-foreground">{line}</p>
       </div>
-      <Link href={href} aria-label={`Edit ${title}`} className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4 sm:h-9")}>
-        Edit
+      <Link href={href} aria-label={`${action} ${title}`} className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4 sm:h-9")}>
+        {action}
       </Link>
     </li>
   );
