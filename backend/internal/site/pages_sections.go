@@ -119,9 +119,13 @@ func checkLookbookSection(in Section, p string, bad map[string]string) Section {
 	return Section{Heading: markdownValue(in.Heading, mdLine, "heading", maxLookbookHead, p+".heading", bad)}
 }
 
-// checkTilesSection keeps the heading above the category tiles. The tiles come from the categories on the store.
+// checkTilesSection keeps the heading above the category tiles and the words of the link to the shop page under
+// them. The tiles come from the categories on the store.
 func checkTilesSection(in Section, p string, bad map[string]string) Section {
-	return Section{Heading: markdownValue(in.Heading, mdLine, "heading", maxSectionHead, p+".heading", bad)}
+	return Section{
+		Heading: markdownValue(in.Heading, mdLine, "heading", maxSectionHead, p+".heading", bad),
+		ViewAll: cleanLine(in.ViewAll, maxButtonLabel, p+".view_all", "link text", bad),
+	}
 }
 
 // checkSignupSection keeps the words of the Notify me form for every new batch. Left empty, the store uses the Notify

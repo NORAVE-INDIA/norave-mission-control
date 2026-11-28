@@ -135,7 +135,7 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
           {e.count ? <p role="alert" className="text-xs text-danger">{e.count}</p> : null}
         </div>
       ) : null}
-      {has("view_all") ? <WordsField label="Link to the shop page" placeholder="View all" value={s.viewAll} error={e.view_all} disabled={disabled} onChange={(viewAll) => onChange({ viewAll })} /> : null}
+      {has("view_all") ? <WordsField label="Link to the shop page" placeholder={s.type === "tiles" ? "Shop all" : "View all"} value={s.viewAll} error={e.view_all} disabled={disabled} onChange={(viewAll) => onChange({ viewAll })} /> : null}
       {has("button_label") ? (
         <WordsField label="Button text" placeholder={s.type === "signup" ? "Notify me" : "View the piece"} value={s.buttonLabel} error={e.button_label} disabled={disabled} onChange={(buttonLabel) => onChange({ buttonLabel })} />
       ) : null}

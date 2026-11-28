@@ -55,7 +55,7 @@ export const SECTION_KINDS: readonly SectionKind[] = [
   { type: "featured", label: "Featured product", description: "One product shown large.", icon: Star, fields: ["product_slug", "button_label"], once: false },
   { type: "products", label: "Products", description: "The products on the store, as a grid or a list.", icon: LayoutGrid, fields: ["heading", "layout", "count", "view_all"], once: false },
   { type: "trending", label: "Trending", description: "The trending rail you set up under Trending.", icon: LayoutTemplate, fields: [], once: true },
-  { type: "tiles", label: "Category tiles", description: "A photo tile for each category, using the cover set under Collections.", icon: Grid2x2, fields: ["heading"], once: true },
+  { type: "tiles", label: "Category tiles", description: "A photo tile for each category, using the cover set under Collections.", icon: Grid2x2, fields: ["heading", "view_all"], once: true },
   { type: "lookbook", label: "Lookbook", description: "A runway of the looks you set up under Lookbook.", icon: Aperture, fields: ["heading"], once: true },
   { type: "photo", label: "Photo", description: "A full width photograph with a caption.", icon: ImageIcon, fields: ["photo", "caption"], once: false },
   { type: "text", label: "Text", description: "A heading and words, with an optional button.", icon: Type, fields: ["eyebrow", "heading", "body", "cta", "align"], once: false },

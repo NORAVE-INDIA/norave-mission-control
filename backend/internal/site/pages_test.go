@@ -50,6 +50,8 @@ func TestCheckSectionTypes(t *testing.T) {
 		{"lookbook", Section{ID: "s_aaaa", Type: typeLookbook, Heading: "Worn together"}, ""},
 		{"category tiles", Section{ID: "s_aaaa", Type: typeTiles, Heading: "Shop by category"}, ""},
 		{"category tiles without a heading", Section{ID: "s_aaaa", Type: typeTiles}, ""},
+		{"category tiles with shop all words", Section{ID: "s_aaaa", Type: typeTiles, ViewAll: "Every piece"}, ""},
+		{"category tiles shop all words too long", Section{ID: "s_aaaa", Type: typeTiles, ViewAll: strings.Repeat("a", maxButtonLabel+1)}, "view_all"},
 		{"category tiles heading too long", Section{ID: "s_aaaa", Type: typeTiles, Heading: strings.Repeat("a", maxSectionHead+1)}, "heading"},
 		{"lookbook heading empty", Section{ID: "s_aaaa", Type: typeLookbook}, ""},
 		{"lookbook heading too long", Section{ID: "s_aaaa", Type: typeLookbook, Heading: strings.Repeat("a", maxLookbookHead+1)}, "heading"},

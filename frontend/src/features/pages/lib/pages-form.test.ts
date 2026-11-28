@@ -247,6 +247,7 @@ describe("products layout and the lookbook section", () => {
   it("keeps only the heading of a category tiles section, describes it and allows one a page", () => {
     const tiles = { ...blankSection("tiles"), heading: " Shop by category ", body: "x" };
     expect(toPagesBody({ home: [tiles], list: [] }).home.sections[0]).toEqual({ id: tiles.id, type: "tiles", hidden: false, heading: "Shop by category" });
+    expect(toPagesBody({ home: [{ ...tiles, viewAll: " Every piece " }], list: [] }).home.sections[0]).toMatchObject({ view_all: "Every piece" });
     expect(sectionSummary(blankSection("tiles"))).toBe("A tile for each category");
     expect(cannotAdd([blankSection("tiles")], "tiles")).toBeTruthy();
   });
