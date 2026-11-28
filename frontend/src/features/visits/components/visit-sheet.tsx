@@ -3,7 +3,7 @@
 import Link from "next/link";
 import {
   ArrowUpDown, BellPlus, BookOpen, CircleMinus, ExternalLink, Eye, FileText, GalleryHorizontal, Images, Info, KeyRound,
-  LayoutGrid, LogIn, LogOut, Ruler, Search, ShoppingBag, SlidersHorizontal, UserRoundPlus, UserRoundX, type LucideIcon,
+  LayoutGrid, LogIn, LogOut, Rows3, Ruler, Search, ShoppingBag, SlidersHorizontal, UserRoundPlus, UserRoundX, type LucideIcon,
 } from "lucide-react";
 
 import { DetailSheet } from "@/components/shared/detail-sheet";
@@ -31,6 +31,9 @@ const EVENT_ICONS: Record<string, LucideIcon> = {
   page_view: FileText,
   product_view: Eye,
   collection_view: LayoutGrid,
+  shop_view: LayoutGrid,
+  tile_open: LayoutGrid,
+  load_more: Rows3,
   search: Search,
   filter: SlidersHorizontal,
   sort: ArrowUpDown,

@@ -113,12 +113,18 @@ func (n Names) action(e Event) (string, bool) {
 		return "opened " + n.product(str(p["slug"])), true
 	case "collection_view":
 		return "opened the " + n.collection(str(p["slug"])) + " collection", true
+	case "shop_view":
+		return "opened the shop page", true
+	case "tile_open":
+		return "opened the " + n.collection(str(p["slug"])) + " collection from the category tiles", true
+	case "load_more":
+		return "loaded more pieces on " + n.listing(e) + shownText(p), true
 	case "search":
 		return search(p), true
 	case "filter":
-		return "filtered " + n.collectionOrAll(str(p["slug"])) + filterBy(p), true
+		return "filtered " + n.listing(e) + filterBy(p), true
 	case "sort":
-		return "sorted " + n.collectionOrAll(str(p["slug"])) + " by " + sortBy(str(p["sort"])), true
+		return "sorted " + n.listing(e) + " by " + sortBy(str(p["sort"])), true
 	case "size_pick":
 		size := str(p["size"])
 		if size == "" {
@@ -228,6 +234,23 @@ func (n Names) collection(slug string) string {
 	return slug
 }
 
+// listing names the list a filter, sort or Load more was on: the shop page (told apart by its address, since it
+// shares the collection list), else the collection.
+func (n Names) listing(e Event) string {
+	if strings.TrimRight(strings.SplitN(e.Path, "?", 2)[0], "/") == "/shop" {
+		return "the shop page"
+	}
+	return n.collectionOrAll(str(e.Props["slug"]))
+}
+
+// shownText is ", 48 now showing" for a Load more, or nothing without a count.
+func shownText(p map[string]any) string {
+	if n, ok := p["shown"].(float64); ok && n > 0 {
+		return fmt.Sprintf(", %d now showing", int(n))
+	}
+	return ""
+}
+
 // collectionOrAll names the collection a filter or sort was on, or says so when the page had none.
 func (n Names) collectionOrAll(slug string) string {
 	if slug == "" {
@@ -247,6 +270,8 @@ func (n Names) page(path string) string {
 		return "all collections"
 	case "/search":
 		return "search"
+	case "/shop":
+		return "the shop page"
 	case "/contact":
 		return "the contact page"
 	case "/sign-in":
