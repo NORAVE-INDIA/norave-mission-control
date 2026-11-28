@@ -668,3 +668,17 @@ func TestPersonReadiness(t *testing.T) {
 		t.Errorf("portrait without words: %v", got)
 	}
 }
+
+func TestTilesWarnWhileNoCategoryIsOnTheStore(t *testing.T) {
+	ctx := context.Background()
+	tiles := []Section{{ID: "s_aaaa", Type: typeTiles}}
+	none := fakePages()
+	none.anyCollection = func(context.Context) (bool, error) { return false, nil }
+	items, err := sectionItems(ctx, none, tiles, "the home page")
+	if err != nil || len(items) != 1 || items[0].Code != "TILES_EMPTY" || items[0].Level != levelWarning {
+		t.Fatalf("no category on the store: %+v %v", items, err)
+	}
+	if items, err := sectionItems(ctx, fakePages(), tiles, "the home page"); err != nil || len(items) != 0 {
+		t.Errorf("a category on the store: %+v %v", items, err)
+	}
+}
