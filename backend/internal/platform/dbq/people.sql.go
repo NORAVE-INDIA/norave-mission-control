@@ -235,7 +235,8 @@ SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email:
        EXISTS (SELECT 1 FROM commerce.customer_identities i WHERE i.customer_id = c.id AND i.provider = 'google')::bool AS has_google,
        (SELECT pw.set_at FROM commerce.customer_passwords pw WHERE pw.customer_id = c.id) AS password_set_at,
        COALESCE((SELECT s.method FROM commerce.sign_ins s WHERE s.customer_id = c.id ORDER BY s.at DESC, s.id DESC LIMIT 1), '')::text AS last_method,
-       COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city
+       COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city,
+       COALESCE(c.signup_page, '')::text AS signup_page
 FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
 WHERE c.id = $1::uuid AND c.anonymised_at IS NULL
@@ -260,6 +261,7 @@ type PeopleGetRow struct {
 	Source          string             `json:"source"`
 	Campaign        string             `json:"campaign"`
 	City            string             `json:"city"`
+	SignupPage      string             `json:"signup_page"`
 }
 
 // One person with their account (S8b-4): never a token, a password or Google's account number.
@@ -285,6 +287,7 @@ func (q *Queries) PeopleGet(ctx context.Context, id string) (PeopleGetRow, error
 		&i.Source,
 		&i.Campaign,
 		&i.City,
+		&i.SignupPage,
 	)
 	return i, err
 }
@@ -346,6 +349,7 @@ SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email:
        c.signed_up_at, c.sign_in_blocked_at,
        EXISTS (SELECT 1 FROM commerce.customer_identities i WHERE i.customer_id = c.id AND i.provider = 'google')::bool AS has_google,
        COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city,
+       COALESCE(c.signup_page, '')::text AS signup_page,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
@@ -354,6 +358,9 @@ WHERE c.anonymised_at IS NULL
     ($1::text IS NULL AND c.signed_up_at IS NOT NULL
      AND ($2::timestamptz IS NULL OR c.signed_up_at >= $2::timestamptz)
      AND ($3::timestamptz IS NULL OR c.signed_up_at < $3::timestamptz))
+    OR ($1::text IS NULL AND c.signup_page IS NOT NULL
+     AND ($2::timestamptz IS NULL OR c.created_at >= $2::timestamptz)
+     AND ($3::timestamptz IS NULL OR c.created_at < $3::timestamptz))
     OR EXISTS (
       SELECT 1 FROM commerce.list_joins j
       WHERE j.customer_id = c.id
@@ -395,13 +402,15 @@ type PeopleListRow struct {
 	Source          string             `json:"source"`
 	Campaign        string             `json:"campaign"`
 	City            string             `json:"city"`
+	SignupPage      string             `json:"signup_page"`
 	TotalRows       int64              `json:"total_rows"`
 }
 
 // People and Lists (S7e). The store writes commerce.customers and commerce.list_joins; Mission Control reads them,
 // marks a list as told (told_at only) and removes a person on request. The one tap tokens are never read here.
-// One page of people who joined a list or made an account (S8b-4). Filters are optional (NULL means all). A list
-// looks at list joins only; a day range takes a join or a sign up in those days. account is 'yes' (has an account) or 'no' (Notify me only). q matches a
+// One page of people who joined a list, signed up for every new batch on a page (signup_page, S6j) or made an account
+// (S8b-4). Filters are optional (NULL means all). A list looks at list joins only; a day range takes a join, a signup
+// or an account made in those days. account is 'yes' (has an account) or 'no' (Notify me only). q matches a
 // name, an email or a number.
 func (q *Queries) PeopleList(ctx context.Context, arg PeopleListParams) ([]PeopleListRow, error) {
 	rows, err := q.db.Query(ctx, peopleList,
@@ -435,6 +444,7 @@ func (q *Queries) PeopleList(ctx context.Context, arg PeopleListParams) ([]Peopl
 			&i.Source,
 			&i.Campaign,
 			&i.City,
+			&i.SignupPage,
 			&i.TotalRows,
 		); err != nil {
 			return nil, err

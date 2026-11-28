@@ -11,7 +11,7 @@ import (
 var sectionLabels = map[string]string{
 	typeHero: "Hero", typeBand: "Band", typeFeatured: "Featured product", typeProducts: "Products",
 	typeTrending: "Trending", typePhoto: "Photo", typeText: "Text", typeLookbook: "Lookbook", typeDocument: "Document",
-	typePerson: "Person", typeTiles: "Category tiles",
+	typePerson: "Person", typeTiles: "Category tiles", typeSignup: "Signup",
 }
 
 // sectionsHome says whether the home page is built from sections. The flat form carries pages_home only then.

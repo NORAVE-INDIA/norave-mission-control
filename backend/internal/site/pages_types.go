@@ -28,6 +28,8 @@ const (
 	maxPersonWords  = 600
 	// maxShowCount is the most pieces a products section may show on a page; the rest are on the shop page.
 	maxShowCount = 24
+	// maxSignupWords is the line under a signup section's heading, on how the details are used.
+	maxSignupWords = 400
 )
 
 // reservedSlugs are store addresses a page may not take. shipping-policy is allowed.
@@ -50,6 +52,8 @@ const (
 	typePerson   = "person"
 	// typeTiles is a tile per category on the store, with its cover; the categories are set up under Collections.
 	typeTiles = "tiles"
+	// typeSignup is the Notify me form for every new batch, not tied to one product or collection.
+	typeSignup = "signup"
 )
 
 // hasPhoto says whether a section carries a photograph from the library: a photo section, and a person's portrait.
@@ -82,6 +86,8 @@ type Section struct {
 	Count int `json:"count,omitempty"`
 	// ViewAll is the words of the link to the shop page under a products section; empty leaves it to the store.
 	ViewAll string `json:"view_all,omitempty"`
+	// ButtonLabel is the words of the button of a featured or signup section; empty leaves it to the store.
+	ButtonLabel string `json:"button_label,omitempty"`
 	// Updated is the day a document section was last changed (YYYY-MM-DD), shown as "Last updated".
 	Updated string `json:"updated,omitempty"`
 }

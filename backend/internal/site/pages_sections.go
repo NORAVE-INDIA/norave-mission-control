@@ -28,6 +28,7 @@ var sectionCheckers = map[string]sectionChecker{
 	typeDocument: checkDocumentSection,
 	typePerson:   checkPersonSection,
 	typeTiles:    checkTilesSection,
+	typeSignup:   checkSignupSection,
 }
 
 var (
@@ -81,7 +82,7 @@ func checkFeaturedSection(in Section, p string, bad map[string]string) Section {
 	if slug != "" && (len(slug) > maxProductSlug || !slugPattern.MatchString(slug)) {
 		bad[p+".product_slug"] = "Choose a product from the list."
 	}
-	return Section{ProductSlug: slug}
+	return Section{ProductSlug: slug, ButtonLabel: cleanLine(in.ButtonLabel, maxButtonLabel, p+".button_label", "button words", bad)}
 }
 
 // Layouts of a products section. A section saved before the choice existed is a grid.
@@ -121,6 +122,16 @@ func checkLookbookSection(in Section, p string, bad map[string]string) Section {
 // checkTilesSection keeps the heading above the category tiles. The tiles come from the categories on the store.
 func checkTilesSection(in Section, p string, bad map[string]string) Section {
 	return Section{Heading: markdownValue(in.Heading, mdLine, "heading", maxSectionHead, p+".heading", bad)}
+}
+
+// checkSignupSection keeps the words of the Notify me form for every new batch. Left empty, the store uses the Notify
+// me words set for the whole store, so the line on how the details are used is always there.
+func checkSignupSection(in Section, p string, bad map[string]string) Section {
+	return Section{
+		Heading:     markdownValue(in.Heading, mdLine, "heading", maxSectionHead, p+".heading", bad),
+		Body:        markdownValue(in.Body, mdText, "text", maxSignupWords, p+".body", bad),
+		ButtonLabel: cleanLine(in.ButtonLabel, maxButtonLabel, p+".button_label", "button words", bad),
+	}
 }
 
 func checkPhotoSection(in Section, p string, bad map[string]string) Section {
@@ -222,7 +233,7 @@ func checkSections(in []Section, path string, bad map[string]string) []Section {
 			bad[sp+".id"] = "Two sections have the same id. Reload and try again."
 		}
 		ids[clean.ID] = true
-		if clean.Type == typeHero || clean.Type == typeTrending || clean.Type == typeLookbook || clean.Type == typeTiles {
+		if clean.Type == typeHero || clean.Type == typeTrending || clean.Type == typeLookbook || clean.Type == typeTiles || clean.Type == typeSignup {
 			if once[clean.Type] {
 				bad[sp+".type"] = fmt.Sprintf("A page can have only one %s section.", clean.Type)
 			}

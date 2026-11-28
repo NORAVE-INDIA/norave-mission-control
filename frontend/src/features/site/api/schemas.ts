@@ -124,6 +124,7 @@ export const sectionSchema = z.object({
   layout: z.string().nullish(),
   count: z.number().int().nullish(),
   view_all: z.string().nullish(),
+  button_label: z.string().nullish(),
   updated: z.string().nullish(),
 });
 export type SectionDoc = z.infer<typeof sectionSchema>;

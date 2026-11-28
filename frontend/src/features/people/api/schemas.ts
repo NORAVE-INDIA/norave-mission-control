@@ -29,6 +29,8 @@ export const personSchema = z.object({
   joined_at: z.string(),
   source: text,
   city: text,
+  /** The page they signed up for every new batch on ("home"), or empty. */
+  signup_page: text,
   lists: z.array(joinSchema).default([]),
 });
 export type Person = z.infer<typeof personSchema>;

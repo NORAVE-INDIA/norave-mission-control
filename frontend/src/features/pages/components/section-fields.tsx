@@ -77,12 +77,12 @@ function countOptions(count: number) {
   return all.map((n) => ({ value: String(n), label: String(n) }));
 }
 
-/** The plain words of the link to the shop page, like a button's text: never Markdown. */
-function ViewAllField({ value, error, disabled, onChange }: { value: string; error?: string; disabled: boolean; onChange: (next: string) => void }) {
+/** Plain words on a link or button, like a button's text: never Markdown. Empty leaves the placeholder's words to the store. */
+function WordsField({ label, placeholder, value, error, disabled, onChange }: { label: string; placeholder: string; value: string; error?: string; disabled: boolean; onChange: (next: string) => void }) {
   const id = useId();
   return (
-    <FormField id={id} label="Link to the shop page" error={error} hint={<LetterCount n={value.length} max={LIMITS.ctaLabel} />}>
-      <Input {...fieldProps(id, error, true)} value={value} placeholder="View all" disabled={disabled} onChange={(e) => onChange(e.target.value)} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
+    <FormField id={id} label={label} error={error} hint={<LetterCount n={value.length} max={LIMITS.ctaLabel} />}>
+      <Input {...fieldProps(id, error, true)} value={value} placeholder={placeholder} disabled={disabled} onChange={(e) => onChange(e.target.value)} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
     </FormField>
   );
 }
@@ -107,7 +107,7 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
           <p className="text-xs text-muted-foreground">Start each part with ## and its name, and a smaller part with ###. The store lists the parts at the top so people can jump to them.</p>
         </div>
       ) : has("body") ? (
-        <MdField label={s.type === "hero" ? "Body" : "Text"} name="text" kind="text" value={s.body} max={s.type === "hero" ? LIMITS.heroBody : LIMITS.textBody} error={e.body} rows={s.type === "hero" ? 4 : 6} disabled={disabled} onChange={(body) => onChange({ body })} />
+        <MdField label={s.type === "hero" ? "Body" : s.type === "signup" ? "How the details are used" : "Text"} name="text" kind="text" value={s.body} max={s.type === "hero" ? LIMITS.heroBody : s.type === "signup" ? LIMITS.signupWords : LIMITS.textBody} error={e.body} rows={s.type === "hero" ? 4 : 6} disabled={disabled} onChange={(body) => onChange({ body })} />
       ) : null}
       {has("cta") ? <CtaFields label={s.ctaLabel} href={s.ctaHref} errors={{ label: e["cta.label"], href: e["cta.href"], both: e.cta }} disabled={disabled} onChange={onChange} /> : null}
       {has("product_slug") ? <ProductPicker value={s.productSlug} error={e.product_slug} disabled={disabled} onChange={(productSlug) => onChange({ productSlug })} /> : null}
@@ -135,7 +135,11 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
           {e.count ? <p role="alert" className="text-xs text-danger">{e.count}</p> : null}
         </div>
       ) : null}
-      {has("view_all") ? <ViewAllField value={s.viewAll} error={e.view_all} disabled={disabled} onChange={(viewAll) => onChange({ viewAll })} /> : null}
+      {has("view_all") ? <WordsField label="Link to the shop page" placeholder="View all" value={s.viewAll} error={e.view_all} disabled={disabled} onChange={(viewAll) => onChange({ viewAll })} /> : null}
+      {has("button_label") ? (
+        <WordsField label="Button text" placeholder={s.type === "signup" ? "Notify me" : "View the piece"} value={s.buttonLabel} error={e.button_label} disabled={disabled} onChange={(buttonLabel) => onChange({ buttonLabel })} />
+      ) : null}
+      {s.type === "signup" ? <p className="text-xs text-muted-foreground">Left empty, the words set for Notify me across the store are used, so the line on how the details are used is always there.</p> : null}
       {has("hat") ? (
         <div className="flex items-center gap-2">
           <Switch id={hatId} checked={s.hat} disabled={disabled} onCheckedChange={(hat) => onChange({ hat })} />

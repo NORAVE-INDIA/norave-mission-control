@@ -67,9 +67,9 @@ describe("slugError", () => {
 
 describe("the section registry", () => {
   it("lists every section type once, with a line of words", () => {
-    expect(SECTION_KINDS.map((k) => k.type)).toEqual(["hero", "band", "featured", "products", "trending", "tiles", "lookbook", "photo", "text", "person", "document"]);
+    expect(SECTION_KINDS.map((k) => k.type)).toEqual(["hero", "band", "featured", "products", "trending", "tiles", "lookbook", "photo", "text", "person", "signup", "document"]);
     for (const k of SECTION_KINDS) expect(k.description.length).toBeGreaterThan(10);
-    expect(SECTION_KINDS.filter((k) => k.once).map((k) => k.type)).toEqual(["hero", "trending", "tiles", "lookbook", "document"]);
+    expect(SECTION_KINDS.filter((k) => k.once).map((k) => k.type)).toEqual(["hero", "trending", "tiles", "lookbook", "signup", "document"]);
   });
   it("mirrors the server limits", () => {
     expect(LIMITS.pages).toBe(30);
@@ -250,6 +250,15 @@ describe("products layout and the lookbook section", () => {
     expect(sectionSummary(blankSection("tiles"))).toBe("A tile for each category");
     expect(cannotAdd([blankSection("tiles")], "tiles")).toBeTruthy();
   });
+  it("keeps the signup words and the featured button text, and allows one signup a page", () => {
+    const signup = { ...blankSection("signup"), heading: " Hear first ", body: " When a batch opens. ", buttonLabel: " Tell me ", productSlug: "x" };
+    expect(toPagesBody({ home: [signup], list: [] }).home.sections[0]).toEqual({ id: signup.id, type: "signup", hidden: false, heading: "Hear first", body: "When a batch opens.", button_label: "Tell me" });
+    expect(sectionSummary(blankSection("signup"))).toBe("Notify me for every new batch");
+    expect(cannotAdd([blankSection("signup")], "signup")).toBeTruthy();
+    const featured = { ...blankSection("featured"), productSlug: "classic-belt", buttonLabel: "See the belt" };
+    expect(toPagesBody({ home: [featured], list: [] }).home.sections[0]).toMatchObject({ product_slug: "classic-belt", button_label: "See the belt" });
+  });
+
   it("allows one lookbook section a page", () => {
     expect(cannotAdd([blankSection("lookbook")], "lookbook")).toMatch(/only one lookbook/);
   });

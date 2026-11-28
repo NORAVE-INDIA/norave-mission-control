@@ -111,3 +111,9 @@ export function markedText(n: number): string {
 
 /** The confirmation after removing a person. */
 export const REMOVED_TEXT = "Removed from the list of people.";
+
+/** Where someone signed up for every new batch: "Every new batch, from the home page", or "" for no signup. */
+export function signupText(page: string): string {
+  if (!page) return "";
+  return page === "home" ? "Every new batch, from the home page" : `Every new batch, from /pages/${page}`;
+}
