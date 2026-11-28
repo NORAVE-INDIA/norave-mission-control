@@ -40,6 +40,7 @@ const EVENT_ICONS: Record<string, LucideIcon> = {
   rail_open: GalleryHorizontal,
   link_out: ExternalLink,
   list_join: BellPlus,
+  signup: BellPlus,
   bag_add: ShoppingBag,
   bag_change: ShoppingBag,
   bag_remove: CircleMinus,

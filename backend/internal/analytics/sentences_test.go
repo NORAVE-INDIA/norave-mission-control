@@ -49,6 +49,8 @@ func TestFeedSentences(t *testing.T) {
 		{"link out", jaipur, ev("link_out", "", map[string]any{"host": "amazon.in"}), "A visitor from Jaipur, from Instagram, left for amazon.in", true},
 		{"list join product", jaipur, ev("list_join", "", map[string]any{"list": "product", "slug": "ranch-belt"}), "A visitor from Jaipur, from Instagram, joined the Ranch Belt list", true},
 		{"list join collection", jaipur, ev("list_join", "", map[string]any{"list": "collection", "slug": "belts"}), "A visitor from Jaipur, from Instagram, joined the Belts list", true},
+		{"signup on the home page", jaipur, ev("signup", "/", map[string]any{"list": "signup", "slug": "home"}), "A visitor from Jaipur, from Instagram, signed up to hear of every new batch on the home page", true},
+		{"signup on a page", jaipur, ev("signup", "/pages/about", map[string]any{"list": "signup", "slug": "about"}), "A visitor from Jaipur, from Instagram, signed up to hear of every new batch on /pages/about", true},
 		{"list join unknown", jaipur, ev("list_join", "", map[string]any{"list": "product", "slug": "new-hat"}), "A visitor from Jaipur, from Instagram, joined the new-hat list", true},
 		{"notice all", jaipur, ev("notice", "", map[string]any{"choice": "all"}), "A visitor from Jaipur, from Instagram, allowed this device to be remembered", true},
 		{"notice day", jaipur, ev("notice", "", map[string]any{"choice": "day"}), "A visitor from Jaipur, from Instagram, chose to be counted today only", true},

@@ -141,6 +141,14 @@ func (n Names) action(e Event) (string, bool) {
 			return "joined a list", true
 		}
 		return "joined the " + n.listName(str(p["list"]), str(p["slug"])) + " list", true
+	case "signup":
+		// A signup section: every new batch, not one piece. The page word is "home" for the home page.
+		switch page := str(p["slug"]); page {
+		case "", "home":
+			return "signed up to hear of every new batch on the home page", true
+		default:
+			return "signed up to hear of every new batch on /pages/" + clip(page, 80), true
+		}
 	case "bag_add":
 		return "added " + n.bagPiece(p, true) + " to the bag", true
 	case "bag_change":
