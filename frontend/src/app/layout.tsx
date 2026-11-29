@@ -35,7 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <InlineScript html={themeScript} />
       </head>
-      <body className="min-h-dvh text-[0.9375rem]">
+      <body className="min-h-dvh text-[0.9375rem]" suppressHydrationWarning>
         <Providers>{children}</Providers>
       </body>
     </html>
