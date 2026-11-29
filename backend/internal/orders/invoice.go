@@ -103,20 +103,19 @@ func orderInvoice(o dbq.OrderGetRow, lines []dbq.OrderInvoiceLinesRow) (invoice.
 }
 
 // invoiceInput reads an order and builds its invoice.
-func (s *Service) invoiceInput(ctx context.Context, id string) (invoice.Input, dbq.OrderGetRow, error) {
+func (s *Service) invoiceInput(ctx context.Context, id string) (invoice.Input, error) {
 	o, err := s.q.OrderGet(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return invoice.Input{}, o, notFound()
+		return invoice.Input{}, notFound()
 	}
 	if err != nil {
-		return invoice.Input{}, o, fmt.Errorf("read order: %w", err)
+		return invoice.Input{}, fmt.Errorf("read order: %w", err)
 	}
 	lines, err := s.q.OrderInvoiceLines(ctx, id)
 	if err != nil {
-		return invoice.Input{}, o, fmt.Errorf("read order lines: %w", err)
+		return invoice.Input{}, fmt.Errorf("read order lines: %w", err)
 	}
-	in, err := orderInvoice(o, lines)
-	return in, o, err
+	return orderInvoice(o, lines)
 }
 
 // InvoicePDF is the order's invoice to print: the issued (or cancelled) one, or a test order's specimen.
@@ -135,7 +134,7 @@ func (s *Service) InvoicePDF(ctx context.Context, a Actor, id string, view bool)
 		return invoice.PDF{}, fmt.Errorf("read order: %w", err)
 	}
 	if v(o.IsTest) {
-		in, _, err := s.invoiceInput(ctx, id)
+		in, err := s.invoiceInput(ctx, id)
 		if err != nil {
 			return invoice.PDF{}, err
 		}

@@ -204,7 +204,7 @@ func (s *Service) Pack(ctx context.Context, a Actor, id string, version int) (Mo
 		if s.inv == nil || v(o.IsTest) {
 			return nil
 		}
-		built, _, err := s.invoiceInput(ctx, id)
+		built, err := s.invoiceInput(ctx, id)
 		if err != nil {
 			return err
 		}
