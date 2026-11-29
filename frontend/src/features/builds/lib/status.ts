@@ -64,3 +64,34 @@ export function stepLabel(title: string): string {
   if (title === "Post job cleanup") return "Clean up";
   return title.replace(/^Run /, "");
 }
+
+type StepLike = { name: string; status: string; conclusion: string | null };
+type LogLike = { title: string };
+const AFTER = /^(Post |Complete (job|runner)$)/;
+
+/**
+ * Pairs GitHub's steps with the parts of the log, in order. Matching by title fails for named steps:
+ * "Build and push the API image" is printed as "Run docker/build-push-action@v7". Steps that did not
+ * run (skipped, or not started yet) print nothing, so they are left out of the pairing. The log's
+ * clean up parts follow, with no step of their own.
+ */
+export function pairSteps<S extends StepLike, L extends LogLike>(steps: S[], logs: L[]): { step?: S; log?: L }[] {
+  const main = steps.filter((s) => !AFTER.test(s.name));
+  const ran = main.filter((s) => s.status === "in_progress" || (s.status === "completed" && s.conclusion !== "skipped"));
+  const cut = logs.findIndex((l) => l.title === "Post job cleanup");
+  const logMain = cut < 0 ? logs : logs.slice(0, cut);
+  const paired = new Map<S, L>();
+  // "Set up job" by name: GitHub may print nothing before the first step, and then there is no such part.
+  const setup = ran.find((s) => s.name === "Set up job");
+  const setupLog = logMain.find((l) => l.title === "Set up job");
+  if (setup && setupLog) paired.set(setup, setupLog);
+  const restSteps = ran.filter((s) => s !== setup);
+  const restLogs = logMain.filter((l) => l !== setupLog);
+  restSteps.forEach((s, i) => {
+    if (restLogs[i]) paired.set(s, restLogs[i]);
+  });
+  const rows: { step?: S; log?: L }[] = main.map((s) => ({ step: s, log: paired.get(s) }));
+  for (const l of restLogs.slice(restSteps.length)) rows.push({ log: l });
+  for (const l of cut < 0 ? [] : logs.slice(cut)) rows.push({ log: l });
+  return rows;
+}

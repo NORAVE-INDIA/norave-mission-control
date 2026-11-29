@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { parseLog } from "@/features/builds/lib/parse-log";
 import { ORG, REPOS, type RepoKey, gh, ghJson, isLocalRequest } from "@/features/builds/server/github";
 import { hub } from "@/features/builds/server/hub";
+import { readLive } from "@/features/builds/server/live";
 import { macStats } from "@/features/builds/server/mac";
 
 /**
@@ -11,6 +12,7 @@ import { macStats } from "@/features/builds/server/mac";
  *   GET /api/builds                     runner status and the latest runs of both apps
  *   GET /api/builds?repo=mc&run=123     the jobs and steps of one run
  *   GET /api/builds?repo=mc&job=456     one job's log, split into its steps
+ *   GET /api/builds?repo=mc&job=456&live=deploy-staging   the running job's lines so far, read on the Mac
  *   GET /api/builds?mac=1               this Mac's CPU, memory and disk, read locally (no GitHub call)
  *   POST /api/builds?repo=mc&run=123    cancel a run that is still going
  * Open tabs get live news from /api/builds/stream instead of asking again and again.
@@ -39,6 +41,8 @@ export async function GET(request: Request) {
       const id = run ?? job ?? "";
       if (!/^\d{1,20}$/.test(id)) return fail("That build number is not valid.", 400);
       const repo = REPOS[repoKey as RepoKey];
+      const live = q.get("live");
+      if (job && live) return json({ ready: false, live: true, steps: (await readLive(live)) ?? [], notes: [] });
       return run ? json(await jobs(repo, id)) : json(await log(repo, id));
     }
     return json(await hub.latest());

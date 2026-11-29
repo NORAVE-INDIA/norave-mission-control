@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { ORG, REPOS, RUNNER, ghJson } from "./github";
+import { RUNNER_OUT } from "./live";
 import { macStats } from "./mac";
 
 /**
@@ -11,7 +12,7 @@ import { macStats } from "./mac";
  * moved on or finished), plus a slow safety check for jobs that run on GitHub's own servers.
  * The Mac's numbers are read every few seconds. Everything runs only while a tab listens.
  */
-export type Send = (event: "builds" | "mac", data: unknown) => void;
+export type Send = (event: "builds" | "mac" | "log", data: unknown) => void;
 
 type GhRun = {
   id: number; name: string; display_title: string; head_branch: string; head_sha: string; event: string;
@@ -24,6 +25,7 @@ const SETTLE_MS = 1_500; // the runner writes many lines at once: let a burst la
 const MIN_GAP_MS = 5_000; // never ask GitHub more often than this, however busy the log is
 const SAFETY_MS = 3 * 60_000; // pull requests and the backup run on GitHub, not on the Mac
 const MAC_MS = 3_000;
+const LOG_MS = 1_000; // new live log lines reach open tabs about once a second, read on the Mac
 
 /** Runner status and the latest runs of both apps, newest first. */
 export async function overview() {
@@ -45,12 +47,14 @@ export async function overview() {
   };
 }
 
-type Deps = { fetchOverview: () => Promise<unknown>; readMac: () => Promise<unknown>; dir: string };
+type Deps = { fetchOverview: () => Promise<unknown>; readMac: () => Promise<unknown>; dir: string; liveLog?: string };
 
 export class Hub {
   private listeners = new Set<Send>();
   private last: { builds?: unknown; mac?: unknown } = {};
   private watcher: FSWatcher | null = null;
+  private logWatcher: FSWatcher | null = null;
+  private logTick: ReturnType<typeof setTimeout> | null = null;
   private timers: ReturnType<typeof setInterval>[] = [];
   private settle: ReturnType<typeof setTimeout> | null = null;
   private lastAsk = 0;
@@ -111,7 +115,27 @@ export class Hub {
     void this.readMac();
   }
 
+  /** New live log lines: tell the tabs (they reread the file on the Mac; GitHub is not asked). */
+  private logChanged() {
+    if (this.logTick) return;
+    this.logTick = setTimeout(() => {
+      this.logTick = null;
+      for (const send of this.listeners) send("log", null);
+    }, LOG_MS);
+  }
+
   private watchRunner() {
+    if (!this.logWatcher && this.deps.liveLog) {
+      try {
+        this.logWatcher = watch(this.deps.liveLog, () => this.logChanged());
+        this.logWatcher.on("error", () => {
+          this.logWatcher?.close();
+          this.logWatcher = null;
+        });
+      } catch {
+        // No live log file yet: the next safety check tries again.
+      }
+    }
     if (this.watcher) return;
     try {
       this.watcher = watch(this.deps.dir, () => this.changed());
@@ -127,6 +151,10 @@ export class Hub {
   private stop() {
     this.watcher?.close();
     this.watcher = null;
+    this.logWatcher?.close();
+    this.logWatcher = null;
+    if (this.logTick) clearTimeout(this.logTick);
+    this.logTick = null;
     for (const t of this.timers) clearInterval(t);
     this.timers = [];
     if (this.settle) clearTimeout(this.settle);
@@ -176,4 +204,4 @@ export class Hub {
 
 // One hub per server, kept across hot reloads so an old copy never keeps watching.
 const g = globalThis as unknown as { noraveBuildsHub?: Hub };
-export const hub = (g.noraveBuildsHub ??= new Hub({ fetchOverview: overview, readMac: macStats, dir: RUNNER_DIR }));
+export const hub = (g.noraveBuildsHub ??= new Hub({ fetchOverview: overview, readMac: macStats, dir: RUNNER_DIR, liveLog: RUNNER_OUT }));

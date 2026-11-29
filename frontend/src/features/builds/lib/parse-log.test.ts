@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseLog } from "./parse-log";
+import { colours, parseLog } from "./parse-log";
 
 const T = "2026-11-29T20:34:40.9680550Z ";
 const sample = [
@@ -47,6 +47,15 @@ describe("parseLog", () => {
 
   it("starts the clean up once, however many times GitHub repeats its first line", () => {
     expect(steps[3]!.lines.map((l) => l.text)).toEqual(["Post job cleanup.", "Post job cleanup.", "Cleaning up orphan processes"]);
+  });
+
+  it("keeps the colours tools print, as parts of the line", () => {
+    const test = steps[2]!;
+    expect(test.lines[1]!.parts).toEqual([{ text: "✓", tone: "green" }, { text: " 12 passed" }]);
+    expect(colours("\u001b[46m\u001b[30m RUN \u001b[49m\u001b[39m v5").parts).toEqual([{ text: " RUN ", tone: "badge" }, { text: " v5" }]);
+    expect(colours("\u001b[1m\u001b[31mFAIL\u001b[39m\u001b[22m done").parts).toEqual([{ text: "FAIL", tone: "red", bold: true }, { text: " done" }]);
+    expect(colours("plain")).toEqual({ text: "plain" });
+    expect(colours("\u001b[2K\u001b[1Gcursor only")).toEqual({ text: "cursor only" });
   });
 
   it("returns nothing for an empty log", () => {
