@@ -4,7 +4,7 @@ import (
 	"time"
 )
 
-// SubBrand is a family of products shown as "<name> by NORAVE".
+// SubBrand is a family of products shown as "<name> by NORAVÉ".
 type SubBrand struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`

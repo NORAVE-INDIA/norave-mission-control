@@ -1,0 +1,202 @@
+package app_test
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
+)
+
+// The invoice at packing (13c-1) through the real router and database. A real order (not a test one) takes a number
+// from the series when it is packed, so the cleanup removes this run's invoices and puts the counter back, and the
+// orders, which are never deleted, are marked test orders at the end so they never count as sales.
+func TestPackInvoiceHTTP(t *testing.T) {
+	c := newCatEnv(t)
+	e := c.e
+	prefix := e.sellerPrefix()
+	store := storeDB(t)
+	if store == nil {
+		t.Skip("the store's .env is needed to make paid orders")
+	}
+	ctx := context.Background()
+	e.invoiceCleanup(e.snapCounter(prefix, gst.FinancialYear(time.Now())))
+
+	product := c.newProduct("Invoice Hat", c.skuPrefix("INV"))
+	c.generate(product, []string{"M"}, nil)
+	variants, _ := c.variantIDs(product)
+	e.exec(`UPDATE catalog.products SET hsn_code = '6505', gst_rate_bp = 1800 WHERE id = $1`, product)
+	bare := c.newProduct("Invoice Belt", c.skuPrefix("INB"))
+	c.generate(bare, []string{"M"}, nil)
+	bareVariants, _ := c.variantIDs(bare)
+
+	var orders []string
+	t.Cleanup(func() {
+		for _, id := range orders {
+			if _, err := store.Exec(context.Background(), `UPDATE commerce.orders SET is_test = true WHERE id = $1::uuid`, id); err != nil {
+				t.Errorf("mark order %s a test order: %v", id, err)
+			}
+		}
+	})
+	order := func(test bool, variant, name string) (id, number string) {
+		t.Helper()
+		if err := store.QueryRow(ctx, `INSERT INTO commerce.orders (email, status, subtotal_paise, total_paise, is_test, paid_at, pay_engine, pay_mode,
+		    ship_name, ship_phone, ship_line1, ship_city, ship_state_code, ship_pincode)
+		  VALUES ($1, 'paid', 349900, 349900, $2, now(), 'simulator', 'test', $3, '+919876543210', '1 Test Road', 'Test City', '07', '110001')
+		  RETURNING id::text, number`, e.testEmail(), test, e.prefix+"Shopper").Scan(&id, &number); err != nil {
+			t.Fatalf("make a paid order: %v", err)
+		}
+		orders = append(orders, id)
+		if _, err := store.Exec(ctx, `INSERT INTO commerce.order_lines (order_id, variant_id, product_name, sku, size, unit_price_paise, quantity, line_total_paise, dispatch_by)
+		  VALUES ($1::uuid, $2::uuid, $3, 'TEST-INV-M', 'M', 349900, 1, 349900, current_date + 3)`, id, variant, name); err != nil {
+			t.Fatalf("make its line: %v", err)
+		}
+		if _, err := store.Exec(ctx, `INSERT INTO commerce.payments (order_id, engine, mode, provider_order_id, amount_paise, status, captured_at)
+		  VALUES ($1::uuid, 'simulator', 'test', $2, 349900, 'captured', now())`, id, "test_"+randHex(8)); err != nil {
+			t.Fatalf("make its payment: %v", err)
+		}
+		return id, number
+	}
+	version := func(id string) int {
+		r := c.owner.b.get("/v1/orders/" + id)
+		mustCode(t, "read order", r, 200, "")
+		return int(r.num("version"))
+	}
+	pack := func(id string) *resp {
+		return c.ops.b.post("/v1/orders/"+id+"/pack", map[string]any{"version": version(id)})
+	}
+	issued := func(number string) int {
+		return e.queryInt(`SELECT count(*) FROM finance.invoices WHERE lower(reference) = lower($1) AND status = 'issued'`, number)
+	}
+
+	real, realNo := order(false, variants[0], c.name("Invoice Hat"))
+	var invoiceNo string
+
+	t.Run("packing a real order issues its invoice in the same save", func(t *testing.T) {
+		r := pack(real)
+		mustCode(t, "pack", r, 200, "")
+		invoiceNo = r.str("invoice_number")
+		if !strings.HasPrefix(invoiceNo, prefix+"/") {
+			t.Fatalf("invoice number %q, want the %s series", invoiceNo, prefix)
+		}
+		d := c.owner.b.get("/v1/orders/" + real)
+		if d.str("status") != "packed" || d.str("invoice", "number") != invoiceNo || d.str("invoice", "status") != "issued" {
+			t.Fatalf("order after packing: %s", d.body)
+		}
+		var desc, hsn string
+		var total int64
+		if err := e.mig.QueryRow(ctx, `SELECT l.description, l.hsn, i.total_paise FROM finance.invoices i JOIN finance.invoice_lines l ON l.invoice_id = i.id
+		  WHERE i.number = $1`, invoiceNo).Scan(&desc, &hsn, &total); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(desc, "Invoice Hat, M") || hsn != "6505" || total != 349900 {
+			t.Errorf("invoice line %q %q %d", desc, hsn, total)
+		}
+		// The lockup prints the brand as the store shows it, kept on the invoice when issued, never the trade name.
+		var payload []byte
+		_ = e.mig.QueryRow(ctx, `SELECT payload FROM content.site_versions WHERE status = 'published'`).Scan(&payload)
+		var brand string
+		if err := e.mig.QueryRow(ctx, `SELECT COALESCE(seller->>'brand_name', '') FROM finance.invoices WHERE number = $1`, invoiceNo).Scan(&brand); err != nil {
+			t.Fatal(err)
+		}
+		if want := site.BrandName(payload); brand != want {
+			t.Errorf("brand kept on the invoice = %q, want %q", brand, want)
+		}
+	})
+
+	t.Run("a second tap never issues a second invoice", func(t *testing.T) {
+		mustCode(t, "pack again", c.ops.b.post("/v1/orders/"+real+"/pack", map[string]any{"version": version(real) - 1}), 200, "")
+		if n := issued(realNo); n != 1 {
+			t.Errorf("issued invoices for %s = %d, want 1", realNo, n)
+		}
+	})
+
+	t.Run("two packers at the same moment make one invoice", func(t *testing.T) {
+		id, number := order(false, variants[0], c.name("Invoice Hat"))
+		v := version(id)
+		codes := make([]int, 2)
+		var wg sync.WaitGroup
+		for i, p := range []*person{c.ops, c.owner} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				codes[i] = p.b.post("/v1/orders/"+id+"/pack", map[string]any{"version": v}).code
+			}()
+		}
+		wg.Wait()
+		if codes[0] != 200 || codes[1] != 200 {
+			t.Errorf("pack answers %v, want both 200", codes)
+		}
+		if n := issued(number); n != 1 {
+			t.Errorf("issued invoices for %s = %d, want 1", number, n)
+		}
+	})
+
+	t.Run("who sees and prints the invoice", func(t *testing.T) {
+		for role, p := range map[string]*person{"owner": c.owner, "operations": c.ops, "finance": c.finance} {
+			r := p.b.get("/v1/orders/" + real + "/invoice")
+			if r.code != 200 || r.header.Get("Content-Type") != "application/pdf" || !strings.HasPrefix(string(r.body), "%PDF") {
+				t.Errorf("%s print: %d %s", role, r.code, r.header.Get("Content-Type"))
+			}
+		}
+		for role, p := range map[string]*person{"editor": c.editor, "viewer": c.viewer} {
+			if r := p.b.get("/v1/orders/" + real + "/invoice"); r.code != 403 {
+				t.Errorf("%s print: %d, want 403", role, r.code)
+			}
+			if d := p.b.get("/v1/orders/" + real); d.json["invoice"] != nil {
+				t.Errorf("%s sees the invoice on the order: %v", role, d.json["invoice"])
+			}
+		}
+	})
+
+	t.Run("a product without its HSN code stops packing, and nothing changes", func(t *testing.T) {
+		id, number := order(false, bareVariants[0], c.name("Invoice Belt"))
+		r := pack(id)
+		mustCode(t, "pack without HSN", r, 422, "INVOICE_NOT_READY")
+		if !strings.Contains(r.str("error", "message"), "Add the HSN code and GST rate to "+c.name("Invoice Belt")) {
+			t.Errorf("message: %s", r.body)
+		}
+		if d := c.owner.b.get("/v1/orders/" + id); d.str("status") != "paid" || issued(number) != 0 {
+			t.Errorf("the order moved or got an invoice: %s", d.body)
+		}
+		if r := c.owner.b.get("/v1/orders/" + id + "/invoice"); r.code != 404 {
+			t.Errorf("print before packing: %d, want 404", r.code)
+		}
+	})
+
+	t.Run("a test order takes no number and prints a marked test copy", func(t *testing.T) {
+		id, number := order(true, variants[0], c.name("Invoice Hat"))
+		r := pack(id)
+		mustCode(t, "pack test order", r, 200, "")
+		if r.str("invoice_number") != "" || issued(number) != 0 {
+			t.Fatalf("a test order took a number: %s", r.body)
+		}
+		p := c.ops.b.get("/v1/orders/" + id + "/invoice")
+		if p.code != 200 || !strings.HasPrefix(string(p.body), "%PDF") || !strings.Contains(p.header.Get("Content-Disposition"), "Test-"+number) {
+			t.Errorf("test copy: %d %s", p.code, p.header.Get("Content-Disposition"))
+		}
+	})
+
+	t.Run("cancelling a packed order cancels its invoice", func(t *testing.T) {
+		e.stepUp(c.owner, c.owner.b)
+		// The order and its invoice are cancelled first, then the store refunds. The fake store does not take refund
+		// calls, so the refund answers "try again"; the cancel itself is already saved, which is what is checked.
+		r := c.owner.b.post("/v1/orders/"+real+"/cancel", map[string]any{"reason": "Shopper changed their mind"})
+		if r.code != 200 && r.str("error", "code") != "STORE_UNREACHABLE" {
+			t.Fatalf("cancel packed: %d %s", r.code, r.body)
+		}
+		var status, reason string
+		if err := e.mig.QueryRow(ctx, `SELECT status, COALESCE(cancel_reason, '') FROM finance.invoices WHERE number = $1`, invoiceNo).Scan(&status, &reason); err != nil {
+			t.Fatal(err)
+		}
+		if status != "cancelled" || !strings.Contains(reason, "Shopper changed their mind") {
+			t.Errorf("invoice after cancel: %s %q", status, reason)
+		}
+		if d := c.owner.b.get("/v1/orders/" + real); d.str("invoice", "status") != "cancelled" {
+			t.Errorf("order shows invoice %s", d.body)
+		}
+	})
+}

@@ -144,59 +144,65 @@ func (s *Service) saveDraft(ctx context.Context, actor Actor, id string, in Inpu
 	if err := checkFields(bad); err != nil {
 		return Invoice{}, err
 	}
-	created := id == ""
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
-		q := dbq.New(tx)
-		pos := in.PlaceOfSupply()
-		home, err := s.sellerState(ctx, q, pos)
-		if err != nil {
-			return err
-		}
-		p, err := preview(in, home, pos)
-		if err != nil {
-			return err
-		}
-		if created {
-			id, err = q.InsertInvoice(ctx, insertParams(in, p, actor))
-			if err != nil {
-				return err
-			}
-		} else {
-			cur, err := q.LockInvoice(ctx, id)
-			if noRows(err) {
-				return errNotFound
-			}
-			if err != nil {
-				return err
-			}
-			if cur.Status != "draft" {
-				return problem(http.StatusConflict, "NOT_DRAFT", "An issued invoice cannot be changed. Cancel it and issue a new one.", nil)
-			}
-			if _, err := q.UpdateInvoiceDraft(ctx, updateParams(id, in, p, actor)); err != nil {
-				return err
-			}
-			if err := q.DeleteInvoiceLines(ctx, id); err != nil {
-				return err
-			}
-		}
-		if err := writeLines(ctx, q, id, in.Lines, p.Lines); err != nil {
-			return err
-		}
-		kind, detail, action := "edited", "Draft saved", audit.ActionInvoiceDraftSaved
-		if created {
-			kind, detail = "created", "Draft started"
-		}
-		if err := q.InsertInvoiceEvent(ctx, dbq.InsertInvoiceEventParams{InvoiceID: id, Kind: kind, Detail: detail, ActorID: uuidOrNil(actor.ID), ActorName: actor.Name}); err != nil {
-			return err
-		}
-		return audit.Record(ctx, q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: action, Entity: audit.EntityInvoice, EntityID: id,
-			After: map[string]any{"name": draftName(in), "lines": len(in.Lines), "total": p.Totals.TotalPaise, "created": created}})
+		var err error
+		id, err = s.draftIn(ctx, dbq.New(tx), actor, id, in)
+		return err
 	})
 	if err != nil {
 		return Invoice{}, err
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("Invoice draft saved by %s, %d lines", actor.Name, len(in.Lines)))
 	return s.Get(ctx, id)
+}
+
+// draftIn saves a cleaned draft inside the caller's transaction, a new one when id is "", and answers its id.
+func (s *Service) draftIn(ctx context.Context, q *dbq.Queries, actor Actor, id string, in Input) (string, error) {
+	created := id == ""
+	pos := in.PlaceOfSupply()
+	home, err := s.sellerState(ctx, q, pos)
+	if err != nil {
+		return "", err
+	}
+	p, err := preview(in, home, pos)
+	if err != nil {
+		return "", err
+	}
+	if created {
+		id, err = q.InsertInvoice(ctx, insertParams(in, p, actor))
+		if err != nil {
+			return "", err
+		}
+	} else {
+		cur, err := q.LockInvoice(ctx, id)
+		if noRows(err) {
+			return "", errNotFound
+		}
+		if err != nil {
+			return "", err
+		}
+		if cur.Status != "draft" {
+			return "", problem(http.StatusConflict, "NOT_DRAFT", "An issued invoice cannot be changed. Cancel it and issue a new one.", nil)
+		}
+		if _, err := q.UpdateInvoiceDraft(ctx, updateParams(id, in, p, actor)); err != nil {
+			return "", err
+		}
+		if err := q.DeleteInvoiceLines(ctx, id); err != nil {
+			return "", err
+		}
+	}
+	if err := writeLines(ctx, q, id, in.Lines, p.Lines); err != nil {
+		return "", err
+	}
+	kind, detail, action := "edited", "Draft saved", audit.ActionInvoiceDraftSaved
+	if created {
+		kind, detail = "created", "Draft started"
+	}
+	if err := q.InsertInvoiceEvent(ctx, dbq.InsertInvoiceEventParams{InvoiceID: id, Kind: kind, Detail: detail, ActorID: uuidOrNil(actor.ID), ActorName: actor.Name}); err != nil {
+		return "", err
+	}
+	return id, audit.Record(ctx, q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: action, Entity: audit.EntityInvoice, EntityID: id,
+		After: map[string]any{"name": draftName(in), "lines": len(in.Lines), "total": p.Totals.TotalPaise, "created": created}})
 }
 
 // draftName is how the audit log names a draft: the buyer when known.
@@ -371,8 +377,8 @@ func (s *Service) List(ctx context.Context, f Filter) ([]Row, int, error) {
 	return out, total, nil
 }
 
-// unitOf maps a product's net quantity unit to the unit printed on invoices.
-func unitOf(u *string) string {
+// UnitOf maps a product's net quantity unit to the unit printed on invoices.
+func UnitOf(u *string) string {
 	if u == nil {
 		return "NOS"
 	}
@@ -399,7 +405,7 @@ func (s *Service) Products(ctx context.Context, q string) ([]ProductSize, error)
 			desc += ", " + label
 		}
 		ps := ProductSize{ProductID: r.ProductID, VariantID: r.VariantID, Description: desc, ProductName: r.ProductName, SizeLabel: label,
-			SKU: r.Sku, Unit: unitOf(r.NetQuantityUnit), PricePaise: r.PricePaise, BandLimit: r.GstBandLimitPaise, Draft: r.ProductStatus != "active"}
+			SKU: r.Sku, Unit: UnitOf(r.NetQuantityUnit), PricePaise: r.PricePaise, BandLimit: r.GstBandLimitPaise, Draft: r.ProductStatus != "active"}
 		if r.HsnCode != nil {
 			ps.HSN = *r.HsnCode
 		}

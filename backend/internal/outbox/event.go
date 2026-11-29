@@ -30,6 +30,8 @@ const (
 	OrderShipped   = "order.shipped"
 	OrderDelivered = "order.delivered"
 	OrderTracking  = "order.tracking"
+	OrderAddress   = "order.address"  // the address was changed before packing (13b-2b)
+	OrderNewDate   = "order.new_date" // the batch runs late, so the order leaves later (13b-2c)
 )
 
 // Entities an event can be about.

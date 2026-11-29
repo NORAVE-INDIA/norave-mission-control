@@ -150,3 +150,22 @@ func TestOfficerLinkWithEmailOnly(t *testing.T) {
 		t.Fatalf("an email only officer should be linkable: %v %v", live, err)
 	}
 }
+
+// Printed papers take the brand from the published site: NORAVÉ, with its accent, even before anything is published.
+func TestBrandName(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		payload string
+		want    string
+	}{
+		{"published", `{"brand":{"name":"NORAVÉ","tagline":""}}`, "NORAVÉ"},
+		{"renamed", `{"brand":{"name":"  Atelier X "}}`, "Atelier X"},
+		{"nothing published", ``, "NORAVÉ"},
+		{"empty name", `{"brand":{"name":"  "}}`, "NORAVÉ"},
+		{"not JSON", `{`, "NORAVÉ"},
+	} {
+		if got := BrandName([]byte(tt.payload)); got != tt.want {
+			t.Errorf("%s: BrandName = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}

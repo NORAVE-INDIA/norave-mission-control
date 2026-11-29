@@ -255,3 +255,18 @@ func TestMessageFallsBack(t *testing.T) {
 		}
 	}
 }
+
+func TestClosingLine(t *testing.T) {
+	for _, tt := range []struct {
+		footer, brand, want string
+	}{
+		{"", "NORAVÉ", "Thank you for choosing NORAVÉ."},
+		{"  ", "NORAVÉ", "Thank you for choosing NORAVÉ."},
+		{"With care, NORAVÉ", "NORAVÉ", "With care, NORAVÉ"},
+		{"", "", ""}, // an old invoice with no kept brand name prints as it always did
+	} {
+		if got := closingLine(Seller{Footer: tt.footer, BrandName: tt.brand}); got != tt.want {
+			t.Errorf("closingLine(%q, %q) = %q, want %q", tt.footer, tt.brand, got, tt.want)
+		}
+	}
+}

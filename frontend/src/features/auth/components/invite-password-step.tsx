@@ -42,7 +42,7 @@ export function InvitePasswordStep({ token, invite, onDone }: Props) {
       <div className="flex flex-col gap-1.5">
         <p className="tracking-label text-[0.65rem] uppercase text-muted-foreground">Step 1 of 3</p>
         <h1 className="font-display text-2xl text-foreground">Welcome, {firstName}</h1>
-        <p className="text-sm text-muted-foreground">You have been invited to NORAVE Mission Control. Choose a password to begin.</p>
+        <p className="text-sm text-muted-foreground">You have been invited to NORAVÉ Mission Control. Choose a password to begin.</p>
       </div>
       <form
         noValidate

@@ -61,6 +61,13 @@ type page struct {
 	err  error
 }
 
+func titleOf(d Doc) string {
+	if d.Specimen {
+		return "Test, not a tax invoice"
+	}
+	return "Tax invoice " + d.Number
+}
+
 // Render prints the invoice.
 func Render(d Doc) ([]byte, error) {
 	if d.Number == "" || d.Date == "" || len(d.Lines) == 0 {
@@ -69,7 +76,7 @@ func Render(d Doc) ([]byte, error) {
 	pdf := &gopdf.GoPdf{}
 	pdf.Start(gopdf.Config{PageSize: *gopdf.PageSizeA4, Unit: gopdf.UnitPT})
 	pdf.SetInfo(gopdf.PdfInfo{
-		Title:        "Tax invoice " + d.Number,
+		Title:        titleOf(d),
 		Author:       firstOf(d.Seller.LegalName, d.Seller.TradeName),
 		Subject:      "Tax invoice",
 		Creator:      "NORAVE Mission Control",
@@ -89,6 +96,7 @@ func Render(d Doc) ([]byte, error) {
 	pdf.AddPage()
 	p.y = margin
 	p.header()
+	p.facts()
 	p.parties()
 	p.lines()
 	p.totals()
@@ -176,63 +184,118 @@ func (p *page) rule(y, width float64, light bool) {
 	p.pdf.Line(margin, y, pageW-margin, y)
 }
 
-// room starts a new page when h more points do not fit, and says whether it did.
+// room starts a new page when h more points do not fit, and says whether it did. A continued page carries the
+// small lockup and the invoice number, so a loose sheet is never anonymous.
 func (p *page) room(h float64) bool {
 	if p.y+h <= bottomLimit {
 		return false
 	}
 	p.pdf.AddPage()
 	p.y = margin
-	p.font(serif, 10, 3, ink)
-	p.text(margin, p.y, contentW/2, strings.ToUpper(p.d.Seller.TradeName), gopdf.Left)
+	p.diamond(margin+3, p.y+5, 3)
+	p.font(serif, 10, 4, ink)
+	p.spaced(margin+12, p.y, contentW/2, p.wordmark(), 4, gopdf.Left)
 	p.font(sans, 7.5, 0, muted)
-	p.text(margin+contentW/2, p.y+2, contentW/2, "Tax invoice "+p.d.Number+", continued", gopdf.Right)
+	p.text(margin+contentW/2, p.y+2, contentW/2, p.title()+" "+p.d.Number+", continued", gopdf.Right)
 	p.y += 20
 	p.rule(p.y, 0.5, true)
 	p.y += 10
 	return true
 }
 
-// label is the small spaced capitals over a section.
+// label is the small spaced capitals over a section, the store's label style.
 func (p *page) label(x, y, w float64, s string, align int) {
-	p.font(sans, 6.5, 1.2, muted)
-	p.text(x, y, w, strings.ToUpper(s), align)
+	p.font(sans, 6, 1.6, muted)
+	p.spaced(x, y, w, strings.ToUpper(s), 1.6, align)
 }
 
-func (p *page) header() {
-	s := p.d.Seller
-	p.font(serif, 20, 6, ink)
-	p.text(margin, p.y, contentW, strings.ToUpper(firstOf(s.TradeName, s.LegalName)), gopdf.Center)
-	p.y += 32
-	p.font(sans, 7.5, 0, muted)
-	addr := append([]string{s.LegalName}, s.Address...)
-	p.y += p.block(margin, p.y, contentW, joinNonEmpty(addr, " · "), gopdf.Center)
-	p.text(margin, p.y, contentW, fmt.Sprintf("GSTIN %s · %s (%s)", s.GSTIN, s.StateName, s.StateCode), gopdf.Center)
-	p.y += p.lead()
-	if contact := joinNonEmpty([]string{s.Email, s.Phone}, " · "); contact != "" {
-		p.text(margin, p.y, contentW, contact, gopdf.Center)
-		p.y += p.lead()
+// spaced writes tracked text. Letter spacing also follows the last letter, so centred and right aligned text is
+// moved back by that much to sit where the eye expects.
+func (p *page) spaced(x, y, w float64, s string, spacing float64, align int) {
+	switch align {
+	case gopdf.Center:
+		x += spacing / 2
+	case gopdf.Right:
+		x += spacing
 	}
-	p.y += 8
-	p.rule(p.y, 1.4, false)
-	p.y += 7
-	p.font(serif, 10.5, 3, ink)
-	p.text(margin, p.y, contentW, "TAX INVOICE", gopdf.Center)
-	p.y += 15
-	p.font(sans, 6.5, 1.2, muted)
-	p.text(margin, p.y, contentW, "ORIGINAL FOR RECIPIENT", gopdf.Center)
-	p.y += 12
-	p.rule(p.y, 0.6, false)
-	p.y += 14
+	p.text(x, y, w, s, align)
 }
 
-// party writes a name and address block and returns its height.
+// diamond draws the brand's solid diamond centred on (cx, cy), r from the centre to each point.
+func (p *page) diamond(cx, cy, r float64) {
+	p.pdf.SetFillColor(0, 0, 0)
+	p.pdf.Polygon([]gopdf.Point{{X: cx, Y: cy - r}, {X: cx + r, Y: cy}, {X: cx, Y: cy + r}, {X: cx - r, Y: cy}}, "F")
+}
+
+// wordmark is the brand as the store shows it (NORAVÉ), never the GST trade name, which has no accent; an old
+// invoice without a kept brand name prints the trade name as it always did.
+func (p *page) wordmark() string {
+	s := p.d.Seller
+	return strings.ToUpper(firstOf(s.BrandName, s.TradeName, s.LegalName))
+}
+
+func (p *page) title() string {
+	if p.d.Specimen {
+		return "Test, not a tax invoice"
+	}
+	return "Tax invoice"
+}
+
+// header is the lockup: the diamond over the wordmark with ESTD 2026, the same as the store's header.
+func (p *page) header() {
+	cx := pageW / 2
+	p.diamond(cx, p.y+5, 5)
+	p.y += 18
+	p.font(serif, 22, 9, ink)
+	p.spaced(margin, p.y, contentW, p.wordmark(), 9, gopdf.Center)
+	p.y += 33
+	p.font(sans, 6, 3.2, muted)
+	p.spaced(margin, p.y, contentW, "ESTD 2026", 3.2, gopdf.Center)
+	p.y += 26
+	p.rule(p.y, 0.6, false)
+	p.y += 20
+}
+
+// facts is the title on the left and the invoice's facts on the right: number, date, order, place of supply.
+func (p *page) facts() {
+	const factsW = 220.0
+	y := p.y
+	p.font(serif, 17, 0.3, ink)
+	p.text(margin, y, contentW-factsW, p.title(), gopdf.Left)
+	copy := "Original for recipient"
+	if p.d.Specimen {
+		copy = "A specimen for a test order, outside the invoice series"
+	}
+	p.label(margin, y+28, contentW-factsW-16, copy, gopdf.Left)
+	rows := [][2]string{{"Invoice number", p.d.Number}, {"Invoice date", day(p.d.Date)}}
+	if p.d.Reference != "" {
+		rows = append(rows, [2]string{p.d.ReferenceLabel, p.d.Reference})
+	}
+	rows = append(rows, [2]string{"Place of supply", fmt.Sprintf("%s (%s)", p.d.PlaceName, p.d.PlaceCode)}, [2]string{"Reverse charge", "No"})
+	x := pageW - margin - factsW
+	fy := y + 2
+	for i, r := range rows {
+		p.font(sans, 7.5, 0, muted)
+		p.text(x, fy, 90, r[0], gopdf.Left)
+		if i == 0 {
+			p.font(sansBold, 8.5, 0, ink)
+		} else {
+			p.font(sans, 8, 0, ink)
+		}
+		fy += p.block(x+90, fy, factsW-90, r[1], gopdf.Right) + 1.5
+	}
+	p.y = max(y+44, fy) + 16
+	p.rule(p.y, 0.5, true)
+	p.y += 16
+}
+
+// party writes a name and address block and returns its height. The name is in the display face, like a letter.
 func (p *page) party(x, y, w float64, title string, who Party) float64 {
 	start := y
 	p.label(x, y, w, title, gopdf.Left)
-	y += 12
-	p.font(sans, 9.5, 0, ink)
-	y += p.block(x, y, w, who.Name, gopdf.Left)
+	y += 13
+	p.font(serif, 11, 0, ink)
+	y += p.block(x, y, w, who.Name, gopdf.Left) + 1
 	p.font(sans, 8, 0, muted)
 	for _, l := range who.Address {
 		if l != "" {
@@ -240,10 +303,12 @@ func (p *page) party(x, y, w float64, title string, who Party) float64 {
 		}
 	}
 	if who.GSTIN != "" {
+		p.font(sans, 8, 0, ink)
 		p.text(x, y, w, "GSTIN "+who.GSTIN, gopdf.Left)
 		y += p.lead()
 	}
 	if who.Phone != "" {
+		p.font(sans, 8, 0, muted)
 		p.text(x, y, w, who.Phone, gopdf.Left)
 		y += p.lead()
 	}
@@ -251,35 +316,14 @@ func (p *page) party(x, y, w float64, title string, who Party) float64 {
 }
 
 func (p *page) parties() {
-	const metaW = 215.0
-	leftW := contentW - metaW - 16
-	h := 0.0
+	col := (contentW - 32) / 2
+	var h float64
 	if p.d.ShipTo == nil {
-		h = p.party(margin, p.y, leftW, "Bill to", p.d.BillTo)
+		h = p.party(margin, p.y, col, "Billed and delivered to", p.d.BillTo)
 	} else {
-		col := (leftW - 12) / 2
-		h = max(p.party(margin, p.y, col, "Bill to", p.d.BillTo), p.party(margin+col+12, p.y, col, "Ship to", *p.d.ShipTo))
+		h = max(p.party(margin, p.y, col, "Billed to", p.d.BillTo), p.party(margin+col+32, p.y, col, "Delivered to", *p.d.ShipTo))
 	}
-	rows := [][2]string{
-		{"Invoice number", p.d.Number},
-		{"Invoice date", day(p.d.Date)},
-		{"Place of supply", fmt.Sprintf("%s (%s)", p.d.PlaceName, p.d.PlaceCode)},
-		{"Reverse charge", "No"},
-	}
-	if p.d.Reference != "" {
-		rows = append(rows, [2]string{p.d.ReferenceLabel, p.d.Reference})
-	}
-	x := pageW - margin - metaW
-	y := p.y
-	for _, r := range rows {
-		p.font(sans, 8, 0, muted)
-		p.text(x, y, 82, r[0], gopdf.Left)
-		p.font(sans, 8, 0, ink)
-		y += p.block(x+82, y, metaW-82, r[1], gopdf.Right)
-	}
-	p.y += max(h, y-p.y) + 12
-	p.rule(p.y, 0.5, true)
-	p.y += 8
+	p.y += h + 22
 }
 
 // column is one table column: its width and whether its text sits on the right.
@@ -317,61 +361,75 @@ func (p *page) cell(x float64, c column, y float64, s string) {
 }
 
 func (p *page) head(xs []float64, cs []column) {
-	p.font(sans, 7, 0, muted)
 	for i, c := range cs {
-		p.cell(xs[i], c, p.y, c.title)
+		if c.right {
+			p.label(xs[i]+pad, p.y, c.w-pad, c.title, gopdf.Right)
+		} else {
+			p.label(xs[i], p.y, c.w-pad, c.title, gopdf.Left)
+		}
 	}
 	p.y += 13
-	p.rule(p.y, 0.5, true)
-	p.y += 6
+	p.rule(p.y, 0.6, false)
+	p.y += 9
 }
 
 var lineCols = []column{
-	{"#", 18, false}, {"Item", 0, false}, {"HSN", 50, false}, {"Qty", 48, true},
-	{"Price", 60, true}, {"Taxable", 60, true}, {"GST", 52, true}, {"Amount", 64, true},
+	{"Item", 0, false}, {"HSN", 50, false}, {"Qty", 46, true},
+	{"Price", 62, true}, {"Taxable", 62, true}, {"GST", 52, true}, {"Amount", 66, true},
+}
+
+// itemParts splits a line's description into the piece's name and what tells it apart (size, colour, number):
+// "Ranch Hat, M, Black" is the name "Ranch Hat" over "M, Black".
+func itemParts(desc string) (string, string) {
+	name, rest, _ := strings.Cut(firstOf(desc, "Item"), ", ")
+	return name, rest
 }
 
 func (p *page) lines() {
 	xs, cs := cols(append([]column(nil), lineCols...))
 	p.head(xs, cs)
-	for i, l := range p.d.Lines {
-		p.font(sans, 8.5, 0, ink)
-		desc := p.wrap(firstOf(l.Description, "Item"), cs[1].w-pad)
-		lead := p.lead()
-		var notes []string
-		if l.SKU != "" {
-			notes = append(notes, l.SKU)
+	for _, l := range p.d.Lines {
+		name, rest := itemParts(l.Description)
+		p.font(serif, 9.5, 0, ink)
+		names := p.wrap(name, cs[0].w-pad)
+		nameLead := p.lead()
+		p.font(sans, 7.5, 0, muted)
+		var sub []string
+		if what := joinNonEmpty([]string{rest, l.SKU}, " · "); what != "" {
+			sub = append(sub, p.wrap(what, cs[0].w-pad)...)
 		}
 		if l.DiscountPaise > 0 {
-			notes = append(notes, "Discount "+catalog.FormatRupees(l.DiscountPaise))
+			sub = append(sub, "Discount "+catalog.FormatRupees(l.DiscountPaise))
 		}
-		h := max(float64(len(desc))*lead+float64(len(notes))*7.5*1.4, 2*lead) + 8
+		subLead := p.lead()
+		h := max(float64(len(names))*nameLead+float64(len(sub))*subLead, 2*nameLead) + 12
 		if p.room(h) {
 			p.head(xs, cs)
 		}
 		y := p.y
-		p.font(sans, 8.5, 0, ink)
-		p.cell(xs[0], cs[0], y, strconv.Itoa(i+1))
-		for j, d := range desc {
-			p.cell(xs[1], cs[1], y+float64(j)*lead, d)
+		p.font(serif, 9.5, 0, ink)
+		for j, n := range names {
+			p.cell(xs[0], cs[0], y+float64(j)*nameLead, n)
 		}
-		p.cell(xs[2], cs[2], y, l.HSN)
-		p.cell(xs[3], cs[3], y, fmt.Sprintf("%d %s", l.Quantity, unitName(l.Unit)))
-		p.cell(xs[4], cs[4], y, catalog.FormatRupees(l.PricePaise))
-		p.cell(xs[5], cs[5], y, catalog.FormatRupees(l.TaxablePaise))
-		p.cell(xs[6], cs[6], y, percent(l.RateBP))
-		p.cell(xs[7], cs[7], y, catalog.FormatRupees(l.TotalPaise))
+		p.font(sans, 8.5, 0, ink)
+		p.cell(xs[1], cs[1], y+1, l.HSN)
+		p.cell(xs[2], cs[2], y+1, fmt.Sprintf("%d %s", l.Quantity, unitName(l.Unit)))
+		p.cell(xs[3], cs[3], y+1, catalog.FormatRupees(l.PricePaise))
+		p.cell(xs[4], cs[4], y+1, catalog.FormatRupees(l.TaxablePaise))
+		p.cell(xs[5], cs[5], y+1, percent(l.RateBP))
+		p.font(sansBold, 8.5, 0, ink)
+		p.cell(xs[6], cs[6], y+1, catalog.FormatRupees(l.TotalPaise))
 		p.font(sans, 7.5, 0, muted)
-		p.cell(xs[6], cs[6], y+lead, catalog.FormatRupees(l.CGSTPaise+l.SGSTPaise+l.IGSTPaise))
-		ny := y + float64(len(desc))*lead
-		for _, n := range notes {
-			p.cell(xs[1], cs[1], ny, n)
-			ny += p.lead()
+		p.cell(xs[5], cs[5], y+1+nameLead, catalog.FormatRupees(l.CGSTPaise+l.SGSTPaise+l.IGSTPaise))
+		sy := y + float64(len(names))*nameLead
+		for _, n := range sub {
+			p.cell(xs[0], cs[0], sy, n)
+			sy += subLead
 		}
 		p.y += h
-		p.rule(p.y-4, 0.4, true)
+		p.rule(p.y-5, 0.4, true)
 	}
-	p.y += 6
+	p.y += 10
 }
 
 func (p *page) totals() {
@@ -382,38 +440,35 @@ func (p *page) totals() {
 	} else {
 		rows = append(rows, [2]string{"CGST", catalog.FormatRupees(t.CGSTPaise)}, [2]string{"SGST", catalog.FormatRupees(t.SGSTPaise)})
 	}
-	const boxW = 200.0
-	wordsW := contentW - boxW - 24
-	p.font(sans, 8.5, 0, ink)
+	const boxW = 210.0
+	wordsW := contentW - boxW - 40
+	p.font(serif, 9.5, 0, ink)
 	words := p.wrap(p.d.Words, wordsW)
-	h := max(12+float64(len(words))*p.lead(), float64(len(rows))*12+26) + 12
+	h := max(14+float64(len(words))*p.lead(), float64(len(rows))*14+36) + 14
 	p.room(h)
 	y := p.y
 	p.label(margin, y, wordsW, "Amount in words", gopdf.Left)
-	p.font(sans, 8.5, 0, ink)
+	p.font(serif, 9.5, 0, ink)
 	for i, w := range words {
-		p.text(margin, y+12+float64(i)*p.lead(), wordsW, w, gopdf.Left)
+		p.text(margin, y+14+float64(i)*p.lead(), wordsW, w, gopdf.Left)
 	}
 	x := pageW - margin - boxW
 	for _, r := range rows {
 		p.font(sans, 8, 0, muted)
 		p.text(x, y, boxW/2, r[0], gopdf.Left)
-		p.font(sans, 8, 0, ink)
+		p.font(sans, 8.5, 0, ink)
 		p.text(x+boxW/2, y, boxW/2, r[1], gopdf.Right)
-		y += 12
+		y += 14
 	}
-	y += 3
+	y += 4
 	p.pdf.SetLineWidth(0.6)
 	p.pdf.SetStrokeColor(0, 0, 0)
 	p.pdf.Line(x, y, pageW-margin, y)
-	y += 6
-	p.font(sansBold, 9, 0, ink)
-	p.text(x, y+1, boxW/2, "Total", gopdf.Left)
-	p.font(sansBold, 11, 0, ink)
+	y += 9
+	p.label(x, y+5, boxW/2, "Total", gopdf.Left)
+	p.font(serif, 16, 0, ink)
 	p.text(x+boxW/2, y, boxW/2, catalog.FormatRupees(t.TotalPaise), gopdf.Right)
-	p.y += h
-	p.rule(p.y-4, 0.5, true)
-	p.y += 8
+	p.y += h + 6
 }
 
 func (p *page) hsnTable() {
@@ -427,13 +482,22 @@ func (p *page) hsnTable() {
 		cs = append(cs, column{"CGST", 100, true}, column{"SGST", 100, true})
 	}
 	xs, cs := cols(cs)
-	p.room(12 + 19 + 13)
+	p.room(14 + 22 + 13)
 	p.label(margin, p.y, contentW, "Tax by HSN code", gopdf.Left)
+	p.y += 14
+	p.rule(p.y, 0.4, true)
+	p.y += 8
+	for i, c := range cs {
+		if c.right {
+			p.label(xs[i]+pad, p.y, c.w-pad, c.title, gopdf.Right)
+		} else {
+			p.label(xs[i], p.y, c.w-pad, c.title, gopdf.Left)
+		}
+	}
 	p.y += 13
-	p.head(xs, cs)
 	for _, r := range p.d.HSN {
 		if p.room(13) {
-			p.head(xs, cs)
+			p.y += 4
 		}
 		p.font(sans, 8, 0, ink)
 		vals := []string{r.HSN, percent(r.RateBP), catalog.FormatRupees(r.TaxablePaise)}
@@ -447,14 +511,19 @@ func (p *page) hsnTable() {
 		}
 		p.y += 13
 	}
-	p.y += 8
+	p.y += 14
 }
 
-// footer is the note and terms on the left and the signature on the right, kept together on one page.
+// footer is the seller ("Sold by"), the note and the terms on the left and the signature on the right, kept
+// together on one page, then the closing line under a small diamond.
 func (p *page) footer() {
 	s := p.d.Seller
 	const sigW = 180.0
-	leftW := contentW - sigW - 24
+	leftW := contentW - sigW - 32
+	p.font(sans, 7.5, 0, muted)
+	seller := p.wrap(joinNonEmpty(s.Address, ", "), leftW)
+	place := fmt.Sprintf("GSTIN %s · %s (%s)", s.GSTIN, s.StateName, s.StateCode)
+	contact := joinNonEmpty([]string{s.Email, s.Phone}, " · ")
 	p.font(sans, 8, 0, ink)
 	notes := p.wrap(p.d.Notes, leftW)
 	if p.d.Notes == "" {
@@ -465,29 +534,44 @@ func (p *page) footer() {
 	if s.Terms == "" {
 		terms = nil
 	}
+	leftH := 13 + 8*1.4 + float64(len(seller)+2)*7.5*1.4 + float64(len(notes))*8*1.4 + float64(len(terms))*7.5*1.4 + 18
 	sigH := 12 + 52 + 8 + 12 + 11.0
-	left := float64(len(notes))*8*1.4 + float64(len(terms))*7.5*1.4 + 6
 	foot := 0.0
 	if s.Footer != "" {
-		p.font(sans, 7.5, 0, muted)
-		foot = float64(len(p.wrap(s.Footer, contentW)))*p.lead() + 10
+		p.font(serif, 10, 0, ink)
+		foot = float64(len(p.wrap(s.Footer, contentW)))*p.lead() + 34
 	}
-	p.room(max(left, sigH) + foot + 14)
+	p.room(max(leftH, sigH) + foot + 16)
 	p.rule(p.y, 0.5, true)
-	p.y += 12
+	p.y += 14
 	y := p.y
+	p.label(margin, y, leftW, "Sold by", gopdf.Left)
+	y += 13
 	p.font(sans, 8, 0, ink)
-	for _, l := range notes {
-		p.text(margin, y, leftW, l, gopdf.Left)
-		y += p.lead()
+	p.text(margin, y, leftW, firstOf(s.LegalName, s.TradeName), gopdf.Left)
+	y += p.lead()
+	p.font(sans, 7.5, 0, muted)
+	for _, l := range append(seller, place, contact) {
+		if l != "" {
+			p.text(margin, y, leftW, l, gopdf.Left)
+			y += p.lead()
+		}
 	}
 	if len(notes) > 0 {
-		y += 6
+		y += 8
+		p.font(sans, 8, 0, ink)
+		for _, l := range notes {
+			p.text(margin, y, leftW, l, gopdf.Left)
+			y += p.lead()
+		}
 	}
-	p.font(sans, 7.5, 0, muted)
-	for _, l := range terms {
-		p.text(margin, y, leftW, l, gopdf.Left)
-		y += p.lead()
+	if len(terms) > 0 {
+		y += 6
+		p.font(sans, 7.5, 0, muted)
+		for _, l := range terms {
+			p.text(margin, y, leftW, l, gopdf.Left)
+			y += p.lead()
+		}
 	}
 	x := pageW - margin - sigW
 	p.font(sans, 8, 0, ink)
@@ -503,9 +587,12 @@ func (p *page) footer() {
 		p.font(sans, 7.5, 0, muted)
 		p.text(x, ly+16, sigW, s.SignatoryTitle, gopdf.Center)
 	}
-	p.y += max(left, sigH) + 8
+	p.y = max(y, p.y+sigH) + 10
 	if s.Footer != "" {
-		p.font(sans, 7.5, 0, muted)
+		p.y += 10
+		p.diamond(pageW/2, p.y+3, 2.6)
+		p.y += 14
+		p.font(serif, 10, 0, ink)
 		p.y += p.block(margin, p.y, contentW, s.Footer, gopdf.Center)
 	}
 }

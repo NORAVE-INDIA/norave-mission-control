@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiGet, apiSend } from "@/lib/api/client";
 
-import { cancelledSchema, countsSchema, movedSchema, orderDetailSchema, orderPageSchema } from "./schemas";
+import { cancelledSchema, countsSchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema } from "./schemas";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -25,10 +25,19 @@ export type ShipBody = { courier: string; tracking: string; charge_paise: number
 export type TrackingBody = { courier: string; tracking: string; reason: string; version: number };
 
 /** One step of pack and dispatch (S10a1-1): pack, ship, deliver or tracking. Every list, count and the order refresh after it. */
-export function useOrderStep<B>(step: "pack" | "ship" | "deliver" | "tracking") {
+export function useOrderStep<B>(step: "pack" | "ship" | "deliver" | "tracking" | "address") {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: B }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/${step}`, body, movedSchema),
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
+/** Hold, release or a team note on an order (13b-2a). */
+export function useOrderAction<B>(action: "hold" | "release" | "notes") {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: B }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/${action}`, body, doneSchema),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }

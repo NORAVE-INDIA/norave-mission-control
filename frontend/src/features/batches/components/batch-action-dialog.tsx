@@ -137,14 +137,14 @@ function Extend({ batch, onClose, onDone }: Props) {
     formState: { errors },
   } = useForm<{ dispatch_by: string }>({ resolver: zodResolver(schema), defaultValues: { dispatch_by: "" } });
   const submit = handleSubmit((v) =>
-    run.mutate({ action: "extend", body: v }, { onSuccess: () => onDone(`${batch.label} now dispatches by ${dayLabel(v.dispatch_by)}.`), onError: (e) => showApiError(e, setError, ["dispatch_by"]) }),
+    run.mutate({ action: "extend", body: v }, { onSuccess: () => onDone(`${batch.label} now dispatches by ${dayLabel(v.dispatch_by)}. Its orders show the new date, and their shoppers are emailed.`), onError: (e) => showApiError(e, setError, ["dispatch_by"]) }),
   );
   return (
     <FormModal
       open
       onOpenChange={(o) => !o && onClose()}
       title={`New dispatch date for ${batch.label}`}
-      description={`Promised now: ${dayLabel(batch.dispatch_by)}. The date can move once, and only later. The store shows the new date.`}
+      description={`Promised now: ${dayLabel(batch.dispatch_by)}. The date can move once, and only later. The store shows the new date, every order holding its pieces takes it, and each shopper who paid is emailed the new date with the choice to cancel for a full refund.`}
       submitLabel="Save new date"
       savingLabel="Saving"
       pending={run.isPending}

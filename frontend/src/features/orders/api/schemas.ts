@@ -28,6 +28,7 @@ export const orderRowSchema = z.object({
   tracking: text,
   shipped_at: when,
   delivered_at: when,
+  hold_reason: text,
 });
 export type OrderRow = z.infer<typeof orderRowSchema>;
 
@@ -41,6 +42,7 @@ export const addressSchema = z.object({
   landmark: text,
   city: text,
   state: text,
+  state_code: text,
   pincode: text,
   note: text,
   gstin: text,
@@ -130,13 +132,23 @@ export const orderDetailSchema = z.object({
   refunds: z.array(refundSchema),
   timeline: z.array(eventSchema),
   emails: z.array(emailSchema).nullish().transform((v) => v ?? []),
+  // Set while the order is held (13b-2a). Notes come only to people who see contact details.
+  hold: z.object({ reason: z.string(), by: text, at: z.string() }).nullish().transform((v) => v ?? null),
+  notes: z.array(z.object({ body: z.string(), by: text, at: z.string() })).nullish().transform((v) => v ?? []),
+  // The address form's states, sent only while the address can still be changed (13b-2b).
+  states: z.array(z.object({ code: z.string(), name: z.string() })).nullish().transform((v) => v ?? []),
+  // The GST invoice issued at packing (13c-1); only for people who pack or keep the invoices.
+  invoice: z.object({ id: z.string(), number: z.string(), status: z.string() }).nullish().transform((v) => v ?? null),
 });
 export type OrderDetail = z.infer<typeof orderDetailSchema>;
 
 export const cancelledSchema = z.object({ refund_status: z.string() });
 
 /** What a pack, dispatch or delivery answers: the order's state and version now. */
-export const movedSchema = z.object({ status: z.string(), version: z.number() });
+export const movedSchema = z.object({ status: z.string(), version: z.number(), invoice_number: z.string().optional() });
 
 /** How many orders are in each state, for the tabs. */
 export const countsSchema = z.record(z.string(), z.number());
+
+/** What hold, release and a note answer. */
+export const doneSchema = z.record(z.string(), z.boolean());
