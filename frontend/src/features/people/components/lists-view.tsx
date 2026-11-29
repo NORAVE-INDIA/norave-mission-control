@@ -87,7 +87,7 @@ export function ListsView() {
               <button type="button" onClick={() => setOpen(listValue(l))} className="grid w-full gap-1 text-left">
                 <Name list={l} />
                 <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground tabular-nums">
-                  <span>{l.people} people</span>
+                  <span>{l.people === 1 ? "1 person" : `${l.people} people`}</span>
                   <span>{l.today} today</span>
                   <span>{l.week} in 7 days</span>
                 </span>
