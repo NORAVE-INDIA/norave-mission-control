@@ -67,6 +67,7 @@ const EMAIL_KINDS: Record<string, string> = {
 export const TABS = [
   { value: "paid", label: "To pack" },
   { value: "packed", label: "Packed" },
+  { value: "held", label: "On hold" },
   { value: "shipped", label: "On its way" },
   { value: "delivered", label: "Delivered" },
   { value: "cancelled", label: "Cancelled" },

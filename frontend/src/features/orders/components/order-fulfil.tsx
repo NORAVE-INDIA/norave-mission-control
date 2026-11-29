@@ -19,6 +19,7 @@ import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { type ShipBody, type TrackingBody, useOrderStep } from "../api/hooks";
+import { HoldBar } from "./order-hold";
 import type { Line, OrderDetail } from "../api/schemas";
 import { piecesText, todayIst } from "../lib/orders";
 
@@ -73,6 +74,7 @@ function PackStep({ order, allowed, onDone }: { order: OrderDetail; allowed: boo
   };
   return (
     <div className="grid gap-3">
+      {order.address?.note ? <p className="border-l-2 border-foreground pl-3 text-sm text-foreground">From the shopper: {order.address.note}</p> : null}
       <Note>Tick each piece as it goes into the box. Mark packed opens when every piece is ticked.</Note>
       <ul aria-label="Pieces to pack">
         {order.lines.map((l) => (
@@ -271,8 +273,9 @@ export function FulfilPart({ order, onDone }: { order: OrderDetail; onDone: Done
       </h3>
       <div className="grid gap-3">
         {!allowed && order.status !== "delivered" ? <Note>Only owners, admins and operations pack and dispatch orders.</Note> : null}
-        {order.status === "paid" ? <PackStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
-        {order.status === "packed" ? <ShipStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
+        {order.status === "paid" || order.status === "packed" ? <HoldBar order={order} allowed={allowed} onDone={onDone} /> : null}
+        {order.status === "paid" && !order.hold ? <PackStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
+        {order.status === "packed" && !order.hold ? <ShipStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "shipped" ? <ShippedStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "delivered" ? <ParcelFacts order={order} /> : null}
       </div>

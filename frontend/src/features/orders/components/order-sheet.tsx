@@ -21,6 +21,7 @@ import type { Address, Line, OrderDetail, OrderEmail, OrderEvent, Payment, Refun
 import { emailText, engineText, methodText, piecesText, statusText } from "../lib/orders";
 import { CancelOrderDialog } from "./cancel-order-dialog";
 import { FulfilPart } from "./order-fulfil";
+import { NotesPart } from "./order-hold";
 import { OrderStatus, STATUS_ICONS, TestMark } from "./order-parts";
 
 /** "12 Dec 2026" from a "2026-12-12" day, read in IST. */
@@ -209,6 +210,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
               <span className="text-sm text-muted-foreground">{[o.shopper, o.email].filter(Boolean).join(", ")}</span>
             </div>
             <FulfilPart order={o} onDone={showDone} />
+            <NotesPart order={o} onDone={showDone} />
             <Part title="What was bought" icon={ShoppingBag}>
               <ul aria-label="Pieces in this order">
                 {o.lines.map((l) => (
