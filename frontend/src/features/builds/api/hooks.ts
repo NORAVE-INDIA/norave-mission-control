@@ -76,6 +76,14 @@ function onBuilds(client: QueryClient, next: Overview) {
   });
 }
 
+function readEvent(e: Event): unknown {
+  try {
+    return JSON.parse((e as MessageEvent<string>).data);
+  } catch {
+    return null; // a broken message is skipped; the next one replaces it
+  }
+}
+
 /** Listens to the live stream while the tab is shown, and lets go while it is hidden. */
 export function useBuildsStream() {
   const client = useQueryClient();
@@ -85,11 +93,11 @@ export function useBuildsStream() {
       if (source || document.visibilityState !== "visible") return;
       source = new EventSource("/api/builds/stream");
       source.addEventListener("builds", (e) => {
-        const next = overviewSchema.safeParse(JSON.parse((e as MessageEvent<string>).data));
+        const next = overviewSchema.safeParse(readEvent(e));
         if (next.success) onBuilds(client, next.data);
       });
       source.addEventListener("mac", (e) => {
-        const next = macSchema.safeParse(JSON.parse((e as MessageEvent<string>).data));
+        const next = macSchema.safeParse(readEvent(e));
         if (next.success) client.setQueryData(buildKeys.mac(), next.data);
       });
     };

@@ -11,6 +11,17 @@ export const REPOS = { mc: "norave-mission-control", store: "norave-store" } as 
 export type RepoKey = keyof typeof REPOS;
 export const RUNNER = "norave-mac";
 
+/**
+ * True when the request was addressed to this Mac itself. `next dev` also listens on the Wi-Fi
+ * address (for phone testing), and the Builds data must not be readable from other devices there.
+ * shortcut: a device that forges its Host header still gets through; move to a real client address
+ * check if this page is ever served beyond the owner's Mac.
+ */
+export function isLocalRequest(request: Request): boolean {
+  const host = (request.headers.get("host") ?? "").replace(/:\d+$/, "").toLowerCase();
+  return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+}
+
 const run = promisify(execFile);
 let cached: { token: string; at: number } | null = null;
 

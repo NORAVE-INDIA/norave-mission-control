@@ -15,11 +15,12 @@ async function cpuPercent(windowMs = 300): Promise<number> {
   return all > 0 ? Math.round(100 * (1 - (b.idle - a.idle) / all)) : 0;
 }
 
-/** Memory in use the way Activity Monitor counts it: app memory, wired and compressed pages. */
+/** Memory in use the way Activity Monitor counts it: app memory (anonymous less purgeable), wired and compressed. */
 export function usedMemory(vmStat: string): number {
   const size = Number(/page size of (\d+) bytes/.exec(vmStat)?.[1] ?? 16384);
   const pages = (label: string) => Number(new RegExp(`${label}:\\s+(\\d+)`).exec(vmStat)?.[1] ?? 0);
-  return (pages("Pages active") + pages("Pages wired down") + pages("Pages occupied by compressor")) * size;
+  const app = Math.max(0, pages("Anonymous pages") - pages("Pages purgeable"));
+  return (app + pages("Pages wired down") + pages("Pages occupied by compressor")) * size;
 }
 
 /** The Mac this page runs on: CPU, memory and free disk. Read live, never stored. */

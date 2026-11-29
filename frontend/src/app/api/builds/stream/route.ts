@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 
+import { isLocalRequest } from "@/features/builds/server/github";
 import { hub } from "@/features/builds/server/hub";
 
 /**
@@ -8,7 +9,7 @@ import { hub } from "@/features/builds/server/hub";
  */
 export async function GET(request: Request) {
   await connection();
-  if (process.env.NODE_ENV !== "development") return new Response("This address does not exist.", { status: 404 });
+  if (process.env.NODE_ENV !== "development" || !isLocalRequest(request)) return new Response("This address does not exist.", { status: 404 });
 
   const encoder = new TextEncoder();
   let leave = () => {};

@@ -7,8 +7,9 @@ describe("usedMemory", () => {
     const vm = [
       "Mach Virtual Memory Statistics: (page size of 16384 bytes)",
       "Pages free:                                     8257.",
-      "Pages active:                                    100.",
-      "Pages inactive:                                  500.",
+      "Pages active:                                    999.",
+      "Pages purgeable:                                  10.",
+      "Anonymous pages:                                 110.",
       "Pages wired down:                                 20.",
       "Pages occupied by compressor:                      5.",
     ].join("\n");

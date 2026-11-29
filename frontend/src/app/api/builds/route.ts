@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 
 import { parseLog } from "@/features/builds/lib/parse-log";
-import { ORG, REPOS, type RepoKey, gh, ghJson } from "@/features/builds/server/github";
+import { ORG, REPOS, type RepoKey, gh, ghJson, isLocalRequest } from "@/features/builds/server/github";
 import { overview } from "@/features/builds/server/hub";
 import { macStats } from "@/features/builds/server/mac";
 
@@ -25,7 +25,7 @@ const fail = (message: string, status: number) => json({ error: { code: status =
 
 export async function GET(request: Request) {
   await connection();
-  if (process.env.NODE_ENV !== "development") return fail("This address does not exist.", 404);
+  if (process.env.NODE_ENV !== "development" || !isLocalRequest(request)) return fail("This address does not exist.", 404);
 
   const q = new URL(request.url).searchParams;
   const repoKey = q.get("repo");
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
   try {
     if (q.has("mac")) return json(await macStats());
     if (run || job) {
-      if (!repoKey || !(repoKey in REPOS)) return fail("Pick Mission Control or the store.", 400);
+      if (!repoKey || !Object.hasOwn(REPOS, repoKey)) return fail("Pick Mission Control or the store.", 400);
       const id = run ?? job ?? "";
       if (!/^\d{1,20}$/.test(id)) return fail("That build number is not valid.", 400);
       const repo = REPOS[repoKey as RepoKey];

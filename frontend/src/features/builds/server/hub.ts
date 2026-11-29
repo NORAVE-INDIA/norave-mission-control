@@ -53,13 +53,18 @@ class Hub {
   private settle: ReturnType<typeof setTimeout> | null = null;
   private lastAsk = 0;
   private asking = false;
+  private again = false;
 
   /** Adds a tab. It gets the latest news at once, then every change. Returns its goodbye. */
   join(send: Send): () => void {
     this.listeners.add(send);
     if (this.listeners.size === 1) this.start();
-    if (this.last.builds) send("builds", this.last.builds);
-    if (this.last.mac) send("mac", this.last.mac);
+    // Replayed after join returns, so a tab that fails during the replay can already leave.
+    queueMicrotask(() => {
+      if (!this.listeners.has(send)) return;
+      if (this.last.builds) send("builds", this.last.builds);
+      if (this.last.mac) send("mac", this.last.mac);
+    });
     // A tab coming back from the background deserves fresh news, within the GitHub limit.
     this.soon();
     return () => {
@@ -68,15 +73,28 @@ class Hub {
   }
 
   private start() {
-    try {
-      this.watcher = watch(RUNNER_DIR, () => this.soon());
-      this.watcher.on("error", () => this.watcher?.close());
-    } catch {
-      // No runner on this Mac: the safety check alone keeps the page current.
-    }
-    this.timers.push(setInterval(() => void this.ask(), SAFETY_MS));
+    this.watchRunner();
+    this.timers.push(
+      setInterval(() => {
+        this.watchRunner(); // the runner may have been set up, or its folder replaced, since
+        void this.ask();
+      }, SAFETY_MS),
+    );
     this.timers.push(setInterval(() => void this.readMac(), MAC_MS));
     void this.readMac();
+  }
+
+  private watchRunner() {
+    if (this.watcher) return;
+    try {
+      this.watcher = watch(RUNNER_DIR, () => this.soon());
+      this.watcher.on("error", () => {
+        this.watcher?.close();
+        this.watcher = null;
+      });
+    } catch {
+      // No runner on this Mac yet: the safety check keeps the page current and tries again.
+    }
   }
 
   private stop() {
@@ -96,7 +114,11 @@ class Hub {
   }
 
   private async ask() {
-    if (this.asking || this.listeners.size === 0) return;
+    if (this.listeners.size === 0) return;
+    if (this.asking) {
+      this.again = true; // news arrived mid call: ask once more when it ends
+      return;
+    }
     this.asking = true;
     this.lastAsk = Date.now();
     try {
@@ -105,6 +127,10 @@ class Hub {
       console.error("[builds]", err instanceof Error ? err.message : err);
     } finally {
       this.asking = false;
+      if (this.again) {
+        this.again = false;
+        this.soon();
+      }
     }
   }
 
