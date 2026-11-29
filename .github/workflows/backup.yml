@@ -1,14 +1,18 @@
 name: Database backup
 
-# Every three days (2:00 AM IST) an encrypted full backup of the Neon database
-# to Cloudflare R2, plus a check for orphaned records. Not daily, to save the
-# free GitHub minutes (owner, 2026-11-29). The month's last days can make two
-# runs one or two days apart, since */3 restarts on the 1st.
+# Every three days (2:00 AM IST the next morning) an encrypted backup of the
+# Neon database to Cloudflare R2, plus a check for orphaned records. Not daily,
+# to save the free GitHub minutes (owner, 2026-11-29). Fixed dates, so the gap
+# is three or four days, never one. The run on the 1st is the full copy
+# (weekly kind, with analytics.events rows); the others leave those rows out
+# to stay inside Neon's monthly transfer (ARCHITECTURE.md, Backups).
+# A backup can be up to four days old, plus GitHub's start delay.
 # Turned on by the repository variable BACKUP_ENABLED=true.
 
 on:
   schedule:
-    - cron: '30 20 */3 * *'
+    - cron: '30 20 1 * *'
+    - cron: '30 20 4,7,10,13,16,19,22,25,28 * *'
   workflow_dispatch:
     inputs:
       kind:
@@ -30,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      KIND: ${{ github.event_name == 'workflow_dispatch' && inputs.kind || 'weekly' }}
+      KIND: ${{ github.event_name == 'workflow_dispatch' && inputs.kind || (github.event.schedule == '30 20 1 * *' && 'weekly' || 'nightly') }}
     steps:
       - uses: actions/checkout@v7
 

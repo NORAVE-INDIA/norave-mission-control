@@ -19,7 +19,7 @@ c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c
 
 It is written four times there: the People list filter, the counts, the days and the download. Change all four together. `internal/people/batch_rule_test.go` fails if the copies stop matching, so the screen and the downloaded file never disagree.
 
-The store's account page reads the same rule (`GetShopper` and `GetCustomerByID` in the store's `db/queries`), so the account box shows ticked exactly when the person is on this list.
+The store's account page reads the same rule (`GetShopper` and `GetCustomerByID` in the store's `db/queries`), so the account box shows ticked exactly when the person is on this list. The store's `internal/account/batch_rule_test.go` holds the same string: change it in both repos together.
 
 ## The day someone joined
 
@@ -35,4 +35,11 @@ Same as the other lists. Roles with `people.view` see it and its counts. Downloa
 
 ## Releasing
 
-The columns come from store migrations 00016 (`signup_page`), 00017 (`signup_at`) and 00018 (the time of an account yes). Run the store migrations on a database before Mission Control reaches it. Mission Control reads those columns, and its People and Lists screens fail without them.
+Run the store migrations on a database before Mission Control reaches it:
+
+- **00016** (`signup_page`) and **00017** (`signup_at`) add columns Mission Control reads. Without them its People and Lists screens fail.
+- **00018** changes how the store saves the account box. Without it nothing fails, but shoppers who tick the box are quietly left off Every new batch. Unticking would also stop the emails of products they joined as a guest.
+
+## Unticking keeps the product lists
+
+A guest's `contact_ok` was also the yes for the products they joined. When they untick the box in their account, those joins first get their own yes (`told_ok`), so only the batch emails stop. The store's `update_shopper` (migration 00018) does this.

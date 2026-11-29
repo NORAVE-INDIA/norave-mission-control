@@ -21,7 +21,7 @@ type orphanQueries interface {
 	SampleOrphanReservations(ctx context.Context) ([]string, error)
 }
 
-// orphanCheckJob connects with DATABASE_URL (the backup reader in the nightly
+// orphanCheckJob connects with DATABASE_URL (the backup reader in the scheduled
 // workflow, the app role locally, both can read catalog and commerce).
 func orphanCheckJob(ctx context.Context) error {
 	cfg, err := config.LoadForJobs(os.Getenv)

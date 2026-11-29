@@ -26,7 +26,7 @@ type tickEntry struct {
 func everyTick(time.Time) bool { return true }
 
 // tickJobs are the periodic jobs. Later steps add theirs here, so one scheduler
-// job covers them all. orphan_check is not here: the nightly backup workflow runs it.
+// job covers them all. orphan_check is not here: every scheduled backup run (every three days) runs it.
 var tickJobs = []tickEntry{
 	{name: "media_cleanup", due: everyTick},
 	// Prices first, so the calls they queue go out in the same run.
