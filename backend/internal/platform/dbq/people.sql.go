@@ -138,10 +138,10 @@ func (q *Queries) PeopleBagLines(ctx context.Context, id string) ([]PeopleBagLin
 const peopleBatchCounts = `-- name: PeopleBatchCounts :one
 
 SELECT count(*)::int AS people,
-       count(*) FILTER (WHERE COALESCE(c.contact_ok_at, c.created_at) >= $1::timestamptz)::int AS today,
-       count(*) FILTER (WHERE COALESCE(c.contact_ok_at, c.created_at) >= $2::timestamptz)::int AS week
+       count(*) FILTER (WHERE COALESCE(c.signup_at, c.contact_ok_at, c.created_at) >= $1::timestamptz)::int AS today,
+       count(*) FILTER (WHERE COALESCE(c.signup_at, c.contact_ok_at, c.created_at) >= $2::timestamptz)::int AS week
 FROM commerce.customers c
-WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR c.signed_up_at IS NOT NULL)
+WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL))
 `
 
 type PeopleBatchCountsParams struct {
@@ -155,9 +155,10 @@ type PeopleBatchCountsRow struct {
 	Week   int32 `json:"week"`
 }
 
-// The Every new batch list (S6j): people who agreed to hear of every new batch, from a signup section or by ticking
-// it on their account. A guest who joined one product's list agreed to that piece only, so is not here. The day is
-// when they agreed (contact_ok_at), else when they were made.
+// The Every new batch list (S6j): people who said yes to every new batch themselves, through a signup section
+// (signup_page) or by turning batch emails on in their account (contact_ok_at is set only by that choice). A guest
+// who joined one product's list, even one who later made an account, agreed to that piece only, so is not here.
+// The day is when they signed up or turned it on.
 func (q *Queries) PeopleBatchCounts(ctx context.Context, arg PeopleBatchCountsParams) (PeopleBatchCountsRow, error) {
 	row := q.db.QueryRow(ctx, peopleBatchCounts, arg.TodayFrom, arg.WeekFrom)
 	var i PeopleBatchCountsRow
@@ -166,11 +167,11 @@ func (q *Queries) PeopleBatchCounts(ctx context.Context, arg PeopleBatchCountsPa
 }
 
 const peopleBatchDays = `-- name: PeopleBatchDays :many
-SELECT (COALESCE(c.contact_ok_at, c.created_at) AT TIME ZONE 'Asia/Kolkata')::date AS day, count(*)::int AS joins
+SELECT (COALESCE(c.signup_at, c.contact_ok_at, c.created_at) AT TIME ZONE 'Asia/Kolkata')::date AS day, count(*)::int AS joins
 FROM commerce.customers c
-WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR c.signed_up_at IS NOT NULL)
-  AND COALESCE(c.contact_ok_at, c.created_at) >= $1::timestamptz
-  AND COALESCE(c.contact_ok_at, c.created_at) < $2::timestamptz
+WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL))
+  AND COALESCE(c.signup_at, c.contact_ok_at, c.created_at) >= $1::timestamptz
+  AND COALESCE(c.signup_at, c.contact_ok_at, c.created_at) < $2::timestamptz
 GROUP BY 1
 ORDER BY 1
 `
@@ -207,9 +208,9 @@ func (q *Queries) PeopleBatchDays(ctx context.Context, arg PeopleBatchDaysParams
 
 const peopleBatchExport = `-- name: PeopleBatchExport :many
 SELECT COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.phone, '')::text AS phone,
-       COALESCE(c.email::text, '')::text AS email, COALESCE(c.contact_ok_at, c.created_at)::timestamptz AS joined_at
+       COALESCE(c.email::text, '')::text AS email, COALESCE(c.signup_at, c.contact_ok_at, c.created_at)::timestamptz AS joined_at
 FROM commerce.customers c
-WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR c.signed_up_at IS NOT NULL)
+WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL))
 ORDER BY 4, c.id
 `
 
@@ -465,10 +466,10 @@ FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
 WHERE c.anonymised_at IS NULL
   AND (
-    -- The Every new batch list: who agreed to every batch (a signup, or an account that ticked it), on that day.
-    ($1::bool AND c.contact_ok AND (c.signup_page IS NOT NULL OR c.signed_up_at IS NOT NULL)
-     AND ($2::timestamptz IS NULL OR COALESCE(c.contact_ok_at, c.created_at) >= $2::timestamptz)
-     AND ($3::timestamptz IS NULL OR COALESCE(c.contact_ok_at, c.created_at) < $3::timestamptz))
+    -- The Every new batch list: who said yes to every batch themselves (see PeopleBatchCounts), on that day.
+    ($1::bool AND c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL))
+     AND ($2::timestamptz IS NULL OR COALESCE(c.signup_at, c.contact_ok_at, c.created_at) >= $2::timestamptz)
+     AND ($3::timestamptz IS NULL OR COALESCE(c.signup_at, c.contact_ok_at, c.created_at) < $3::timestamptz))
     OR (NOT $1::bool AND (
     ($4::text IS NULL AND c.signed_up_at IS NOT NULL
      AND ($2::timestamptz IS NULL OR c.signed_up_at >= $2::timestamptz)

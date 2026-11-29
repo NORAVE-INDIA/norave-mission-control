@@ -139,7 +139,7 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
       {has("button_label") ? (
         <WordsField label="Button text" placeholder={s.type === "signup" ? "Notify me" : "View the piece"} value={s.buttonLabel} error={e.button_label} disabled={disabled} onChange={(buttonLabel) => onChange({ buttonLabel })} />
       ) : null}
-      {s.type === "signup" ? <p className="text-xs text-muted-foreground">Left empty, the words set for Notify me across the store are used, so the line on how the details are used is always there.</p> : null}
+      {s.type === "signup" ? <p className="text-xs text-muted-foreground">Left empty, the store uses its own words about every new batch, so the line on how the details are used is always there.</p> : null}
       {has("hat") ? (
         <div className="flex items-center gap-2">
           <Switch id={hatId} checked={s.hat} disabled={disabled} onCheckedChange={(hat) => onChange({ hat })} />

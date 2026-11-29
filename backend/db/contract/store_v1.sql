@@ -100,7 +100,8 @@ CREATE TABLE commerce.customers (
   terms_accepted_at timestamp with time zone,
   contact_ok_at timestamp with time zone,
   photo_url text,
-  signup_page text
+  signup_page text,
+  signup_at timestamp with time zone
 );
 
 CREATE TABLE commerce.list_joins (

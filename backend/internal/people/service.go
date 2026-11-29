@@ -74,9 +74,8 @@ func notFound(code, msg string) *httpapi.Problem {
 	return &httpapi.Problem{Status: http.StatusNotFound, Code: code, Message: msg}
 }
 
-// listRef checks the kind and id of a list from the address.
-// The Every new batch list: everyone who agreed to hear of every new batch (a signup section or their account). It has
-// no product behind it, so it is named by this fixed kind and id.
+// The Every new batch list: everyone who said yes to every new batch (a signup section or their account). It has no
+// product behind it, so it is named by this fixed kind and id.
 const (
 	kindBatch = "batch"
 	idBatch   = "every"
@@ -85,6 +84,7 @@ const (
 
 func isBatch(kind, id string) bool { return kind == kindBatch && id == idBatch }
 
+// listRef checks the kind and id of a list from the address.
 func listRef(kind, id string) error {
 	if isBatch(kind, id) {
 		return nil

@@ -128,8 +128,8 @@ func checkTilesSection(in Section, p string, bad map[string]string) Section {
 	}
 }
 
-// checkSignupSection keeps the words of the Notify me form for every new batch. Left empty, the store uses the Notify
-// me words set for the whole store, so the line on how the details are used is always there.
+// checkSignupSection keeps the words of the Notify me form for every new batch. Left empty, the store uses its own
+// words about every new batch, so the line on how the details are used is always there.
 func checkSignupSection(in Section, p string, bad map[string]string) Section {
 	return Section{
 		Heading:     markdownValue(in.Heading, mdLine, "heading", maxSectionHead, p+".heading", bad),
