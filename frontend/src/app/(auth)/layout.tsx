@@ -23,7 +23,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="stitched-frame relative w-full max-w-md border border-border bg-background p-5 text-foreground duration-500 animate-in fade-in-0 slide-in-from-bottom-2 motion-reduce:animate-none sm:p-8">
           {children}
         </div>
-        <p className="mt-6 text-center text-xs text-muted-foreground">Private to the NORAVE team.</p>
+        <p className="mt-6 text-center text-xs text-muted-foreground">Private to the NORAVÉ team.</p>
       </div>
     </main>
   );

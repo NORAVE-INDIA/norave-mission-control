@@ -16,7 +16,7 @@ const cormorant = Cormorant_Garamond({ variable: "--font-cormorant", subsets: ["
 
 export const metadata: Metadata = {
   title: { default: "Mission Control", template: "%s · Mission Control" },
-  description: "NORAVE Mission Control",
+  description: "NORAVÉ Mission Control",
   robots: { index: false, follow: false },
 };
 

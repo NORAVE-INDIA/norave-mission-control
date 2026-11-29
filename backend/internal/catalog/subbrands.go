@@ -34,7 +34,7 @@ func cleanSubBrandName(raw string) (string, error) {
 	return name, nil
 }
 
-// CreateSubBrand adds a sub brand such as Wallets, shown as "Wallets by NORAVE".
+// CreateSubBrand adds a sub brand such as Wallets, shown as "Wallets by NORAVÉ".
 func (s *Service) CreateSubBrand(ctx context.Context, actor Actor, rawName string) (SubBrand, error) {
 	name, err := cleanSubBrandName(rawName)
 	if err != nil {

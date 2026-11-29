@@ -17,7 +17,7 @@ type Values = z.infer<typeof schema>;
 
 type Props = { open: boolean; onOpenChange: (open: boolean) => void; onAdded: (id: string) => void };
 
-/** A new sub brand, for example Wallets (the store shows "Wallets by NORAVE"). Keep it outside any other form. */
+/** A new sub brand, for example Wallets (the store shows "Wallets by NORAVÉ"). Keep it outside any other form. */
 export function AddSubBrandDialog({ open, onOpenChange, onAdded }: Props) {
   return open ? <Body onOpenChange={onOpenChange} onAdded={onAdded} /> : null;
 }
@@ -49,7 +49,7 @@ function Body({ onOpenChange, onAdded }: Omit<Props, "open">) {
 
   return (
     <FormModal open onOpenChange={onOpenChange} title="Add a sub brand" description="Sub brands group products, like Wallets or Hats." submitLabel="Add sub brand" savingLabel="Adding" pending={create.isPending} error={errors.root?.message} onSubmit={() => void submit()}>
-      <FormField id={id} label="Name" error={errors.name?.message} hint={name ? `Shown as "${name} by NORAVE"` : "For example Wallets"}>
+      <FormField id={id} label="Name" error={errors.name?.message} hint={name ? `Shown as "${name} by NORAVÉ"` : "For example Wallets"}>
         <Input {...fieldProps(id, errors.name?.message, true)} {...register("name")} autoComplete="off" disabled={create.isPending} className="h-11 text-base sm:h-9 sm:text-sm" />
       </FormField>
     </FormModal>
