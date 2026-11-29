@@ -14,6 +14,8 @@ export function isPublicPath(pathname: string): boolean {
   if (pathname.startsWith("/reset/")) return true;
   if (pathname.startsWith("/api/warm") || pathname.startsWith("/_next/") || pathname.startsWith("/v1/")) return true;
   if (pathname === "/health" || pathname === "/ready") return true;
+  // The Builds page is a local tool: open without signing in, and only under `next dev` on the owner's Mac.
+  if (process.env.NODE_ENV === "development" && (pathname === "/builds" || pathname === "/api/builds" || pathname.startsWith("/api/builds/"))) return true;
   const last = pathname.split("/").pop() ?? "";
   return last.includes(".");
 }
