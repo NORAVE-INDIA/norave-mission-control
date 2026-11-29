@@ -35,6 +35,8 @@ export function errorsOfSection(errors: PageErrors, index: number): PageErrors {
 
 /** One section of a page: its type, a line of what it holds, Hide and Remove, and its fields when opened. */
 export function SectionCard({ section, index, errors, disabled, pending = false, startOpen = false, onChange, onRemove }: Props) {
+  // disabled is a role that only looks: it opens a section to read it.
+  const open_ = disabled ? "View" : "Edit";
   const [open, setOpen] = useState(startOpen);
   const bodyId = useId();
   const own = errorsOfSection(errors, index);
@@ -60,13 +62,13 @@ export function SectionCard({ section, index, errors, disabled, pending = false,
           </div>
         </div>
         {failing ? null : (
-          <Button type="button" variant="ghost" className="h-11 px-3 sm:h-9" aria-expanded={shown} aria-controls={bodyId} aria-label={`${shown ? "Close" : "Edit"} ${label.toLowerCase()} section ${index + 1}`} onClick={() => setOpen(!shown)}>
+          <Button type="button" variant="ghost" className="h-11 px-3 sm:h-9" aria-expanded={shown} aria-controls={bodyId} aria-label={`${shown ? "Close" : open_} ${label.toLowerCase()} section ${index + 1}`} onClick={() => setOpen(!shown)}>
             <LazyMotion features={domAnimation}>
               <m.span aria-hidden className="inline-flex" initial={false} animate={{ rotate: shown ? 180 : 0 }} transition={{ duration: still ? 0 : duration.menu, ease }}>
                 <ChevronDown strokeWidth={1.5} />
               </m.span>
             </LazyMotion>
-            {shown ? "Close" : "Edit"}
+            {shown ? "Close" : open_}
           </Button>
         )}
       </div>

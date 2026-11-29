@@ -70,14 +70,15 @@ func (q *Queries) AnalyticsCountVisits(ctx context.Context, arg AnalyticsCountVi
 const analyticsFunnel = `-- name: AnalyticsFunnel :one
 SELECT
   (SELECT count(*) FROM analytics.visits WHERE started_at >= $1::timestamptz AND started_at < $2::timestamptz)::bigint AS visits,
-  count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'collection_view')::bigint AS collections,
+  -- The browsing step: a collection or the shop page (S6j), which shares the collection list.
+  count(DISTINCT e.visit_id) FILTER (WHERE e.name IN ('collection_view', 'shop_view'))::bigint AS collections,
   count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'product_view')::bigint AS products,
   count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'size_pick')::bigint AS sizes,
   count(DISTINCT e.visit_id) FILTER (WHERE e.name IN ('list_join', 'bag_add'))::bigint AS bag
 FROM analytics.events e
 JOIN analytics.visits v ON v.id = e.visit_id
 WHERE v.started_at >= $1::timestamptz AND v.started_at < $2::timestamptz
-  AND e.name IN ('collection_view', 'product_view', 'size_pick', 'list_join', 'bag_add')
+  AND e.name IN ('collection_view', 'shop_view', 'product_view', 'size_pick', 'list_join', 'bag_add')
 `
 
 type AnalyticsFunnelParams struct {
@@ -108,13 +109,13 @@ func (q *Queries) AnalyticsFunnel(ctx context.Context, arg AnalyticsFunnelParams
 
 const analyticsFunnelCollections = `-- name: AnalyticsFunnelCollections :many
 WITH ev AS (
-  SELECT e.visit_id, e.name, COALESCE(e.props->>'slug', '')::text AS slug
+  SELECT e.visit_id, e.name, CASE WHEN e.name = 'shop_view' THEN '/shop' ELSE COALESCE(e.props->>'slug', '') END::text AS slug
   FROM analytics.events e
   JOIN analytics.visits v ON v.id = e.visit_id
   WHERE v.started_at >= $1::timestamptz AND v.started_at < $2::timestamptz
-    AND e.name IN ('collection_view', 'product_view', 'size_pick')
+    AND e.name IN ('collection_view', 'shop_view', 'product_view', 'size_pick')
 ), cv AS (
-  SELECT DISTINCT visit_id, slug FROM ev WHERE name = 'collection_view' AND slug <> ''
+  SELECT DISTINCT visit_id, slug FROM ev WHERE name IN ('collection_view', 'shop_view') AND slug <> ''
 ), pv AS (
   SELECT DISTINCT visit_id FROM ev WHERE name = 'product_view'
 ), sp AS (
@@ -141,6 +142,7 @@ type AnalyticsFunnelCollectionsRow struct {
 	Sizes    int64  `json:"sizes"`
 }
 
+// One row per collection, and one for the shop page under the address "/shop" (never a collection's word).
 func (q *Queries) AnalyticsFunnelCollections(ctx context.Context, arg AnalyticsFunnelCollectionsParams) ([]AnalyticsFunnelCollectionsRow, error) {
 	rows, err := q.db.Query(ctx, analyticsFunnelCollections, arg.FromAt, arg.ToAt)
 	if err != nil {

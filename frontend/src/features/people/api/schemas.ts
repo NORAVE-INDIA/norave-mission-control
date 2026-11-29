@@ -29,6 +29,8 @@ export const personSchema = z.object({
   joined_at: z.string(),
   source: text,
   city: text,
+  /** The page they signed up for every new batch on ("home"), or empty. */
+  signup_page: text,
   lists: z.array(joinSchema).default([]),
 });
 export type Person = z.infer<typeof personSchema>;
@@ -100,7 +102,7 @@ export const accountCountsSchema = z.object({ total: z.number(), today: z.number
 export const signedOutSchema = z.object({ devices: z.number() });
 
 export const listRowSchema = z.object({
-  kind: z.enum(["product", "collection"]),
+  kind: z.enum(["product", "collection", "batch"]),
   id: z.string(),
   name: z.string(),
   slug: text,

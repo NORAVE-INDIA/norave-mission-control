@@ -2,28 +2,38 @@
 -- marks a list as told (told_at only) and removes a person on request. The one tap tokens are never read here.
 
 -- name: PeopleList :many
--- One page of people who joined a list or made an account (S8b-4). Filters are optional (NULL means all). A list
--- looks at list joins only; a day range takes a join or a sign up in those days. account is 'yes' (has an account) or 'no' (Notify me only). q matches a
+-- One page of people who joined a list, signed up for every new batch on a page (signup_page, S6j) or made an account
+-- (S8b-4). Filters are optional (NULL means all). A list looks at list joins only; a day range takes a join, a signup
+-- or an account made in those days. account is 'yes' (has an account) or 'no' (Notify me only). q matches a
 -- name, an email or a number.
 SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email::text, '')::text AS email,
        COALESCE(c.full_name, '')::text AS full_name, c.contact_ok::boolean AS contact_ok, c.created_at,
        c.signed_up_at, c.sign_in_blocked_at,
        EXISTS (SELECT 1 FROM commerce.customer_identities i WHERE i.customer_id = c.id AND i.provider = 'google')::bool AS has_google,
        COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city,
+       COALESCE(c.signup_page, '')::text AS signup_page,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
 WHERE c.anonymised_at IS NULL
   AND (
+    -- The Every new batch list: who said yes to every batch themselves (see PeopleBatchCounts), on that day.
+    (sqlc.arg(batch)::bool AND c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL))
+     AND (sqlc.narg(from_at)::timestamptz IS NULL OR COALESCE(c.signup_at, c.contact_ok_at, c.created_at) >= sqlc.narg(from_at)::timestamptz)
+     AND (sqlc.narg(to_at)::timestamptz IS NULL OR COALESCE(c.signup_at, c.contact_ok_at, c.created_at) < sqlc.narg(to_at)::timestamptz))
+    OR (NOT sqlc.arg(batch)::bool AND (
     (sqlc.narg(list_kind)::text IS NULL AND c.signed_up_at IS NOT NULL
      AND (sqlc.narg(from_at)::timestamptz IS NULL OR c.signed_up_at >= sqlc.narg(from_at)::timestamptz)
      AND (sqlc.narg(to_at)::timestamptz IS NULL OR c.signed_up_at < sqlc.narg(to_at)::timestamptz))
+    OR (sqlc.narg(list_kind)::text IS NULL AND c.signup_page IS NOT NULL
+     AND (sqlc.narg(from_at)::timestamptz IS NULL OR c.created_at >= sqlc.narg(from_at)::timestamptz)
+     AND (sqlc.narg(to_at)::timestamptz IS NULL OR c.created_at < sqlc.narg(to_at)::timestamptz))
     OR EXISTS (
       SELECT 1 FROM commerce.list_joins j
       WHERE j.customer_id = c.id
         AND (sqlc.narg(list_kind)::text IS NULL OR (j.list_kind = sqlc.narg(list_kind)::text AND j.list_id = sqlc.narg(list_id)::uuid))
         AND (sqlc.narg(from_at)::timestamptz IS NULL OR j.joined_at >= sqlc.narg(from_at)::timestamptz)
-        AND (sqlc.narg(to_at)::timestamptz IS NULL OR j.joined_at < sqlc.narg(to_at)::timestamptz)))
+        AND (sqlc.narg(to_at)::timestamptz IS NULL OR j.joined_at < sqlc.narg(to_at)::timestamptz)))))
   AND (sqlc.narg(account)::text IS NULL
        OR (sqlc.narg(account)::text = 'yes' AND c.signed_up_at IS NOT NULL)
        OR (sqlc.narg(account)::text = 'no' AND c.signed_up_at IS NULL))
@@ -42,7 +52,8 @@ SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email:
        EXISTS (SELECT 1 FROM commerce.customer_identities i WHERE i.customer_id = c.id AND i.provider = 'google')::bool AS has_google,
        (SELECT pw.set_at FROM commerce.customer_passwords pw WHERE pw.customer_id = c.id) AS password_set_at,
        COALESCE((SELECT s.method FROM commerce.sign_ins s WHERE s.customer_id = c.id ORDER BY s.at DESC, s.id DESC LIMIT 1), '')::text AS last_method,
-       COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city
+       COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city,
+       COALESCE(c.signup_page, '')::text AS signup_page
 FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
 WHERE c.id = sqlc.arg(id)::uuid AND c.anonymised_at IS NULL;
@@ -231,3 +242,31 @@ WHERE e.name = 'product_view'
 GROUP BY p.name, p.slug
 ORDER BY visits DESC, last_at DESC
 LIMIT 5;
+
+-- The Every new batch list (S6j): people who said yes to every new batch themselves, through a signup section
+-- (signup_page) or by turning batch emails on in their account (contact_ok_at is set only by that choice). A guest
+-- who joined one product's list, even one who later made an account, agreed to that piece only, so is not here.
+-- The day is when they signed up or turned it on.
+
+-- name: PeopleBatchCounts :one
+SELECT count(*)::int AS people,
+       count(*) FILTER (WHERE COALESCE(c.signup_at, c.contact_ok_at, c.created_at) >= sqlc.arg(today_from)::timestamptz)::int AS today,
+       count(*) FILTER (WHERE COALESCE(c.signup_at, c.contact_ok_at, c.created_at) >= sqlc.arg(week_from)::timestamptz)::int AS week
+FROM commerce.customers c
+WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL));
+
+-- name: PeopleBatchDays :many
+SELECT (COALESCE(c.signup_at, c.contact_ok_at, c.created_at) AT TIME ZONE 'Asia/Kolkata')::date AS day, count(*)::int AS joins
+FROM commerce.customers c
+WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL))
+  AND COALESCE(c.signup_at, c.contact_ok_at, c.created_at) >= sqlc.arg(from_at)::timestamptz
+  AND COALESCE(c.signup_at, c.contact_ok_at, c.created_at) < sqlc.arg(to_at)::timestamptz
+GROUP BY 1
+ORDER BY 1;
+
+-- name: PeopleBatchExport :many
+SELECT COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.phone, '')::text AS phone,
+       COALESCE(c.email::text, '')::text AS email, COALESCE(c.signup_at, c.contact_ok_at, c.created_at)::timestamptz AS joined_at
+FROM commerce.customers c
+WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL))
+ORDER BY 4, c.id;

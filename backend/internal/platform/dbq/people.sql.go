@@ -135,6 +135,117 @@ func (q *Queries) PeopleBagLines(ctx context.Context, id string) ([]PeopleBagLin
 	return items, nil
 }
 
+const peopleBatchCounts = `-- name: PeopleBatchCounts :one
+
+SELECT count(*)::int AS people,
+       count(*) FILTER (WHERE COALESCE(c.signup_at, c.contact_ok_at, c.created_at) >= $1::timestamptz)::int AS today,
+       count(*) FILTER (WHERE COALESCE(c.signup_at, c.contact_ok_at, c.created_at) >= $2::timestamptz)::int AS week
+FROM commerce.customers c
+WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL))
+`
+
+type PeopleBatchCountsParams struct {
+	TodayFrom time.Time `json:"today_from"`
+	WeekFrom  time.Time `json:"week_from"`
+}
+
+type PeopleBatchCountsRow struct {
+	People int32 `json:"people"`
+	Today  int32 `json:"today"`
+	Week   int32 `json:"week"`
+}
+
+// The Every new batch list (S6j): people who said yes to every new batch themselves, through a signup section
+// (signup_page) or by turning batch emails on in their account (contact_ok_at is set only by that choice). A guest
+// who joined one product's list, even one who later made an account, agreed to that piece only, so is not here.
+// The day is when they signed up or turned it on.
+func (q *Queries) PeopleBatchCounts(ctx context.Context, arg PeopleBatchCountsParams) (PeopleBatchCountsRow, error) {
+	row := q.db.QueryRow(ctx, peopleBatchCounts, arg.TodayFrom, arg.WeekFrom)
+	var i PeopleBatchCountsRow
+	err := row.Scan(&i.People, &i.Today, &i.Week)
+	return i, err
+}
+
+const peopleBatchDays = `-- name: PeopleBatchDays :many
+SELECT (COALESCE(c.signup_at, c.contact_ok_at, c.created_at) AT TIME ZONE 'Asia/Kolkata')::date AS day, count(*)::int AS joins
+FROM commerce.customers c
+WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL))
+  AND COALESCE(c.signup_at, c.contact_ok_at, c.created_at) >= $1::timestamptz
+  AND COALESCE(c.signup_at, c.contact_ok_at, c.created_at) < $2::timestamptz
+GROUP BY 1
+ORDER BY 1
+`
+
+type PeopleBatchDaysParams struct {
+	FromAt time.Time `json:"from_at"`
+	ToAt   time.Time `json:"to_at"`
+}
+
+type PeopleBatchDaysRow struct {
+	Day   pgtype.Date `json:"day"`
+	Joins int32       `json:"joins"`
+}
+
+func (q *Queries) PeopleBatchDays(ctx context.Context, arg PeopleBatchDaysParams) ([]PeopleBatchDaysRow, error) {
+	rows, err := q.db.Query(ctx, peopleBatchDays, arg.FromAt, arg.ToAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PeopleBatchDaysRow{}
+	for rows.Next() {
+		var i PeopleBatchDaysRow
+		if err := rows.Scan(&i.Day, &i.Joins); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const peopleBatchExport = `-- name: PeopleBatchExport :many
+SELECT COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.phone, '')::text AS phone,
+       COALESCE(c.email::text, '')::text AS email, COALESCE(c.signup_at, c.contact_ok_at, c.created_at)::timestamptz AS joined_at
+FROM commerce.customers c
+WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL))
+ORDER BY 4, c.id
+`
+
+type PeopleBatchExportRow struct {
+	FullName string    `json:"full_name"`
+	Phone    string    `json:"phone"`
+	Email    string    `json:"email"`
+	JoinedAt time.Time `json:"joined_at"`
+}
+
+func (q *Queries) PeopleBatchExport(ctx context.Context) ([]PeopleBatchExportRow, error) {
+	rows, err := q.db.Query(ctx, peopleBatchExport)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PeopleBatchExportRow{}
+	for rows.Next() {
+		var i PeopleBatchExportRow
+		if err := rows.Scan(
+			&i.FullName,
+			&i.Phone,
+			&i.Email,
+			&i.JoinedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const peopleByVisits = `-- name: PeopleByVisits :many
 SELECT DISTINCT ON (v.id) v.id::text AS visit_id, c.id::text AS person_id
 FROM analytics.visits v
@@ -235,7 +346,8 @@ SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email:
        EXISTS (SELECT 1 FROM commerce.customer_identities i WHERE i.customer_id = c.id AND i.provider = 'google')::bool AS has_google,
        (SELECT pw.set_at FROM commerce.customer_passwords pw WHERE pw.customer_id = c.id) AS password_set_at,
        COALESCE((SELECT s.method FROM commerce.sign_ins s WHERE s.customer_id = c.id ORDER BY s.at DESC, s.id DESC LIMIT 1), '')::text AS last_method,
-       COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city
+       COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city,
+       COALESCE(c.signup_page, '')::text AS signup_page
 FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
 WHERE c.id = $1::uuid AND c.anonymised_at IS NULL
@@ -260,6 +372,7 @@ type PeopleGetRow struct {
 	Source          string             `json:"source"`
 	Campaign        string             `json:"campaign"`
 	City            string             `json:"city"`
+	SignupPage      string             `json:"signup_page"`
 }
 
 // One person with their account (S8b-4): never a token, a password or Google's account number.
@@ -285,6 +398,7 @@ func (q *Queries) PeopleGet(ctx context.Context, id string) (PeopleGetRow, error
 		&i.Source,
 		&i.Campaign,
 		&i.City,
+		&i.SignupPage,
 	)
 	return i, err
 }
@@ -346,34 +460,44 @@ SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email:
        c.signed_up_at, c.sign_in_blocked_at,
        EXISTS (SELECT 1 FROM commerce.customer_identities i WHERE i.customer_id = c.id AND i.provider = 'google')::bool AS has_google,
        COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city,
+       COALESCE(c.signup_page, '')::text AS signup_page,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
 WHERE c.anonymised_at IS NULL
   AND (
-    ($1::text IS NULL AND c.signed_up_at IS NOT NULL
+    -- The Every new batch list: who said yes to every batch themselves (see PeopleBatchCounts), on that day.
+    ($1::bool AND c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL))
+     AND ($2::timestamptz IS NULL OR COALESCE(c.signup_at, c.contact_ok_at, c.created_at) >= $2::timestamptz)
+     AND ($3::timestamptz IS NULL OR COALESCE(c.signup_at, c.contact_ok_at, c.created_at) < $3::timestamptz))
+    OR (NOT $1::bool AND (
+    ($4::text IS NULL AND c.signed_up_at IS NOT NULL
      AND ($2::timestamptz IS NULL OR c.signed_up_at >= $2::timestamptz)
      AND ($3::timestamptz IS NULL OR c.signed_up_at < $3::timestamptz))
+    OR ($4::text IS NULL AND c.signup_page IS NOT NULL
+     AND ($2::timestamptz IS NULL OR c.created_at >= $2::timestamptz)
+     AND ($3::timestamptz IS NULL OR c.created_at < $3::timestamptz))
     OR EXISTS (
       SELECT 1 FROM commerce.list_joins j
       WHERE j.customer_id = c.id
-        AND ($1::text IS NULL OR (j.list_kind = $1::text AND j.list_id = $4::uuid))
+        AND ($4::text IS NULL OR (j.list_kind = $4::text AND j.list_id = $5::uuid))
         AND ($2::timestamptz IS NULL OR j.joined_at >= $2::timestamptz)
-        AND ($3::timestamptz IS NULL OR j.joined_at < $3::timestamptz)))
-  AND ($5::text IS NULL
-       OR ($5::text = 'yes' AND c.signed_up_at IS NOT NULL)
-       OR ($5::text = 'no' AND c.signed_up_at IS NULL))
-  AND ($6::text IS NULL OR c.email::text ILIKE '%' || $6::text || '%'
-       OR c.full_name ILIKE '%' || $6::text || '%'
-       OR ($7::text IS NOT NULL AND c.phone LIKE '%' || $7::text || '%'))
+        AND ($3::timestamptz IS NULL OR j.joined_at < $3::timestamptz)))))
+  AND ($6::text IS NULL
+       OR ($6::text = 'yes' AND c.signed_up_at IS NOT NULL)
+       OR ($6::text = 'no' AND c.signed_up_at IS NULL))
+  AND ($7::text IS NULL OR c.email::text ILIKE '%' || $7::text || '%'
+       OR c.full_name ILIKE '%' || $7::text || '%'
+       OR ($8::text IS NOT NULL AND c.phone LIKE '%' || $8::text || '%'))
 ORDER BY c.created_at DESC, c.id DESC
-LIMIT $9::int OFFSET $8::int
+LIMIT $10::int OFFSET $9::int
 `
 
 type PeopleListParams struct {
-	ListKind   *string    `json:"list_kind"`
+	Batch      bool       `json:"batch"`
 	FromAt     *time.Time `json:"from_at"`
 	ToAt       *time.Time `json:"to_at"`
+	ListKind   *string    `json:"list_kind"`
 	ListID     *string    `json:"list_id"`
 	Account    *string    `json:"account"`
 	Q          *string    `json:"q"`
@@ -395,19 +519,22 @@ type PeopleListRow struct {
 	Source          string             `json:"source"`
 	Campaign        string             `json:"campaign"`
 	City            string             `json:"city"`
+	SignupPage      string             `json:"signup_page"`
 	TotalRows       int64              `json:"total_rows"`
 }
 
 // People and Lists (S7e). The store writes commerce.customers and commerce.list_joins; Mission Control reads them,
 // marks a list as told (told_at only) and removes a person on request. The one tap tokens are never read here.
-// One page of people who joined a list or made an account (S8b-4). Filters are optional (NULL means all). A list
-// looks at list joins only; a day range takes a join or a sign up in those days. account is 'yes' (has an account) or 'no' (Notify me only). q matches a
+// One page of people who joined a list, signed up for every new batch on a page (signup_page, S6j) or made an account
+// (S8b-4). Filters are optional (NULL means all). A list looks at list joins only; a day range takes a join, a signup
+// or an account made in those days. account is 'yes' (has an account) or 'no' (Notify me only). q matches a
 // name, an email or a number.
 func (q *Queries) PeopleList(ctx context.Context, arg PeopleListParams) ([]PeopleListRow, error) {
 	rows, err := q.db.Query(ctx, peopleList,
-		arg.ListKind,
+		arg.Batch,
 		arg.FromAt,
 		arg.ToAt,
+		arg.ListKind,
 		arg.ListID,
 		arg.Account,
 		arg.Q,
@@ -435,6 +562,7 @@ func (q *Queries) PeopleList(ctx context.Context, arg PeopleListParams) ([]Peopl
 			&i.Source,
 			&i.Campaign,
 			&i.City,
+			&i.SignupPage,
 			&i.TotalRows,
 		); err != nil {
 			return nil, err

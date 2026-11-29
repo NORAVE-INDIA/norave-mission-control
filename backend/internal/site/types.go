@@ -50,6 +50,7 @@ type View struct {
 	Announcement     Announcement    `json:"announcement"`
 	Notice           Notice          `json:"notice"`
 	Notify           Notify          `json:"notify"`
+	Checkout         Checkout        `json:"checkout"`
 	Nav              []FooterLink    `json:"nav"`
 	Brand            Brand           `json:"brand"`
 	Contact          Contact         `json:"contact"`
@@ -79,6 +80,7 @@ type DraftInput struct {
 	Announcement *Announcement             `json:"announcement"`
 	Notice       *Notice                   `json:"notice"`
 	Notify       *Notify                   `json:"notify"`
+	Checkout     *Checkout                 `json:"checkout"`
 	Nav          *[]FooterLink             `json:"nav"`
 	Brand        *Brand                    `json:"brand"`
 	Contact      *Contact                  `json:"contact"`

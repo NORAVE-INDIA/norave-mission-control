@@ -288,6 +288,23 @@ describe("Lists", () => {
     expect(screen.getByRole("link", { name: "See the people" })).toHaveAttribute("href", "/people?list=product%3Ap1");
   });
 
+  it("opens Every new batch with a download and no mark as told, since it has no told date", async () => {
+    const user = userEvent.setup();
+    stubApi([
+      (url) => (url.endsWith("/v1/lists") ? [200, { lists: [row({ kind: "batch", id: "every", name: "Every new batch", slug: "", people: 3, agreed: 3, untold: 0 })] }] : undefined),
+      (url) => (url.includes("/v1/lists/batch/every/days") ? [200, { name: "Every new batch", total: 3, days: [{ day: "2026-11-28", joins: 3 }] }] : undefined),
+    ]);
+    show(<ListsView />);
+    const table = await screen.findByRole("table", { name: "Lists" });
+    expect(within(table).getByText("Download it each time a batch opens")).toBeInTheDocument();
+    await user.click(within(table).getByText("Every new batch"));
+    expect(await screen.findByText("3 people joined in these days.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download the list" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark as told" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Not told yet")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See the people" })).toHaveAttribute("href", "/people?list=batch%3Aevery");
+  });
+
   it("explains when no list has people", async () => {
     stubApi([(url) => (url.endsWith("/v1/lists") ? [200, { lists: [] }] : undefined)]);
     show(<ListsView />);

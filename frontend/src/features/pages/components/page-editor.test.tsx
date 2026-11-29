@@ -252,6 +252,9 @@ describe("saving", () => {
     expect(screen.queryByRole("button", { name: "Add section" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save draft" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Move/ })).not.toBeInTheDocument();
+    // Sections open to be read, so the button says View, never Edit.
+    expect(screen.queryAllByRole("button", { name: /^Edit .* section/ })).toHaveLength(0);
+    expect(screen.getAllByRole("button", { name: /^View .* section/ }).length).toBeGreaterThan(0);
   });
 
   it("deletes the page with a confirmation, saving the document without it", async () => {

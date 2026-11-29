@@ -18,7 +18,7 @@ import { useTransientMessage } from "@/hooks/use-transient-message";
 
 import { usePerson, useRemovePerson } from "../api/hooks";
 import type { Join, PersonVisit } from "../api/schemas";
-import { REMOVED_TEXT, whoText } from "../lib/people";
+import { REMOVED_TEXT, signupText, whoText } from "../lib/people";
 import { AccountPart } from "./account-part";
 import { ActivityPart } from "./activity-part";
 import { Fact } from "./fact";
@@ -110,8 +110,9 @@ export function PersonSheet({ id, onClose }: { id: string | null; onClose: () =>
             {detail.data ? <ActivityPart activity={detail.data.activity} /> : null}
             <div className="border-b border-border p-4 sm:p-5">
               <h3 className="flex items-center gap-2 mb-1 text-sm font-medium text-foreground"><TitleIcon icon={ListChecks} />Lists</h3>
+              {person.signup_page ? <p className="text-sm text-foreground">{signupText(person.signup_page)}</p> : null}
               {person.lists.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Not on any list.</p>
+                person.signup_page ? null : <p className="text-sm text-muted-foreground">Not on any list.</p>
               ) : (
                 <ul aria-label="Lists this person is on">
                   {person.lists.map((j) => (

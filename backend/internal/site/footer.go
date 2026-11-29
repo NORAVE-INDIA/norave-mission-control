@@ -238,7 +238,7 @@ type pages struct {
 // live says whether a link leads to a page that exists today: an https address (its shape is checked already),
 // the home page, the contact page when it has details, a content page that is not hidden, a product on the
 // store, the categories page when at least one category is on the store, a category on the store, or search
-// (always there, with or without a query). Other store pages arrive with later steps and are added here then.
+// (always there, with or without a query), or the shop (always there). Other store pages arrive with later steps and are added here then.
 func (p pages) live(ctx context.Context, href string) (bool, error) {
 	if !strings.HasPrefix(href, "/") {
 		return true, nil
@@ -255,7 +255,8 @@ func (p pages) live(ctx context.Context, href string) (bool, error) {
 	pageSlug, isPage := strings.CutPrefix(path, "/pages/")
 	colSlug, isCollection := strings.CutPrefix(path, "/collections/")
 	switch {
-	case path == "", path == "/search":
+	case path == "", path == "/search", path == "/shop":
+		// Always there: search with or without a query, the shop with every live piece (or none yet).
 		return true, nil
 	case path == "/collections":
 		if p.anyCollection != nil {

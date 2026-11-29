@@ -32,13 +32,27 @@ func TestCheckSectionTypes(t *testing.T) {
 		{"hero empty button is none", Section{ID: "s_aaaa", Type: typeHero, CTA: &CTA{}}, ""},
 		{"band", Section{ID: "s_aaaa", Type: typeBand}, ""},
 		{"featured fine", Section{ID: "s_aaaa", Type: typeFeatured, ProductSlug: "classic-belt"}, ""},
+		{"featured with button words", Section{ID: "s_aaaa", Type: typeFeatured, ProductSlug: "classic-belt", ButtonLabel: "See the belt"}, ""},
+		{"featured button words too long", Section{ID: "s_aaaa", Type: typeFeatured, ButtonLabel: strings.Repeat("a", maxButtonLabel+1)}, "button_label"},
+		{"signup fine", Section{ID: "s_aaaa", Type: typeSignup, Heading: "Hear first", Body: "We email only when a **new batch** opens.", ButtonLabel: "Notify me"}, ""},
+		{"signup empty uses the store words", Section{ID: "s_aaaa", Type: typeSignup}, ""},
+		{"signup words too long", Section{ID: "s_aaaa", Type: typeSignup, Body: strings.Repeat("a", maxSignupWords+1)}, "body"},
 		{"featured bad slug", Section{ID: "s_aaaa", Type: typeFeatured, ProductSlug: "Classic Belt"}, "product_slug"},
 		{"products", Section{ID: "s_aaaa", Type: typeProducts, Heading: "New in"}, ""},
 		{"trending", Section{ID: "s_aaaa", Type: typeTrending}, ""},
 		{"products as a list", Section{ID: "s_aaaa", Type: typeProducts, Layout: "list"}, ""},
 		{"products as a grid", Section{ID: "s_aaaa", Type: typeProducts, Layout: "grid"}, ""},
 		{"products with a wild layout", Section{ID: "s_aaaa", Type: typeProducts, Layout: "carousel"}, "layout"},
+		{"products showing 8 with a view all", Section{ID: "s_aaaa", Type: typeProducts, Count: 8, ViewAll: "See every piece"}, ""},
+		{"products showing too many", Section{ID: "s_aaaa", Type: typeProducts, Count: maxShowCount + 1}, "count"},
+		{"products showing a negative count", Section{ID: "s_aaaa", Type: typeProducts, Count: -1}, "count"},
+		{"products view all too long", Section{ID: "s_aaaa", Type: typeProducts, ViewAll: strings.Repeat("a", maxButtonLabel+1)}, "view_all"},
 		{"lookbook", Section{ID: "s_aaaa", Type: typeLookbook, Heading: "Worn together"}, ""},
+		{"category tiles", Section{ID: "s_aaaa", Type: typeTiles, Heading: "Shop by category"}, ""},
+		{"category tiles without a heading", Section{ID: "s_aaaa", Type: typeTiles}, ""},
+		{"category tiles with shop all words", Section{ID: "s_aaaa", Type: typeTiles, ViewAll: "Every piece"}, ""},
+		{"category tiles shop all words too long", Section{ID: "s_aaaa", Type: typeTiles, ViewAll: strings.Repeat("a", maxButtonLabel+1)}, "view_all"},
+		{"category tiles heading too long", Section{ID: "s_aaaa", Type: typeTiles, Heading: strings.Repeat("a", maxSectionHead+1)}, "heading"},
 		{"lookbook heading empty", Section{ID: "s_aaaa", Type: typeLookbook}, ""},
 		{"lookbook heading too long", Section{ID: "s_aaaa", Type: typeLookbook, Heading: strings.Repeat("a", maxLookbookHead+1)}, "heading"},
 		{"photo fine", Section{ID: "s_aaaa", Type: typePhoto, AssetID: goodID, Alt: "A hat", Focus: &Focus{X: 10, Y: 90}}, ""},
@@ -114,6 +128,8 @@ func TestCheckPagesDocument(t *testing.T) {
 		{"30 pages", PagesDoc{List: pageN(30)}, ""},
 		{"two heroes", PagesDoc{Home: HomePage{Sections: []Section{hero("s_aaaa"), hero("s_bbbb")}}}, "pages.home.sections.1.type"},
 		{"two lookbooks", PagesDoc{Home: HomePage{Sections: []Section{{ID: "s_aaaa", Type: typeLookbook}, {ID: "s_bbbb", Type: typeLookbook}}}}, "pages.home.sections.1.type"},
+		{"two category tiles", PagesDoc{Home: HomePage{Sections: []Section{{ID: "s_aaaa", Type: typeTiles}, {ID: "s_bbbb", Type: typeTiles}}}}, "pages.home.sections.1.type"},
+		{"two signups", PagesDoc{Home: HomePage{Sections: []Section{{ID: "s_aaaa", Type: typeSignup}, {ID: "s_bbbb", Type: typeSignup}}}}, "pages.home.sections.1.type"},
 		{"two trending", PagesDoc{List: []Page{page("p_aaaa", "ab", Section{ID: "s_aaaa", Type: typeTrending}, Section{ID: "s_bbbb", Type: typeTrending})}}, "pages.list.0.sections.1.type"},
 		{"hero on two pages is fine", PagesDoc{Home: HomePage{Sections: []Section{hero("s_aaaa")}}, List: []Page{page("p_aaaa", "ab", hero("s_aaaa"))}}, ""},
 		{"duplicate section ids", PagesDoc{Home: HomePage{Sections: []Section{{ID: "s_aaaa", Type: typeBand}, {ID: "s_aaaa", Type: typeText}}}}, "pages.home.sections.1.id"},
@@ -414,6 +430,7 @@ func TestLiveContentPages(t *testing.T) {
 		"/pages/other": false, "/pages/": false, "/pages/our-story/x": false, "/contact": true, "/products/classic-belt": true, "/products/gone": false,
 		"/collections": true, "/collections/": true, "/collections/boots": true, "/collections/boots/": true, "/collections/boots?x=1": true,
 		"/collections/hats": false, "/collections/boots/x": false, "/search": true, "/search?q=belt": true, "/search/": true, "/searching": false,
+		"/shop": true, "/shop?sort=price_asc": true, "/shop/": true, "/shop#top": true, "/shopping": false, "/shop/x": false,
 	}
 	for href, want := range cases {
 		if got, err := p.live(ctx, href); err != nil || got != want {
@@ -513,6 +530,22 @@ func TestProductsLayoutDefaultsToGrid(t *testing.T) {
 	// Only a products section keeps a layout.
 	if out := checkSection(Section{ID: "s_aaaa", Type: typeText, Layout: "list"}, "p", map[string]string{}); out.Layout != "" {
 		t.Errorf("a text section keeps no layout: %+v", out)
+	}
+}
+
+func TestProductsCountAndViewAll(t *testing.T) {
+	bad := map[string]string{}
+	out := checkSection(Section{ID: "s_aaaa", Type: typeProducts, Count: 12, ViewAll: "  Every piece "}, "p", bad)
+	if out.Count != 12 || out.ViewAll != "Every piece" || len(bad) != 0 {
+		t.Errorf("kept %d %q (%v), want 12 \"Every piece\"", out.Count, out.ViewAll, bad)
+	}
+	// Zero means the store's default, so a section saved before the choice existed keeps working.
+	if out := checkSection(Section{ID: "s_aaaa", Type: typeProducts}, "p", map[string]string{}); out.Count != 0 || out.ViewAll != "" {
+		t.Errorf("an empty section keeps no count or label: %+v", out)
+	}
+	// Only a products section keeps them.
+	if out := checkSection(Section{ID: "s_aaaa", Type: typeText, Count: 4, ViewAll: "x"}, "p", map[string]string{}); out.Count != 0 || out.ViewAll != "" {
+		t.Errorf("a text section keeps no count or label: %+v", out)
 	}
 }
 
@@ -641,5 +674,19 @@ func TestPersonReadiness(t *testing.T) {
 	}
 	if got := codes(Section{Type: typePerson, Heading: "A", AssetID: goodID}); len(got) != 1 || got[0] != "SECTION_ALT_MISSING" {
 		t.Errorf("portrait without words: %v", got)
+	}
+}
+
+func TestTilesWarnWhileNoCategoryIsOnTheStore(t *testing.T) {
+	ctx := context.Background()
+	tiles := []Section{{ID: "s_aaaa", Type: typeTiles}}
+	none := fakePages()
+	none.anyCollection = func(context.Context) (bool, error) { return false, nil }
+	items, err := sectionItems(ctx, none, tiles, "the home page")
+	if err != nil || len(items) != 1 || items[0].Code != "TILES_EMPTY" || items[0].Level != levelWarning {
+		t.Fatalf("no category on the store: %+v %v", items, err)
+	}
+	if items, err := sectionItems(ctx, fakePages(), tiles, "the home page"); err != nil || len(items) != 0 {
+		t.Errorf("a category on the store: %+v %v", items, err)
 	}
 }

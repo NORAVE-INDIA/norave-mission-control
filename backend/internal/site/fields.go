@@ -38,6 +38,7 @@ func Starter() map[string]any {
 		"announcement": nil,
 		"notice":       nil,
 		"notify":       nil,
+		"checkout":     nil,
 		"nav":          []any{},
 		"redirects":    []any{},
 		"pages":        map[string]any{"home": map[string]any{"sections": []any{}}, "list": []any{}},

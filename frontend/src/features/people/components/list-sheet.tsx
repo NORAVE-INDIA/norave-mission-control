@@ -69,6 +69,8 @@ export function ListSheet({ list, onClose }: { list: ListRow | null; onClose: ()
   const download = useDownloadList(list?.kind ?? "product", list?.id ?? "");
   const told = useMarkTold(list?.kind ?? "product", list?.id ?? "");
   const manage = can("people.manage");
+  // Every new batch has no told date: it is downloaded afresh each time a batch opens.
+  const batch = list?.kind === "batch";
 
   return (
     <>
@@ -76,7 +78,7 @@ export function ListSheet({ list, onClose }: { list: ListRow | null; onClose: ()
         open={list !== null}
         onOpenChange={(o) => !o && onClose()}
         title={list?.name ?? "List"}
-        description={list ? untoldText(list.untold) : undefined}
+        description={list ? (batch ? "Download it each time a batch opens" : untoldText(list.untold)) : undefined}
         footer={
           list ? (
             <>
@@ -86,7 +88,7 @@ export function ListSheet({ list, onClose }: { list: ListRow | null; onClose: ()
                   {download.isPending ? "Preparing" : "Download the list"}
                 </Button>
               ) : null}
-              {manage ? (
+              {manage && !batch ? (
                 <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={list.untold === 0} onClick={() => { told.reset(); setAsking(true); }}>
                   Mark as told
                 </Button>
@@ -105,8 +107,8 @@ export function ListSheet({ list, onClose }: { list: ListRow | null; onClose: ()
               <Stat label="Agreed to be told" value={String(list.agreed)} />
               <Stat label="Joined today" value={String(list.today)} />
               <Stat label="Last 7 days" value={String(list.week)} />
-              <Stat label="Not told yet" value={String(list.untold)} />
-              <Stat label="Last told" value={toldText(list.last_told_at).replace("Told ", "")} />
+              {batch ? null : <Stat label="Not told yet" value={String(list.untold)} />}
+              {batch ? null : <Stat label="Last told" value={toldText(list.last_told_at).replace("Told ", "")} />}
             </dl>
             {download.error ? <p role="alert" className="px-4 pt-4 text-sm text-danger sm:px-5">{errorMessage(download.error)}</p> : null}
             <div className="grid gap-4 p-4 sm:p-5">
@@ -122,7 +124,13 @@ export function ListSheet({ list, onClose }: { list: ListRow | null; onClose: ()
               ) : (
                 <DaysSkeleton />
               )}
-              {manage ? <p className="text-xs text-muted-foreground">The download holds only people who agreed to be contacted or asked to be told about this one.</p> : null}
+              {manage ? (
+                <p className="text-xs text-muted-foreground">
+                  {batch
+                    ? "Everyone here asked to hear of every new batch, from a signup on the store or on their account. People who joined one product's list are not here."
+                    : "The download holds only people who agreed to be contacted or asked to be told about this one."}
+                </p>
+              ) : null}
             </div>
           </>
         ) : null}
