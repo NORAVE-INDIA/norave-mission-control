@@ -58,14 +58,23 @@ function refreshLive(client: QueryClient) {
   void client.invalidateQueries({ queryKey: [...buildKeys.all, "log"], predicate: (q) => Boolean((q.state.data as JobLog | undefined)?.live) });
 }
 
-/** Stops a run that is still going. The live stream then shows it as stopped. */
-export function useCancelRun() {
+/**
+ * Stops a run that is still going, or ("restart") cancels a stuck one and runs it again. The live
+ * stream then shows the change. A restart waits for GitHub to stop the old run, so it may take a minute.
+ */
+export function useRunAction(action: "cancel" | "restart") {
   return useMutation({
     mutationFn: async ({ repo, run }: { repo: Repo; run: number }) => {
-      const res = await fetch(`/api/builds?repo=${repo}&run=${run}`, { method: "POST", signal: AbortSignal.timeout(15_000) });
+      const query = `?repo=${repo}&run=${run}${action === "restart" ? "&action=restart" : ""}`;
+      let res: Response;
+      try {
+        res = await fetch(`/api/builds${query}`, { method: "POST", signal: AbortSignal.timeout(action === "restart" ? 90_000 : 15_000) });
+      } catch {
+        throw new Error("Mission Control's server did not answer. Check that it is still running, then try again.");
+      }
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-        throw new Error(body?.error?.message ?? "The build could not be cancelled.");
+        throw new Error(body?.error?.message ?? (action === "restart" ? "The build could not be started again." : "The build could not be cancelled."));
       }
     },
   });

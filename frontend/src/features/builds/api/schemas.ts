@@ -23,7 +23,7 @@ export const runSchema = z.object({
 export type Run = z.infer<typeof runSchema>;
 
 export const overviewSchema = z.object({
-  runner: z.object({ name: z.string(), online: z.boolean(), busy: z.boolean() }).nullable(),
+  runner: z.object({ name: z.string(), online: z.boolean(), busy: z.boolean(), total: z.number().optional(), building: z.number().optional() }).nullable(),
   runs: z.array(runSchema),
 });
 export type Overview = z.infer<typeof overviewSchema>;
