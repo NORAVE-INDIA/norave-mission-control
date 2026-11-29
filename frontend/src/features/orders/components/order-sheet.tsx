@@ -22,6 +22,7 @@ import { emailText, engineText, methodText, piecesText, statusText } from "../li
 import { CancelOrderDialog } from "./cancel-order-dialog";
 import { AddressChange } from "./order-address";
 import { FulfilPart } from "./order-fulfil";
+import { InvoicePart } from "./order-invoice";
 import { NotesPart } from "./order-hold";
 import { OrderStatus, STATUS_ICONS, TestMark } from "./order-parts";
 
@@ -211,6 +212,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
               <span className="text-sm text-muted-foreground">{[o.shopper, o.email].filter(Boolean).join(", ")}</span>
             </div>
             <FulfilPart order={o} onDone={showDone} />
+            <InvoicePart order={o} />
             <NotesPart order={o} onDone={showDone} />
             <Part title="What was bought" icon={ShoppingBag}>
               <ul aria-label="Pieces in this order">

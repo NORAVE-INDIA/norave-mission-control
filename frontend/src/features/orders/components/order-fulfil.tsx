@@ -23,7 +23,8 @@ import { piecesText, todayIst } from "../lib/orders";
 import { HoldBar } from "./order-hold";
 import { type Done, type Errors, errorsOf, FieldNote } from "./order-parts";
 
-/** Pack, dispatch and delivered on the order (S10a1-1). Nothing is printed here; every paper comes with the invoice step. */
+/** Pack, dispatch and delivered on the order (S10a1-1). Packing a real order issues its GST invoice (13c-1), shown in
+ * the order's Invoice part; the rest of the parcel's papers come with step 13c-2. */
 
 const BUTTON = "h-11 px-4 sm:h-9";
 
@@ -59,12 +60,19 @@ function PackStep({ order, allowed, onDone }: { order: OrderDetail; allowed: boo
   const all = order.lines.every((l) => ticked[l.id]);
   const submit = () => {
     setErrors({});
-    pack.mutate({ id: order.id, body: { version: order.version } }, { onSuccess: () => onDone("Packed. It now waits in Packed to be dispatched."), onError: (e) => setErrors(errorsOf(e)) });
+    pack.mutate(
+      { id: order.id, body: { version: order.version } },
+      {
+        onSuccess: (m) => onDone(m.invoice_number ? `Packed, with tax invoice ${m.invoice_number}. Print it from Invoice below.` : "Packed. It now waits in Packed to be dispatched."),
+        onError: (e) => setErrors(errorsOf(e)),
+      },
+    );
   };
   return (
     <div className="grid gap-3">
       {order.address?.note ? <p className="border-l-2 border-foreground pl-3 text-sm text-foreground">From the shopper: {order.address.note}</p> : null}
       <Note>Tick each piece as it goes into the box. Mark packed opens when every piece is ticked.</Note>
+      <Note>{order.is_test ? "This is a test order, so packing gives a test copy of its invoice, never an invoice number." : "Mark packed also issues the order's GST invoice, dated today, to go inside the parcel."}</Note>
       <ul aria-label="Pieces to pack">
         {order.lines.map((l) => (
           <PieceCheck key={l.id} line={l} checked={Boolean(ticked[l.id])} disabled={!allowed || pack.isPending} onChange={(v) => setTicked((t) => ({ ...t, [l.id]: v }))} />

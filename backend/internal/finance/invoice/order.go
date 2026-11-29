@@ -26,14 +26,15 @@ type OrderInvoice struct {
 	Status string `json:"status"` // issued or cancelled
 }
 
-// notReady refuses an order's invoice in plain words, with the first thing to fix.
+// notReady refuses an order's invoice in plain words, with the first thing to fix. The invoice form's field names
+// mean nothing on the order's page, so the message carries it alone.
 func notReady(fields map[string]string) error {
 	keys := make([]string, 0, len(fields))
 	for k := range fields {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	return problem(http.StatusUnprocessableEntity, "INVOICE_NOT_READY", "The invoice cannot be made from this order: "+fields[keys[0]], fields)
+	return problem(http.StatusUnprocessableEntity, "INVOICE_NOT_READY", "The invoice cannot be made from this order: "+fields[keys[0]], nil)
 }
 
 // IssueForOrder makes and issues an order's invoice inside the caller's transaction and answers its id and number.
