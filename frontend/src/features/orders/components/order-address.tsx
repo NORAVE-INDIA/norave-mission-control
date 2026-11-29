@@ -33,7 +33,7 @@ type FieldProps = {
 function Field({ field, label, hint, max, body, errors, disabled, onChange, inputMode }: FieldProps) {
   const id = useId();
   return (
-    <div className="grid gap-1.5">
+    <div className="grid content-start gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Input id={id} value={body[field]} maxLength={max} inputMode={inputMode} disabled={disabled} aria-invalid={!!errors[field]} aria-describedby={`${id}-n`} onChange={(e) => onChange(field, e.target.value)} className="h-11 sm:h-9" />
       <FieldNote id={`${id}-n`} error={errors[field]} hint={hint} />
@@ -86,10 +86,10 @@ function AddressForm({ order, address, onClose, onDone }: { order: OrderDetail; 
         <Field field="line2" label="Area" hint="Optional." max={120} {...props} />
         <Field field="landmark" label="Landmark" hint="Optional." max={80} {...props} />
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field field="pincode" label="Pincode" max={6} inputMode="numeric" {...props} />
         <Field field="city" label="City" max={60} {...props} />
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <Label htmlFor={`${id}-s`}>State</Label>
           <PxSelect id={`${id}-s`} label="State" value={body.state_code} items={states} placeholder="Choose the state" onChange={(v) => set("state_code", v)} disabled={busy} invalid={!!errors.state_code} describedBy={`${id}-sn`} className="h-11 sm:h-9" />
           <FieldNote id={`${id}-sn`} error={errors.state_code} />
