@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { isPublicPath, loginRedirectPath } from "./auth-gate";
 
@@ -20,6 +20,18 @@ describe("auth gate", () => {
   it("never sends the visitor to another site after sign in", () => {
     expect(loginRedirectPath("//evil.com", "")).toBe("/login");
     expect(loginRedirectPath("/\t/evil.com", "")).toBe("/login");
+  });
+  it("opens the Builds page without sign in only on a local run", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    expect(isPublicPath("/builds")).toBe(true);
+    expect(isPublicPath("/api/builds")).toBe(true);
+    expect(isPublicPath("/api/builds/stream")).toBe(true);
+    expect(isPublicPath("/api/buildsx")).toBe(false);
+    vi.stubEnv("NODE_ENV", "production");
+    expect(isPublicPath("/api/builds/stream")).toBe(false);
+    expect(isPublicPath("/builds")).toBe(false);
+    expect(isPublicPath("/api/builds")).toBe(false);
+    vi.unstubAllEnvs();
   });
   it("lets a signed out visitor reach the forgot password and reset pages", () => {
     expect(isPublicPath("/login/forgot")).toBe(true);

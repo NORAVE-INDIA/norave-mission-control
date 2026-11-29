@@ -30,7 +30,7 @@ export function InviteScanStep({ token, enrol, onBack, onDone, onSkipped }: Prop
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col items-center gap-1.5 text-center">
         <p className="tracking-label text-[0.65rem] uppercase text-muted-foreground">Step 2 of 3</p>
         <h1 className="font-display text-2xl text-foreground">Set up your authenticator</h1>
         <p className="text-sm text-muted-foreground">Scan this with an authenticator app such as Google Authenticator, 1Password or Authy, then enter the 6 digit code it shows.</p>

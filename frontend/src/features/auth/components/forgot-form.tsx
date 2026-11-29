@@ -28,7 +28,7 @@ export function ForgotForm() {
 
   if (forgot.isSuccess) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col items-center gap-4 text-center">
         <h1 className="font-display text-2xl text-foreground">Check your email</h1>
         <p className="text-sm text-muted-foreground">
           If {email.trim() || "that email"} belongs to someone on the team, a link to choose a new password is on its way. It works once, for 30 minutes. Look in spam if it has not arrived in a few minutes.
@@ -65,7 +65,7 @@ export function ForgotForm() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col items-center gap-1.5 text-center">
         <h1 className="font-display text-2xl text-foreground">Forgot your password?</h1>
         <p className="text-sm text-muted-foreground">Enter the email you sign in with and we will send you a link to choose a new one.</p>
       </div>

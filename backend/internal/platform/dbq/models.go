@@ -1046,6 +1046,23 @@ type OpsLead struct {
 	UpdatedAt     time.Time      `json:"updated_at"`
 }
 
+type OpsOrderHold struct {
+	OrderID       string    `json:"order_id"`
+	Reason        string    `json:"reason"`
+	CreatedBy     *string   `json:"created_by"`
+	CreatedByName string    `json:"created_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+type OpsOrderNote struct {
+	ID            int64     `json:"id"`
+	OrderID       string    `json:"order_id"`
+	Body          string    `json:"body"`
+	CreatedBy     *string   `json:"created_by"`
+	CreatedByName string    `json:"created_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
 type OpsOrderParcel struct {
 	OrderID       string    `json:"order_id"`
 	ChargePaise   *int64    `json:"charge_paise"`

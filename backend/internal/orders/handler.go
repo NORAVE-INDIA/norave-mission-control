@@ -2,6 +2,7 @@ package orders
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -48,8 +49,32 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		// What a parcel cost is money: only people who pack and dispatch, or who keep the invoices, see it.
 		if p, _ := auth.FromContext(r.Context()); !auth.Can(p.Role, auth.PermOrdersFulfil) && !auth.Can(p.Role, auth.PermInvoicesView) {
 			out.ChargePaise = nil
+			out.Invoice = nil
 		}
 		reply(w, r, out, err)
+	})
+	// The order's invoice (13c-1): anyone who packs, and the people who keep the invoices. A test order prints a
+	// specimen outside the series.
+	view.With(canInvoice).Get("/orders/{id}/invoice", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		open := r.URL.Query().Get("view") == "1"
+		p, err := s.InvoicePDF(ctx, actor(r), chi.URLParam(r, "id"), open)
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		how := "attachment"
+		if open {
+			how = "inline"
+		}
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("%s; filename=%q", how, p.FileName))
+		w.Header().Set("Content-Length", strconv.Itoa(len(p.Bytes)))
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(p.Bytes)
 	})
 	// Pack, dispatch and delivered (S10a1-1): owners, admins and operations.
 	fulfil := view.With(auth.Require(auth.PermOrdersFulfil))
@@ -63,6 +88,45 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		ctx, cancel := ctx10(r)
 		defer cancel()
 		out, err := s.Pack(ctx, actor(r), chi.URLParam(r, "id"), in.Version)
+		reply(w, r, out, err)
+	})
+	// Hold and team notes (13b-2a): the same people who pack and dispatch.
+	fulfil.Post("/orders/{id}/hold", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Reason string `json:"reason" validate:"max=1200"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		reply(w, r, map[string]bool{"held": true}, s.HoldOrder(ctx, actor(r), chi.URLParam(r, "id"), in.Reason))
+	})
+	fulfil.Post("/orders/{id}/release", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		reply(w, r, map[string]bool{"held": false}, s.ReleaseHold(ctx, actor(r), chi.URLParam(r, "id")))
+	})
+	fulfil.Post("/orders/{id}/notes", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Body string `json:"body" validate:"max=4000"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		reply(w, r, map[string]bool{"added": true}, s.AddNote(ctx, actor(r), chi.URLParam(r, "id"), in.Body))
+	})
+	// Change the address before packing (13b-2b): the same people who pack and dispatch.
+	fulfil.Post("/orders/{id}/address", func(w http.ResponseWriter, r *http.Request) {
+		var in AddressInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.ChangeAddress(ctx, actor(r), chi.URLParam(r, "id"), in)
 		reply(w, r, out, err)
 	})
 	fulfil.Post("/orders/{id}/ship", func(w http.ResponseWriter, r *http.Request) {
@@ -133,6 +197,19 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		defer cancel()
 		out, err := s.ByBatch(ctx, chi.URLParam(r, "id"), page, size, contact(r))
 		reply(w, r, out, err)
+	})
+}
+
+// canInvoice lets through the people who print an order's invoice: those who pack (orders.fulfil) and those who
+// keep the invoices (invoices.view). Everyone else is refused, like the page hides the invoice from them.
+func canInvoice(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p, _ := auth.FromContext(r.Context())
+		if !auth.Can(p.Role, auth.PermOrdersFulfil) && !auth.Can(p.Role, auth.PermInvoicesView) {
+			httpapi.Error(w, r, http.StatusForbidden, "FORBIDDEN", "Only owners, admins, operations and finance print an order's invoice.", nil)
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 

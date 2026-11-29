@@ -16,7 +16,7 @@ const cormorant = Cormorant_Garamond({ variable: "--font-cormorant", subsets: ["
 
 export const metadata: Metadata = {
   title: { default: "Mission Control", template: "%s · Mission Control" },
-  description: "NORAVE Mission Control",
+  description: "NORAVÉ Mission Control",
   robots: { index: false, follow: false },
 };
 
@@ -35,7 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <InlineScript html={themeScript} />
       </head>
-      <body className="min-h-dvh text-[0.9375rem]">
+      <body className="min-h-dvh text-[0.9375rem]" suppressHydrationWarning>
         <Providers>{children}</Providers>
       </body>
     </html>

@@ -19,7 +19,7 @@ type Step = { name: "password" } | { name: "scan"; enrol: Enrol } | { name: "cod
 /** A friendly page for an invite that cannot be used. */
 export function InviteUnavailable({ title, text, retry, signIn = false }: { title: string; text: string; retry?: () => void; signIn?: boolean }) {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col items-center gap-4 text-center">
       <h1 className="font-display text-2xl text-foreground">{title}</h1>
       <p className="text-sm text-muted-foreground">{text}</p>
       {signIn ? (
@@ -48,7 +48,7 @@ export function InviteFlow({ token }: { token: string }) {
       return <InviteUnavailable title="This invite has expired" text="Invites last 7 days. Ask an owner to send you a new link and it will work straight away." />;
     }
     if (e instanceof ApiError && e.code === "INVITE_REPLACED") {
-      return <InviteUnavailable title="A newer invitation was sent" text="This link stopped working when a fresh one was sent. Open the most recent email from NORAVE and use the button in it." />;
+      return <InviteUnavailable title="A newer invitation was sent" text="This link stopped working when a fresh one was sent. Open the most recent email from NORAVÉ and use the button in it." />;
     }
     if (e instanceof ApiError && e.code === "INVITE_USED") {
       return <InviteUnavailable title="This invite was already used" text="Your account is set up. Sign in with your email and password." signIn />;

@@ -40,7 +40,7 @@ func likeEscape(s string) string {
 func (s *Service) ListProducts(ctx context.Context, q ProductListQuery) (ProductList, error) {
 	params := dbq.ListProductsParams{
 		Trashed: q.Trash, Status: nilIfEmpty(q.Status), Stock: nilIfEmpty(q.Stock), SubBrand: nilIfEmpty(q.SubBrand),
-		Collection: nilIfEmpty(q.Collection), Sort: q.Sort,
+		Collection: nilIfEmpty(q.Collection), Sort: q.Sort, At: s.now(),
 		PageSize: int32(q.Size), PageOffset: int32((q.Page - 1) * q.Size), //nolint:gosec // bounded by the handler
 	}
 	if t := strings.TrimSpace(q.Q); t != "" {

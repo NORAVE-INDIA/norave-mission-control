@@ -1,7 +1,7 @@
 /** The text file people keep their recovery codes in. */
 export function recoveryCodesText(codes: readonly string[], email: string): string {
   return [
-    "NORAVE Mission Control recovery codes",
+    "NORAVÉ Mission Control recovery codes",
     `For ${email}`,
     "",
     "Each code works once. Keep this file somewhere safe and private.",

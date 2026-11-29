@@ -6,6 +6,10 @@ name: CI and staging deploy
 
 # A push that changes only docs or Markdown runs nothing, to stay inside the free
 # 2,000 build minutes a month (spend rule, 2026-11-17).
+# Jobs run on the team Mac (self-hosted runner norave-mac), which uses none of the free minutes (owner,
+# 2026-11-30). Pull requests run on GitHub instead, so their code never runs on the Mac. Set the repository
+# variable RUNNER to ubuntu-latest to send every job back to GitHub when the Mac is away. Images are built
+# for linux/amd64 because Cloud Run needs it; Colima runs them through Rosetta on the Mac.
 on:
   push:
     branches: [stage]
@@ -37,7 +41,7 @@ jobs:
   #   first run runs everything.
   # The edge tests take seconds, so they run in this job instead of a job of their own.
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || vars.RUNNER || 'norave-mac' }}
     permissions:
       contents: read
       actions: read
@@ -82,7 +86,7 @@ jobs:
   backend:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || vars.RUNNER || 'norave-mac' }}
     defaults:
       run:
         working-directory: backend
@@ -91,6 +95,8 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
+          # Uploading this cache from the Mac took up to 9 minutes; the Mac keeps its own Go cache.
+          cache: ${{ runner.environment == 'github-hosted' }}
           cache-dependency-path: backend/go.sum
       - run: go build ./...
       - run: go vet ./...
@@ -113,7 +119,7 @@ jobs:
   frontend:
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || vars.RUNNER || 'norave-mac' }}
     defaults:
       run:
         working-directory: frontend
@@ -122,7 +128,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
+          # Same as Go: the cache upload is slow from the Mac, which keeps its own npm cache.
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
@@ -137,7 +144,7 @@ jobs:
       always() && !cancelled() && !contains(needs.*.result, 'failure') &&
       github.event_name == 'push' && github.ref == 'refs/heads/stage' && vars.GCP_PROJECT_ID != '' &&
       (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true')
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER || 'norave-mac' }}
     permissions:
       contents: read
       id-token: write
@@ -152,6 +159,8 @@ jobs:
       TAG: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v7
+      # Google settings live in this job's own temp folder, which the runner clean-up deletes, not the Mac's home.
+      - run: echo "CLOUDSDK_CONFIG=$RUNNER_TEMP/gcloud" >> "$GITHUB_ENV"
       - uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
@@ -159,31 +168,37 @@ jobs:
       - uses: google-github-actions/setup-gcloud@v3
       - run: gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
       - uses: docker/setup-buildx-action@v4
+        with:
+          # On the Mac, build with Docker itself: base images stay between builds instead of being
+          # downloaded into a throwaway builder every time. GitHub's servers keep the cached builder.
+          driver: ${{ runner.environment == 'github-hosted' && 'docker-container' || 'docker' }}
 
       - name: Build and push the API image
         if: needs.changes.outputs.backend == 'true'
         uses: docker/build-push-action@v7
         with:
           context: backend
+          platforms: linux/amd64
           push: true
           tags: ${{ env.IMAGES }}/mc-api:${{ env.TAG }}
           build-args: VERSION=${{ env.TAG }}
-          cache-from: type=gha,scope=mc-api
-          cache-to: type=gha,mode=max,scope=mc-api
+          cache-from: ${{ runner.environment == 'github-hosted' && 'type=gha,scope=mc-api' || '' }}
+          cache-to: ${{ runner.environment == 'github-hosted' && 'type=gha,mode=max,scope=mc-api' || '' }}
 
       - name: Build and push the website image
         if: needs.changes.outputs.frontend == 'true'
         uses: docker/build-push-action@v7
         with:
           context: frontend
+          platforms: linux/amd64
           push: true
           tags: ${{ env.IMAGES }}/mc-web:${{ env.TAG }}
           build-args: |
             NEXT_PUBLIC_API_URL=same-origin
             NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA
             NEXT_PUBLIC_STORE_URL=${{ vars.STAGING_STORE_URL }}
-          cache-from: type=gha,scope=mc-web
-          cache-to: type=gha,mode=max,scope=mc-web
+          cache-from: ${{ runner.environment == 'github-hosted' && 'type=gha,scope=mc-web' || '' }}
+          cache-to: ${{ runner.environment == 'github-hosted' && 'type=gha,mode=max,scope=mc-web' || '' }}
 
       - name: Run database migrations
         if: needs.changes.outputs.backend == 'true'
@@ -304,7 +319,7 @@ jobs:
     environment:
       name: production
       url: ${{ vars.PROD_MC_URL }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER || 'norave-mac' }}
     permissions:
       contents: read
       id-token: write
@@ -319,6 +334,8 @@ jobs:
       TAG: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v7
+      # Google settings live in this job's own temp folder, which the runner clean-up deletes, not the Mac's home.
+      - run: echo "CLOUDSDK_CONFIG=$RUNNER_TEMP/gcloud" >> "$GITHUB_ENV"
       - uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.PROD_GCP_WIF_PROVIDER }}
@@ -340,29 +357,35 @@ jobs:
           done
       - run: gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
       - uses: docker/setup-buildx-action@v4
+        with:
+          # On the Mac, build with Docker itself: base images stay between builds instead of being
+          # downloaded into a throwaway builder every time. GitHub's servers keep the cached builder.
+          driver: ${{ runner.environment == 'github-hosted' && 'docker-container' || 'docker' }}
 
       - name: Build and push the API image
         uses: docker/build-push-action@v7
         with:
           context: backend
+          platforms: linux/amd64
           push: true
           tags: ${{ env.IMAGES }}/mc-api:${{ env.TAG }}
           build-args: VERSION=${{ env.TAG }}
-          cache-from: type=gha,scope=mc-api
-          cache-to: type=gha,mode=max,scope=mc-api
+          cache-from: ${{ runner.environment == 'github-hosted' && 'type=gha,scope=mc-api' || '' }}
+          cache-to: ${{ runner.environment == 'github-hosted' && 'type=gha,mode=max,scope=mc-api' || '' }}
 
       - name: Build and push the website image
         uses: docker/build-push-action@v7
         with:
           context: frontend
+          platforms: linux/amd64
           push: true
           tags: ${{ env.IMAGES }}/mc-web:${{ env.TAG }}
           build-args: |
             NEXT_PUBLIC_API_URL=same-origin
             NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars.PROD_TURNSTILE_SITE_KEY }}
             NEXT_PUBLIC_STORE_URL=${{ vars.PROD_URL }}
-          cache-from: type=gha,scope=mc-web
-          cache-to: type=gha,mode=max,scope=mc-web
+          cache-from: ${{ runner.environment == 'github-hosted' && 'type=gha,scope=mc-web' || '' }}
+          cache-to: ${{ runner.environment == 'github-hosted' && 'type=gha,mode=max,scope=mc-web' || '' }}
 
       - name: Run database migrations
         run: |

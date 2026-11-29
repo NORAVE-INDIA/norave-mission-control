@@ -19,7 +19,7 @@ export function BrandFields({ values, errors, disabled, onChange }: Props) {
     <div className="@container">
       <div className="grid gap-5 @md:grid-cols-2">
         <FormField id={ids.name} label="Store name" error={errors["brand.name"]} hint={<LetterCount n={letters(values.name)} max={BRAND_MAX.name} />}>
-          <Input {...fieldProps(ids.name, errors["brand.name"], true)} data-site-field="brandName" value={values.name} disabled={disabled} placeholder="NORAVE" onChange={(e) => onChange({ ...values, name: e.target.value })} autoComplete="off" className={INPUT} />
+          <Input {...fieldProps(ids.name, errors["brand.name"], true)} data-site-field="brandName" value={values.name} disabled={disabled} placeholder="NORAVÉ" onChange={(e) => onChange({ ...values, name: e.target.value })} autoComplete="off" className={INPUT} />
         </FormField>
         <FormField id={ids.tagline} label="Line under the name" error={errors["brand.tagline"]} hint={<LetterCount n={letters(values.tagline)} max={BRAND_MAX.tagline} />}>
           <Input {...fieldProps(ids.tagline, errors["brand.tagline"], true)} value={values.tagline} disabled={disabled} placeholder="ESTD 2026" onChange={(e) => onChange({ ...values, tagline: e.target.value })} autoComplete="off" className={INPUT} />

@@ -1,6 +1,7 @@
 package site
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -101,6 +102,18 @@ func checkContact(in Contact) (map[string]any, map[string]string) {
 		"email": email, "phone": phone, "hours": hours,
 		"grievance": map[string]any{"name": gName, "designation": gRole, "email": gEmail, "phone": gPhone},
 	}, bad
+}
+
+// BrandName is the brand as the store shows it (NORAVÉ), from a published site payload; the starter's name when
+// nothing is published yet. Printed papers (the invoice) take the brand from here, never the GST trade name.
+func BrandName(payload []byte) string {
+	var doc map[string]any
+	if json.Unmarshal(payload, &doc) == nil {
+		if n := strings.TrimSpace(brandOf(doc).Name); n != "" {
+			return n
+		}
+	}
+	return brandOf(Starter()).Name
 }
 
 // brandOf and contactOf read a payload as the editor shows it.

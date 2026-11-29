@@ -32,7 +32,7 @@ export function TopPreview({ announcement, menu, brand }: Props) {
         ) : null}
         <div className="grid justify-items-center gap-2 border-t border-border px-3 py-2.5" data-testid="menu-preview">
           <div className="grid justify-items-center gap-0.5" data-testid="brand-preview">
-            <p className="font-wordmark text-xs tracking-[0.3em] text-foreground uppercase">{brand.name.trim() || "NORAVE"}</p>
+            <p className="font-wordmark text-xs tracking-[0.3em] text-foreground uppercase">{brand.name.trim() || "NORAVÉ"}</p>
             {brand.tagline.trim() ? <p className="tracking-label text-[0.5rem] uppercase text-muted-foreground">{brand.tagline.trim()}</p> : null}
           </div>
           {links.length > 0 ? (

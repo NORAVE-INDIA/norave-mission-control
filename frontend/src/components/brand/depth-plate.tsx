@@ -11,8 +11,6 @@ import { BrandRule } from "./brand-rule";
 type Props = {
   /** A photo in public/brand, for example "/brand/boots.webp". */
   src: string;
-  /** Small editorial plate number, for example "No. 01". */
-  plate: string;
   eyebrow: string;
   title: string;
   subtitle?: string;
@@ -44,7 +42,7 @@ const ZOOM_SPRING = { stiffness: 50, damping: 20, mass: 1 };
  * zooms the photo while the horse turns; the pointer tilts the whole plate a few
  * degrees so the layers separate in 3D. Still for people who ask for less motion.
  */
-export function DepthPlate({ src, plate, eyebrow, title, subtitle, heading = "p", className, priority, mark = "night-light", focus = "50% 50%", hover = "tilt" }: Props) {
+export function DepthPlate({ src, eyebrow, title, subtitle, heading = "p", className, priority, mark = "night-light", focus = "50% 50%", hover = "tilt" }: Props) {
   const ref = useRef<HTMLElement>(null);
   const still = useReducedMotion() ?? false;
 
@@ -108,7 +106,7 @@ export function DepthPlate({ src, plate, eyebrow, title, subtitle, heading = "p"
             style={still ? undefined : { y: wordsY, opacity: wordsFade }}
           >
             <p className="brand-rise tracking-label text-[0.65rem] uppercase opacity-80">
-              {plate} <span className="mx-2 opacity-60">·</span> {eyebrow}
+              {eyebrow}
             </p>
             <Heading className="brand-rise font-luxe max-w-2xl text-3xl leading-[1.05] font-light text-balance sm:text-5xl lg:text-6xl [animation-delay:120ms]">
               {title}

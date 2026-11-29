@@ -114,8 +114,19 @@ func (s *Service) Cancel(ctx context.Context, a Actor, id, reason string) (Cance
 			if _, err := q.CancelPackedOrder(ctx, dbq.CancelPackedOrderParams{OrderID: id, Actor: actorOf(a), Note: reason, ExpectedVersion: v(o.Version)}); err != nil {
 				return err
 			}
+			after := map[string]any{"number": v(o.Number), "status": "cancelled", "reason": reason}
+			// Its invoice was issued at packing; nothing has left us, so it is cancelled with the order (13c-1).
+			if s.inv != nil {
+				number, err := s.inv.CancelForOrder(ctx, q, invoiceActor(a), v(o.Number), "Order cancelled before it left us: "+reason)
+				if err != nil {
+					return err
+				}
+				if number != "" {
+					after["invoice_cancelled"] = number
+				}
+			}
 			return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionPackedCancelled, Entity: "order", EntityID: id,
-				Before: map[string]any{"number": v(o.Number), "status": "packed"}, After: map[string]any{"number": v(o.Number), "status": "cancelled", "reason": reason}})
+				Before: map[string]any{"number": v(o.Number), "status": "packed"}, After: after})
 		})
 		if err != nil {
 			return Cancelled{}, moveErr(err)

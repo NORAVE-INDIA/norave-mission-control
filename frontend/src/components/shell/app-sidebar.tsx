@@ -19,6 +19,8 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 
+import { BrandLockup } from "@/components/brand/brand-lockup";
+
 import { NAV, activeHref } from "./nav";
 
 function onHashMove(change: () => void) {
@@ -57,12 +59,8 @@ export function AppSidebar() {
   return (
     <Sidebar>
       <SidebarHeader className="h-16 justify-center border-b border-sidebar-border px-4">
-        <Link href="/" onClick={closeOnPhone} className="flex items-center gap-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <span aria-hidden className="size-2 rotate-45 bg-ink" />
-          <span className="flex flex-col leading-none">
-            <span className="tracking-wordmark font-display text-sm uppercase text-ink">NORAVÉ</span>
-            <span className="tracking-label mt-1.5 text-[0.55rem] uppercase text-muted-foreground">Mission Control</span>
-          </span>
+        <Link href="/" onClick={closeOnPhone} className="outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <BrandLockup />
         </Link>
       </SidebarHeader>
 

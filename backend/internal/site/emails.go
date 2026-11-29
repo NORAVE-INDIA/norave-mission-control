@@ -45,7 +45,7 @@ const (
 	defaultMaxValue = 80
 )
 
-var emailKinds = []emailKind{
+var emailKinds = append([]emailKind{
 	{
 		Key:     "invoice",
 		Title:   "Invoice email",
@@ -62,6 +62,73 @@ var emailKinds = []emailKind{
 			// Empty when the seller has no invoice email, so the sentence only appears when replies can arrive.
 			{Name: "reply_line", Label: "Reply note", Sample: "If anything on it looks wrong, reply to this email.", Max: 200},
 		},
+	},
+}, orderEmailKinds...)
+
+// The order emails (13b-2d) are sent by the store, which fills the details in and keeps these same words as its
+// default (store internal/checkout/order_emails.json; TestOrderEmailDefaultsMatchTheStore keeps the two equal).
+// The first paragraph of the body is the email's title.
+var (
+	orderNumberDetail  = emailDetail{Name: "order_number", Label: "Order number", Sample: "NRV-1042"}
+	customerNameDetail = emailDetail{Name: "customer_name", Label: "Customer name", Sample: "Harpreet Kaur"}
+)
+
+var orderEmailKinds = []emailKind{
+	{
+		Key: "order_paid", Title: "Order confirmed email",
+		When:    "Sent by the store when a shopper's payment goes through. The store sets the first paragraph as the email's title.",
+		Subject: "Order {order_number} confirmed",
+		Body:    "Thank you.\n\nYour order is confirmed. We email you again when it leaves us, with the courier and the tracking number.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail},
+	},
+	{
+		Key: "order_unfilled", Title: "Could not be filled email",
+		When:    "Sent by the store when the last pieces went to someone else while the shopper paid, with a full refund. The store sets the first paragraph as the email's title.",
+		Subject: "Your order {order_number} could not be filled",
+		Body:    "We are sorry.\n\nThe last pieces were taken by someone else while you paid, so we could not fill this order. We are sending your money back in full to the way you paid. Banks usually show it within 5 to 7 working days.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail},
+	},
+	{
+		Key: "order_cancelled", Title: "Cancelled and refunded email",
+		When:    "Sent when an order is cancelled from its page and refunded in full. The store sets the first paragraph as the email's title.",
+		Subject: "Your order {order_number} is cancelled",
+		Body:    "Your order is cancelled.\n\nWe have cancelled this order and are sending your money back in full to the way you paid. Banks usually show it within 5 to 7 working days.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail},
+	},
+	{
+		Key: "order_shipped", Title: "On its way email",
+		When:    "Sent when an order is dispatched with its courier and tracking number. The store sets the first paragraph as the email's title.",
+		Subject: "Your order {order_number} is on its way",
+		Body:    "On its way.\n\nYour order has left us and is with {courier}, tracking number {tracking}. It is usually with you in a few days.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail, {Name: "courier", Label: "Courier", Sample: "Shiprocket"}, {Name: "tracking", Label: "Tracking number", Sample: "SR123456789", Required: true}},
+	},
+	{
+		Key: "order_tracking", Title: "New tracking number email",
+		When:    "Sent when the tracking of a parcel on its way is corrected. The store sets the first paragraph as the email's title.",
+		Subject: "New tracking number for order {order_number}",
+		Body:    "A new tracking number.\n\nThe tracking number of your parcel has changed. It is with {courier}, tracking number {tracking}.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail, {Name: "courier", Label: "Courier", Sample: "Shiprocket"}, {Name: "tracking", Label: "Tracking number", Sample: "SR123456789", Required: true}},
+	},
+	{
+		Key: "order_delivered", Title: "Delivered email",
+		When:    "Sent when an order is marked delivered. The store sets the first paragraph as the email's title.",
+		Subject: "Your order {order_number} is delivered",
+		Body:    "Delivered.\n\nYour order arrived on {delivered_on}. We hope it becomes a favourite. If anything is not right, reply to this email and we will help.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail, {Name: "delivered_on", Label: "Delivery day", Sample: "22 Nov 2026"}},
+	},
+	{
+		Key: "order_address", Title: "New delivery address email",
+		When:    "Sent when the address of an order is changed before packing. The store sets the first paragraph as the email's title.",
+		Subject: "New delivery address for order {order_number}",
+		Body:    "Your new address.\n\nYour order will now be delivered to {address}.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail, {Name: "address", Label: "New address", Sample: "Harpreet Kaur, 12 New Road, Noida, Uttar Pradesh 201301", Max: 300, Required: true}},
+	},
+	{
+		Key: "order_new_date", Title: "New dispatch date email",
+		When:    "Sent to each shopper who paid when their batch gets a new dispatch date. The store sets the first paragraph as the email's title.",
+		Subject: "A new dispatch date for order {order_number}",
+		Body:    "A new date.\n\nThe batch your piece is made in is running late, and we are sorry for the wait. Each piece below shows the day it now leaves us. If you would rather not wait, reply to this email and we will cancel your order and refund you in full.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail},
 	},
 }
 
