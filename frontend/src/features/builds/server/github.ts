@@ -27,15 +27,15 @@ let cached: { token: string; at: number } | null = null;
 
 async function token(): Promise<string> {
   if (cached && Date.now() - cached.at < 5 * 60_000) return cached.token;
-  const fromEnv = process.env.GITHUB_TOKEN?.trim();
-  const value = fromEnv || (await run("gh", ["auth", "token"], { timeout: 5000 })).stdout.trim();
+  const value = (await run("gh", ["auth", "token"], { timeout: 5000 })).stdout.trim();
   if (!value) throw new Error("no GitHub login on this Mac");
   cached = { token: value, at: Date.now() };
   return value;
 }
 
-export async function gh(path: string): Promise<Response> {
+export async function gh(path: string, method: "GET" | "POST" = "GET"): Promise<Response> {
   return fetch(`https://api.github.com${path}`, {
+    method,
     headers: { Authorization: `Bearer ${await token()}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
     cache: "no-store",
     signal: AbortSignal.timeout(10_000),

@@ -20,7 +20,7 @@ type GhRun = {
 };
 
 const RUNNER_DIR = join(homedir(), "actions-runner", "_diag");
-const SETTLE_MS = 1_500; // the runner writes many lines at once: wait for a pause
+const SETTLE_MS = 1_500; // the runner writes many lines at once: let a burst land first
 const MIN_GAP_MS = 5_000; // never ask GitHub more often than this, however busy the log is
 const SAFETY_MS = 3 * 60_000; // pull requests and the backup run on GitHub, not on the Mac
 const MAC_MS = 3_000;
@@ -45,15 +45,19 @@ export async function overview() {
   };
 }
 
-class Hub {
+type Deps = { fetchOverview: () => Promise<unknown>; readMac: () => Promise<unknown>; dir: string };
+
+export class Hub {
   private listeners = new Set<Send>();
   private last: { builds?: unknown; mac?: unknown } = {};
   private watcher: FSWatcher | null = null;
   private timers: ReturnType<typeof setInterval>[] = [];
   private settle: ReturnType<typeof setTimeout> | null = null;
   private lastAsk = 0;
-  private asking = false;
+  private inflight: Promise<unknown> | null = null;
   private again = false;
+
+  constructor(private deps: Deps) {}
 
   /** Adds a tab. It gets the latest news at once, then every change. Returns its goodbye. */
   join(send: Send): () => void {
@@ -65,11 +69,34 @@ class Hub {
       if (this.last.builds) send("builds", this.last.builds);
       if (this.last.mac) send("mac", this.last.mac);
     });
-    // A tab coming back from the background deserves fresh news, within the GitHub limit.
-    this.soon();
+    // A tab coming back from the background gets fresh news, unless the last answer is fresh already.
+    if (!this.fresh()) this.changed();
     return () => {
       if (this.listeners.delete(send) && this.listeners.size === 0) this.stop();
     };
+  }
+
+  /** The latest runs: the shared answer while fresh, else one new GitHub call that every tab also gets. */
+  latest(): Promise<unknown> {
+    if (this.inflight) return this.inflight;
+    return this.fresh() ? Promise.resolve(this.last.builds) : this.fetchNow();
+  }
+
+  /**
+   * Something happened on the runner. GitHub is asked once the burst has landed, and at most once
+   * per gap: a waiting call is never pushed back, so a step that prints without pause still updates.
+   */
+  changed() {
+    if (this.settle) return;
+    const wait = Math.max(SETTLE_MS, this.lastAsk + MIN_GAP_MS - Date.now());
+    this.settle = setTimeout(() => {
+      this.settle = null;
+      this.ask();
+    }, wait);
+  }
+
+  private fresh() {
+    return this.last.builds !== undefined && Date.now() - this.lastAsk < MIN_GAP_MS;
   }
 
   private start() {
@@ -77,7 +104,7 @@ class Hub {
     this.timers.push(
       setInterval(() => {
         this.watchRunner(); // the runner may have been set up, or its folder replaced, since
-        void this.ask();
+        this.ask();
       }, SAFETY_MS),
     );
     this.timers.push(setInterval(() => void this.readMac(), MAC_MS));
@@ -87,7 +114,7 @@ class Hub {
   private watchRunner() {
     if (this.watcher) return;
     try {
-      this.watcher = watch(RUNNER_DIR, () => this.soon());
+      this.watcher = watch(this.deps.dir, () => this.changed());
       this.watcher.on("error", () => {
         this.watcher?.close();
         this.watcher = null;
@@ -106,37 +133,36 @@ class Hub {
     this.settle = null;
   }
 
-  /** Asks GitHub once things have been quiet for a moment, and never twice within the gap. */
-  private soon() {
-    if (this.settle) clearTimeout(this.settle);
-    const wait = Math.max(SETTLE_MS, this.lastAsk + MIN_GAP_MS - Date.now());
-    this.settle = setTimeout(() => void this.ask(), wait);
-  }
-
-  private async ask() {
+  private ask() {
     if (this.listeners.size === 0) return;
-    if (this.asking) {
+    if (this.inflight) {
       this.again = true; // news arrived mid call: ask once more when it ends
       return;
     }
-    this.asking = true;
+    this.fetchNow().catch((err: unknown) => console.error("[builds]", err instanceof Error ? err.message : err));
+  }
+
+  private fetchNow(): Promise<unknown> {
     this.lastAsk = Date.now();
-    try {
-      this.broadcast("builds", await overview());
-    } catch (err) {
-      console.error("[builds]", err instanceof Error ? err.message : err);
-    } finally {
-      this.asking = false;
-      if (this.again) {
-        this.again = false;
-        this.soon();
-      }
-    }
+    this.inflight = this.deps
+      .fetchOverview()
+      .then((data) => {
+        this.broadcast("builds", data);
+        return data;
+      })
+      .finally(() => {
+        this.inflight = null;
+        if (this.again) {
+          this.again = false;
+          this.changed();
+        }
+      });
+    return this.inflight;
   }
 
   private async readMac() {
     try {
-      this.broadcast("mac", await macStats());
+      this.broadcast("mac", await this.deps.readMac());
     } catch {
       // A missed reading is replaced by the next one in a few seconds.
     }
@@ -150,4 +176,4 @@ class Hub {
 
 // One hub per server, kept across hot reloads so an old copy never keeps watching.
 const g = globalThis as unknown as { noraveBuildsHub?: Hub };
-export const hub = (g.noraveBuildsHub ??= new Hub());
+export const hub = (g.noraveBuildsHub ??= new Hub({ fetchOverview: overview, readMac: macStats, dir: RUNNER_DIR }));

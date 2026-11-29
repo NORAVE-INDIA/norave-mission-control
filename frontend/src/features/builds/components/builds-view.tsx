@@ -1,15 +1,17 @@
 "use client";
 
-import { ExternalLink, Hammer } from "lucide-react";
+import { CircleStop, ExternalLink, Hammer } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PillGroup } from "@/components/shared/pill-group";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-import { useBuilds, useBuildsStream, useRunJobs } from "../api/hooks";
+import { useBuilds, useBuildsStream, useCancelRun, useRunJobs } from "../api/hooks";
 import type { Overview, Repo, Run } from "../api/schemas";
 import { STATE_LABEL, ago, shortDuration, stateOf } from "../lib/status";
 import { JobLogView } from "./job-log";
@@ -45,6 +47,35 @@ function RunnerStatus({ runner }: { runner: Overview["runner"] | undefined }) {
   );
 }
 
+/** Stops a build that is still going, after a plain "are you sure". */
+function CancelRun({ run }: { run: Run }) {
+  const [open, setOpen] = useState(false);
+  const cancel = useCancelRun();
+  return (
+    <>
+      <Button variant="outline" size="sm" className="min-h-11 sm:min-h-0" onClick={() => setOpen(true)}>
+        <CircleStop aria-hidden />
+        Cancel build
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={(o) => {
+          if (!cancel.isPending) setOpen(o);
+          if (!o) cancel.reset();
+        }}
+        title="Cancel this build?"
+        description={`${APP_LABEL[run.repo]}: "${run.title}" stops where it is now, and the steps it has not reached will not run. You can run it again from GitHub.`}
+        confirmLabel="Cancel build"
+        pendingLabel="Cancelling"
+        pending={cancel.isPending}
+        destructive
+        error={cancel.error?.message ?? null}
+        onConfirm={() => cancel.mutate({ repo: run.repo, run: run.id }, { onSuccess: () => setOpen(false) })}
+      />
+    </>
+  );
+}
+
 function Summary({ run, now }: { run: Run; now: number }) {
   const state = stateOf(run.status, run.conclusion);
   const cell = "flex flex-col gap-1";
@@ -70,9 +101,12 @@ function Summary({ run, now }: { run: Run; now: number }) {
         <span className={label}>Total time</span>
         <span className="font-display text-lg text-foreground tabular-nums">{shortDuration(run.startedAt, run.status === "completed" ? run.updatedAt : null, now)}</span>
       </div>
-      <a href={run.url} target="_blank" rel="noreferrer" className="col-span-2 inline-flex min-h-11 items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground sm:ml-auto">
-        Open on GitHub <ExternalLink aria-hidden className="size-3.5" />
-      </a>
+      <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-2 sm:ml-auto">
+        {run.status !== "completed" ? <CancelRun run={run} /> : null}
+        <a href={run.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
+          Open on GitHub <ExternalLink aria-hidden className="size-3.5" />
+        </a>
+      </div>
     </div>
   );
 }
@@ -153,7 +187,7 @@ export function BuildsView() {
               ) : runs.length === 0 ? (
                 <p className="px-4 py-6 text-sm text-muted-foreground">No builds yet.</p>
               ) : (
-                <RunList runs={runs} selectedId={run?.id} now={now} onSelect={(r) => go({ run: `${r.repo}-${r.id}`, job: null })} />
+                <RunList runs={runs} selectedId={run?.id} now={builds.dataUpdatedAt} onSelect={(r) => go({ run: `${r.repo}-${r.id}`, job: null })} />
               )}
             </section>
           </div>

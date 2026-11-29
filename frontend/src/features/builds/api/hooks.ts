@@ -1,6 +1,6 @@
 "use client";
 
-import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { z } from "zod";
 
@@ -47,6 +47,19 @@ export function useJobLog(repo: Repo, job: number | undefined, finished: boolean
     queryFn: ({ signal }) => get(`?repo=${repo}&job=${job}`, logSchema, signal),
     enabled: Boolean(job) && finished,
     ...pushed,
+  });
+}
+
+/** Stops a run that is still going. The live stream then shows it as stopped. */
+export function useCancelRun() {
+  return useMutation({
+    mutationFn: async ({ repo, run }: { repo: Repo; run: number }) => {
+      const res = await fetch(`/api/builds?repo=${repo}&run=${run}`, { method: "POST", signal: AbortSignal.timeout(15_000) });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+        throw new Error(body?.error?.message ?? "The build could not be cancelled.");
+      }
+    },
   });
 }
 

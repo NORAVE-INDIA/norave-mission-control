@@ -2,7 +2,7 @@ import { connection } from "next/server";
 
 import { parseLog } from "@/features/builds/lib/parse-log";
 import { ORG, REPOS, type RepoKey, gh, ghJson, isLocalRequest } from "@/features/builds/server/github";
-import { overview } from "@/features/builds/server/hub";
+import { hub } from "@/features/builds/server/hub";
 import { macStats } from "@/features/builds/server/mac";
 
 /**
@@ -12,6 +12,7 @@ import { macStats } from "@/features/builds/server/mac";
  *   GET /api/builds?repo=mc&run=123     the jobs and steps of one run
  *   GET /api/builds?repo=mc&job=456     one job's log, split into its steps
  *   GET /api/builds?mac=1               this Mac's CPU, memory and disk, read locally (no GitHub call)
+ *   POST /api/builds?repo=mc&run=123    cancel a run that is still going
  * Open tabs get live news from /api/builds/stream instead of asking again and again.
  */
 type GhStep = { number: number; name: string; status: string; conclusion: string | null; started_at: string | null; completed_at: string | null };
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
       const repo = REPOS[repoKey as RepoKey];
       return run ? json(await jobs(repo, id)) : json(await log(repo, id));
     }
-    return json(await overview());
+    return json(await hub.latest());
   } catch (err) {
     console.error("[builds]", err instanceof Error ? err.message : err);
     return json({ error: { code: "GITHUB", message: "GitHub could not be reached. Check the internet and the GitHub login on this Mac." } }, 502);
@@ -70,4 +71,29 @@ async function log(repo: string, id: string) {
   if (res.status === 404 || res.status === 410) return { ready: false, steps: [], notes };
   if (!res.ok) throw new Error(`GitHub answered ${res.status} for the log of job ${id}`);
   return { ready: true, steps: parseLog(await res.text()), notes };
+}
+
+/** Cancels a run. Only from this page on this Mac: another site open in the browser cannot send it. */
+export async function POST(request: Request) {
+  await connection();
+  if (process.env.NODE_ENV !== "development" || !isLocalRequest(request)) return fail("This address does not exist.", 404);
+  const origin = request.headers.get("origin");
+  if (!origin || new URL(origin).host !== request.headers.get("host")) return fail("Cancel only from the Builds page.", 403);
+
+  const q = new URL(request.url).searchParams;
+  const repoKey = q.get("repo");
+  const run = q.get("run") ?? "";
+  if (!repoKey || !Object.hasOwn(REPOS, repoKey)) return fail("Pick Mission Control or the store.", 400);
+  if (!/^\d{1,20}$/.test(run)) return fail("That build number is not valid.", 400);
+  try {
+    const res = await gh(`/repos/${ORG}/${REPOS[repoKey as RepoKey]}/actions/runs/${run}/cancel`, "POST");
+    // 409: GitHub says the run already finished, so there is nothing left to stop.
+    if (res.status === 409) return fail("This build has already finished.", 409);
+    if (!res.ok) throw new Error(`GitHub answered ${res.status} when cancelling run ${run}`);
+    hub.changed();
+    return json({ cancelled: true }, 202);
+  } catch (err) {
+    console.error("[builds]", err instanceof Error ? err.message : err);
+    return json({ error: { code: "GITHUB", message: "GitHub could not cancel this build. Try again, or cancel it on GitHub." } }, 502);
+  }
 }
