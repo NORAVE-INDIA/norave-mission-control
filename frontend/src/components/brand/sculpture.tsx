@@ -81,8 +81,9 @@ export function Sculpture({ shape, className, scroll = true }: Props) {
           {Array.from({ length: s.stitch.count }, (_, i) => {
             // Stitches sit on the same oval as the slices: wide side to side, longer front to back.
             const a = (2 * Math.PI * i) / s.stitch.count;
-            const x = s.stitch.r * Math.sin(a);
-            const z = s.stitch.r * Math.cos(a) * s.oval;
+            // Rounded so the server and browser print the same value (no hydration mismatch).
+            const x = +(s.stitch.r * Math.sin(a)).toFixed(4);
+            const z = +(s.stitch.r * Math.cos(a) * s.oval).toFixed(4);
             return <span key={`d${i}`} className="stitch-dot" style={{ "--h": s.stitch.h, "--x": x, "--z": z } as React.CSSProperties} />;
           })}
         </div>
