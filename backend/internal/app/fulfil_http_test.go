@@ -170,6 +170,42 @@ func TestFulfilHTTP(t *testing.T) {
 		}
 	})
 
+	t.Run("a held order is not packed until released, and team notes stay with the team", func(t *testing.T) {
+		held := paid()
+		if r := post(editor, held, "hold", map[string]any{"reason": "Check the address"}); r.code != 403 {
+			t.Errorf("editor hold: %d %s, want 403", r.code, r.body)
+		}
+		mustCode(t, "hold with no reason", post(ops, held, "hold", map[string]any{"reason": " "}), 422, "VALIDATION")
+		mustCode(t, "hold", post(ops, held, "hold", map[string]any{"reason": "Check the address"}), 200, "")
+		mustCode(t, "hold again", post(ops, held, "hold", map[string]any{"reason": "Another reason"}), 200, "")
+		r := post(ops, held, "pack", map[string]any{"version": version(held)})
+		mustCode(t, "pack while held", r, 409, "ON_HOLD")
+		if !strings.Contains(string(r.body), "Check the address") {
+			t.Errorf("the refusal names the reason: %s", r.body)
+		}
+		inHeld := owner.b.get("/v1/orders?status=held&size=100")
+		mustCode(t, "held list", inHeld, 200, "")
+		toPack := owner.b.get("/v1/orders?status=paid&size=100")
+		if !strings.Contains(string(inHeld.body), held) || strings.Contains(string(toPack.body), held) {
+			t.Errorf("a held order shows under On hold only")
+		}
+		mustCode(t, "note", post(ops, held, "notes", map[string]any{"body": "Shopper asked to call before dispatch"}), 200, "")
+		if f := finance.b.get("/v1/orders/" + held); !strings.Contains(string(f.body), "Shopper asked to call") || !strings.Contains(string(f.body), "Check the address") {
+			t.Errorf("finance sees the hold and the note: %s", f.body)
+		}
+		if ed := editor.b.get("/v1/orders/" + held); strings.Contains(string(ed.body), "Shopper asked to call") {
+			t.Errorf("an editor sees a team note")
+		}
+		mustCode(t, "release", post(ops, held, "release", map[string]any{}), 200, "")
+		mustCode(t, "release again", post(ops, held, "release", map[string]any{}), 200, "")
+		mustCode(t, "pack after release", post(ops, held, "pack", map[string]any{"version": version(held)}), 200, "")
+		for _, action := range []string{"order.held", "order.released", "order.noted"} {
+			if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE entity_id = $1 AND action = $2`, held, action); n != 1 {
+				t.Errorf("%s audit rows = %d, want 1", action, n)
+			}
+		}
+	})
+
 	t.Run("a batch waits for an order that also waits for another batch, and says so", func(t *testing.T) {
 		prod := e.queryStr(`INSERT INTO catalog.products (slug, name, status, sell_state) VALUES ($1, $2, 'active', 'preorder') RETURNING id::text`,
 			e.prefix+"two-batches", e.prefix+"Two batches")
