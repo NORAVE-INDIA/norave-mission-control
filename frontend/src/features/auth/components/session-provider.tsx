@@ -60,7 +60,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }
   if (isPending || signedOut) return <ShellSkeleton />;
   return (
-    <div className="mx-auto flex min-h-dvh max-w-md flex-col items-start justify-center gap-4 px-4">
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
       <h1 className="font-display text-2xl text-foreground">We could not check your sign in.</h1>
       <p className="text-sm text-muted-foreground">{errorMessage(error)}</p>
       <Button className="h-11 px-5" disabled={isFetching} onClick={() => void refetch()}>

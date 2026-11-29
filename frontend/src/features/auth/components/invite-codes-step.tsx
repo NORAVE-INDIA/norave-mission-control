@@ -50,7 +50,7 @@ export function InviteCodesStep({ codes, email, onContinue }: Props) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col items-center gap-1.5 text-center">
         <p className="tracking-label text-[0.65rem] uppercase text-muted-foreground">Step 3 of 3</p>
         <h1 className="font-display text-2xl text-foreground">Save your recovery codes</h1>
         <p className="text-sm text-muted-foreground">If you lose your phone, each of these codes lets you in once. They are shown only now, so keep them somewhere safe.</p>

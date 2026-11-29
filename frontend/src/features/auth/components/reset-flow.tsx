@@ -19,7 +19,7 @@ const LINK = "inline-flex min-h-11 items-center text-sm text-muted-foreground un
 /** A page for a reset link that cannot be used, with the way forward. */
 function ResetUnavailable({ text }: { text: string }) {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col items-center gap-4 text-center">
       <h1 className="font-display text-2xl text-foreground">This link cannot be used</h1>
       <p className="text-sm text-muted-foreground">{text}</p>
       <Link href="/login/forgot" className={cn(buttonVariants(), "h-11 w-full")}>
@@ -48,7 +48,7 @@ export function ResetFlow({ token }: { token: string }) {
   }
   if (reset.isSuccess) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col items-center gap-4 text-center">
         <h1 className="font-display text-2xl text-foreground">Your password is changed</h1>
         <p className="text-sm text-muted-foreground">You were signed out on every device. Sign in with your new password.</p>
         <Link href="/login" className={cn(buttonVariants(), "h-11 w-full")}>
@@ -78,7 +78,7 @@ export function ResetFlow({ token }: { token: string }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col items-center gap-1.5 text-center">
         <h1 className="font-display text-2xl text-foreground">Choose a new password</h1>
         <p className="text-sm text-muted-foreground">For {info.data.email}. You will be signed out on every device and can sign in with the new password straight away.</p>
       </div>
