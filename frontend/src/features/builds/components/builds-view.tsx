@@ -38,7 +38,16 @@ function useNow(live: boolean): number {
 }
 
 function RunnerStatus({ runner }: { runner: Overview["runner"] | undefined }) {
-  const label = !runner ? "Mac runner not found" : !runner.online ? "Mac offline, builds wait" : runner.busy ? "Mac is building" : "Mac online";
+  const total = runner?.total ?? 1;
+  const label = !runner
+    ? "Mac runner not found"
+    : !runner.online
+      ? "Mac offline, builds wait"
+      : total > 1
+        ? `Mac: ${runner.building ?? 0} of ${total} building`
+        : runner.busy
+          ? "Mac is building"
+          : "Mac online";
   return (
     <span className="inline-flex items-center gap-2 border border-border px-3 py-1.5 text-xs text-foreground">
       <span aria-hidden className={cn("size-2 rounded-full", runner?.online ? (runner.busy ? "bg-foreground" : "bg-success") : "bg-danger")} />

@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { type LogStep, parseLog } from "../lib/parse-log";
+import { RUNNER_FOLDERS } from "../lib/runner";
 
 /**
  * Live log of the job the team Mac is running now. GitHub's public API hands a log over only once
@@ -13,11 +14,11 @@ import { type LogStep, parseLog } from "../lib/parse-log";
  * File names are <timeline>_<record>_<page>.log. The job's own record starts with "Current runner
  * version"; the per step records beside it repeat parts of it and are ignored.
  */
-export const RUNNER_PAGES = join(homedir(), "actions-runner", "_diag", "pages");
+export const RUNNER_PAGES = RUNNER_FOLDERS.map((f) => join(homedir(), f, "_diag", "pages"));
 
 const NAME = /^([0-9a-f-]{36})_([0-9a-f-]{36})_(\d+)\.log$/;
 
-const JOB_START = /^﻿?\S+Z Current runner version/;
+const JOB_START = /^\uFEFF?\S+Z Current runner version/;
 
 type Page = { record: string; page: number; file: string };
 
@@ -40,10 +41,19 @@ export function belongsTo(log: string, repo: string, job: string): boolean {
 
 /** The running job's steps so far, or null when the Mac is not running that job right now. */
 export async function readLive(repo: string, job: string): Promise<LogStep[] | null> {
-  const names = await readdir(RUNNER_PAGES).catch(() => [] as string[]);
+  // Each runner keeps its own pages; the job is looked for in every one of them.
+  for (const dir of RUNNER_PAGES) {
+    const steps = await readLiveIn(dir, repo, job);
+    if (steps) return steps;
+  }
+  return null;
+}
+
+async function readLiveIn(dir: string, repo: string, job: string): Promise<LogStep[] | null> {
+  const names = await readdir(dir).catch(() => [] as string[]);
   const found: Page[] = names.flatMap((n) => {
     const m = NAME.exec(n);
-    return m ? [{ record: m[2]!, page: Number(m[3]), file: join(RUNNER_PAGES, n) }] : [];
+    return m ? [{ record: m[2]!, page: Number(m[3]), file: join(dir, n) }] : [];
   });
   // The runner uploads and deletes a page at any moment: a page gone mid read is simply skipped,
   // and the next update (about a second later) reads whatever is there then.

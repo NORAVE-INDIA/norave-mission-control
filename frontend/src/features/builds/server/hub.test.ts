@@ -6,7 +6,7 @@ const NO_DIR = "/nonexistent-runner-folder";
 
 function setup(fetchMs = 0) {
   const fetchOverview = vi.fn(() => new Promise((r) => setTimeout(() => r({ runs: [] }), fetchMs)));
-  const hub = new Hub({ fetchOverview, readMac: vi.fn(async () => ({ cpu: 1 })), dir: NO_DIR });
+  const hub = new Hub({ fetchOverview, readMac: vi.fn(async () => ({ cpu: 1 })), dirs: [NO_DIR] });
   const got: string[] = [];
   const leave = hub.join((event) => got.push(event));
   return { hub, fetchOverview, got, leave };

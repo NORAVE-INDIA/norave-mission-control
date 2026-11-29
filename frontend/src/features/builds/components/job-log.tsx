@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 import { useJobLog } from "../api/hooks";
 import type { Job, JobLog, Repo, Step } from "../api/schemas";
-import { RUNNER } from "../lib/runner";
+import { isMac } from "../lib/runner";
 import type { LogLine, Tone } from "../lib/parse-log";
 import { jobLabel, pairSteps, shortDuration, stateOf, stepLabel, type State } from "../lib/status";
 import { StateIcon } from "./state-icon";
@@ -140,7 +140,7 @@ function rowsOf(job: Job, log: JobLog | undefined, now: number): Row[] {
 export function JobLogView({ repo, job, now }: { repo: Repo; job: Job; now: number }) {
   const finished = job.status === "completed";
   // A job running on the team Mac is read live there; one on GitHub's servers waits for the full log.
-  const live = !finished && job.runner === RUNNER ? job.name : null;
+  const live = !finished && isMac(job.runner) ? job.name : null;
   const log = useJobLog(repo, job.id, finished, live);
   const rows = rowsOf(job, log.data, now);
   return (
@@ -149,7 +149,7 @@ export function JobLogView({ repo, job, now }: { repo: Repo; job: Job; now: numb
         <StateIcon state={stateOf(job.status, job.conclusion)} />
         <h2 className="font-display text-lg text-foreground">{jobLabel(job.name)}</h2>
         <span className="text-xs text-muted-foreground">
-          {[job.runner === "norave-mac" ? "On the team Mac" : job.runner ? `On ${job.runner}` : null, shortDuration(job.startedAt, job.completedAt, now)].filter(Boolean).join(" · ")}
+          {[isMac(job.runner) ? "On the team Mac" : job.runner ? `On ${job.runner}` : null, shortDuration(job.startedAt, job.completedAt, now)].filter(Boolean).join(" · ")}
         </span>
         <a href={job.url} target="_blank" rel="noreferrer" className="ml-auto inline-flex min-h-11 items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
           Open on GitHub <ExternalLink aria-hidden className="size-3.5" />
