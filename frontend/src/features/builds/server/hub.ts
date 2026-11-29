@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { ORG, REPOS, RUNNER, ghJson } from "./github";
-import { RUNNER_OUT } from "./live";
+import { RUNNER_PAGES } from "./live";
 import { macStats } from "./mac";
 
 /**
@@ -204,4 +204,4 @@ export class Hub {
 
 // One hub per server, kept across hot reloads so an old copy never keeps watching.
 const g = globalThis as unknown as { noraveBuildsHub?: Hub };
-export const hub = (g.noraveBuildsHub ??= new Hub({ fetchOverview: overview, readMac: macStats, dir: RUNNER_DIR, liveLog: RUNNER_OUT }));
+export const hub = (g.noraveBuildsHub ??= new Hub({ fetchOverview: overview, readMac: macStats, dir: RUNNER_DIR, liveLog: RUNNER_PAGES }));

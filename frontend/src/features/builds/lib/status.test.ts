@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Job } from "../api/schemas";
-import { ago, columns, jobLabel, pairSteps, shortDuration, stateOf, stepLabel } from "./status";
+import { ago, columns, isStuck, jobLabel, pairSteps, shortDuration, stateOf, stepLabel } from "./status";
 
 const job = (name: string): Job => ({ id: name.length, name, status: "completed", conclusion: "success", runner: null, startedAt: null, completedAt: null, url: "", steps: [] });
 
@@ -62,9 +62,23 @@ describe("builds status", () => {
     expect(rows.map((r) => [r.step?.name, r.log?.title])).toEqual([["Set up job", undefined], ["Test", "Run npm test"]]);
   });
 
+  it("calls a build stuck only when it waited three minutes while the Mac was online and free", () => {
+    const now = Date.parse("2026-11-30T10:00:00Z");
+    const queued = { status: "queued", startedAt: "2026-11-30T09:56:00Z" };
+    const free = { online: true, busy: false };
+    expect(isStuck(queued, free, now)).toBe(true);
+    expect(isStuck({ ...queued, startedAt: "2026-11-30T09:58:30Z" }, free, now)).toBe(false); // not long enough
+    expect(isStuck(queued, { online: true, busy: true }, now)).toBe(false); // the Mac is on another job
+    expect(isStuck(queued, { online: false, busy: false }, now)).toBe(false); // the Mac is away: it waits, it is not stuck
+    expect(isStuck(queued, null, now)).toBe(false);
+    expect(isStuck({ ...queued, status: "in_progress" }, free, now)).toBe(false);
+    expect(isStuck({ ...queued, status: "completed" }, free, now)).toBe(false);
+  });
+
   it("names jobs and steps in plain words", () => {
     expect(jobLabel("deploy-staging")).toBe("Deploy staging");
-    expect(stepLabel("Run npm test")).toBe("npm test");
+    expect(stepLabel("Run npm test")).toBe("Run npm test");
+    expect(stepLabel("Run database migrations")).toBe("Run database migrations");
     expect(stepLabel("Post job cleanup")).toBe("Clean up");
     expect(stepLabel("Run '/Users/someone/actions-runner/cleanup.sh'")).toBe("Tidy up the Mac");
     expect(stepLabel("Set up job")).toBe("Set up job");

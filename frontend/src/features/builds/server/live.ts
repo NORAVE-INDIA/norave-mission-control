@@ -1,4 +1,4 @@
-import { open, stat } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -6,43 +6,49 @@ import { type LogStep, parseLog } from "../lib/parse-log";
 
 /**
  * Live log of the job the team Mac is running now. GitHub's public API hands a log over only once
- * the job ends, so the runner also prints every line to its own output file
- * (ACTIONS_RUNNER_PRINT_LOG_TO_STDOUT in ~/actions-runner/.env). The clean up empties the file after
- * each job, so it only ever holds the current job.
+ * the job ends, but while a job runs the runner keeps the whole job log in its pages folder, in the
+ * same format, flushed a few lines at a time. It uploads and deletes the files when the job ends,
+ * so they only ever hold the current job.
+ *
+ * File names are <timeline>_<record>_<page>.log. The job's own record starts with "Current runner
+ * version"; the per step records beside it repeat parts of it and are ignored.
  */
-export const RUNNER_OUT = join(homedir(), "Library", "Logs", "actions.runner.NORAVE-INDIA.norave-mac", "stdout.log");
+export const RUNNER_PAGES = join(homedir(), "actions-runner", "_diag", "pages");
 
-// Plenty for one job's log; a runaway job's oldest lines are dropped rather than read whole.
-const MAX_BYTES = 8 * 1024 * 1024;
-const LOG_LINE = /^﻿?\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z /;
-const RUNNING = /: Running job: (.+)$/;
+const NAME = /^([0-9a-f-]{36})_([0-9a-f-]{36})_(\d+)\.log$/;
 
-/** The log lines of the job named `job`, split into steps, when it is the one the Mac runs now. */
-export function liveSteps(output: string, job: string): LogStep[] | null {
-  const lines = output.split(/\r?\n/);
-  let from = -1;
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const m = RUNNING.exec(lines[i]!);
-    if (m) {
-      if (m[1]!.trim() !== job) return null; // the Mac is on another job
-      from = i + 1;
-      break;
-    }
-  }
-  if (from < 0) return null;
-  return parseLog(lines.slice(from).filter((l) => LOG_LINE.test(l)).join("\n"));
+const JOB_START = /^﻿?\S+Z Current runner version/;
+
+type Page = { record: string; page: number; file: string };
+
+/** The job log from a set of page files: the job record's pages in order, joined. */
+export function joinJobPages(pages: { record: string; page: number; text: string }[]): string | null {
+  const job = pages.find((p) => p.page === 1 && JOB_START.test(p.text));
+  if (!job) return null;
+  return pages
+    .filter((p) => p.record === job.record)
+    .sort((a, b) => a.page - b.page)
+    .map((p) => p.text)
+    .join("");
 }
 
-export async function readLive(job: string): Promise<LogStep[] | null> {
-  const size = await stat(RUNNER_OUT).then((s) => s.size).catch(() => 0);
-  if (size === 0) return null;
-  const file = await open(RUNNER_OUT, "r");
-  try {
-    const length = Math.min(size, MAX_BYTES);
-    const buf = Buffer.alloc(length);
-    await file.read(buf, 0, length, size - length);
-    return liveSteps(buf.toString("utf8"), job);
-  } finally {
-    await file.close();
-  }
+/** True when the joined log belongs to `job` of `repo` (names the runner prints in every job log). */
+export function belongsTo(log: string, repo: string, job: string): boolean {
+  const name = /Complete job name: (.+)/.exec(log)?.[1]?.trim();
+  return name === job && log.includes(`NORAVE-INDIA/${repo}`);
+}
+
+/** The running job's steps so far, or null when the Mac is not running that job right now. */
+export async function readLive(repo: string, job: string): Promise<LogStep[] | null> {
+  const names = await readdir(RUNNER_PAGES).catch(() => [] as string[]);
+  const found: Page[] = names.flatMap((n) => {
+    const m = NAME.exec(n);
+    return m ? [{ record: m[2]!, page: Number(m[3]), file: join(RUNNER_PAGES, n) }] : [];
+  });
+  // The runner uploads and deletes a page at any moment: a page gone mid read is simply skipped,
+  // and the next update (about a second later) reads whatever is there then.
+  const pages = await Promise.all(found.map(async (p) => ({ ...p, text: await readFile(p.file, "utf8").catch(() => "") })));
+  const log = joinJobPages(pages.filter((p) => p.text));
+  if (!log || !belongsTo(log, repo, job)) return null;
+  return parseLog(log);
 }

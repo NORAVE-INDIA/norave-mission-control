@@ -11,9 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-import { useBuilds, useBuildsStream, useCancelRun, useRunJobs } from "../api/hooks";
+import { useBuilds, useBuildsStream, useRunAction, useRunJobs } from "../api/hooks";
 import type { Overview, Repo, Run } from "../api/schemas";
-import { STATE_LABEL, ago, shortDuration, stateOf } from "../lib/status";
+import { STATE_LABEL, ago, isStuck, shortDuration, stateOf } from "../lib/status";
 import { JobLogView } from "./job-log";
 import { MacPanel } from "./mac-panel";
 import { RunGraph } from "./run-graph";
@@ -50,7 +50,7 @@ function RunnerStatus({ runner }: { runner: Overview["runner"] | undefined }) {
 /** Stops a build that is still going, after a plain "are you sure". */
 function CancelRun({ run }: { run: Run }) {
   const [open, setOpen] = useState(false);
-  const cancel = useCancelRun();
+  const cancel = useRunAction("cancel");
   return (
     <>
       <Button variant="outline" size="sm" className="min-h-11 sm:min-h-0" onClick={() => setOpen(true)}>
@@ -73,6 +73,25 @@ function CancelRun({ run }: { run: Run }) {
         onConfirm={() => cancel.mutate({ repo: run.repo, run: run.id }, { onSuccess: () => setOpen(false) })}
       />
     </>
+  );
+}
+
+/** Says plainly when a build is stuck in GitHub's queue, and starts it again in one tap. */
+function StuckNotice({ run, now }: { run: Run; now: number }) {
+  const restart = useRunAction("restart");
+  const minutes = Math.floor((now - Date.parse(run.startedAt)) / 60_000);
+  return (
+    <div role="status" className="flex flex-col gap-3 border border-danger/40 bg-danger/10 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <div className="text-sm text-foreground">
+        <p>This build has waited {minutes} minutes although the Mac is online and free.</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          {restart.error ? restart.error.message : "GitHub sometimes hands a build to a connection the Mac no longer has, and then it never starts. Starting it again fixes that."}
+        </p>
+      </div>
+      <Button size="sm" className="min-h-11 shrink-0 sm:min-h-0" disabled={restart.isPending} onClick={() => restart.mutate({ repo: run.repo, run: run.id })}>
+        {restart.isPending ? "Starting again" : "Start it again"}
+      </Button>
+    </div>
   );
 }
 
@@ -111,7 +130,7 @@ function Summary({ run, now }: { run: Run; now: number }) {
   );
 }
 
-function RunDetail({ run, jobParam, now, onJob }: { run: Run; jobParam: number | undefined; now: number; onJob: (id: number) => void }) {
+function RunDetail({ run, runner, jobParam, now, onJob }: { run: Run; runner: Overview["runner"] | undefined; jobParam: number | undefined; now: number; onJob: (id: number) => void }) {
   const { data, isPending, isError, error } = useRunJobs(run.repo, run.id);
   const jobs = data?.jobs ?? [];
   // The chosen job, else the one that failed, else the one at work, else the first.
@@ -122,6 +141,7 @@ function RunDetail({ run, jobParam, now, onJob }: { run: Run; jobParam: number |
     jobs[0];
   return (
     <div className="flex min-w-0 flex-col gap-4">
+      {isStuck(run, runner, now) ? <StuckNotice run={run} now={now} /> : null}
       <Summary run={run} now={now} />
       <section className="border border-border px-4 py-5 sm:px-5">
         <h2 className="tracking-label mb-4 text-[0.6rem] uppercase text-muted-foreground">Jobs</h2>
@@ -191,7 +211,7 @@ export function BuildsView() {
               )}
             </section>
           </div>
-          {run ? <RunDetail key={`${run.repo}-${run.id}`} run={run} jobParam={jobParam} now={now} onJob={(id) => go({ job: String(id) })} /> : null}
+          {run ? <RunDetail key={`${run.repo}-${run.id}`} run={run} runner={builds.data?.runner} jobParam={jobParam} now={now} onJob={(id) => go({ job: String(id) })} /> : null}
         </div>
       )}
     </div>
