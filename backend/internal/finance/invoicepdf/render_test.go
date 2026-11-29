@@ -173,6 +173,32 @@ func TestFontsCarryTheRupeeSign(t *testing.T) {
 	}
 }
 
+func TestSpecimenIsMarkedAsATest(t *testing.T) {
+	d := sample(t)
+	if got := titleOf(d); got != "Tax invoice NRV/26-27/00001" {
+		t.Errorf("title = %q", got)
+	}
+	d.Specimen = true
+	if got := titleOf(d); got != "Test, not a tax invoice" {
+		t.Errorf("specimen title = %q", got)
+	}
+	if p := (&page{d: d}); p.title() != "Test, not a tax invoice" {
+		t.Errorf("specimen heading = %q", p.title())
+	}
+}
+
+func TestItemParts(t *testing.T) {
+	for _, tt := range []struct{ in, name, rest string }{
+		{"Ranch Hat, M, Black, No. 07 of Batch 01", "Ranch Hat", "M, Black, No. 07 of Batch 01"},
+		{"Gift wrap", "Gift wrap", ""},
+		{"", "Item", ""},
+	} {
+		if n, r := itemParts(tt.in); n != tt.name || r != tt.rest {
+			t.Errorf("itemParts(%q) = %q, %q", tt.in, n, r)
+		}
+	}
+}
+
 func TestHelpers(t *testing.T) {
 	if got := percent(1200); got != "12%" {
 		t.Errorf("percent 1200 = %q", got)
