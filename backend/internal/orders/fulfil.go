@@ -99,6 +99,8 @@ func moveErr(err error) error {
 		return notFound()
 	case "NR060":
 		return fieldProblem(map[string]string{"tracking": "Another order already has this tracking number."})
+	case "NR062":
+		return fieldProblem(map[string]string{"state_code": "This order has a GSTIN for another state, so the state stays the same."})
 	case "NR061":
 		return fieldProblem(map[string]string{"delivered_on": "Choose today or an earlier day, not before it left us."})
 	case "22023":

@@ -61,6 +61,7 @@ const EMAIL_KINDS: Record<string, string> = {
   shipped: "On its way email",
   delivered: "Delivered email",
   tracking: "New tracking number email",
+  address: "New delivery address email",
 };
 
 /** The tabs of the orders list, in the order the work flows. "" is every order. */

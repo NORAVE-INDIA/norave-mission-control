@@ -165,6 +165,12 @@ SELECT commerce.mc_ship_order(sqlc.arg(order_id)::uuid, sqlc.arg(actor)::text, s
 SELECT commerce.mc_deliver_order(sqlc.arg(order_id)::uuid, sqlc.arg(actor)::text, sqlc.arg(delivered_on)::date,
                                  sqlc.arg(expected_version)::int)::int AS version;
 
+-- name: ChangeAddress :one
+SELECT commerce.mc_change_address(sqlc.arg(order_id)::uuid, sqlc.arg(actor)::text, sqlc.arg(name)::text, sqlc.arg(phone)::text,
+                                  sqlc.arg(line1)::text, sqlc.arg(line2)::text, sqlc.arg(landmark)::text, sqlc.arg(city)::text,
+                                  sqlc.arg(state_code)::text, sqlc.arg(pincode)::text, sqlc.arg(note)::text, sqlc.arg(reason)::text,
+                                  sqlc.arg(expected_version)::int)::int AS version;
+
 -- name: CorrectTracking :one
 SELECT commerce.mc_correct_tracking(sqlc.arg(order_id)::uuid, sqlc.arg(actor)::text, sqlc.arg(courier)::text, sqlc.arg(awb)::text,
                                     sqlc.narg(track_url)::text, sqlc.arg(note)::text, sqlc.arg(expected_version)::int)::int AS version;

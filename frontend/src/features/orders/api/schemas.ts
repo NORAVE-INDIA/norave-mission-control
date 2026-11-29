@@ -42,6 +42,7 @@ export const addressSchema = z.object({
   landmark: text,
   city: text,
   state: text,
+  state_code: text,
   pincode: text,
   note: text,
   gstin: text,
@@ -134,6 +135,8 @@ export const orderDetailSchema = z.object({
   // Set while the order is held (13b-2a). Notes come only to people who see contact details.
   hold: z.object({ reason: z.string(), by: text, at: z.string() }).nullish().transform((v) => v ?? null),
   notes: z.array(z.object({ body: z.string(), by: text, at: z.string() })).nullish().transform((v) => v ?? []),
+  // The address form's states, sent only while the address can still be changed (13b-2b).
+  states: z.array(z.object({ code: z.string(), name: z.string() })).nullish().transform((v) => v ?? []),
 });
 export type OrderDetail = z.infer<typeof orderDetailSchema>;
 

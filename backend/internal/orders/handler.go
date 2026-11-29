@@ -93,6 +93,17 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		defer cancel()
 		reply(w, r, map[string]bool{"added": true}, s.AddNote(ctx, actor(r), chi.URLParam(r, "id"), in.Body))
 	})
+	// Change the address before packing (13b-2b): the same people who pack and dispatch.
+	fulfil.Post("/orders/{id}/address", func(w http.ResponseWriter, r *http.Request) {
+		var in AddressInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.ChangeAddress(ctx, actor(r), chi.URLParam(r, "id"), in)
+		reply(w, r, out, err)
+	})
 	fulfil.Post("/orders/{id}/ship", func(w http.ResponseWriter, r *http.Request) {
 		var in ShipInput
 		if !httpapi.Decode(w, r, &in) {

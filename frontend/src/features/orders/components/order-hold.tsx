@@ -10,22 +10,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useSession } from "@/features/auth/components/session-provider";
-import { ApiError, errorMessage } from "@/lib/api/client";
+import { errorMessage } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
 
 import { useOrderAction } from "../api/hooks";
 import type { OrderDetail } from "../api/schemas";
+import { type Done, type Errors, errorsOf } from "./order-parts";
 
 /** Hold an order and the team's own notes on it (S10a1-2, step 13b-2a). Neither ever reaches the shopper. */
 
-type Done = (message: string) => void;
-type Errors = Record<string, string>;
 
 const BUTTON = "h-11 px-4 sm:h-9";
 
-function errorsOf(err: unknown): Errors {
-  return err instanceof ApiError && err.fields ? err.fields : { form: errorMessage(err) };
-}
 
 function HoldForm({ order, onClose, onDone }: { order: OrderDetail; onClose: () => void; onDone: Done }) {
   const id = useId();

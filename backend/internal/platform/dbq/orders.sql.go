@@ -143,6 +143,50 @@ func (q *Queries) CancelPackedOrder(ctx context.Context, arg CancelPackedOrderPa
 	return version, err
 }
 
+const changeAddress = `-- name: ChangeAddress :one
+SELECT commerce.mc_change_address($1::uuid, $2::text, $3::text, $4::text,
+                                  $5::text, $6::text, $7::text, $8::text,
+                                  $9::text, $10::text, $11::text, $12::text,
+                                  $13::int)::int AS version
+`
+
+type ChangeAddressParams struct {
+	OrderID         string `json:"order_id"`
+	Actor           string `json:"actor"`
+	Name            string `json:"name"`
+	Phone           string `json:"phone"`
+	Line1           string `json:"line1"`
+	Line2           string `json:"line2"`
+	Landmark        string `json:"landmark"`
+	City            string `json:"city"`
+	StateCode       string `json:"state_code"`
+	Pincode         string `json:"pincode"`
+	Note            string `json:"note"`
+	Reason          string `json:"reason"`
+	ExpectedVersion int32  `json:"expected_version"`
+}
+
+func (q *Queries) ChangeAddress(ctx context.Context, arg ChangeAddressParams) (int32, error) {
+	row := q.db.QueryRow(ctx, changeAddress,
+		arg.OrderID,
+		arg.Actor,
+		arg.Name,
+		arg.Phone,
+		arg.Line1,
+		arg.Line2,
+		arg.Landmark,
+		arg.City,
+		arg.StateCode,
+		arg.Pincode,
+		arg.Note,
+		arg.Reason,
+		arg.ExpectedVersion,
+	)
+	var version int32
+	err := row.Scan(&version)
+	return version, err
+}
+
 const correctTracking = `-- name: CorrectTracking :one
 SELECT commerce.mc_correct_tracking($1::uuid, $2::text, $3::text, $4::text,
                                     $5::text, $6::text, $7::int)::int AS version

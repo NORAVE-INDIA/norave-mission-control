@@ -13,13 +13,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useDelivery } from "@/features/delivery/api/delivery";
-import { ApiError, errorMessage } from "@/lib/api/client";
+
 import { formatDateIst } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { type ShipBody, type TrackingBody, useOrderStep } from "../api/hooks";
 import { HoldBar } from "./order-hold";
+import { type Done, type Errors, errorsOf, FieldNote } from "./order-parts";
 import type { Line, OrderDetail } from "../api/schemas";
 import { piecesText, todayIst } from "../lib/orders";
 
@@ -27,19 +28,10 @@ import { piecesText, todayIst } from "../lib/orders";
 
 const BUTTON = "h-11 px-4 sm:h-9";
 
-type Done = (message: string) => void;
-type Errors = Record<string, string>;
 
-function errorsOf(err: unknown): Errors {
-  return err instanceof ApiError && err.fields ? err.fields : { form: errorMessage(err) };
-}
 
 function Note({ children, tone = "muted" }: { children: React.ReactNode; tone?: "muted" | "danger" }) {
   return <p role={tone === "danger" ? "alert" : undefined} className={cn("text-sm", tone === "danger" ? "text-danger" : "text-muted-foreground")}>{children}</p>;
-}
-
-function FieldNote({ id, error, hint }: { id: string; error?: string; hint?: string }) {
-  return <p id={id} className={cn("text-xs", error ? "text-danger" : "text-muted-foreground")}>{error || hint || " "}</p>;
 }
 
 function batchLabel(n: number): string {

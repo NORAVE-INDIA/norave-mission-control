@@ -91,9 +91,11 @@ type Address struct {
 	Landmark string `json:"landmark"`
 	City     string `json:"city"`
 	State    string `json:"state"`
-	Pincode  string `json:"pincode"`
-	Note     string `json:"note"`
-	GSTIN    string `json:"gstin"`
+	// StateCode fills the address form's state choice (13b-2b).
+	StateCode string `json:"state_code"`
+	Pincode   string `json:"pincode"`
+	Note      string `json:"note"`
+	GSTIN     string `json:"gstin"`
 }
 
 // Line is one thing bought.
@@ -194,6 +196,8 @@ type Detail struct {
 	// Hold is set while the order is held (13b-2a). Notes are the team's own, only for people who see contact details.
 	Hold  *Hold  `json:"hold"`
 	Notes []Note `json:"notes"`
+	// States is the state list for the address form, only while the address can still be changed (13b-2b).
+	States []gst.State `json:"states,omitempty"`
 }
 
 func notFound() error {
@@ -351,7 +355,10 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 	if withContact && o.ShipLine1 != "" {
 		d.Address = &Address{
 			Name: o.ShipName, Phone: o.ShipPhone, Line1: o.ShipLine1, Line2: o.ShipLine2, Landmark: o.ShipLandmark,
-			City: o.ShipCity, State: gst.StateName(o.ShipStateCode), Pincode: o.ShipPincode, Note: o.ShipNote, GSTIN: o.Gstin,
+			City: o.ShipCity, State: gst.StateName(o.ShipStateCode), StateCode: o.ShipStateCode, Pincode: o.ShipPincode, Note: o.ShipNote, GSTIN: o.Gstin,
+		}
+		if d.Status == "paid" {
+			d.States = addressStates()
 		}
 	}
 	lines, err := s.q.OrderLines(ctx, id)

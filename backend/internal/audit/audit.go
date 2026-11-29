@@ -43,6 +43,7 @@ const (
 	ActionOrderHeld          = "order.held"
 	ActionOrderReleased      = "order.released"
 	ActionOrderNoted         = "order.noted"
+	ActionAddressChanged     = "order.address_changed"
 	ActionPasswordChanged    = "auth.password_changed"
 	ActionSessionRevoked     = "session.revoked"
 	ActionAvatarChanged      = "account.avatar_changed"

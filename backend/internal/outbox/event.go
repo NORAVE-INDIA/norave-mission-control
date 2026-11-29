@@ -30,6 +30,7 @@ const (
 	OrderShipped   = "order.shipped"
 	OrderDelivered = "order.delivered"
 	OrderTracking  = "order.tracking"
+	OrderAddress   = "order.address" // the address was changed before packing (13b-2b)
 )
 
 // Entities an event can be about.
