@@ -170,6 +170,31 @@ func TestFulfilHTTP(t *testing.T) {
 		}
 	})
 
+	t.Run("a batch waits for an order that also waits for another batch, and says so", func(t *testing.T) {
+		prod := e.queryStr(`INSERT INTO catalog.products (slug, name, status, sell_state) VALUES ($1, $2, 'active', 'preorder') RETURNING id::text`,
+			e.prefix+"two-batches", e.prefix+"Two batches")
+		batch := func(n int, state string) string {
+			return e.queryStr(`INSERT INTO catalog.batches (product_id, number, pieces, go_ahead, opens_at, closes_at, dispatch_by, state)
+			  VALUES ($1::uuid, $2, 5, 1, now() - interval '20 days', now() - interval '10 days', current_date + 30, $3) RETURNING id::text`, prod, n, state)
+		}
+		arrived, making := batch(1, "ready"), batch(2, "being_made")
+		order := paid()
+		if _, err := store.Exec(ctx, `UPDATE commerce.order_lines SET batch_id = $2::uuid WHERE order_id = $1::uuid`, order, arrived); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Exec(ctx, `INSERT INTO commerce.order_lines (order_id, variant_id, product_name, sku, size, unit_price_paise, quantity, line_total_paise, dispatch_by, batch_id)
+		  VALUES ($1::uuid, uuidv7(), 'Test Belt', 'TEST-BELT', 'L', 149900, 1, 149900, current_date + 30, $2::uuid)`, order, making); err != nil {
+			t.Fatal(err)
+		}
+		cur := owner.b.get("/v1/batches/" + arrived)
+		mustCode(t, "read batch", cur, 200, "")
+		r := owner.b.post("/v1/batches/"+arrived+"/dispatch", map[string]any{"version": int(cur.num("version"))})
+		mustCode(t, "dispatch the arrived batch", r, 409, "ORDERS_WAITING")
+		if !strings.Contains(string(r.body), "1 order of this batch has not left us yet") || !strings.Contains(string(r.body), "1 of them also waits for another batch to arrive") {
+			t.Errorf("message: %s", r.body)
+		}
+	})
+
 	t.Run("every step is in the audit log with who did it", func(t *testing.T) {
 		for _, action := range []string{"order.packed", "order.shipped", "order.delivered"} {
 			if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE entity_id = $1 AND action = $2 AND actor_id = $3::uuid`, one, action, ops.id); n != 1 {
