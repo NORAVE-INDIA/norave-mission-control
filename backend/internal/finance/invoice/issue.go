@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -152,6 +153,15 @@ func brandName(ctx context.Context, q *dbq.Queries) (string, error) {
 	return site.BrandName(row.Payload), nil
 }
 
+// closingLine is the line printed at the foot of the invoice: the seller's own words, or, when none were typed in
+// Seller details, a thank you in the brand's name ("Thank you for choosing NORAVÉ.").
+func closingLine(sl Seller) string {
+	if strings.TrimSpace(sl.Footer) != "" || sl.BrandName == "" {
+		return sl.Footer
+	}
+	return "Thank you for choosing " + sl.BrandName + "."
+}
+
 func deref(p *string) string {
 	if p == nil {
 		return ""
@@ -260,6 +270,7 @@ func (s *Service) issueIn(ctx context.Context, q *dbq.Queries, actor Actor, id s
 	if sl.BrandName, err = brandName(ctx, q); err != nil {
 		return "", 0, err
 	}
+	sl.Footer = closingLine(sl)
 	snap, err := json.Marshal(sl)
 	if err != nil {
 		return "", 0, err

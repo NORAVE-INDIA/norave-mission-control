@@ -134,6 +134,7 @@ func (s *Service) Specimen(ctx context.Context, in Input) (PDF, error) {
 	if sl.BrandName, err = brandName(ctx, s.q); err != nil {
 		return PDF{}, err
 	}
+	sl.Footer = closingLine(sl)
 	p, err := preview(in, sl.StateCode, in.PlaceOfSupply())
 	if err != nil {
 		return PDF{}, err
