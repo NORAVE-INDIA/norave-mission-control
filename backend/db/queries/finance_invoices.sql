@@ -67,7 +67,7 @@ SELECT COALESCE(max(invoice_date), '0001-01-01'::date)::date AS last_date FROM f
 WHERE prefix = $1 AND fy = $2 AND status IN ('issued', 'cancelled');
 
 -- name: IssuedForReference :one
-SELECT id, number FROM finance.invoices
+SELECT id, number, total_paise FROM finance.invoices
 WHERE lower(reference) = lower(sqlc.arg(reference)::text) AND status = 'issued' AND id <> sqlc.arg(id)
 LIMIT 1;
 

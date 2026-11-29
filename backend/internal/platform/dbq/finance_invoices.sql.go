@@ -479,7 +479,7 @@ func (q *Queries) IssueInvoice(ctx context.Context, arg IssueInvoiceParams) (int
 }
 
 const issuedForReference = `-- name: IssuedForReference :one
-SELECT id, number FROM finance.invoices
+SELECT id, number, total_paise FROM finance.invoices
 WHERE lower(reference) = lower($1::text) AND status = 'issued' AND id <> $2
 LIMIT 1
 `
@@ -490,14 +490,15 @@ type IssuedForReferenceParams struct {
 }
 
 type IssuedForReferenceRow struct {
-	ID     string  `json:"id"`
-	Number *string `json:"number"`
+	ID         string  `json:"id"`
+	Number     *string `json:"number"`
+	TotalPaise int64   `json:"total_paise"`
 }
 
 func (q *Queries) IssuedForReference(ctx context.Context, arg IssuedForReferenceParams) (IssuedForReferenceRow, error) {
 	row := q.db.QueryRow(ctx, issuedForReference, arg.Reference, arg.ID)
 	var i IssuedForReferenceRow
-	err := row.Scan(&i.ID, &i.Number)
+	err := row.Scan(&i.ID, &i.Number, &i.TotalPaise)
 	return i, err
 }
 

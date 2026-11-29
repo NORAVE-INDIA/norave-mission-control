@@ -60,6 +60,12 @@ func orderInvoice(o dbq.OrderGetRow, lines []dbq.OrderInvoiceLinesRow) (invoice.
 	if len(lines) == 0 {
 		return in, notReady("This order has no pieces to put on an invoice.")
 	}
+	// The invoice holds the pieces; delivery and discounts are not on it yet, so an order with either is refused
+	// rather than invoiced for the wrong amount.
+	if v(o.ShippingPaise) != 0 || v(o.DiscountPaise) != 0 {
+		return in, notReady("This order has a delivery charge or a discount, which the invoice does not carry yet.")
+	}
+	var sum int64
 	for _, l := range lines {
 		name := v(l.ProductName)
 		if l.ProductID == "" {
@@ -88,6 +94,10 @@ func orderInvoice(o dbq.OrderGetRow, lines []dbq.OrderInvoiceLinesRow) (invoice.
 			li.OverRateBP = &r
 		}
 		in.Lines = append(in.Lines, li)
+		sum += li.PricePaise * int64(li.Quantity)
+	}
+	if sum != v(o.TotalPaise) {
+		return in, notReady("The pieces of this order do not add up to what the shopper paid, so no invoice is made.")
 	}
 	return in, nil
 }
@@ -117,22 +127,26 @@ func (s *Service) InvoicePDF(ctx context.Context, a Actor, id string, view bool)
 	if s.inv == nil {
 		return invoice.PDF{}, problem(http.StatusServiceUnavailable, "INVOICES_NOT_SET_UP", "Invoices are not set up here yet.")
 	}
-	in, o, err := s.invoiceInput(ctx, id)
+	o, err := s.q.OrderGet(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && o.Number == nil) {
+		return invoice.PDF{}, notFound()
+	}
+	if err != nil {
+		return invoice.PDF{}, fmt.Errorf("read order: %w", err)
+	}
 	if v(o.IsTest) {
+		in, _, err := s.invoiceInput(ctx, id)
 		if err != nil {
 			return invoice.PDF{}, err
 		}
 		return s.inv.Specimen(ctx, in)
 	}
-	if o.Number == nil {
-		return invoice.PDF{}, err // the order was not found or could not be read
-	}
-	ref, ierr := s.inv.OfOrder(ctx, v(o.Number))
-	if ierr != nil {
-		return invoice.PDF{}, ierr
+	ref, err := s.inv.OfOrder(ctx, v(o.Number))
+	if err != nil {
+		return invoice.PDF{}, err
 	}
 	if ref == nil {
-		return invoice.PDF{}, problem(http.StatusNotFound, "NO_INVOICE", "This order has no invoice yet. It is made when the order is packed.")
+		return invoice.PDF{}, problem(http.StatusNotFound, "NO_INVOICE", "This order has no invoice. A real order gets one when it is packed.")
 	}
 	return s.inv.Download(ctx, invoiceActor(a), ref.ID, view)
 }

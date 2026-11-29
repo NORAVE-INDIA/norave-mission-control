@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -63,7 +64,9 @@ func TestPackInvoiceHTTP(t *testing.T) {
 		mustCode(t, "read order", r, 200, "")
 		return int(r.num("version"))
 	}
-	pack := func(id string) *resp { return c.ops.b.post("/v1/orders/"+id+"/pack", map[string]any{"version": version(id)}) }
+	pack := func(id string) *resp {
+		return c.ops.b.post("/v1/orders/"+id+"/pack", map[string]any{"version": version(id)})
+	}
 	issued := func(number string) int {
 		return e.queryInt(`SELECT count(*) FROM finance.invoices WHERE lower(reference) = lower($1) AND status = 'issued'`, number)
 	}
@@ -97,6 +100,27 @@ func TestPackInvoiceHTTP(t *testing.T) {
 		mustCode(t, "pack again", c.ops.b.post("/v1/orders/"+real+"/pack", map[string]any{"version": version(real) - 1}), 200, "")
 		if n := issued(realNo); n != 1 {
 			t.Errorf("issued invoices for %s = %d, want 1", realNo, n)
+		}
+	})
+
+	t.Run("two packers at the same moment make one invoice", func(t *testing.T) {
+		id, number := order(false, variants[0], c.name("Invoice Hat"))
+		v := version(id)
+		codes := make([]int, 2)
+		var wg sync.WaitGroup
+		for i, p := range []*person{c.ops, c.owner} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				codes[i] = p.b.post("/v1/orders/"+id+"/pack", map[string]any{"version": v}).code
+			}()
+		}
+		wg.Wait()
+		if codes[0] != 200 || codes[1] != 200 {
+			t.Errorf("pack answers %v, want both 200", codes)
+		}
+		if n := issued(number); n != 1 {
+			t.Errorf("issued invoices for %s = %d, want 1", number, n)
 		}
 	})
 

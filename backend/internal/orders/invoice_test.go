@@ -39,7 +39,8 @@ func testOrder() dbq.OrderGetRow {
 	paid := time.Date(2026, 11, 12, 20, 30, 0, 0, time.UTC) // 13 Nov 2026, 2:00 AM IST
 	return dbq.OrderGetRow{Number: ptr("NRV-1140"), Email: "test@example.invalid", ShipName: "Test Shopper", ShipPhone: "+919876543210",
 		ShipLine1: "12 New Road", ShipLine2: "Sector 4", ShipCity: "Noida", ShipStateCode: "09", ShipPincode: "201301",
-		Gstin: "", PaidAt: pgtype.Timestamptz{Time: paid, Valid: true}}
+		Gstin: "", PaidAt: pgtype.Timestamptz{Time: paid, Valid: true}, TotalPaise: ptr(int64(349900)),
+		ShippingPaise: ptr(int64(0)), DiscountPaise: ptr(int64(0))}
 }
 
 func hatLine() dbq.OrderInvoiceLinesRow {
@@ -55,7 +56,9 @@ func TestOrderInvoice(t *testing.T) {
 	boots.GstOverRateBp, boots.GstBandLimitPaise, boots.NetQuantityUnit = ptr(int32(1800)), ptr(int64(250000)), ptr("pair")
 	boots.BatchNumber, boots.PieceNos, boots.Quantity = 1, []int32{7, 8}, ptr(int32(2))
 
-	in, err := orderInvoice(testOrder(), []dbq.OrderInvoiceLinesRow{hatLine(), boots})
+	o := testOrder()
+	o.TotalPaise = ptr(int64(349900 + 2*349900))
+	in, err := orderInvoice(o, []dbq.OrderInvoiceLinesRow{hatLine(), boots})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,5 +113,18 @@ func TestOrderInvoiceRefused(t *testing.T) {
 	}
 	if _, err := orderInvoice(testOrder(), nil); err == nil {
 		t.Error("an order with no lines was given an invoice")
+	}
+	// What the shopper paid must be what the invoice says: delivery, a discount or a different total is refused.
+	for name, edit := range map[string]func(*dbq.OrderGetRow){
+		"delivery charge": func(o *dbq.OrderGetRow) { o.ShippingPaise, o.TotalPaise = ptr(int64(5000)), ptr(int64(354900)) },
+		"discount":        func(o *dbq.OrderGetRow) { o.DiscountPaise, o.TotalPaise = ptr(int64(5000)), ptr(int64(344900)) },
+		"other total":     func(o *dbq.OrderGetRow) { o.TotalPaise = ptr(int64(349800)) },
+	} {
+		o := testOrder()
+		edit(&o)
+		var p *httpapi.Problem
+		if _, err := orderInvoice(o, []dbq.OrderInvoiceLinesRow{hatLine()}); !errors.As(err, &p) || p.Code != "INVOICE_NOT_READY" {
+			t.Errorf("%s: err = %v, want INVOICE_NOT_READY", name, err)
+		}
 	}
 }

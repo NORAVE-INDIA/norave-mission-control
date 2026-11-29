@@ -184,9 +184,9 @@ func (s *Service) printed(ctx context.Context, id string) (PDF, dbq.FinanceInvoi
 	return out, row, nil
 }
 
-// storeAfterIssue prints and stores a newly issued invoice. A failure is only logged: the first download tries
+// AfterIssue prints and stores a newly issued invoice, once its save is committed. A failure is only logged: the first download tries
 // again, and prints the same bytes.
-func (s *Service) storeAfterIssue(ctx context.Context, id string) {
+func (s *Service) AfterIssue(ctx context.Context, id string) {
 	if _, _, err := s.printed(ctx, id); err != nil {
 		slog.WarnContext(ctx, "A newly issued invoice could not be printed yet, the first download will try again", "error", err)
 	}

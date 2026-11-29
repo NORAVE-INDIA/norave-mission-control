@@ -2,6 +2,7 @@ package invoice
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -9,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
@@ -49,6 +51,11 @@ func (s *Service) IssueForOrder(ctx context.Context, q *dbq.Queries, actor Actor
 	}
 	dup, err := q.IssuedForReference(ctx, dbq.IssuedForReferenceParams{Reference: in.Reference, ID: noID})
 	if err == nil {
+		// One made by hand for this order is kept only when it is for what the shopper paid.
+		if dup.TotalPaise != grossOf(in.Lines) {
+			return "", "", problem(http.StatusConflict, "INVOICE_NOT_READY", fmt.Sprintf(
+				"Invoice %s was already issued for %s with a different total. Cancel it in Invoices first, then pack.", deref(dup.Number), in.Reference), nil)
+		}
 		return dup.ID, deref(dup.Number), nil
 	}
 	if !noRows(err) {
@@ -56,14 +63,29 @@ func (s *Service) IssueForOrder(ctx context.Context, q *dbq.Queries, actor Actor
 	}
 	id, err := s.draftIn(ctx, q, actor, "", in)
 	if err != nil {
-		return "", "", err
+		return "", "", plain(err)
 	}
 	number, _, err := s.issueIn(ctx, q, actor, id)
-	return id, number, err
+	return id, number, plain(err)
 }
 
-// AfterIssue prints and keeps an invoice issued inside another save, once that save is committed.
-func (s *Service) AfterIssue(ctx context.Context, id string) { s.storeAfterIssue(ctx, id) }
+// grossOf is what the lines add up to with GST included, which is what an invoice's total is.
+func grossOf(lines []LineInput) int64 {
+	var t int64
+	for _, l := range lines {
+		t += l.PricePaise*int64(l.Quantity) - l.DiscountPaise
+	}
+	return t
+}
+
+// plain turns an invoice form error tied to a field (the order's page has no such field) into one message.
+func plain(err error) error {
+	var p *httpapi.Problem
+	if errors.As(err, &p) && len(p.Fields) > 0 {
+		return notReady(p.Fields)
+	}
+	return err
+}
 
 // CancelForOrder cancels the order's issued invoice inside the caller's transaction, when it has one, and answers
 // its number ("" when there was none).
