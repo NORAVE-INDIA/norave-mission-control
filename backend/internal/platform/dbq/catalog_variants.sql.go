@@ -409,41 +409,43 @@ CROSS JOIN LATERAL (
                SELECT sum(sr.quantity) FROM catalog.stock_reservations sr
                WHERE sr.variant_id = v.id AND sr.status = 'active' AND sr.expires_at > now()), 0), 0)::int AS available
       FROM catalog.variants v
-      LEFT JOIN LATERAL catalog.effective_price(v.id, now()) AS ep(price_paise, mrp_paise, kind, starts_at, ends_at) ON true
+      -- The price on at Mission Control's own time, the clock a new price starts from, so a price just set always shows.
+      LEFT JOIN LATERAL catalog.effective_price(v.id, $1::timestamptz) AS ep(price_paise, mrp_paise, kind, starts_at, ends_at) ON true
       WHERE v.product_id = p.id AND v.status = 'active'
     ) y
   ) x
 ) s
-WHERE (($1::boolean AND p.deleted_at IS NOT NULL) OR (NOT $1::boolean AND p.deleted_at IS NULL))
-  AND ($2::text IS NULL OR p.status = $2::text)
-  AND ($3::text IS NULL
-       OR p.name ILIKE '%' || $3::text || '%'
-       OR p.slug ILIKE '%' || $3::text || '%'
-       OR EXISTS (SELECT 1 FROM catalog.variants v2 WHERE v2.product_id = p.id AND v2.sku ILIKE '%' || $3::text || '%'))
-  AND ($4::uuid IS NULL OR p.sub_brand_id = $4::uuid)
-  AND ($5::uuid IS NULL
-       OR EXISTS (SELECT 1 FROM catalog.collection_products cp WHERE cp.collection_id = $5::uuid AND cp.product_id = p.id))
-  AND ($6::text IS NULL OR s.stock_state = $6::text)
+WHERE (($2::boolean AND p.deleted_at IS NOT NULL) OR (NOT $2::boolean AND p.deleted_at IS NULL))
+  AND ($3::text IS NULL OR p.status = $3::text)
+  AND ($4::text IS NULL
+       OR p.name ILIKE '%' || $4::text || '%'
+       OR p.slug ILIKE '%' || $4::text || '%'
+       OR EXISTS (SELECT 1 FROM catalog.variants v2 WHERE v2.product_id = p.id AND v2.sku ILIKE '%' || $4::text || '%'))
+  AND ($5::uuid IS NULL OR p.sub_brand_id = $5::uuid)
+  AND ($6::uuid IS NULL
+       OR EXISTS (SELECT 1 FROM catalog.collection_products cp WHERE cp.collection_id = $6::uuid AND cp.product_id = p.id))
+  AND ($7::text IS NULL OR s.stock_state = $7::text)
 ORDER BY
-  (CASE WHEN $7::text = 'updated' THEN p.updated_at END) DESC,
-  (CASE WHEN $7::text = 'created' THEN p.created_at END) DESC,
-  (CASE WHEN $7::text = 'name' THEN lower(p.name) END) ASC,
-  (CASE WHEN $7::text = 'name_desc' THEN lower(p.name) END) DESC,
-  (CASE WHEN $7::text = 'stock' THEN s.available_total END) ASC,
+  (CASE WHEN $8::text = 'updated' THEN p.updated_at END) DESC,
+  (CASE WHEN $8::text = 'created' THEN p.created_at END) DESC,
+  (CASE WHEN $8::text = 'name' THEN lower(p.name) END) ASC,
+  (CASE WHEN $8::text = 'name_desc' THEN lower(p.name) END) DESC,
+  (CASE WHEN $8::text = 'stock' THEN s.available_total END) ASC,
   lower(p.name), p.id
-LIMIT $9::int OFFSET $8::int
+LIMIT $10::int OFFSET $9::int
 `
 
 type ListProductsParams struct {
-	Trashed    bool    `json:"trashed"`
-	Status     *string `json:"status"`
-	Q          *string `json:"q"`
-	SubBrand   *string `json:"sub_brand"`
-	Collection *string `json:"collection"`
-	Stock      *string `json:"stock"`
-	Sort       string  `json:"sort"`
-	PageOffset int32   `json:"page_offset"`
-	PageSize   int32   `json:"page_size"`
+	At         time.Time `json:"at"`
+	Trashed    bool      `json:"trashed"`
+	Status     *string   `json:"status"`
+	Q          *string   `json:"q"`
+	SubBrand   *string   `json:"sub_brand"`
+	Collection *string   `json:"collection"`
+	Stock      *string   `json:"stock"`
+	Sort       string    `json:"sort"`
+	PageOffset int32     `json:"page_offset"`
+	PageSize   int32     `json:"page_size"`
 }
 
 type ListProductsRow struct {
@@ -471,6 +473,7 @@ type ListProductsRow struct {
 // number of products that match, before paging. Sorting is one CASE per sort, each of a single type.
 func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]ListProductsRow, error) {
 	rows, err := q.db.Query(ctx, listProducts,
+		arg.At,
 		arg.Trashed,
 		arg.Status,
 		arg.Q,
