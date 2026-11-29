@@ -5,7 +5,7 @@ import { hub } from "@/features/builds/server/hub";
 
 /**
  * Live build news for the local Builds page, as Server-Sent Events: "builds" when GitHub has
- * something new, "mac" with the Mac's numbers. The tab closes it while hidden. Only `next dev`.
+ * something new, "mac" with the Mac's numbers, "log" when the running job printed new lines. The tab closes it while hidden. Only `next dev`.
  */
 export async function GET(request: Request) {
   await connection();

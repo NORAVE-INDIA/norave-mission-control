@@ -45,9 +45,11 @@ export const jobSchema = z.object({
 export type Job = z.infer<typeof jobSchema>;
 export const jobsSchema = z.object({ jobs: z.array(jobSchema) });
 
-const lineSchema = z.object({ text: z.string(), kind: z.enum(["plain", "command", "error", "warning", "notice", "section"]) });
+const partSchema = z.object({ text: z.string(), tone: z.enum(["green", "red", "yellow", "accent", "dim", "badge"]).optional(), bold: z.boolean().optional() });
+const lineSchema = z.object({ text: z.string(), kind: z.enum(["plain", "command", "error", "warning", "notice", "section"]), parts: z.array(partSchema).optional() });
 export const logSchema = z.object({
   ready: z.boolean(),
+  live: z.boolean().optional(),
   steps: z.array(z.object({ title: z.string(), lines: z.array(lineSchema), errors: z.number() })),
   notes: z.array(z.object({ level: z.string(), message: z.string() })),
 });

@@ -7,6 +7,7 @@ import { Suspense } from "react";
 
 import { BrandLockup } from "@/components/brand/brand-lockup";
 import { PageHeader } from "@/components/shared/page-header";
+import { ThemeSwitch } from "@/components/shared/theme-switch";
 import { BuildsView } from "@/features/builds/components/builds-view";
 import { SESSION_COOKIE } from "@/lib/auth-gate";
 
@@ -44,7 +45,10 @@ export default function BuildsPage() {
         >
           <BackLink />
         </Suspense>
-        <BrandLockup />
+        <div className="flex items-center gap-4">
+          <ThemeSwitch />
+          <BrandLockup />
+        </div>
       </header>
       <PageHeader title="Builds" description="Every GitHub build of Mission Control and the store, as it happens on the team Mac." />
       <Suspense>

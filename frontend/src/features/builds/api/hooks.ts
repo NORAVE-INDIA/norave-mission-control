@@ -40,14 +40,22 @@ export function useRunJobs(repo: Repo | undefined, run: number | undefined) {
   });
 }
 
-/** One finished job's log, split into steps. */
-export function useJobLog(repo: Repo, job: number | undefined, finished: boolean) {
+/**
+ * One job's log, split into steps. A finished job's comes from GitHub; a job running on the team Mac
+ * is read live on the Mac (`live` is its name), refreshed whenever the stream says new lines arrived.
+ */
+export function useJobLog(repo: Repo, job: number | undefined, finished: boolean, live: string | null) {
   return useQuery({
     queryKey: buildKeys.log(repo, job ?? 0),
-    queryFn: ({ signal }) => get(`?repo=${repo}&job=${job}`, logSchema, signal),
-    enabled: Boolean(job) && finished,
+    queryFn: ({ signal }) => get(`?repo=${repo}&job=${job}${!finished && live ? `&live=${encodeURIComponent(live)}` : ""}`, logSchema, signal),
+    enabled: Boolean(job) && (finished || Boolean(live)),
     ...pushed,
   });
+}
+
+/** Live logs on screen: asked for again when the running job printed new lines or moved on. */
+function refreshLive(client: QueryClient) {
+  void client.invalidateQueries({ queryKey: [...buildKeys.all, "log"], predicate: (q) => Boolean((q.state.data as JobLog | undefined)?.live) });
 }
 
 /** Stops a run that is still going. The live stream then shows it as stopped. */
@@ -80,11 +88,12 @@ function onBuilds(client: QueryClient, next: Overview) {
   if (changed.size === 0) return;
   // Only the open run's jobs and a log GitHub was still storing are asked for again.
   void client.invalidateQueries({ queryKey: buildKeys.details(), predicate: (q) => changed.has(`${String(q.queryKey[2])}-${String(q.queryKey[3])}`) });
+  // A log GitHub was still storing, and live logs (the job may have just finished: GitHub's full log replaces it).
   void client.invalidateQueries({
     queryKey: [...buildKeys.all, "log"],
     predicate: (q) => {
       const log = q.state.data as JobLog | undefined;
-      return Boolean(log && !log.ready && log.notes.length === 0);
+      return Boolean(log && !log.ready && (log.live || log.notes.length === 0));
     },
   });
 }
@@ -109,6 +118,7 @@ export function useBuildsStream() {
         const next = overviewSchema.safeParse(readEvent(e));
         if (next.success) onBuilds(client, next.data);
       });
+      source.addEventListener("log", () => refreshLive(client));
       source.addEventListener("mac", (e) => {
         const next = macSchema.safeParse(readEvent(e));
         if (next.success) client.setQueryData(buildKeys.mac(), next.data);
