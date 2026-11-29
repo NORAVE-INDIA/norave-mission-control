@@ -1,13 +1,14 @@
 name: Database backup
 
-# Nightly (2:00 AM IST) and weekly (Sunday 2:30 AM IST) encrypted backups of the
-# Neon database to Cloudflare R2, plus a nightly check for orphaned records.
+# Every three days (2:00 AM IST) an encrypted full backup of the Neon database
+# to Cloudflare R2, plus a check for orphaned records. Not daily, to save the
+# free GitHub minutes (owner, 2026-11-29). The month's last days can make two
+# runs one or two days apart, since */3 restarts on the 1st.
 # Turned on by the repository variable BACKUP_ENABLED=true.
 
 on:
   schedule:
-    - cron: '30 20 * * *'
-    - cron: '0 21 * * 0'
+    - cron: '30 20 */3 * *'
   workflow_dispatch:
     inputs:
       kind:
@@ -29,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      KIND: ${{ github.event_name == 'workflow_dispatch' && inputs.kind || (github.event.schedule == '0 21 * * 0' && 'weekly' || 'nightly') }}
+      KIND: ${{ github.event_name == 'workflow_dispatch' && inputs.kind || 'weekly' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -53,10 +54,10 @@ jobs:
         run: bash ops/backup/backup.sh "$KIND"
 
   orphan-check:
-    # Nightly only: skipped for the weekly schedule and for manual weekly runs.
+    # Runs with every scheduled backup and with manual nightly runs.
     if: >-
       vars.BACKUP_ENABLED == 'true' &&
-      ((github.event_name == 'schedule' && github.event.schedule == '30 20 * * *') ||
+      (github.event_name == 'schedule' ||
        (github.event_name == 'workflow_dispatch' && inputs.kind == 'nightly'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
