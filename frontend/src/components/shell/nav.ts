@@ -3,6 +3,7 @@ import {
   BadgePercent,
   Boxes,
   FileText,
+  Hammer,
   Images,
   KeyRound,
   Landmark,
@@ -122,6 +123,8 @@ export const NAV: NavGroup[] = [
       { title: "Integrations", icon: Plug, href: "/integrations", permission: "integrations.view" },
       { title: "Tools", icon: Wrench },
       { title: "System", icon: Activity, href: "/system", permission: "system.view" },
+      // Local only: the GitHub builds page exists only under `next dev` on the owner's Mac.
+      ...(process.env.NODE_ENV === "development" ? [{ title: "Builds", icon: Hammer, href: "/builds" }] : []),
     ],
   },
 ];
