@@ -7,9 +7,32 @@ package dbq
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const addOrderNote = `-- name: AddOrderNote :exec
+INSERT INTO ops.order_notes (order_id, body, created_by, created_by_name)
+VALUES ($1::uuid, $2::text, $3::uuid, $4::text)
+`
+
+type AddOrderNoteParams struct {
+	OrderID       string  `json:"order_id"`
+	Body          string  `json:"body"`
+	CreatedBy     *string `json:"created_by"`
+	CreatedByName string  `json:"created_by_name"`
+}
+
+func (q *Queries) AddOrderNote(ctx context.Context, arg AddOrderNoteParams) error {
+	_, err := q.db.Exec(ctx, addOrderNote,
+		arg.OrderID,
+		arg.Body,
+		arg.CreatedBy,
+		arg.CreatedByName,
+	)
+	return err
+}
 
 const batchHeldOrders = `-- name: BatchHeldOrders :one
 SELECT count(DISTINCT x.order_id)::int FROM catalog.batch_pieces x WHERE x.batch_id = $1::uuid AND x.state = 'held'
@@ -21,6 +44,37 @@ func (q *Queries) BatchHeldOrders(ctx context.Context, batchID string) (int32, e
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const batchNewDate = `-- name: BatchNewDate :many
+SELECT order_id::text FROM commerce.mc_batch_new_date($1::uuid, $2::text, $3::date)
+`
+
+type BatchNewDateParams struct {
+	BatchID    string      `json:"batch_id"`
+	Actor      string      `json:"actor"`
+	DispatchBy pgtype.Date `json:"dispatch_by"`
+}
+
+// The orders of a batch take its new dispatch date; the paid ones come back, to email each shopper (13b-2c).
+func (q *Queries) BatchNewDate(ctx context.Context, arg BatchNewDateParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, batchNewDate, arg.BatchID, arg.Actor, arg.DispatchBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var order_id string
+		if err := rows.Scan(&order_id); err != nil {
+			return nil, err
+		}
+		items = append(items, order_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const batchOrdersToRefund = `-- name: BatchOrdersToRefund :many
@@ -120,6 +174,50 @@ func (q *Queries) CancelPackedOrder(ctx context.Context, arg CancelPackedOrderPa
 	return version, err
 }
 
+const changeAddress = `-- name: ChangeAddress :one
+SELECT commerce.mc_change_address($1::uuid, $2::text, $3::text, $4::text,
+                                  $5::text, $6::text, $7::text, $8::text,
+                                  $9::text, $10::text, $11::text, $12::text,
+                                  $13::int)::int AS version
+`
+
+type ChangeAddressParams struct {
+	OrderID         string `json:"order_id"`
+	Actor           string `json:"actor"`
+	Name            string `json:"name"`
+	Phone           string `json:"phone"`
+	Line1           string `json:"line1"`
+	Line2           string `json:"line2"`
+	Landmark        string `json:"landmark"`
+	City            string `json:"city"`
+	StateCode       string `json:"state_code"`
+	Pincode         string `json:"pincode"`
+	Note            string `json:"note"`
+	Reason          string `json:"reason"`
+	ExpectedVersion int32  `json:"expected_version"`
+}
+
+func (q *Queries) ChangeAddress(ctx context.Context, arg ChangeAddressParams) (int32, error) {
+	row := q.db.QueryRow(ctx, changeAddress,
+		arg.OrderID,
+		arg.Actor,
+		arg.Name,
+		arg.Phone,
+		arg.Line1,
+		arg.Line2,
+		arg.Landmark,
+		arg.City,
+		arg.StateCode,
+		arg.Pincode,
+		arg.Note,
+		arg.Reason,
+		arg.ExpectedVersion,
+	)
+	var version int32
+	err := row.Scan(&version)
+	return version, err
+}
+
 const correctTracking = `-- name: CorrectTracking :one
 SELECT commerce.mc_correct_tracking($1::uuid, $2::text, $3::text, $4::text,
                                     $5::text, $6::text, $7::int)::int AS version
@@ -172,6 +270,33 @@ func (q *Queries) DeliverOrder(ctx context.Context, arg DeliverOrderParams) (int
 	var version int32
 	err := row.Scan(&version)
 	return version, err
+}
+
+const holdOrder = `-- name: HoldOrder :execrows
+INSERT INTO ops.order_holds (order_id, reason, created_by, created_by_name)
+VALUES ($1::uuid, $2::text, $3::uuid, $4::text)
+ON CONFLICT (order_id) DO NOTHING
+`
+
+type HoldOrderParams struct {
+	OrderID       string  `json:"order_id"`
+	Reason        string  `json:"reason"`
+	CreatedBy     *string `json:"created_by"`
+	CreatedByName string  `json:"created_by_name"`
+}
+
+// A second hold on an order already held changes nothing.
+func (q *Queries) HoldOrder(ctx context.Context, arg HoldOrderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, holdOrder,
+		arg.OrderID,
+		arg.Reason,
+		arg.CreatedBy,
+		arg.CreatedByName,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const orderEmails = `-- name: OrderEmails :many
@@ -258,18 +383,20 @@ const orderForFulfil = `-- name: OrderForFulfil :one
 
 SELECT o.number, o.status, o.version, o.is_test, COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb,
        EXISTS (SELECT 1 FROM commerce.order_lines l JOIN catalog.batches b ON b.id = l.batch_id
-               WHERE l.order_id = o.id AND b.state NOT IN ('ready', 'dispatched'))::bool AS waiting
+               WHERE l.order_id = o.id AND b.state NOT IN ('ready', 'dispatched'))::bool AS waiting,
+       COALESCE((SELECT h.reason FROM ops.order_holds h WHERE h.order_id = o.id), '')::text AS hold_reason
 FROM commerce.orders o WHERE o.id = $1::uuid
 `
 
 type OrderForFulfilRow struct {
-	Number  *string `json:"number"`
-	Status  *string `json:"status"`
-	Version *int32  `json:"version"`
-	IsTest  *bool   `json:"is_test"`
-	Courier string  `json:"courier"`
-	Awb     string  `json:"awb"`
-	Waiting bool    `json:"waiting"`
+	Number     *string `json:"number"`
+	Status     *string `json:"status"`
+	Version    *int32  `json:"version"`
+	IsTest     *bool   `json:"is_test"`
+	Courier    string  `json:"courier"`
+	Awb        string  `json:"awb"`
+	Waiting    bool    `json:"waiting"`
+	HoldReason string  `json:"hold_reason"`
 }
 
 // Pack, dispatch and delivered (S10a1-1). Each runs the store's own order function as mc_api, which checks the move,
@@ -285,6 +412,7 @@ func (q *Queries) OrderForFulfil(ctx context.Context, id string) (OrderForFulfil
 		&i.Courier,
 		&i.Awb,
 		&i.Waiting,
+		&i.HoldReason,
 	)
 	return i, err
 }
@@ -383,6 +511,24 @@ func (q *Queries) OrderGet(ctx context.Context, id string) (OrderGetRow, error) 
 	return i, err
 }
 
+const orderHold = `-- name: OrderHold :one
+SELECT h.reason, h.created_by_name, h.created_at FROM ops.order_holds h WHERE h.order_id = $1::uuid
+`
+
+type OrderHoldRow struct {
+	Reason        string    `json:"reason"`
+	CreatedByName string    `json:"created_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+// 13b-2a: why an order is held and who held it.
+func (q *Queries) OrderHold(ctx context.Context, orderID string) (OrderHoldRow, error) {
+	row := q.db.QueryRow(ctx, orderHold, orderID)
+	var i OrderHoldRow
+	err := row.Scan(&i.Reason, &i.CreatedByName, &i.CreatedAt)
+	return i, err
+}
+
 const orderLines = `-- name: OrderLines :many
 SELECT l.id::text AS id, l.product_name, l.sku, l.size, l.colour, l.unit_price_paise, l.quantity, l.line_total_paise,
        COALESCE(l.batch_id::text, '')::text AS batch_id, COALESCE(b.number, 0)::int AS batch_number, l.dispatch_by,
@@ -435,6 +581,37 @@ func (q *Queries) OrderLines(ctx context.Context, orderID string) ([]OrderLinesR
 			&i.PieceNos,
 			&i.Arrived,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const orderNotes = `-- name: OrderNotes :many
+SELECT n.body, n.created_by_name, n.created_at FROM ops.order_notes n WHERE n.order_id = $1::uuid ORDER BY n.created_at, n.id
+`
+
+type OrderNotesRow struct {
+	Body          string    `json:"body"`
+	CreatedByName string    `json:"created_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+// Team notes on an order, oldest first. Never shown to the shopper.
+func (q *Queries) OrderNotes(ctx context.Context, orderID string) ([]OrderNotesRow, error) {
+	rows, err := q.db.Query(ctx, orderNotes, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrderNotesRow{}
+	for rows.Next() {
+		var i OrderNotesRow
+		if err := rows.Scan(&i.Body, &i.CreatedByName, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -552,15 +729,20 @@ func (q *Queries) OrderRefunds(ctx context.Context, orderID string) ([]OrderRefu
 }
 
 const orderStatusCounts = `-- name: OrderStatusCounts :many
-SELECT o.status, count(*)::int AS n FROM commerce.orders o WHERE o.status <> 'pending_payment' GROUP BY o.status
+SELECT (CASE WHEN h.order_id IS NOT NULL THEN 'held' ELSE o.status END)::text AS status, count(*)::int AS n
+FROM commerce.orders o
+LEFT JOIN ops.order_holds h ON h.order_id = o.id AND o.status IN ('paid', 'packed')
+WHERE o.status <> 'pending_payment'
+GROUP BY 1
 `
 
 type OrderStatusCountsRow struct {
-	Status *string `json:"status"`
-	N      int32   `json:"n"`
+	Status string `json:"status"`
+	N      int32  `json:"n"`
 }
 
 // How many orders are in each state, for the tabs. Orders still waiting for payment are not counted.
+// A held order counts under held, not under To pack or Packed.
 func (q *Queries) OrderStatusCounts(ctx context.Context) ([]OrderStatusCountsRow, error) {
 	rows, err := q.db.Query(ctx, orderStatusCounts)
 	if err != nil {
@@ -660,8 +842,10 @@ SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name,
        COALESCE(lp.method, '')::text AS pay_method, COALESCE(lp.status, '')::text AS pay_status,
        d.leave_by::date AS leave_by, COALESCE(d.waiting, false)::bool AS waiting, COALESCE(d.waiting_batch, 0)::int AS waiting_batch,
        COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb, o.shipped_at, o.delivered_at,
+       COALESCE(h.reason, '')::text AS hold_reason,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.orders o
+LEFT JOIN ops.order_holds h ON h.order_id = o.id AND o.status IN ('paid', 'packed')
 LEFT JOIN LATERAL (
     SELECT p.method, p.status FROM commerce.payments p WHERE p.order_id = o.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1
 ) lp ON true
@@ -672,7 +856,9 @@ LEFT JOIN LATERAL (
     FROM commerce.order_lines l LEFT JOIN catalog.batches b ON b.id = l.batch_id
     WHERE l.order_id = o.id
 ) d ON true
-WHERE ($1::text IS NULL OR o.status = $1::text)
+WHERE ($1::text IS NULL
+       OR ($1::text = 'held' AND h.order_id IS NOT NULL)
+       OR (o.status = $1::text AND (h.order_id IS NULL OR $1::text NOT IN ('paid', 'packed'))))
   AND ($2::text IS NULL OR o.number ILIKE '%' || $2::text || '%'
        OR ($3::bool AND (o.email::text ILIKE '%' || $2::text || '%'
                                         OR o.ship_name ILIKE '%' || $2::text || '%')))
@@ -710,6 +896,7 @@ type OrdersListRow struct {
 	Awb          string             `json:"awb"`
 	ShippedAt    pgtype.Timestamptz `json:"shipped_at"`
 	DeliveredAt  pgtype.Timestamptz `json:"delivered_at"`
+	HoldReason   string             `json:"hold_reason"`
 	TotalRows    int64              `json:"total_rows"`
 }
 
@@ -717,7 +904,9 @@ type OrdersListRow struct {
 // address copy and phone are read only for people with orders.view_contact, the service leaves them out otherwise.
 // One page of orders, newest first. status is optional (NULL means all); q matches the order number, and the email
 // or the name on the order only when contact is true (people who may see them), so a search never reveals them.
+// A hold counts only while the order has not left us (13b-2a).
 // When the order should leave us (its latest line date), and whether a pre-order piece waits for its batch to arrive.
+// On hold is its own list, so To pack and Packed leave held orders out.
 // To pack (paid) is a queue: the earliest leave-by date first, then the oldest order. Every other list is newest first.
 func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]OrdersListRow, error) {
 	rows, err := q.db.Query(ctx, ordersList,
@@ -754,6 +943,7 @@ func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]Order
 			&i.Awb,
 			&i.ShippedAt,
 			&i.DeliveredAt,
+			&i.HoldReason,
 			&i.TotalRows,
 		); err != nil {
 			return nil, err
@@ -782,6 +972,17 @@ func (q *Queries) PackOrder(ctx context.Context, arg PackOrderParams) (int32, er
 	var version int32
 	err := row.Scan(&version)
 	return version, err
+}
+
+const releaseHold = `-- name: ReleaseHold :one
+DELETE FROM ops.order_holds WHERE order_id = $1::uuid RETURNING reason
+`
+
+func (q *Queries) ReleaseHold(ctx context.Context, orderID string) (string, error) {
+	row := q.db.QueryRow(ctx, releaseHold, orderID)
+	var reason string
+	err := row.Scan(&reason)
+	return reason, err
 }
 
 const saveOrderParcel = `-- name: SaveOrderParcel :exec

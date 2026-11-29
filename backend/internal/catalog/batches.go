@@ -377,7 +377,22 @@ func (s *Service) ExtendBatch(ctx context.Context, actor Actor, id string, versi
 			return 0, nil, nil, fieldsProblem(bad)
 		}
 		n, err := q.ExtendBatch(ctx, dbq.ExtendBatchParams{ID: id, Version: b.Version, DispatchBy: dateOf(d)})
-		return n, map[string]any{"dispatch_by": dayOf(b.DispatchBy)}, map[string]any{"dispatch_by": newDay}, err
+		if err != nil || n == 0 {
+			return n, nil, nil, err
+		}
+		// The new date reaches every order holding the batch's pieces (13b-2c): their lines take it, each paid one
+		// gets a line on its timeline, and the store emails each of those shoppers once, with the choice to cancel.
+		orders, err := q.BatchNewDate(ctx, dbq.BatchNewDateParams{BatchID: id, Actor: "mc:" + strings.ToLower(actor.ID), DispatchBy: dateOf(d)})
+		if err != nil {
+			return 0, nil, nil, fmt.Errorf("move the orders to the new date: %w", err)
+		}
+		for _, o := range orders {
+			if _, err := outbox.Enqueue(ctx, q, outbox.Event{Name: outbox.OrderNewDate, Entity: outbox.EntityOrder, EntityID: o, Tags: []string{"orders"},
+				DedupeKey: outbox.OrderNewDate + ":" + o + ":" + id, ActorID: actor.ID}); err != nil {
+				return 0, nil, nil, err
+			}
+		}
+		return n, map[string]any{"dispatch_by": dayOf(b.DispatchBy)}, map[string]any{"dispatch_by": newDay, "orders_to_email": len(orders)}, nil
 	})
 }
 

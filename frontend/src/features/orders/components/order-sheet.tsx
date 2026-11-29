@@ -20,7 +20,9 @@ import { useOrder } from "../api/hooks";
 import type { Address, Line, OrderDetail, OrderEmail, OrderEvent, Payment, Refund } from "../api/schemas";
 import { emailText, engineText, methodText, piecesText, statusText } from "../lib/orders";
 import { CancelOrderDialog } from "./cancel-order-dialog";
+import { AddressChange } from "./order-address";
 import { FulfilPart } from "./order-fulfil";
+import { NotesPart } from "./order-hold";
 import { OrderStatus, STATUS_ICONS, TestMark } from "./order-parts";
 
 /** "12 Dec 2026" from a "2026-12-12" day, read in IST. */
@@ -209,6 +211,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
               <span className="text-sm text-muted-foreground">{[o.shopper, o.email].filter(Boolean).join(", ")}</span>
             </div>
             <FulfilPart order={o} onDone={showDone} />
+            <NotesPart order={o} onDone={showDone} />
             <Part title="What was bought" icon={ShoppingBag}>
               <ul aria-label="Pieces in this order">
                 {o.lines.map((l) => (
@@ -223,6 +226,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
             </Part>
             <Part title="Delivery" icon={MapPin}>
               {o.address ? <AddressPart address={o.address} /> : <p className="text-sm text-muted-foreground">{can("orders.view_contact") ? "No address on this order yet." : "Only owners, admins, operations and finance see who ordered, the address and phone."}</p>}
+              <AddressChange order={o} onDone={showDone} />
             </Part>
             <Part title="Money received" icon={IndianRupee}>
               {o.payments.length === 0 ? (

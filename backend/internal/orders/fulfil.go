@@ -99,6 +99,8 @@ func moveErr(err error) error {
 		return notFound()
 	case "NR060":
 		return fieldProblem(map[string]string{"tracking": "Another order already has this tracking number."})
+	case "NR062":
+		return fieldProblem(map[string]string{"state_code": "This order has a GSTIN for another state, so the state stays the same."})
 	case "NR061":
 		return fieldProblem(map[string]string{"delivered_on": "Choose today or an earlier day, not before it left us."})
 	case "22023":
@@ -187,6 +189,9 @@ func (s *Service) move(ctx context.Context, id, from, to string, check, same fun
 // Pack marks a paid order packed once every piece is there: a pre-order piece waits until its batch has arrived.
 func (s *Service) Pack(ctx context.Context, a Actor, id string, version int) (Moved, error) {
 	return s.move(ctx, id, "paid", "packed", func(o dbq.OrderForFulfilRow) error {
+		if err := onHold(o); err != nil {
+			return err
+		}
 		if o.Waiting {
 			return problem(http.StatusConflict, "BATCH_NOT_ARRIVED", "A piece in this order waits for its batch to arrive, so it cannot be packed yet.")
 		}
@@ -224,7 +229,7 @@ func (s *Service) Ship(ctx context.Context, a Actor, id string, in ShipInput) (M
 		return problem(http.StatusConflict, "ALREADY_SHIPPED", "This order was already dispatched with "+o.Courier+", tracking number "+o.Awb+
 			". To change it, use Correct the tracking.")
 	}
-	return s.move(ctx, id, "packed", "shipped", nil, sameParcel, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
+	return s.move(ctx, id, "packed", "shipped", onHold, sameParcel, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
 		var url *string
 		if link != "" {
 			url = &link

@@ -32,7 +32,8 @@ CROSS JOIN LATERAL (
                SELECT sum(sr.quantity) FROM catalog.stock_reservations sr
                WHERE sr.variant_id = v.id AND sr.status = 'active' AND sr.expires_at > now()), 0), 0)::int AS available
       FROM catalog.variants v
-      LEFT JOIN LATERAL catalog.effective_price(v.id, now()) AS ep(price_paise, mrp_paise, kind, starts_at, ends_at) ON true
+      -- The price on at Mission Control's own time, the clock a new price starts from, so a price just set always shows.
+      LEFT JOIN LATERAL catalog.effective_price(v.id, sqlc.arg(at)::timestamptz) AS ep(price_paise, mrp_paise, kind, starts_at, ends_at) ON true
       WHERE v.product_id = p.id AND v.status = 'active'
     ) y
   ) x

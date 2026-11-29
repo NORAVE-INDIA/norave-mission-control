@@ -10,8 +10,11 @@ SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name,
        COALESCE(lp.method, '')::text AS pay_method, COALESCE(lp.status, '')::text AS pay_status,
        d.leave_by::date AS leave_by, COALESCE(d.waiting, false)::bool AS waiting, COALESCE(d.waiting_batch, 0)::int AS waiting_batch,
        COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb, o.shipped_at, o.delivered_at,
+       COALESCE(h.reason, '')::text AS hold_reason,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.orders o
+-- A hold counts only while the order has not left us (13b-2a).
+LEFT JOIN ops.order_holds h ON h.order_id = o.id AND o.status IN ('paid', 'packed')
 LEFT JOIN LATERAL (
     SELECT p.method, p.status FROM commerce.payments p WHERE p.order_id = o.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1
 ) lp ON true
@@ -23,7 +26,10 @@ LEFT JOIN LATERAL (
     FROM commerce.order_lines l LEFT JOIN catalog.batches b ON b.id = l.batch_id
     WHERE l.order_id = o.id
 ) d ON true
-WHERE (sqlc.narg(status)::text IS NULL OR o.status = sqlc.narg(status)::text)
+-- On hold is its own list, so To pack and Packed leave held orders out.
+WHERE (sqlc.narg(status)::text IS NULL
+       OR (sqlc.narg(status)::text = 'held' AND h.order_id IS NOT NULL)
+       OR (o.status = sqlc.narg(status)::text AND (h.order_id IS NULL OR sqlc.narg(status)::text NOT IN ('paid', 'packed'))))
   AND (sqlc.narg(q)::text IS NULL OR o.number ILIKE '%' || sqlc.narg(q)::text || '%'
        OR (sqlc.arg(contact)::bool AND (o.email::text ILIKE '%' || sqlc.narg(q)::text || '%'
                                         OR o.ship_name ILIKE '%' || sqlc.narg(q)::text || '%')))
@@ -35,7 +41,12 @@ LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
 -- name: OrderStatusCounts :many
 -- How many orders are in each state, for the tabs. Orders still waiting for payment are not counted.
-SELECT o.status, count(*)::int AS n FROM commerce.orders o WHERE o.status <> 'pending_payment' GROUP BY o.status;
+-- A held order counts under held, not under To pack or Packed.
+SELECT (CASE WHEN h.order_id IS NOT NULL THEN 'held' ELSE o.status END)::text AS status, count(*)::int AS n
+FROM commerce.orders o
+LEFT JOIN ops.order_holds h ON h.order_id = o.id AND o.status IN ('paid', 'packed')
+WHERE o.status <> 'pending_payment'
+GROUP BY 1;
 
 -- name: OrdersByBatch :many
 -- One page of the paid and later orders holding pieces of one batch, newest first.
@@ -133,7 +144,8 @@ SELECT count(DISTINCT x.order_id)::int FROM catalog.batch_pieces x WHERE x.batch
 -- name: OrderForFulfil :one
 SELECT o.number, o.status, o.version, o.is_test, COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb,
        EXISTS (SELECT 1 FROM commerce.order_lines l JOIN catalog.batches b ON b.id = l.batch_id
-               WHERE l.order_id = o.id AND b.state NOT IN ('ready', 'dispatched'))::bool AS waiting
+               WHERE l.order_id = o.id AND b.state NOT IN ('ready', 'dispatched'))::bool AS waiting,
+       COALESCE((SELECT h.reason FROM ops.order_holds h WHERE h.order_id = o.id), '')::text AS hold_reason
 FROM commerce.orders o WHERE o.id = sqlc.arg(id)::uuid;
 
 -- name: PackOrder :one
@@ -152,6 +164,16 @@ SELECT commerce.mc_ship_order(sqlc.arg(order_id)::uuid, sqlc.arg(actor)::text, s
 -- name: DeliverOrder :one
 SELECT commerce.mc_deliver_order(sqlc.arg(order_id)::uuid, sqlc.arg(actor)::text, sqlc.arg(delivered_on)::date,
                                  sqlc.arg(expected_version)::int)::int AS version;
+
+-- name: BatchNewDate :many
+-- The orders of a batch take its new dispatch date; the paid ones come back, to email each shopper (13b-2c).
+SELECT order_id::text FROM commerce.mc_batch_new_date(sqlc.arg(batch_id)::uuid, sqlc.arg(actor)::text, sqlc.arg(dispatch_by)::date);
+
+-- name: ChangeAddress :one
+SELECT commerce.mc_change_address(sqlc.arg(order_id)::uuid, sqlc.arg(actor)::text, sqlc.arg(name)::text, sqlc.arg(phone)::text,
+                                  sqlc.arg(line1)::text, sqlc.arg(line2)::text, sqlc.arg(landmark)::text, sqlc.arg(city)::text,
+                                  sqlc.arg(state_code)::text, sqlc.arg(pincode)::text, sqlc.arg(note)::text, sqlc.arg(reason)::text,
+                                  sqlc.arg(expected_version)::int)::int AS version;
 
 -- name: CorrectTracking :one
 SELECT commerce.mc_correct_tracking(sqlc.arg(order_id)::uuid, sqlc.arg(actor)::text, sqlc.arg(courier)::text, sqlc.arg(awb)::text,
@@ -173,3 +195,24 @@ SELECT count(DISTINCT o.id)::int AS waiting,
 FROM commerce.orders o
 JOIN commerce.order_lines l ON l.order_id = o.id AND l.batch_id = sqlc.arg(batch_id)::uuid
 WHERE o.status IN ('paid', 'packed');
+
+-- name: OrderHold :one
+-- 13b-2a: why an order is held and who held it.
+SELECT h.reason, h.created_by_name, h.created_at FROM ops.order_holds h WHERE h.order_id = sqlc.arg(order_id)::uuid;
+
+-- name: HoldOrder :execrows
+-- A second hold on an order already held changes nothing.
+INSERT INTO ops.order_holds (order_id, reason, created_by, created_by_name)
+VALUES (sqlc.arg(order_id)::uuid, sqlc.arg(reason)::text, sqlc.narg(created_by)::uuid, sqlc.arg(created_by_name)::text)
+ON CONFLICT (order_id) DO NOTHING;
+
+-- name: ReleaseHold :one
+DELETE FROM ops.order_holds WHERE order_id = sqlc.arg(order_id)::uuid RETURNING reason;
+
+-- name: OrderNotes :many
+-- Team notes on an order, oldest first. Never shown to the shopper.
+SELECT n.body, n.created_by_name, n.created_at FROM ops.order_notes n WHERE n.order_id = sqlc.arg(order_id)::uuid ORDER BY n.created_at, n.id;
+
+-- name: AddOrderNote :exec
+INSERT INTO ops.order_notes (order_id, body, created_by, created_by_name)
+VALUES (sqlc.arg(order_id)::uuid, sqlc.arg(body)::text, sqlc.narg(created_by)::uuid, sqlc.arg(created_by_name)::text);

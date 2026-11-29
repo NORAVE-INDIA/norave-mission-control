@@ -65,6 +65,45 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.Pack(ctx, actor(r), chi.URLParam(r, "id"), in.Version)
 		reply(w, r, out, err)
 	})
+	// Hold and team notes (13b-2a): the same people who pack and dispatch.
+	fulfil.Post("/orders/{id}/hold", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Reason string `json:"reason" validate:"max=1200"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		reply(w, r, map[string]bool{"held": true}, s.HoldOrder(ctx, actor(r), chi.URLParam(r, "id"), in.Reason))
+	})
+	fulfil.Post("/orders/{id}/release", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		reply(w, r, map[string]bool{"held": false}, s.ReleaseHold(ctx, actor(r), chi.URLParam(r, "id")))
+	})
+	fulfil.Post("/orders/{id}/notes", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Body string `json:"body" validate:"max=4000"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		reply(w, r, map[string]bool{"added": true}, s.AddNote(ctx, actor(r), chi.URLParam(r, "id"), in.Body))
+	})
+	// Change the address before packing (13b-2b): the same people who pack and dispatch.
+	fulfil.Post("/orders/{id}/address", func(w http.ResponseWriter, r *http.Request) {
+		var in AddressInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.ChangeAddress(ctx, actor(r), chi.URLParam(r, "id"), in)
+		reply(w, r, out, err)
+	})
 	fulfil.Post("/orders/{id}/ship", func(w http.ResponseWriter, r *http.Request) {
 		var in ShipInput
 		if !httpapi.Decode(w, r, &in) {

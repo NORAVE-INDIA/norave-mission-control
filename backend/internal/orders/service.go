@@ -27,6 +27,7 @@ var uuidRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[
 var Statuses = map[string]bool{
 	"pending_payment": true, "paid": true, "packed": true, "shipped": true, "delivered": true,
 	"cancelled": true, "returned": true, "refunded": true,
+	"held": true, // On hold: paid or packed orders with a hold (13b-2a), a list of its own
 }
 
 // Service reads the store's orders.
@@ -63,6 +64,7 @@ type Row struct {
 	Tracking     string     `json:"tracking"`
 	ShippedAt    *time.Time `json:"shipped_at"`
 	DeliveredAt  *time.Time `json:"delivered_at"`
+	HoldReason   string     `json:"hold_reason"`
 }
 
 // Page is one page of orders and how many there are in all.
@@ -89,9 +91,11 @@ type Address struct {
 	Landmark string `json:"landmark"`
 	City     string `json:"city"`
 	State    string `json:"state"`
-	Pincode  string `json:"pincode"`
-	Note     string `json:"note"`
-	GSTIN    string `json:"gstin"`
+	// StateCode fills the address form's state choice (13b-2b).
+	StateCode string `json:"state_code"`
+	Pincode   string `json:"pincode"`
+	Note      string `json:"note"`
+	GSTIN     string `json:"gstin"`
 }
 
 // Line is one thing bought.
@@ -189,6 +193,11 @@ type Detail struct {
 	Refunds     []Refund  `json:"refunds"`
 	Timeline    []Event   `json:"timeline"`
 	Emails      []Email   `json:"emails"`
+	// Hold is set while the order is held (13b-2a). Notes are the team's own, only for people who see contact details.
+	Hold  *Hold  `json:"hold"`
+	Notes []Note `json:"notes"`
+	// States is the state list for the address form, only while the address can still be changed (13b-2b).
+	States []gst.State `json:"states,omitempty"`
 }
 
 func notFound() error {
@@ -260,7 +269,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 			TotalPaise: v(r.TotalPaise), Pieces: r.Pieces, PayMethod: r.PayMethod, PayStatus: r.PayStatus,
 			IsTest: v(r.IsTest), CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt),
 			LeaveBy: dayOf(r.LeaveBy), Waiting: r.Waiting, WaitingBatch: r.WaitingBatch, Courier: r.Courier, Tracking: r.Awb,
-			ShippedAt: atOrNil(r.ShippedAt), DeliveredAt: atOrNil(r.DeliveredAt),
+			ShippedAt: atOrNil(r.ShippedAt), DeliveredAt: atOrNil(r.DeliveredAt), HoldReason: r.HoldReason,
 		})
 	}
 	return out, nil
@@ -274,7 +283,7 @@ func (s *Service) Counts(ctx context.Context) (map[string]int32, error) {
 	}
 	out := map[string]int32{}
 	for _, r := range rows {
-		out[v(r.Status)] = r.N
+		out[r.Status] = r.N
 	}
 	return out, nil
 }
@@ -346,7 +355,10 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 	if withContact && o.ShipLine1 != "" {
 		d.Address = &Address{
 			Name: o.ShipName, Phone: o.ShipPhone, Line1: o.ShipLine1, Line2: o.ShipLine2, Landmark: o.ShipLandmark,
-			City: o.ShipCity, State: gst.StateName(o.ShipStateCode), Pincode: o.ShipPincode, Note: o.ShipNote, GSTIN: o.Gstin,
+			City: o.ShipCity, State: gst.StateName(o.ShipStateCode), StateCode: o.ShipStateCode, Pincode: o.ShipPincode, Note: o.ShipNote, GSTIN: o.Gstin,
+		}
+		if d.Status == "paid" {
+			d.States = addressStates()
 		}
 	}
 	lines, err := s.q.OrderLines(ctx, id)
@@ -403,6 +415,9 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 	d.Emails = make([]Email, 0, len(mails))
 	for _, m := range mails {
 		d.Emails = append(d.Emails, Email{Kind: v(m.Kind), Status: v(m.Status), At: at(m.At)})
+	}
+	if err := s.holdAndNotes(ctx, &d, withContact); err != nil {
+		return Detail{}, err
 	}
 	return d, nil
 }

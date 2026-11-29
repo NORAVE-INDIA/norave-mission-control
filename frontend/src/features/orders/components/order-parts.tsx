@@ -1,5 +1,6 @@
 import { CircleX, Clock, IndianRupee, Package, PackageCheck, RotateCcw, Truck, Undo2, type LucideIcon } from "lucide-react";
 
+import { ApiError, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
 import type { OrderRow } from "../api/schemas";
@@ -47,4 +48,19 @@ export const HIDDEN = "Shopper hidden for your role";
 export function ShopperText({ order }: { order: OrderRow }) {
   const who = order.shopper || order.email;
   return <span className={cn("block truncate text-sm", !who && "text-muted-foreground")}>{who || HIDDEN}</span>;
+}
+
+/** Shown after an order step works, as a short line at the top of the order. */
+export type Done = (message: string) => void;
+/** What to fix per field, plus `form` for a message about the whole form. */
+export type Errors = Record<string, string>;
+
+/** The API's field messages, or one message for the form. */
+export function errorsOf(err: unknown): Errors {
+  return err instanceof ApiError && err.fields ? err.fields : { form: errorMessage(err) };
+}
+
+/** The line under a field: its error, else its hint. */
+export function FieldNote({ id, error, hint }: { id: string; error?: string; hint?: string }) {
+  return <p id={id} className={cn("text-xs", error ? "text-danger" : "text-muted-foreground")}>{error || hint || " "}</p>;
 }
