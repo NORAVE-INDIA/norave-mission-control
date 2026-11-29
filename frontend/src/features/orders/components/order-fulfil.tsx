@@ -13,22 +13,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useDelivery } from "@/features/delivery/api/delivery";
-
 import { formatDateIst } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { type ShipBody, type TrackingBody, useOrderStep } from "../api/hooks";
-import { HoldBar } from "./order-hold";
-import { type Done, type Errors, errorsOf, FieldNote } from "./order-parts";
 import type { Line, OrderDetail } from "../api/schemas";
 import { piecesText, todayIst } from "../lib/orders";
+import { HoldBar } from "./order-hold";
+import { type Done, type Errors, errorsOf, FieldNote } from "./order-parts";
 
 /** Pack, dispatch and delivered on the order (S10a1-1). Nothing is printed here; every paper comes with the invoice step. */
 
 const BUTTON = "h-11 px-4 sm:h-9";
-
-
 
 function Note({ children, tone = "muted" }: { children: React.ReactNode; tone?: "muted" | "danger" }) {
   return <p role={tone === "danger" ? "alert" : undefined} className={cn("text-sm", tone === "danger" ? "text-danger" : "text-muted-foreground")}>{children}</p>;

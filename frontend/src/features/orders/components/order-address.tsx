@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useSession } from "@/features/auth/components/session-provider";
+import { ApiError } from "@/lib/api/client";
 
 import { useOrderStep } from "../api/hooks";
 import type { Address, OrderDetail } from "../api/schemas";
@@ -69,14 +70,16 @@ function AddressForm({ order, address, onClose, onDone }: { order: OrderDetail; 
           onClose();
           onDone("Address changed. The shopper is emailed the new one.");
         },
-        onError: (err) => setErrors(errorsOf(err)),
+        onError: (err) =>
+          // The form keeps the address as it was when opened, so a change by someone else meanwhile needs a fresh start.
+          setErrors(err instanceof ApiError && err.code === "STALE_VERSION" ? { form: "Someone changed this order while the form was open. Close it and open it again to see the order as it is now." } : errorsOf(err)),
       },
     );
   };
   const props = { body, errors, disabled: busy, onChange: set };
   const states = order.states.map((s) => ({ value: s.code, label: s.name }));
   return (
-    <FormModal open onOpenChange={(v) => !v && onClose()} title="Change the address" description="Only before packing. The shopper is emailed the new address." submitLabel="Save" pending={busy} error={errors.form} onSubmit={submit}>
+    <FormModal open onOpenChange={(v) => !v && onClose()} title="Change the address" description={order.hold ? "Only before packing. The shopper is emailed the new address. The order stays on hold until someone releases it." : "Only before packing. The shopper is emailed the new address."} submitLabel="Save" pending={busy} error={errors.form} onSubmit={submit}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field field="name" label="Name for delivery" max={80} {...props} />
         <Field field="phone" label="Mobile number" max={16} inputMode="tel" {...props} />

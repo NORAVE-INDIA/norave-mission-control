@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -64,7 +65,7 @@ func (in AddressInput) clean() (AddressInput, map[string]string) {
 	t := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	a := AddressInput{Name: t(in.Name), Line1: t(in.Line1), Line2: t(in.Line2), Landmark: t(in.Landmark), City: t(in.City),
 		StateCode: strings.TrimSpace(in.StateCode), Pincode: strings.TrimSpace(in.Pincode), Note: t(in.Note),
-		Reason: strings.TrimSpace(in.Reason), Version: in.Version}
+		Reason: t(in.Reason), Version: in.Version}
 	bad := map[string]string{}
 	text := func(field, v string, max int, missing string) {
 		switch {
@@ -102,14 +103,7 @@ func (in AddressInput) clean() (AddressInput, map[string]string) {
 
 // addressStates is the state list a delivery address may name: every GST state but 97, which is for invoices only.
 func addressStates() []gst.State {
-	all := gst.States()
-	out := all[:0:0]
-	for _, st := range all {
-		if st.Code != "97" {
-			out = append(out, st)
-		}
-	}
-	return out
+	return slices.DeleteFunc(gst.States(), func(st gst.State) bool { return st.Code == "97" })
 }
 
 // ChangeAddress changes the delivery address of an order still to pack, and asks the store to email the shopper.

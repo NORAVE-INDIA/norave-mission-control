@@ -19,9 +19,7 @@ import { type Done, type Errors, errorsOf } from "./order-parts";
 
 /** Hold an order and the team's own notes on it (S10a1-2, step 13b-2a). Neither ever reaches the shopper. */
 
-
 const BUTTON = "h-11 px-4 sm:h-9";
-
 
 function HoldForm({ order, onClose, onDone }: { order: OrderDetail; onClose: () => void; onDone: Done }) {
   const id = useId();
