@@ -131,6 +131,9 @@ func (s *Service) Specimen(ctx context.Context, in Input) (PDF, error) {
 		return PDF{}, fmt.Errorf("read seller details: %w", err)
 	}
 	sl := snapshot(seller)
+	if sl.BrandName, err = brandName(ctx, s.q); err != nil {
+		return PDF{}, err
+	}
 	p, err := preview(in, sl.StateCode, in.PlaceOfSupply())
 	if err != nil {
 		return PDF{}, err

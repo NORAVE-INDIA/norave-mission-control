@@ -118,6 +118,9 @@ type Seller struct {
 	SignatoryTitle string  `json:"signatory_title"`
 	Terms          string  `json:"terms"`
 	Footer         string  `json:"footer"`
+	// BrandName is the brand the lockup prints (NORAVÉ), from the published site when issued; empty on invoices
+	// issued before it was kept, which print the trade name as they always did.
+	BrandName string `json:"brand_name,omitempty"`
 }
 
 // Invoice is one invoice as Mission Control shows it.

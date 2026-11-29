@@ -43,6 +43,7 @@ type Seller struct {
 	Terms          string
 	Footer         string
 	Signature      []byte // a see-through PNG, nil prints an empty line to sign by hand
+	BrandName      string // the lockup's wordmark (NORAVÉ); the legal lines keep the registered trade name
 }
 
 // Line is one saved invoice line with its tax.

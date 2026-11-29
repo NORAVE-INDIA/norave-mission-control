@@ -86,6 +86,7 @@ func docFrom(inv Invoice, sl Seller, sig []byte, number, date string, issuedAt t
 			TradeName: sl.TradeName, LegalName: sl.LegalName, GSTIN: sl.GSTIN, StateCode: sl.StateCode, StateName: sl.StateName,
 			Address: nonEmpty(sl.AddressLine1, sl.AddressLine2, strings.TrimSpace(sl.City+" "+sl.Pincode)), Email: sl.Email, Phone: sl.Phone,
 			SignatoryName: sl.SignatoryName, SignatoryTitle: sl.SignatoryTitle, Terms: sl.Terms, Footer: sl.Footer, Signature: sig,
+			BrandName: sl.BrandName,
 		},
 		BillTo: invoicepdf.Party{Name: in.BuyerName, GSTIN: in.BuyerGSTIN, Phone: in.BuyerPhone,
 			Address: nonEmpty(in.BillLine1, in.BillLine2, place(in.BillCity, in.BillPincode, in.BillState))},

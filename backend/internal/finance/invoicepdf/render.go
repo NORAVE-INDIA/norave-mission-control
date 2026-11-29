@@ -194,7 +194,7 @@ func (p *page) room(h float64) bool {
 	p.y = margin
 	p.diamond(margin+3, p.y+5, 3)
 	p.font(serif, 10, 4, ink)
-	p.spaced(margin+12, p.y, contentW/2, strings.ToUpper(p.d.Seller.TradeName), 4, gopdf.Left)
+	p.spaced(margin+12, p.y, contentW/2, p.wordmark(), 4, gopdf.Left)
 	p.font(sans, 7.5, 0, muted)
 	p.text(margin+contentW/2, p.y+2, contentW/2, p.title()+" "+p.d.Number+", continued", gopdf.Right)
 	p.y += 20
@@ -227,6 +227,13 @@ func (p *page) diamond(cx, cy, r float64) {
 	p.pdf.Polygon([]gopdf.Point{{X: cx, Y: cy - r}, {X: cx + r, Y: cy}, {X: cx, Y: cy + r}, {X: cx - r, Y: cy}}, "F")
 }
 
+// wordmark is the brand as the store shows it (NORAVÉ), never the GST trade name, which has no accent; an old
+// invoice without a kept brand name prints the trade name as it always did.
+func (p *page) wordmark() string {
+	s := p.d.Seller
+	return strings.ToUpper(firstOf(s.BrandName, s.TradeName, s.LegalName))
+}
+
 func (p *page) title() string {
 	if p.d.Specimen {
 		return "Test, not a tax invoice"
@@ -236,12 +243,11 @@ func (p *page) title() string {
 
 // header is the lockup: the diamond over the wordmark with ESTD 2026, the same as the store's header.
 func (p *page) header() {
-	s := p.d.Seller
 	cx := pageW / 2
 	p.diamond(cx, p.y+5, 5)
 	p.y += 18
 	p.font(serif, 22, 9, ink)
-	p.spaced(margin, p.y, contentW, strings.ToUpper(firstOf(s.TradeName, s.LegalName)), 9, gopdf.Center)
+	p.spaced(margin, p.y, contentW, p.wordmark(), 9, gopdf.Center)
 	p.y += 33
 	p.font(sans, 6, 3.2, muted)
 	p.spaced(margin, p.y, contentW, "ESTD 2026", 3.2, gopdf.Center)

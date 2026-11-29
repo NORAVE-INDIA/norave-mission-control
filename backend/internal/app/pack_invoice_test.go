@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
 )
 
 // The invoice at packing (13c-1) through the real router and database. A real order (not a test one) takes a number
@@ -93,6 +94,16 @@ func TestPackInvoiceHTTP(t *testing.T) {
 		}
 		if !strings.Contains(desc, "Invoice Hat, M") || hsn != "6505" || total != 349900 {
 			t.Errorf("invoice line %q %q %d", desc, hsn, total)
+		}
+		// The lockup prints the brand as the store shows it, kept on the invoice when issued, never the trade name.
+		var payload []byte
+		_ = e.mig.QueryRow(ctx, `SELECT payload FROM content.site_versions WHERE status = 'published'`).Scan(&payload)
+		var brand string
+		if err := e.mig.QueryRow(ctx, `SELECT COALESCE(seller->>'brand_name', '') FROM finance.invoices WHERE number = $1`, invoiceNo).Scan(&brand); err != nil {
+			t.Fatal(err)
+		}
+		if want := site.BrandName(payload); brand != want {
+			t.Errorf("brand kept on the invoice = %q, want %q", brand, want)
 		}
 	})
 

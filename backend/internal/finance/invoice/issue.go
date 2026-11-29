@@ -18,6 +18,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
 )
 
 const defaultPrefix = "NRV"
@@ -142,6 +143,15 @@ func snapshot(r dbq.CurrentSellerProfileRow) Seller {
 	}
 }
 
+// brandName is the brand the store shows (NORAVÉ), as published in Mission Control.
+func brandName(ctx context.Context, q *dbq.Queries) (string, error) {
+	row, err := q.GetPublishedSite(ctx)
+	if err != nil && !noRows(err) {
+		return "", fmt.Errorf("read the brand name: %w", err)
+	}
+	return site.BrandName(row.Payload), nil
+}
+
 func deref(p *string) string {
 	if p == nil {
 		return ""
@@ -246,7 +256,11 @@ func (s *Service) issueIn(ctx context.Context, q *dbq.Queries, actor Actor, id s
 	if len(number) > gst.MaxInvoiceNumberLen {
 		return "", 0, fmt.Errorf("invoice number %q is longer than %d", number, gst.MaxInvoiceNumberLen)
 	}
-	snap, err := json.Marshal(snapshot(seller))
+	sl := snapshot(seller)
+	if sl.BrandName, err = brandName(ctx, q); err != nil {
+		return "", 0, err
+	}
+	snap, err := json.Marshal(sl)
 	if err != nil {
 		return "", 0, err
 	}

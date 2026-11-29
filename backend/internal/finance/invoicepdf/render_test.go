@@ -38,10 +38,10 @@ func sample(t *testing.T) Doc {
 		Date:     "2026-11-13",
 		IssuedAt: time.Date(2026, 11, 13, 10, 30, 0, 0, time.UTC),
 		Seller: Seller{
-			TradeName: "NORAVE", LegalName: "Test Seller Legal", Address: []string{"12 Market Road", "", "Sometown 100001"},
+			TradeName: "NORAVE", BrandName: "NORAVÉ", LegalName: "Test Seller Legal", Address: []string{"12 Market Road", "", "Sometown 100001"},
 			GSTIN: "27AAPFU0939F1ZV", StateCode: "27", StateName: "Maharashtra", Email: "test@example.com",
 			SignatoryName: "Test Signer", SignatoryTitle: "Authorised signatory",
-			Terms: "Goods once sold are exchanged within 7 days.", Footer: "Thank you for choosing NORAVE.",
+			Terms: "Goods once sold are exchanged within 7 days.", Footer: "Thank you for choosing NORAVÉ.",
 			Signature: signaturePNG(t),
 		},
 		BillTo:     Party{Name: "Test Buyer", Address: []string{"1 Road", "City 110001"}, Phone: "+91 98765 43210"},
@@ -165,7 +165,7 @@ func TestFontsCarryTheRupeeSign(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", fam, err)
 		}
-		for _, r := range "₹0123456789,.·" {
+		for _, r := range "₹0123456789,.·É" { // É: the brand is NORAVÉ
 			if g, err := f.GlyphIndex(&buf, r); err != nil || g == 0 {
 				t.Errorf("%s has no %q", fam, r)
 			}
@@ -184,6 +184,23 @@ func TestSpecimenIsMarkedAsATest(t *testing.T) {
 	}
 	if p := (&page{d: d}); p.title() != "Test, not a tax invoice" {
 		t.Errorf("specimen heading = %q", p.title())
+	}
+}
+
+// The lockup is the brand as the store shows it (NORAVÉ), never the GST trade name, which cannot carry the accent.
+func TestWordmarkIsTheBrandNotTheTradeName(t *testing.T) {
+	d := sample(t)
+	d.Seller.TradeName, d.Seller.BrandName = "NORAVE", "NORAVÉ"
+	if got := (&page{d: d}).wordmark(); got != "NORAVÉ" {
+		t.Errorf("wordmark = %q, want NORAVÉ", got)
+	}
+	d.Seller.BrandName = "" // an invoice issued before the brand name was kept prints as it always did
+	if got := (&page{d: d}).wordmark(); got != "NORAVE" {
+		t.Errorf("old invoice wordmark = %q", got)
+	}
+	d.Seller.BrandName = "NORAVÉ"
+	if _, err := Render(d); err != nil {
+		t.Fatal(err)
 	}
 }
 
