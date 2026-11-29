@@ -392,7 +392,7 @@ func (s *Service) ExtendBatch(ctx context.Context, actor Actor, id string, versi
 				return 0, nil, nil, err
 			}
 		}
-		return n, map[string]any{"dispatch_by": dayOf(b.DispatchBy)}, map[string]any{"dispatch_by": newDay, "orders_told": len(orders)}, nil
+		return n, map[string]any{"dispatch_by": dayOf(b.DispatchBy)}, map[string]any{"dispatch_by": newDay, "orders_to_email": len(orders)}, nil
 	})
 }
 

@@ -150,6 +150,8 @@ func (c *catEnv) testBatches(t *testing.T) {
 	var paidOrder, payingOrder, cancelledOrder string
 	if store != nil {
 		paidOrder, payingOrder, cancelledOrder = orderOf("paid"), orderOf("pending_payment"), orderOf("cancelled")
+	} else {
+		t.Log("the store's .env is not here, so the orders a new batch date moves are not checked")
 	}
 
 	// Extend once: later only, and only once. The first promise is kept.
