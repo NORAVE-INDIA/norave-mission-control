@@ -216,3 +216,17 @@ SELECT n.body, n.created_by_name, n.created_at FROM ops.order_notes n WHERE n.or
 -- name: AddOrderNote :exec
 INSERT INTO ops.order_notes (order_id, body, created_by, created_by_name)
 VALUES (sqlc.arg(order_id)::uuid, sqlc.arg(body)::text, sqlc.narg(created_by)::uuid, sqlc.arg(created_by_name)::text);
+
+-- name: OrderInvoiceLines :many
+-- What an order's invoice is made of (13c-1): each line as bought, with its product's HSN, GST rule and unit today.
+-- The price is the one paid (kept on the line); the tax rule comes from the product, as on a hand made invoice.
+SELECT l.product_name, l.sku, l.size, l.colour, l.unit_price_paise, l.quantity,
+       COALESCE(l.piece_nos, '{}')::int[] AS piece_nos, COALESCE(b.number, 0)::int AS batch_number,
+       COALESCE(v.product_id::text, '')::text AS product_id, l.variant_id::text AS variant_id,
+       p.hsn_code, p.gst_rate_bp, p.gst_over_rate_bp, p.gst_band_limit_paise, p.net_quantity_unit
+FROM commerce.order_lines l
+LEFT JOIN catalog.batches b ON b.id = l.batch_id
+LEFT JOIN catalog.variants v ON v.id = l.variant_id
+LEFT JOIN catalog.products p ON p.id = v.product_id
+WHERE l.order_id = sqlc.arg(order_id)::uuid
+ORDER BY l.created_at, l.id;

@@ -255,7 +255,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		invoice.Routes(r, invoiceSvc)
 		delivery.Routes(r, delivery.NewService(p.Pool))
 		people.Routes(r, people.NewService(p.Pool, p.Now), stepUp)
-		ordersSvc := orders.NewService(p.Pool)
+		ordersSvc := orders.NewService(p.Pool).WithInvoices(invoiceSvc)
 		if store != nil {
 			ordersSvc.WithStore(store.Post)
 		}

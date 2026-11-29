@@ -18,6 +18,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/delivery"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
@@ -36,8 +37,9 @@ var trackingRe = regexp.MustCompile(`^[A-Za-z0-9-]{6,30}$`)
 
 // Moved is what a pack, dispatch or delivery answers: the order's state and version now.
 type Moved struct {
-	Status  string `json:"status"`
-	Version int    `json:"version"`
+	Status        string `json:"status"`
+	Version       int    `json:"version"`
+	InvoiceNumber string `json:"invoice_number,omitempty"` // Pack: the invoice issued with it
 }
 
 // ShipInput is the dispatch form.
@@ -186,25 +188,52 @@ func (s *Service) move(ctx context.Context, id, from, to string, check, same fun
 	return Moved{Status: to, Version: int(version)}, nil
 }
 
-// Pack marks a paid order packed once every piece is there: a pre-order piece waits until its batch has arrived.
+// Pack marks a paid order packed once every piece is there: a pre-order piece waits until its batch has arrived. A
+// real order's invoice is issued in the same save; when it cannot be made (a product without its HSN code, no seller
+// details yet) Pack is refused with the reason and nothing changes.
 func (s *Service) Pack(ctx context.Context, a Actor, id string, version int) (Moved, error) {
-	return s.move(ctx, id, "paid", "packed", func(o dbq.OrderForFulfilRow) error {
+	var in *invoice.Input
+	var invID, invNumber string
+	m, err := s.move(ctx, id, "paid", "packed", func(o dbq.OrderForFulfilRow) error {
 		if err := onHold(o); err != nil {
 			return err
 		}
 		if o.Waiting {
 			return problem(http.StatusConflict, "BATCH_NOT_ARRIVED", "A piece in this order waits for its batch to arrive, so it cannot be packed yet.")
 		}
+		if s.inv == nil || v(o.IsTest) {
+			return nil
+		}
+		built, _, err := s.invoiceInput(ctx, id)
+		if err != nil {
+			return err
+		}
+		in = &built
 		return nil
 	}, nil, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
 		n, err := q.PackOrder(ctx, dbq.PackOrderParams{OrderID: id, Actor: actorOf(a), ExpectedVersion: int32(version)}) //nolint:gosec // a small version number
 		if err != nil {
 			return 0, err
 		}
-		slog.InfoContext(ctx, fmt.Sprintf("Order %s packed by %s", v(o.Number), a.Name))
+		after := map[string]any{"number": v(o.Number), "status": "packed"}
+		if in != nil {
+			if invID, invNumber, err = s.inv.IssueForOrder(ctx, q, invoiceActor(a), *in); err != nil {
+				return 0, err
+			}
+			after["invoice"] = invNumber
+		}
+		slog.InfoContext(ctx, fmt.Sprintf("Order %s packed by %s", v(o.Number), a.Name), "invoice", invNumber)
 		return n, audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrderPacked, Entity: "order", EntityID: id,
-			Before: map[string]any{"number": v(o.Number), "status": "paid"}, After: map[string]any{"number": v(o.Number), "status": "packed"}})
+			Before: map[string]any{"number": v(o.Number), "status": "paid"}, After: after})
 	})
+	if err != nil {
+		return m, err
+	}
+	if invID != "" {
+		s.inv.AfterIssue(ctx, invID)
+		m.InvoiceNumber = invNumber
+	}
+	return m, nil
 }
 
 // Ship dispatches a packed order with its courier and tracking number, and asks the store to email the shopper.

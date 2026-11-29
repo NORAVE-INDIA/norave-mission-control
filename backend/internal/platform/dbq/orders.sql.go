@@ -529,6 +529,75 @@ func (q *Queries) OrderHold(ctx context.Context, orderID string) (OrderHoldRow, 
 	return i, err
 }
 
+const orderInvoiceLines = `-- name: OrderInvoiceLines :many
+SELECT l.product_name, l.sku, l.size, l.colour, l.unit_price_paise, l.quantity,
+       COALESCE(l.piece_nos, '{}')::int[] AS piece_nos, COALESCE(b.number, 0)::int AS batch_number,
+       COALESCE(v.product_id::text, '')::text AS product_id, l.variant_id::text AS variant_id,
+       p.hsn_code, p.gst_rate_bp, p.gst_over_rate_bp, p.gst_band_limit_paise, p.net_quantity_unit
+FROM commerce.order_lines l
+LEFT JOIN catalog.batches b ON b.id = l.batch_id
+LEFT JOIN catalog.variants v ON v.id = l.variant_id
+LEFT JOIN catalog.products p ON p.id = v.product_id
+WHERE l.order_id = $1::uuid
+ORDER BY l.created_at, l.id
+`
+
+type OrderInvoiceLinesRow struct {
+	ProductName       *string `json:"product_name"`
+	Sku               *string `json:"sku"`
+	Size              *string `json:"size"`
+	Colour            *string `json:"colour"`
+	UnitPricePaise    *int64  `json:"unit_price_paise"`
+	Quantity          *int32  `json:"quantity"`
+	PieceNos          []int32 `json:"piece_nos"`
+	BatchNumber       int32   `json:"batch_number"`
+	ProductID         string  `json:"product_id"`
+	VariantID         string  `json:"variant_id"`
+	HsnCode           *string `json:"hsn_code"`
+	GstRateBp         *int32  `json:"gst_rate_bp"`
+	GstOverRateBp     *int32  `json:"gst_over_rate_bp"`
+	GstBandLimitPaise *int64  `json:"gst_band_limit_paise"`
+	NetQuantityUnit   *string `json:"net_quantity_unit"`
+}
+
+// What an order's invoice is made of (13c-1): each line as bought, with its product's HSN, GST rule and unit today.
+// The price is the one paid (kept on the line); the tax rule comes from the product, as on a hand made invoice.
+func (q *Queries) OrderInvoiceLines(ctx context.Context, orderID string) ([]OrderInvoiceLinesRow, error) {
+	rows, err := q.db.Query(ctx, orderInvoiceLines, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrderInvoiceLinesRow{}
+	for rows.Next() {
+		var i OrderInvoiceLinesRow
+		if err := rows.Scan(
+			&i.ProductName,
+			&i.Sku,
+			&i.Size,
+			&i.Colour,
+			&i.UnitPricePaise,
+			&i.Quantity,
+			&i.PieceNos,
+			&i.BatchNumber,
+			&i.ProductID,
+			&i.VariantID,
+			&i.HsnCode,
+			&i.GstRateBp,
+			&i.GstOverRateBp,
+			&i.GstBandLimitPaise,
+			&i.NetQuantityUnit,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const orderLines = `-- name: OrderLines :many
 SELECT l.id::text AS id, l.product_name, l.sku, l.size, l.colour, l.unit_price_paise, l.quantity, l.line_total_paise,
        COALESCE(l.batch_id::text, '')::text AS batch_id, COALESCE(b.number, 0)::int AS batch_number, l.dispatch_by,

@@ -334,6 +334,27 @@ func (q *Queries) InsertInvoiceLine(ctx context.Context, arg InsertInvoiceLinePa
 	return err
 }
 
+const invoiceForOrder = `-- name: InvoiceForOrder :one
+SELECT id, number, status FROM finance.invoices
+WHERE lower(reference) = lower($1::text) AND status IN ('issued', 'cancelled')
+ORDER BY (status = 'issued') DESC, created_at DESC
+LIMIT 1
+`
+
+type InvoiceForOrderRow struct {
+	ID     string  `json:"id"`
+	Number *string `json:"number"`
+	Status string  `json:"status"`
+}
+
+// An order's invoice (13c-1): the issued one, else the one cancelled last. Drafts are not the order's invoice.
+func (q *Queries) InvoiceForOrder(ctx context.Context, reference string) (InvoiceForOrderRow, error) {
+	row := q.db.QueryRow(ctx, invoiceForOrder, reference)
+	var i InvoiceForOrderRow
+	err := row.Scan(&i.ID, &i.Number, &i.Status)
+	return i, err
+}
+
 const invoiceProducts = `-- name: InvoiceProducts :many
 SELECT p.id AS product_id, p.name AS product_name, p.status AS product_status, p.hsn_code,
        p.gst_rate_bp, p.gst_over_rate_bp, p.gst_band_limit_paise, p.net_quantity_unit,

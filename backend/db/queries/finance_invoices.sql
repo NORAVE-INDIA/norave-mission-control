@@ -144,3 +144,10 @@ WHERE id = sqlc.arg(id) AND status = 'issued' AND pdf_key IS NULL;
 -- name: CountInvoiceEventsSince :one
 SELECT count(*) FROM finance.invoice_events
 WHERE invoice_id = sqlc.arg(invoice_id) AND kind = sqlc.arg(kind) AND created_at > sqlc.arg(since);
+
+-- name: InvoiceForOrder :one
+-- An order's invoice (13c-1): the issued one, else the one cancelled last. Drafts are not the order's invoice.
+SELECT id, number, status FROM finance.invoices
+WHERE lower(reference) = lower(sqlc.arg(reference)::text) AND status IN ('issued', 'cancelled')
+ORDER BY (status = 'issued') DESC, created_at DESC
+LIMIT 1;

@@ -163,103 +163,9 @@ func (s *Service) Issue(ctx context.Context, actor Actor, id string) (Invoice, e
 	var number string
 	var total int64
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
-		q := dbq.New(tx)
-		row, err := q.LockInvoice(ctx, id)
-		if noRows(err) {
-			return errNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if row.Status != "draft" {
-			return problem(http.StatusConflict, "NOT_DRAFT", "This invoice is already issued.", nil)
-		}
-		lines, err := q.ListInvoiceLines(ctx, id)
-		if err != nil {
-			return err
-		}
-		in := invoiceOf(row, lines).Input
-		if miss := in.Missing(); len(miss) > 0 {
-			return problem(http.StatusUnprocessableEntity, "VALIDATION", "Fill these in before issuing.", miss)
-		}
-		seller, err := q.CurrentSellerProfile(ctx)
-		if err != nil && !noRows(err) {
-			return err
-		}
-		if msg := sellerBlocker(err, seller); msg != "" {
-			return problem(http.StatusUnprocessableEntity, "SELLER_MISSING", msg, nil)
-		}
-		if in.Reference != "" {
-			dup, err := q.IssuedForReference(ctx, dbq.IssuedForReferenceParams{Reference: in.Reference, ID: id})
-			if err == nil {
-				return problem(http.StatusConflict, "DOUBLE_INVOICE", fmt.Sprintf("Invoice %s was already issued for %s. Issuing another would count the sale twice.", deref(dup.Number), in.Reference), nil)
-			}
-			if !noRows(err) {
-				return err
-			}
-		}
-		now := s.now()
-		prefix, fy := seller.SeriesPrefix, gst.FinancialYear(now)
-		home, pos := deref(seller.StateCode), in.PlaceOfSupply()
-		p, err := preview(in, home, pos)
-		if err != nil {
-			return err
-		}
-		// Lines are written again with the tax as worked out now, while the invoice is still a draft.
-		if err := q.DeleteInvoiceLines(ctx, id); err != nil {
-			return err
-		}
-		if err := writeLines(ctx, q, id, in.Lines, p.Lines); err != nil {
-			return err
-		}
-		// Take the number last: from here the series is locked until commit, so keep this part short. The date
-		// check comes after the lock so it cannot race another issue.
-		if err := q.EnsureInvoiceCounter(ctx, dbq.EnsureInvoiceCounterParams{Prefix: prefix, Fy: fy}); err != nil {
-			return err
-		}
-		seq, err := q.TakeInvoiceNumber(ctx, dbq.TakeInvoiceNumberParams{Prefix: prefix, Fy: fy})
-		if err != nil {
-			return err
-		}
-		last, err := lastDate(ctx, q, prefix, fy)
-		if err != nil {
-			return err
-		}
-		date, msg := dateRules(in.InvoiceDate, now, last)
-		if msg != "" {
-			return problem(http.StatusUnprocessableEntity, "VALIDATION", "Fill these in before issuing.", map[string]string{"invoice_date": msg})
-		}
-		number = gst.InvoiceNumber(prefix, fy, int(seq))
-		if len(number) > gst.MaxInvoiceNumberLen {
-			return fmt.Errorf("invoice number %q is longer than %d", number, gst.MaxInvoiceNumberLen)
-		}
-		snap, err := json.Marshal(snapshot(seller))
-		if err != nil {
-			return err
-		}
-		sq, sellerID, name := seq, seller.ID, actor.Name
-		n, err := q.IssueInvoice(ctx, dbq.IssueInvoiceParams{
-			Number: &number, Prefix: &prefix, Fy: &fy, Seq: &sq, InvoiceDate: dateOf(date.Format(time.DateOnly)), SellerProfileID: &sellerID,
-			Seller: snap, Interstate: p.Interstate, TaxablePaise: p.Totals.TaxablePaise, CgstPaise: p.Totals.CGSTPaise, SgstPaise: p.Totals.SGSTPaise,
-			IgstPaise: p.Totals.IGSTPaise, TotalPaise: p.Totals.TotalPaise, AmountWords: p.AmountWords, IssuedBy: uuidOrNil(actor.ID), IssuedByName: &name, ID: id,
-		})
-		if err != nil {
-			if isUnique(err, "invoices_reference_issued_key") {
-				return problem(http.StatusConflict, "DOUBLE_INVOICE", "An invoice was already issued for "+in.Reference+". Issuing another would count the sale twice.", nil)
-			}
-			return err
-		}
-		if n != 1 {
-			return problem(http.StatusConflict, "NOT_DRAFT", "This invoice is already issued.", nil)
-		}
-		total = p.Totals.TotalPaise
-		detail := fmt.Sprintf("Issued as %s for %s", number, catalog.FormatRupees(total))
-		if err := q.InsertInvoiceEvent(ctx, dbq.InsertInvoiceEventParams{InvoiceID: id, Kind: "issued", Detail: detail, ActorID: uuidOrNil(actor.ID), ActorName: actor.Name}); err != nil {
-			return err
-		}
-		return audit.Record(ctx, q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionInvoiceIssued, Entity: audit.EntityInvoice, EntityID: id,
-			Before: map[string]any{"status": "draft"},
-			After:  map[string]any{"name": number, "status": "issued", "total": total, "buyer": in.BuyerName, "date": date.Format(time.DateOnly)}})
+		var err error
+		number, total, err = s.issueIn(ctx, dbq.New(tx), actor, id)
+		return err
 	})
 	if err != nil {
 		return Invoice{}, err
@@ -267,6 +173,106 @@ func (s *Service) Issue(ctx context.Context, actor Actor, id string) (Invoice, e
 	slog.InfoContext(ctx, fmt.Sprintf("Invoice %s issued by %s, %s", number, actor.Name, catalog.FormatRupees(total)))
 	s.storeAfterIssue(ctx, id)
 	return s.Get(ctx, id)
+}
+
+// issueIn issues a draft inside the caller's transaction and answers its number and total.
+func (s *Service) issueIn(ctx context.Context, q *dbq.Queries, actor Actor, id string) (string, int64, error) {
+	row, err := q.LockInvoice(ctx, id)
+	if noRows(err) {
+		return "", 0, errNotFound
+	}
+	if err != nil {
+		return "", 0, err
+	}
+	if row.Status != "draft" {
+		return "", 0, problem(http.StatusConflict, "NOT_DRAFT", "This invoice is already issued.", nil)
+	}
+	lines, err := q.ListInvoiceLines(ctx, id)
+	if err != nil {
+		return "", 0, err
+	}
+	in := invoiceOf(row, lines).Input
+	if miss := in.Missing(); len(miss) > 0 {
+		return "", 0, problem(http.StatusUnprocessableEntity, "VALIDATION", "Fill these in before issuing.", miss)
+	}
+	seller, err := q.CurrentSellerProfile(ctx)
+	if err != nil && !noRows(err) {
+		return "", 0, err
+	}
+	if msg := sellerBlocker(err, seller); msg != "" {
+		return "", 0, problem(http.StatusUnprocessableEntity, "SELLER_MISSING", msg, nil)
+	}
+	if in.Reference != "" {
+		dup, err := q.IssuedForReference(ctx, dbq.IssuedForReferenceParams{Reference: in.Reference, ID: id})
+		if err == nil {
+			return "", 0, problem(http.StatusConflict, "DOUBLE_INVOICE", fmt.Sprintf("Invoice %s was already issued for %s. Issuing another would count the sale twice.", deref(dup.Number), in.Reference), nil)
+		}
+		if !noRows(err) {
+			return "", 0, err
+		}
+	}
+	now := s.now()
+	prefix, fy := seller.SeriesPrefix, gst.FinancialYear(now)
+	home, pos := deref(seller.StateCode), in.PlaceOfSupply()
+	p, err := preview(in, home, pos)
+	if err != nil {
+		return "", 0, err
+	}
+	// Lines are written again with the tax as worked out now, while the invoice is still a draft.
+	if err := q.DeleteInvoiceLines(ctx, id); err != nil {
+		return "", 0, err
+	}
+	if err := writeLines(ctx, q, id, in.Lines, p.Lines); err != nil {
+		return "", 0, err
+	}
+	// Take the number last: from here the series is locked until commit, so keep this part short. The date
+	// check comes after the lock so it cannot race another issue.
+	if err := q.EnsureInvoiceCounter(ctx, dbq.EnsureInvoiceCounterParams{Prefix: prefix, Fy: fy}); err != nil {
+		return "", 0, err
+	}
+	seq, err := q.TakeInvoiceNumber(ctx, dbq.TakeInvoiceNumberParams{Prefix: prefix, Fy: fy})
+	if err != nil {
+		return "", 0, err
+	}
+	last, err := lastDate(ctx, q, prefix, fy)
+	if err != nil {
+		return "", 0, err
+	}
+	date, msg := dateRules(in.InvoiceDate, now, last)
+	if msg != "" {
+		return "", 0, problem(http.StatusUnprocessableEntity, "VALIDATION", "Fill these in before issuing.", map[string]string{"invoice_date": msg})
+	}
+	number := gst.InvoiceNumber(prefix, fy, int(seq))
+	if len(number) > gst.MaxInvoiceNumberLen {
+		return "", 0, fmt.Errorf("invoice number %q is longer than %d", number, gst.MaxInvoiceNumberLen)
+	}
+	snap, err := json.Marshal(snapshot(seller))
+	if err != nil {
+		return "", 0, err
+	}
+	sq, sellerID, name := seq, seller.ID, actor.Name
+	n, err := q.IssueInvoice(ctx, dbq.IssueInvoiceParams{
+		Number: &number, Prefix: &prefix, Fy: &fy, Seq: &sq, InvoiceDate: dateOf(date.Format(time.DateOnly)), SellerProfileID: &sellerID,
+		Seller: snap, Interstate: p.Interstate, TaxablePaise: p.Totals.TaxablePaise, CgstPaise: p.Totals.CGSTPaise, SgstPaise: p.Totals.SGSTPaise,
+		IgstPaise: p.Totals.IGSTPaise, TotalPaise: p.Totals.TotalPaise, AmountWords: p.AmountWords, IssuedBy: uuidOrNil(actor.ID), IssuedByName: &name, ID: id,
+	})
+	if err != nil {
+		if isUnique(err, "invoices_reference_issued_key") {
+			return "", 0, problem(http.StatusConflict, "DOUBLE_INVOICE", "An invoice was already issued for "+in.Reference+". Issuing another would count the sale twice.", nil)
+		}
+		return "", 0, err
+	}
+	if n != 1 {
+		return "", 0, problem(http.StatusConflict, "NOT_DRAFT", "This invoice is already issued.", nil)
+	}
+	total := p.Totals.TotalPaise
+	detail := fmt.Sprintf("Issued as %s for %s", number, catalog.FormatRupees(total))
+	if err := q.InsertInvoiceEvent(ctx, dbq.InsertInvoiceEventParams{InvoiceID: id, Kind: "issued", Detail: detail, ActorID: uuidOrNil(actor.ID), ActorName: actor.Name}); err != nil {
+		return "", 0, err
+	}
+	return number, total, audit.Record(ctx, q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionInvoiceIssued, Entity: audit.EntityInvoice, EntityID: id,
+		Before: map[string]any{"status": "draft"},
+		After:  map[string]any{"name": number, "status": "issued", "total": total, "buyer": in.BuyerName, "date": date.Format(time.DateOnly)}})
 }
 
 // Cancel marks an issued invoice cancelled, with the reason. Its number stays used and nothing else changes.
@@ -280,32 +286,38 @@ func (s *Service) Cancel(ctx context.Context, actor Actor, id, reason string) (I
 	}
 	var number string
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
-		q := dbq.New(tx)
-		row, err := q.LockInvoice(ctx, id)
-		if noRows(err) {
-			return errNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if row.Status != "issued" {
-			return problem(http.StatusConflict, "NOT_ISSUED", "Only an issued invoice can be cancelled.", nil)
-		}
-		number = deref(row.Number)
-		if _, err := q.CancelInvoice(ctx, dbq.CancelInvoiceParams{Reason: &reason, CancelledBy: uuidOrNil(actor.ID), CancelledByName: &actor.Name, ID: id}); err != nil {
-			return err
-		}
-		if err := q.InsertInvoiceEvent(ctx, dbq.InsertInvoiceEventParams{InvoiceID: id, Kind: "cancelled", Detail: reason, ActorID: uuidOrNil(actor.ID), ActorName: actor.Name}); err != nil {
-			return err
-		}
-		return audit.Record(ctx, q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionInvoiceCancelled, Entity: audit.EntityInvoice, EntityID: id,
-			Before: map[string]any{"name": number, "status": "issued"}, After: map[string]any{"name": number, "status": "cancelled", "reason": reason}})
+		var err error
+		number, err = cancelIn(ctx, dbq.New(tx), actor, id, reason)
+		return err
 	})
 	if err != nil {
 		return Invoice{}, err
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("Invoice %s cancelled by %s", number, actor.Name))
 	return s.Get(ctx, id)
+}
+
+// cancelIn cancels an issued invoice inside the caller's transaction and answers its number. reason is checked.
+func cancelIn(ctx context.Context, q *dbq.Queries, actor Actor, id, reason string) (string, error) {
+	row, err := q.LockInvoice(ctx, id)
+	if noRows(err) {
+		return "", errNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if row.Status != "issued" {
+		return "", problem(http.StatusConflict, "NOT_ISSUED", "Only an issued invoice can be cancelled.", nil)
+	}
+	number := deref(row.Number)
+	if _, err := q.CancelInvoice(ctx, dbq.CancelInvoiceParams{Reason: &reason, CancelledBy: uuidOrNil(actor.ID), CancelledByName: &actor.Name, ID: id}); err != nil {
+		return "", err
+	}
+	if err := q.InsertInvoiceEvent(ctx, dbq.InsertInvoiceEventParams{InvoiceID: id, Kind: "cancelled", Detail: reason, ActorID: uuidOrNil(actor.ID), ActorName: actor.Name}); err != nil {
+		return "", err
+	}
+	return number, audit.Record(ctx, q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionInvoiceCancelled, Entity: audit.EntityInvoice, EntityID: id,
+		Before: map[string]any{"name": number, "status": "issued"}, After: map[string]any{"name": number, "status": "cancelled", "reason": reason}})
 }
 
 // Discard sets a draft aside. Invoices are never deleted, so it stays findable with the discarded filter.

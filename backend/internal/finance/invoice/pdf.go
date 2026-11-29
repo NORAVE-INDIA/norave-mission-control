@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
@@ -70,12 +71,17 @@ func (s *Service) docOf(ctx context.Context, row dbq.FinanceInvoice, lines []dbq
 		}
 		sig = r.Png
 	}
+	return docFrom(inv, sl, sig, *inv.Number, inv.InvoiceDate, *row.IssuedAt), nil
+}
+
+// docFrom lays an invoice out for the printer: a stored one, or a test order's specimen.
+func docFrom(inv Invoice, sl Seller, sig []byte, number, date string, issuedAt time.Time) invoicepdf.Doc {
 	in := inv.Input
 	place := func(city, pin, state string) string {
 		return strings.Join(nonEmpty(strings.TrimSpace(city+" "+pin), gst.StateName(state)), ", ")
 	}
 	d := invoicepdf.Doc{
-		Number: *inv.Number, Date: in.InvoiceDate, IssuedAt: *row.IssuedAt,
+		Number: number, Date: date, IssuedAt: issuedAt,
 		Seller: invoicepdf.Seller{
 			TradeName: sl.TradeName, LegalName: sl.LegalName, GSTIN: sl.GSTIN, StateCode: sl.StateCode, StateName: sl.StateName,
 			Address: nonEmpty(sl.AddressLine1, sl.AddressLine2, strings.TrimSpace(sl.City+" "+sl.Pincode)), Email: sl.Email, Phone: sl.Phone,
@@ -103,7 +109,7 @@ func (s *Service) docOf(ctx context.Context, row dbq.FinanceInvoice, lines []dbq
 			SGSTPaise: l.SGSTPaise, IGSTPaise: l.IGSTPaise, TotalPaise: l.TotalPaise,
 		})
 	}
-	return d, nil
+	return d
 }
 
 func firstNonEmpty(v ...string) string {

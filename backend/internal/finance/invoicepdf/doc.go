@@ -80,4 +80,5 @@ type Doc struct {
 	Words          string
 	HSN            []gst.HSNRow
 	Notes          string
+	Specimen       bool // a test order's look at its invoice: marked as a test, never a tax invoice
 }

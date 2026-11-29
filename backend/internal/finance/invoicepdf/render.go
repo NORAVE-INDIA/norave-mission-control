@@ -61,6 +61,13 @@ type page struct {
 	err  error
 }
 
+func titleOf(d Doc) string {
+	if d.Specimen {
+		return "Test, not a tax invoice"
+	}
+	return "Tax invoice " + d.Number
+}
+
 // Render prints the invoice.
 func Render(d Doc) ([]byte, error) {
 	if d.Number == "" || d.Date == "" || len(d.Lines) == 0 {
@@ -69,7 +76,7 @@ func Render(d Doc) ([]byte, error) {
 	pdf := &gopdf.GoPdf{}
 	pdf.Start(gopdf.Config{PageSize: *gopdf.PageSizeA4, Unit: gopdf.UnitPT})
 	pdf.SetInfo(gopdf.PdfInfo{
-		Title:        "Tax invoice " + d.Number,
+		Title:        titleOf(d),
 		Author:       firstOf(d.Seller.LegalName, d.Seller.TradeName),
 		Subject:      "Tax invoice",
 		Creator:      "NORAVE Mission Control",
@@ -216,11 +223,15 @@ func (p *page) header() {
 	p.y += 8
 	p.rule(p.y, 1.4, false)
 	p.y += 7
+	title, copy := "TAX INVOICE", "ORIGINAL FOR RECIPIENT"
+	if p.d.Specimen {
+		title, copy = "TEST, NOT A TAX INVOICE", "A SPECIMEN FOR A TEST ORDER, OUTSIDE THE INVOICE SERIES"
+	}
 	p.font(serif, 10.5, 3, ink)
-	p.text(margin, p.y, contentW, "TAX INVOICE", gopdf.Center)
+	p.text(margin, p.y, contentW, title, gopdf.Center)
 	p.y += 15
 	p.font(sans, 6.5, 1.2, muted)
-	p.text(margin, p.y, contentW, "ORIGINAL FOR RECIPIENT", gopdf.Center)
+	p.text(margin, p.y, contentW, copy, gopdf.Center)
 	p.y += 12
 	p.rule(p.y, 0.6, false)
 	p.y += 14
