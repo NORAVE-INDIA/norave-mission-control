@@ -196,7 +196,7 @@ func (s *Service) fillProduct(ctx context.Context, p *Product, wc workCopy) erro
 	return nil
 }
 
-func displayName(name string) string { return name + " by NORAVE" }
+func displayName(name string) string { return name + " by NORAVÉ" }
 
 // productView maps the row to the API shape. Lists start empty so JSON shows [] and not null.
 func productView(r dbq.CatalogProduct) *Product {

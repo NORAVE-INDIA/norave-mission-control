@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import type { AmazonLine, AmazonSize } from "../api/schemas";
 import { StateBadge } from "./state-badge";
 
-const SIDE = { store: "NORAVE store", amazon: "Amazon" } as const;
+const SIDE = { store: "NORAVÉ store", amazon: "Amazon" } as const;
 
 function Cell({ value, side, differs }: { value?: string | null; side: "store" | "amazon"; differs: boolean }) {
   const Icon = side === "store" ? Minus : Plus;
@@ -76,7 +76,7 @@ export const SizeCompare = memo(function SizeCompare({ size, canEdit, onEditSku 
         <div>
           <div aria-hidden className="hidden grid-cols-[minmax(0,12rem)_minmax(0,1fr)_minmax(0,1fr)] gap-x-4 border-b border-border bg-surface px-5 py-2 text-xs tracking-label text-muted-foreground uppercase sm:grid">
             <span>Field</span>
-            <span>NORAVE store</span>
+            <span>NORAVÉ store</span>
             <span>Amazon</span>
           </div>
           {size.lines.map((l) => (

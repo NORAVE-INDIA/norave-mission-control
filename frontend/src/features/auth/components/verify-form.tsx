@@ -41,7 +41,7 @@ export function VerifyForm() {
       <div className="flex flex-col gap-1.5">
         <h1 className="font-display text-2xl text-foreground">{useRecovery ? "Use a recovery code" : "Enter your code"}</h1>
         <p className="text-sm text-muted-foreground">
-          {useRecovery ? "Enter one of the recovery codes you saved. Each one works once." : "Open your authenticator app and enter the 6 digit code for NORAVE Mission Control."}
+          {useRecovery ? "Enter one of the recovery codes you saved. Each one works once." : "Open your authenticator app and enter the 6 digit code for NORAVÉ Mission Control."}
         </p>
       </div>
 

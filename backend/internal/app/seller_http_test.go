@@ -55,6 +55,27 @@ func TestSellerHTTP(t *testing.T) {
 	owner, admin, finance := e.join(auth.RoleOwner), e.join(auth.RoleAdmin), e.join(auth.RoleFinance)
 	editor, viewer := e.join(auth.RoleEditor), e.join(auth.RoleViewer)
 	e.stepUp(owner, owner.b)
+	// The run saves a footer of its own so each save is a new version; the last save leaves the footer empty again,
+	// so dev invoices end with the default closing line, not this run's text. Versions are never deleted.
+	t.Cleanup(func() {
+		r := owner.b.get("/v1/finance/seller")
+		prof, ok := r.json["profile"].(map[string]any)
+		if !ok || prof["footer"] == "" {
+			return
+		}
+		body := map[string]any{"footer": ""}
+		for _, k := range []string{"legal_name", "trade_name", "gstin", "address_line1", "address_line2", "city", "pincode", "email", "phone",
+			"logo_asset_id", "signatory_name", "signatory_title", "series_prefix", "terms"} {
+			body[k] = prof[k]
+		}
+		if sig, ok := prof["signature"].(map[string]any); ok {
+			body["signature_id"] = sig["id"]
+		}
+		e.stepUp(owner, owner.b)
+		if r := owner.b.put("/v1/finance/seller", body); r.code != 200 {
+			t.Errorf("leave the footer empty: %d %s", r.code, r.body)
+		}
+	})
 
 	form := map[string]any{
 		"legal_name": "Test Seller Legal", "trade_name": "TEST SELLER DEV ONLY", "gstin": "27AAPFU0939F1ZV",

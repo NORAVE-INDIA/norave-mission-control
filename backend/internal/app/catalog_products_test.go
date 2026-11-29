@@ -10,7 +10,7 @@ func (c *catEnv) testSubBrands(t *testing.T) {
 	r := c.editor.b.post("/v1/sub-brands", map[string]string{"name": name})
 	mustCode(t, "create", c.wrote("create sub brand", "subbrand.created", r), 201, "")
 	id := r.str("id")
-	if r.str("name") != name || r.str("display_name") != name+" by NORAVE" {
+	if r.str("name") != name || r.str("display_name") != name+" by NORAVÉ" {
 		t.Errorf("sub brand: %s", r.body)
 	}
 	mustCode(t, "same name twice", c.editor.b.post("/v1/sub-brands", map[string]string{"name": strings.ToUpper(name)}), 409, "NAME_TAKEN")
@@ -22,7 +22,7 @@ func (c *catEnv) testSubBrands(t *testing.T) {
 	// A product that uses it blocks the delete.
 	p := c.owner.b.post("/v1/products", map[string]any{"name": c.name("wallet one"), "sub_brand_id": id})
 	mustCode(t, "create with sub brand", c.wrote("create product", "product.created", p), 201, "")
-	if p.str("sub_brand", "display_name") != name+"-b by NORAVE" {
+	if p.str("sub_brand", "display_name") != name+"-b by NORAVÉ" {
 		t.Errorf("sub brand on the product: %s", p.body)
 	}
 	list := c.viewer.b.get("/v1/sub-brands")

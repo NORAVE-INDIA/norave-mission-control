@@ -17,6 +17,7 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
@@ -35,6 +36,7 @@ type Service struct {
 	db   auth.DB
 	q    *dbq.Queries
 	post StorePost
+	inv  *invoice.Service // nil: Pack makes no invoice (tests of other steps)
 }
 
 // NewService builds the service.
@@ -198,6 +200,8 @@ type Detail struct {
 	Notes []Note `json:"notes"`
 	// States is the state list for the address form, only while the address can still be changed (13b-2b).
 	States []gst.State `json:"states,omitempty"`
+	// Invoice is the order's invoice, issued at packing (13c-1); only for people who pack or keep the invoices.
+	Invoice *invoice.OrderInvoice `json:"invoice"`
 }
 
 func notFound() error {
@@ -418,6 +422,11 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 	}
 	if err := s.holdAndNotes(ctx, &d, withContact); err != nil {
 		return Detail{}, err
+	}
+	if s.inv != nil && !d.IsTest {
+		if d.Invoice, err = s.inv.OfOrder(ctx, d.Number); err != nil {
+			return Detail{}, err
+		}
 	}
 	return d, nil
 }
