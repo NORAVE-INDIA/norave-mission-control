@@ -1,13 +1,14 @@
 "use client";
 
 import { ChevronRight, ExternalLink } from "lucide-react";
-import { memo, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 import { useJobLog } from "../api/hooks";
 import type { Job, JobLog, Repo, Step } from "../api/schemas";
+import type { LogLine, Tone } from "../lib/parse-log";
 import { jobLabel, shortDuration, stateOf, stepLabel, type State } from "../lib/status";
 import { StateIcon } from "./state-icon";
 
@@ -26,11 +27,53 @@ const LINE_TONE = {
   section: "text-muted-foreground",
 } as const;
 
+const TONE: Record<Tone, string> = {
+  green: "text-success",
+  red: "text-danger",
+  yellow: "font-medium text-foreground",
+  accent: "font-medium text-foreground",
+  dim: "text-muted-foreground",
+  badge: "bg-foreground px-1 text-background",
+};
+
+/** A line's text with the colours the tool printed, drawn with the page's own colours. */
+function LineText({ line }: { line: LogLine }) {
+  if (!line.parts) return <>{line.text}</>;
+  return (
+    <>
+      {line.parts.map((p, i) => (
+        <span key={i} className={cn(p.tone && TONE[p.tone], p.bold && "font-semibold")}>
+          {p.text}
+        </span>
+      ))}
+    </>
+  );
+}
+
+// How close to the bottom still counts as "following" the newest lines.
+const FOLLOW_PX = 32;
+
+/**
+ * One open step's log. It opens at the last line (where a failure is) and keeps following new
+ * lines as they arrive, until the reader scrolls up; scrolling back down follows again.
+ */
 function LogLines({ step }: { step: LogStep }) {
   const [all, setAll] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
   const hidden = all ? 0 : Math.max(0, step.lines.length - SHOWN);
+  useLayoutEffect(() => {
+    if (follow.current && box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [step.lines.length]);
   return (
-    <div className="border-t border-border bg-surface">
+    <div
+      ref={box}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < FOLLOW_PX;
+      }}
+      className="max-h-[32rem] overflow-y-auto border-t border-border bg-surface"
+    >
       {hidden > 0 ? (
         <button type="button" onClick={() => setAll(true)} className="min-h-11 w-full px-4 text-left text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
           Show the first {hidden.toLocaleString("en-IN")} lines too
@@ -45,7 +88,7 @@ function LogLines({ step }: { step: LogStep }) {
             ) : (
               <span className="whitespace-pre-wrap break-all">
                 {l.kind === "command" ? "$ " : l.kind === "warning" ? "Warning: " : ""}
-                {l.text}
+                <LineText line={l} />
               </span>
             )}
           </li>
