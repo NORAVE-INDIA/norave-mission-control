@@ -46,6 +46,37 @@ func (q *Queries) BatchHeldOrders(ctx context.Context, batchID string) (int32, e
 	return column_1, err
 }
 
+const batchNewDate = `-- name: BatchNewDate :many
+SELECT order_id::text FROM commerce.mc_batch_new_date($1::uuid, $2::text, $3::date)
+`
+
+type BatchNewDateParams struct {
+	BatchID    string      `json:"batch_id"`
+	Actor      string      `json:"actor"`
+	DispatchBy pgtype.Date `json:"dispatch_by"`
+}
+
+// The orders of a batch take its new dispatch date; the paid ones come back, to email each shopper (13b-2c).
+func (q *Queries) BatchNewDate(ctx context.Context, arg BatchNewDateParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, batchNewDate, arg.BatchID, arg.Actor, arg.DispatchBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var order_id string
+		if err := rows.Scan(&order_id); err != nil {
+			return nil, err
+		}
+		items = append(items, order_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const batchOrdersToRefund = `-- name: BatchOrdersToRefund :many
 SELECT o.id::text AS id, o.number, o.created_at
 FROM commerce.orders o

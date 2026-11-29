@@ -1,9 +1,30 @@
 package app_test
 
 import (
+	"context"
+	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/joho/godotenv"
 )
+
+// storeDB connects as the store's migrator (from the store's own .env), which may write store orders; nil when the
+// store's .env is not there, so the checks that need store orders are left out.
+func storeDB(t *testing.T) *pgx.Conn {
+	t.Helper()
+	env, err := godotenv.Read(filepath.Join("..", "..", "..", "..", "norave-store", "backend", ".env"))
+	if err != nil || env["MIGRATION_DATABASE_URL"] == "" {
+		return nil
+	}
+	c, err := pgx.Connect(context.Background(), env["MIGRATION_DATABASE_URL"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close(context.Background()) })
+	return c
+}
 
 // day is a date n days from today in IST, as the batch form sends it.
 func (c *catEnv) day(n int) string {
@@ -108,12 +129,63 @@ func (c *catEnv) testBatches(t *testing.T) {
 	mustCode(t, "second open", c.batchDo(t, b2.str("id"), "open", nil), 409, "ANOTHER_BATCH_OPEN")
 	mustCode(t, "arrive while open", c.batchDo(t, bid, "arrive", map[string]any{"sizes": []any{}}), 409, "BAD_TRANSITION")
 
+	// Orders holding the batch's pieces (13b-2c): one paid, one still paying, one cancelled. Orders are never
+	// deleted, so they stay as test orders with an example.invalid email.
+	store := storeDB(t)
+	orderOf := func(status string) string {
+		var oid string
+		ctx := context.Background()
+		if err := store.QueryRow(ctx, `INSERT INTO commerce.orders (email, status, subtotal_paise, total_paise, is_test, pay_engine, pay_mode,
+		    ship_name, ship_phone, ship_line1, ship_city, ship_state_code, ship_pincode)
+		  VALUES ($1, $2, 149900, 149900, true, 'simulator', 'test', 'Test Shopper', '+919876543210', '1 Test Road', 'Test City', '07', '110001')
+		  RETURNING id::text`, c.e.prefix+randHex(4)+"@example.invalid", status).Scan(&oid); err != nil {
+			t.Fatalf("make a %s test order: %v", status, err)
+		}
+		if _, err := store.Exec(ctx, `INSERT INTO commerce.order_lines (order_id, variant_id, product_name, sku, size, unit_price_paise, quantity, line_total_paise, batch_id, dispatch_by)
+		  VALUES ($1::uuid, $2::uuid, 'Test Boot', 'TEST-BOOT', 'UK 9', 149900, 1, 149900, $3::uuid, $4::date)`, oid, variants[0], bid, c.day(60)); err != nil {
+			t.Fatalf("make its line: %v", err)
+		}
+		return oid
+	}
+	var paidOrder, payingOrder, cancelledOrder string
+	if store != nil {
+		paidOrder, payingOrder, cancelledOrder = orderOf("paid"), orderOf("pending_payment"), orderOf("cancelled")
+	}
+
 	// Extend once: later only, and only once. The first promise is kept.
 	mustCode(t, "extend earlier", c.batchDo(t, bid, "extend", map[string]any{"dispatch_by": c.day(30)}), 400, "VALIDATION")
 	r = c.batchDo(t, bid, "extend", map[string]any{"dispatch_by": c.day(75)})
 	mustCode(t, "extend", c.wrote("extend batch", "batch.extended", r), 200, "")
 	if r.str("dispatch_by") != c.day(75) || r.str("first_dispatch_by") != c.day(60) {
 		t.Errorf("extended: %s", r.body)
+	}
+	if store != nil {
+		// The orders still to pay or to pack take the new date; only the paid one is noted and its shopper emailed.
+		lineDay := func(oid string) string {
+			var d string
+			if err := store.QueryRow(context.Background(), `SELECT dispatch_by::text FROM commerce.order_lines WHERE order_id = $1::uuid`, oid).Scan(&d); err != nil {
+				t.Fatal(err)
+			}
+			return d
+		}
+		if lineDay(paidOrder) != c.day(75) || lineDay(payingOrder) != c.day(75) || lineDay(cancelledOrder) != c.day(60) {
+			t.Errorf("line dates: paid %s, paying %s, cancelled %s", lineDay(paidOrder), lineDay(payingOrder), lineDay(cancelledOrder))
+		}
+		var notes int
+		if err := store.QueryRow(context.Background(), `SELECT count(*) FROM commerce.order_events WHERE order_id = ANY($1::uuid[]) AND note LIKE 'New dispatch date: %'`,
+			[]string{paidOrder, payingOrder, cancelledOrder}).Scan(&notes); err != nil || notes != 1 {
+			t.Errorf("timeline notes = %d (%v), want 1 (the paid order)", notes, err)
+		}
+		for oid, want := range map[string]int{paidOrder: 1, payingOrder: 0, cancelledOrder: 0} {
+			if n := c.e.queryInt(`SELECT count(*) FROM ops.outbox WHERE event = 'order.new_date' AND entity_id = $1`, oid); n != want {
+				t.Errorf("order.new_date notices for %s = %d, want %d", oid, n, want)
+			}
+		}
+		// Done with them: cancelled, so the batch can be marked dispatched further on (it waits for paid orders).
+		if _, err := store.Exec(context.Background(), `UPDATE commerce.orders SET status = 'cancelled', cancelled_at = now() WHERE id = ANY($1::uuid[])`,
+			[]string{paidOrder, payingOrder}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	mustCode(t, "extend twice", c.batchDo(t, bid, "extend", map[string]any{"dispatch_by": c.day(90)}), 409, "BAD_TRANSITION")
 
