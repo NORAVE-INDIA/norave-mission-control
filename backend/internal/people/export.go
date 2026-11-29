@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/csvsafe"
@@ -49,8 +50,16 @@ func (s *Service) Export(ctx context.Context, actor Actor, kind, id string) (Fil
 		if err != nil {
 			return err
 		}
-		rows, err := q.PeopleListExport(ctx, dbq.PeopleListExportParams{Kind: kind, ID: id})
-		if err != nil {
+		var rows []dbq.PeopleListExportRow
+		if isBatch(kind, id) {
+			all, err := q.PeopleBatchExport(ctx)
+			if err != nil {
+				return fmt.Errorf("read the every new batch list to download: %w", err)
+			}
+			for _, r := range all {
+				rows = append(rows, dbq.PeopleListExportRow{FullName: r.FullName, Phone: r.Phone, Email: r.Email, JoinedAt: pgtype.Timestamptz{Time: r.JoinedAt, Valid: true}})
+			}
+		} else if rows, err = q.PeopleListExport(ctx, dbq.PeopleListExportParams{Kind: kind, ID: id}); err != nil {
 			return fmt.Errorf("read the list to download: %w", err)
 		}
 		var buf bytes.Buffer

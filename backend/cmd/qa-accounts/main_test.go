@@ -107,8 +107,16 @@ func TestEnsureCreatesRefreshesAndFixesAccounts(t *testing.T) {
 	}
 }
 
-func TestSpecIsTheOneQAOwner(t *testing.T) {
-	if len(specs) != 1 || specs[0].email != "qa-owner@qa.invalid" || specs[0].role != "owner" || specs[0].name != "QA Owner" || !auth.IsQAEmail(specs[0].email) {
+// TestSpecsAreTheQAOwnerEditorAndViewer: the owner first (tools read the first account), then one limited role that
+// edits and one that only looks. Every address is a QA one, which production refuses.
+func TestSpecsAreTheQAOwnerEditorAndViewer(t *testing.T) {
+	want := []spec{{"owner", "qa-owner@qa.invalid", "QA Owner"}, {"editor", "qa-editor@qa.invalid", "QA Editor"}, {"viewer", "qa-viewer@qa.invalid", "QA Viewer"}}
+	if len(specs) != len(want) {
 		t.Fatalf("unexpected specs %+v", specs)
+	}
+	for i, s := range specs {
+		if s != want[i] || !auth.IsQAEmail(s.email) {
+			t.Errorf("spec %d = %+v, want %+v", i, s, want[i])
+		}
 	}
 }

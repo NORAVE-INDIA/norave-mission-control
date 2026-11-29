@@ -66,7 +66,9 @@ type Person struct {
 	JoinedAt  time.Time     `json:"joined_at"`
 	Source    string        `json:"source"`
 	City      string        `json:"city"`
-	Lists     []Join        `json:"lists"`
+	// SignupPage is the address word of the page they signed up for every new batch on ("home"), or empty.
+	SignupPage string `json:"signup_page"`
+	Lists      []Join `json:"lists"`
 }
 
 // PersonList is a page of people.
@@ -195,7 +197,11 @@ func (s *Service) List(ctx context.Context, f Filter) (PersonList, error) {
 		if !ok || listRef(kind, id) != nil {
 			return PersonList{}, invalid(map[string]string{"list": "Choose a list from the menu."})
 		}
-		params.ListKind, params.ListID = &kind, &id
+		if isBatch(kind, id) {
+			params.Batch = true
+		} else {
+			params.ListKind, params.ListID = &kind, &id
+		}
 	}
 	switch f.Account {
 	case "":
@@ -248,7 +254,7 @@ func (s *Service) List(ctx context.Context, f Filter) (PersonList, error) {
 		ids = append(ids, r.ID)
 		out.People = append(out.People, Person{ID: r.ID, Name: r.FullName, Account: briefOf(r.SignedUpAt, r.SignInBlockedAt, r.HasGoogle),
 			Phone: MaskPhone(r.Phone), Email: MaskEmail(r.Email), ContactOK: r.ContactOk,
-			JoinedAt: utcOf(r.CreatedAt), Source: campaignOr(r.Source, r.Campaign), City: r.City, Lists: []Join{}})
+			JoinedAt: utcOf(r.CreatedAt), Source: campaignOr(r.Source, r.Campaign), City: r.City, SignupPage: r.SignupPage, Lists: []Join{}})
 	}
 	if len(rows) == 0 && f.Page > 1 {
 		params.PageSize, params.PageOffset = 1, 0
@@ -325,7 +331,7 @@ func (s *Service) Get(ctx context.Context, actor Actor, full bool, id string) (P
 	out := PersonDetail{
 		Person: Person{ID: r.ID, Name: r.FullName, Account: briefOf(r.SignedUpAt, r.SignInBlockedAt, r.HasGoogle),
 			Phone: phone, Email: email, ContactOK: r.ContactOk, JoinedAt: utcOf(r.CreatedAt),
-			Source: campaignOr(r.Source, r.Campaign), City: r.City, Lists: []Join{}},
+			Source: campaignOr(r.Source, r.Campaign), City: r.City, SignupPage: r.SignupPage, Lists: []Join{}},
 		Visits: make([]PersonVisit, 0, len(visits)),
 	}
 	if l := joinsOf(joins)[id]; l != nil {

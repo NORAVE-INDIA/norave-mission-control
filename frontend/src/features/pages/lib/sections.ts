@@ -1,4 +1,4 @@
-import { Aperture, FileText, Image as ImageIcon, LayoutTemplate, Minus, Sparkles, Star, Type, UserRound, type LucideIcon, LayoutGrid } from "lucide-react";
+import { Aperture, BellRing, FileText, Grid2x2, Image as ImageIcon, LayoutTemplate, Minus, Sparkles, Star, Type, UserRound, type LucideIcon, LayoutGrid } from "lucide-react";
 
 /** The most each part of a page may hold. Mirrors the limits in backend/internal/site/pages_types.go: change both together. */
 export const LIMITS = {
@@ -16,6 +16,7 @@ export const LIMITS = {
   sectionHeading: 120,
   lookbookHeading: 80,
   textBody: 2000,
+  signupWords: 400,
   docBody: 30000,
   personName: 80,
   personRole: 60,
@@ -23,16 +24,18 @@ export const LIMITS = {
   caption: 200,
   alt: 200,
   ctaLabel: 30,
+  /** The most pieces a products section shows; the rest are on the shop page. */
+  showCount: 24,
 } as const;
 
 /** Store addresses a page may not take. "shipping-policy" is allowed. */
 export const RESERVED_SLUGS: readonly string[] = ["contact", "products", "collections", "track", "cart", "checkout", "account", "search", "api", "media", "preview", "admin", "home", "pages"];
 
-export const SECTION_TYPES = ["hero", "band", "featured", "products", "trending", "photo", "text", "lookbook", "document", "person"] as const;
+export const SECTION_TYPES = ["hero", "band", "featured", "products", "trending", "photo", "text", "lookbook", "document", "person", "tiles", "signup"] as const;
 export type SectionType = (typeof SECTION_TYPES)[number];
 
 /** The fields a section can hold. A type keeps only its own when saved. */
-export type SectionField = "eyebrow" | "headline" | "heading" | "body" | "cta" | "hat" | "product_slug" | "photo" | "caption" | "align" | "layout" | "updated";
+export type SectionField = "eyebrow" | "headline" | "heading" | "body" | "cta" | "hat" | "product_slug" | "photo" | "caption" | "align" | "layout" | "count" | "view_all" | "button_label" | "updated";
 
 export type SectionKind = {
   type: SectionType;
@@ -49,13 +52,15 @@ export type SectionKind = {
 export const SECTION_KINDS: readonly SectionKind[] = [
   { type: "hero", label: "Hero", description: "Big opening words with a button, beside the house hat.", icon: Sparkles, fields: ["eyebrow", "headline", "body", "cta", "hat"], once: true },
   { type: "band", label: "Band", description: "A slow line of product names across the page.", icon: Minus, fields: [], once: false },
-  { type: "featured", label: "Featured product", description: "One product shown large.", icon: Star, fields: ["product_slug"], once: false },
-  { type: "products", label: "Products", description: "The products on the store, as a grid or a list.", icon: LayoutGrid, fields: ["heading", "layout"], once: false },
+  { type: "featured", label: "Featured product", description: "One product shown large.", icon: Star, fields: ["product_slug", "button_label"], once: false },
+  { type: "products", label: "Products", description: "The products on the store, as a grid or a list.", icon: LayoutGrid, fields: ["heading", "layout", "count", "view_all"], once: false },
   { type: "trending", label: "Trending", description: "The trending rail you set up under Trending.", icon: LayoutTemplate, fields: [], once: true },
+  { type: "tiles", label: "Category tiles", description: "A photo tile for each category, using the cover set under Collections.", icon: Grid2x2, fields: ["heading", "view_all"], once: true },
   { type: "lookbook", label: "Lookbook", description: "A runway of the looks you set up under Lookbook.", icon: Aperture, fields: ["heading"], once: true },
   { type: "photo", label: "Photo", description: "A full width photograph with a caption.", icon: ImageIcon, fields: ["photo", "caption"], once: false },
   { type: "text", label: "Text", description: "A heading and words, with an optional button.", icon: Type, fields: ["eyebrow", "heading", "body", "cta", "align"], once: false },
   { type: "person", label: "Person", description: "One person with a portrait, a role and a few words, like the partners on About.", icon: UserRound, fields: ["heading", "eyebrow", "body", "photo"], once: false },
+  { type: "signup", label: "Signup", description: "The Notify me form for every new batch, not tied to one product.", icon: BellRing, fields: ["heading", "body", "button_label"], once: true },
   { type: "document", label: "Document", description: "A long reading page in parts, like Privacy or Terms, with a contents list.", icon: FileText, fields: ["heading", "updated", "body"], once: true },
 ];
 

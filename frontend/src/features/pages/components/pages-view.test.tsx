@@ -68,12 +68,14 @@ describe("the pages list", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
-  it("hides New page without content.edit", async () => {
+  it("hides New page without content.edit, and offers View instead of Edit", async () => {
     granted = ["content.view"];
     stubApi([getSite([200, site()])]);
     show();
     await screen.findByRole("list", { name: "Pages" });
     expect(screen.queryByRole("button", { name: "New page" })).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("link", { name: /^Edit / })).toHaveLength(0);
+    expect(screen.getAllByRole("link", { name: /^View / }).length).toBeGreaterThan(0);
   });
 
   it("makes a new hidden page from a title, with its address following the title, and opens it", async () => {

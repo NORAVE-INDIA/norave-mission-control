@@ -391,7 +391,7 @@ func (s *Service) Funnel(ctx context.Context, from, to string) (Funnel, error) {
 	out := Funnel{
 		Steps: []FunnelStep{
 			{"visits", "Visits", int(row.Visits)},
-			{"collection", "Opened a collection", int(row.Collections)},
+			{"collection", "Opened a collection or the shop", int(row.Collections)},
 			{"product", "Opened a product", int(row.Products)},
 			{"size", "Picked a size", int(row.Sizes)},
 			{"bag", "Joined a list or added to the bag", int(row.Bag)},
@@ -399,7 +399,11 @@ func (s *Service) Funnel(ctx context.Context, from, to string) (Funnel, error) {
 		Collections: make([]FunnelCollection, 0, len(cols)),
 	}
 	for _, c := range cols {
-		out.Collections = append(out.Collections, FunnelCollection{Slug: c.Slug, Name: names.collection(c.Slug), Visits: int(c.Visits), Products: int(c.Products), Sizes: int(c.Sizes)})
+		name := names.collection(c.Slug)
+		if c.Slug == "/shop" {
+			name = "The shop page"
+		}
+		out.Collections = append(out.Collections, FunnelCollection{Slug: c.Slug, Name: name, Visits: int(c.Visits), Products: int(c.Products), Sizes: int(c.Sizes)})
 	}
 	return out, nil
 }

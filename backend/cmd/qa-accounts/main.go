@@ -1,15 +1,17 @@
-// Command qa-accounts makes (or refreshes) the QA test account that browser
+// Command qa-accounts makes (or refreshes) the QA test accounts that browser
 // tests sign in with, so nobody has to use their own login:
 //
 //	go run ./cmd/qa-accounts <path-to-file>
 //
-// The account is qa-owner@qa.invalid, an owner. Each run gives them a new random password and a newly enrolled
+// The accounts are qa-owner, qa-editor and qa-viewer at @qa.invalid, so every
+// build can be tried as the owner and as a limited role (owner rule, every role
+// every build). The owner stays first in the file. Each run gives them a new random password and a newly enrolled
 // authenticator, clears failed sign ins and lockouts, and ends their old
 // sessions. Passwords and authenticator secrets go only into the file, written
 // with mode 0600, and never to the terminal or the logs.
 //
 // It refuses unless APP_ENV is set to development, and refuses a file inside a
-// git working tree. The account works on development and staging, which share
+// git working tree. The accounts work on development and staging, which share
 // one database. The sign in code treats a @qa.invalid address on production as
 // an email nobody has.
 //
@@ -43,6 +45,8 @@ type spec struct{ role, email, name string }
 
 var specs = []spec{
 	{auth.RoleOwner, "qa-owner" + auth.QAEmailSuffix, "QA Owner"},
+	{auth.RoleEditor, "qa-editor" + auth.QAEmailSuffix, "QA Editor"},
+	{auth.RoleViewer, "qa-viewer" + auth.QAEmailSuffix, "QA Viewer"},
 }
 
 func main() {
@@ -113,7 +117,7 @@ func run(args []string) error {
 	if err := writeAccountsFile(target, time.Now(), accounts); err != nil {
 		return err
 	}
-	fmt.Printf("%d QA account is ready.\nThe sign in details are in %s\n", len(accounts), target)
+	fmt.Printf("%d QA accounts are ready.\nThe sign in details are in %s\n", len(accounts), target)
 	return nil
 }
 

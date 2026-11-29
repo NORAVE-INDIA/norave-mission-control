@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { barWidths, daysRange, kindLabel, listValue, peopleQuery, toldText, untoldText, whoText } from "./people";
+import { barWidths, daysRange, kindLabel, listValue, peopleQuery, signupText, toldText, untoldText, whoText } from "./people";
 
 const now = new Date("2026-11-15T09:00:00Z");
 
@@ -39,5 +39,13 @@ describe("people words and addresses", () => {
     expect(barWidths([{ joins: 0 }, { joins: 5 }, { joins: 10 }])).toEqual([0, 50, 100]);
     expect(barWidths([{ joins: 0 }])).toEqual([0]);
     expect(barWidths([])).toEqual([]);
+  });
+});
+
+describe("signup words", () => {
+  it("names the page someone signed up for every new batch on", () => {
+    expect(signupText("home")).toBe("Every new batch, from the home page");
+    expect(signupText("our-story")).toBe("Every new batch, from /pages/our-story");
+    expect(signupText("")).toBe("");
   });
 });

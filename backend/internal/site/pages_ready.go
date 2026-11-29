@@ -11,7 +11,7 @@ import (
 var sectionLabels = map[string]string{
 	typeHero: "Hero", typeBand: "Band", typeFeatured: "Featured product", typeProducts: "Products",
 	typeTrending: "Trending", typePhoto: "Photo", typeText: "Text", typeLookbook: "Lookbook", typeDocument: "Document",
-	typePerson: "Person",
+	typePerson: "Person", typeTiles: "Category tiles", typeSignup: "Signup",
 }
 
 // sectionsHome says whether the home page is built from sections. The flat form carries pages_home only then.
@@ -70,6 +70,14 @@ func sectionItems(ctx context.Context, p pages, ss []Section, where string) ([]I
 				return nil, err
 			} else if !live {
 				add("FEATURED_PRODUCT_GONE", "the product is not on the store. Choose another or switch the section off.", i, s)
+			}
+		case typeTiles:
+			// Not a blocker: the tiles fill in by themselves once a category is on the store.
+			if live, err := p.live(ctx, "/collections"); err != nil {
+				return nil, err
+			} else if !live {
+				out = append(out, Item{"TILES_EMPTY", fmt.Sprintf("%s, section %d (%s): shows nothing until a category with a cover is on the store. Publish one under Collections.",
+					capitalFirst(where), i+1, sectionLabels[s.Type]), "pages", levelWarning})
 			}
 		case typePhoto:
 			switch {

@@ -15,7 +15,7 @@ import { formatClock, formatDateIst } from "@/lib/format";
 
 import { useLists, usePeople } from "../api/hooks";
 import type { Person } from "../api/schemas";
-import { ACCOUNT_CHOICES, DAY_CHOICES, accountText, listValue, peopleQuery, whoText } from "../lib/people";
+import { ACCOUNT_CHOICES, DAY_CHOICES, accountText, listValue, peopleQuery, signupText, whoText } from "../lib/people";
 import { PersonSheet } from "./person-sheet";
 
 function Contact({ person }: { person: Person }) {
@@ -47,7 +47,7 @@ function accountCardText(p: Person): string {
 }
 
 function Lists({ person }: { person: Person }) {
-  if (person.lists.length === 0) return <span className="text-sm text-muted-foreground">None</span>;
+  if (person.lists.length === 0) return person.signup_page ? <span className="truncate text-sm">{signupText(person.signup_page)}</span> : <span className="text-sm text-muted-foreground">None</span>;
   const [first, ...rest] = person.lists;
   return (
     <span className="grid min-w-0">
