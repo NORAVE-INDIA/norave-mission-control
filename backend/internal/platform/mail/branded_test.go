@@ -35,7 +35,7 @@ func TestBrandedRendersEveryPart(t *testing.T) {
 		}
 	}
 	text := b.Text()
-	if !strings.Contains(text, "Set up my account:\nhttps://mc.example/invite/abc123") || !strings.HasPrefix(text, "NORAVE\n\nYou are invited") {
+	if !strings.Contains(text, "Set up my account:\nhttps://mc.example/invite/abc123") || !strings.HasPrefix(text, "◆\nNORAVÉ\n\nYou are invited") {
 		t.Fatalf("plain version: %q", text)
 	}
 	if p := os.Getenv("NORAVE_EMAIL_PREVIEW"); p != "" {

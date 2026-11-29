@@ -102,7 +102,7 @@ export function FunnelView() {
             </div>
           )}
         </Panel>
-        <Panel title="Collections that pulled people in" icon={LayoutGrid} description="Visits that opened each collection, most first.">
+        <Panel title="Collections that pulled people in" icon={LayoutGrid} description="Visits that opened each collection or the shop page, most first.">
           <RankBars
             rows={funnel.data ? collections.map((c) => ({ key: c.slug, label: c.name, value: c.visits })) : undefined}
             label="Visits per collection"

@@ -20,7 +20,7 @@ const DefaultBase = "https://api.resend.com"
 
 // TestSender is Resend's own sender address. Without a verified domain it only delivers to the address the
 // Resend account was opened with, which is enough to try sending.
-const TestSender = "NORAVE <onboarding@resend.dev>"
+const TestSender = "NORAVÉ <onboarding@resend.dev>"
 
 // What can go wrong, in words the owner can act on.
 var (

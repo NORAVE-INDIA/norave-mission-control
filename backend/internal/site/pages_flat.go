@@ -51,6 +51,15 @@ func sectionLine(s Section) string {
 	if s.Layout == layoutList { // a grid is the default, so older documents do not show a change
 		fields = append(fields, "list layout")
 	}
+	if s.Count > 0 {
+		fields = append(fields, fmt.Sprintf("shows %d", s.Count))
+	}
+	if s.ViewAll != "" {
+		fields = append(fields, "view all "+s.ViewAll)
+	}
+	if s.ButtonLabel != "" {
+		fields = append(fields, "button "+s.ButtonLabel)
+	}
 	if s.Updated != "" {
 		fields = append(fields, "updated "+s.Updated)
 	}

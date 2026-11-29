@@ -131,7 +131,7 @@ func (s *Service) PreviewEmail(in EmailDraft) (*EmailPreview, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := k.render(t, k.samples(), s.storeBase, "NORAVE", "")
+	out := k.render(t, k.samples(), s.storeBase, "NORAVÉ", "")
 	return &out, nil
 }
 
@@ -179,7 +179,7 @@ func (s *Service) SendEmailTest(ctx context.Context, actor Actor, to string, in 
 	if n >= emailTestsPerHour {
 		return nil, &httpapi.Problem{Status: http.StatusTooManyRequests, Code: "TOO_MANY_EMAILS", Message: fmt.Sprintf("You have sent %d test emails in the last hour. Try again later.", emailTestsPerHour)}
 	}
-	out := k.render(t, k.samples(), s.storeBase, "NORAVE", "")
+	out := k.render(t, k.samples(), s.storeBase, "NORAVÉ", "")
 	if _, err := m.Sender.Send(ctx, mail.Message{From: m.From, To: to, Subject: "Test: " + out.Subject, Text: out.Text, HTML: out.HTML}); err != nil {
 		return nil, testSendProblem(ctx, err)
 	}

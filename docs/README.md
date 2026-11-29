@@ -3,4 +3,5 @@
 Notes on how Mission Control works: dashboards, data sources, sign in and deploy steps. One file per topic.
 
 - [Lookbook](LOOKBOOK.md): looks, pins, the Lookbook section and the Grid or List choice.
+- [People lists](PEOPLE-LISTS.md): who is on Every new batch, why the rule is written four times, and the release order.
 - [Team](TEAM.md): deleting a disabled member for good, with your password.

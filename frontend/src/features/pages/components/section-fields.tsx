@@ -67,6 +67,26 @@ function PersonFields({ section: s, errors: e, disabled, onChange }: Props) {
   );
 }
 
+/** What the store shows when a products section has no count of its own. Mirrors the store's default. */
+const DEFAULT_SHOWN = 8;
+const COUNTS = [4, 8, 12, 24];
+
+/** The four usual counts, plus the saved one when it is another (set through the agent tools, say). */
+function countOptions(count: number) {
+  const all = count > 0 && !COUNTS.includes(count) ? [...COUNTS, count].sort((a, b) => a - b) : COUNTS;
+  return all.map((n) => ({ value: String(n), label: String(n) }));
+}
+
+/** Plain words on a link or button, like a button's text: never Markdown. Empty leaves the placeholder's words to the store. */
+function WordsField({ label, placeholder, value, error, disabled, onChange }: { label: string; placeholder: string; value: string; error?: string; disabled: boolean; onChange: (next: string) => void }) {
+  const id = useId();
+  return (
+    <FormField id={id} label={label} error={error} hint={<LetterCount n={value.length} max={LIMITS.ctaLabel} />}>
+      <Input {...fieldProps(id, error, true)} value={value} placeholder={placeholder} disabled={disabled} onChange={(e) => onChange(e.target.value)} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
+    </FormField>
+  );
+}
+
 /** The fields of one section, by its type. A type with no fields says so. */
 export function SectionFields({ section: s, errors: e, disabled, onChange }: Props) {
   const kind = kindOf(s.type);
@@ -87,7 +107,7 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
           <p className="text-xs text-muted-foreground">Start each part with ## and its name, and a smaller part with ###. The store lists the parts at the top so people can jump to them.</p>
         </div>
       ) : has("body") ? (
-        <MdField label={s.type === "hero" ? "Body" : "Text"} name="text" kind="text" value={s.body} max={s.type === "hero" ? LIMITS.heroBody : LIMITS.textBody} error={e.body} rows={s.type === "hero" ? 4 : 6} disabled={disabled} onChange={(body) => onChange({ body })} />
+        <MdField label={s.type === "hero" ? "Body" : s.type === "signup" ? "How the details are used" : "Text"} name="text" kind="text" value={s.body} max={s.type === "hero" ? LIMITS.heroBody : s.type === "signup" ? LIMITS.signupWords : LIMITS.textBody} error={e.body} rows={s.type === "hero" ? 4 : 6} disabled={disabled} onChange={(body) => onChange({ body })} />
       ) : null}
       {has("cta") ? <CtaFields label={s.ctaLabel} href={s.ctaHref} errors={{ label: e["cta.label"], href: e["cta.href"], both: e.cta }} disabled={disabled} onChange={onChange} /> : null}
       {has("product_slug") ? <ProductPicker value={s.productSlug} error={e.product_slug} disabled={disabled} onChange={(productSlug) => onChange({ productSlug })} /> : null}
@@ -107,6 +127,19 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
           {e.layout ? <p role="alert" className="text-xs text-danger">{e.layout}</p> : null}
         </div>
       ) : null}
+      {has("count") ? (
+        <div className="grid gap-1.5">
+          <span className="text-sm font-medium text-foreground">Pieces shown</span>
+          <ChoiceToggle label="How many pieces are shown" value={String(s.count || DEFAULT_SHOWN)} disabled={disabled} options={countOptions(s.count)} className="grid-cols-4" onChange={(n) => onChange({ count: Number(n) })} />
+          <p className="text-xs text-muted-foreground">The rest are on the shop page, behind the link below.</p>
+          {e.count ? <p role="alert" className="text-xs text-danger">{e.count}</p> : null}
+        </div>
+      ) : null}
+      {has("view_all") ? <WordsField label="Link to the shop page" placeholder={s.type === "tiles" ? "Shop all" : "View all"} value={s.viewAll} error={e.view_all} disabled={disabled} onChange={(viewAll) => onChange({ viewAll })} /> : null}
+      {has("button_label") ? (
+        <WordsField label="Button text" placeholder={s.type === "signup" ? "Notify me" : "View the piece"} value={s.buttonLabel} error={e.button_label} disabled={disabled} onChange={(buttonLabel) => onChange({ buttonLabel })} />
+      ) : null}
+      {s.type === "signup" ? <p className="text-xs text-muted-foreground">Left empty, the store uses its own words about every new batch, so the line on how the details are used is always there.</p> : null}
       {has("hat") ? (
         <div className="flex items-center gap-2">
           <Switch id={hatId} checked={s.hat} disabled={disabled} onCheckedChange={(hat) => onChange({ hat })} />

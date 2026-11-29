@@ -312,7 +312,7 @@ func TestCustomerEmailDefaultKeepsToday(t *testing.T) {
 		t.Errorf("subject %q", subject)
 	}
 	wantText := "Hello Harpreet Kaur,\n\nYour invoice NRV/26-27/00001 dated 14 Nov 2026 for ₹1,499 is attached.\n\nIf anything on it looks wrong, reply to this email.\n\nThank you,\nNORAVE"
-	if !strings.HasPrefix(text, wantText) {
+	if !strings.HasPrefix(text, "◆\nNORAVÉ\n\n"+wantText) {
 		t.Errorf("text %q", text)
 	}
 	if strings.Contains(html, "—") || !strings.Contains(html, "Thank you,<br>NORAVE") {
@@ -321,7 +321,7 @@ func TestCustomerEmailDefaultKeepsToday(t *testing.T) {
 	// No buyer name and no reply address: no gap, no stray punctuation.
 	v := map[string]string{"invoice_number": "N/1", "invoice_date": "1 Jan 2026", "total": "₹10", "brand": "NORAVE"}
 	_, _, text, _ = s.CustomerEmail(context.Background(), "invoice", v, "NORAVE", "")
-	if !strings.HasPrefix(text, "Hello,\n\nYour invoice N/1 dated 1 Jan 2026 for ₹10 is attached.\n\nThank you,\nNORAVE") {
+	if !strings.HasPrefix(text, "◆\nNORAVÉ\n\n"+"Hello,\n\nYour invoice N/1 dated 1 Jan 2026 for ₹10 is attached.\n\nThank you,\nNORAVE") {
 		t.Errorf("text %q", text)
 	}
 }

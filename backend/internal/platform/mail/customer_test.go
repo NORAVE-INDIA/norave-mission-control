@@ -26,7 +26,7 @@ func TestRenderCustomerBasics(t *testing.T) {
 		}
 	}
 	wantText := "Hello Harpreet Kaur,\n\nYour invoice NRV/26-27/00001 is attached.\n\nThank you,\nNORAVE"
-	if !strings.HasPrefix(out.Text, wantText) {
+	if !strings.HasPrefix(out.Text, "◆\nNORAVÉ\n\n"+wantText) {
 		t.Errorf("text %q", out.Text)
 	}
 	for _, bad := range []string{"fonts.googleapis", "<script", "<style", "<img", "class="} {
@@ -156,7 +156,7 @@ func TestEmptyValueDropsSpaceBeforePunctuation(t *testing.T) {
 	}
 	for _, tt := range tests {
 		out := RenderCustomer(CustomerInput{Subject: tt.body, Body: tt.body, Details: empty})
-		if !strings.HasPrefix(out.Text, tt.text) {
+		if !strings.HasPrefix(out.Text, "◆\nNORAVÉ\n\n"+tt.text) {
 			t.Errorf("%q text = %q, want %q", tt.body, out.Text, tt.text)
 		}
 		if strings.Contains(out.HTML, "Hello ,") || strings.Contains(out.HTML, "Dear .") {
@@ -173,7 +173,7 @@ func TestEmptyValueDropsSpaceBeforePunctuation(t *testing.T) {
 
 func TestEmptyParagraphDisappears(t *testing.T) {
 	out := RenderCustomer(CustomerInput{Subject: "x", Body: "One\n\n{reply_line}\n\nTwo", Details: []Detail{{"reply_line", ""}}})
-	if strings.Count(out.HTML, "<p ") != 2 || out.Text != "One\n\nTwo" && !strings.HasPrefix(out.Text, "One\n\nTwo") {
+	if strings.Count(out.HTML, "<p ") != 2 || !strings.HasPrefix(out.Text, "◆\nNORAVÉ\n\n"+"One\n\nTwo") {
 		t.Errorf("an empty paragraph must not leave a gap:\n%s\n%q", out.HTML, out.Text)
 	}
 }

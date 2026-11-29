@@ -74,8 +74,21 @@ func notFound(code, msg string) *httpapi.Problem {
 	return &httpapi.Problem{Status: http.StatusNotFound, Code: code, Message: msg}
 }
 
+// The Every new batch list: everyone who said yes to every new batch (a signup section or their account). It has no
+// product behind it, so it is named by this fixed kind and id.
+const (
+	kindBatch = "batch"
+	idBatch   = "every"
+	nameBatch = "Every new batch"
+)
+
+func isBatch(kind, id string) bool { return kind == kindBatch && id == idBatch }
+
 // listRef checks the kind and id of a list from the address.
 func listRef(kind, id string) error {
+	if isBatch(kind, id) {
+		return nil
+	}
 	if (kind != "product" && kind != "collection") || !uuidRe.MatchString(id) {
 		return notFound("LIST_NOT_FOUND", "That list is not here.")
 	}
@@ -150,7 +163,15 @@ func (s *Service) Lists(ctx context.Context) ([]ListRow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the lists: %w", err)
 	}
-	out := make([]ListRow, 0, len(rows))
+	batch, err := s.q.PeopleBatchCounts(ctx, dbq.PeopleBatchCountsParams{TodayFrom: startOfDay(now, 0), WeekFrom: startOfDay(now, 6)})
+	if err != nil {
+		return nil, fmt.Errorf("read the every new batch list: %w", err)
+	}
+	out := make([]ListRow, 0, len(rows)+1)
+	// First, while anyone is on it: everyone on it agreed, and it has no told date (the store keeps none for it).
+	if batch.People > 0 {
+		out = append(out, ListRow{Kind: kindBatch, ID: idBatch, Name: nameBatch, People: int(batch.People), Agreed: int(batch.People), Today: int(batch.Today), Week: int(batch.Week)})
+	}
 	for _, r := range rows {
 		item := ListRow{
 			Kind: r.Kind, ID: r.ID, Name: nameOrFallback(r.Name, r.Kind), Slug: r.Slug,
@@ -178,6 +199,9 @@ func nameOrFallback(name, kind string) string {
 
 // listName is the name of a list, or 404 when the product or collection does not exist.
 func (s *Service) listName(ctx context.Context, q *dbq.Queries, kind, id string) (string, error) {
+	if isBatch(kind, id) {
+		return nameBatch, nil
+	}
 	name, err := q.PeopleListName(ctx, dbq.PeopleListNameParams{Kind: kind, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", notFound("LIST_NOT_FOUND", "That list is not here.")
@@ -204,13 +228,23 @@ func (s *Service) Days(ctx context.Context, kind, id, from, to string) (DaysView
 	if err != nil {
 		return DaysView{}, err
 	}
-	rows, err := s.q.PeopleListDays(ctx, dbq.PeopleListDaysParams{Kind: kind, ID: id, FromAt: f, ToAt: t})
-	if err != nil {
-		return DaysView{}, fmt.Errorf("read the joins per day: %w", err)
-	}
 	by := map[string]int{}
-	for _, r := range rows {
-		by[r.Day.Time.Format("2006-01-02")] = int(r.Joins)
+	if isBatch(kind, id) {
+		rows, err := s.q.PeopleBatchDays(ctx, dbq.PeopleBatchDaysParams{FromAt: f, ToAt: t})
+		if err != nil {
+			return DaysView{}, fmt.Errorf("read the every new batch joins per day: %w", err)
+		}
+		for _, r := range rows {
+			by[r.Day.Time.Format("2006-01-02")] = int(r.Joins)
+		}
+	} else {
+		rows, err := s.q.PeopleListDays(ctx, dbq.PeopleListDaysParams{Kind: kind, ID: id, FromAt: f, ToAt: t})
+		if err != nil {
+			return DaysView{}, fmt.Errorf("read the joins per day: %w", err)
+		}
+		for _, r := range rows {
+			by[r.Day.Time.Format("2006-01-02")] = int(r.Joins)
+		}
 	}
 	out := DaysView{Name: name, Days: []DayCount{}}
 	for d := f; d.Before(t); d = d.AddDate(0, 0, 1) {
@@ -225,6 +259,9 @@ func (s *Service) Days(ctx context.Context, kind, id, from, to string) (DaysView
 func (s *Service) MarkTold(ctx context.Context, actor Actor, kind, id string) (int, error) {
 	if err := listRef(kind, id); err != nil {
 		return 0, err
+	}
+	if isBatch(kind, id) {
+		return 0, invalid(map[string]string{"list": "Every new batch has no told date. Download it each time a batch opens."})
 	}
 	var marked int64
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
