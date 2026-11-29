@@ -7,7 +7,6 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
     <main id="main" className="grid min-h-dvh lg:grid-cols-[1.15fr_1fr]">
       <DepthPlate
         src="/brand/desert.webp"
-        plate="No. 00"
         eyebrow="Mission Control"
         title="The house of NORAVÉ, run from one quiet room."
         subtitle="Hats, belts, boots and wallets, and everything behind them."

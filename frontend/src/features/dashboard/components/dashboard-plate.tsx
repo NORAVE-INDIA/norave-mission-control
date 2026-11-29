@@ -19,7 +19,6 @@ export function DashboardPlate() {
   return (
     <DepthPlate
       src="/brand/boots.webp"
-      plate="No. 01"
       eyebrow={day}
       title={`${greeting(now.getHours())}, ${first}.`}
       subtitle="The store and the business at a glance."
