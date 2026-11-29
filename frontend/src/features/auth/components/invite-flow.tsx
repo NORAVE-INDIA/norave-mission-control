@@ -19,7 +19,7 @@ type Step = { name: "password" } | { name: "scan"; enrol: Enrol } | { name: "cod
 /** A friendly page for an invite that cannot be used. */
 export function InviteUnavailable({ title, text, retry, signIn = false }: { title: string; text: string; retry?: () => void; signIn?: boolean }) {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col items-center gap-4 text-center">
       <h1 className="font-display text-2xl text-foreground">{title}</h1>
       <p className="text-sm text-muted-foreground">{text}</p>
       {signIn ? (
