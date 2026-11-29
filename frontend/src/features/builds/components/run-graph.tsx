@@ -54,7 +54,7 @@ export function RunGraph({ jobs, selectedId, now, onSelect }: Props) {
                 >
                   <StateIcon state={states[k]!} />
                   <span className="min-w-0 flex-1 truncate text-sm text-foreground">{jobLabel(j.name)}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{shortDuration(j.startedAt, j.completedAt, now)}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{states[k] === "queued" ? "" : shortDuration(j.startedAt, j.completedAt, now)}</span>
                 </button>
               ))}
             </div>

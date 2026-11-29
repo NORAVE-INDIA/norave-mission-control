@@ -25,7 +25,10 @@ describe("auth gate", () => {
     vi.stubEnv("NODE_ENV", "development");
     expect(isPublicPath("/builds")).toBe(true);
     expect(isPublicPath("/api/builds")).toBe(true);
+    expect(isPublicPath("/api/builds/stream")).toBe(true);
+    expect(isPublicPath("/api/buildsx")).toBe(false);
     vi.stubEnv("NODE_ENV", "production");
+    expect(isPublicPath("/api/builds/stream")).toBe(false);
     expect(isPublicPath("/builds")).toBe(false);
     expect(isPublicPath("/api/builds")).toBe(false);
     vi.unstubAllEnvs();

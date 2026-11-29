@@ -81,7 +81,11 @@ const StepRow = memo(function StepRow({ row }: { row: Row }) {
 /** Rows from the finished log, with each step's status and time from GitHub; while running, GitHub's live steps. */
 function rowsOf(job: Job, log: JobLog | undefined, now: number): Row[] {
   const byName = new Map(job.steps.map((s) => [s.name, s]));
-  const fromStep = (s: Step) => ({ state: stateOf(s.status, s.conclusion), duration: shortDuration(s.startedAt, s.completedAt, now) });
+  const fromStep = (s: Step) => {
+    const state = stateOf(s.status, s.conclusion);
+    // A waiting step has not started, whatever start time GitHub already set.
+    return { state, duration: state === "queued" ? "" : shortDuration(s.startedAt, s.completedAt, now) };
+  };
   if (log?.ready) {
     return log.steps.map((l, i) => {
       const s = byName.get(l.title);
@@ -112,6 +116,15 @@ export function JobLogView({ repo, job, now }: { repo: Repo; job: Job; now: numb
       </header>
       {!finished ? <p className="border-b border-border px-4 py-2.5 text-xs text-muted-foreground">Steps update live. The full log appears here when this job finishes.</p> : null}
       {log.isError ? <p className="border-b border-border px-4 py-2.5 text-xs text-danger">{log.error.message}</p> : null}
+      {log.data?.notes.length ? (
+        <ul className="divide-y divide-border border-b border-border">
+          {log.data.notes.map((n, i) => (
+            <li key={i} className={cn("px-4 py-2.5 text-sm", n.level === "failure" ? "bg-danger/10 text-danger" : "text-foreground")}>
+              {n.message}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {finished && log.isPending ? (
         <ul aria-hidden className="divide-y divide-border">
           {Array.from({ length: 6 }, (_, i) => (

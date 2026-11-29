@@ -27,7 +27,7 @@ const RunRow = memo(function RunRow({ run, selected, now, onSelect }: RowProps) 
       >
         <StateIcon state={stateOf(run.status, run.conclusion)} className="mt-0.5" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm text-foreground">{run.title}</span>
+          <span className="line-clamp-2 text-sm text-foreground">{run.title}</span>
           <span className="mt-0.5 block truncate text-xs text-muted-foreground">
             {APP_LABEL[run.repo]} · {run.workflow} · {run.branch}
           </span>

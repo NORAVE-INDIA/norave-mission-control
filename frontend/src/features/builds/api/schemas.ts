@@ -49,5 +49,16 @@ const lineSchema = z.object({ text: z.string(), kind: z.enum(["plain", "command"
 export const logSchema = z.object({
   ready: z.boolean(),
   steps: z.array(z.object({ title: z.string(), lines: z.array(lineSchema), errors: z.number() })),
+  notes: z.array(z.object({ level: z.string(), message: z.string() })),
 });
 export type JobLog = z.infer<typeof logSchema>;
+
+export const macSchema = z.object({
+  cpu: z.number(),
+  cores: z.number(),
+  memoryUsed: z.number().nullable(),
+  memoryTotal: z.number(),
+  diskFree: z.number(),
+  diskTotal: z.number(),
+});
+export type MacStats = z.infer<typeof macSchema>;

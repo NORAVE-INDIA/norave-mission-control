@@ -1,7 +1,9 @@
 import { connection } from "next/server";
 
 import { parseLog } from "@/features/builds/lib/parse-log";
-import { ORG, REPOS, RUNNER, type RepoKey, gh, ghJson } from "@/features/builds/server/github";
+import { ORG, REPOS, type RepoKey, gh, ghJson } from "@/features/builds/server/github";
+import { overview } from "@/features/builds/server/hub";
+import { macStats } from "@/features/builds/server/mac";
 
 /**
  * The local Builds page's data, read live from GitHub. It exists only under `next dev` on the
@@ -9,12 +11,9 @@ import { ORG, REPOS, RUNNER, type RepoKey, gh, ghJson } from "@/features/builds/
  *   GET /api/builds                     runner status and the latest runs of both apps
  *   GET /api/builds?repo=mc&run=123     the jobs and steps of one run
  *   GET /api/builds?repo=mc&job=456     one job's log, split into its steps
+ *   GET /api/builds?mac=1               this Mac's CPU, memory and disk, read locally (no GitHub call)
+ * Open tabs get live news from /api/builds/stream instead of asking again and again.
  */
-type GhRun = {
-  id: number; name: string; display_title: string; head_branch: string; head_sha: string; event: string;
-  status: string; conclusion: string | null; run_started_at: string; updated_at: string; html_url: string;
-  actor: { login: string } | null;
-};
 type GhStep = { number: number; name: string; status: string; conclusion: string | null; started_at: string | null; completed_at: string | null };
 type GhJob = {
   id: number; name: string; status: string; conclusion: string | null; runner_name: string | null;
@@ -33,6 +32,7 @@ export async function GET(request: Request) {
   const run = q.get("run");
   const job = q.get("job");
   try {
+    if (q.has("mac")) return json(await macStats());
     if (run || job) {
       if (!repoKey || !(repoKey in REPOS)) return fail("Pick Mission Control or the store.", 400);
       const id = run ?? job ?? "";
@@ -47,25 +47,6 @@ export async function GET(request: Request) {
   }
 }
 
-async function overview() {
-  const [runners, ...lists] = await Promise.all([
-    ghJson<{ runners: { name: string; status: string; busy: boolean }[] }>(`/orgs/${ORG}/actions/runners`).catch(() => null),
-    ...Object.entries(REPOS).map(async ([key, repo]) => {
-      const res = await ghJson<{ workflow_runs: GhRun[] }>(`/repos/${ORG}/${repo}/actions/runs?per_page=12`);
-      return res.workflow_runs.map((r) => ({
-        repo: key, id: r.id, workflow: r.name, title: r.display_title, branch: r.head_branch, sha: r.head_sha.slice(0, 7),
-        event: r.event, actor: r.actor?.login ?? null, status: r.status, conclusion: r.conclusion,
-        startedAt: r.run_started_at, updatedAt: r.updated_at, url: r.html_url,
-      }));
-    }),
-  ]);
-  const mac = runners?.runners.find((r) => r.name === RUNNER);
-  return {
-    runner: mac ? { name: RUNNER, online: mac.status === "online", busy: mac.busy } : null,
-    runs: lists.flat().sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
-  };
-}
-
 async function jobs(repo: string, id: string) {
   const res = await ghJson<{ jobs: GhJob[] }>(`/repos/${ORG}/${repo}/actions/runs/${id}/jobs?per_page=50`);
   return {
@@ -78,9 +59,15 @@ async function jobs(repo: string, id: string) {
 }
 
 async function log(repo: string, id: string) {
-  const res = await gh(`/repos/${ORG}/${repo}/actions/jobs/${id}/logs`);
-  // GitHub hands the log over only once the job has finished.
-  if (res.status === 404 || res.status === 410) return { ready: false, steps: [] };
+  // A job's notes (its annotations) carry GitHub's own reason, for example a job it never started.
+  const [res, notes] = await Promise.all([
+    gh(`/repos/${ORG}/${repo}/actions/jobs/${id}/logs`),
+    ghJson<{ annotation_level: string; message: string }[]>(`/repos/${ORG}/${repo}/check-runs/${id}/annotations`)
+      .then((a) => a.map((n) => ({ level: n.annotation_level, message: n.message })))
+      .catch(() => []),
+  ]);
+  // GitHub hands the log over only once the job has finished, and never for a job that did not start.
+  if (res.status === 404 || res.status === 410) return { ready: false, steps: [], notes };
   if (!res.ok) throw new Error(`GitHub answered ${res.status} for the log of job ${id}`);
-  return { ready: true, steps: parseLog(await res.text()) };
+  return { ready: true, steps: parseLog(await res.text()), notes };
 }

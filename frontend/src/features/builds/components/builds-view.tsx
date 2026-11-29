@@ -9,10 +9,11 @@ import { PillGroup } from "@/components/shared/pill-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-import { useBuilds, useRunJobs } from "../api/hooks";
+import { useBuilds, useBuildsStream, useRunJobs } from "../api/hooks";
 import type { Overview, Repo, Run } from "../api/schemas";
 import { STATE_LABEL, ago, shortDuration, stateOf } from "../lib/status";
 import { JobLogView } from "./job-log";
+import { MacPanel } from "./mac-panel";
 import { RunGraph } from "./run-graph";
 import { APP_LABEL, RunList, RunListSkeleton } from "./run-list";
 import { StateIcon } from "./state-icon";
@@ -77,8 +78,7 @@ function Summary({ run, now }: { run: Run; now: number }) {
 }
 
 function RunDetail({ run, jobParam, now, onJob }: { run: Run; jobParam: number | undefined; now: number; onJob: (id: number) => void }) {
-  const live = run.status !== "completed";
-  const { data, isPending, isError, error } = useRunJobs(run.repo, run.id, live);
+  const { data, isPending, isError, error } = useRunJobs(run.repo, run.id);
   const jobs = data?.jobs ?? [];
   // The chosen job, else the one that failed, else the one at work, else the first.
   const job =
@@ -119,6 +119,7 @@ export function BuildsView() {
   const [runRepo, runId] = (params.get("run") ?? "").split("-");
   const jobParam = Number(params.get("job")) || undefined;
 
+  useBuildsStream();
   const builds = useBuilds();
   const runs = (builds.data?.runs ?? []).filter((r) => app === "all" || r.repo === app);
   const run = runs.find((r) => r.repo === runRepo && String(r.id) === runId) ?? runs[0];
@@ -142,17 +143,20 @@ export function BuildsView() {
       {builds.isError && !builds.data ? (
         <EmptyState icon={Hammer} title="Builds could not be loaded" text={builds.error.message} />
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-          <section className="border border-border lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto">
-            <h2 className="tracking-label border-b border-border px-4 py-3 text-[0.6rem] uppercase text-muted-foreground">Latest builds</h2>
-            {builds.isPending ? (
-              <RunListSkeleton />
-            ) : runs.length === 0 ? (
-              <p className="px-4 py-6 text-sm text-muted-foreground">No builds yet.</p>
-            ) : (
-              <RunList runs={runs} selectedId={run?.id} now={now} onSelect={(r) => go({ run: `${r.repo}-${r.id}`, job: null })} />
-            )}
-          </section>
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-6">
+            <MacPanel />
+            <section className="border border-border lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto">
+              <h2 className="tracking-label border-b border-border px-4 py-3 text-[0.6rem] uppercase text-muted-foreground">Latest builds</h2>
+              {builds.isPending ? (
+                <RunListSkeleton />
+              ) : runs.length === 0 ? (
+                <p className="px-4 py-6 text-sm text-muted-foreground">No builds yet.</p>
+              ) : (
+                <RunList runs={runs} selectedId={run?.id} now={now} onSelect={(r) => go({ run: `${r.repo}-${r.id}`, job: null })} />
+              )}
+            </section>
+          </div>
           {run ? <RunDetail key={`${run.repo}-${run.id}`} run={run} jobParam={jobParam} now={now} onJob={(id) => go({ job: String(id) })} /> : null}
         </div>
       )}
