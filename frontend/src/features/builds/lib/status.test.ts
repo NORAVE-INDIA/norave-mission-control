@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Job } from "../api/schemas";
-import { ago, columns, jobLabel, shortDuration, stateOf, stepLabel } from "./status";
+import { ago, columns, jobLabel, pairSteps, shortDuration, stateOf, stepLabel } from "./status";
 
 const job = (name: string): Job => ({ id: name.length, name, status: "completed", conclusion: "success", runner: null, startedAt: null, completedAt: null, url: "", steps: [] });
 
@@ -38,6 +38,28 @@ describe("builds status", () => {
     const cols = columns([job("deploy-production"), job("frontend"), job("changes"), job("backup"), job("backend"), job("deploy-staging")]);
     expect(cols.map((c) => c.map((j) => j.name))).toEqual([["changes"], ["frontend", "backend"], ["deploy-production", "deploy-staging"], ["backup"]]);
     expect(columns([])).toEqual([]);
+  });
+
+  it("pairs named steps with their log parts by order, leaving out steps that did not run", () => {
+    const step = (name: string, status = "completed", conclusion: string | null = "success") => ({ name, status, conclusion });
+    const steps = [step("Set up job"), step("Run actions/checkout@v7"), step("Skipped one", "completed", "skipped"), step("Build and push the API image"), step("Deploy the API", "in_progress", null), step("Deploy the website", "pending", null), step("Post Run actions/checkout@v7"), step("Complete job")];
+    const logs = [{ title: "Set up job" }, { title: "Run actions/checkout@v7" }, { title: "Run docker/build-push-action@v7" }, { title: "Run gcloud run deploy" }, { title: "Post job cleanup" }, { title: "Run '/x/actions-runner/cleanup.sh'" }];
+    const rows = pairSteps(steps, logs).map((r) => [r.step?.name ?? "-", r.log?.title ?? "-"]);
+    expect(rows).toEqual([
+      ["Set up job", "Set up job"],
+      ["Run actions/checkout@v7", "Run actions/checkout@v7"],
+      ["Skipped one", "-"],
+      ["Build and push the API image", "Run docker/build-push-action@v7"],
+      ["Deploy the API", "Run gcloud run deploy"],
+      ["Deploy the website", "-"],
+      ["-", "Post job cleanup"],
+      ["-", "Run '/x/actions-runner/cleanup.sh'"],
+    ]);
+  });
+
+  it("still pairs when GitHub printed nothing before the first step", () => {
+    const rows = pairSteps([{ name: "Set up job", status: "completed", conclusion: "success" }, { name: "Test", status: "completed", conclusion: "success" }], [{ title: "Run npm test" }]);
+    expect(rows.map((r) => [r.step?.name, r.log?.title])).toEqual([["Set up job", undefined], ["Test", "Run npm test"]]);
   });
 
   it("names jobs and steps in plain words", () => {

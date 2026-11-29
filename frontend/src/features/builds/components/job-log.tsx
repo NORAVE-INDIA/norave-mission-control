@@ -8,8 +8,9 @@ import { cn } from "@/lib/utils";
 
 import { useJobLog } from "../api/hooks";
 import type { Job, JobLog, Repo, Step } from "../api/schemas";
+import { RUNNER } from "../lib/runner";
 import type { LogLine, Tone } from "../lib/parse-log";
-import { jobLabel, shortDuration, stateOf, stepLabel, type State } from "../lib/status";
+import { jobLabel, pairSteps, shortDuration, stateOf, stepLabel, type State } from "../lib/status";
 import { StateIcon } from "./state-icon";
 
 type LogStep = JobLog["steps"][number];
@@ -123,27 +124,24 @@ const StepRow = memo(function StepRow({ row }: { row: Row }) {
 
 /** Rows from the finished log, with each step's status and time from GitHub; while running, GitHub's live steps. */
 function rowsOf(job: Job, log: JobLog | undefined, now: number): Row[] {
-  const byName = new Map(job.steps.map((s) => [s.name, s]));
   const fromStep = (s: Step) => {
     const state = stateOf(s.status, s.conclusion);
     // A waiting step has not started, whatever start time GitHub already set.
     return { state, duration: state === "queued" ? "" : shortDuration(s.startedAt, s.completedAt, now) };
   };
-  if (log?.ready) {
-    return log.steps.map((l, i) => {
-      const s = byName.get(l.title);
-      // Set up and clean up parts have no step of their own in GitHub's list: their errors decide.
-      const own: State = l.errors > 0 ? "failure" : "success";
-      return { key: `${i}-${l.title}`, title: l.title, log: l, ...(s ? fromStep(s) : { state: own, duration: "" }) };
-    });
-  }
-  return job.steps.map((s) => ({ key: `${s.number}`, title: s.name, ...fromStep(s) }));
+  return pairSteps(job.steps, log?.steps ?? []).map(({ step, log: part }, i) => {
+    // Clean up parts have no step of their own in GitHub's list: their errors decide.
+    const own: State = part && part.errors > 0 ? "failure" : "success";
+    return { key: `${i}-${step?.name ?? part?.title}`, title: step?.name ?? part?.title ?? "", log: part, ...(step ? fromStep(step) : { state: own, duration: "" }) };
+  });
 }
 
 /** One job: its steps, each opening its own part of the log. */
 export function JobLogView({ repo, job, now }: { repo: Repo; job: Job; now: number }) {
   const finished = job.status === "completed";
-  const log = useJobLog(repo, job.id, finished);
+  // A job running on the team Mac is read live there; one on GitHub's servers waits for the full log.
+  const live = !finished && job.runner === RUNNER ? job.name : null;
+  const log = useJobLog(repo, job.id, finished, live);
   const rows = rowsOf(job, log.data, now);
   return (
     <section className="flex min-w-0 flex-col border border-border bg-background">
@@ -157,7 +155,11 @@ export function JobLogView({ repo, job, now }: { repo: Repo; job: Job; now: numb
           Open on GitHub <ExternalLink aria-hidden className="size-3.5" />
         </a>
       </header>
-      {!finished ? <p className="border-b border-border px-4 py-2.5 text-xs text-muted-foreground">Steps update live. The full log appears here when this job finishes.</p> : null}
+      {!finished ? (
+        <p className="border-b border-border px-4 py-2.5 text-xs text-muted-foreground">
+          {live ? "Live: lines appear as the Mac prints them." : "Steps update live. This job runs on GitHub, so its log appears here when it finishes."}
+        </p>
+      ) : null}
       {log.isError ? <p className="border-b border-border px-4 py-2.5 text-xs text-danger">{log.error.message}</p> : null}
       {log.data?.notes.length ? (
         <ul className="divide-y divide-border border-b border-border">
