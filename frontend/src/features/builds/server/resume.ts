@@ -14,6 +14,7 @@ import type { Send, Snapshot } from "./hub";
 const NETWORK = new RegExp(
   [
     "lost communication with the server",
+    "could not reach github", // the production gate, when it cannot read the staging result
     "could not resolve host",
     "no such host",
     "temporary failure in name resolution",
