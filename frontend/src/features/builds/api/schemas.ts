@@ -25,6 +25,8 @@ export type Run = z.infer<typeof runSchema>;
 export const overviewSchema = z.object({
   runner: z.object({ name: z.string(), online: z.boolean(), busy: z.boolean(), total: z.number().optional(), building: z.number().optional() }).nullable(),
   runs: z.array(runSchema),
+  // The jobs of each build still going, keyed "repo-id": pushed with every update so the page never asks again.
+  jobs: z.record(z.string(), z.lazy(() => z.array(jobSchema))).optional(),
 });
 export type Overview = z.infer<typeof overviewSchema>;
 

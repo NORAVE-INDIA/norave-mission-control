@@ -2,7 +2,7 @@ import { connection } from "next/server";
 
 import { parseLog } from "@/features/builds/lib/parse-log";
 import { ORG, REPOS, type RepoKey, gh, ghJson, isLocalRequest } from "@/features/builds/server/github";
-import { hub } from "@/features/builds/server/hub";
+import { hub, runJobs } from "@/features/builds/server/hub";
 import { readLive } from "@/features/builds/server/live";
 import { macStats } from "@/features/builds/server/mac";
 
@@ -18,11 +18,6 @@ import { macStats } from "@/features/builds/server/mac";
  *   POST /api/builds?repo=mc&run=123&action=restart   cancel a stuck run and start it again
  * Open tabs get live news from /api/builds/stream instead of asking again and again.
  */
-type GhStep = { number: number; name: string; status: string; conclusion: string | null; started_at: string | null; completed_at: string | null };
-type GhJob = {
-  id: number; name: string; status: string; conclusion: string | null; runner_name: string | null;
-  started_at: string | null; completed_at: string | null; html_url: string; steps?: GhStep[];
-};
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
 const fail = (message: string, status: number) => json({ error: { code: status === 404 ? "NOT_FOUND" : "BAD_REQUEST", message } }, status);
@@ -44,24 +39,13 @@ export async function GET(request: Request) {
       const repo = REPOS[repoKey as RepoKey];
       const live = q.get("live");
       if (job && live) return json({ ready: false, live: true, steps: (await readLive(repo, live)) ?? [], notes: [] });
-      return run ? json(await jobs(repo, id)) : json(await log(repo, id));
+      return run ? json({ jobs: await runJobs(repo, id) }) : json(await log(repo, id));
     }
     return json(await hub.latest());
   } catch (err) {
     console.error("[builds]", err instanceof Error ? err.message : err);
     return json({ error: { code: "GITHUB", message: "GitHub could not be reached. Check the internet and the GitHub login on this Mac." } }, 502);
   }
-}
-
-async function jobs(repo: string, id: string) {
-  const res = await ghJson<{ jobs: GhJob[] }>(`/repos/${ORG}/${repo}/actions/runs/${id}/jobs?per_page=50`);
-  return {
-    jobs: res.jobs.map((j) => ({
-      id: j.id, name: j.name, status: j.status, conclusion: j.conclusion, runner: j.runner_name,
-      startedAt: j.started_at, completedAt: j.completed_at, url: j.html_url,
-      steps: (j.steps ?? []).map((s) => ({ number: s.number, name: s.name, status: s.status, conclusion: s.conclusion, startedAt: s.started_at, completedAt: s.completed_at })),
-    })),
-  };
 }
 
 async function log(repo: string, id: string) {

@@ -94,6 +94,12 @@ export function changedRuns(before: Overview | undefined, after: Overview): Set<
 function onBuilds(client: QueryClient, next: Overview) {
   const changed = changedRuns(client.getQueryData<Overview>(buildKeys.lists()), next);
   client.setQueryData(buildKeys.lists(), next);
+  // Jobs that came with the update are put straight in place; only changed runs without them are asked for.
+  for (const [k, jobs] of Object.entries(next.jobs ?? {})) {
+    const [repo, id] = [k.slice(0, k.lastIndexOf("-")), Number(k.slice(k.lastIndexOf("-") + 1))];
+    if (repo === "mc" || repo === "store") client.setQueryData(buildKeys.detail(repo, id), { jobs });
+    changed.delete(k);
+  }
   if (changed.size === 0) return;
   // Only the open run's jobs and a log GitHub was still storing are asked for again.
   void client.invalidateQueries({ queryKey: buildKeys.details(), predicate: (q) => changed.has(`${String(q.queryKey[2])}-${String(q.queryKey[3])}`) });
