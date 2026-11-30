@@ -18,6 +18,8 @@ describe("resuming builds after the internet dropped", () => {
     expect(isNetworkFailure(["The self-hosted runner: norave-mac lost communication with the server. Verify the machine is running and has a healthy network connection."])).toBe(true);
     expect(isNetworkFailure(["buildx failed with: ERROR: failed to push: dial tcp: lookup europe-docker.pkg.dev: no such host"])).toBe(true);
     expect(isNetworkFailure(["Get \"https://proxy.golang.org/...\": dial tcp: i/o timeout"])).toBe(true);
+    expect(isNetworkFailure(["Could not reach GitHub to read the staging result. Re-run this build once the internet is back."])).toBe(true);
+    expect(isNetworkFailure(["Staging failed for this code (https://github.com/x), so production was not deployed."])).toBe(false);
   });
 
   it("never treats a real failure as a network one", () => {
