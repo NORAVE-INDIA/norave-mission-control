@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 export const ORG = "NORAVE-INDIA";
 export const REPOS = { mc: "norave-mission-control", store: "norave-store" } as const;
 export type RepoKey = keyof typeof REPOS;
-export { RUNNER } from "../lib/runner";
+export { RUNNER, isMac } from "../lib/runner";
 
 /**
  * True when the request was addressed to this Mac itself. `next dev` also listens on the Wi-Fi

@@ -58,11 +58,14 @@ export function jobLabel(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** A step title in plain words: GitHub's "Run " prefix dropped, the Mac's clean up named. */
+/**
+ * A step title as GitHub writes it, with the two parts only the Mac has named in plain words. The
+ * "Run " prefix stays: dropping it also cut named steps such as "Run database migrations".
+ */
 export function stepLabel(title: string): string {
   if (title.includes("actions-runner/cleanup.sh")) return "Tidy up the Mac";
   if (title === "Post job cleanup") return "Clean up";
-  return title.replace(/^Run /, "");
+  return title;
 }
 
 type StepLike = { name: string; status: string; conclusion: string | null };
@@ -94,4 +97,17 @@ export function pairSteps<S extends StepLike, L extends LogLike>(steps: S[], log
   for (const l of restLogs.slice(restSteps.length)) rows.push({ log: l });
   for (const l of cut < 0 ? [] : logs.slice(cut)) rows.push({ log: l });
   return rows;
+}
+
+// Long enough that GitHub has had every chance to hand the build over.
+export const STUCK_MS = 3 * 60_000;
+
+/**
+ * A build is stuck when it has waited a while although the Mac is online and free. That happens when
+ * GitHub handed it to a connection the runner no longer has (for example just after a restart): it
+ * then never starts on its own, and only cancelling and running it again moves it.
+ */
+export function isStuck(run: { status: string; startedAt: string }, runner: { online: boolean; busy: boolean } | null | undefined, now: number): boolean {
+  if (run.status === "completed" || run.status === "in_progress" || !runner?.online || runner.busy) return false;
+  return now - Date.parse(run.startedAt) >= STUCK_MS;
 }

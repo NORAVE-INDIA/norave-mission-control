@@ -2,8 +2,9 @@ import { type FSWatcher, watch } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { ORG, REPOS, RUNNER, ghJson } from "./github";
-import { RUNNER_OUT } from "./live";
+import { isMac, RUNNER, RUNNER_FOLDERS } from "../lib/runner";
+import { ORG, REPOS, ghJson } from "./github";
+import { RUNNER_PAGES } from "./live";
 import { macStats } from "./mac";
 
 /**
@@ -20,7 +21,7 @@ type GhRun = {
   actor: { login: string } | null;
 };
 
-const RUNNER_DIR = join(homedir(), "actions-runner", "_diag");
+const RUNNER_DIRS = RUNNER_FOLDERS.map((f) => join(homedir(), f, "_diag"));
 const SETTLE_MS = 1_500; // the runner writes many lines at once: let a burst land first
 const MIN_GAP_MS = 5_000; // never ask GitHub more often than this, however busy the log is
 const SAFETY_MS = 3 * 60_000; // pull requests and the backup run on GitHub, not on the Mac
@@ -40,20 +41,22 @@ export async function overview() {
       }));
     }),
   ]);
-  const mac = runners?.runners.find((r) => r.name === RUNNER);
+  const macs = (runners?.runners ?? []).filter((r) => isMac(r.name) && r.status === "online");
+  const total = (runners?.runners ?? []).filter((r) => isMac(r.name)).length;
+  const building = macs.filter((r) => r.busy).length;
   return {
-    runner: mac ? { name: RUNNER, online: mac.status === "online", busy: mac.busy } : null,
+    // online: at least one runner is up; busy: none of the online ones is free for the next job.
+    runner: total ? { name: RUNNER, online: macs.length > 0, busy: macs.length > 0 && building === macs.length, total, building } : null,
     runs: lists.flat().sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
   };
 }
 
-type Deps = { fetchOverview: () => Promise<unknown>; readMac: () => Promise<unknown>; dir: string; liveLog?: string };
+type Deps = { fetchOverview: () => Promise<unknown>; readMac: () => Promise<unknown>; dirs: readonly string[]; liveLogs?: readonly string[] };
 
 export class Hub {
   private listeners = new Set<Send>();
   private last: { builds?: unknown; mac?: unknown } = {};
-  private watcher: FSWatcher | null = null;
-  private logWatcher: FSWatcher | null = null;
+  private watchers = new Map<string, FSWatcher>();
   private logTick: ReturnType<typeof setTimeout> | null = null;
   private timers: ReturnType<typeof setInterval>[] = [];
   private settle: ReturnType<typeof setTimeout> | null = null;
@@ -78,6 +81,16 @@ export class Hub {
     return () => {
       if (this.listeners.delete(send) && this.listeners.size === 0) this.stop();
     };
+  }
+
+  /** Takes the open tabs and the latest news from an older copy of the hub, and stops that copy. */
+  takeOver(old: Hub) {
+    old.stop();
+    this.last = old.last;
+    this.lastAsk = old.lastAsk;
+    for (const send of old.listeners) this.listeners.add(send);
+    old.listeners.clear();
+    if (this.listeners.size > 0) this.start();
   }
 
   /** The latest runs: the shared answer while fresh, else one new GitHub call that every tab also gets. */
@@ -124,35 +137,28 @@ export class Hub {
     }, LOG_MS);
   }
 
+  /** Watches every runner's activity folder and live log folder; a missing one is tried again later. */
   private watchRunner() {
-    if (!this.logWatcher && this.deps.liveLog) {
+    const watchOne = (path: string, onChange: () => void) => {
+      if (this.watchers.has(path)) return;
       try {
-        this.logWatcher = watch(this.deps.liveLog, () => this.logChanged());
-        this.logWatcher.on("error", () => {
-          this.logWatcher?.close();
-          this.logWatcher = null;
+        const w = watch(path, onChange);
+        w.on("error", () => {
+          w.close();
+          this.watchers.delete(path);
         });
+        this.watchers.set(path, w);
       } catch {
-        // No live log file yet: the next safety check tries again.
+        // Not there yet (a runner not set up, or no job run since): the next safety check tries again.
       }
-    }
-    if (this.watcher) return;
-    try {
-      this.watcher = watch(this.deps.dir, () => this.changed());
-      this.watcher.on("error", () => {
-        this.watcher?.close();
-        this.watcher = null;
-      });
-    } catch {
-      // No runner on this Mac yet: the safety check keeps the page current and tries again.
-    }
+    };
+    for (const dir of this.deps.dirs) watchOne(dir, () => this.changed());
+    for (const dir of this.deps.liveLogs ?? []) watchOne(dir, () => this.logChanged());
   }
 
   private stop() {
-    this.watcher?.close();
-    this.watcher = null;
-    this.logWatcher?.close();
-    this.logWatcher = null;
+    for (const w of this.watchers.values()) w.close();
+    this.watchers.clear();
     if (this.logTick) clearTimeout(this.logTick);
     this.logTick = null;
     for (const t of this.timers) clearInterval(t);
@@ -202,6 +208,9 @@ export class Hub {
   }
 }
 
-// One hub per server, kept across hot reloads so an old copy never keeps watching.
+// One hub per server. A code reload makes a new one, which takes over the open tabs and stops the old
+// copy, so the old code never keeps watching (or misses a runner the new code knows about).
 const g = globalThis as unknown as { noraveBuildsHub?: Hub };
-export const hub = (g.noraveBuildsHub ??= new Hub({ fetchOverview: overview, readMac: macStats, dir: RUNNER_DIR, liveLog: RUNNER_OUT }));
+const next = new Hub({ fetchOverview: overview, readMac: macStats, dirs: RUNNER_DIRS, liveLogs: RUNNER_PAGES });
+if (g.noraveBuildsHub) next.takeOver(g.noraveBuildsHub);
+export const hub = (g.noraveBuildsHub = next);
