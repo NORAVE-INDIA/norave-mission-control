@@ -8,7 +8,7 @@ type Job = Snapshot["jobs"][string][number];
 
 const run = (status: string, conclusion: string | null = null): Run => ({
   repo: "mc", id: 7, workflow: "CI and staging deploy", title: "CHORE: Release to production", branch: "main", sha: "9d6bd09",
-  event: "push", actor: null, status, conclusion, startedAt: "2026-11-30T05:00:00Z", updatedAt: "2026-11-30T05:08:00Z", url: "",
+  event: "push", actor: null, status, conclusion, startedAt: "2026-11-30T05:00:00Z", updatedAt: "2026-11-30T05:08:00Z", url: "", attempt: 1,
 });
 const job = (name: string, status: string, conclusion: string | null = null): Job => ({
   id: [...name].reduce((n, c) => n * 31 + c.charCodeAt(0), 7), name, status, conclusion, runner: "norave-mac-2", startedAt: "2026-11-30T05:00:00Z", completedAt: status === "completed" ? "2026-11-30T05:01:30Z" : null, url: "", steps: [],

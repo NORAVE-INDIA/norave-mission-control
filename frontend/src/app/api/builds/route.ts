@@ -16,6 +16,7 @@ import { macStats } from "@/features/builds/server/mac";
  *   GET /api/builds?mac=1               this Mac's CPU, memory and disk, read locally (no GitHub call)
  *   POST /api/builds?repo=mc&run=123    cancel a run that is still going
  *   POST /api/builds?repo=mc&run=123&action=restart   cancel a stuck run and start it again
+ *   POST /api/builds?repo=mc&run=123&action=retry     re-run only the failed jobs of a finished run
  * Open tabs get live news from /api/builds/stream instead of asking again and again.
  */
 
@@ -79,6 +80,18 @@ export async function POST(request: Request) {
   if (!/^\d{1,20}$/.test(run)) return fail("That build number is not valid.", 400);
   const path = `/repos/${ORG}/${REPOS[repoKey as RepoKey]}/actions/runs/${run}`;
   const restart = q.get("action") === "restart";
+  if (q.get("action") === "retry") {
+    try {
+      const res = await gh(`${path}/rerun-failed-jobs`, "POST");
+      if (res.status === 403 || res.status === 409) return fail("Only a finished build with failed jobs can be re-run.", 409);
+      if (!res.ok) throw new Error(`GitHub answered ${res.status} when re-running the failed jobs of run ${run}`);
+      hub.changed();
+      return json({ retried: true }, 202);
+    } catch (err) {
+      console.error("[builds]", err instanceof Error ? err.message : err);
+      return json({ error: { code: "GITHUB", message: "GitHub could not re-run the failed jobs. Try again, or re-run them on GitHub." } }, 502);
+    }
+  }
   try {
     const res = await gh(`${path}/cancel`, "POST");
     // 409: GitHub says the run already finished, so there is nothing left to stop.
