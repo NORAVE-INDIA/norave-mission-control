@@ -12,14 +12,15 @@ name: CI and staging deploy
 # for linux/amd64 because Cloud Run needs it; Colima runs them through Rosetta on the Mac.
 on:
   push:
-    branches: [stage]
+    # stage deploys staging; main deploys production on its own (owner, 2026-11-30).
+    branches: [stage, main]
     paths-ignore: ["docs/**", "**/*.md"]
   pull_request:
     branches: [stage, main]
     paths-ignore: ["docs/**", "**/*.md"]
-  # A production release is started by hand on main ("Run workflow" in GitHub, or
-  # gh workflow run ci.yml --ref main) after the owner asked for it. The free GitHub plan has no
-  # approval rule for private repos, so this button is the approval (spend rule, 2026-11-17).
+  # A push to main releases to production on its own (owner, 2026-11-30, replacing the by hand
+  # release of 2026-11-17): merging stage into main is the approval. "Run workflow" on main stays
+  # as a way to release the same code again without a new commit.
   workflow_dispatch:
 
 permissions:
@@ -59,7 +60,7 @@ jobs:
         run: |
           all() { for p in backend frontend edge; do echo "$p=true" >> "$GITHUB_OUTPUT"; done; echo "Running every part"; }
           green=$(gh run list --workflow ci.yml --branch stage --event push --status success -L 1 --json headSha -q '.[0].headSha' || true)
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+          if [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             if [ -n "$green" ] && [ "$green" = "$(git rev-parse origin/stage)" ] && git diff --quiet "$green" HEAD; then
               for p in backend frontend edge; do echo "$p=false" >> "$GITHUB_OUTPUT"; done
               echo "main is the same code as stage $green, which passed every check, so they are not run again"
@@ -308,14 +309,14 @@ jobs:
           test "$code" = 200
 
   # Production (S15a P2): the same steps as the job above with the production project, addresses and keys.
-  # Runs only when started by hand on main (see workflow_dispatch above), never on a push.
+  # Runs on every push to main, and when started by hand on main (see the triggers above).
   # GitHub may only log in to norave-prod from main.
   deploy-production:
     needs: [changes, backend, frontend]
     # Checks skipped because stage already passed this same code count as passed; any failure stops it.
     if: >-
       always() && !cancelled() && !contains(needs.*.result, 'failure') &&
-      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.PROD_GCP_PROJECT_ID != ''
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.PROD_GCP_PROJECT_ID != ''
     environment:
       name: production
       url: ${{ vars.PROD_MC_URL }}

@@ -15,6 +15,7 @@ import { macStats } from "@/features/builds/server/mac";
  *   GET /api/builds?repo=mc&job=456&live=deploy-staging   the running job's lines so far, read on the Mac
  *   GET /api/builds?mac=1               this Mac's CPU, memory and disk, read locally (no GitHub call)
  *   POST /api/builds?repo=mc&run=123    cancel a run that is still going
+ *   POST /api/builds?repo=mc&run=123&action=restart   cancel a stuck run and start it again
  * Open tabs get live news from /api/builds/stream instead of asking again and again.
  */
 type GhStep = { number: number; name: string; status: string; conclusion: string | null; started_at: string | null; completed_at: string | null };
@@ -42,7 +43,7 @@ export async function GET(request: Request) {
       if (!/^\d{1,20}$/.test(id)) return fail("That build number is not valid.", 400);
       const repo = REPOS[repoKey as RepoKey];
       const live = q.get("live");
-      if (job && live) return json({ ready: false, live: true, steps: (await readLive(live)) ?? [], notes: [] });
+      if (job && live) return json({ ready: false, live: true, steps: (await readLive(repo, live)) ?? [], notes: [] });
       return run ? json(await jobs(repo, id)) : json(await log(repo, id));
     }
     return json(await hub.latest());
@@ -77,27 +78,49 @@ async function log(repo: string, id: string) {
   return { ready: true, steps: parseLog(await res.text()), notes };
 }
 
-/** Cancels a run. Only from this page on this Mac: another site open in the browser cannot send it. */
+/**
+ * Cancels a run, or starts a stuck one again (?action=restart). Only from this page on this Mac:
+ * another site open in the browser cannot send it.
+ */
 export async function POST(request: Request) {
   await connection();
   if (process.env.NODE_ENV !== "development" || !isLocalRequest(request)) return fail("This address does not exist.", 404);
   const origin = request.headers.get("origin");
-  if (!origin || new URL(origin).host !== request.headers.get("host")) return fail("Cancel only from the Builds page.", 403);
+  if (!origin || new URL(origin).host !== request.headers.get("host")) return fail("Only from the Builds page.", 403);
 
   const q = new URL(request.url).searchParams;
   const repoKey = q.get("repo");
   const run = q.get("run") ?? "";
   if (!repoKey || !Object.hasOwn(REPOS, repoKey)) return fail("Pick Mission Control or the store.", 400);
   if (!/^\d{1,20}$/.test(run)) return fail("That build number is not valid.", 400);
+  const path = `/repos/${ORG}/${REPOS[repoKey as RepoKey]}/actions/runs/${run}`;
+  const restart = q.get("action") === "restart";
   try {
-    const res = await gh(`/repos/${ORG}/${REPOS[repoKey as RepoKey]}/actions/runs/${run}/cancel`, "POST");
+    const res = await gh(`${path}/cancel`, "POST");
     // 409: GitHub says the run already finished, so there is nothing left to stop.
-    if (res.status === 409) return fail("This build has already finished.", 409);
-    if (!res.ok) throw new Error(`GitHub answered ${res.status} when cancelling run ${run}`);
+    if (res.status === 409 && !restart) return fail("This build has already finished.", 409);
+    if (!res.ok && res.status !== 409) throw new Error(`GitHub answered ${res.status} when cancelling run ${run}`);
+    if (restart) {
+      // GitHub re-runs only a finished run: wait for the cancel to land, then start it again.
+      if (!(await finished(path))) return fail("GitHub has not stopped the old build yet. Try again in a minute.", 409);
+      const again = await gh(`${path}/rerun`, "POST");
+      if (!again.ok) throw new Error(`GitHub answered ${again.status} when re-running run ${run}`);
+    }
     hub.changed();
-    return json({ cancelled: true }, 202);
+    return json(restart ? { restarted: true } : { cancelled: true }, 202);
   } catch (err) {
     console.error("[builds]", err instanceof Error ? err.message : err);
-    return json({ error: { code: "GITHUB", message: "GitHub could not cancel this build. Try again, or cancel it on GitHub." } }, 502);
+    const message = restart ? "GitHub could not start this build again. Try again, or re-run it on GitHub." : "GitHub could not cancel this build. Try again, or cancel it on GitHub.";
+    return json({ error: { code: "GITHUB", message } }, 502);
   }
+}
+
+/** Waits up to a minute for GitHub to report the run as finished. */
+async function finished(path: string): Promise<boolean> {
+  for (let i = 0; i < 20; i++) {
+    const r = await ghJson<{ status: string }>(path);
+    if (r.status === "completed") return true;
+    await new Promise((done) => setTimeout(done, 3000));
+  }
+  return false;
 }
