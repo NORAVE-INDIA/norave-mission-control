@@ -76,18 +76,25 @@ export function drawEvent(e: BuildEvent, now = Date.now()): string {
   return `├─${MARK[e.state]} ${e.job.name.padEnd(18)} ${time.padStart(8)}  ${dim(e.job.runner ?? "")}`.trimEnd();
 }
 
+const lead = () => `${dim(stamp.format(new Date()).replace(",", ""))}  ${cyan("BUILD")}  `;
+const print = (line: string) => process.stdout.write(`${line}\n`);
+
+/** A plain notice in the same terminal style, for example when a build is resumed. */
+export function sayLine(text: string) {
+  print(`${lead()}${paint("33")("↻")} ${text}`);
+}
+
 /** The listener that prints build events to the server's terminal. */
-export function terminalLogger(print: (line: string) => void = (l) => process.stdout.write(`${l}\n`)): Send {
+export function terminalLogger(): Send {
   let last: Snapshot | undefined;
   return (event, data) => {
     if (event !== "builds") return;
     const next = data as Snapshot;
-    const lead = `${dim(stamp.format(new Date()).replace(",", ""))}  ${cyan("BUILD")}  `;
     if (!last) {
       const going = next.runs.filter((r) => r.status !== "completed").length;
-      print(`${lead}${dim(going ? `Watching builds on the team Mac, ${going} running now` : "Watching builds on the team Mac")}`);
+      print(`${lead()}${dim(going ? `Watching builds on the team Mac, ${going} running now` : "Watching builds on the team Mac")}`);
     }
-    for (const e of buildEvents(last, next)) print(lead + drawEvent(e));
+    for (const e of buildEvents(last, next)) print(lead() + drawEvent(e));
     last = next;
   };
 }

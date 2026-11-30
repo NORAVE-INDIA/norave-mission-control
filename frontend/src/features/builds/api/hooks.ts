@@ -62,10 +62,10 @@ function refreshLive(client: QueryClient) {
  * Stops a run that is still going, or ("restart") cancels a stuck one and runs it again. The live
  * stream then shows the change. A restart waits for GitHub to stop the old run, so it may take a minute.
  */
-export function useRunAction(action: "cancel" | "restart") {
+export function useRunAction(action: "cancel" | "restart" | "retry") {
   return useMutation({
     mutationFn: async ({ repo, run }: { repo: Repo; run: number }) => {
-      const query = `?repo=${repo}&run=${run}${action === "restart" ? "&action=restart" : ""}`;
+      const query = `?repo=${repo}&run=${run}${action === "cancel" ? "" : `&action=${action}`}`;
       let res: Response;
       try {
         res = await fetch(`/api/builds${query}`, { method: "POST", signal: AbortSignal.timeout(action === "restart" ? 90_000 : 15_000) });
@@ -74,7 +74,8 @@ export function useRunAction(action: "cancel" | "restart") {
       }
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-        throw new Error(body?.error?.message ?? (action === "restart" ? "The build could not be started again." : "The build could not be cancelled."));
+        const fallback = { cancel: "The build could not be cancelled.", restart: "The build could not be started again.", retry: "The failed jobs could not be re-run." };
+        throw new Error(body?.error?.message ?? fallback[action]);
       }
     },
   });

@@ -19,6 +19,7 @@ export const runSchema = z.object({
   startedAt: z.string(),
   updatedAt: z.string(),
   url: z.string(),
+  attempt: z.number().optional(),
 });
 export type Run = z.infer<typeof runSchema>;
 

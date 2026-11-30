@@ -21,7 +21,7 @@ type Wants = { mac: boolean };
 type GhRun = {
   id: number; name: string; display_title: string; head_branch: string; head_sha: string; event: string;
   status: string; conclusion: string | null; run_started_at: string; updated_at: string; html_url: string;
-  actor: { login: string } | null;
+  actor: { login: string } | null; run_attempt?: number;
 };
 type GhStep = { number: number; name: string; status: string; conclusion: string | null; started_at: string | null; completed_at: string | null };
 type GhJob = {
@@ -56,7 +56,7 @@ async function buildList() {
       return res.workflow_runs.map((r) => ({
         repo: key as RepoKey, id: r.id, workflow: r.name, title: r.display_title, branch: r.head_branch, sha: r.head_sha.slice(0, 7),
         event: r.event, actor: r.actor?.login ?? null, status: r.status, conclusion: r.conclusion,
-        startedAt: r.run_started_at, updatedAt: r.updated_at, url: r.html_url,
+        startedAt: r.run_started_at, updatedAt: r.updated_at, url: r.html_url, attempt: r.run_attempt ?? 1,
       }));
     }),
   ]);
@@ -108,7 +108,7 @@ export function createSource() {
 type Deps = { fetchOverview: () => Promise<unknown>; readMac: () => Promise<unknown>; dirs: readonly string[]; liveLogs?: readonly string[] };
 
 // Bump when the hub code changes: a server that reloads then swaps in the new hub (see the end of the file).
-const HUB_VERSION = 2;
+const HUB_VERSION = 3;
 
 export class Hub {
   readonly version = HUB_VERSION;
