@@ -12,7 +12,7 @@ import { PillGroup } from "@/components/shared/pill-group";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
 import { errorMessage } from "@/lib/api/client";
-import { formatClock, formatDateIst } from "@/lib/format";
+import { formatClock, formatDateIst, formatDay } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 
 import { useOrderCounts, useOrders } from "../api/hooks";
@@ -49,11 +49,6 @@ function Placed({ order }: { order: OrderRow }) {
   );
 }
 
-/** "12 Dec 2026" from a "2026-12-12" day, read in IST. */
-function dayText(day: string): string {
-  return day ? formatDateIst(new Date(`${day}T00:00:00+05:30`)) : "";
-}
-
 /** What comes next for the order: when it should leave us (late in red, or waiting for its batch), where it is on the
  * road, or the day it arrived. */
 function Next({ order }: { order: OrderRow }) {
@@ -62,7 +57,7 @@ function Next({ order }: { order: OrderRow }) {
     if (order.waiting) return <span className="text-sm whitespace-nowrap text-muted-foreground">Waiting for Batch {String(order.waiting_batch).padStart(2, "0")}</span>;
     if (!order.leave_by) return null;
     const late = isLate(order.leave_by);
-    return <span className={late ? "text-sm whitespace-nowrap text-danger" : "text-sm whitespace-nowrap"}>{late ? "Late, was due " : "Leaves by "}{dayText(order.leave_by)}</span>;
+    return <span className={late ? "text-sm whitespace-nowrap text-danger" : "text-sm whitespace-nowrap"}>{late ? "Late, was due " : "Leaves by "}{formatDay(order.leave_by)}</span>;
   }
   if (order.status === "shipped") {
     return (

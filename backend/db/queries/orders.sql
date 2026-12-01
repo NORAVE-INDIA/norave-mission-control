@@ -230,3 +230,7 @@ LEFT JOIN catalog.variants v ON v.id = l.variant_id
 LEFT JOIN catalog.products p ON p.id = v.product_id
 WHERE l.order_id = sqlc.arg(order_id)::uuid
 ORDER BY l.created_at, l.id;
+
+-- name: OrderVouchers :many
+-- The order's GST receipt and refund vouchers, numbered by the store (13c-4).
+SELECT kind, number, amount_paise, issued_on FROM commerce.vouchers WHERE order_id = sqlc.arg(order_id)::uuid ORDER BY created_at;

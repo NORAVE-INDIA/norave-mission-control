@@ -139,6 +139,8 @@ export const orderDetailSchema = z.object({
   states: z.array(z.object({ code: z.string(), name: z.string() })).nullish().transform((v) => v ?? []),
   // The GST invoice issued at packing (13c-1); only for people who pack or keep the invoices.
   invoice: z.object({ id: z.string(), number: z.string(), status: z.string() }).nullish().transform((v) => v ?? null),
+  // The GST receipt for the money and the refund voucher when it went back (13c-4), numbered by the store.
+  vouchers: z.array(z.object({ kind: z.enum(["receipt", "refund"]), number: z.string(), amount_paise: z.number(), issued_on: z.string() })).default([]),
 });
 export type OrderDetail = z.infer<typeof orderDetailSchema>;
 

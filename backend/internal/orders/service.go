@@ -204,6 +204,16 @@ type Detail struct {
 	States []gst.State `json:"states,omitempty"`
 	// Invoice is the order's invoice, issued at packing (13c-1); only for people who pack or keep the invoices.
 	Invoice *invoice.OrderInvoice `json:"invoice"`
+	// Vouchers are the receipt for the money and the refund voucher when it went back (13c-4), numbered by the store.
+	Vouchers []Voucher `json:"vouchers"`
+}
+
+// Voucher is a GST receipt or refund voucher of the order.
+type Voucher struct {
+	Kind        string    `json:"kind"`
+	Number      string    `json:"number"`
+	AmountPaise int64     `json:"amount_paise"`
+	IssuedOn    time.Time `json:"issued_on"`
 }
 
 func notFound() error {
@@ -429,6 +439,14 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		if d.Invoice, err = s.inv.OfOrder(ctx, d.Number); err != nil {
 			return Detail{}, err
 		}
+	}
+	vouchers, err := s.q.OrderVouchers(ctx, id)
+	if err != nil {
+		return Detail{}, fmt.Errorf("order vouchers: %w", err)
+	}
+	d.Vouchers = make([]Voucher, 0, len(vouchers))
+	for _, r := range vouchers {
+		d.Vouchers = append(d.Vouchers, Voucher{Kind: v(r.Kind), Number: v(r.Number), AmountPaise: v(r.AmountPaise), IssuedOn: r.IssuedOn.Time})
 	}
 	return d, nil
 }

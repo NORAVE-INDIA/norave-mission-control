@@ -837,6 +837,24 @@ type CommerceSignIn struct {
 	At         pgtype.Timestamptz `json:"at"`
 }
 
+type CommerceVoucher struct {
+	ID          *string            `json:"id"`
+	Kind        *string            `json:"kind"`
+	Number      *string            `json:"number"`
+	Fy          *string            `json:"fy"`
+	Seq         *int32             `json:"seq"`
+	OrderID     *string            `json:"order_id"`
+	AmountPaise *int64             `json:"amount_paise"`
+	IssuedOn    pgtype.Date        `json:"issued_on"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type CommerceVoucherCounter struct {
+	Kind *string `json:"kind"`
+	Fy   *string `json:"fy"`
+	Last *int32  `json:"last"`
+}
+
 type ContentPublicDeliveryV1 struct {
 	Version      int32 `json:"version"`
 	ReadyMinDays int32 `json:"ready_min_days"`
@@ -847,6 +865,20 @@ type ContentPublicOrderInvoicesV1 struct {
 	OrderNumber string  `json:"order_number"`
 	Number      *string `json:"number"`
 	Pdf         []byte  `json:"pdf"`
+}
+
+type ContentPublicSellerV1 struct {
+	Version        int32   `json:"version"`
+	LegalName      string  `json:"legal_name"`
+	TradeName      string  `json:"trade_name"`
+	Gstin          string  `json:"gstin"`
+	StateCode      *string `json:"state_code"`
+	AddressLine1   string  `json:"address_line1"`
+	AddressLine2   string  `json:"address_line2"`
+	City           string  `json:"city"`
+	Pincode        string  `json:"pincode"`
+	SignatoryName  string  `json:"signatory_name"`
+	SignatoryTitle string  `json:"signatory_title"`
 }
 
 type ContentPublicSiteV1 struct {

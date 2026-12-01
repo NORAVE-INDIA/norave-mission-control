@@ -832,6 +832,43 @@ func (q *Queries) OrderStatusCounts(ctx context.Context) ([]OrderStatusCountsRow
 	return items, nil
 }
 
+const orderVouchers = `-- name: OrderVouchers :many
+SELECT kind, number, amount_paise, issued_on FROM commerce.vouchers WHERE order_id = $1::uuid ORDER BY created_at
+`
+
+type OrderVouchersRow struct {
+	Kind        *string     `json:"kind"`
+	Number      *string     `json:"number"`
+	AmountPaise *int64      `json:"amount_paise"`
+	IssuedOn    pgtype.Date `json:"issued_on"`
+}
+
+// The order's GST receipt and refund vouchers, numbered by the store (13c-4).
+func (q *Queries) OrderVouchers(ctx context.Context, orderID string) ([]OrderVouchersRow, error) {
+	rows, err := q.db.Query(ctx, orderVouchers, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrderVouchersRow{}
+	for rows.Next() {
+		var i OrderVouchersRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.Number,
+			&i.AmountPaise,
+			&i.IssuedOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ordersByBatch = `-- name: OrdersByBatch :many
 SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name, '')::text AS ship_name,
        o.status, o.total_paise, o.is_test, o.created_at, o.paid_at,

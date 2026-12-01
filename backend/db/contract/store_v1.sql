@@ -246,3 +246,21 @@ CREATE TABLE commerce.sign_ins (
   is_new boolean,
   at timestamp with time zone
 );
+
+CREATE TABLE commerce.voucher_counters (
+  kind text,
+  fy text,
+  last integer
+);
+
+CREATE TABLE commerce.vouchers (
+  id uuid,
+  kind text,
+  number text,
+  fy text,
+  seq integer,
+  order_id uuid,
+  amount_paise bigint,
+  issued_on date,
+  created_at timestamp with time zone
+);
