@@ -1,0 +1,137 @@
+package orders
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
+)
+
+// PieceLabels prints the box label of every piece in the order (13c-5, Legal Metrology), on A4 or a 4 by 6 inch
+// label. Refused in plain words, naming the product and what it lacks, when a product's legal details are not filled
+// in, so no box ever gets a label with a blank declaration. Printing is a read: nothing changes.
+func (s *Service) PieceLabels(ctx context.Context, id, sheet string) (invoice.PDF, error) {
+	if !uuidRe.MatchString(id) {
+		return invoice.PDF{}, notFound()
+	}
+	if sheet != invoicepdf.SheetLabel {
+		sheet = invoicepdf.SheetA4
+	}
+	o, err := s.q.OrderGet(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && o.Number == nil) {
+		return invoice.PDF{}, notFound()
+	}
+	if err != nil {
+		return invoice.PDF{}, fmt.Errorf("read order: %w", err)
+	}
+	rows, err := s.q.OrderPieceLabels(ctx, id)
+	if err != nil {
+		return invoice.PDF{}, fmt.Errorf("read order lines: %w", err)
+	}
+	labels, err := pieceLabels(rows)
+	if err != nil {
+		return invoice.PDF{}, err
+	}
+	// The brand as the store shows it (NORAVÉ); the starter's name when nothing is published yet.
+	published, err := s.q.GetPublishedSite(ctx)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return invoice.PDF{}, fmt.Errorf("read the brand name: %w", err)
+	}
+	out, err := invoicepdf.RenderLabels(labels, sheet, site.BrandName(published.Payload), v(o.IsTest))
+	if err != nil {
+		return invoice.PDF{}, fmt.Errorf("print piece labels: %w", err)
+	}
+	return invoice.PDF{Number: v(o.Number), FileName: "Labels-" + v(o.Number) + ".pdf", Bytes: out}, nil
+}
+
+// pieceLabels is one label per piece, or what to fill in first.
+func pieceLabels(rows []dbq.OrderPieceLabelsRow) ([]invoicepdf.PieceLabel, error) {
+	var out []invoicepdf.PieceLabel
+	var missing []string
+	for _, r := range rows {
+		name := v(r.ProductName)
+		if r.ProductID == "" {
+			missing = append(missing, name+" is no longer in the catalogue")
+			continue
+		}
+		if lack := lacking(r); len(lack) > 0 {
+			missing = append(missing, name+" needs "+joinWords(lack))
+			continue
+		}
+		l := invoicepdf.PieceLabel{
+			Product: name, Size: v(r.Size), Colour: v(r.Colour), SKU: v(r.Sku), MRPPaise: r.MrpPaise,
+			Net: netQuantity(*r.NetQuantityCount, v(r.NetQuantityUnit)), MadeKind: "Manufactured",
+			Made: r.MadeOn.Time.Format("Jan 2006"), Country: r.CountryOfOrigin,
+			Maker: v(r.MakerName), MakerAddress: v(r.MakerAddress),
+			CareName: v(r.CareName), CarePhone: v(r.CarePhone), CareEmail: v(r.CareEmail),
+		}
+		if v(r.MadeKind) == "import" {
+			l.MadeKind = "Imported"
+		}
+		for i := 0; i < int(v(r.Quantity)); i++ {
+			piece := l
+			if i < len(r.PieceNos) {
+				piece.Piece = pieceText(r.BatchNumber, r.PieceNos[i:i+1])
+			}
+			out = append(out, piece)
+		}
+	}
+	if len(missing) > 0 {
+		return nil, problem(http.StatusUnprocessableEntity, "LABEL_DETAILS_MISSING",
+			"Fill in the product's legal details first, in Products: "+strings.Join(missing, "; ")+".")
+	}
+	if len(out) == 0 {
+		return nil, problem(http.StatusConflict, "NO_PIECES", "This order has no pieces to label.")
+	}
+	return out, nil
+}
+
+// lacking names the legal details a label needs that the product does not have yet.
+func lacking(r dbq.OrderPieceLabelsRow) []string {
+	blank := func(p *string) bool { return strings.TrimSpace(v(p)) == "" }
+	var out []string
+	if blank(r.Sku) {
+		out = append(out, "a SKU")
+	}
+	if r.NetQuantityCount == nil || blank(r.NetQuantityUnit) {
+		out = append(out, "the net quantity")
+	}
+	if !r.MadeOn.Valid || blank(r.MadeKind) {
+		out = append(out, "the month of making")
+	}
+	if blank(r.MakerName) || blank(r.MakerAddress) {
+		out = append(out, "the maker's name and address")
+	}
+	if blank(r.CareName) || (blank(r.CarePhone) && blank(r.CareEmail)) {
+		out = append(out, "consumer care details")
+	}
+	return out
+}
+
+// netQuantity is the declared quantity in words: "1 pair", "2 pieces".
+func netQuantity(n int32, unit string) string {
+	word := map[string]string{"pair": "pair", "set": "set"}[unit]
+	if word == "" {
+		word = "piece"
+	}
+	if n != 1 {
+		word += "s"
+	}
+	return fmt.Sprintf("%d %s", n, word)
+}
+
+// joinWords is "a, b and c".
+func joinWords(w []string) string {
+	if len(w) < 2 {
+		return strings.Join(w, "")
+	}
+	return strings.Join(w[:len(w)-1], ", ") + " and " + w[len(w)-1]
+}

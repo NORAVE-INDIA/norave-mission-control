@@ -804,6 +804,85 @@ func (q *Queries) OrderPayments(ctx context.Context, orderID string) ([]OrderPay
 	return items, nil
 }
 
+const orderPieceLabels = `-- name: OrderPieceLabels :many
+SELECT l.product_name, l.sku, l.size, l.colour, l.quantity,
+       COALESCE(l.piece_nos, '{}')::int[] AS piece_nos, COALESCE(b.number, 0)::int AS batch_number,
+       COALESCE(v.product_id::text, '')::text AS product_id,
+       COALESCE(v.mrp_paise, v.price_paise, l.unit_price_paise)::bigint AS mrp_paise,
+       p.net_quantity_count, p.net_quantity_unit, p.made_on, p.made_kind, p.maker_name, p.maker_address,
+       COALESCE(p.country_of_origin, '')::text AS country_of_origin, p.care_name, p.care_phone, p.care_email
+FROM commerce.order_lines l
+LEFT JOIN catalog.batches b ON b.id = l.batch_id
+LEFT JOIN catalog.variants v ON v.id = l.variant_id
+LEFT JOIN catalog.products p ON p.id = v.product_id
+WHERE l.order_id = $1::uuid
+ORDER BY l.created_at, l.id
+`
+
+type OrderPieceLabelsRow struct {
+	ProductName      *string     `json:"product_name"`
+	Sku              *string     `json:"sku"`
+	Size             *string     `json:"size"`
+	Colour           *string     `json:"colour"`
+	Quantity         *int32      `json:"quantity"`
+	PieceNos         []int32     `json:"piece_nos"`
+	BatchNumber      int32       `json:"batch_number"`
+	ProductID        string      `json:"product_id"`
+	MrpPaise         int64       `json:"mrp_paise"`
+	NetQuantityCount *int32      `json:"net_quantity_count"`
+	NetQuantityUnit  *string     `json:"net_quantity_unit"`
+	MadeOn           pgtype.Date `json:"made_on"`
+	MadeKind         *string     `json:"made_kind"`
+	MakerName        *string     `json:"maker_name"`
+	MakerAddress     *string     `json:"maker_address"`
+	CountryOfOrigin  string      `json:"country_of_origin"`
+	CareName         *string     `json:"care_name"`
+	CarePhone        *string     `json:"care_phone"`
+	CareEmail        *string     `json:"care_email"`
+}
+
+// What each piece's own label prints (13c-5, Legal Metrology): the line as bought, the variant's MRP today (its price
+// when it has none) and the product's legal details, the same ones the store's product page shows.
+func (q *Queries) OrderPieceLabels(ctx context.Context, orderID string) ([]OrderPieceLabelsRow, error) {
+	rows, err := q.db.Query(ctx, orderPieceLabels, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrderPieceLabelsRow{}
+	for rows.Next() {
+		var i OrderPieceLabelsRow
+		if err := rows.Scan(
+			&i.ProductName,
+			&i.Sku,
+			&i.Size,
+			&i.Colour,
+			&i.Quantity,
+			&i.PieceNos,
+			&i.BatchNumber,
+			&i.ProductID,
+			&i.MrpPaise,
+			&i.NetQuantityCount,
+			&i.NetQuantityUnit,
+			&i.MadeOn,
+			&i.MadeKind,
+			&i.MakerName,
+			&i.MakerAddress,
+			&i.CountryOfOrigin,
+			&i.CareName,
+			&i.CarePhone,
+			&i.CareEmail,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const orderRefunds = `-- name: OrderRefunds :many
 SELECT r.id::text AS id, r.amount_paise, r.reason, COALESCE(r.provider_refund_id, '')::text AS provider_refund_id,
        r.status, r.actor, COALESCE(s.full_name, '')::text AS actor_name, r.created_at, r.updated_at

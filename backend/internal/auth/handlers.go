@@ -69,7 +69,7 @@ func (h *handler) qaSignIn(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.Contains(next, "\\") {
 		next = "/"
 	}
-	http.Redirect(w, r, strings.TrimRight(h.s.set.PublicBaseURL, "/")+next, http.StatusSeeOther)
+	http.Redirect(w, r, strings.TrimRight(h.s.set.PublicBaseURL, "/")+next, http.StatusSeeOther) //nolint:gosec // our own address plus a path checked above to start with one slash
 }
 
 // ProtectedRoutes registers the /auth routes for a signed in person. The

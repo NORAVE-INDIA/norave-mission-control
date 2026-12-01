@@ -1,0 +1,66 @@
+package invoicepdf
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func sampleLabel() PieceLabel {
+	return PieceLabel{
+		Product: "Chelsea Boot", Size: "UK 8", Colour: "Black", Piece: "No. 07 of Batch 01", SKU: "NRV-CB-42-BLK",
+		MRPPaise: 1_299_900, Net: "1 pair", MadeKind: "Manufactured", Made: "Nov 2026", Country: "India",
+		Maker: "NORAVE", MakerAddress: "Workshop, Street 1, City 100001", CareName: "NORAVÉ care",
+		CarePhone: "+91 90000 00000", CareEmail: "care@norave.in",
+	}
+}
+
+// Six labels fill an A4 sheet and the seventh starts another; a 4 by 6 label holds two.
+func TestRenderLabelsSheets(t *testing.T) {
+	seven := make([]PieceLabel, 7)
+	for i := range seven {
+		seven[i] = sampleLabel()
+	}
+	for _, tt := range []struct {
+		sheet string
+		pages int
+	}{{SheetA4, 2}, {SheetLabel, 4}} {
+		out, err := RenderLabels(seven, tt.sheet, "NORAVÉ", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(pageRe.FindAll(out, -1)); got != tt.pages {
+			t.Errorf("%s: %d pages, want %d", tt.sheet, got, tt.pages)
+		}
+	}
+	if _, err := RenderLabels(nil, SheetA4, "NORAVÉ", false); !errors.Is(err, ErrNoLabels) {
+		t.Errorf("no labels: %v", err)
+	}
+	// A SKU Code 128 cannot carry is an error, never a blank barcode.
+	bad := sampleLabel()
+	bad.SKU = "NRVé"
+	if _, err := RenderLabels([]PieceLabel{bad}, SheetA4, "NORAVÉ", false); err == nil {
+		t.Error("a SKU with a letter Code 128 cannot carry printed anyway")
+	}
+}
+
+// INVOICE_PDF_SAMPLE=/some/dir writes sample label sheets to look at.
+func TestRenderLabelsSample(t *testing.T) {
+	dir := os.Getenv("INVOICE_PDF_SAMPLE")
+	if dir == "" {
+		t.Skip("set INVOICE_PDF_SAMPLE to write sample label sheets")
+	}
+	long := sampleLabel()
+	long.Product = "Heritage Cattleman Hat in Fine Wool Felt with a Hand Stitched Band"
+	labels := []PieceLabel{sampleLabel(), long, sampleLabel()}
+	for name, sheet := range map[string]string{"labels-a4.pdf": SheetA4, "labels-4x6.pdf": SheetLabel} {
+		out, err := RenderLabels(labels, sheet, "NORAVÉ", name == "labels-4x6.pdf")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), out, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
