@@ -13,16 +13,23 @@ import type { IntegrationField } from "../api/schemas";
 type PublicProps = { field: IntegrationField; value: string; onChange: (v: string) => void; disabled: boolean; error?: string };
 
 /** A setting that is not secret, shown in full and editable. */
+/** The label, with "(optional)" for a setting that may stay empty. */
+function fieldLabel(field: IntegrationField): string {
+  return field.optional ? `${field.label} (optional)` : field.label;
+}
+
 export function PublicField({ field, value, onChange, disabled, error }: PublicProps) {
   const id = useId();
   return (
-    <FormField id={id} label={field.label} error={error}>
+    <FormField id={id} label={fieldLabel(field)} error={error}>
       <Input
         {...fieldProps(id, error)}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
-        autoComplete="off"
+        type={field.email ? "email" : "text"}
+        inputMode={field.email ? "email" : undefined}
+        autoComplete={field.email ? "email" : "off"}
         autoCapitalize="none"
         spellCheck={false}
         className="h-11 font-mono text-base sm:h-9 sm:text-sm"
@@ -66,7 +73,7 @@ export function SecretField({ field, value, replacing, onChange, onReplace, disa
   if ((field.set && !replacing) || !canEdit) {
     return (
       <div className="flex flex-col gap-1.5">
-        <span className="text-sm text-foreground">{field.label}</span>
+        <span className="text-sm text-foreground">{fieldLabel(field)}</span>
         <div className="flex items-center justify-between gap-3 border border-border px-3 py-2 sm:min-h-9">
           <span className="flex min-w-0 items-center gap-3">
             {field.set ? (
@@ -93,7 +100,7 @@ export function SecretField({ field, value, replacing, onChange, onReplace, disa
     );
   }
   return (
-    <FormField id={id} label={field.set ? `New ${field.label.toLowerCase()}` : field.label} error={error} hint={field.set ? undefined : "Not set yet. It is locked in the Vault when you save."}>
+    <FormField id={id} label={field.set ? `New ${field.label.toLowerCase()}` : fieldLabel(field)} error={error} hint={field.set ? undefined : "Not set yet. It is locked in the Vault when you save."}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <PasswordInput

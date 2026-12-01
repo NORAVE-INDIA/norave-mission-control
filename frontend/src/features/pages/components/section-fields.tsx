@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { AlignCenter, AlignLeft, LayoutGrid, List } from "lucide-react";
 
+import { DateField } from "@/components/shared/date-field";
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { LetterCount } from "@/components/shared/letter-count";
@@ -45,7 +46,7 @@ function UpdatedField({ value, error, disabled, onChange }: { value: string; err
   return (
     <FormField id={id} label="Last updated" error={error} hint="Shown under the title. Set it to today whenever the words change.">
       <div className="flex flex-wrap items-center gap-2">
-        <Input type="date" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} {...fieldProps(id, error, true)} className="h-11 w-48 text-base sm:h-9 sm:text-sm" />
+        <DateField id={id} label="Last updated" value={value} disabled={disabled} invalid={!!error} onChange={onChange} className="w-48" />
         <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => onChange(todayLocal())} className="min-h-11 sm:min-h-8">
           Today
         </Button>

@@ -3,12 +3,12 @@
 import { ExternalLink, Globe, MessageCircle, Phone } from "lucide-react";
 import { useId, useState } from "react";
 
+import { DateField } from "@/components/shared/date-field";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DetailSheet } from "@/components/shared/detail-sheet";
 import { FormField } from "@/components/shared/form-field";
 import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
@@ -102,7 +102,7 @@ function LeadForm({ lead, canManage, onClose }: { lead: Lead; canManage: boolean
             <PxSelect id={ids.kind} value={form.kind} items={LEAD_KINDS} onChange={(v) => set({ kind: v })} disabled={!canManage} />
           </FormField>
           <FormField id={ids.date} label="Next follow up">
-            <Input id={ids.date} type="date" value={form.next_follow_up} onChange={(e) => set({ next_follow_up: e.target.value })} disabled={!canManage} className="h-11 sm:h-9" />
+            <DateField id={ids.date} label="Next follow up" placeholder="Not set" clearable value={form.next_follow_up} onChange={(v) => set({ next_follow_up: v })} disabled={!canManage} />
           </FormField>
         </div>
         <FormField id={ids.notes} label="Notes" hint="What they make, prices, minimum order, who to ask for.">

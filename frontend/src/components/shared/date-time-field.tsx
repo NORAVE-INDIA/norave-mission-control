@@ -2,9 +2,9 @@
 
 import { useId, useState } from "react";
 
-import { Input } from "@/components/ui/input";
 import { DEFAULT_PARTS, isoFromParts, partsFromIso, todayLocal, type DateTimeParts, type Meridiem } from "@/lib/datetime-parts";
 
+import { DateField } from "./date-field";
 import { PxSelect } from "./px-select";
 
 const HOURS = Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
@@ -32,7 +32,7 @@ type Props = {
   label: string;
 };
 
-/** A date and a 12 hour time (hour, minute, AM or PM) with no native time box. Gives back a timestamp. */
+/** A date and a 12 hour time (hour, minute, AM or PM) with no native date or time box. Gives back a timestamp. */
 export function DateTimeField({ id, value, onChange, min, disabled, describedBy, invalid, label }: Props) {
   const own = useId();
   const base = id ?? own;
@@ -52,7 +52,7 @@ export function DateTimeField({ id, value, onChange, min, disabled, describedBy,
 
   return (
     <div role="group" aria-label={label} className="grid grid-cols-3 gap-2 sm:grid-cols-[minmax(9rem,1fr)_4rem_4rem_4.5rem]">
-      <Input id={base} type="date" aria-label={`${label} date`} aria-invalid={invalid || undefined} aria-describedby={describedBy} value={parts.date} min={min ?? todayLocal()} disabled={disabled} onChange={(e) => set({ date: e.target.value })} className="col-span-3 h-11 text-base sm:col-span-1 sm:h-9 sm:text-sm" />
+      <DateField id={base} label={`${label} date`} invalid={invalid} describedBy={describedBy} value={parts.date} min={min ?? todayLocal()} disabled={disabled} onChange={(d) => d && set({ date: d })} className="col-span-3 sm:col-span-1" />
       <PxSelect label={`${label} hour`} value={String(parts.hour)} items={HOURS} disabled={disabled} onChange={(v) => set({ hour: Number(v) })} />
       <PxSelect label={`${label} minute`} value={String(parts.minute)} items={minuteItems(parts.minute)} disabled={disabled} onChange={(v) => set({ minute: Number(v) })} />
       <PxSelect label={`${label} AM or PM`} value={parts.meridiem} items={MERIDIEMS} disabled={disabled} onChange={(v) => set({ meridiem: v as Meridiem })} />

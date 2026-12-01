@@ -70,4 +70,14 @@ describe("saving", () => {
     expect(missingFields(i, typed({ site_key: "a" }, { secret_key: "b" }))).toEqual({});
     expect(missingFields(turnstile(), typed({ site_key: "0x4AAA" }))).toEqual({});
   });
+  it("never asks for an optional setting, and counts the integration set up without it", () => {
+    const i = turnstile({
+      fields: [
+        { key: "site_key", label: "Site key", secret: false, set: true, value: "0x4AAA" },
+        { key: "webhook_token", label: "Webhook token", secret: true, set: false, optional: true },
+      ],
+    });
+    expect(missingFields(i, typed({ site_key: "0x4AAA" }))).toEqual({});
+    expect(integrationState(i)).toBe("untested");
+  });
 });
