@@ -1,0 +1,295 @@
+// Package returns turns a month's GST papers into what GSTR-1 and GSTR-3B ask for (13c-6), so the return is copied
+// from Mission Control, not worked out by hand. It only reads: issued invoices by their invoice date, and the receipt
+// and refund vouchers the store numbered (13c-4). Test orders never take a number, so they never appear.
+//
+// Sources for the rules (checked 2 Dec 2026): GSTR-1 Table 5 B2C large is another state and an invoice over
+// ₹1,00,000 since 1 Aug 2024 (Notification 12/2024-CT); Table 12 HSN is split into B2B and B2C since the May 2025
+// period; Table 13 counts invoices, receipt vouchers and refund vouchers by series. Advances for goods carry no GST
+// (Notification 66/2017-CT), so Table 11 stays empty.
+package returns
+
+import (
+	"sort"
+	"time"
+)
+
+// B2CLLimitPaise is the invoice value above which a sale to an unregistered buyer in another state is reported
+// invoice by invoice (Table 5), ₹1,00,000.
+const B2CLLimitPaise int64 = 100_000_00
+
+// Line is one line of an issued invoice, with its invoice.
+type Line struct {
+	Number       string
+	Date         time.Time
+	Buyer        string
+	GSTIN        string
+	POS          string // place of supply, the state code
+	Interstate   bool
+	InvoicePaise int64
+	HSN          string
+	Description  string
+	Unit         string
+	Quantity     int
+	RateBP       int
+	TaxablePaise int64
+	CGSTPaise    int64
+	SGSTPaise    int64
+	IGSTPaise    int64
+	TotalPaise   int64
+}
+
+// Series is one numbered series used in the month, for Table 13.
+type Series struct {
+	Kind      string // invoice, receipt or refund
+	First     string
+	Last      string
+	Total     int
+	Cancelled int
+}
+
+// Tax is a taxable value with its tax.
+type Tax struct {
+	TaxablePaise int64 `json:"taxable_paise"`
+	IGSTPaise    int64 `json:"igst_paise"`
+	CGSTPaise    int64 `json:"cgst_paise"`
+	SGSTPaise    int64 `json:"sgst_paise"`
+}
+
+func (t *Tax) add(l Line) {
+	t.TaxablePaise += l.TaxablePaise
+	t.IGSTPaise += l.IGSTPaise
+	t.CGSTPaise += l.CGSTPaise
+	t.SGSTPaise += l.SGSTPaise
+}
+
+// InvoiceRate is one invoice at one rate: a row of Table 4A (B2B) or Table 5 (B2C large).
+type InvoiceRate struct {
+	GSTIN        string `json:"gstin,omitempty"`
+	Buyer        string `json:"buyer,omitempty"`
+	Number       string `json:"number"`
+	Date         string `json:"date"`
+	InvoicePaise int64  `json:"invoice_paise"`
+	POS          string `json:"place_of_supply"`
+	RateBP       int    `json:"rate_bp"`
+	Tax
+}
+
+// StateRate is a total for one place of supply and rate: Table 7 (B2C small).
+type StateRate struct {
+	POS    string `json:"place_of_supply"`
+	RateBP int    `json:"rate_bp"`
+	Tax
+}
+
+// HSNRow is one row of Table 12.
+type HSNRow struct {
+	HSN         string `json:"hsn"`
+	Description string `json:"description"`
+	Unit        string `json:"unit"`
+	Quantity    int    `json:"quantity"`
+	RateBP      int    `json:"rate_bp"`
+	TotalPaise  int64  `json:"total_paise"`
+	Tax
+}
+
+// NilRow is a Table 8 total of nil rated sales, by where they went and to whom.
+type NilRow struct {
+	Kind  string `json:"kind"`
+	Paise int64  `json:"paise"`
+}
+
+// DocRow is one row of Table 13.
+type DocRow struct {
+	Nature    string `json:"nature"`
+	From      string `json:"from"`
+	To        string `json:"to"`
+	Total     int    `json:"total"`
+	Cancelled int    `json:"cancelled"`
+}
+
+// StateTax is a GSTR-3B Table 3.2 row: sales to unregistered buyers in one other state.
+type StateTax struct {
+	POS          string `json:"place_of_supply"`
+	TaxablePaise int64  `json:"taxable_paise"`
+	IGSTPaise    int64  `json:"igst_paise"`
+}
+
+// Summary3B is what GSTR-3B asks for from sales.
+type Summary3B struct {
+	Taxable    Tax        `json:"taxable"`      // 3.1(a) outward taxable supplies
+	NilPaise   int64      `json:"nil_paise"`    // 3.1(c) nil rated
+	Interstate []StateTax `json:"unregistered"` // 3.2 to unregistered buyers in other states
+}
+
+// Report is one month's return.
+type Report struct {
+	Month    string        `json:"month"`
+	Invoices int           `json:"invoices"`
+	Total    Tax           `json:"total"`
+	B2B      []InvoiceRate `json:"b2b"`
+	B2CL     []InvoiceRate `json:"b2cl"`
+	B2CS     []StateRate   `json:"b2cs"`
+	Nil      []NilRow      `json:"nil"`
+	HSNB2B   []HSNRow      `json:"hsn_b2b"`
+	HSNB2C   []HSNRow      `json:"hsn_b2c"`
+	Docs     []DocRow      `json:"docs"`
+	GSTR3B   Summary3B     `json:"gstr3b"`
+}
+
+// Nil rated kinds, as Table 8 names them.
+const (
+	NilInterRegistered   = "Inter-State supplies to registered persons"
+	NilIntraRegistered   = "Intra-State supplies to registered persons"
+	NilInterUnregistered = "Inter-State supplies to unregistered persons"
+	NilIntraUnregistered = "Intra-State supplies to unregistered persons"
+)
+
+// Natures of document, as Table 13 names them.
+var natures = map[string]string{"invoice": "Invoices for outward supply", "receipt": "Receipt voucher", "refund": "Refund voucher"}
+
+// Build sorts the month's lines and series into the tables. lines are in series order, one invoice's lines together.
+func Build(month string, lines []Line, series []Series) Report {
+	r := Report{Month: month, B2B: []InvoiceRate{}, B2CL: []InvoiceRate{}, B2CS: []StateRate{}, Nil: []NilRow{},
+		HSNB2B: []HSNRow{}, HSNB2C: []HSNRow{}, Docs: []DocRow{}, GSTR3B: Summary3B{Interstate: []StateTax{}}}
+
+	type invRate struct {
+		number string
+		rate   int
+	}
+	type posRate struct {
+		pos  string
+		rate int
+	}
+	type hsnRate struct {
+		hsn  string
+		rate int
+	}
+	b2b, b2cl := map[invRate]*InvoiceRate{}, map[invRate]*InvoiceRate{}
+	b2cs := map[posRate]*StateRate{}
+	hsnB2B, hsnB2C := map[hsnRate]*HSNRow{}, map[hsnRate]*HSNRow{}
+	nils := map[string]int64{}
+	states := map[string]*StateTax{}
+	seen := map[string]bool{}
+
+	invoiceRow := func(m map[invRate]*InvoiceRate, l Line, withBuyer bool) {
+		k := invRate{l.Number, l.RateBP}
+		row := m[k]
+		if row == nil {
+			row = &InvoiceRate{Number: l.Number, Date: l.Date.Format(time.DateOnly), InvoicePaise: l.InvoicePaise, POS: l.POS, RateBP: l.RateBP}
+			if withBuyer {
+				row.GSTIN, row.Buyer = l.GSTIN, l.Buyer
+			}
+			m[k] = row
+		}
+		row.add(l)
+	}
+
+	for _, l := range lines {
+		if !seen[l.Number] {
+			seen[l.Number] = true
+			r.Invoices++
+		}
+		r.Total.add(l)
+		registered := l.GSTIN != ""
+
+		// Table 12 counts every line, nil rated too, under the tab for its buyer.
+		hm := hsnB2C
+		if registered {
+			hm = hsnB2B
+		}
+		hk := hsnRate{l.HSN, l.RateBP}
+		h := hm[hk]
+		if h == nil {
+			h = &HSNRow{HSN: l.HSN, Description: l.Description, Unit: l.Unit, RateBP: l.RateBP}
+			hm[hk] = h
+		}
+		h.Quantity += l.Quantity
+		h.TotalPaise += l.TotalPaise
+		h.add(l)
+
+		if l.RateBP == 0 {
+			kind := map[[2]bool]string{{true, true}: NilInterRegistered, {false, true}: NilIntraRegistered,
+				{true, false}: NilInterUnregistered, {false, false}: NilIntraUnregistered}[[2]bool{l.Interstate, registered}]
+			nils[kind] += l.TaxablePaise
+			r.GSTR3B.NilPaise += l.TaxablePaise
+			continue
+		}
+		r.GSTR3B.Taxable.add(l)
+		switch {
+		case registered:
+			invoiceRow(b2b, l, true)
+		case l.Interstate && l.InvoicePaise > B2CLLimitPaise:
+			invoiceRow(b2cl, l, false)
+		default:
+			k := posRate{l.POS, l.RateBP}
+			row := b2cs[k]
+			if row == nil {
+				row = &StateRate{POS: l.POS, RateBP: l.RateBP}
+				b2cs[k] = row
+			}
+			row.add(l)
+		}
+		if !registered && l.Interstate {
+			st := states[l.POS]
+			if st == nil {
+				st = &StateTax{POS: l.POS}
+				states[l.POS] = st
+			}
+			st.TaxablePaise += l.TaxablePaise
+			st.IGSTPaise += l.IGSTPaise
+		}
+	}
+
+	r.B2B, r.B2CL = invoiceRows(b2b), invoiceRows(b2cl)
+	for _, v := range b2cs {
+		r.B2CS = append(r.B2CS, *v)
+	}
+	sort.Slice(r.B2CS, func(i, j int) bool {
+		if r.B2CS[i].POS != r.B2CS[j].POS {
+			return r.B2CS[i].POS < r.B2CS[j].POS
+		}
+		return r.B2CS[i].RateBP < r.B2CS[j].RateBP
+	})
+	r.HSNB2B, r.HSNB2C = hsnRows(hsnB2B), hsnRows(hsnB2C)
+	for _, k := range []string{NilInterRegistered, NilIntraRegistered, NilInterUnregistered, NilIntraUnregistered} {
+		if nils[k] > 0 {
+			r.Nil = append(r.Nil, NilRow{Kind: k, Paise: nils[k]})
+		}
+	}
+	for _, s := range states {
+		r.GSTR3B.Interstate = append(r.GSTR3B.Interstate, *s)
+	}
+	sort.Slice(r.GSTR3B.Interstate, func(i, j int) bool { return r.GSTR3B.Interstate[i].POS < r.GSTR3B.Interstate[j].POS })
+	for _, s := range series {
+		r.Docs = append(r.Docs, DocRow{Nature: natures[s.Kind], From: s.First, To: s.Last, Total: s.Total, Cancelled: s.Cancelled})
+	}
+	return r
+}
+
+func invoiceRows[K comparable](m map[K]*InvoiceRate) []InvoiceRate {
+	out := make([]InvoiceRate, 0, len(m))
+	for _, v := range m {
+		out = append(out, *v)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Number != out[j].Number {
+			return out[i].Number < out[j].Number
+		}
+		return out[i].RateBP < out[j].RateBP
+	})
+	return out
+}
+
+func hsnRows[K comparable](m map[K]*HSNRow) []HSNRow {
+	out := make([]HSNRow, 0, len(m))
+	for _, v := range m {
+		out = append(out, *v)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].HSN != out[j].HSN {
+			return out[i].HSN < out[j].HSN
+		}
+		return out[i].RateBP < out[j].RateBP
+	})
+	return out
+}
