@@ -1,7 +1,7 @@
 "use client";
 
-import { RotateCw, Send } from "lucide-react";
-import { memo, useRef, useState } from "react";
+import { ChevronDown, RotateCw, Send } from "lucide-react";
+import { memo, useId, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Pagination } from "@/components/shared/pagination";
@@ -13,32 +13,71 @@ import { errorMessage } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { useDeadOutbox, useOutboxSummary, useRetryOutbox, type OutboxItem } from "../api/outbox";
-import { eventText, reasonText } from "../lib/outbox-text";
+import { useDeadOutbox, useOutboxSummary, useSettleOutbox, type OutboxItem, type QueueAction } from "../api/outbox";
+import { eventMeaning, eventText, reasonText } from "../lib/outbox-text";
 
 const SIZES = [10, 20, 50] as const;
 
-type RowProps = { item: OutboxItem; busy: boolean; canRetry: boolean; onRetry: (id: string) => void };
+type RowProps = { item: OutboxItem; busy: boolean; canManage: boolean; onSettle: (action: QueueAction, id: string) => void };
 
-const DeadRow = memo(function DeadRow({ item, busy, canRetry, onRetry }: RowProps) {
+/** One change that gave up: what it is and why, with its details a tap away, and Retry or Dismiss. */
+const DeadRow = memo(function DeadRow({ item, busy, canManage, onSettle }: RowProps) {
+  const [open, setOpen] = useState(false);
+  const detailsId = useId();
+  const name = `${eventText(item.event)}: ${item.about}`;
   return (
-    <li className="flex flex-col gap-2 border-b border-border py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-foreground">
-          {eventText(item.event)}: <span className="break-words">{item.about}</span>
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {formatStamp(item.created_at)}. {reasonText(item.last_status, item.last_error)}. {item.attempts} {item.attempts === 1 ? "try" : "tries"}.
-        </p>
+    <li className="border-b border-border py-3 last:border-b-0">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-foreground">
+            {eventText(item.event)}: <span className="break-words">{item.about}</span>
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {formatStamp(item.created_at)}. {reasonText(item.last_status, item.last_error)}.
+          </p>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={detailsId}
+            onClick={() => setOpen((v) => !v)}
+            className="-ml-1 inline-flex min-h-11 w-fit items-center gap-1 px-1 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline sm:min-h-9"
+          >
+            {open ? "Hide details" : "Show details"}
+            <ChevronDown aria-hidden className={cn("size-3.5 transition-transform motion-reduce:transition-none", open && "rotate-180")} strokeWidth={1.5} />
+          </button>
+        </div>
+        {canManage ? (
+          <div className="flex shrink-0 gap-2">
+            <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={busy} aria-label={`Retry ${name}`} onClick={() => onSettle("retry", item.id)}>
+              Retry
+            </Button>
+            <Button type="button" variant="ghost" className="h-11 px-3 sm:h-9" disabled={busy} aria-label={`Dismiss ${name}`} onClick={() => onSettle("dismiss", item.id)}>
+              Dismiss
+            </Button>
+          </div>
+        ) : null}
       </div>
-      {canRetry ? (
-        <Button type="button" variant="outline" className="h-11 shrink-0 px-3 sm:h-9" disabled={busy} aria-label={`Retry ${eventText(item.event)}: ${item.about}`} onClick={() => onRetry(item.id)}>
-          Retry
-        </Button>
-      ) : null}
+      <dl id={detailsId} hidden={!open} className="mt-2 grid gap-x-6 gap-y-2 text-xs sm:grid-cols-2">
+        <Detail label="What it does" value={eventMeaning(item.event)} wide />
+        <Detail label="Made" value={formatStamp(item.created_at)} />
+        <Detail label="Gave up" value={item.gave_up_at ? formatStamp(item.gave_up_at) : "Unknown"} />
+        <Detail label="Tries" value={`${item.attempts} ${item.attempts === 1 ? "try" : "tries"}`} />
+        <Detail label="Last answer" value={reasonText(item.last_status, item.last_error)} />
+        <Detail label="If you retry" value="It is sent once more now, then every 30 minutes until the store takes it." wide />
+        <Detail label="If you dismiss" value="It is never sent. It stays in the records, and the audit log says who dismissed it." wide />
+      </dl>
     </li>
   );
 });
+
+function Detail({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-0.5", wide && "sm:col-span-2")}>
+      <dt className="tracking-label text-[0.62rem] uppercase text-muted-foreground">{label}</dt>
+      <dd className="text-foreground">{value}</dd>
+    </div>
+  );
+}
 
 function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
   return (
@@ -67,7 +106,7 @@ function QueueSkeleton() {
   );
 }
 
-/** Changes still on their way to the store, and the ones that gave up, with Retry for owners and admins. */
+/** Changes still on their way to the store, and the ones that gave up, with Retry and Dismiss for owners and admins. */
 export function PublishingQueueCard({ className }: { className?: string }) {
   const { can } = useSession();
   const canRetry = can("outbox.manage");
@@ -77,15 +116,15 @@ export function PublishingQueueCard({ className }: { className?: string }) {
   const lastPage = Math.max(1, Math.ceil((summary.data?.dead ?? 0) / size));
   const page = Math.min(wanted, lastPage);
   const dead = useDeadOutbox(page, size, canRetry && (summary.data?.dead ?? 0) > 0);
-  const retry = useRetryOutbox();
-  const [all, setAll] = useState(false);
+  const retry = useSettleOutbox();
+  const [all, setAll] = useState<QueueAction | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const s = summary.data;
 
-  const run = (id: string | null) => {
+  const run = (action: QueueAction, id: string | null) => {
     setProblem(null);
-    retry.mutate(id, { onSuccess: () => { setAll(false); heading.current?.focus(); }, onError: (e) => { setAll(false); setProblem(errorMessage(e)); } });
+    retry.mutate({ action, id }, { onSuccess: () => { setAll(null); heading.current?.focus(); }, onError: (e) => { setAll(null); setProblem(errorMessage(e)); } });
   };
 
   return (
@@ -125,12 +164,17 @@ export function PublishingQueueCard({ className }: { className?: string }) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 ref={heading} tabIndex={-1} className="text-sm font-medium text-danger outline-none">{s.dead === 1 ? "1 change needs attention" : `${s.dead} changes need attention`}</h3>
                 {canRetry ? (
-                  <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={retry.isPending} onClick={() => setAll(true)}>
-                    Retry all
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={retry.isPending} onClick={() => setAll("retry")}>
+                      Retry all
+                    </Button>
+                    <Button type="button" variant="ghost" className="h-11 px-3 sm:h-9" disabled={retry.isPending} onClick={() => setAll("dismiss")}>
+                      Dismiss all
+                    </Button>
+                  </div>
                 ) : null}
               </div>
-              {!canRetry ? <p className="text-xs text-muted-foreground">Only owners and admins can retry them.</p> : null}
+              {!canRetry ? <p className="text-xs text-muted-foreground">Only owners and admins can retry or dismiss them.</p> : null}
               {problem ? <p role="alert" className="text-sm text-danger">{problem}</p> : null}
               {canRetry ? (
                 dead.isPending ? (
@@ -141,7 +185,7 @@ export function PublishingQueueCard({ className }: { className?: string }) {
                   <>
                     <ul aria-label="Changes that gave up">
                       {dead.data.items.map((i) => (
-                        <DeadRow key={i.id} item={i} busy={retry.isPending} canRetry onRetry={run} />
+                        <DeadRow key={i.id} item={i} busy={retry.isPending} canManage onSettle={run} />
                       ))}
                     </ul>
                     <Pagination page={page} size={size} total={dead.data.total} sizes={SIZES} onPageChange={setPage} onSizeChange={(n) => { setSize(n); setPage(1); }} />
@@ -152,7 +196,16 @@ export function PublishingQueueCard({ className }: { className?: string }) {
           ) : null}
         </div>
       ) : null}
-      <ConfirmDialog open={all} onOpenChange={(o) => !o && !retry.isPending && setAll(false)} title="Retry all?" description="Every change that gave up is sent to the store again." confirmLabel="Retry all" pendingLabel="Retrying" pending={retry.isPending} onConfirm={() => run(null)} />
+      <ConfirmDialog
+        open={all !== null}
+        onOpenChange={(o) => !o && !retry.isPending && setAll(null)}
+        title={all === "dismiss" ? "Dismiss all?" : "Retry all?"}
+        description={all === "dismiss" ? "Every change that gave up is set aside and never sent. They stay in the records." : "Every change that gave up is sent to the store again."}
+        confirmLabel={all === "dismiss" ? "Dismiss all" : "Retry all"}
+        pendingLabel={all === "dismiss" ? "Dismissing" : "Retrying"}
+        pending={retry.isPending}
+        onConfirm={() => all && run(all, null)}
+      />
     </Panel>
   );
 }

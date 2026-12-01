@@ -691,6 +691,64 @@ func (q *Queries) OrderNotes(ctx context.Context, orderID string) ([]OrderNotesR
 	return items, nil
 }
 
+const orderParcel = `-- name: OrderParcel :one
+SELECT p.step, p.expected_by, p.last_tracked_at FROM commerce.parcels p JOIN commerce.orders o ON o.id = p.order_id
+WHERE p.order_id = $1::uuid AND lower(p.awb) = lower(o.awb)
+`
+
+type OrderParcelRow struct {
+	Step          *string            `json:"step"`
+	ExpectedBy    pgtype.Timestamptz `json:"expected_by"`
+	LastTrackedAt pgtype.Timestamptz `json:"last_tracked_at"`
+}
+
+// Where the order's parcel is, from the courier's scans the store keeps (tracking step T4).
+// Only for the order's current tracking number: a corrected number starts over.
+func (q *Queries) OrderParcel(ctx context.Context, orderID string) (OrderParcelRow, error) {
+	row := q.db.QueryRow(ctx, orderParcel, orderID)
+	var i OrderParcelRow
+	err := row.Scan(&i.Step, &i.ExpectedBy, &i.LastTrackedAt)
+	return i, err
+}
+
+const orderParcelEvents = `-- name: OrderParcelEvents :many
+SELECT e.at, e.step, e.city, e.activity FROM commerce.parcel_events e JOIN commerce.orders o ON o.id = e.order_id
+WHERE e.order_id = $1::uuid AND lower(e.awb) = lower(o.awb) ORDER BY e.at DESC LIMIT 50
+`
+
+type OrderParcelEventsRow struct {
+	At       pgtype.Timestamptz `json:"at"`
+	Step     *string            `json:"step"`
+	City     *string            `json:"city"`
+	Activity *string            `json:"activity"`
+}
+
+// The parcel's scans for the team, the courier's own words included, the newest first.
+func (q *Queries) OrderParcelEvents(ctx context.Context, orderID string) ([]OrderParcelEventsRow, error) {
+	rows, err := q.db.Query(ctx, orderParcelEvents, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrderParcelEventsRow{}
+	for rows.Next() {
+		var i OrderParcelEventsRow
+		if err := rows.Scan(
+			&i.At,
+			&i.Step,
+			&i.City,
+			&i.Activity,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const orderPayments = `-- name: OrderPayments :many
 SELECT p.id::text AS id, p.engine, p.mode, p.provider_order_id, COALESCE(p.provider_payment_id, '')::text AS provider_payment_id,
        p.amount_paise, p.status, COALESCE(p.method, '')::text AS method, COALESCE(p.failure_reason, '')::text AS failure_reason,
@@ -832,6 +890,55 @@ func (q *Queries) OrderStatusCounts(ctx context.Context) ([]OrderStatusCountsRow
 	return items, nil
 }
 
+const orderTrackKey = `-- name: OrderTrackKey :one
+SELECT token FROM commerce.track_links WHERE order_id = $1::uuid
+`
+
+// The key of the order's emailed tracking link, for "See it as the shopper does".
+func (q *Queries) OrderTrackKey(ctx context.Context, orderID string) (*string, error) {
+	row := q.db.QueryRow(ctx, orderTrackKey, orderID)
+	var token *string
+	err := row.Scan(&token)
+	return token, err
+}
+
+const orderVouchers = `-- name: OrderVouchers :many
+SELECT kind, number, amount_paise, issued_on FROM commerce.vouchers WHERE order_id = $1::uuid ORDER BY created_at
+`
+
+type OrderVouchersRow struct {
+	Kind        *string     `json:"kind"`
+	Number      *string     `json:"number"`
+	AmountPaise *int64      `json:"amount_paise"`
+	IssuedOn    pgtype.Date `json:"issued_on"`
+}
+
+// The order's GST receipt and refund vouchers, numbered by the store (13c-4).
+func (q *Queries) OrderVouchers(ctx context.Context, orderID string) ([]OrderVouchersRow, error) {
+	rows, err := q.db.Query(ctx, orderVouchers, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrderVouchersRow{}
+	for rows.Next() {
+		var i OrderVouchersRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.Number,
+			&i.AmountPaise,
+			&i.IssuedOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ordersByBatch = `-- name: OrdersByBatch :many
 SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name, '')::text AS ship_name,
        o.status, o.total_paise, o.is_test, o.created_at, o.paid_at,
@@ -893,6 +1000,46 @@ func (q *Queries) OrdersByBatch(ctx context.Context, arg OrdersByBatchParams) ([
 			&i.PieceNos,
 			&i.TotalRows,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ordersDeliveredByCourier = `-- name: OrdersDeliveredByCourier :many
+SELECT o.id, o.version,
+       greatest(coalesce((SELECT max(e.at) FROM commerce.parcel_events e WHERE e.order_id = o.id AND e.step = 'delivered'), p.updated_at),
+                coalesce(o.shipped_at, '-infinity'::timestamptz))::timestamptz AS delivered_at
+FROM commerce.parcels p
+JOIN commerce.orders o ON o.id = p.order_id
+WHERE p.step = 'delivered' AND o.status = 'shipped' AND lower(p.awb) = lower(o.awb)
+ORDER BY p.updated_at
+LIMIT 100
+`
+
+type OrdersDeliveredByCourierRow struct {
+	ID          *string   `json:"id"`
+	Version     *int32    `json:"version"`
+	DeliveredAt time.Time `json:"delivered_at"`
+}
+
+// Orders still on their way whose parcel, under the order's current tracking number, the courier has delivered,
+// oldest first, with the day of that scan.
+// The day is never before the day it was dispatched in Mission Control, which the delivered step refuses.
+func (q *Queries) OrdersDeliveredByCourier(ctx context.Context) ([]OrdersDeliveredByCourierRow, error) {
+	rows, err := q.db.Query(ctx, ordersDeliveredByCourier)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrdersDeliveredByCourierRow{}
+	for rows.Next() {
+		var i OrdersDeliveredByCourierRow
+		if err := rows.Scan(&i.ID, &i.Version, &i.DeliveredAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

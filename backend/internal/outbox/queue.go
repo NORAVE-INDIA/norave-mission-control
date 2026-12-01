@@ -44,15 +44,18 @@ type Summary struct {
 
 // Item is one row of the queue list.
 type Item struct {
-	ID            string    `json:"id"`
-	Event         string    `json:"event"`
-	About         string    `json:"about"`
-	Status        string    `json:"status"`
-	Attempts      int       `json:"attempts"`
-	LastStatus    *int      `json:"last_status"`
-	LastError     string    `json:"last_error"`
-	CreatedAt     time.Time `json:"created_at"`
-	NextAttemptAt time.Time `json:"next_attempt_at"`
+	ID            string     `json:"id"`
+	Event         string     `json:"event"`
+	Entity        string     `json:"entity"`
+	About         string     `json:"about"`
+	Status        string     `json:"status"`
+	Attempts      int        `json:"attempts"`
+	LastStatus    *int       `json:"last_status"`
+	LastError     string     `json:"last_error"`
+	CreatedAt     time.Time  `json:"created_at"`
+	NextAttemptAt time.Time  `json:"next_attempt_at"`
+	SentAt        *time.Time `json:"sent_at"`
+	GaveUpAt      *time.Time `json:"gave_up_at"`
 }
 
 // Summary reads the counts.
@@ -85,7 +88,7 @@ func (qu *Queue) List(ctx context.Context, status string, page, size int) ([]Ite
 	for _, r := range rows {
 		total = r.TotalRows
 		it := Item{
-			ID: r.ID, Event: r.Event, About: r.About, Status: r.Status, Attempts: int(r.Attempts),
+			ID: r.ID, Event: r.Event, Entity: r.Entity, About: r.About, Status: r.Status, Attempts: int(r.Attempts),
 			CreatedAt: r.CreatedAt.UTC(), NextAttemptAt: r.NextAttemptAt.UTC(),
 		}
 		if r.LastStatus != nil {
@@ -95,32 +98,26 @@ func (qu *Queue) List(ctx context.Context, status string, page, size int) ([]Ite
 		if r.LastError != nil {
 			it.LastError = *r.LastError
 		}
+		if r.SentAt != nil {
+			t := r.SentAt.UTC()
+			it.SentAt = &t
+		}
+		if r.DeadAt != nil {
+			t := r.DeadAt.UTC()
+			it.GaveUpAt = &t
+		}
 		items = append(items, it)
 	}
 	return items, total, nil
 }
 
 func notDead() *httpapi.Problem {
-	return &httpapi.Problem{Status: http.StatusConflict, Code: "NOT_DEAD", Message: "Only a call that gave up can be retried."}
+	return &httpapi.Problem{Status: http.StatusConflict, Code: "NOT_DEAD", Message: "Only a change that gave up can be retried or dismissed."}
 }
 
 // Retry makes a dead row pending again, with its tries counted from zero.
 func (qu *Queue) Retry(ctx context.Context, actorID, actorName, id string) error {
-	err := db.InTx(ctx, qu.db, func(tx pgx.Tx) error {
-		q := dbq.New(tx)
-		n, err := q.RetryOutboxRow(ctx, id)
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return notDead()
-		}
-		return audit.Record(ctx, q, audit.Entry{
-			ActorID: actorID, ActorLabel: actorName, Action: audit.ActionOutboxRetried, Entity: audit.EntityOutbox, EntityID: id,
-			After: map[string]any{"rows": 1},
-		})
-	})
-	if err != nil {
+	if _, err := qu.settle(ctx, actorID, actorName, id, false); err != nil {
 		return err
 	}
 	qu.out.Dispatch(ctx, []string{id})
@@ -129,10 +126,31 @@ func (qu *Queue) Retry(ctx context.Context, actorID, actorName, id string) error
 
 // RetryAll makes every dead row pending again and returns how many there were.
 func (qu *Queue) RetryAll(ctx context.Context, actorID, actorName string) (int, error) {
+	return qu.settle(ctx, actorID, actorName, "", false)
+}
+
+// Dismiss sets a dead row aside: it is kept as a record and never sent. id "" dismisses every dead row.
+func (qu *Queue) Dismiss(ctx context.Context, actorID, actorName, id string) (int, error) {
+	return qu.settle(ctx, actorID, actorName, id, true)
+}
+
+// settle retries or dismisses one dead row (id) or all of them (id ""), with its audit row, in one transaction.
+func (qu *Queue) settle(ctx context.Context, actorID, actorName, id string, dismiss bool) (int, error) {
 	var count int64
 	err := db.InTx(ctx, qu.db, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		n, err := q.RetryAllDeadOutbox(ctx)
+		var n int64
+		var err error
+		switch {
+		case dismiss && id != "":
+			n, err = q.DismissOutboxRow(ctx, id)
+		case dismiss:
+			n, err = q.DismissAllDeadOutbox(ctx)
+		case id != "":
+			n, err = q.RetryOutboxRow(ctx, id)
+		default:
+			n, err = q.RetryAllDeadOutbox(ctx)
+		}
 		if err != nil {
 			return err
 		}
@@ -140,13 +158,24 @@ func (qu *Queue) RetryAll(ctx context.Context, actorID, actorName string) (int, 
 			return notDead()
 		}
 		count = n
+		action, entityID := audit.ActionOutboxRetried, id
+		if dismiss {
+			action = audit.ActionOutboxDismissed
+		}
+		if entityID == "" {
+			entityID = "all"
+		}
 		return audit.Record(ctx, q, audit.Entry{
-			ActorID: actorID, ActorLabel: actorName, Action: audit.ActionOutboxRetried, Entity: audit.EntityOutbox, EntityID: "all",
+			ActorID: actorID, ActorLabel: actorName, Action: action, Entity: audit.EntityOutbox, EntityID: entityID,
 			After: map[string]any{"rows": n},
 		})
 	})
 	if err == nil {
-		slog.InfoContext(ctx, "Dead store calls queued again", "rows", count)
+		verb := "queued again"
+		if dismiss {
+			verb = "dismissed"
+		}
+		slog.InfoContext(ctx, "Store changes that gave up "+verb+" by "+actorName, "rows", count)
 	}
 	return int(count), err
 }
@@ -205,30 +234,42 @@ func Routes(r chi.Router, qu *Queue) {
 		}
 		httpapi.JSON(w, http.StatusOK, map[string]any{"items": items, "total": total})
 	})
-	manage.Post("/outbox/retry-all", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-		defer cancel()
-		id, name := qu.staff(r)
-		n, err := qu.RetryAll(ctx, id, name)
-		if err != nil {
-			httpapi.Fail(w, r, err)
-			return
+	settle := func(dismiss, all bool) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			rowID := ""
+			if !all {
+				rowID = chi.URLParam(r, "id")
+				if !auth.IsUUID(rowID) {
+					httpapi.Fail(w, r, &httpapi.Problem{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "That change was not found."})
+					return
+				}
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+			defer cancel()
+			id, name := qu.staff(r)
+			var n int
+			var err error
+			switch {
+			case dismiss:
+				n, err = qu.Dismiss(ctx, id, name, rowID)
+			case all:
+				n, err = qu.RetryAll(ctx, id, name)
+			default:
+				n, err = 1, qu.Retry(ctx, id, name, rowID)
+			}
+			if err != nil {
+				httpapi.Fail(w, r, err)
+				return
+			}
+			key := "retried"
+			if dismiss {
+				key = "dismissed"
+			}
+			httpapi.JSON(w, http.StatusOK, map[string]any{key: n})
 		}
-		httpapi.JSON(w, http.StatusOK, map[string]any{"retried": n})
-	})
-	manage.Post("/outbox/{id}/retry", func(w http.ResponseWriter, r *http.Request) {
-		rowID := chi.URLParam(r, "id")
-		if !auth.IsUUID(rowID) {
-			httpapi.Fail(w, r, &httpapi.Problem{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "That call was not found."})
-			return
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-		defer cancel()
-		id, name := qu.staff(r)
-		if err := qu.Retry(ctx, id, name, rowID); err != nil {
-			httpapi.Fail(w, r, err)
-			return
-		}
-		httpapi.JSON(w, http.StatusOK, map[string]any{"retried": 1})
-	})
+	}
+	manage.Post("/outbox/retry-all", settle(false, true))
+	manage.Post("/outbox/{id}/retry", settle(false, false))
+	manage.Post("/outbox/dismiss-all", settle(true, true))
+	manage.Post("/outbox/{id}/dismiss", settle(true, false))
 }

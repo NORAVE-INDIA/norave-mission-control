@@ -138,6 +138,8 @@ const (
 	ActionSiteEmailTestSent        = "site.email_test_sent"
 	ActionPriceApplied             = "price.applied"
 	ActionOutboxRetried            = "outbox.retried"
+	ActionOutboxDismissed          = "outbox.dismissed"
+	ActionGSTReturnDownloaded      = "gst_return.downloaded"
 	ActionAmazonChecked            = "amazon.checked"
 	ActionVariantAmazonSKU         = "variant.amazon_sku_set"
 	// Leads: shops and makers for sourcing.
@@ -195,6 +197,7 @@ const (
 	EntitySubBrand    = "sub_brand"
 	EntitySite        = "site"
 	EntityOutbox      = "outbox"
+	EntityGSTReturn   = "gst_return"
 	EntityAmazonCheck = "amazon_check"
 	EntityLead        = "lead"
 	EntityTrending    = "trending"

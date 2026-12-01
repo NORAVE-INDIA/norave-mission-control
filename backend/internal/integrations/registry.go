@@ -34,6 +34,10 @@ type Field struct {
 	// Squash removes every space before saving, for a key shown in groups such as a Google app password
 	// (abcd efgh ijkl mnop). It wins over Spaces.
 	Squash bool
+	// Optional may stay empty: the integration still counts as set up and works without it.
+	Optional bool
+	// Email is an email address, so the screen opens the email keyboard and the browser can suggest one.
+	Email bool
 }
 
 // Integration is one entry of the registry.
@@ -126,12 +130,14 @@ func Registry() []Integration {
 			Tester: RazorpayTester{},
 		},
 		{
-			Key: "shiprocket", Name: "Shiprocket", AvailableIn: "S10a",
-			Description: "Books couriers and tracks parcels.",
+			Key: ShiprocketKey, Name: "Shiprocket",
+			Description: "Follows every parcel, so the store shows shoppers where their order is on NORAVÉ's own page. Make an API user in Shiprocket under Settings, API (an email that is not your own sign in) and save its email and password here. The webhook token is any long secret you choose: type the same one in Shiprocket under Settings, API, Webhooks, with the store's address ending in /hooks/v1/parcels.",
 			Fields: []Field{
-				{Key: "email", Label: "Account email"},
-				{Key: "password", Label: "Password", Secret: true},
+				{Key: "email", Label: "API user email", Store: true, Email: true},
+				{Key: "password", Label: "API user password", Secret: true, Store: true},
+				{Key: "webhook_token", Label: "Webhook token", Secret: true, Store: true, Optional: true},
 			},
+			Tester: ShiprocketTester{},
 		},
 		{
 			Key: ResendKey, Name: "Resend",
@@ -146,7 +152,7 @@ func Registry() []Integration {
 			Key: GmailKey, Name: "Gmail",
 			Description: "Emails invites and invoices, and the store's sign in codes for shoppers, from a Gmail address to anyone, with no domain needed. Use an app password from the Google account (Security, then App passwords), not the normal password. Google allows about 500 emails a day. When Gmail is set up it is used instead of Resend.",
 			Fields: []Field{
-				{Key: "address", Label: "Gmail address", Store: true},
+				{Key: "address", Label: "Gmail address", Store: true, Email: true},
 				{Key: "app_password", Label: "App password", Secret: true, Squash: true, Store: true},
 			},
 			Tester: GmailTester{},

@@ -33,6 +33,8 @@ var tickJobs = []tickEntry{
 	{name: "price_switch", due: everyTick},
 	// Queued before the dispatch, so it goes out in the same run; the hour is its dedupe key, so twice an hour is once.
 	{name: "store_hourly", due: everyTick},
+	// Before the dispatch too, so the Delivered email of an order the courier delivered goes out in the same run.
+	{name: "parcels_delivered", due: everyTick},
 	{name: "outbox_dispatch", due: everyTick},
 	{name: "amazon_purge", due: oncePerDay},
 }

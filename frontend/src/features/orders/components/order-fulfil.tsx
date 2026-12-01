@@ -3,6 +3,7 @@
 import { ExternalLink, PackageCheck } from "lucide-react";
 import { useId, useState } from "react";
 
+import { DateField } from "@/components/shared/date-field";
 import { FormModal } from "@/components/shared/form-modal";
 import { PriceInput } from "@/components/shared/price-input";
 import { PxSelect } from "@/components/shared/px-select";
@@ -13,7 +14,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useDelivery } from "@/features/delivery/api/delivery";
-import { formatDateIst } from "@/lib/format";
+import { env } from "@/lib/env";
+import { formatDateIst, formatStamp } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -168,20 +170,65 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-/** Where the parcel is: the courier, the tracking number with its link, and what it cost for those who may see it. */
-function ParcelFacts({ order }: { order: OrderDetail }) {
+/** A parcel step in the team's words, the same steps the shopper sees. */
+const PARCEL_STEP: Record<string, string> = {
+  left_us: "Left us",
+  on_the_road: "On the road",
+  out_for_delivery: "Out for delivery",
+  delivered: "Delivered",
+  attention: "Needs attention",
+};
+
+/** Where the parcel is: the courier, the tracking number with its link, the courier's scans, and what it cost for
+ * those who may see it. The shopper's own page is one tap away, so the team sees what the shopper sees. */
+export function ParcelFacts({ order }: { order: OrderDetail }) {
+  const { can } = useSession();
+  // The courier's own page is for the people who handle parcels and money (TRACKING-PAGE-PLAN.md, every role).
+  const courierPage = can("orders.fulfil") || can("invoices.view");
+  const p = order.parcel;
+  const shopperPage = order.track_key ? `${env.NEXT_PUBLIC_STORE_URL.replace(/\/$/, "")}/track/${order.number}?k=${encodeURIComponent(order.track_key)}` : "";
   return (
     <dl className="grid gap-1 text-sm">
       <Fact label="Courier">{order.courier}</Fact>
       <Fact label="Tracking number"><span className="font-mono">{order.tracking}</span></Fact>
       {order.shipped_at ? <Fact label="Left us">{formatDateIst(new Date(order.shipped_at))}</Fact> : null}
       {order.delivered_at ? <Fact label="Delivered">{formatDateIst(new Date(order.delivered_at))}</Fact> : null}
-      {order.charge_paise !== null ? <Fact label="Courier charged"><span className="tabular-nums">{formatPaise(order.charge_paise)}</span></Fact> : null}
-      {order.tracking_url ? (
-        <a href={order.tracking_url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1.5 self-start text-sm text-foreground underline underline-offset-4 sm:min-h-9">
-          Open the courier&apos;s tracking <ExternalLink aria-hidden strokeWidth={1.5} className="size-3.5" />
-        </a>
+      {p ? (
+        <>
+          <Fact label="Where it is">
+            <span className={cn(p.step === "attention" && "font-medium text-danger")}>{PARCEL_STEP[p.step] ?? "No step yet"}</span>
+          </Fact>
+          {p.expected_by && order.status === "shipped" ? <Fact label="Expected by">{formatDateIst(new Date(p.expected_by))}</Fact> : null}
+          {p.last_tracked_at ? <Fact label="Last news">{formatStamp(p.last_tracked_at)}</Fact> : null}
+        </>
+      ) : order.status === "shipped" ? (
+        <p className="text-xs text-muted-foreground">No scan from the courier yet. Steps appear here as the parcel moves.</p>
       ) : null}
+      {order.charge_paise !== null ? <Fact label="Courier charged"><span className="tabular-nums">{formatPaise(order.charge_paise)}</span></Fact> : null}
+      {p && p.events.length > 0 ? (
+        <ol aria-label="The courier's scans" className="mt-2 grid gap-2 border-t border-border pt-2">
+          {p.events.slice(0, 12).map((e) => (
+            <li key={`${e.at}-${e.activity}`} className="grid gap-0.5">
+              <span className="text-foreground">{e.activity || PARCEL_STEP[e.step] || "Scan"}</span>
+              <span className="text-xs text-muted-foreground">{[e.city, formatStamp(e.at)].filter(Boolean).join(", ")}</span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      <div className="mt-1 flex flex-wrap gap-x-4">
+        {shopperPage ? (
+          <a href={shopperPage} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground underline underline-offset-4 sm:min-h-9">
+            See it as the shopper does <ExternalLink aria-hidden strokeWidth={1.5} className="size-3.5" />
+          </a>
+        ) : null}
+        {order.tracking_url && courierPage ? (
+          <a href={order.tracking_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground underline underline-offset-4 sm:min-h-9">
+            Courier&apos;s page <ExternalLink aria-hidden strokeWidth={1.5} className="size-3.5" />
+          </a>
+        ) : null}
+      </div>
+      {order.tracking_url && !courierPage ? <p className="text-xs text-muted-foreground">Only owners, admins, operations and finance open the courier&apos;s page.</p> : null}
+      {order.tracking ? <p className="text-xs text-muted-foreground">Shoppers never see the courier: every email and store page leads them to their order on the store.</p> : null}
     </dl>
   );
 }
@@ -237,7 +284,7 @@ function ShippedStep({ order, allowed, onDone }: { order: OrderDetail; allowed: 
           <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
             <div className="grid gap-1.5">
               <Label htmlFor={`${id}-d`}>Day it arrived</Label>
-              <Input id={`${id}-d`} type="date" value={day} max={todayIst()} disabled={deliver.isPending} aria-invalid={!!errors.delivered_on} aria-describedby={`${id}-dn`} onChange={(e) => setDay(e.target.value)} className="h-11 w-44 sm:h-9" />
+              <DateField id={`${id}-d`} label="Day it arrived" value={day} max={todayIst()} disabled={deliver.isPending} invalid={!!errors.delivered_on} describedBy={`${id}-dn`} onChange={setDay} className="w-44" />
             </div>
             <Button type="submit" className={BUTTON} disabled={deliver.isPending || !day}>
               {deliver.isPending ? "Saving" : "Mark delivered"}

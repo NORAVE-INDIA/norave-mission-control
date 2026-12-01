@@ -75,6 +75,16 @@ func (c *catEnv) testOutboxEdges(t *testing.T) {
 	mustCode(t, "retry", c.wrote("retry", "outbox.retried", r), 200, "")
 	eventually(t, "the retried row to be sent", func() bool { return c.outboxRows(product, "sent") == 1 })
 
+	// Dismiss sets a dead row aside for good: kept, audited, never sent, and not dismissed twice.
+	unwanted := c.queueRow(product, "")
+	c.e.exec(`UPDATE ops.outbox SET status = 'dead', dead_at = now() WHERE id = $1::uuid`, unwanted)
+	r = c.owner.b.post("/v1/outbox/"+unwanted+"/dismiss", nil)
+	mustCode(t, "dismiss", c.wrote("dismiss", "outbox.dismissed", r), 200, "")
+	if c.outboxRows(product, "dismissed") != 1 {
+		t.Errorf("the row is kept as dismissed")
+	}
+	mustCode(t, "dismiss again", c.owner.b.post("/v1/outbox/"+unwanted+"/dismiss", nil), 409, "NOT_DEAD")
+
 	// A pending row that failed three times raises it too, before it dies.
 	slow := c.queueRow(product, "")
 	c.e.exec(`UPDATE ops.outbox SET attempts = 3, next_attempt_at = now() + interval '1 hour' WHERE id = $1::uuid`, slow)

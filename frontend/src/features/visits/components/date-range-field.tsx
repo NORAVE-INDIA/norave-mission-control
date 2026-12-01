@@ -2,8 +2,8 @@
 
 import { useId, useState } from "react";
 
+import { DateField } from "@/components/shared/date-field";
 import { PxSelect } from "@/components/shared/px-select";
-import { Input } from "@/components/ui/input";
 
 import { presetOf, presetRange, RANGE_PRESETS, type Range } from "../lib/visits";
 
@@ -35,11 +35,11 @@ export function DateRangeField({ value, onChange }: Props) {
         <>
           <div className="grid gap-1.5">
             <label htmlFor={fromId} className="tracking-label text-[0.65rem] uppercase text-muted-foreground">From</label>
-            <Input id={fromId} type="date" value={value.from} max={value.to} onChange={(e) => e.target.value && onChange({ from: e.target.value, to: value.to })} className="h-11 w-40 sm:h-9" />
+            <DateField id={fromId} label="From" value={value.from} max={value.to} onChange={(v) => v && onChange({ from: v, to: value.to })} className="w-40" />
           </div>
           <div className="grid gap-1.5">
             <label htmlFor={toId} className="tracking-label text-[0.65rem] uppercase text-muted-foreground">To</label>
-            <Input id={toId} type="date" value={value.to} min={value.from} onChange={(e) => e.target.value && onChange({ from: value.from, to: e.target.value })} className="h-11 w-40 sm:h-9" />
+            <DateField id={toId} label="To" value={value.to} min={value.from} onChange={(v) => v && onChange({ from: value.from, to: v })} className="w-40" />
           </div>
         </>
       ) : null}

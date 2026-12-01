@@ -13,7 +13,7 @@ import { useSession } from "@/features/auth/components/session-provider";
 import { Fact } from "@/features/people/components/fact";
 import { useTransientMessage } from "@/hooks/use-transient-message";
 import { errorMessage } from "@/lib/api/client";
-import { formatDateIst, formatDateTime } from "@/lib/format";
+import { formatDateTime, formatDay } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 
 import { useOrder } from "../api/hooks";
@@ -25,11 +25,6 @@ import { FulfilPart } from "./order-fulfil";
 import { InvoicePart } from "./order-invoice";
 import { NotesPart } from "./order-hold";
 import { OrderStatus, STATUS_ICONS, TestMark } from "./order-parts";
-
-/** "12 Dec 2026" from a "2026-12-12" day, read in IST. */
-function dayText(day: string): string {
-  return day ? formatDateIst(new Date(`${day}T00:00:00+05:30`)) : "";
-}
 
 function Part({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: React.ReactNode }) {
   return (
@@ -59,7 +54,7 @@ function Proof({ label, value }: { label: string; value: string }) {
 
 function LineRow({ line }: { line: Line }) {
   const what = [line.size, line.colour].filter(Boolean).join(", ");
-  const batch = line.batch_number ? [`Batch ${String(line.batch_number).padStart(2, "0")}`, piecesText(line.piece_nos), line.dispatch_by ? `leaves by ${dayText(line.dispatch_by)}` : ""].filter(Boolean).join(", ") : "";
+  const batch = line.batch_number ? [`Batch ${String(line.batch_number).padStart(2, "0")}`, piecesText(line.piece_nos), line.dispatch_by ? `leaves by ${formatDay(line.dispatch_by)}` : ""].filter(Boolean).join(", ") : "";
   return (
     <li className="flex items-start justify-between gap-4 border-b border-border py-2.5 last:border-b-0">
       <span className="grid min-w-0 gap-0.5">

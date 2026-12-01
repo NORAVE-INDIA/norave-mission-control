@@ -139,6 +139,19 @@ export const orderDetailSchema = z.object({
   states: z.array(z.object({ code: z.string(), name: z.string() })).nullish().transform((v) => v ?? []),
   // The GST invoice issued at packing (13c-1); only for people who pack or keep the invoices.
   invoice: z.object({ id: z.string(), number: z.string(), status: z.string() }).nullish().transform((v) => v ?? null),
+  // The GST receipt for the money and the refund voucher when it went back (13c-4), numbered by the store.
+  vouchers: z.array(z.object({ kind: z.enum(["receipt", "refund"]), number: z.string(), amount_paise: z.number(), issued_on: z.string() })).default([]),
+  // Where the parcel is from the courier's scans (tracking step T4), and the key of the shopper's own tracking page.
+  parcel: z
+    .object({
+      step: z.string(),
+      expected_by: z.string().nullable(),
+      last_tracked_at: z.string().nullable(),
+      events: z.array(z.object({ at: z.string(), step: z.string(), city: z.string(), activity: z.string() })),
+    })
+    .nullish()
+    .transform((v) => v ?? null),
+  track_key: z.string().default(""),
 });
 export type OrderDetail = z.infer<typeof orderDetailSchema>;
 

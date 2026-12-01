@@ -50,6 +50,14 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		if p, _ := auth.FromContext(r.Context()); !auth.Can(p.Role, auth.PermOrdersFulfil) && !auth.Can(p.Role, auth.PermInvoicesView) {
 			out.ChargePaise = nil
 			out.Invoice = nil
+			// The courier's own page and words are for the same people (TRACKING-PAGE-PLAN.md, every role); the
+			// others see our steps and towns.
+			out.TrackURL = ""
+			if out.Parcel != nil {
+				for i := range out.Parcel.Events {
+					out.Parcel.Events[i].Activity = ""
+				}
+			}
 		}
 		reply(w, r, out, err)
 	})

@@ -248,20 +248,13 @@ func TestIntegrationsNotYetAvailableAndUnknown(t *testing.T) {
 	if r := o.b.call("PUT", "/v1/integrations/razorpay", map[string]any{"fields": map[string]string{"key_id": "abc123"}}); r.code != 400 || !strings.Contains(string(r.body), "rzp_test_") {
 		t.Errorf("save razorpay with a bad key ID: %d %s", r.code, r.body)
 	}
-	for _, key := range []string{"shiprocket"} {
-		r := o.b.call("PUT", "/v1/integrations/"+key, map[string]any{"fields": map[string]string{"api_key": "x"}})
-		if r.code != 409 || r.errCode() != "NOT_YET_AVAILABLE" {
-			t.Errorf("save %s: %d %s", key, r.code, r.body)
-		}
-		if r := o.b.post("/v1/integrations/"+key+"/test", nil); r.code != 409 || r.errCode() != "NOT_YET_AVAILABLE" {
-			t.Errorf("test %s: %d %s", key, r.code, r.body)
-		}
-	}
+	// Shiprocket is live since tracking step T2 (2 Dec 2026): saving needs no other step, and tests never save a
+	// real API user, so its rows stay the owner's.
 	if r := o.b.call("PUT", "/v1/integrations/nope", map[string]any{"fields": map[string]string{"a": "b"}}); r.code != 404 {
 		t.Fatalf("unknown integration: %d", r.code)
 	}
-	if e.queryInt(`SELECT count(*) FROM vault.items WHERE integration_key LIKE 'razorpay.%' OR integration_key LIKE 'shiprocket.%'`) != 0 {
-		t.Fatal("later integrations must not write")
+	if e.queryInt(`SELECT count(*) FROM vault.items WHERE integration_key LIKE 'razorpay.%' AND updated_at > now() - interval '1 minute'`) != 0 {
+		t.Fatal("a refused save must not write")
 	}
 }
 
