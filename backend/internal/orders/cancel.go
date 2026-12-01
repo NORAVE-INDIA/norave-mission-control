@@ -14,6 +14,7 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
@@ -25,6 +26,21 @@ type StorePost func(ctx context.Context, path string, body []byte) (int, []byte,
 func (s *Service) WithStore(post StorePost) *Service {
 	s.post = post
 	return s
+}
+
+// WithOutbox sets the dispatcher that tells the store at once about a saved order step (dispatched, delivered, a new
+// address or tracking number), so the shopper's email goes now instead of at the next scheduled tick.
+func (s *Service) WithOutbox(d *outbox.Dispatcher) *Service {
+	s.out = d
+	return s
+}
+
+// sendNow sends the notices a committed change queued. It never fails the request: a notice not sent stays queued
+// for the tick. An empty id is a notice queued before (the same step twice), so there is nothing new to send.
+func (s *Service) sendNow(ctx context.Context, id string) {
+	if id != "" {
+		s.out.Dispatch(ctx, []string{id})
+	}
 }
 
 // Actor is the person doing it, for the audit log and the order's timeline.

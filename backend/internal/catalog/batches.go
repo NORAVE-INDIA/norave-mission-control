@@ -371,7 +371,8 @@ func (s *Service) GoAhead(ctx context.Context, actor Actor, id string, version i
 
 // ExtendBatch moves the dispatch date later, once. The first promise is kept.
 func (s *Service) ExtendBatch(ctx context.Context, actor Actor, id string, version int, newDay string) (BatchDetail, error) {
-	return s.runBatch(ctx, actor, id, version, BatchActExtend, func(q *dbq.Queries, b dbq.LockBatchRow) (int64, any, any, error) {
+	var notices []string // the shoppers' new date emails, sent once the change is saved
+	detail, err := s.runBatch(ctx, actor, id, version, BatchActExtend, func(q *dbq.Queries, b dbq.LockBatchRow) (int64, any, any, error) {
 		d, bad := checkExtend(b.DispatchBy.Time, newDay, s.now())
 		if bad != nil {
 			return 0, nil, nil, fieldsProblem(bad)
@@ -387,13 +388,21 @@ func (s *Service) ExtendBatch(ctx context.Context, actor Actor, id string, versi
 			return 0, nil, nil, fmt.Errorf("move the orders to the new date: %w", err)
 		}
 		for _, o := range orders {
-			if _, err := outbox.Enqueue(ctx, q, outbox.Event{Name: outbox.OrderNewDate, Entity: outbox.EntityOrder, EntityID: o, Tags: []string{"orders"},
-				DedupeKey: outbox.OrderNewDate + ":" + o + ":" + id, ActorID: actor.ID}); err != nil {
+			oid, err := outbox.Enqueue(ctx, q, outbox.Event{Name: outbox.OrderNewDate, Entity: outbox.EntityOrder, EntityID: o, Tags: []string{"orders"},
+				DedupeKey: outbox.OrderNewDate + ":" + o + ":" + id, ActorID: actor.ID})
+			if err != nil {
 				return 0, nil, nil, err
+			}
+			if oid != "" {
+				notices = append(notices, oid)
 			}
 		}
 		return n, map[string]any{"dispatch_by": dayOf(b.DispatchBy)}, map[string]any{"dispatch_by": newDay, "orders_to_email": len(orders)}, nil
 	})
+	if err == nil {
+		s.dispatch(ctx, notices)
+	}
+	return detail, err
 }
 
 // CallOffBatch ends a batch for good. While pieces are reserved it is refused: the screen first refunds every

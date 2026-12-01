@@ -151,3 +151,16 @@ SELECT id, number, status FROM finance.invoices
 WHERE lower(reference) = lower(sqlc.arg(reference)::text) AND status IN ('issued', 'cancelled')
 ORDER BY (status = 'issued') DESC, created_at DESC
 LIMIT 1;
+
+-- name: SaveInvoiceCopy :exec
+-- The shopper's copy of an order's invoice (13c-3), kept once while it is issued; the store reads it.
+INSERT INTO finance.invoice_copies (invoice_id, pdf)
+SELECT i.id, sqlc.arg(pdf)::bytea FROM finance.invoices i
+WHERE i.id = sqlc.arg(id) AND i.status = 'issued' AND i.source = 'order'
+ON CONFLICT (invoice_id) DO NOTHING;
+
+-- name: OrderInvoiceWithoutCopy :one
+-- The order's issued invoice when the shopper's copy is still missing (no row when there is nothing to do).
+SELECT i.id FROM finance.invoices i
+WHERE lower(i.reference) = lower(sqlc.arg(reference)::text) AND i.status = 'issued' AND i.source = 'order'
+  AND NOT EXISTS (SELECT 1 FROM finance.invoice_copies c WHERE c.invoice_id = i.id);

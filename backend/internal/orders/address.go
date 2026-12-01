@@ -120,6 +120,7 @@ func (s *Service) ChangeAddress(ctx context.Context, a Actor, id string, in Addr
 		return Moved{}, problem(http.StatusConflict, "CANNOT_MOVE", "This order is "+statusWords[v(o.Status)]+". The address is changed only before packing.")
 	}
 	var version int32
+	var notice string
 	err = db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		var err error
@@ -129,7 +130,7 @@ func (s *Service) ChangeAddress(ctx context.Context, a Actor, id string, in Addr
 		if err != nil {
 			return err
 		}
-		if _, err := outbox.Enqueue(ctx, q, outbox.Event{Name: outbox.OrderAddress, Entity: outbox.EntityOrder, EntityID: id, Tags: []string{"orders"},
+		if notice, err = outbox.Enqueue(ctx, q, outbox.Event{Name: outbox.OrderAddress, Entity: outbox.EntityOrder, EntityID: id, Tags: []string{"orders"},
 			DedupeKey: fmt.Sprintf("%s:%s:%d", outbox.OrderAddress, id, version), ActorID: a.ID}); err != nil {
 			return err
 		}
@@ -139,6 +140,7 @@ func (s *Service) ChangeAddress(ctx context.Context, a Actor, id string, in Addr
 	if err != nil {
 		return Moved{}, moveErr(err)
 	}
+	s.sendNow(ctx, notice)
 	slog.InfoContext(ctx, fmt.Sprintf("Address of order %s changed by %s", v(o.Number), a.Name))
 	return Moved{Status: "paid", Version: int(version)}, nil
 }
