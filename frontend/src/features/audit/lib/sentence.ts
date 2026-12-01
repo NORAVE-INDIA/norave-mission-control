@@ -179,8 +179,10 @@ export function describeAudit(item: AuditItem): string {
       return `Deleted ${vaultName(item, "a secret")} from the Vault`;
     case "vault.revealed":
       return `Looked at the value of ${vaultName(item, "a secret")}`;
-    case "integration.saved":
-      return `Saved the ${vaultName(item, "an integration")} settings`;
+    case "integration.saved": {
+      const name = vaultName(item, "");
+      return name ? `Saved the ${name} settings` : "Saved an integration's settings";
+    }
     default:
       return describeCatalogAudit(item) ?? humanise(item.action);
   }
