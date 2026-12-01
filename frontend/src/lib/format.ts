@@ -41,6 +41,11 @@ export function formatDateIst(d: Date): string {
   return dateIstFmt.format(d);
 }
 
+/** "12 Dec 2026" from a "2026-12-12" day (a longer date and time is cut to its day), read in IST. */
+export function formatDay(day: string): string {
+  return day ? formatDateIst(new Date(`${day.slice(0, 10)}T00:00:00+05:30`)) : "";
+}
+
 /** 12 Nov 2026, 3:45 PM, IST. */
 export function formatDateTime(d: Date): string {
   return `${formatDateIst(d)}, ${formatClock(d)}`;

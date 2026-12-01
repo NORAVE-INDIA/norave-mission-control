@@ -31,6 +31,8 @@ var jobs = map[string]func(ctx context.Context) error{
 	"outbox_dispatch": outboxDispatchJob,
 	// amazon_purge removes Amazon checks older than 90 days.
 	"amazon_purge": amazonPurgeJob,
+	// parcels_delivered marks delivered the orders whose parcel the courier delivered (tracking step T4).
+	"parcels_delivered": parcelsDeliveredJob,
 }
 
 func main() {

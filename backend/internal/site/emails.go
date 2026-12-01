@@ -78,7 +78,7 @@ var orderEmailKinds = []emailKind{
 		Key: "order_paid", Title: "Order confirmed email",
 		When:    "Sent by the store when a shopper's payment goes through. The store sets the first paragraph as the email's title.",
 		Subject: "Order {order_number} confirmed",
-		Body:    "Thank you.\n\nYour order is confirmed. We email you again when it leaves us, with the courier and the tracking number.",
+		Body:    "Thank you.\n\nYour order is confirmed. We email you again when it leaves us, with its tracking number.",
 		Details: []emailDetail{orderNumberDetail, customerNameDetail},
 	},
 	{
@@ -97,17 +97,17 @@ var orderEmailKinds = []emailKind{
 	},
 	{
 		Key: "order_shipped", Title: "On its way email",
-		When:    "Sent when an order is dispatched with its courier and tracking number. The store sets the first paragraph as the email's title.",
+		When:    "Sent when an order is dispatched with its tracking number. The store sets the first paragraph as the email's title.",
 		Subject: "Your order {order_number} is on its way",
-		Body:    "On its way.\n\nYour order has left us and is with {courier}, tracking number {tracking}. It is usually with you in a few days.",
-		Details: []emailDetail{orderNumberDetail, customerNameDetail, {Name: "courier", Label: "Courier", Sample: "Shiprocket"}, {Name: "tracking", Label: "Tracking number", Sample: "SR123456789", Required: true}},
+		Body:    "On its way.\n\nYour order has left us and is usually with you in a few days. Its tracking number is below.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail, {Name: "tracking", Label: "Tracking number", Sample: "SR123456789"}},
 	},
 	{
 		Key: "order_tracking", Title: "New tracking number email",
 		When:    "Sent when the tracking of a parcel on its way is corrected. The store sets the first paragraph as the email's title.",
 		Subject: "New tracking number for order {order_number}",
-		Body:    "A new tracking number.\n\nThe tracking number of your parcel has changed. It is with {courier}, tracking number {tracking}.",
-		Details: []emailDetail{orderNumberDetail, customerNameDetail, {Name: "courier", Label: "Courier", Sample: "Shiprocket"}, {Name: "tracking", Label: "Tracking number", Sample: "SR123456789", Required: true}},
+		Body:    "A new tracking number.\n\nThe tracking number of your parcel has changed. The new number is below.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail, {Name: "tracking", Label: "Tracking number", Sample: "SR123456789"}},
 	},
 	{
 		Key: "order_delivered", Title: "Delivered email",

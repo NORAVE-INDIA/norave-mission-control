@@ -2,6 +2,7 @@ package integrations
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -19,8 +20,8 @@ func TestRegistry(t *testing.T) {
 			t.Fatalf("duplicate integration %s", in.Key)
 		}
 		seen[in.Key] = true
-		if in.Live() != (in.Key == "turnstile" || in.Key == GoogleSignInKey || in.Key == "amazon" || in.Key == "google_places" || in.Key == "resend" || in.Key == "gmail" || in.Key == RazorpayKey) {
-			t.Errorf("%s: only shiprocket waits for its step today", in.Key)
+		if !in.Live() {
+			t.Errorf("%s: every integration is live since Shiprocket tracking (2 Dec 2026)", in.Key)
 		}
 		if in.Live() && in.Tester == nil {
 			t.Errorf("%s is live and needs a tester", in.Key)
@@ -173,5 +174,40 @@ func TestResendTesterAndMailer(t *testing.T) {
 	}
 	if m := ResendMailer(map[string]string{"api_key": "k", "from": "invoices@example.com"}); m.From != "invoices@example.com" {
 		t.Fatalf("from = %q", m.From)
+	}
+}
+
+// The Shiprocket check signs the API user in once and says plainly when the email or password is wrong.
+func TestShiprocketTester(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		var in map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		if in["email"] == "api@example.invalid" && in["password"] == "right" {
+			_, _ = w.Write([]byte(`{"token":"t"}`))
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	tester := ShiprocketTester{URL: srv.URL}
+	ctx := context.Background()
+	ok, err := tester.Test(ctx, map[string]string{"email": "api@example.invalid", "password": "right"})
+	if err != nil || !ok.OK || !strings.Contains(ok.Message, "webhook token") {
+		t.Errorf("accepted user without a webhook token: %+v %v", ok, err)
+	}
+	full, _ := tester.Test(ctx, map[string]string{"email": "api@example.invalid", "password": "right", "webhook_token": "x"})
+	if !full.OK || strings.Contains(full.Message, "webhook token") {
+		t.Errorf("accepted user with a token: %+v", full)
+	}
+	bad, _ := tester.Test(ctx, map[string]string{"email": "api@example.invalid", "password": "wrong"})
+	if bad.OK || !bad.Conclusive || !strings.Contains(bad.Message, "wrong") {
+		t.Errorf("wrong password: %+v", bad)
+	}
+	if empty, _ := tester.Test(ctx, map[string]string{}); empty.OK || empty.Conclusive {
+		t.Errorf("nothing saved: %+v", empty)
 	}
 }

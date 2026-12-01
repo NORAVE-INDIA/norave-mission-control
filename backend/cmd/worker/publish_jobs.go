@@ -13,6 +13,7 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/orders"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
@@ -75,5 +76,22 @@ func priceSwitchJob(ctx context.Context) error {
 	defer cancel()
 	svc := catalog.NewService(pool, cfg.MediaPublicBaseURL, nil).WithOutbox(outbox.NewDispatcher(pool, client))
 	_, err = svc.SwitchPrices(ctx)
+	return err
+}
+
+// parcelsDeliveredJob marks delivered, as the courier, every order whose parcel Shiprocket says is delivered. The
+// Delivered email it queues goes out with the outbox dispatch that runs next in the tick.
+func parcelsDeliveredJob(ctx context.Context) error {
+	_, pool, _, err := publishJobSetup("parcels-delivered", false)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	moved, err := orders.NewService(pool).DeliverFromCourier(ctx)
+	if moved > 0 {
+		slog.InfoContext(ctx, "Orders the courier delivered marked delivered", "orders", moved)
+	}
 	return err
 }
