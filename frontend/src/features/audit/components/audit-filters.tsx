@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 
+import { DateField } from "@/components/shared/date-field";
 import { FormField } from "@/components/shared/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,10 +48,10 @@ export function AuditFiltersBar({ filters, onChange, onClear }: Props) {
         <PxSelect id={actionId} value={filters.action || ANY} items={ITEMS} contentClassName="min-w-56" onChange={(v) => onChange({ action: v === ANY ? "" : v })} />
       </FormField>
       <FormField id={fromId} label="From date" error={backwards ? "The end date must not be before the start date." : undefined}>
-        <Input id={fromId} type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => onChange({ from: e.target.value })} className="h-11 text-base sm:h-9 sm:text-sm" />
+        <DateField id={fromId} label="From date" placeholder="Any day" clearable value={filters.from} max={filters.to || undefined} onChange={(v) => onChange({ from: v })} />
       </FormField>
       <FormField id={toId} label="To date">
-        <Input id={toId} type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => onChange({ to: e.target.value })} className="h-11 text-base sm:h-9 sm:text-sm" />
+        <DateField id={toId} label="To date" placeholder="Any day" clearable value={filters.to} min={filters.from || undefined} onChange={(v) => onChange({ to: v })} />
       </FormField>
       {hasFilters(filters) ? (
         <div className="sm:col-span-2 lg:col-span-4">

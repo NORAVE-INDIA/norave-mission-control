@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState } from "react";
 import { CalendarDays, FilePlus, ListOrdered } from "lucide-react";
 
+import { DateField } from "@/components/shared/date-field";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -241,17 +241,18 @@ export function InvoiceEditor({ invoice, initialSource }: Props) {
           <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
             <div className="grid min-w-0 content-start gap-1.5">
               <Label htmlFor={`${fid}-date`}>Invoice date</Label>
-              <Input
+              <DateField
                 id={`${fid}-date`}
-                type="date"
+                label="Invoice date"
+                placeholder="The day it is issued"
+                clearable
                 value={v.invoice_date}
                 min={latest?.issue?.min_date}
                 max={latest?.issue?.today}
                 disabled={locked}
-                aria-invalid={!!errors.invoice_date}
-                aria-describedby={`${fid}-date-note`}
-                onChange={(e) => set("invoice_date")(e.target.value)}
-                className="h-11 sm:h-9"
+                invalid={!!errors.invoice_date}
+                describedBy={`${fid}-date-note`}
+                onChange={set("invoice_date")}
               />
               <p id={`${fid}-date-note`} className={cn("text-xs", errors.invoice_date ? "text-danger" : "text-muted-foreground")}>
                 {errors.invoice_date || "Leave empty for the day it is issued."}

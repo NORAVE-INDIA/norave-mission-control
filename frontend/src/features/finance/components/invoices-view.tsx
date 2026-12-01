@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { memo, useId, useMemo } from "react";
 
+import { DateField } from "@/components/shared/date-field";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { EmptyState } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
@@ -12,7 +13,6 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
@@ -118,13 +118,13 @@ export function InvoicesView() {
             <Label htmlFor={`${id}-from`} className="text-xs text-muted-foreground">
               From
             </Label>
-            <Input id={`${id}-from`} type="date" value={from} max={to || undefined} onChange={(e) => go({ from: e.target.value, page: "" })} className="h-11 sm:h-9" />
+            <DateField id={`${id}-from`} label="From" placeholder="Any day" clearable value={from} max={to || undefined} onChange={(v) => go({ from: v, page: "" })} className="sm:w-40" />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-to`} className="text-xs text-muted-foreground">
               To
             </Label>
-            <Input id={`${id}-to`} type="date" value={to} min={from || undefined} onChange={(e) => go({ to: e.target.value, page: "" })} className="h-11 sm:h-9" />
+            <DateField id={`${id}-to`} label="To" placeholder="Any day" clearable value={to} min={from || undefined} onChange={(v) => go({ to: v, page: "" })} className="sm:w-40" />
           </div>
         </div>
       </div>

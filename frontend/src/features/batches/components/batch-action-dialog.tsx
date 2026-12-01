@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
+import { DateField } from "@/components/shared/date-field";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { FormModal } from "@/components/shared/form-modal";
@@ -131,7 +132,7 @@ function Extend({ batch, onClose, onDone }: Props) {
   const run = useBatchAction(batch.id, batch.version);
   const schema = z.object({ dispatch_by: z.string().refine((d) => d > batch.dispatch_by, "Choose a day after the one promised.") });
   const {
-    register,
+    control,
     handleSubmit,
     setError,
     formState: { errors },
@@ -152,7 +153,7 @@ function Extend({ batch, onClose, onDone }: Props) {
       onSubmit={() => void submit()}
     >
       <FormField id={dayId} label="Dispatched by" error={errors.dispatch_by?.message}>
-        <Input {...fieldProps(dayId, errors.dispatch_by?.message)} {...register("dispatch_by")} type="date" min={batch.dispatch_by} disabled={run.isPending} className="h-11 text-base sm:h-9 sm:text-sm" />
+        <Controller control={control} name="dispatch_by" render={({ field }) => <DateField id={dayId} label="Dispatched by" value={field.value} onChange={field.onChange} min={batch.dispatch_by} invalid={!!errors.dispatch_by} disabled={run.isPending} />} />
       </FormField>
     </FormModal>
   );

@@ -2,9 +2,10 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useId } from "react";
-import { type FieldValues, type Path, type UseFormSetError, useForm } from "react-hook-form";
+import { Controller, type FieldValues, type Path, type UseFormSetError, useForm } from "react-hook-form";
 import { z } from "zod";
 
+import { DateField } from "@/components/shared/date-field";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { FormModal } from "@/components/shared/form-modal";
 import { Input } from "@/components/ui/input";
@@ -66,6 +67,7 @@ export function BatchPlanDialog({ productId, productName, batch, onClose, onSave
   const saving = create.isPending || edit.isPending;
   const {
     register,
+    control,
     handleSubmit,
     setError,
     formState: { errors },
@@ -107,13 +109,13 @@ export function BatchPlanDialog({ productId, productName, batch, onClose, onSave
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
           <FormField id={ids.opens} label="Reservations open" error={errors.opens_on?.message}>
-            <Input {...fieldProps(ids.opens, errors.opens_on?.message)} {...register("opens_on")} type="date" className={box} />
+            <Controller control={control} name="opens_on" render={({ field }) => <DateField id={ids.opens} label="Reservations open" value={field.value} onChange={field.onChange} invalid={!!errors.opens_on} disabled={saving} />} />
           </FormField>
           <FormField id={ids.closes} label="Last day of reservations" error={errors.closes_on?.message}>
-            <Input {...fieldProps(ids.closes, errors.closes_on?.message)} {...register("closes_on")} type="date" min={istDay(0)} className={box} />
+            <Controller control={control} name="closes_on" render={({ field }) => <DateField id={ids.closes} label="Last day of reservations" value={field.value} onChange={field.onChange} min={istDay(0)} invalid={!!errors.closes_on} disabled={saving} />} />
           </FormField>
           <FormField id={ids.dispatch} label="Dispatched by" error={errors.dispatch_by?.message}>
-            <Input {...fieldProps(ids.dispatch, errors.dispatch_by?.message)} {...register("dispatch_by")} type="date" min={istDay(1)} className={box} />
+            <Controller control={control} name="dispatch_by" render={({ field }) => <DateField id={ids.dispatch} label="Dispatched by" value={field.value} onChange={field.onChange} min={istDay(1)} invalid={!!errors.dispatch_by} disabled={saving} />} />
           </FormField>
         </div>
         <FormField id={ids.notes} label="Notes (only the team sees these)" error={errors.notes?.message}>
