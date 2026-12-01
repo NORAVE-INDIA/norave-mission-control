@@ -72,6 +72,7 @@ describe("audit sentences", () => {
     expect(describeAudit(entry("vault.deleted", { name: "Old key" }, null))).toBe("Deleted Old key from the Vault");
     expect(describeAudit(entry("vault.updated"))).toBe("Changed a secret in the Vault");
     expect(describeAudit(entry("integration.saved", null, { integration: "Cloudflare Turnstile" }))).toBe("Saved the Cloudflare Turnstile settings");
+    expect(describeAudit(entry("integration.saved", null, { changed: ["email"] }))).toBe("Saved an integration's settings");
     const values = ACTION_OPTIONS.map((o) => o.value);
     for (const a of ["vault.created", "vault.updated", "vault.deleted", "vault.revealed", "integration.saved"]) expect(values).toContain(a);
   });
