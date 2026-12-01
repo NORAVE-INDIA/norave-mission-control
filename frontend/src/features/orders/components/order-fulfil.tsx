@@ -181,6 +181,9 @@ const PARCEL_STEP: Record<string, string> = {
 /** Where the parcel is: the courier, the tracking number with its link, the courier's scans, and what it cost for
  * those who may see it. The shopper's own page is one tap away, so the team sees what the shopper sees. */
 export function ParcelFacts({ order }: { order: OrderDetail }) {
+  const { can } = useSession();
+  // The courier's own page is for the people who handle parcels and money (TRACKING-PAGE-PLAN.md, every role).
+  const courierPage = can("orders.fulfil") || can("invoices.view");
   const p = order.parcel;
   const shopperPage = order.track_key ? `${env.NEXT_PUBLIC_STORE_URL.replace(/\/$/, "")}/track/${order.number}?k=${encodeURIComponent(order.track_key)}` : "";
   return (
@@ -217,13 +220,14 @@ export function ParcelFacts({ order }: { order: OrderDetail }) {
             See it as the shopper does <ExternalLink aria-hidden strokeWidth={1.5} className="size-3.5" />
           </a>
         ) : null}
-        {order.tracking_url ? (
+        {order.tracking_url && courierPage ? (
           <a href={order.tracking_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground underline underline-offset-4 sm:min-h-9">
             Courier&apos;s page <ExternalLink aria-hidden strokeWidth={1.5} className="size-3.5" />
           </a>
         ) : null}
       </div>
-      {order.tracking ? <p className="text-xs text-muted-foreground">The courier&apos;s page is for the team only. Shoppers never see the courier: every email and store page leads them to their order on the store.</p> : null}
+      {order.tracking_url && !courierPage ? <p className="text-xs text-muted-foreground">Only owners, admins, operations and finance open the courier&apos;s page.</p> : null}
+      {order.tracking ? <p className="text-xs text-muted-foreground">Shoppers never see the courier: every email and store page leads them to their order on the store.</p> : null}
     </dl>
   );
 }

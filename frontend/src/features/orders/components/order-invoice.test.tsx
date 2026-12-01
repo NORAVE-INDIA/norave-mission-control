@@ -50,6 +50,12 @@ describe("ParcelFacts", () => {
     expect(screen.getByRole("link", { name: /See it as the shopper does/ })).toHaveAttribute("href", expect.stringMatching(/\/track\/NRV-1232\?k=k{32}$/));
     expect(screen.getByRole("link", { name: /Courier's page/ })).toHaveAttribute("href", "https://shiprocket.co/tracking/SR1");
   });
+  it("keeps the courier's page from roles that do not handle parcels, saying why", () => {
+    granted = ["orders.view"];
+    render(<ParcelFacts order={{ ...base, track_key: "", parcel: null } as unknown as OrderDetail} />);
+    expect(screen.queryByRole("link", { name: /Courier's page/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Only owners, admins, operations and finance open the courier's page/)).toBeInTheDocument();
+  });
   it("before the first scan says steps will appear, and without the email no shopper link", () => {
     render(<ParcelFacts order={{ ...base, track_key: "", parcel: null } as unknown as OrderDetail} />);
     expect(screen.getByText(/No scan from the courier yet/)).toBeInTheDocument();

@@ -31,7 +31,7 @@ func TestParcelsFromTheCourier(t *testing.T) {
 	if err := store.QueryRow(ctx, `INSERT INTO commerce.orders (email, status, subtotal_paise, total_paise, is_test, paid_at, pay_engine, pay_mode,
 	    ship_name, ship_phone, ship_line1, ship_city, ship_state_code, ship_pincode, courier, awb, shipped_at)
 	  VALUES ($1, 'shipped', 149900, 149900, true, now() - interval '3 days', 'simulator', 'test', 'Test Shopper', '+919876543210', '1 Test Road',
-	    'Test City', '07', '110001', 'Test courier', 'T4' || substr(md5(random()::text), 1, 10), now() - interval '2 days')
+	    'Test City', '07', '110001', 'Test courier', 'T4' || substr(md5(random()::text), 1, 10), now() - interval '10 minutes')
 	  RETURNING id::text`, e.prefix+randHex(4)+"@example.invalid").Scan(&id); err != nil {
 		t.Fatalf("make a shipped test order: %v", err)
 	}
@@ -39,7 +39,7 @@ func TestParcelsFromTheCourier(t *testing.T) {
 		`INSERT INTO commerce.parcels (order_id, awb, step) VALUES ($1::uuid, 'X', 'delivered')`,
 		`INSERT INTO commerce.parcel_events (order_id, at, step, city, activity, sr_status) VALUES
 		   ($1::uuid, now() - interval '30 hours', 'on_the_road', 'Delhi', 'Bag Received at Facility', 18),
-		   ($1::uuid, now() - interval '1 hour', 'delivered', 'Noida', 'Delivered to the shopper', 7)`,
+		   ($1::uuid, now() - interval '26 hours', 'delivered', 'Noida', 'Delivered to the shopper', 7)`,
 		`INSERT INTO commerce.track_links (order_id, token) VALUES ($1::uuid, 'testkeytestkeytestkeytestkeytestkey1')`,
 	} {
 		if _, err := store.Exec(ctx, q, id); err != nil {
@@ -60,6 +60,7 @@ func TestParcelsFromTheCourier(t *testing.T) {
 	owner, viewer := e.join(auth.RoleOwner), e.join(auth.RoleViewer)
 	r := owner.b.get("/v1/orders/" + id)
 	mustCode(t, "read order", r, 200, "")
+	// The courier delivered a day before the team pressed Dispatch: the day follows the dispatch, never refused.
 	if r.str("status") != "delivered" || r.str("track_key") != "testkeytestkeytestkeytestkeytestkey1" {
 		t.Fatalf("delivered by the courier, with the tracking key: %s", r.body)
 	}

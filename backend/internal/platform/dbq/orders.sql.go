@@ -1009,7 +1009,8 @@ func (q *Queries) OrdersByBatch(ctx context.Context, arg OrdersByBatchParams) ([
 
 const ordersDeliveredByCourier = `-- name: OrdersDeliveredByCourier :many
 SELECT o.id, o.version,
-       coalesce((SELECT max(e.at) FROM commerce.parcel_events e WHERE e.order_id = o.id AND e.step = 'delivered'), p.updated_at)::timestamptz AS delivered_at
+       greatest(coalesce((SELECT max(e.at) FROM commerce.parcel_events e WHERE e.order_id = o.id AND e.step = 'delivered'), p.updated_at),
+                coalesce(o.shipped_at, '-infinity'::timestamptz))::timestamptz AS delivered_at
 FROM commerce.parcels p
 JOIN commerce.orders o ON o.id = p.order_id
 WHERE p.step = 'delivered' AND o.status = 'shipped'
@@ -1023,6 +1024,7 @@ type OrdersDeliveredByCourierRow struct {
 }
 
 // Orders still on their way whose parcel the courier has delivered, with the day of that scan in IST.
+// The day is never before the day it was dispatched in Mission Control, which the delivered step refuses.
 func (q *Queries) OrdersDeliveredByCourier(ctx context.Context) ([]OrdersDeliveredByCourierRow, error) {
 	rows, err := q.db.Query(ctx, ordersDeliveredByCourier)
 	if err != nil {
