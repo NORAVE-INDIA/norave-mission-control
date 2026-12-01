@@ -9,6 +9,10 @@ export const integrationFieldSchema = z.object({
   hint: z.string().nullish(),
   /** Only for settings that are not secret. */
   value: z.string().nullish(),
+  /** May stay empty: the integration works without it. */
+  optional: z.boolean().optional(),
+  /** An email address, so the box opens the email keyboard and the browser can suggest one. */
+  email: z.boolean().optional(),
 });
 export type IntegrationField = z.infer<typeof integrationFieldSchema>;
 

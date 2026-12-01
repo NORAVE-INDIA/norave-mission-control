@@ -14,7 +14,7 @@ export function stepLabel(step: Integration["available_in_step"]): string {
 /** Where an integration stands: switched on later, empty, saved but never checked, working, or failing. */
 export function integrationState(i: Integration): IntegrationState {
   if (i.status === "later") return "later";
-  if (i.fields.length === 0 || i.fields.some((f) => !f.set)) return "not_set_up";
+  if (i.fields.length === 0 || i.fields.some((f) => !f.set && !f.optional)) return "not_set_up";
   if (i.last_test_ok === false) return "test_failed";
   if (i.last_test_ok === true) return "connected";
   return "untested";
@@ -47,11 +47,11 @@ export function storeUsesLine(uses: Integration["store_uses"]): string | null {
 
 type Typed = { public: Record<string, string>; secret: Record<string, string> };
 
-/** Problems with what was typed: a setting that was never saved cannot be left empty. */
+/** Problems with what was typed: a setting that was never saved cannot be left empty, unless it is optional. */
 export function missingFields(i: Integration, typed: Typed): Record<string, string> {
   const out: Record<string, string> = {};
   for (const f of i.fields) {
-    if (f.set) continue;
+    if (f.set || f.optional) continue;
     const v = f.secret ? typed.secret[f.key] : typed.public[f.key];
     if (!v || v.trim() === "") out[f.key] = `Enter the ${f.label.toLowerCase()}.`;
   }
