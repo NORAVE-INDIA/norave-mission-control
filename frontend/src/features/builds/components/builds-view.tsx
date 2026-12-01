@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleStop, ExternalLink, Hammer } from "lucide-react";
+import { CircleStop, ExternalLink, Hammer, RotateCcw } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -104,6 +104,20 @@ function StuckNotice({ run, now }: { run: Run; now: number }) {
   );
 }
 
+/** Re-runs only the failed jobs of a finished build: the passed ones are kept, like a checkpoint. */
+function RetryFailed({ run }: { run: Run }) {
+  const retry = useRunAction("retry");
+  return (
+    <span className="inline-flex flex-col items-start gap-1">
+      <Button variant="outline" size="sm" className="min-h-11 sm:min-h-0" disabled={retry.isPending || retry.isSuccess} onClick={() => retry.mutate({ repo: run.repo, run: run.id })}>
+        <RotateCcw aria-hidden />
+        {retry.isPending ? "Starting" : retry.isSuccess ? "Running again" : "Re-run failed jobs"}
+      </Button>
+      {retry.error ? <span className="text-xs text-danger">{retry.error.message}</span> : null}
+    </span>
+  );
+}
+
 function Summary({ run, now }: { run: Run; now: number }) {
   const state = stateOf(run.status, run.conclusion);
   const cell = "flex flex-col gap-1";
@@ -131,6 +145,7 @@ function Summary({ run, now }: { run: Run; now: number }) {
       </div>
       <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-2 sm:ml-auto">
         {run.status !== "completed" ? <CancelRun run={run} /> : null}
+        {state === "failure" ? <RetryFailed key={`${run.id}-${run.attempt ?? 1}`} run={run} /> : null}
         <a href={run.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
           Open on GitHub <ExternalLink aria-hidden className="size-3.5" />
         </a>

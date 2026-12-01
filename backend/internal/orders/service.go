@@ -19,6 +19,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
@@ -36,7 +37,8 @@ type Service struct {
 	db   auth.DB
 	q    *dbq.Queries
 	post StorePost
-	inv  *invoice.Service // nil: Pack makes no invoice (tests of other steps)
+	inv  *invoice.Service   // nil: Pack makes no invoice (tests of other steps)
+	out  *outbox.Dispatcher // sends the store's notices right after the save; nil leaves them to the scheduled tick
 }
 
 // NewService builds the service.

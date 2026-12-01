@@ -186,10 +186,40 @@ func (s *Service) printed(ctx context.Context, id string) (PDF, dbq.FinanceInvoi
 }
 
 // AfterIssue prints and stores a newly issued invoice, once its save is committed. A failure is only logged: the first download tries
-// again, and prints the same bytes.
+// again, and prints the same bytes. An order's invoice also leaves the shopper's copy for the store (13c-3).
 func (s *Service) AfterIssue(ctx context.Context, id string) {
-	if _, _, err := s.printed(ctx, id); err != nil {
-		slog.WarnContext(ctx, "A newly issued invoice could not be printed yet, the first download will try again", "error", err)
+	if err := s.keepCopy(ctx, id); err != nil {
+		slog.WarnContext(ctx, "A newly issued invoice could not be printed yet, the next download or dispatch tries again", "error", err)
+	}
+}
+
+// keepCopy prints the invoice (or reads its stored original) and, for an order's invoice, keeps the shopper's copy.
+func (s *Service) keepCopy(ctx context.Context, id string) error {
+	p, row, err := s.printed(ctx, id)
+	if err != nil {
+		return err
+	}
+	if row.Source != "order" {
+		return nil
+	}
+	if err := s.q.SaveInvoiceCopy(ctx, dbq.SaveInvoiceCopyParams{ID: id, Pdf: p.Bytes}); err != nil {
+		return fmt.Errorf("keep the shopper's copy of invoice %s: %w", p.Number, err)
+	}
+	return nil
+}
+
+// ShopperCopy makes sure the shopper's copy of an order's issued invoice is there before the On its way email. A
+// failure is only logged: the email then goes without the invoice, and the order page offers it once it is there.
+func (s *Service) ShopperCopy(ctx context.Context, reference string) {
+	id, err := s.q.OrderInvoiceWithoutCopy(ctx, reference)
+	if noRows(err) {
+		return
+	}
+	if err == nil {
+		err = s.keepCopy(ctx, id)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, fmt.Sprintf("The shopper's copy of the invoice for %s could not be kept, the email goes without it", reference), "error", err)
 	}
 }
 

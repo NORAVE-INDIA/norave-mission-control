@@ -57,6 +57,7 @@ func (e *env) invoiceCleanup(counters ...counterSnap) {
 			`ALTER TABLE finance.invoice_events DISABLE TRIGGER invoice_events_append_only`,
 			`DELETE FROM finance.invoice_events WHERE invoice_id IN (SELECT id FROM finance.invoices WHERE buyer_name LIKE $1 OR created_by_name LIKE $1)`,
 			`DELETE FROM finance.invoice_lines WHERE invoice_id IN (SELECT id FROM finance.invoices WHERE buyer_name LIKE $1 OR created_by_name LIKE $1)`,
+			`DELETE FROM finance.invoice_copies WHERE invoice_id IN (SELECT id FROM finance.invoices WHERE buyer_name LIKE $1 OR created_by_name LIKE $1)`,
 			`DELETE FROM finance.invoices WHERE buyer_name LIKE $1 OR created_by_name LIKE $1`,
 			// The year test runs the service with a named clock actor, not a signed in person, so its audit rows
 			// are found by that name (this run's and any an interrupted run left).

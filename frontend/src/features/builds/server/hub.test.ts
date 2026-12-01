@@ -16,14 +16,14 @@ describe("builds hub", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("asks GitHub at most once per five seconds while the runner never stops printing", async () => {
+  it("asks GitHub at most once per four seconds while the runner never stops printing", async () => {
     const { hub, fetchOverview, leave } = setup();
     for (let t = 0; t < 20_000; t += 100) {
       hub.changed();
       await vi.advanceTimersByTimeAsync(100);
     }
-    // 1.5s after the first change, then every 5s: 1.5, 6.5, 11.5, 16.5.
-    expect(fetchOverview).toHaveBeenCalledTimes(4);
+    // 1.5s after the first change, then every 4s: 1.5, 5.5, 9.5, 13.5, 17.5.
+    expect(fetchOverview).toHaveBeenCalledTimes(5);
     leave();
   });
 

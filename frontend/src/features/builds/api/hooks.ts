@@ -62,10 +62,10 @@ function refreshLive(client: QueryClient) {
  * Stops a run that is still going, or ("restart") cancels a stuck one and runs it again. The live
  * stream then shows the change. A restart waits for GitHub to stop the old run, so it may take a minute.
  */
-export function useRunAction(action: "cancel" | "restart") {
+export function useRunAction(action: "cancel" | "restart" | "retry") {
   return useMutation({
     mutationFn: async ({ repo, run }: { repo: Repo; run: number }) => {
-      const query = `?repo=${repo}&run=${run}${action === "restart" ? "&action=restart" : ""}`;
+      const query = `?repo=${repo}&run=${run}${action === "cancel" ? "" : `&action=${action}`}`;
       let res: Response;
       try {
         res = await fetch(`/api/builds${query}`, { method: "POST", signal: AbortSignal.timeout(action === "restart" ? 90_000 : 15_000) });
@@ -74,7 +74,8 @@ export function useRunAction(action: "cancel" | "restart") {
       }
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-        throw new Error(body?.error?.message ?? (action === "restart" ? "The build could not be started again." : "The build could not be cancelled."));
+        const fallback = { cancel: "The build could not be cancelled.", restart: "The build could not be started again.", retry: "The failed jobs could not be re-run." };
+        throw new Error(body?.error?.message ?? fallback[action]);
       }
     },
   });
@@ -94,6 +95,12 @@ export function changedRuns(before: Overview | undefined, after: Overview): Set<
 function onBuilds(client: QueryClient, next: Overview) {
   const changed = changedRuns(client.getQueryData<Overview>(buildKeys.lists()), next);
   client.setQueryData(buildKeys.lists(), next);
+  // Jobs that came with the update are put straight in place; only changed runs without them are asked for.
+  for (const [k, jobs] of Object.entries(next.jobs ?? {})) {
+    const [repo, id] = [k.slice(0, k.lastIndexOf("-")), Number(k.slice(k.lastIndexOf("-") + 1))];
+    if (repo === "mc" || repo === "store") client.setQueryData(buildKeys.detail(repo, id), { jobs });
+    changed.delete(k);
+  }
   if (changed.size === 0) return;
   // Only the open run's jobs and a log GitHub was still storing are asked for again.
   void client.invalidateQueries({ queryKey: buildKeys.details(), predicate: (q) => changed.has(`${String(q.queryKey[2])}-${String(q.queryKey[3])}`) });

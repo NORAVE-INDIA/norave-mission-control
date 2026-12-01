@@ -258,7 +258,18 @@ func (s *Service) Ship(ctx context.Context, a Actor, id string, in ShipInput) (M
 		return problem(http.StatusConflict, "ALREADY_SHIPPED", "This order was already dispatched with "+o.Courier+", tracking number "+o.Awb+
 			". To change it, use Correct the tracking.")
 	}
-	return s.move(ctx, id, "packed", "shipped", onHold, sameParcel, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
+	ready := func(o dbq.OrderForFulfilRow) error {
+		if err := onHold(o); err != nil {
+			return err
+		}
+		// The On its way email carries the invoice, so its shopper's copy is made now if packing could not (13c-3).
+		if s.inv != nil && !v(o.IsTest) {
+			s.inv.ShopperCopy(ctx, v(o.Number))
+		}
+		return nil
+	}
+	var notice string
+	m, err := s.move(ctx, id, "packed", "shipped", ready, sameParcel, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
 		var url *string
 		if link != "" {
 			url = &link
@@ -273,7 +284,7 @@ func (s *Service) Ship(ctx context.Context, a Actor, id string, in ShipInput) (M
 				return 0, err
 			}
 		}
-		if _, err := outbox.Enqueue(ctx, q, outbox.Event{Name: outbox.OrderShipped, Entity: outbox.EntityOrder, EntityID: id,
+		if notice, err = outbox.Enqueue(ctx, q, outbox.Event{Name: outbox.OrderShipped, Entity: outbox.EntityOrder, EntityID: id,
 			Tags: []string{"orders"}, DedupeKey: outbox.OrderShipped + ":" + id, ActorID: a.ID}); err != nil {
 			return 0, err
 		}
@@ -285,6 +296,10 @@ func (s *Service) Ship(ctx context.Context, a Actor, id string, in ShipInput) (M
 		return n, audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrderShipped, Entity: "order", EntityID: id,
 			Before: map[string]any{"number": v(o.Number), "status": "packed"}, After: after})
 	})
+	if err == nil {
+		s.sendNow(ctx, notice)
+	}
+	return m, err
 }
 
 // Deliver marks an order delivered on a day (today or earlier) and asks the store to email the shopper.
@@ -293,12 +308,13 @@ func (s *Service) Deliver(ctx context.Context, a Actor, id, on string, version i
 	if err != nil {
 		return Moved{}, fieldProblem(map[string]string{"delivered_on": "Choose the day it arrived."})
 	}
-	return s.move(ctx, id, "shipped", "delivered", nil, nil, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
+	var notice string
+	m, err := s.move(ctx, id, "shipped", "delivered", nil, nil, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
 		n, err := q.DeliverOrder(ctx, dbq.DeliverOrderParams{OrderID: id, Actor: actorOf(a), DeliveredOn: dateOf(day), ExpectedVersion: int32(version)}) //nolint:gosec // a small version number
 		if err != nil {
 			return 0, err
 		}
-		if _, err := outbox.Enqueue(ctx, q, outbox.Event{Name: outbox.OrderDelivered, Entity: outbox.EntityOrder, EntityID: id,
+		if notice, err = outbox.Enqueue(ctx, q, outbox.Event{Name: outbox.OrderDelivered, Entity: outbox.EntityOrder, EntityID: id,
 			Tags: []string{"orders"}, DedupeKey: outbox.OrderDelivered + ":" + id, ActorID: a.ID}); err != nil {
 			return 0, err
 		}
@@ -306,6 +322,10 @@ func (s *Service) Deliver(ctx context.Context, a Actor, id, on string, version i
 		return n, audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrderDelivered, Entity: "order", EntityID: id,
 			Before: map[string]any{"number": v(o.Number), "status": "shipped"}, After: map[string]any{"number": v(o.Number), "status": "delivered", "on": day.Format(time.DateOnly)}})
 	})
+	if err == nil {
+		s.sendNow(ctx, notice)
+	}
+	return m, err
 }
 
 // CorrectTracking changes a wrong courier or tracking number while the parcel is on its way, with a reason, and
@@ -339,6 +359,7 @@ func (s *Service) CorrectTracking(ctx context.Context, a Actor, id string, in Tr
 		url = &link
 	}
 	var version int32
+	var notice string
 	err = db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		var err error
@@ -347,7 +368,7 @@ func (s *Service) CorrectTracking(ctx context.Context, a Actor, id string, in Tr
 		if err != nil {
 			return err
 		}
-		if _, err := outbox.Enqueue(ctx, q, outbox.Event{Name: outbox.OrderTracking, Entity: outbox.EntityOrder, EntityID: id, Tags: []string{"orders"},
+		if notice, err = outbox.Enqueue(ctx, q, outbox.Event{Name: outbox.OrderTracking, Entity: outbox.EntityOrder, EntityID: id, Tags: []string{"orders"},
 			DedupeKey: fmt.Sprintf("%s:%s:%d", outbox.OrderTracking, id, version), ActorID: a.ID}); err != nil {
 			return err
 		}
@@ -357,6 +378,7 @@ func (s *Service) CorrectTracking(ctx context.Context, a Actor, id string, in Tr
 	if err != nil {
 		return Moved{}, moveErr(err)
 	}
+	s.sendNow(ctx, notice)
 	slog.InfoContext(ctx, fmt.Sprintf("Tracking of order %s corrected by %s", v(o.Number), a.Name), "courier", c.Name, "tracking", tracking)
 	return Moved{Status: "shipped", Version: int(version)}, nil
 }
