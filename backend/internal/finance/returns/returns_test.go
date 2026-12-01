@@ -77,6 +77,17 @@ func TestBuild(t *testing.T) {
 	}
 }
 
+func TestHSNKeepsUnitsApart(t *testing.T) {
+	pairs := line("NRV-1", "03", "", false, 105000)
+	pairs.Unit, pairs.Quantity = "PRS", 2
+	pieces := line("NRV-2", "03", "", false, 105000)
+	pieces.Quantity = 3
+	r := Build("2026-12", []Line{pairs, pieces}, nil)
+	if len(r.HSNB2C) != 2 || r.HSNB2C[0].Unit != "NOS" || r.HSNB2C[0].Quantity != 3 || r.HSNB2C[1].Unit != "PRS" || r.HSNB2C[1].Quantity != 2 {
+		t.Errorf("pairs and pieces of one HSN code stay apart: %+v", r.HSNB2C)
+	}
+}
+
 func TestEmptyMonth(t *testing.T) {
 	r := Build("2026-11", nil, nil)
 	if r.Invoices != 0 || r.B2B == nil || r.B2CS == nil || r.Docs == nil || r.GSTR3B.Interstate == nil {

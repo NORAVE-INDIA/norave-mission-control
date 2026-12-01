@@ -1,20 +1,23 @@
 -- GST returns (13c-6): a month's papers as GSTR-1 and GSTR-3B ask for them. Invoices count by their invoice date,
--- vouchers by the day they were made; the month is [from, to). Read only.
+-- vouchers by the day they were made; the month is [from, to). Read only. An invoice is read as it stood when the
+-- month ended: one cancelled in a later month still counts here, so a filed month never changes afterwards.
 
 -- name: GstReturnLines :many
--- Every line of the invoices issued in the month, with its invoice, in series order.
+-- Every line of the invoices issued in the month and not cancelled by its end, with its invoice, in series order.
 SELECT i.number, i.invoice_date, i.buyer_name, i.buyer_gstin, i.place_of_supply, i.interstate, i.total_paise AS invoice_paise,
        l.hsn, l.description, l.unit, l.quantity, l.rate_bp, l.taxable_paise, l.cgst_paise, l.sgst_paise, l.igst_paise, l.total_paise
 FROM finance.invoices i
 JOIN finance.invoice_lines l ON l.invoice_id = i.id
-WHERE i.status = 'issued' AND i.invoice_date >= sqlc.arg(from_day)::date AND i.invoice_date < sqlc.arg(to_day)::date
+WHERE (i.status = 'issued' OR (i.status = 'cancelled' AND i.cancelled_at >= (sqlc.arg(to_day)::date::timestamp AT TIME ZONE 'Asia/Kolkata')))
+  AND i.invoice_date >= sqlc.arg(from_day)::date AND i.invoice_date < sqlc.arg(to_day)::date
 ORDER BY i.prefix, i.fy, i.seq, l.position;
 
 -- name: GstReturnInvoiceSeries :many
 -- Table 13, invoices: each series used in the month, first and last number, how many and how many were cancelled.
 SELECT (array_agg(i.number ORDER BY i.seq))[1]::text AS first_number,
        (array_agg(i.number ORDER BY i.seq DESC))[1]::text AS last_number,
-       count(*)::int AS total, count(*) FILTER (WHERE i.status = 'cancelled')::int AS cancelled
+       count(*)::int AS total,
+       count(*) FILTER (WHERE i.status = 'cancelled' AND i.cancelled_at < (sqlc.arg(to_day)::date::timestamp AT TIME ZONE 'Asia/Kolkata'))::int AS cancelled
 FROM finance.invoices i
 WHERE i.status IN ('issued', 'cancelled') AND i.invoice_date >= sqlc.arg(from_day)::date AND i.invoice_date < sqlc.arg(to_day)::date
 GROUP BY i.prefix, i.fy

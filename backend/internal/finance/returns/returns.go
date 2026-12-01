@@ -165,9 +165,11 @@ func Build(month string, lines []Line, series []Series) Report {
 		pos  string
 		rate int
 	}
+	// One row per HSN code, rate and unit: the portal takes a row per unit, and pairs and pieces never add up.
 	type hsnRate struct {
 		hsn  string
 		rate int
+		unit string
 	}
 	b2b, b2cl := map[invRate]*InvoiceRate{}, map[invRate]*InvoiceRate{}
 	b2cs := map[posRate]*StateRate{}
@@ -203,7 +205,7 @@ func Build(month string, lines []Line, series []Series) Report {
 		if registered {
 			hm = hsnB2B
 		}
-		hk := hsnRate{l.HSN, l.RateBP}
+		hk := hsnRate{l.HSN, l.RateBP, l.Unit}
 		h := hm[hk]
 		if h == nil {
 			h = &HSNRow{HSN: l.HSN, Description: l.Description, Unit: l.Unit, RateBP: l.RateBP}
@@ -295,7 +297,10 @@ func hsnRows[K comparable](m map[K]*HSNRow) []HSNRow {
 		if out[i].HSN != out[j].HSN {
 			return out[i].HSN < out[j].HSN
 		}
-		return out[i].RateBP < out[j].RateBP
+		if out[i].RateBP != out[j].RateBP {
+			return out[i].RateBP < out[j].RateBP
+		}
+		return out[i].Unit < out[j].Unit
 	})
 	return out
 }

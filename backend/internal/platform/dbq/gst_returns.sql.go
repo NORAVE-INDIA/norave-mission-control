@@ -14,16 +14,17 @@ import (
 const gstReturnInvoiceSeries = `-- name: GstReturnInvoiceSeries :many
 SELECT (array_agg(i.number ORDER BY i.seq))[1]::text AS first_number,
        (array_agg(i.number ORDER BY i.seq DESC))[1]::text AS last_number,
-       count(*)::int AS total, count(*) FILTER (WHERE i.status = 'cancelled')::int AS cancelled
+       count(*)::int AS total,
+       count(*) FILTER (WHERE i.status = 'cancelled' AND i.cancelled_at < ($1::date::timestamp AT TIME ZONE 'Asia/Kolkata'))::int AS cancelled
 FROM finance.invoices i
-WHERE i.status IN ('issued', 'cancelled') AND i.invoice_date >= $1::date AND i.invoice_date < $2::date
+WHERE i.status IN ('issued', 'cancelled') AND i.invoice_date >= $2::date AND i.invoice_date < $1::date
 GROUP BY i.prefix, i.fy
 ORDER BY i.prefix, i.fy
 `
 
 type GstReturnInvoiceSeriesParams struct {
-	FromDay pgtype.Date `json:"from_day"`
 	ToDay   pgtype.Date `json:"to_day"`
+	FromDay pgtype.Date `json:"from_day"`
 }
 
 type GstReturnInvoiceSeriesRow struct {
@@ -35,7 +36,7 @@ type GstReturnInvoiceSeriesRow struct {
 
 // Table 13, invoices: each series used in the month, first and last number, how many and how many were cancelled.
 func (q *Queries) GstReturnInvoiceSeries(ctx context.Context, arg GstReturnInvoiceSeriesParams) ([]GstReturnInvoiceSeriesRow, error) {
-	rows, err := q.db.Query(ctx, gstReturnInvoiceSeries, arg.FromDay, arg.ToDay)
+	rows, err := q.db.Query(ctx, gstReturnInvoiceSeries, arg.ToDay, arg.FromDay)
 	if err != nil {
 		return nil, err
 	}
@@ -65,13 +66,14 @@ SELECT i.number, i.invoice_date, i.buyer_name, i.buyer_gstin, i.place_of_supply,
        l.hsn, l.description, l.unit, l.quantity, l.rate_bp, l.taxable_paise, l.cgst_paise, l.sgst_paise, l.igst_paise, l.total_paise
 FROM finance.invoices i
 JOIN finance.invoice_lines l ON l.invoice_id = i.id
-WHERE i.status = 'issued' AND i.invoice_date >= $1::date AND i.invoice_date < $2::date
+WHERE (i.status = 'issued' OR (i.status = 'cancelled' AND i.cancelled_at >= ($1::date::timestamp AT TIME ZONE 'Asia/Kolkata')))
+  AND i.invoice_date >= $2::date AND i.invoice_date < $1::date
 ORDER BY i.prefix, i.fy, i.seq, l.position
 `
 
 type GstReturnLinesParams struct {
-	FromDay pgtype.Date `json:"from_day"`
 	ToDay   pgtype.Date `json:"to_day"`
+	FromDay pgtype.Date `json:"from_day"`
 }
 
 type GstReturnLinesRow struct {
@@ -95,10 +97,11 @@ type GstReturnLinesRow struct {
 }
 
 // GST returns (13c-6): a month's papers as GSTR-1 and GSTR-3B ask for them. Invoices count by their invoice date,
-// vouchers by the day they were made; the month is [from, to). Read only.
-// Every line of the invoices issued in the month, with its invoice, in series order.
+// vouchers by the day they were made; the month is [from, to). Read only. An invoice is read as it stood when the
+// month ended: one cancelled in a later month still counts here, so a filed month never changes afterwards.
+// Every line of the invoices issued in the month and not cancelled by its end, with its invoice, in series order.
 func (q *Queries) GstReturnLines(ctx context.Context, arg GstReturnLinesParams) ([]GstReturnLinesRow, error) {
-	rows, err := q.db.Query(ctx, gstReturnLines, arg.FromDay, arg.ToDay)
+	rows, err := q.db.Query(ctx, gstReturnLines, arg.ToDay, arg.FromDay)
 	if err != nil {
 		return nil, err
 	}
