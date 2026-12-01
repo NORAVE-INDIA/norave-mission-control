@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -39,6 +40,36 @@ func PublicRoutes(r chi.Router, s *Service) {
 	r.With(limitByIP(lim.login)).Post("/auth/password/forgot", h.forgotPassword)
 	r.With(resets).Get("/auth/password/reset/{token}", h.resetInfo)
 	r.With(resets).Post("/auth/password/reset/{token}", h.resetPassword)
+	// A local development run only: a browser check signs a QA account in by itself (never staging or production).
+	if s.set.AllowQA {
+		r.Get("/auth/qa-sign-in", h.qaSignIn)
+	}
+}
+
+// qaSignIn signs this browser in as the QA account of ?as=owner (editor, viewer, finance...) and opens ?next=, a
+// page of Mission Control. Only from this computer, and only with a fresh link signed by cmd/qa-link; anything else
+// is not found, as if the route were not here.
+func (h *handler) qaSignIn(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	if !fromThisComputer(r) || !h.s.qaLinkOK(q.Get("as"), q.Get("exp"), q.Get("sig")) {
+		http.NotFound(w, r)
+		return
+	}
+	res, err := h.s.QASignIn(r.Context(), r.URL.Query().Get("as"), ClientFrom(r))
+	if errors.Is(err, ErrQASignInOff) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	SetSessionCookie(w, res.Token)
+	next := r.URL.Query().Get("next")
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.Contains(next, "\\") {
+		next = "/"
+	}
+	http.Redirect(w, r, strings.TrimRight(h.s.set.PublicBaseURL, "/")+next, http.StatusSeeOther)
 }
 
 // ProtectedRoutes registers the /auth routes for a signed in person. The
