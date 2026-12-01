@@ -1103,6 +1103,7 @@ type OpsOutbox struct {
 	CreatedAt     time.Time  `json:"created_at"`
 	SentAt        *time.Time `json:"sent_at"`
 	DeadAt        *time.Time `json:"dead_at"`
+	DismissedAt   *time.Time `json:"dismissed_at"`
 }
 
 type VaultIntegrationTest struct {

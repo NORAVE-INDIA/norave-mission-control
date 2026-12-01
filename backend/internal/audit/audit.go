@@ -138,6 +138,7 @@ const (
 	ActionSiteEmailTestSent        = "site.email_test_sent"
 	ActionPriceApplied             = "price.applied"
 	ActionOutboxRetried            = "outbox.retried"
+	ActionOutboxDismissed          = "outbox.dismissed"
 	ActionAmazonChecked            = "amazon.checked"
 	ActionVariantAmazonSKU         = "variant.amazon_sku_set"
 	// Leads: shops and makers for sourcing.
