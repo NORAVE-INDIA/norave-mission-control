@@ -107,6 +107,10 @@ func TestFulfilHTTP(t *testing.T) {
 		if d.str("status") != "shipped" || d.str("tracking") != awb || d.str("tracking_url") != "https://shiprocket.co/tracking/"+awb || d.num("charge_paise") != 8500 {
 			t.Fatalf("after dispatch %s", d.body)
 		}
+		// The store hears at once, so the On its way email goes now and not at the next scheduled tick.
+		if n := e.queryInt(`SELECT count(*) FROM ops.outbox WHERE entity = 'order' AND entity_id = $1 AND event = 'order.shipped' AND status = 'sent'`, one); n != 1 {
+			t.Errorf("dispatch notice sent at once: %d, want 1", n)
+		}
 		if ed := editor.b.get("/v1/orders/" + one); ed.json["charge_paise"] != nil {
 			t.Errorf("an editor sees what the parcel cost: %v", ed.json["charge_paise"])
 		}
