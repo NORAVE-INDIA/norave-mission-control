@@ -12,6 +12,10 @@ tmp_dir = "tmp"
   send_interrupt = true
   kill_delay = "3s"
   stop_on_error = true
+  # Check files every half second instead of waiting for change alerts, which macOS drops when git swaps files
+  # during a branch switch; without this the server kept running old code until npm run norave was restarted.
+  poll = true
+  poll_interval = 500
 
 [log]
   main_only = true
