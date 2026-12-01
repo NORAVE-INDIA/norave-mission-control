@@ -16,12 +16,14 @@ export const outboxSummarySchema = z.object({ pending: z.number(), dead: z.numbe
 export const outboxItemSchema = z.object({
   id: z.string(),
   event: z.string(),
+  entity: z.string().default(""),
   about: z.string(),
   attempts: z.number(),
   last_status: z.number().nullish(),
   last_error: z.string().nullish(),
   created_at: z.string(),
   next_attempt_at: z.string().nullish(),
+  gave_up_at: z.string().nullish(),
 });
 export type OutboxItem = z.infer<typeof outboxItemSchema>;
 export const outboxListSchema = z.object({ items: z.array(outboxItemSchema), total: z.number() });
@@ -47,11 +49,14 @@ export function useDeadOutbox(page: number, size: number, enabled: boolean) {
 
 const answerNotRead = z.unknown();
 
-/** Retry one dead call, or all of them when `id` is null. */
-export function useRetryOutbox() {
+export type QueueAction = "retry" | "dismiss";
+
+/** Retry or dismiss one change that gave up, or all of them when `id` is null. */
+export function useSettleOutbox() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string | null) => apiSend("POST", id ? `/v1/outbox/${encodeURIComponent(id)}/retry` : "/v1/outbox/retry-all", undefined, answerNotRead),
+    mutationFn: ({ action, id }: { action: QueueAction; id: string | null }) =>
+      apiSend("POST", id ? `/v1/outbox/${encodeURIComponent(id)}/${action}` : `/v1/outbox/${action}-all`, undefined, answerNotRead),
     onSettled: () => qc.invalidateQueries({ queryKey: outboxKeys.all }),
   });
 }

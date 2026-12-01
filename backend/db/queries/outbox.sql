@@ -58,11 +58,14 @@ SELECT count(*) FILTER (WHERE status = 'pending')::int AS pending,
 FROM ops.outbox WHERE status IN ('pending', 'dead');
 
 -- name: ListOutbox :many
--- One page, newest first. about is the name of the product or collection, or Site.
+-- One page, newest first. about names what the change is about: the product, collection or order, or the site.
 SELECT o.id, o.event, o.entity, o.entity_id, o.status, o.attempts, o.last_status, o.last_error, o.created_at, o.next_attempt_at,
+       o.sent_at, o.dead_at,
        (CASE o.entity
           WHEN 'product' THEN COALESCE((SELECT p.name FROM catalog.products p WHERE p.id = o.entity_id::uuid), 'A product')
           WHEN 'collection' THEN COALESCE((SELECT c.name FROM catalog.collections c WHERE c.id = o.entity_id::uuid), 'A collection')
+          WHEN 'order' THEN COALESCE((SELECT r.number FROM commerce.orders r WHERE r.id = o.entity_id::uuid), 'An order')
+          WHEN 'trending' THEN 'Trending rail'
           WHEN 'store' THEN 'Store hourly clean up'
           ELSE 'Site' END)::text AS about,
        count(*) OVER ()::bigint AS total_rows
@@ -77,6 +80,14 @@ WHERE id = sqlc.arg(id) AND status = 'dead';
 
 -- name: RetryAllDeadOutbox :execrows
 UPDATE ops.outbox SET status = 'pending', attempts = 0, next_attempt_at = now(), dead_at = NULL, locked_until = NULL
+WHERE status = 'dead';
+
+-- name: DismissOutboxRow :execrows
+UPDATE ops.outbox SET status = 'dismissed', dismissed_at = now(), locked_until = NULL
+WHERE id = sqlc.arg(id) AND status = 'dead';
+
+-- name: DismissAllDeadOutbox :execrows
+UPDATE ops.outbox SET status = 'dismissed', dismissed_at = now(), locked_until = NULL
 WHERE status = 'dead';
 
 -- name: PurgeSentOutbox :one

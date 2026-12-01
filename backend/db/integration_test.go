@@ -90,6 +90,11 @@ func testAPIPrivileges(t *testing.T, mc *pgx.Conn) {
 	if err != nil {
 		t.Fatalf("read privileges: %v", err)
 	}
+	storeOnly := map[string]bool{}
+	for _, n := range []string{"internal_events", "internal_nonces", "addresses", "auth_attempts", "auth_flows", "bags", "customer_identities",
+		"customer_passwords", "customer_tokens", "email_codes", "shopper_sessions"} {
+		storeOnly["commerce."+n] = true
+	}
 	seen := 0
 	for rows.Next() {
 		var name string
@@ -98,11 +103,14 @@ func testAPIPrivileges(t *testing.T, mc *pgx.Conn) {
 			t.Fatal(err)
 		}
 		seen++
-		// The store's signed call tables (S5b) are for the store alone: Mission Control needs neither to read nor to write them.
-		if !sel && name != "commerce.internal_events" && name != "commerce.internal_nonces" {
+		// Tables the store keeps from Mission Control on purpose, wholly or to a few columns (column grants make the
+		// table check false): the signed call tables (S5b), and the shopper's sign in secrets, sessions, codes,
+		// passwords and saved addresses (S8b, S9a). Mission Control reads what it shows through column grants and
+		// views, and erases a person through DELETE on commerce.customers (S7e).
+		if !sel && !storeOnly[name] {
 			t.Errorf("mc_api cannot SELECT %s", name)
 		}
-		if ins || upd || del {
+		if ins || upd || (del && name != "commerce.customers") {
 			t.Errorf("mc_api may write %s (insert %v, update %v, delete %v)", name, ins, upd, del)
 		}
 	}

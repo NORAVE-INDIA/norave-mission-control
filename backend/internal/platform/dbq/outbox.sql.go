@@ -20,7 +20,7 @@ WHERE id IN (
   ORDER BY o.next_attempt_at, o.id
   LIMIT $1
   FOR UPDATE SKIP LOCKED)
-RETURNING id, target, event, entity, entity_id, entity_version, tags, dedupe_key, status, attempts, next_attempt_at, locked_until, last_status, last_error, created_by, created_at, sent_at, dead_at
+RETURNING id, target, event, entity, entity_id, entity_version, tags, dedupe_key, status, attempts, next_attempt_at, locked_until, last_status, last_error, created_by, created_at, sent_at, dead_at, dismissed_at
 `
 
 // Up to the limit of pending rows that are due and not leased, leased for 5 minutes (a batch of 50 at 5 seconds each). SKIP LOCKED means two
@@ -53,6 +53,7 @@ func (q *Queries) ClaimOutboxDue(ctx context.Context, maxRows int32) ([]OpsOutbo
 			&i.CreatedAt,
 			&i.SentAt,
 			&i.DeadAt,
+			&i.DismissedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -72,7 +73,7 @@ WHERE id IN (
     AND (o.locked_until IS NULL OR o.locked_until < now())
   ORDER BY o.id
   FOR UPDATE SKIP LOCKED)
-RETURNING id, target, event, entity, entity_id, entity_version, tags, dedupe_key, status, attempts, next_attempt_at, locked_until, last_status, last_error, created_by, created_at, sent_at, dead_at
+RETURNING id, target, event, entity, entity_id, entity_version, tags, dedupe_key, status, attempts, next_attempt_at, locked_until, last_status, last_error, created_by, created_at, sent_at, dead_at, dismissed_at
 `
 
 // The same lease for the rows a request has just written.
@@ -104,6 +105,7 @@ func (q *Queries) ClaimOutboxIDs(ctx context.Context, ids []string) ([]OpsOutbox
 			&i.CreatedAt,
 			&i.SentAt,
 			&i.DeadAt,
+			&i.DismissedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -113,6 +115,32 @@ func (q *Queries) ClaimOutboxIDs(ctx context.Context, ids []string) ([]OpsOutbox
 		return nil, err
 	}
 	return items, nil
+}
+
+const dismissAllDeadOutbox = `-- name: DismissAllDeadOutbox :execrows
+UPDATE ops.outbox SET status = 'dismissed', dismissed_at = now(), locked_until = NULL
+WHERE status = 'dead'
+`
+
+func (q *Queries) DismissAllDeadOutbox(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, dismissAllDeadOutbox)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const dismissOutboxRow = `-- name: DismissOutboxRow :execrows
+UPDATE ops.outbox SET status = 'dismissed', dismissed_at = now(), locked_until = NULL
+WHERE id = $1 AND status = 'dead'
+`
+
+func (q *Queries) DismissOutboxRow(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, dismissOutboxRow, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertOutbox = `-- name: InsertOutbox :one
@@ -153,9 +181,12 @@ func (q *Queries) InsertOutbox(ctx context.Context, arg InsertOutboxParams) (str
 
 const listOutbox = `-- name: ListOutbox :many
 SELECT o.id, o.event, o.entity, o.entity_id, o.status, o.attempts, o.last_status, o.last_error, o.created_at, o.next_attempt_at,
+       o.sent_at, o.dead_at,
        (CASE o.entity
           WHEN 'product' THEN COALESCE((SELECT p.name FROM catalog.products p WHERE p.id = o.entity_id::uuid), 'A product')
           WHEN 'collection' THEN COALESCE((SELECT c.name FROM catalog.collections c WHERE c.id = o.entity_id::uuid), 'A collection')
+          WHEN 'order' THEN COALESCE((SELECT r.number FROM commerce.orders r WHERE r.id = o.entity_id::uuid), 'An order')
+          WHEN 'trending' THEN 'Trending rail'
           WHEN 'store' THEN 'Store hourly clean up'
           ELSE 'Site' END)::text AS about,
        count(*) OVER ()::bigint AS total_rows
@@ -172,21 +203,23 @@ type ListOutboxParams struct {
 }
 
 type ListOutboxRow struct {
-	ID            string    `json:"id"`
-	Event         string    `json:"event"`
-	Entity        string    `json:"entity"`
-	EntityID      string    `json:"entity_id"`
-	Status        string    `json:"status"`
-	Attempts      int32     `json:"attempts"`
-	LastStatus    *int32    `json:"last_status"`
-	LastError     *string   `json:"last_error"`
-	CreatedAt     time.Time `json:"created_at"`
-	NextAttemptAt time.Time `json:"next_attempt_at"`
-	About         string    `json:"about"`
-	TotalRows     int64     `json:"total_rows"`
+	ID            string     `json:"id"`
+	Event         string     `json:"event"`
+	Entity        string     `json:"entity"`
+	EntityID      string     `json:"entity_id"`
+	Status        string     `json:"status"`
+	Attempts      int32      `json:"attempts"`
+	LastStatus    *int32     `json:"last_status"`
+	LastError     *string    `json:"last_error"`
+	CreatedAt     time.Time  `json:"created_at"`
+	NextAttemptAt time.Time  `json:"next_attempt_at"`
+	SentAt        *time.Time `json:"sent_at"`
+	DeadAt        *time.Time `json:"dead_at"`
+	About         string     `json:"about"`
+	TotalRows     int64      `json:"total_rows"`
 }
 
-// One page, newest first. about is the name of the product or collection, or Site.
+// One page, newest first. about names what the change is about: the product, collection or order, or the site.
 func (q *Queries) ListOutbox(ctx context.Context, arg ListOutboxParams) ([]ListOutboxRow, error) {
 	rows, err := q.db.Query(ctx, listOutbox, arg.Status, arg.PageOffset, arg.PageSize)
 	if err != nil {
@@ -207,6 +240,8 @@ func (q *Queries) ListOutbox(ctx context.Context, arg ListOutboxParams) ([]ListO
 			&i.LastError,
 			&i.CreatedAt,
 			&i.NextAttemptAt,
+			&i.SentAt,
+			&i.DeadAt,
 			&i.About,
 			&i.TotalRows,
 		); err != nil {

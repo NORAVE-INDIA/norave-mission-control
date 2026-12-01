@@ -51,6 +51,7 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "site.email_test_sent", label: "Customer email test sent" },
   { value: "price.applied", label: "Price applied on the store" },
   { value: "outbox.retried", label: "Store update retried" },
+  { value: "outbox.dismissed", label: "Store update dismissed" },
   { value: "amazon.checked", label: "Amazon check" },
   { value: "variant.amazon_sku_set", label: "Amazon SKU changed" },
   { value: "leads.saved", label: "Leads added" },
@@ -241,6 +242,10 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       return `The store took the new price of ${skus(item)}`;
     case "outbox.retried":
       return "Sent a store update again";
+    case "outbox.dismissed": {
+      const n = (item.after as { rows?: number } | null)?.rows ?? 1;
+      return n === 1 ? "Dismissed a store update that gave up" : `Dismissed ${n} store updates that gave up`;
+    }
     case "amazon.checked": {
       const a = item.after as { source?: string; status?: string; products?: number; differing?: number } | null;
       const from = a?.source === "api" ? "by reading Amazon" : "from an uploaded report";

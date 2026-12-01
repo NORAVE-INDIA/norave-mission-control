@@ -328,6 +328,37 @@ func (s *Service) Deliver(ctx context.Context, a Actor, id, on string, version i
 	return m, err
 }
 
+// CourierActor marks an order delivered when the courier's own scan says so (tracking step T4). Its id is no team
+// member's, and the order's timeline calls it Courier.
+var CourierActor = Actor{ID: "00000000-0000-4000-8000-000000000c41", Name: "Courier"}
+
+// ist is India's time, in which a delivery day is counted.
+var ist = time.FixedZone("IST", 5*60*60+30*60)
+
+// DeliverFromCourier moves every order whose parcel the courier has delivered to delivered, on the day of that scan,
+// through the same step a person presses (the rules, the audit row and the Delivered email). An order a person
+// moved in the meantime is skipped. It answers how many it moved; one that fails never stops the others.
+func (s *Service) DeliverFromCourier(ctx context.Context) (int, error) {
+	rows, err := s.q.OrdersDeliveredByCourier(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("read parcels the courier delivered: %w", err)
+	}
+	moved := 0
+	var errs []error
+	for _, r := range rows {
+		day := r.DeliveredAt.In(ist).Format(time.DateOnly)
+		if today := time.Now().In(ist).Format(time.DateOnly); day > today {
+			day = today
+		}
+		if _, err := s.Deliver(ctx, CourierActor, v(r.ID), day, int(v(r.Version))); err != nil {
+			errs = append(errs, fmt.Errorf("order %s: %w", v(r.ID), err))
+			continue
+		}
+		moved++
+	}
+	return moved, errors.Join(errs...)
+}
+
 // CorrectTracking changes a wrong courier or tracking number while the parcel is on its way, with a reason, and
 // asks the store to email the shopper the new one.
 func (s *Service) CorrectTracking(ctx context.Context, a Actor, id string, in TrackingInput) (Moved, error) {

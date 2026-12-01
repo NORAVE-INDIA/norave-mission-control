@@ -126,12 +126,14 @@ func Registry() []Integration {
 			Tester: RazorpayTester{},
 		},
 		{
-			Key: "shiprocket", Name: "Shiprocket", AvailableIn: "S10a",
-			Description: "Books couriers and tracks parcels.",
+			Key: ShiprocketKey, Name: "Shiprocket",
+			Description: "Follows every parcel, so the store shows shoppers where their order is on NORAVÉ's own page. Make an API user in Shiprocket under Settings, API (an email that is not your own sign in) and save its email and password here. The webhook token is any long secret you choose: type the same one in Shiprocket under Settings, API, Webhooks, with the store's address ending in /hooks/v1/parcels.",
 			Fields: []Field{
-				{Key: "email", Label: "Account email"},
-				{Key: "password", Label: "Password", Secret: true},
+				{Key: "email", Label: "API user email", Store: true},
+				{Key: "password", Label: "API user password", Secret: true, Store: true},
+				{Key: "webhook_token", Label: "Webhook token", Secret: true, Store: true},
 			},
+			Tester: ShiprocketTester{},
 		},
 		{
 			Key: ResendKey, Name: "Resend",

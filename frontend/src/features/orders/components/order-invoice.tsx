@@ -7,11 +7,14 @@ import { TitleIcon } from "@/components/shared/title-icon";
 import { buttonVariants } from "@/components/ui/button";
 import { useSession } from "@/features/auth/components/session-provider";
 import { apiUrl } from "@/lib/api/client";
+import { formatDay } from "@/lib/format";
+import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import type { OrderDetail } from "../api/schemas";
 
-/** The order's GST invoice (13c-1), issued when the order is packed. */
+/** The order's GST papers: the invoice issued when it is packed (13c-1), and the receipt and refund vouchers the store
+ * numbers when the money comes in and goes back (13c-4). */
 
 const BUTTON = "h-11 px-4 sm:h-9";
 const PRESS = "transition-transform duration-150 ease-out active:scale-[0.97]";
@@ -43,10 +46,12 @@ export function InvoicePart({ order }: { order: OrderDetail }) {
   const allowed = can("orders.fulfil") || can("invoices.view");
   const inv = order.invoice;
   const packed = AFTER_PACKING.has(order.status);
-  if (!inv && !packed) return null;
+  if (!inv && !packed && order.vouchers.length === 0) return null;
 
-  let body: React.ReactNode;
-  if (!allowed) {
+  let body: React.ReactNode = null;
+  if (!inv && !packed) {
+    body = null;
+  } else if (!allowed) {
     body = <p className="text-sm text-muted-foreground">Only owners, admins, operations and finance see and print the order&apos;s invoice.</p>;
   } else if (order.is_test) {
     body = (
@@ -78,9 +83,21 @@ export function InvoicePart({ order }: { order: OrderDetail }) {
     <section className="border-b border-border p-4 sm:p-5">
       <h3 className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
         <TitleIcon icon={FileText} />
-        Invoice
+        Invoice and receipts
       </h3>
-      <div className="grid gap-3">{body}</div>
+      <div className="grid gap-3">
+        {order.vouchers.length > 0 ? (
+          <ul className="grid gap-1" aria-label="Receipts">
+            {order.vouchers.map((v) => (
+              <li key={v.number} className="text-sm text-foreground">
+                {v.kind === "receipt" ? "Receipt" : "Refund voucher"} <span className="font-mono">{v.number}</span>
+                <span className="text-muted-foreground">, {formatPaise(v.amount_paise)} on {formatDay(v.issued_on)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {body}
+      </div>
     </section>
   );
 }

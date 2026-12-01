@@ -191,6 +191,27 @@ CREATE TABLE commerce.orders (
   track_url text
 );
 
+CREATE TABLE commerce.parcel_events (
+  id bigint,
+  order_id uuid,
+  awb text,
+  at timestamp with time zone,
+  step text,
+  city text,
+  activity text,
+  sr_status integer
+);
+
+CREATE TABLE commerce.parcels (
+  order_id uuid,
+  awb text,
+  step text,
+  expected_by timestamp with time zone,
+  latest_scan_at timestamp with time zone,
+  last_tracked_at timestamp with time zone,
+  updated_at timestamp with time zone
+);
+
 CREATE TABLE commerce.payment_events (
   id bigint,
   engine text,
@@ -245,4 +266,28 @@ CREATE TABLE commerce.sign_ins (
   method text,
   is_new boolean,
   at timestamp with time zone
+);
+
+CREATE TABLE commerce.track_links (
+  order_id uuid,
+  token text,
+  created_at timestamp with time zone
+);
+
+CREATE TABLE commerce.voucher_counters (
+  kind text,
+  fy text,
+  last integer
+);
+
+CREATE TABLE commerce.vouchers (
+  id uuid,
+  kind text,
+  number text,
+  fy text,
+  seq integer,
+  order_id uuid,
+  amount_paise bigint,
+  issued_on date,
+  created_at timestamp with time zone
 );

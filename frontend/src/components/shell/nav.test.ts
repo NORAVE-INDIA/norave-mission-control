@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { activeHref } from "./nav";
 
-const HREFS = ["/", "/products", "/site", "/media", "/site#menu", "/site#brand", "/invoices", "/invoices/seller"];
+const HREFS = ["/", "/products", "/site", "/media", "/site#menu", "/site#brand", "/invoices", "/invoices/seller", "/invoices/gst-returns"];
 
 describe("activeHref", () => {
   it("lights the part of Site content the person opened, not Site content itself", () => {
@@ -17,6 +17,7 @@ describe("activeHref", () => {
 
   it("lights Seller details, not Invoices, on the seller page; Invoices on its own pages", () => {
     expect(activeHref(HREFS, "/invoices/seller", "")).toBe("/invoices/seller");
+    expect(activeHref(HREFS, "/invoices/gst-returns", "")).toBe("/invoices/gst-returns");
     expect(activeHref(HREFS, "/invoices", "")).toBe("/invoices");
     expect(activeHref(HREFS, "/invoices/123", "")).toBe("/invoices");
   });
