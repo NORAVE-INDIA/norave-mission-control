@@ -760,6 +760,38 @@ func (q *Queries) LockInvoice(ctx context.Context, id string) (FinanceInvoice, e
 	return i, err
 }
 
+const orderInvoiceWithoutCopy = `-- name: OrderInvoiceWithoutCopy :one
+SELECT i.id FROM finance.invoices i
+WHERE lower(i.reference) = lower($1::text) AND i.status = 'issued' AND i.source = 'order'
+  AND NOT EXISTS (SELECT 1 FROM finance.invoice_copies c WHERE c.invoice_id = i.id)
+`
+
+// The order's issued invoice when the shopper's copy is still missing (no row when there is nothing to do).
+func (q *Queries) OrderInvoiceWithoutCopy(ctx context.Context, reference string) (string, error) {
+	row := q.db.QueryRow(ctx, orderInvoiceWithoutCopy, reference)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const saveInvoiceCopy = `-- name: SaveInvoiceCopy :exec
+INSERT INTO finance.invoice_copies (invoice_id, pdf)
+SELECT i.id, $1::bytea FROM finance.invoices i
+WHERE i.id = $2 AND i.status = 'issued' AND i.source = 'order'
+ON CONFLICT (invoice_id) DO NOTHING
+`
+
+type SaveInvoiceCopyParams struct {
+	Pdf []byte `json:"pdf"`
+	ID  string `json:"id"`
+}
+
+// The shopper's copy of an order's invoice (13c-3), kept once while it is issued; the store reads it.
+func (q *Queries) SaveInvoiceCopy(ctx context.Context, arg SaveInvoiceCopyParams) error {
+	_, err := q.db.Exec(ctx, saveInvoiceCopy, arg.Pdf, arg.ID)
+	return err
+}
+
 const setInvoicePDF = `-- name: SetInvoicePDF :execrows
 UPDATE finance.invoices SET pdf_key = $1, pdf_sha256 = $2
 WHERE id = $3 AND status = 'issued' AND pdf_key IS NULL
