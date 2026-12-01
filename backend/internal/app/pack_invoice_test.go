@@ -143,6 +143,23 @@ func TestPackInvoiceHTTP(t *testing.T) {
 		}
 	})
 
+	t.Run("dispatch makes the shopper's copy when packing could not", func(t *testing.T) {
+		id, number := order(false, variants[0], c.name("Invoice Hat"))
+		mustCode(t, "pack", pack(id), 200, "")
+		// As if the print after packing had failed: the copy is not there.
+		if _, err := e.mig.Exec(ctx, `DELETE FROM finance.invoice_copies c USING finance.invoices i WHERE c.invoice_id = i.id AND i.reference = $1`, number); err != nil {
+			t.Fatal(err)
+		}
+		if n, _ := shopperCopy(number); n != "" {
+			t.Fatalf("copy still there: %s", n)
+		}
+		awb := "QA" + randHex(6)
+		mustCode(t, "ship", c.ops.b.post("/v1/orders/"+id+"/ship", map[string]any{"courier": "Shiprocket", "tracking": awb, "version": version(id)}), 200, "")
+		if n, size := shopperCopy(number); n == "" || size < 1000 {
+			t.Errorf("no shopper's copy after dispatch: %q %d", n, size)
+		}
+	})
+
 	t.Run("who sees and prints the invoice", func(t *testing.T) {
 		for role, p := range map[string]*person{"owner": c.owner, "operations": c.ops, "finance": c.finance} {
 			r := p.b.get("/v1/orders/" + real + "/invoice")
