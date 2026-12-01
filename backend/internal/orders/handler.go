@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 )
 
@@ -72,20 +73,21 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 			httpapi.Fail(w, r, err)
 			return
 		}
-		how := "attachment"
-		if open {
-			how = "inline"
-		}
-		w.Header().Set("Content-Type", "application/pdf")
-		w.Header().Set("Content-Disposition", fmt.Sprintf("%s; filename=%q", how, p.FileName))
-		w.Header().Set("Content-Length", strconv.Itoa(len(p.Bytes)))
-		w.Header().Set("Cache-Control", "private, no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(p.Bytes)
+		sendPDF(w, p, open)
 	})
 	// Pack, dispatch and delivered (S10a1-1): owners, admins and operations.
 	fulfil := view.With(auth.Require(auth.PermOrdersFulfil))
+	// The piece labels for the boxes (13c-5): the people who pack. ?sheet=4x6 for a label printer, else A4.
+	fulfil.Get("/orders/{id}/piece-labels", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		p, err := s.PieceLabels(ctx, chi.URLParam(r, "id"), r.URL.Query().Get("sheet"))
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		sendPDF(w, p, r.URL.Query().Get("view") == "1")
+	})
 	fulfil.Post("/orders/{id}/pack", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Version int `json:"version" validate:"min=1"`
@@ -275,4 +277,19 @@ func IsLongRoute(r *http.Request) bool {
 		}
 	}
 	return false
+}
+
+// sendPDF answers with a printed paper: opened in the browser (view) or downloaded.
+func sendPDF(w http.ResponseWriter, p invoice.PDF, view bool) {
+	how := "attachment"
+	if view {
+		how = "inline"
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("%s; filename=%q", how, p.FileName))
+	w.Header().Set("Content-Length", strconv.Itoa(len(p.Bytes)))
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(p.Bytes)
 }

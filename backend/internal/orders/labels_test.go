@@ -1,0 +1,71 @@
+package orders
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+)
+
+func labelRow() dbq.OrderPieceLabelsRow {
+	s := func(v string) *string { return &v }
+	two, one := int32(2), int32(1)
+	return dbq.OrderPieceLabelsRow{
+		ProductName: s("Chelsea Boot"), Sku: s("NRV-CB-42-BLK"), Size: s("UK 8"), Colour: s("Black"), Quantity: &two,
+		PieceNos: []int32{7, 8}, BatchNumber: 1, ProductID: "p1", MrpPaise: 1_299_900,
+		NetQuantityCount: &one, NetQuantityUnit: s("pair"),
+		MadeOn: pgtype.Date{Time: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), Valid: true}, MadeKind: s("manufacture"),
+		MakerName: s("NORAVE"), MakerAddress: s("Workshop address"), CountryOfOrigin: "India",
+		CareName: s("NORAVÉ care"), CareEmail: s("care@norave.in"),
+	}
+}
+
+// One label per piece, each with its own piece number, and the declarations in words.
+func TestPieceLabelsOnePerPiece(t *testing.T) {
+	got, err := pieceLabels([]dbq.OrderPieceLabelsRow{labelRow()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Piece != "No. 07 of Batch 01" || got[1].Piece != "No. 08 of Batch 01" {
+		t.Fatalf("pieces: %+v", got)
+	}
+	if l := got[0]; l.Net != "1 pair" || l.Made != "Nov 2026" || l.MadeKind != "Manufactured" || l.MRPPaise != 1_299_900 {
+		t.Errorf("declarations: %+v", l)
+	}
+}
+
+// A product without its legal details refuses the whole print, naming the product and each missing detail.
+func TestPieceLabelsRefusedWithoutLegalDetails(t *testing.T) {
+	bare := labelRow()
+	bare.MakerAddress, bare.CareName, bare.MadeOn = nil, nil, pgtype.Date{}
+	gone := labelRow()
+	old := "Old Hat"
+	gone.ProductName, gone.ProductID = &old, ""
+	_, err := pieceLabels([]dbq.OrderPieceLabelsRow{labelRow(), bare, gone})
+	var p *httpapi.Problem
+	if !errors.As(err, &p) || p.Code != "LABEL_DETAILS_MISSING" {
+		t.Fatalf("got %v", err)
+	}
+	for _, want := range []string{"Chelsea Boot needs the month of making, the maker's name and address and consumer care details", "Old Hat is no longer in the catalogue"} {
+		if !strings.Contains(p.Message, want) {
+			t.Errorf("message %q lacks %q", p.Message, want)
+		}
+	}
+}
+
+func TestNetQuantity(t *testing.T) {
+	for _, tt := range []struct {
+		n    int32
+		unit string
+		want string
+	}{{1, "pair", "1 pair"}, {2, "unit", "2 pieces"}, {1, "set", "1 set"}, {1, "", "1 piece"}} {
+		if got := netQuantity(tt.n, tt.unit); got != tt.want {
+			t.Errorf("netQuantity(%d, %q) = %q, want %q", tt.n, tt.unit, got, tt.want)
+		}
+	}
+}

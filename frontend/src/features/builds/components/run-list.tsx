@@ -2,6 +2,7 @@
 
 import { memo } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { skeletonWidth, Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +12,18 @@ import { StateIcon } from "./state-icon";
 
 export const APP_LABEL = { mc: "Mission Control", store: "Store" } as const;
 
-type RowProps = { run: Run; selected: boolean; now: number; onSelect: (run: Run) => void };
+/** The branch a run builds from, as a chip: snug for "main", capped with an ellipsis for a long name (the whole name
+ * on hover and for screen readers). */
+export function BranchChip({ branch }: { branch: string }) {
+  return (
+    <Badge variant="outline" title={branch} className="max-w-28 justify-start font-normal text-muted-foreground sm:max-w-40">
+      <span className="sr-only">Branch </span>
+      <span className="truncate">{branch}</span>
+    </Badge>
+  );
+}
+
+type RowProps ={ run: Run; selected: boolean; now: number; onSelect: (run: Run) => void };
 
 const RunRow = memo(function RunRow({ run, selected, now, onSelect }: RowProps) {
   return (
@@ -29,10 +41,13 @@ const RunRow = memo(function RunRow({ run, selected, now, onSelect }: RowProps) 
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 text-sm text-foreground">{run.title}</span>
           <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-            {APP_LABEL[run.repo]} · {run.workflow} · {run.branch}
+            {APP_LABEL[run.repo]} · {run.workflow}
           </span>
         </span>
-        <span className="shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums">{ago(run.startedAt, now)}</span>
+        <span className="flex shrink-0 flex-col items-end gap-1.5 pt-0.5">
+          <span className="text-xs text-muted-foreground tabular-nums">{ago(run.startedAt, now)}</span>
+          {run.branch ? <BranchChip branch={run.branch} /> : null}
+        </span>
       </button>
     </li>
   );

@@ -231,6 +231,22 @@ LEFT JOIN catalog.products p ON p.id = v.product_id
 WHERE l.order_id = sqlc.arg(order_id)::uuid
 ORDER BY l.created_at, l.id;
 
+-- name: OrderPieceLabels :many
+-- What each piece's own label prints (13c-5, Legal Metrology): the line as bought, the variant's MRP today (its price
+-- when it has none) and the product's legal details, the same ones the store's product page shows.
+SELECT l.product_name, l.sku, l.size, l.colour, l.quantity,
+       COALESCE(l.piece_nos, '{}')::int[] AS piece_nos, COALESCE(b.number, 0)::int AS batch_number,
+       COALESCE(v.product_id::text, '')::text AS product_id,
+       COALESCE(v.mrp_paise, v.price_paise, l.unit_price_paise)::bigint AS mrp_paise,
+       p.net_quantity_count, p.net_quantity_unit, p.made_on, p.made_kind, p.maker_name, p.maker_address,
+       COALESCE(p.country_of_origin, '')::text AS country_of_origin, p.care_name, p.care_phone, p.care_email
+FROM commerce.order_lines l
+LEFT JOIN catalog.batches b ON b.id = l.batch_id
+LEFT JOIN catalog.variants v ON v.id = l.variant_id
+LEFT JOIN catalog.products p ON p.id = v.product_id
+WHERE l.order_id = sqlc.arg(order_id)::uuid
+ORDER BY l.created_at, l.id;
+
 -- name: OrderVouchers :many
 -- The order's GST receipt and refund vouchers, numbered by the store (13c-4).
 SELECT kind, number, amount_paise, issued_on FROM commerce.vouchers WHERE order_id = sqlc.arg(order_id)::uuid ORDER BY created_at;
