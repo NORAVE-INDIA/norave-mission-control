@@ -51,7 +51,7 @@ func TestPieceLabelsRefusedWithoutLegalDetails(t *testing.T) {
 	if !errors.As(err, &p) || p.Code != "LABEL_DETAILS_MISSING" {
 		t.Fatalf("got %v", err)
 	}
-	for _, want := range []string{"Chelsea Boot needs the month of making, the maker's name and address and consumer care details", "Old Hat is no longer in the catalogue"} {
+	for _, want := range []string{"Chelsea Boot needs the month of making, the maker's name and address and consumer care details", "Old Hat is no longer in the catalogue, so its label cannot be printed."} {
 		if !strings.Contains(p.Message, want) {
 			t.Errorf("message %q lacks %q", p.Message, want)
 		}

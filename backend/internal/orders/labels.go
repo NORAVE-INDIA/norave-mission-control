@@ -55,11 +55,11 @@ func (s *Service) PieceLabels(ctx context.Context, id, sheet string) (invoice.PD
 // pieceLabels is one label per piece, or what to fill in first.
 func pieceLabels(rows []dbq.OrderPieceLabelsRow) ([]invoicepdf.PieceLabel, error) {
 	var out []invoicepdf.PieceLabel
-	var missing []string
+	var missing, gone []string
 	for _, r := range rows {
 		name := v(r.ProductName)
 		if r.ProductID == "" {
-			missing = append(missing, name+" is no longer in the catalogue")
+			gone = append(gone, name)
 			continue
 		}
 		if lack := lacking(r); len(lack) > 0 {
@@ -84,9 +84,15 @@ func pieceLabels(rows []dbq.OrderPieceLabelsRow) ([]invoicepdf.PieceLabel, error
 			out = append(out, piece)
 		}
 	}
+	var why []string
+	if len(gone) > 0 {
+		why = append(why, joinWords(gone)+" is no longer in the catalogue, so its label cannot be printed.")
+	}
 	if len(missing) > 0 {
-		return nil, problem(http.StatusUnprocessableEntity, "LABEL_DETAILS_MISSING",
-			"Fill in the product's legal details first, in Products: "+strings.Join(missing, "; ")+".")
+		why = append(why, "Fill in the legal details in Products first: "+strings.Join(missing, "; ")+".")
+	}
+	if len(why) > 0 {
+		return nil, problem(http.StatusUnprocessableEntity, "LABEL_DETAILS_MISSING", strings.Join(why, " "))
 	}
 	if len(out) == 0 {
 		return nil, problem(http.StatusConflict, "NO_PIECES", "This order has no pieces to label.")
