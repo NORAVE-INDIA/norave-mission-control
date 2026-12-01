@@ -3,6 +3,7 @@
 import { ExternalLink, PackageCheck } from "lucide-react";
 import { useId, useState } from "react";
 
+import { DateField } from "@/components/shared/date-field";
 import { FormModal } from "@/components/shared/form-modal";
 import { PriceInput } from "@/components/shared/price-input";
 import { PxSelect } from "@/components/shared/px-select";
@@ -283,7 +284,7 @@ function ShippedStep({ order, allowed, onDone }: { order: OrderDetail; allowed: 
           <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
             <div className="grid gap-1.5">
               <Label htmlFor={`${id}-d`}>Day it arrived</Label>
-              <Input id={`${id}-d`} type="date" value={day} max={todayIst()} disabled={deliver.isPending} aria-invalid={!!errors.delivered_on} aria-describedby={`${id}-dn`} onChange={(e) => setDay(e.target.value)} className="h-11 w-44 sm:h-9" />
+              <DateField id={`${id}-d`} label="Day it arrived" value={day} max={todayIst()} disabled={deliver.isPending} invalid={!!errors.delivered_on} describedBy={`${id}-dn`} onChange={setDay} className="w-44" />
             </div>
             <Button type="submit" className={BUTTON} disabled={deliver.isPending || !day}>
               {deliver.isPending ? "Saving" : "Mark delivered"}

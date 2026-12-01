@@ -109,6 +109,9 @@ type FieldView struct {
 	Set    bool    `json:"set"`
 	Hint   *string `json:"hint"`
 	Value  *string `json:"value,omitempty"`
+	// Optional may stay empty; Email is an email address.
+	Optional bool `json:"optional"`
+	Email    bool `json:"email"`
 }
 
 // View is one integration as the screen shows it.
@@ -185,7 +188,7 @@ func (s *Service) view(in Integration, byKey map[string]dbq.VaultItem, testBy ma
 		v.Status, v.AvailableIn = "later", &step
 	}
 	for _, f := range in.Fields {
-		fv := FieldView{Key: f.Key, Label: f.Label, Secret: f.Secret}
+		fv := FieldView{Key: f.Key, Label: f.Label, Secret: f.Secret, Optional: f.Optional, Email: f.Email}
 		if it, ok := byKey[in.ItemKey(f)]; ok {
 			fv.Set, fv.Hint = true, it.Hint
 			if !f.Secret {
