@@ -179,9 +179,10 @@ function ParcelFacts({ order }: { order: OrderDetail }) {
       {order.charge_paise !== null ? <Fact label="Courier charged"><span className="tabular-nums">{formatPaise(order.charge_paise)}</span></Fact> : null}
       {order.tracking_url ? (
         <a href={order.tracking_url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1.5 self-start text-sm text-foreground underline underline-offset-4 sm:min-h-9">
-          Open the courier&apos;s tracking <ExternalLink aria-hidden strokeWidth={1.5} className="size-3.5" />
+          Courier&apos;s page <ExternalLink aria-hidden strokeWidth={1.5} className="size-3.5" />
         </a>
       ) : null}
+      {order.tracking ? <p className="text-xs text-muted-foreground">For the team only. Shoppers never see the courier: every email and store page leads them to their order on the store.</p> : null}
     </dl>
   );
 }
