@@ -843,6 +843,12 @@ type ContentPublicDeliveryV1 struct {
 	ReadyMaxDays int32 `json:"ready_max_days"`
 }
 
+type ContentPublicOrderInvoicesV1 struct {
+	OrderNumber string  `json:"order_number"`
+	Number      *string `json:"number"`
+	Pdf         []byte  `json:"pdf"`
+}
+
 type ContentPublicSiteV1 struct {
 	Version     int32      `json:"version"`
 	Payload     []byte     `json:"payload"`
@@ -931,6 +937,12 @@ type FinanceInvoice struct {
 	CancelledBy     *string     `json:"cancelled_by"`
 	CancelledByName *string     `json:"cancelled_by_name"`
 	CancelledAt     *time.Time  `json:"cancelled_at"`
+}
+
+type FinanceInvoiceCopy struct {
+	InvoiceID string    `json:"invoice_id"`
+	Pdf       []byte    `json:"pdf"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type FinanceInvoiceCounter struct {

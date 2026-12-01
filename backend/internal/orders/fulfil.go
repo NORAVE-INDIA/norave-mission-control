@@ -258,7 +258,17 @@ func (s *Service) Ship(ctx context.Context, a Actor, id string, in ShipInput) (M
 		return problem(http.StatusConflict, "ALREADY_SHIPPED", "This order was already dispatched with "+o.Courier+", tracking number "+o.Awb+
 			". To change it, use Correct the tracking.")
 	}
-	return s.move(ctx, id, "packed", "shipped", onHold, sameParcel, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
+	ready := func(o dbq.OrderForFulfilRow) error {
+		if err := onHold(o); err != nil {
+			return err
+		}
+		// The On its way email carries the invoice, so its shopper's copy is made now if packing could not (13c-3).
+		if s.inv != nil && !v(o.IsTest) {
+			s.inv.ShopperCopy(ctx, v(o.Number))
+		}
+		return nil
+	}
+	return s.move(ctx, id, "packed", "shipped", ready, sameParcel, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
 		var url *string
 		if link != "" {
 			url = &link

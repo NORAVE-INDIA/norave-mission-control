@@ -68,6 +68,10 @@ func TestPackInvoiceHTTP(t *testing.T) {
 	pack := func(id string) *resp {
 		return c.ops.b.post("/v1/orders/"+id+"/pack", map[string]any{"version": version(id)})
 	}
+	shopperCopy := func(order string) (number string, size int) {
+		_ = e.mig.QueryRow(ctx, `SELECT number, octet_length(pdf) FROM content_public.order_invoices_v1 WHERE order_number = $1`, order).Scan(&number, &size)
+		return number, size
+	}
 	issued := func(number string) int {
 		return e.queryInt(`SELECT count(*) FROM finance.invoices WHERE lower(reference) = lower($1) AND status = 'issued'`, number)
 	}
@@ -104,6 +108,10 @@ func TestPackInvoiceHTTP(t *testing.T) {
 		}
 		if want := site.BrandName(payload); brand != want {
 			t.Errorf("brand kept on the invoice = %q, want %q", brand, want)
+		}
+		// The store reads the shopper's copy by order number (13c-3).
+		if number, size := shopperCopy(realNo); number != invoiceNo || size < 1000 {
+			t.Errorf("shopper's copy for %s: %q, %d bytes", realNo, number, size)
 		}
 	})
 
@@ -194,6 +202,9 @@ func TestPackInvoiceHTTP(t *testing.T) {
 		}
 		if status != "cancelled" || !strings.Contains(reason, "Shopper changed their mind") {
 			t.Errorf("invoice after cancel: %s %q", status, reason)
+		}
+		if number, _ := shopperCopy(realNo); number != "" {
+			t.Errorf("the store still sees cancelled invoice %s", number)
 		}
 		if d := c.owner.b.get("/v1/orders/" + real); d.str("invoice", "status") != "cancelled" {
 			t.Errorf("order shows invoice %s", d.body)
