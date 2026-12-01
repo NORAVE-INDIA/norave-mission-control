@@ -11,6 +11,8 @@ package returns
 import (
 	"sort"
 	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
 )
 
 // B2CLLimitPaise is the invoice value above which a sale to an unregistered buyer in another state is reported
@@ -70,14 +72,16 @@ type InvoiceRate struct {
 	Date         string `json:"date"`
 	InvoicePaise int64  `json:"invoice_paise"`
 	POS          string `json:"place_of_supply"`
+	PlaceName    string `json:"place_name"`
 	RateBP       int    `json:"rate_bp"`
 	Tax
 }
 
 // StateRate is a total for one place of supply and rate: Table 7 (B2C small).
 type StateRate struct {
-	POS    string `json:"place_of_supply"`
-	RateBP int    `json:"rate_bp"`
+	POS       string `json:"place_of_supply"`
+	PlaceName string `json:"place_name"`
+	RateBP    int    `json:"rate_bp"`
 	Tax
 }
 
@@ -110,6 +114,7 @@ type DocRow struct {
 // StateTax is a GSTR-3B Table 3.2 row: sales to unregistered buyers in one other state.
 type StateTax struct {
 	POS          string `json:"place_of_supply"`
+	PlaceName    string `json:"place_name"`
 	TaxablePaise int64  `json:"taxable_paise"`
 	IGSTPaise    int64  `json:"igst_paise"`
 }
@@ -175,7 +180,8 @@ func Build(month string, lines []Line, series []Series) Report {
 		k := invRate{l.Number, l.RateBP}
 		row := m[k]
 		if row == nil {
-			row = &InvoiceRate{Number: l.Number, Date: l.Date.Format(time.DateOnly), InvoicePaise: l.InvoicePaise, POS: l.POS, RateBP: l.RateBP}
+			row = &InvoiceRate{Number: l.Number, Date: l.Date.Format(time.DateOnly), InvoicePaise: l.InvoicePaise, POS: l.POS,
+				PlaceName: gst.StateName(l.POS), RateBP: l.RateBP}
 			if withBuyer {
 				row.GSTIN, row.Buyer = l.GSTIN, l.Buyer
 			}
@@ -224,7 +230,7 @@ func Build(month string, lines []Line, series []Series) Report {
 			k := posRate{l.POS, l.RateBP}
 			row := b2cs[k]
 			if row == nil {
-				row = &StateRate{POS: l.POS, RateBP: l.RateBP}
+				row = &StateRate{POS: l.POS, PlaceName: gst.StateName(l.POS), RateBP: l.RateBP}
 				b2cs[k] = row
 			}
 			row.add(l)
@@ -232,7 +238,7 @@ func Build(month string, lines []Line, series []Series) Report {
 		if !registered && l.Interstate {
 			st := states[l.POS]
 			if st == nil {
-				st = &StateTax{POS: l.POS}
+				st = &StateTax{POS: l.POS, PlaceName: gst.StateName(l.POS)}
 				states[l.POS] = st
 			}
 			st.TaxablePaise += l.TaxablePaise
