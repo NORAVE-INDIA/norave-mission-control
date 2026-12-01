@@ -36,10 +36,10 @@ func TestParcelsFromTheCourier(t *testing.T) {
 		t.Fatalf("make a shipped test order: %v", err)
 	}
 	for _, q := range []string{
-		`INSERT INTO commerce.parcels (order_id, awb, step) VALUES ($1::uuid, 'X', 'delivered')`,
-		`INSERT INTO commerce.parcel_events (order_id, at, step, city, activity, sr_status) VALUES
-		   ($1::uuid, now() - interval '30 hours', 'on_the_road', 'Delhi', 'Bag Received at Facility', 18),
-		   ($1::uuid, now() - interval '26 hours', 'delivered', 'Noida', 'Delivered to the shopper', 7)`,
+		`INSERT INTO commerce.parcels (order_id, awb, step) SELECT id, awb, 'delivered' FROM commerce.orders WHERE id = $1::uuid`,
+		`INSERT INTO commerce.parcel_events (order_id, awb, at, step, city, activity, sr_status) SELECT $1::uuid, o.awb, t.at, t.step, t.city, t.act, t.sr
+		   FROM commerce.orders o, (VALUES (now() - interval '30 hours', 'on_the_road', 'Delhi', 'Bag Received at Facility', 18),
+		     (now() - interval '26 hours', 'delivered', 'Noida', 'Delivered to the shopper', 7)) AS t(at, step, city, act, sr) WHERE o.id = $1::uuid`,
 		`INSERT INTO commerce.track_links (order_id, token) VALUES ($1::uuid, 'testkeytestkeytestkeytestkeytestkey1')`,
 	} {
 		if _, err := store.Exec(ctx, q, id); err != nil {
@@ -80,7 +80,10 @@ func TestParcelsFromTheCourier(t *testing.T) {
 	if moved, err := svc.DeliverFromCourier(ctx); err != nil || moved != 0 {
 		t.Errorf("a second run moves nothing: %d %v", moved, err)
 	}
-	if r := viewer.b.get("/v1/orders/" + id); r.code != 200 || r.json["parcel"] == nil {
-		t.Errorf("a viewer sees where the parcel is too: %d", r.code)
+	vr := viewer.b.get("/v1/orders/" + id)
+	vp, _ := vr.json["parcel"].(map[string]any)
+	ve, _ := vp["events"].([]any)
+	if vr.code != 200 || vp["step"] != "delivered" || len(ve) != 2 || ve[0].(map[string]any)["activity"] != "" || vr.str("tracking_url") != "" {
+		t.Errorf("a viewer sees our steps and towns, never the courier's page or words: %s", vr.body)
 	}
 }

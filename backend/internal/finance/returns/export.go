@@ -25,6 +25,15 @@ var (
 // uqc is the unit as the GST portal names it.
 var uqc = map[string]string{"NOS": "NOS-NUMBERS", "PRS": "PRS-PAIRS", "SET": "SET-SETS"}
 
+// text keeps a typed name or description from being read as a spreadsheet formula when the file is opened in Excel
+// or Sheets: a cell starting with =, +, - or @ gets a leading apostrophe, which the spreadsheet does not show.
+func text(s string) string {
+	if s != "" && strings.ContainsRune("=+-@", rune(s[0])) {
+		return "'" + s
+	}
+	return s
+}
+
 // Rupees is paise as the tool takes money: rupees with two decimals, no symbol or commas.
 func Rupees(paise int64) string {
 	sign := ""
@@ -86,7 +95,7 @@ func Zip(r Report) ([]byte, error) {
 func b2bRows(in []InvoiceRate) [][]string {
 	out := make([][]string, 0, len(in))
 	for _, r := range in {
-		out = append(out, []string{r.GSTIN, r.Buyer, r.Number, toolDate(r.Date), Rupees(r.InvoicePaise), Place(r.POS), "N", "", "Regular B2B", "",
+		out = append(out, []string{r.GSTIN, text(r.Buyer), r.Number, toolDate(r.Date), Rupees(r.InvoicePaise), Place(r.POS), "N", "", "Regular B2B", "",
 			Rate(r.RateBP), Rupees(r.TaxablePaise), "0.00"})
 	}
 	return out
@@ -123,7 +132,7 @@ func hsnCSV(in []HSNRow) [][]string {
 		if unit == "" {
 			unit = "OTH-OTHERS"
 		}
-		out = append(out, []string{r.HSN, r.Description, unit, strconv.Itoa(r.Quantity), Rupees(r.TotalPaise), Rate(r.RateBP), Rupees(r.TaxablePaise),
+		out = append(out, []string{r.HSN, text(r.Description), unit, strconv.Itoa(r.Quantity), Rupees(r.TotalPaise), Rate(r.RateBP), Rupees(r.TaxablePaise),
 			Rupees(r.IGSTPaise), Rupees(r.CGSTPaise), Rupees(r.SGSTPaise), "0.00"})
 	}
 	return out

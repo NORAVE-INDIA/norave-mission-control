@@ -786,6 +786,7 @@ type CommerceParcel struct {
 	Awb           *string            `json:"awb"`
 	Step          *string            `json:"step"`
 	ExpectedBy    pgtype.Timestamptz `json:"expected_by"`
+	LatestScanAt  pgtype.Timestamptz `json:"latest_scan_at"`
 	LastTrackedAt pgtype.Timestamptz `json:"last_tracked_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 }
@@ -793,6 +794,7 @@ type CommerceParcel struct {
 type CommerceParcelEvent struct {
 	ID       *int64             `json:"id"`
 	OrderID  *string            `json:"order_id"`
+	Awb      *string            `json:"awb"`
 	At       pgtype.Timestamptz `json:"at"`
 	Step     *string            `json:"step"`
 	City     *string            `json:"city"`

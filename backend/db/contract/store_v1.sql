@@ -194,6 +194,7 @@ CREATE TABLE commerce.orders (
 CREATE TABLE commerce.parcel_events (
   id bigint,
   order_id uuid,
+  awb text,
   at timestamp with time zone,
   step text,
   city text,
@@ -206,6 +207,7 @@ CREATE TABLE commerce.parcels (
   awb text,
   step text,
   expected_by timestamp with time zone,
+  latest_scan_at timestamp with time zone,
   last_tracked_at timestamp with time zone,
   updated_at timestamp with time zone
 );

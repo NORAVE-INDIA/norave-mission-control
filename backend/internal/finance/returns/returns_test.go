@@ -97,6 +97,7 @@ func TestEmptyMonth(t *testing.T) {
 
 func TestToolFormats(t *testing.T) {
 	for _, c := range [][2]string{{Rupees(12345), "123.45"}, {Rupees(5), "0.05"}, {Rupees(0), "0.00"}, {Rate(500), "5"}, {Rate(1800), "18"},
+		{text("=HYPERLINK(1)"), "'=HYPERLINK(1)"}, {text("-x"), "'-x"}, {text("Asha"), "Asha"}, {text(""), ""},
 		{Place("03"), "03-Punjab"}, {Place("35"), "35-Andaman & Nicobar Islands"}, {toolDate("2026-12-02"), "02-Dec-2026"}} {
 		if c[0] != c[1] {
 			t.Errorf("got %q, want %q", c[0], c[1])

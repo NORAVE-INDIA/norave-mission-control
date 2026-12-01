@@ -692,7 +692,8 @@ func (q *Queries) OrderNotes(ctx context.Context, orderID string) ([]OrderNotesR
 }
 
 const orderParcel = `-- name: OrderParcel :one
-SELECT step, expected_by, last_tracked_at FROM commerce.parcels WHERE order_id = $1::uuid
+SELECT p.step, p.expected_by, p.last_tracked_at FROM commerce.parcels p JOIN commerce.orders o ON o.id = p.order_id
+WHERE p.order_id = $1::uuid AND lower(p.awb) = lower(o.awb)
 `
 
 type OrderParcelRow struct {
@@ -702,6 +703,7 @@ type OrderParcelRow struct {
 }
 
 // Where the order's parcel is, from the courier's scans the store keeps (tracking step T4).
+// Only for the order's current tracking number: a corrected number starts over.
 func (q *Queries) OrderParcel(ctx context.Context, orderID string) (OrderParcelRow, error) {
 	row := q.db.QueryRow(ctx, orderParcel, orderID)
 	var i OrderParcelRow
@@ -710,7 +712,8 @@ func (q *Queries) OrderParcel(ctx context.Context, orderID string) (OrderParcelR
 }
 
 const orderParcelEvents = `-- name: OrderParcelEvents :many
-SELECT at, step, city, activity FROM commerce.parcel_events WHERE order_id = $1::uuid ORDER BY at DESC LIMIT 50
+SELECT e.at, e.step, e.city, e.activity FROM commerce.parcel_events e JOIN commerce.orders o ON o.id = e.order_id
+WHERE e.order_id = $1::uuid AND lower(e.awb) = lower(o.awb) ORDER BY e.at DESC LIMIT 50
 `
 
 type OrderParcelEventsRow struct {
@@ -1013,7 +1016,8 @@ SELECT o.id, o.version,
                 coalesce(o.shipped_at, '-infinity'::timestamptz))::timestamptz AS delivered_at
 FROM commerce.parcels p
 JOIN commerce.orders o ON o.id = p.order_id
-WHERE p.step = 'delivered' AND o.status = 'shipped'
+WHERE p.step = 'delivered' AND o.status = 'shipped' AND lower(p.awb) = lower(o.awb)
+ORDER BY p.updated_at
 LIMIT 100
 `
 
@@ -1023,7 +1027,8 @@ type OrdersDeliveredByCourierRow struct {
 	DeliveredAt time.Time `json:"delivered_at"`
 }
 
-// Orders still on their way whose parcel the courier has delivered, with the day of that scan in IST.
+// Orders still on their way whose parcel, under the order's current tracking number, the courier has delivered,
+// oldest first, with the day of that scan.
 // The day is never before the day it was dispatched in Mission Control, which the delivered step refuses.
 func (q *Queries) OrdersDeliveredByCourier(ctx context.Context) ([]OrdersDeliveredByCourierRow, error) {
 	rows, err := q.db.Query(ctx, ordersDeliveredByCourier)
