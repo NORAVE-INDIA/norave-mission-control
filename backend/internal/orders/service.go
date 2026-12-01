@@ -206,6 +206,27 @@ type Detail struct {
 	Invoice *invoice.OrderInvoice `json:"invoice"`
 	// Vouchers are the receipt for the money and the refund voucher when it went back (13c-4), numbered by the store.
 	Vouchers []Voucher `json:"vouchers"`
+	// Parcel is where the parcel is from the courier's scans (tracking step T4); nil before the first scan.
+	Parcel *Parcel `json:"parcel"`
+	// TrackKey opens the shopper's own tracking page, once the On its way email was written.
+	TrackKey string `json:"track_key"`
+}
+
+// Parcel is the parcel's progress for the team: our step, the expected day, when the store last heard, and every
+// scan with the courier's own words.
+type Parcel struct {
+	Step          string        `json:"step"`
+	ExpectedBy    *time.Time    `json:"expected_by"`
+	LastTrackedAt *time.Time    `json:"last_tracked_at"`
+	Events        []ParcelEvent `json:"events"`
+}
+
+// ParcelEvent is one scan.
+type ParcelEvent struct {
+	At       time.Time `json:"at"`
+	Step     string    `json:"step"`
+	City     string    `json:"city"`
+	Activity string    `json:"activity"`
 }
 
 // Voucher is a GST receipt or refund voucher of the order.
@@ -342,6 +363,8 @@ func byName(actor, name string) string {
 		return "Store"
 	case actor == "shopper":
 		return "Shopper"
+	case actor == "mc:"+CourierActor.ID:
+		return CourierActor.Name
 	case strings.HasPrefix(actor, "mc:"):
 		return "A former team member"
 	}
@@ -448,5 +471,33 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 	for _, r := range vouchers {
 		d.Vouchers = append(d.Vouchers, Voucher{Kind: v(r.Kind), Number: v(r.Number), AmountPaise: v(r.AmountPaise), IssuedOn: r.IssuedOn.Time})
 	}
+	if err := s.parcel(ctx, &d, id); err != nil {
+		return Detail{}, err
+	}
 	return d, nil
+}
+
+// parcel adds where the parcel is and the shopper's tracking key, when there are any.
+func (s *Service) parcel(ctx context.Context, d *Detail, id string) error {
+	if key, err := s.q.OrderTrackKey(ctx, id); err == nil {
+		d.TrackKey = v(key)
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("order tracking key: %w", err)
+	}
+	p, err := s.q.OrderParcel(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("order parcel: %w", err)
+	}
+	events, err := s.q.OrderParcelEvents(ctx, id)
+	if err != nil {
+		return fmt.Errorf("order parcel scans: %w", err)
+	}
+	d.Parcel = &Parcel{Step: v(p.Step), ExpectedBy: atOrNil(p.ExpectedBy), LastTrackedAt: atOrNil(p.LastTrackedAt), Events: make([]ParcelEvent, 0, len(events))}
+	for _, e := range events {
+		d.Parcel.Events = append(d.Parcel.Events, ParcelEvent{At: at(e.At), Step: v(e.Step), City: v(e.City), Activity: v(e.Activity)})
+	}
+	return nil
 }

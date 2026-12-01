@@ -234,3 +234,24 @@ ORDER BY l.created_at, l.id;
 -- name: OrderVouchers :many
 -- The order's GST receipt and refund vouchers, numbered by the store (13c-4).
 SELECT kind, number, amount_paise, issued_on FROM commerce.vouchers WHERE order_id = sqlc.arg(order_id)::uuid ORDER BY created_at;
+
+-- name: OrderParcel :one
+-- Where the order's parcel is, from the courier's scans the store keeps (tracking step T4).
+SELECT step, expected_by, last_tracked_at FROM commerce.parcels WHERE order_id = sqlc.arg(order_id)::uuid;
+
+-- name: OrderParcelEvents :many
+-- The parcel's scans for the team, the courier's own words included, the newest first.
+SELECT at, step, city, activity FROM commerce.parcel_events WHERE order_id = sqlc.arg(order_id)::uuid ORDER BY at DESC LIMIT 50;
+
+-- name: OrderTrackKey :one
+-- The key of the order's emailed tracking link, for "See it as the shopper does".
+SELECT token FROM commerce.track_links WHERE order_id = sqlc.arg(order_id)::uuid;
+
+-- name: OrdersDeliveredByCourier :many
+-- Orders still on their way whose parcel the courier has delivered, with the day of that scan in IST.
+SELECT o.id, o.version,
+       coalesce((SELECT max(e.at) FROM commerce.parcel_events e WHERE e.order_id = o.id AND e.step = 'delivered'), p.updated_at)::timestamptz AS delivered_at
+FROM commerce.parcels p
+JOIN commerce.orders o ON o.id = p.order_id
+WHERE p.step = 'delivered' AND o.status = 'shipped'
+LIMIT 100;
