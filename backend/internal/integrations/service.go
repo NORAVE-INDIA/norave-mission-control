@@ -327,7 +327,7 @@ func (s *Service) Save(ctx context.Context, actor Actor, key string, typed map[s
 		}
 		return audit.Record(ctx, q, audit.Entry{
 			ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionIntegrationSaved,
-			Entity: audit.EntityIntegration, EntityID: in.Key, After: map[string]any{"changed": changed},
+			Entity: audit.EntityIntegration, EntityID: in.Key, After: map[string]any{"integration": in.Name, "changed": changed},
 		})
 	})
 	if err != nil {
