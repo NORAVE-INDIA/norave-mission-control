@@ -68,7 +68,9 @@ func TestCameBackHTTP(t *testing.T) {
 		}
 		return false
 	}
-	post := func(p *person, step string, body map[string]any) *resp { return p.b.post("/v1/orders/"+id+"/"+step, body) }
+	post := func(p *person, step string, body map[string]any) *resp {
+		return p.b.post("/v1/orders/"+id+"/"+step, body)
+	}
 
 	t.Run("marked once by the people who pack, with its reason", func(t *testing.T) {
 		if listed()["long_on_road"] != true {
