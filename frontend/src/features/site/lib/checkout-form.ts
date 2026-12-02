@@ -20,7 +20,7 @@ export const CHECKOUT_DEFAULTS = {
   note2_title: "Free delivery",
   note2_line: "Packed by hand and sent to your door. [How delivery works](/pages/shipping)",
   note3_title: "Full refund",
-  note3_line: "Cancel any time until we pack it. [How refunds work](/pages/refunds)",
+  note3_line: "Cancel any time until your order leaves us. [How refunds work](/pages/refunds)",
   pay_line: "UPI, cards and netbanking, secured by Razorpay.",
   closing: "Made in small batches. Each piece is numbered.",
 } as const;
