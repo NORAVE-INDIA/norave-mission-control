@@ -1,5 +1,6 @@
 "use client";
 
+import { NewsPart, RowDot } from "@/features/news/components/news-bits";
 import { ChevronDown, RotateCw, Send } from "lucide-react";
 import { memo, useId, useRef, useState } from "react";
 
@@ -44,6 +45,7 @@ const DeadRow = memo(function DeadRow({ item, busy, canManage, onSettle }: RowPr
           >
             {open ? "Hide details" : "Show details"}
             <ChevronDown aria-hidden className={cn("size-3.5 transition-transform motion-reduce:transition-none", open && "rotate-180")} strokeWidth={1.5} />
+            <RowDot tab="/system" row={item.id} />
           </button>
         </div>
         {canManage ? (
@@ -57,7 +59,9 @@ const DeadRow = memo(function DeadRow({ item, busy, canManage, onSettle }: RowPr
           </div>
         ) : null}
       </div>
-      <dl id={detailsId} hidden={!open} className="mt-2 grid gap-x-6 gap-y-2 text-xs sm:grid-cols-2">
+      {/* Its news is seen once the details are open (Blinking Dot); closed, the part and its dot are hidden. */}
+      <NewsPart row={item.id} part="details" className={open ? "mt-2" : "hidden"}>
+      <dl id={detailsId} hidden={!open} className="grid gap-x-6 gap-y-2 pr-6 text-xs sm:grid-cols-2">
         <Detail label="What it does" value={eventMeaning(item.event)} wide />
         <Detail label="Made" value={formatStamp(item.created_at)} />
         <Detail label="Gave up" value={item.gave_up_at ? formatStamp(item.gave_up_at) : "Unknown"} />
@@ -66,6 +70,7 @@ const DeadRow = memo(function DeadRow({ item, busy, canManage, onSettle }: RowPr
         <Detail label="If you retry" value="It is sent once more now, then every 30 minutes until the store takes it." wide />
         <Detail label="If you dismiss" value="It is never sent. It stays in the records, and the audit log says who dismissed it." wide />
       </dl>
+      </NewsPart>
     </li>
   );
 });

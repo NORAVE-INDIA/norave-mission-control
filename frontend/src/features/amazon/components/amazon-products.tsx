@@ -1,5 +1,6 @@
 "use client";
 
+import { RowDot } from "@/features/news/components/news-bits";
 import { PackageSearch } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -40,9 +41,12 @@ const Differences = memo(function Differences({ row }: { row: AmazonProductRow }
 
 function NameLink({ row }: { row: AmazonProductRow }) {
   return (
-    <Link href={`/amazon/products/${row.product_id}`} className="font-medium text-foreground underline-offset-4 hover:underline">
-      {row.name}
-    </Link>
+    <span className="flex items-center gap-2">
+      <Link href={`/amazon/products/${row.product_id}`} className="font-medium text-foreground underline-offset-4 hover:underline">
+        {row.name}
+      </Link>
+      <RowDot tab="/amazon" row={row.product_id} />
+    </span>
   );
 }
 

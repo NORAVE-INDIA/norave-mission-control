@@ -43,6 +43,7 @@ import { SeoSection } from "./seo-section";
 import { StarButton } from "./star-button";
 import { StockSection } from "./stock-section";
 import { VariantsSection } from "./variants-section";
+import { NewsPart } from "@/features/news/components/news-bits";
 
 /** Why the fields are switched off, in a sentence. null when the person can edit. */
 export function readOnlyReason(product: Product, canManage: boolean): string | null {
@@ -188,7 +189,9 @@ export function ProductEditorBody({ product }: { product: Product }) {
           <BasicsSection product={product} disabled={sectionsOff} />
           <ImagesSection product={product} disabled={!editable} />
           <ProductLooksSection productId={product.id} disabled={!editable} />
-          <VariantsSection product={product} disabled={!editable} />
+          <NewsPart row={product.id} part="sizes">
+            <VariantsSection product={product} disabled={!editable} />
+          </NewsPart>
           <PricesSection product={product} canPrice={can("price.change")} editable={editable} />
           <StockSection product={product} canAdjust={can("stock.adjust")} />
           <ProductBatchesSection productId={product.id} productName={product.name} live={product.status === "active"} deleted={!!product.deleted_at} />

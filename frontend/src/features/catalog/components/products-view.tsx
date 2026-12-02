@@ -1,5 +1,6 @@
 "use client";
 
+import { MarkAllSeen } from "@/features/news/components/news-bits";
 import { Package, Plus, SearchX } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
@@ -91,7 +92,7 @@ export function ProductsView() {
 
   return (
     <>
-      <PageHeader title="Products" description="Everything the store sells. A product shows on the store once it is published." action={newButton} />
+      <PageHeader title="Products" description="Everything the store sells. A product shows on the store once it is published." action={<span className="flex flex-wrap items-center gap-2"><MarkAllSeen tab="/products" />{newButton}</span>} />
       <ProductsToolbar filters={filters} onChange={change} />
       <p role="status" aria-live="polite" className={notice ? "mb-4 border border-border bg-surface px-4 py-3 text-sm text-foreground" : "sr-only"}>
         {notice}

@@ -214,7 +214,9 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
             </NewsPart>
             <RequestPart order={o} onAccept={() => setAsking(true)} onDone={showDone} />
             <TicketsPart order={o} />
-            <FulfilPart order={o} onDone={showDone} />
+            <NewsPart row={o.id} part="parcel">
+              <FulfilPart order={o} onDone={showDone} />
+            </NewsPart>
             <InvoicePart order={o} />
             <LabelsPart order={o} />
             <NotesPart order={o} onDone={showDone} />
@@ -246,6 +248,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
               )}
             </Part>
             {o.refunds.length > 0 || o.cancel_reason ? (
+              <NewsPart row={o.id} part="refund">
               <Part title="Cancel and refund" icon={RotateCcw}>
                 {o.cancel_reason ? <p className="mb-2 text-sm text-foreground">Cancelled{o.cancelled_at ? ` ${formatDateTime(new Date(o.cancelled_at))}` : ""}: {o.cancel_reason}</p> : null}
                 <ul aria-label="Refunds of this order">
@@ -254,6 +257,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
                   ))}
                 </ul>
               </Part>
+              </NewsPart>
             ) : null}
             <Part title="Emails to the shopper" icon={Mail}>
               {o.emails.length === 0 ? (

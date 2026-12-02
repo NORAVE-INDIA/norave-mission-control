@@ -8,10 +8,13 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
@@ -56,6 +59,7 @@ type ask struct {
 	staffID  string
 	since    time.Time
 	withTest bool
+	now      time.Time
 }
 
 // kinds is the registry: every feature that creates something the team should notice adds its kind here (the
@@ -97,6 +101,153 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	{name: "ticket_clock", perm: auth.PermSupportView, tab: "/complaints", part: "clock", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsTicketClock(ctx, dbq.NewsTicketClockParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: fmt.Sprintf("%s open %d weeks", r.Number, r.Weeks), At: r.At})
+		}
+		return out, err
+	}},
+	{name: "parcel_problem", perm: auth.PermOrdersView, tab: "/orders", part: "parcel", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsParcelProblems(ctx, dbq.NewsParcelProblemsParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Parcel needs a look, " + r.Number, At: r.At})
+		}
+		return out, err
+	}},
+	{name: "stock_low", perm: auth.PermCatalogView, tab: "/products", part: "sizes", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsStockLow(ctx, dbq.NewsStockLowParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			what := r.Product
+			if r.Size != "" {
+				what += ", size " + r.Size
+			}
+			line := fmt.Sprintf("Low stock: %s, %d left", what, r.LeftOver)
+			if r.LeftOver == 0 {
+				line = "Sold out: " + what
+			}
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
+		}
+		return out, err
+	}},
+	{name: "batch_milestone", perm: auth.PermBatchesView, tab: "/batches", part: "reservations", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsBatchMilestones(ctx, dbq.NewsBatchMilestonesParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			line := r.Product + ", " + catalog.BatchLabel(int(r.Number)) + " goes ahead"
+			if r.What == "full" {
+				line = r.Product + ", " + catalog.BatchLabel(int(r.Number)) + " is fully reserved"
+			}
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
+		}
+		return out, err
+	}},
+	{name: "batch_clock", perm: auth.PermBatchesView, tab: "/batches", part: "reservations", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsBatchClock(ctx, dbq.NewsBatchClockParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: r.Product + ", " + catalog.BatchLabel(int(r.Number)) + " is close to its dispatch date", At: r.At})
+		}
+		return out, err
+	}},
+	{name: "refund_made", perm: auth.PermMoneyView, tab: "/orders", part: "refund", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsRefundsMade(ctx, dbq.NewsRefundsMadeParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Refund of " + catalog.FormatRupees(r.AmountPaise) + " made on " + r.Number, At: r.At})
+		}
+		return out, err
+	}},
+	{name: "store_call_failed", perm: auth.PermOutboxManage, tab: "/system", part: "details", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsStoreCallsFailed(ctx, dbq.NewsStoreCallsFailedParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "A change did not reach the store", At: r.At})
+		}
+		return out, err
+	}},
+	{name: "amazon_difference", perm: auth.PermAmazonView, tab: "/amazon", part: "differences", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsAmazonDifferences(ctx, dbq.NewsAmazonDifferencesParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: r.Product + " now differs from Amazon", At: r.At})
+		}
+		return out, err
+	}},
+	{name: "list_joins", perm: auth.PermPeopleView, tab: "/lists", part: "joins", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsListJoins(ctx, dbq.NewsListJoinsParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			list := "a list"
+			if r.Name != "" {
+				list = "the list for " + r.Name
+			}
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: fmt.Sprintf("%d joined %s", r.People, list), At: r.At})
+		}
+		return out, err
+	}},
+	{name: "gst_due", perm: auth.PermInvoicesView, tab: "/invoices/gst-returns", part: "return", loud: true, read: gstDue},
+}
+
+// ist is India's clock, for the days GST returns fall due.
+var ist = time.FixedZone("IST", 5*3600+30*60)
+
+// gstReturns are the monthly returns and the day of the next month each is due (GSTR-1 on the 11th, GSTR-3B on the
+// 20th, for a monthly filer).
+var gstReturns = []struct {
+	name string
+	day  int
+}{{"GSTR-1", 11}, {"GSTR-3B", 20}}
+
+// gstDueDays is how many days before its due day a return becomes news.
+const gstDueDays = 5
+
+// gstDue is last month's returns from five days before each is due until its due day. Worked out from the calendar,
+// not a table, so seen is looked up for them.
+func gstDue(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+	items := dueReturns(a.now, a.since)
+	if len(items) == 0 {
+		return items, nil
+	}
+	keys := make([]string, len(items))
+	for i, it := range items {
+		keys[i] = it.Key
+	}
+	seen, err := q.NewsSeenOf(ctx, dbq.NewsSeenOfParams{StaffID: a.staffID, Kind: "gst_due", ItemKeys: keys})
+	if err != nil {
+		return nil, err
+	}
+	out := items[:0]
+	for _, it := range items {
+		if !slices.Contains(seen, it.Key) {
+			out = append(out, it)
+		}
+	}
+	return out, nil
+}
+
+// dueReturns is the returns falling due around now: last month's, from gstDueDays before the due day to the day.
+func dueReturns(now, since time.Time) []Item {
+	today := now.In(ist)
+	y, m, d := today.Date()
+	last := time.Date(y, m-1, 1, 0, 0, 0, 0, ist)
+	out := []Item{}
+	for _, r := range gstReturns {
+		if d < r.day-gstDueDays || d > r.day {
+			continue
+		}
+		from := time.Date(y, m, r.day-gstDueDays, 0, 0, 0, 0, ist)
+		if from.Before(since) {
+			continue
+		}
+		key := strings.ToLower(strings.ReplaceAll(r.name, "-", "")) + "-" + last.Format("2006-01")
+		out = append(out, Item{Key: key, Row: last.Format("2006-01"), At: from,
+			Line: fmt.Sprintf("%s for %s is due by %d %s", r.name, last.Format("January"), r.day, today.Format("Jan"))})
+	}
+	return out
 }
 
 // Service reads and marks news.
@@ -128,7 +279,7 @@ func (s *Service) Feed(ctx context.Context, p Person) (Feed, error) {
 		return Feed{}, err
 	}
 	out := Feed{Items: []Item{}, Looked: map[string]time.Time{}}
-	a := ask{staffID: p.StaffID, since: since, withTest: s.withTest}
+	a := ask{staffID: p.StaffID, since: since, withTest: s.withTest, now: s.now()}
 	for _, k := range kinds {
 		if !auth.Can(p.Role, k.perm) {
 			continue

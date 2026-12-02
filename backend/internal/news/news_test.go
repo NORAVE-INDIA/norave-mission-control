@@ -5,8 +5,10 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
@@ -91,4 +93,63 @@ func status(err error) int {
 		return p.Status
 	}
 	return 0
+}
+
+// Each role gets the BD-3 kinds of the screens it may open, and nothing it cannot act on or see.
+func TestEveryRoleGetsItsKinds(t *testing.T) {
+	want := map[string][]string{
+		auth.RoleOperations: {"ticket_clock", "parcel_problem", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "list_joins"},
+		auth.RoleFinance:    {"ticket_clock", "parcel_problem", "stock_low", "batch_milestone", "batch_clock", "refund_made", "amazon_difference", "gst_due"},
+		auth.RoleEditor:     {"parcel_problem", "stock_low", "batch_milestone", "batch_clock", "amazon_difference"},
+		auth.RoleViewer:     {"parcel_problem", "stock_low", "batch_milestone", "batch_clock", "amazon_difference"},
+	}
+	bd3 := []string{"ticket_clock", "parcel_problem", "stock_low", "batch_milestone", "batch_clock", "refund_made", "store_call_failed", "amazon_difference", "list_joins", "gst_due"}
+	for role, kindsWanted := range want {
+		for _, name := range bd3 {
+			_, err := kindFor(name, role)
+			if got, wanted := err == nil, slices.Contains(kindsWanted, name); got != wanted {
+				t.Errorf("%s gets %s = %v, want %v", role, name, got, wanted)
+			}
+		}
+	}
+	for _, name := range bd3 {
+		if _, err := kindFor(name, auth.RoleOwner); err != nil {
+			t.Errorf("owner cannot get %s: %v", name, err)
+		}
+	}
+}
+
+// Last month's returns are news from five days before each due day to the day, keyed by return and month.
+func TestDueReturns(t *testing.T) {
+	at := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 10, 0, 0, 0, ist) }
+	long := at(time.January, 1)
+	for name, c := range map[string]struct {
+		now  time.Time
+		keys []string
+	}{
+		"too early":         {at(time.December, 5), nil},
+		"GSTR-1 window":     {at(time.December, 6), []string{"gstr1-2026-11"}},
+		"GSTR-1 due day":    {at(time.December, 11), []string{"gstr1-2026-11"}},
+		"between":           {at(time.December, 12), nil},
+		"GSTR-3B window":    {at(time.December, 15), []string{"gstr3b-2026-11"}},
+		"after both":        {at(time.December, 21), nil},
+		"January, December": {at(time.January, 20).AddDate(1, 0, 0), []string{"gstr3b-2026-12"}},
+	} {
+		got := []string{}
+		for _, it := range dueReturns(c.now, long) {
+			got = append(got, it.Key)
+			if !keyRe.MatchString(it.Key) || strings.Contains(it.Line, "—") {
+				t.Errorf("%s: %q / %q cannot be stored or shown", name, it.Key, it.Line)
+			}
+		}
+		if !slices.Equal(got, c.keys) && (len(got) != 0 || len(c.keys) != 0) {
+			t.Errorf("%s: %v, want %v", name, got, c.keys)
+		}
+	}
+	if it := dueReturns(at(time.December, 6), long); it[0].Line != "GSTR-1 for November is due by 11 Dec" || it[0].Row != "2026-11" {
+		t.Errorf("line %q row %q", it[0].Line, it[0].Row)
+	}
+	if len(dueReturns(at(time.December, 8), at(time.December, 7))) != 0 {
+		t.Error("a member who joined after the news began still gets it")
+	}
 }

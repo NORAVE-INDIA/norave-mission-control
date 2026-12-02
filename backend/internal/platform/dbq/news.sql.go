@@ -62,6 +62,179 @@ func (q *Queries) MarkNewsSeen(ctx context.Context, arg MarkNewsSeenParams) erro
 	return err
 }
 
+const newsAmazonDifferences = `-- name: NewsAmazonDifferences :many
+WITH d AS (
+  SELECT DISTINCT md5(c.id::text || i.product_id::text) AS item_key, i.product_id, c.created_at
+  FROM catalog.amazon_checks c
+  JOIN catalog.amazon_check_items i ON i.check_id = c.id AND i.state = 'differs'
+  WHERE c.status = 'done' AND c.created_at >= $2::timestamptz
+    AND c.created_by IS DISTINCT FROM $1::uuid
+    AND NOT EXISTS (SELECT 1 FROM catalog.amazon_check_items pi
+                    WHERE pi.product_id = i.product_id AND pi.state = 'differs'
+                      AND pi.check_id = (SELECT pc.id FROM catalog.amazon_checks pc
+                                         WHERE pc.status = 'done' AND pc.created_at < c.created_at
+                                         ORDER BY pc.created_at DESC LIMIT 1))
+)
+SELECT d.item_key::text AS item_key, p.id::text AS row_id, p.name::text AS product, d.created_at::timestamptz AS at
+FROM d JOIN catalog.products p ON p.id = d.product_id
+WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $1::uuid AND s.kind = 'amazon_difference' AND s.item_key = d.item_key)
+ORDER BY d.created_at DESC
+LIMIT 100
+`
+
+type NewsAmazonDifferencesParams struct {
+	StaffID string    `json:"staff_id"`
+	Since   time.Time `json:"since"`
+}
+
+type NewsAmazonDifferencesRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Product string    `json:"product"`
+	At      time.Time `json:"at"`
+}
+
+// A product whose sizes differ from Amazon in a check, when none of them differed in the check before. Checks the
+// person ran themselves are not news to them.
+func (q *Queries) NewsAmazonDifferences(ctx context.Context, arg NewsAmazonDifferencesParams) ([]NewsAmazonDifferencesRow, error) {
+	rows, err := q.db.Query(ctx, newsAmazonDifferences, arg.StaffID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsAmazonDifferencesRow{}
+	for rows.Next() {
+		var i NewsAmazonDifferencesRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Product,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsBatchClock = `-- name: NewsBatchClock :many
+SELECT (b.id::text || '-clock')::text AS item_key, b.id::text AS row_id, p.name::text AS product, b.number::int AS number,
+       ((b.dispatch_by - 3)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
+FROM catalog.batches b JOIN catalog.products p ON p.id = b.product_id
+WHERE b.state NOT IN ('planned', 'dispatched', 'called_off')
+  AND (now() AT TIME ZONE 'Asia/Kolkata')::date >= b.dispatch_by - 3
+  AND ((b.dispatch_by - 3)::timestamp AT TIME ZONE 'Asia/Kolkata') >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'batch_clock' AND s.item_key = b.id::text || '-clock')
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsBatchClockParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsBatchClockRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Product string    `json:"product"`
+	Number  int32     `json:"number"`
+	At      time.Time `json:"at"`
+}
+
+// A batch still to be dispatched whose clock turned red: three days or less to its dispatch date (catalog's
+// batchClockRedAt), in IST days.
+func (q *Queries) NewsBatchClock(ctx context.Context, arg NewsBatchClockParams) ([]NewsBatchClockRow, error) {
+	rows, err := q.db.Query(ctx, newsBatchClock, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsBatchClockRow{}
+	for rows.Next() {
+		var i NewsBatchClockRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Product,
+			&i.Number,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsBatchMilestones = `-- name: NewsBatchMilestones :many
+SELECT (b.id::text || '-' || m.what)::text AS item_key, b.id::text AS row_id, p.name::text AS product, b.number::int AS number,
+       m.what::text AS what, m.at::timestamptz AS at
+FROM catalog.batches b
+JOIN catalog.products p ON p.id = b.product_id
+CROSS JOIN LATERAL (VALUES
+  ('ahead', b.went_ahead_at),
+  ('full', (SELECT max(bp.held_at) FROM catalog.batch_pieces bp
+            WHERE bp.batch_id = b.id AND bp.state = 'held' HAVING count(*) >= b.pieces))
+) AS m (what, at)
+WHERE m.at IS NOT NULL AND m.at >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'batch_milestone' AND s.item_key = b.id::text || '-' || m.what)
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsBatchMilestonesParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsBatchMilestonesRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Product string    `json:"product"`
+	Number  int32     `json:"number"`
+	What    string    `json:"what"`
+	At      time.Time `json:"at"`
+}
+
+// A batch reaching its go ahead number, or every piece reserved.
+func (q *Queries) NewsBatchMilestones(ctx context.Context, arg NewsBatchMilestonesParams) ([]NewsBatchMilestonesRow, error) {
+	rows, err := q.db.Query(ctx, newsBatchMilestones, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsBatchMilestonesRow{}
+	for rows.Next() {
+		var i NewsBatchMilestonesRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Product,
+			&i.Number,
+			&i.What,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsCancelRequests = `-- name: NewsCancelRequests :many
 SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r.requested_at::timestamptz AS at
 FROM commerce.cancel_requests r JOIN commerce.orders o ON o.id = r.order_id
@@ -100,6 +273,66 @@ func (q *Queries) NewsCancelRequests(ctx context.Context, arg NewsCancelRequests
 			&i.ItemKey,
 			&i.RowID,
 			&i.Number,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsListJoins = `-- name: NewsListJoins :many
+WITH j AS (
+  SELECT j.list_kind, j.list_id, (j.joined_at AT TIME ZONE 'Asia/Kolkata')::date AS day, count(*)::int AS people, max(j.joined_at) AS at
+  FROM commerce.list_joins j
+  JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
+  WHERE j.joined_at >= $2::timestamptz
+  GROUP BY j.list_kind, j.list_id, 3
+)
+SELECT (j.list_id::text || '-' || to_char(j.day, 'YYYYMMDD'))::text AS item_key, (j.list_kind || ':' || j.list_id::text)::text AS row_id,
+       COALESCE(p.name, cl.name, '')::text AS name, j.people, j.at::timestamptz AS at
+FROM j
+LEFT JOIN catalog.products p ON j.list_kind = 'product' AND p.id = j.list_id
+LEFT JOIN catalog.collections cl ON j.list_kind = 'collection' AND cl.id = j.list_id
+WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $1::uuid AND s.kind = 'list_joins'
+                    AND s.item_key = j.list_id::text || '-' || to_char(j.day, 'YYYYMMDD'))
+ORDER BY j.at DESC
+LIMIT 100
+`
+
+type NewsListJoinsParams struct {
+	StaffID string    `json:"staff_id"`
+	Since   time.Time `json:"since"`
+}
+
+type NewsListJoinsRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Name    string    `json:"name"`
+	People  int32     `json:"people"`
+	At      time.Time `json:"at"`
+}
+
+// People joining a Notify me list: one piece of news per list per IST day, however many joined.
+func (q *Queries) NewsListJoins(ctx context.Context, arg NewsListJoinsParams) ([]NewsListJoinsRow, error) {
+	rows, err := q.db.Query(ctx, newsListJoins, arg.StaffID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsListJoinsRow{}
+	for rows.Next() {
+		var i NewsListJoinsRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Name,
+			&i.People,
 			&i.At,
 		); err != nil {
 			return nil, err
@@ -198,6 +431,142 @@ func (q *Queries) NewsOrdersPaid(ctx context.Context, arg NewsOrdersPaidParams) 
 	return items, nil
 }
 
+const newsParcelProblems = `-- name: NewsParcelProblems :many
+SELECT e.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, e.at::timestamptz AS at
+FROM commerce.parcel_events e JOIN commerce.orders o ON o.id = e.order_id
+WHERE e.step = 'attention' AND e.at >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'parcel_problem' AND s.item_key = e.id::text)
+ORDER BY e.at DESC
+LIMIT 100
+`
+
+type NewsParcelProblemsParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsParcelProblemsRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Number  string    `json:"number"`
+	At      time.Time `json:"at"`
+}
+
+// The courier says a parcel needs a look: a missed delivery, a hold, a return to us.
+func (q *Queries) NewsParcelProblems(ctx context.Context, arg NewsParcelProblemsParams) ([]NewsParcelProblemsRow, error) {
+	rows, err := q.db.Query(ctx, newsParcelProblems, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsParcelProblemsRow{}
+	for rows.Next() {
+		var i NewsParcelProblemsRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsRefundsMade = `-- name: NewsRefundsMade :many
+SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r.amount_paise::bigint AS amount_paise,
+       COALESCE(r.updated_at, r.created_at)::timestamptz AS at
+FROM commerce.refunds r JOIN commerce.orders o ON o.id = r.order_id
+WHERE r.status = 'processed' AND COALESCE(r.updated_at, r.created_at) >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND r.actor IS DISTINCT FROM 'mc:' || lower($3::uuid::text)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'refund_made' AND s.item_key = r.id::text)
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsRefundsMadeParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsRefundsMadeRow struct {
+	ItemKey     string    `json:"item_key"`
+	RowID       string    `json:"row_id"`
+	Number      string    `json:"number"`
+	AmountPaise int64     `json:"amount_paise"`
+	At          time.Time `json:"at"`
+}
+
+// A refund that went through, whoever started it, except the person asking (their own action is not news to them).
+func (q *Queries) NewsRefundsMade(ctx context.Context, arg NewsRefundsMadeParams) ([]NewsRefundsMadeRow, error) {
+	rows, err := q.db.Query(ctx, newsRefundsMade, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsRefundsMadeRow{}
+	for rows.Next() {
+		var i NewsRefundsMadeRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.AmountPaise,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsSeenOf = `-- name: NewsSeenOf :many
+SELECT item_key FROM admin.news_seen
+WHERE staff_id = $1::uuid AND kind = $2::text AND item_key = ANY ($3::text[])
+`
+
+type NewsSeenOfParams struct {
+	StaffID  string   `json:"staff_id"`
+	Kind     string   `json:"kind"`
+	ItemKeys []string `json:"item_keys"`
+}
+
+// Which of these items of one kind the person has seen (for news worked out in Go, like a GST return falling due).
+func (q *Queries) NewsSeenOf(ctx context.Context, arg NewsSeenOfParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, newsSeenOf, arg.StaffID, arg.Kind, arg.ItemKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var item_key string
+		if err := rows.Scan(&item_key); err != nil {
+			return nil, err
+		}
+		items = append(items, item_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsShopperWrote = `-- name: NewsShopperWrote :many
 SELECT m.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, m.created_at::timestamptz AS at
 FROM commerce.ticket_messages m
@@ -239,6 +608,171 @@ func (q *Queries) NewsShopperWrote(ctx context.Context, arg NewsShopperWrotePara
 			&i.ItemKey,
 			&i.RowID,
 			&i.Number,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsStockLow = `-- name: NewsStockLow :many
+WITH m AS (
+  SELECT sm.id, sm.variant_id, sm.delta, sm.created_at,
+         v.stock_on_hand - COALESCE(sum(sm.delta) OVER (PARTITION BY sm.variant_id ORDER BY sm.id
+                                                        ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING), 0) AS after
+  FROM catalog.stock_movements sm JOIN catalog.variants v ON v.id = sm.variant_id
+  WHERE sm.created_at >= $2::timestamptz
+)
+SELECT m.id::text AS item_key, p.id::text AS row_id, p.name::text AS product, v.size::text AS size,
+       GREATEST(m.after, 0)::int AS left_over, m.created_at::timestamptz AS at
+FROM m
+JOIN catalog.variants v ON v.id = m.variant_id
+JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL
+WHERE m.delta < 0
+  AND ((m.after <= v.low_stock_threshold AND m.after - m.delta > v.low_stock_threshold) OR (m.after <= 0 AND m.after - m.delta > 0))
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $1::uuid AND s.kind = 'stock_low' AND s.item_key = m.id::text)
+ORDER BY m.created_at DESC
+LIMIT 100
+`
+
+type NewsStockLowParams struct {
+	StaffID string    `json:"staff_id"`
+	Since   time.Time `json:"since"`
+}
+
+type NewsStockLowRow struct {
+	ItemKey  string    `json:"item_key"`
+	RowID    string    `json:"row_id"`
+	Product  string    `json:"product"`
+	Size     string    `json:"size"`
+	LeftOver int32     `json:"left_over"`
+	At       time.Time `json:"at"`
+}
+
+// A size falling to its low stock line, or selling out. What was left after each movement is worked back from the
+// stock on hand now, so it is right however the size was first stocked.
+func (q *Queries) NewsStockLow(ctx context.Context, arg NewsStockLowParams) ([]NewsStockLowRow, error) {
+	rows, err := q.db.Query(ctx, newsStockLow, arg.StaffID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsStockLowRow{}
+	for rows.Next() {
+		var i NewsStockLowRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Product,
+			&i.Size,
+			&i.LeftOver,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsStoreCallsFailed = `-- name: NewsStoreCallsFailed :many
+SELECT x.id::text AS item_key, x.id::text AS row_id, x.dead_at::timestamptz AS at
+FROM ops.outbox x
+WHERE x.status = 'dead' AND x.dead_at >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'store_call_failed' AND s.item_key = x.id::text)
+ORDER BY x.dead_at DESC
+LIMIT 100
+`
+
+type NewsStoreCallsFailedParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsStoreCallsFailedRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	At      time.Time `json:"at"`
+}
+
+// A change to the store that gave up after its tries.
+func (q *Queries) NewsStoreCallsFailed(ctx context.Context, arg NewsStoreCallsFailedParams) ([]NewsStoreCallsFailedRow, error) {
+	rows, err := q.db.Query(ctx, newsStoreCallsFailed, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsStoreCallsFailedRow{}
+	for rows.Next() {
+		var i NewsStoreCallsFailedRow
+		if err := rows.Scan(&i.ItemKey, &i.RowID, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsTicketClock = `-- name: NewsTicketClock :many
+
+SELECT (t.id::text || '-' || w.weeks || 'w')::text AS item_key, t.id::text AS row_id, t.number::text AS number, w.weeks::int AS weeks,
+       (((t.opened_at AT TIME ZONE 'Asia/Kolkata')::date + w.weeks * 7)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
+FROM commerce.order_tickets t
+JOIN commerce.orders o ON o.id = t.order_id
+CROSS JOIN (VALUES (3), (4)) AS w (weeks)
+WHERE t.state <> 'closed'
+  AND (now() AT TIME ZONE 'Asia/Kolkata')::date - (t.opened_at AT TIME ZONE 'Asia/Kolkata')::date >= w.weeks * 7
+  AND (((t.opened_at AT TIME ZONE 'Asia/Kolkata')::date + w.weeks * 7)::timestamp AT TIME ZONE 'Asia/Kolkata') >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'ticket_clock' AND s.item_key = t.id::text || '-' || w.weeks || 'w')
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsTicketClockParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsTicketClockRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Number  string    `json:"number"`
+	Weeks   int32     `json:"weeks"`
+	At      time.Time `json:"at"`
+}
+
+// BD-3: the other kinds. Same shape: the person, the start of their window, newest first, 100 at most.
+// An open ticket passing three weeks, then four (the month the law gives to settle it), in IST days like its clock.
+func (q *Queries) NewsTicketClock(ctx context.Context, arg NewsTicketClockParams) ([]NewsTicketClockRow, error) {
+	rows, err := q.db.Query(ctx, newsTicketClock, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsTicketClockRow{}
+	for rows.Next() {
+		var i NewsTicketClockRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.Weeks,
 			&i.At,
 		); err != nil {
 			return nil, err

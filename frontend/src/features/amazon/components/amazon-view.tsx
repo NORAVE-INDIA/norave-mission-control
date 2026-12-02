@@ -1,5 +1,6 @@
 "use client";
 
+import { MarkAllSeen } from "@/features/news/components/news-bits";
 import { CircleCheck, CircleOff, ListChecks, RefreshCw, TriangleAlert, Upload } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -55,6 +56,7 @@ export function AmazonView() {
         action={
           canCheck ? (
             <div className="flex flex-wrap gap-2">
+              <MarkAllSeen tab="/amazon" />
               <Button variant="outline" className={BUTTON} onClick={() => setUploading(true)}>
                 <Upload aria-hidden /> Upload report
               </Button>
@@ -65,7 +67,9 @@ export function AmazonView() {
                 </Button>
               ) : null}
             </div>
-          ) : null
+          ) : (
+            <MarkAllSeen tab="/amazon" />
+          )
         }
       />
 
