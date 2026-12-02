@@ -89,6 +89,7 @@ func TestIsLongRoute(t *testing.T) {
 		{http.MethodPost, "/v1/batches/abc/refund-orders", true},
 		{http.MethodPost, "/v1/orders/abc/refund-after-left", true},
 		{http.MethodPost, "/v1/orders/pack-many", true},
+		{http.MethodPost, "/v1/orders/dispatch-many", true},
 		{http.MethodGet, "/v1/orders/pack-many", false},
 		{http.MethodGet, "/v1/orders/abc/cancel", false},
 		{http.MethodPost, "/v1/batches/abc/call-off", false},
@@ -164,6 +165,34 @@ func TestShiprocketCells(t *testing.T) {
 	for in, want := range map[string]string{"=HYPERLINK(1)": "HYPERLINK(1)", "+cmd": "cmd", "@x": "x", "-cmd": "cmd", "-12 Road": "-12 Road", "Asha": "Asha", " =-@": ""} {
 		if got := cell(in); got != want {
 			t.Errorf("cell(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Shiprocket's file (an AWB column, the order column found by its order numbers) and pasted lines both give pairs.
+func TestReadPairs(t *testing.T) {
+	file := "Shiprocket ID,Order ID,AWB Code,Courier Company\n123,NRV-1001,SR1234567890,Delhivery\n124,NRV-1002,,Delhivery\n"
+	if got := readPairs(file); !slices.Equal(got, []pair{{"NRV-1001", "SR1234567890"}, {"NRV-1002", ""}}) {
+		t.Errorf("file: %v", got)
+	}
+	pasted := "nrv-1003 SR99887766\nNRV-1004,\t1234567890123\nno order here\nNRV-1005\n"
+	if got := readPairs(pasted); !slices.Equal(got, []pair{{"NRV-1003", "SR99887766"}, {"NRV-1004", "1234567890123"}, {"NRV-1005", ""}}) {
+		t.Errorf("pasted: %v", got)
+	}
+}
+
+// What the review found: a name or a date is never taken as a tracking number, the AWB column is never an AWB date,
+// a header line in pasted text falls back to reading lines, and a tab-separated file reads too.
+func TestReadPairsEdges(t *testing.T) {
+	for text, want := range map[string][]pair{
+		"NRV-1001, Priyanka, SR1234567890":                                        {{"NRV-1001", "SR1234567890"}},
+		"NRV-1001 Delivered 2026-12-03":                                           {{"NRV-1001", ""}},
+		"Order Id,AWB Assigned Date,AWB Code\nNRV-1001,2026-12-03,SR1234567890\n": {{"NRV-1001", "SR1234567890"}},
+		"Order AWB\nNRV-1001 SR123456\nNRV-1002 SR123457":                         {{"NRV-1001", "SR123456"}, {"NRV-1002", "SR123457"}},
+		"Order ID\tAWB Code\nNRV-1001\tSR1234567890\n":                            {{"NRV-1001", "SR1234567890"}},
+	} {
+		if got := readPairs(text); !slices.Equal(got, want) {
+			t.Errorf("readPairs(%q) = %v, want %v", text, got, want)
 		}
 	}
 }

@@ -320,3 +320,21 @@ func TestRenderManyIsTheSameEveryTime(t *testing.T) {
 		t.Fatalf("two prints of the same batch differ: %v %v", errA, errB)
 	}
 }
+
+// Batch day (13b-4d): the handover list takes one page per 20 parcels and refuses an empty list.
+func TestRenderHandover(t *testing.T) {
+	rows := make([]HandoverRow, 21)
+	for i := range rows {
+		rows[i] = HandoverRow{Number: "NRV-1001", Name: "Asha", City: "Thiruvananthapuram Municipal Corporation Area", Pincode: "201301", Tracking: "SR1234567890", WeightG: 450 * (i % 2)}
+	}
+	b, err := RenderHandover(Handover{Brand: "NORAVÉ", Courier: "Shiprocket", Day: time.Date(2026, 12, 3, 10, 0, 0, 0, ist), Rows: rows})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := pages(b); n != 2 {
+		t.Fatalf("21 parcels gave %d pages, want 2", n)
+	}
+	if _, err := RenderHandover(Handover{}); !errors.Is(err, ErrNoParcels) {
+		t.Fatalf("an empty list: %v", err)
+	}
+}
