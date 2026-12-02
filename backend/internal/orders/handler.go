@@ -50,6 +50,25 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.Today(ctx, auth.Can(p.Role, auth.PermMoneyView))
 		reply(w, r, out, err)
 	})
+	// Each person's own new order alert switch (S9a-4d), in Your account. Everyone who sees orders may switch it.
+	view.Get("/account/order-alerts", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Alerts(ctx, actor(r).ID)
+		reply(w, r, out, err)
+	})
+	view.Put("/account/order-alerts", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			On *bool `json:"on" validate:"required"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.SetAlerts(ctx, actor(r), *in.On)
+		reply(w, r, out, err)
+	})
 	view.Get("/orders/{id}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := ctx10(r)
 		defer cancel()
