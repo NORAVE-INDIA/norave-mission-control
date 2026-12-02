@@ -108,9 +108,6 @@ func (n Names) action(e Event) (string, bool) {
 	p := e.Props
 	switch e.Name {
 	case "page_view":
-		if n.page(e.Path) == checkoutPage {
-			return "", false // the store's own checkout_open step tells it, once
-		}
 		return "opened " + n.page(e.Path), true
 	case "product_view":
 		return "opened " + n.product(str(p["slug"])), true
@@ -164,9 +161,8 @@ func (n Names) action(e Event) (string, bool) {
 		return "changed " + n.bagPiece(p, false) + " to " + quantity(p) + " in the bag", true
 	case "bag_remove":
 		return "removed " + n.bagPiece(p, false) + " from the bag", true
-	// Checkout (S9a-4c), written by the store's server. The order's own lines tell whether it was paid.
-	case "checkout_open":
-		return "opened checkout", true
+	// Checkout (S9a-4c), written by the store's server. checkout_open only counts in the Funnel: the page's own
+	// view already says "opened the checkout page", also on a visit the step missed. The order lines tell the payment.
 	case "pay_start":
 		if o := str(p["order"]); o != "" {
 			return "started paying for " + clip(o, 40), true
@@ -270,8 +266,6 @@ func (n Names) collectionOrAll(slug string) string {
 	return "the " + n.collection(slug) + " collection"
 }
 
-const checkoutPage = "the checkout page"
-
 // page names a page by its address: the home page, a product or collection by its name, a content page by its
 // title, else the address itself.
 func (n Names) page(path string) string {
@@ -294,7 +288,7 @@ func (n Names) page(path string) string {
 	case "/account/welcome":
 		return "the welcome after signing up"
 	case "/checkout":
-		return checkoutPage
+		return "the checkout page"
 	}
 	if slug, ok := strings.CutPrefix(path, "/products/"); ok && !strings.Contains(slug, "/") {
 		return n.product(slug)
