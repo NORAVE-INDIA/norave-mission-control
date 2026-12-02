@@ -17,7 +17,7 @@ export function RowDot({ tab, row }: { tab: string; row: string }) {
   const { data } = useNews();
   const m = rowMark(data, tab, row);
   if (m.count === 0) return null;
-  return <BlinkingDot loud={m.loud} blinking={m.blinking} label={dotLabel(m)} />;
+  return <BlinkingDot at="row" loud={m.loud} blinking={m.blinking} label={dotLabel(m)} />;
 }
 
 /**
@@ -88,7 +88,7 @@ export function NewsPart({ row, part, dot = true, className, children }: { row: 
   return (
     <div ref={ref} tabIndex={has && dot ? -1 : undefined} className={className ? `relative outline-none ${className}` : "relative outline-none"}>
       {has && dot ? (
-        <BlinkingDot loud={loud} blinking={blinking} className="absolute top-5 right-4 sm:right-5" label={dotLabel({ count: shown.length, loud, blinking, lines: shown.map((i) => i.line) })} />
+        <BlinkingDot at="part" loud={loud} blinking={blinking} className="absolute top-5 right-4 sm:right-5" label={dotLabel({ count: shown.length, loud, blinking, lines: shown.map((i) => i.line) })} />
       ) : null}
       {children}
     </div>

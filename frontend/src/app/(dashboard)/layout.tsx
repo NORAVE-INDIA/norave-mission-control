@@ -1,3 +1,4 @@
+import { DotTrail } from "@/components/shared/blinking-dot/dot-trail";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { TopBar } from "@/components/shell/top-bar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -20,6 +21,7 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
             {children}
           </div>
         </SidebarInset>
+        <DotTrail />
       </SidebarProvider>
     </SessionProvider>
   );

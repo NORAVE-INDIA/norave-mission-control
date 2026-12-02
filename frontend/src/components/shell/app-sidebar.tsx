@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -52,22 +53,35 @@ function TabNews({ mark }: { mark?: Mark }) {
       <span aria-hidden className="text-[0.7rem] tabular-nums text-muted-foreground">
         {mark.count > 99 ? "99+" : mark.count}
       </span>
-      <BlinkingDot loud={mark.loud} blinking={mark.blinking} />
+      <BlinkingDot at="tab" loud={mark.loud} blinking={mark.blinking} />
       <span className="sr-only">{`, ${mark.count} new. ${dotLabel(mark)}`}</span>
     </span>
   );
 }
 
-/** One menu link, with its news when it has any. */
-function NavLink({ item, lit, mark, hidden, onPick }: { item: NavItem & { href: string }; lit: boolean; mark?: Mark; hidden?: boolean; onPick: () => void }) {
+/** How a tab slides between the New group and its home: on screen movement, so ease in and out. */
+const SLIDE = { duration: 0.32, ease: [0.77, 0, 0.175, 1] } as const;
+
+/** One menu link, with its news when it has any. A tab with news slides between New and home (`slide`). */
+function NavLink({ item, lit, mark, slide, onPick }: { item: NavItem & { href: string }; lit: boolean; mark?: Mark; slide: boolean; onPick: () => void }) {
   const Icon = item.icon;
+  const button = (
+    <SidebarMenuButton isActive={lit} render={<Link href={item.href} onClick={onPick} />} className="h-10 md:h-9">
+      <Icon strokeWidth={1.5} />
+      <span>{item.title}</span>
+      <TabNews mark={mark} />
+    </SidebarMenuButton>
+  );
   return (
-    <SidebarMenuItem hidden={hidden}>
-      <SidebarMenuButton isActive={lit} render={<Link href={item.href} onClick={onPick} />} className="h-10 md:h-9">
-        <Icon strokeWidth={1.5} />
-        <span>{item.title}</span>
-        <TabNews mark={mark} />
-      </SidebarMenuButton>
+    <SidebarMenuItem>
+      {/* Only tabs with news move, never every link in the menu. */}
+      {mark && slide ? (
+        <motion.div layoutId={`nav-${item.href}`} transition={SLIDE}>
+          {button}
+        </motion.div>
+      ) : (
+        button
+      )}
     </SidebarMenuItem>
   );
 }
@@ -88,6 +102,7 @@ export function AppSidebar() {
   // newest first, and goes home once they open its page; a tab with news they have looked at keeps a steady dot.
   const news = tabMarks(useNews().data);
   const looked = useMarkLooked();
+  const slide = !useReducedMotion();
   const lit =
     picked && picked.from === here ? picked.href : activeHref(groups.flatMap((g) => g.items.flatMap((i) => (i.href ? [i.href] : []))), pathname, hash);
 
@@ -121,7 +136,7 @@ export function AppSidebar() {
             </SidebarGroupLabel>
             <SidebarMenu>
               {newItems.map((item) => (
-                <NavLink key={item.href} item={item} lit={item.href === lit} mark={news.get(item.href)} onPick={pick(item.href)} />
+                <NavLink key={item.href} item={item} lit={item.href === lit} mark={news.get(item.href)} slide={slide} onPick={pick(item.href)} />
               ))}
             </SidebarMenu>
           </SidebarGroup>
@@ -131,8 +146,9 @@ export function AppSidebar() {
             <SidebarGroupLabel className="tracking-label text-[0.6rem] uppercase text-muted-foreground">{group.label}</SidebarGroupLabel>
             <SidebarMenu>
               {group.items.map((item) =>
-                item.href ? (
-                  <NavLink key={item.title} item={{ ...item, href: item.href }} lit={item.href === lit} mark={news.get(item.href)} hidden={fresh.includes(item.href)} onPick={pick(item.href)} />
+                // A tab in the New group is not shown at home too, so it can slide from one to the other.
+                item.href && fresh.includes(item.href) ? null : item.href ? (
+                  <NavLink key={item.title} item={{ ...item, href: item.href }} lit={item.href === lit} mark={news.get(item.href)} slide={slide} onPick={pick(item.href)} />
                 ) : (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton aria-disabled className="h-10 cursor-default opacity-100 md:h-9" title="Coming in a later step">
