@@ -6,6 +6,7 @@ import { BlinkingDot } from "@/components/shared/blinking-dot/blinking-dot";
 import { Button } from "@/components/ui/button";
 
 import { useMarkSeen, useNews, useSeenAll } from "../api/hooks";
+import type { NewsItem } from "../api/schemas";
 import { dotLabel, partItems, rowMark, tabMarks } from "../lib/news";
 
 /** How long a part must be on screen before it counts as seen, so scrolling past is not reading. */
@@ -22,7 +23,8 @@ export function RowDot({ tab, row }: { tab: string; row: string }) {
 /**
  * A part of a row's sheet that news can lead to (the request to cancel, a ticket's messages; part "" is the sheet
  * itself). It shows the dot, scrolls into view and takes the focus when it holds news, and marks the news seen for
- * this person once it has been on screen for SEEN_AFTER_MS. `dot` false keeps the dot off (the sheet itself).
+ * this person once it has been on screen for SEEN_AFTER_MS; the dot then stops blinking but stays until the sheet
+ * closes. `dot` false keeps the dot off (the sheet itself).
  */
 export function NewsPart({ row, part, dot = true, className, children }: { row: string; part: string; dot?: boolean; className?: string; children: React.ReactNode }) {
   const { data } = useNews();
@@ -30,7 +32,15 @@ export function NewsPart({ row, part, dot = true, className, children }: { row: 
   const ref = useRef<HTMLDivElement>(null);
   const items = partItems(data, row, part);
   const keys = items.map((i) => `${i.kind}:${i.key}`).join(",");
-  const has = items.length > 0;
+
+  // Marking seen drops the item from the feed, but the dot stays until the sheet closes (this part unmounts): keep
+  // what this row has shown, blinking while unseen and steady once seen.
+  const [held, setHeld] = useState<{ row: string; items: NewsItem[] }>({ row, items: [] });
+  const base = held.row === row ? held.items : [];
+  const fresh = items.filter((i) => !base.some((h) => h.kind === i.kind && h.key === i.key));
+  if (held.row !== row || fresh.length > 0) setHeld({ row, items: [...base, ...fresh] });
+  const shown = [...base, ...fresh];
+  const has = shown.length > 0;
 
   // Lead the eye and the keyboard here once, when the sheet opens on news; never later, so a shopper writing again
   // while a reply is being typed does not pull the cursor away.
@@ -73,11 +83,12 @@ export function NewsPart({ row, part, dot = true, className, children }: { row: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys]);
 
-  const loud = items.some((i) => i.loud);
+  const loud = shown.some((i) => i.loud);
+  const blinking = items.length > 0;
   return (
     <div ref={ref} tabIndex={has && dot ? -1 : undefined} className={className ? `relative outline-none ${className}` : "relative outline-none"}>
       {has && dot ? (
-        <BlinkingDot loud={loud} blinking className="absolute top-5 right-4 sm:right-5" label={dotLabel({ count: items.length, loud, blinking: true, lines: items.map((i) => i.line) })} />
+        <BlinkingDot loud={loud} blinking={blinking} className="absolute top-5 right-4 sm:right-5" label={dotLabel({ count: shown.length, loud, blinking, lines: shown.map((i) => i.line) })} />
       ) : null}
       {children}
     </div>
