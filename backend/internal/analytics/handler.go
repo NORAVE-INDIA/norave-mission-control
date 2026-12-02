@@ -24,7 +24,8 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	view.Get("/analytics/live", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		out, err := s.Live(ctx)
+		p, _ := auth.FromContext(r.Context())
+		out, err := s.Live(ctx, auth.Can(p.Role, auth.PermMoneyView))
 		reply(w, r, out, err)
 	})
 	view.Get("/analytics/visits", func(w http.ResponseWriter, r *http.Request) {

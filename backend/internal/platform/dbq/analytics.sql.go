@@ -336,6 +336,48 @@ func (q *Queries) AnalyticsLiveCount(ctx context.Context, since time.Time) (int6
 	return column_1, err
 }
 
+const analyticsLiveFailedPayments = `-- name: AnalyticsLiveFailedPayments :many
+SELECT p.updated_at, o.number, o.is_test, COALESCE(p.failure_reason, '')::text AS reason
+FROM commerce.payments p
+JOIN commerce.orders o ON o.id = p.order_id
+WHERE p.status = 'failed' AND p.updated_at >= $1::timestamptz
+ORDER BY p.updated_at DESC, p.id DESC
+LIMIT 20
+`
+
+type AnalyticsLiveFailedPaymentsRow struct {
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	Number    *string            `json:"number"`
+	IsTest    *bool              `json:"is_test"`
+	Reason    string             `json:"reason"`
+}
+
+// Payments that failed in the feed window, with the payment service's reason.
+func (q *Queries) AnalyticsLiveFailedPayments(ctx context.Context, since time.Time) ([]AnalyticsLiveFailedPaymentsRow, error) {
+	rows, err := q.db.Query(ctx, analyticsLiveFailedPayments, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AnalyticsLiveFailedPaymentsRow{}
+	for rows.Next() {
+		var i AnalyticsLiveFailedPaymentsRow
+		if err := rows.Scan(
+			&i.UpdatedAt,
+			&i.Number,
+			&i.IsTest,
+			&i.Reason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const analyticsLiveFeed = `-- name: AnalyticsLiveFeed :many
 SELECT e.occurred_at, v.id::text AS visit_id, COALESCE(e.name, '')::text AS name, COALESCE(e.path, '')::text AS path, e.props,
        COALESCE(v.city, '')::text AS city, COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign,
@@ -378,6 +420,66 @@ func (q *Queries) AnalyticsLiveFeed(ctx context.Context, since time.Time) ([]Ana
 			&i.Source,
 			&i.Campaign,
 			&i.ReturningVisitor,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const analyticsLiveOrders = `-- name: AnalyticsLiveOrders :many
+SELECT e.id, e.created_at, o.number, o.is_test, o.total_paise, e.to_status, e.actor,
+       COALESCE(s.full_name, '')::text AS actor_name, COALESCE(o.courier, '')::text AS courier,
+       COALESCE((SELECT p.method FROM commerce.payments p WHERE p.order_id = o.id AND p.status = 'captured'
+                 ORDER BY p.created_at DESC LIMIT 1), '')::text AS method
+FROM commerce.order_events e
+JOIN commerce.orders o ON o.id = e.order_id
+LEFT JOIN admin.staff_users s ON s.id = CASE WHEN e.actor ~ '^mc:[0-9a-f-]{36}$' THEN substr(e.actor, 4)::uuid END
+WHERE e.created_at >= $1::timestamptz
+  AND e.to_status IN ('paid', 'packed', 'shipped', 'delivered', 'cancelled', 'returned')
+ORDER BY e.created_at DESC, e.id DESC
+LIMIT 50
+`
+
+type AnalyticsLiveOrdersRow struct {
+	ID         *int64             `json:"id"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	Number     *string            `json:"number"`
+	IsTest     *bool              `json:"is_test"`
+	TotalPaise *int64             `json:"total_paise"`
+	ToStatus   *string            `json:"to_status"`
+	Actor      *string            `json:"actor"`
+	ActorName  string             `json:"actor_name"`
+	Courier    string             `json:"courier"`
+	Method     string             `json:"method"`
+}
+
+// The order moments of the live feed (S9a-4b), read from the store's own order history: paid, packed, dispatched,
+// delivered, cancelled, came back. A Mission Control person is named; the id is cast only when well formed.
+func (q *Queries) AnalyticsLiveOrders(ctx context.Context, since time.Time) ([]AnalyticsLiveOrdersRow, error) {
+	rows, err := q.db.Query(ctx, analyticsLiveOrders, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AnalyticsLiveOrdersRow{}
+	for rows.Next() {
+		var i AnalyticsLiveOrdersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.Number,
+			&i.IsTest,
+			&i.TotalPaise,
+			&i.ToStatus,
+			&i.Actor,
+			&i.ActorName,
+			&i.Courier,
+			&i.Method,
 		); err != nil {
 			return nil, err
 		}

@@ -23,6 +23,7 @@ import (
 const (
 	nowWindow  = 5 * time.Minute
 	feedWindow = 60 * time.Minute
+	feedSize   = 50 // lines in the live feed, as many as the screen shows
 	namesTTL   = 30 * time.Second
 	maxDays    = 400
 	// funnelDays is how long raw events are kept, so a longer funnel range would cut the later steps.
@@ -253,8 +254,9 @@ func (s *Service) loadNames(ctx context.Context) (Names, error) {
 	return n, nil
 }
 
-// Live is who is on the store now and what they are doing.
-func (s *Service) Live(ctx context.Context) (LiveView, error) {
+// Live is who is on the store now and what they are doing, with every order moment of the same hour (S9a-4b).
+// money is whether the caller may see amounts (money.view).
+func (s *Service) Live(ctx context.Context, money bool) (LiveView, error) {
 	now := s.now()
 	out := LiveView{Visits: []Visit{}, Feed: []Feed{}}
 	n, err := s.q.AnalyticsLiveCount(ctx, now.Add(-nowWindow))
@@ -284,7 +286,11 @@ func (s *Service) Live(ctx context.Context) (LiveView, error) {
 			lines = append(lines, line{At: tm(f.OccurredAt), Visit: f.VisitID, Text: text})
 		}
 	}
-	for _, l := range dedupe(lines) {
+	orderLines, err := s.orderLines(ctx, now.Add(-feedWindow), money)
+	if err != nil {
+		return out, err
+	}
+	for _, l := range newestFirst(append(dedupe(lines), orderLines...), feedSize) {
 		out.Feed = append(out.Feed, Feed{At: l.At, VisitID: l.Visit, Text: l.Text})
 	}
 	return out, nil
