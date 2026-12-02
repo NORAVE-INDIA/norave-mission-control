@@ -32,10 +32,15 @@ export function NewsPart({ row, part, dot = true, className, children }: { row: 
   const keys = items.map((i) => `${i.kind}:${i.key}`).join(",");
   const has = items.length > 0;
 
+  // Lead the eye and the keyboard here once, when the sheet opens on news; never later, so a shopper writing again
+  // while a reply is being typed does not pull the cursor away.
+  const led = useRef(false);
   useEffect(() => {
-    if (!has || !dot || !ref.current) return;
+    if (!has || !dot || !ref.current || led.current) return;
+    led.current = true;
+    const typing = document.activeElement?.matches("input, textarea, [contenteditable='true']");
     ref.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    ref.current.focus({ preventScroll: true });
+    if (!typing) ref.current.focus({ preventScroll: true });
   }, [has, dot]);
 
   useEffect(() => {
@@ -53,7 +58,8 @@ export function NewsPart({ row, part, dot = true, className, children }: { row: 
     const watch = new IntersectionObserver(([e]) => {
       if (e?.isIntersecting) timer = setTimeout(send, SEEN_AFTER_MS);
       else if (timer) clearTimeout(timer);
-    }, { threshold: 0.4 });
+      // Any part of it on screen counts: a long conversation on a phone is never 40 percent visible at once.
+    }, { threshold: 0 });
     watch.observe(el);
     return () => {
       watch.disconnect();
