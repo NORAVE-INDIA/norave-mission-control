@@ -152,3 +152,18 @@ func TestShiprocketRow(t *testing.T) {
 		}
 	}
 }
+
+// The mobile is ten digits however it was kept, or nothing (and the order is refused); a formula never starts a cell.
+func TestShiprocketCells(t *testing.T) {
+	for in, want := range map[string]string{"+919876543210": "9876543210", "919876543210": "9876543210", "09876543210": "9876543210",
+		"+91 98765-43210": "9876543210", "98765": "", "": ""} {
+		if got := mobile(in); got != want {
+			t.Errorf("mobile(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for in, want := range map[string]string{"=HYPERLINK(1)": "HYPERLINK(1)", "+cmd": "cmd", "@x": "x", "-cmd": "cmd", "-12 Road": "-12 Road", "Asha": "Asha", " =-@": ""} {
+		if got := cell(in); got != want {
+			t.Errorf("cell(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

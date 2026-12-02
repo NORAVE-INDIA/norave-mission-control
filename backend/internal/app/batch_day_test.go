@@ -29,7 +29,7 @@ func TestPackManyHTTP(t *testing.T) {
 	t.Cleanup(func() {
 		// Orders are never deleted: once checked they are marked delivered, so none waits in Packed on development.
 		for _, id := range made {
-			_, _ = store.Exec(context.Background(), `UPDATE commerce.orders SET status = 'delivered', delivered_at = now() WHERE id = $1::uuid`, id)
+			_, _ = store.Exec(context.Background(), `UPDATE commerce.orders SET status = 'delivered', delivered_at = now(), is_test = true WHERE id = $1::uuid`, id)
 		}
 	})
 	paid := func() string {
@@ -128,7 +128,14 @@ func TestPackManyHTTP(t *testing.T) {
 		}
 	})
 
-	t.Run("the packed ones download as Shiprocket's bulk file, one row each; a paid one is refused by name", func(t *testing.T) {
+	t.Run("the packed ones download as Shiprocket's bulk file, one row each; a paid one or a test one is refused by name", func(t *testing.T) {
+		if r := ops.b.get("/v1/orders/shiprocket-file?ids=" + a); r.code != 409 || r.errCode() != "TEST_ORDER" {
+			t.Errorf("a test order in the Shiprocket file: %d %s", r.code, r.body)
+		}
+		// As real orders (they go back to test orders when the test ends), they make the file.
+		if _, err := store.Exec(ctx, `UPDATE commerce.orders SET is_test = false WHERE id = ANY($1::uuid[])`, []string{a, b}); err != nil {
+			t.Fatal(err)
+		}
 		r := ops.b.get("/v1/orders/shiprocket-file?ids=" + a + "," + b)
 		if r.code != 200 || !strings.HasPrefix(r.header.Get("Content-Type"), "text/csv") {
 			t.Fatalf("shiprocket file: %d %s", r.code, r.body)

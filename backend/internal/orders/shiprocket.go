@@ -31,8 +31,47 @@ var shiprocketHead = []string{"*Order Id", "Order Date as dd-mm-yyyy hh:MM", "*C
 	"Fulfillment Tat", "Appointment Date", "Marketplace Name", "Po Expiry Date", "Po Units", "Advance AWB"}
 
 // cell keeps a typed name or address from being read as a spreadsheet formula when the file is opened before
-// uploading: leading =, +, - and @ are dropped.
-func cell(s string) string { return strings.TrimLeft(strings.TrimSpace(s), "=+-@") }
+// uploading: a leading =, + or @ is dropped, and a leading - unless a digit follows (a house number like -12 is rare,
+// a formula like -cmd is not).
+func cell(s string) string {
+	s = strings.TrimSpace(s)
+	for s != "" {
+		switch {
+		case strings.ContainsRune("=+@", rune(s[0])):
+			s = s[1:]
+		case s[0] == '-' && (len(s) == 1 || s[1] < '0' || s[1] > '9'):
+			s = s[1:]
+		default:
+			return s
+		}
+	}
+	return s
+}
+
+// digits keeps only the digits of s.
+func digits(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, s)
+}
+
+// mobile is a phone as Shiprocket takes it: the ten digits without 91 or a leading 0, or "" when it is not ten digits.
+func mobile(phone string) string {
+	d := digits(phone)
+	if len(d) == 12 && strings.HasPrefix(d, "91") {
+		d = d[2:]
+	}
+	if len(d) == 11 && d[0] == '0' {
+		d = d[1:]
+	}
+	if len(d) != 10 {
+		return ""
+	}
+	return d
+}
 
 // ShiprocketFile is the chosen packed orders as Shiprocket's bulk order file. An order not packed, or packed without
 // its box (Shiprocket needs the weight), is refused by name, and nothing is written until it is put right or left out.
@@ -58,6 +97,14 @@ func (s *Service) ShiprocketFile(ctx context.Context, a Actor, list string) (nam
 		if v(r.Status) != "packed" {
 			return "", nil, problem(http.StatusConflict, "NOT_PACKED", number+" is not waiting in Packed. Leave it out.")
 		}
+		// A test order never goes to the courier: uploading it would book a pickup for nothing.
+		if v(r.IsTest) {
+			return "", nil, problem(http.StatusConflict, "TEST_ORDER", number+" is a test order and never goes to Shiprocket. Leave it out.")
+		}
+		if mobile(r.ShipPhone) == "" || strings.TrimSpace(r.ShipName) == "" || strings.TrimSpace(r.ShipLine1) == "" || strings.TrimSpace(r.ShipCity) == "" ||
+			gst.StateName(r.ShipStateCode) == "" || len(digits(r.ShipPincode)) != 6 {
+			return "", nil, problem(http.StatusConflict, "ADDRESS_INCOMPLETE", number+"'s delivery address or phone is incomplete. Put it right on its page first.")
+		}
 		if r.WeightG == nil || r.LengthCm == nil || r.WidthCm == nil || r.HeightCm == nil || v(r.WeightG) <= 0 {
 			return "", nil, problem(http.StatusConflict, "NO_BOX", number+" was packed without its box. Record the box on its page first: Shiprocket needs the weight.")
 		}
@@ -81,7 +128,6 @@ func (s *Service) ShiprocketFile(ctx context.Context, a Actor, list string) (nam
 // shiprocketRow is one line of an order as Shiprocket's columns want it.
 func shiprocketRow(r dbq.ShiprocketLinesRow) []string {
 	first, last, _ := strings.Cut(strings.TrimSpace(r.ShipName), " ")
-	mobile := strings.TrimPrefix(r.ShipPhone, "+91") // Shiprocket takes the 10 digits without the country code
 	line2 := strings.Join(nonEmptyStr(r.ShipLine2, r.ShipLandmark), ", ")
 	name := strings.Join(nonEmptyStr(v(r.ProductName), v(r.Size), v(r.Colour)), ", ")
 	paid := ""
@@ -104,13 +150,13 @@ func shiprocketRow(r dbq.ShiprocketLinesRow) []string {
 	set("*Payment Method(COD/Prepaid)", "Prepaid")
 	set("*Customer First Name", cell(first))
 	set("Customer Last Name", cell(last))
-	set("*Customer Mobile", mobile)
+	set("*Customer Mobile", mobile(r.ShipPhone))
 	set("*Shipping Address Line 1", cell(r.ShipLine1))
 	set("Shipping Address Line 2", cell(line2))
 	set("*Shipping Address Country", "India")
 	set("*Shipping Address State", gst.StateName(r.ShipStateCode))
 	set("*Shipping Address City", cell(r.ShipCity))
-	set("*Shipping Address Postcode", r.ShipPincode)
+	set("*Shipping Address Postcode", digits(r.ShipPincode))
 	set("*Master SKU", cell(v(r.Sku)))
 	set("*Product Name", cell(name))
 	set("*Product Quantity", strconv.Itoa(int(v(r.Quantity))))
@@ -119,14 +165,14 @@ func shiprocketRow(r dbq.ShiprocketLinesRow) []string {
 	set("Shipping Charges(Per Order)", "0")
 	set("COD Charges(Per Order)", "0")
 	set("Gift Wrap Charges(Per Order)", "0")
-	set("Total Discount (Per Order)", "0")
+	set("Total Discount (Per Order)", rupees(v(r.DiscountPaise))) // what the shopper saved, so the declared value is what was paid
 	set("*Partial COD (Yes/No)", "No")
 	set("*Length (cm)", strconv.Itoa(int(v(r.LengthCm))))
 	set("*Breadth (cm)", strconv.Itoa(int(v(r.WidthCm))))
 	set("*Height (cm)", strconv.Itoa(int(v(r.HeightCm))))
 	set("*Weight Of Shipment(kg)", strconv.FormatFloat(float64(v(r.WeightG))/1000, 'f', 3, 64))
 	set("Send Notification(True/False)", "False")
-	set("HSN Code", r.Hsn)
+	set("HSN Code", digits(r.Hsn))
 	return row
 }
 

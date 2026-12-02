@@ -58,13 +58,11 @@ export function ShipChosen({ ids, canContact }: { ids: string[]; canContact: boo
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap justify-end gap-2">
-        {canContact ? (
-          <Button type="button" className="h-11 px-4 sm:h-9" disabled={file.isPending} onClick={() => file.mutate(ids)}>
-            {file.isPending ? "Preparing" : "Download for Shiprocket"}
-          </Button>
-        ) : null}
+        <Button type="button" className="h-11 px-4 sm:h-9" disabled={!canContact || file.isPending} onClick={() => file.mutate(ids)}>
+          {file.isPending ? "Preparing" : "Download for Shiprocket"}
+        </Button>
       </div>
-      {!canContact ? <p className="text-xs text-muted-foreground">The Shiprocket file holds shoppers&apos; addresses, so only people who may see them download it.</p> : null}
+      {!canContact ? <p className="text-right text-xs text-muted-foreground">The Shiprocket file holds shoppers&apos; addresses, so only people who may see them download it.</p> : null}
       {file.error ? <p role="alert" className="text-sm text-danger">{errorMessage(file.error)}</p> : null}
       <PrintTogether ids={ids} />
     </div>

@@ -451,7 +451,7 @@ SELECT EXISTS (SELECT 1 FROM admin.audit_log WHERE entity = 'order' AND entity_i
 -- name: ShiprocketLines :many
 -- Batch day (13b-4b): the chosen orders as Shiprocket's bulk order file needs them, one row per line, in the order
 -- chosen: the address, the box from packing (NULL when none was recorded) and each line's HSN code.
-SELECT o.id::text AS id, o.number, o.status, o.paid_at,
+SELECT o.id::text AS id, o.number, o.status, o.paid_at, o.is_test, o.discount_paise,
        COALESCE(o.ship_name, '')::text AS ship_name, COALESCE(o.ship_phone, '')::text AS ship_phone,
        COALESCE(o.ship_line1, '')::text AS ship_line1, COALESCE(o.ship_line2, '')::text AS ship_line2,
        COALESCE(o.ship_landmark, '')::text AS ship_landmark, COALESCE(o.ship_city, '')::text AS ship_city,

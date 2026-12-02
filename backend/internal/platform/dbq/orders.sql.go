@@ -1889,7 +1889,7 @@ func (q *Queries) ShipOrder(ctx context.Context, arg ShipOrderParams) (int32, er
 }
 
 const shiprocketLines = `-- name: ShiprocketLines :many
-SELECT o.id::text AS id, o.number, o.status, o.paid_at,
+SELECT o.id::text AS id, o.number, o.status, o.paid_at, o.is_test, o.discount_paise,
        COALESCE(o.ship_name, '')::text AS ship_name, COALESCE(o.ship_phone, '')::text AS ship_phone,
        COALESCE(o.ship_line1, '')::text AS ship_line1, COALESCE(o.ship_line2, '')::text AS ship_line2,
        COALESCE(o.ship_landmark, '')::text AS ship_landmark, COALESCE(o.ship_city, '')::text AS ship_city,
@@ -1910,6 +1910,8 @@ type ShiprocketLinesRow struct {
 	Number         *string            `json:"number"`
 	Status         *string            `json:"status"`
 	PaidAt         pgtype.Timestamptz `json:"paid_at"`
+	IsTest         *bool              `json:"is_test"`
+	DiscountPaise  *int64             `json:"discount_paise"`
 	ShipName       string             `json:"ship_name"`
 	ShipPhone      string             `json:"ship_phone"`
 	ShipLine1      string             `json:"ship_line1"`
@@ -1947,6 +1949,8 @@ func (q *Queries) ShiprocketLines(ctx context.Context, ids []string) ([]Shiprock
 			&i.Number,
 			&i.Status,
 			&i.PaidAt,
+			&i.IsTest,
+			&i.DiscountPaise,
 			&i.ShipName,
 			&i.ShipPhone,
 			&i.ShipLine1,

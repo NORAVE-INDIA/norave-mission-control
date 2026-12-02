@@ -92,7 +92,7 @@ describe("packing together (13b-4)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Download for Shiprocket" }));
     expect(ship).toHaveBeenCalledWith(["o1", "o2"]);
     rerender(<ShipChosen ids={["o1"]} canContact={false} />);
-    expect(screen.queryByRole("button", { name: "Download for Shiprocket" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Download for Shiprocket" })).toBeDisabled();
     expect(screen.getByText(/only people who may see them download it/)).toBeInTheDocument();
   });
 });
