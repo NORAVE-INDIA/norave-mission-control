@@ -32,7 +32,6 @@ const exportMaxDays = 366
 type ExportFile struct {
 	Name  string
 	Bytes []byte
-	Rows  int
 }
 
 // ExportAsk is what a person asks to download.
@@ -101,7 +100,7 @@ func (s *Service) Export(ctx context.Context, a Actor, role string, ask ExportAs
 		return ExportFile{}, fmt.Errorf("record the download: %w", err)
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("Orders downloaded by %s, %d orders", a.Name, len(rows)), "from", ask.From, "to", ask.To, "test_orders", ask.WithTest)
-	return ExportFile{Name: fmt.Sprintf("norave-orders-%s-to-%s.csv", ask.From, ask.To), Bytes: body, Rows: len(rows)}, nil
+	return ExportFile{Name: fmt.Sprintf("norave-orders-%s-to-%s.csv", ask.From, ask.To), Bytes: body}, nil
 }
 
 // exportCSV writes the rows, every text cell guarded so a name is never read as a spreadsheet formula.
