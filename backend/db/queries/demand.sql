@@ -46,7 +46,14 @@ SELECT p.id::text AS id, p.slug::text AS slug, p.name::text AS name, p.sell_stat
        -- Pieces reserved in the range (S8c): batch numbers held by a confirmed payment and still held.
        (SELECT count(*) FROM catalog.batch_pieces x JOIN catalog.batches b ON b.id = x.batch_id
          WHERE b.product_id = p.id AND x.state = 'held'
-           AND x.held_at >= sqlc.arg(from_at)::timestamptz AND x.held_at < sqlc.arg(to_at)::timestamptz)::bigint AS reserved
+           AND x.held_at >= sqlc.arg(from_at)::timestamptz AND x.held_at < sqlc.arg(to_at)::timestamptz)::bigint AS reserved,
+       -- Pieces paid for in the range (S9a-4c), test orders left out as on the dashboard; counted when paid, so a later
+       -- cancel never changes a past day.
+       (SELECT COALESCE(sum(l.quantity), 0) FROM commerce.order_lines l
+         JOIN commerce.orders o ON o.id = l.order_id
+         JOIN catalog.variants cv ON cv.id = l.variant_id
+         WHERE cv.product_id = p.id AND NOT o.is_test
+           AND o.paid_at >= sqlc.arg(from_at)::timestamptz AND o.paid_at < sqlc.arg(to_at)::timestamptz)::bigint AS paid
 FROM catalog.products p
 LEFT JOIN st ON st.slug = p.slug
 WHERE p.status = 'active' AND p.deleted_at IS NULL

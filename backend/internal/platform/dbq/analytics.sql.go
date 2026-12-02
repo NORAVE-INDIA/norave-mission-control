@@ -74,11 +74,16 @@ SELECT
   count(DISTINCT e.visit_id) FILTER (WHERE e.name IN ('collection_view', 'shop_view'))::bigint AS collections,
   count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'product_view')::bigint AS products,
   count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'size_pick')::bigint AS sizes,
-  count(DISTINCT e.visit_id) FILTER (WHERE e.name IN ('list_join', 'bag_add'))::bigint AS bag
+  count(DISTINCT e.visit_id) FILTER (WHERE e.name IN ('list_join', 'bag_add'))::bigint AS bag,
+  -- Checkout and paying (S9a-4c), written by the store's server. Paid is a visit whose Pay made an order that was
+  -- then paid, test orders left out as on the dashboard.
+  count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'checkout_open')::bigint AS checkout,
+  count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'pay_start' AND EXISTS (SELECT 1 FROM commerce.orders o
+      WHERE o.number = e.props->>'order' AND o.paid_at IS NOT NULL AND NOT o.is_test))::bigint AS paid
 FROM analytics.events e
 JOIN analytics.visits v ON v.id = e.visit_id
 WHERE v.started_at >= $1::timestamptz AND v.started_at < $2::timestamptz
-  AND e.name IN ('collection_view', 'shop_view', 'product_view', 'size_pick', 'list_join', 'bag_add')
+  AND e.name IN ('collection_view', 'shop_view', 'product_view', 'size_pick', 'list_join', 'bag_add', 'checkout_open', 'pay_start')
 `
 
 type AnalyticsFunnelParams struct {
@@ -92,6 +97,8 @@ type AnalyticsFunnelRow struct {
 	Products    int64 `json:"products"`
 	Sizes       int64 `json:"sizes"`
 	Bag         int64 `json:"bag"`
+	Checkout    int64 `json:"checkout"`
+	Paid        int64 `json:"paid"`
 }
 
 func (q *Queries) AnalyticsFunnel(ctx context.Context, arg AnalyticsFunnelParams) (AnalyticsFunnelRow, error) {
@@ -103,6 +110,8 @@ func (q *Queries) AnalyticsFunnel(ctx context.Context, arg AnalyticsFunnelParams
 		&i.Products,
 		&i.Sizes,
 		&i.Bag,
+		&i.Checkout,
+		&i.Paid,
 	)
 	return i, err
 }

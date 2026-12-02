@@ -79,6 +79,7 @@ export function ProductsPanel({ rows, threshold }: Props<DemandProduct>) {
       { id: "joins", header: "List joins", cell: (p) => <Num value={p.joins} thin={thin(p)} /> },
       { id: "bag_adds", header: "Bag adds", cell: (p) => <Num value={p.bag_adds} thin={thin(p)} /> },
       { id: "reserved", header: "Reserved", cell: (p) => <Num value={p.reserved} thin={thin(p)} /> },
+      { id: "paid", header: "Paid", cell: (p) => <Num value={p.paid} thin={thin(p)} /> },
     ];
   }, [threshold]);
   return (
@@ -110,6 +111,7 @@ export function ProductsPanel({ rows, threshold }: Props<DemandProduct>) {
                   <span>{countOf(p.joins, "join", "joins")}</span>
                   <span>{countOf(p.bag_adds, "bag add", "bag adds")}</span>
                   <span>{countOf(p.reserved, "reserved", "reserved")}</span>
+                  <span>{countText(p.paid)} paid</span>
                 </span>
               </div>
             )}

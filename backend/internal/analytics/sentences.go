@@ -161,6 +161,14 @@ func (n Names) action(e Event) (string, bool) {
 		return "changed " + n.bagPiece(p, false) + " to " + quantity(p) + " in the bag", true
 	case "bag_remove":
 		return "removed " + n.bagPiece(p, false) + " from the bag", true
+	// Checkout (S9a-4c), written by the store's server. The order's own lines tell whether it was paid.
+	case "checkout_open":
+		return "opened checkout", true
+	case "pay_start":
+		if o := str(p["order"]); o != "" {
+			return "started paying for " + clip(o, 40), true
+		}
+		return "started paying", true
 	// Shopper accounts (S8b). The store writes no name or email on these, and none is shown.
 	case "account_signed_up":
 		return "signed up with Google", true

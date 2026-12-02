@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { DemandProduct } from "../api/schemas";
 import { audienceEmptyText, countOf, hourText, isThin, optionText, pillOf, pillRange, rankProducts, secondsText, sellStateLabel, thinNote } from "./demand";
 
-const p = (name: string, over: Partial<DemandProduct> = {}): DemandProduct => ({ id: name, slug: name, name, sell_state: "ready", visits: 0, seconds: 0, sizes: 0, joins: 0, bag_adds: 0, reserved: 0, ...over });
+const p = (name: string, over: Partial<DemandProduct> = {}): DemandProduct => ({ id: name, slug: name, name, sell_state: "ready", visits: 0, seconds: 0, sizes: 0, joins: 0, bag_adds: 0, reserved: 0, paid: 0, ...over });
 const now = new Date("2026-11-15T06:00:00Z");
 
 describe("pillRange", () => {
