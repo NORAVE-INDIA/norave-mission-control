@@ -127,10 +127,10 @@ func TestDueReturns(t *testing.T) {
 		now  time.Time
 		keys []string
 	}{
-		"too early":         {at(time.December, 5), nil},
-		"GSTR-1 window":     {at(time.December, 6), []string{"gstr1-2026-11"}},
-		"GSTR-1 due day":    {at(time.December, 11), []string{"gstr1-2026-11"}},
-		"between":           {at(time.December, 12), nil},
+		"too early":         {at(time.December, 6), nil},
+		"GSTR-1 window":     {at(time.December, 7), []string{"gstr1-2026-11"}},
+		"GSTR-1 due day":    {at(time.December, 12), []string{"gstr1-2026-11"}},
+		"between":           {at(time.December, 13), nil},
 		"GSTR-3B window":    {at(time.December, 15), []string{"gstr3b-2026-11"}},
 		"after both":        {at(time.December, 21), nil},
 		"January, December": {at(time.January, 20).AddDate(1, 0, 0), []string{"gstr3b-2026-12"}},
@@ -146,7 +146,7 @@ func TestDueReturns(t *testing.T) {
 			t.Errorf("%s: %v, want %v", name, got, c.keys)
 		}
 	}
-	if it := dueReturns(at(time.December, 6), long); it[0].Line != "GSTR-1 for November is due by 11 Dec" || it[0].Row != "2026-11" {
+	if it := dueReturns(at(time.December, 7), long); it[0].Line != "GSTR-1 for November is due by 12 Dec" || it[0].Row != "2026-11" {
 		t.Errorf("line %q row %q", it[0].Line, it[0].Row)
 	}
 	if len(dueReturns(at(time.December, 8), at(time.December, 7))) != 0 {

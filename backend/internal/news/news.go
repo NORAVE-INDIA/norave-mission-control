@@ -195,12 +195,12 @@ var kinds = []kind{
 // ist is India's clock, for the days GST returns fall due.
 var ist = time.FixedZone("IST", 5*3600+30*60)
 
-// gstReturns are the monthly returns and the day of the next month each is due (GSTR-1 on the 11th, GSTR-3B on the
-// 20th, for a monthly filer).
+// gstReturns are the monthly returns and the day of the next month each is due (GSTR-1 on the 12th, owner
+// 2 Dec 2026, and GSTR-3B on the 20th, for a monthly filer).
 var gstReturns = []struct {
 	name string
 	day  int
-}{{"GSTR-1", 11}, {"GSTR-3B", 20}}
+}{{"GSTR-1", 12}, {"GSTR-3B", 20}}
 
 // gstDueDays is how many days before its due day a return becomes news.
 const gstDueDays = 5

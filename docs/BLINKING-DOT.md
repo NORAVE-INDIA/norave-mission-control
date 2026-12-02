@@ -31,7 +31,7 @@ The registry is `kinds` in `backend/internal/news/news.go`; each kind reads fact
 | `store_call_failed` | A change to the store gave up | System, `details` | outbox.manage | Loud |
 | `amazon_difference` | A product newly differs from Amazon (not in a check the person ran) | Amazon, `differences` | amazon.view | |
 | `list_joins` | People joined a Notify me list (one per list per day) | Lists, `joins` | people.view | |
-| `gst_due` | Last month's GSTR-1 (11th) or GSTR-3B (20th), from 5 days before | GST returns, `return` | invoices.view | Loud |
+| `gst_due` | Last month's GSTR-1 (12th) or GSTR-3B (20th), from 5 days before | GST returns, `return` | invoices.view | Loud |
 
 Test orders count everywhere but production, so the dots can be tried before a real order. A role gets only the kinds whose screen it may open; the server checks it on every read and every mark (`TestEveryRoleGetsItsKinds` pins the table).
 
