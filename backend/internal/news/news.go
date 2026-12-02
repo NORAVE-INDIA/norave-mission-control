@@ -81,7 +81,7 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
-	{name: "ticket_opened", perm: auth.PermSupportView, tab: "/complaints", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+	{name: "ticket_opened", perm: auth.PermSupportView, tab: "/complaints", part: "messages", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsTicketsOpened(ctx, dbq.NewsTicketsOpenedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
 		for _, r := range rows {

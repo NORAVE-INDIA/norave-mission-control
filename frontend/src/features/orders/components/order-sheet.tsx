@@ -5,6 +5,7 @@ import { History, IndianRupee, Mail, MapPin, RotateCcw, ShoppingBag, type Lucide
 
 import { CopyButton } from "@/components/shared/copy-button";
 import { DetailSheet } from "@/components/shared/detail-sheet";
+import { NewsPart } from "@/features/news/components/news-bits";
 import { Timeline, type TimelineItem } from "@/components/shared/timeline";
 import { TitleIcon } from "@/components/shared/title-icon";
 import { Button } from "@/components/ui/button";
@@ -203,11 +204,14 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
         {done ? <p role="status" className="border-b border-border bg-surface px-4 py-3 text-sm text-foreground sm:px-5">{done}</p> : null}
         {o ? (
           <>
-            <div className="flex flex-wrap items-center gap-2 border-b border-border p-4 sm:p-5">
-              <OrderStatus status={o.status} />
-              {o.is_test ? <TestMark /> : null}
-              <span className="text-sm text-muted-foreground">{[o.shopper, o.email].filter(Boolean).join(", ")}</span>
-            </div>
+            {/* Opening the order is seeing it is new (Blinking Dot); the row dot already led here. */}
+            <NewsPart row={o.id} part="" dot={false}>
+              <div className="flex flex-wrap items-center gap-2 border-b border-border p-4 sm:p-5">
+                <OrderStatus status={o.status} />
+                {o.is_test ? <TestMark /> : null}
+                <span className="text-sm text-muted-foreground">{[o.shopper, o.email].filter(Boolean).join(", ")}</span>
+              </div>
+            </NewsPart>
             <RequestPart order={o} onAccept={() => setAsking(true)} onDone={showDone} />
             <TicketsPart order={o} />
             <FulfilPart order={o} onDone={showDone} />

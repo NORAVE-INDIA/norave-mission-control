@@ -1,0 +1,129 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+import { BlinkingDot } from "@/components/shared/blinking-dot/blinking-dot";
+import { Button } from "@/components/ui/button";
+
+import { useMarkSeen, useNews, useSeenAll } from "../api/hooks";
+import { dotLabel, partItems, rowMark, tabMarks } from "../lib/news";
+
+/** How long a part must be on screen before it counts as seen, so scrolling past is not reading. */
+export const SEEN_AFTER_MS = 1200;
+
+/** The dot on a row of a tab's list (an order, a ticket), when that row holds news for this person. */
+export function RowDot({ tab, row }: { tab: string; row: string }) {
+  const { data } = useNews();
+  const m = rowMark(data, tab, row);
+  if (m.count === 0) return null;
+  return <BlinkingDot loud={m.loud} blinking={m.blinking} label={dotLabel(m)} />;
+}
+
+/**
+ * A part of a row's sheet that news can lead to (the request to cancel, a ticket's messages; part "" is the sheet
+ * itself). It shows the dot, scrolls into view and takes the focus when it holds news, and marks the news seen for
+ * this person once it has been on screen for SEEN_AFTER_MS. `dot` false keeps the dot off (the sheet itself).
+ */
+export function NewsPart({ row, part, dot = true, className, children }: { row: string; part: string; dot?: boolean; className?: string; children: React.ReactNode }) {
+  const { data } = useNews();
+  const seen = useMarkSeen();
+  const ref = useRef<HTMLDivElement>(null);
+  const items = partItems(data, row, part);
+  const keys = items.map((i) => `${i.kind}:${i.key}`).join(",");
+  const has = items.length > 0;
+
+  useEffect(() => {
+    if (!has || !dot || !ref.current) return;
+    ref.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    ref.current.focus({ preventScroll: true });
+  }, [has, dot]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!keys || !el) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const send = () => {
+      const byKind = new Map<string, string[]>();
+      for (const pair of keys.split(",")) {
+        const [kind, key] = pair.split(":");
+        byKind.set(kind, [...(byKind.get(kind) ?? []), key]);
+      }
+      for (const [kind, list] of byKind) seen.mutate({ kind, keys: list });
+    };
+    const watch = new IntersectionObserver(([e]) => {
+      if (e?.isIntersecting) timer = setTimeout(send, SEEN_AFTER_MS);
+      else if (timer) clearTimeout(timer);
+    }, { threshold: 0.4 });
+    watch.observe(el);
+    return () => {
+      watch.disconnect();
+      if (timer) clearTimeout(timer);
+    };
+    // seen.mutate is stable; the keys string is what changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keys]);
+
+  const loud = items.some((i) => i.loud);
+  return (
+    <div ref={ref} tabIndex={has && dot ? -1 : undefined} className={className ? `relative outline-none ${className}` : "relative outline-none"}>
+      {has && dot ? (
+        <BlinkingDot loud={loud} blinking className="absolute top-5 right-4 sm:right-5" label={dotLabel({ count: items.length, loud, blinking: true, lines: items.map((i) => i.line) })} />
+      ) : null}
+      {children}
+    </div>
+  );
+}
+
+/** Mark all seen, at the top of a tab's page, when that tab holds news for this person. */
+export function MarkAllSeen({ tab }: { tab: string }) {
+  const { data } = useNews();
+  const all = useSeenAll();
+  const m = tabMarks(data).get(tab);
+  if (!m) return null;
+  return (
+    <Button type="button" variant="ghost" className="h-11 px-3 text-sm sm:h-9" disabled={all.isPending} onClick={() => all.mutate(tab)}>
+      Mark all seen ({m.count})
+    </Button>
+  );
+}
+
+/** Tells a screen reader, once and politely, about each new piece of loud news that arrives while Mission Control is open. */
+export function NewsAnnouncer() {
+  const { data } = useNews();
+  const known = useRef<Set<string> | null>(null);
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    if (!data) return;
+    const now = new Set(data.items.map((i) => `${i.kind}:${i.key}`));
+    if (known.current) {
+      const fresh = data.items.filter((i) => i.loud && !known.current?.has(`${i.kind}:${i.key}`));
+      if (fresh.length > 0) setSaid(fresh.map((i) => i.line).join(". "));
+    }
+    known.current = now;
+  }, [data]);
+  return (
+    <p aria-live="polite" className="sr-only">
+      {said}
+    </p>
+  );
+}
+
+/** The dot on the phone's menu button when any tab holds news, and the polite announcer for loud news. */
+export function MenuNews() {
+  const { data } = useNews();
+  const marks = [...tabMarks(data).values()];
+  const count = marks.reduce((n, m) => n + m.count, 0);
+  return (
+    <>
+      {count > 0 ? (
+        <BlinkingDot
+          loud={marks.some((m) => m.loud)}
+          blinking={marks.some((m) => m.blinking)}
+          className="pointer-events-none absolute top-2.5 right-2.5 md:hidden"
+          label={`${count} new in the menu`}
+        />
+      ) : null}
+      <NewsAnnouncer />
+    </>
+  );
+}

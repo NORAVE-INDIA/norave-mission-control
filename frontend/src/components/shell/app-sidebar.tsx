@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -20,8 +20,11 @@ import {
 } from "@/components/ui/sidebar";
 
 import { BrandLockup } from "@/components/brand/brand-lockup";
+import { BlinkingDot } from "@/components/shared/blinking-dot/blinking-dot";
+import { useMarkLooked, useNews } from "@/features/news/api/hooks";
+import { dotLabel, tabMarks, type Mark } from "@/features/news/lib/news";
 
-import { NAV, activeHref } from "./nav";
+import { NAV, activeHref, type NavItem } from "./nav";
 
 function onHashMove(change: () => void) {
   window.addEventListener("hashchange", change);
@@ -41,6 +44,34 @@ function useHash() {
   );
 }
 
+/** A tab's news, beside its name: the dot, how many, and the words a screen reader hears ("Orders, 2 new"). */
+function TabNews({ mark }: { mark?: Mark }) {
+  if (!mark) return null;
+  return (
+    <span className="ml-auto flex items-center gap-1.5">
+      <span aria-hidden className="text-[0.7rem] tabular-nums text-muted-foreground">
+        {mark.count}
+      </span>
+      <BlinkingDot loud={mark.loud} blinking={mark.blinking} />
+      <span className="sr-only">{`, ${mark.count} new. ${dotLabel(mark)}`}</span>
+    </span>
+  );
+}
+
+/** One menu link, with its news when it has any. */
+function NavLink({ item, lit, mark, hidden, onPick }: { item: NavItem & { href: string }; lit: boolean; mark?: Mark; hidden?: boolean; onPick: () => void }) {
+  const Icon = item.icon;
+  return (
+    <SidebarMenuItem hidden={hidden}>
+      <SidebarMenuButton isActive={lit} render={<Link href={item.href} onClick={onPick} />} className="h-10 md:h-9">
+        <Icon strokeWidth={1.5} />
+        <span>{item.title}</span>
+        <TabNews mark={mark} />
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
 export function AppSidebar() {
   const pathname = usePathname();
   const hash = useHash();
@@ -53,8 +84,26 @@ export function AppSidebar() {
     if (isMobile) setOpenMobile(false);
   };
   const here = pathname + hash;
+  // Blinking Dot (S10a1-4): a tab whose news this person has not looked at yet sits in the New group on top, the
+  // newest first, and goes home once they open its page; a tab with news they have looked at keeps a steady dot.
+  const news = tabMarks(useNews().data);
+  const looked = useMarkLooked();
   const lit =
     picked && picked.from === here ? picked.href : activeHref(groups.flatMap((g) => g.items.flatMap((i) => (i.href ? [i.href] : []))), pathname, hash);
+
+  const fresh = [...news.entries()].filter(([, m]) => m.blinking).map(([tab]) => tab);
+  const newItems = fresh.flatMap((tab) => groups.flatMap((g) => g.items).filter((i): i is NavItem & { href: string } => i.href === tab));
+  const litBlinking = lit ? news.get(lit)?.blinking : false;
+  useEffect(() => {
+    // Opening a tab's page is looking at its list: its dots stop blinking and stay until each item is opened.
+    if (lit && litBlinking) looked.mutate(lit);
+    // looked.mutate is stable; this runs when the lit tab or its blinking changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lit, litBlinking]);
+  const pick = (href: string) => () => {
+    setPicked({ href, from: here });
+    closeOnPhone();
+  };
 
   return (
     <Sidebar>
@@ -65,38 +114,35 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent className="py-2">
+        {newItems.length > 0 ? (
+          <SidebarGroup className="py-1.5" aria-labelledby="nav-new">
+            <SidebarGroupLabel id="nav-new" className="tracking-label text-[0.6rem] uppercase text-foreground">
+              New
+            </SidebarGroupLabel>
+            <SidebarMenu>
+              {newItems.map((item) => (
+                <NavLink key={item.href} item={item} lit={item.href === lit} mark={news.get(item.href)} onPick={pick(item.href)} />
+              ))}
+            </SidebarMenu>
+          </SidebarGroup>
+        ) : null}
         {groups.map((group) => (
           <SidebarGroup key={group.label} className="py-1.5">
             <SidebarGroupLabel className="tracking-label text-[0.6rem] uppercase text-muted-foreground">{group.label}</SidebarGroupLabel>
             <SidebarMenu>
-              {group.items.map(({ title, icon: Icon, href }) => (
-                <SidebarMenuItem key={title}>
-                  {href ? (
-                    <SidebarMenuButton
-                      isActive={href === lit}
-                      render={
-                        <Link
-                          href={href}
-                          onClick={() => {
-                            setPicked({ href, from: here });
-                            closeOnPhone();
-                          }}
-                        />
-                      }
-                      className="h-10 md:h-9"
-                    >
-                      <Icon strokeWidth={1.5} />
-                      <span>{title}</span>
-                    </SidebarMenuButton>
-                  ) : (
+              {group.items.map((item) =>
+                item.href ? (
+                  <NavLink key={item.title} item={{ ...item, href: item.href }} lit={item.href === lit} mark={news.get(item.href)} hidden={fresh.includes(item.href)} onPick={pick(item.href)} />
+                ) : (
+                  <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton aria-disabled className="h-10 cursor-default opacity-100 md:h-9" title="Coming in a later step">
-                      <Icon strokeWidth={1.5} className="text-muted-foreground" />
-                      <span className="text-muted-foreground">{title}</span>
+                      <item.icon strokeWidth={1.5} className="text-muted-foreground" />
+                      <span className="text-muted-foreground">{item.title}</span>
                       <span className="tracking-label ml-auto text-[0.6rem] uppercase text-muted-foreground">Soon</span>
                     </SidebarMenuButton>
-                  )}
-                </SidebarMenuItem>
-              ))}
+                  </SidebarMenuItem>
+                ),
+              )}
             </SidebarMenu>
           </SidebarGroup>
         ))}
