@@ -14,10 +14,10 @@ import (
 
 func labelRow() dbq.OrderPieceLabelsRow {
 	s := func(v string) *string { return &v }
-	two, one := int32(2), int32(1)
+	two, one, mrp := int32(2), int32(1), int64(1_299_900)
 	return dbq.OrderPieceLabelsRow{
 		ProductName: s("Chelsea Boot"), Sku: s("NRV-CB-42-BLK"), Size: s("UK 8"), Colour: s("Black"), Quantity: &two,
-		PieceNos: []int32{7, 8}, BatchNumber: 1, ProductID: "p1", MrpPaise: 1_299_900,
+		PieceNos: []int32{7, 8}, BatchNumber: 1, ProductID: "p1", MrpPaise: &mrp,
 		NetQuantityCount: &one, NetQuantityUnit: s("pair"),
 		MadeOn: pgtype.Date{Time: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), Valid: true}, MadeKind: s("manufacture"),
 		MakerName: s("NORAVE"), MakerAddress: s("Workshop address"), CountryOfOrigin: "India",
@@ -46,15 +46,24 @@ func TestPieceLabelsRefusedWithoutLegalDetails(t *testing.T) {
 	gone := labelRow()
 	old := "Old Hat"
 	gone.ProductName, gone.ProductID = &old, ""
-	_, err := pieceLabels([]dbq.OrderPieceLabelsRow{labelRow(), bare, gone})
+	noMRP := labelRow()
+	noMRP.ProductName, noMRP.MrpPaise = &old, nil
+	noMRP.ProductID = "p2"
+	other := "Desert Belt"
+	noMRP.ProductName = &other
+	_, err := pieceLabels([]dbq.OrderPieceLabelsRow{labelRow(), bare, bare, gone, noMRP})
 	var p *httpapi.Problem
 	if !errors.As(err, &p) || p.Code != "LABEL_DETAILS_MISSING" {
 		t.Fatalf("got %v", err)
 	}
-	for _, want := range []string{"Chelsea Boot needs the month of making, the maker's name and address and consumer care details", "Old Hat is no longer in the catalogue, so its label cannot be printed."} {
+	for _, want := range []string{"Chelsea Boot needs the month of making, the maker's name and address and consumer care details", "Old Hat is no longer in the catalogue, so its label cannot be printed.", "Desert Belt needs an MRP"} {
 		if !strings.Contains(p.Message, want) {
 			t.Errorf("message %q lacks %q", p.Message, want)
 		}
+	}
+	// The same product on two lines (two sizes) is named once.
+	if n := strings.Count(p.Message, "Chelsea Boot needs"); n != 1 {
+		t.Errorf("Chelsea Boot named %d times: %q", n, p.Message)
 	}
 }
 

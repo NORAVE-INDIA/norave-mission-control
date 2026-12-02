@@ -32,6 +32,9 @@ func (s *Service) PieceLabels(ctx context.Context, id, sheet string) (invoice.PD
 	if err != nil {
 		return invoice.PDF{}, fmt.Errorf("read order: %w", err)
 	}
+	if !labelled[v(o.Status)] {
+		return invoice.PDF{}, problem(http.StatusConflict, "NOT_LABELLED", "Piece labels print for paid orders that have not been cancelled.")
+	}
 	rows, err := s.q.OrderPieceLabels(ctx, id)
 	if err != nil {
 		return invoice.PDF{}, fmt.Errorf("read order lines: %w", err)
@@ -46,28 +49,42 @@ func (s *Service) PieceLabels(ctx context.Context, id, sheet string) (invoice.PD
 		return invoice.PDF{}, fmt.Errorf("read the brand name: %w", err)
 	}
 	out, err := invoicepdf.RenderLabels(labels, sheet, site.BrandName(published.Payload), v(o.IsTest))
+	var lp *invoicepdf.LabelProblem
+	if errors.As(err, &lp) {
+		return invoice.PDF{}, problem(http.StatusUnprocessableEntity, "LABEL_DOES_NOT_FIT", "Change it in Products first: for "+lp.Product+", "+lp.What+".")
+	}
 	if err != nil {
 		return invoice.PDF{}, fmt.Errorf("print piece labels: %w", err)
 	}
 	return invoice.PDF{Number: v(o.Number), FileName: "Labels-" + v(o.Number) + ".pdf", Bytes: out}, nil
 }
 
+// labelled are the statuses whose pieces get box labels, the same as the order page shows the button for.
+var labelled = map[string]bool{"paid": true, "packed": true, "shipped": true, "delivered": true}
+
 // pieceLabels is one label per piece, or what to fill in first.
 func pieceLabels(rows []dbq.OrderPieceLabelsRow) ([]invoicepdf.PieceLabel, error) {
 	var out []invoicepdf.PieceLabel
 	var missing, gone []string
+	said := map[string]bool{} // one product on several lines (two sizes) is named once
 	for _, r := range rows {
 		name := v(r.ProductName)
 		if r.ProductID == "" {
-			gone = append(gone, name)
+			if !said[name] {
+				gone = append(gone, name)
+			}
+			said[name] = true
 			continue
 		}
 		if lack := lacking(r); len(lack) > 0 {
-			missing = append(missing, name+" needs "+joinWords(lack))
+			if !said[name] {
+				missing = append(missing, name+" needs "+joinWords(lack))
+			}
+			said[name] = true
 			continue
 		}
 		l := invoicepdf.PieceLabel{
-			Product: name, Size: v(r.Size), Colour: v(r.Colour), SKU: v(r.Sku), MRPPaise: r.MrpPaise,
+			Product: name, Size: v(r.Size), Colour: v(r.Colour), SKU: v(r.Sku), MRPPaise: *r.MrpPaise,
 			Net: netQuantity(*r.NetQuantityCount, v(r.NetQuantityUnit)), MadeKind: "Manufactured",
 			Made: r.MadeOn.Time.Format("Jan 2006"), Country: r.CountryOfOrigin,
 			Maker: v(r.MakerName), MakerAddress: v(r.MakerAddress),
@@ -106,6 +123,9 @@ func lacking(r dbq.OrderPieceLabelsRow) []string {
 	var out []string
 	if blank(r.Sku) {
 		out = append(out, "a SKU")
+	}
+	if r.MrpPaise == nil {
+		out = append(out, "an MRP")
 	}
 	if r.NetQuantityCount == nil || blank(r.NetQuantityUnit) {
 		out = append(out, "the net quantity")
