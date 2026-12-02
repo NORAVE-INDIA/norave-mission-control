@@ -94,7 +94,7 @@ export function RequestPart({ order, onAccept, onDone }: { order: OrderDetail; o
             {open.reason ? `: ${open.reason}.` : ", no reason given."}
           </p>
           <p className="text-sm text-muted-foreground">
-            It cannot be packed until this is settled.{" "}
+            It cannot be {order.status === "packed" ? "dispatched" : "packed"} until this is settled.{" "}
             {open.accept_by ? `If nobody acts, it is cancelled and refunded in full ${formatStamp(open.accept_by)}.` : ""}
           </p>
           {can("orders.refund") ? (

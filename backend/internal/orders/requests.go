@@ -22,7 +22,8 @@ import (
 //   - lists the order under Cancellation requests and leaves it out of To pack; Pack refuses it;
 //   - lets an owner or admin accept it with Cancel and refund (the store closes the request as it refunds), or mark
 //     that the shopper kept the order after speaking with them (Keep below), which emails the shopper.
-// A request nobody settles is accepted by the store after AcceptAfter, so a full refund before dispatch always holds.
+// A request nobody settles is accepted after AcceptAfter (by the store on a paid order, here on a packed one, see
+// AcceptDuePacked), so a full refund before dispatch always holds.
 
 // AcceptAfter is how long the store waits before it accepts a request by itself (the store's checkout.AcceptAfter).
 const AcceptAfter = 24 * time.Hour
@@ -74,9 +75,9 @@ func (s *Service) requests(ctx context.Context, d *Detail) error {
 	return nil
 }
 
-// askedToCancel refuses packing an order the shopper asked to cancel. It runs inside the packing's transaction after
-// taking the store's own lock on the order, so a request and a packing can never pass each other.
-func askedToCancel(ctx context.Context, q *dbq.Queries, id string) error {
+// askedToCancel refuses packing or dispatching an order the shopper asked to cancel (step says which). It runs inside
+// that step's transaction after taking the store's own lock on the order, so a request and the step never pass.
+func askedToCancel(ctx context.Context, q *dbq.Queries, id, step string) error {
 	if err := q.LockOrderStep(ctx, id); err != nil {
 		return fmt.Errorf("lock order: %w", err)
 	}
@@ -85,7 +86,7 @@ func askedToCancel(ctx context.Context, q *dbq.Queries, id string) error {
 		return fmt.Errorf("read cancel request: %w", err)
 	}
 	if asked {
-		return problem(http.StatusConflict, "CANCEL_REQUESTED", "The shopper asked to cancel this order. Accept it with Cancel and refund, or mark that they kept the order, before packing.")
+		return problem(http.StatusConflict, "CANCEL_REQUESTED", "The shopper asked to cancel this order. Accept it with Cancel and refund, or mark that they kept the order, before "+step+".")
 	}
 	return nil
 }
@@ -230,4 +231,37 @@ func CancelAlertMessage(r dbq.CancelRequestAlertsDueRow, name, base string) mail
 		html = ""
 	}
 	return mail.Message{Subject: "Asked to cancel: " + number, Text: b.Text(), HTML: html}
+}
+
+// AfterADay is who accepts a request nobody settled: the audit and the store's timeline name it.
+var AfterADay = Actor{ID: "00000000-0000-4000-8000-000000000c42", Name: "Accepted after 24 hours"}
+
+// AcceptDuePacked accepts the requests to cancel a packed order that nobody settled within AcceptAfter: the order and
+// its invoice are cancelled, its pieces go back, and the store refunds it in full, as Cancel does. Paid orders are the
+// store's own sweep. Answers how many it accepted; one that fails is tried again on the next run.
+func (s *Service) AcceptDuePacked(ctx context.Context, now time.Time) (int, error) {
+	due, err := s.q.DuePackedCancelRequests(ctx, now.Add(-AcceptAfter))
+	if err != nil || len(due) == 0 {
+		return 0, err
+	}
+	n := 0
+	var errs []error
+	for _, d := range due {
+		if ctx.Err() != nil {
+			break
+		}
+		reason := "Cancelled at the shopper's request, accepted after 24 hours"
+		if r := v(d.Reason); r != "" {
+			reason += ": " + r
+		}
+		if utf8.RuneCountInString(reason) > 300 {
+			reason = string([]rune(reason)[:300])
+		}
+		if _, err := s.Cancel(ctx, AfterADay, d.ID, reason); err != nil {
+			errs = append(errs, fmt.Errorf("accept the request on %s: %w", v(d.Number), err))
+			continue
+		}
+		n++
+	}
+	return n, errors.Join(errs...)
 }
