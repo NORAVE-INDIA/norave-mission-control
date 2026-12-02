@@ -65,6 +65,17 @@ CREATE TABLE commerce.bags (
   customer_id uuid
 );
 
+CREATE TABLE commerce.cancel_requests (
+  id uuid,
+  order_id uuid,
+  reason text,
+  state text,
+  requested_at timestamp with time zone,
+  decided_at timestamp with time zone,
+  decided_by text,
+  note text
+);
+
 CREATE TABLE commerce.customer_identities (
   id uuid,
   customer_id uuid,
@@ -150,6 +161,19 @@ CREATE TABLE commerce.order_lines (
   batch_id uuid,
   dispatch_by date,
   piece_nos integer[]
+);
+
+CREATE TABLE commerce.order_tickets (
+  id uuid,
+  number text,
+  order_id uuid,
+  topic text,
+  state text,
+  outcome text,
+  opened_at timestamp with time zone,
+  answered_at timestamp with time zone,
+  closed_at timestamp with time zone,
+  updated_at timestamp with time zone
 );
 
 CREATE TABLE commerce.orders (
@@ -266,6 +290,15 @@ CREATE TABLE commerce.sign_ins (
   method text,
   is_new boolean,
   at timestamp with time zone
+);
+
+CREATE TABLE commerce.ticket_messages (
+  id bigint,
+  ticket_id uuid,
+  author text,
+  actor text,
+  body text,
+  created_at timestamp with time zone
 );
 
 CREATE TABLE commerce.track_links (

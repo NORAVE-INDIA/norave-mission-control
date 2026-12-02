@@ -73,6 +73,10 @@ const (
 	PermMoneyView Permission = "money.view"
 	// Download orders as a spreadsheet for the CA (S9a-4e): owners, admins and finance, with a fresh 2FA code.
 	PermOrdersExport Permission = "orders.export"
+	// Complaints, Help with this order (S10a1-3): owners, admins, operations and finance read them; owners, admins and
+	// operations reply, note and close. Editors and viewers see only the count on the dashboard.
+	PermSupportView  Permission = "support.view"
+	PermSupportReply Permission = "support.reply"
 )
 
 // Role names, as stored in admin.staff_users.role.
@@ -95,7 +99,7 @@ var allPermissions = []Permission{
 	PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
-	PermOrdersExport,
+	PermOrdersExport, PermSupportView, PermSupportReply,
 }
 
 // adminPermissions is everything except the Vault, changing integration keys and turning on real payments,
@@ -108,7 +112,7 @@ var adminPermissions = []Permission{
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
-	PermOrdersExport,
+	PermOrdersExport, PermSupportView, PermSupportReply,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the
@@ -123,7 +127,8 @@ var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMedi
 
 // operationsPermissions adds adjusting stock to the staff basics. Operations cannot edit products.
 var operationsPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermStockAdjust, PermContentView, PermAmazonView,
-	PermLeadsView, PermLeadsManage, PermAnalyticsView, PermPeopleView, PermBatchesView, PermOrdersView, PermOrdersViewContact, PermOrdersFulfil}
+	PermLeadsView, PermLeadsManage, PermAnalyticsView, PermPeopleView, PermBatchesView, PermOrdersView, PermOrdersViewContact, PermOrdersFulfil,
+	PermSupportView, PermSupportReply}
 
 var rolePermissions = map[string][]Permission{
 	RoleOwner:      allPermissions,
@@ -131,7 +136,7 @@ var rolePermissions = map[string][]Permission{
 	RoleEditor:     editorPermissions,
 	RoleOperations: operationsPermissions,
 	RoleFinance: append(staffPermissions[:len(staffPermissions):len(staffPermissions)], PermSellerView, PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
-		PermOrdersViewContact, PermMoneyView, PermOrdersExport),
+		PermOrdersViewContact, PermMoneyView, PermOrdersExport, PermSupportView),
 	RoleViewer: staffPermissions,
 }
 

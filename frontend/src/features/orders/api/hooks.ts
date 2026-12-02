@@ -39,8 +39,8 @@ export function useOrderStep<B>(step: "pack" | "ship" | "deliver" | "tracking" |
   });
 }
 
-/** Hold, release or a team note on an order (13b-2a). */
-export function useOrderAction<B>(action: "hold" | "release" | "notes") {
+/** Hold, release or a team note on an order (13b-2a), and "the shopper kept the order" on a request to cancel (S10a1-2). */
+export function useOrderAction<B>(action: "hold" | "release" | "notes" | "keep") {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: B }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/${action}`, body, doneSchema),

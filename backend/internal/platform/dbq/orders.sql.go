@@ -272,6 +272,41 @@ func (q *Queries) DeliverOrder(ctx context.Context, arg DeliverOrderParams) (int
 	return version, err
 }
 
+const duePackedCancelRequests = `-- name: DuePackedCancelRequests :many
+SELECT o.id::text AS id, o.number, r.reason FROM commerce.cancel_requests r JOIN commerce.orders o ON o.id = r.order_id
+WHERE r.state = 'open' AND o.status = 'packed' AND r.requested_at <= $1::timestamptz
+ORDER BY r.requested_at
+LIMIT 20
+`
+
+type DuePackedCancelRequestsRow struct {
+	ID     string  `json:"id"`
+	Number *string `json:"number"`
+	Reason *string `json:"reason"`
+}
+
+// Requests to cancel a packed order that nobody settled by the cut off. The store accepts its own (paid orders); a
+// packed one holds an invoice and numbered pieces, so Mission Control accepts it. Oldest first.
+func (q *Queries) DuePackedCancelRequests(ctx context.Context, before time.Time) ([]DuePackedCancelRequestsRow, error) {
+	rows, err := q.db.Query(ctx, duePackedCancelRequests, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DuePackedCancelRequestsRow{}
+	for rows.Next() {
+		var i DuePackedCancelRequestsRow
+		if err := rows.Scan(&i.ID, &i.Number, &i.Reason); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const holdOrder = `-- name: HoldOrder :execrows
 INSERT INTO ops.order_holds (order_id, reason, created_by, created_by_name)
 VALUES ($1::uuid, $2::text, $3::uuid, $4::text)
@@ -297,6 +332,79 @@ func (q *Queries) HoldOrder(ctx context.Context, arg HoldOrderParams) (int64, er
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const lockOrderStep = `-- name: LockOrderStep :exec
+SELECT pg_advisory_xact_lock(hashtextextended('order-step:' || $1::uuid::text, 0))
+`
+
+// The store's own lock on an order's money steps (its LockOrderStep): Pack and Ship take it too, so a shopper's
+// request to cancel and a packing or dispatch never pass each other. Held until the transaction ends.
+func (q *Queries) LockOrderStep(ctx context.Context, orderID string) error {
+	_, err := q.db.Exec(ctx, lockOrderStep, orderID)
+	return err
+}
+
+const orderCancelAsked = `-- name: OrderCancelAsked :one
+SELECT EXISTS (SELECT 1 FROM commerce.cancel_requests WHERE order_id = $1::uuid AND state = 'open')::bool AS asked
+`
+
+func (q *Queries) OrderCancelAsked(ctx context.Context, orderID string) (bool, error) {
+	row := q.db.QueryRow(ctx, orderCancelAsked, orderID)
+	var asked bool
+	err := row.Scan(&asked)
+	return asked, err
+}
+
+const orderCancelRequests = `-- name: OrderCancelRequests :many
+
+SELECT c.state, c.reason, c.requested_at, c.decided_at, COALESCE(c.decided_by, '')::text AS decided_by, c.note,
+       COALESCE(u.full_name, '')::text AS decided_by_name
+FROM commerce.cancel_requests c
+LEFT JOIN admin.staff_users u ON c.decided_by = 'mc:' || u.id::text
+WHERE c.order_id = $1::uuid
+ORDER BY c.requested_at DESC
+`
+
+type OrderCancelRequestsRow struct {
+	State         *string            `json:"state"`
+	Reason        *string            `json:"reason"`
+	RequestedAt   pgtype.Timestamptz `json:"requested_at"`
+	DecidedAt     pgtype.Timestamptz `json:"decided_at"`
+	DecidedBy     string             `json:"decided_by"`
+	Note          *string            `json:"note"`
+	DecidedByName string             `json:"decided_by_name"`
+}
+
+// Cancellation requests (S10a1-2). The store writes them; Mission Control reads them here and asks the store to
+// settle them (Cancel and refund accepts, "The shopper kept the order" withdraws).
+// Every request on one order, the newest first, with the team member who decided by name.
+func (q *Queries) OrderCancelRequests(ctx context.Context, orderID string) ([]OrderCancelRequestsRow, error) {
+	rows, err := q.db.Query(ctx, orderCancelRequests, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrderCancelRequestsRow{}
+	for rows.Next() {
+		var i OrderCancelRequestsRow
+		if err := rows.Scan(
+			&i.State,
+			&i.Reason,
+			&i.RequestedAt,
+			&i.DecidedAt,
+			&i.DecidedBy,
+			&i.Note,
+			&i.DecidedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const orderEmails = `-- name: OrderEmails :many
@@ -936,9 +1044,11 @@ func (q *Queries) OrderRefunds(ctx context.Context, orderID string) ([]OrderRefu
 }
 
 const orderStatusCounts = `-- name: OrderStatusCounts :many
-SELECT (CASE WHEN h.order_id IS NOT NULL THEN 'held' ELSE o.status END)::text AS status, count(*)::int AS n
+SELECT (CASE WHEN cr.order_id IS NOT NULL THEN 'cancel_requested' WHEN h.order_id IS NOT NULL THEN 'held' ELSE o.status END)::text AS status,
+       count(*)::int AS n
 FROM commerce.orders o
 LEFT JOIN ops.order_holds h ON h.order_id = o.id AND o.status IN ('paid', 'packed')
+LEFT JOIN commerce.cancel_requests cr ON cr.order_id = o.id AND cr.state = 'open'
 WHERE o.status <> 'pending_payment'
 GROUP BY 1
 `
@@ -950,6 +1060,7 @@ type OrderStatusCountsRow struct {
 
 // How many orders are in each state, for the tabs. Orders still waiting for payment are not counted.
 // A held order counts under held, not under To pack or Packed.
+// An order the shopper asked to cancel counts under cancel_requested, first: it waits for a decision.
 func (q *Queries) OrderStatusCounts(ctx context.Context) ([]OrderStatusCountsRow, error) {
 	rows, err := q.db.Query(ctx, orderStatusCounts)
 	if err != nil {
@@ -1226,10 +1337,11 @@ SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name,
        COALESCE(lp.method, '')::text AS pay_method, COALESCE(lp.status, '')::text AS pay_status,
        d.leave_by::date AS leave_by, COALESCE(d.waiting, false)::bool AS waiting, COALESCE(d.waiting_batch, 0)::int AS waiting_batch,
        COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb, o.shipped_at, o.delivered_at,
-       COALESCE(h.reason, '')::text AS hold_reason,
+       COALESCE(h.reason, '')::text AS hold_reason, cr.requested_at AS cancel_requested_at,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.orders o
 LEFT JOIN ops.order_holds h ON h.order_id = o.id AND o.status IN ('paid', 'packed')
+LEFT JOIN commerce.cancel_requests cr ON cr.order_id = o.id AND cr.state = 'open'
 LEFT JOIN LATERAL (
     SELECT p.method, p.status FROM commerce.payments p WHERE p.order_id = o.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1
 ) lp ON true
@@ -1241,8 +1353,10 @@ LEFT JOIN LATERAL (
     WHERE l.order_id = o.id
 ) d ON true
 WHERE ($1::text IS NULL
-       OR ($1::text = 'held' AND h.order_id IS NOT NULL)
-       OR (o.status = $1::text AND (h.order_id IS NULL OR $1::text NOT IN ('paid', 'packed'))))
+       OR ($1::text = 'held' AND h.order_id IS NOT NULL AND cr.order_id IS NULL)
+       OR ($1::text = 'cancel_requested' AND cr.order_id IS NOT NULL)
+       OR (o.status = $1::text AND (h.order_id IS NULL OR $1::text NOT IN ('paid', 'packed'))
+           AND (cr.order_id IS NULL OR $1::text <> 'paid')))
   AND ($2::text IS NULL OR o.number ILIKE '%' || $2::text || '%'
        OR ($3::bool AND (o.email::text ILIKE '%' || $2::text || '%'
                                         OR o.ship_name ILIKE '%' || $2::text || '%')))
@@ -1261,27 +1375,28 @@ type OrdersListParams struct {
 }
 
 type OrdersListRow struct {
-	ID           string             `json:"id"`
-	Number       *string            `json:"number"`
-	Email        string             `json:"email"`
-	ShipName     string             `json:"ship_name"`
-	Status       *string            `json:"status"`
-	TotalPaise   *int64             `json:"total_paise"`
-	IsTest       *bool              `json:"is_test"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	PaidAt       pgtype.Timestamptz `json:"paid_at"`
-	Pieces       int32              `json:"pieces"`
-	PayMethod    string             `json:"pay_method"`
-	PayStatus    string             `json:"pay_status"`
-	LeaveBy      pgtype.Date        `json:"leave_by"`
-	Waiting      bool               `json:"waiting"`
-	WaitingBatch int32              `json:"waiting_batch"`
-	Courier      string             `json:"courier"`
-	Awb          string             `json:"awb"`
-	ShippedAt    pgtype.Timestamptz `json:"shipped_at"`
-	DeliveredAt  pgtype.Timestamptz `json:"delivered_at"`
-	HoldReason   string             `json:"hold_reason"`
-	TotalRows    int64              `json:"total_rows"`
+	ID                string             `json:"id"`
+	Number            *string            `json:"number"`
+	Email             string             `json:"email"`
+	ShipName          string             `json:"ship_name"`
+	Status            *string            `json:"status"`
+	TotalPaise        *int64             `json:"total_paise"`
+	IsTest            *bool              `json:"is_test"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	PaidAt            pgtype.Timestamptz `json:"paid_at"`
+	Pieces            int32              `json:"pieces"`
+	PayMethod         string             `json:"pay_method"`
+	PayStatus         string             `json:"pay_status"`
+	LeaveBy           pgtype.Date        `json:"leave_by"`
+	Waiting           bool               `json:"waiting"`
+	WaitingBatch      int32              `json:"waiting_batch"`
+	Courier           string             `json:"courier"`
+	Awb               string             `json:"awb"`
+	ShippedAt         pgtype.Timestamptz `json:"shipped_at"`
+	DeliveredAt       pgtype.Timestamptz `json:"delivered_at"`
+	HoldReason        string             `json:"hold_reason"`
+	CancelRequestedAt pgtype.Timestamptz `json:"cancel_requested_at"`
+	TotalRows         int64              `json:"total_rows"`
 }
 
 // Orders (S9a-3). The store writes commerce.orders and everything under it; Mission Control reads them here. The
@@ -1289,6 +1404,7 @@ type OrdersListRow struct {
 // One page of orders, newest first. status is optional (NULL means all); q matches the order number, and the email
 // or the name on the order only when contact is true (people who may see them), so a search never reveals them.
 // A hold counts only while the order has not left us (13b-2a).
+// The shopper's open request to cancel (S10a1-2): its own list, and To pack leaves those orders out.
 // When the order should leave us (its latest line date), and whether a pre-order piece waits for its batch to arrive.
 // On hold is its own list, so To pack and Packed leave held orders out.
 // To pack (paid) is a queue: the earliest leave-by date first, then the oldest order. Every other list is newest first.
@@ -1328,6 +1444,7 @@ func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]Order
 			&i.ShippedAt,
 			&i.DeliveredAt,
 			&i.HoldReason,
+			&i.CancelRequestedAt,
 			&i.TotalRows,
 		); err != nil {
 			return nil, err

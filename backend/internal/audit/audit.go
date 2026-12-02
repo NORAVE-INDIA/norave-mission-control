@@ -46,6 +46,7 @@ const (
 	ActionAddressChanged     = "order.address_changed"
 	ActionOrderAlertsChanged = "account.order_alerts_changed"
 	ActionOrdersExported     = "orders.exported"
+	ActionCancelRequestKept  = "order.cancel_request_kept"
 	ActionPasswordChanged    = "auth.password_changed"
 	ActionSessionRevoked     = "session.revoked"
 	ActionAvatarChanged      = "account.avatar_changed"

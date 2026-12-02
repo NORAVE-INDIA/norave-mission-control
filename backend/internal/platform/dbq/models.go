@@ -656,6 +656,17 @@ type CommerceBagLine struct {
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
 }
 
+type CommerceCancelRequest struct {
+	ID          *string            `json:"id"`
+	OrderID     *string            `json:"order_id"`
+	Reason      *string            `json:"reason"`
+	State       *string            `json:"state"`
+	RequestedAt pgtype.Timestamptz `json:"requested_at"`
+	DecidedAt   pgtype.Timestamptz `json:"decided_at"`
+	DecidedBy   *string            `json:"decided_by"`
+	Note        *string            `json:"note"`
+}
+
 type CommerceCustomer struct {
 	ID              *string            `json:"id"`
 	Email           string             `json:"email"`
@@ -782,6 +793,19 @@ type CommerceOrderLine struct {
 	PieceNos       []int32            `json:"piece_nos"`
 }
 
+type CommerceOrderTicket struct {
+	ID         *string            `json:"id"`
+	Number     *string            `json:"number"`
+	OrderID    *string            `json:"order_id"`
+	Topic      *string            `json:"topic"`
+	State      *string            `json:"state"`
+	Outcome    *string            `json:"outcome"`
+	OpenedAt   pgtype.Timestamptz `json:"opened_at"`
+	AnsweredAt pgtype.Timestamptz `json:"answered_at"`
+	ClosedAt   pgtype.Timestamptz `json:"closed_at"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+}
+
 type CommerceParcel struct {
 	OrderID       *string            `json:"order_id"`
 	Awb           *string            `json:"awb"`
@@ -857,6 +881,15 @@ type CommerceSignIn struct {
 	Method     *string            `json:"method"`
 	IsNew      *bool              `json:"is_new"`
 	At         pgtype.Timestamptz `json:"at"`
+}
+
+type CommerceTicketMessage struct {
+	ID        *int64             `json:"id"`
+	TicketID  *string            `json:"ticket_id"`
+	Author    *string            `json:"author"`
+	Actor     *string            `json:"actor"`
+	Body      *string            `json:"body"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 type CommerceTrackLink struct {
@@ -1083,6 +1116,12 @@ type FinanceSellerSignature struct {
 	CreatedAt     time.Time `json:"created_at"`
 }
 
+type OpsCancelRequestAlert struct {
+	RequestID string    `json:"request_id"`
+	SentTo    int32     `json:"sent_to"`
+	SentAt    time.Time `json:"sent_at"`
+}
+
 type OpsDeliverySetting struct {
 	ID            string    `json:"id"`
 	Version       int32     `json:"version"`
@@ -1170,6 +1209,12 @@ type OpsOutbox struct {
 	SentAt        *time.Time `json:"sent_at"`
 	DeadAt        *time.Time `json:"dead_at"`
 	DismissedAt   *time.Time `json:"dismissed_at"`
+}
+
+type OpsTicketAlert struct {
+	TicketID string    `json:"ticket_id"`
+	SentTo   int32     `json:"sent_to"`
+	SentAt   time.Time `json:"sent_at"`
 }
 
 type VaultIntegrationTest struct {

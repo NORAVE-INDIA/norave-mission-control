@@ -196,3 +196,13 @@ func TestOrdersExportPermissions(t *testing.T) {
 		}
 	}
 }
+
+func TestSupportPermissions(t *testing.T) {
+	view := map[string]bool{"owner": true, "admin": true, "operations": true, "finance": true, "editor": false, "viewer": false}
+	reply := map[string]bool{"owner": true, "admin": true, "operations": true, "finance": false, "editor": false, "viewer": false}
+	for role := range view {
+		if Can(role, PermSupportView) != view[role] || Can(role, PermSupportReply) != reply[role] {
+			t.Errorf("%s: support.view %v (want %v), support.reply %v (want %v)", role, Can(role, PermSupportView), view[role], Can(role, PermSupportReply), reply[role])
+		}
+	}
+}

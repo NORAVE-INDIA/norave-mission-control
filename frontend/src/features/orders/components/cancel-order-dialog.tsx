@@ -21,7 +21,11 @@ type Props = { order: OrderDetail; retry: boolean; onClose: () => void; onDone: 
 export function CancelOrderDialog({ order, retry, onClose, onDone }: Props) {
   const cancel = useCancelOrder();
   // A retry starts from the reason given when it was cancelled, still editable (an order cancelled another way may have none).
-  const [reason, setReason] = useState(retry ? order.cancel_reason.slice(0, MAX) : "");
+  // Accepting a shopper's request to cancel (S10a1-2) starts from their own reason, still editable.
+  const asked = order.cancel_requests.find((r) => r.state === "open");
+  const [reason, setReason] = useState(
+    retry ? order.cancel_reason.slice(0, MAX) : asked ? `The shopper asked to cancel${asked.reason ? `: ${asked.reason}` : ""}`.slice(0, MAX) : "",
+  );
   const id = useId();
   const fieldError = cancel.error instanceof ApiError && cancel.error.code === "VALIDATION" ? errorMessage(cancel.error) : undefined;
   const total = formatPaise(order.total_paise);

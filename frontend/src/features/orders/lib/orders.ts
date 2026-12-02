@@ -50,7 +50,8 @@ export function piecesText(nos: number[]): string {
 export function ordersQuery(f: { q: string; status: string; page: number; size: number }): string {
   const q = new URLSearchParams({ page: String(f.page), size: String(f.size) });
   if (f.q.trim()) q.set("q", f.q.trim());
-  if (STATUS_LABELS[f.status]) q.set("status", f.status);
+  // A status, or a list of its own (On hold, Asked to cancel) from the tabs.
+  if (STATUS_LABELS[f.status] || TABS.some((t) => t.value && t.value === f.status)) q.set("status", f.status);
   return q.toString();
 }
 
@@ -63,11 +64,15 @@ const EMAIL_KINDS: Record<string, string> = {
   tracking: "New tracking number email",
   address: "New delivery address email",
   new_date: "New dispatch date email",
+  cancel_requested: "Cancellation requested email",
+  kept: "Order goes ahead email",
 };
 
 /** The tabs of the orders list, in the order the work flows. "" is every order. */
 export const TABS = [
   { value: "paid", label: "To pack" },
+  // The shopper asked to cancel (S10a1-2): left out of To pack until an owner or admin settles it.
+  { value: "cancel_requested", label: "Asked to cancel" },
   { value: "packed", label: "Packed" },
   { value: "held", label: "On hold" },
   { value: "shipped", label: "On its way" },
