@@ -10,11 +10,13 @@ SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name,
        COALESCE(lp.method, '')::text AS pay_method, COALESCE(lp.status, '')::text AS pay_status,
        d.leave_by::date AS leave_by, COALESCE(d.waiting, false)::bool AS waiting, COALESCE(d.waiting_batch, 0)::int AS waiting_batch,
        COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb, o.shipped_at, o.delivered_at,
-       COALESCE(h.reason, '')::text AS hold_reason,
+       COALESCE(h.reason, '')::text AS hold_reason, cr.requested_at AS cancel_requested_at,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.orders o
 -- A hold counts only while the order has not left us (13b-2a).
 LEFT JOIN ops.order_holds h ON h.order_id = o.id AND o.status IN ('paid', 'packed')
+-- The shopper's open request to cancel (S10a1-2): its own list, and To pack leaves those orders out.
+LEFT JOIN commerce.cancel_requests cr ON cr.order_id = o.id AND cr.state = 'open'
 LEFT JOIN LATERAL (
     SELECT p.method, p.status FROM commerce.payments p WHERE p.order_id = o.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1
 ) lp ON true
@@ -29,7 +31,9 @@ LEFT JOIN LATERAL (
 -- On hold is its own list, so To pack and Packed leave held orders out.
 WHERE (sqlc.narg(status)::text IS NULL
        OR (sqlc.narg(status)::text = 'held' AND h.order_id IS NOT NULL)
-       OR (o.status = sqlc.narg(status)::text AND (h.order_id IS NULL OR sqlc.narg(status)::text NOT IN ('paid', 'packed'))))
+       OR (sqlc.narg(status)::text = 'cancel_requested' AND cr.order_id IS NOT NULL)
+       OR (o.status = sqlc.narg(status)::text AND (h.order_id IS NULL OR sqlc.narg(status)::text NOT IN ('paid', 'packed'))
+           AND (cr.order_id IS NULL OR sqlc.narg(status)::text <> 'paid')))
   AND (sqlc.narg(q)::text IS NULL OR o.number ILIKE '%' || sqlc.narg(q)::text || '%'
        OR (sqlc.arg(contact)::bool AND (o.email::text ILIKE '%' || sqlc.narg(q)::text || '%'
                                         OR o.ship_name ILIKE '%' || sqlc.narg(q)::text || '%')))
@@ -42,9 +46,12 @@ LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 -- name: OrderStatusCounts :many
 -- How many orders are in each state, for the tabs. Orders still waiting for payment are not counted.
 -- A held order counts under held, not under To pack or Packed.
-SELECT (CASE WHEN h.order_id IS NOT NULL THEN 'held' ELSE o.status END)::text AS status, count(*)::int AS n
+-- An order the shopper asked to cancel counts under cancel_requested, first: it waits for a decision.
+SELECT (CASE WHEN cr.order_id IS NOT NULL THEN 'cancel_requested' WHEN h.order_id IS NOT NULL THEN 'held' ELSE o.status END)::text AS status,
+       count(*)::int AS n
 FROM commerce.orders o
 LEFT JOIN ops.order_holds h ON h.order_id = o.id AND o.status IN ('paid', 'packed')
+LEFT JOIN commerce.cancel_requests cr ON cr.order_id = o.id AND cr.state = 'open'
 WHERE o.status <> 'pending_payment'
 GROUP BY 1;
 
@@ -339,3 +346,23 @@ LEFT JOIN LATERAL (
 WHERE o.paid_at >= sqlc.arg(from_at)::timestamptz AND o.paid_at < sqlc.arg(to_at)::timestamptz
   AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
 ORDER BY o.paid_at, o.number;
+
+-- Cancellation requests (S10a1-2). The store writes them; Mission Control reads them here and asks the store to
+-- settle them (Cancel and refund accepts, "The shopper kept the order" withdraws).
+
+-- name: OrderCancelRequests :many
+-- Every request on one order, the newest first, with the team member who decided by name.
+SELECT c.state, c.reason, c.requested_at, c.decided_at, COALESCE(c.decided_by, '')::text AS decided_by, c.note,
+       COALESCE(u.full_name, '')::text AS decided_by_name
+FROM commerce.cancel_requests c
+LEFT JOIN admin.staff_users u ON c.decided_by = 'mc:' || u.id::text
+WHERE c.order_id = sqlc.arg(order_id)::uuid
+ORDER BY c.requested_at DESC;
+
+-- name: LockOrderStep :exec
+-- The store's own lock on an order's money steps (its LockOrderStep): Pack takes it too, so a shopper's request to
+-- cancel and a packing never pass each other. Held until the transaction ends.
+SELECT pg_advisory_xact_lock(hashtextextended('order-step:' || sqlc.arg(order_id)::uuid::text, 0));
+
+-- name: OrderCancelAsked :one
+SELECT EXISTS (SELECT 1 FROM commerce.cancel_requests WHERE order_id = sqlc.arg(order_id)::uuid AND state = 'open')::bool AS asked;

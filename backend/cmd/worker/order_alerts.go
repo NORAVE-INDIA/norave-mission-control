@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -37,6 +38,9 @@ func orderAlertsJob(ctx context.Context) error {
 	if m.Sender == nil {
 		return fmt.Errorf("order alerts need Gmail or Resend in Integrations: %w", errNotSetUp)
 	}
-	_, err = orders.NewService(pool).SendAlerts(ctx, m.Sender, m.From, cfg.PublicBaseURL)
-	return err
+	s := orders.NewService(pool)
+	_, err = s.SendAlerts(ctx, m.Sender, m.From, cfg.PublicBaseURL)
+	// Requests to cancel (S10a1-2) go to the same people, in the same run.
+	_, cerr := s.SendCancelAlerts(ctx, m.Sender, m.From, cfg.PublicBaseURL)
+	return errors.Join(err, cerr)
 }

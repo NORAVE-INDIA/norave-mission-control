@@ -65,6 +65,17 @@ CREATE TABLE commerce.bags (
   customer_id uuid
 );
 
+CREATE TABLE commerce.cancel_requests (
+  id uuid,
+  order_id uuid,
+  reason text,
+  state text,
+  requested_at timestamp with time zone,
+  decided_at timestamp with time zone,
+  decided_by text,
+  note text
+);
+
 CREATE TABLE commerce.customer_identities (
   id uuid,
   customer_id uuid,

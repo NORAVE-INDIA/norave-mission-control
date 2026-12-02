@@ -96,6 +96,20 @@ var orderEmailKinds = []emailKind{
 		Details: []emailDetail{orderNumberDetail, customerNameDetail},
 	},
 	{
+		Key: "order_cancel_requested", Title: "Cancellation requested email",
+		When:    "Sent when a shopper asks to cancel an order that is not packed yet. The team accepts it, or it is accepted by itself after a day. The store sets the first paragraph as the email's title.",
+		Subject: "We have your request to cancel order {order_number}",
+		Body:    "We have your request.\n\nYou asked us to cancel this order. We confirm it within a day, and your money goes back in full to the way you paid. Changed your mind? Open your order and choose Keep my order.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail},
+	},
+	{
+		Key: "order_kept", Title: "Order goes ahead email",
+		When:    "Sent when a request to cancel is withdrawn, by the shopper or by the team after speaking with them. The store sets the first paragraph as the email's title.",
+		Subject: "Your order {order_number} goes ahead",
+		Body:    "Your order goes ahead.\n\nYour order is no longer being cancelled, so we are preparing it as planned. We email you when it leaves us, with its tracking number.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail},
+	},
+	{
 		Key: "order_shipped", Title: "On its way email",
 		When:    "Sent when an order is dispatched with its tracking number. The store sets the first paragraph as the email's title.",
 		Subject: "Your order {order_number} is on its way",

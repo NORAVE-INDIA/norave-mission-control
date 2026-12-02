@@ -217,6 +217,20 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.CorrectTracking(ctx, actor(r), chi.URLParam(r, "id"), in)
 		reply(w, r, out, err)
 	})
+	// The shopper kept the order (S10a1-2): the people who may cancel and refund settle a request either way. No money
+	// moves, so no fresh code.
+	view.With(auth.Require(auth.PermOrdersRefund)).Post("/orders/{id}/keep", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Note string `json:"note" validate:"max=1200"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Keep(ctx, actor(r), chi.URLParam(r, "id"), in.Note)
+		reply(w, r, out, err)
+	})
 	view.With(auth.Require(auth.PermOrdersRefund), stepUp).Post("/orders/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Reason string `json:"reason" validate:"required,max=1200"`

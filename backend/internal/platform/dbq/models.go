@@ -656,6 +656,17 @@ type CommerceBagLine struct {
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
 }
 
+type CommerceCancelRequest struct {
+	ID          *string            `json:"id"`
+	OrderID     *string            `json:"order_id"`
+	Reason      *string            `json:"reason"`
+	State       *string            `json:"state"`
+	RequestedAt pgtype.Timestamptz `json:"requested_at"`
+	DecidedAt   pgtype.Timestamptz `json:"decided_at"`
+	DecidedBy   *string            `json:"decided_by"`
+	Note        *string            `json:"note"`
+}
+
 type CommerceCustomer struct {
 	ID              *string            `json:"id"`
 	Email           string             `json:"email"`
@@ -1081,6 +1092,12 @@ type FinanceSellerSignature struct {
 	CreatedBy     *string   `json:"created_by"`
 	CreatedByName string    `json:"created_by_name"`
 	CreatedAt     time.Time `json:"created_at"`
+}
+
+type OpsCancelRequestAlert struct {
+	RequestID string    `json:"request_id"`
+	SentTo    int32     `json:"sent_to"`
+	SentAt    time.Time `json:"sent_at"`
 }
 
 type OpsDeliverySetting struct {

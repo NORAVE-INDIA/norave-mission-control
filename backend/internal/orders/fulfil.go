@@ -211,6 +211,9 @@ func (s *Service) Pack(ctx context.Context, a Actor, id string, version int) (Mo
 		in = &built
 		return nil
 	}, nil, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
+		if err := askedToCancel(ctx, q, id); err != nil {
+			return 0, err
+		}
 		n, err := q.PackOrder(ctx, dbq.PackOrderParams{OrderID: id, Actor: actorOf(a), ExpectedVersion: int32(version)}) //nolint:gosec // a small version number
 		if err != nil {
 			return 0, err

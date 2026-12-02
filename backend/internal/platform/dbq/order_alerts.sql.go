@@ -11,6 +11,66 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const cancelRequestAlertsDue = `-- name: CancelRequestAlertsDue :many
+
+SELECT c.id::text AS id, c.order_id::text AS order_id, o.number, o.is_test, c.reason, c.requested_at
+FROM commerce.cancel_requests c JOIN commerce.orders o ON o.id = c.order_id
+WHERE c.state = 'open' AND c.requested_at >= now() - interval '1 day'
+  AND NOT EXISTS (SELECT 1 FROM ops.cancel_request_alerts a WHERE a.request_id = c.id)
+ORDER BY c.requested_at, c.id
+LIMIT 50
+`
+
+type CancelRequestAlertsDueRow struct {
+	ID          string             `json:"id"`
+	OrderID     string             `json:"order_id"`
+	Number      *string            `json:"number"`
+	IsTest      *bool              `json:"is_test"`
+	Reason      *string            `json:"reason"`
+	RequestedAt pgtype.Timestamptz `json:"requested_at"`
+}
+
+// Cancellation request alerts (S10a1-2): the team's email when a shopper asks to cancel, once per request.
+// Open requests from the last day not alerted yet, oldest first: the first run emails nothing older.
+func (q *Queries) CancelRequestAlertsDue(ctx context.Context) ([]CancelRequestAlertsDueRow, error) {
+	rows, err := q.db.Query(ctx, cancelRequestAlertsDue)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CancelRequestAlertsDueRow{}
+	for rows.Next() {
+		var i CancelRequestAlertsDueRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderID,
+			&i.Number,
+			&i.IsTest,
+			&i.Reason,
+			&i.RequestedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const claimCancelRequestAlert = `-- name: ClaimCancelRequestAlert :execrows
+INSERT INTO ops.cancel_request_alerts (request_id) VALUES ($1::uuid) ON CONFLICT (request_id) DO NOTHING
+`
+
+func (q *Queries) ClaimCancelRequestAlert(ctx context.Context, requestID string) (int64, error) {
+	result, err := q.db.Exec(ctx, claimCancelRequestAlert, requestID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const claimOrderAlert = `-- name: ClaimOrderAlert :execrows
 INSERT INTO ops.order_alerts (order_id) VALUES ($1::uuid) ON CONFLICT (order_id) DO NOTHING
 `
@@ -152,6 +212,15 @@ func (q *Queries) OrderAlertsDue(ctx context.Context) ([]OrderAlertsDueRow, erro
 	return items, nil
 }
 
+const releaseCancelRequestAlert = `-- name: ReleaseCancelRequestAlert :exec
+DELETE FROM ops.cancel_request_alerts WHERE request_id = $1::uuid
+`
+
+func (q *Queries) ReleaseCancelRequestAlert(ctx context.Context, requestID string) error {
+	_, err := q.db.Exec(ctx, releaseCancelRequestAlert, requestID)
+	return err
+}
+
 const releaseOrderAlert = `-- name: ReleaseOrderAlert :exec
 DELETE FROM ops.order_alerts WHERE order_id = $1::uuid
 `
@@ -159,6 +228,20 @@ DELETE FROM ops.order_alerts WHERE order_id = $1::uuid
 // No email went out: let the next run try again.
 func (q *Queries) ReleaseOrderAlert(ctx context.Context, orderID string) error {
 	_, err := q.db.Exec(ctx, releaseOrderAlert, orderID)
+	return err
+}
+
+const setCancelRequestAlertSent = `-- name: SetCancelRequestAlertSent :exec
+UPDATE ops.cancel_request_alerts SET sent_to = $1::int WHERE request_id = $2::uuid
+`
+
+type SetCancelRequestAlertSentParams struct {
+	SentTo    int32  `json:"sent_to"`
+	RequestID string `json:"request_id"`
+}
+
+func (q *Queries) SetCancelRequestAlertSent(ctx context.Context, arg SetCancelRequestAlertSentParams) error {
+	_, err := q.db.Exec(ctx, setCancelRequestAlertSent, arg.SentTo, arg.RequestID)
 	return err
 }
 
