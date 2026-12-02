@@ -238,7 +238,7 @@ type pages struct {
 // live says whether a link leads to a page that exists today: an https address (its shape is checked already),
 // the home page, the contact page when it has details, a content page that is not hidden, a product on the
 // store, the categories page when at least one category is on the store, a category on the store, or search
-// (always there, with or without a query), or the shop (always there). Other store pages arrive with later steps and are added here then.
+// (always there, with or without a query), the shop or Track your order (always there). Other store pages arrive with later steps and are added here then.
 func (p pages) live(ctx context.Context, href string) (bool, error) {
 	if !strings.HasPrefix(href, "/") {
 		return true, nil
@@ -255,8 +255,8 @@ func (p pages) live(ctx context.Context, href string) (bool, error) {
 	pageSlug, isPage := strings.CutPrefix(path, "/pages/")
 	colSlug, isCollection := strings.CutPrefix(path, "/collections/")
 	switch {
-	case path == "", path == "/search", path == "/shop":
-		// Always there: search with or without a query, the shop with every live piece (or none yet).
+	case path == "", path == "/search", path == "/shop", path == "/track":
+		// Always there: search with or without a query, the shop with every live piece (or none yet), Track your order.
 		return true, nil
 	case path == "/collections":
 		if p.anyCollection != nil {
@@ -293,7 +293,7 @@ func textLinkReadiness(ctx context.Context, p pages, src, where, section string)
 			return nil, err
 		}
 		if !live {
-			out = append(out, Item{"TEXT_LINK_MISSING", fmt.Sprintf("The link %q in the %s leads to %s, which is not on the store. Change the page or remove the link.", l.Label, where, l.Href), section, levelRequired})
+			out = append(out, Item{"TEXT_LINK_MISSING", fmt.Sprintf("The link %q in %s leads to %s, which is not on the store. Change the page or remove the link.", l.Label, where, l.Href), section, levelRequired})
 		}
 	}
 	return out, nil

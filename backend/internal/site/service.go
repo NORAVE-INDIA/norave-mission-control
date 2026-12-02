@@ -313,9 +313,9 @@ func (s *Service) readinessOf(ctx context.Context, d document, flat map[string]a
 	out = append(out, modeReadiness(modeOf(d.payload))...)
 	for _, part := range []func() ([]Item, error){
 		func() ([]Item, error) {
-			return textLinkReadiness(ctx, p, legacyBody, "text under the headline", "text")
+			return textLinkReadiness(ctx, p, legacyBody, "the text under the headline", "text")
 		},
-		func() ([]Item, error) { return textLinkReadiness(ctx, p, f.Note, "footer note", "footer") },
+		func() ([]Item, error) { return textLinkReadiness(ctx, p, f.Note, "the footer note", "footer") },
 		func() ([]Item, error) { return footerReadiness(ctx, p, f) },
 		func() ([]Item, error) { return announcementReadiness(ctx, p, announcementOf(d.payload)) },
 		func() ([]Item, error) { return navReadiness(ctx, p, navOf(d.payload)) },
