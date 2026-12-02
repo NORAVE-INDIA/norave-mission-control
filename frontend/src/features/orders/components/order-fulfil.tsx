@@ -103,7 +103,7 @@ type CourierFieldsProps = {
 };
 
 /** The courier and tracking number boxes, shared by Dispatch and Correct the tracking. */
-function CourierFields({ courier, tracking, onCourier, onTracking, errors, disabled }: CourierFieldsProps) {
+export function CourierFields({ courier, tracking, onCourier, onTracking, errors, disabled }: CourierFieldsProps) {
   const id = useId();
   const delivery = useDelivery();
   const items = (delivery.data?.couriers ?? []).map((c) => ({ value: c.name, label: c.name }));
@@ -281,7 +281,8 @@ function ShippedStep({ order, allowed, onDone }: { order: OrderDetail; allowed: 
   return (
     <div className="grid gap-4">
       <ParcelFacts order={order} />
-      {allowed ? (
+      {/* Back with us (13b-3c): nothing to deliver until it is sent again. */}
+      {allowed && !order.came_back ? (
         <>
           <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
             <div className="grid gap-1.5">
