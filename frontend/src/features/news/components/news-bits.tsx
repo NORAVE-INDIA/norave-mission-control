@@ -50,6 +50,7 @@ export function NewsPart({ row, part, dot = true, className, children }: { row: 
     const el = ref.current;
     // After the sheet has placed its own first focus, so this one is the one that stays.
     const later = setTimeout(() => {
+      if (el.offsetParent === null) return; // hidden (a closed row's details): lead when it is shown
       led.current = true;
       // A part taller than the screen shows its top, where its dot is, not its bottom.
       el.scrollIntoView({ block: el.offsetHeight > window.innerHeight * 0.8 ? "start" : "nearest", behavior: "smooth" });

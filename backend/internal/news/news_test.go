@@ -149,7 +149,10 @@ func TestDueReturns(t *testing.T) {
 	if it := dueReturns(at(time.December, 7), long); it[0].Line != "GSTR-1 for November is due by 12 Dec" || it[0].Row != "2026-11" {
 		t.Errorf("line %q row %q", it[0].Line, it[0].Row)
 	}
-	if len(dueReturns(at(time.December, 8), at(time.December, 7))) != 0 {
-		t.Error("a member who joined after the news began still gets it")
+	if got := dueReturns(at(time.December, 9), at(time.December, 9)); len(got) != 1 || got[0].Key != "gstr1-2026-11" {
+		t.Errorf("a member who joined inside the window should still get the return falling due: %v", got)
+	}
+	if len(dueReturns(at(time.December, 15), at(time.December, 13))) != 1 {
+		t.Error("joined after GSTR-1 was due: only GSTR-3B is news")
 	}
 }
