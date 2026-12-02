@@ -23,6 +23,9 @@ describe("order words", () => {
   it("builds the address part, leaving out an unknown status", () => {
     expect(ordersQuery({ q: " NRV-10 ", status: "paid", page: 2, size: 50 })).toBe("page=2&size=50&q=NRV-10&status=paid");
     expect(ordersQuery({ q: "", status: "lost", page: 1, size: 20 })).toBe("page=1&size=20");
+    // The tabs that are lists of their own reach the server too (they were dropped before S10a1-2).
+    expect(ordersQuery({ q: "", status: "held", page: 1, size: 20 })).toBe("page=1&size=20&status=held");
+    expect(ordersQuery({ q: "", status: "cancel_requested", page: 1, size: 20 })).toBe("page=1&size=20&status=cancel_requested");
   });
   it("says how each order email went", () => {
     expect(emailText("cancelled", "sent")).toBe("Cancelled and refunded email sent");
