@@ -37,10 +37,14 @@ export function NewsPart({ row, part, dot = true, className, children }: { row: 
   const led = useRef(false);
   useEffect(() => {
     if (!has || !dot || !ref.current || led.current) return;
-    led.current = true;
-    const typing = document.activeElement?.matches("input, textarea, [contenteditable='true']");
-    ref.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    if (!typing) ref.current.focus({ preventScroll: true });
+    const el = ref.current;
+    // After the sheet has placed its own first focus, so this one is the one that stays.
+    const later = setTimeout(() => {
+      led.current = true;
+      el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      if (!document.activeElement?.matches("input, textarea, [contenteditable='true']")) el.focus({ preventScroll: true });
+    }, 120);
+    return () => clearTimeout(later);
   }, [has, dot]);
 
   useEffect(() => {
