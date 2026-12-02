@@ -17,7 +17,8 @@ func TestDeliveryHTTP(t *testing.T) {
 	read := func() (int, map[string]any) {
 		r := owner.b.get("/v1/delivery")
 		mustCode(t, "read delivery", r, 200, "")
-		return int(r.num("version")), map[string]any{"ready_min_days": r.json["ready_min_days"], "ready_max_days": r.json["ready_max_days"], "couriers": r.json["couriers"]}
+		return int(r.num("version")), map[string]any{"ready_min_days": r.json["ready_min_days"], "ready_max_days": r.json["ready_max_days"],
+			"road_days": r.json["road_days"], "couriers": r.json["couriers"]}
 	}
 	saved := func(r *resp) int {
 		return e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE request_id = $1::text AND action = 'delivery.saved'`, r.header.Get("X-Request-ID"))
@@ -55,7 +56,11 @@ func TestDeliveryHTTP(t *testing.T) {
 	})
 
 	t.Run("a change adds one version and one audit row, and the change back restores it", func(t *testing.T) {
-		changed := map[string]any{"ready_min_days": form["ready_min_days"], "couriers": form["couriers"]}
+		// Long on the road (13b-3a) changes with it: 10 days, or 9 if it is 10 already.
+		changed := map[string]any{"ready_min_days": form["ready_min_days"], "couriers": form["couriers"], "road_days": 10.0}
+		if form["road_days"] == 10.0 {
+			changed["road_days"] = 9.0
+		}
 		if form["ready_max_days"].(float64) < 30 {
 			changed["ready_max_days"] = form["ready_max_days"].(float64) + 1
 		} else {
@@ -63,12 +68,12 @@ func TestDeliveryHTTP(t *testing.T) {
 		}
 		r := owner.b.put("/v1/delivery", changed)
 		mustCode(t, "change", r, 200, "")
-		if v, _ := read(); v != version+1 || saved(r) != 1 || r.num("ready_max_days") != changed["ready_max_days"] {
+		if v, _ := read(); v != version+1 || saved(r) != 1 || r.num("ready_max_days") != changed["ready_max_days"] || r.num("road_days") != changed["road_days"] {
 			t.Fatalf("change: version %d (was %d), audit %d, body %s", v, version, saved(r), r.body)
 		}
 		back := owner.b.put("/v1/delivery", form)
 		mustCode(t, "change back", back, 200, "")
-		if v, now := read(); v != version+2 || now["ready_max_days"] != form["ready_max_days"] {
+		if v, now := read(); v != version+2 || now["ready_max_days"] != form["ready_max_days"] || now["road_days"] != form["road_days"] {
 			t.Errorf("change back: version %d, max %v", v, now["ready_max_days"])
 		}
 	})

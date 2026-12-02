@@ -19,6 +19,8 @@ func TestClean(t *testing.T) {
 		{"http address", Input{ReadyMinDays: 2, ReadyMaxDays: 4, Couriers: []Courier{{Name: "A", TrackURL: "http://a.in/{number}"}}}, []string{"couriers.0.track_url"}},
 		{"no number place", Input{ReadyMinDays: 2, ReadyMaxDays: 4, Couriers: []Courier{{Name: "A", TrackURL: "https://a.in/track"}}}, []string{"couriers.0.track_url"}},
 		{"script address", Input{ReadyMinDays: 2, ReadyMaxDays: 4, Couriers: []Courier{{Name: "A", TrackURL: "javascript:alert(1)//{number}"}}}, []string{"couriers.0.track_url"}},
+		{"road days too few", Input{ReadyMinDays: 2, ReadyMaxDays: 4, RoadDays: 2, Couriers: ok}, []string{"road_days"}},
+		{"road days too many", Input{ReadyMinDays: 2, ReadyMaxDays: 4, RoadDays: 31, Couriers: ok}, []string{"road_days"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -35,5 +37,16 @@ func TestClean(t *testing.T) {
 				t.Errorf("name not trimmed: %q", out.Couriers[0].Name)
 			}
 		})
+	}
+}
+
+// Long on the road (13b-3a): a form that does not send the line gets the default; one that does keeps it.
+func TestCleanRoadDays(t *testing.T) {
+	ok := []Courier{{Name: "DTDC"}}
+	if out, bad := (Input{ReadyMinDays: 2, ReadyMaxDays: 4, Couriers: ok}).Clean(); len(bad) != 0 || out.RoadDays != DefaultRoadDays {
+		t.Errorf("not sent: %d %v, want %d", out.RoadDays, bad, DefaultRoadDays)
+	}
+	if out, bad := (Input{ReadyMinDays: 2, ReadyMaxDays: 4, RoadDays: 10, Couriers: ok}).Clean(); len(bad) != 0 || out.RoadDays != 10 {
+		t.Errorf("10 days: %d %v", out.RoadDays, bad)
 	}
 }

@@ -117,6 +117,14 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	{name: "parcel_long", perm: auth.PermOrdersView, tab: "/orders", part: "parcel", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsParcelsLong(ctx, dbq.NewsParcelsLongParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: r.Number + " is long on the road", At: r.At})
+		}
+		return out, err
+	}},
 	{name: "stock_low", perm: auth.PermCatalogView, tab: "/products", part: "sizes", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsStockLow(ctx, dbq.NewsStockLowParams{Since: a.since, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))

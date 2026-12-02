@@ -24,6 +24,7 @@ The registry is `kinds` in `backend/internal/news/news.go`; each kind reads fact
 | `shopper_wrote` | A shopper writes again on a ticket | Complaints, `messages` | support.view | Loud |
 | `ticket_clock` | An open ticket passes 3 weeks, then 4 | Complaints, `clock` | support.view | Loud |
 | `parcel_problem` | The courier says a parcel needs a look | Orders, `parcel` | orders.view | Loud |
+| `parcel_long` | A parcel on its way past the Long on the road line in Sales, Delivery | Orders, `parcel` | orders.view | Loud |
 | `stock_low` | A size falls to its low stock line, or sells out | Products, `sizes` | catalog.view | |
 | `batch_milestone` | A batch goes ahead, or is fully reserved | Batches, `reservations` | batches.view | |
 | `batch_clock` | A batch's dispatch clock turns red (3 days) | Batches, `reservations` | batches.view | Loud |
