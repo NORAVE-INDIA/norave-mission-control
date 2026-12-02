@@ -310,3 +310,13 @@ func TestRenderManyKeepsEachInvoiceWhole(t *testing.T) {
 		t.Fatalf("no invoices: %v", err)
 	}
 }
+
+// The same invoices printed together twice give the same file, as one invoice does.
+func TestRenderManyIsTheSameEveryTime(t *testing.T) {
+	d := sample(t)
+	a, errA := RenderMany([]Doc{d, d})
+	b, errB := RenderMany([]Doc{d, d})
+	if errA != nil || errB != nil || !bytes.Equal(a, b) {
+		t.Fatalf("two prints of the same batch differ: %v %v", errA, errB)
+	}
+}

@@ -52,11 +52,10 @@ func pdfKey(fy, id string) string { return "invoices/" + fy + "/" + id + ".pdf" 
 // fileName is the number as a file name: NRV/26-27/00001 becomes NRV-26-27-00001.pdf.
 func fileName(number string) string { return strings.ReplaceAll(number, "/", "-") + ".pdf" }
 
-// docOf turns a stored invoice into what the printer needs. Only the copy kept on the invoice is read, so a
-// later change to the seller details never changes an old invoice.
-// IssuedDoc is an issued invoice as a document, to print with others on batch day (13b-4). The same details as its
-// stored original print the same pages; the stored PDF stays the invoice's record.
-func (s *Service) IssuedDoc(ctx context.Context, id string) (invoicepdf.Doc, error) {
+// IssuedDoc is an issued invoice as a document, to print with others on batch day (13b-4), noted on the invoice and
+// in the audit log as a download. Its fresh print must match the fingerprint kept on the invoice, as a single
+// download's must, so a batch never prints an invoice that differs from its stored original.
+func (s *Service) IssuedDoc(ctx context.Context, actor Actor, id string) (invoicepdf.Doc, error) {
 	row, err := s.q.GetInvoice(ctx, id)
 	if noRows(err) {
 		return invoicepdf.Doc{}, errNotFound
@@ -68,9 +67,32 @@ func (s *Service) IssuedDoc(ctx context.Context, id string) (invoicepdf.Doc, err
 	if err != nil {
 		return invoicepdf.Doc{}, fmt.Errorf("read invoice lines: %w", err)
 	}
-	return s.docOf(ctx, row, lines)
+	d, err := s.docOf(ctx, row, lines)
+	if err != nil {
+		return invoicepdf.Doc{}, err
+	}
+	if row.PdfSha256 != nil {
+		b, err := invoicepdf.Render(d)
+		if err != nil {
+			return invoicepdf.Doc{}, fmt.Errorf("print invoice %s: %w", d.Number, err)
+		}
+		if sum(b) != *row.PdfSha256 {
+			slog.ErrorContext(ctx, fmt.Sprintf("Invoice %s printed differently from its stored original, the batch was not printed", d.Number))
+			return invoicepdf.Doc{}, problem(http.StatusInternalServerError, "PDF_MISMATCH", "The original PDF of invoice "+d.Number+" could not be found. Nothing was printed.", nil)
+		}
+	}
+	if err := s.q.InsertInvoiceEvent(ctx, dbq.InsertInvoiceEventParams{InvoiceID: id, Kind: "downloaded", Detail: "Printed with other invoices", ActorID: uuidOrNil(actor.ID), ActorName: actor.Name}); err != nil {
+		return invoicepdf.Doc{}, fmt.Errorf("note download: %w", err)
+	}
+	if err := audit.Record(ctx, s.q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionInvoiceDownloaded, Entity: audit.EntityInvoice,
+		EntityID: id, After: map[string]any{"name": d.Number, "together": true}}); err != nil {
+		return invoicepdf.Doc{}, err
+	}
+	return d, nil
 }
 
+// docOf turns a stored invoice into what the printer needs. Only the copy kept on the invoice is read, so a
+// later change to the seller details never changes an old invoice.
 func (s *Service) docOf(ctx context.Context, row dbq.FinanceInvoice, lines []dbq.FinanceInvoiceLine) (invoicepdf.Doc, error) {
 	inv := invoiceOf(row, lines)
 	if inv.Number == nil || row.IssuedAt == nil || !row.InvoiceDate.Valid {

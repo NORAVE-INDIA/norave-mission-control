@@ -120,6 +120,7 @@ func (s *Service) InvoicesTogether(ctx context.Context, a Actor, list string) (i
 	}
 	docs := make([]invoicepdf.Doc, 0, len(ids))
 	numbers := make([]string, 0, len(ids))
+	tests := 0
 	for _, id := range ids {
 		o, err := s.q.OrderGet(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && o.Number == nil) {
@@ -130,27 +131,35 @@ func (s *Service) InvoicesTogether(ctx context.Context, a Actor, list string) (i
 		}
 		var d invoicepdf.Doc
 		if v(o.IsTest) {
+			tests++
 			in, err := s.invoiceInput(ctx, id)
 			if err != nil {
-				return invoice.PDF{}, err
+				return invoice.PDF{}, named(v(o.Number), err)
 			}
 			if d, err = s.inv.SpecimenDoc(ctx, in); err != nil {
-				return invoice.PDF{}, err
+				return invoice.PDF{}, named(v(o.Number), err)
 			}
 		} else {
 			ref, err := s.inv.OfOrder(ctx, v(o.Number))
 			if err != nil {
 				return invoice.PDF{}, err
 			}
-			if ref == nil || ref.Status != "issued" {
-				return invoice.PDF{}, problem(http.StatusConflict, "NO_INVOICE", v(o.Number)+" has no invoice to print. Pack it first, or leave it out.")
+			switch {
+			case ref == nil:
+				return invoice.PDF{}, problem(http.StatusConflict, "NO_INVOICE", v(o.Number)+" has no invoice yet. Pack it first, or leave it out.")
+			case ref.Status != "issued":
+				return invoice.PDF{}, problem(http.StatusConflict, "INVOICE_CANCELLED", v(o.Number)+"'s invoice is cancelled. Print it from its page, or leave it out.")
 			}
-			if d, err = s.inv.IssuedDoc(ctx, ref.ID); err != nil {
-				return invoice.PDF{}, err
+			if d, err = s.inv.IssuedDoc(ctx, invoiceActor(a), ref.ID); err != nil {
+				return invoice.PDF{}, named(v(o.Number), err)
 			}
 		}
 		docs = append(docs, d)
 		numbers = append(numbers, d.Number)
+	}
+	// Tax invoices and test copies never share a file, so a test page never goes out with real ones.
+	if tests > 0 && tests < len(ids) {
+		return invoice.PDF{}, problem(http.StatusConflict, "TEST_AND_REAL", "Test orders' invoices are test copies. Print them on their own.")
 	}
 	b, err := invoicepdf.RenderMany(docs)
 	if err != nil {
@@ -177,9 +186,9 @@ func (s *Service) LabelsTogether(ctx context.Context, list, sheet string) (invoi
 	var all []invoicepdf.PieceLabel
 	tests := 0
 	for _, id := range ids {
-		labels, _, test, err := s.orderLabels(ctx, id)
+		labels, number, test, err := s.orderLabels(ctx, id)
 		if err != nil {
-			return invoice.PDF{}, err
+			return invoice.PDF{}, named(number, err)
 		}
 		if test {
 			tests++
@@ -194,4 +203,16 @@ func (s *Service) LabelsTogether(ctx context.Context, list, sheet string) (invoi
 		return invoice.PDF{}, err
 	}
 	return invoice.PDF{Number: "Labels", FileName: fmt.Sprintf("Labels-%d-orders.pdf", len(ids)), Bytes: b}, nil
+}
+
+// named puts the order's number in front of a refusal, so with many orders chosen the person knows which one to put
+// right or leave out.
+func named(number string, err error) error {
+	var p *httpapi.Problem
+	if number == "" || !errors.As(err, &p) {
+		return err
+	}
+	out := *p
+	out.Message = number + ": " + p.Message
+	return &out
 }

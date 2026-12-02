@@ -147,8 +147,6 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		}
 		reply(w, r, out, err)
 	})
-	// The order's invoice (13c-1): anyone who packs, and the people who keep the invoices. A test order prints a
-	// specimen outside the series.
 	// Batch day (13b-4): the invoices of many orders in one file (?ids=a,b,c), for the people who print invoices.
 	view.With(canInvoice).Get("/orders/invoices-together", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
@@ -160,6 +158,8 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		}
 		sendPDF(w, p, false)
 	})
+	// The order's invoice (13c-1): anyone who packs, and the people who keep the invoices. A test order prints a
+	// specimen outside the series.
 	view.With(canInvoice).Get("/orders/{id}/invoice", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()

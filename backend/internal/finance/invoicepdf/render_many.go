@@ -2,6 +2,7 @@ package invoicepdf
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/signintech/gopdf"
 )
@@ -20,8 +21,15 @@ func RenderMany(docs []Doc) ([]byte, error) {
 	}
 	pdf := &gopdf.GoPdf{}
 	pdf.Start(gopdf.Config{PageSize: *gopdf.PageSizeA4, Unit: gopdf.UnitPT})
-	pdf.SetInfo(gopdf.PdfInfo{Title: "Invoices", Author: firstOf(docs[0].Seller.LegalName, docs[0].Seller.TradeName),
-		Creator: "NORAVE Mission Control", Producer: "NORAVE Mission Control"})
+	// The file's date is its latest invoice's, so the same batch prints the same bytes twice.
+	latest := createdAt(docs[0])
+	for _, d := range docs[1:] {
+		if t := createdAt(d); t.After(latest) {
+			latest = t
+		}
+	}
+	pdf.SetInfo(gopdf.PdfInfo{Title: "Invoices", Author: firstOf(docs[0].Seller.LegalName, docs[0].Seller.TradeName), Subject: "Invoices printed together",
+		Creator: "NORAVE Mission Control", Producer: "NORAVE Mission Control", CreationDate: latest.In(ist).Truncate(time.Second)})
 	for _, fam := range fontOrder {
 		data, err := fontFiles.ReadFile(fontsByFamily[fam])
 		if err != nil {
