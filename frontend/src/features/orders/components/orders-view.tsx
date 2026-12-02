@@ -23,7 +23,7 @@ import { TABS, isLate, ordersQuery, paymentText } from "../lib/orders";
 import { OrderSheet } from "./order-sheet";
 import { OrderStatus, ShopperText, TestMark } from "./order-parts";
 import { OrdersExport } from "./orders-export";
-import { ChosenBar, PackOutcome, PackTogether } from "./pack-together";
+import { ChosenBar, PackChosen, PackOutcome, PackTogether, ShipChosen } from "./pack-together";
 
 const NONE: Map<string, OrderRow> = new Map();
 
@@ -124,8 +124,9 @@ export function OrdersView() {
   // An order can be opened from the address (a link from a batch), then from a click.
   const [clicked, setOpen] = useState<string | null>(null);
   const open = clicked ?? params.get("open");
-  // Batch day (13b-4): orders chosen in To pack, by id with the row as seen, for the people who pack.
-  const choosing = status === "paid" && session.can("orders.fulfil");
+  // Batch day (13b-4): orders chosen in To pack (to pack together) or Packed (Shiprocket's file, papers again), by id
+  // with the row as seen, for the people who pack. Changing list starts the choice again.
+  const choosing = (status === "paid" || status === "packed") && session.can("orders.fulfil");
   const [chosen, setChosen] = useState<Map<string, OrderRow>>(() => new Map());
   const [packing, setPacking] = useState(false);
   const [outcome, setOutcome] = useState<{ results: PackManyResult[]; orders: OrderRow[] } | null>(null);
@@ -137,7 +138,7 @@ export function OrdersView() {
       return next;
     });
   // Off To pack (or for someone who cannot pack) nothing counts as chosen, so nothing chosen there is packed from another list.
-  const picked = choosing ? chosen : NONE;
+  const picked = choosing && [...chosen.values()].every((o) => o.status === status) ? chosen : NONE;
 
   const columns = useMemo<Column<OrderRow>[]>(
     () => [
@@ -169,14 +170,15 @@ export function OrdersView() {
       </div>
       {orders.data ? <NewsElsewhere tab="/orders" shown={orders.data.items.map((o) => o.id)} onOpen={setOpen} /> : null}
       {outcome ? <PackOutcome results={outcome.results} orders={outcome.orders} onOpen={setOpen} onClose={() => setOutcome(null)} /> : null}
-      {status === "paid" && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations pack and dispatch orders.</p> : null}
+      {(status === "paid" || status === "packed") && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations pack and dispatch orders.</p> : null}
       {choosing && picked.size > 0 ? (
         <ChosenBar
           count={picked.size}
-          onPack={() => setPacking(true)}
           onAll={() => setChosen((cur) => new Map([...cur, ...(orders.data?.items ?? []).map((o) => [o.id, o] as const)]))}
           onClear={() => setChosen(new Map())}
-        />
+        >
+          {status === "paid" ? <PackChosen onPack={() => setPacking(true)} /> : <ShipChosen ids={[...picked.keys()]} canContact={contact} />}
+        </ChosenBar>
       ) : null}
       {orders.isPending || pastEnd ? (
         <div className="border border-border">
