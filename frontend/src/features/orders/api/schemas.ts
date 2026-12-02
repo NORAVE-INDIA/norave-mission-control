@@ -218,6 +218,15 @@ export const packManySchema = z.object({
 });
 export type PackManyResult = z.infer<typeof packManySchema>["orders"][number];
 
+/** Batch day (13b-4c): each order a Shiprocket file or pasted list names, with its tracking number, matched or why not. */
+export const trackingMatchSchema = z.object({
+  orders: z.array(z.object({ number: z.string(), id: z.string().optional(), version: z.number().optional(), tracking: z.string(), ok: z.boolean(), message: z.string().optional() })),
+});
+export type TrackingMatch = z.infer<typeof trackingMatchSchema>["orders"][number];
+
+/** Batch day (13b-4c): what happened to each order dispatched together. */
+export const dispatchManySchema = z.object({ orders: z.array(z.object({ id: z.string(), dispatched: z.boolean(), message: z.string().optional() })) });
+
 /** How many orders are in each state, for the tabs. */
 export const countsSchema = z.record(z.string(), z.number());
 

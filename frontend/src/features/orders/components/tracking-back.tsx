@@ -1,0 +1,116 @@
+"use client";
+
+import { useId, useRef, useState } from "react";
+
+import { FormModal } from "@/components/shared/form-modal";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/api/client";
+
+import { useDispatchMany, useMatchTracking } from "../api/hooks";
+import type { TrackingMatch } from "../api/schemas";
+
+/** Batch day (13b-4c): Shiprocket's tracking numbers back. Paste lines of order number and tracking number, or choose
+ * the file Shiprocket gives, then Match: each order is shown with its tracking number, or why it cannot go. Dispatch
+ * then sends the matched ones with Shiprocket, each as Dispatch on its page does (the shopper is emailed). */
+
+type Step = { kind: "ask" } | { kind: "matched"; rows: TrackingMatch[] } | { kind: "done"; sent: number; failed: { number: string; message: string }[] };
+
+export function TrackingBack() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className="mb-3 flex justify-end">
+        <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" onClick={() => setOpen(true)}>
+          Tracking numbers from Shiprocket
+        </Button>
+      </div>
+      {open ? <TrackingDialog onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+function TrackingDialog({ onClose }: { onClose: () => void }) {
+  const id = useId();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState("");
+  const [step, setStep] = useState<Step>({ kind: "ask" });
+  const match = useMatchTracking();
+  const dispatch = useDispatchMany();
+  const pending = match.isPending || dispatch.isPending;
+  const ready = step.kind === "matched" ? step.rows.filter((r) => r.ok) : [];
+  const readFile = async (f: File | undefined) => {
+    if (f) setText(await f.text());
+  };
+  const submit = () => {
+    if (step.kind === "ask") {
+      match.mutate(text, { onSuccess: (out) => setStep({ kind: "matched", rows: out.orders }) });
+    } else if (step.kind === "matched") {
+      dispatch.mutate(
+        ready.map((r) => ({ id: r.id ?? "", version: r.version ?? 0, tracking: r.tracking })),
+        {
+          onSuccess: (out) => {
+            const number = (oid: string) => ready.find((r) => r.id === oid)?.number ?? "An order";
+            setStep({ kind: "done", sent: out.orders.filter((o) => o.dispatched).length, failed: out.orders.filter((o) => !o.dispatched).map((o) => ({ number: number(o.id), message: o.message ?? "" })) });
+          },
+        },
+      );
+    } else {
+      onClose();
+    }
+  };
+  const error = match.error ?? dispatch.error;
+  return (
+    <FormModal
+      open
+      onOpenChange={(v) => !v && !pending && onClose()}
+      title="Tracking numbers from Shiprocket"
+      description="Upload the file Shiprocket gives after booking, or paste one order number and its tracking number per line."
+      submitLabel={step.kind === "ask" ? "Match" : step.kind === "matched" ? (ready.length === 1 ? "Dispatch 1 order" : `Dispatch ${ready.length} orders`) : "Done"}
+      savingLabel={step.kind === "ask" ? "Matching" : "Dispatching"}
+      pending={pending}
+      submitDisabled={step.kind === "ask" ? text.trim() === "" : step.kind === "matched" ? ready.length === 0 : false}
+      error={error ? errorMessage(error) : null}
+      onSubmit={submit}
+    >
+      {step.kind === "ask" ? (
+        <div className="grid gap-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor={`${id}-text`}>Order numbers and tracking numbers</Label>
+            <Textarea id={`${id}-text`} value={text} onChange={(e) => setText(e.target.value)} disabled={pending} placeholder={"NRV-1001 SR1234567890\nNRV-1002 SR1234567891"} className="min-h-32 font-mono text-sm" />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input ref={fileRef} type="file" accept=".csv,text/csv" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void readFile(e.target.files?.[0])} />
+            <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={pending} onClick={() => fileRef.current?.click()}>
+              Choose Shiprocket&apos;s file
+            </Button>
+            <span className="text-xs text-muted-foreground">Its rows fill the box above; nothing changes until you dispatch.</span>
+          </div>
+        </div>
+      ) : step.kind === "matched" ? (
+        <ul aria-label="Matched orders" className="grid max-h-72 gap-1 overflow-y-auto">
+          {step.rows.map((r) => (
+            <li key={r.number} className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-border py-2 text-sm last:border-b-0">
+              <span className="font-medium text-foreground tabular-nums">{r.number}</span>
+              {r.ok ? <span className="font-mono text-xs text-muted-foreground">{r.tracking}</span> : <span className="text-danger">{r.message}</span>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div role="status" className="grid gap-2 text-sm">
+          <p className="text-foreground">{step.sent === 1 ? "1 order dispatched with Shiprocket." : `${step.sent} orders dispatched with Shiprocket.`} Each shopper is emailed their tracking.</p>
+          {step.failed.length > 0 ? (
+            <ul aria-label="Not dispatched" className="grid gap-1">
+              {step.failed.map((f) => (
+                <li key={f.number}>
+                  <span className="font-medium tabular-nums">{f.number}</span> <span className="text-muted-foreground">{f.message}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      )}
+    </FormModal>
+  );
+}

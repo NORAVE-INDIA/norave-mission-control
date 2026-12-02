@@ -24,6 +24,7 @@ import { OrderSheet } from "./order-sheet";
 import { OrderStatus, ShopperText, TestMark } from "./order-parts";
 import { OrdersExport } from "./orders-export";
 import { ChosenBar, PackChosen, PackOutcome, PackTogether, ShipChosen } from "./pack-together";
+import { TrackingBack } from "./tracking-back";
 
 const NONE: Map<string, OrderRow> = new Map();
 
@@ -172,6 +173,7 @@ export function OrdersView() {
       {orders.data ? <NewsElsewhere tab="/orders" shown={orders.data.items.map((o) => o.id)} onOpen={setOpen} /> : null}
       {outcome ? <PackOutcome results={outcome.results} orders={outcome.orders} onOpen={setOpen} onClose={() => setOutcome(null)} /> : null}
       {(status === "paid" || status === "packed") && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations pack and dispatch orders.</p> : null}
+      {status === "packed" && choosing ? <TrackingBack /> : null}
       {choosing && picked.size > 0 ? (
         <ChosenBar
           count={picked.size}

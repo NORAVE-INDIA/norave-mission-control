@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
-import { cancelledSchema, countsSchema, todaySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema } from "./schemas";
+import { cancelledSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, trackingMatchSchema } from "./schemas";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -134,6 +134,20 @@ export function usePrintTogether() {
 /** Batch day (13b-4b): saves the chosen packed orders as Shiprocket's bulk order file. */
 export function useShiprocketFile() {
   return useMutation({ mutationFn: async (ids: string[]) => saveDownload(await apiDownload(`/v1/orders/shiprocket-file?ids=${encodeURIComponent(ids.join(","))}`)) });
+}
+
+/** Batch day (13b-4c): reads Shiprocket's file or pasted lines and matches each order to its tracking number. Changes nothing. */
+export function useMatchTracking() {
+  return useMutation({ mutationFn: (text: string) => apiSend("POST", "/v1/orders/tracking-match", { text }, trackingMatchSchema) });
+}
+
+/** Batch day (13b-4c): dispatches the matched orders with Shiprocket, each on its own; answers each one's outcome. */
+export function useDispatchMany() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orders: { id: string; version: number; tracking: string }[]) => apiSend("POST", "/v1/orders/dispatch-many", { orders }, dispatchManySchema),
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
 }
 
 /** Refunds in full an order that left us and came back, or was lost (13b-3d). Asks for a fresh code first. */
