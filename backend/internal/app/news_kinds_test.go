@@ -114,3 +114,54 @@ func TestNewsParcelLongOnTheRoad(t *testing.T) {
 		}
 	}
 }
+
+// A refund the payment engine refused is loud news on the order's refund part (13b-3d), until a later refund of the
+// same order went through.
+func TestNewsRefundFailed(t *testing.T) {
+	e := newEnv(t)
+	store := storeDB(t)
+	if store == nil {
+		t.Skip("the store's .env is needed to make test orders")
+	}
+	ctx := context.Background()
+	owner, ops := e.join(auth.RoleOwner), e.join(auth.RoleOperations)
+	var order, payment string
+	if err := store.QueryRow(ctx, `INSERT INTO commerce.orders (email, status, subtotal_paise, total_paise, is_test, paid_at, pay_engine, pay_mode,
+	    ship_name, ship_phone, ship_line1, ship_city, ship_state_code, ship_pincode, shipped_at, courier, awb)
+	  VALUES ($1, 'returned', 149900, 149900, true, now() - interval '9 days', 'simulator', 'test', 'Test Shopper', '+919876543210',
+	    '1 Test Road', 'Test City', '07', '110001', now() - interval '6 days', 'DTDC', $2)
+	  RETURNING id::text`, e.prefix+randHex(4)+"@example.invalid", "TEST"+strings.ToUpper(randHex(5))).Scan(&order); err != nil {
+		t.Fatalf("make a returned test order: %v", err)
+	}
+	if err := store.QueryRow(ctx, `INSERT INTO commerce.payments (order_id, engine, mode, provider_order_id, amount_paise, status, captured_at)
+	  VALUES ($1::uuid, 'simulator', 'test', $2, 149900, 'captured', now() - interval '9 days') RETURNING id::text`, order, "test_"+randHex(8)).Scan(&payment); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Exec(ctx, `INSERT INTO commerce.refunds (order_id, payment_id, amount_paise, reason, actor, status)
+	  VALUES ($1::uuid, $2::uuid, 149900, 'Lost by the courier: test', 'store', 'failed')`, order, payment); err != nil {
+		t.Fatal(err)
+	}
+	news := func(p *person) string {
+		r := p.b.get("/v1/news")
+		mustCode(t, "news", r, 200, "")
+		for _, it := range r.arr("items") {
+			if m := it.(map[string]any); m["kind"] == "refund_failed" && m["row"] == order {
+				return m["line"].(string)
+			}
+		}
+		return ""
+	}
+	if got := news(owner); !strings.HasSuffix(got, " did not go through. Send it again") {
+		t.Errorf("owner's refund_failed news: %q", got)
+	}
+	if got := news(ops); got != "" {
+		t.Errorf("operations, who cannot see money, got %q", got)
+	}
+	if _, err := store.Exec(ctx, `INSERT INTO commerce.refunds (order_id, payment_id, amount_paise, reason, actor, status)
+	  VALUES ($1::uuid, $2::uuid, 149900, 'Lost by the courier: test', 'store', 'processed')`, order, payment); err != nil {
+		t.Fatal(err)
+	}
+	if got := news(owner); got != "" {
+		t.Errorf("a refund that went through after settles it, got %q", got)
+	}
+}
