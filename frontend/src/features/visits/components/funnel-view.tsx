@@ -80,7 +80,7 @@ export function FunnelView() {
 
   return (
     <>
-      <PageHeader title="Funnel" description="How far people get, from opening the store to adding something to the bag, opening checkout and paying. Pick up to 90 days." />
+      <PageHeader title="Funnel" description="How far people get, from opening the store to adding something to the bag, opening checkout and paying. Pick up to 6 months." />
       <div className="mb-6">
         <DateRangeField value={range} onChange={(r) => go({ from: r.from, to: r.to })} />
       </div>

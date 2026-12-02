@@ -37,7 +37,7 @@ export function DemandView() {
 
   return (
     <>
-      <PageHeader title="Demand" description="Who the audience is and what they want. Pick up to 90 days." />
+      <PageHeader title="Demand" description="Who the audience is and what they want. Pick up to 6 months." />
       <div className="mb-6 flex flex-wrap items-end gap-x-6 gap-y-3">
         <PillGroup
           label="Days"

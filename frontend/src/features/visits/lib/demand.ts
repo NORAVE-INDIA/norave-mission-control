@@ -5,9 +5,10 @@ import { addDays, todayIst, type Range } from "./visits";
 
 export const DEMAND_RANGES = [
   { value: "today", label: "Today", days: 1 },
-  { value: "7", label: "7 days", days: 7 },
-  { value: "30", label: "30 days", days: 30 },
-  { value: "90", label: "90 days", days: 90 },
+  { value: "7", label: "Week", days: 7 },
+  { value: "30", label: "Month", days: 30 },
+  // Six months, the longest the store keeps each visit's steps (the server allows 186 days).
+  { value: "183", label: "6 months", days: 183 },
 ] as const;
 
 /** The range a pill stands for, ending today in IST. */
@@ -35,6 +36,42 @@ export type RankBy = (typeof RANK_BY)[number]["value"];
 /** Every product, most first by the chosen number, then by visits, then by name. Zero stays in the list. */
 export function rankProducts(products: readonly DemandProduct[], by: RankBy): DemandProduct[] {
   return [...products].sort((a, b) => b[by] - a[by] || b.visits - a.visits || a.name.localeCompare(b.name));
+}
+
+/** The number a ranked row shows on its right: the one it is ranked by, in short words. */
+export function rankDisplay(p: DemandProduct, by: RankBy): string {
+  if (by === "seconds") return secondsText(p.seconds);
+  if (by === "sizes") return countOf(p.sizes, "size", "sizes");
+  if (by === "joins") return countOf(p.joins, "join", "joins");
+  return countText(p.visits);
+}
+
+/** The steps a product's bar shows, from opening it to paying. */
+export const PRODUCT_STEPS = [
+  { key: "visits", label: "Opened" },
+  { key: "sizes", label: "Picked a size" },
+  { key: "wanted", label: "Added to bag or list" },
+  { key: "paid", label: "Paid" },
+] as const;
+
+/** A product's numbers for PRODUCT_STEPS. A list join and a bag add both mean they wanted it. */
+export function productSteps(p: DemandProduct): number[] {
+  return [p.visits, p.sizes, p.bag_adds + p.joins, p.paid];
+}
+
+/** The steps a collection's bar shows. */
+export const COLLECTION_STEPS = [
+  { key: "visits", label: "Opened" },
+  { key: "product_visits", label: "Went on to a piece" },
+  { key: "joins", label: "Joined a list" },
+] as const;
+
+/** Rows a ranked panel shows at a time on the Demand board, so the page stays short. */
+export const PANEL_PAGE = 8;
+
+/** The rows of one page, counted from 1. */
+export function pageRows<T>(rows: readonly T[], page: number, size: number = PANEL_PAGE): T[] {
+  return rows.slice((page - 1) * size, page * size);
 }
 
 /** Average seconds as "1m 20s" or "45s". Nothing to average shows "0s". */
