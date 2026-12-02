@@ -101,6 +101,7 @@ type AdminStaffUser struct {
 	DisabledAt        *time.Time `json:"disabled_at"`
 	AvatarKey         *string    `json:"avatar_key"`
 	TwoFactorOn       bool       `json:"two_factor_on"`
+	OrderAlerts       *bool      `json:"order_alerts"`
 }
 
 type AnalyticsDailyRollup struct {
@@ -1115,6 +1116,12 @@ type OpsLead struct {
 	CreatedByName string         `json:"created_by_name"`
 	CreatedAt     time.Time      `json:"created_at"`
 	UpdatedAt     time.Time      `json:"updated_at"`
+}
+
+type OpsOrderAlert struct {
+	OrderID string    `json:"order_id"`
+	SentTo  int32     `json:"sent_to"`
+	SentAt  time.Time `json:"sent_at"`
 }
 
 type OpsOrderHold struct {

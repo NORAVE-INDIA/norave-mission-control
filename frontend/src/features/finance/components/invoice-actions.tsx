@@ -5,6 +5,7 @@ import { Download, ExternalLink, Mail } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { PRESS } from "@/components/shared/press";
 import { FormModal } from "@/components/shared/form-modal";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,6 @@ import { cn } from "@/lib/utils";
 import { invoiceKeys, invoicePdfUrl, useEmailInvoice, type Invoice } from "../api/invoices";
 import { BUTTON } from "@/components/shared/form-bits";
 
-const PRESS = "transition-transform duration-150 ease-out active:scale-[0.97]";
 
 function EmailDialog({ invoice, open, onOpenChange, onDone }: { invoice: Invoice; open: boolean; onOpenChange: (o: boolean) => void; onDone: (msg: string) => void }) {
   const id = useId();

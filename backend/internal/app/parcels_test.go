@@ -2,11 +2,7 @@ package app_test
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/joho/godotenv"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/orders"
@@ -17,16 +13,11 @@ import (
 // tracking key. The order is made by the store's migrator as a shipped test order and kept, like every order.
 func TestParcelsFromTheCourier(t *testing.T) {
 	e := newEnv(t)
-	storeEnv, err := godotenv.Read(filepath.Join("..", "..", "..", "..", "norave-store", "backend", ".env"))
-	if err != nil || storeEnv["MIGRATION_DATABASE_URL"] == "" {
+	ctx := context.Background()
+	store := storeDB(t)
+	if store == nil {
 		t.Skip("the store's .env is needed to make a shipped test order")
 	}
-	ctx := context.Background()
-	store, err := pgx.Connect(ctx, storeEnv["MIGRATION_DATABASE_URL"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close(context.Background()) })
 	var id string
 	if err := store.QueryRow(ctx, `INSERT INTO commerce.orders (email, status, subtotal_paise, total_paise, is_test, paid_at, pay_engine, pay_mode,
 	    ship_name, ship_phone, ship_line1, ship_city, ship_state_code, ship_pincode, courier, awb, shipped_at)

@@ -49,10 +49,11 @@ const Row = memo(function Row({ row, max, index }: { row: RankRow; max: number; 
 });
 
 /** A ranking as bars with the name above each one, longest first: products, collections, sizes. */
-export function RankBars({ rows, label, empty, className }: { rows: RankRow[] | undefined; label: string; empty: string; className?: string }) {
+export function RankBars({ rows, label, empty, className, max: scale }: { rows: RankRow[] | undefined; label: string; empty: string; className?: string; max?: number }) {
   if (!rows) return <RankBarsSkeleton className={className} />;
   const shown = rows.slice(0, RANK_LIMIT);
-  const max = shown.reduce((m, r) => Math.max(m, r.value), 0);
+  // A paged list passes its whole list's longest value, so every page shares one scale.
+  const max = scale ?? shown.reduce((m, r) => Math.max(m, r.value), 0);
   if (shown.length === 0 || max === 0) return <p className={cn("py-6 text-sm text-muted-foreground", className)}>{empty}</p>;
   return (
     <ol aria-label={label} className={cn("grid gap-4", className)}>

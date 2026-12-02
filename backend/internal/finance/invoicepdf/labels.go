@@ -43,6 +43,20 @@ const (
 // ErrNoLabels is a print with nothing on it.
 var ErrNoLabels = errors.New("invoicepdf: no piece labels to print")
 
+// LabelProblem is a piece whose details do not fit a label that scans and reads well, in words for the team.
+type LabelProblem struct {
+	Product string
+	What    string // "its SKU is too long for a barcode that scans"
+}
+
+func (e *LabelProblem) Error() string { return e.Product + ": " + e.What }
+
+// minModule is the thinnest bar a 203 dpi label printer and a phone scanner still read (about 0.25 mm).
+const minModule = 0.7
+
+// barW is the width the barcode may take on a label.
+const barW = 150.0
+
 // RenderLabels prints the piece labels. brand is the brand as the store shows it (NORAVÉ); test marks a test
 // order's labels so they never go on a real box by mistake.
 func RenderLabels(labels []PieceLabel, sheet, brand string, test bool) ([]byte, error) {
@@ -68,6 +82,11 @@ func RenderLabels(labels []PieceLabel, sheet, brand string, test bool) ([]byte, 
 	p := &page{pdf: pdf, d: Doc{Seller: Seller{BrandName: brand}}}
 	x0, y0 := (size.W-float64(cols)*labelW)/2, (size.H-float64(rows)*labelH)/2
 	per := cols * rows
+	for _, l := range labels {
+		if err := p.fits(l); err != nil {
+			return nil, err
+		}
+	}
 	for i, l := range labels {
 		if i%per == 0 {
 			pdf.AddPage()
@@ -97,17 +116,19 @@ func (p *page) cuts(x0, y0 float64, cols, rows int, marks bool) {
 		return
 	}
 	p.pdf.SetStrokeColor(0, 0, 0)
-	const gap, mark = 3.0, 8.0
+	const gap, mark, edge = 3.0, 8.0, 5.0 // edge keeps the row marks 5 to 8 mm in from the paper, where printers print
 	x1, y1 := x0+float64(cols)*labelW, y0+float64(rows)*labelH
 	for c := 0; c <= cols; c++ {
 		x := x0 + float64(c)*labelW
 		p.pdf.Line(x, y0-gap-mark, x, y0-gap)
 		p.pdf.Line(x, y1+gap, x, y1+gap+mark)
 	}
+	// The sheet is nearly as wide as A4, so the row marks sit inside the labels' own blank edge, where every printer
+	// prints, instead of beside the sheet.
 	for r := 0; r <= rows; r++ {
 		y := y0 + float64(r)*labelH
-		p.pdf.Line(x0-gap-mark, y, x0-gap, y)
-		p.pdf.Line(x1+gap, y, x1+gap+mark, y)
+		p.pdf.Line(x0+edge, y, x0+edge+mark, y)
+		p.pdf.Line(x1-edge-mark, y, x1-edge, y)
 	}
 }
 
@@ -143,10 +164,8 @@ func (p *page) pieceLabel(x, y float64, l PieceLabel, test bool) {
 	p.text(in+w-priceW, y+73, priceW, "Inclusive of all taxes", gopdf.Right)
 
 	// The SKU barcode (the one S17 scans) and the declarations beside it.
-	barW := 150.0
 	p.barcode(in, y+90, barW, 30, l.SKU)
-	p.font(sans, 6.5, 1.2, ink)
-	p.spaced(in, y+123, barW, l.SKU, 1.2, gopdf.Center)
+	p.caption(in, y+123, l.SKU)
 	fx, fw := in+barW+18, w-barW-18
 	facts := [][2]string{{"Net quantity", l.Net}, {l.MadeKind, l.Made}, {"Country of origin", l.Country}}
 	for i, f := range facts {
@@ -161,19 +180,67 @@ func (p *page) pieceLabel(x, y float64, l PieceLabel, test bool) {
 	half := (w - 12) / 2
 	p.label(in, y+148, half, "Made and packed by", gopdf.Left)
 	p.font(sans, 6.5, 0, ink)
-	p.text(in, y+156, half, l.Maker, gopdf.Left)
-	p.font(sans, 6, 0, muted)
-	for i, line := range firstLines(p.wrap(l.MakerAddress, half), 4) {
+	p.text(in, y+156, half, oneLine(p, l.Maker, half), gopdf.Left)
+	lines, _ := p.addressLines(l.MakerAddress, half)
+	for i, line := range lines {
 		p.text(in, y+165+float64(i)*p.lead(), half, line, gopdf.Left)
 	}
 	cx := in + half + 12
 	p.label(cx, y+148, half, "Consumer care", gopdf.Left)
 	p.font(sans, 6.5, 0, ink)
-	p.text(cx, y+156, half, l.CareName, gopdf.Left)
+	p.text(cx, y+156, half, oneLine(p, l.CareName, half), gopdf.Left)
 	p.font(sans, 6, 0, muted)
 	for i, line := range firstLines([]string{l.CarePhone, l.CareEmail}, 2) {
-		p.text(cx, y+165+float64(i)*p.lead(), half, line, gopdf.Left)
+		p.text(cx, y+165+float64(i)*p.lead(), half, oneLine(p, line, half), gopdf.Left)
 	}
+}
+
+// addressMaxLines is how many address lines fit between the maker's name and the foot of the label.
+const addressMaxLines = 5
+
+// addressSizes are the sizes the maker's address may shrink to, so a long one still prints whole.
+var addressSizes = []float64{6, 5.5, 5}
+
+// addressLines sets the font to the largest size at which the whole address fits, and returns its lines; ok is
+// false when even the smallest size does not fit.
+func (p *page) addressLines(addr string, w float64) (lines []string, ok bool) {
+	for _, size := range addressSizes {
+		p.font(sans, size, 0, muted)
+		if lines = firstLines(p.wrap(addr, w), addressMaxLines+1); len(lines) <= addressMaxLines {
+			return lines, true
+		}
+	}
+	return lines[:addressMaxLines], false
+}
+
+// fits refuses a label that would print a barcode no scanner reads or an address cut short.
+func (p *page) fits(l PieceLabel) error {
+	code, err := code128.Encode(l.SKU)
+	if err != nil {
+		return &LabelProblem{Product: l.Product, What: "its SKU " + l.SKU + " has a letter a barcode cannot carry"}
+	}
+	if barW/float64(code.Bounds().Dx()) < minModule {
+		return &LabelProblem{Product: l.Product, What: "its SKU " + l.SKU + " is too long for a barcode that scans on a box label"}
+	}
+	if _, ok := p.addressLines(l.MakerAddress, (labelW-2*labelPad-12)/2); !ok {
+		return &LabelProblem{Product: l.Product, What: "the maker's address is too long for the label"}
+	}
+	return p.err
+}
+
+// caption writes the SKU under its barcode, closing up its letters (and then its size) until it fits the bars.
+func (p *page) caption(x, y float64, sku string) {
+	steps := []struct{ size, spacing float64 }{{6.5, 1.2}, {6.5, 0.4}, {5.5, 0}}
+	pick := steps[len(steps)-1]
+	for _, f := range steps {
+		p.font(sans, f.size, f.spacing, ink)
+		if w, err := p.pdf.MeasureTextWidth(sku); err == nil && w+f.spacing*float64(len([]rune(sku))) <= barW {
+			pick = f
+			break
+		}
+	}
+	p.font(sans, pick.size, pick.spacing, ink)
+	p.spaced(x, y, barW, sku, pick.spacing, gopdf.Center)
 }
 
 // barcode draws s as Code 128 in vector bars, so it scans sharp at any printer's resolution.

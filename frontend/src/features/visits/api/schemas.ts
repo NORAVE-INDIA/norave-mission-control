@@ -51,13 +51,13 @@ const count = z.number().nullish().transform((v) => v ?? 0);
 const topProductSchema = z.object({ slug: z.string(), name: z.string(), visits: count }).nullish().transform((v) => v ?? null);
 export type TopProduct = NonNullable<z.infer<typeof topProductSchema>>;
 
-export const demandCollectionSchema = z.object({ id: z.string(), slug: z.string(), name: z.string(), pieces: count, visits: count, product_visits: count, seconds: count, joins: count });
+export const demandCollectionSchema = z.object({ id: z.string(), slug: z.string(), name: z.string(), pieces: count, visits: count, product_visits: count, seconds: count, joins: count, thumb_url: z.string().nullish() });
 export type DemandCollection = z.infer<typeof demandCollectionSchema>;
 
-export const demandProductSchema = z.object({ id: z.string(), slug: z.string(), name: z.string(), sell_state: text, visits: count, seconds: count, sizes: count, joins: count, bag_adds: count, reserved: count });
+export const demandProductSchema = z.object({ id: z.string(), slug: z.string(), name: z.string(), sell_state: text, visits: count, seconds: count, sizes: count, joins: count, bag_adds: count, wanted: count, reserved: count, paid: count, thumb_url: z.string().nullish() });
 export type DemandProduct = z.infer<typeof demandProductSchema>;
 
-export const demandOptionSchema = z.object({ slug: z.string(), name: z.string(), kind: text, value: z.string(), visits: count });
+export const demandOptionSchema = z.object({ slug: z.string(), name: z.string(), kind: text, value: z.string(), visits: count, thumb_url: z.string().nullish() });
 export type DemandOption = z.infer<typeof demandOptionSchema>;
 
 export const demandSchema = z.object({

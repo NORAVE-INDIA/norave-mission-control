@@ -3,6 +3,7 @@
 import { Download, ExternalLink, FileText } from "lucide-react";
 import Link from "next/link";
 
+import { PRESS } from "@/components/shared/press";
 import { TitleIcon } from "@/components/shared/title-icon";
 import { buttonVariants } from "@/components/ui/button";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -17,7 +18,6 @@ import type { OrderDetail } from "../api/schemas";
  * numbers when the money comes in and goes back (13c-4). */
 
 const BUTTON = "h-11 px-4 sm:h-9";
-const PRESS = "transition-transform duration-150 ease-out active:scale-[0.97]";
 
 /** Packed or later: the order has its invoice, or a test copy for a test order. */
 const AFTER_PACKING = new Set(["packed", "shipped", "delivered", "returned"]);

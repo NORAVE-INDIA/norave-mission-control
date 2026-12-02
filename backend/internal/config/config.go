@@ -354,6 +354,12 @@ func (c *Config) loadMedia(getenv func(string) string) []error {
 	return nil
 }
 
+// LoadVault reads the Vault keys for a job that needs them (jobs skip them otherwise), for example to read the
+// email settings saved in Integrations.
+func (c *Config) LoadVault(getenv func(string) string) error {
+	return errors.Join(c.loadVault(getenv)...)
+}
+
 // loadVault reads the two Vault keys and the fallback Turnstile site key.
 func (c *Config) loadVault(getenv func(string) string) []error {
 	var errs []error

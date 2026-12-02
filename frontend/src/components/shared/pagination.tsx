@@ -36,7 +36,10 @@ export function Pagination<S extends number = PageSize>({ page, size, total, siz
         {total === 0 ? "Nothing to show" : `Showing ${from} to ${to} of ${total}`}
       </p>
       <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
-        <PxSelect label="Rows per page" value={String(size)} items={items} onChange={(v) => onSizeChange(Number(v) as S)} className="w-auto min-w-36" contentClassName="min-w-36" />
+        {/* One size offered is a fixed page, so there is nothing to pick. */}
+        {items.length > 1 ? (
+          <PxSelect label="Rows per page" value={String(size)} items={items} onChange={(v) => onSizeChange(Number(v) as S)} className="w-auto min-w-36" contentClassName="min-w-36" />
+        ) : null}
         <div className="flex items-center gap-1">
           <Button variant="outline" size="icon" aria-label="Previous page" disabled={page <= 1} onClick={() => onPageChange(page - 1)} className="size-11 sm:size-9">
             <ChevronLeft aria-hidden strokeWidth={1.5} />

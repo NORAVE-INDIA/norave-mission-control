@@ -65,11 +65,16 @@ SELECT
   count(DISTINCT e.visit_id) FILTER (WHERE e.name IN ('collection_view', 'shop_view'))::bigint AS collections,
   count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'product_view')::bigint AS products,
   count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'size_pick')::bigint AS sizes,
-  count(DISTINCT e.visit_id) FILTER (WHERE e.name IN ('list_join', 'bag_add'))::bigint AS bag
+  count(DISTINCT e.visit_id) FILTER (WHERE e.name IN ('list_join', 'bag_add'))::bigint AS bag,
+  -- Checkout and paying (S9a-4c), written by the store's server. Paid is a visit whose Pay made an order that was
+  -- then paid, test orders left out as on the dashboard.
+  count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'checkout_open')::bigint AS checkout,
+  count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'pay_start' AND EXISTS (SELECT 1 FROM commerce.orders o
+      WHERE o.number = e.props->>'order' AND o.paid_at IS NOT NULL AND NOT o.is_test))::bigint AS paid
 FROM analytics.events e
 JOIN analytics.visits v ON v.id = e.visit_id
 WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
-  AND e.name IN ('collection_view', 'shop_view', 'product_view', 'size_pick', 'list_join', 'bag_add');
+  AND e.name IN ('collection_view', 'shop_view', 'product_view', 'size_pick', 'list_join', 'bag_add', 'checkout_open', 'pay_start');
 
 -- name: AnalyticsFunnelCollections :many
 -- One row per collection, and one for the shop page under the address "/shop" (never a collection's word).
@@ -104,3 +109,28 @@ SELECT slug, name FROM catalog.collections WHERE deleted_at IS NULL;
 INSERT INTO vault.store_secrets (name, ciphertext, nonce, key_version, updated_by)
 VALUES (sqlc.arg(name), sqlc.arg(ciphertext), sqlc.arg(nonce), sqlc.arg(key_version), sqlc.narg(actor))
 ON CONFLICT (name) DO NOTHING;
+
+-- name: AnalyticsLiveOrders :many
+-- The order moments of the live feed (S9a-4b), read from the store's own order history: paid, packed, dispatched,
+-- delivered, cancelled, came back. A Mission Control person is named, matched as text so a strange actor can never
+-- fail the feed. How it was paid is looked up for the paid line only.
+SELECT e.id, e.created_at, o.number, o.is_test, o.total_paise, e.to_status, e.actor,
+       COALESCE(s.full_name, '')::text AS actor_name, COALESCE(o.courier, '')::text AS courier,
+       COALESCE(CASE WHEN e.to_status = 'paid' THEN (SELECT p.method FROM commerce.payments p
+                 WHERE p.order_id = o.id AND p.status = 'captured' ORDER BY p.created_at DESC LIMIT 1) END, '')::text AS method
+FROM commerce.order_events e
+JOIN commerce.orders o ON o.id = e.order_id
+LEFT JOIN admin.staff_users s ON e.actor LIKE 'mc:%' AND s.id::text = substr(e.actor, 4)
+WHERE e.created_at >= sqlc.arg(since)::timestamptz
+  AND e.to_status IN ('paid', 'packed', 'shipped', 'delivered', 'cancelled', 'returned')
+ORDER BY e.created_at DESC, e.id DESC
+LIMIT 50;
+
+-- name: AnalyticsLiveFailedPayments :many
+-- Payments that failed in the feed window, with the payment service's reason.
+SELECT p.updated_at, o.number, o.is_test, COALESCE(p.failure_reason, '')::text AS reason
+FROM commerce.payments p
+JOIN commerce.orders o ON o.id = p.order_id
+WHERE p.status = 'failed' AND p.updated_at >= sqlc.arg(since)::timestamptz
+ORDER BY p.updated_at DESC, p.id DESC
+LIMIT 20;

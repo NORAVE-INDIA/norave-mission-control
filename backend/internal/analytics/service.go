@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -23,11 +24,16 @@ import (
 const (
 	nowWindow  = 5 * time.Minute
 	feedWindow = 60 * time.Minute
+	feedSize   = 50 // lines in the live feed, as many as the screen shows
 	namesTTL   = 30 * time.Second
 	maxDays    = 400
-	// funnelDays is how long raw events are kept, so a longer funnel range would cut the later steps.
-	funnelDays = 90
+	// funnelDays is how long the store keeps raw events (EventKeepDays in the store), so a longer range would cut
+	// the later steps. Six months, decided 2026-12-02.
+	funnelDays = 186
 )
+
+// tooLong is the refusal of a range longer than the steps are kept.
+const tooLong = "Choose 6 months or less. The steps are kept for 6 months."
 
 // ist is the store's day: every range the screens ask for is whole days in this zone.
 var ist = time.FixedZone("IST", 5*3600+30*60)
@@ -44,6 +50,8 @@ type Service struct {
 	now      func() time.Time
 	storeKey []byte // STORE_SECRETS_KEY, for the team device key; nil when the Vault is not set up
 	storeURL string // the store's public address, for team device links
+	// mediaBase is the public address of product photos, for the Demand charts; "" shows none.
+	mediaBase string
 
 	mu       sync.Mutex
 	names    Names
@@ -58,6 +66,15 @@ func NewService(d auth.DB, storeKey []byte, storeURL string, now func() time.Tim
 	}
 	return &Service{db: d, q: dbq.New(d), now: now, storeKey: storeKey, storeURL: strings.TrimRight(storeURL, "/")}
 }
+
+// WithMedia sets the public address of product photos, so Demand can show them.
+func (s *Service) WithMedia(base string) *Service {
+	s.mediaBase = base
+	return s
+}
+
+// thumbWidth is the photo width the Demand charts ask for: small, they are shown at most a few hundred wide.
+const thumbWidth = 320
 
 // Visit is one visit as every screen shows it.
 type Visit struct {
@@ -253,8 +270,9 @@ func (s *Service) loadNames(ctx context.Context) (Names, error) {
 	return n, nil
 }
 
-// Live is who is on the store now and what they are doing.
-func (s *Service) Live(ctx context.Context) (LiveView, error) {
+// Live is who is on the store now and what they are doing, with every order moment of the same hour (S9a-4b).
+// money is whether the caller may see amounts (money.view).
+func (s *Service) Live(ctx context.Context, money bool) (LiveView, error) {
 	now := s.now()
 	out := LiveView{Visits: []Visit{}, Feed: []Feed{}}
 	n, err := s.q.AnalyticsLiveCount(ctx, now.Add(-nowWindow))
@@ -284,7 +302,12 @@ func (s *Service) Live(ctx context.Context) (LiveView, error) {
 			lines = append(lines, line{At: tm(f.OccurredAt), Visit: f.VisitID, Text: text})
 		}
 	}
-	for _, l := range dedupe(lines) {
+	// The order lines are an addition: when they cannot be read, the shoppers' lines still show.
+	orderLines, err := s.orderLines(ctx, now.Add(-feedWindow), money)
+	if err != nil {
+		slog.WarnContext(ctx, "Live could not read the order moments, showing the shoppers only", "error", err)
+	}
+	for _, l := range newestFirst(append(dedupe(lines), orderLines...), feedSize) {
 		out.Feed = append(out.Feed, Feed{At: l.At, VisitID: l.Visit, Text: l.Text})
 	}
 	return out, nil
@@ -374,7 +397,7 @@ func (s *Service) Funnel(ctx context.Context, from, to string) (Funnel, error) {
 		return Funnel{}, err
 	}
 	if t.Sub(f) > funnelDays*24*time.Hour {
-		return Funnel{}, invalid(map[string]string{"to": "Choose 90 days or less. The steps are kept for 90 days."})
+		return Funnel{}, invalid(map[string]string{"to": tooLong})
 	}
 	row, err := s.q.AnalyticsFunnel(ctx, dbq.AnalyticsFunnelParams{FromAt: f, ToAt: t})
 	if err != nil {
@@ -395,6 +418,8 @@ func (s *Service) Funnel(ctx context.Context, from, to string) (Funnel, error) {
 			{"product", "Opened a product", int(row.Products)},
 			{"size", "Picked a size", int(row.Sizes)},
 			{"bag", "Joined a list or added to the bag", int(row.Bag)},
+			{"checkout", "Opened checkout", int(row.Checkout)},
+			{"paid", "Paid for an order", int(row.Paid)},
 		},
 		Collections: make([]FunnelCollection, 0, len(cols)),
 	}
