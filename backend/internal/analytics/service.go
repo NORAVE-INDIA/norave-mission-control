@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -286,9 +287,10 @@ func (s *Service) Live(ctx context.Context, money bool) (LiveView, error) {
 			lines = append(lines, line{At: tm(f.OccurredAt), Visit: f.VisitID, Text: text})
 		}
 	}
+	// The order lines are an addition: when they cannot be read, the shoppers' lines still show.
 	orderLines, err := s.orderLines(ctx, now.Add(-feedWindow), money)
 	if err != nil {
-		return out, err
+		slog.WarnContext(ctx, "Live could not read the order moments, showing the shoppers only", "error", err)
 	}
 	for _, l := range newestFirst(append(dedupe(lines), orderLines...), feedSize) {
 		out.Feed = append(out.Feed, Feed{At: l.At, VisitID: l.Visit, Text: l.Text})

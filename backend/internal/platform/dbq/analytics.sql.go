@@ -434,11 +434,11 @@ func (q *Queries) AnalyticsLiveFeed(ctx context.Context, since time.Time) ([]Ana
 const analyticsLiveOrders = `-- name: AnalyticsLiveOrders :many
 SELECT e.id, e.created_at, o.number, o.is_test, o.total_paise, e.to_status, e.actor,
        COALESCE(s.full_name, '')::text AS actor_name, COALESCE(o.courier, '')::text AS courier,
-       COALESCE((SELECT p.method FROM commerce.payments p WHERE p.order_id = o.id AND p.status = 'captured'
-                 ORDER BY p.created_at DESC LIMIT 1), '')::text AS method
+       COALESCE(CASE WHEN e.to_status = 'paid' THEN (SELECT p.method FROM commerce.payments p
+                 WHERE p.order_id = o.id AND p.status = 'captured' ORDER BY p.created_at DESC LIMIT 1) END, '')::text AS method
 FROM commerce.order_events e
 JOIN commerce.orders o ON o.id = e.order_id
-LEFT JOIN admin.staff_users s ON s.id = CASE WHEN e.actor ~ '^mc:[0-9a-f-]{36}$' THEN substr(e.actor, 4)::uuid END
+LEFT JOIN admin.staff_users s ON e.actor LIKE 'mc:%' AND s.id::text = substr(e.actor, 4)
 WHERE e.created_at >= $1::timestamptz
   AND e.to_status IN ('paid', 'packed', 'shipped', 'delivered', 'cancelled', 'returned')
 ORDER BY e.created_at DESC, e.id DESC
@@ -459,7 +459,8 @@ type AnalyticsLiveOrdersRow struct {
 }
 
 // The order moments of the live feed (S9a-4b), read from the store's own order history: paid, packed, dispatched,
-// delivered, cancelled, came back. A Mission Control person is named; the id is cast only when well formed.
+// delivered, cancelled, came back. A Mission Control person is named, matched as text so a strange actor can never
+// fail the feed. How it was paid is looked up for the paid line only.
 func (q *Queries) AnalyticsLiveOrders(ctx context.Context, since time.Time) ([]AnalyticsLiveOrdersRow, error) {
 	rows, err := q.db.Query(ctx, analyticsLiveOrders, since)
 	if err != nil {
