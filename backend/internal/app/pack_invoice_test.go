@@ -66,7 +66,7 @@ func TestPackInvoiceHTTP(t *testing.T) {
 		return int(r.num("version"))
 	}
 	pack := func(id string) *resp {
-		return c.ops.b.post("/v1/orders/"+id+"/pack", map[string]any{"version": version(id)})
+		return c.ops.b.post("/v1/orders/"+id+"/pack", map[string]any{"version": version(id), "box": testBox})
 	}
 	shopperCopy := func(order string) (number string, size int) {
 		_ = e.mig.QueryRow(ctx, `SELECT number, octet_length(pdf) FROM content_public.order_invoices_v1 WHERE order_number = $1`, order).Scan(&number, &size)
@@ -116,7 +116,7 @@ func TestPackInvoiceHTTP(t *testing.T) {
 	})
 
 	t.Run("a second tap never issues a second invoice", func(t *testing.T) {
-		mustCode(t, "pack again", c.ops.b.post("/v1/orders/"+real+"/pack", map[string]any{"version": version(real) - 1}), 200, "")
+		mustCode(t, "pack again", c.ops.b.post("/v1/orders/"+real+"/pack", map[string]any{"version": version(real) - 1, "box": testBox}), 200, "")
 		if n := issued(realNo); n != 1 {
 			t.Errorf("issued invoices for %s = %d, want 1", realNo, n)
 		}
@@ -131,7 +131,7 @@ func TestPackInvoiceHTTP(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				codes[i] = p.b.post("/v1/orders/"+id+"/pack", map[string]any{"version": v}).code
+				codes[i] = p.b.post("/v1/orders/"+id+"/pack", map[string]any{"version": v, "box": testBox}).code
 			}()
 		}
 		wg.Wait()

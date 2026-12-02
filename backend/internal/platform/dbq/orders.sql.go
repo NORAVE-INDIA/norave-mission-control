@@ -345,6 +345,35 @@ func (q *Queries) LockOrderStep(ctx context.Context, orderID string) error {
 	return err
 }
 
+const orderBox = `-- name: OrderBox :one
+SELECT weight_g::int AS weight_g, length_cm::int AS length_cm, width_cm::int AS width_cm, height_cm::int AS height_cm,
+       box_by_name::text AS box_by_name, box_at::timestamptz AS box_at
+FROM ops.order_parcels WHERE order_id = $1::uuid AND weight_g IS NOT NULL
+`
+
+type OrderBoxRow struct {
+	WeightG   int32     `json:"weight_g"`
+	LengthCm  int32     `json:"length_cm"`
+	WidthCm   int32     `json:"width_cm"`
+	HeightCm  int32     `json:"height_cm"`
+	BoxByName string    `json:"box_by_name"`
+	BoxAt     time.Time `json:"box_at"`
+}
+
+func (q *Queries) OrderBox(ctx context.Context, orderID string) (OrderBoxRow, error) {
+	row := q.db.QueryRow(ctx, orderBox, orderID)
+	var i OrderBoxRow
+	err := row.Scan(
+		&i.WeightG,
+		&i.LengthCm,
+		&i.WidthCm,
+		&i.HeightCm,
+		&i.BoxByName,
+		&i.BoxAt,
+	)
+	return i, err
+}
+
 const orderCancelAsked = `-- name: OrderCancelAsked :one
 SELECT EXISTS (SELECT 1 FROM commerce.cancel_requests WHERE order_id = $1::uuid AND state = 'open')::bool AS asked
 `
@@ -1566,6 +1595,38 @@ func (q *Queries) ReleaseHold(ctx context.Context, orderID string) (string, erro
 	var reason string
 	err := row.Scan(&reason)
 	return reason, err
+}
+
+const saveOrderBox = `-- name: SaveOrderBox :exec
+INSERT INTO ops.order_parcels (order_id, weight_g, length_cm, width_cm, height_cm, created_by, created_by_name, box_by_name, box_at)
+VALUES ($1::uuid, $2::int, $3::int, $4::int, $5::int,
+        $6::uuid, $7::text, $7::text, now())
+ON CONFLICT (order_id) DO UPDATE SET weight_g = EXCLUDED.weight_g, length_cm = EXCLUDED.length_cm, width_cm = EXCLUDED.width_cm,
+  height_cm = EXCLUDED.height_cm, box_by_name = EXCLUDED.box_by_name, box_at = now(), updated_at = now()
+`
+
+type SaveOrderBoxParams struct {
+	OrderID   string  `json:"order_id"`
+	WeightG   int32   `json:"weight_g"`
+	LengthCm  int32   `json:"length_cm"`
+	WidthCm   int32   `json:"width_cm"`
+	HeightCm  int32   `json:"height_cm"`
+	CreatedBy *string `json:"created_by"`
+	ByName    string  `json:"by_name"`
+}
+
+// The box an order went out in (13b-3b), written at packing and when corrected; the courier's charge stays.
+func (q *Queries) SaveOrderBox(ctx context.Context, arg SaveOrderBoxParams) error {
+	_, err := q.db.Exec(ctx, saveOrderBox,
+		arg.OrderID,
+		arg.WeightG,
+		arg.LengthCm,
+		arg.WidthCm,
+		arg.HeightCm,
+		arg.CreatedBy,
+		arg.ByName,
+	)
+	return err
 }
 
 const saveOrderParcel = `-- name: SaveOrderParcel :exec

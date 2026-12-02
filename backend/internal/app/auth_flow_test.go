@@ -727,14 +727,17 @@ func TestGarbageAddressHeadersNeverBreakFailedSignIn(t *testing.T) {
 		t.Fatalf("both failures should be audited from the socket address, got %d", n)
 	}
 
-	// Garbage everywhere and no usable socket address: still counted and audited, address NULL.
+	// Garbage everywhere and no usable socket address: still counted and audited, address NULL. Every test address
+	// masks the same, so only this run's rows are counted (earlier runs on the shared database leave theirs).
+	since := e.queryStr(`SELECT now()::text`)
 	for i := 0; i < 3; i++ {
 		r := b.call("POST", "/v1/auth/login", bad, append(garbage, last("no-address"))...)
 		if r.code != 401 || r.errCode() != "INVALID_CREDENTIALS" {
 			t.Fatalf("no valid address at all, wrong password %d: %d %s", i, r.code, r.body)
 		}
 	}
-	if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.sign_in_failed' AND after->>'email' = $1 AND ip IS NULL`, auth.MaskEmail(p.email)); n != 3 {
+	if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.sign_in_failed' AND after->>'email' = $1 AND ip IS NULL
+	    AND created_at >= $2::timestamptz`, auth.MaskEmail(p.email), since); n != 3 {
 		t.Fatalf("three failures without an address should be audited with a NULL address, got %d", n)
 	}
 	if n := e.queryInt(`SELECT failed_logins FROM admin.staff_users WHERE id = $1::uuid`, p.id); n != 0 || !e.isLocked(p.id) {
