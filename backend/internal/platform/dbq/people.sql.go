@@ -781,6 +781,76 @@ func (q *Queries) PeopleMarkTold(ctx context.Context, arg PeopleMarkToldParams) 
 	return result.RowsAffected(), nil
 }
 
+const peopleOrderTotals = `-- name: PeopleOrderTotals :one
+SELECT count(*)::int AS orders,
+       COALESCE(sum(o.total_paise - COALESCE((SELECT sum(r.amount_paise) FROM commerce.refunds r WHERE r.order_id = o.id AND r.status = 'processed'), 0)), 0)::bigint AS spent_paise
+FROM commerce.orders o
+JOIN commerce.customers c ON c.id = $1::uuid
+WHERE o.paid_at IS NOT NULL AND NOT o.is_test
+  AND (o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email))
+`
+
+type PeopleOrderTotalsRow struct {
+	Orders     int32 `json:"orders"`
+	SpentPaise int64 `json:"spent_paise"`
+}
+
+// How many real orders a person paid for, and what they spent: paid totals less money refunded. Test orders never count.
+func (q *Queries) PeopleOrderTotals(ctx context.Context, id string) (PeopleOrderTotalsRow, error) {
+	row := q.db.QueryRow(ctx, peopleOrderTotals, id)
+	var i PeopleOrderTotalsRow
+	err := row.Scan(&i.Orders, &i.SpentPaise)
+	return i, err
+}
+
+const peopleOrders = `-- name: PeopleOrders :many
+SELECT o.id::text AS id, o.number, o.status, o.is_test, o.total_paise, o.paid_at
+FROM commerce.orders o
+JOIN commerce.customers c ON c.id = $1::uuid
+WHERE o.paid_at IS NOT NULL
+  AND (o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email))
+ORDER BY o.paid_at DESC, o.id DESC
+LIMIT 10
+`
+
+type PeopleOrdersRow struct {
+	ID         string             `json:"id"`
+	Number     *string            `json:"number"`
+	Status     *string            `json:"status"`
+	IsTest     *bool              `json:"is_test"`
+	TotalPaise *int64             `json:"total_paise"`
+	PaidAt     pgtype.Timestamptz `json:"paid_at"`
+}
+
+// A person's paid orders (S9a-4e), newest first: on their account, or a guest order with the same email. The count
+// and the total come from PeopleOrderTotals; this is only the last ten to open.
+func (q *Queries) PeopleOrders(ctx context.Context, id string) ([]PeopleOrdersRow, error) {
+	rows, err := q.db.Query(ctx, peopleOrders, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PeopleOrdersRow{}
+	for rows.Next() {
+		var i PeopleOrdersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Status,
+			&i.IsTest,
+			&i.TotalPaise,
+			&i.PaidAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const peopleProductsViewed = `-- name: PeopleProductsViewed :many
 WITH mine AS (
   SELECT v.id
