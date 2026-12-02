@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { CHECKOUT_DEFAULTS, CHECKOUT_TITLE_MAX, sameCheckout, toCheckoutBody, validateCheckout, type CheckoutValues } from "./checkout-form";
@@ -19,5 +22,16 @@ describe("checkout words", () => {
     const typed = { ...empty, closing: "  Each piece is numbered.  " };
     expect(toCheckoutBody(typed).closing).toBe("Each piece is numbered.");
     expect(sameCheckout(typed, { ...empty, closing: "Each piece is numbered." })).toBe(true);
+  });
+});
+
+// The faint words in the checkout card are the store's own defaults, kept in the store's repo beside this one.
+const STORE_WORDS = join(__dirname, "../../../../../../norave-store/frontend/src/lib/checkout-words.ts");
+
+describe.skipIf(!existsSync(STORE_WORDS))("checkout defaults", () => {
+  it("match the words the store shows when none are published", () => {
+    const src = readFileSync(STORE_WORDS, "utf8");
+    const store = Object.fromEntries([...src.matchAll(/^\s+(\w+): "(.*)",$/gm)].map((m) => [m[1], m[2]]));
+    expect(store).toEqual(CHECKOUT_DEFAULTS);
   });
 });

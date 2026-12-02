@@ -13,6 +13,8 @@ import (
 	"github.com/joho/godotenv"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/orders"
 )
 
 // Pack, dispatch and delivered (S10a1-1) through the real router and database. The store's migrator (read from the
@@ -232,6 +234,41 @@ func TestFulfilHTTP(t *testing.T) {
 		mustCode(t, "dispatch the arrived batch", r, 409, "ORDERS_WAITING")
 		if !strings.Contains(string(r.body), "1 order of this batch has not left us yet") || !strings.Contains(string(r.body), "1 of them also waits for another batch to arrive") {
 			t.Errorf("message: %s", r.body)
+		}
+	})
+
+	t.Run("a packed order the shopper asked to cancel is not dispatched, and after a day it is cancelled and refunded", func(t *testing.T) {
+		three := paid()
+		mustCode(t, "pack three", post(ops, three, "pack", map[string]any{"version": version(three)}), 200, "")
+		if _, err := store.Exec(ctx, `INSERT INTO commerce.payments (order_id, engine, mode, provider_order_id, provider_payment_id, amount_paise, status, captured_at)
+		  VALUES ($1::uuid, 'simulator', 'test', $2, $3, 149900, 'captured', now())`, three, "sim_order_"+randHex(8), "sim_pay_"+randHex(8)); err != nil {
+			t.Fatalf("its payment: %v", err)
+		}
+		if _, err := store.Exec(ctx, `INSERT INTO commerce.cancel_requests (order_id, reason, requested_at) VALUES ($1::uuid, 'Ordered the wrong size', now() - interval '25 hours')`, three); err != nil {
+			t.Fatalf("ask to cancel: %v", err)
+		}
+		t.Cleanup(func() {
+			_, _ = store.Exec(context.Background(), `UPDATE commerce.cancel_requests SET state = 'accepted', decided_at = now(), decided_by = 'store' WHERE order_id = $1::uuid AND state = 'open'`, three)
+		})
+		r := post(ops, three, "ship", map[string]any{"courier": "Shiprocket", "tracking": "C" + awb, "version": version(three)})
+		mustCode(t, "dispatch while asked to cancel", r, 409, "CANCEL_REQUESTED")
+		if !strings.Contains(string(r.body), "before dispatching") {
+			t.Errorf("the refusal says what to do first: %s", r.body)
+		}
+		var refunded []string
+		fake := func(_ context.Context, path string, _ []byte) (int, []byte, error) {
+			refunded = append(refunded, path)
+			return http.StatusOK, []byte(`{"status":"processed"}`), nil
+		}
+		s := orders.NewService(e.pg).WithInvoices(invoice.NewService(e.pg, nil)).WithStore(fake)
+		if _, err := s.AcceptDuePacked(ctx, time.Now()); err != nil {
+			t.Logf("other due requests on the development database: %v", err)
+		}
+		if d := owner.b.get("/v1/orders/" + three); d.str("status") != "cancelled" {
+			t.Fatalf("after a day: %s, want cancelled", d.str("status"))
+		}
+		if !strings.Contains(strings.Join(refunded, " "), "/internal/v1/orders/"+three+"/refund") {
+			t.Errorf("the store was not asked to refund it: %v", refunded)
 		}
 	})
 

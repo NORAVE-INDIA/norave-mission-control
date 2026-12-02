@@ -39,3 +39,26 @@ SELECT order_alerts, role FROM admin.staff_users WHERE id = sqlc.arg(id)::uuid;
 
 -- name: SetStaffOrderAlerts :execrows
 UPDATE admin.staff_users SET order_alerts = sqlc.arg(order_alerts)::boolean WHERE id = sqlc.arg(id)::uuid AND status = 'active';
+
+-- Cancellation request alerts (S10a1-2): the team's email when a shopper asks to cancel, once per request.
+
+-- name: CancelRequestAlertsDue :many
+-- Open requests from the last day not alerted yet, oldest first: the first run emails nothing older.
+SELECT c.id::text AS id, c.order_id::text AS order_id, o.number, o.is_test, c.reason, c.requested_at
+FROM commerce.cancel_requests c JOIN commerce.orders o ON o.id = c.order_id
+WHERE c.state = 'open' AND c.requested_at >= now() - interval '1 day'
+  AND NOT EXISTS (SELECT 1 FROM ops.cancel_request_alerts a WHERE a.request_id = c.id)
+  -- One alert per order a day: a shopper who asks, keeps and asks again does not fill the team's inbox.
+  AND NOT EXISTS (SELECT 1 FROM ops.cancel_request_alerts a JOIN commerce.cancel_requests c2 ON c2.id = a.request_id
+                  WHERE c2.order_id = c.order_id AND a.sent_at >= now() - interval '1 day')
+ORDER BY c.requested_at, c.id
+LIMIT 50;
+
+-- name: ClaimCancelRequestAlert :execrows
+INSERT INTO ops.cancel_request_alerts (request_id) VALUES (sqlc.arg(request_id)::uuid) ON CONFLICT (request_id) DO NOTHING;
+
+-- name: SetCancelRequestAlertSent :exec
+UPDATE ops.cancel_request_alerts SET sent_to = sqlc.arg(sent_to)::int WHERE request_id = sqlc.arg(request_id)::uuid;
+
+-- name: ReleaseCancelRequestAlert :exec
+DELETE FROM ops.cancel_request_alerts WHERE request_id = sqlc.arg(request_id)::uuid;

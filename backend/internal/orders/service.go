@@ -30,6 +30,8 @@ var Statuses = map[string]bool{
 	"pending_payment": true, "paid": true, "packed": true, "shipped": true, "delivered": true,
 	"cancelled": true, "returned": true, "refunded": true,
 	"held": true, // On hold: paid or packed orders with a hold (13b-2a), a list of its own
+	// The shopper asked to cancel (S10a1-2): a list of its own, left out of To pack until it is settled.
+	"cancel_requested": true,
 }
 
 // Service reads the store's orders.
@@ -69,6 +71,8 @@ type Row struct {
 	ShippedAt    *time.Time `json:"shipped_at"`
 	DeliveredAt  *time.Time `json:"delivered_at"`
 	HoldReason   string     `json:"hold_reason"`
+	// CancelRequestedAt is when the shopper asked to cancel, while the request is open (S10a1-2).
+	CancelRequestedAt *time.Time `json:"cancel_requested_at"`
 }
 
 // Page is one page of orders and how many there are in all.
@@ -210,6 +214,10 @@ type Detail struct {
 	Parcel *Parcel `json:"parcel"`
 	// TrackKey opens the shopper's own tracking page, once the On its way email was written.
 	TrackKey string `json:"track_key"`
+	// CancelRequests are the shopper's requests to cancel, the newest first (S10a1-2).
+	CancelRequests []CancelRequest `json:"cancel_requests"`
+	// Tickets are Help with this order on it, the newest first (S10a1-3).
+	Tickets []OrderTicket `json:"tickets"`
 }
 
 // Parcel is the parcel's progress for the team: our step, the expected day, when the store last heard, and every
@@ -307,6 +315,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 			IsTest: v(r.IsTest), CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt),
 			LeaveBy: dayOf(r.LeaveBy), Waiting: r.Waiting, WaitingBatch: r.WaitingBatch, Courier: r.Courier, Tracking: r.Awb,
 			ShippedAt: atOrNil(r.ShippedAt), DeliveredAt: atOrNil(r.DeliveredAt), HoldReason: r.HoldReason,
+			CancelRequestedAt: atOrNil(r.CancelRequestedAt),
 		})
 	}
 	return out, nil
@@ -454,6 +463,12 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 	d.Emails = make([]Email, 0, len(mails))
 	for _, m := range mails {
 		d.Emails = append(d.Emails, Email{Kind: v(m.Kind), Status: v(m.Status), At: at(m.At)})
+	}
+	if err := s.requests(ctx, &d); err != nil {
+		return Detail{}, err
+	}
+	if err := s.orderTickets(ctx, &d); err != nil {
+		return Detail{}, err
 	}
 	if err := s.holdAndNotes(ctx, &d, withContact); err != nil {
 		return Detail{}, err

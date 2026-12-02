@@ -56,6 +56,44 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(f.Bytes)
 	})
+	// Complaints, Help with this order (S10a1-3): support.view reads, support.reply replies, notes and closes. Everyone
+	// who sees orders sees how many are open, for the dashboard tile.
+	view.Get("/complaints/counts", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.TicketTotals(ctx)
+		reply(w, r, out, err)
+	})
+	support := view.With(auth.Require(auth.PermSupportView))
+	support.Get("/complaints", func(w http.ResponseWriter, r *http.Request) {
+		page, size, ok := paging(w, r)
+		if !ok {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Tickets(ctx, r.URL.Query().Get("state"), page, size, contact(r))
+		reply(w, r, out, err)
+	})
+	support.Get("/complaints/{id}", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Ticket(ctx, chi.URLParam(r, "id"), contact(r))
+		reply(w, r, out, err)
+	})
+	support.With(auth.Require(auth.PermSupportReply)).Post("/complaints/{id}/{action}", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Text string `json:"text" validate:"max=8000"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		p, _ := auth.FromContext(r.Context())
+		err := s.TicketAct(ctx, actor(r), p.Role, chi.URLParam(r, "id"), chi.URLParam(r, "action"), in.Text)
+		reply(w, r, map[string]bool{"done": true}, err)
+	})
 	view.Get("/orders/counts", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := ctx10(r)
 		defer cancel()
@@ -215,6 +253,20 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		ctx, cancel := ctx10(r)
 		defer cancel()
 		out, err := s.CorrectTracking(ctx, actor(r), chi.URLParam(r, "id"), in)
+		reply(w, r, out, err)
+	})
+	// The shopper kept the order (S10a1-2): the people who may cancel and refund settle a request either way. No money
+	// moves, so no fresh code.
+	view.With(auth.Require(auth.PermOrdersRefund)).Post("/orders/{id}/keep", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Note string `json:"note" validate:"max=1200"` // letters are counted by the service (300)
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Keep(ctx, actor(r), chi.URLParam(r, "id"), in.Note)
 		reply(w, r, out, err)
 	})
 	view.With(auth.Require(auth.PermOrdersRefund), stepUp).Post("/orders/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
