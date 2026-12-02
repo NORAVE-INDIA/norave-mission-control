@@ -1291,6 +1291,77 @@ func (q *Queries) OrdersByBatch(ctx context.Context, arg OrdersByBatchParams) ([
 	return items, nil
 }
 
+const ordersByNumbers = `-- name: OrdersByNumbers :many
+SELECT o.id::text AS id, o.number::text AS number, o.status, o.version, o.is_test FROM commerce.orders o
+WHERE o.number = ANY($1::text[])
+`
+
+type OrdersByNumbersRow struct {
+	ID      string  `json:"id"`
+	Number  string  `json:"number"`
+	Status  *string `json:"status"`
+	Version *int32  `json:"version"`
+	IsTest  *bool   `json:"is_test"`
+}
+
+// Batch day (13b-4c): the orders a Shiprocket file or pasted list names, by number, with what dispatching needs.
+func (q *Queries) OrdersByNumbers(ctx context.Context, numbers []string) ([]OrdersByNumbersRow, error) {
+	rows, err := q.db.Query(ctx, ordersByNumbers, numbers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrdersByNumbersRow{}
+	for rows.Next() {
+		var i OrdersByNumbersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Status,
+			&i.Version,
+			&i.IsTest,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ordersByTracking = `-- name: OrdersByTracking :many
+SELECT o.number::text AS number, lower(o.awb)::text AS awb FROM commerce.orders o
+WHERE lower(o.awb) = ANY($1::text[])
+`
+
+type OrdersByTrackingRow struct {
+	Number string `json:"number"`
+	Awb    string `json:"awb"`
+}
+
+// Batch day (13b-4c): orders already carrying one of these tracking numbers, so a number is never used twice.
+func (q *Queries) OrdersByTracking(ctx context.Context, awbs []string) ([]OrdersByTrackingRow, error) {
+	rows, err := q.db.Query(ctx, ordersByTracking, awbs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrdersByTrackingRow{}
+	for rows.Next() {
+		var i OrdersByTrackingRow
+		if err := rows.Scan(&i.Number, &i.Awb); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ordersDeliveredByCourier = `-- name: OrdersDeliveredByCourier :many
 SELECT o.id, o.version,
        greatest(coalesce((SELECT max(e.at) FROM commerce.parcel_events e WHERE e.order_id = o.id AND e.step = 'delivered'), p.updated_at),

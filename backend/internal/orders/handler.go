@@ -225,6 +225,33 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(body) //nolint:gosec // a CSV attachment with nosniff, never shown as a page
 	})
+	// Batch day (13b-4c): Shiprocket's tracking numbers back. Match reads the file or pasted lines and changes nothing;
+	// dispatch-many dispatches the matched orders with Shiprocket, each as Dispatch on its page does.
+	fulfil.Post("/orders/tracking-match", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Text string `json:"text" validate:"max=524288"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.MatchTracking(ctx, in.Text)
+		reply(w, r, map[string]any{"orders": out}, err)
+	})
+	fulfil.Post("/orders/dispatch-many", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Orders []DispatchItem `json:"orders" validate:"max=50,dive"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		// Longer than one order: each is dispatched in its own save, its shopper emailed (a long route, IsLongRoute).
+		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+		defer cancel()
+		out, err := s.DispatchMany(ctx, actor(r), in.Orders)
+		reply(w, r, map[string]any{"orders": out}, err)
+	})
 	// Batch day (13b-4): many orders packed at once into the same kind of box; each one's outcome comes back.
 	fulfil.Post("/orders/pack-many", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -520,7 +547,7 @@ func IsLongRoute(r *http.Request) bool {
 	if r.Method != http.MethodPost {
 		return false
 	}
-	if r.URL.Path == "/v1/orders/pack-many" {
+	if r.URL.Path == "/v1/orders/pack-many" || r.URL.Path == "/v1/orders/dispatch-many" {
 		return true
 	}
 	for _, p := range []string{"/v1/orders/", "/v1/batches/"} {

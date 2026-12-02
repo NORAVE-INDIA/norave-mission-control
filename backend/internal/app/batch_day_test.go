@@ -156,4 +156,41 @@ func TestPackManyHTTP(t *testing.T) {
 			t.Errorf("the download is not in the audit log")
 		}
 	})
+
+	t.Run("tracking numbers back: matched and dispatched with Shiprocket, the rest named with why", func(t *testing.T) {
+		num := func(id string) string { return owner.b.get("/v1/orders/" + id).str("number") }
+		tag := strings.ToUpper(randHex(4))
+		text := num(a) + " SRA" + tag + "01\n" + num(b) + ", SRB" + tag + "02\n" + num(stale) + " SRC" + tag + "03\nNRV-999999999 SRD" + tag + "04\n"
+		if r := editor.b.post("/v1/orders/tracking-match", map[string]any{"text": text}); r.code != 403 {
+			t.Errorf("editor matches tracking: %d, want 403", r.code)
+		}
+		r := ops.b.post("/v1/orders/tracking-match", map[string]any{"text": text})
+		mustCode(t, "match", r, 200, "")
+		var items []map[string]any
+		for _, it := range r.arr("orders") {
+			items = append(items, it.(map[string]any))
+		}
+		if len(items) != 4 || items[0]["ok"] != true || items[1]["ok"] != true || items[2]["ok"] == true || items[3]["message"] != "No order with this number." {
+			t.Fatalf("matched %v", items)
+		}
+		var send []map[string]any
+		for _, it := range items[:2] {
+			send = append(send, map[string]any{"id": it["id"], "version": it["version"], "tracking": it["tracking"]})
+		}
+		d := ops.b.post("/v1/orders/dispatch-many", map[string]any{"orders": send})
+		mustCode(t, "dispatch many", d, 200, "")
+		for _, it := range d.arr("orders") {
+			if m := it.(map[string]any); m["dispatched"] != true {
+				t.Errorf("not dispatched: %v", m)
+			}
+		}
+		if o := owner.b.get("/v1/orders/" + a); o.str("status") != "shipped" || o.str("courier") != "Shiprocket" || !strings.HasPrefix(strings.ToUpper(o.str("tracking")), "SRA") {
+			t.Errorf("order a after dispatch: %s", o.body)
+		}
+		// Matched again, the same lines say they have left, and their numbers are taken.
+		again := ops.b.post("/v1/orders/tracking-match", map[string]any{"text": text})
+		if m := again.arr("orders")[0].(map[string]any); m["ok"] == true {
+			t.Errorf("a dispatched order matched again: %v", m)
+		}
+	})
 }

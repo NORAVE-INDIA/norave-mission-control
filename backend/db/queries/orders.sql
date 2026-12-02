@@ -465,3 +465,13 @@ LEFT JOIN catalog.products p ON p.id = v.product_id
 LEFT JOIN ops.order_parcels b ON b.order_id = o.id
 WHERE o.id = ANY(sqlc.arg(ids)::uuid[])
 ORDER BY array_position(sqlc.arg(ids)::uuid[], o.id), l.created_at, l.id;
+
+-- name: OrdersByNumbers :many
+-- Batch day (13b-4c): the orders a Shiprocket file or pasted list names, by number, with what dispatching needs.
+SELECT o.id::text AS id, o.number::text AS number, o.status, o.version, o.is_test FROM commerce.orders o
+WHERE o.number = ANY(sqlc.arg(numbers)::text[]);
+
+-- name: OrdersByTracking :many
+-- Batch day (13b-4c): orders already carrying one of these tracking numbers, so a number is never used twice.
+SELECT o.number::text AS number, lower(o.awb)::text AS awb FROM commerce.orders o
+WHERE lower(o.awb) = ANY(sqlc.arg(awbs)::text[]);

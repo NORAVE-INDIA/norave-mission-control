@@ -89,6 +89,7 @@ func TestIsLongRoute(t *testing.T) {
 		{http.MethodPost, "/v1/batches/abc/refund-orders", true},
 		{http.MethodPost, "/v1/orders/abc/refund-after-left", true},
 		{http.MethodPost, "/v1/orders/pack-many", true},
+		{http.MethodPost, "/v1/orders/dispatch-many", true},
 		{http.MethodGet, "/v1/orders/pack-many", false},
 		{http.MethodGet, "/v1/orders/abc/cancel", false},
 		{http.MethodPost, "/v1/batches/abc/call-off", false},
@@ -165,5 +166,17 @@ func TestShiprocketCells(t *testing.T) {
 		if got := cell(in); got != want {
 			t.Errorf("cell(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// Shiprocket's file (an AWB column, the order column found by its order numbers) and pasted lines both give pairs.
+func TestReadPairs(t *testing.T) {
+	file := "Shiprocket ID,Order ID,AWB Code,Courier Company\n123,NRV-1001,SR1234567890,Delhivery\n124,NRV-1002,,Delhivery\n"
+	if got := readPairs(file); !slices.Equal(got, []pair{{"NRV-1001", "SR1234567890"}, {"NRV-1002", ""}}) {
+		t.Errorf("file: %v", got)
+	}
+	pasted := "nrv-1003 SR99887766\nNRV-1004,\t1234567890123\nno order here\nNRV-1005\n"
+	if got := readPairs(pasted); !slices.Equal(got, []pair{{"NRV-1003", "SR99887766"}, {"NRV-1004", "1234567890123"}, {"NRV-1005", ""}}) {
+		t.Errorf("pasted: %v", got)
 	}
 }
