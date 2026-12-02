@@ -46,9 +46,9 @@ SELECT p.id::text AS id, p.slug::text AS slug, p.name::text AS name, p.sell_stat
        COALESCE(st.sizes, 0)::bigint AS sizes, COALESCE(st.joins, 0)::bigint AS joins,
        COALESCE(st.bag_adds, 0)::bigint AS bag_adds,
        COALESCE(st.wanted, 0)::bigint AS wanted,
-       -- The main photo, for the Demand charts.
+       -- The main photo for the Demand charts: finished and not deleted, as the store shows.
        COALESCE((SELECT a.variants FROM catalog.product_images pi JOIN catalog.media_assets a ON a.id = pi.asset_id
-         WHERE pi.product_id = p.id AND pi.position = 0 LIMIT 1), '[]'::jsonb)::jsonb AS thumb_variants,
+         WHERE pi.product_id = p.id AND pi.position = 0 AND a.status = 'ready' AND a.deleted_at IS NULL LIMIT 1), '[]'::jsonb)::jsonb AS thumb_variants,
        -- Pieces reserved in the range (S8c): batch numbers held by a confirmed payment and still held.
        (SELECT count(*) FROM catalog.batch_pieces x JOIN catalog.batches b ON b.id = x.batch_id
          WHERE b.product_id = p.id AND x.state = 'held'
@@ -97,7 +97,8 @@ SELECT c.id::text AS id, c.slug::text AS slug, c.name::text AS name,
        (SELECT count(*) FROM ev WHERE ev.name = 'list_join'
           AND ((ev.list = 'collection' AND ev.slug = c.slug)
             OR (ev.list = 'product' AND ev.slug IN (SELECT m.slug FROM members m WHERE m.collection_id = c.id))))::bigint AS joins,
-       COALESCE((SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.cover_asset_id), '[]'::jsonb)::jsonb AS thumb_variants
+       -- Only a finished photo that is not deleted, as the store shows.
+       COALESCE((SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.cover_asset_id AND a.status = 'ready' AND a.deleted_at IS NULL), '[]'::jsonb)::jsonb AS thumb_variants
 FROM catalog.collections c
 WHERE c.status = 'active' AND c.deleted_at IS NULL
 ORDER BY 5 DESC, c.name, c.slug;
@@ -201,7 +202,7 @@ ORDER BY 1;
 
 -- name: ChartDays :many
 -- Visits per IST day of a range, with those that opened a product and those that joined a list. Days with none are
--- filled in Go. Product opens and joins come from raw events, which are kept 90 days.
+-- filled in Go. Product opens and joins come from raw events, which are kept six months.
 WITH vs AS (
   SELECT v.id, (v.started_at AT TIME ZONE 'Asia/Kolkata')::date AS day
   FROM analytics.visits v

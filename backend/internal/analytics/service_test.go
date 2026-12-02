@@ -44,7 +44,7 @@ func TestVisitSeconds(t *testing.T) {
 func TestFunnelRangeLimit(t *testing.T) {
 	now := time.Date(2026, 11, 15, 20, 0, 0, 0, time.UTC)
 	s := &Service{now: func() time.Time { return now }}
-	_, err := s.Funnel(context.Background(), "2026-05-01", "2026-11-15") // 107 days
+	_, err := s.Funnel(context.Background(), "2026-05-01", "2026-11-15") // 199 days
 	var p *httpapi.Problem
 	if !errors.As(err, &p) || p.Status != http.StatusBadRequest || p.Fields["to"] != tooLong {
 		t.Fatalf("a range over six months should be refused: %v", err)

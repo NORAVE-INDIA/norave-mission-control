@@ -293,6 +293,15 @@ describe("Demand", () => {
     expect(replace).toHaveBeenCalledWith(expect.stringMatching(/^\/visitors\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/), { scroll: false });
   });
 
+  it("starts every ranked list on its first page when the days change", async () => {
+    window.history.replaceState(null, "", "/visitors?ppage=3&cpage=2&opage=2");
+    stubApi(demandRoutes);
+    show(<DemandView />);
+    await userEvent.click(await screen.findByRole("button", { name: "Month" }));
+    expect(replace).toHaveBeenLastCalledWith(expect.stringMatching(/^\/visitors\?from=[^&]+&to=[^&]+$/), { scroll: false });
+    window.history.replaceState(null, "", "/visitors");
+  });
+
   it("shows the server's message for a range over 6 months", async () => {
     stubApi([(url) => (url.includes("/v1/analytics/demand?") ? error(400, "VALIDATION", "Choose 6 months or less. The steps are kept for 6 months.") : undefined)]);
     show(<DemandView />);

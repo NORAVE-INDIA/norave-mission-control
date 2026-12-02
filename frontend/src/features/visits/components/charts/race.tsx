@@ -32,8 +32,9 @@ function RollingNumber({ value, format }: { value: number; format: (n: number) =
   useEffect(() => {
     const from = shown.current;
     shown.current = value;
-    if (!ref.current || from === value) return;
-    if (reduce) {
+    if (!ref.current) return;
+    // The same number can change its words when the ranking changes (60 visits, then 1m on page).
+    if (reduce || from === value) {
       ref.current.textContent = format(value);
       return;
     }

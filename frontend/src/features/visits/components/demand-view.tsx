@@ -13,6 +13,9 @@ import { DemandCharts } from "./demand-charts";
 import { CollectionsPanel, OptionsPanel, ProductsPanel } from "./demand-tables";
 import { StatStrip } from "./stat-strip";
 
+// New days start every ranked list on its first page.
+const FIRST_PAGES = { cpage: "", ppage: "", opage: "" };
+
 type Totals = { visits: number; product_visits: number; joins: number };
 
 function TotalsStrip({ totals }: { totals: Totals | undefined }) {
@@ -45,10 +48,10 @@ export function DemandView() {
           value={pillOf(range)}
           onChange={(v) => {
             const p = DEMAND_RANGES.find((d) => d.value === v);
-            if (p) go(pillRange(p.days));
+            if (p) go({ ...pillRange(p.days), ...FIRST_PAGES });
           }}
         />
-        <DateRangeField value={range} onChange={(r) => go({ from: r.from, to: r.to })} />
+        <DateRangeField value={range} onChange={(r) => go({ from: r.from, to: r.to, ...FIRST_PAGES })} />
       </div>
       {demand.error ? <p role="alert" className="mb-6 text-sm text-danger">{rangeError(demand.error)}</p> : null}
       {/* A refused range shows only its message, never panels left loading. */}
