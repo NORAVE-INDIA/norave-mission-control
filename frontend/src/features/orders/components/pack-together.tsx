@@ -7,8 +7,9 @@ import { FormModal } from "@/components/shared/form-modal";
 import { TitleIcon } from "@/components/shared/title-icon";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { errorMessage } from "@/lib/api/client";
 
-import { usePackMany } from "../api/hooks";
+import { usePackMany, usePrintTogether } from "../api/hooks";
 import type { OrderRow, PackManyResult } from "../api/schemas";
 import { BoxFields, boxBody, type BoxDraft, EMPTY_BOX } from "./order-box";
 import { type Errors, errorsOf } from "./order-parts";
@@ -172,6 +173,41 @@ export function PackTogether({
   );
 }
 
+/** The packed orders' papers, each kind in one file: the invoices, and the box labels on A4 or a label printer. */
+function PrintTogether({ ids }: { ids: string[] }) {
+  const print = usePrintTogether();
+  const kinds = [
+    { what: "invoices", label: "Print the invoices" },
+    { what: "a4", label: "Labels on A4" },
+    { what: "4x6", label: "Labels on the label printer" },
+  ] as const;
+  return (
+    <div className="mb-3 grid gap-2">
+      <div className="flex flex-wrap gap-2">
+        {kinds.map((k) => (
+          <Button
+            key={k.what}
+            type="button"
+            variant="outline"
+            className="h-11 px-4 sm:h-9"
+            disabled={print.isPending}
+            onClick={() => print.mutate({ what: k.what, ids })}
+          >
+            {print.isPending && print.variables?.what === k.what
+              ? "Preparing"
+              : k.label}
+          </Button>
+        ))}
+      </div>
+      {print.error ? (
+        <p role="alert" className="text-sm text-danger">
+          {errorMessage(print.error)}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /** After packing together: how many were packed, and each refused order with why, to open and put right. */
 export function PackOutcome({
   results,
@@ -220,9 +256,12 @@ export function PackOutcome({
       ) : null}
       <p className="mb-3 text-sm text-muted-foreground">
         {packed > 0
-          ? "They wait in Packed to be dispatched. Their invoices are issued."
+          ? "They wait in Packed to be dispatched. Their invoices are issued: print them and the box labels here."
           : "Nothing was packed."}
       </p>
+      {packed > 0 ? (
+        <PrintTogether ids={results.filter((r) => r.packed).map((r) => r.id)} />
+      ) : null}
       <Button
         type="button"
         variant="outline"

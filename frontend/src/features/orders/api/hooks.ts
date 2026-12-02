@@ -4,13 +4,23 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
-import { cancelledSchema, countsSchema, todaySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema } from "./schemas";
+import {
+  cancelledSchema,
+  countsSchema,
+  todaySchema,
+  doneSchema,
+  movedSchema,
+  orderDetailSchema,
+  orderPageSchema,
+  packManySchema,
+} from "./schemas";
 
 export const orderKeys = {
   all: ["orders"] as const,
   lists: () => [...orderKeys.all, "list"] as const,
   list: (query: string) => [...orderKeys.lists(), query] as const,
-  batch: (batchId: string, page: number, size: number) => [...orderKeys.lists(), "batch", batchId, page, size] as const,
+  batch: (batchId: string, page: number, size: number) =>
+    [...orderKeys.lists(), "batch", batchId, page, size] as const,
   details: () => [...orderKeys.all, "detail"] as const,
   detail: (id: string) => [...orderKeys.details(), id] as const,
   counts: () => [...orderKeys.all, "counts"] as const,
@@ -19,34 +29,77 @@ export const orderKeys = {
 
 /** How many orders are in each state, for the tabs. */
 export function useOrderCounts() {
-  return useQuery({ queryKey: orderKeys.counts(), queryFn: ({ signal }) => apiGet("/v1/orders/counts", countsSchema, signal) });
+  return useQuery({
+    queryKey: orderKeys.counts(),
+    queryFn: ({ signal }) => apiGet("/v1/orders/counts", countsSchema, signal),
+  });
 }
 
 /** The dashboard's order tiles: today's orders and money, the queue, late, long on the road and refunds. */
 export function useOrdersToday(enabled: boolean) {
-  return useQuery({ queryKey: orderKeys.today(), queryFn: ({ signal }) => apiGet("/v1/orders/today", todaySchema, signal), enabled });
+  return useQuery({
+    queryKey: orderKeys.today(),
+    queryFn: ({ signal }) => apiGet("/v1/orders/today", todaySchema, signal),
+    enabled,
+  });
 }
 
-export type ShipBody = { courier: string; tracking: string; charge_paise: number | null; version: number };
-export type TrackingBody = { courier: string; tracking: string; reason: string; version: number };
+export type ShipBody = {
+  courier: string;
+  tracking: string;
+  charge_paise: number | null;
+  version: number;
+};
+export type TrackingBody = {
+  courier: string;
+  tracking: string;
+  reason: string;
+  version: number;
+};
 
 /** One step of pack and dispatch (S10a1-1): pack, ship, deliver or tracking. Every list, count and the order refresh after it. */
-export function useOrderStep<B>(step: "pack" | "ship" | "deliver" | "tracking" | "address" | "send-again" | "came-back/undo") {
+export function useOrderStep<B>(
+  step:
+    | "pack"
+    | "ship"
+    | "deliver"
+    | "tracking"
+    | "address"
+    | "send-again"
+    | "came-back/undo",
+) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: B }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/${step}`, body, movedSchema),
+    mutationFn: ({ id, body }: { id: string; body: B }) =>
+      apiSend(
+        "POST",
+        `/v1/orders/${encodeURIComponent(id)}/${step}`,
+        body,
+        movedSchema,
+      ),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
 
 /** The box of an order as packed (13b-3b): what it weighs and its size, in grams and centimetres. */
-export type BoxBody = { weight_g: number; length_cm: number; width_cm: number; height_cm: number };
+export type BoxBody = {
+  weight_g: number;
+  length_cm: number;
+  width_cm: number;
+  height_cm: number;
+};
 
 /** Correct the box of an order already packed (13b-3b). */
 export function useSetBox() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: BoxBody }) => apiSend("PUT", `/v1/orders/${encodeURIComponent(id)}/box`, body, doneSchema),
+    mutationFn: ({ id, body }: { id: string; body: BoxBody }) =>
+      apiSend(
+        "PUT",
+        `/v1/orders/${encodeURIComponent(id)}/box`,
+        body,
+        doneSchema,
+      ),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
@@ -59,17 +112,31 @@ export function useAddBoxPhoto() {
       const form = new FormData();
       form.append("file", photo, "box.jpg");
       // A photo over a slow phone connection needs longer than the usual 10 seconds.
-      return apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/box/photo`, form, doneSchema, { timeoutMs: 60_000 });
+      return apiSend(
+        "POST",
+        `/v1/orders/${encodeURIComponent(id)}/box/photo`,
+        form,
+        doneSchema,
+        { timeoutMs: 60_000 },
+      );
     },
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
 
 /** Hold, release or a team note on an order (13b-2a), and "the shopper kept the order" on a request to cancel (S10a1-2). */
-export function useOrderAction<B>(action: "hold" | "release" | "notes" | "keep" | "came-back") {
+export function useOrderAction<B>(
+  action: "hold" | "release" | "notes" | "keep" | "came-back",
+) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: B }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/${action}`, body, doneSchema),
+    mutationFn: ({ id, body }: { id: string; body: B }) =>
+      apiSend(
+        "POST",
+        `/v1/orders/${encodeURIComponent(id)}/${action}`,
+        body,
+        doneSchema,
+      ),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
@@ -78,16 +145,27 @@ export function useOrderAction<B>(action: "hold" | "release" | "notes" | "keep" 
 export function useOrders(query: string) {
   return useQuery({
     queryKey: orderKeys.list(query),
-    queryFn: ({ signal }) => apiGet(`/v1/orders?${query}`, orderPageSchema, signal),
+    queryFn: ({ signal }) =>
+      apiGet(`/v1/orders?${query}`, orderPageSchema, signal),
     placeholderData: (previous) => previous,
   });
 }
 
 /** One page of the orders holding pieces of a batch. */
-export function useBatchOrders(batchId: string, page: number, size: number, enabled = true) {
+export function useBatchOrders(
+  batchId: string,
+  page: number,
+  size: number,
+  enabled = true,
+) {
   return useQuery({
     queryKey: orderKeys.batch(batchId, page, size),
-    queryFn: ({ signal }) => apiGet(`/v1/batches/${encodeURIComponent(batchId)}/orders?page=${page}&size=${size}`, orderPageSchema, signal),
+    queryFn: ({ signal }) =>
+      apiGet(
+        `/v1/batches/${encodeURIComponent(batchId)}/orders?page=${page}&size=${size}`,
+        orderPageSchema,
+        signal,
+      ),
     placeholderData: (previous) => previous,
     enabled,
   });
@@ -97,7 +175,12 @@ export function useBatchOrders(batchId: string, page: number, size: number, enab
 export function useOrder(id: string | null) {
   return useQuery({
     queryKey: orderKeys.detail(id ?? ""),
-    queryFn: ({ signal }) => apiGet(`/v1/orders/${encodeURIComponent(id ?? "")}`, orderDetailSchema, signal),
+    queryFn: ({ signal }) =>
+      apiGet(
+        `/v1/orders/${encodeURIComponent(id ?? "")}`,
+        orderDetailSchema,
+        signal,
+      ),
     enabled: id !== null,
   });
 }
@@ -106,7 +189,13 @@ export function useOrder(id: string | null) {
 export function useCancelOrder() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason: string }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/cancel`, { reason }, cancelledSchema),
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      apiSend(
+        "POST",
+        `/v1/orders/${encodeURIComponent(id)}/cancel`,
+        { reason },
+        cancelledSchema,
+      ),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
@@ -115,8 +204,31 @@ export function useCancelOrder() {
 export function usePackMany() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { orders: { id: string; version: number }[]; box: BoxBody }) => apiSend("POST", "/v1/orders/pack-many", body, packManySchema),
+    mutationFn: (body: {
+      orders: { id: string; version: number }[];
+      box: BoxBody;
+    }) => apiSend("POST", "/v1/orders/pack-many", body, packManySchema),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
+/** Batch day (13b-4): saves the invoices, or the box labels, of many orders as one file to print. */
+export function usePrintTogether() {
+  return useMutation({
+    mutationFn: async ({
+      what,
+      ids,
+    }: {
+      what: "invoices" | LabelSheet;
+      ids: string[];
+    }) => {
+      const list = encodeURIComponent(ids.join(","));
+      const path =
+        what === "invoices"
+          ? `/v1/orders/invoices-together?ids=${list}`
+          : `/v1/orders/labels-together?ids=${list}&sheet=${what}`;
+      saveDownload(await apiDownload(path));
+    },
   });
 }
 
@@ -124,8 +236,21 @@ export function usePackMany() {
 export function useRefundAfterLeft() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, after, reason }: { id: string; after: "came_back" | "lost"; reason: string }) =>
-      apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/refund-after-left`, { after, reason }, cancelledSchema),
+    mutationFn: ({
+      id,
+      after,
+      reason,
+    }: {
+      id: string;
+      after: "came_back" | "lost";
+      reason: string;
+    }) =>
+      apiSend(
+        "POST",
+        `/v1/orders/${encodeURIComponent(id)}/refund-after-left`,
+        { after, reason },
+        cancelledSchema,
+      ),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
@@ -137,7 +262,12 @@ export type LabelSheet = "a4" | "4x6";
  * server's own sentence. */
 export function usePieceLabels(orderId: string) {
   return useMutation({
-    mutationFn: async (sheet: LabelSheet) => saveDownload(await apiDownload(`/v1/orders/${encodeURIComponent(orderId)}/piece-labels?sheet=${sheet}`)),
+    mutationFn: async (sheet: LabelSheet) =>
+      saveDownload(
+        await apiDownload(
+          `/v1/orders/${encodeURIComponent(orderId)}/piece-labels?sheet=${sheet}`,
+        ),
+      ),
   });
 }
 
@@ -147,7 +277,11 @@ export type OrdersExportAsk = { from: string; to: string; withTest: boolean };
 export function useDownloadOrders() {
   return useMutation({
     mutationFn: async ({ from, to, withTest }: OrdersExportAsk) => {
-      const q = new URLSearchParams({ from, to, ...(withTest ? { test: "1" } : {}) });
+      const q = new URLSearchParams({
+        from,
+        to,
+        ...(withTest ? { test: "1" } : {}),
+      });
       return saveDownload(await apiDownload(`/v1/orders/export?${q}`));
     },
   });

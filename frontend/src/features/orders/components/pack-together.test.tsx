@@ -6,15 +6,22 @@ import type { OrderRow } from "../api/schemas";
 import { PackOutcome, PackTogether } from "./pack-together";
 
 const mutate = vi.fn();
-vi.mock("../api/hooks", () => ({ usePackMany: () => ({ mutate, isPending: false }) }));
+const print = vi.fn();
+vi.mock("../api/hooks", () => ({
+  usePackMany: () => ({ mutate, isPending: false }),
+  usePrintTogether: () => ({ mutate: print, isPending: false, error: null }),
+}));
 
-const row = (id: string, number: string, version: number) => ({ id, number, version, shopper: "Asha", pieces: 2 }) as OrderRow;
+const row = (id: string, number: string, version: number) =>
+  ({ id, number, version, shopper: "Asha", pieces: 2 }) as OrderRow;
 const orders = [row("o1", "NRV-1001", 3), row("o2", "NRV-1002", 5)];
 
 describe("packing together (13b-4)", () => {
   it("opens Mark packed only once every order is ticked and the box is given, then sends each with its version", async () => {
     const user = userEvent.setup({ delay: null });
-    render(<PackTogether orders={orders} onClose={() => {}} onDone={() => {}} />);
+    render(
+      <PackTogether orders={orders} onClose={() => {}} onDone={() => {}} />,
+    );
     const submit = screen.getByRole("button", { name: "Mark 2 packed" });
     expect(submit).toBeDisabled();
     await user.click(screen.getByRole("checkbox", { name: /NRV-1001/ }));
@@ -48,16 +55,32 @@ describe("packing together (13b-4)", () => {
       <PackOutcome
         results={[
           { id: "o1", packed: true, version: 4 },
-          { id: "o2", packed: false, code: "ON_HOLD", message: "This order is on hold." },
+          {
+            id: "o2",
+            packed: false,
+            code: "ON_HOLD",
+            message: "This order is on hold.",
+          },
         ]}
         orders={orders}
         onOpen={onOpen}
         onClose={() => {}}
       />,
     );
-    expect(screen.getByText("1 order packed, 1 not packed")).toBeInTheDocument();
+    expect(
+      screen.getByText("1 order packed, 1 not packed"),
+    ).toBeInTheDocument();
     expect(screen.getByText("This order is on hold.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "NRV-1002" }));
     expect(onOpen).toHaveBeenCalledWith("o2");
+    // The papers print for the packed orders only.
+    await userEvent.click(
+      screen.getByRole("button", { name: "Print the invoices" }),
+    );
+    expect(print).toHaveBeenCalledWith({ what: "invoices", ids: ["o1"] });
+    await userEvent.click(
+      screen.getByRole("button", { name: "Labels on the label printer" }),
+    );
+    expect(print).toHaveBeenCalledWith({ what: "4x6", ids: ["o1"] });
   });
 });
