@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 import { type BoxBody, type ShipBody, type TrackingBody, useOrderStep } from "../api/hooks";
 import type { Line, OrderDetail } from "../api/schemas";
 import { piecesText, todayIst } from "../lib/orders";
-import { BoxFields, BoxLine, boxBody, EMPTY_BOX } from "./order-box";
+import { type BoxDraft, BoxFields, BoxLine, boxBody, EMPTY_BOX } from "./order-box";
 import { HoldBar } from "./order-hold";
 import { type Done, type Errors, errorsOf, FieldNote } from "./order-parts";
 
@@ -55,10 +55,9 @@ function PieceCheck({ line, checked, disabled, onChange }: { line: Line; checked
   );
 }
 
-function PackStep({ order, allowed, onDone }: { order: OrderDetail; allowed: boolean; onDone: Done }) {
+function PackStep({ order, allowed, onDone, box, setBox }: { order: OrderDetail; allowed: boolean; onDone: Done; box: BoxDraft; setBox: (b: BoxDraft) => void }) {
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Errors>({});
-  const [box, setBox] = useState(EMPTY_BOX);
   const pack = useOrderStep<{ version: number; box: BoxBody }>("pack");
   const waiting = order.lines.filter((l) => !l.arrived);
   const all = order.lines.every((l) => ticked[l.id]);
@@ -304,12 +303,16 @@ function ShippedStep({ order, allowed, onDone }: { order: OrderDetail; allowed: 
   );
 }
 
-const SHOWN = new Set(["paid", "packed", "shipped", "delivered"]);
+// A returned order keeps its part for the box, the proof for a claim (13b-3b).
+const SHOWN = new Set(["paid", "packed", "shipped", "delivered", "returned"]);
 
 /** The Pack and dispatch part of an order. Everyone who sees orders sees where it is; only owners, admins and
  * operations act, and everyone else is told why. */
 export function FulfilPart({ order, onDone }: { order: OrderDetail; onDone: Done }) {
   const { can } = useSession();
+  // The box being typed lives here, above the step keyed by the order's version, so another person's note or change
+  // never empties it (13b-3b).
+  const [box, setBox] = useState<BoxDraft>(EMPTY_BOX);
   if (!SHOWN.has(order.status)) return null;
   const allowed = can("orders.fulfil");
   return (
@@ -319,9 +322,9 @@ export function FulfilPart({ order, onDone }: { order: OrderDetail; onDone: Done
         Pack and dispatch
       </h3>
       <div className="grid gap-3">
-        {!allowed && order.status !== "delivered" ? <Note>Only owners, admins and operations pack and dispatch orders.</Note> : null}
+        {!allowed && order.status !== "delivered" && order.status !== "returned" ? <Note>Only owners, admins and operations pack and dispatch orders.</Note> : null}
         {order.status === "paid" || order.status === "packed" ? <HoldBar order={order} allowed={allowed} onDone={onDone} /> : null}
-        {order.status === "paid" && !order.hold ? <PackStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
+        {order.status === "paid" && !order.hold ? <PackStep key={order.version} order={order} allowed={allowed} onDone={onDone} box={box} setBox={setBox} /> : null}
         {order.status === "packed" && !order.hold ? <ShipStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "shipped" ? <ShippedStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "delivered" ? <ParcelFacts order={order} /> : null}

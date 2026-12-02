@@ -82,7 +82,7 @@ function ChangeBox({ order, onClose, onDone }: { order: OrderDetail; onClose: ()
     );
   };
   return (
-    <FormModal open onOpenChange={(v) => !v && onClose()} title="The packed box" description="Its weight and size, as the courier will see them. Couriers settle weight and damage claims on these." submitLabel="Save" pending={save.isPending} error={errors.form} onSubmit={submit}>
+    <FormModal open onOpenChange={(v) => !v && onClose()} title="Change the box" description="Its weight and size, as the courier will see them. Couriers settle weight and damage claims on these." submitLabel="Save" pending={save.isPending} error={errors.form} onSubmit={submit}>
       <BoxFields value={draft} onChange={setDraft} errors={errors} disabled={save.isPending} />
     </FormModal>
   );

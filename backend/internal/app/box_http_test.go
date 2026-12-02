@@ -61,6 +61,11 @@ func TestOrderBoxHTTP(t *testing.T) {
 		if got.num("box", "weight_g") != 450 || got.num("box", "length_cm") != 30 || got.str("box", "by") != ops.name {
 			t.Errorf("box after packing: %s", got.body)
 		}
+		// A second Mark packed: the same box is done, another box is refused so it is never dropped without a word.
+		v := int(got.num("version"))
+		mustCode(t, "pack again, same box", ops.b.post("/v1/orders/"+one+"/pack", map[string]any{"version": v, "box": testBox}), 200, "")
+		other := map[string]any{"weight_g": 999, "length_cm": 30, "width_cm": 20, "height_cm": 10}
+		mustCode(t, "pack again, another box", ops.b.post("/v1/orders/"+one+"/pack", map[string]any{"version": v, "box": other}), 409, "ALREADY_PACKED")
 	})
 
 	t.Run("the people who pack correct it later, audited; nobody else can", func(t *testing.T) {
@@ -75,6 +80,11 @@ func TestOrderBoxHTTP(t *testing.T) {
 		}
 		if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE request_id = $1::text AND action = 'order.parcel_recorded'`, r.header.Get("X-Request-ID")); n != 1 {
 			t.Errorf("audit rows for the correction: %d", n)
+		}
+		again := ops.b.put("/v1/orders/"+one+"/box", fixed)
+		mustCode(t, "save the same box", again, 200, "")
+		if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE request_id = $1::text AND action = 'order.parcel_recorded'`, again.header.Get("X-Request-ID")); n != 0 {
+			t.Errorf("an unchanged box wrote %d audit rows", n)
 		}
 		mustCode(t, "too heavy", ops.b.put("/v1/orders/"+one+"/box", map[string]any{"weight_g": 60000, "length_cm": 30, "width_cm": 20, "height_cm": 12}), 422, "VALIDATION")
 		mustCode(t, "not packed yet", ops.b.put("/v1/orders/"+waiting+"/box", fixed), 409, "NOT_PACKED")

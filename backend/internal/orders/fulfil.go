@@ -192,9 +192,6 @@ func (s *Service) move(ctx context.Context, id, from, to string, check, same fun
 // real order's invoice is issued in the same save; when it cannot be made (a product without its HSN code, no seller
 // details yet) Pack is refused with the reason and nothing changes.
 func (s *Service) Pack(ctx context.Context, a Actor, id string, version int, box Box) (Moved, error) {
-	if err := box.check(); err != nil {
-		return Moved{}, err
-	}
 	var in *invoice.Input
 	var invID, invNumber string
 	m, err := s.move(ctx, id, "paid", "packed", func(o dbq.OrderForFulfilRow) error {
@@ -203,6 +200,10 @@ func (s *Service) Pack(ctx context.Context, a Actor, id string, version int, box
 		}
 		if o.Waiting {
 			return problem(http.StatusConflict, "BATCH_NOT_ARRIVED", "A piece in this order waits for its batch to arrive, so it cannot be packed yet.")
+		}
+		// The box is asked after the order's own reasons, so a held or waiting order says why first.
+		if err := box.check(); err != nil {
+			return err
 		}
 		if s.inv == nil || v(o.IsTest) {
 			return nil
@@ -213,7 +214,7 @@ func (s *Service) Pack(ctx context.Context, a Actor, id string, version int, box
 		}
 		in = &built
 		return nil
-	}, nil, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
+	}, s.sameBox(ctx, id, box), func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
 		if err := askedToCancel(ctx, q, id, "packing"); err != nil {
 			return 0, err
 		}

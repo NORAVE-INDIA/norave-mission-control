@@ -86,6 +86,26 @@ func (s *Service) boxOf(ctx context.Context, d *Detail) error {
 	return nil
 }
 
+// sameBox answers a second Mark packed (a double tap, or another person a moment later): done when the box they sent
+// is the one saved, refused when it differs, so a different weight is never dropped without a word.
+func (s *Service) sameBox(ctx context.Context, id string, sent Box) func(o dbq.OrderForFulfilRow) error {
+	return func(o dbq.OrderForFulfilRow) error {
+		was, err := s.q.OrderBox(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // packed before the box was asked
+		}
+		if err != nil {
+			return fmt.Errorf("order box: %w", err)
+		}
+		saved := Box{WeightG: int(was.WeightG), LengthCM: int(was.LengthCm), WidthCM: int(was.WidthCm), HeightCM: int(was.HeightCm)}
+		if saved == sent {
+			return nil
+		}
+		return problem(http.StatusConflict, "ALREADY_PACKED", fmt.Sprintf("%s packed this order already, with a box of %d g, %d x %d x %d cm. Use Change the box if that is wrong.",
+			was.BoxByName, saved.WeightG, saved.LengthCM, saved.WidthCM, saved.HeightCM))
+	}
+}
+
 // boxSteps are the statuses an order's box can be corrected in: from packing until any claim is settled.
 var boxSteps = map[string]bool{"packed": true, "shipped": true, "delivered": true, "returned": true}
 
@@ -97,21 +117,33 @@ func (s *Service) SetBox(ctx context.Context, a Actor, id string, p Box) error {
 	if !uuidRe.MatchString(id) {
 		return notFound()
 	}
-	o, err := s.q.OrderGet(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return notFound()
-	}
-	if err != nil {
-		return fmt.Errorf("get order: %w", err)
-	}
-	if !boxSteps[v(o.Status)] {
-		return problem(http.StatusConflict, "NOT_PACKED", "The box is recorded when the order is packed.")
-	}
-	err = db.InTx(ctx, s.db, func(tx pgx.Tx) error {
+	var number string
+	same := false
+	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
+		// Under the order's own lock, so a cancel or a dispatch cannot pass the status read.
+		if err := q.LockOrderStep(ctx, id); err != nil {
+			return err
+		}
+		o, err := q.OrderGet(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return notFound()
+		}
+		if err != nil {
+			return fmt.Errorf("get order: %w", err)
+		}
+		if !boxSteps[v(o.Status)] {
+			return problem(http.StatusConflict, "NOT_PACKED", "The box is recorded when the order is packed.")
+		}
+		number = v(o.Number)
 		var before map[string]any
 		if was, err := q.OrderBox(ctx, id); err == nil {
-			before = Box{WeightG: int(was.WeightG), LengthCM: int(was.LengthCm), WidthCM: int(was.WidthCm), HeightCM: int(was.HeightCm)}.audit()
+			saved := Box{WeightG: int(was.WeightG), LengthCM: int(was.LengthCm), WidthCM: int(was.WidthCm), HeightCM: int(was.HeightCm)}
+			if saved == p {
+				same = true // nothing changed: who recorded it stays as it was
+				return nil
+			}
+			before = saved.audit()
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
@@ -119,13 +151,13 @@ func (s *Service) SetBox(ctx context.Context, a Actor, id string, p Box) error {
 			return err
 		}
 		after := p.audit()
-		after["number"] = v(o.Number)
+		after["number"] = number
 		return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionParcelRecorded, Entity: "order", EntityID: id,
 			Before: before, After: after})
 	})
-	if err != nil {
+	if err != nil || same {
 		return err
 	}
-	slog.InfoContext(ctx, fmt.Sprintf("Box of order %s recorded by %s", v(o.Number), a.Name), "weight_g", p.WeightG)
+	slog.InfoContext(ctx, fmt.Sprintf("Box of order %s recorded by %s", number, a.Name), "weight_g", p.WeightG)
 	return nil
 }
