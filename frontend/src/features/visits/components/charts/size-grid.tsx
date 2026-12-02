@@ -14,7 +14,8 @@ const SHADE = ["bg-surface", "bg-chart-5 text-foreground", "bg-chart-4 text-fore
  */
 export function SizeGrid({ grid, rows, label, className }: { grid: OptionGrid; rows: OptionGrid["rows"]; label: string; className?: string }) {
   return (
-    <div className={cn("overflow-x-auto", className)}>
+    // relative: the hidden screen reader words inside are placed against this box, so they never widen the page.
+    <div className={cn("relative overflow-x-auto", className)}>
       <table className="w-full border-separate border-spacing-1 text-xs">
         <caption className="sr-only">{label}</caption>
         <thead>

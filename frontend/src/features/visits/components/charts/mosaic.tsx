@@ -47,7 +47,7 @@ const Tile = memo(function Tile({ tile, rank, index, lead }: { tile: MosaicTile;
         // eslint-disable-next-line @next/next/no-img-element
         <img src={tile.image} alt="" width={320} height={320} loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04] motion-reduce:transition-none" />
       ) : (
-        <Package aria-hidden strokeWidth={1.25} className="absolute left-1/2 top-1/3 size-6 -translate-x-1/2 text-muted-foreground" />
+        <Package aria-hidden strokeWidth={1.25} className="absolute right-3 top-3 size-5 text-muted-foreground sm:right-4 sm:top-4" />
       )}
       <div className={cn("absolute inset-0 flex flex-col justify-between p-3 sm:p-4", tile.image ? "bg-gradient-to-t from-photo-shade via-photo-shade/20 to-photo-shade/30 text-photo-text" : "text-foreground")}>
         <span className="font-display text-sm tabular-nums">{two(rank)}</span>
@@ -61,7 +61,7 @@ const Tile = memo(function Tile({ tile, rank, index, lead }: { tile: MosaicTile;
               <span className="tracking-label text-[0.7rem] uppercase opacity-85">{tile.unit}</span>
             </span>
           )}
-          {tile.line && !tile.empty ? <span className="hidden truncate text-[0.7rem] uppercase tracking-label opacity-85 sm:block">{tile.line}</span> : null}
+          {tile.line && !tile.empty ? <span title={tile.line} className="hidden truncate text-[0.7rem] uppercase tracking-label opacity-85 sm:block">{tile.line}</span> : null}
         </div>
       </div>
     </motion.li>

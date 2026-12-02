@@ -144,7 +144,7 @@ export function CollectionsPanel({ rows, threshold }: Props<DemandCollection>) {
               )}
             />
           ) : null}
-          <ThinNote rows={shown.filter((c) => c.pieces > 0)} threshold={threshold} />
+          {view !== "mosaic" ? <ThinNote rows={shown.filter((c) => c.pieces > 0)} threshold={threshold} /> : null}
           <PanelPager page={page} total={rows.length} onPage={setPage} />
         </>
       )}
@@ -233,7 +233,8 @@ export function ProductsPanel({ rows, threshold }: Props<DemandProduct>) {
               )}
             />
           ) : null}
-          {view === "table" ? <ThinNote rows={shown} threshold={threshold} /> : null}
+          {/* The race and the table grey the rows with too few visits; the mosaic does not. */}
+          {view !== "mosaic" ? <ThinNote rows={shown} threshold={threshold} /> : null}
           <PanelPager page={page} total={ranked.length} onPage={setPage} />
         </>
       )}
