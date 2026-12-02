@@ -73,6 +73,10 @@ type Row struct {
 	HoldReason   string     `json:"hold_reason"`
 	// CancelRequestedAt is when the shopper asked to cancel, while the request is open (S10a1-2).
 	CancelRequestedAt *time.Time `json:"cancel_requested_at"`
+	// RoadDays is the IST days an order on its way has been on the road; LongOnRoad says it passed the line set in
+	// Sales, Delivery (13b-3a).
+	RoadDays   int32 `json:"road_days"`
+	LongOnRoad bool  `json:"long_on_road"`
 }
 
 // Page is one page of orders and how many there are in all.
@@ -315,7 +319,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 			IsTest: v(r.IsTest), CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt),
 			LeaveBy: dayOf(r.LeaveBy), Waiting: r.Waiting, WaitingBatch: r.WaitingBatch, Courier: r.Courier, Tracking: r.Awb,
 			ShippedAt: atOrNil(r.ShippedAt), DeliveredAt: atOrNil(r.DeliveredAt), HoldReason: r.HoldReason,
-			CancelRequestedAt: atOrNil(r.CancelRequestedAt),
+			CancelRequestedAt: atOrNil(r.CancelRequestedAt), RoadDays: r.RoadDays, LongOnRoad: r.LongOnRoad,
 		})
 	}
 	return out, nil

@@ -68,11 +68,18 @@ function Next({ order }: { order: OrderRow }) {
       <span className="grid">
         <span className="text-sm whitespace-nowrap">{order.courier}</span>
         <span className="font-mono text-xs text-muted-foreground">{order.tracking}</span>
+        {/* Long on the road (13b-3a): days since it left us, red once past the line in Sales, Delivery. */}
+        <span className={order.long_on_road ? "text-xs text-danger" : "text-xs text-muted-foreground"}>{roadText(order.road_days)}</span>
       </span>
     );
   }
   if (order.status === "delivered" && order.delivered_at) return <span className="text-sm whitespace-nowrap">Delivered {formatDateIst(new Date(order.delivered_at))}</span>;
   return null;
+}
+
+function roadText(days: number): string {
+  if (days <= 0) return "Left us today";
+  return days === 1 ? "On the road 1 day" : `On the road ${days} days`;
 }
 
 function piecesWord(n: number): string {

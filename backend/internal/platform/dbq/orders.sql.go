@@ -1338,8 +1338,12 @@ SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name,
        d.leave_by::date AS leave_by, COALESCE(d.waiting, false)::bool AS waiting, COALESCE(d.waiting_batch, 0)::int AS waiting_batch,
        COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb, o.shipped_at, o.delivered_at,
        COALESCE(h.reason, '')::text AS hold_reason, cr.requested_at AS cancel_requested_at,
+       -- Long on the road (13b-3a): IST days since it left us, and whether that reached the line in Sales, Delivery (the
+       COALESCE(CASE WHEN o.status = 'shipped' THEN (now() AT TIME ZONE 'Asia/Kolkata')::date - (o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date END, 0)::int AS road_days,
+       (o.status = 'shipped' AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - (o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date) >= COALESCE(rd.days, 7))::bool AS long_on_road,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.orders o
+LEFT JOIN (SELECT road_days AS days FROM ops.delivery_settings ORDER BY version DESC LIMIT 1) rd ON true
 LEFT JOIN ops.order_holds h ON h.order_id = o.id AND o.status IN ('paid', 'packed')
 LEFT JOIN commerce.cancel_requests cr ON cr.order_id = o.id AND cr.state = 'open'
 LEFT JOIN LATERAL (
@@ -1362,6 +1366,7 @@ WHERE ($1::text IS NULL
                                         OR o.ship_name ILIKE '%' || $2::text || '%')))
 ORDER BY CASE WHEN $1::text = 'paid' THEN d.leave_by END ASC NULLS LAST,
          CASE WHEN $1::text = 'paid' THEN o.created_at END ASC,
+         CASE WHEN $1::text = 'shipped' THEN o.shipped_at END ASC,
          o.created_at DESC, o.id DESC
 LIMIT $5::int OFFSET $4::int
 `
@@ -1396,6 +1401,8 @@ type OrdersListRow struct {
 	DeliveredAt       pgtype.Timestamptz `json:"delivered_at"`
 	HoldReason        string             `json:"hold_reason"`
 	CancelRequestedAt pgtype.Timestamptz `json:"cancel_requested_at"`
+	RoadDays          int32              `json:"road_days"`
+	LongOnRoad        bool               `json:"long_on_road"`
 	TotalRows         int64              `json:"total_rows"`
 }
 
@@ -1403,11 +1410,13 @@ type OrdersListRow struct {
 // address copy and phone are read only for people with orders.view_contact, the service leaves them out otherwise.
 // One page of orders, newest first. status is optional (NULL means all); q matches the order number, and the email
 // or the name on the order only when contact is true (people who may see them), so a search never reveals them.
+// same whole-day count everywhere: this list, the dashboard tile and the Blinking Dot).
 // A hold counts only while the order has not left us (13b-2a).
 // The shopper's open request to cancel (S10a1-2): its own list, and To pack leaves those orders out.
 // When the order should leave us (its latest line date), and whether a pre-order piece waits for its batch to arrive.
 // On hold is its own list, so To pack and Packed leave held orders out.
-// To pack (paid) is a queue: the earliest leave-by date first, then the oldest order. Every other list is newest first.
+// To pack (paid) is a queue: the earliest leave-by date first, then the oldest order. On its way (shipped) shows the
+// longest on the road first. Every other list is newest first.
 func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]OrdersListRow, error) {
 	rows, err := q.db.Query(ctx, ordersList,
 		arg.Status,
@@ -1445,6 +1454,8 @@ func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]Order
 			&i.DeliveredAt,
 			&i.HoldReason,
 			&i.CancelRequestedAt,
+			&i.RoadDays,
+			&i.LongOnRoad,
 			&i.TotalRows,
 		); err != nil {
 			return nil, err
@@ -1459,6 +1470,7 @@ func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]Order
 
 const ordersToday = `-- name: OrdersToday :one
 WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date AS d),
+road AS (SELECT COALESCE((SELECT road_days FROM ops.delivery_settings ORDER BY version DESC LIMIT 1), 7) AS road_days),
 paid AS (
     SELECT o.total_paise, (o.paid_at AT TIME ZONE 'Asia/Kolkata')::date AS day
     FROM commerce.orders o
@@ -1485,7 +1497,9 @@ SELECT
     -- How many IST days the oldest To pack order has waited since it was paid; 0 when the queue is empty.
     COALESCE((SELECT (SELECT d FROM today) - min((paid_at AT TIME ZONE 'Asia/Kolkata')::date) FROM queue), 0)::int AS oldest_wait_days,
     (SELECT count(*) FROM queue WHERE leave_by < (SELECT d FROM today))::int AS late,
-    (SELECT count(*) FROM commerce.orders o WHERE o.status = 'shipped' AND o.shipped_at < now() - interval '7 days')::int AS on_road_long,
+    (SELECT count(*) FROM commerce.orders o WHERE o.status = 'shipped'
+       AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - (o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date) >= (SELECT road_days FROM road))::int AS on_road_long,
+    (SELECT road_days FROM road)::int AS road_days,
     (SELECT count(*) FROM refunded)::int AS refunds,
     (SELECT COALESCE(sum(amount_paise), 0) FROM refunded)::bigint AS refunds_paise
 `
@@ -1498,6 +1512,7 @@ type OrdersTodayRow struct {
 	OldestWaitDays  int32 `json:"oldest_wait_days"`
 	Late            int32 `json:"late"`
 	OnRoadLong      int32 `json:"on_road_long"`
+	RoadDays        int32 `json:"road_days"`
 	Refunds         int32 `json:"refunds"`
 	RefundsPaise    int64 `json:"refunds_paise"`
 }
@@ -1505,6 +1520,7 @@ type OrdersTodayRow struct {
 // The dashboard's order tiles (S9a-4), on the IST day. Money counts real orders only: a test order is never money
 // in. The queue numbers count exactly what the Orders tabs list (test orders included, a held order out of To pack),
 // so a tile and its tab agree. Late is a To pack order whose leave-by day has passed.
+// Long on the road (13b-3a): the line set in Sales, Delivery, 7 if there were no settings.
 func (q *Queries) OrdersToday(ctx context.Context) (OrdersTodayRow, error) {
 	row := q.db.QueryRow(ctx, ordersToday)
 	var i OrdersTodayRow
@@ -1516,6 +1532,7 @@ func (q *Queries) OrdersToday(ctx context.Context) (OrdersTodayRow, error) {
 		&i.OldestWaitDays,
 		&i.Late,
 		&i.OnRoadLong,
+		&i.RoadDays,
 		&i.Refunds,
 		&i.RefundsPaise,
 	)

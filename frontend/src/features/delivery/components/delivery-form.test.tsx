@@ -13,6 +13,7 @@ function page(version = 1): Delivery {
     version,
     ready_min_days: 2,
     ready_max_days: 4,
+    road_days: 7,
     couriers: [
       { name: "Shiprocket", track_url: "https://shiprocket.co/tracking/{number}" },
       { name: "India Post", track_url: "" },
@@ -63,7 +64,7 @@ describe("DeliveryForm", () => {
     await user.type(screen.getAllByLabelText("Courier")[2], "Delhivery");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith("Saved as version 2. Orders already paid keep the date they were given."));
-    expect(JSON.parse(String(calls[0].init.body))).toMatchObject({ ready_min_days: 2, ready_max_days: 5, couriers: [{ name: "Shiprocket" }, { name: "India Post" }, { name: "Delhivery", track_url: "" }] });
+    expect(JSON.parse(String(calls[0].init.body))).toMatchObject({ ready_min_days: 2, ready_max_days: 5, road_days: 7, couriers: [{ name: "Shiprocket" }, { name: "India Post" }, { name: "Delhivery", track_url: "" }] });
   });
 
   it("shows a courier's field error from the server", async () => {
@@ -92,5 +93,16 @@ describe("DeliveryForm", () => {
     show(true);
     await user.click(screen.getByRole("button", { name: "Remove India Post" }));
     expect(screen.getByRole("button", { name: "Remove Shiprocket" })).toBeDisabled();
+  });
+
+  it("sends the long on the road line and shows its message", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([() => error(422, "VALIDATION", "Please check the highlighted fields.", { road_days: "Use 3 to 30 days." })]);
+    show(true);
+    // A cleared box is sent as 0, which the server refuses: it never quietly falls back to 7.
+    await user.clear(screen.getByLabelText("After"));
+    await user.click(screen.getByRole("button", { name: /save/i }));
+    expect(await screen.findByText("Use 3 to 30 days.")).toBeInTheDocument();
+    expect(JSON.parse(String(calls[0].init.body))).toMatchObject({ road_days: 0 });
   });
 });
