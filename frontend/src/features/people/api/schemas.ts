@@ -89,12 +89,23 @@ export const activitySchema = z.object({
 });
 export type Activity = z.infer<typeof activitySchema>;
 
+/** A person's paid orders (S9a-4e). Amounts are null for people who do not see money. */
+export const personOrdersSchema = z.object({
+  count: z.number().default(0),
+  spent_paise: z.number().nullish().transform((v) => v ?? null),
+  recent: z
+    .array(z.object({ id: z.string(), number: z.string(), status: z.string(), test: z.boolean().default(false), total_paise: z.number().nullish().transform((v) => v ?? null), paid_at: z.string() }))
+    .default([]),
+});
+export type PersonOrders = z.infer<typeof personOrdersSchema>;
+
 export const personDetailSchema = z.object({
   person: personSchema,
   contact_ok_at: when,
   account: accountSchema.nullish().transform((v) => v ?? null),
   activity: activitySchema.default({ visits: 0, last_seen_at: null, pages: 0, products: [] }),
   visits: z.array(personVisitSchema).default([]),
+  orders: personOrdersSchema.default({ count: 0, spent_paise: null, recent: [] }),
 });
 
 export const accountCountsSchema = z.object({ total: z.number(), today: z.number() });

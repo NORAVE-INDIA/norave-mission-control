@@ -67,7 +67,8 @@ export type Permission =
   | "payments.live"
   | "delivery.manage"
   | "orders.fulfil"
-  | "money.view";
+  | "money.view"
+  | "orders.export";
 
 export const sessionSchema = z.object({
   user: z.object({
