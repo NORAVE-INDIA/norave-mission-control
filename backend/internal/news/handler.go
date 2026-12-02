@@ -18,8 +18,9 @@ import (
 const marksPerMin = 120
 
 // Routes registers Blinking Dot for every signed in person: GET /news answers their own news, filtered by their role;
-// the marks change only their own seen and looked rows. Each kind's permission is checked inside the service.
-func Routes(r chi.Router, s *Service) {
+// the marks change only their own seen and looked rows. Each kind's permission is checked inside the service. dev
+// adds POST /news/forget (Show my dots again), which clears the person's own marks, on development only.
+func Routes(r chi.Router, s *Service, dev bool) {
 	if s == nil {
 		return
 	}
@@ -53,6 +54,13 @@ func Routes(r chi.Router, s *Service) {
 		defer cancel()
 		reply(w, r, map[string]bool{"ok": true}, s.Looked(ctx, person(r), in.Tab))
 	})
+	if dev {
+		marks.Post("/news/forget", func(w http.ResponseWriter, r *http.Request) {
+			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+			defer cancel()
+			reply(w, r, map[string]bool{"ok": true}, s.Forget(ctx, person(r)))
+		})
+	}
 	marks.Post("/news/seen-all", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Tab string `json:"tab" validate:"required,max=60"`

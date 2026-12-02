@@ -237,6 +237,18 @@ func (s *Service) SeenAll(ctx context.Context, p Person, tab string) (int, error
 // seenAllRounds bounds Mark all seen: 20 rounds of 100 per kind covers a month of a busy store.
 const seenAllRounds = 20
 
+// Forget clears this person's own seen and looked marks, so every dot comes back (development only, to try Blinking
+// Dot again; the route is not registered anywhere else).
+func (s *Service) Forget(ctx context.Context, p Person) error {
+	if err := s.q.ForgetMySeenNews(ctx, p.StaffID); err != nil {
+		return fmt.Errorf("forget seen news: %w", err)
+	}
+	if err := s.q.ForgetMyLookedNews(ctx, p.StaffID); err != nil {
+		return fmt.Errorf("forget looked news: %w", err)
+	}
+	return nil
+}
+
 // Purge removes seen rows older than twice the window (the daily clean up).
 func (s *Service) Purge(ctx context.Context) (int64, error) {
 	return s.q.PurgeNewsSeen(ctx)

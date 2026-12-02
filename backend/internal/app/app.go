@@ -250,7 +250,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		catalog.BatchRoutes(r, catalogSvc, stepUp)
 		site.Routes(r, siteSvc)
 		// Blinking Dot (S10a1-4): each person's news, test orders counted everywhere but production.
-		news.Routes(r, news.NewService(p.Pool, cfg.Env != config.EnvProduction, p.Now))
+		news.Routes(r, news.NewService(p.Pool, cfg.Env != config.EnvProduction, p.Now), cfg.IsDev())
 		outbox.Routes(r, queue)
 		amazon.Routes(r, amazonSvc)
 		leads.Routes(r, leadsSvc, stepUp)

@@ -66,6 +66,13 @@ ON CONFLICT DO NOTHING;
 INSERT INTO admin.news_looked (staff_id, tab) VALUES (sqlc.arg(staff_id)::uuid, sqlc.arg(tab)::text)
 ON CONFLICT (staff_id, tab) DO UPDATE SET looked_at = now();
 
+-- name: ForgetMySeenNews :exec
+-- Development only ("Show my dots again"): the person's own seen marks go, so their dots come back to try again.
+DELETE FROM admin.news_seen WHERE staff_id = sqlc.arg(staff_id)::uuid;
+
+-- name: ForgetMyLookedNews :exec
+DELETE FROM admin.news_looked WHERE staff_id = sqlc.arg(staff_id)::uuid;
+
 -- name: PurgeNewsSeen :execrows
 -- The daily clean up: news is only shown for 30 days, so what was seen more than 60 days ago is not needed.
 DELETE FROM admin.news_seen WHERE seen_at < now() - interval '60 days';

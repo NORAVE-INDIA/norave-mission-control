@@ -10,6 +10,25 @@ import (
 	"time"
 )
 
+const forgetMyLookedNews = `-- name: ForgetMyLookedNews :exec
+DELETE FROM admin.news_looked WHERE staff_id = $1::uuid
+`
+
+func (q *Queries) ForgetMyLookedNews(ctx context.Context, staffID string) error {
+	_, err := q.db.Exec(ctx, forgetMyLookedNews, staffID)
+	return err
+}
+
+const forgetMySeenNews = `-- name: ForgetMySeenNews :exec
+DELETE FROM admin.news_seen WHERE staff_id = $1::uuid
+`
+
+// Development only ("Show my dots again"): the person's own seen marks go, so their dots come back to try again.
+func (q *Queries) ForgetMySeenNews(ctx context.Context, staffID string) error {
+	_, err := q.db.Exec(ctx, forgetMySeenNews, staffID)
+	return err
+}
+
 const markNewsLooked = `-- name: MarkNewsLooked :exec
 INSERT INTO admin.news_looked (staff_id, tab) VALUES ($1::uuid, $2::text)
 ON CONFLICT (staff_id, tab) DO UPDATE SET looked_at = now()

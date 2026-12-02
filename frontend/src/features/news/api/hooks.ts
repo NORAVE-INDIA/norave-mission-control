@@ -58,3 +58,12 @@ export function useSeenAll() {
     onSettled: () => qc.invalidateQueries({ queryKey: newsKeys.all }),
   });
 }
+
+/** Development only: clears this person's own seen marks so every dot comes back, to try Blinking Dot again. */
+export function useForgetNews() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiSend("POST", "/v1/news/forget", {}, okSchema),
+    onSettled: () => qc.invalidateQueries({ queryKey: newsKeys.all }),
+  });
+}
