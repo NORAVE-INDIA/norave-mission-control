@@ -50,7 +50,7 @@ function TabNews({ mark }: { mark?: Mark }) {
   return (
     <span className="ml-auto flex items-center gap-1.5">
       <span aria-hidden className="text-[0.7rem] tabular-nums text-muted-foreground">
-        {mark.count}
+        {mark.count > 99 ? "99+" : mark.count}
       </span>
       <BlinkingDot loud={mark.loud} blinking={mark.blinking} />
       <span className="sr-only">{`, ${mark.count} new. ${dotLabel(mark)}`}</span>

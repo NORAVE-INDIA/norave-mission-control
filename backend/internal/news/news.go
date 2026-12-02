@@ -204,28 +204,38 @@ func (s *Service) SeenAll(ctx context.Context, p Person, tab string) (int, error
 	if !tabFor(tab, p.Role) {
 		return 0, field("tab", "That list has no news for your role.")
 	}
-	f, err := s.Feed(ctx, p)
-	if err != nil {
-		return 0, err
-	}
-	byKind := map[string][]string{}
-	for _, it := range f.Items {
-		if it.Tab == tab {
-			byKind[it.Kind] = append(byKind[it.Kind], it.Key)
-		}
-	}
+	// Each kind answers its newest 100, so after days away the next 100 surface once these are seen: go round until
+	// the tab is empty, at most seenAllRounds times.
 	n := 0
-	for name, keys := range byKind {
-		for start := 0; start < len(keys); start += MaxKeys {
-			end := min(start+MaxKeys, len(keys))
-			if err := s.Seen(ctx, p, name, keys[start:end]); err != nil {
-				return n, err
+	for range seenAllRounds {
+		f, err := s.Feed(ctx, p)
+		if err != nil {
+			return n, err
+		}
+		byKind := map[string][]string{}
+		for _, it := range f.Items {
+			if it.Tab == tab {
+				byKind[it.Kind] = append(byKind[it.Kind], it.Key)
 			}
-			n += end - start
+		}
+		if len(byKind) == 0 {
+			return n, nil
+		}
+		for name, keys := range byKind {
+			for start := 0; start < len(keys); start += MaxKeys {
+				end := min(start+MaxKeys, len(keys))
+				if err := s.Seen(ctx, p, name, keys[start:end]); err != nil {
+					return n, err
+				}
+				n += end - start
+			}
 		}
 	}
 	return n, nil
 }
+
+// seenAllRounds bounds Mark all seen: 20 rounds of 100 per kind covers a month of a busy store.
+const seenAllRounds = 20
 
 // Purge removes seen rows older than twice the window (the daily clean up).
 func (s *Service) Purge(ctx context.Context) (int64, error) {
