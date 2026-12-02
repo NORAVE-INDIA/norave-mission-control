@@ -11,7 +11,8 @@ import { errorMessage } from "@/lib/api/client";
 import { type LabelSheet, usePieceLabels } from "../api/hooks";
 import type { OrderDetail } from "../api/schemas";
 
-/** Paid and on its way to the shopper: the pieces exist (or are being packed), so their boxes need labels. */
+/** Paid and on its way to the shopper: the pieces exist (or are being packed), so their boxes need labels. The server
+ * refuses every other status with the same list (`labelled` in backend/internal/orders/labels.go): change both together. */
 const LABELLED = new Set(["paid", "packed", "shipped", "delivered"]);
 
 const BUTTON = "h-11 gap-2 px-4 sm:h-9";
