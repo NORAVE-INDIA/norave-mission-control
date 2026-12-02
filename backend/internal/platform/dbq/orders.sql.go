@@ -1130,6 +1130,94 @@ func (q *Queries) OrdersDeliveredByCourier(ctx context.Context) ([]OrdersDeliver
 	return items, nil
 }
 
+const ordersExport = `-- name: OrdersExport :many
+SELECT o.number, o.paid_at, o.status, o.is_test, COALESCE(o.ship_name, '')::text AS ship_name,
+       COALESCE(o.ship_state_code, '')::text AS state_code,
+       COALESCE((SELECT sum(l.quantity) FROM commerce.order_lines l WHERE l.order_id = o.id), 0)::int AS pieces,
+       o.subtotal_paise, o.shipping_paise, o.discount_paise, o.total_paise,
+       COALESCE((SELECT p.method FROM commerce.payments p WHERE p.order_id = o.id AND p.status = 'captured'
+                 ORDER BY p.created_at DESC, p.id DESC LIMIT 1), '')::text AS pay_method,
+       COALESCE(inv.number, '')::text AS invoice_number, COALESCE(inv.status, '')::text AS invoice_status,
+       COALESCE((SELECT sum(r.amount_paise) FROM commerce.refunds r WHERE r.order_id = o.id AND r.status = 'processed'), 0)::bigint AS refunded_paise,
+       o.cancelled_at
+FROM commerce.orders o
+LEFT JOIN LATERAL (
+    SELECT i.number, i.status FROM finance.invoices i
+    WHERE lower(i.reference) = lower(o.number) AND i.status IN ('issued', 'cancelled')
+    ORDER BY (i.status = 'issued') DESC, i.created_at DESC LIMIT 1
+) inv ON true
+WHERE o.paid_at >= $1::timestamptz AND o.paid_at < $2::timestamptz
+  AND ($3::bool OR NOT o.is_test)
+ORDER BY o.paid_at, o.number
+LIMIT 20000
+`
+
+type OrdersExportParams struct {
+	FromAt   time.Time `json:"from_at"`
+	ToAt     time.Time `json:"to_at"`
+	WithTest bool      `json:"with_test"`
+}
+
+type OrdersExportRow struct {
+	Number        *string            `json:"number"`
+	PaidAt        pgtype.Timestamptz `json:"paid_at"`
+	Status        *string            `json:"status"`
+	IsTest        *bool              `json:"is_test"`
+	ShipName      string             `json:"ship_name"`
+	StateCode     string             `json:"state_code"`
+	Pieces        int32              `json:"pieces"`
+	SubtotalPaise *int64             `json:"subtotal_paise"`
+	ShippingPaise *int64             `json:"shipping_paise"`
+	DiscountPaise *int64             `json:"discount_paise"`
+	TotalPaise    *int64             `json:"total_paise"`
+	PayMethod     string             `json:"pay_method"`
+	InvoiceNumber string             `json:"invoice_number"`
+	InvoiceStatus string             `json:"invoice_status"`
+	RefundedPaise int64              `json:"refunded_paise"`
+	CancelledAt   pgtype.Timestamptz `json:"cancelled_at"`
+}
+
+// The orders download for the CA (S9a-4e): every order paid in the days, oldest first, test orders only when asked.
+// The invoice is the issued one, else the one cancelled last (as InvoiceForOrder); refunded is money that reached
+// the shopper. shortcut: paid_at has no index (the store owns the table); fine for a few thousand orders a year,
+// ask the store for one if the download gets slow.
+func (q *Queries) OrdersExport(ctx context.Context, arg OrdersExportParams) ([]OrdersExportRow, error) {
+	rows, err := q.db.Query(ctx, ordersExport, arg.FromAt, arg.ToAt, arg.WithTest)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrdersExportRow{}
+	for rows.Next() {
+		var i OrdersExportRow
+		if err := rows.Scan(
+			&i.Number,
+			&i.PaidAt,
+			&i.Status,
+			&i.IsTest,
+			&i.ShipName,
+			&i.StateCode,
+			&i.Pieces,
+			&i.SubtotalPaise,
+			&i.ShippingPaise,
+			&i.DiscountPaise,
+			&i.TotalPaise,
+			&i.PayMethod,
+			&i.InvoiceNumber,
+			&i.InvoiceStatus,
+			&i.RefundedPaise,
+			&i.CancelledAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ordersList = `-- name: OrdersList :many
 
 SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name, '')::text AS ship_name,
