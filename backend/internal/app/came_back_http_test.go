@@ -10,6 +10,7 @@ import (
 	"github.com/joho/godotenv"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/orders"
 )
 
 // Came back to us (13b-3c) through the real router: the people who pack mark a parcel on its way as back with us,
@@ -131,5 +132,23 @@ func TestCameBackHTTP(t *testing.T) {
 			t.Errorf("list after send again: %v", m)
 		}
 		mustCode(t, "send again without a mark", post(ops, "send-again", map[string]any{"courier": "DTDC", "tracking": "TEST" + strings.ToUpper(randHex(5)), "version": int(got.num("version"))}), 409, "NOT_BACK")
+	})
+
+	t.Run("the courier's own delivered scan settles a mark: it reached the shopper after all", func(t *testing.T) {
+		mustCode(t, "came back once more", post(ops, "came-back", map[string]any{"reason": "not_at_home"}), 200, "")
+		got := read()
+		if _, err := store.Exec(ctx, `INSERT INTO commerce.parcels (order_id, awb, step, updated_at) VALUES ($1::uuid, $2, 'delivered', now())
+		    ON CONFLICT (order_id) DO UPDATE SET awb = EXCLUDED.awb, step = 'delivered', updated_at = now()`, id, got.str("tracking")); err != nil {
+			t.Fatalf("the courier's delivered scan: %v", err)
+		}
+		if _, err := orders.NewService(e.pool).DeliverFromCourier(ctx); err != nil {
+			t.Logf("other orders on development did not move: %v", err) // this order is what is checked below
+		}
+		if got := read(); got.str("status") != "delivered" {
+			t.Fatalf("after the courier's scan: status %s", got.str("status"))
+		}
+		if how := e.queryStr(`SELECT settled_how FROM ops.parcel_returns WHERE order_id = $1::uuid ORDER BY id DESC LIMIT 1`, id); how != "delivered" {
+			t.Errorf("the mark was settled as %q, want delivered", how)
+		}
 	})
 }
