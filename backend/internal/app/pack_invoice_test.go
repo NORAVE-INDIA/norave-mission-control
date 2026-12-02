@@ -28,7 +28,8 @@ func TestPackInvoiceHTTP(t *testing.T) {
 		t.Skip("the store's .env is needed to make paid orders")
 	}
 	ctx := context.Background()
-	e.invoiceCleanup(e.snapCounter(prefix, gst.FinancialYear(time.Now())))
+	// The credit notes' CN series too (13b-3d), so a test run leaves no gap in it.
+	e.invoiceCleanup(e.snapCounter(prefix, gst.FinancialYear(time.Now())), e.snapCounter(invoice.CreditPrefix, gst.FinancialYear(time.Now())))
 
 	product := c.newProduct("Invoice Hat", c.skuPrefix("INV"))
 	c.generate(product, []string{"M"}, nil)
@@ -184,6 +185,9 @@ func TestPackInvoiceHTTP(t *testing.T) {
 
 	// Credit notes (13b-3d): the refund after a parcel left us credits the order's invoice in full, once.
 	t.Run("a credit note credits the order's invoice in full, once, in its own series, and prints", func(t *testing.T) {
+		// Its own real order, packed (its invoice issued); the order above is cancelled further down.
+		real, realNo := order(false, variants[0], c.name("Credit Hat"))
+		mustCode(t, "pack", pack(real), 200, "")
 		if r := c.owner.b.get("/v1/orders/" + real + "/credit-note"); r.code != 404 || r.errCode() != "NO_CREDIT_NOTE" {
 			t.Errorf("before any credit note: %d %s", r.code, r.body)
 		}
@@ -218,6 +222,16 @@ func TestPackInvoiceHTTP(t *testing.T) {
 		}
 		if r := c.viewer.b.get("/v1/orders/" + real + "/credit-note"); r.code != 403 {
 			t.Errorf("viewer prints the credit note: %d, want 403", r.code)
+		}
+		// A credited invoice is reversed already: cancelling it too would reverse the sale twice.
+		invoiceID := d.str("invoice", "id")
+		c.e.stepUp(c.owner, c.owner.b)
+		if r := c.owner.b.post("/v1/finance/invoices/"+invoiceID+"/cancel", map[string]any{"reason": "Typed twice by mistake"}); r.code != 409 || r.errCode() != "CREDITED" {
+			t.Errorf("cancel a credited invoice: %d %s, want 409 CREDITED", r.code, r.body)
+		}
+		// Every copy taken is in the audit log.
+		if n := c.e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'invoice.credit_note_downloaded' AND after->>'name' = $1`, first); n < 1 {
+			t.Errorf("the credit note download was not audited")
 		}
 	})
 

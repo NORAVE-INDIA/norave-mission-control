@@ -3,6 +3,7 @@ package invoice
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -30,16 +31,17 @@ type CreditNote struct {
 	Reason string `json:"reason"`
 }
 
-// creditReason tidies the reason printed on the credit note: one line, 3 to 300 letters.
-func creditReason(s string) string {
+// creditReason tidies the reason printed on the credit note to one line of at most 300 letters; a credit note is a
+// permanent record, so a missing reason is refused, never made up.
+func creditReason(s string) (string, error) {
 	s = line(s)
 	if utf8.RuneCountInString(s) > 300 {
 		s = string([]rune(s)[:300])
 	}
 	if utf8.RuneCountInString(s) < 3 {
-		s = "Order refunded"
+		return "", problem(http.StatusUnprocessableEntity, "VALIDATION", "Say why the order is refunded.", map[string]string{"reason": "Say why, in a few words."})
 	}
-	return s
+	return s, nil
 }
 
 // CreditForOrder credits the order's issued invoice in full, inside the caller's transaction, and answers the credit
@@ -75,7 +77,9 @@ func (s *Service) CreditForOrder(ctx context.Context, q *dbq.Queries, actor Acto
 		return "", err
 	}
 	number := gst.InvoiceNumber(CreditPrefix, fy, int(seq))
-	reason = creditReason(reason)
+	if reason, err = creditReason(reason); err != nil {
+		return "", err
+	}
 	date := day(now)
 	if _, err := q.InsertCreditNote(ctx, dbq.InsertCreditNoteParams{
 		InvoiceID: row.ID, Number: number, Prefix: CreditPrefix, Fy: fy, Seq: seq, NoteDate: dateOf(date.Format(time.DateOnly)), Reason: reason,
@@ -115,7 +119,7 @@ func (s *Service) creditOf(ctx context.Context, invoiceID string) (*CreditNote, 
 
 // CreditNotePDF prints a credit note: its invoice's lines and totals, titled Credit note, with the invoice it
 // reduces and the reason. Printed afresh each time, which gives the same bytes.
-func (s *Service) CreditNotePDF(ctx context.Context, id string) (PDF, error) {
+func (s *Service) CreditNotePDF(ctx context.Context, actor Actor, id string) (PDF, error) {
 	if !auth.IsUUID(id) {
 		return PDF{}, errNotFound
 	}
@@ -142,6 +146,11 @@ func (s *Service) CreditNotePDF(ctx context.Context, id string) (PDF, error) {
 	b, err := invoicepdf.Render(d)
 	if err != nil {
 		return PDF{}, fmt.Errorf("print the credit note: %w", err)
+	}
+	// Who took a copy of a tax document is kept, as for an invoice.
+	if err := audit.Record(ctx, s.q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionCreditNoteDownloaded, Entity: audit.EntityInvoice,
+		EntityID: cn.InvoiceID, After: map[string]any{"name": cn.Number}}); err != nil {
+		return PDF{}, err
 	}
 	return PDF{Number: cn.Number, FileName: fileName(cn.Number), Bytes: b}, nil
 }

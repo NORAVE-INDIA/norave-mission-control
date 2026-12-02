@@ -151,7 +151,7 @@ func (s *Service) InvoicePDF(ctx context.Context, a Actor, id string, view bool)
 }
 
 // CreditNotePDF answers the credit note of an order refunded after it left us (13b-3d).
-func (s *Service) CreditNotePDF(ctx context.Context, id string) (invoice.PDF, error) {
+func (s *Service) CreditNotePDF(ctx context.Context, a Actor, id string) (invoice.PDF, error) {
 	if !uuidRe.MatchString(id) || s.inv == nil {
 		return invoice.PDF{}, notFound()
 	}
@@ -169,5 +169,5 @@ func (s *Service) CreditNotePDF(ctx context.Context, id string) (invoice.PDF, er
 	if ref == nil || ref.CreditNote == nil {
 		return invoice.PDF{}, problem(http.StatusNotFound, "NO_CREDIT_NOTE", "This order has no credit note. One is made when it is refunded after it left us.")
 	}
-	return s.inv.CreditNotePDF(ctx, ref.CreditNote.ID)
+	return s.inv.CreditNotePDF(ctx, invoiceActor(a), ref.CreditNote.ID)
 }

@@ -165,7 +165,7 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
 		open := r.URL.Query().Get("view") == "1"
-		p, err := s.CreditNotePDF(ctx, chi.URLParam(r, "id"))
+		p, err := s.CreditNotePDF(ctx, actor(r), chi.URLParam(r, "id"))
 		if err != nil {
 			httpapi.Fail(w, r, err)
 			return

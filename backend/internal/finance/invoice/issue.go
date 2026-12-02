@@ -331,6 +331,12 @@ func cancelIn(ctx context.Context, q *dbq.Queries, actor Actor, id, reason strin
 	if err != nil {
 		return "", err
 	}
+	// A credited invoice is reversed already (13b-3d): cancelling it too would reverse the sale twice.
+	if cn, err := q.CreditNoteForInvoice(ctx, id); err == nil {
+		return "", problem(http.StatusConflict, "CREDITED", "Credit note "+cn.Number+" already reverses this invoice, so it cannot be cancelled too.", nil)
+	} else if !noRows(err) {
+		return "", err
+	}
 	if row.Status != "issued" {
 		return "", problem(http.StatusConflict, "NOT_ISSUED", "Only an issued invoice can be cancelled.", nil)
 	}

@@ -298,7 +298,7 @@ func (p *page) facts() {
 	if c := p.d.Credit; c != nil {
 		// A credit note: its own number and date first, then the invoice it reduces and why (Rule 53(1A)).
 		rows = [][2]string{{"Credit note number", c.Number}, {"Credit note date", day(c.Date)}, {"Against invoice", p.d.Number},
-			{"Invoice date", day(p.d.Date)}, {"Reason", c.Reason}}
+			{"Invoice date", day(p.d.Date)}}
 	}
 	if p.d.Reference != "" {
 		rows = append(rows, [2]string{p.d.ReferenceLabel, p.d.Reference})
@@ -317,6 +317,11 @@ func (p *page) facts() {
 		fy += p.block(x+90, fy, factsW-90, r[1], gopdf.Right) + 1.5
 	}
 	p.y = max(y+44, fy) + 16
+	if c := p.d.Credit; c != nil {
+		// What it does and why, across the page (Rule 53(1A)): a reason never squeezes the facts column.
+		p.font(sans, 8, 0, ink)
+		p.y += p.block(margin, p.y, contentW, "This credit note reduces invoice "+p.d.Number+" in full. Reason: "+c.Reason, gopdf.Left) + 10
+	}
 	p.rule(p.y, 0.5, true)
 	p.y += 16
 }

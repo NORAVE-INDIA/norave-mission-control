@@ -160,13 +160,14 @@ const (
 	ActionDeliverySaved  = "delivery.saved"
 	ActionSignatureAdded = "seller.signature_added"
 	// GST invoices.
-	ActionInvoiceDraftSaved = "invoice.draft_saved"
-	ActionInvoiceIssued     = "invoice.issued"
-	ActionInvoiceCancelled  = "invoice.cancelled"
-	ActionCreditNoteIssued  = "invoice.credit_note_issued"
-	ActionInvoiceDiscarded  = "invoice.discarded"
-	ActionInvoiceDownloaded = "invoice.downloaded"
-	ActionInvoiceEmailed    = "invoice.emailed"
+	ActionInvoiceDraftSaved    = "invoice.draft_saved"
+	ActionInvoiceIssued        = "invoice.issued"
+	ActionInvoiceCancelled     = "invoice.cancelled"
+	ActionCreditNoteIssued     = "invoice.credit_note_issued"
+	ActionCreditNoteDownloaded = "invoice.credit_note_downloaded"
+	ActionInvoiceDiscarded     = "invoice.discarded"
+	ActionInvoiceDownloaded    = "invoice.downloaded"
+	ActionInvoiceEmailed       = "invoice.emailed"
 )
 
 // Actions recorded by pre-order batches (S8c).
