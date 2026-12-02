@@ -272,6 +272,41 @@ func (q *Queries) DeliverOrder(ctx context.Context, arg DeliverOrderParams) (int
 	return version, err
 }
 
+const duePackedCancelRequests = `-- name: DuePackedCancelRequests :many
+SELECT o.id::text AS id, o.number, r.reason FROM commerce.cancel_requests r JOIN commerce.orders o ON o.id = r.order_id
+WHERE r.state = 'open' AND o.status = 'packed' AND r.requested_at <= $1::timestamptz
+ORDER BY r.requested_at
+LIMIT 20
+`
+
+type DuePackedCancelRequestsRow struct {
+	ID     string  `json:"id"`
+	Number *string `json:"number"`
+	Reason *string `json:"reason"`
+}
+
+// Requests to cancel a packed order that nobody settled by the cut off. The store accepts its own (paid orders); a
+// packed one holds an invoice and numbered pieces, so Mission Control accepts it. Oldest first.
+func (q *Queries) DuePackedCancelRequests(ctx context.Context, before time.Time) ([]DuePackedCancelRequestsRow, error) {
+	rows, err := q.db.Query(ctx, duePackedCancelRequests, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DuePackedCancelRequestsRow{}
+	for rows.Next() {
+		var i DuePackedCancelRequestsRow
+		if err := rows.Scan(&i.ID, &i.Number, &i.Reason); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const holdOrder = `-- name: HoldOrder :execrows
 INSERT INTO ops.order_holds (order_id, reason, created_by, created_by_name)
 VALUES ($1::uuid, $2::text, $3::uuid, $4::text)
@@ -303,8 +338,8 @@ const lockOrderStep = `-- name: LockOrderStep :exec
 SELECT pg_advisory_xact_lock(hashtextextended('order-step:' || $1::uuid::text, 0))
 `
 
-// The store's own lock on an order's money steps (its LockOrderStep): Pack takes it too, so a shopper's request to
-// cancel and a packing never pass each other. Held until the transaction ends.
+// The store's own lock on an order's money steps (its LockOrderStep): Pack and Ship take it too, so a shopper's
+// request to cancel and a packing or dispatch never pass each other. Held until the transaction ends.
 func (q *Queries) LockOrderStep(ctx context.Context, orderID string) error {
 	_, err := q.db.Exec(ctx, lockOrderStep, orderID)
 	return err

@@ -360,9 +360,17 @@ WHERE c.order_id = sqlc.arg(order_id)::uuid
 ORDER BY c.requested_at DESC;
 
 -- name: LockOrderStep :exec
--- The store's own lock on an order's money steps (its LockOrderStep): Pack takes it too, so a shopper's request to
--- cancel and a packing never pass each other. Held until the transaction ends.
+-- The store's own lock on an order's money steps (its LockOrderStep): Pack and Ship take it too, so a shopper's
+-- request to cancel and a packing or dispatch never pass each other. Held until the transaction ends.
 SELECT pg_advisory_xact_lock(hashtextextended('order-step:' || sqlc.arg(order_id)::uuid::text, 0));
+
+-- name: DuePackedCancelRequests :many
+-- Requests to cancel a packed order that nobody settled by the cut off. The store accepts its own (paid orders); a
+-- packed one holds an invoice and numbered pieces, so Mission Control accepts it. Oldest first.
+SELECT o.id::text AS id, o.number, r.reason FROM commerce.cancel_requests r JOIN commerce.orders o ON o.id = r.order_id
+WHERE r.state = 'open' AND o.status = 'packed' AND r.requested_at <= sqlc.arg(before)::timestamptz
+ORDER BY r.requested_at
+LIMIT 20;
 
 -- name: OrderCancelAsked :one
 SELECT EXISTS (SELECT 1 FROM commerce.cancel_requests WHERE order_id = sqlc.arg(order_id)::uuid AND state = 'open')::bool AS asked;
