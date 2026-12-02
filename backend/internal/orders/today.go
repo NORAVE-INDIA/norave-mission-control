@@ -15,6 +15,7 @@ type Today struct {
 	OldestWaitDays int32  `json:"oldest_wait_days"`
 	Late           int32  `json:"late"`
 	OnRoadLong     int32  `json:"on_road_long"`
+	RoadDays       int32  `json:"road_days"` // the line in Sales, Delivery that On the road long counts from
 	Refunds        int32  `json:"refunds"`
 	RefundsPaise   *int64 `json:"refunds_paise"`
 }
@@ -25,7 +26,7 @@ func (s *Service) Today(ctx context.Context, money bool) (Today, error) {
 	if err != nil {
 		return Today{}, fmt.Errorf("order tiles: %w", err)
 	}
-	out := Today{Orders: r.OrdersToday, ToPack: r.ToPack, OldestWaitDays: r.OldestWaitDays, Late: r.Late, OnRoadLong: r.OnRoadLong, Refunds: r.Refunds}
+	out := Today{Orders: r.OrdersToday, ToPack: r.ToPack, OldestWaitDays: r.OldestWaitDays, Late: r.Late, OnRoadLong: r.OnRoadLong, RoadDays: r.RoadDays, Refunds: r.Refunds}
 	if money {
 		out.MoneyPaise, out.MonthPaise, out.RefundsPaise = &r.MoneyTodayPaise, &r.MoneyMonthPaise, &r.RefundsPaise
 	}

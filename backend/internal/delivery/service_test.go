@@ -19,6 +19,9 @@ func TestClean(t *testing.T) {
 		{"http address", Input{ReadyMinDays: 2, ReadyMaxDays: 4, Couriers: []Courier{{Name: "A", TrackURL: "http://a.in/{number}"}}}, []string{"couriers.0.track_url"}},
 		{"no number place", Input{ReadyMinDays: 2, ReadyMaxDays: 4, Couriers: []Courier{{Name: "A", TrackURL: "https://a.in/track"}}}, []string{"couriers.0.track_url"}},
 		{"script address", Input{ReadyMinDays: 2, ReadyMaxDays: 4, Couriers: []Courier{{Name: "A", TrackURL: "javascript:alert(1)//{number}"}}}, []string{"couriers.0.track_url"}},
+		{"road days too few", Input{ReadyMinDays: 2, ReadyMaxDays: 4, RoadDays: ptr(2), Couriers: ok}, []string{"road_days"}},
+		{"road days zero", Input{ReadyMinDays: 2, ReadyMaxDays: 4, RoadDays: ptr(0), Couriers: ok}, []string{"road_days"}},
+		{"road days too many", Input{ReadyMinDays: 2, ReadyMaxDays: 4, RoadDays: ptr(31), Couriers: ok}, []string{"road_days"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -37,3 +40,17 @@ func TestClean(t *testing.T) {
 		})
 	}
 }
+
+// Long on the road (13b-3a): a form that does not send the line leaves it unset (Save keeps the saved one); one that
+// does keeps its number.
+func TestCleanRoadDays(t *testing.T) {
+	ok := []Courier{{Name: "DTDC"}}
+	if out, bad := (Input{ReadyMinDays: 2, ReadyMaxDays: 4, Couriers: ok}).Clean(); len(bad) != 0 || out.RoadDays != nil {
+		t.Errorf("not sent: %v %v, want unset", out.RoadDays, bad)
+	}
+	if out, bad := (Input{ReadyMinDays: 2, ReadyMaxDays: 4, RoadDays: ptr(10), Couriers: ok}).Clean(); len(bad) != 0 || *out.RoadDays != 10 {
+		t.Errorf("10 days: %v %v", out.RoadDays, bad)
+	}
+}
+
+func ptr(n int) *int { return &n }

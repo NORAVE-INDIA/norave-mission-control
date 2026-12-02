@@ -17,6 +17,7 @@ export const deliverySchema = z.object({
   version: z.number(),
   ready_min_days: z.number(),
   ready_max_days: z.number(),
+  road_days: z.number(),
   couriers: z.array(courierSchema),
   created_by_name: z.string(),
   created_at: z.string(),
@@ -25,6 +26,7 @@ export const deliverySchema = z.object({
       version: z.number(),
       ready_min_days: z.number(),
       ready_max_days: z.number(),
+      road_days: z.number(),
       couriers: z.number(),
       created_by_name: z.string(),
       created_at: z.string(),
@@ -36,6 +38,7 @@ export type Delivery = z.infer<typeof deliverySchema>;
 export type DeliveryInput = {
   ready_min_days: number;
   ready_max_days: number;
+  road_days: number;
   couriers: Courier[];
 };
 

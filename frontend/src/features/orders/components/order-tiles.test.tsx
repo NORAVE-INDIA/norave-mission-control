@@ -11,7 +11,7 @@ vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () =
 let data: OrdersToday | undefined;
 vi.mock("../api/hooks", () => ({ useOrdersToday: () => ({ data, error: null }) }));
 
-const base: OrdersToday = { orders: 3, money_paise: null, month_paise: null, to_pack: 2, oldest_wait_days: 4, late: 1, on_road_long: 0, refunds: 1, refunds_paise: null };
+const base: OrdersToday = { orders: 3, money_paise: null, month_paise: null, to_pack: 2, oldest_wait_days: 4, late: 1, on_road_long: 0, road_days: 7, refunds: 1, refunds_paise: null };
 
 beforeEach(() => {
   granted = ["orders.view"];

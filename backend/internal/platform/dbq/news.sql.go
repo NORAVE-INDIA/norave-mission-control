@@ -486,6 +486,62 @@ func (q *Queries) NewsParcelProblems(ctx context.Context, arg NewsParcelProblems
 	return items, nil
 }
 
+const newsParcelsLong = `-- name: NewsParcelsLong :many
+SELECT (o.id::text || '-' || to_char(o.shipped_at AT TIME ZONE 'Asia/Kolkata', 'YYYYMMDD'))::text AS item_key, o.id::text AS row_id,
+       o.number::text AS number,
+       (((o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date + r.days)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
+FROM commerce.orders o
+CROSS JOIN (SELECT COALESCE((SELECT road_days FROM ops.delivery_settings ORDER BY version DESC LIMIT 1), 7) AS days) r
+WHERE o.status = 'shipped' AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - (o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date) >= r.days
+  AND (((o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date + r.days)::timestamp AT TIME ZONE 'Asia/Kolkata') >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'parcel_long'
+                    AND s.item_key = o.id::text || '-' || to_char(o.shipped_at AT TIME ZONE 'Asia/Kolkata', 'YYYYMMDD'))
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsParcelsLongParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsParcelsLongRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Number  string    `json:"number"`
+	At      time.Time `json:"at"`
+}
+
+// A parcel on its way that reached the line in Sales, Delivery in whole IST days without a delivery (13b-3a), once
+// per dispatch.
+func (q *Queries) NewsParcelsLong(ctx context.Context, arg NewsParcelsLongParams) ([]NewsParcelsLongRow, error) {
+	rows, err := q.db.Query(ctx, newsParcelsLong, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsParcelsLongRow{}
+	for rows.Next() {
+		var i NewsParcelsLongRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsRefundsMade = `-- name: NewsRefundsMade :many
 SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r.amount_paise::bigint AS amount_paise,
        COALESCE(r.updated_at, r.created_at)::timestamptz AS at

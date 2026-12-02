@@ -1144,6 +1144,7 @@ type OpsDeliverySetting struct {
 	CreatedBy     *string   `json:"created_by"`
 	CreatedByName string    `json:"created_by_name"`
 	CreatedAt     time.Time `json:"created_at"`
+	RoadDays      int32     `json:"road_days"`
 }
 
 type OpsLead struct {
