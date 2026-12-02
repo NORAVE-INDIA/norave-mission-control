@@ -207,10 +207,51 @@ const demandRoutes = [
   (url: string) => (url.includes("/v1/analytics/demand?") ? ([200, demand] as [number, unknown]) : undefined),
 ];
 
+/** Switches every ranked panel from its chart to its table. */
+async function asTables() {
+  await screen.findByRole("list", { name: "Products ranked" });
+  for (const b of screen.getAllByRole("button", { name: "Table" })) await userEvent.click(b);
+}
+
 describe("Demand", () => {
+  it("leads with photo tiles, the size grid, and races when asked", async () => {
+    stubApi(demandRoutes);
+    show(<DemandView />);
+    const products = await screen.findByRole("list", { name: "Products ranked" });
+    const tiles = within(products).getAllByRole("listitem");
+    expect(within(tiles[0]).getByText("Ranch Hat")).toBeInTheDocument();
+    expect(within(tiles[0]).getByText("120")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Collections ranked" })).getByText("No pieces yet")).toBeInTheDocument();
+    const grid = screen.getByRole("table", { name: "Options picked" });
+    expect(within(grid).getByRole("columnheader", { name: "M" })).toBeInTheDocument();
+    expect(within(grid).getByRole("cell", { name: "6" })).toBeInTheDocument();
+    const section = products.closest("section")!;
+    await userEvent.click(within(section).getByRole("button", { name: "Race" }));
+    await userEvent.click(within(section).getByRole("button", { name: "Sizes" }));
+    const race = within(section).getByRole("list", { name: "Products ranked" });
+    expect(within(within(race).getAllByRole("listitem")[0]).getByText("Belt")).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Products ranked" })).not.toBeInTheDocument();
+  });
+
+  it("shows 8 products a page and keeps the page in the address", async () => {
+    const many = Array.from({ length: 11 }, (_, i) => ({ id: `p${i}`, slug: `p${i}`, name: `Piece ${i}`, sell_state: "ready", visits: 200 - i, seconds: 0, sizes: 0, joins: 0, bag_adds: 0, reserved: 0, paid: 0 }));
+    stubApi([demandRoutes[0], (url: string) => (url.includes("/v1/analytics/demand?") ? ([200, { ...demand, products: many }] as [number, unknown]) : undefined)]);
+    show(<DemandView />);
+    const products = await screen.findByRole("list", { name: "Products ranked" });
+    expect(within(products).getAllByRole("listitem")).toHaveLength(8);
+    expect(within(products).getByText("Piece 7")).toBeInTheDocument();
+    expect(within(products).queryByText("Piece 8")).not.toBeInTheDocument();
+    const pager = within(products.closest("section")!).getByRole("navigation", { name: "Pages" });
+    expect(within(pager).getByText("Showing 1 to 8 of 11")).toBeInTheDocument();
+    expect(within(pager).queryByRole("combobox")).not.toBeInTheDocument();
+    await userEvent.click(within(pager).getByRole("button", { name: "Next page" }));
+    expect(replace).toHaveBeenCalledWith(expect.stringContaining("ppage=2"), { scroll: false });
+  });
+
   it("shows totals, never zeros for a collection with no pieces, and every product", async () => {
     stubApi(demandRoutes);
     show(<DemandView />);
+    await asTables();
     const collections = await screen.findByRole("table", { name: "Collections ranked" });
     expect(within(collections).getAllByText("No pieces yet").length).toBeGreaterThan(0);
     const products = screen.getByRole("table", { name: "Products ranked" });
@@ -226,6 +267,7 @@ describe("Demand", () => {
   it("ranks products by the chosen number", async () => {
     stubApi(demandRoutes);
     show(<DemandView />);
+    await asTables();
     const products = await screen.findByRole("table", { name: "Products ranked" });
     const first = () => within(products).getAllByRole("row")[1];
     expect(within(first()).getByText("Ranch Hat")).toBeInTheDocument();
@@ -236,6 +278,7 @@ describe("Demand", () => {
   it("greys thin rows and says the note once under a table with a thin row", async () => {
     stubApi(demandRoutes);
     show(<DemandView />);
+    await asTables();
     const table = await screen.findByRole("table", { name: "Products ranked" });
     // Once under the products table, and once under the products chart above it: one note per panel.
     expect(within(table.closest("section")!).getAllByText("Fewer than 100 visits. Too few to say yet.")).toHaveLength(1);
@@ -246,14 +289,23 @@ describe("Demand", () => {
   it("sets the days in the address from a pill", async () => {
     stubApi(demandRoutes);
     show(<DemandView />);
-    await userEvent.click(await screen.findByRole("button", { name: "90 days" }));
+    await userEvent.click(await screen.findByRole("button", { name: "6 months" }));
     expect(replace).toHaveBeenCalledWith(expect.stringMatching(/^\/visitors\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/), { scroll: false });
   });
 
-  it("shows the server's message for a range over 90 days", async () => {
-    stubApi([(url) => (url.includes("/v1/analytics/demand?") ? error(400, "VALIDATION", "Choose 90 days or less. The steps are kept for 90 days.") : undefined)]);
+  it("starts every ranked list on its first page when the days change", async () => {
+    window.history.replaceState(null, "", "/visitors?ppage=3&cpage=2&opage=2");
+    stubApi(demandRoutes);
     show(<DemandView />);
-    expect(await screen.findByText("Choose 90 days or less. The steps are kept for 90 days.")).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Month" }));
+    expect(replace).toHaveBeenLastCalledWith(expect.stringMatching(/^\/visitors\?from=[^&]+&to=[^&]+$/), { scroll: false });
+    window.history.replaceState(null, "", "/visitors");
+  });
+
+  it("shows the server's message for a range over 6 months", async () => {
+    stubApi([(url) => (url.includes("/v1/analytics/demand?") ? error(400, "VALIDATION", "Choose 6 months or less. The steps are kept for 6 months.") : undefined)]);
+    show(<DemandView />);
+    expect(await screen.findByText("Choose 6 months or less. The steps are kept for 6 months.")).toBeInTheDocument();
   });
 
   it("splits the audience, with 12 hour labels, and explains an empty city", async () => {

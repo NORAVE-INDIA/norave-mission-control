@@ -232,12 +232,13 @@ WHERE l.order_id = sqlc.arg(order_id)::uuid
 ORDER BY l.created_at, l.id;
 
 -- name: OrderPieceLabels :many
--- What each piece's own label prints (13c-5, Legal Metrology): the line as bought, the variant's MRP today (its price
--- when it has none) and the product's legal details, the same ones the store's product page shows.
+-- What each piece's own label prints (13c-5, Legal Metrology): the line as bought, the variant's MRP today (none means
+-- the label is refused, never a selling price printed as MRP) and the product's legal details, the same ones the
+-- store's product page shows.
 SELECT l.product_name, l.sku, l.size, l.colour, l.quantity,
        COALESCE(l.piece_nos, '{}')::int[] AS piece_nos, COALESCE(b.number, 0)::int AS batch_number,
        COALESCE(v.product_id::text, '')::text AS product_id,
-       COALESCE(v.mrp_paise, v.price_paise, l.unit_price_paise)::bigint AS mrp_paise,
+       v.mrp_paise,
        p.net_quantity_count, p.net_quantity_unit, p.made_on, p.made_kind, p.maker_name, p.maker_address,
        COALESCE(p.country_of_origin, '')::text AS country_of_origin, p.care_name, p.care_phone, p.care_email
 FROM commerce.order_lines l
@@ -278,3 +279,38 @@ JOIN commerce.orders o ON o.id = p.order_id
 WHERE p.step = 'delivered' AND o.status = 'shipped' AND lower(p.awb) = lower(o.awb)
 ORDER BY p.updated_at
 LIMIT 100;
+
+-- name: OrdersToday :one
+-- The dashboard's order tiles (S9a-4), on the IST day. Money counts real orders only: a test order is never money
+-- in. The queue numbers count exactly what the Orders tabs list (test orders included, a held order out of To pack),
+-- so a tile and its tab agree. Late is a To pack order whose leave-by day has passed.
+WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date AS d),
+paid AS (
+    SELECT o.total_paise, (o.paid_at AT TIME ZONE 'Asia/Kolkata')::date AS day
+    FROM commerce.orders o
+    WHERE NOT o.is_test AND o.paid_at IS NOT NULL
+      -- The month's first IST midnight: truncated as a plain timestamp, then read as IST, so the database's own time
+      -- zone never moves it.
+      AND o.paid_at >= (date_trunc('month', (SELECT d FROM today)::timestamp) AT TIME ZONE 'Asia/Kolkata')
+),
+queue AS (
+    SELECT o.paid_at, (SELECT max(l.dispatch_by) FROM commerce.order_lines l WHERE l.order_id = o.id) AS leave_by
+    FROM commerce.orders o
+    WHERE o.status = 'paid' AND NOT EXISTS (SELECT 1 FROM ops.order_holds h WHERE h.order_id = o.id)
+),
+refunded AS (
+    SELECT r.amount_paise FROM commerce.refunds r JOIN commerce.orders o ON o.id = r.order_id
+    -- Counted on the day the refund was made, so a later touch of the row never brings it back.
+    WHERE r.status = 'processed' AND NOT o.is_test AND r.created_at >= now() - interval '7 days'
+)
+SELECT
+    (SELECT count(*) FROM paid WHERE day = (SELECT d FROM today))::int AS orders_today,
+    (SELECT COALESCE(sum(total_paise), 0) FROM paid WHERE day = (SELECT d FROM today))::bigint AS money_today_paise,
+    (SELECT COALESCE(sum(total_paise), 0) FROM paid)::bigint AS money_month_paise,
+    (SELECT count(*) FROM queue)::int AS to_pack,
+    -- How many IST days the oldest To pack order has waited since it was paid; 0 when the queue is empty.
+    COALESCE((SELECT (SELECT d FROM today) - min((paid_at AT TIME ZONE 'Asia/Kolkata')::date) FROM queue), 0)::int AS oldest_wait_days,
+    (SELECT count(*) FROM queue WHERE leave_by < (SELECT d FROM today))::int AS late,
+    (SELECT count(*) FROM commerce.orders o WHERE o.status = 'shipped' AND o.shipped_at < now() - interval '7 days')::int AS on_road_long,
+    (SELECT count(*) FROM refunded)::int AS refunds,
+    (SELECT COALESCE(sum(amount_paise), 0) FROM refunded)::bigint AS refunds_paise;

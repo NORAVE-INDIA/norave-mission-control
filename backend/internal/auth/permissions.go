@@ -69,6 +69,8 @@ const (
 	PermDeliveryManage Permission = "delivery.manage"
 	// Pack, dispatch and delivered (S10a1-1): owners, admins and operations.
 	PermOrdersFulfil Permission = "orders.fulfil"
+	// Money on the dashboard (S9a-4): owners, admins and finance see amounts; everyone else sees counts.
+	PermMoneyView Permission = "money.view"
 )
 
 // Role names, as stored in admin.staff_users.role.
@@ -90,7 +92,7 @@ var allPermissions = []Permission{
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermSellerManage,
 	PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
-	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive, PermDeliveryManage, PermOrdersFulfil,
+	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
 }
 
 // adminPermissions is everything except the Vault, changing integration keys and turning on real payments,
@@ -102,7 +104,7 @@ var adminPermissions = []Permission{
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
-	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermDeliveryManage, PermOrdersFulfil,
+	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the
@@ -125,7 +127,7 @@ var rolePermissions = map[string][]Permission{
 	RoleEditor:     editorPermissions,
 	RoleOperations: operationsPermissions,
 	RoleFinance: append(staffPermissions[:len(staffPermissions):len(staffPermissions)], PermSellerView, PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
-		PermOrdersViewContact),
+		PermOrdersViewContact, PermMoneyView),
 	RoleViewer: staffPermissions,
 }
 

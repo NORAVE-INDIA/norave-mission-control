@@ -43,6 +43,32 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.Counts(ctx)
 		reply(w, r, out, err)
 	})
+	view.Get("/orders/today", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		p, _ := auth.FromContext(r.Context())
+		out, err := s.Today(ctx, auth.Can(p.Role, auth.PermMoneyView))
+		reply(w, r, out, err)
+	})
+	// Each person's own new order alert switch (S9a-4d), in Your account. Everyone who sees orders may switch it.
+	view.Get("/account/order-alerts", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Alerts(ctx, actor(r).ID)
+		reply(w, r, out, err)
+	})
+	view.Put("/account/order-alerts", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			On *bool `json:"on" validate:"required"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.SetAlerts(ctx, actor(r), *in.On)
+		reply(w, r, out, err)
+	})
 	view.Get("/orders/{id}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := ctx10(r)
 		defer cancel()
@@ -77,7 +103,7 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	})
 	// Pack, dispatch and delivered (S10a1-1): owners, admins and operations.
 	fulfil := view.With(auth.Require(auth.PermOrdersFulfil))
-	// The piece labels for the boxes (13c-5): the people who pack. ?sheet=4x6 for a label printer, else A4.
+	// The piece labels for the boxes (13c-5): the people who pack, as a download. ?sheet=4x6 for a label printer, else A4.
 	fulfil.Get("/orders/{id}/piece-labels", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
@@ -86,7 +112,7 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 			httpapi.Fail(w, r, err)
 			return
 		}
-		sendPDF(w, p, r.URL.Query().Get("view") == "1")
+		sendPDF(w, p, false)
 	})
 	fulfil.Post("/orders/{id}/pack", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {

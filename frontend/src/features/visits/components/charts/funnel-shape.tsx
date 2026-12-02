@@ -13,12 +13,12 @@ import type { FunnelStep } from "../../api/schemas";
  * The steps that follow one another, in order. Opening a collection is left out of the shape: many shoppers go
  * straight to a product, so it is not a step everyone passes, and drawing it would pinch the funnel shut.
  */
-const PATH = ["visits", "product", "size", "bag"] as const;
-const LONG: Record<string, string> = { visits: "Visits", product: "Opened a product", size: "Picked a size", bag: "Joined or bagged" };
+const PATH = ["visits", "product", "size", "bag", "checkout", "paid"] as const;
+const LONG: Record<string, string> = { visits: "Visits", product: "Opened a product", size: "Picked a size", bag: "Joined or bagged", checkout: "Opened checkout", paid: "Paid" };
 /** On a phone the names sit beside the shape in a narrow column, so each is one short word. */
-const SHORT: Record<string, string> = { visits: "Visits", product: "Product", size: "Size", bag: "Joined" };
+const SHORT: Record<string, string> = { visits: "Visits", product: "Product", size: "Size", bag: "Joined", checkout: "Checkout", paid: "Paid" };
 
-/** The funnel as a shape: how many visits reached each step on the way to a list or the bag. */
+/** The funnel as a shape: how many visits reached each step on the way to a list, the bag, checkout and paying. */
 export function FunnelShape({ steps, className }: { steps: readonly FunnelStep[] | undefined; className?: string }) {
   const mobile = useIsMobile();
   const data = useMemo(
@@ -48,11 +48,11 @@ export function FunnelShape({ steps, className }: { steps: readonly FunnelStep[]
   );
 }
 
-/** The funnel's shape while it loads: four blocks getting narrower. */
+/** The funnel's shape while it loads: six blocks getting narrower. */
 export function FunnelShapeSkeleton({ className }: { className?: string }) {
   return (
     <div aria-busy aria-label="Loading" className={cn("flex h-64 items-center gap-1", className)}>
-      {["h-full", "h-[72%]", "h-[46%]", "h-[24%]"].map((h) => (
+      {["h-full", "h-[72%]", "h-[55%]", "h-[40%]", "h-[26%]", "h-[14%]"].map((h) => (
         <Skeleton key={h} className={cn("flex-1", h)} />
       ))}
     </div>

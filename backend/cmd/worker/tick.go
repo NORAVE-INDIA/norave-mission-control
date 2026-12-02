@@ -36,6 +36,8 @@ var tickJobs = []tickEntry{
 	// Before the dispatch too, so the Delivered email of an order the courier delivered goes out in the same run.
 	{name: "parcels_delivered", due: everyTick},
 	{name: "outbox_dispatch", due: everyTick},
+	// New order alerts to the team (S9a-4d), once per paid order.
+	{name: "order_alerts", due: everyTick},
 	{name: "amazon_purge", due: oncePerDay},
 }
 

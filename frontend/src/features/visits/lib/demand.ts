@@ -1,13 +1,14 @@
-import type { DemandProduct } from "../api/schemas";
+import type { DemandOption, DemandProduct } from "../api/schemas";
 import { addDays, todayIst, type Range } from "./visits";
 
 /** Plain words and rules for the Demand board: range pills, ranking, time, selling state and the small number rule. */
 
 export const DEMAND_RANGES = [
   { value: "today", label: "Today", days: 1 },
-  { value: "7", label: "7 days", days: 7 },
-  { value: "30", label: "30 days", days: 30 },
-  { value: "90", label: "90 days", days: 90 },
+  { value: "7", label: "Week", days: 7 },
+  { value: "30", label: "Month", days: 30 },
+  // Six months, the longest the store keeps each visit's steps (the server allows 186 days).
+  { value: "183", label: "6 months", days: 183 },
 ] as const;
 
 /** The range a pill stands for, ending today in IST. */
@@ -26,15 +27,74 @@ export function pillOf(range: Range, now: Date = new Date()): string {
 
 export const RANK_BY = [
   { value: "visits", label: "Visits" },
-  { value: "seconds", label: "Time" },
   { value: "sizes", label: "Sizes" },
-  { value: "joins", label: "Joins" },
+  { value: "wanted", label: "Wanted it" },
+  { value: "paid", label: "Paid" },
+  { value: "seconds", label: "Time" },
 ] as const;
 export type RankBy = (typeof RANK_BY)[number]["value"];
 
 /** Every product, most first by the chosen number, then by visits, then by name. Zero stays in the list. */
 export function rankProducts(products: readonly DemandProduct[], by: RankBy): DemandProduct[] {
   return [...products].sort((a, b) => b[by] - a[by] || b.visits - a.visits || a.name.localeCompare(b.name));
+}
+
+/** A ranked number in words: time as "1m 20s", a count with its separators. */
+export function rankText(by: RankBy, n: number): string {
+  return by === "seconds" ? secondsText(n) : countText(Math.round(n));
+}
+
+/** The words after a ranked number, for example "50 opened". */
+export function rankUnit(by: RankBy): string {
+  return { visits: "opened", sizes: "picked a size", wanted: "wanted it", paid: "paid", seconds: "on page" }[by];
+}
+
+/** The rest of a product's path in one line, for its tile: "27 sizes · 12 wanted it · 2 paid". */
+export function stepsLine(p: DemandProduct): string {
+  return `${countOf(p.sizes, "size", "sizes")} · ${countText(p.wanted)} wanted it · ${countText(p.paid)} paid`;
+}
+
+/** The grid of options picked: one row per product, one column per size or colour, most picked first. */
+export type OptionGrid = {
+  columns: { key: string; kind: string; value: string }[];
+  rows: { slug: string; name: string; thumb: string | null; total: number; cells: Record<string, number> }[];
+  max: number;
+};
+
+export function optionGrid(options: readonly DemandOption[]): OptionGrid {
+  const totals = new Map<string, { kind: string; value: string; total: number }>();
+  const rows = new Map<string, OptionGrid["rows"][number]>();
+  let max = 0;
+  for (const o of options) {
+    const key = `${o.kind}:${o.value}`;
+    const col = totals.get(key) ?? { kind: o.kind, value: o.value, total: 0 };
+    col.total += o.visits;
+    totals.set(key, col);
+    const row = rows.get(o.slug) ?? { slug: o.slug, name: o.name, thumb: o.thumb_url ?? null, total: 0, cells: {} };
+    row.cells[key] = (row.cells[key] ?? 0) + o.visits;
+    row.total += o.visits;
+    rows.set(o.slug, row);
+    max = Math.max(max, row.cells[key]);
+  }
+  // Sizes before colours, each most picked first.
+  const columns = [...totals]
+    .sort(([, a], [, b]) => (a.kind === b.kind ? 0 : a.kind === "size" ? -1 : 1) || b.total - a.total || a.value.localeCompare(b.value))
+    .map(([key, c]) => ({ key, kind: c.kind, value: c.value }));
+  return { columns, rows: [...rows.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)), max };
+}
+
+/** How dark a grid cell is, 0 (none picked) to 5 (the most picked anywhere). */
+export function heatLevel(n: number, max: number): number {
+  if (n <= 0 || max <= 0) return 0;
+  return Math.max(1, Math.ceil((n / max) * 5));
+}
+
+/** Rows a ranked panel shows at a time on the Demand board, so the page stays short. */
+export const PANEL_PAGE = 8;
+
+/** The rows of one page, counted from 1. */
+export function pageRows<T>(rows: readonly T[], page: number, size: number = PANEL_PAGE): T[] {
+  return rows.slice((page - 1) * size, page * size);
 }
 
 /** Average seconds as "1m 20s" or "45s". Nothing to average shows "0s". */

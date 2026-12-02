@@ -1,12 +1,12 @@
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { authKeys } from "@/features/auth/api/keys";
 import type { SessionBody } from "@/features/auth/api/schemas";
 import { uploadTicketSchema } from "@/features/media/api/schemas";
 import { putFile } from "@/features/media/lib/put-file";
-import { ApiError, apiSend, apiUrl, noContent } from "@/lib/api/client";
+import { ApiError, apiGet, apiSend, apiUrl, noContent } from "@/lib/api/client";
 
-import { avatarSchema } from "./schemas";
+import { avatarSchema, orderAlertsSchema } from "./schemas";
 
 /** Shows the new picture everywhere at once (menu, account page), then checks with the server. */
 function showAvatar(qc: QueryClient, avatarUrl: string | null) {
@@ -50,4 +50,20 @@ export async function fetchAvatarBlob(signal?: AbortSignal): Promise<Blob> {
 /** Plain words for a failed save, from the server or the upload. */
 export function avatarError(e: unknown): string {
   return e instanceof Error && e.message ? e.message : "The picture could not be saved. Please try again.";
+}
+
+const orderAlertsKey = ["account", "order-alerts"] as const;
+
+/** Your own new order alert switch. */
+export function useOrderAlerts(enabled: boolean) {
+  return useQuery({ queryKey: orderAlertsKey, queryFn: ({ signal }) => apiGet("/v1/account/order-alerts", orderAlertsSchema, signal), enabled });
+}
+
+/** Switches your order alerts, showing the new state at once. */
+export function useSetOrderAlerts() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) => apiSend("PUT", "/v1/account/order-alerts", { on }, orderAlertsSchema),
+    onSuccess: (out) => qc.setQueryData(orderAlertsKey, out),
+  });
 }

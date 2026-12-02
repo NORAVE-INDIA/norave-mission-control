@@ -2,9 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { apiGet, apiSend } from "@/lib/api/client";
+import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
-import { cancelledSchema, countsSchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema } from "./schemas";
+import { cancelledSchema, countsSchema, todaySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema } from "./schemas";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -14,11 +14,17 @@ export const orderKeys = {
   details: () => [...orderKeys.all, "detail"] as const,
   detail: (id: string) => [...orderKeys.details(), id] as const,
   counts: () => [...orderKeys.all, "counts"] as const,
+  today: () => [...orderKeys.all, "today"] as const,
 };
 
 /** How many orders are in each state, for the tabs. */
 export function useOrderCounts() {
   return useQuery({ queryKey: orderKeys.counts(), queryFn: ({ signal }) => apiGet("/v1/orders/counts", countsSchema, signal) });
+}
+
+/** The dashboard's order tiles: today's orders and money, the queue, late, long on the road and refunds. */
+export function useOrdersToday(enabled: boolean) {
+  return useQuery({ queryKey: orderKeys.today(), queryFn: ({ signal }) => apiGet("/v1/orders/today", todaySchema, signal), enabled });
 }
 
 export type ShipBody = { courier: string; tracking: string; charge_paise: number | null; version: number };
@@ -76,5 +82,16 @@ export function useCancelOrder() {
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/cancel`, { reason }, cancelledSchema),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
+/** Where the piece labels print: six to an A4 sheet, or two to a 4 by 6 inch label. */
+export type LabelSheet = "a4" | "4x6";
+
+/** Downloads the order's piece labels (13c-5). A refusal (a product without its legal details) comes back as the
+ * server's own sentence. */
+export function usePieceLabels(orderId: string) {
+  return useMutation({
+    mutationFn: async (sheet: LabelSheet) => saveDownload(await apiDownload(`/v1/orders/${encodeURIComponent(orderId)}/piece-labels?sheet=${sheet}`)),
   });
 }
