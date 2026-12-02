@@ -5,7 +5,7 @@ import { useState } from "react";
 import {
   Archive, ArchiveRestore, ArrowLeftRight, ArrowRight, Ban, Barcode, BellRing, CalendarClock, CalendarDays, CalendarPlus, Check,
   ChevronDown, ChevronsLeft, CircleMinus, CircleStop, CircleX, Copy, DoorClosed, DoorOpen, Download, Eye, EyeOff, FileCheck, FileX,
-  FilterX, Globe, History, Image, Images, Import, IndianRupee, KeyRound, LayoutList, Link, LogIn, LogOut, PackageCheck, Pencil,
+  FilterX, Globe, History, Image, Images, Import, IndianRupee, KeyRound, LayoutList, Link, ListChecks, LogIn, LogOut, PackageCheck, Pencil,
   PlugZap, Plus, Power, PowerOff, RefreshCw, Replace, RotateCcw, Save, Search, SearchX, Send, SkipForward, SlidersHorizontal,
   Smartphone, StarOff, Tag, Trash2, Truck, Undo2, Upload, UserCheck, UserCog, UserMinus, UserPlus, UserX, WandSparkles, X,
   type LucideIcon,
@@ -48,7 +48,7 @@ const ICONS: Record<string, LucideIcon> = {
   enable: Power, disable: PowerOff,
   // Batches and stock
   "open reservations": DoorOpen, opening: DoorOpen, "new dispatch date": CalendarClock, "batch arrived": PackageCheck,
-  "mark dispatched": Truck, "mark as told": BellRing, marking: Check, unstar: StarOff, movements: ArrowLeftRight, history: History,
+  "pack the chosen": PackageCheck, "choose all on this page": ListChecks, "mark dispatched": Truck, "mark as told": BellRing, marking: Check, unstar: StarOff, movements: ArrowLeftRight, history: History,
   pictures: Images, "amazon sku": Barcode, today: CalendarDays,
 };
 

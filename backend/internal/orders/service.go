@@ -51,7 +51,9 @@ func NewService(d auth.DB) *Service { return &Service{db: d, q: dbq.New(d)} }
 
 // Row is one order in a list.
 type Row struct {
-	ID         string     `json:"id"`
+	ID string `json:"id"`
+	// Version is the order's version, for a change made from the list (packing together, 13b-4); 0 in a batch's list.
+	Version    int        `json:"version,omitempty"`
 	Number     string     `json:"number"`
 	Shopper    string     `json:"shopper"`
 	Email      string     `json:"email"`
@@ -325,7 +327,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 		out.Items = append(out.Items, Row{
 			ID: r.ID, Number: v(r.Number), Shopper: hide(r.ShipName, f.Contact), Email: hide(r.Email, f.Contact), Status: v(r.Status),
 			TotalPaise: v(r.TotalPaise), Pieces: r.Pieces, PayMethod: r.PayMethod, PayStatus: r.PayStatus,
-			IsTest: v(r.IsTest), CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt),
+			IsTest: v(r.IsTest), CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt), Version: int(v(r.Version)),
 			LeaveBy: dayOf(r.LeaveBy), Waiting: r.Waiting, WaitingBatch: r.WaitingBatch, Courier: r.Courier, Tracking: r.Awb,
 			ShippedAt: atOrNil(r.ShippedAt), DeliveredAt: atOrNil(r.DeliveredAt), HoldReason: r.HoldReason,
 			CancelRequestedAt: atOrNil(r.CancelRequestedAt), RoadDays: r.RoadDays, LongOnRoad: r.LongOnRoad, CameBack: r.CameBack,

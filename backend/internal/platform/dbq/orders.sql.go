@@ -1422,7 +1422,7 @@ func (q *Queries) OrdersExport(ctx context.Context, arg OrdersExportParams) ([]O
 const ordersList = `-- name: OrdersList :many
 
 SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name, '')::text AS ship_name,
-       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at,
+       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at, o.version,
        COALESCE((SELECT sum(l.quantity) FROM commerce.order_lines l WHERE l.order_id = o.id), 0)::int AS pieces,
        COALESCE(lp.method, '')::text AS pay_method, COALESCE(lp.status, '')::text AS pay_status,
        d.leave_by::date AS leave_by, COALESCE(d.waiting, false)::bool AS waiting, COALESCE(d.waiting_batch, 0)::int AS waiting_batch,
@@ -1483,6 +1483,7 @@ type OrdersListRow struct {
 	IsTest            *bool              `json:"is_test"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	PaidAt            pgtype.Timestamptz `json:"paid_at"`
+	Version           *int32             `json:"version"`
 	Pieces            int32              `json:"pieces"`
 	PayMethod         string             `json:"pay_method"`
 	PayStatus         string             `json:"pay_status"`
@@ -1537,6 +1538,7 @@ func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]Order
 			&i.IsTest,
 			&i.CreatedAt,
 			&i.PaidAt,
+			&i.Version,
 			&i.Pieces,
 			&i.PayMethod,
 			&i.PayStatus,

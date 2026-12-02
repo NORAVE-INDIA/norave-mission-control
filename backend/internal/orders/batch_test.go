@@ -82,6 +82,8 @@ func TestIsLongRoute(t *testing.T) {
 		{http.MethodPost, "/v1/orders/abc/cancel", true},
 		{http.MethodPost, "/v1/batches/abc/refund-orders", true},
 		{http.MethodPost, "/v1/orders/abc/refund-after-left", true},
+		{http.MethodPost, "/v1/orders/pack-many", true},
+		{http.MethodGet, "/v1/orders/pack-many", false},
 		{http.MethodGet, "/v1/orders/abc/cancel", false},
 		{http.MethodPost, "/v1/batches/abc/call-off", false},
 		{http.MethodPost, "/v1/orders//cancel", false},
