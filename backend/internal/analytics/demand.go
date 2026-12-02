@@ -103,14 +103,14 @@ type Today struct {
 // audienceBy is every way the audience can be split.
 var audienceBy = map[string]bool{"source": true, "campaign": true, "city": true, "device": true, "hour": true, "weekday": true}
 
-// demandRange is the board's range: whole IST days, at most 90 because raw events are kept 90 days.
+// demandRange is the board's range: whole IST days, at most six months because raw events are kept that long.
 func (s *Service) demandRange(from, to string) (time.Time, time.Time, error) {
 	f, t, err := s.dayRange(from, to)
 	if err != nil {
 		return f, t, err
 	}
 	if t.Sub(f) > funnelDays*24*time.Hour {
-		return f, t, invalid(map[string]string{"to": "Choose 90 days or less. The steps are kept for 90 days."})
+		return f, t, invalid(map[string]string{"to": tooLong})
 	}
 	return f, t, nil
 }

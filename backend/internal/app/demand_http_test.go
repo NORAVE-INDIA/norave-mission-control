@@ -223,9 +223,9 @@ func TestDemandHTTP(t *testing.T) {
 	})
 
 	t.Run("ranges", func(t *testing.T) {
-		long := "?from=" + day.AddDate(0, 0, -40).Format("2006-01-02") + "&to=" + day.AddDate(0, 0, 60).Format("2006-01-02")
+		long := "?from=" + day.AddDate(0, 0, -100).Format("2006-01-02") + "&to=" + day.AddDate(0, 0, 100).Format("2006-01-02")
 		if r := owner.b.get("/v1/analytics/demand" + long); r.code != 400 || r.errCode() != "VALIDATION" {
-			t.Errorf("over 90 days: %d %s", r.code, r.body)
+			t.Errorf("over six months: %d %s", r.code, r.body)
 		}
 		r := owner.b.get("/v1/analytics/today")
 		mustCode(t, "today", r, 200, "")

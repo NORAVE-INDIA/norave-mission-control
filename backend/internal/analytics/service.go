@@ -27,9 +27,13 @@ const (
 	feedSize   = 50 // lines in the live feed, as many as the screen shows
 	namesTTL   = 30 * time.Second
 	maxDays    = 400
-	// funnelDays is how long raw events are kept, so a longer funnel range would cut the later steps.
-	funnelDays = 90
+	// funnelDays is how long the store keeps raw events (EventKeepDays in the store), so a longer range would cut
+	// the later steps. Six months, decided 2026-12-02.
+	funnelDays = 186
 )
+
+// tooLong is the refusal of a range longer than the steps are kept.
+const tooLong = "Choose 6 months or less. The steps are kept for 6 months."
 
 // ist is the store's day: every range the screens ask for is whole days in this zone.
 var ist = time.FixedZone("IST", 5*3600+30*60)
@@ -382,7 +386,7 @@ func (s *Service) Funnel(ctx context.Context, from, to string) (Funnel, error) {
 		return Funnel{}, err
 	}
 	if t.Sub(f) > funnelDays*24*time.Hour {
-		return Funnel{}, invalid(map[string]string{"to": "Choose 90 days or less. The steps are kept for 90 days."})
+		return Funnel{}, invalid(map[string]string{"to": tooLong})
 	}
 	row, err := s.q.AnalyticsFunnel(ctx, dbq.AnalyticsFunnelParams{FromAt: f, ToAt: t})
 	if err != nil {
