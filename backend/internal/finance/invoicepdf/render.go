@@ -65,7 +65,34 @@ func titleOf(d Doc) string {
 	if d.Specimen {
 		return "Test, not a tax invoice"
 	}
+	if d.Credit != nil {
+		return "Credit note " + d.Credit.Number
+	}
 	return "Tax invoice " + d.Number
+}
+
+// subjectOf is the kind of document, for the PDF's own details.
+func subjectOf(d Doc) string {
+	if d.Credit != nil {
+		return "Credit note"
+	}
+	return "Tax invoice"
+}
+
+// createdAt is when the document was made: the credit note's own time, else the invoice's.
+func createdAt(d Doc) time.Time {
+	if d.Credit != nil {
+		return d.Credit.IssuedAt
+	}
+	return d.IssuedAt
+}
+
+// totalLabel names the total: what the invoice comes to, or what a credit note gives back.
+func totalLabel(d Doc) string {
+	if d.Credit != nil {
+		return "Total credited"
+	}
+	return "Total"
 }
 
 // Render prints the invoice.
@@ -78,10 +105,10 @@ func Render(d Doc) ([]byte, error) {
 	pdf.SetInfo(gopdf.PdfInfo{
 		Title:        titleOf(d),
 		Author:       firstOf(d.Seller.LegalName, d.Seller.TradeName),
-		Subject:      "Tax invoice",
+		Subject:      subjectOf(d),
 		Creator:      "NORAVE Mission Control",
 		Producer:     "NORAVE Mission Control",
-		CreationDate: d.IssuedAt.In(ist).Truncate(time.Second),
+		CreationDate: createdAt(d).In(ist).Truncate(time.Second),
 	})
 	for _, fam := range fontOrder {
 		data, err := fontFiles.ReadFile(fontsByFamily[fam])
@@ -238,7 +265,7 @@ func (p *page) title() string {
 	if p.d.Specimen {
 		return "Test, not a tax invoice"
 	}
-	return "Tax invoice"
+	return subjectOf(p.d)
 }
 
 // header is the lockup: the diamond over the wordmark with ESTD 2026, the same as the store's header.
@@ -268,6 +295,11 @@ func (p *page) facts() {
 	}
 	p.label(margin, y+28, contentW-factsW-16, copy, gopdf.Left)
 	rows := [][2]string{{"Invoice number", p.d.Number}, {"Invoice date", day(p.d.Date)}}
+	if c := p.d.Credit; c != nil {
+		// A credit note: its own number and date first, then the invoice it reduces and why (Rule 53(1A)).
+		rows = [][2]string{{"Credit note number", c.Number}, {"Credit note date", day(c.Date)}, {"Against invoice", p.d.Number},
+			{"Invoice date", day(p.d.Date)}, {"Reason", c.Reason}}
+	}
 	if p.d.Reference != "" {
 		rows = append(rows, [2]string{p.d.ReferenceLabel, p.d.Reference})
 	}
@@ -465,7 +497,7 @@ func (p *page) totals() {
 	p.pdf.SetStrokeColor(0, 0, 0)
 	p.pdf.Line(x, y, pageW-margin, y)
 	y += 9
-	p.label(x, y+5, boxW/2, "Total", gopdf.Left)
+	p.label(x, y+5, boxW/2, totalLabel(p.d), gopdf.Left)
 	p.font(serif, 16, 0, ink)
 	p.text(x+boxW/2, y, boxW/2, catalog.FormatRupees(t.TotalPaise), gopdf.Right)
 	p.y += h + 6

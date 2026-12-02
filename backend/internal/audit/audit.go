@@ -163,6 +163,7 @@ const (
 	ActionInvoiceDraftSaved = "invoice.draft_saved"
 	ActionInvoiceIssued     = "invoice.issued"
 	ActionInvoiceCancelled  = "invoice.cancelled"
+	ActionCreditNoteIssued  = "invoice.credit_note_issued"
 	ActionInvoiceDiscarded  = "invoice.discarded"
 	ActionInvoiceDownloaded = "invoice.downloaded"
 	ActionInvoiceEmailed    = "invoice.emailed"

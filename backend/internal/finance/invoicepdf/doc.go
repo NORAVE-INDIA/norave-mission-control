@@ -82,4 +82,15 @@ type Doc struct {
 	HSN            []gst.HSNRow
 	Notes          string
 	Specimen       bool // a test order's look at its invoice: marked as a test, never a tax invoice
+	// Credit, when set, prints a credit note against this invoice (13b-3d): its own number and date, the invoice it
+	// reduces and the reason, with the invoice's lines and totals as the amounts credited.
+	Credit *Credit
+}
+
+// Credit is a credit note's own facts (Rule 53(1A)).
+type Credit struct {
+	Number   string
+	Date     string // YYYY-MM-DD
+	Reason   string
+	IssuedAt time.Time // written as the PDF's creation date
 }

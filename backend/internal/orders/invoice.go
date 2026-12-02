@@ -149,3 +149,25 @@ func (s *Service) InvoicePDF(ctx context.Context, a Actor, id string, view bool)
 	}
 	return s.inv.Download(ctx, invoiceActor(a), ref.ID, view)
 }
+
+// CreditNotePDF answers the credit note of an order refunded after it left us (13b-3d).
+func (s *Service) CreditNotePDF(ctx context.Context, id string) (invoice.PDF, error) {
+	if !uuidRe.MatchString(id) || s.inv == nil {
+		return invoice.PDF{}, notFound()
+	}
+	o, err := s.q.OrderGet(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && o.Number == nil) {
+		return invoice.PDF{}, notFound()
+	}
+	if err != nil {
+		return invoice.PDF{}, fmt.Errorf("read order: %w", err)
+	}
+	ref, err := s.inv.OfOrder(ctx, v(o.Number))
+	if err != nil {
+		return invoice.PDF{}, err
+	}
+	if ref == nil || ref.CreditNote == nil {
+		return invoice.PDF{}, problem(http.StatusNotFound, "NO_CREDIT_NOTE", "This order has no credit note. One is made when it is refunded after it left us.")
+	}
+	return s.inv.CreditNotePDF(ctx, ref.CreditNote.ID)
+}

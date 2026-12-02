@@ -160,6 +160,18 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		}
 		sendPDF(w, p, open)
 	})
+	// The order's credit note (13b-3d), for the same people as its invoice.
+	view.With(canInvoice).Get("/orders/{id}/credit-note", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		open := r.URL.Query().Get("view") == "1"
+		p, err := s.CreditNotePDF(ctx, chi.URLParam(r, "id"))
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		sendPDF(w, p, open)
+	})
 	// Pack, dispatch and delivered (S10a1-1): owners, admins and operations.
 	fulfil := view.With(auth.Require(auth.PermOrdersFulfil))
 	// The piece labels for the boxes (13c-5): the people who pack, as a download. ?sheet=4x6 for a label printer, else A4.
