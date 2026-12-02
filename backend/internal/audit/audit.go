@@ -36,6 +36,7 @@ const (
 	ActionPasswordSet        = "team.password_set"
 	ActionOrderCancelled     = "orders.cancelled_refunded"
 	ActionOrderPacked        = "order.packed"
+	ActionParcelRecorded     = "order.parcel_recorded"
 	ActionOrderShipped       = "order.shipped"
 	ActionOrderDelivered     = "order.delivered"
 	ActionTrackingCorrected  = "order.tracking_corrected"

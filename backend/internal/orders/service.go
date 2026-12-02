@@ -206,8 +206,10 @@ type Detail struct {
 	Timeline    []Event   `json:"timeline"`
 	Emails      []Email   `json:"emails"`
 	// Hold is set while the order is held (13b-2a). Notes are the team's own, only for people who see contact details.
-	Hold  *Hold  `json:"hold"`
-	Notes []Note `json:"notes"`
+	Hold *Hold `json:"hold"`
+	// Box is the box it went out in (13b-3b), once packed.
+	Box   *BoxInfo `json:"box"`
+	Notes []Note   `json:"notes"`
 	// States is the state list for the address form, only while the address can still be changed (13b-2b).
 	States []gst.State `json:"states,omitempty"`
 	// Invoice is the order's invoice, issued at packing (13c-1); only for people who pack or keep the invoices.
@@ -472,6 +474,9 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		return Detail{}, err
 	}
 	if err := s.orderTickets(ctx, &d); err != nil {
+		return Detail{}, err
+	}
+	if err := s.boxOf(ctx, &d); err != nil {
 		return Detail{}, err
 	}
 	if err := s.holdAndNotes(ctx, &d, withContact); err != nil {

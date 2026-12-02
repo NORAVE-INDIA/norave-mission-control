@@ -191,7 +191,10 @@ func (s *Service) move(ctx context.Context, id, from, to string, check, same fun
 // Pack marks a paid order packed once every piece is there: a pre-order piece waits until its batch has arrived. A
 // real order's invoice is issued in the same save; when it cannot be made (a product without its HSN code, no seller
 // details yet) Pack is refused with the reason and nothing changes.
-func (s *Service) Pack(ctx context.Context, a Actor, id string, version int) (Moved, error) {
+func (s *Service) Pack(ctx context.Context, a Actor, id string, version int, box Box) (Moved, error) {
+	if err := box.check(); err != nil {
+		return Moved{}, err
+	}
 	var in *invoice.Input
 	var invID, invNumber string
 	m, err := s.move(ctx, id, "paid", "packed", func(o dbq.OrderForFulfilRow) error {
@@ -218,7 +221,10 @@ func (s *Service) Pack(ctx context.Context, a Actor, id string, version int) (Mo
 		if err != nil {
 			return 0, err
 		}
-		after := map[string]any{"number": v(o.Number), "status": "packed"}
+		if err := saveBox(ctx, q, a, id, box); err != nil {
+			return 0, err
+		}
+		after := map[string]any{"number": v(o.Number), "status": "packed", "parcel": box.audit()}
 		if in != nil {
 			if invID, invNumber, err = s.inv.IssueForOrder(ctx, q, invoiceActor(a), *in); err != nil {
 				return 0, err
