@@ -42,5 +42,7 @@ func orderAlertsJob(ctx context.Context) error {
 	_, err = s.SendAlerts(ctx, m.Sender, m.From, cfg.PublicBaseURL)
 	// Requests to cancel (S10a1-2) go to the same people, in the same run.
 	_, cerr := s.SendCancelAlerts(ctx, m.Sender, m.From, cfg.PublicBaseURL)
-	return errors.Join(err, cerr)
+	// New Help with this order tickets (S10a1-3) too.
+	_, terr := s.SendTicketAlerts(ctx, m.Sender, m.From, cfg.PublicBaseURL)
+	return errors.Join(err, cerr, terr)
 }

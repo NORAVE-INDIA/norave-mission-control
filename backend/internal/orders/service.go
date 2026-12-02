@@ -216,6 +216,8 @@ type Detail struct {
 	TrackKey string `json:"track_key"`
 	// CancelRequests are the shopper's requests to cancel, the newest first (S10a1-2).
 	CancelRequests []CancelRequest `json:"cancel_requests"`
+	// Tickets are Help with this order on it, the newest first (S10a1-3).
+	Tickets []OrderTicket `json:"tickets"`
 }
 
 // Parcel is the parcel's progress for the team: our step, the expected day, when the store last heard, and every
@@ -463,6 +465,9 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		d.Emails = append(d.Emails, Email{Kind: v(m.Kind), Status: v(m.Status), At: at(m.At)})
 	}
 	if err := s.requests(ctx, &d); err != nil {
+		return Detail{}, err
+	}
+	if err := s.orderTickets(ctx, &d); err != nil {
 		return Detail{}, err
 	}
 	if err := s.holdAndNotes(ctx, &d, withContact); err != nil {

@@ -71,6 +71,7 @@ var emailKinds = append([]emailKind{
 var (
 	orderNumberDetail  = emailDetail{Name: "order_number", Label: "Order number", Sample: "NRV-1042"}
 	customerNameDetail = emailDetail{Name: "customer_name", Label: "Customer name", Sample: "Harpreet Kaur"}
+	ticketNumberDetail = emailDetail{Name: "ticket_number", Label: "Ticket number", Sample: "T-1001"}
 )
 
 var orderEmailKinds = []emailKind{
@@ -108,6 +109,27 @@ var orderEmailKinds = []emailKind{
 		Subject: "Your order {order_number} goes ahead",
 		Body:    "Your order goes ahead.\n\nYour order is no longer being cancelled, so we are preparing it as planned. We email you when it leaves us, with its tracking number.",
 		Details: []emailDetail{orderNumberDetail, customerNameDetail},
+	},
+	{
+		Key: "order_ticket_opened", Title: "Help request received email",
+		When:    "Sent at once when a shopper asks for help with an order: the ticket number and the 48 hour promise, the acknowledgement the E-Commerce Rules ask for. The store sets the first paragraph as the email's title.",
+		Subject: "We have your message about order {order_number}",
+		Body:    "We have your message.\n\nYour ticket number is {ticket_number}. We reply within 48 hours, by email and on your order page.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail, ticketNumberDetail},
+	},
+	{
+		Key: "order_ticket_reply", Title: "Help reply email",
+		When:    "Sent when the team replies on a ticket in Complaints. The store sets the first paragraph as the email's title.",
+		Subject: "A reply about order {order_number}, ticket {ticket_number}",
+		Body:    "We have replied.\n\n{reply}\n\nYou can answer on your order page.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail, ticketNumberDetail, {Name: "reply", Label: "The reply", Sample: "We are sorry the belt arrived scratched. A new one leaves us tomorrow.", Max: 2000, Required: true}},
+	},
+	{
+		Key: "order_ticket_closed", Title: "Help closed email",
+		When:    "Sent when the team closes a ticket with its outcome. The store sets the first paragraph as the email's title.",
+		Subject: "Ticket {ticket_number} for order {order_number} is closed",
+		Body:    "Your ticket is closed.\n\n{outcome}\n\nIf you need anything more, choose Help with this order on your order page.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail, ticketNumberDetail, {Name: "outcome", Label: "Outcome", Sample: "A new belt was sent and arrived on 9 Dec 2026.", Max: 500, Required: true}},
 	},
 	{
 		Key: "order_shipped", Title: "On its way email",
