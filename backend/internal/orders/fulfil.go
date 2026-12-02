@@ -323,6 +323,18 @@ func (s *Service) Deliver(ctx context.Context, a Actor, id, on string, version i
 	}
 	var notice string
 	m, err := s.move(ctx, id, "shipped", "delivered", nil, nil, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
+		// Came back to us (13b-3c): a person cannot mark it delivered while it is back with us; the courier's own
+		// delivered scan says it reached the shopper after all, and settles the mark.
+		if _, err := q.OpenParcelReturn(ctx, id); err == nil {
+			if a != CourierActor {
+				return 0, problem(http.StatusConflict, "BACK_WITH_US", "This parcel came back to us. Send it again, or take back the mark if it was a mistake.")
+			}
+			if _, err := q.SettleParcelReturn(ctx, dbq.SettleParcelReturnParams{OrderID: id, How: "delivered", ByName: a.Name}); err != nil {
+				return 0, err
+			}
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return 0, err
+		}
 		n, err := q.DeliverOrder(ctx, dbq.DeliverOrderParams{OrderID: id, Actor: actorOf(a), DeliveredOn: dateOf(day), ExpectedVersion: int32(version)}) //nolint:gosec // a small version number
 		if err != nil {
 			return 0, err

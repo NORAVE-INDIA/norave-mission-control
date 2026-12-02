@@ -96,12 +96,31 @@ func TestCameBackHTTP(t *testing.T) {
 		if !hasNews(owner) || hasNews(ops) {
 			t.Errorf("the dot should be for the partner, not the person who marked it")
 		}
+		// A person cannot mark it delivered while it is back with us.
+		mustCode(t, "deliver while back", post(ops, "deliver", map[string]any{"delivered_on": e.queryStr(`SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date::text`), "version": int(got.num("version"))}), 409, "BACK_WITH_US")
+	})
+
+	t.Run("a mark made by mistake is taken back, and the parcel is on its way as before", func(t *testing.T) {
+		mustCode(t, "take back", post(ops, "came-back/undo", nil), 200, "")
+		if got := read(); got.json["came_back"] != nil {
+			t.Errorf("mark still shown: %s", got.body)
+		}
+		if listed()["long_on_road"] != true {
+			t.Errorf("taken back, it is long on the road again")
+		}
+		mustCode(t, "take back again", post(ops, "came-back/undo", nil), 409, "NOT_BACK")
+		mustCode(t, "came back again", post(ops, "came-back", map[string]any{"reason": "not_at_home"}), 200, "")
 	})
 
 	t.Run("send again gives a new tracking number, settles the mark and starts its time on the road again", func(t *testing.T) {
-		v := int(read().num("version"))
+		// The courier tries again with the same number: only the mark is settled.
 		old := read().str("tracking")
-		mustCode(t, "same number", post(ops, "send-again", map[string]any{"courier": "DTDC", "tracking": old, "version": v}), 422, "VALIDATION")
+		mustCode(t, "same number", post(ops, "send-again", map[string]any{"courier": "DTDC", "tracking": old, "version": int(read().num("version"))}), 200, "")
+		if got := read(); got.json["came_back"] != nil || !strings.EqualFold(got.str("tracking"), old) {
+			t.Errorf("after send again with the same number: %s", got.body)
+		}
+		mustCode(t, "came back a third time", post(ops, "came-back", map[string]any{"reason": "wrong_address"}), 200, "")
+		v := int(read().num("version"))
 		again := "TEST" + strings.ToUpper(randHex(5))
 		mustCode(t, "send again", post(ops, "send-again", map[string]any{"courier": "DTDC", "tracking": again, "version": v}), 200, "")
 		got := read()

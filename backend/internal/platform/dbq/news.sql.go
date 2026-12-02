@@ -490,7 +490,7 @@ const newsParcelsBack = `-- name: NewsParcelsBack :many
 SELECT pr.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, pr.created_by_name::text AS by_name,
        pr.created_at::timestamptz AS at
 FROM ops.parcel_returns pr JOIN commerce.orders o ON o.id = pr.order_id
-WHERE pr.settled_at IS NULL AND pr.created_at >= $1::timestamptz
+WHERE pr.settled_at IS NULL AND o.status = 'shipped' AND pr.created_at >= $1::timestamptz
   AND pr.created_by IS DISTINCT FROM $2::uuid
   AND ($3::bool OR NOT o.is_test)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s

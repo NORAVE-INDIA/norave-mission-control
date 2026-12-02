@@ -48,6 +48,8 @@ WHERE (sqlc.narg(status)::text IS NULL
 -- longest on the road first. Every other list is newest first.
 ORDER BY CASE WHEN sqlc.narg(status)::text = 'paid' THEN d.leave_by END ASC NULLS LAST,
          CASE WHEN sqlc.narg(status)::text = 'paid' THEN o.created_at END ASC,
+         -- Back with us (no road start) first, they wait on us; then the longest on the road (13b-3c).
+         CASE WHEN sqlc.narg(status)::text = 'shipped' THEN ops.road_start(o.id, o.shipped_at) END ASC NULLS FIRST,
          CASE WHEN sqlc.narg(status)::text = 'shipped' THEN o.shipped_at END ASC,
          o.created_at DESC, o.id DESC
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;

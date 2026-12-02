@@ -313,6 +313,12 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		defer cancel()
 		reply(w, r, map[string]bool{"ok": true}, s.MarkCameBack(ctx, actor(r), chi.URLParam(r, "id"), in))
 	})
+	fulfil.Post("/orders/{id}/came-back/undo", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.TakeBackMark(ctx, actor(r), chi.URLParam(r, "id"))
+		reply(w, r, out, err)
+	})
 	fulfil.Post("/orders/{id}/send-again", func(w http.ResponseWriter, r *http.Request) {
 		var in TrackingInput
 		if !httpapi.Decode(w, r, &in) {

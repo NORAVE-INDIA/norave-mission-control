@@ -1458,6 +1458,8 @@ WHERE ($1::text IS NULL
                                         OR o.ship_name ILIKE '%' || $2::text || '%')))
 ORDER BY CASE WHEN $1::text = 'paid' THEN d.leave_by END ASC NULLS LAST,
          CASE WHEN $1::text = 'paid' THEN o.created_at END ASC,
+         -- Back with us (no road start) first, they wait on us; then the longest on the road (13b-3c).
+         CASE WHEN $1::text = 'shipped' THEN ops.road_start(o.id, o.shipped_at) END ASC NULLS FIRST,
          CASE WHEN $1::text = 'shipped' THEN o.shipped_at END ASC,
          o.created_at DESC, o.id DESC
 LIMIT $5::int OFFSET $4::int

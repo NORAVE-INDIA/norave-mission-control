@@ -128,7 +128,7 @@ LIMIT 100;
 SELECT pr.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, pr.created_by_name::text AS by_name,
        pr.created_at::timestamptz AS at
 FROM ops.parcel_returns pr JOIN commerce.orders o ON o.id = pr.order_id
-WHERE pr.settled_at IS NULL AND pr.created_at >= sqlc.arg(since)::timestamptz
+WHERE pr.settled_at IS NULL AND o.status = 'shipped' AND pr.created_at >= sqlc.arg(since)::timestamptz
   AND pr.created_by IS DISTINCT FROM sqlc.arg(staff_id)::uuid
   AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s

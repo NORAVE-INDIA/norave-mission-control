@@ -90,6 +90,7 @@ function SendAgain({ order, onClose, onDone }: { order: OrderDetail; onClose: ()
  * Everyone who sees the order sees the mark; only owners, admins and operations act, and the rest are told why. */
 export function CameBackPart({ order, allowed, onDone }: { order: OrderDetail; allowed: boolean; onDone: Done }) {
   const [open, setOpen] = useState<"mark" | "send" | null>(null);
+  const undo = useOrderStep<Record<string, never>>("came-back/undo");
   const back = order.came_back;
   if (order.status !== "shipped" || (!back && !allowed)) return null;
   return (
@@ -113,9 +114,20 @@ export function CameBackPart({ order, allowed, onDone }: { order: OrderDetail; a
         {allowed ? (
           <div className="flex flex-wrap gap-2">
             {back ? (
-              <Button type="button" className="h-11 px-4 sm:h-9" onClick={() => setOpen("send")}>
-                Send again
-              </Button>
+              <>
+                <Button type="button" className="h-11 px-4 sm:h-9" onClick={() => setOpen("send")}>
+                  Send again
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-11 px-3 sm:h-9"
+                  disabled={undo.isPending}
+                  onClick={() => undo.mutate({ id: order.id, body: {} }, { onSuccess: () => onDone("Mark taken back. The parcel is on its way as before.") })}
+                >
+                  {undo.isPending ? "Saving" : "Take back the mark"}
+                </Button>
+              </>
             ) : (
               <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" onClick={() => setOpen("mark")}>
                 Came back to us
