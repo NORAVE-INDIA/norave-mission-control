@@ -19,9 +19,10 @@ import { formatDateIst, formatStamp } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
-import { type ShipBody, type TrackingBody, useOrderStep } from "../api/hooks";
+import { type BoxBody, type ShipBody, type TrackingBody, useOrderStep } from "../api/hooks";
 import type { Line, OrderDetail } from "../api/schemas";
 import { piecesText, todayIst } from "../lib/orders";
+import { BoxFields, BoxLine, boxBody, EMPTY_BOX } from "./order-box";
 import { HoldBar } from "./order-hold";
 import { type Done, type Errors, errorsOf, FieldNote } from "./order-parts";
 
@@ -57,13 +58,14 @@ function PieceCheck({ line, checked, disabled, onChange }: { line: Line; checked
 function PackStep({ order, allowed, onDone }: { order: OrderDetail; allowed: boolean; onDone: Done }) {
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Errors>({});
-  const pack = useOrderStep<{ version: number }>("pack");
+  const [box, setBox] = useState(EMPTY_BOX);
+  const pack = useOrderStep<{ version: number; box: BoxBody }>("pack");
   const waiting = order.lines.filter((l) => !l.arrived);
   const all = order.lines.every((l) => ticked[l.id]);
   const submit = () => {
     setErrors({});
     pack.mutate(
-      { id: order.id, body: { version: order.version } },
+      { id: order.id, body: { version: order.version, box: boxBody(box) } },
       {
         onSuccess: (m) => onDone(m.invoice_number ? `Packed, with tax invoice ${m.invoice_number}. Print it from Invoice below.` : "Packed. It now waits in Packed to be dispatched."),
         onError: (e) => setErrors(errorsOf(e)),
@@ -80,6 +82,7 @@ function PackStep({ order, allowed, onDone }: { order: OrderDetail; allowed: boo
           <PieceCheck key={l.id} line={l} checked={Boolean(ticked[l.id])} disabled={!allowed || pack.isPending} onChange={(v) => setTicked((t) => ({ ...t, [l.id]: v }))} />
         ))}
       </ul>
+      {allowed ? <BoxFields value={box} onChange={setBox} errors={errors} disabled={pack.isPending} /> : null}
       {waiting.length > 0 ? <Note tone="danger">This order can be packed once {batchLabel(waiting[0].batch_number)} has arrived and is received under Batches.</Note> : null}
       {errors.form ? <Note tone="danger">{errors.form}</Note> : null}
       {allowed ? (
@@ -322,6 +325,7 @@ export function FulfilPart({ order, onDone }: { order: OrderDetail; onDone: Done
         {order.status === "packed" && !order.hold ? <ShipStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "shipped" ? <ShippedStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "delivered" ? <ParcelFacts order={order} /> : null}
+        {order.status !== "paid" ? <BoxLine order={order} allowed={allowed} onDone={onDone} /> : null}
       </div>
     </section>
   );
