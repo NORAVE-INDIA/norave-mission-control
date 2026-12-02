@@ -396,5 +396,11 @@ ON CONFLICT (order_id) DO UPDATE SET weight_g = EXCLUDED.weight_g, length_cm = E
 
 -- name: OrderBox :one
 SELECT weight_g::int AS weight_g, length_cm::int AS length_cm, width_cm::int AS width_cm, height_cm::int AS height_cm,
-       box_by_name::text AS box_by_name, box_at::timestamptz AS box_at
+       box_by_name::text AS box_by_name, box_at::timestamptz AS box_at,
+       COALESCE(photo_key, '')::text AS photo_key, COALESCE(photo_by_name, '')::text AS photo_by_name, photo_at
 FROM ops.order_parcels WHERE order_id = sqlc.arg(order_id)::uuid AND weight_g IS NOT NULL;
+
+-- name: SaveBoxPhoto :execrows
+-- The packing photo (13b-3b), on a box already recorded; answers 0 when there is no box yet.
+UPDATE ops.order_parcels SET photo_key = sqlc.arg(photo_key)::text, photo_by_name = sqlc.arg(by_name)::text, photo_at = now(), updated_at = now()
+WHERE order_id = sqlc.arg(order_id)::uuid AND weight_g IS NOT NULL;

@@ -1,7 +1,14 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"io"
+	"mime/multipart"
+	"net/http"
 	"path/filepath"
 	"testing"
 
@@ -88,5 +95,43 @@ func TestOrderBoxHTTP(t *testing.T) {
 		}
 		mustCode(t, "too heavy", ops.b.put("/v1/orders/"+one+"/box", map[string]any{"weight_g": 60000, "length_cm": 30, "width_cm": 20, "height_cm": 12}), 422, "VALIDATION")
 		mustCode(t, "not packed yet", ops.b.put("/v1/orders/"+waiting+"/box", fixed), 409, "NOT_PACKED")
+	})
+
+	t.Run("a packing photo is kept privately and shown only to people who see the address", func(t *testing.T) {
+		pic := image.NewRGBA(image.Rect(0, 0, 40, 30))
+		for x := 0; x < 40; x++ {
+			pic.Set(x, x%30, color.RGBA{R: 200, A: 255})
+		}
+		var jpg bytes.Buffer
+		_ = jpeg.Encode(&jpg, pic, nil)
+		upload := func(p *person, id string, data []byte) *resp {
+			var body bytes.Buffer
+			w := multipart.NewWriter(&body)
+			part, _ := w.CreateFormFile("file", "box.jpg")
+			_, _ = part.Write(data)
+			_ = w.Close()
+			return p.b.call("POST", "/v1/orders/"+id+"/box/photo", nil, func(r *http.Request) {
+				r.Header.Set("Content-Type", w.FormDataContentType())
+				r.Body = io.NopCloser(bytes.NewReader(body.Bytes()))
+				r.ContentLength = int64(body.Len())
+			})
+		}
+		if r := upload(viewer, one, jpg.Bytes()); r.code != 403 {
+			t.Errorf("viewer adds a photo: %d, want 403", r.code)
+		}
+		mustCode(t, "not a picture", upload(ops, one, []byte("not a picture at all")), 422, "VALIDATION")
+		mustCode(t, "no box yet", upload(ops, waiting, jpg.Bytes()), 409, "NOT_PACKED")
+		r := upload(ops, one, jpg.Bytes())
+		mustCode(t, "add the photo", r, 200, "")
+		if got := read(one); got.str("box", "photo_by") != ops.name || got.json["box"].(map[string]any)["has_photo"] != true {
+			t.Errorf("box after the photo: %s", got.body)
+		}
+		shown := ops.b.get("/v1/orders/" + one + "/box/photo")
+		if shown.code != 200 || shown.header.Get("Content-Type") != "image/jpeg" || shown.header.Get("Cache-Control") != "private, no-store" {
+			t.Errorf("photo for operations: %d %s %s", shown.code, shown.header.Get("Content-Type"), shown.header.Get("Cache-Control"))
+		}
+		if r := viewer.b.get("/v1/orders/" + one + "/box/photo"); r.code != 403 {
+			t.Errorf("viewer sees the photo: %d, want 403 (the label shows the address)", r.code)
+		}
 	})
 }

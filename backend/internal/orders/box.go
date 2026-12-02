@@ -40,6 +40,10 @@ type BoxInfo struct {
 	Box
 	By string    `json:"by"`
 	At time.Time `json:"at"`
+	// The packing photo, when one was added; the picture itself is served only to people who see the address.
+	HasPhoto bool       `json:"has_photo"`
+	PhotoBy  string     `json:"photo_by"`
+	PhotoAt  *time.Time `json:"photo_at"`
 }
 
 // check answers the fields to fix, or nil.
@@ -86,8 +90,7 @@ func (s *Service) boxOf(ctx context.Context, d *Detail) error {
 	if err != nil {
 		return fmt.Errorf("order box: %w", err)
 	}
-	d.Box = &BoxInfo{Box: boxOfRow(p),
-		By: p.BoxByName, At: p.BoxAt.UTC()}
+	d.Box = &BoxInfo{Box: boxOfRow(p), By: p.BoxByName, At: p.BoxAt.UTC(), HasPhoto: p.PhotoKey != "", PhotoBy: p.PhotoByName, PhotoAt: p.PhotoAt}
 	return nil
 }
 

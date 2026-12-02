@@ -41,6 +41,9 @@ type Service struct {
 	post StorePost
 	inv  *invoice.Service   // nil: Pack makes no invoice (tests of other steps)
 	out  *outbox.Dispatcher // sends the store's notices right after the save; nil leaves them to the scheduled tick
+	// files and bucket keep packing photos in the private bucket (13b-3b); nil leaves photos off.
+	files  invoice.Files
+	bucket string
 }
 
 // NewService builds the service.
