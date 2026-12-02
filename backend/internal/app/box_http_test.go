@@ -124,7 +124,16 @@ func TestOrderBoxHTTP(t *testing.T) {
 		mustCode(t, "no box yet", upload(ops, waiting, jpg.Bytes()), 409, "NOT_PACKED")
 		r := upload(ops, strings.ToUpper(one), jpg.Bytes()) // an address typed in capitals works too
 		mustCode(t, "add the photo", r, 200, "")
+		// Replacing it removes the old file from the private bucket: each one shows the shopper's address.
+		first := e.queryStr(`SELECT photo_key FROM ops.order_parcels WHERE order_id = $1::uuid`, one)
 		mustCode(t, "replace the photo", upload(ops, one, jpg.Bytes()), 200, "")
+		_, bucket := e.media.Private()
+		if second := e.queryStr(`SELECT photo_key FROM ops.order_parcels WHERE order_id = $1::uuid`, one); second == first {
+			t.Fatalf("the photo key did not change: %s", second)
+		}
+		if _, err := e.store.Head(context.Background(), bucket, first); err == nil {
+			t.Errorf("the replaced photo %s is still in the private bucket", first)
+		}
 		if got := read(one); got.str("box", "photo_by") != ops.name || got.json["box"].(map[string]any)["has_photo"] != true {
 			t.Errorf("box after the photo: %s", got.body)
 		}
