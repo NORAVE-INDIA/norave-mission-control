@@ -60,7 +60,7 @@ const DeadRow = memo(function DeadRow({ item, busy, canManage, onSettle }: RowPr
         ) : null}
       </div>
       {/* Its news is seen once the details are open (Blinking Dot); closed, the part and its dot are hidden. */}
-      <NewsPart row={item.id} part="details" className={open ? "mt-2" : "hidden"}>
+      <NewsPart key={open ? "open" : "closed"} row={item.id} part="details" className={open ? "mt-2" : "hidden"}>
       <dl id={detailsId} hidden={!open} className="grid gap-x-6 gap-y-2 pr-6 text-xs sm:grid-cols-2">
         <Detail label="What it does" value={eventMeaning(item.event)} wide />
         <Detail label="Made" value={formatStamp(item.created_at)} />

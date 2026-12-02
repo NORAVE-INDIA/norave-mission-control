@@ -69,6 +69,8 @@ WITH d AS (
   JOIN catalog.amazon_check_items i ON i.check_id = c.id AND i.state = 'differs'
   WHERE c.status = 'done' AND c.created_at >= $2::timestamptz
     AND c.created_by IS DISTINCT FROM $1::uuid
+    -- The first check ever has nothing to be new against, so it is not news.
+    AND EXISTS (SELECT 1 FROM catalog.amazon_checks pc WHERE pc.status = 'done' AND pc.created_at < c.created_at)
     AND NOT EXISTS (SELECT 1 FROM catalog.amazon_check_items pi
                     WHERE pi.product_id = i.product_id AND pi.state = 'differs'
                       AND pi.check_id = (SELECT pc.id FROM catalog.amazon_checks pc
@@ -123,14 +125,15 @@ func (q *Queries) NewsAmazonDifferences(ctx context.Context, arg NewsAmazonDiffe
 }
 
 const newsBatchClock = `-- name: NewsBatchClock :many
-SELECT (b.id::text || '-clock')::text AS item_key, b.id::text AS row_id, p.name::text AS product, b.number::int AS number,
+SELECT (b.id::text || '-clock-' || to_char(b.dispatch_by, 'YYYYMMDD'))::text AS item_key, b.id::text AS row_id, p.name::text AS product, b.number::int AS number,
        ((b.dispatch_by - 3)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
 FROM catalog.batches b JOIN catalog.products p ON p.id = b.product_id
 WHERE b.state NOT IN ('planned', 'dispatched', 'called_off')
   AND (now() AT TIME ZONE 'Asia/Kolkata')::date >= b.dispatch_by - 3
   AND ((b.dispatch_by - 3)::timestamp AT TIME ZONE 'Asia/Kolkata') >= $1::timestamptz
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
-                  WHERE s.staff_id = $2::uuid AND s.kind = 'batch_clock' AND s.item_key = b.id::text || '-clock')
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'batch_clock'
+                    AND s.item_key = b.id::text || '-clock-' || to_char(b.dispatch_by, 'YYYYMMDD'))
 ORDER BY at DESC
 LIMIT 100
 `
@@ -149,7 +152,8 @@ type NewsBatchClockRow struct {
 }
 
 // A batch still to be dispatched whose clock turned red: three days or less to its dispatch date (catalog's
-// batchClockRedAt), in IST days.
+// batchClockRedAt), in IST days. Planned batches are left out, as on the Batches tile (catalog.BatchTotals). The key
+// holds the date, so a batch moved to a new date warns again.
 func (q *Queries) NewsBatchClock(ctx context.Context, arg NewsBatchClockParams) ([]NewsBatchClockRow, error) {
 	rows, err := q.db.Query(ctx, newsBatchClock, arg.Since, arg.StaffID)
 	if err != nil {
@@ -293,14 +297,14 @@ WITH j AS (
   WHERE j.joined_at >= $2::timestamptz
   GROUP BY j.list_kind, j.list_id, 3
 )
-SELECT (j.list_id::text || '-' || to_char(j.day, 'YYYYMMDD'))::text AS item_key, (j.list_kind || ':' || j.list_id::text)::text AS row_id,
+SELECT (j.list_id::text || '-' || to_char(j.day, 'YYYYMMDD') || '-' || j.people)::text AS item_key, (j.list_kind || ':' || j.list_id::text)::text AS row_id,
        COALESCE(p.name, cl.name, '')::text AS name, j.people, j.at::timestamptz AS at
 FROM j
 LEFT JOIN catalog.products p ON j.list_kind = 'product' AND p.id = j.list_id
 LEFT JOIN catalog.collections cl ON j.list_kind = 'collection' AND cl.id = j.list_id
 WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = $1::uuid AND s.kind = 'list_joins'
-                    AND s.item_key = j.list_id::text || '-' || to_char(j.day, 'YYYYMMDD'))
+                    AND s.item_key = j.list_id::text || '-' || to_char(j.day, 'YYYYMMDD') || '-' || j.people)
 ORDER BY j.at DESC
 LIMIT 100
 `
@@ -318,7 +322,8 @@ type NewsListJoinsRow struct {
 	At      time.Time `json:"at"`
 }
 
-// People joining a Notify me list: one piece of news per list per IST day, however many joined.
+// People joining a Notify me list: one piece of news per list per IST day; the key holds the count, so more joins
+// later that day light it again.
 func (q *Queries) NewsListJoins(ctx context.Context, arg NewsListJoinsParams) ([]NewsListJoinsRow, error) {
 	rows, err := q.db.Query(ctx, newsListJoins, arg.StaffID, arg.Since)
 	if err != nil {

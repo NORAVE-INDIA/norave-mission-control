@@ -90,7 +90,7 @@ export function DotTrail() {
       const host = e.target instanceof Element ? e.target.closest("a, button, tr") : null;
       const pick = (el: Element | null | undefined) => el?.querySelector<HTMLElement>('[data-dot="tab"], [data-dot="row"]');
       // A tap on a row's own link (a product's name) leads from that row's dot too.
-      const dot = pick(host) ?? pick(host?.parentElement?.closest("tr"));
+      const dot = pick(host) ?? (host?.tagName === "A" ? pick(host.parentElement?.closest("tr")) : null);
       if (!dot) return;
       const mine = new AbortController();
       run = mine;

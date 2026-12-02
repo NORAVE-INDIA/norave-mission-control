@@ -240,8 +240,11 @@ func dueReturns(now, since time.Time) []Item {
 			continue
 		}
 		from := time.Date(y, m, r.day-gstDueDays, 0, 0, 0, 0, ist)
+		if due := time.Date(y, m, r.day+1, 0, 0, 0, 0, ist); !due.After(since) {
+			continue // the person's news starts after this return was due
+		}
 		if from.Before(since) {
-			continue
+			from = since // joined inside the window: still news, from the day they joined
 		}
 		key := strings.ToLower(strings.ReplaceAll(r.name, "-", "")) + "-" + last.Format("2006-01")
 		out = append(out, Item{Key: key, Row: last.Format("2006-01"), At: from,

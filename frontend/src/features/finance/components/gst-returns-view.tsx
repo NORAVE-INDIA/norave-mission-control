@@ -1,6 +1,6 @@
 "use client";
 
-import { NewsElsewhere, NewsPart } from "@/features/news/components/news-bits";
+import { MarkAllSeen, NewsElsewhere, NewsPart } from "@/features/news/components/news-bits";
 import { Download, FileCheck2, Landmark, ReceiptText, Scale } from "lucide-react";
 import { useId } from "react";
 
@@ -255,6 +255,7 @@ export function GstReturnsView() {
         description="What GSTR-1 and GSTR-3B ask for, worked out from the month's invoices, receipts and refund vouchers. Test orders never count."
         action={
           <div className="flex flex-wrap items-end gap-2">
+            <MarkAllSeen tab="/invoices/gst-returns" />
             <div className="grid gap-1.5">
               <label htmlFor={`${id}-month`} className="text-xs text-muted-foreground">
                 Month
