@@ -54,6 +54,7 @@ function Placed({ order }: { order: OrderRow }) {
  * road, or the day it arrived. */
 function Next({ order }: { order: OrderRow }) {
   if (order.status === "paid" || order.status === "packed") {
+    if (order.cancel_requested_at) return <span className="text-sm whitespace-nowrap text-danger">Asked to cancel</span>;
     if (order.hold_reason) return <span className="text-sm whitespace-nowrap text-danger">On hold</span>;
     if (order.waiting) return <span className="text-sm whitespace-nowrap text-muted-foreground">Waiting for Batch {String(order.waiting_batch).padStart(2, "0")}</span>;
     if (!order.leave_by) return null;

@@ -68,6 +68,8 @@ const EMAIL_KINDS: Record<string, string> = {
 /** The tabs of the orders list, in the order the work flows. "" is every order. */
 export const TABS = [
   { value: "paid", label: "To pack" },
+  // The shopper asked to cancel (S10a1-2): left out of To pack until an owner or admin settles it.
+  { value: "cancel_requested", label: "Asked to cancel" },
   { value: "packed", label: "Packed" },
   { value: "held", label: "On hold" },
   { value: "shipped", label: "On its way" },

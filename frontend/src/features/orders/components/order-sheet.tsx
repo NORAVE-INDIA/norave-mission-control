@@ -25,6 +25,7 @@ import { FulfilPart } from "./order-fulfil";
 import { InvoicePart } from "./order-invoice";
 import { LabelsPart } from "./order-labels";
 import { NotesPart } from "./order-hold";
+import { RequestPart } from "./order-request";
 import { OrderStatus, STATUS_ICONS, TestMark } from "./order-parts";
 
 function Part({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: React.ReactNode }) {
@@ -207,6 +208,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
               {o.is_test ? <TestMark /> : null}
               <span className="text-sm text-muted-foreground">{[o.shopper, o.email].filter(Boolean).join(", ")}</span>
             </div>
+            <RequestPart order={o} onAccept={() => setAsking(true)} onDone={showDone} />
             <FulfilPart order={o} onDone={showDone} />
             <InvoicePart order={o} />
             <LabelsPart order={o} />

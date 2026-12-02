@@ -29,6 +29,8 @@ export const orderRowSchema = z.object({
   shipped_at: when,
   delivered_at: when,
   hold_reason: text,
+  // When the shopper asked to cancel, while the request waits for a decision (S10a1-2).
+  cancel_requested_at: when,
 });
 export type OrderRow = z.infer<typeof orderRowSchema>;
 
@@ -152,6 +154,21 @@ export const orderDetailSchema = z.object({
     .nullish()
     .transform((v) => v ?? null),
   track_key: z.string().default(""),
+  // The shopper's requests to cancel, the newest first (S10a1-2). accept_by is set while one is open.
+  cancel_requests: z
+    .array(
+      z.object({
+        state: z.enum(["open", "accepted", "kept"]),
+        reason: text,
+        requested_at: z.string(),
+        decided_at: when,
+        decided_by: text,
+        note: text,
+        accept_by: when,
+      }),
+    )
+    .nullish()
+    .transform((v) => v ?? []),
 });
 export type OrderDetail = z.infer<typeof orderDetailSchema>;
 
