@@ -78,7 +78,7 @@ func (s *Service) PackMany(ctx context.Context, a Actor, items []PackItem, box B
 	}
 	// Each order has its own audit row from Pack; this one says they were packed together, and by whom.
 	if len(packed) > 0 {
-		if err := audit.Record(ctx, s.q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrdersPackedTogether, Entity: "order",
+		if err := audit.Record(context.WithoutCancel(ctx), s.q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrdersPackedTogether, Entity: "order",
 			After: map[string]any{"orders": packed, "packed": len(packed), "refused": len(out) - len(packed), "parcel": box.audit()}}); err != nil {
 			slog.ErrorContext(ctx, "Orders packed together but the batch audit row was not written", "error", err)
 		}

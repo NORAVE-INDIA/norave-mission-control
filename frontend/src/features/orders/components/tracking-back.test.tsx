@@ -13,10 +13,10 @@ const match = vi.fn((_text: string, opts: Done<unknown>) =>
     ],
   }),
 );
-const dispatch = vi.fn((_orders: unknown, opts: Done<unknown>) => opts.onSuccess({ orders: [{ id: "o1", dispatched: true }] }));
+const dispatch = vi.fn(async () => ({ orders: [{ id: "o1", dispatched: true }] }));
 vi.mock("../api/hooks", () => ({
   useMatchTracking: () => ({ mutate: match, isPending: false, error: null }),
-  useDispatchMany: () => ({ mutate: dispatch, isPending: false, error: null }),
+  useDispatchMany: () => ({ mutateAsync: dispatch, isPending: false, error: null }),
 }));
 
 describe("tracking numbers back (13b-4c)", () => {
@@ -30,7 +30,7 @@ describe("tracking numbers back (13b-4c)", () => {
     expect(screen.getByText("SR123456")).toBeInTheDocument();
     expect(screen.getByText("Not waiting in Packed.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Dispatch 1 order" }));
-    expect(dispatch).toHaveBeenCalledWith([{ id: "o1", version: 4, tracking: "SR123456" }], expect.anything());
-    expect(screen.getByText(/1 order dispatched with Shiprocket/)).toBeInTheDocument();
+    expect(dispatch).toHaveBeenCalledWith([{ id: "o1", version: 4, tracking: "SR123456" }]);
+    expect(await screen.findByText(/1 order dispatched with Shiprocket/)).toBeInTheDocument();
   });
 });

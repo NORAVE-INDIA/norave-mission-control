@@ -10,6 +10,10 @@ import { errorMessage } from "@/lib/api/client";
 
 import { useDispatchMany, useMatchTracking } from "../api/hooks";
 import type { TrackingMatch } from "../api/schemas";
+import { MAX_TOGETHER } from "./pack-together";
+
+/** The largest file read: a whole day's Shiprocket report fits well within it. */
+const MAX_FILE = 512 * 1024;
 
 /** Batch day (13b-4c): Shiprocket's tracking numbers back. Paste lines of order number and tracking number, or choose
  * the file Shiprocket gives, then Match: each order is shown with its tracking number, or why it cannot go. Dispatch
@@ -36,26 +40,41 @@ function TrackingDialog({ onClose }: { onClose: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [step, setStep] = useState<Step>({ kind: "ask" });
+  const [fileError, setFileError] = useState<string | null>(null);
   const match = useMatchTracking();
   const dispatch = useDispatchMany();
   const pending = match.isPending || dispatch.isPending;
   const ready = step.kind === "matched" ? step.rows.filter((r) => r.ok) : [];
-  const readFile = async (f: File | undefined) => {
-    if (f) setText(await f.text());
+  const readFile = async (input: HTMLInputElement) => {
+    const f = input.files?.[0];
+    input.value = ""; // the same file chosen again is read again
+    if (!f) return;
+    if (f.size > MAX_FILE) {
+      setFileError("That file is larger than one day of orders. Split it and choose each part.");
+      return;
+    }
+    setFileError(null);
+    setText(await f.text());
   };
   const submit = () => {
     if (step.kind === "ask") {
       match.mutate(text, { onSuccess: (out) => setStep({ kind: "matched", rows: out.orders }) });
     } else if (step.kind === "matched") {
-      dispatch.mutate(
-        ready.map((r) => ({ id: r.id ?? "", version: r.version ?? 0, tracking: r.tracking })),
-        {
-          onSuccess: (out) => {
-            const number = (oid: string) => ready.find((r) => r.id === oid)?.number ?? "An order";
-            setStep({ kind: "done", sent: out.orders.filter((o) => o.dispatched).length, failed: out.orders.filter((o) => !o.dispatched).map((o) => ({ number: number(o.id), message: o.message ?? "" })) });
-          },
-        },
-      );
+      // At most 50 go in one ask; a longer report is sent in turns, one after the other.
+      const items = ready.map((r) => ({ id: r.id ?? "", version: r.version ?? 0, tracking: r.tracking }));
+      void (async () => {
+        const results: { id: string; dispatched: boolean; message?: string }[] = [];
+        for (let i = 0; i < items.length; i += MAX_TOGETHER) {
+          try {
+            results.push(...(await dispatch.mutateAsync(items.slice(i, i + MAX_TOGETHER))).orders);
+          } catch {
+            break; // the error shows in the dialog; what went before is kept below
+          }
+        }
+        const sentIds = new Set(results.filter((o) => o.dispatched).map((o) => o.id));
+        const failed = ready.filter((r) => !sentIds.has(r.id ?? "")).map((r) => ({ number: r.number, message: results.find((o) => o.id === r.id)?.message ?? "Not sent. Match again to try it." }));
+        if (results.length > 0) setStep({ kind: "done", sent: sentIds.size, failed });
+      })();
     } else {
       onClose();
     }
@@ -81,17 +100,18 @@ function TrackingDialog({ onClose }: { onClose: () => void }) {
             <Textarea id={`${id}-text`} value={text} onChange={(e) => setText(e.target.value)} disabled={pending} placeholder={"NRV-1001 SR1234567890\nNRV-1002 SR1234567891"} className="min-h-32 font-mono text-sm" />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <input ref={fileRef} type="file" accept=".csv,text/csv" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void readFile(e.target.files?.[0])} />
+            <input ref={fileRef} type="file" accept=".csv,text/csv" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void readFile(e.currentTarget)} />
             <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={pending} onClick={() => fileRef.current?.click()}>
               Choose Shiprocket&apos;s file
             </Button>
             <span className="text-xs text-muted-foreground">Its rows fill the box above; nothing changes until you dispatch.</span>
           </div>
+          {fileError ? <p role="alert" className="text-sm text-danger">{fileError}</p> : null}
         </div>
       ) : step.kind === "matched" ? (
         <ul aria-label="Matched orders" className="grid max-h-72 gap-1 overflow-y-auto">
-          {step.rows.map((r) => (
-            <li key={r.number} className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-border py-2 text-sm last:border-b-0">
+          {step.rows.map((r, i) => (
+            <li key={`${i}-${r.number}`} className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-border py-2 text-sm last:border-b-0">
               <span className="font-medium text-foreground tabular-nums">{r.number}</span>
               {r.ok ? <span className="font-mono text-xs text-muted-foreground">{r.tracking}</span> : <span className="text-danger">{r.message}</span>}
             </li>

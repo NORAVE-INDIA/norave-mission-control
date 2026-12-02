@@ -24,6 +24,17 @@ var orderNumberRe = regexp.MustCompile(`(?i)\bNRV-[0-9]{1,9}\b`)
 // maxTrackingText is the most text one match takes: a Shiprocket report of a few hundred orders fits easily.
 const maxTrackingText = 512 << 10
 
+// maxMatched is the most orders one match takes: a whole day's Shiprocket report. They are dispatched 50 at a time.
+const maxMatched = 200
+
+// dateRe is a date, which a tracking column or a pasted line can hold but a tracking number never is.
+var dateRe = regexp.MustCompile(`^[0-9]{1,4}[-/][0-9]{1,2}[-/][0-9]{1,4}$`)
+
+// looksLikeTracking is a courier tracking number: the shape the store takes, with a digit in it, and not a date.
+func looksLikeTracking(s string) bool {
+	return trackingRe.MatchString(s) && strings.ContainsAny(s, "0123456789") && !dateRe.MatchString(s)
+}
+
 // TrackingMatch is one order the file or list names: its tracking number, and whether it can be dispatched, or why not.
 type TrackingMatch struct {
 	Number   string `json:"number"`
@@ -37,42 +48,12 @@ type TrackingMatch struct {
 // pair is an order number with the tracking number found beside it.
 type pair struct{ number, tracking string }
 
-// readPairs finds order and tracking numbers in Shiprocket's file (a header row naming an AWB column; the order
-// column is the one whose cells hold order numbers) or in pasted lines ("NRV-1001 SR123456789", any separator).
+// readPairs finds order and tracking numbers in Shiprocket's file (a header naming the AWB column, comma or tab
+// separated; the order column is the one whose cells hold order numbers) or, failing that, in pasted lines
+// ("NRV-1001 SR123456789", any separator, the tracking number looked for after the order number first).
 func readPairs(text string) []pair {
-	rows, err := csv.NewReader(strings.NewReader(text)).ReadAll()
-	if err == nil && len(rows) > 1 {
-		awb := -1
-		for i, h := range rows[0] {
-			if strings.Contains(strings.ToLower(h), "awb") {
-				awb = i
-				break
-			}
-		}
-		if awb >= 0 {
-			order := -1
-			for _, r := range rows[1:] {
-				for i, c := range r {
-					if i != awb && orderNumberRe.MatchString(strings.TrimSpace(c)) {
-						order = i
-						break
-					}
-				}
-				if order >= 0 {
-					break
-				}
-			}
-			var out []pair
-			for _, r := range rows[1:] {
-				if order < 0 || order >= len(r) || awb >= len(r) {
-					continue
-				}
-				if n := orderNumberRe.FindString(r[order]); n != "" {
-					out = append(out, pair{strings.ToUpper(n), strings.TrimSpace(r[awb])})
-				}
-			}
-			return out
-		}
+	if out := filePairs(text); len(out) > 0 {
+		return out
 	}
 	var out []pair
 	for _, line := range strings.Split(text, "\n") {
@@ -80,14 +61,71 @@ func readPairs(text string) []pair {
 		if n == "" {
 			continue
 		}
+		fields := strings.FieldsFunc(line, func(r rune) bool { return r == ',' || r == ';' || r == '\t' || r == ' ' || r == '|' })
+		at := 0
+		for i, f := range fields {
+			if strings.EqualFold(strings.Trim(f, `"'`), n) {
+				at = i
+				break
+			}
+		}
 		tracking := ""
-		for _, f := range strings.FieldsFunc(line, func(r rune) bool { return r == ',' || r == ';' || r == '\t' || r == ' ' || r == '|' }) {
-			if f = strings.Trim(f, `"'`); !strings.EqualFold(f, n) && trackingRe.MatchString(f) {
+		for _, f := range append(append([]string{}, fields[at:]...), fields[:at]...) {
+			if f = strings.Trim(f, `"'`); !strings.EqualFold(f, n) && looksLikeTracking(f) {
 				tracking = f
 				break
 			}
 		}
 		out = append(out, pair{strings.ToUpper(n), tracking})
+	}
+	return out
+}
+
+// filePairs reads Shiprocket's file: the AWB column is the one named AWB, AWB Code or AWB Number (never an AWB date),
+// and the order column the first whose cells hold order numbers. Nothing when it is not such a file.
+func filePairs(text string) []pair {
+	r := csv.NewReader(strings.NewReader(text))
+	if first, _, _ := strings.Cut(text, "\n"); strings.Contains(first, "\t") && !strings.Contains(first, ",") {
+		r.Comma = '\t'
+	}
+	r.FieldsPerRecord = -1
+	rows, err := r.ReadAll()
+	if err != nil || len(rows) < 2 {
+		return nil
+	}
+	awb := -1
+	for i, h := range rows[0] {
+		switch strings.ToLower(strings.Trim(strings.TrimSpace(h), "*")) {
+		case "awb", "awb code", "awb number", "awb no", "awb no.":
+			awb = i
+		}
+		if awb >= 0 {
+			break
+		}
+	}
+	if awb < 0 {
+		return nil
+	}
+	order := -1
+	for _, row := range rows[1:] {
+		for i, c := range row {
+			if i != awb && orderNumberRe.MatchString(strings.TrimSpace(c)) {
+				order = i
+				break
+			}
+		}
+		if order >= 0 {
+			break
+		}
+	}
+	var out []pair
+	for _, row := range rows[1:] {
+		if order < 0 || order >= len(row) || awb >= len(row) {
+			continue
+		}
+		if n := orderNumberRe.FindString(row[order]); n != "" {
+			out = append(out, pair{strings.ToUpper(n), strings.TrimSpace(row[awb])})
+		}
 	}
 	return out
 }
@@ -99,21 +137,34 @@ func (s *Service) MatchTracking(ctx context.Context, text string) ([]TrackingMat
 	if len(text) > maxTrackingText {
 		return nil, problem(http.StatusRequestEntityTooLarge, "TOO_LARGE", "That is more than one batch. Split the file and try again.")
 	}
-	pairs := readPairs(text)
+	// A many-piece order is on several rows of Shiprocket's file with one tracking number: it counts once.
+	var pairs []pair
+	seenPair := map[pair]bool{}
+	for _, p := range readPairs(text) {
+		if !seenPair[p] {
+			seenPair[p] = true
+			pairs = append(pairs, p)
+		}
+	}
 	if len(pairs) == 0 {
 		return nil, problem(http.StatusUnprocessableEntity, "NOTHING_FOUND", "No order numbers were found. Upload Shiprocket's file, or paste one order number and its tracking number per line.")
 	}
-	if len(pairs) > MaxTogether {
-		return nil, problem(http.StatusUnprocessableEntity, "TOO_MANY", fmt.Sprintf("That names %d orders. Dispatch up to %d at a time.", len(pairs), MaxTogether))
+	if len(pairs) > maxMatched {
+		return nil, problem(http.StatusUnprocessableEntity, "TOO_MANY", fmt.Sprintf("That names %d orders. Match up to %d at a time; split the file.", len(pairs), maxMatched))
 	}
 	numbers := make([]string, 0, len(pairs))
 	awbs := make([]string, 0, len(pairs))
-	count := map[string]int{}
+	// How many different orders each tracking number is named for: two orders can never share one.
+	orders := map[string]map[string]bool{}
 	for _, p := range pairs {
 		numbers = append(numbers, p.number)
 		if p.tracking != "" {
-			awbs = append(awbs, strings.ToLower(p.tracking))
-			count[strings.ToLower(p.tracking)]++
+			t := strings.ToLower(p.tracking)
+			awbs = append(awbs, t)
+			if orders[t] == nil {
+				orders[t] = map[string]bool{}
+			}
+			orders[t][p.number] = true
 		}
 	}
 	found, err := s.q.OrdersByNumbers(ctx, numbers)
@@ -146,11 +197,11 @@ func (s *Service) MatchTracking(ctx context.Context, text string) ([]TrackingMat
 			m.Message = "Not waiting in Packed."
 		case v(found[i].IsTest):
 			m.Message = "A test order. It never goes to the courier."
-		case !trackingRe.MatchString(p.tracking):
+		case !looksLikeTracking(p.tracking):
 			m.Message = "No tracking number beside it."
-		case count[strings.ToLower(p.tracking)] > 1:
+		case len(orders[strings.ToLower(p.tracking)]) > 1:
 			m.Message = "This tracking number is named for more than one order."
-		case usedBy[strings.ToLower(p.tracking)] != "":
+		case usedBy[strings.ToLower(p.tracking)] != "" && !strings.EqualFold(usedBy[strings.ToLower(p.tracking)], p.number):
 			m.Message = "This tracking number is already on " + usedBy[strings.ToLower(p.tracking)] + "."
 		default:
 			m.OK, m.ID, m.Version = true, found[i].ID, int(v(found[i].Version))
@@ -198,6 +249,12 @@ func (s *Service) DispatchMany(ctx context.Context, a Actor, items []DispatchIte
 			out = append(out, r)
 			continue
 		}
+		// Checked again here, not only in the match: a test order never goes to the courier, whoever asks.
+		if o, err := s.q.OrderGet(ctx, it.ID); err == nil && v(o.IsTest) {
+			r.Message = "A test order. It never goes to the courier."
+			out = append(out, r)
+			continue
+		}
 		_, err := s.Ship(ctx, a, it.ID, ShipInput{Courier: ShiprocketCourier, Tracking: it.Tracking, Version: it.Version})
 		var p *httpapi.Problem
 		switch {
@@ -213,7 +270,8 @@ func (s *Service) DispatchMany(ctx context.Context, a Actor, items []DispatchIte
 		out = append(out, r)
 	}
 	if len(sent) > 0 {
-		if err := audit.Record(ctx, s.q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrdersDispatchedTogether, Entity: "order",
+		// Written even when the time ran out: the orders went, so the batch is in the log.
+		if err := audit.Record(context.WithoutCancel(ctx), s.q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrdersDispatchedTogether, Entity: "order",
 			After: map[string]any{"orders": sent, "dispatched": len(sent), "refused": len(out) - len(sent), "courier": ShiprocketCourier}}); err != nil {
 			slog.ErrorContext(ctx, "Orders dispatched together but the batch audit row was not written", "error", err)
 		}

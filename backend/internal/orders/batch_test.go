@@ -180,3 +180,19 @@ func TestReadPairs(t *testing.T) {
 		t.Errorf("pasted: %v", got)
 	}
 }
+
+// What the review found: a name or a date is never taken as a tracking number, the AWB column is never an AWB date,
+// a header line in pasted text falls back to reading lines, and a tab-separated file reads too.
+func TestReadPairsEdges(t *testing.T) {
+	for text, want := range map[string][]pair{
+		"NRV-1001, Priyanka, SR1234567890":                                        {{"NRV-1001", "SR1234567890"}},
+		"NRV-1001 Delivered 2026-12-03":                                           {{"NRV-1001", ""}},
+		"Order Id,AWB Assigned Date,AWB Code\nNRV-1001,2026-12-03,SR1234567890\n": {{"NRV-1001", "SR1234567890"}},
+		"Order AWB\nNRV-1001 SR123456\nNRV-1002 SR123457":                         {{"NRV-1001", "SR123456"}, {"NRV-1002", "SR123457"}},
+		"Order ID\tAWB Code\nNRV-1001\tSR1234567890\n":                            {{"NRV-1001", "SR1234567890"}},
+	} {
+		if got := readPairs(text); !slices.Equal(got, want) {
+			t.Errorf("readPairs(%q) = %v, want %v", text, got, want)
+		}
+	}
+}
