@@ -39,8 +39,9 @@ func (s *Service) RefundAfterLeft(ctx context.Context, a Actor, id string, in Re
 	if !ok {
 		bad["after"] = "Choose whether it came back or was lost."
 	}
-	if n := utf8.RuneCountInString(reason); n < 3 || n > 300 {
-		bad["reason"] = "Say why, in 3 to 300 letters."
+	// 250 letters, so "Lost by the courier: " and the reason fit the store's 300 (clipped below all the same).
+	if n := utf8.RuneCountInString(reason); n < 3 || n > 250 {
+		bad["reason"] = "Say why, in 3 to 250 letters."
 	}
 	if len(bad) > 0 {
 		return Cancelled{}, &httpapi.Problem{Status: http.StatusBadRequest, Code: "VALIDATION", Message: "Please check the form.", Fields: bad}
@@ -66,11 +67,14 @@ func (s *Service) RefundAfterLeft(ctx context.Context, a Actor, id string, in Re
 	case "returned":
 		// Moved already and the refund did not go through: ask the store again. What happened is read from the
 		// order (a mark settled as refunded is come back), so the shopper's email is right whatever the form said.
-		back, err := s.q.RefundedAsCameBack(ctx, id)
+		here, err := s.q.ReturnedHere(ctx, id)
 		if err != nil {
 			return Cancelled{}, err
 		}
-		in.After = map[bool]string{true: "came_back", false: "lost"}[back]
+		if !here.Ours {
+			return Cancelled{}, problem(http.StatusConflict, "NOT_RETURNED_HERE", "This order was not returned with Refund, so it is not refunded here.")
+		}
+		in.After = map[bool]string{true: "came_back", false: "lost"}[here.Back]
 		words = afterWords[in.After]
 	case "shipped":
 		if credit, err = s.returnOrder(ctx, a, id, in.After, words+": "+reason); err != nil {
@@ -79,10 +83,16 @@ func (s *Service) RefundAfterLeft(ctx context.Context, a Actor, id string, in Re
 	default:
 		return Cancelled{}, problem(http.StatusConflict, "NOT_ON_ITS_WAY", "Only an order on its way can be refunded as come back or lost.")
 	}
-	refund, err := s.storeRefund(ctx, a, id, number, map[string]string{"reason": words + ": " + reason, "after": in.After},
+	refund, err := s.storeRefund(ctx, a, id, number, map[string]string{"reason": clip(words+": "+reason, 300), "after": in.After},
 		problem(http.StatusConflict, "CANNOT_REFUND", "The store could not refund this order. Open it again to see where it is."))
 	if err != nil {
 		return Cancelled{}, err
+	}
+	// The money's outcome, after the store answered (a retry too), as Cancel records it.
+	if err := audit.Record(ctx, s.q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionReturnRefunded, Entity: "order", EntityID: id,
+		After: map[string]any{"number": number, "after": in.After, "refund": refund, "amount_paise": v(o.TotalPaise), "retry": v(o.Status) == "returned"}}); err != nil {
+		// The refund is made and cannot be taken back; a missing audit row is logged loudly rather than reported as a failure.
+		slog.ErrorContext(ctx, "Order refunded but its audit row was not written", "order", number, "error", err)
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("Order %s refunded after it left us, %s", number, strings.ToLower(words)), "by", a.Name,
 		"amount_paise", v(o.TotalPaise), "refund", refund, "credit_note", credit)
@@ -175,4 +185,13 @@ func (s *Service) returnOrder(ctx context.Context, a Actor, id, after, note stri
 			After:  map[string]any{"number": v(o.Number), "status": "returned", "after": after, "reason": note, "credit_note": credit, "stock": pieces}})
 	})
 	return credit, err
+}
+
+// clip keeps s to at most n bytes without cutting a letter in two (the store counts bytes).
+func clip(s string, n int) string {
+	for len(s) > n {
+		_, size := utf8.DecodeLastRuneInString(s)
+		s = s[:len(s)-size]
+	}
+	return s
 }

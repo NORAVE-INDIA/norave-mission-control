@@ -209,6 +209,7 @@ export function CameBackPart({
             Only owners and admins refund an order.
           </p>
         )}
+        {/* On a retry the server reads from the order whether it came back or was lost; after here is ignored. */}
         {open === "retry" ? (
           <RefundAfterDialog
             order={order}

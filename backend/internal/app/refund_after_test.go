@@ -131,8 +131,10 @@ func TestRefundAfterLeft(t *testing.T) {
 		if len(bodies) != 1 || !strings.Contains(bodies[0], "/internal/v1/orders/"+id+"/refund") || !strings.Contains(bodies[0], `"after":"came_back"`) {
 			t.Errorf("store asked %v", bodies)
 		}
-		if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'order.returned_refunded' AND entity_id = $1`, id); n != 1 {
-			t.Errorf("audit rows %d, want 1", n)
+		for _, action := range []string{"order.returned", "order.returned_refunded"} {
+			if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = $1 AND entity_id = $2`, action, id); n != 1 {
+				t.Errorf("%s audit rows %d, want 1", action, n)
+			}
 		}
 		// Asked again (a refund that did not go through): the store is asked again, nothing else moves, and what
 		// happened is read from the order, never from the form.

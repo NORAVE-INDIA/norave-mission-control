@@ -1653,18 +1653,6 @@ func (q *Queries) PackOrder(ctx context.Context, arg PackOrderParams) (int32, er
 	return version, err
 }
 
-const refundedAsCameBack = `-- name: RefundedAsCameBack :one
-SELECT EXISTS (SELECT 1 FROM ops.parcel_returns WHERE order_id = $1::uuid AND settled_how = 'refunded')::bool AS back
-`
-
-// Whether a returned order was refunded as come back to us (its mark settled as refunded), not lost (13b-3d).
-func (q *Queries) RefundedAsCameBack(ctx context.Context, orderID string) (bool, error) {
-	row := q.db.QueryRow(ctx, refundedAsCameBack, orderID)
-	var back bool
-	err := row.Scan(&back)
-	return back, err
-}
-
 const releaseHold = `-- name: ReleaseHold :one
 DELETE FROM ops.order_holds WHERE order_id = $1::uuid RETURNING reason
 `
@@ -1700,6 +1688,26 @@ func (q *Queries) ReturnOrder(ctx context.Context, arg ReturnOrderParams) (int32
 	var version int32
 	err := row.Scan(&version)
 	return version, err
+}
+
+const returnedHere = `-- name: ReturnedHere :one
+SELECT EXISTS (SELECT 1 FROM admin.audit_log WHERE entity = 'order' AND entity_id = $1::text AND action = 'order.returned')::bool AS ours,
+       EXISTS (SELECT 1 FROM ops.parcel_returns WHERE order_id = $1::uuid AND settled_how = 'refunded')::bool AS back
+`
+
+type ReturnedHereRow struct {
+	Ours bool `json:"ours"`
+	Back bool `json:"back"`
+}
+
+// A returned order whose refund is asked for again (13b-3d): whether Refund after it left us returned it (its audit row,
+// so a return made any other way is never refunded without its credit note and stock), and whether it came back to
+// us (its mark settled as refunded) or was lost.
+func (q *Queries) ReturnedHere(ctx context.Context, orderID string) (ReturnedHereRow, error) {
+	row := q.db.QueryRow(ctx, returnedHere, orderID)
+	var i ReturnedHereRow
+	err := row.Scan(&i.Ours, &i.Back)
+	return i, err
 }
 
 const returnedLinesStock = `-- name: ReturnedLinesStock :many

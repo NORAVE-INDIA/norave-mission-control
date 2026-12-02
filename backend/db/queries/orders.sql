@@ -441,6 +441,9 @@ FROM commerce.order_lines l,
 WHERE l.order_id = sqlc.arg(order_id)::uuid AND (l.reservation_id IS NULL) = sqlc.arg(pre_order)::bool
 ORDER BY l.variant_id;
 
--- name: RefundedAsCameBack :one
--- Whether a returned order was refunded as come back to us (its mark settled as refunded), not lost (13b-3d).
-SELECT EXISTS (SELECT 1 FROM ops.parcel_returns WHERE order_id = sqlc.arg(order_id)::uuid AND settled_how = 'refunded')::bool AS back;
+-- name: ReturnedHere :one
+-- A returned order whose refund is asked for again (13b-3d): whether Refund after it left us returned it (its audit row,
+-- so a return made any other way is never refunded without its credit note and stock), and whether it came back to
+-- us (its mark settled as refunded) or was lost.
+SELECT EXISTS (SELECT 1 FROM admin.audit_log WHERE entity = 'order' AND entity_id = sqlc.arg(order_id)::text AND action = 'order.returned')::bool AS ours,
+       EXISTS (SELECT 1 FROM ops.parcel_returns WHERE order_id = sqlc.arg(order_id)::uuid AND settled_how = 'refunded')::bool AS back;
