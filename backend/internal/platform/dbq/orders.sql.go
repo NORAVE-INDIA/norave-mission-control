@@ -1887,3 +1887,92 @@ func (q *Queries) ShipOrder(ctx context.Context, arg ShipOrderParams) (int32, er
 	err := row.Scan(&version)
 	return version, err
 }
+
+const shiprocketLines = `-- name: ShiprocketLines :many
+SELECT o.id::text AS id, o.number, o.status, o.paid_at,
+       COALESCE(o.ship_name, '')::text AS ship_name, COALESCE(o.ship_phone, '')::text AS ship_phone,
+       COALESCE(o.ship_line1, '')::text AS ship_line1, COALESCE(o.ship_line2, '')::text AS ship_line2,
+       COALESCE(o.ship_landmark, '')::text AS ship_landmark, COALESCE(o.ship_city, '')::text AS ship_city,
+       COALESCE(o.ship_state_code, '')::text AS ship_state_code, COALESCE(o.ship_pincode, '')::text AS ship_pincode,
+       l.sku, l.product_name, l.size, l.colour, l.quantity, l.unit_price_paise, COALESCE(p.hsn_code, '')::text AS hsn,
+       b.weight_g, b.length_cm, b.width_cm, b.height_cm
+FROM commerce.orders o
+JOIN commerce.order_lines l ON l.order_id = o.id
+LEFT JOIN catalog.variants v ON v.id = l.variant_id
+LEFT JOIN catalog.products p ON p.id = v.product_id
+LEFT JOIN ops.order_parcels b ON b.order_id = o.id
+WHERE o.id = ANY($1::uuid[])
+ORDER BY array_position($1::uuid[], o.id), l.created_at, l.id
+`
+
+type ShiprocketLinesRow struct {
+	ID             string             `json:"id"`
+	Number         *string            `json:"number"`
+	Status         *string            `json:"status"`
+	PaidAt         pgtype.Timestamptz `json:"paid_at"`
+	ShipName       string             `json:"ship_name"`
+	ShipPhone      string             `json:"ship_phone"`
+	ShipLine1      string             `json:"ship_line1"`
+	ShipLine2      string             `json:"ship_line2"`
+	ShipLandmark   string             `json:"ship_landmark"`
+	ShipCity       string             `json:"ship_city"`
+	ShipStateCode  string             `json:"ship_state_code"`
+	ShipPincode    string             `json:"ship_pincode"`
+	Sku            *string            `json:"sku"`
+	ProductName    *string            `json:"product_name"`
+	Size           *string            `json:"size"`
+	Colour         *string            `json:"colour"`
+	Quantity       *int32             `json:"quantity"`
+	UnitPricePaise *int64             `json:"unit_price_paise"`
+	Hsn            string             `json:"hsn"`
+	WeightG        *int32             `json:"weight_g"`
+	LengthCm       *int32             `json:"length_cm"`
+	WidthCm        *int32             `json:"width_cm"`
+	HeightCm       *int32             `json:"height_cm"`
+}
+
+// Batch day (13b-4b): the chosen orders as Shiprocket's bulk order file needs them, one row per line, in the order
+// chosen: the address, the box from packing (NULL when none was recorded) and each line's HSN code.
+func (q *Queries) ShiprocketLines(ctx context.Context, ids []string) ([]ShiprocketLinesRow, error) {
+	rows, err := q.db.Query(ctx, shiprocketLines, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ShiprocketLinesRow{}
+	for rows.Next() {
+		var i ShiprocketLinesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Status,
+			&i.PaidAt,
+			&i.ShipName,
+			&i.ShipPhone,
+			&i.ShipLine1,
+			&i.ShipLine2,
+			&i.ShipLandmark,
+			&i.ShipCity,
+			&i.ShipStateCode,
+			&i.ShipPincode,
+			&i.Sku,
+			&i.ProductName,
+			&i.Size,
+			&i.Colour,
+			&i.Quantity,
+			&i.UnitPricePaise,
+			&i.Hsn,
+			&i.WeightG,
+			&i.LengthCm,
+			&i.WidthCm,
+			&i.HeightCm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -1,7 +1,10 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/csv"
+	"strings"
 	"testing"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
@@ -122,6 +125,28 @@ func TestPackManyHTTP(t *testing.T) {
 		}
 		if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'invoices.printed_together' AND after->'orders' ? $1 AND after->'orders' ? $2`, a, b); n != 1 {
 			t.Errorf("print audit rows %d, want 1", n)
+		}
+	})
+
+	t.Run("the packed ones download as Shiprocket's bulk file, one row each; a paid one is refused by name", func(t *testing.T) {
+		r := ops.b.get("/v1/orders/shiprocket-file?ids=" + a + "," + b)
+		if r.code != 200 || !strings.HasPrefix(r.header.Get("Content-Type"), "text/csv") {
+			t.Fatalf("shiprocket file: %d %s", r.code, r.body)
+		}
+		rows, err := csv.NewReader(bytes.NewReader(r.body)).ReadAll()
+		if err != nil || len(rows) != 3 || rows[0][0] != "*Order Id" || rows[1][3] != "Prepaid" {
+			t.Fatalf("rows %q %v", rows, err)
+		}
+		if r := ops.b.get("/v1/orders/shiprocket-file?ids=" + a + "," + stale); r.code != 409 || r.errCode() != "NOT_PACKED" {
+			t.Errorf("a paid order in the file: %d %s", r.code, r.body)
+		}
+		for _, p := range []*person{finance, editor} {
+			if r := p.b.get("/v1/orders/shiprocket-file?ids=" + a); r.code != 403 {
+				t.Errorf("%s downloads the Shiprocket file: %d, want 403", p.role, r.code)
+			}
+		}
+		if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'orders.shiprocket_file' AND actor_id = $1::uuid AND after->>'rows' = '2'`, ops.id); n != 1 {
+			t.Errorf("the download is not in the audit log")
 		}
 	})
 }
