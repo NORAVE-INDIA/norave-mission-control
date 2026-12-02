@@ -307,6 +307,60 @@ func (q *Queries) DuePackedCancelRequests(ctx context.Context, before time.Time)
 	return items, nil
 }
 
+const handoverLines = `-- name: HandoverLines :many
+SELECT o.id::text AS id, o.number::text AS number, o.status, o.is_test, split_part(COALESCE(o.ship_name, ''), ' ', 1)::text AS first_name,
+       COALESCE(o.ship_city, '')::text AS ship_city, COALESCE(o.ship_pincode, '')::text AS ship_pincode,
+       COALESCE(o.awb, '')::text AS awb, COALESCE(o.courier, '')::text AS courier, COALESCE(b.weight_g, 0)::int AS weight_g
+FROM commerce.orders o LEFT JOIN ops.order_parcels b ON b.order_id = o.id
+WHERE o.id = ANY($1::uuid[])
+ORDER BY array_position($1::uuid[], o.id)
+`
+
+type HandoverLinesRow struct {
+	ID          string  `json:"id"`
+	Number      string  `json:"number"`
+	Status      *string `json:"status"`
+	IsTest      *bool   `json:"is_test"`
+	FirstName   string  `json:"first_name"`
+	ShipCity    string  `json:"ship_city"`
+	ShipPincode string  `json:"ship_pincode"`
+	Awb         string  `json:"awb"`
+	Courier     string  `json:"courier"`
+	WeightG     int32   `json:"weight_g"`
+}
+
+// Batch day (13b-4d): the chosen dispatched orders for the courier's handover list, in the order chosen.
+func (q *Queries) HandoverLines(ctx context.Context, ids []string) ([]HandoverLinesRow, error) {
+	rows, err := q.db.Query(ctx, handoverLines, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HandoverLinesRow{}
+	for rows.Next() {
+		var i HandoverLinesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Status,
+			&i.IsTest,
+			&i.FirstName,
+			&i.ShipCity,
+			&i.ShipPincode,
+			&i.Awb,
+			&i.Courier,
+			&i.WeightG,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const holdOrder = `-- name: HoldOrder :execrows
 INSERT INTO ops.order_holds (order_id, reason, created_by, created_by_name)
 VALUES ($1::uuid, $2::text, $3::uuid, $4::text)
@@ -1281,6 +1335,77 @@ func (q *Queries) OrdersByBatch(ctx context.Context, arg OrdersByBatchParams) ([
 			&i.PieceNos,
 			&i.TotalRows,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ordersByNumbers = `-- name: OrdersByNumbers :many
+SELECT o.id::text AS id, o.number::text AS number, o.status, o.version, o.is_test FROM commerce.orders o
+WHERE o.number = ANY($1::text[])
+`
+
+type OrdersByNumbersRow struct {
+	ID      string  `json:"id"`
+	Number  string  `json:"number"`
+	Status  *string `json:"status"`
+	Version *int32  `json:"version"`
+	IsTest  *bool   `json:"is_test"`
+}
+
+// Batch day (13b-4c): the orders a Shiprocket file or pasted list names, by number, with what dispatching needs.
+func (q *Queries) OrdersByNumbers(ctx context.Context, numbers []string) ([]OrdersByNumbersRow, error) {
+	rows, err := q.db.Query(ctx, ordersByNumbers, numbers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrdersByNumbersRow{}
+	for rows.Next() {
+		var i OrdersByNumbersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Status,
+			&i.Version,
+			&i.IsTest,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ordersByTracking = `-- name: OrdersByTracking :many
+SELECT o.number::text AS number, lower(o.awb)::text AS awb FROM commerce.orders o
+WHERE lower(o.awb) = ANY($1::text[])
+`
+
+type OrdersByTrackingRow struct {
+	Number string `json:"number"`
+	Awb    string `json:"awb"`
+}
+
+// Batch day (13b-4c): orders already carrying one of these tracking numbers, so a number is never used twice.
+func (q *Queries) OrdersByTracking(ctx context.Context, awbs []string) ([]OrdersByTrackingRow, error) {
+	rows, err := q.db.Query(ctx, ordersByTracking, awbs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrdersByTrackingRow{}
+	for rows.Next() {
+		var i OrdersByTrackingRow
+		if err := rows.Scan(&i.Number, &i.Awb); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

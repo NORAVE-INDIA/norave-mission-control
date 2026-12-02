@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -78,7 +79,7 @@ func (s *Service) PackMany(ctx context.Context, a Actor, items []PackItem, box B
 	}
 	// Each order has its own audit row from Pack; this one says they were packed together, and by whom.
 	if len(packed) > 0 {
-		if err := audit.Record(ctx, s.q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrdersPackedTogether, Entity: "order",
+		if err := audit.Record(context.WithoutCancel(ctx), s.q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrdersPackedTogether, Entity: "order",
 			After: map[string]any{"orders": packed, "packed": len(packed), "refused": len(out) - len(packed), "parcel": box.audit()}}); err != nil {
 			slog.ErrorContext(ctx, "Orders packed together but the batch audit row was not written", "error", err)
 		}
@@ -215,4 +216,53 @@ func named(number string, err error) error {
 	out := *p
 	out.Message = number + ": " + p.Message
 	return &out
+}
+
+// Handover prints the courier's handover list for the chosen dispatched orders, in the order chosen. An order not on
+// its way is refused by name. It names shoppers and their towns, so every print is in the audit log.
+func (s *Service) Handover(ctx context.Context, a Actor, list string) (invoice.PDF, error) {
+	ids, err := chosenIDs(list)
+	if err != nil {
+		return invoice.PDF{}, err
+	}
+	rows, err := s.q.HandoverLines(ctx, ids)
+	if err != nil {
+		return invoice.PDF{}, fmt.Errorf("read the orders to hand over: %w", err)
+	}
+	if len(rows) != len(ids) {
+		return invoice.PDF{}, notFound()
+	}
+	h := invoicepdf.Handover{Day: time.Now()}
+	couriers := map[string]bool{}
+	numbers := make([]string, 0, len(rows))
+	for _, r := range rows {
+		switch {
+		case v(r.Status) != "shipped":
+			return invoice.PDF{}, problem(http.StatusConflict, "NOT_ON_ITS_WAY", r.Number+" is not on its way. Dispatch it first, or leave it out.")
+		case v(r.IsTest):
+			return invoice.PDF{}, problem(http.StatusConflict, "TEST_ORDER", r.Number+" is a test order: no courier collects it. Leave it out.")
+		case r.Awb == "":
+			return invoice.PDF{}, problem(http.StatusConflict, "NO_TRACKING", r.Number+" has no tracking number. Correct the tracking on its page first.")
+		}
+		h.Rows = append(h.Rows, invoicepdf.HandoverRow{Number: r.Number, Name: r.FirstName, City: r.ShipCity, Pincode: r.ShipPincode, Tracking: r.Awb, WeightG: int(r.WeightG)})
+		couriers[r.Courier] = true
+		numbers = append(numbers, r.Number)
+	}
+	// One list is signed by one courier's person, so it holds one courier's parcels.
+	if len(couriers) > 1 {
+		return invoice.PDF{}, problem(http.StatusConflict, "SEVERAL_COURIERS", "These orders go with different couriers. Print one list for each courier.")
+	}
+	h.Courier = rows[0].Courier
+	if h.Brand, err = s.brand(ctx); err != nil {
+		return invoice.PDF{}, err
+	}
+	b, err := invoicepdf.RenderHandover(h)
+	if err != nil {
+		return invoice.PDF{}, fmt.Errorf("print the handover list: %w", err)
+	}
+	if err := audit.Record(ctx, s.q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionHandoverPrinted, Entity: "order",
+		After: map[string]any{"orders": numbers, "ids": ids}}); err != nil {
+		return invoice.PDF{}, err
+	}
+	return invoice.PDF{Number: "Handover", FileName: fmt.Sprintf("Handover-%d-parcels.pdf", len(rows)), Bytes: b}, nil
 }

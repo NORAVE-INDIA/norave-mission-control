@@ -59,12 +59,11 @@ func (s *Service) orderLabels(ctx context.Context, id string) ([]invoicepdf.Piec
 
 // renderLabels prints labels with the brand as the store shows it; test marks a test order's labels.
 func (s *Service) renderLabels(ctx context.Context, labels []invoicepdf.PieceLabel, sheet string, test bool) ([]byte, error) {
-	// The brand as the store shows it (NORAVÉ); the starter's name when nothing is published yet.
-	published, err := s.q.GetPublishedSite(ctx)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("read the brand name: %w", err)
+	brand, err := s.brand(ctx)
+	if err != nil {
+		return nil, err
 	}
-	out, err := invoicepdf.RenderLabels(labels, sheet, site.BrandName(published.Payload), test)
+	out, err := invoicepdf.RenderLabels(labels, sheet, brand, test)
 	var lp *invoicepdf.LabelProblem
 	if errors.As(err, &lp) {
 		return nil, problem(http.StatusUnprocessableEntity, "LABEL_DOES_NOT_FIT", "Change it in Products first: for "+lp.Product+", "+lp.What+".")
@@ -176,4 +175,13 @@ func joinWords(w []string) string {
 		return strings.Join(w, "")
 	}
 	return strings.Join(w[:len(w)-1], ", ") + " and " + w[len(w)-1]
+}
+
+// brand is the brand as the store shows it (NORAVÉ), for printed papers; the starter's name when nothing is published yet.
+func (s *Service) brand(ctx context.Context) (string, error) {
+	published, err := s.q.GetPublishedSite(ctx)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("read the brand name: %w", err)
+	}
+	return site.BrandName(published.Payload), nil
 }
