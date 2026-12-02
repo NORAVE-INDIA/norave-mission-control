@@ -385,10 +385,10 @@ func TestPeopleHTTP(t *testing.T) {
 			t.Fatalf("read the foreign keys: %v", err)
 		}
 		defer rows.Close()
-		// The lists tables (S7e) and the account tables (S8b) go with the person; orders never do.
+		// The lists tables (S7e), the account tables (S8b) and saved addresses (S9a) go with the person; orders never do.
 		cascades := map[string]bool{"commerce.list_joins": true, "commerce.customer_tokens": true, "commerce.customer_visitors": true,
 			"commerce.customer_identities": true, "commerce.shopper_sessions": true, "commerce.sign_ins": true, "commerce.bags": true,
-			"commerce.customer_passwords": true}
+			"commerce.customer_passwords": true, "commerce.addresses": true}
 		n := 0
 		for rows.Next() {
 			var table, name, rule string
