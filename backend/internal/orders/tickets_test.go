@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +44,8 @@ func TestTicketAlertMessage(t *testing.T) {
 	p := func(s string) *string { return &s }
 	yes := true
 	r := dbq.TicketAlertsDueRow{ID: "t-1", Number: p("T-1001"), Topic: p("damaged"), OrderNumber: p("NRV-1101"), IsTest: &yes,
-		OpenedAt: pgtype.Timestamptz{Time: time.Date(2026, 12, 2, 9, 40, 0, 0, time.UTC), Valid: true}, FirstMessage: "The belt came scratched."}
+		OpenedAt: pgtype.Timestamptz{Time: time.Date(2026, 12, 2, 9, 40, 0, 0, time.UTC), Valid: true}, LastMessage: p("The belt came scratched."),
+		LastAt: pgtype.Timestamptz{Time: time.Date(2026, 12, 2, 9, 40, 0, 0, time.UTC), Valid: true}}
 	m := TicketAlertMessage(r, "Akash Sharma", "https://mc.example/")
 	for _, want := range []string{"A shopper asked for help, Akash.", "Ticket T-1001 on order NRV-1101, at 3:10 PM IST on 2 Dec 2026: Damaged or wrong piece.",
 		"They wrote: The belt came scratched.", "to 2 Jan 2027.", "test order", "https://mc.example/complaints?open=t-1"} {
@@ -53,6 +56,14 @@ func TestTicketAlertMessage(t *testing.T) {
 	if m.Subject != "Help asked: T-1001 on NRV-1101" {
 		t.Errorf("subject %q", m.Subject)
 	}
+	// The shopper writes again a day later: the team is told so, without the 48 hour promise said again.
+	before := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	r.AlertedAt, r.LastAt, r.LastMessage = &before, pgtype.Timestamptz{Time: time.Date(2026, 12, 3, 5, 0, 0, 0, time.UTC), Valid: true}, p("Still not here.")
+	m = TicketAlertMessage(r, "Akash Sharma", "https://mc.example/")
+	if m.Subject != "Shopper wrote again: T-1001 on NRV-1101" || !strings.Contains(m.Text, "A shopper wrote again, Akash.") ||
+		!strings.Contains(m.Text, "at 10:30 AM IST on 3 Dec 2026") || strings.Contains(m.Text, "48 hours") {
+		t.Errorf("wrote again: %q\n%s", m.Subject, m.Text)
+	}
 }
 
 func TestTicketActOnlyForSupportReply(t *testing.T) {
@@ -62,6 +73,19 @@ func TestTicketActOnlyForSupportReply(t *testing.T) {
 		var p *httpapi.Problem
 		if !errors.As(err, &p) || p.Status != http.StatusForbidden || !strings.Contains(p.Message, "Only owners, admins and operations") {
 			t.Errorf("%s should be refused with the reason: %v", role, err)
+		}
+	}
+}
+
+// The store checks what can have happened (checkout.ticketTopics); Mission Control shows the same in words.
+func TestTicketTopicsMatchTheStore(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "norave-store", "backend", "internal", "checkout", "tickets.go"))
+	if err != nil {
+		t.Skip("the store repo is not beside this one")
+	}
+	for key, words := range TicketTopics {
+		if !strings.Contains(string(raw), `"`+key+`":`) || !strings.Contains(string(raw), `"`+words+`"`) {
+			t.Errorf("the store has no topic %q (%s)", key, words)
 		}
 	}
 }

@@ -19,9 +19,10 @@ LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
 -- name: TicketCounts :one
 -- The tabs and the dashboard tile: open tickets, those past three and four weeks, and closed ones.
+-- Counted in IST calendar days, the same as each row's clock (ticketClock).
 SELECT count(*) FILTER (WHERE state <> 'closed')::int AS open,
-       count(*) FILTER (WHERE state <> 'closed' AND opened_at <= now() - interval '21 days')::int AS amber,
-       count(*) FILTER (WHERE state <> 'closed' AND opened_at <= now() - interval '28 days')::int AS red,
+       count(*) FILTER (WHERE state <> 'closed' AND (now() AT TIME ZONE 'Asia/Kolkata')::date - (opened_at AT TIME ZONE 'Asia/Kolkata')::date >= 21)::int AS amber,
+       count(*) FILTER (WHERE state <> 'closed' AND (now() AT TIME ZONE 'Asia/Kolkata')::date - (opened_at AT TIME ZONE 'Asia/Kolkata')::date >= 28)::int AS red,
        count(*) FILTER (WHERE state = 'closed')::int AS closed
 FROM commerce.order_tickets;
 
@@ -46,20 +47,32 @@ WHERE order_id = sqlc.arg(order_id)::uuid
 ORDER BY opened_at DESC;
 
 -- name: TicketAlertsDue :many
--- Tickets opened in the last day not alerted yet, oldest first: the first run emails nothing older.
+-- Open tickets whose shopper wrote in the last day after the team was last told: a new ticket, or the shopper
+-- answering again. Oldest first; the first run emails nothing older than a day.
 SELECT t.id::text AS id, t.number, t.topic, t.opened_at, o.id::text AS order_id, o.number AS order_number, o.is_test,
-       COALESCE((SELECT m.body FROM commerce.ticket_messages m WHERE m.ticket_id = t.id ORDER BY m.id LIMIT 1), '')::text AS first_message
-FROM commerce.order_tickets t JOIN commerce.orders o ON o.id = t.order_id
-WHERE t.opened_at >= now() - interval '1 day'
-  AND NOT EXISTS (SELECT 1 FROM ops.ticket_alerts a WHERE a.ticket_id = t.id)
-ORDER BY t.opened_at, t.id
+       lm.body AS last_message, lm.created_at AS last_at, a.sent_at AS alerted_at
+FROM commerce.order_tickets t
+JOIN commerce.orders o ON o.id = t.order_id
+JOIN LATERAL (SELECT m.body, m.created_at FROM commerce.ticket_messages m
+              WHERE m.ticket_id = t.id AND m.author = 'shopper' ORDER BY m.id DESC LIMIT 1) lm ON true
+LEFT JOIN ops.ticket_alerts a ON a.ticket_id = t.id
+WHERE t.state <> 'closed' AND lm.created_at >= now() - interval '1 day'
+  AND (a.ticket_id IS NULL OR a.sent_at < lm.created_at)
+ORDER BY lm.created_at, t.id
 LIMIT 50;
 
 -- name: ClaimTicketAlert :execrows
-INSERT INTO ops.ticket_alerts (ticket_id) VALUES (sqlc.arg(ticket_id)::uuid) ON CONFLICT (ticket_id) DO NOTHING;
+-- Taken by one run only: a second run at the same moment finds it taken and sends nothing.
+INSERT INTO ops.ticket_alerts (ticket_id) VALUES (sqlc.arg(ticket_id)::uuid)
+ON CONFLICT (ticket_id) DO UPDATE SET sent_at = now(), sent_to = 0
+WHERE ops.ticket_alerts.sent_at < sqlc.arg(last_at)::timestamptz;
 
 -- name: SetTicketAlertSent :exec
 UPDATE ops.ticket_alerts SET sent_to = sqlc.arg(sent_to)::int WHERE ticket_id = sqlc.arg(ticket_id)::uuid;
 
 -- name: ReleaseTicketAlert :exec
+-- No email went out: a first alert is let go, an alert for a later answer goes back to when it was last sent.
+UPDATE ops.ticket_alerts SET sent_at = sqlc.arg(alerted_at)::timestamptz WHERE ticket_id = sqlc.arg(ticket_id)::uuid;
+
+-- name: ForgetTicketAlert :exec
 DELETE FROM ops.ticket_alerts WHERE ticket_id = sqlc.arg(ticket_id)::uuid;

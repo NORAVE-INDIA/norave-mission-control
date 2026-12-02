@@ -253,7 +253,8 @@ func (s *Service) orderTickets(ctx context.Context, d *Detail) error {
 	return nil
 }
 
-// SendTicketAlerts emails the people who get order alerts about each new ticket, once per ticket, as SendAlerts does.
+// SendTicketAlerts emails the people who get order alerts about each new ticket and each time the shopper writes
+// again on an open one, once each, as SendAlerts does.
 func (s *Service) SendTicketAlerts(ctx context.Context, sender mail.Sender, from, base string) (int, error) {
 	if sender == nil {
 		return 0, errors.New("email is not set up: add Gmail or Resend in Integrations")
@@ -272,7 +273,7 @@ func (s *Service) SendTicketAlerts(ctx context.Context, sender mail.Sender, from
 		if ctx.Err() != nil {
 			break
 		}
-		if n, err := s.q.ClaimTicketAlert(ctx, r.ID); err != nil || n == 0 {
+		if n, err := s.q.ClaimTicketAlert(ctx, dbq.ClaimTicketAlertParams{TicketID: r.ID, LastAt: r.LastAt.Time}); err != nil || n == 0 {
 			if err != nil {
 				errs = append(errs, fmt.Errorf("claim the alert of %s: %w", v(r.Number), err))
 			}
@@ -289,7 +290,13 @@ func (s *Service) SendTicketAlerts(ctx context.Context, sender mail.Sender, from
 			ok++
 		}
 		if ok == 0 && len(people) > 0 {
-			if err := s.q.ReleaseTicketAlert(ctx, r.ID); err != nil {
+			release := func() error { return s.q.ForgetTicketAlert(ctx, r.ID) }
+			if r.AlertedAt != nil {
+				release = func() error {
+					return s.q.ReleaseTicketAlert(ctx, dbq.ReleaseTicketAlertParams{TicketID: r.ID, AlertedAt: *r.AlertedAt})
+				}
+			}
+			if err := release(); err != nil {
 				slog.WarnContext(ctx, "Ticket alert could not be let go for a retry", "ticket", v(r.Number), "error", err)
 			}
 			continue
@@ -303,28 +310,36 @@ func (s *Service) SendTicketAlerts(ctx context.Context, sender mail.Sender, from
 	return sent, errors.Join(errs...)
 }
 
-// TicketAlertMessage is the email of one new ticket to one person, without From and To.
+// TicketAlertMessage is the email of one new ticket, or of the shopper writing again, to one person, without From and To.
 func TicketAlertMessage(r dbq.TicketAlertsDueRow, name, base string) mail.Message {
 	opened := r.OpenedAt.Time.In(alertZone)
-	title := "A shopper asked for help."
-	if first := strings.Fields(name); len(first) > 0 {
-		title = "A shopper asked for help, " + first[0] + "."
+	wrote := r.LastAt.Time.In(alertZone)
+	again := r.AlertedAt != nil
+	title, kind := "A shopper asked for help", "Help asked"
+	if again {
+		title, kind = "A shopper wrote again", "Shopper wrote again"
 	}
-	words := strings.TrimSpace(r.FirstMessage)
+	if first := strings.Fields(name); len(first) > 0 {
+		title += ", " + first[0]
+	}
+	words := strings.TrimSpace(v(r.LastMessage))
 	if utf8.RuneCountInString(words) > 300 {
 		words = string([]rune(words)[:300]) + "…"
 	}
 	lines := []string{
-		fmt.Sprintf("Ticket %s on order %s, at %s IST on %s: %s.", v(r.Number), v(r.OrderNumber), opened.Format("3:04 PM"), opened.Format("2 Jan 2006"), TicketTopics[v(r.Topic)]),
+		fmt.Sprintf("Ticket %s on order %s, at %s IST on %s: %s.", v(r.Number), v(r.OrderNumber), wrote.Format("3:04 PM"), wrote.Format("2 Jan 2006"), TicketTopics[v(r.Topic)]),
 		"They wrote: " + words,
-		"They were told we reply within 48 hours. The law gives a month to settle it, to " + opened.AddDate(0, 1, 0).Format("2 Jan 2006") + ".",
+		"The law gives a month from the first message to settle it, to " + opened.AddDate(0, 1, 0).Format("2 Jan 2006") + ".",
+	}
+	if !again {
+		lines[2] = "They were told we reply within 48 hours. " + lines[2]
 	}
 	if v(r.IsTest) {
 		lines = append(lines, "This is on a test order.")
 	}
 	b := mail.Branded{
-		Preheader: "Ticket " + v(r.Number) + ": a shopper asked for help.",
-		Title:     title,
+		Preheader: "Ticket " + v(r.Number) + ": " + strings.ToLower(title[:1]) + title[1:] + ".",
+		Title:     title + ".",
 		Lines:     lines,
 		Button:    "Open the ticket",
 		URL:       strings.TrimRight(base, "/") + "/complaints?open=" + r.ID,
@@ -334,5 +349,5 @@ func TicketAlertMessage(r dbq.TicketAlertsDueRow, name, base string) mail.Messag
 	if err != nil {
 		html = ""
 	}
-	return mail.Message{Subject: "Help asked: " + v(r.Number) + " on " + v(r.OrderNumber), Text: b.Text(), HTML: html}
+	return mail.Message{Subject: kind + ": " + v(r.Number) + " on " + v(r.OrderNumber), Text: b.Text(), HTML: html}
 }

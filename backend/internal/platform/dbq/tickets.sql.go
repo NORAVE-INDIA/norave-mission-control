@@ -7,20 +7,38 @@ package dbq
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const claimTicketAlert = `-- name: ClaimTicketAlert :execrows
-INSERT INTO ops.ticket_alerts (ticket_id) VALUES ($1::uuid) ON CONFLICT (ticket_id) DO NOTHING
+INSERT INTO ops.ticket_alerts (ticket_id) VALUES ($1::uuid)
+ON CONFLICT (ticket_id) DO UPDATE SET sent_at = now(), sent_to = 0
+WHERE ops.ticket_alerts.sent_at < $2::timestamptz
 `
 
-func (q *Queries) ClaimTicketAlert(ctx context.Context, ticketID string) (int64, error) {
-	result, err := q.db.Exec(ctx, claimTicketAlert, ticketID)
+type ClaimTicketAlertParams struct {
+	TicketID string    `json:"ticket_id"`
+	LastAt   time.Time `json:"last_at"`
+}
+
+// Taken by one run only: a second run at the same moment finds it taken and sends nothing.
+func (q *Queries) ClaimTicketAlert(ctx context.Context, arg ClaimTicketAlertParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimTicketAlert, arg.TicketID, arg.LastAt)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const forgetTicketAlert = `-- name: ForgetTicketAlert :exec
+DELETE FROM ops.ticket_alerts WHERE ticket_id = $1::uuid
+`
+
+func (q *Queries) ForgetTicketAlert(ctx context.Context, ticketID string) error {
+	_, err := q.db.Exec(ctx, forgetTicketAlert, ticketID)
+	return err
 }
 
 const orderTicketsBrief = `-- name: OrderTicketsBrief :many
@@ -65,11 +83,17 @@ func (q *Queries) OrderTicketsBrief(ctx context.Context, orderID string) ([]Orde
 }
 
 const releaseTicketAlert = `-- name: ReleaseTicketAlert :exec
-DELETE FROM ops.ticket_alerts WHERE ticket_id = $1::uuid
+UPDATE ops.ticket_alerts SET sent_at = $1::timestamptz WHERE ticket_id = $2::uuid
 `
 
-func (q *Queries) ReleaseTicketAlert(ctx context.Context, ticketID string) error {
-	_, err := q.db.Exec(ctx, releaseTicketAlert, ticketID)
+type ReleaseTicketAlertParams struct {
+	AlertedAt time.Time `json:"alerted_at"`
+	TicketID  string    `json:"ticket_id"`
+}
+
+// No email went out: a first alert is let go, an alert for a later answer goes back to when it was last sent.
+func (q *Queries) ReleaseTicketAlert(ctx context.Context, arg ReleaseTicketAlertParams) error {
+	_, err := q.db.Exec(ctx, releaseTicketAlert, arg.AlertedAt, arg.TicketID)
 	return err
 }
 
@@ -89,26 +113,33 @@ func (q *Queries) SetTicketAlertSent(ctx context.Context, arg SetTicketAlertSent
 
 const ticketAlertsDue = `-- name: TicketAlertsDue :many
 SELECT t.id::text AS id, t.number, t.topic, t.opened_at, o.id::text AS order_id, o.number AS order_number, o.is_test,
-       COALESCE((SELECT m.body FROM commerce.ticket_messages m WHERE m.ticket_id = t.id ORDER BY m.id LIMIT 1), '')::text AS first_message
-FROM commerce.order_tickets t JOIN commerce.orders o ON o.id = t.order_id
-WHERE t.opened_at >= now() - interval '1 day'
-  AND NOT EXISTS (SELECT 1 FROM ops.ticket_alerts a WHERE a.ticket_id = t.id)
-ORDER BY t.opened_at, t.id
+       lm.body AS last_message, lm.created_at AS last_at, a.sent_at AS alerted_at
+FROM commerce.order_tickets t
+JOIN commerce.orders o ON o.id = t.order_id
+JOIN LATERAL (SELECT m.body, m.created_at FROM commerce.ticket_messages m
+              WHERE m.ticket_id = t.id AND m.author = 'shopper' ORDER BY m.id DESC LIMIT 1) lm ON true
+LEFT JOIN ops.ticket_alerts a ON a.ticket_id = t.id
+WHERE t.state <> 'closed' AND lm.created_at >= now() - interval '1 day'
+  AND (a.ticket_id IS NULL OR a.sent_at < lm.created_at)
+ORDER BY lm.created_at, t.id
 LIMIT 50
 `
 
 type TicketAlertsDueRow struct {
-	ID           string             `json:"id"`
-	Number       *string            `json:"number"`
-	Topic        *string            `json:"topic"`
-	OpenedAt     pgtype.Timestamptz `json:"opened_at"`
-	OrderID      string             `json:"order_id"`
-	OrderNumber  *string            `json:"order_number"`
-	IsTest       *bool              `json:"is_test"`
-	FirstMessage string             `json:"first_message"`
+	ID          string             `json:"id"`
+	Number      *string            `json:"number"`
+	Topic       *string            `json:"topic"`
+	OpenedAt    pgtype.Timestamptz `json:"opened_at"`
+	OrderID     string             `json:"order_id"`
+	OrderNumber *string            `json:"order_number"`
+	IsTest      *bool              `json:"is_test"`
+	LastMessage *string            `json:"last_message"`
+	LastAt      pgtype.Timestamptz `json:"last_at"`
+	AlertedAt   *time.Time         `json:"alerted_at"`
 }
 
-// Tickets opened in the last day not alerted yet, oldest first: the first run emails nothing older.
+// Open tickets whose shopper wrote in the last day after the team was last told: a new ticket, or the shopper
+// answering again. Oldest first; the first run emails nothing older than a day.
 func (q *Queries) TicketAlertsDue(ctx context.Context) ([]TicketAlertsDueRow, error) {
 	rows, err := q.db.Query(ctx, ticketAlertsDue)
 	if err != nil {
@@ -126,7 +157,9 @@ func (q *Queries) TicketAlertsDue(ctx context.Context) ([]TicketAlertsDueRow, er
 			&i.OrderID,
 			&i.OrderNumber,
 			&i.IsTest,
-			&i.FirstMessage,
+			&i.LastMessage,
+			&i.LastAt,
+			&i.AlertedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -140,8 +173,8 @@ func (q *Queries) TicketAlertsDue(ctx context.Context) ([]TicketAlertsDueRow, er
 
 const ticketCounts = `-- name: TicketCounts :one
 SELECT count(*) FILTER (WHERE state <> 'closed')::int AS open,
-       count(*) FILTER (WHERE state <> 'closed' AND opened_at <= now() - interval '21 days')::int AS amber,
-       count(*) FILTER (WHERE state <> 'closed' AND opened_at <= now() - interval '28 days')::int AS red,
+       count(*) FILTER (WHERE state <> 'closed' AND (now() AT TIME ZONE 'Asia/Kolkata')::date - (opened_at AT TIME ZONE 'Asia/Kolkata')::date >= 21)::int AS amber,
+       count(*) FILTER (WHERE state <> 'closed' AND (now() AT TIME ZONE 'Asia/Kolkata')::date - (opened_at AT TIME ZONE 'Asia/Kolkata')::date >= 28)::int AS red,
        count(*) FILTER (WHERE state = 'closed')::int AS closed
 FROM commerce.order_tickets
 `
@@ -154,6 +187,7 @@ type TicketCountsRow struct {
 }
 
 // The tabs and the dashboard tile: open tickets, those past three and four weeks, and closed ones.
+// Counted in IST calendar days, the same as each row's clock (ticketClock).
 func (q *Queries) TicketCounts(ctx context.Context) (TicketCountsRow, error) {
 	row := q.db.QueryRow(ctx, ticketCounts)
 	var i TicketCountsRow
