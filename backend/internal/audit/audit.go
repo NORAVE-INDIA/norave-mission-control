@@ -37,6 +37,7 @@ const (
 	ActionOrderCancelled       = "orders.cancelled_refunded"
 	ActionOrderPacked          = "order.packed"
 	ActionOrdersPackedTogether = "orders.packed_together"
+	ActionShiprocketFile       = "orders.shiprocket_file"
 	ActionParcelRecorded       = "order.parcel_recorded"
 	ActionBoxPhotoAdded        = "order.box_photo_added"
 	ActionParcelCameBack       = "order.came_back"

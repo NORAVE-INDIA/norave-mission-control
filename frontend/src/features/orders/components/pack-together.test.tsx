@@ -3,13 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { OrderRow } from "../api/schemas";
-import { PackOutcome, PackTogether } from "./pack-together";
+import { PackOutcome, PackTogether, ShipChosen } from "./pack-together";
 
 const mutate = vi.fn();
 const print = vi.fn();
+const ship = vi.fn();
 vi.mock("../api/hooks", () => ({
   usePackMany: () => ({ mutate, isPending: false }),
   usePrintTogether: () => ({ mutate: print, isPending: false, error: null }),
+  useShiprocketFile: () => ({ mutate: ship, isPending: false, error: null }),
 }));
 
 const row = (id: string, number: string, version: number) =>
@@ -82,5 +84,15 @@ describe("packing together (13b-4)", () => {
       screen.getByRole("button", { name: "Labels on the label printer" }),
     );
     expect(print).toHaveBeenCalledWith({ what: "4x6", ids: ["o1"] });
+  });
+
+  // 13b-4b: in Packed, the chosen orders download as Shiprocket's file, only for people who may see addresses.
+  it("downloads the chosen packed orders for Shiprocket, and tells those who may not see addresses why", async () => {
+    const { rerender } = render(<ShipChosen ids={["o1", "o2"]} canContact />);
+    await userEvent.click(screen.getByRole("button", { name: "Download for Shiprocket" }));
+    expect(ship).toHaveBeenCalledWith(["o1", "o2"]);
+    rerender(<ShipChosen ids={["o1"]} canContact={false} />);
+    expect(screen.getByRole("button", { name: "Download for Shiprocket" })).toBeDisabled();
+    expect(screen.getByText(/only people who may see them download it/)).toBeInTheDocument();
   });
 });
