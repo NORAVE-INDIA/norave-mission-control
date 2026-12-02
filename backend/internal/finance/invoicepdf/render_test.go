@@ -303,10 +303,10 @@ func TestRenderManyKeepsEachInvoiceWhole(t *testing.T) {
 	}
 	bad := short
 	bad.Lines = nil
-	if _, err := RenderMany([]Doc{short, bad}); err != ErrNotPrintable {
+	if _, err := RenderMany([]Doc{short, bad}); !errors.Is(err, ErrNotPrintable) {
 		t.Fatalf("one invoice without lines: %v", err)
 	}
-	if _, err := RenderMany(nil); err != ErrNotPrintable {
+	if _, err := RenderMany(nil); !errors.Is(err, ErrNotPrintable) {
 		t.Fatalf("no invoices: %v", err)
 	}
 }
