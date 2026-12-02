@@ -1,7 +1,6 @@
 "use client";
 
-import { useNews } from "@/features/news/api/hooks";
-import { NewsPart, RowDot } from "@/features/news/components/news-bits";
+import { NewsElsewhere, NewsPart } from "@/features/news/components/news-bits";
 import { Download, FileCheck2, Landmark, ReceiptText, Scale } from "lucide-react";
 import { useId } from "react";
 
@@ -239,32 +238,6 @@ function MonthReturn({ r }: { r: GstReturn }) {
   );
 }
 
-/**
- * The returns falling due (Blinking Dot): one line each, its dot on it, and a tap opens its month, where the dot
- * waits on the return.
- */
-function DueReturns({ month, onOpen }: { month: string; onOpen: (month: string) => void }) {
-  const due = (useNews().data?.items ?? []).filter((i) => i.kind === "gst_due");
-  if (due.length === 0) return null;
-  return (
-    <ul aria-label="Returns falling due" className="mb-6 grid gap-2">
-      {due.map((i) => (
-        <li key={i.key}>
-          <button
-            type="button"
-            onClick={() => onOpen(i.row)}
-            className="inline-flex min-h-11 items-center gap-2 text-left text-sm text-foreground underline-offset-4 hover:underline sm:min-h-9"
-          >
-            {i.line}
-            {i.row === month ? null : <span className="text-muted-foreground">, open that month</span>}
-            <RowDot tab="/invoices/gst-returns" row={i.row} />
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /** GST returns: pick a month and copy or download what GSTR-1 and GSTR-3B ask for. */
 export function GstReturnsView() {
   const id = useId();
@@ -295,7 +268,8 @@ export function GstReturnsView() {
           </div>
         }
       />
-      <DueReturns month={month} onOpen={(m) => go({ month: m })} />
+      {/* A return falling due (Blinking Dot) in a month not shown is named here; its own month carries the dot. */}
+      <NewsElsewhere tab="/invoices/gst-returns" title="Due in another month" shown={[month]} onOpen={(m) => go({ month: m })} />
       {download.error ? (
         <p role="alert" className="mb-4 text-sm text-danger">
           {errorMessage(download.error)}

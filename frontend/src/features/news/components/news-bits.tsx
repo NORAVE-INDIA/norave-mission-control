@@ -103,7 +103,7 @@ const ELSEWHERE_MAX = 3;
  * News whose rows are not on the page of the list being shown (an old order refunded, a product further down): one
  * line each, the newest first, with its dot, and a tap opens it. Nothing when every row with news is on this page.
  */
-export function NewsElsewhere({ tab, shown, onOpen }: { tab: string; shown: string[]; onOpen: (row: string) => void }) {
+export function NewsElsewhere({ tab, shown, onOpen, title = "New on other pages" }: { tab: string; shown: string[]; onOpen: (row: string) => void; title?: string }) {
   const { data } = useNews();
   const here = new Set(shown);
   const rows = new Map<string, NewsItem>();
@@ -112,7 +112,7 @@ export function NewsElsewhere({ tab, shown, onOpen }: { tab: string; shown: stri
   const first = [...rows.values()].slice(0, ELSEWHERE_MAX);
   return (
     <div className="mb-4 grid gap-1">
-      <p className="tracking-label text-[0.6rem] uppercase text-muted-foreground">New on other pages</p>
+      <p className="tracking-label text-[0.6rem] uppercase text-muted-foreground">{title}</p>
       <ul className="grid">
         {first.map((i) => (
           <li key={i.row}>
