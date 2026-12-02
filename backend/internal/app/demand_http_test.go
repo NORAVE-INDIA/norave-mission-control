@@ -133,7 +133,8 @@ func TestDemandHTTP(t *testing.T) {
 				ec = m
 			}
 		}
-		if p == nil || p["visits"] != float64(2) || p["seconds"] != float64(20) || p["sizes"] != float64(1) || p["joins"] != float64(1) || p["sell_state"] != "notify" {
+		if p == nil || p["visits"] != float64(2) || p["seconds"] != float64(20) || p["sizes"] != float64(1) || p["joins"] != float64(1) || p["sell_state"] != "notify" ||
+			p["wanted"] != float64(1) || p["thumb_url"] == nil {
 			t.Errorf("product row: %v", p)
 		}
 		if c == nil || c["pieces"] != float64(1) || c["visits"] != float64(2) || c["product_visits"] != float64(2) || c["joins"] != float64(1) {
