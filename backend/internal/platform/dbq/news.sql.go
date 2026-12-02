@@ -596,6 +596,61 @@ func (q *Queries) NewsParcelsLong(ctx context.Context, arg NewsParcelsLongParams
 	return items, nil
 }
 
+const newsRefundsFailed = `-- name: NewsRefundsFailed :many
+SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r.amount_paise::bigint AS amount_paise,
+       COALESCE(r.updated_at, r.created_at)::timestamptz AS at
+FROM commerce.refunds r JOIN commerce.orders o ON o.id = r.order_id
+WHERE r.status = 'failed' AND COALESCE(r.updated_at, r.created_at) >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM commerce.refunds d WHERE d.order_id = r.order_id AND d.status = 'processed')
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'refund_failed' AND s.item_key = r.id::text)
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsRefundsFailedParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsRefundsFailedRow struct {
+	ItemKey     string    `json:"item_key"`
+	RowID       string    `json:"row_id"`
+	Number      string    `json:"number"`
+	AmountPaise int64     `json:"amount_paise"`
+	At          time.Time `json:"at"`
+}
+
+// A refund the payment engine refused (13b-3d), until a later refund of the same order went through. It is news to
+// everyone who sees money, the person who started it too: the money has not gone back, so someone sends it again.
+func (q *Queries) NewsRefundsFailed(ctx context.Context, arg NewsRefundsFailedParams) ([]NewsRefundsFailedRow, error) {
+	rows, err := q.db.Query(ctx, newsRefundsFailed, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsRefundsFailedRow{}
+	for rows.Next() {
+		var i NewsRefundsFailedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.AmountPaise,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsRefundsMade = `-- name: NewsRefundsMade :many
 SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r.amount_paise::bigint AS amount_paise,
        COALESCE(r.updated_at, r.created_at)::timestamptz AS at

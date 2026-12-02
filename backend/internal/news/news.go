@@ -177,6 +177,15 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// A refund that did not go through (13b-3d): loud, the shopper's money has not gone back yet.
+	{name: "refund_failed", perm: auth.PermMoneyView, tab: "/orders", part: "refund", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsRefundsFailed(ctx, dbq.NewsRefundsFailedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Refund of " + catalog.FormatRupees(r.AmountPaise) + " on " + r.Number + " did not go through. Send it again", At: r.At})
+		}
+		return out, err
+	}},
 	{name: "store_call_failed", perm: auth.PermOutboxManage, tab: "/system", part: "details", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsStoreCallsFailed(ctx, dbq.NewsStoreCallsFailedParams{Since: a.since, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
