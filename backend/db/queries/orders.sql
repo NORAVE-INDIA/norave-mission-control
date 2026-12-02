@@ -423,3 +423,27 @@ RETURNING id;
 -- Settles the open mark: sent again with a new tracking number, or refunded (13b-3d).
 UPDATE ops.parcel_returns SET settled_at = now(), settled_how = sqlc.arg(how)::text, settled_by_name = sqlc.arg(by_name)::text
 WHERE order_id = sqlc.arg(order_id)::uuid AND settled_at IS NULL;
+
+-- name: ReturnOrder :one
+-- An order that left us and is refunded after (13b-3d): it came back, or the courier lost it. The store's rule puts
+-- each Ready to ship piece back in stock.
+SELECT commerce.transition_order(sqlc.arg(order_id)::uuid, 'returned', sqlc.arg(actor)::text, sqlc.arg(note)::text, NULL, NULL,
+                                 sqlc.arg(expected_version)::int)::int AS version;
+
+-- name: ReturnedLinesStock :many
+-- What the store's rule leaves out when an order is returned (13b-3d), corrected in the same save: a pre-order piece
+-- that came back becomes stock of its size (mode add, pre_order true), and a lost parcel's Ready to ship pieces,
+-- put back by the rule, come off again (mode remove, pre_order false). Keyed on the line, so it never counts twice.
+SELECT l.sku, r.stock_on_hand::int AS stock_on_hand, r.delta::int AS delta
+FROM commerce.order_lines l,
+     LATERAL catalog.adjust_stock(l.variant_id, sqlc.arg(mode)::text, l.quantity, 'adjustment', sqlc.arg(actor)::text,
+                                  sqlc.arg(note)::text, md5('returned:' || sqlc.arg(mode)::text || ':' || l.id::text)::uuid) AS r(stock_on_hand, delta)
+WHERE l.order_id = sqlc.arg(order_id)::uuid AND (l.reservation_id IS NULL) = sqlc.arg(pre_order)::bool
+ORDER BY l.variant_id;
+
+-- name: ReturnedHere :one
+-- A returned order whose refund is asked for again (13b-3d): whether Refund after it left us returned it (its audit row,
+-- so a return made any other way is never refunded without its credit note and stock), and whether it came back to
+-- us (its mark settled as refunded) or was lost.
+SELECT EXISTS (SELECT 1 FROM admin.audit_log WHERE entity = 'order' AND entity_id = sqlc.arg(order_id)::text AND action = 'order.returned')::bool AS ours,
+       EXISTS (SELECT 1 FROM ops.parcel_returns WHERE order_id = sqlc.arg(order_id)::uuid AND settled_how = 'refunded')::bool AS back;

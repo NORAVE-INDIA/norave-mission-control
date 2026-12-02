@@ -111,6 +111,16 @@ export function useCancelOrder() {
   });
 }
 
+/** Refunds in full an order that left us and came back, or was lost (13b-3d). Asks for a fresh code first. */
+export function useRefundAfterLeft() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, after, reason }: { id: string; after: "came_back" | "lost"; reason: string }) =>
+      apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/refund-after-left`, { after, reason }, cancelledSchema),
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
 /** Where the piece labels print: six to an A4 sheet, or two to a 4 by 6 inch label. */
 export type LabelSheet = "a4" | "4x6";
 

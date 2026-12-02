@@ -36,7 +36,7 @@ func TestBuild(t *testing.T) {
 		big, edge, nilLine,
 	}
 	series := []Series{{Kind: "invoice", First: "NRV-1", Last: "NRV-7", Total: 7, Cancelled: 1}, {Kind: "receipt", First: "RCT-26-27-00001", Last: "RCT-26-27-00009", Total: 9}}
-	r := Build("2026-12", lines, series)
+	r := Build("2026-12", lines, nil, series)
 
 	if r.Invoices != 6 {
 		t.Errorf("invoices %d, want 6", r.Invoices)
@@ -82,14 +82,14 @@ func TestHSNKeepsUnitsApart(t *testing.T) {
 	pairs.Unit, pairs.Quantity = "PRS", 2
 	pieces := line("NRV-2", "03", "", false, 105000)
 	pieces.Quantity = 3
-	r := Build("2026-12", []Line{pairs, pieces}, nil)
+	r := Build("2026-12", []Line{pairs, pieces}, nil, nil)
 	if len(r.HSNB2C) != 2 || r.HSNB2C[0].Unit != "NOS" || r.HSNB2C[0].Quantity != 3 || r.HSNB2C[1].Unit != "PRS" || r.HSNB2C[1].Quantity != 2 {
 		t.Errorf("pairs and pieces of one HSN code stay apart: %+v", r.HSNB2C)
 	}
 }
 
 func TestEmptyMonth(t *testing.T) {
-	r := Build("2026-11", nil, nil)
+	r := Build("2026-11", nil, nil, nil)
 	if r.Invoices != 0 || r.B2B == nil || r.B2CS == nil || r.Docs == nil || r.GSTR3B.Interstate == nil {
 		t.Errorf("an empty month answers empty lists, never null: %+v", r)
 	}
@@ -106,7 +106,7 @@ func TestToolFormats(t *testing.T) {
 }
 
 func TestZip(t *testing.T) {
-	r := Build("2026-12", []Line{line("NRV-3", "07", "07AAAAA0000A1Z5", true, 105000)}, nil)
+	r := Build("2026-12", []Line{line("NRV-3", "07", "07AAAAA0000A1Z5", true, 105000)}, nil, nil)
 	body, err := Zip(r)
 	if err != nil {
 		t.Fatal(err)
@@ -137,5 +137,80 @@ func TestZip(t *testing.T) {
 	}
 	if h := names["hsn(b2b).csv"]; len(h) != 2 || h[1][2] != "NOS-NUMBERS" || h[1][7] != "50.00" {
 		t.Errorf("hsn rows %q", h)
+	}
+}
+
+// credit is a credit note's line: the note against the invoice line l, dated in the month.
+func credit(note string, l Line) Line {
+	l.Note, l.NoteDate, l.NotePaise = note, day, l.InvoicePaise
+	l.Date = day.AddDate(0, -1, 0) // its invoice was last month
+	return l
+}
+
+func TestCreditNotes(t *testing.T) {
+	sale := line("NRV-9", "03", "", false, 105000) // this month's only sale, B2C small in the home state
+	b2b := line("NRV-1", "07", "07AAAAA0000A1Z5", true, 105000)
+	big := line("NRV-2", "27", "", true, 100_000_01)
+	big.TaxablePaise, big.IGSTPaise = 95238096, 4761905
+	small := line("NRV-3", "07", "", true, 105000)
+	same := line("NRV-9", "03", "", false, 105000) // credits this month's own sale: nets to nothing
+	credits := []Line{credit("CN-1", b2b), credit("CN-2", big), credit("CN-3", small), credit("CN-4", same)}
+	credits[3].Date = day
+	series := []Series{{Kind: "invoice", First: "NRV-9", Last: "NRV-9", Total: 1}, {Kind: "credit", First: "CN-1", Last: "CN-4", Total: 4}}
+	r := Build("2026-12", []Line{sale}, credits, series)
+
+	if r.Invoices != 1 || r.Notes != 4 || r.Credited.TaxablePaise != 100000*3+95238096 {
+		t.Errorf("counts: %d invoices, %d notes, credited %+v", r.Invoices, r.Notes, r.Credited)
+	}
+	if len(r.CDNR) != 1 || r.CDNR[0].Number != "CN-1" || r.CDNR[0].Invoice != "NRV-1" || r.CDNR[0].GSTIN != "07AAAAA0000A1Z5" ||
+		r.CDNR[0].Buyer != "Buyer NRV-1" || r.CDNR[0].NotePaise != 105000 || r.CDNR[0].IGSTPaise != 5000 || r.CDNR[0].Date != "2026-12-02" {
+		t.Errorf("cdnr is the note to the registered buyer, in positive figures: %+v", r.CDNR)
+	}
+	if len(r.CDNUR) != 1 || r.CDNUR[0].Number != "CN-2" || r.CDNUR[0].GSTIN != "" || r.CDNUR[0].TaxablePaise != 95238096 {
+		t.Errorf("cdnur is only the note against the B2C large invoice: %+v", r.CDNUR)
+	}
+	// Table 7: the B2C small note nets Delhi to a minus, and the same month sale and its note leave nothing in the home state.
+	if len(r.B2CS) != 1 || r.B2CS[0].POS != "07" || r.B2CS[0].TaxablePaise != -100000 || r.B2CS[0].IGSTPaise != -5000 {
+		t.Errorf("b2c small net of credit notes: %+v", r.B2CS)
+	}
+	if len(r.B2B) != 0 || len(r.B2CL) != 0 {
+		t.Errorf("a credit note never adds an invoice row: %+v %+v", r.B2B, r.B2CL)
+	}
+	if len(r.HSNB2B) != 1 || r.HSNB2B[0].Quantity != -1 || r.HSNB2B[0].TaxablePaise != -100000 {
+		t.Errorf("hsn b2b net: %+v", r.HSNB2B)
+	}
+	if len(r.HSNB2C) != 1 || r.HSNB2C[0].Quantity != -2 || r.HSNB2C[0].TaxablePaise != -(100000+95238096) {
+		t.Errorf("hsn b2c net: %+v", r.HSNB2C)
+	}
+	if got := r.GSTR3B.Taxable.TaxablePaise; got != 100000-(100000*3+95238096) {
+		t.Errorf("3.1(a) net of credit notes: %d", got)
+	}
+	if len(r.GSTR3B.Interstate) != 2 || r.GSTR3B.Interstate[0].TaxablePaise != -100000 || r.GSTR3B.Interstate[1].TaxablePaise != -95238096 {
+		t.Errorf("3.2 net of credit notes, registered buyers left out: %+v", r.GSTR3B.Interstate)
+	}
+	if len(r.Docs) != 2 || r.Docs[1].Nature != "Credit Note" || r.Docs[1].Total != 4 {
+		t.Errorf("table 13 credit note series: %+v", r.Docs)
+	}
+
+	body, err := Zip(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, _ := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	files := map[string][][]string{}
+	for _, f := range z.File {
+		rc, _ := f.Open()
+		raw, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		files[f.Name], _ = csv.NewReader(bytes.NewReader(raw)).ReadAll()
+	}
+	if c := files["cdnr.csv"]; len(c) != 2 || c[1][2] != "CN-1" || c[1][4] != "C" || c[1][7] != "Regular B2B" || c[1][8] != "1050.00" || c[1][11] != "1000.00" {
+		t.Errorf("cdnr.csv %q", c)
+	}
+	if c := files["cdnur.csv"]; len(c) != 2 || c[1][0] != "B2CL" || c[1][1] != "CN-2" || c[1][4] != "27-Maharashtra" {
+		t.Errorf("cdnur.csv %q", c)
+	}
+	if c := files["b2cs.csv"]; len(c) != 2 || c[1][4] != "-1000.00" {
+		t.Errorf("b2cs.csv carries the minus: %q", c)
 	}
 }

@@ -265,3 +265,21 @@ func TestSignatureShrinksToFitButNeverGrows(t *testing.T) {
 		}
 	}
 }
+
+// A credit note (13b-3d) prints from its invoice: it is its own document, titled and dated as a credit note, and the
+// same credit note always gives the same bytes.
+func TestRenderCreditNote(t *testing.T) {
+	d := sample(t)
+	invoiceBytes := render(t, d)
+	d.Credit = &Credit{Number: "CN/26-27/00001", Date: "2026-12-03", Reason: "Came back to us: refused by the shopper", IssuedAt: d.IssuedAt.Add(48 * time.Hour)}
+	credit := render(t, d)
+	if bytes.Equal(credit, invoiceBytes) {
+		t.Fatal("the credit note printed the same as its invoice")
+	}
+	if titleOf(d) != "Credit note CN/26-27/00001" || subjectOf(d) != "Credit note" || totalLabel(d) != "Total credited" {
+		t.Errorf("credit note words: %q %q %q", titleOf(d), subjectOf(d), totalLabel(d))
+	}
+	if !bytes.Equal(render(t, d), credit) {
+		t.Error("the same credit note printed other bytes")
+	}
+}

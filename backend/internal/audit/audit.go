@@ -41,6 +41,8 @@ const (
 	ActionParcelCameBack      = "order.came_back"
 	ActionParcelSentAgain     = "order.sent_again"
 	ActionParcelMarkWithdrawn = "order.came_back_withdrawn"
+	ActionOrderReturned       = "order.returned"
+	ActionReturnRefunded      = "order.returned_refunded"
 	ActionOrderShipped        = "order.shipped"
 	ActionOrderDelivered      = "order.delivered"
 	ActionTrackingCorrected   = "order.tracking_corrected"
@@ -160,12 +162,14 @@ const (
 	ActionDeliverySaved  = "delivery.saved"
 	ActionSignatureAdded = "seller.signature_added"
 	// GST invoices.
-	ActionInvoiceDraftSaved = "invoice.draft_saved"
-	ActionInvoiceIssued     = "invoice.issued"
-	ActionInvoiceCancelled  = "invoice.cancelled"
-	ActionInvoiceDiscarded  = "invoice.discarded"
-	ActionInvoiceDownloaded = "invoice.downloaded"
-	ActionInvoiceEmailed    = "invoice.emailed"
+	ActionInvoiceDraftSaved    = "invoice.draft_saved"
+	ActionInvoiceIssued        = "invoice.issued"
+	ActionInvoiceCancelled     = "invoice.cancelled"
+	ActionCreditNoteIssued     = "invoice.credit_note_issued"
+	ActionCreditNoteDownloaded = "invoice.credit_note_downloaded"
+	ActionInvoiceDiscarded     = "invoice.discarded"
+	ActionInvoiceDownloaded    = "invoice.downloaded"
+	ActionInvoiceEmailed       = "invoice.emailed"
 )
 
 // Actions recorded by pre-order batches (S8c).

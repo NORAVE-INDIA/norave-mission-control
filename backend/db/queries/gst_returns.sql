@@ -32,3 +32,23 @@ JOIN commerce.orders o ON o.id = v.order_id
 WHERE NOT o.is_test AND v.issued_on >= sqlc.arg(from_day)::date AND v.issued_on < sqlc.arg(to_day)::date
 GROUP BY v.kind, v.fy
 ORDER BY v.kind, v.fy;
+
+-- name: GstReturnCreditLines :many
+-- Credit notes dated in the month (13b-3d), each with the lines of the invoice it credits in full, in series order.
+SELECT cn.number AS note_number, cn.note_date, cn.total_paise AS note_paise,
+       i.number, i.invoice_date, i.buyer_name, i.buyer_gstin, i.place_of_supply, i.interstate, i.total_paise AS invoice_paise,
+       l.hsn, l.description, l.unit, l.quantity, l.rate_bp, l.taxable_paise, l.cgst_paise, l.sgst_paise, l.igst_paise, l.total_paise
+FROM finance.credit_notes cn
+JOIN finance.invoices i ON i.id = cn.invoice_id
+JOIN finance.invoice_lines l ON l.invoice_id = i.id
+WHERE cn.note_date >= sqlc.arg(from_day)::date AND cn.note_date < sqlc.arg(to_day)::date
+ORDER BY cn.prefix, cn.fy, cn.seq, l.position;
+
+-- name: GstReturnCreditSeries :many
+-- Table 13, credit notes: each series used in the month (never cancelled).
+SELECT (array_agg(cn.number ORDER BY cn.seq))[1]::text AS first_number,
+       (array_agg(cn.number ORDER BY cn.seq DESC))[1]::text AS last_number, count(*)::int AS total
+FROM finance.credit_notes cn
+WHERE cn.note_date >= sqlc.arg(from_day)::date AND cn.note_date < sqlc.arg(to_day)::date
+GROUP BY cn.prefix, cn.fy
+ORDER BY cn.prefix, cn.fy;

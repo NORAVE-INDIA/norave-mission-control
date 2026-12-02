@@ -81,6 +81,7 @@ func TestIsLongRoute(t *testing.T) {
 	}{
 		{http.MethodPost, "/v1/orders/abc/cancel", true},
 		{http.MethodPost, "/v1/batches/abc/refund-orders", true},
+		{http.MethodPost, "/v1/orders/abc/refund-after-left", true},
 		{http.MethodGet, "/v1/orders/abc/cancel", false},
 		{http.MethodPost, "/v1/batches/abc/call-off", false},
 		{http.MethodPost, "/v1/orders//cancel", false},
@@ -89,6 +90,19 @@ func TestIsLongRoute(t *testing.T) {
 		r, _ := http.NewRequest(c.method, c.path, nil)
 		if got := IsLongRoute(r); got != c.want {
 			t.Errorf("%s %s = %v", c.method, c.path, got)
+		}
+	}
+}
+
+// TestClip keeps the reason sent to the store within its 300 bytes, never cutting a letter in two (13b-3d).
+func TestClip(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		n    int
+		want string
+	}{{"abc", 3, "abc"}, {"abcd", 3, "abc"}, {"aé", 2, "a"}, {"", 3, ""}} {
+		if got := clip(c.in, c.n); got != c.want {
+			t.Errorf("clip(%q, %d) = %q, want %q", c.in, c.n, got, c.want)
 		}
 	}
 }

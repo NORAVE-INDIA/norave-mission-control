@@ -97,6 +97,20 @@ var orderEmailKinds = []emailKind{
 		Details: []emailDetail{orderNumberDetail, customerNameDetail},
 	},
 	{
+		Key: "order_came_back", Title: "Came back to us email",
+		When:    "Sent when an order whose parcel came back to us is refunded in full from its page. The store sets the first paragraph as the email's title.",
+		Subject: "Your order {order_number} came back to us",
+		Body:    "Your parcel came back to us.\n\nThe courier could not deliver your order and returned it to us, so we are sending your money back in full to the way you paid. Banks usually show it within 5 to 7 working days. If you would still like the piece, reply to this email and we will help you order it again.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail},
+	},
+	{
+		Key: "order_lost", Title: "Lost on the way email",
+		When:    "Sent when an order the courier lost is refunded in full from its page. The store sets the first paragraph as the email's title.",
+		Subject: "Your order {order_number} was lost on the way",
+		Body:    "We are sorry.\n\nThe courier lost your parcel on its way to you, so we are sending your money back in full to the way you paid. Banks usually show it within 5 to 7 working days. If you would still like the piece, reply to this email and we will help you order it again.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail},
+	},
+	{
 		Key: "order_cancel_requested", Title: "Cancellation requested email",
 		When:    "Sent when a shopper asks to cancel an order that is not packed yet. The team accepts it, or it is accepted by itself after a day. The store sets the first paragraph as the email's title.",
 		Subject: "We have your request to cancel order {order_number}",

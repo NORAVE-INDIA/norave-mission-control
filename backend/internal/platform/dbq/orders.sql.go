@@ -1664,6 +1664,104 @@ func (q *Queries) ReleaseHold(ctx context.Context, orderID string) (string, erro
 	return reason, err
 }
 
+const returnOrder = `-- name: ReturnOrder :one
+SELECT commerce.transition_order($1::uuid, 'returned', $2::text, $3::text, NULL, NULL,
+                                 $4::int)::int AS version
+`
+
+type ReturnOrderParams struct {
+	OrderID         string `json:"order_id"`
+	Actor           string `json:"actor"`
+	Note            string `json:"note"`
+	ExpectedVersion int32  `json:"expected_version"`
+}
+
+// An order that left us and is refunded after (13b-3d): it came back, or the courier lost it. The store's rule puts
+// each Ready to ship piece back in stock.
+func (q *Queries) ReturnOrder(ctx context.Context, arg ReturnOrderParams) (int32, error) {
+	row := q.db.QueryRow(ctx, returnOrder,
+		arg.OrderID,
+		arg.Actor,
+		arg.Note,
+		arg.ExpectedVersion,
+	)
+	var version int32
+	err := row.Scan(&version)
+	return version, err
+}
+
+const returnedHere = `-- name: ReturnedHere :one
+SELECT EXISTS (SELECT 1 FROM admin.audit_log WHERE entity = 'order' AND entity_id = $1::text AND action = 'order.returned')::bool AS ours,
+       EXISTS (SELECT 1 FROM ops.parcel_returns WHERE order_id = $1::uuid AND settled_how = 'refunded')::bool AS back
+`
+
+type ReturnedHereRow struct {
+	Ours bool `json:"ours"`
+	Back bool `json:"back"`
+}
+
+// A returned order whose refund is asked for again (13b-3d): whether Refund after it left us returned it (its audit row,
+// so a return made any other way is never refunded without its credit note and stock), and whether it came back to
+// us (its mark settled as refunded) or was lost.
+func (q *Queries) ReturnedHere(ctx context.Context, orderID string) (ReturnedHereRow, error) {
+	row := q.db.QueryRow(ctx, returnedHere, orderID)
+	var i ReturnedHereRow
+	err := row.Scan(&i.Ours, &i.Back)
+	return i, err
+}
+
+const returnedLinesStock = `-- name: ReturnedLinesStock :many
+SELECT l.sku, r.stock_on_hand::int AS stock_on_hand, r.delta::int AS delta
+FROM commerce.order_lines l,
+     LATERAL catalog.adjust_stock(l.variant_id, $1::text, l.quantity, 'adjustment', $2::text,
+                                  $3::text, md5('returned:' || $1::text || ':' || l.id::text)::uuid) AS r(stock_on_hand, delta)
+WHERE l.order_id = $4::uuid AND (l.reservation_id IS NULL) = $5::bool
+ORDER BY l.variant_id
+`
+
+type ReturnedLinesStockParams struct {
+	Mode     string `json:"mode"`
+	Actor    string `json:"actor"`
+	Note     string `json:"note"`
+	OrderID  string `json:"order_id"`
+	PreOrder bool   `json:"pre_order"`
+}
+
+type ReturnedLinesStockRow struct {
+	Sku         *string `json:"sku"`
+	StockOnHand int32   `json:"stock_on_hand"`
+	Delta       int32   `json:"delta"`
+}
+
+// What the store's rule leaves out when an order is returned (13b-3d), corrected in the same save: a pre-order piece
+// that came back becomes stock of its size (mode add, pre_order true), and a lost parcel's Ready to ship pieces,
+// put back by the rule, come off again (mode remove, pre_order false). Keyed on the line, so it never counts twice.
+func (q *Queries) ReturnedLinesStock(ctx context.Context, arg ReturnedLinesStockParams) ([]ReturnedLinesStockRow, error) {
+	rows, err := q.db.Query(ctx, returnedLinesStock,
+		arg.Mode,
+		arg.Actor,
+		arg.Note,
+		arg.OrderID,
+		arg.PreOrder,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReturnedLinesStockRow{}
+	for rows.Next() {
+		var i ReturnedLinesStockRow
+		if err := rows.Scan(&i.Sku, &i.StockOnHand, &i.Delta); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveBoxPhoto = `-- name: SaveBoxPhoto :execrows
 UPDATE ops.order_parcels SET photo_key = $1::text, photo_by_name = $2::text, photo_at = now(), updated_at = now()
 WHERE order_id = $3::uuid AND weight_g IS NOT NULL

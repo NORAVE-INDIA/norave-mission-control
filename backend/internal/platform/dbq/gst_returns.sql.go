@@ -11,6 +11,128 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const gstReturnCreditLines = `-- name: GstReturnCreditLines :many
+SELECT cn.number AS note_number, cn.note_date, cn.total_paise AS note_paise,
+       i.number, i.invoice_date, i.buyer_name, i.buyer_gstin, i.place_of_supply, i.interstate, i.total_paise AS invoice_paise,
+       l.hsn, l.description, l.unit, l.quantity, l.rate_bp, l.taxable_paise, l.cgst_paise, l.sgst_paise, l.igst_paise, l.total_paise
+FROM finance.credit_notes cn
+JOIN finance.invoices i ON i.id = cn.invoice_id
+JOIN finance.invoice_lines l ON l.invoice_id = i.id
+WHERE cn.note_date >= $1::date AND cn.note_date < $2::date
+ORDER BY cn.prefix, cn.fy, cn.seq, l.position
+`
+
+type GstReturnCreditLinesParams struct {
+	FromDay pgtype.Date `json:"from_day"`
+	ToDay   pgtype.Date `json:"to_day"`
+}
+
+type GstReturnCreditLinesRow struct {
+	NoteNumber    string      `json:"note_number"`
+	NoteDate      pgtype.Date `json:"note_date"`
+	NotePaise     int64       `json:"note_paise"`
+	Number        *string     `json:"number"`
+	InvoiceDate   pgtype.Date `json:"invoice_date"`
+	BuyerName     string      `json:"buyer_name"`
+	BuyerGstin    string      `json:"buyer_gstin"`
+	PlaceOfSupply string      `json:"place_of_supply"`
+	Interstate    bool        `json:"interstate"`
+	InvoicePaise  int64       `json:"invoice_paise"`
+	Hsn           string      `json:"hsn"`
+	Description   string      `json:"description"`
+	Unit          string      `json:"unit"`
+	Quantity      int32       `json:"quantity"`
+	RateBp        int32       `json:"rate_bp"`
+	TaxablePaise  int64       `json:"taxable_paise"`
+	CgstPaise     int64       `json:"cgst_paise"`
+	SgstPaise     int64       `json:"sgst_paise"`
+	IgstPaise     int64       `json:"igst_paise"`
+	TotalPaise    int64       `json:"total_paise"`
+}
+
+// Credit notes dated in the month (13b-3d), each with the lines of the invoice it credits in full, in series order.
+func (q *Queries) GstReturnCreditLines(ctx context.Context, arg GstReturnCreditLinesParams) ([]GstReturnCreditLinesRow, error) {
+	rows, err := q.db.Query(ctx, gstReturnCreditLines, arg.FromDay, arg.ToDay)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GstReturnCreditLinesRow{}
+	for rows.Next() {
+		var i GstReturnCreditLinesRow
+		if err := rows.Scan(
+			&i.NoteNumber,
+			&i.NoteDate,
+			&i.NotePaise,
+			&i.Number,
+			&i.InvoiceDate,
+			&i.BuyerName,
+			&i.BuyerGstin,
+			&i.PlaceOfSupply,
+			&i.Interstate,
+			&i.InvoicePaise,
+			&i.Hsn,
+			&i.Description,
+			&i.Unit,
+			&i.Quantity,
+			&i.RateBp,
+			&i.TaxablePaise,
+			&i.CgstPaise,
+			&i.SgstPaise,
+			&i.IgstPaise,
+			&i.TotalPaise,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const gstReturnCreditSeries = `-- name: GstReturnCreditSeries :many
+SELECT (array_agg(cn.number ORDER BY cn.seq))[1]::text AS first_number,
+       (array_agg(cn.number ORDER BY cn.seq DESC))[1]::text AS last_number, count(*)::int AS total
+FROM finance.credit_notes cn
+WHERE cn.note_date >= $1::date AND cn.note_date < $2::date
+GROUP BY cn.prefix, cn.fy
+ORDER BY cn.prefix, cn.fy
+`
+
+type GstReturnCreditSeriesParams struct {
+	FromDay pgtype.Date `json:"from_day"`
+	ToDay   pgtype.Date `json:"to_day"`
+}
+
+type GstReturnCreditSeriesRow struct {
+	FirstNumber string `json:"first_number"`
+	LastNumber  string `json:"last_number"`
+	Total       int32  `json:"total"`
+}
+
+// Table 13, credit notes: each series used in the month (never cancelled).
+func (q *Queries) GstReturnCreditSeries(ctx context.Context, arg GstReturnCreditSeriesParams) ([]GstReturnCreditSeriesRow, error) {
+	rows, err := q.db.Query(ctx, gstReturnCreditSeries, arg.FromDay, arg.ToDay)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GstReturnCreditSeriesRow{}
+	for rows.Next() {
+		var i GstReturnCreditSeriesRow
+		if err := rows.Scan(&i.FirstNumber, &i.LastNumber, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const gstReturnInvoiceSeries = `-- name: GstReturnInvoiceSeries :many
 SELECT (array_agg(i.number ORDER BY i.seq))[1]::text AS first_number,
        (array_agg(i.number ORDER BY i.seq DESC))[1]::text AS last_number,
