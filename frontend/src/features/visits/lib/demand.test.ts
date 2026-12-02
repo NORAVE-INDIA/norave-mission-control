@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { DemandProduct } from "../api/schemas";
-import { audienceEmptyText, countOf, DEMAND_RANGES, hourText, isThin, optionText, pageRows, pillOf, pillRange, productSteps, rankDisplay, rankProducts, secondsText, sellStateLabel, thinNote } from "./demand";
+import { audienceEmptyText, countOf, DEMAND_RANGES, heatLevel, hourText, isThin, optionGrid, optionText, pageRows, pillOf, pillRange, rankProducts, rankText, secondsText, sellStateLabel, stepsLine, thinNote } from "./demand";
 
-const p = (name: string, over: Partial<DemandProduct> = {}): DemandProduct => ({ id: name, slug: name, name, sell_state: "ready", visits: 0, seconds: 0, sizes: 0, joins: 0, bag_adds: 0, reserved: 0, paid: 0, ...over });
+const p = (name: string, over: Partial<DemandProduct> = {}): DemandProduct => ({ id: name, slug: name, name, sell_state: "ready", visits: 0, seconds: 0, sizes: 0, joins: 0, bag_adds: 0, wanted: 0, reserved: 0, paid: 0, ...over });
 const now = new Date("2026-11-15T06:00:00Z");
 
 describe("pillRange", () => {
@@ -24,7 +24,7 @@ describe("rankProducts", () => {
     expect(rankProducts(list, "visits").map((x) => x.name)).toEqual(["C", "A", "B", "Z"]);
     expect(rankProducts(list, "sizes").map((x) => x.name)).toEqual(["B", "A", "C", "Z"]);
     expect(rankProducts(list, "seconds")[0].name).toBe("C");
-    expect(rankProducts(list, "joins")).toHaveLength(4);
+    expect(rankProducts(list, "paid")).toHaveLength(4);
   });
   it("does not change the list it was given", () => {
     const copy = [...list];
@@ -86,15 +86,24 @@ describe("the ranked charts", () => {
   it("offers today, a week, a month and six months", () => {
     expect(DEMAND_RANGES.map((r) => r.label)).toEqual(["Today", "Week", "Month", "6 months"]);
   });
-  it("counts a bag add and a list join as wanting it", () => {
-    expect(productSteps(p("A", { visits: 9, sizes: 5, bag_adds: 2, joins: 1, paid: 1 }))).toEqual([9, 5, 3, 1]);
+  it("writes a ranked number and the rest of the path", () => {
+    expect(rankText("visits", 1200)).toBe("1,200");
+    expect(rankText("seconds", 80)).toBe("1m 20s");
+    expect(stepsLine(p("A", { sizes: 1, wanted: 3, paid: 2 }))).toBe("1 size · 3 wanted it · 2 paid");
   });
-  it("shows the number a row is ranked by", () => {
-    const x = p("A", { visits: 1200, seconds: 80, sizes: 1, joins: 2 });
-    expect(rankDisplay(x, "visits")).toBe("1,200");
-    expect(rankDisplay(x, "seconds")).toBe("1m 20s");
-    expect(rankDisplay(x, "sizes")).toBe("1 size");
-    expect(rankDisplay(x, "joins")).toBe("2 joins");
+  it("lays options out as products by sizes then colours, most picked first", () => {
+    const o = (slug: string, kind: string, value: string, visits: number) => ({ slug, name: slug.toUpperCase(), kind, value, visits, thumb_url: null });
+    const g = optionGrid([o("belt", "size", "34", 21), o("belt", "colour", "Tan", 2), o("hat", "size", "M", 8), o("hat", "size", "34", 1)]);
+    expect(g.columns.map((c) => c.key)).toEqual(["size:34", "size:M", "colour:Tan"]);
+    expect(g.rows.map((r) => r.slug)).toEqual(["belt", "hat"]);
+    expect(g.rows[1].cells).toEqual({ "size:M": 8, "size:34": 1 });
+    expect(g.max).toBe(21);
+  });
+  it("shades a cell from none to the darkest", () => {
+    expect(heatLevel(0, 21)).toBe(0);
+    expect(heatLevel(1, 21)).toBe(1);
+    expect(heatLevel(21, 21)).toBe(5);
+    expect(heatLevel(9, 21)).toBe(3);
   });
   it("cuts a list into pages of 8", () => {
     const list = Array.from({ length: 11 }, (_, i) => i);

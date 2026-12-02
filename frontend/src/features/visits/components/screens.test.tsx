@@ -209,19 +209,27 @@ const demandRoutes = [
 
 /** Switches every ranked panel from its chart to its table. */
 async function asTables() {
-  for (const b of await screen.findAllByRole("button", { name: "Table" })) await userEvent.click(b);
+  await screen.findByRole("list", { name: "Products ranked" });
+  for (const b of screen.getAllByRole("button", { name: "Table" })) await userEvent.click(b);
 }
 
 describe("Demand", () => {
-  it("leads with charts: each product's steps, a collection with no pieces said in words, options as bars", async () => {
+  it("leads with photo tiles, the size grid, and races when asked", async () => {
     stubApi(demandRoutes);
     show(<DemandView />);
     const products = await screen.findByRole("list", { name: "Products ranked" });
-    expect(within(products).getByText("Ranch Hat")).toBeInTheDocument();
-    expect(within(products).getByText("120 opened, 10 picked a size, 3 added to bag or list, 0 paid")).toBeInTheDocument();
-    const collections = screen.getByRole("list", { name: "Collections ranked" });
-    expect(within(collections).getByText("No pieces yet")).toBeInTheDocument();
-    expect(within(screen.getByRole("list", { name: "Options picked" })).getByText("Size M")).toBeInTheDocument();
+    const tiles = within(products).getAllByRole("listitem");
+    expect(within(tiles[0]).getByText("Ranch Hat")).toBeInTheDocument();
+    expect(within(tiles[0]).getByText("120")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Collections ranked" })).getByText("No pieces yet")).toBeInTheDocument();
+    const grid = screen.getByRole("table", { name: "Options picked" });
+    expect(within(grid).getByRole("columnheader", { name: "M" })).toBeInTheDocument();
+    expect(within(grid).getByRole("cell", { name: "6" })).toBeInTheDocument();
+    const section = products.closest("section")!;
+    await userEvent.click(within(section).getByRole("button", { name: "Race" }));
+    await userEvent.click(within(section).getByRole("button", { name: "Sizes" }));
+    const race = within(section).getByRole("list", { name: "Products ranked" });
+    expect(within(within(race).getAllByRole("listitem")[0]).getByText("Belt")).toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "Products ranked" })).not.toBeInTheDocument();
   });
 
@@ -231,6 +239,8 @@ describe("Demand", () => {
     show(<DemandView />);
     const products = await screen.findByRole("list", { name: "Products ranked" });
     expect(within(products).getAllByRole("listitem")).toHaveLength(8);
+    expect(within(products).getByText("Piece 7")).toBeInTheDocument();
+    expect(within(products).queryByText("Piece 8")).not.toBeInTheDocument();
     const pager = within(products.closest("section")!).getByRole("navigation", { name: "Pages" });
     expect(within(pager).getByText("Showing 1 to 8 of 11")).toBeInTheDocument();
     expect(within(pager).queryByRole("combobox")).not.toBeInTheDocument();
