@@ -108,6 +108,9 @@ func (n Names) action(e Event) (string, bool) {
 	p := e.Props
 	switch e.Name {
 	case "page_view":
+		if n.page(e.Path) == checkoutPage {
+			return "", false // the store's own checkout_open step tells it, once
+		}
 		return "opened " + n.page(e.Path), true
 	case "product_view":
 		return "opened " + n.product(str(p["slug"])), true
@@ -267,6 +270,8 @@ func (n Names) collectionOrAll(slug string) string {
 	return "the " + n.collection(slug) + " collection"
 }
 
+const checkoutPage = "the checkout page"
+
 // page names a page by its address: the home page, a product or collection by its name, a content page by its
 // title, else the address itself.
 func (n Names) page(path string) string {
@@ -288,6 +293,8 @@ func (n Names) page(path string) string {
 		return "their account"
 	case "/account/welcome":
 		return "the welcome after signing up"
+	case "/checkout":
+		return checkoutPage
 	}
 	if slug, ok := strings.CutPrefix(path, "/products/"); ok && !strings.Contains(slug, "/") {
 		return n.product(slug)
