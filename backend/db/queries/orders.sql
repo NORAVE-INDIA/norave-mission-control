@@ -478,7 +478,7 @@ WHERE lower(o.awb) = ANY(sqlc.arg(awbs)::text[]);
 
 -- name: HandoverLines :many
 -- Batch day (13b-4d): the chosen dispatched orders for the courier's handover list, in the order chosen.
-SELECT o.id::text AS id, o.number::text AS number, o.status, COALESCE(o.ship_name, '')::text AS ship_name,
+SELECT o.id::text AS id, o.number::text AS number, o.status, o.is_test, split_part(COALESCE(o.ship_name, ''), ' ', 1)::text AS first_name,
        COALESCE(o.ship_city, '')::text AS ship_city, COALESCE(o.ship_pincode, '')::text AS ship_pincode,
        COALESCE(o.awb, '')::text AS awb, COALESCE(o.courier, '')::text AS courier, COALESCE(b.weight_g, 0)::int AS weight_g
 FROM commerce.orders o LEFT JOIN ops.order_parcels b ON b.order_id = o.id

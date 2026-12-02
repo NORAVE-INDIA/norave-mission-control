@@ -137,7 +137,7 @@ function TrackingDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** The courier's handover list for the orders just dispatched, signed when the parcels are collected (13b-4d). */
-function HandoverButton({ ids }: { ids: string[] }) {
+export function HandoverButton({ ids }: { ids: string[] }) {
   const print = usePrintTogether();
   return (
     <div className="grid gap-1">

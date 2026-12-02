@@ -325,7 +325,7 @@ func TestRenderManyIsTheSameEveryTime(t *testing.T) {
 func TestRenderHandover(t *testing.T) {
 	rows := make([]HandoverRow, 21)
 	for i := range rows {
-		rows[i] = HandoverRow{Number: "NRV-1001", Name: "Asha", City: "Noida", Pincode: "201301", Tracking: "SR1234567890", WeightG: 450}
+		rows[i] = HandoverRow{Number: "NRV-1001", Name: "Asha", City: "Thiruvananthapuram Municipal Corporation Area", Pincode: "201301", Tracking: "SR1234567890", WeightG: 450 * (i % 2)}
 	}
 	b, err := RenderHandover(Handover{Brand: "NORAVÉ", Courier: "Shiprocket", Day: time.Date(2026, 12, 3, 10, 0, 0, 0, ist), Rows: rows})
 	if err != nil {

@@ -308,7 +308,7 @@ func (q *Queries) DuePackedCancelRequests(ctx context.Context, before time.Time)
 }
 
 const handoverLines = `-- name: HandoverLines :many
-SELECT o.id::text AS id, o.number::text AS number, o.status, COALESCE(o.ship_name, '')::text AS ship_name,
+SELECT o.id::text AS id, o.number::text AS number, o.status, o.is_test, split_part(COALESCE(o.ship_name, ''), ' ', 1)::text AS first_name,
        COALESCE(o.ship_city, '')::text AS ship_city, COALESCE(o.ship_pincode, '')::text AS ship_pincode,
        COALESCE(o.awb, '')::text AS awb, COALESCE(o.courier, '')::text AS courier, COALESCE(b.weight_g, 0)::int AS weight_g
 FROM commerce.orders o LEFT JOIN ops.order_parcels b ON b.order_id = o.id
@@ -320,7 +320,8 @@ type HandoverLinesRow struct {
 	ID          string  `json:"id"`
 	Number      string  `json:"number"`
 	Status      *string `json:"status"`
-	ShipName    string  `json:"ship_name"`
+	IsTest      *bool   `json:"is_test"`
+	FirstName   string  `json:"first_name"`
 	ShipCity    string  `json:"ship_city"`
 	ShipPincode string  `json:"ship_pincode"`
 	Awb         string  `json:"awb"`
@@ -342,7 +343,8 @@ func (q *Queries) HandoverLines(ctx context.Context, ids []string) ([]HandoverLi
 			&i.ID,
 			&i.Number,
 			&i.Status,
-			&i.ShipName,
+			&i.IsTest,
+			&i.FirstName,
 			&i.ShipCity,
 			&i.ShipPincode,
 			&i.Awb,

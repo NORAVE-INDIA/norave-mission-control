@@ -79,11 +79,15 @@ func RenderHandover(h Handover) ([]byte, error) {
 		end := min((pg+1)*handoverPerPage, len(h.Rows))
 		for i := pg * handoverPerPage; i < end; i++ {
 			r := h.Rows[i]
-			cells := []string{strconv.Itoa(i + 1), r.Number, r.Name, r.City, r.Pincode, r.Tracking, strconv.FormatFloat(float64(r.WeightG)/1000, 'f', 2, 64) + " kg"}
+			weight := "-" // never weighed: a dash, never a false 0
+			if r.WeightG > 0 {
+				weight = strconv.FormatFloat(float64(r.WeightG)/1000, 'f', 2, 64) + " kg"
+			}
+			cells := []string{strconv.Itoa(i + 1), r.Number, r.Name, r.City, r.Pincode, r.Tracking, weight}
 			p.font(sans, 8.5, 0, ink)
 			x := margin
 			for j, c := range cols {
-				p.text(x, p.y, c.w-6, cells[j], c.align)
+				p.text(x, p.y, c.w-6, p.fit(cells[j], c.w-6), c.align)
 				x += c.w
 			}
 			p.y += 14
@@ -118,4 +122,20 @@ func RenderHandover(h Handover) ([]byte, error) {
 		return nil, fmt.Errorf("invoicepdf: write: %w", err)
 	}
 	return out, nil
+}
+
+// fit shortens s with an ellipsis until it fits w points in the current font, so a long city never runs into the
+// next column.
+func (p *page) fit(s string, w float64) string {
+	if width, err := p.pdf.MeasureTextWidth(s); err != nil || width <= w {
+		return s
+	}
+	r := []rune(s)
+	for len(r) > 1 {
+		r = r[:len(r)-1]
+		if width, err := p.pdf.MeasureTextWidth(string(r) + "…"); err == nil && width <= w {
+			return string(r) + "…"
+		}
+	}
+	return string(r)
 }

@@ -236,18 +236,23 @@ func (s *Service) Handover(ctx context.Context, a Actor, list string) (invoice.P
 	couriers := map[string]bool{}
 	numbers := make([]string, 0, len(rows))
 	for _, r := range rows {
-		if v(r.Status) != "shipped" {
+		switch {
+		case v(r.Status) != "shipped":
 			return invoice.PDF{}, problem(http.StatusConflict, "NOT_ON_ITS_WAY", r.Number+" is not on its way. Dispatch it first, or leave it out.")
+		case v(r.IsTest):
+			return invoice.PDF{}, problem(http.StatusConflict, "TEST_ORDER", r.Number+" is a test order: no courier collects it. Leave it out.")
+		case r.Awb == "":
+			return invoice.PDF{}, problem(http.StatusConflict, "NO_TRACKING", r.Number+" has no tracking number. Correct the tracking on its page first.")
 		}
-		first, _, _ := strings.Cut(strings.TrimSpace(r.ShipName), " ")
-		h.Rows = append(h.Rows, invoicepdf.HandoverRow{Number: r.Number, Name: first, City: r.ShipCity, Pincode: r.ShipPincode, Tracking: r.Awb, WeightG: int(r.WeightG)})
+		h.Rows = append(h.Rows, invoicepdf.HandoverRow{Number: r.Number, Name: r.FirstName, City: r.ShipCity, Pincode: r.ShipPincode, Tracking: r.Awb, WeightG: int(r.WeightG)})
 		couriers[r.Courier] = true
 		numbers = append(numbers, r.Number)
 	}
-	h.Courier = "Several couriers"
-	if len(couriers) == 1 {
-		h.Courier = rows[0].Courier
+	// One list is signed by one courier's person, so it holds one courier's parcels.
+	if len(couriers) > 1 {
+		return invoice.PDF{}, problem(http.StatusConflict, "SEVERAL_COURIERS", "These orders go with different couriers. Print one list for each courier.")
 	}
+	h.Courier = rows[0].Courier
 	if h.Brand, err = s.brand(ctx); err != nil {
 		return invoice.PDF{}, err
 	}
@@ -256,7 +261,7 @@ func (s *Service) Handover(ctx context.Context, a Actor, list string) (invoice.P
 		return invoice.PDF{}, fmt.Errorf("print the handover list: %w", err)
 	}
 	if err := audit.Record(ctx, s.q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionHandoverPrinted, Entity: "order",
-		After: map[string]any{"orders": numbers}}); err != nil {
+		After: map[string]any{"orders": numbers, "ids": ids}}); err != nil {
 		return invoice.PDF{}, err
 	}
 	return invoice.PDF{Number: "Handover", FileName: fmt.Sprintf("Handover-%d-parcels.pdf", len(rows)), Bytes: b}, nil

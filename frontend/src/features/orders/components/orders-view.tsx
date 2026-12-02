@@ -24,7 +24,7 @@ import { OrderSheet } from "./order-sheet";
 import { OrderStatus, ShopperText, TestMark } from "./order-parts";
 import { OrdersExport } from "./orders-export";
 import { ChosenBar, PackChosen, PackOutcome, PackTogether, ShipChosen } from "./pack-together";
-import { TrackingBack } from "./tracking-back";
+import { HandoverButton, TrackingBack } from "./tracking-back";
 
 const NONE: Map<string, OrderRow> = new Map();
 
@@ -127,7 +127,8 @@ export function OrdersView() {
   const open = clicked ?? params.get("open");
   // Batch day (13b-4): orders chosen in To pack (to pack together) or Packed (Shiprocket's file, papers again), by id
   // with the row as seen, for the people who pack. Changing list starts the choice again.
-  const choosing = (status === "paid" || status === "packed") && session.can("orders.fulfil");
+  // On its way (13b-4d): the chosen ones' courier handover list, printed again.
+  const choosing = (status === "paid" || status === "packed" || status === "shipped") && session.can("orders.fulfil");
   // The choice belongs to the list it was made on: on another list it is gone, never mixed with a new one.
   const [choice, setChoice] = useState<{ list: string; rows: Map<string, OrderRow> }>(() => ({ list: status, rows: new Map() }));
   const chosen = choice.list === status ? choice.rows : NONE;
@@ -180,7 +181,15 @@ export function OrdersView() {
           onAll={() => setChosen((cur) => new Map([...cur, ...(orders.data?.items ?? []).map((o) => [o.id, o] as const)]))}
           onClear={() => setChosen(() => new Map())}
         >
-          {status === "paid" ? <PackChosen onPack={() => setPacking(true)} /> : <ShipChosen ids={[...picked.keys()]} canContact={contact} />}
+          {status === "paid" ? (
+            <PackChosen onPack={() => setPacking(true)} />
+          ) : status === "packed" ? (
+            <ShipChosen ids={[...picked.keys()]} canContact={contact} />
+          ) : (
+            <div className="flex justify-end">
+              <HandoverButton ids={[...picked.keys()]} />
+            </div>
+          )}
         </ChosenBar>
       ) : null}
       {orders.isPending || pastEnd ? (
