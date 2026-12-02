@@ -31,6 +31,8 @@ export const orderRowSchema = z.object({
   hold_reason: text,
   // When the shopper asked to cancel, while the request waits for a decision (S10a1-2).
   cancel_requested_at: when,
+  road_days: z.number(),
+  long_on_road: z.boolean(),
 });
 export type OrderRow = z.infer<typeof orderRowSchema>;
 
@@ -194,6 +196,7 @@ export const todaySchema = z.object({
   oldest_wait_days: z.number(),
   late: z.number(),
   on_road_long: z.number(),
+  road_days: z.number(),
   refunds: z.number(),
   refunds_paise: z.number().nullable(),
 });
