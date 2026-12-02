@@ -95,3 +95,15 @@ export function usePieceLabels(orderId: string) {
     mutationFn: async (sheet: LabelSheet) => saveDownload(await apiDownload(`/v1/orders/${encodeURIComponent(orderId)}/piece-labels?sheet=${sheet}`)),
   });
 }
+
+export type OrdersExportAsk = { from: string; to: string; withTest: boolean };
+
+/** Saves the orders paid in the days as a spreadsheet for the CA (S9a-4e). Asks for a fresh code first (the dialog opens by itself). */
+export function useDownloadOrders() {
+  return useMutation({
+    mutationFn: async ({ from, to, withTest }: OrdersExportAsk) => {
+      const q = new URLSearchParams({ from, to, ...(withTest ? { test: "1" } : {}) });
+      return saveDownload(await apiDownload(`/v1/orders/export?${q}`));
+    },
+  });
+}

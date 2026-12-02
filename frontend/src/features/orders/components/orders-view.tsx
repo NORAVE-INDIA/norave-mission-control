@@ -20,6 +20,7 @@ import type { OrderRow } from "../api/schemas";
 import { TABS, isLate, ordersQuery, paymentText } from "../lib/orders";
 import { OrderSheet } from "./order-sheet";
 import { OrderStatus, ShopperText, TestMark } from "./order-parts";
+import { OrdersExport } from "./orders-export";
 
 function NumberCell({ order }: { order: OrderRow }) {
   return (
@@ -117,7 +118,7 @@ export function OrdersView() {
 
   return (
     <>
-      <PageHeader title="Orders" description="Every order placed on the store, newest first. Open an order to see what was bought, where it goes and how it was paid." />
+      <PageHeader title="Orders" description="Every order placed on the store, newest first. Open an order to see what was bought, where it goes and how it was paid." action={<OrdersExport />} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <DebouncedSearch label={contact ? "Search by order number, name or email" : "Search by order number"} placeholder={contact ? "Order number, name or email" : "Order number"} value={q} onCommit={(v) => go({ q: v, page: "" })} className="w-full sm:w-72" />
         <PillGroup label="Orders by where they are" options={tabs} value={status} onChange={(v) => go({ status: v, page: "" })} />

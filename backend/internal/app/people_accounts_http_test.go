@@ -281,3 +281,36 @@ func TestPeopleAccountsHTTP(t *testing.T) {
 		}
 	})
 }
+
+// S9a-4e: a person's orders. A test order on their account is listed and marked, never counted or spent; operations
+// see the orders without amounts. Its own test, on an account only, so it needs none of the fixed test phone numbers.
+func TestPersonOrdersHTTP(t *testing.T) {
+	p := newPeopleEnv(t)
+	e := p.e
+	owner, ops := e.join(auth.RoleOwner), e.join(auth.RoleOperations)
+	acct := p.account("orders")
+	store := storeDB(t)
+	if store == nil {
+		t.Skip("the store's .env is needed to make an order")
+	}
+	var number string
+	if err := store.QueryRow(context.Background(), `INSERT INTO commerce.orders (customer_id, email, status, subtotal_paise, total_paise, is_test, paid_at,
+	    pay_engine, pay_mode, ship_name, ship_phone, ship_line1, ship_city, ship_state_code, ship_pincode)
+	  VALUES ($1::uuid, $2, 'paid', 149900, 149900, true, now(), 'simulator', 'test', 'Test Shopper', '+919876543210', '1 Test Road', 'Test City', '07', '110001')
+	  RETURNING number`, acct, e.prefix+randHex(4)+"@example.invalid").Scan(&number); err != nil {
+		t.Fatalf("make a paid test order: %v", err)
+	}
+	r := owner.b.get("/v1/people/" + acct)
+	recent := r.arr("orders", "recent")
+	if r.num("orders", "count") != 0 || r.num("orders", "spent_paise") != 0 || len(recent) != 1 {
+		t.Fatalf("owner: %s", r.body)
+	}
+	first := recent[0].(map[string]any)
+	if first["number"] != number || first["test"] != true || first["total_paise"] != float64(149900) {
+		t.Errorf("the order line: %v", first)
+	}
+	o := ops.b.get("/v1/people/" + acct)
+	if o.json["orders"].(map[string]any)["spent_paise"] != nil || o.arr("orders", "recent")[0].(map[string]any)["total_paise"] != nil {
+		t.Errorf("operations must not see amounts: %s", o.body)
+	}
+}

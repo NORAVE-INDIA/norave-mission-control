@@ -71,6 +71,8 @@ const (
 	PermOrdersFulfil Permission = "orders.fulfil"
 	// Money on the dashboard (S9a-4): owners, admins and finance see amounts; everyone else sees counts.
 	PermMoneyView Permission = "money.view"
+	// Download orders as a spreadsheet for the CA (S9a-4e): owners, admins and finance, with a fresh 2FA code.
+	PermOrdersExport Permission = "orders.export"
 )
 
 // Role names, as stored in admin.staff_users.role.
@@ -93,6 +95,7 @@ var allPermissions = []Permission{
 	PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
+	PermOrdersExport,
 }
 
 // adminPermissions is everything except the Vault, changing integration keys and turning on real payments,
@@ -105,6 +108,7 @@ var adminPermissions = []Permission{
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
+	PermOrdersExport,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the
@@ -127,7 +131,7 @@ var rolePermissions = map[string][]Permission{
 	RoleEditor:     editorPermissions,
 	RoleOperations: operationsPermissions,
 	RoleFinance: append(staffPermissions[:len(staffPermissions):len(staffPermissions)], PermSellerView, PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
-		PermOrdersViewContact, PermMoneyView),
+		PermOrdersViewContact, PermMoneyView, PermOrdersExport),
 	RoleViewer: staffPermissions,
 }
 

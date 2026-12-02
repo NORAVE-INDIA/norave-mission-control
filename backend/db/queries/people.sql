@@ -270,3 +270,24 @@ SELECT COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.phone, '')::text
 FROM commerce.customers c
 WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL))
 ORDER BY 4, c.id;
+
+-- name: PeopleOrders :many
+-- A person's paid orders (S9a-4e), newest first: on their account, or a guest order with the same email. The count
+-- and the total come from PeopleOrderTotals; this is only the last ten to open.
+SELECT o.id::text AS id, o.number, o.status, o.is_test, o.total_paise, o.paid_at
+FROM commerce.orders o
+JOIN commerce.customers c ON c.id = sqlc.arg(id)::uuid
+WHERE o.paid_at IS NOT NULL
+  AND (o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email))
+ORDER BY o.paid_at DESC, o.id DESC
+LIMIT 10;
+
+-- name: PeopleOrderTotals :one
+-- How many real orders a person paid for, and what they spent: paid totals less money refunded. Test orders never
+-- count, nor cancelled or refunded ones (a cancelled order whose refund is still on its way is not spend).
+SELECT count(*)::int AS orders,
+       COALESCE(sum(o.total_paise - COALESCE((SELECT sum(r.amount_paise) FROM commerce.refunds r WHERE r.order_id = o.id AND r.status = 'processed'), 0)), 0)::bigint AS spent_paise
+FROM commerce.orders o
+JOIN commerce.customers c ON c.id = sqlc.arg(id)::uuid
+WHERE o.paid_at IS NOT NULL AND NOT o.is_test AND o.status NOT IN ('cancelled', 'refunded')
+  AND (o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email));
