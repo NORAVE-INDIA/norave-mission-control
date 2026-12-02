@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
-import { cancelledSchema, countsSchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema } from "./schemas";
+import { cancelledSchema, countsSchema, todaySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema } from "./schemas";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -14,11 +14,17 @@ export const orderKeys = {
   details: () => [...orderKeys.all, "detail"] as const,
   detail: (id: string) => [...orderKeys.details(), id] as const,
   counts: () => [...orderKeys.all, "counts"] as const,
+  today: () => [...orderKeys.all, "today"] as const,
 };
 
 /** How many orders are in each state, for the tabs. */
 export function useOrderCounts() {
   return useQuery({ queryKey: orderKeys.counts(), queryFn: ({ signal }) => apiGet("/v1/orders/counts", countsSchema, signal) });
+}
+
+/** The dashboard's order tiles: today's orders and money, the queue, late, long on the road and refunds. */
+export function useOrdersToday(enabled: boolean) {
+  return useQuery({ queryKey: orderKeys.today(), queryFn: ({ signal }) => apiGet("/v1/orders/today", todaySchema, signal), enabled });
 }
 
 export type ShipBody = { courier: string; tracking: string; charge_paise: number | null; version: number };

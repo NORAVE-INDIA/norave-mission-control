@@ -43,6 +43,13 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.Counts(ctx)
 		reply(w, r, out, err)
 	})
+	view.Get("/orders/today", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		p, _ := auth.FromContext(r.Context())
+		out, err := s.Today(ctx, auth.Can(p.Role, auth.PermMoneyView))
+		reply(w, r, out, err)
+	})
 	view.Get("/orders/{id}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := ctx10(r)
 		defer cancel()

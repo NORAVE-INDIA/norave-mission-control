@@ -1252,6 +1252,68 @@ func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]Order
 	return items, nil
 }
 
+const ordersToday = `-- name: OrdersToday :one
+WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date AS d),
+paid AS (
+    SELECT o.total_paise, (o.paid_at AT TIME ZONE 'Asia/Kolkata')::date AS day
+    FROM commerce.orders o
+    WHERE NOT o.is_test AND o.paid_at IS NOT NULL
+      AND o.paid_at >= (date_trunc('month', (SELECT d FROM today)) AT TIME ZONE 'Asia/Kolkata')
+),
+queue AS (
+    SELECT o.paid_at, (SELECT max(l.dispatch_by) FROM commerce.order_lines l WHERE l.order_id = o.id) AS leave_by
+    FROM commerce.orders o
+    WHERE o.status = 'paid' AND NOT EXISTS (SELECT 1 FROM ops.order_holds h WHERE h.order_id = o.id)
+),
+refunded AS (
+    SELECT r.amount_paise FROM commerce.refunds r JOIN commerce.orders o ON o.id = r.order_id
+    WHERE r.status = 'processed' AND NOT o.is_test AND r.updated_at >= now() - interval '7 days'
+)
+SELECT
+    (SELECT count(*) FROM paid WHERE day = (SELECT d FROM today))::int AS orders_today,
+    (SELECT COALESCE(sum(total_paise), 0) FROM paid WHERE day = (SELECT d FROM today))::bigint AS money_today_paise,
+    (SELECT COALESCE(sum(total_paise), 0) FROM paid)::bigint AS money_month_paise,
+    (SELECT count(*) FROM queue)::int AS to_pack,
+    -- How many IST days the oldest To pack order has waited since it was paid; 0 when the queue is empty.
+    COALESCE((SELECT (SELECT d FROM today) - min((paid_at AT TIME ZONE 'Asia/Kolkata')::date) FROM queue), 0)::int AS oldest_wait_days,
+    (SELECT count(*) FROM queue WHERE leave_by < (SELECT d FROM today))::int AS late,
+    (SELECT count(*) FROM commerce.orders o WHERE o.status = 'shipped' AND o.shipped_at < now() - interval '7 days')::int AS on_road_long,
+    (SELECT count(*) FROM refunded)::int AS refunds,
+    (SELECT COALESCE(sum(amount_paise), 0) FROM refunded)::bigint AS refunds_paise
+`
+
+type OrdersTodayRow struct {
+	OrdersToday     int32 `json:"orders_today"`
+	MoneyTodayPaise int64 `json:"money_today_paise"`
+	MoneyMonthPaise int64 `json:"money_month_paise"`
+	ToPack          int32 `json:"to_pack"`
+	OldestWaitDays  int32 `json:"oldest_wait_days"`
+	Late            int32 `json:"late"`
+	OnRoadLong      int32 `json:"on_road_long"`
+	Refunds         int32 `json:"refunds"`
+	RefundsPaise    int64 `json:"refunds_paise"`
+}
+
+// The dashboard's order tiles (S9a-4), on the IST day. Money counts real orders only: a test order is never money
+// in. The queue numbers count exactly what the Orders tabs list (test orders included, a held order out of To pack),
+// so a tile and its tab agree. Late is a To pack order whose leave-by day has passed.
+func (q *Queries) OrdersToday(ctx context.Context) (OrdersTodayRow, error) {
+	row := q.db.QueryRow(ctx, ordersToday)
+	var i OrdersTodayRow
+	err := row.Scan(
+		&i.OrdersToday,
+		&i.MoneyTodayPaise,
+		&i.MoneyMonthPaise,
+		&i.ToPack,
+		&i.OldestWaitDays,
+		&i.Late,
+		&i.OnRoadLong,
+		&i.Refunds,
+		&i.RefundsPaise,
+	)
+	return i, err
+}
+
 const packOrder = `-- name: PackOrder :one
 SELECT commerce.transition_order($1::uuid, 'packed', $2::text, NULL, NULL, NULL,
                                  $3::int)::int AS version
