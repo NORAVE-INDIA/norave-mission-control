@@ -261,11 +261,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 		delivery.Routes(r, delivery.NewService(p.Pool))
 		people.Routes(r, people.NewService(p.Pool, p.Now), stepUp)
 		ordersSvc := orders.NewService(p.Pool).WithInvoices(invoiceSvc).WithOutbox(dispatcher)
-		// Packing photos (13b-3b) go to the same private bucket as the printed invoices.
-		switch {
-		case p.InvoiceFiles != nil:
-			ordersSvc.WithFiles(p.InvoiceFiles, "test-private")
-		case p.Media != nil:
+		// Packing photos (13b-3b) go to the private bucket beside the printed invoices.
+		if p.Media != nil {
 			ordersSvc.WithFiles(p.Media.Private())
 		}
 		if store != nil {

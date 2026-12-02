@@ -58,7 +58,8 @@ export function useAddBoxPhoto() {
     mutationFn: ({ id, photo }: { id: string; photo: Blob }) => {
       const form = new FormData();
       form.append("file", photo, "box.jpg");
-      return apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/box/photo`, form, doneSchema);
+      // A photo over a slow phone connection needs longer than the usual 10 seconds.
+      return apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/box/photo`, form, doneSchema, { timeoutMs: 60_000 });
     },
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });

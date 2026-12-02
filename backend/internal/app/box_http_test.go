@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -121,8 +122,9 @@ func TestOrderBoxHTTP(t *testing.T) {
 		}
 		mustCode(t, "not a picture", upload(ops, one, []byte("not a picture at all")), 422, "VALIDATION")
 		mustCode(t, "no box yet", upload(ops, waiting, jpg.Bytes()), 409, "NOT_PACKED")
-		r := upload(ops, one, jpg.Bytes())
+		r := upload(ops, strings.ToUpper(one), jpg.Bytes()) // an address typed in capitals works too
 		mustCode(t, "add the photo", r, 200, "")
+		mustCode(t, "replace the photo", upload(ops, one, jpg.Bytes()), 200, "")
 		if got := read(one); got.str("box", "photo_by") != ops.name || got.json["box"].(map[string]any)["has_photo"] != true {
 			t.Errorf("box after the photo: %s", got.body)
 		}

@@ -96,12 +96,19 @@ const PHOTO_MAX_BYTES = 900_000;
 
 /** Makes a phone photo small enough to send: upright, at most PHOTO_SIDE a side, as a JPEG under PHOTO_MAX_BYTES. */
 export async function shrinkPhoto(file: Blob): Promise<Blob> {
-  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => {
+    throw new Error("That photo could not be read. Take it again with the phone's camera.");
+  });
   const scale = Math.min(1, PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    bitmap.close();
+    throw new Error("This browser could not prepare the photo. Try again from the phone's own browser.");
+  }
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   for (const quality of [0.82, 0.7, 0.55]) {
     const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", quality));
@@ -141,13 +148,19 @@ function BoxPhoto({ order, allowed }: { order: OrderDetail; allowed: boolean }) 
       {box.has_photo ? <p className="text-xs text-muted-foreground">Packing photo by {box.photo_by || "the team"}{box.photo_at ? ` ${formatStamp(box.photo_at)}` : ""}{see ? "" : ". Only people who see the address see it."}</p> : null}
       {allowed ? (
         <div className="flex flex-wrap items-center gap-2">
-          <input ref={input} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} onChange={(e) => void choose(e.target.files?.[0])} />
+          <input ref={input} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = ""; // so the same photo can be chosen again after a failed save
+              void choose(file);
+            }} />
           <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={add.isPending} onClick={() => input.current?.click()}>
             {add.isPending ? "Saving" : box.has_photo ? "Replace the photo" : "Add a packing photo"}
           </Button>
           {error ? <p role="alert" className="text-xs text-danger">{error}</p> : null}
         </div>
-      ) : null}
+      ) : (
+        <p className="text-xs text-muted-foreground">Only owners, admins and operations change the box or add its photo.</p>
+      )}
     </div>
   );
 }
