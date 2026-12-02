@@ -11,10 +11,12 @@ SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name,
        d.leave_by::date AS leave_by, COALESCE(d.waiting, false)::bool AS waiting, COALESCE(d.waiting_batch, 0)::int AS waiting_batch,
        COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb, o.shipped_at, o.delivered_at,
        COALESCE(h.reason, '')::text AS hold_reason, cr.requested_at AS cancel_requested_at,
-       -- Long on the road (13b-3a): IST days since it left us, and whether that reached the line in Sales, Delivery (the
--- same whole-day count everywhere: this list, the dashboard tile and the Blinking Dot).
-       COALESCE(CASE WHEN o.status = 'shipped' THEN (now() AT TIME ZONE 'Asia/Kolkata')::date - (o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date END, 0)::int AS road_days,
-       (o.status = 'shipped' AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - (o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date) >= COALESCE(rd.days, 7))::bool AS long_on_road,
+       -- Long on the road (13b-3a): IST days on the road (ops.road_start: since it left us or was sent again, none while it
+-- is back with us), and whether that reached the line in Sales, Delivery: the same rule as the tile and the dot.
+       COALESCE(CASE WHEN o.status = 'shipped' THEN ((now() AT TIME ZONE 'Asia/Kolkata')::date - ops.road_start(o.id, o.shipped_at)) END, 0)::int AS road_days,
+       COALESCE(o.status = 'shipped' AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - ops.road_start(o.id, o.shipped_at)) >= COALESCE(rd.days, 7), false)::bool AS long_on_road,
+       -- Came back to us (13b-3c): back with us and waiting to be sent again or refunded.
+       EXISTS (SELECT 1 FROM ops.parcel_returns pr WHERE pr.order_id = o.id AND pr.settled_at IS NULL)::bool AS came_back,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.orders o
 LEFT JOIN (SELECT road_days AS days FROM ops.delivery_settings ORDER BY version DESC LIMIT 1) rd ON true
@@ -46,6 +48,8 @@ WHERE (sqlc.narg(status)::text IS NULL
 -- longest on the road first. Every other list is newest first.
 ORDER BY CASE WHEN sqlc.narg(status)::text = 'paid' THEN d.leave_by END ASC NULLS LAST,
          CASE WHEN sqlc.narg(status)::text = 'paid' THEN o.created_at END ASC,
+         -- Back with us (no road start) first, they wait on us; then the longest on the road (13b-3c).
+         CASE WHEN sqlc.narg(status)::text = 'shipped' THEN ops.road_start(o.id, o.shipped_at) END ASC NULLS FIRST,
          CASE WHEN sqlc.narg(status)::text = 'shipped' THEN o.shipped_at END ASC,
          o.created_at DESC, o.id DESC
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
@@ -328,7 +332,7 @@ SELECT
     COALESCE((SELECT (SELECT d FROM today) - min((paid_at AT TIME ZONE 'Asia/Kolkata')::date) FROM queue), 0)::int AS oldest_wait_days,
     (SELECT count(*) FROM queue WHERE leave_by < (SELECT d FROM today))::int AS late,
     (SELECT count(*) FROM commerce.orders o WHERE o.status = 'shipped'
-       AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - (o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date) >= (SELECT road_days FROM road))::int AS on_road_long,
+       AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - ops.road_start(o.id, o.shipped_at)) >= (SELECT road_days FROM road))::int AS on_road_long,
     (SELECT road_days FROM road)::int AS road_days,
     (SELECT count(*) FROM refunded)::int AS refunds,
     (SELECT COALESCE(sum(amount_paise), 0) FROM refunded)::bigint AS refunds_paise;
@@ -404,3 +408,18 @@ FROM ops.order_parcels WHERE order_id = sqlc.arg(order_id)::uuid AND weight_g IS
 -- The packing photo (13b-3b), on a box already recorded; answers 0 when there is no box yet.
 UPDATE ops.order_parcels SET photo_key = sqlc.arg(photo_key)::text, photo_by_name = sqlc.arg(by_name)::text, photo_at = now(), updated_at = now()
 WHERE order_id = sqlc.arg(order_id)::uuid AND weight_g IS NOT NULL;
+
+-- name: OpenParcelReturn :one
+-- Came back to us (13b-3c): the order's open mark, if any.
+SELECT id, reason, note, created_by_name, created_at FROM ops.parcel_returns
+WHERE order_id = sqlc.arg(order_id)::uuid AND settled_at IS NULL;
+
+-- name: InsertParcelReturn :one
+INSERT INTO ops.parcel_returns (order_id, reason, note, created_by, created_by_name)
+VALUES (sqlc.arg(order_id)::uuid, sqlc.arg(reason)::text, sqlc.arg(note)::text, sqlc.narg(created_by)::uuid, sqlc.arg(created_by_name)::text)
+RETURNING id;
+
+-- name: SettleParcelReturn :execrows
+-- Settles the open mark: sent again with a new tracking number, or refunded (13b-3d).
+UPDATE ops.parcel_returns SET settled_at = now(), settled_how = sqlc.arg(how)::text, settled_by_name = sqlc.arg(by_name)::text
+WHERE order_id = sqlc.arg(order_id)::uuid AND settled_at IS NULL;

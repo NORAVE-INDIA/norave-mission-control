@@ -80,6 +80,8 @@ type Row struct {
 	// Sales, Delivery (13b-3a).
 	RoadDays   int32 `json:"road_days"`
 	LongOnRoad bool  `json:"long_on_road"`
+	// CameBack says the parcel is back with us, waiting to be sent again or refunded (13b-3c).
+	CameBack bool `json:"came_back"`
 }
 
 // Page is one page of orders and how many there are in all.
@@ -210,6 +212,8 @@ type Detail struct {
 	Emails      []Email   `json:"emails"`
 	// Hold is set while the order is held (13b-2a). Notes are the team's own, only for people who see contact details.
 	Hold *Hold `json:"hold"`
+	// CameBack is set while the parcel is back with us (13b-3c), waiting to be sent again or refunded.
+	CameBack *CameBack `json:"came_back"`
 	// Box is the box it went out in (13b-3b), once packed.
 	Box   *BoxInfo `json:"box"`
 	Notes []Note   `json:"notes"`
@@ -324,7 +328,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 			IsTest: v(r.IsTest), CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt),
 			LeaveBy: dayOf(r.LeaveBy), Waiting: r.Waiting, WaitingBatch: r.WaitingBatch, Courier: r.Courier, Tracking: r.Awb,
 			ShippedAt: atOrNil(r.ShippedAt), DeliveredAt: atOrNil(r.DeliveredAt), HoldReason: r.HoldReason,
-			CancelRequestedAt: atOrNil(r.CancelRequestedAt), RoadDays: r.RoadDays, LongOnRoad: r.LongOnRoad,
+			CancelRequestedAt: atOrNil(r.CancelRequestedAt), RoadDays: r.RoadDays, LongOnRoad: r.LongOnRoad, CameBack: r.CameBack,
 		})
 	}
 	return out, nil
@@ -480,6 +484,9 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		return Detail{}, err
 	}
 	if err := s.boxOf(ctx, &d); err != nil {
+		return Detail{}, err
+	}
+	if err := s.cameBackOf(ctx, &d); err != nil {
 		return Detail{}, err
 	}
 	if err := s.holdAndNotes(ctx, &d, withContact); err != nil {

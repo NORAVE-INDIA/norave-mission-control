@@ -33,6 +33,7 @@ export const orderRowSchema = z.object({
   cancel_requested_at: when,
   road_days: z.number(),
   long_on_road: z.boolean(),
+  came_back: z.boolean(),
 });
 export type OrderRow = z.infer<typeof orderRowSchema>;
 
@@ -138,6 +139,8 @@ export const orderDetailSchema = z.object({
   emails: z.array(emailSchema).nullish().transform((v) => v ?? []),
   // Set while the order is held (13b-2a). Notes come only to people who see contact details.
   hold: z.object({ reason: z.string(), by: text, at: z.string() }).nullish().transform((v) => v ?? null),
+  // Back with us (13b-3c), waiting to be sent again or refunded.
+  came_back: z.object({ reason: z.string(), words: z.string(), note: z.string(), by: text, at: z.string() }).nullish().transform((v) => v ?? null),
   // The box it went out in (13b-3b), once packed.
   box: z
     .object({ weight_g: z.number(), length_cm: z.number(), width_cm: z.number(), height_cm: z.number(), by: text, at: z.string(), has_photo: z.boolean(), photo_by: text, photo_at: z.string().nullable() })

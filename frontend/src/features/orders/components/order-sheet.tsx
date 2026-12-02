@@ -22,6 +22,7 @@ import type { Address, Line, OrderDetail, OrderEmail, OrderEvent, Payment, Refun
 import { emailText, engineText, methodText, piecesText, statusText } from "../lib/orders";
 import { CancelOrderDialog } from "./cancel-order-dialog";
 import { AddressChange } from "./order-address";
+import { CameBackPart } from "./order-came-back";
 import { FulfilPart } from "./order-fulfil";
 import { InvoicePart } from "./order-invoice";
 import { LabelsPart } from "./order-labels";
@@ -216,6 +217,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
             <TicketsPart order={o} />
             <NewsPart row={o.id} part="parcel">
               <FulfilPart key={o.id} order={o} onDone={showDone} />
+              <CameBackPart order={o} allowed={can("orders.fulfil")} onDone={showDone} />
             </NewsPart>
             <InvoicePart order={o} />
             <LabelsPart order={o} />
