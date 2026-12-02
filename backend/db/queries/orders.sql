@@ -289,7 +289,9 @@ paid AS (
     SELECT o.total_paise, (o.paid_at AT TIME ZONE 'Asia/Kolkata')::date AS day
     FROM commerce.orders o
     WHERE NOT o.is_test AND o.paid_at IS NOT NULL
-      AND o.paid_at >= (date_trunc('month', (SELECT d FROM today)) AT TIME ZONE 'Asia/Kolkata')
+      -- The month's first IST midnight: truncated as a plain timestamp, then read as IST, so the database's own time
+      -- zone never moves it.
+      AND o.paid_at >= (date_trunc('month', (SELECT d FROM today)::timestamp) AT TIME ZONE 'Asia/Kolkata')
 ),
 queue AS (
     SELECT o.paid_at, (SELECT max(l.dispatch_by) FROM commerce.order_lines l WHERE l.order_id = o.id) AS leave_by
@@ -298,7 +300,8 @@ queue AS (
 ),
 refunded AS (
     SELECT r.amount_paise FROM commerce.refunds r JOIN commerce.orders o ON o.id = r.order_id
-    WHERE r.status = 'processed' AND NOT o.is_test AND r.updated_at >= now() - interval '7 days'
+    -- Counted on the day the refund was made, so a later touch of the row never brings it back.
+    WHERE r.status = 'processed' AND NOT o.is_test AND r.created_at >= now() - interval '7 days'
 )
 SELECT
     (SELECT count(*) FROM paid WHERE day = (SELECT d FROM today))::int AS orders_today,

@@ -44,8 +44,8 @@ export function OrderTiles() {
   return (
     <>
       <KpiTile {...orders} value={countText(d.orders)} hint="Paid today, test orders left out" />
-      <KpiTile {...moneyIn} value={money(d.money_paise)} emptyText={NO_MONEY} />
-      <KpiTile {...month} value={money(d.month_paise)} emptyText={NO_MONEY} />
+      <KpiTile {...moneyIn} value={money(d.money_paise)} emptyText={NO_MONEY} hint={d.money_paise === null ? undefined : "Before refunds"} />
+      <KpiTile {...month} value={money(d.month_paise)} emptyText={NO_MONEY} hint={d.month_paise === null ? undefined : "Before refunds"} />
       <KpiTile {...toPack} value={countText(d.to_pack)} hint={d.to_pack === 0 ? "Nothing waiting" : `The oldest paid ${waited(d.oldest_wait_days)}`} />
       <KpiTile {...late} value={countText(d.late)} hint="Past their leave-by day" />
       <KpiTile {...onRoad} value={countText(d.on_road_long)} hint="Dispatched over 7 days ago, not delivered" />
