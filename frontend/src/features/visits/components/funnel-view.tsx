@@ -59,7 +59,7 @@ function FunnelSkeleton() {
   );
 }
 
-/** The Funnel page: how many came, looked, chose a size and added to the bag, and which collections pulled people in. */
+/** The Funnel page: how many came, looked, chose a size, added to the bag, opened checkout and paid, and which collections pulled people in. */
 export function FunnelView() {
   const { params, go } = useListParams();
   const range = parseRange(params);
@@ -80,13 +80,13 @@ export function FunnelView() {
 
   return (
     <>
-      <PageHeader title="Funnel" description="How far people get, from opening the store to joining a list or adding something to the bag. Pick up to 90 days." />
+      <PageHeader title="Funnel" description="How far people get, from opening the store to adding something to the bag, opening checkout and paying. Pick up to 6 months." />
       <div className="mb-6">
         <DateRangeField value={range} onChange={(r) => go({ from: r.from, to: r.to })} />
       </div>
       {funnel.error ? <p role="alert" className="text-sm text-danger">{rangeError(funnel.error)}</p> : null}
       <div className="grid gap-6">
-        <Panel title="From visit to list or bag" icon={Filter} description="The shape follows visits to a product, a size and a list or the bag. Under it, each step against everyone who visited, and how many of the step before carried on.">
+        <Panel title="From visit to paid" icon={Filter} description="The shape follows visits to a product, a size, a list or the bag, checkout and paying. Test orders are left out of Paid. Under it, each step against everyone who visited, and how many of the step before carried on.">
           {!funnel.data ? (
             funnel.error ? null : <FunnelSkeleton />
           ) : empty ? (

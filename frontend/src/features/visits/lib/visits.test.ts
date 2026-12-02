@@ -98,8 +98,8 @@ describe("the query", () => {
 
 describe("rangeError", () => {
   it("says the server's own words for a refused range", () => {
-    const e = new ApiError(400, "VALIDATION", "Please check the filters.", undefined, { to: "Choose 90 days or less. The steps are kept for 90 days." });
-    expect(rangeError(e)).toBe("Choose 90 days or less. The steps are kept for 90 days.");
+    const e = new ApiError(400, "VALIDATION", "Please check the filters.", undefined, { to: "Choose 6 months or less. The steps are kept for 6 months." });
+    expect(rangeError(e)).toBe("Choose 6 months or less. The steps are kept for 6 months.");
     expect(rangeError(new ApiError(400, "VALIDATION", "Please check the filters.", undefined, { from: "Use a day like 2026-11-15." }))).toBe("Use a day like 2026-11-15.");
   });
   it("falls back to the plain message", () => {

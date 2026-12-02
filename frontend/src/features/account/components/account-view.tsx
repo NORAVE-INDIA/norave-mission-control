@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, UserRound } from "lucide-react";
+import { Bell, KeyRound, UserRound } from "lucide-react";
 import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -17,6 +17,7 @@ import { ChangePassword } from "./change-password";
 import { DeviceSessions } from "./device-sessions";
 import { LoginCodeSwitch } from "./login-code-switch";
 import { NewCodesDialog } from "./new-codes-dialog";
+import { OrderAlertsSwitch } from "./order-alerts-switch";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -29,7 +30,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 /** Your own details, your sign in safety and the places you are signed in. */
 export function AccountView() {
-  const { session } = useSession();
+  const { session, can } = useSession();
   const { user } = session;
   const renew = useRenewRecoveryCodes();
   const [confirm, setConfirm] = useState(false);
@@ -74,6 +75,14 @@ export function AccountView() {
           </div>
         </Panel>
       </div>
+
+      {can("orders.view") ? (
+        <div className="mt-4">
+          <Panel title="Order alerts" icon={Bell} description="An email when a shopper pays for an order, so nobody has to keep Mission Control open.">
+            <OrderAlertsSwitch />
+          </Panel>
+        </div>
+      ) : null}
 
       <div className="mt-4">
         <DeviceSessions />

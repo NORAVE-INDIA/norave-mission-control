@@ -23,6 +23,7 @@ import { CancelOrderDialog } from "./cancel-order-dialog";
 import { AddressChange } from "./order-address";
 import { FulfilPart } from "./order-fulfil";
 import { InvoicePart } from "./order-invoice";
+import { LabelsPart } from "./order-labels";
 import { NotesPart } from "./order-hold";
 import { OrderStatus, STATUS_ICONS, TestMark } from "./order-parts";
 
@@ -208,6 +209,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
             </div>
             <FulfilPart order={o} onDone={showDone} />
             <InvoicePart order={o} />
+            <LabelsPart order={o} />
             <NotesPart order={o} onDone={showDone} />
             <Part title="What was bought" icon={ShoppingBag}>
               <ul aria-label="Pieces in this order">

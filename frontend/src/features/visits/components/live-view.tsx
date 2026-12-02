@@ -38,7 +38,7 @@ export function LiveView() {
 
   return (
     <>
-      <PageHeader title="Live" description="Who is on the store right now and what they are doing. This page updates by itself." />
+      <PageHeader title="Live" description="Who is on the store right now, what they are doing and what happens to the orders. This page updates by itself." />
       <div className="mb-6 grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-3">
         {live.data ? <KpiTile label="On the store now" icon={Radio} value={String(live.data.now)} hint={nowText(live.data.now)} /> : <KpiTileSkeleton />}
         <LiveMinutes className="lg:col-span-2" />
@@ -65,7 +65,7 @@ export function LiveView() {
             />
           )}
         </Panel>
-        <Panel title="What people just did" icon={Activity} className="[&>div]:p-0">
+        <Panel title="What people just did" icon={Activity} description="Shoppers on the store and every order paid, packed, dispatched or delivered in the last hour." className="[&>div]:p-0">
           {live.data ? <LiveFeed feed={live.data.feed} /> : <LiveFeedSkeleton />}
         </Panel>
         <TeamLinkCard />

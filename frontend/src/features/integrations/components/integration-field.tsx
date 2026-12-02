@@ -12,12 +12,12 @@ import type { IntegrationField } from "../api/schemas";
 
 type PublicProps = { field: IntegrationField; value: string; onChange: (v: string) => void; disabled: boolean; error?: string };
 
-/** A setting that is not secret, shown in full and editable. */
 /** The label, with "(optional)" for a setting that may stay empty. */
 function fieldLabel(field: IntegrationField): string {
   return field.optional ? `${field.label} (optional)` : field.label;
 }
 
+/** A setting that is not secret, shown in full and editable. */
 export function PublicField({ field, value, onChange, disabled, error }: PublicProps) {
   const id = useId();
   return (

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
@@ -30,6 +31,8 @@ type DemandCollection struct {
 	ProductVisits int    `json:"product_visits"`
 	Seconds       int    `json:"seconds"`
 	Joins         int    `json:"joins"`
+	// ThumbURL is the cover photo, "" when it has none.
+	ThumbURL string `json:"thumb_url"`
 }
 
 // DemandProduct is one live product on the board, also when nobody opened it.
@@ -44,8 +47,15 @@ type DemandProduct struct {
 	Joins     int    `json:"joins"`
 	// BagAdds is how many times a size of it went into a bag (S8a).
 	BagAdds int `json:"bag_adds"`
+	// Wanted is how many visits put a size of it in the bag or joined its list, each visit once. A join from a
+	// collection page, without opening the product, can still make it more than Visits.
+	Wanted int `json:"wanted"`
 	// Reserved is how many of its pieces were reserved in a batch in the range and are still held (S8c).
 	Reserved int `json:"reserved"`
+	// Paid is how many of its pieces were paid for in the range, test orders left out (S9a-4c).
+	Paid int `json:"paid"`
+	// ThumbURL is the main photo, "" when it has none.
+	ThumbURL string `json:"thumb_url"`
 }
 
 // DemandOption is one size or colour people picked on a product.
@@ -55,6 +65,8 @@ type DemandOption struct {
 	Kind   string `json:"kind"`
 	Value  string `json:"value"`
 	Visits int    `json:"visits"`
+	// ThumbURL is the product's main photo, "" when it has none or the product is not live.
+	ThumbURL string `json:"thumb_url"`
 }
 
 // Demand is the answer of GET /analytics/demand.
@@ -101,14 +113,14 @@ type Today struct {
 // audienceBy is every way the audience can be split.
 var audienceBy = map[string]bool{"source": true, "campaign": true, "city": true, "device": true, "hour": true, "weekday": true}
 
-// demandRange is the board's range: whole IST days, at most 90 because raw events are kept 90 days.
+// demandRange is the board's range: whole IST days, at most six months because raw events are kept that long.
 func (s *Service) demandRange(from, to string) (time.Time, time.Time, error) {
 	f, t, err := s.dayRange(from, to)
 	if err != nil {
 		return f, t, err
 	}
 	if t.Sub(f) > funnelDays*24*time.Hour {
-		return f, t, invalid(map[string]string{"to": "Choose 90 days or less. The steps are kept for 90 days."})
+		return f, t, invalid(map[string]string{"to": tooLong})
 	}
 	return f, t, nil
 }
@@ -158,22 +170,27 @@ func (s *Service) Demand(ctx context.Context, from, to string) (Demand, error) {
 		out.Collections = append(out.Collections, DemandCollection{
 			ID: c.ID, Slug: c.Slug, Name: c.Name, Pieces: int(c.Pieces), Visits: int(c.Visits),
 			ProductVisits: int(c.ProductVisits), Seconds: avgSeconds(c.Ms, c.Visits), Joins: int(c.Joins),
+			ThumbURL: catalog.ImageURL(s.mediaBase, c.ThumbVariants, thumbWidth),
 		})
 	}
+	thumbs := make(map[string]string, len(prods))
 	for _, p := range prods {
+		thumb := catalog.ImageURL(s.mediaBase, p.ThumbVariants, thumbWidth)
+		thumbs[p.Slug] = thumb
 		out.Products = append(out.Products, DemandProduct{
 			ID: p.ID, Slug: p.Slug, Name: p.Name, SellState: p.SellState, Visits: int(p.Visits),
-			Seconds: avgSeconds(p.Ms, p.Visits), Sizes: int(p.Sizes), Joins: int(p.Joins), BagAdds: int(p.BagAdds), Reserved: int(p.Reserved),
+			Seconds: avgSeconds(p.Ms, p.Visits), Sizes: int(p.Sizes), Joins: int(p.Joins), BagAdds: int(p.BagAdds), Wanted: int(p.Wanted), Reserved: int(p.Reserved), Paid: int(p.Paid),
+			ThumbURL: thumb,
 		})
 	}
 	for _, o := range opts {
-		out.Options = append(out.Options, DemandOption{Slug: o.Slug, Name: names.product(o.Slug), Kind: o.Kind, Value: o.Value, Visits: int(o.Visits)})
+		out.Options = append(out.Options, DemandOption{Slug: o.Slug, Name: names.product(o.Slug), Kind: o.Kind, Value: o.Value, Visits: int(o.Visits), ThumbURL: thumbs[o.Slug]})
 	}
 	return out, nil
 }
 
 // Audience splits the visits of a range by one thing about them, up to a year (visits are kept for good; the product
-// opens and joins in each group only reach back 90 days, as raw events do).
+// opens and joins in each group only reach back six months, as raw events do).
 func (s *Service) Audience(ctx context.Context, from, to, by string) (Audience, error) {
 	if !audienceBy[by] {
 		return Audience{}, invalid(map[string]string{"by": "Use source, campaign, city, device, hour or weekday."})

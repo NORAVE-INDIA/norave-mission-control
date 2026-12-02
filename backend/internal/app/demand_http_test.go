@@ -133,7 +133,8 @@ func TestDemandHTTP(t *testing.T) {
 				ec = m
 			}
 		}
-		if p == nil || p["visits"] != float64(2) || p["seconds"] != float64(20) || p["sizes"] != float64(1) || p["joins"] != float64(1) || p["sell_state"] != "notify" {
+		if p == nil || p["visits"] != float64(2) || p["seconds"] != float64(20) || p["sizes"] != float64(1) || p["joins"] != float64(1) || p["sell_state"] != "notify" ||
+			p["wanted"] != float64(1) || p["thumb_url"] == nil {
 			t.Errorf("product row: %v", p)
 		}
 		if c == nil || c["pieces"] != float64(1) || c["visits"] != float64(2) || c["product_visits"] != float64(2) || c["joins"] != float64(1) {
@@ -223,9 +224,9 @@ func TestDemandHTTP(t *testing.T) {
 	})
 
 	t.Run("ranges", func(t *testing.T) {
-		long := "?from=" + day.AddDate(0, 0, -40).Format("2006-01-02") + "&to=" + day.AddDate(0, 0, 60).Format("2006-01-02")
+		long := "?from=" + day.AddDate(0, 0, -100).Format("2006-01-02") + "&to=" + day.AddDate(0, 0, 100).Format("2006-01-02")
 		if r := owner.b.get("/v1/analytics/demand" + long); r.code != 400 || r.errCode() != "VALIDATION" {
-			t.Errorf("over 90 days: %d %s", r.code, r.body)
+			t.Errorf("over six months: %d %s", r.code, r.body)
 		}
 		r := owner.b.get("/v1/analytics/today")
 		mustCode(t, "today", r, 200, "")

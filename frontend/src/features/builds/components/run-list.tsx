@@ -23,7 +23,7 @@ export function BranchChip({ branch }: { branch: string }) {
   );
 }
 
-type RowProps ={ run: Run; selected: boolean; now: number; onSelect: (run: Run) => void };
+type RowProps = { run: Run; selected: boolean; now: number; onSelect: (run: Run) => void };
 
 const RunRow = memo(function RunRow({ run, selected, now, onSelect }: RowProps) {
   return (

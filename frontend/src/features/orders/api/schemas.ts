@@ -163,5 +163,19 @@ export const movedSchema = z.object({ status: z.string(), version: z.number(), i
 /** How many orders are in each state, for the tabs. */
 export const countsSchema = z.record(z.string(), z.number());
 
+/** The dashboard's order tiles (S9a-4). The amounts are null for a person who may not see money. */
+export const todaySchema = z.object({
+  orders: z.number(),
+  money_paise: z.number().nullable(),
+  month_paise: z.number().nullable(),
+  to_pack: z.number(),
+  oldest_wait_days: z.number(),
+  late: z.number(),
+  on_road_long: z.number(),
+  refunds: z.number(),
+  refunds_paise: z.number().nullable(),
+});
+export type OrdersToday = z.infer<typeof todaySchema>;
+
 /** What hold, release and a note answer. */
 export const doneSchema = z.record(z.string(), z.boolean());

@@ -176,3 +176,13 @@ func TestFulfilPermissions(t *testing.T) {
 		}
 	}
 }
+
+// Money on the dashboard (S9a-4): owners, admins and finance see amounts.
+func TestMoneyPermissions(t *testing.T) {
+	want := map[string]bool{"owner": true, "admin": true, "finance": true, "operations": false, "editor": false, "viewer": false}
+	for role, w := range want {
+		if Can(role, PermMoneyView) != w {
+			t.Errorf("Can(%s, money.view) = %v, want %v", role, Can(role, PermMoneyView), w)
+		}
+	}
+}

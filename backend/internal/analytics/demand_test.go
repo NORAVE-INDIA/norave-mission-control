@@ -82,9 +82,9 @@ func TestDemandRefusals(t *testing.T) {
 	s := &Service{now: func() time.Time { return now }}
 	var p *httpapi.Problem
 
-	_, err := s.Demand(context.Background(), "2026-08-01", "2026-11-15")
-	if !errors.As(err, &p) || p.Status != http.StatusBadRequest || p.Fields["to"] != "Choose 90 days or less. The steps are kept for 90 days." {
-		t.Fatalf("a range over 90 days should be refused: %v", err)
+	_, err := s.Demand(context.Background(), "2026-05-01", "2026-11-15")
+	if !errors.As(err, &p) || p.Status != http.StatusBadRequest || p.Fields["to"] != tooLong {
+		t.Fatalf("a range over six months should be refused: %v", err)
 	}
 	if _, err = s.Audience(context.Background(), "2024-01-01", "2026-11-15", "hour"); !errors.As(err, &p) || p.Fields["to"] == "" {
 		t.Fatalf("the audience refuses a range over a year: %v", err)

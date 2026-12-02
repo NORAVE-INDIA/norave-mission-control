@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -37,11 +38,25 @@ func TestRenderLabelsSheets(t *testing.T) {
 	if _, err := RenderLabels(nil, SheetA4, "NORAVÉ", false); !errors.Is(err, ErrNoLabels) {
 		t.Errorf("no labels: %v", err)
 	}
-	// A SKU Code 128 cannot carry is an error, never a blank barcode.
-	bad := sampleLabel()
-	bad.SKU = "NRVé"
-	if _, err := RenderLabels([]PieceLabel{bad}, SheetA4, "NORAVÉ", false); err == nil {
-		t.Error("a SKU with a letter Code 128 cannot carry printed anyway")
+	// A barcode no scanner reads or an address cut short is refused with the product named, never printed.
+	long := sampleLabel()
+	long.MakerAddress = strings.Repeat("Workshop lane and a long locality name, ", 12) + "City 100001"
+	for name, l := range map[string]PieceLabel{
+		"letter Code 128 cannot carry": func() PieceLabel { b := sampleLabel(); b.SKU = "NRVé"; return b }(),
+		"SKU too long to scan":         func() PieceLabel { b := sampleLabel(); b.SKU = "NRV-HERITAGE-CATTLEMAN-WOOL-FELT-L-BLK"; return b }(),
+		"address too long":             long,
+	} {
+		_, err := RenderLabels([]PieceLabel{l}, SheetA4, "NORAVÉ", false)
+		var lp *LabelProblem
+		if !errors.As(err, &lp) || lp.Product != "Chelsea Boot" {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// A longer address that still fits once its letters are a little smaller prints whole.
+	fits := sampleLabel()
+	fits.MakerAddress = "Plot 12, Industrial Focal Point, Phase 5, Near Old Bus Stand, Some Long Locality Name, City 100001"
+	if _, err := RenderLabels([]PieceLabel{fits}, SheetLabel, "NORAVÉ", false); err != nil {
+		t.Errorf("an address of four or five lines: %v", err)
 	}
 }
 

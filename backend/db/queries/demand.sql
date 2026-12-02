@@ -35,7 +35,9 @@ WITH ev AS (
          sum(ms) AS ms,
          count(DISTINCT visit_id) FILTER (WHERE name = 'size_pick') AS sizes,
          count(*) FILTER (WHERE name = 'list_join') AS joins,
-         count(*) FILTER (WHERE name = 'bag_add') AS bag_adds
+         count(*) FILTER (WHERE name = 'bag_add') AS bag_adds,
+         -- Visits that wanted it: put a size in the bag or joined its list, each visit once.
+         count(DISTINCT visit_id) FILTER (WHERE name IN ('bag_add', 'list_join')) AS wanted
   FROM ev WHERE COALESCE(slug, '') <> ''
   GROUP BY slug
 )
@@ -43,10 +45,21 @@ SELECT p.id::text AS id, p.slug::text AS slug, p.name::text AS name, p.sell_stat
        COALESCE(st.visits, 0)::bigint AS visits, COALESCE(st.ms, 0)::bigint AS ms,
        COALESCE(st.sizes, 0)::bigint AS sizes, COALESCE(st.joins, 0)::bigint AS joins,
        COALESCE(st.bag_adds, 0)::bigint AS bag_adds,
+       COALESCE(st.wanted, 0)::bigint AS wanted,
+       -- The main photo for the Demand charts: finished and not deleted, as the store shows.
+       COALESCE((SELECT a.variants FROM catalog.product_images pi JOIN catalog.media_assets a ON a.id = pi.asset_id
+         WHERE pi.product_id = p.id AND pi.position = 0 AND a.status = 'ready' AND a.deleted_at IS NULL LIMIT 1), '[]'::jsonb)::jsonb AS thumb_variants,
        -- Pieces reserved in the range (S8c): batch numbers held by a confirmed payment and still held.
        (SELECT count(*) FROM catalog.batch_pieces x JOIN catalog.batches b ON b.id = x.batch_id
          WHERE b.product_id = p.id AND x.state = 'held'
-           AND x.held_at >= sqlc.arg(from_at)::timestamptz AND x.held_at < sqlc.arg(to_at)::timestamptz)::bigint AS reserved
+           AND x.held_at >= sqlc.arg(from_at)::timestamptz AND x.held_at < sqlc.arg(to_at)::timestamptz)::bigint AS reserved,
+       -- Pieces paid for in the range (S9a-4c), test orders left out as on the dashboard; counted when paid, so a later
+       -- cancel never changes a past day.
+       (SELECT COALESCE(sum(l.quantity), 0) FROM commerce.order_lines l
+         JOIN commerce.orders o ON o.id = l.order_id
+         JOIN catalog.variants cv ON cv.id = l.variant_id
+         WHERE cv.product_id = p.id AND NOT o.is_test
+           AND o.paid_at >= sqlc.arg(from_at)::timestamptz AND o.paid_at < sqlc.arg(to_at)::timestamptz)::bigint AS paid
 FROM catalog.products p
 LEFT JOIN st ON st.slug = p.slug
 WHERE p.status = 'active' AND p.deleted_at IS NULL
@@ -83,7 +96,9 @@ SELECT c.id::text AS id, c.slug::text AS slug, c.name::text AS name,
        (SELECT COALESCE(sum(ev.ms), 0) FROM ev WHERE ev.name = 'page_leave' AND ev.slug = c.slug)::bigint AS ms,
        (SELECT count(*) FROM ev WHERE ev.name = 'list_join'
           AND ((ev.list = 'collection' AND ev.slug = c.slug)
-            OR (ev.list = 'product' AND ev.slug IN (SELECT m.slug FROM members m WHERE m.collection_id = c.id))))::bigint AS joins
+            OR (ev.list = 'product' AND ev.slug IN (SELECT m.slug FROM members m WHERE m.collection_id = c.id))))::bigint AS joins,
+       -- Only a finished photo that is not deleted, as the store shows.
+       COALESCE((SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.cover_asset_id AND a.status = 'ready' AND a.deleted_at IS NULL), '[]'::jsonb)::jsonb AS thumb_variants
 FROM catalog.collections c
 WHERE c.status = 'active' AND c.deleted_at IS NULL
 ORDER BY 5 DESC, c.name, c.slug;
@@ -187,7 +202,7 @@ ORDER BY 1;
 
 -- name: ChartDays :many
 -- Visits per IST day of a range, with those that opened a product and those that joined a list. Days with none are
--- filled in Go. Product opens and joins come from raw events, which are kept 90 days.
+-- filled in Go. Product opens and joins come from raw events, which are kept six months.
 WITH vs AS (
   SELECT v.id, (v.started_at AT TIME ZONE 'Asia/Kolkata')::date AS day
   FROM analytics.visits v

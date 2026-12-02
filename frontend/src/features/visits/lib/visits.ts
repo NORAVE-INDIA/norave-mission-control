@@ -162,7 +162,7 @@ export function visitsQuery(f: { from: string; to: string; source: string; devic
   return q.toString();
 }
 
-/** The server's own words for a refused range ("Choose 90 days or less."), else the plain error message. */
+/** The server's own words for a refused range ("Choose 6 months or less."), else the plain error message. */
 export function rangeError(e: unknown): string {
   if (e instanceof ApiError && e.fields) {
     const f = e.fields.to ?? e.fields.from ?? e.fields.by;
