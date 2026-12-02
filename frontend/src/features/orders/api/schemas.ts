@@ -139,7 +139,10 @@ export const orderDetailSchema = z.object({
   // Set while the order is held (13b-2a). Notes come only to people who see contact details.
   hold: z.object({ reason: z.string(), by: text, at: z.string() }).nullish().transform((v) => v ?? null),
   // The box it went out in (13b-3b), once packed.
-  box: z.object({ weight_g: z.number(), length_cm: z.number(), width_cm: z.number(), height_cm: z.number(), by: text, at: z.string() }).nullish().transform((v) => v ?? null),
+  box: z
+    .object({ weight_g: z.number(), length_cm: z.number(), width_cm: z.number(), height_cm: z.number(), by: text, at: z.string(), has_photo: z.boolean(), photo_by: text, photo_at: z.string().nullable() })
+    .nullish()
+    .transform((v) => v ?? null),
   notes: z.array(z.object({ body: z.string(), by: text, at: z.string() })).nullish().transform((v) => v ?? []),
   // The address form's states, sent only while the address can still be changed (13b-2b).
   states: z.array(z.object({ code: z.string(), name: z.string() })).nullish().transform((v) => v ?? []),
