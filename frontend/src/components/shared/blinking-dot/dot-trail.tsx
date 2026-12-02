@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { useEffect, useId, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -11,13 +11,16 @@ import { TRAIL_ON } from "./config";
 const NEXT = { tab: "row", row: "part" } as const;
 /** How long the trail waits for the next dot to appear (the list loading, the sheet loading its order); another tap ends the wait. */
 const WAIT_MS = 6000;
-/** The base line draws in DRAW_S; the gradient head runs on for GLIDE_S (it reaches the target dot at DRAW_S). */
-const DRAW_S = 0.45;
-const GLIDE_S = DRAW_S * 2;
+/** How long the head takes from the tapped dot to the dot waiting. */
+const DRAW_S = 0.5;
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
+/** On screen movement eases in and out: it leaves the tapped dot gently and slows into the next. */
+const EASE_IN_OUT = [0.77, 0, 0.175, 1] as const;
+/** The landing: a push of this speed on a stiff spring, damped to about 0.4 of critical, so one small bounce. */
+const LAND_SPRING = { type: "spring", velocity: 24, stiffness: 600, damping: 20 } as const;
 
 type Point = { x: number; y: number };
-type Trail = { id: number; d: string; from: Point; to: Point; loud: boolean };
+type Trail = { id: number; d: string; from: Point; to: Point; target: Element; loud: boolean };
 
 function centre(el: Element): Point {
   const r = el.getBoundingClientRect();
@@ -95,7 +98,7 @@ export function DotTrail() {
       const to = await nextDot(next, new Set(document.querySelectorAll(`[data-dot="${next}"]`)), mine.signal);
       if (!to || mine.signal.aborted) return;
       const end = centre(to);
-      setTrail({ id: performance.now(), d: trailPath(from, end), from, to: end, loud });
+      setTrail({ id: performance.now(), d: trailPath(from, end), from, to: end, target: to, loud });
     };
     document.addEventListener("click", onClick, true);
     return () => {
@@ -113,43 +116,64 @@ export function DotTrail() {
 }
 
 /**
- * Gradient Tracing (preetsuthar17 on 21st.dev), one shot: a faint base line drawing in, and the same line stroked by
- * a moving gradient whose bright head runs ahead and fades into a tail. The head runs twice the distance in GLIDE_S,
- * so it reaches the target dot at DRAW_S, as the base line completes, and the tail follows it in.
+ * The dot the trail lands on takes the hit: one push (the head's speed) on a spring that holds it at its size, so it
+ * swells, dips a little and settles, real spring physics; a second landing mid bounce carries on from where it is.
+ */
+function land(dot: Element) {
+  void animate(dot, { scale: 1 }, LAND_SPRING);
+}
+
+/**
+ * Gradient Tracing (preetsuthar17 on 21st.dev), one shot: a faint base line and the same line stroked by a moving
+ * gradient whose bright head runs ahead and fades into its tail. The head eases out of the tapped dot and into the
+ * dot waiting, which bounces as it lands; then the tail catches up and the trail fades.
  */
 function TrailLine({ trail, onDone }: { trail: Trail; onDone: () => void }) {
   const glow = useId();
   const { from, to } = trail;
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
+  const head = useMotionValue(0);
+  const tail = useMotionValue(0);
+  const fade = useMotionValue(1);
+  const ringR = useMotionValue(3);
+  const ringO = useMotionValue(0);
+  const x1 = useTransform(head, (h) => from.x + (to.x - from.x) * h);
+  const y1 = useTransform(head, (h) => from.y + (to.y - from.y) * h);
+  const x2 = useTransform(tail, (t) => from.x + (to.x - from.x) * t);
+  const y2 = useTransform(tail, (t) => from.y + (to.y - from.y) * t);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      void animate(tail, 0.5, { duration: DRAW_S, ease: EASE_IN_OUT });
+      await animate(head, 1, { duration: DRAW_S, ease: EASE_IN_OUT });
+      if (!alive) return;
+      land(trail.target);
+      void animate(ringR, 12, { duration: 0.4, ease: EASE_OUT });
+      void animate(ringO, [0, 0.6, 0], { duration: 0.4, ease: EASE_OUT });
+      void animate(tail, 1, { duration: 0.3, ease: EASE_OUT });
+      await animate(fade, 0, { delay: 0.15, duration: 0.25 });
+      if (alive) onDone();
+    })();
+    return () => {
+      alive = false;
+    };
+    // Runs once per trail: the component is keyed by it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
-    <motion.g initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ delay: GLIDE_S - 0.15, duration: 0.25 }} onAnimationComplete={onDone}>
+    <motion.g style={{ opacity: fade }}>
       <defs>
-        <motion.linearGradient
-          id={glow}
-          gradientUnits="userSpaceOnUse"
-          initial={{ x1: from.x, y1: from.y, x2: from.x, y2: from.y }}
-          animate={{ x1: from.x + 2 * dx, y1: from.y + 2 * dy, x2: to.x, y2: to.y }}
-          transition={{ duration: GLIDE_S, ease: "linear" }}
-        >
+        <motion.linearGradient id={glow} gradientUnits="userSpaceOnUse" x1={x1} y1={y1} x2={x2} y2={y2}>
           <stop stopColor="currentColor" stopOpacity={0} />
           <stop stopColor="currentColor" />
           <stop offset="1" stopColor="currentColor" stopOpacity={0} />
         </motion.linearGradient>
       </defs>
-      <motion.path d={trail.d} fill="none" stroke="currentColor" strokeOpacity={0.2} strokeWidth={1.5} strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: DRAW_S, ease: "linear" }} />
+      <motion.path d={trail.d} fill="none" stroke="currentColor" strokeOpacity={0.2} strokeWidth={1.5} strokeLinecap="round" style={{ pathLength: head }} />
       <path d={trail.d} fill="none" stroke={`url(#${glow})`} strokeWidth={2} strokeLinecap="round" />
       {/* Where it lands: a ring that opens around the dot waiting there. */}
-      <motion.circle
-        cx={to.x}
-        cy={to.y}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.5}
-        initial={{ r: 3, opacity: 0 }}
-        animate={{ r: 12, opacity: [0, 0.6, 0] }}
-        transition={{ delay: DRAW_S * 0.9, duration: 0.4, ease: EASE_OUT }}
-      />
+      <motion.circle cx={to.x} cy={to.y} fill="none" stroke="currentColor" strokeWidth={1.5} r={ringR} style={{ opacity: ringO }} />
     </motion.g>
   );
 }

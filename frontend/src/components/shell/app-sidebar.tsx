@@ -59,8 +59,8 @@ function TabNews({ mark }: { mark?: Mark }) {
   );
 }
 
-/** How a tab slides between the New group and its home: on screen movement, so ease in and out. */
-const SLIDE = { duration: 0.32, ease: [0.77, 0, 0.175, 1] } as const;
+/** How a tab slides between the New group and its home: a spring, settling with a small bounce. */
+const SLIDE = { type: "spring", visualDuration: 0.4, bounce: 0.25 } as const;
 
 /** One menu link, with its news when it has any. A tab with news slides between New and home (`slide`). */
 function NavLink({ item, lit, mark, slide, onPick }: { item: NavItem & { href: string }; lit: boolean; mark?: Mark; slide: boolean; onPick: () => void }) {
