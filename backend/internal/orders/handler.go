@@ -218,9 +218,12 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
-		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write(body)
+		w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(name))
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(body) //nolint:gosec // a CSV attachment with nosniff, never shown as a page
 	})
 	// Batch day (13b-4): many orders packed at once into the same kind of box; each one's outcome comes back.
 	fulfil.Post("/orders/pack-many", func(w http.ResponseWriter, r *http.Request) {
