@@ -30,7 +30,7 @@ LEFT JOIN LATERAL (
 ) d ON true
 -- On hold is its own list, so To pack and Packed leave held orders out.
 WHERE (sqlc.narg(status)::text IS NULL
-       OR (sqlc.narg(status)::text = 'held' AND h.order_id IS NOT NULL)
+       OR (sqlc.narg(status)::text = 'held' AND h.order_id IS NOT NULL AND cr.order_id IS NULL)
        OR (sqlc.narg(status)::text = 'cancel_requested' AND cr.order_id IS NOT NULL)
        OR (o.status = sqlc.narg(status)::text AND (h.order_id IS NULL OR sqlc.narg(status)::text NOT IN ('paid', 'packed'))
            AND (cr.order_id IS NULL OR sqlc.narg(status)::text <> 'paid')))

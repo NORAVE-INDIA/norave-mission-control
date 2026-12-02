@@ -121,8 +121,14 @@ func (s *Service) Keep(ctx context.Context, a Actor, id, note string) (Kept, err
 		slog.WarnContext(ctx, "The store did not answer a kept order", "order", v(o.Number), "error", err)
 		return Kept{}, problem(http.StatusServiceUnavailable, "STORE_UNREACHABLE", "The store did not answer. Try again.")
 	}
-	if code != http.StatusOK {
-		slog.WarnContext(ctx, "The store refused a kept order", "order", v(o.Number), "status", code)
+	switch code {
+	case http.StatusOK:
+	case http.StatusUnauthorized, http.StatusBadRequest:
+		// A setup fault, not a passing one: trying again will not help.
+		slog.ErrorContext(ctx, "The store refused a kept order", "order", v(o.Number), "status", code)
+		return Kept{}, problem(http.StatusBadGateway, "STORE_REFUSED", "The store refused this. Check the store connection in Integrations, then try again.")
+	default:
+		slog.WarnContext(ctx, "The store could not close a request", "order", v(o.Number), "status", code)
 		return Kept{}, problem(http.StatusServiceUnavailable, "STORE_UNREACHABLE", "The store could not close the request just now. Try again.")
 	}
 	var out Kept

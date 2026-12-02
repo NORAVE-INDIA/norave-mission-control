@@ -221,7 +221,7 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	// moves, so no fresh code.
 	view.With(auth.Require(auth.PermOrdersRefund)).Post("/orders/{id}/keep", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			Note string `json:"note" validate:"max=1200"`
+			Note string `json:"note" validate:"max=1200"` // letters are counted by the service (300)
 		}
 		if !httpapi.Decode(w, r, &in) {
 			return

@@ -1318,7 +1318,7 @@ LEFT JOIN LATERAL (
     WHERE l.order_id = o.id
 ) d ON true
 WHERE ($1::text IS NULL
-       OR ($1::text = 'held' AND h.order_id IS NOT NULL)
+       OR ($1::text = 'held' AND h.order_id IS NOT NULL AND cr.order_id IS NULL)
        OR ($1::text = 'cancel_requested' AND cr.order_id IS NOT NULL)
        OR (o.status = $1::text AND (h.order_id IS NULL OR $1::text NOT IN ('paid', 'packed'))
            AND (cr.order_id IS NULL OR $1::text <> 'paid')))

@@ -17,6 +17,9 @@ SELECT c.id::text AS id, c.order_id::text AS order_id, o.number, o.is_test, c.re
 FROM commerce.cancel_requests c JOIN commerce.orders o ON o.id = c.order_id
 WHERE c.state = 'open' AND c.requested_at >= now() - interval '1 day'
   AND NOT EXISTS (SELECT 1 FROM ops.cancel_request_alerts a WHERE a.request_id = c.id)
+  -- One alert per order a day: a shopper who asks, keeps and asks again does not fill the team's inbox.
+  AND NOT EXISTS (SELECT 1 FROM ops.cancel_request_alerts a JOIN commerce.cancel_requests c2 ON c2.id = a.request_id
+                  WHERE c2.order_id = c.order_id AND a.sent_at >= now() - interval '1 day')
 ORDER BY c.requested_at, c.id
 LIMIT 50
 `

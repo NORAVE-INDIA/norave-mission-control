@@ -1,6 +1,8 @@
 package orders
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -48,5 +50,17 @@ func TestDeciderName(t *testing.T) {
 		if got := deciderName(c.actor, c.name); got != c.want {
 			t.Errorf("deciderName(%q, %q) = %q, want %q", c.actor, c.name, got, c.want)
 		}
+	}
+}
+
+// The store accepts a request by itself after its checkout.AcceptAfter; Mission Control tells the team and the
+// shopper's page that same moment. The two must stay equal, or someone is promised a refund time that is wrong.
+func TestAcceptAfterMatchesTheStore(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "norave-store", "backend", "internal", "checkout", "cancel.go"))
+	if err != nil {
+		t.Skip("the store repo is not beside this one")
+	}
+	if want := "const AcceptAfter = 24 * time.Hour"; !strings.Contains(string(raw), want) || AcceptAfter != 24*time.Hour {
+		t.Errorf("the store's AcceptAfter and Mission Control's (%v) must match; the store should say %q", AcceptAfter, want)
 	}
 }
