@@ -2,6 +2,7 @@
 
 import { Printer, Tag } from "lucide-react";
 
+import { PRESS } from "@/components/shared/press";
 import { TitleIcon } from "@/components/shared/title-icon";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -14,7 +15,6 @@ import type { OrderDetail } from "../api/schemas";
 const LABELLED = new Set(["paid", "packed", "shipped", "delivered"]);
 
 const BUTTON = "h-11 gap-2 px-4 sm:h-9";
-const PRESS = "transition-transform duration-150 ease-out active:scale-[0.97]";
 
 const SHEETS: { sheet: LabelSheet; label: string; busy: string; variant: "default" | "outline" }[] = [
   { sheet: "a4", label: "Print on A4", busy: "Preparing A4", variant: "default" },

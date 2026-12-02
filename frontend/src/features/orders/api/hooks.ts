@@ -89,4 +89,3 @@ export function usePieceLabels(orderId: string) {
     mutationFn: async (sheet: LabelSheet) => saveDownload(await apiDownload(`/v1/orders/${encodeURIComponent(orderId)}/piece-labels?sheet=${sheet}`)),
   });
 }
-
