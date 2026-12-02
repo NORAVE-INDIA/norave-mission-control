@@ -3,7 +3,7 @@
 //
 //	go run ./cmd/qa-accounts <path-to-file>
 //
-// The accounts are qa-owner, qa-editor and qa-viewer at @qa.invalid, so every
+// The accounts are qa-owner, qa-editor, qa-viewer and qa-operations at @qa.invalid, so every
 // build can be tried as the owner and as a limited role (owner rule, every role
 // every build). The owner stays first in the file. Each run gives them a new random password and a newly enrolled
 // authenticator, clears failed sign ins and lockouts, and ends their old
@@ -47,6 +47,8 @@ var specs = []spec{
 	{auth.RoleOwner, "qa-owner" + auth.QAEmailSuffix, "QA Owner"},
 	{auth.RoleEditor, "qa-editor" + auth.QAEmailSuffix, "QA Editor"},
 	{auth.RoleViewer, "qa-viewer" + auth.QAEmailSuffix, "QA Viewer"},
+	// The people who pack: their screens differ from the owner's (they mark and send again, never refund).
+	{auth.RoleOperations, "qa-operations" + auth.QAEmailSuffix, "QA Operations"},
 }
 
 func main() {
