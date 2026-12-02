@@ -38,6 +38,8 @@ const (
 	ActionOrderPacked        = "order.packed"
 	ActionParcelRecorded     = "order.parcel_recorded"
 	ActionBoxPhotoAdded      = "order.box_photo_added"
+	ActionParcelCameBack     = "order.came_back"
+	ActionParcelSentAgain    = "order.sent_again"
 	ActionOrderShipped       = "order.shipped"
 	ActionOrderDelivered     = "order.delivered"
 	ActionTrackingCorrected  = "order.tracking_corrected"

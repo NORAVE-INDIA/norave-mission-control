@@ -375,6 +375,12 @@ func (s *Service) DeliverFromCourier(ctx context.Context) (int, error) {
 // CorrectTracking changes a wrong courier or tracking number while the parcel is on its way, with a reason, and
 // asks the store to email the shopper the new one.
 func (s *Service) CorrectTracking(ctx context.Context, a Actor, id string, in TrackingInput) (Moved, error) {
+	return s.correctTracking(ctx, a, id, in, audit.ActionTrackingCorrected, nil)
+}
+
+// correctTracking is Correct the tracking with its audit action, and also, inside the same save, whatever then must
+// change with it (Send again settles the order's came back mark).
+func (s *Service) correctTracking(ctx context.Context, a Actor, id string, in TrackingInput, action string, also func(q *dbq.Queries) error) (Moved, error) {
 	tracking := cleanTracking(in.Tracking)
 	couriers, err := delivery.Couriers(ctx, s.q)
 	if err != nil {
@@ -416,7 +422,12 @@ func (s *Service) CorrectTracking(ctx context.Context, a Actor, id string, in Tr
 			DedupeKey: fmt.Sprintf("%s:%s:%d", outbox.OrderTracking, id, version), ActorID: a.ID}); err != nil {
 			return err
 		}
-		return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionTrackingCorrected, Entity: "order", EntityID: id,
+		if also != nil {
+			if err := also(q); err != nil {
+				return err
+			}
+		}
+		return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: action, Entity: "order", EntityID: id,
 			Before: map[string]any{"number": v(o.Number)}, After: map[string]any{"number": v(o.Number), "courier": c.Name, "tracking": tracking, "reason": reason}})
 	})
 	if err != nil {

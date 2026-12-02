@@ -486,18 +486,72 @@ func (q *Queries) NewsParcelProblems(ctx context.Context, arg NewsParcelProblems
 	return items, nil
 }
 
+const newsParcelsBack = `-- name: NewsParcelsBack :many
+SELECT pr.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, pr.created_by_name::text AS by_name,
+       pr.created_at::timestamptz AS at
+FROM ops.parcel_returns pr JOIN commerce.orders o ON o.id = pr.order_id
+WHERE pr.settled_at IS NULL AND pr.created_at >= $1::timestamptz
+  AND pr.created_by IS DISTINCT FROM $2::uuid
+  AND ($3::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'parcel_back' AND s.item_key = pr.id::text)
+ORDER BY pr.created_at DESC
+LIMIT 100
+`
+
+type NewsParcelsBackParams struct {
+	Since    time.Time `json:"since"`
+	StaffID  string    `json:"staff_id"`
+	WithTest bool      `json:"with_test"`
+}
+
+type NewsParcelsBackRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Number  string    `json:"number"`
+	ByName  string    `json:"by_name"`
+	At      time.Time `json:"at"`
+}
+
+// A parcel marked as come back to us (13b-3c) by someone else: it waits for Send again or a refund.
+func (q *Queries) NewsParcelsBack(ctx context.Context, arg NewsParcelsBackParams) ([]NewsParcelsBackRow, error) {
+	rows, err := q.db.Query(ctx, newsParcelsBack, arg.Since, arg.StaffID, arg.WithTest)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsParcelsBackRow{}
+	for rows.Next() {
+		var i NewsParcelsBackRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.ByName,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsParcelsLong = `-- name: NewsParcelsLong :many
-SELECT (o.id::text || '-' || to_char(o.shipped_at AT TIME ZONE 'Asia/Kolkata', 'YYYYMMDD'))::text AS item_key, o.id::text AS row_id,
+SELECT (o.id::text || '-' || to_char(ops.road_start(o.id, o.shipped_at), 'YYYYMMDD'))::text AS item_key, o.id::text AS row_id,
        o.number::text AS number,
-       (((o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date + r.days)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
+       ((ops.road_start(o.id, o.shipped_at) + r.days)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
 FROM commerce.orders o
 CROSS JOIN (SELECT COALESCE((SELECT road_days FROM ops.delivery_settings ORDER BY version DESC LIMIT 1), 7) AS days) r
-WHERE o.status = 'shipped' AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - (o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date) >= r.days
-  AND (((o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date + r.days)::timestamp AT TIME ZONE 'Asia/Kolkata') >= $1::timestamptz
+WHERE o.status = 'shipped' AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - ops.road_start(o.id, o.shipped_at)) >= r.days
+  AND ((ops.road_start(o.id, o.shipped_at) + r.days)::timestamp AT TIME ZONE 'Asia/Kolkata') >= $1::timestamptz
   AND ($2::bool OR NOT o.is_test)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = $3::uuid AND s.kind = 'parcel_long'
-                    AND s.item_key = o.id::text || '-' || to_char(o.shipped_at AT TIME ZONE 'Asia/Kolkata', 'YYYYMMDD'))
+                    AND s.item_key = o.id::text || '-' || to_char(ops.road_start(o.id, o.shipped_at), 'YYYYMMDD'))
 ORDER BY at DESC
 LIMIT 100
 `
@@ -516,7 +570,7 @@ type NewsParcelsLongRow struct {
 }
 
 // A parcel on its way that reached the line in Sales, Delivery in whole IST days without a delivery (13b-3a), once
-// per dispatch.
+// per time on the road (ops.road_start: the dispatch or the last Send again; none while it is back with us).
 func (q *Queries) NewsParcelsLong(ctx context.Context, arg NewsParcelsLongParams) ([]NewsParcelsLongRow, error) {
 	rows, err := q.db.Query(ctx, newsParcelsLong, arg.Since, arg.WithTest, arg.StaffID)
 	if err != nil {
