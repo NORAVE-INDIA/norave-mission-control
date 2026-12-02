@@ -8,6 +8,7 @@ import { PublishStatus } from "@/components/shared/publish-status";
 import { Button } from "@/components/ui/button";
 import { formatStamp } from "@/lib/format";
 import { formatPaiseRange } from "@/lib/money";
+import { RowDot } from "@/features/news/components/news-bits";
 
 import type { ProductSummary } from "../api/schemas";
 import { sellStateLabel } from "../lib/sell-state";
@@ -77,9 +78,12 @@ export function NameCell({ product }: { product: ProductSummary }) {
     <div className="flex min-w-0 items-center gap-3">
       <ProductThumb url={product.image_url} />
       <div className="min-w-0">
-        <Link href={`/products/${product.id}`} className="block truncate text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline">
-          {product.name}
-        </Link>
+        <span className="flex min-w-0 items-center gap-2">
+          <Link href={`/products/${product.id}`} className="block truncate text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline">
+            {product.name}
+          </Link>
+          <RowDot tab="/products" row={product.id} />
+        </span>
         <p className="truncate text-xs text-muted-foreground">{product.slug}</p>
         {product.has_unpublished_changes ? <ChangesDot /> : null}
       </div>
@@ -96,7 +100,10 @@ export const ProductCard = memo(function ProductCard({ product, restore, star }:
       <Link href={`/products/${product.id}`} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
         <ProductThumb url={product.image_url} size="size-16" />
         <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span className="truncate text-sm font-medium text-foreground">{product.name}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-sm font-medium text-foreground">{product.name}</span>
+            <RowDot tab="/products" row={product.id} />
+          </span>
           <PriceText product={product} />
           <SellCell product={product} />
           <StockCell product={product} />

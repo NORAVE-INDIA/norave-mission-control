@@ -1,0 +1,58 @@
+# Blinking Dot
+
+Mission Control's mark for anything new (S10a1-4, built 2 Dec 2026, plan in `norave-workspace/08-strategy/tech/BLINKING-DOT-PLAN.md`). Ask for it by name: "add a Blinking Dot".
+
+## What a team member sees
+
+1. **A dot on the menu tab.** Each tab with news shows its count and a dot. While it has news the person has not looked at yet, the tab sits in a **New** group at the top of the menu and its dot breathes. On a phone the menu button carries a dot too.
+2. **Tap the tab.** Its page opens, the dots stop blinking and stay steady, and the tab springs back to its usual place in the menu. A thin **trail** (21st.dev's Gradient Tracing, made one shot in our tokens) runs from the tab's dot to the first row with news; the dot it lands on bounces once on a spring.
+3. **The row.** A row with news has a dot. News whose row is on another page of the list is named under the heading ("New on other pages"), with its dot, so nothing hides on page 4.
+4. **Open the row.** The trail runs on to the exact **part** waiting (the request to cancel, the parcel, the sizes), which scrolls into view and takes the keyboard focus. Once the part has been on screen for a moment it counts as **seen for that person only**; the dot stops blinking but stays until the sheet or page is closed.
+5. **Mark all seen** at the top of a list clears that tab for that person.
+
+Loud news (it waits on us, often with a clock) is the danger colour with a ring, and its label says "waiting on us"; quiet news is an ink dot. New loud news is announced once, politely, to screen readers. Reduced motion: steady dots, no trail, no bounce. Keyboard taps never get a trail.
+
+## The kinds
+
+The registry is `kinds` in `backend/internal/news/news.go`; each kind reads facts that already exist (no event writers) through one query in `db/queries/news.sql`, newest first, 100 at most, within the person's window (the later of 30 days ago and the day they joined).
+
+| Kind | When | Tab, part | Permission | Loud |
+|---|---|---|---|---|
+| `order_paid` | An order is paid ("New reservation" when it holds a batch piece) | Orders, the sheet itself | orders.view | |
+| `cancel_requested` | A shopper asks to cancel | Orders, `cancel-request` | orders.view | Loud |
+| `ticket_opened` | Help with an order | Complaints, `messages` | support.view | Loud |
+| `shopper_wrote` | A shopper writes again on a ticket | Complaints, `messages` | support.view | Loud |
+| `ticket_clock` | An open ticket passes 3 weeks, then 4 | Complaints, `clock` | support.view | Loud |
+| `parcel_problem` | The courier says a parcel needs a look | Orders, `parcel` | orders.view | Loud |
+| `stock_low` | A size falls to its low stock line, or sells out | Products, `sizes` | catalog.view | |
+| `batch_milestone` | A batch goes ahead, or is fully reserved | Batches, `reservations` | batches.view | |
+| `batch_clock` | A batch's dispatch clock turns red (3 days) | Batches, `reservations` | batches.view | Loud |
+| `refund_made` | A refund went through (not one the person made) | Orders, `refund` | money.view | |
+| `store_call_failed` | A change to the store gave up | System, `details` | outbox.manage | Loud |
+| `amazon_difference` | A product newly differs from Amazon (not in a check the person ran) | Amazon, `differences` | amazon.view | |
+| `list_joins` | People joined a Notify me list (one per list per day) | Lists, `joins` | people.view | |
+| `gst_due` | Last month's GSTR-1 (12th) or GSTR-3B (20th), from 5 days before | GST returns, `return` | invoices.view | Loud |
+
+Test orders count everywhere but production, so the dots can be tried before a real order. A role gets only the kinds whose screen it may open; the server checks it on every read and every mark (`TestEveryRoleGetsItsKinds` pins the table).
+
+## Adding a kind (the rule)
+
+Every feature that creates something a team member should notice adds its kind in the same step:
+
+1. **Query** in `db/queries/news.sql`: `item_key` (letters, digits and dashes, 64 at most), `row_id`, the time, the person's window and `with_test` if it is about orders, and `NOT EXISTS` against `admin.news_seen` for this kind. Then `sqlc generate`.
+2. **Registry** entry in `kinds`: name, the screen's permission, tab (its menu link), part, loud or quiet, and a plain line for the menu and screen readers (no em dashes).
+3. **Screen:** `<RowDot tab row />` on the list's row and card, `<NewsPart row part>` around the part in the sheet or page, `<MarkAllSeen tab />` in the page header, and `<NewsElsewhere tab shown onOpen />` above the list.
+4. **Tests:** the role table test, a DB test or a unit test for the query's rule, and the journey in the browser as the owner and one limited role.
+5. **Impact map:** every step's plan has the line "Blinking Dot: which kind, or none and why".
+
+## Pieces
+
+- Server: `internal/news` (registry, `Feed`, `Seen`, `Looked`, `SeenAll`, `Forget` on development only), routes `GET /v1/news`, `POST /v1/news/seen | looked | seen-all`, tables `admin.news_seen` and `admin.news_looked`, the worker's daily `news_purge` (seen rows older than 60 days).
+- Screens: `components/shared/blinking-dot/` (`blinking-dot.tsx` the dot, `dot-trail.tsx` the trail, `config.ts` the `TRAIL_ON` switch), `features/news/` (`useNews` polls every 30 seconds and on focus; `RowDot`, `NewsPart`, `NewsElsewhere`, `MarkAllSeen`, `MenuNews`), and the New group in `components/shell/app-sidebar.tsx`.
+- Development only: "Show my dots again" in the account menu clears the person's own seen and looked marks.
+
+## Known limits
+
+- Low stock reads stock on hand, not on hand minus open reservations.
+- GST returns assume a monthly filer; there is no "filed" mark, so a return stays news until seen.
+- A list with many news rows names the newest three on other pages; Mark all seen clears the rest.

@@ -1,0 +1,230 @@
+-- Blinking Dot (S10a1-4): the news each team member has not seen yet, one query per kind, read from the facts the
+-- store already keeps. Each takes the person (staff_id), the start of their window (since: the later of 30 days ago and
+-- the day they joined) and whether test orders count (with_test: everywhere but production). Newest first, 100 at most.
+
+-- name: NewsOrdersPaid :many
+-- A paid order. reserved says it holds a pre-order piece (a batch line).
+SELECT o.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, o.paid_at::timestamptz AS at,
+       EXISTS (SELECT 1 FROM commerce.order_lines l WHERE l.order_id = o.id AND l.batch_id IS NOT NULL)::bool AS reserved
+FROM commerce.orders o
+WHERE o.created_at >= sqlc.arg(since)::timestamptz AND o.paid_at IS NOT NULL
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'order_paid' AND s.item_key = o.id::text)
+ORDER BY o.paid_at DESC
+LIMIT 100;
+
+-- name: NewsCancelRequests :many
+-- A shopper's request to cancel, whatever became of it: a partner settling it does not clear it for the others.
+SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r.requested_at::timestamptz AS at
+FROM commerce.cancel_requests r JOIN commerce.orders o ON o.id = r.order_id
+WHERE r.requested_at >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'cancel_requested' AND s.item_key = r.id::text)
+ORDER BY r.requested_at DESC
+LIMIT 100;
+
+-- name: NewsTicketsOpened :many
+-- Help with this order: a new ticket.
+SELECT t.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, o.number::text AS order_number, t.opened_at::timestamptz AS at
+FROM commerce.order_tickets t JOIN commerce.orders o ON o.id = t.order_id
+WHERE t.opened_at >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'ticket_opened' AND s.item_key = t.id::text)
+ORDER BY t.opened_at DESC
+LIMIT 100;
+
+-- name: NewsShopperWrote :many
+-- A shopper writing again on a ticket: every shopper message but the one that opened it.
+SELECT m.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, m.created_at::timestamptz AS at
+FROM commerce.ticket_messages m
+JOIN commerce.order_tickets t ON t.id = m.ticket_id
+JOIN commerce.orders o ON o.id = t.order_id
+WHERE m.author = 'shopper' AND m.created_at >= sqlc.arg(since)::timestamptz
+  AND m.id <> (SELECT min(f.id) FROM commerce.ticket_messages f WHERE f.ticket_id = m.ticket_id)
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'shopper_wrote' AND s.item_key = m.id::text)
+ORDER BY m.created_at DESC
+LIMIT 100;
+
+-- name: NewsLooked :many
+SELECT tab, looked_at FROM admin.news_looked WHERE staff_id = sqlc.arg(staff_id)::uuid;
+
+-- name: StaffJoinedAt :one
+SELECT created_at FROM admin.staff_users WHERE id = sqlc.arg(staff_id)::uuid;
+
+-- name: MarkNewsSeen :exec
+-- Seen by this person only; seeing it twice is fine.
+INSERT INTO admin.news_seen (staff_id, kind, item_key)
+SELECT sqlc.arg(staff_id)::uuid, sqlc.arg(kind)::text, k FROM unnest(sqlc.arg(item_keys)::text[]) AS k
+ON CONFLICT DO NOTHING;
+
+-- name: MarkNewsLooked :exec
+INSERT INTO admin.news_looked (staff_id, tab) VALUES (sqlc.arg(staff_id)::uuid, sqlc.arg(tab)::text)
+ON CONFLICT (staff_id, tab) DO UPDATE SET looked_at = now();
+
+-- name: ForgetMySeenNews :exec
+-- Development only ("Show my dots again"): the person's own seen marks go, so their dots come back to try again.
+DELETE FROM admin.news_seen WHERE staff_id = sqlc.arg(staff_id)::uuid;
+
+-- name: ForgetMyLookedNews :exec
+DELETE FROM admin.news_looked WHERE staff_id = sqlc.arg(staff_id)::uuid;
+
+-- name: PurgeNewsSeen :execrows
+-- The daily clean up: news is only shown for 30 days, so what was seen more than 60 days ago is not needed.
+DELETE FROM admin.news_seen WHERE seen_at < now() - interval '60 days';
+
+-- BD-3: the other kinds. Same shape: the person, the start of their window, newest first, 100 at most.
+
+-- name: NewsTicketClock :many
+-- An open ticket passing three weeks, then four (the month the law gives to settle it), in IST days like its clock.
+SELECT (t.id::text || '-' || w.weeks || 'w')::text AS item_key, t.id::text AS row_id, t.number::text AS number, w.weeks::int AS weeks,
+       (((t.opened_at AT TIME ZONE 'Asia/Kolkata')::date + w.weeks * 7)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
+FROM commerce.order_tickets t
+JOIN commerce.orders o ON o.id = t.order_id
+CROSS JOIN (VALUES (3), (4)) AS w (weeks)
+WHERE t.state <> 'closed'
+  AND (now() AT TIME ZONE 'Asia/Kolkata')::date - (t.opened_at AT TIME ZONE 'Asia/Kolkata')::date >= w.weeks * 7
+  AND (((t.opened_at AT TIME ZONE 'Asia/Kolkata')::date + w.weeks * 7)::timestamp AT TIME ZONE 'Asia/Kolkata') >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'ticket_clock' AND s.item_key = t.id::text || '-' || w.weeks || 'w')
+ORDER BY at DESC
+LIMIT 100;
+
+-- name: NewsParcelProblems :many
+-- The courier says a parcel needs a look: a missed delivery, a hold, a return to us.
+SELECT e.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, e.at::timestamptz AS at
+FROM commerce.parcel_events e JOIN commerce.orders o ON o.id = e.order_id
+WHERE e.step = 'attention' AND e.at >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'parcel_problem' AND s.item_key = e.id::text)
+ORDER BY e.at DESC
+LIMIT 100;
+
+-- name: NewsStockLow :many
+-- A size falling to its low stock line, or selling out. What was left after each movement is worked back from the
+-- stock on hand now, so it is right however the size was first stocked.
+WITH m AS (
+  SELECT sm.id, sm.variant_id, sm.delta, sm.created_at,
+         v.stock_on_hand - COALESCE(sum(sm.delta) OVER (PARTITION BY sm.variant_id ORDER BY sm.id
+                                                        ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING), 0) AS after
+  FROM catalog.stock_movements sm JOIN catalog.variants v ON v.id = sm.variant_id
+  WHERE sm.created_at >= sqlc.arg(since)::timestamptz
+)
+SELECT m.id::text AS item_key, p.id::text AS row_id, p.name::text AS product, v.size::text AS size,
+       GREATEST(m.after, 0)::int AS left_over, m.created_at::timestamptz AS at
+FROM m
+JOIN catalog.variants v ON v.id = m.variant_id
+JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL
+WHERE m.delta < 0
+  AND ((m.after <= v.low_stock_threshold AND m.after - m.delta > v.low_stock_threshold) OR (m.after <= 0 AND m.after - m.delta > 0))
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'stock_low' AND s.item_key = m.id::text)
+ORDER BY m.created_at DESC
+LIMIT 100;
+
+-- name: NewsBatchMilestones :many
+-- A batch reaching its go ahead number, or every piece reserved.
+SELECT (b.id::text || '-' || m.what)::text AS item_key, b.id::text AS row_id, p.name::text AS product, b.number::int AS number,
+       m.what::text AS what, m.at::timestamptz AS at
+FROM catalog.batches b
+JOIN catalog.products p ON p.id = b.product_id
+CROSS JOIN LATERAL (VALUES
+  ('ahead', b.went_ahead_at),
+  ('full', (SELECT max(bp.held_at) FROM catalog.batch_pieces bp
+            WHERE bp.batch_id = b.id AND bp.state = 'held' HAVING count(*) >= b.pieces))
+) AS m (what, at)
+WHERE m.at IS NOT NULL AND m.at >= sqlc.arg(since)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'batch_milestone' AND s.item_key = b.id::text || '-' || m.what)
+ORDER BY at DESC
+LIMIT 100;
+
+-- name: NewsBatchClock :many
+-- A batch still to be dispatched whose clock turned red: three days or less to its dispatch date (catalog's
+-- batchClockRedAt), in IST days.
+SELECT (b.id::text || '-clock')::text AS item_key, b.id::text AS row_id, p.name::text AS product, b.number::int AS number,
+       ((b.dispatch_by - 3)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
+FROM catalog.batches b JOIN catalog.products p ON p.id = b.product_id
+WHERE b.state NOT IN ('planned', 'dispatched', 'called_off')
+  AND (now() AT TIME ZONE 'Asia/Kolkata')::date >= b.dispatch_by - 3
+  AND ((b.dispatch_by - 3)::timestamp AT TIME ZONE 'Asia/Kolkata') >= sqlc.arg(since)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'batch_clock' AND s.item_key = b.id::text || '-clock')
+ORDER BY at DESC
+LIMIT 100;
+
+-- name: NewsRefundsMade :many
+-- A refund that went through, whoever started it, except the person asking (their own action is not news to them).
+SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r.amount_paise::bigint AS amount_paise,
+       COALESCE(r.updated_at, r.created_at)::timestamptz AS at
+FROM commerce.refunds r JOIN commerce.orders o ON o.id = r.order_id
+WHERE r.status = 'processed' AND COALESCE(r.updated_at, r.created_at) >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND r.actor IS DISTINCT FROM 'mc:' || lower(sqlc.arg(staff_id)::uuid::text)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'refund_made' AND s.item_key = r.id::text)
+ORDER BY at DESC
+LIMIT 100;
+
+-- name: NewsStoreCallsFailed :many
+-- A change to the store that gave up after its tries.
+SELECT x.id::text AS item_key, x.id::text AS row_id, x.dead_at::timestamptz AS at
+FROM ops.outbox x
+WHERE x.status = 'dead' AND x.dead_at >= sqlc.arg(since)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'store_call_failed' AND s.item_key = x.id::text)
+ORDER BY x.dead_at DESC
+LIMIT 100;
+
+-- name: NewsAmazonDifferences :many
+-- A product whose sizes differ from Amazon in a check, when none of them differed in the check before. Checks the
+-- person ran themselves are not news to them.
+WITH d AS (
+  SELECT DISTINCT md5(c.id::text || i.product_id::text) AS item_key, i.product_id, c.created_at
+  FROM catalog.amazon_checks c
+  JOIN catalog.amazon_check_items i ON i.check_id = c.id AND i.state = 'differs'
+  WHERE c.status = 'done' AND c.created_at >= sqlc.arg(since)::timestamptz
+    AND c.created_by IS DISTINCT FROM sqlc.arg(staff_id)::uuid
+    AND NOT EXISTS (SELECT 1 FROM catalog.amazon_check_items pi
+                    WHERE pi.product_id = i.product_id AND pi.state = 'differs'
+                      AND pi.check_id = (SELECT pc.id FROM catalog.amazon_checks pc
+                                         WHERE pc.status = 'done' AND pc.created_at < c.created_at
+                                         ORDER BY pc.created_at DESC LIMIT 1))
+)
+SELECT d.item_key::text AS item_key, p.id::text AS row_id, p.name::text AS product, d.created_at::timestamptz AS at
+FROM d JOIN catalog.products p ON p.id = d.product_id
+WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'amazon_difference' AND s.item_key = d.item_key)
+ORDER BY d.created_at DESC
+LIMIT 100;
+
+-- name: NewsListJoins :many
+-- People joining a Notify me list: one piece of news per list per IST day, however many joined.
+WITH j AS (
+  SELECT j.list_kind, j.list_id, (j.joined_at AT TIME ZONE 'Asia/Kolkata')::date AS day, count(*)::int AS people, max(j.joined_at) AS at
+  FROM commerce.list_joins j
+  JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
+  WHERE j.joined_at >= sqlc.arg(since)::timestamptz
+  GROUP BY j.list_kind, j.list_id, 3
+)
+SELECT (j.list_id::text || '-' || to_char(j.day, 'YYYYMMDD'))::text AS item_key, (j.list_kind || ':' || j.list_id::text)::text AS row_id,
+       COALESCE(p.name, cl.name, '')::text AS name, j.people, j.at::timestamptz AS at
+FROM j
+LEFT JOIN catalog.products p ON j.list_kind = 'product' AND p.id = j.list_id
+LEFT JOIN catalog.collections cl ON j.list_kind = 'collection' AND cl.id = j.list_id
+WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'list_joins'
+                    AND s.item_key = j.list_id::text || '-' || to_char(j.day, 'YYYYMMDD'))
+ORDER BY j.at DESC
+LIMIT 100;
+
+-- name: NewsSeenOf :many
+-- Which of these items of one kind the person has seen (for news worked out in Go, like a GST return falling due).
+SELECT item_key FROM admin.news_seen
+WHERE staff_id = sqlc.arg(staff_id)::uuid AND kind = sqlc.arg(kind)::text AND item_key = ANY (sqlc.arg(item_keys)::text[]);

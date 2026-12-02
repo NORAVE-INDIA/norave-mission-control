@@ -28,6 +28,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/leads"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/news"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/orders"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/people"
@@ -248,6 +249,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 		catalog.Routes(r, catalogSvc)
 		catalog.BatchRoutes(r, catalogSvc, stepUp)
 		site.Routes(r, siteSvc)
+		// Blinking Dot (S10a1-4): each person's news, test orders counted everywhere but production.
+		news.Routes(r, news.NewService(p.Pool, cfg.Env != config.EnvProduction, p.Now), cfg.IsDev())
 		outbox.Routes(r, queue)
 		amazon.Routes(r, amazonSvc)
 		leads.Routes(r, leadsSvc, stepUp)

@@ -50,6 +50,19 @@ type AdminMfaChallenge struct {
 	CreatedAt           time.Time  `json:"created_at"`
 }
 
+type AdminNewsLooked struct {
+	StaffID  string    `json:"staff_id"`
+	Tab      string    `json:"tab"`
+	LookedAt time.Time `json:"looked_at"`
+}
+
+type AdminNewsSeen struct {
+	StaffID string    `json:"staff_id"`
+	Kind    string    `json:"kind"`
+	ItemKey string    `json:"item_key"`
+	SeenAt  time.Time `json:"seen_at"`
+}
+
 type AdminPasswordReset struct {
 	ID        string     `json:"id"`
 	StaffID   string     `json:"staff_id"`

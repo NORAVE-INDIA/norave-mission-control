@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, UserRound } from "lucide-react";
+import { LogOut, RotateCcw, UserRound } from "lucide-react";
 import Link from "next/link";
 
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -8,8 +8,20 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { useSignOut } from "@/features/auth/api/hooks";
 import { ROLE_LABEL } from "@/features/auth/api/schemas";
 import { useSession } from "@/features/auth/components/session-provider";
+import { useForgetNews } from "@/features/news/api/hooks";
 
 export { initials } from "@/components/shared/user-avatar";
+
+/** Development only: every Blinking Dot comes back for this person, to try it again. */
+function ShowDotsAgain() {
+  const forget = useForgetNews();
+  return (
+    <DropdownMenuItem className="min-h-11 px-2 md:min-h-9" disabled={forget.isPending} onClick={() => forget.mutate()}>
+      <RotateCcw aria-hidden strokeWidth={1.5} />
+      {forget.isPending ? "Bringing the dots back" : "Show my dots again"}
+    </DropdownMenuItem>
+  );
+}
 
 /** Who is signed in, with a way to their account and out. */
 export function UserMenu() {
@@ -42,6 +54,7 @@ export function UserMenu() {
           <UserRound aria-hidden strokeWidth={1.5} />
           Your account
         </DropdownMenuItem>
+        {process.env.NODE_ENV === "development" ? <ShowDotsAgain /> : null}
         <DropdownMenuItem className="min-h-11 px-2 md:min-h-9" closeOnClick={false} disabled={signOut.isPending} onClick={() => signOut.mutate()}>
           <LogOut aria-hidden strokeWidth={1.5} />
           {signOut.isPending ? "Signing out" : "Sign out"}
