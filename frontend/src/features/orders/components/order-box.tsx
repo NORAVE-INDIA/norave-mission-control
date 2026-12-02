@@ -1,14 +1,16 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { FormModal } from "@/components/shared/form-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useSession } from "@/features/auth/components/session-provider";
+import { apiUrl } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
 
-import { type BoxBody, useSetBox } from "../api/hooks";
+import { type BoxBody, useAddBoxPhoto, useSetBox } from "../api/hooks";
 import type { OrderDetail } from "../api/schemas";
 import { type Done, type Errors, errorsOf, FieldNote } from "./order-parts";
 
@@ -88,6 +90,68 @@ function ChangeBox({ order, onClose, onDone }: { order: OrderDetail; onClose: ()
   );
 }
 
+/** The longest side a packing photo is sent at, and the most it may weigh after shrinking (the server takes 1 MB). */
+const PHOTO_SIDE = 1600;
+const PHOTO_MAX_BYTES = 900_000;
+
+/** Makes a phone photo small enough to send: upright, at most PHOTO_SIDE a side, as a JPEG under PHOTO_MAX_BYTES. */
+export async function shrinkPhoto(file: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const scale = Math.min(1, PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  for (const quality of [0.82, 0.7, 0.55]) {
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", quality));
+    if (blob && blob.size <= PHOTO_MAX_BYTES) return blob;
+  }
+  throw new Error("That photo could not be made small enough. Take it again a little further away.");
+}
+
+/** The packing photo: a small preview for people who see the address (the label shows it), and Add or Replace for
+ * the people who pack. */
+function BoxPhoto({ order, allowed }: { order: OrderDetail; allowed: boolean }) {
+  const { can } = useSession();
+  const input = useRef<HTMLInputElement>(null);
+  const add = useAddBoxPhoto();
+  const [error, setError] = useState("");
+  const box = order.box;
+  if (!box) return null;
+  const see = can("orders.view_contact");
+  const choose = async (file: File | undefined) => {
+    if (!file) return;
+    setError("");
+    try {
+      const photo = await shrinkPhoto(file);
+      add.mutate({ id: order.id, photo }, { onError: (err) => setError(errorsOf(err).file || errorsOf(err).form || "The photo did not save.") });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The photo did not save.");
+    }
+  };
+  return (
+    <div className="grid gap-2">
+      {box.has_photo && see ? (
+        <a href={apiUrl(`/v1/orders/${order.id}/box/photo`)} target="_blank" rel="noreferrer" className="w-fit">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a private picture from the API, never optimised */}
+          <img src={apiUrl(`/v1/orders/${order.id}/box/photo?at=${encodeURIComponent(box.photo_at ?? "")}`)} alt="The packed box" className="h-24 w-auto border border-border object-cover" />
+        </a>
+      ) : null}
+      {box.has_photo ? <p className="text-xs text-muted-foreground">Packing photo by {box.photo_by || "the team"}{box.photo_at ? ` ${formatStamp(box.photo_at)}` : ""}{see ? "" : ". Only people who see the address see it."}</p> : null}
+      {allowed ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <input ref={input} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} onChange={(e) => void choose(e.target.files?.[0])} />
+          <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={add.isPending} onClick={() => input.current?.click()}>
+            {add.isPending ? "Saving" : box.has_photo ? "Replace the photo" : "Add a packing photo"}
+          </Button>
+          {error ? <p role="alert" className="text-xs text-danger">{error}</p> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** The box an order went out in, under Pack and dispatch once it is packed, with Change for the people who pack. */
 export function BoxLine({ order, allowed, onDone }: { order: OrderDetail; allowed: boolean; onDone: Done }) {
   const [changing, setChanging] = useState(false);
@@ -110,6 +174,9 @@ export function BoxLine({ order, allowed, onDone }: { order: OrderDetail; allowe
         </Button>
       ) : null}
       {changing ? <ChangeBox order={order} onClose={() => setChanging(false)} onDone={onDone} /> : null}
+      <div className="basis-full">
+        <BoxPhoto order={order} allowed={allowed} />
+      </div>
     </div>
   );
 }

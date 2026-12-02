@@ -51,6 +51,19 @@ export function useSetBox() {
   });
 }
 
+/** Add or replace the packing photo of an order (13b-3b), sent as a file already made small in the browser. */
+export function useAddBoxPhoto() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, photo }: { id: string; photo: Blob }) => {
+      const form = new FormData();
+      form.append("file", photo, "box.jpg");
+      return apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/box/photo`, form, doneSchema);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
 /** Hold, release or a team note on an order (13b-2a), and "the shopper kept the order" on a request to cancel (S10a1-2). */
 export function useOrderAction<B>(action: "hold" | "release" | "notes" | "keep") {
   const qc = useQueryClient();
