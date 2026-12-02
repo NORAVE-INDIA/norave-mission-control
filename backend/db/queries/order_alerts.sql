@@ -1,8 +1,8 @@
 -- New order alerts (S9a-4d): the team's emails when an order is paid, sent by Mission Control's job, once per order.
 
 -- name: OrderAlertsDue :many
--- Paid orders not alerted yet, from the last two hours only, so the first run never emails old orders and a run
--- that failed is tried again by the next ones. Oldest first.
+-- Paid orders not alerted yet, from the last two hours only: the first run emails nothing older, and a run that
+-- failed is tried again by the next ones. Oldest first.
 SELECT o.id::text AS id, o.number, o.is_test, o.total_paise, o.paid_at,
        COALESCE((SELECT max(l.dispatch_by) FROM commerce.order_lines l WHERE l.order_id = o.id)::text, '')::text AS leave_by
 FROM commerce.orders o

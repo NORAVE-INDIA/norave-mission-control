@@ -123,8 +123,8 @@ type OrderAlertsDueRow struct {
 }
 
 // New order alerts (S9a-4d): the team's emails when an order is paid, sent by Mission Control's job, once per order.
-// Paid orders not alerted yet, from the last two hours only, so the first run never emails old orders and a run
-// that failed is tried again by the next ones. Oldest first.
+// Paid orders not alerted yet, from the last two hours only: the first run emails nothing older, and a run that
+// failed is tried again by the next ones. Oldest first.
 func (q *Queries) OrderAlertsDue(ctx context.Context) ([]OrderAlertsDueRow, error) {
 	rows, err := q.db.Query(ctx, orderAlertsDue)
 	if err != nil {

@@ -20,8 +20,10 @@ func orderAlertsJob(ctx context.Context) error {
 		return err
 	}
 	defer pool.Close()
-	if err := cfg.LoadVault(os.Getenv); err != nil {
-		return fmt.Errorf("vault keys: %w", err)
+	// Only the Vault master key is needed here; a missing store secrets key is not this job's problem.
+	verr := cfg.LoadVault(os.Getenv)
+	if len(cfg.VaultMasterKey) == 0 && os.Getenv("VAULT_MASTER_KEY") != "" {
+		return fmt.Errorf("vault keys: %w", verr)
 	}
 	if len(cfg.VaultMasterKey) == 0 {
 		return fmt.Errorf("order alerts need VAULT_MASTER_KEY to read the email settings: %w", errNotSetUp)

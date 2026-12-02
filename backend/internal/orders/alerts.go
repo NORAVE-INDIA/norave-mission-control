@@ -98,7 +98,8 @@ type AlertOrder struct {
 
 // SendAlerts emails every paid order not alerted yet to everyone whose switch is on, one email each. An order is
 // claimed before sending, so it goes out once however many runs overlap; when no email of an order went out, the
-// claim is let go and a later run tries again (for two hours after payment). base is Mission Control's address.
+// claim is let go and a later run tries again, for two hours after payment. The first run after this went live
+// emails the orders of the two hours before it, never older ones. base is Mission Control's address.
 func (s *Service) SendAlerts(ctx context.Context, sender mail.Sender, from, base string) (int, error) {
 	if sender == nil {
 		return 0, errors.New("email is not set up: add Gmail or Resend in Integrations")
@@ -115,18 +116,23 @@ func (s *Service) SendAlerts(ctx context.Context, sender mail.Sender, from, base
 		return 0, fmt.Errorf("read who gets order alerts: %w", err)
 	}
 	sent := 0
+	var errs []error
 	for _, r := range due {
+		if ctx.Err() != nil {
+			break // out of time: the rest wait for the next run
+		}
 		o := AlertOrder{ID: r.ID, Number: v(r.Number), Test: v(r.IsTest), TotalPaise: v(r.TotalPaise), PaidAt: r.PaidAt.Time, LeaveBy: r.LeaveBy}
 		if n, err := s.q.ClaimOrderAlert(ctx, o.ID); err != nil || n == 0 {
 			if err != nil {
-				return sent, fmt.Errorf("claim the alert of %s: %w", o.Number, err)
+				errs = append(errs, fmt.Errorf("claim the alert of %s: %w", o.Number, err))
 			}
-			continue // another run has it
+			continue // another run has it, or the next run tries again
 		}
 		lines, err := s.q.OrderAlertLines(ctx, o.ID)
 		if err != nil {
 			s.release(ctx, o)
-			return sent, fmt.Errorf("read the pieces of %s: %w", o.Number, err)
+			errs = append(errs, fmt.Errorf("read the pieces of %s: %w", o.Number, err))
+			continue
 		}
 		for _, l := range lines {
 			o.Pieces = append(o.Pieces, alertPiece(l))
@@ -141,6 +147,8 @@ func (s *Service) SendAlerts(ctx context.Context, sender mail.Sender, from, base
 			}
 			ok++
 		}
+		// shortcut: a person whose send failed while others got it is not tried again; fine for a team of a few,
+		// keep who was sent to per person if alerts start going missing.
 		if ok == 0 && len(people) > 0 {
 			s.release(ctx, o)
 			continue
@@ -151,11 +159,13 @@ func (s *Service) SendAlerts(ctx context.Context, sender mail.Sender, from, base
 		slog.InfoContext(ctx, fmt.Sprintf("Order alert for %s emailed to %d people", o.Number, ok))
 		sent++
 	}
-	return sent, nil
+	return sent, errors.Join(errs...)
 }
 
-// release lets a claimed alert go so a later run sends it.
+// release lets a claimed alert go so a later run sends it, with its own time even when the run ran out of time.
 func (s *Service) release(ctx context.Context, o AlertOrder) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
 	if err := s.q.ReleaseOrderAlert(ctx, o.ID); err != nil {
 		slog.WarnContext(ctx, "Order alert could not be let go for a retry", "order", o.Number, "error", err)
 	}
