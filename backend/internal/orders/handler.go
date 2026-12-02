@@ -303,6 +303,32 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.CorrectTracking(ctx, actor(r), chi.URLParam(r, "id"), in)
 		reply(w, r, out, err)
 	})
+	// Came back to us (13b-3c): marked by the people who pack, then sent again with a new tracking number.
+	fulfil.Post("/orders/{id}/came-back", func(w http.ResponseWriter, r *http.Request) {
+		var in CameBackInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		reply(w, r, map[string]bool{"ok": true}, s.MarkCameBack(ctx, actor(r), chi.URLParam(r, "id"), in))
+	})
+	fulfil.Post("/orders/{id}/came-back/undo", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.TakeBackMark(ctx, actor(r), chi.URLParam(r, "id"))
+		reply(w, r, out, err)
+	})
+	fulfil.Post("/orders/{id}/send-again", func(w http.ResponseWriter, r *http.Request) {
+		var in TrackingInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.SendAgain(ctx, actor(r), chi.URLParam(r, "id"), in)
+		reply(w, r, out, err)
+	})
 	// The shopper kept the order (S10a1-2): the people who may cancel and refund settle a request either way. No money
 	// moves, so no fresh code.
 	view.With(auth.Require(auth.PermOrdersRefund)).Post("/orders/{id}/keep", func(w http.ResponseWriter, r *http.Request) {

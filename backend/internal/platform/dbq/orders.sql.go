@@ -334,6 +334,33 @@ func (q *Queries) HoldOrder(ctx context.Context, arg HoldOrderParams) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const insertParcelReturn = `-- name: InsertParcelReturn :one
+INSERT INTO ops.parcel_returns (order_id, reason, note, created_by, created_by_name)
+VALUES ($1::uuid, $2::text, $3::text, $4::uuid, $5::text)
+RETURNING id
+`
+
+type InsertParcelReturnParams struct {
+	OrderID       string  `json:"order_id"`
+	Reason        string  `json:"reason"`
+	Note          string  `json:"note"`
+	CreatedBy     *string `json:"created_by"`
+	CreatedByName string  `json:"created_by_name"`
+}
+
+func (q *Queries) InsertParcelReturn(ctx context.Context, arg InsertParcelReturnParams) (int64, error) {
+	row := q.db.QueryRow(ctx, insertParcelReturn,
+		arg.OrderID,
+		arg.Reason,
+		arg.Note,
+		arg.CreatedBy,
+		arg.CreatedByName,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockOrderStep = `-- name: LockOrderStep :exec
 SELECT pg_advisory_xact_lock(hashtextextended('order-step:' || $1::uuid::text, 0))
 `
@@ -343,6 +370,33 @@ SELECT pg_advisory_xact_lock(hashtextextended('order-step:' || $1::uuid::text, 0
 func (q *Queries) LockOrderStep(ctx context.Context, orderID string) error {
 	_, err := q.db.Exec(ctx, lockOrderStep, orderID)
 	return err
+}
+
+const openParcelReturn = `-- name: OpenParcelReturn :one
+SELECT id, reason, note, created_by_name, created_at FROM ops.parcel_returns
+WHERE order_id = $1::uuid AND settled_at IS NULL
+`
+
+type OpenParcelReturnRow struct {
+	ID            int64     `json:"id"`
+	Reason        string    `json:"reason"`
+	Note          string    `json:"note"`
+	CreatedByName string    `json:"created_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+// Came back to us (13b-3c): the order's open mark, if any.
+func (q *Queries) OpenParcelReturn(ctx context.Context, orderID string) (OpenParcelReturnRow, error) {
+	row := q.db.QueryRow(ctx, openParcelReturn, orderID)
+	var i OpenParcelReturnRow
+	err := row.Scan(
+		&i.ID,
+		&i.Reason,
+		&i.Note,
+		&i.CreatedByName,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const orderBox = `-- name: OrderBox :one
@@ -1374,9 +1428,11 @@ SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name,
        d.leave_by::date AS leave_by, COALESCE(d.waiting, false)::bool AS waiting, COALESCE(d.waiting_batch, 0)::int AS waiting_batch,
        COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb, o.shipped_at, o.delivered_at,
        COALESCE(h.reason, '')::text AS hold_reason, cr.requested_at AS cancel_requested_at,
-       -- Long on the road (13b-3a): IST days since it left us, and whether that reached the line in Sales, Delivery (the
-       COALESCE(CASE WHEN o.status = 'shipped' THEN (now() AT TIME ZONE 'Asia/Kolkata')::date - (o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date END, 0)::int AS road_days,
-       (o.status = 'shipped' AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - (o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date) >= COALESCE(rd.days, 7))::bool AS long_on_road,
+       -- Long on the road (13b-3a): IST days on the road (ops.road_start: since it left us or was sent again, none while it
+       COALESCE(CASE WHEN o.status = 'shipped' THEN ((now() AT TIME ZONE 'Asia/Kolkata')::date - ops.road_start(o.id, o.shipped_at)) END, 0)::int AS road_days,
+       COALESCE(o.status = 'shipped' AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - ops.road_start(o.id, o.shipped_at)) >= COALESCE(rd.days, 7), false)::bool AS long_on_road,
+       -- Came back to us (13b-3c): back with us and waiting to be sent again or refunded.
+       EXISTS (SELECT 1 FROM ops.parcel_returns pr WHERE pr.order_id = o.id AND pr.settled_at IS NULL)::bool AS came_back,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.orders o
 LEFT JOIN (SELECT road_days AS days FROM ops.delivery_settings ORDER BY version DESC LIMIT 1) rd ON true
@@ -1402,6 +1458,8 @@ WHERE ($1::text IS NULL
                                         OR o.ship_name ILIKE '%' || $2::text || '%')))
 ORDER BY CASE WHEN $1::text = 'paid' THEN d.leave_by END ASC NULLS LAST,
          CASE WHEN $1::text = 'paid' THEN o.created_at END ASC,
+         -- Back with us (no road start) first, they wait on us; then the longest on the road (13b-3c).
+         CASE WHEN $1::text = 'shipped' THEN ops.road_start(o.id, o.shipped_at) END ASC NULLS FIRST,
          CASE WHEN $1::text = 'shipped' THEN o.shipped_at END ASC,
          o.created_at DESC, o.id DESC
 LIMIT $5::int OFFSET $4::int
@@ -1439,6 +1497,7 @@ type OrdersListRow struct {
 	CancelRequestedAt pgtype.Timestamptz `json:"cancel_requested_at"`
 	RoadDays          int32              `json:"road_days"`
 	LongOnRoad        bool               `json:"long_on_road"`
+	CameBack          bool               `json:"came_back"`
 	TotalRows         int64              `json:"total_rows"`
 }
 
@@ -1446,7 +1505,7 @@ type OrdersListRow struct {
 // address copy and phone are read only for people with orders.view_contact, the service leaves them out otherwise.
 // One page of orders, newest first. status is optional (NULL means all); q matches the order number, and the email
 // or the name on the order only when contact is true (people who may see them), so a search never reveals them.
-// same whole-day count everywhere: this list, the dashboard tile and the Blinking Dot).
+// is back with us), and whether that reached the line in Sales, Delivery: the same rule as the tile and the dot.
 // A hold counts only while the order has not left us (13b-2a).
 // The shopper's open request to cancel (S10a1-2): its own list, and To pack leaves those orders out.
 // When the order should leave us (its latest line date), and whether a pre-order piece waits for its batch to arrive.
@@ -1492,6 +1551,7 @@ func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]Order
 			&i.CancelRequestedAt,
 			&i.RoadDays,
 			&i.LongOnRoad,
+			&i.CameBack,
 			&i.TotalRows,
 		); err != nil {
 			return nil, err
@@ -1534,7 +1594,7 @@ SELECT
     COALESCE((SELECT (SELECT d FROM today) - min((paid_at AT TIME ZONE 'Asia/Kolkata')::date) FROM queue), 0)::int AS oldest_wait_days,
     (SELECT count(*) FROM queue WHERE leave_by < (SELECT d FROM today))::int AS late,
     (SELECT count(*) FROM commerce.orders o WHERE o.status = 'shipped'
-       AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - (o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date) >= (SELECT road_days FROM road))::int AS on_road_long,
+       AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - ops.road_start(o.id, o.shipped_at)) >= (SELECT road_days FROM road))::int AS on_road_long,
     (SELECT road_days FROM road)::int AS road_days,
     (SELECT count(*) FROM refunded)::int AS refunds,
     (SELECT COALESCE(sum(amount_paise), 0) FROM refunded)::bigint AS refunds_paise
@@ -1678,6 +1738,26 @@ func (q *Queries) SaveOrderParcel(ctx context.Context, arg SaveOrderParcelParams
 		arg.CreatedByName,
 	)
 	return err
+}
+
+const settleParcelReturn = `-- name: SettleParcelReturn :execrows
+UPDATE ops.parcel_returns SET settled_at = now(), settled_how = $1::text, settled_by_name = $2::text
+WHERE order_id = $3::uuid AND settled_at IS NULL
+`
+
+type SettleParcelReturnParams struct {
+	How     string `json:"how"`
+	ByName  string `json:"by_name"`
+	OrderID string `json:"order_id"`
+}
+
+// Settles the open mark: sent again with a new tracking number, or refunded (13b-3d).
+func (q *Queries) SettleParcelReturn(ctx context.Context, arg SettleParcelReturnParams) (int64, error) {
+	result, err := q.db.Exec(ctx, settleParcelReturn, arg.How, arg.ByName, arg.OrderID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const shipOrder = `-- name: ShipOrder :one

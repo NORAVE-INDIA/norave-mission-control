@@ -68,8 +68,12 @@ function Next({ order }: { order: OrderRow }) {
       <span className="grid">
         <span className="text-sm whitespace-nowrap">{order.courier}</span>
         <span className="font-mono text-xs text-muted-foreground">{order.tracking}</span>
-        {/* Long on the road (13b-3a): days since it left us, red once past the line in Sales, Delivery. */}
-        <span className={order.long_on_road ? "text-xs text-danger" : "text-xs text-muted-foreground"}>{roadText(order.road_days)}</span>
+        {/* Long on the road (13b-3a): days since it left us, red once past the line in Sales, Delivery; or back with us (13b-3c). */}
+        {order.came_back ? (
+          <span className="text-xs text-danger">Came back to us</span>
+        ) : (
+          <span className={order.long_on_road ? "text-xs text-danger" : "text-xs text-muted-foreground"}>{roadText(order.road_days)}</span>
+        )}
       </span>
     );
   }

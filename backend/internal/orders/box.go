@@ -73,7 +73,7 @@ func saveBox(ctx context.Context, q *dbq.Queries, a Actor, id string, p Box) err
 		by = &a.ID
 	}
 	return q.SaveOrderBox(ctx, dbq.SaveOrderBoxParams{OrderID: id, WeightG: int32(p.WeightG), LengthCm: int32(p.LengthCM), //nolint:gosec // checked above
-		WidthCm: int32(p.WidthCM), HeightCm: int32(p.HeightCM), CreatedBy: by, ByName: a.Name}) //nolint:gosec // checked above
+		WidthCm: int32(p.WidthCM), HeightCm: int32(p.HeightCM), CreatedBy: by, ByName: nameOf(a)}) //nolint:gosec // checked above
 }
 
 // boxOfRow is the box as saved.

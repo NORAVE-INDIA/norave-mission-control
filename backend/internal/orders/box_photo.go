@@ -123,7 +123,7 @@ func (s *Service) SetBoxPhoto(ctx context.Context, a Actor, id string, data []by
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		n, err := q.SaveBoxPhoto(ctx, dbq.SaveBoxPhotoParams{OrderID: id, PhotoKey: key, ByName: a.Name})
+		n, err := q.SaveBoxPhoto(ctx, dbq.SaveBoxPhotoParams{OrderID: id, PhotoKey: key, ByName: nameOf(a)})
 		if err != nil {
 			return err
 		}

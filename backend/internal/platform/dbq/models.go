@@ -1234,6 +1234,19 @@ type OpsOutbox struct {
 	DismissedAt   *time.Time `json:"dismissed_at"`
 }
 
+type OpsParcelReturn struct {
+	ID            int64      `json:"id"`
+	OrderID       string     `json:"order_id"`
+	Reason        string     `json:"reason"`
+	Note          string     `json:"note"`
+	CreatedBy     *string    `json:"created_by"`
+	CreatedByName string     `json:"created_by_name"`
+	CreatedAt     time.Time  `json:"created_at"`
+	SettledAt     *time.Time `json:"settled_at"`
+	SettledHow    *string    `json:"settled_how"`
+	SettledByName *string    `json:"settled_by_name"`
+}
+
 type OpsTicketAlert struct {
 	TicketID string    `json:"ticket_id"`
 	SentTo   int32     `json:"sent_to"`
