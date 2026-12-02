@@ -149,6 +149,17 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	})
 	// The order's invoice (13c-1): anyone who packs, and the people who keep the invoices. A test order prints a
 	// specimen outside the series.
+	// Batch day (13b-4): the invoices of many orders in one file (?ids=a,b,c), for the people who print invoices.
+	view.With(canInvoice).Get("/orders/invoices-together", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		p, err := s.InvoicesTogether(ctx, actor(r), r.URL.Query().Get("ids"))
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		sendPDF(w, p, false)
+	})
 	view.With(canInvoice).Get("/orders/{id}/invoice", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
@@ -179,6 +190,17 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
 		p, err := s.PieceLabels(ctx, chi.URLParam(r, "id"), r.URL.Query().Get("sheet"))
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		sendPDF(w, p, false)
+	})
+	// Batch day (13b-4): the piece labels of many orders in one file (?ids=a,b,c), for the people who pack.
+	fulfil.Get("/orders/labels-together", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		p, err := s.LabelsTogether(ctx, r.URL.Query().Get("ids"), r.URL.Query().Get("sheet"))
 		if err != nil {
 			httpapi.Fail(w, r, err)
 			return

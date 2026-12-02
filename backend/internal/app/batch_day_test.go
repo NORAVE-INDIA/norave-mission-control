@@ -10,12 +10,18 @@ import (
 // TestPackManyHTTP is batch day (13b-4): many orders packed at once into the same kind of box. Each is packed on its
 // own, so a refused one says why and never stops the rest; only the people who pack may do it.
 func TestPackManyHTTP(t *testing.T) {
-	e := newEnv(t)
+	c := newCatEnv(t)
+	e := c.e
 	store := storeDB(t)
 	if store == nil {
 		t.Skip("the store's .env is needed to make test orders")
 	}
 	ctx := context.Background()
+	// A real product with its HSN code, so the orders' invoices (test copies) can print.
+	product := c.newProduct("Batch Belt", c.skuPrefix("BDB"))
+	c.generate(product, []string{"M"}, nil)
+	variants, _ := c.variantIDs(product)
+	e.exec(`UPDATE catalog.products SET hsn_code = '4203', gst_rate_bp = 1200 WHERE id = $1`, product)
 	var made []string
 	t.Cleanup(func() {
 		// Orders are never deleted: once checked they are marked delivered, so none waits in Packed on development.
@@ -32,7 +38,7 @@ func TestPackManyHTTP(t *testing.T) {
 			t.Fatalf("make a paid test order: %v", err)
 		}
 		if _, err := store.Exec(ctx, `INSERT INTO commerce.order_lines (order_id, variant_id, product_name, sku, size, unit_price_paise, quantity, line_total_paise, dispatch_by)
-		  VALUES ($1::uuid, uuidv7(), 'Test Belt', 'TEST-BELT', 'M', 149900, 1, 149900, current_date + 3)`, id); err != nil {
+		  VALUES ($1::uuid, $2::uuid, 'Test Belt', 'TEST-BELT', 'M', 149900, 1, 149900, current_date + 3)`, id, variants[0]); err != nil {
 			t.Fatalf("make its line: %v", err)
 		}
 		made = append(made, id)
@@ -94,6 +100,28 @@ func TestPackManyHTTP(t *testing.T) {
 		}
 		if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'orders.packed_together' AND after->'orders' ? $1 AND after->'orders' ? $2`, a, b); n != 1 {
 			t.Errorf("batch audit rows %d, want 1", n)
+		}
+	})
+
+	t.Run("their invoices print in one file for the people who print invoices, audited once", func(t *testing.T) {
+		r := ops.b.get("/v1/orders/invoices-together?ids=" + a + "," + b)
+		if r.code != 200 || r.header.Get("Content-Type") != "application/pdf" || len(r.body) < 1000 {
+			t.Fatalf("invoices together: %d %s", r.code, r.header.Get("Content-Type"))
+		}
+		if r := finance.b.get("/v1/orders/invoices-together?ids=" + a); r.code != 200 {
+			t.Errorf("finance prints invoices: %d", r.code)
+		}
+		if r := editor.b.get("/v1/orders/invoices-together?ids=" + a); r.code != 403 {
+			t.Errorf("editor prints invoices: %d, want 403", r.code)
+		}
+		if r := finance.b.get("/v1/orders/labels-together?ids=" + a); r.code != 403 {
+			t.Errorf("finance prints box labels: %d, want 403", r.code)
+		}
+		if r := ops.b.get("/v1/orders/invoices-together?ids="); r.code != 400 {
+			t.Errorf("no orders: %d, want 400", r.code)
+		}
+		if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'invoices.printed_together' AND after->'orders' ? $1 AND after->'orders' ? $2`, a, b); n != 1 {
+			t.Errorf("print audit rows %d, want 1", n)
 		}
 	})
 }

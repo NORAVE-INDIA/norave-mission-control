@@ -3,10 +3,16 @@ package orders
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 )
 
@@ -78,4 +84,114 @@ func (s *Service) PackMany(ctx context.Context, a Actor, items []PackItem, box B
 		}
 	}
 	return out, nil
+}
+
+// chosenIDs reads the chosen orders from a comma separated list: 1 to 50 order ids, each once, in the order given.
+func chosenIDs(list string) ([]string, error) {
+	var out []string
+	seen := map[string]bool{}
+	for _, id := range strings.Split(list, ",") {
+		id = strings.ToLower(strings.TrimSpace(id))
+		if id == "" || seen[id] {
+			continue
+		}
+		if !uuidRe.MatchString(id) {
+			return nil, notFound()
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	if len(out) == 0 || len(out) > MaxTogether {
+		return nil, problem(http.StatusBadRequest, "VALIDATION", "Choose between 1 and 50 orders.")
+	}
+	return out, nil
+}
+
+// InvoicesTogether prints the invoices of the chosen orders in one file, in the order chosen: each issued invoice
+// printed from its saved details (its stored original stays the record), a test order's as its test copy. An order
+// without an invoice is named, and nothing prints until it is left out. Audited once, naming every invoice.
+func (s *Service) InvoicesTogether(ctx context.Context, a Actor, list string) (invoice.PDF, error) {
+	ids, err := chosenIDs(list)
+	if err != nil {
+		return invoice.PDF{}, err
+	}
+	if s.inv == nil {
+		return invoice.PDF{}, problem(http.StatusServiceUnavailable, "INVOICES_NOT_SET_UP", "Invoices are not set up here yet.")
+	}
+	docs := make([]invoicepdf.Doc, 0, len(ids))
+	numbers := make([]string, 0, len(ids))
+	for _, id := range ids {
+		o, err := s.q.OrderGet(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && o.Number == nil) {
+			return invoice.PDF{}, notFound()
+		}
+		if err != nil {
+			return invoice.PDF{}, fmt.Errorf("read order: %w", err)
+		}
+		var d invoicepdf.Doc
+		if v(o.IsTest) {
+			in, err := s.invoiceInput(ctx, id)
+			if err != nil {
+				return invoice.PDF{}, err
+			}
+			if d, err = s.inv.SpecimenDoc(ctx, in); err != nil {
+				return invoice.PDF{}, err
+			}
+		} else {
+			ref, err := s.inv.OfOrder(ctx, v(o.Number))
+			if err != nil {
+				return invoice.PDF{}, err
+			}
+			if ref == nil || ref.Status != "issued" {
+				return invoice.PDF{}, problem(http.StatusConflict, "NO_INVOICE", v(o.Number)+" has no invoice to print. Pack it first, or leave it out.")
+			}
+			if d, err = s.inv.IssuedDoc(ctx, ref.ID); err != nil {
+				return invoice.PDF{}, err
+			}
+		}
+		docs = append(docs, d)
+		numbers = append(numbers, d.Number)
+	}
+	b, err := invoicepdf.RenderMany(docs)
+	if err != nil {
+		return invoice.PDF{}, fmt.Errorf("print the invoices: %w", err)
+	}
+	// Who took a copy of tax documents is kept, as for one invoice.
+	if err := audit.Record(ctx, s.q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionInvoicesPrintedTogether, Entity: "order",
+		After: map[string]any{"invoices": numbers, "orders": ids}}); err != nil {
+		return invoice.PDF{}, err
+	}
+	return invoice.PDF{Number: "Invoices", FileName: fmt.Sprintf("Invoices-%d-orders.pdf", len(docs)), Bytes: b}, nil
+}
+
+// LabelsTogether prints the piece labels of the chosen orders in one file, in the order chosen. Test orders' labels
+// are marked as a test, so they print on their own: a mix is refused rather than marking a real box as a test.
+func (s *Service) LabelsTogether(ctx context.Context, list, sheet string) (invoice.PDF, error) {
+	ids, err := chosenIDs(list)
+	if err != nil {
+		return invoice.PDF{}, err
+	}
+	if sheet != invoicepdf.SheetLabel {
+		sheet = invoicepdf.SheetA4
+	}
+	var all []invoicepdf.PieceLabel
+	tests := 0
+	for _, id := range ids {
+		labels, _, test, err := s.orderLabels(ctx, id)
+		if err != nil {
+			return invoice.PDF{}, err
+		}
+		if test {
+			tests++
+		}
+		all = append(all, labels...)
+	}
+	if tests > 0 && tests < len(ids) {
+		return invoice.PDF{}, problem(http.StatusConflict, "TEST_AND_REAL", "Test orders' labels are marked as a test. Print them on their own.")
+	}
+	b, err := s.renderLabels(ctx, all, sheet, tests > 0)
+	if err != nil {
+		return invoice.PDF{}, err
+	}
+	return invoice.PDF{Number: "Labels", FileName: fmt.Sprintf("Labels-%d-orders.pdf", len(ids)), Bytes: b}, nil
 }

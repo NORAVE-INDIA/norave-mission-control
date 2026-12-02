@@ -54,6 +54,23 @@ func fileName(number string) string { return strings.ReplaceAll(number, "/", "-"
 
 // docOf turns a stored invoice into what the printer needs. Only the copy kept on the invoice is read, so a
 // later change to the seller details never changes an old invoice.
+// IssuedDoc is an issued invoice as a document, to print with others on batch day (13b-4). The same details as its
+// stored original print the same pages; the stored PDF stays the invoice's record.
+func (s *Service) IssuedDoc(ctx context.Context, id string) (invoicepdf.Doc, error) {
+	row, err := s.q.GetInvoice(ctx, id)
+	if noRows(err) {
+		return invoicepdf.Doc{}, errNotFound
+	}
+	if err != nil {
+		return invoicepdf.Doc{}, fmt.Errorf("read invoice: %w", err)
+	}
+	lines, err := s.q.ListInvoiceLines(ctx, id)
+	if err != nil {
+		return invoicepdf.Doc{}, fmt.Errorf("read invoice lines: %w", err)
+	}
+	return s.docOf(ctx, row, lines)
+}
+
 func (s *Service) docOf(ctx context.Context, row dbq.FinanceInvoice, lines []dbq.FinanceInvoiceLine) (invoicepdf.Doc, error) {
 	inv := invoiceOf(row, lines)
 	if inv.Number == nil || row.IssuedAt == nil || !row.InvoiceDate.Valid {
