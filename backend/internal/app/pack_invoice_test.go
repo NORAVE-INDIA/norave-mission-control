@@ -233,6 +233,17 @@ func TestPackInvoiceHTTP(t *testing.T) {
 		if n := c.e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'invoice.credit_note_downloaded' AND after->>'name' = $1`, first); n < 1 {
 			t.Errorf("the credit note download was not audited")
 		}
+		// The month's GST returns count it: its series in Table 13 and its value as credited.
+		g := c.owner.b.get("/v1/finance/gst-returns?month=" + time.Now().In(gst.IST).Format("2006-01"))
+		found := false
+		for _, row := range g.arr("docs") {
+			if m, _ := row.(map[string]any); m["nature"] == "Credit Note" && m["to"] != "" {
+				found = true
+			}
+		}
+		if g.code != 200 || !found || g.num("credit_notes") < 1 || g.num("credited", "taxable_paise") <= 0 {
+			t.Errorf("the month's returns leave out the credit note: %d %s", g.code, g.body)
+		}
 	})
 
 	t.Run("a product without its HSN code stops packing, and nothing changes", func(t *testing.T) {

@@ -14,12 +14,14 @@ import (
 
 // The files the GST offline tool imports for GSTR-1, one per table, with its column names in its order.
 var (
-	headB2B  = []string{"GSTIN/UIN of Recipient", "Receiver Name", "Invoice Number", "Invoice date", "Invoice Value", "Place Of Supply", "Reverse Charge", "Applicable % of Tax Rate", "Invoice Type", "E-Commerce GSTIN", "Rate", "Taxable Value", "Cess Amount"}
-	headB2CL = []string{"Invoice Number", "Invoice date", "Invoice Value", "Place Of Supply", "Applicable % of Tax Rate", "Rate", "Taxable Value", "Cess Amount", "E-Commerce GSTIN"}
-	headB2CS = []string{"Type", "Place Of Supply", "Applicable % of Tax Rate", "Rate", "Taxable Value", "Cess Amount", "E-Commerce GSTIN"}
-	headHSN  = []string{"HSN", "Description", "UQC", "Total Quantity", "Total Value", "Rate", "Taxable Value", "Integrated Tax Amount", "Central Tax Amount", "State/UT Tax Amount", "Cess Amount"}
-	headNil  = []string{"Description", "Nil Rated Supplies", "Exempted(other than nil rated/non GST supply)", "Non-GST Supplies"}
-	headDocs = []string{"Nature of Document", "Sr. No. From", "Sr. No. To", "Total Number", "Cancelled"}
+	headB2B   = []string{"GSTIN/UIN of Recipient", "Receiver Name", "Invoice Number", "Invoice date", "Invoice Value", "Place Of Supply", "Reverse Charge", "Applicable % of Tax Rate", "Invoice Type", "E-Commerce GSTIN", "Rate", "Taxable Value", "Cess Amount"}
+	headB2CL  = []string{"Invoice Number", "Invoice date", "Invoice Value", "Place Of Supply", "Applicable % of Tax Rate", "Rate", "Taxable Value", "Cess Amount", "E-Commerce GSTIN"}
+	headCDNR  = []string{"GSTIN/UIN of Recipient", "Receiver Name", "Note Number", "Note Date", "Note Type", "Place Of Supply", "Reverse Charge", "Note Supply Type", "Note Value", "Applicable % of Tax Rate", "Rate", "Taxable Value", "Cess Amount"}
+	headCDNUR = []string{"UR Type", "Note Number", "Note Date", "Note Type", "Place Of Supply", "Note Value", "Applicable % of Tax Rate", "Rate", "Taxable Value", "Cess Amount"}
+	headB2CS  = []string{"Type", "Place Of Supply", "Applicable % of Tax Rate", "Rate", "Taxable Value", "Cess Amount", "E-Commerce GSTIN"}
+	headHSN   = []string{"HSN", "Description", "UQC", "Total Quantity", "Total Value", "Rate", "Taxable Value", "Integrated Tax Amount", "Central Tax Amount", "State/UT Tax Amount", "Cess Amount"}
+	headNil   = []string{"Description", "Nil Rated Supplies", "Exempted(other than nil rated/non GST supply)", "Non-GST Supplies"}
+	headDocs  = []string{"Nature of Document", "Sr. No. From", "Sr. No. To", "Total Number", "Cancelled"}
 )
 
 // uqc is the unit as the GST portal names it.
@@ -68,6 +70,8 @@ func Zip(r Report) ([]byte, error) {
 	}{
 		{"b2b.csv", append([][]string{headB2B}, b2bRows(r.B2B)...)},
 		{"b2cl.csv", append([][]string{headB2CL}, b2clRows(r.B2CL)...)},
+		{"cdnr.csv", append([][]string{headCDNR}, cdnrRows(r.CDNR)...)},
+		{"cdnur.csv", append([][]string{headCDNUR}, cdnurRows(r.CDNUR)...)},
 		{"b2cs.csv", append([][]string{headB2CS}, b2csRows(r.B2CS)...)},
 		{"exemp.csv", append([][]string{headNil}, nilRows(r.Nil)...)},
 		{"hsn(b2b).csv", append([][]string{headHSN}, hsnCSV(r.HSNB2B)...)},
@@ -105,6 +109,25 @@ func b2clRows(in []InvoiceRate) [][]string {
 	out := make([][]string, 0, len(in))
 	for _, r := range in {
 		out = append(out, []string{r.Number, toolDate(r.Date), Rupees(r.InvoicePaise), Place(r.POS), "", Rate(r.RateBP), Rupees(r.TaxablePaise), "0.00", ""})
+	}
+	return out
+}
+
+// A credit note is note type C; one to a registered buyer is a Regular B2B supply, one to an unregistered buyer can
+// only be against a B2C large invoice.
+func cdnrRows(in []NoteRate) [][]string {
+	out := make([][]string, 0, len(in))
+	for _, r := range in {
+		out = append(out, []string{r.GSTIN, text(r.Buyer), r.Number, toolDate(r.Date), "C", Place(r.POS), "N", "Regular B2B", Rupees(r.NotePaise), "",
+			Rate(r.RateBP), Rupees(r.TaxablePaise), "0.00"})
+	}
+	return out
+}
+
+func cdnurRows(in []NoteRate) [][]string {
+	out := make([][]string, 0, len(in))
+	for _, r := range in {
+		out = append(out, []string{"B2CL", r.Number, toolDate(r.Date), "C", Place(r.POS), Rupees(r.NotePaise), "", Rate(r.RateBP), Rupees(r.TaxablePaise), "0.00"})
 	}
 	return out
 }
