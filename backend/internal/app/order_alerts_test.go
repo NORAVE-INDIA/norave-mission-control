@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -23,6 +24,11 @@ func (a *alertInbox) Send(_ context.Context, m mail.Message) (string, error) {
 	a.got = append(a.got, m)
 	return "fake", nil
 }
+
+// downMail is a sender that refuses every email, as when Resend is down.
+type downMail struct{}
+
+func (downMail) Send(context.Context, mail.Message) (string, error) { return "", errors.New("mail is down") }
 
 func (a *alertInbox) to(email, number string) []mail.Message {
 	var out []mail.Message
@@ -75,6 +81,10 @@ func TestOrderAlerts(t *testing.T) {
 
 	inbox := &alertInbox{}
 	svc := orders.NewService(e.pool)
+	// Email down: nothing goes out, and the order waits for the next run instead of being marked sent.
+	if _, err := svc.SendAlerts(ctx, downMail{}, "NORAVÉ <alerts@example.invalid>", "https://mc.example"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := svc.SendAlerts(ctx, inbox, "NORAVÉ <alerts@example.invalid>", "https://mc.example"); err != nil {
 		t.Fatal(err)
 	}
