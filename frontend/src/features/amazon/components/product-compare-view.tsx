@@ -1,5 +1,6 @@
 "use client";
 
+import { NewsPart } from "@/features/news/components/news-bits";
 import { ArrowLeft, PackageSearch } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useState } from "react";
@@ -58,11 +59,11 @@ export function ProductCompareView({ id }: { id: string }) {
         </p>
       ) : null}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <div className="grid min-w-0 content-start gap-4">
+        <NewsPart row={id} part="differences" className="grid min-w-0 content-start gap-4">
           {v.sizes.map((s) => (
             <SizeCompare key={s.sku} size={s} canEdit={can("catalog.manage")} onEditSku={setEditing} />
           ))}
-        </div>
+        </NewsPart>
         <CheckHistory rows={v.history} current={v.check.id} onPick={pick} />
       </div>
       {editing ? <AmazonSkuDialog size={editing} onClose={() => setEditing(null)} /> : null}

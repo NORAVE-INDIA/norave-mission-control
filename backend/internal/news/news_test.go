@@ -1,0 +1,155 @@
+package news
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+)
+
+// Every kind can be stored (the table's checks), names a permission the owner has, and is listed once.
+func TestKindsRegistry(t *testing.T) {
+	nameRe, tabRe := regexp.MustCompile(`^[a-z_]{1,40}$`), regexp.MustCompile(`^/[a-z/-]{1,60}$`)
+	seen := map[string]bool{}
+	for _, k := range kinds {
+		if !nameRe.MatchString(k.name) || !tabRe.MatchString(k.tab) {
+			t.Errorf("%q on %q does not fit the news tables", k.name, k.tab)
+		}
+		if seen[k.name] {
+			t.Errorf("%s is listed twice", k.name)
+		}
+		seen[k.name] = true
+		if !auth.Can(auth.RoleOwner, k.perm) {
+			t.Errorf("%s needs %q, which the owner does not have", k.name, k.perm)
+		}
+		if k.read == nil {
+			t.Errorf("%s cannot be read", k.name)
+		}
+	}
+}
+
+// A role only reaches the news its screens show: complaints are for owners, admins, operations and finance.
+func TestNewsFollowsTheRole(t *testing.T) {
+	for _, c := range []struct {
+		role            string
+		orders, tickets bool
+	}{
+		{auth.RoleOwner, true, true}, {auth.RoleAdmin, true, true}, {auth.RoleOperations, true, true},
+		{auth.RoleFinance, true, true}, {auth.RoleEditor, true, false}, {auth.RoleViewer, true, false},
+	} {
+		if got := tabFor("/orders", c.role); got != c.orders {
+			t.Errorf("%s orders tab = %v, want %v", c.role, got, c.orders)
+		}
+		if got := tabFor("/complaints", c.role); got != c.tickets {
+			t.Errorf("%s complaints tab = %v, want %v", c.role, got, c.tickets)
+		}
+		_, err := kindFor("ticket_opened", c.role)
+		if forbidden := status(err) == http.StatusForbidden; forbidden == c.tickets {
+			t.Errorf("%s ticket_opened: %v", c.role, err)
+		}
+	}
+	if tabFor("/vault", auth.RoleOwner) {
+		t.Error("a tab without news is accepted")
+	}
+}
+
+// Marking seen refuses a kind nobody knows, no items, too many and items that are not ids, before touching the
+// database (the service has none here).
+func TestSeenChecksItsInput(t *testing.T) {
+	s := &Service{}
+	owner := Person{StaffID: "x", Role: auth.RoleOwner}
+	for name, c := range map[string]struct {
+		kind string
+		keys []string
+	}{
+		"unknown kind": {"vault_opened", []string{"a"}},
+		"no items":     {"order_paid", nil},
+		"too many":     {"order_paid", make([]string, MaxKeys+1)},
+		"not an id":    {"order_paid", []string{"a'; drop"}},
+	} {
+		err := s.Seen(context.Background(), owner, c.kind, c.keys)
+		if status(err) != http.StatusUnprocessableEntity {
+			t.Errorf("%s: %v, want a 422", name, err)
+		}
+	}
+	if err := s.Seen(context.Background(), Person{Role: auth.RoleViewer}, "shopper_wrote", []string{"1"}); status(err) != http.StatusForbidden {
+		t.Errorf("viewer marking a ticket: %v, want 403", err)
+	}
+	if err := s.Looked(context.Background(), owner, "/team"); err == nil || !strings.Contains(err.Error(), "VALIDATION") {
+		t.Errorf("looked at a tab without news: %v", err)
+	}
+}
+
+func status(err error) int {
+	var p *httpapi.Problem
+	if errors.As(err, &p) {
+		return p.Status
+	}
+	return 0
+}
+
+// Each role gets the BD-3 kinds of the screens it may open, and nothing it cannot act on or see.
+func TestEveryRoleGetsItsKinds(t *testing.T) {
+	want := map[string][]string{
+		auth.RoleOperations: {"ticket_clock", "parcel_problem", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "list_joins"},
+		auth.RoleFinance:    {"ticket_clock", "parcel_problem", "stock_low", "batch_milestone", "batch_clock", "refund_made", "amazon_difference", "gst_due"},
+		auth.RoleEditor:     {"parcel_problem", "stock_low", "batch_milestone", "batch_clock", "amazon_difference"},
+		auth.RoleViewer:     {"parcel_problem", "stock_low", "batch_milestone", "batch_clock", "amazon_difference"},
+	}
+	bd3 := []string{"ticket_clock", "parcel_problem", "stock_low", "batch_milestone", "batch_clock", "refund_made", "store_call_failed", "amazon_difference", "list_joins", "gst_due"}
+	for role, kindsWanted := range want {
+		for _, name := range bd3 {
+			_, err := kindFor(name, role)
+			if got, wanted := err == nil, slices.Contains(kindsWanted, name); got != wanted {
+				t.Errorf("%s gets %s = %v, want %v", role, name, got, wanted)
+			}
+		}
+	}
+	for _, name := range bd3 {
+		if _, err := kindFor(name, auth.RoleOwner); err != nil {
+			t.Errorf("owner cannot get %s: %v", name, err)
+		}
+	}
+}
+
+// Last month's returns are news from five days before each due day to the day, keyed by return and month.
+func TestDueReturns(t *testing.T) {
+	at := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 10, 0, 0, 0, ist) }
+	long := at(time.January, 1)
+	for name, c := range map[string]struct {
+		now  time.Time
+		keys []string
+	}{
+		"too early":         {at(time.December, 6), nil},
+		"GSTR-1 window":     {at(time.December, 7), []string{"gstr1-2026-11"}},
+		"GSTR-1 due day":    {at(time.December, 12), []string{"gstr1-2026-11"}},
+		"between":           {at(time.December, 13), nil},
+		"GSTR-3B window":    {at(time.December, 15), []string{"gstr3b-2026-11"}},
+		"after both":        {at(time.December, 21), nil},
+		"January, December": {at(time.January, 20).AddDate(1, 0, 0), []string{"gstr3b-2026-12"}},
+	} {
+		got := []string{}
+		for _, it := range dueReturns(c.now, long) {
+			got = append(got, it.Key)
+			if !keyRe.MatchString(it.Key) || strings.Contains(it.Line, "—") {
+				t.Errorf("%s: %q / %q cannot be stored or shown", name, it.Key, it.Line)
+			}
+		}
+		if !slices.Equal(got, c.keys) && (len(got) != 0 || len(c.keys) != 0) {
+			t.Errorf("%s: %v, want %v", name, got, c.keys)
+		}
+	}
+	if it := dueReturns(at(time.December, 7), long); it[0].Line != "GSTR-1 for November is due by 12 Dec" || it[0].Row != "2026-11" {
+		t.Errorf("line %q row %q", it[0].Line, it[0].Row)
+	}
+	if len(dueReturns(at(time.December, 8), at(time.December, 7))) != 0 {
+		t.Error("a member who joined after the news began still gets it")
+	}
+}

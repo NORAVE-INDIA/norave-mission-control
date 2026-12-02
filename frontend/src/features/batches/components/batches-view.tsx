@@ -1,5 +1,6 @@
 "use client";
 
+import { MarkAllSeen, RowDot } from "@/features/news/components/news-bits";
 import { Bookmark, Boxes, CalendarClock, PackageOpen } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -22,7 +23,10 @@ const COLUMNS: Column<Batch>[] = [
     header: "Batch",
     cell: (b) => (
       <span className="flex flex-col">
-        <span className="text-sm font-medium text-foreground">{b.product_name}</span>
+        <span className="flex items-center gap-2 text-sm font-medium text-foreground">
+          {b.product_name}
+          <RowDot tab="/batches" row={b.id} />
+        </span>
         <span className="text-sm text-muted-foreground">{b.label}</span>
       </span>
     ),
@@ -38,7 +42,10 @@ function BatchCard({ batch: b }: { batch: Batch }) {
     <div className="grid gap-3">
       <div className="flex items-start justify-between gap-3">
         <span className="flex flex-col">
-          <span className="text-sm font-medium text-foreground">{b.product_name}</span>
+          <span className="flex items-center gap-2 text-sm font-medium text-foreground">
+            {b.product_name}
+            <RowDot tab="/batches" row={b.id} />
+          </span>
           <span className="text-sm text-muted-foreground">{b.label}</span>
         </span>
         <BatchStateBadge state={b.state} />
@@ -69,7 +76,7 @@ export function BatchesView() {
   }, [data, page, lastPage, go]);
   return (
     <>
-      <PageHeader title="Batches" description="Pre-order batches. Plan one from its product's page, under Batches." />
+      <PageHeader title="Batches" description="Pre-order batches. Plan one from its product's page, under Batches." action={<MarkAllSeen tab="/batches" />} />
       <div className="flex flex-col gap-8">
         <div className="grid gap-3 sm:grid-cols-3">
           {isPending ? (

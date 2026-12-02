@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId, useState } from "react";
 
 import { DetailSheet } from "@/components/shared/detail-sheet";
+import { NewsPart } from "@/features/news/components/news-bits";
 import { FormModal } from "@/components/shared/form-modal";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -130,7 +131,7 @@ export function TicketSheet({ id, onClose }: { id: string | null; onClose: () =>
         {done ? <p role="status" className="border-b border-border bg-surface px-4 py-3 text-sm text-foreground sm:px-5">{done}</p> : null}
         {t ? (
           <>
-            <div className="grid gap-2 border-b border-border p-4 sm:p-5">
+            <NewsPart row={t.id} part="clock" className="grid gap-2 border-b border-border p-4 sm:p-5">
               <p className="flex flex-wrap items-center gap-2 text-sm">
                 <ClockMark ticket={t} />
                 <span className="text-foreground">{ticketStateText(t)}</span>
@@ -148,7 +149,8 @@ export function TicketSheet({ id, onClose }: { id: string | null; onClose: () =>
                 {t.email ? <span className="text-muted-foreground">, {t.email}</span> : null}
               </p>
               {t.state === "closed" && t.outcome ? <p className="text-sm text-foreground">Outcome: {t.outcome}</p> : null}
-            </div>
+            </NewsPart>
+            <NewsPart row={t.id} part="messages">
             <ol aria-label="The conversation" className="grid gap-4 p-4 sm:p-5">
               {t.messages.map((m, i) => (
                 <li key={`${m.at}-${i}`} className={cn("grid gap-1", m.author === "note" ? "border-l-2 border-border bg-surface px-3 py-2" : m.author === "team" ? "border-l-2 border-foreground pl-3" : "")}>
@@ -159,6 +161,7 @@ export function TicketSheet({ id, onClose }: { id: string | null; onClose: () =>
                 </li>
               ))}
             </ol>
+            </NewsPart>
             {t.state !== "closed" && allowed ? <Answer ticket={t} onDone={setDone} /> : null}
           </>
         ) : ticket.error ? (

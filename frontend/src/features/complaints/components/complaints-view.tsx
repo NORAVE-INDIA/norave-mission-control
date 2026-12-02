@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
+import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
 import { Pagination } from "@/components/shared/pagination";
 import { PillGroup } from "@/components/shared/pill-group";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
@@ -33,6 +34,7 @@ function NumberCell({ ticket: t }: { ticket: TicketRow }) {
     <span className="flex items-center gap-2">
       <span className="font-medium text-foreground tabular-nums">{t.number}</span>
       {t.is_test ? <TestMark /> : null}
+      <RowDot tab="/complaints" row={t.id} />
     </span>
   );
 }
@@ -77,7 +79,7 @@ export function ComplaintsView() {
 
   return (
     <>
-      <PageHeader title="Complaints" description="Help with this order, from the store. Each shopper was promised a reply within 48 hours; the law gives a month to settle it. The clock turns amber at three weeks and red at four." />
+      <PageHeader title="Complaints" action={<MarkAllSeen tab="/complaints" />} description="Help with this order, from the store. Each shopper was promised a reply within 48 hours; the law gives a month to settle it. The clock turns amber at three weeks and red at four." />
       {counts && counts.red + counts.amber > 0 ? (
         <p role="status" className="mb-4 border-l-2 border-danger pl-3 text-sm text-foreground">
           {counts.red > 0 ? `${counts.red} past four weeks. ` : ""}
@@ -87,6 +89,7 @@ export function ComplaintsView() {
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <PillGroup label="Complaints by state" options={options} value={state} onChange={(v) => go({ state: v === "open" ? "" : v || "all", page: "" })} />
       </div>
+      {tickets.data ? <NewsElsewhere tab="/complaints" shown={tickets.data.items.map((t) => t.id)} onOpen={setOpen} /> : null}
       {tickets.isPending || pastEnd ? (
         <div className="border border-border">
           <EntityTableSkeleton columns={columns.length} />

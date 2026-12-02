@@ -1,5 +1,6 @@
 "use client";
 
+import { NewsPart } from "@/features/news/components/news-bits";
 import { ChartColumn, Download } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -111,7 +112,7 @@ export function ListSheet({ list, onClose }: { list: ListRow | null; onClose: ()
               {batch ? null : <Stat label="Last told" value={toldText(list.last_told_at).replace("Told ", "")} />}
             </dl>
             {download.error ? <p role="alert" className="px-4 pt-4 text-sm text-danger sm:px-5">{errorMessage(download.error)}</p> : null}
-            <div className="grid gap-4 p-4 sm:p-5">
+            <NewsPart row={listValue(list)} part="joins" className="grid gap-4 p-4 sm:p-5">
               <h3 className="flex items-center gap-2 text-sm font-medium text-foreground"><TitleIcon icon={ChartColumn} />Joins per day</h3>
               <DateRangeField value={range} onChange={setRange} />
               {days.error ? (
@@ -131,7 +132,7 @@ export function ListSheet({ list, onClose }: { list: ListRow | null; onClose: ()
                     : "The download holds only people who agreed to be contacted or asked to be told about this one."}
                 </p>
               ) : null}
-            </div>
+            </NewsPart>
           </>
         ) : null}
       </DetailSheet>
