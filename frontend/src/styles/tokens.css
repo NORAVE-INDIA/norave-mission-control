@@ -29,6 +29,7 @@
   --photo-shade: rgb(0 0 0 / 0.7);  /* darkening under words laid on a photograph, same in both themes */
   --photo-text: #ffffff;
   --danger: #b42318;
+  --warning: #b54708; /* amber, 5.0:1 on white: the complaints clock past three weeks */
   --success: #1f7a3f;
   --search-link: #1a0dab;       /* the blue title in the search preview */
 
@@ -96,6 +97,7 @@
   --ring: #f2f2f2;
   --overlay: rgb(0 0 0 / 0.65);
   --danger: #f97066;
+  --warning: #fdb022;
   --success: #47cd89;
   --search-link: #8ab4f8;
 
@@ -163,6 +165,7 @@
     --ring: #f2f2f2;
     --overlay: rgb(0 0 0 / 0.65);
     --danger: #f97066;
+    --warning: #fdb022;
     --success: #47cd89;
     --search-link: #8ab4f8;
     --primary: #f2f2f2;

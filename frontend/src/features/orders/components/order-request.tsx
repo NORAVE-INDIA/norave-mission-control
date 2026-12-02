@@ -1,6 +1,7 @@
 "use client";
 
-import { Undo2 } from "lucide-react";
+import { LifeBuoy, Undo2 } from "lucide-react";
+import Link from "next/link";
 import { useId, useState } from "react";
 
 import { FormModal } from "@/components/shared/form-modal";
@@ -8,6 +9,7 @@ import { TitleIcon } from "@/components/shared/title-icon";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { TOPIC_WORDS } from "@/features/complaints/api/schemas";
 import { useSession } from "@/features/auth/components/session-provider";
 import { formatStamp } from "@/lib/format";
 
@@ -124,6 +126,39 @@ export function RequestPart({ order, onAccept, onDone }: { order: OrderDetail; o
         </ul>
       ) : null}
       {keeping ? <KeepForm order={order} onClose={() => setKeeping(false)} onDone={onDone} /> : null}
+    </section>
+  );
+}
+
+/** Help with this order on this order (S10a1-3): each ticket and how it stands, opening it in Complaints for the people
+ * who answer them. */
+export function TicketsPart({ order }: { order: OrderDetail }) {
+  const { can } = useSession();
+  if (order.tickets.length === 0) return null;
+  return (
+    <section aria-label="Help asked on this order" className="border-b border-border p-4 sm:p-5">
+      <h3 className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
+        <TitleIcon icon={LifeBuoy} />
+        Help asked
+      </h3>
+      <ul className="grid gap-2">
+        {order.tickets.map((t) => (
+          <li key={t.id} className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
+            {can("support.view") ? (
+              <Link href={`/complaints?open=${t.id}`} className="underline decoration-current/40 underline-offset-4">
+                {t.number}, {TOPIC_WORDS[t.topic] ?? t.topic}
+              </Link>
+            ) : (
+              <span>
+                {t.number}, {TOPIC_WORDS[t.topic] ?? t.topic}
+              </span>
+            )}
+            <span className="text-muted-foreground">
+              {t.state === "closed" ? "Closed" : t.state === "answered" ? "Answered" : "Waiting for us"}, opened {formatStamp(t.opened_at)}
+            </span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

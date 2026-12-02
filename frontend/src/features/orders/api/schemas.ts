@@ -154,6 +154,11 @@ export const orderDetailSchema = z.object({
     .nullish()
     .transform((v) => v ?? null),
   track_key: z.string().default(""),
+  // Help with this order on it, the newest first (S10a1-3).
+  tickets: z
+    .array(z.object({ id: z.string(), number: z.string(), topic: z.string(), state: z.enum(["open", "answered", "closed"]), opened_at: z.string() }))
+    .nullish()
+    .transform((v) => v ?? []),
   // The shopper's requests to cancel, the newest first (S10a1-2). accept_by is set while one is open.
   cancel_requests: z
     .array(
