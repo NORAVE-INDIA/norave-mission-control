@@ -68,6 +68,18 @@ export function InvoicePart({ order }: { order: OrderDetail }) {
           {inv.status === "cancelled" ? <span className="text-muted-foreground">, cancelled with the order. Its number stays used.</span> : null}
         </p>
         <PrintButtons orderId={order.id} label="Download invoice" />
+        {inv.credit_note ? (
+          <div className="grid gap-1 border-l-2 border-border pl-3">
+            <p className="text-sm text-foreground">
+              Credit note <span className="font-mono">{inv.credit_note.number}</span>, {formatDay(inv.credit_note.date)}
+            </p>
+            <p className="text-xs text-muted-foreground">{inv.credit_note.reason}</p>
+            <a href={apiUrl(`/v1/orders/${encodeURIComponent(order.id)}/credit-note`)} className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm text-foreground underline underline-offset-4 sm:min-h-9">
+              <Download aria-hidden className="size-4" />
+              Download credit note
+            </a>
+          </div>
+        ) : null}
         {can("invoices.view") ? (
           <Link href={`/invoices/${inv.id}`} className="w-fit text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
             See it in Invoices

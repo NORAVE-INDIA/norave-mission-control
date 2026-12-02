@@ -81,4 +81,6 @@ func InvoiceNumber(prefix, fy string, n int) string {
 var prefixShape = regexp.MustCompile(`^[A-Z]{2,4}$`)
 
 // ValidPrefix reports whether a series prefix is two to four capital letters.
-func ValidPrefix(p string) bool { return prefixShape.MatchString(p) }
+func ValidPrefix(p string) bool { return prefixShape.MatchString(p) && p != "CN" }
+
+// CN is kept for credit notes' own series (13b-3d), so an invoice series never shares their counter.

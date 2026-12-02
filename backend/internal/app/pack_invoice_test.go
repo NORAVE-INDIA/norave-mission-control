@@ -7,7 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
 )
 
@@ -23,7 +28,8 @@ func TestPackInvoiceHTTP(t *testing.T) {
 		t.Skip("the store's .env is needed to make paid orders")
 	}
 	ctx := context.Background()
-	e.invoiceCleanup(e.snapCounter(prefix, gst.FinancialYear(time.Now())))
+	// The credit notes' CN series too (13b-3d), so a test run leaves no gap in it.
+	e.invoiceCleanup(e.snapCounter(prefix, gst.FinancialYear(time.Now())), e.snapCounter(invoice.CreditPrefix, gst.FinancialYear(time.Now())))
 
 	product := c.newProduct("Invoice Hat", c.skuPrefix("INV"))
 	c.generate(product, []string{"M"}, nil)
@@ -174,6 +180,69 @@ func TestPackInvoiceHTTP(t *testing.T) {
 			if d := p.b.get("/v1/orders/" + real); d.json["invoice"] != nil {
 				t.Errorf("%s sees the invoice on the order: %v", role, d.json["invoice"])
 			}
+		}
+	})
+
+	// Credit notes (13b-3d): the refund after a parcel left us credits the order's invoice in full, once.
+	t.Run("a credit note credits the order's invoice in full, once, in its own series, and prints", func(t *testing.T) {
+		// Its own real order, packed (its invoice issued); the order above is cancelled further down.
+		real, realNo := order(false, variants[0], c.name("Credit Hat"))
+		mustCode(t, "pack", pack(real), 200, "")
+		if r := c.owner.b.get("/v1/orders/" + real + "/credit-note"); r.code != 404 || r.errCode() != "NO_CREDIT_NOTE" {
+			t.Errorf("before any credit note: %d %s", r.code, r.body)
+		}
+		inv := invoice.NewService(c.e.pg, nil)
+		credit := func() string {
+			var n string
+			if err := db.InTx(context.Background(), c.e.pg, func(tx pgx.Tx) error {
+				var err error
+				n, err = inv.CreditForOrder(context.Background(), dbq.New(tx), invoice.Actor{ID: c.owner.id, Name: c.owner.name}, realNo, "Came back to us: refused by the shopper")
+				return err
+			}); err != nil {
+				t.Fatalf("credit note: %v", err)
+			}
+			return n
+		}
+		first, again := credit(), credit()
+		if !strings.HasPrefix(first, invoice.CreditPrefix+"/"+gst.FinancialYear(time.Now())+"/") || again != first {
+			t.Fatalf("credit notes %q then %q: want one, in the CN series", first, again)
+		}
+		d := c.owner.b.get("/v1/orders/" + real)
+		if d.str("invoice", "credit_note", "number") != first || d.str("invoice", "credit_note", "reason") != "Came back to us: refused by the shopper" {
+			t.Errorf("the order's invoice part: %s", d.body)
+		}
+		if n := c.e.queryInt(`SELECT count(*) FROM finance.credit_notes cn JOIN finance.invoices i ON i.id = cn.invoice_id
+		    WHERE cn.number = $1 AND cn.total_paise = i.total_paise AND cn.taxable_paise = i.taxable_paise
+		      AND cn.cgst_paise + cn.sgst_paise + cn.igst_paise = i.cgst_paise + i.sgst_paise + i.igst_paise`, first); n != 1 {
+			t.Errorf("the credit note does not credit its invoice in full")
+		}
+		r := c.owner.b.get("/v1/orders/" + real + "/credit-note")
+		if r.code != 200 || r.header.Get("Content-Type") != "application/pdf" || !strings.HasPrefix(string(r.body), "%PDF") {
+			t.Errorf("credit note PDF: %d %s", r.code, r.header.Get("Content-Type"))
+		}
+		if r := c.viewer.b.get("/v1/orders/" + real + "/credit-note"); r.code != 403 {
+			t.Errorf("viewer prints the credit note: %d, want 403", r.code)
+		}
+		// A credited invoice is reversed already: cancelling it too would reverse the sale twice.
+		invoiceID := d.str("invoice", "id")
+		c.e.stepUp(c.owner, c.owner.b)
+		if r := c.owner.b.post("/v1/finance/invoices/"+invoiceID+"/cancel", map[string]any{"reason": "Typed twice by mistake"}); r.code != 409 || r.errCode() != "CREDITED" {
+			t.Errorf("cancel a credited invoice: %d %s, want 409 CREDITED", r.code, r.body)
+		}
+		// Every copy taken is in the audit log.
+		if n := c.e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'invoice.credit_note_downloaded' AND after->>'name' = $1`, first); n < 1 {
+			t.Errorf("the credit note download was not audited")
+		}
+		// The month's GST returns count it: its series in Table 13 and its value as credited.
+		g := c.owner.b.get("/v1/finance/gst-returns?month=" + time.Now().In(gst.IST).Format("2006-01"))
+		found := false
+		for _, row := range g.arr("docs") {
+			if m, _ := row.(map[string]any); m["nature"] == "Credit Note" && m["to"] != "" {
+				found = true
+			}
+		}
+		if g.code != 200 || !found || g.num("credit_notes") < 1 || g.num("credited", "taxable_paise") <= 0 {
+			t.Errorf("the month's returns leave out the credit note: %d %s", g.code, g.body)
 		}
 	})
 

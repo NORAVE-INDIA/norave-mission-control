@@ -50,6 +50,15 @@ func TestCleanRefusesWithPlainMessages(t *testing.T) {
 	}
 }
 
+// CN is kept for credit notes (13b-3d): refused as the invoice series with the reason, in plain words.
+func TestCleanKeepsCNForCreditNotes(t *testing.T) {
+	in := goodInput()
+	in.SeriesPrefix = "cn"
+	if _, _, bad := in.Clean(); bad["series_prefix"] != "CN is kept for credit notes. Use other letters, for example NRV." {
+		t.Errorf("series_prefix: %q", bad["series_prefix"])
+	}
+}
+
 // signature draws a dark stroke on a see-through canvas with a wide empty margin.
 func signature(t *testing.T, w, h int, opaque bool) []byte {
 	t.Helper()

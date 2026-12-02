@@ -160,6 +160,18 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		}
 		sendPDF(w, p, open)
 	})
+	// The order's credit note (13b-3d), for the same people as its invoice.
+	view.With(canInvoice).Get("/orders/{id}/credit-note", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		open := r.URL.Query().Get("view") == "1"
+		p, err := s.CreditNotePDF(ctx, actor(r), chi.URLParam(r, "id"))
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		sendPDF(w, p, open)
+	})
 	// Pack, dispatch and delivered (S10a1-1): owners, admins and operations.
 	fulfil := view.With(auth.Require(auth.PermOrdersFulfil))
 	// The piece labels for the boxes (13c-5): the people who pack, as a download. ?sheet=4x6 for a label printer, else A4.
@@ -357,6 +369,18 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.Cancel(ctx, Actor{ID: p.StaffID, Name: p.FullName}, chi.URLParam(r, "id"), in.Reason)
 		reply(w, r, out, err)
 	})
+	// Refund after it left us (13b-3d): came back to us, or lost by the courier. The same people as Cancel and refund.
+	view.With(auth.Require(auth.PermOrdersRefund), stepUp).Post("/orders/{id}/refund-after-left", func(w http.ResponseWriter, r *http.Request) {
+		var in RefundAfterInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		p, _ := auth.FromContext(r.Context())
+		out, err := s.RefundAfterLeft(ctx, Actor{ID: p.StaffID, Name: p.FullName}, chi.URLParam(r, "id"), in)
+		reply(w, r, out, err)
+	})
 	// Calling off a batch with reserved pieces: its orders are refunded in rounds first, then the batch is called off.
 	view.With(auth.Require(auth.PermOrdersRefund), auth.Require(auth.PermBatchesManage), stepUp).Post("/batches/{id}/refund-orders", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -444,7 +468,7 @@ func IsLongRoute(r *http.Request) bool {
 	for _, p := range []string{"/v1/orders/", "/v1/batches/"} {
 		if rest, ok := strings.CutPrefix(r.URL.Path, p); ok {
 			id, tail, _ := strings.Cut(rest, "/")
-			return id != "" && (p == "/v1/orders/" && tail == "cancel" || p == "/v1/batches/" && tail == "refund-orders")
+			return id != "" && (p == "/v1/orders/" && (tail == "cancel" || tail == "refund-after-left") || p == "/v1/batches/" && tail == "refund-orders")
 		}
 	}
 	return false

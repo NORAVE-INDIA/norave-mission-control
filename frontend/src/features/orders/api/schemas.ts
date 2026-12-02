@@ -150,7 +150,16 @@ export const orderDetailSchema = z.object({
   // The address form's states, sent only while the address can still be changed (13b-2b).
   states: z.array(z.object({ code: z.string(), name: z.string() })).nullish().transform((v) => v ?? []),
   // The GST invoice issued at packing (13c-1); only for people who pack or keep the invoices.
-  invoice: z.object({ id: z.string(), number: z.string(), status: z.string() }).nullish().transform((v) => v ?? null),
+  invoice: z
+    .object({
+      id: z.string(),
+      number: z.string(),
+      status: z.string(),
+      // The credit note of an order refunded after it left us (13b-3d).
+      credit_note: z.object({ id: z.string(), number: z.string(), date: z.string(), reason: z.string() }).nullish().transform((v) => v ?? null),
+    })
+    .nullish()
+    .transform((v) => v ?? null),
   // The GST receipt for the money and the refund voucher when it went back (13c-4), numbered by the store.
   vouchers: z.array(z.object({ kind: z.enum(["receipt", "refund"]), number: z.string(), amount_paise: z.number(), issued_on: z.string() })).default([]),
   // Where the parcel is from the courier's scans (tracking step T4), and the key of the shopper's own tracking page.

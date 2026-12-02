@@ -26,6 +26,8 @@ type OrderInvoice struct {
 	ID     string `json:"id"`
 	Number string `json:"number"`
 	Status string `json:"status"` // issued or cancelled
+	// CreditNote is set once the order was refunded after it left us (13b-3d).
+	CreditNote *CreditNote `json:"credit_note"`
 }
 
 // notReady refuses an order's invoice in plain words, with the first thing to fix. The invoice form's field names
@@ -113,7 +115,11 @@ func (s *Service) OfOrder(ctx context.Context, reference string) (*OrderInvoice,
 	if err != nil {
 		return nil, fmt.Errorf("find the order's invoice: %w", err)
 	}
-	return &OrderInvoice{ID: r.ID, Number: deref(r.Number), Status: r.Status}, nil
+	cn, err := s.creditOf(ctx, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &OrderInvoice{ID: r.ID, Number: deref(r.Number), Status: r.Status, CreditNote: cn}, nil
 }
 
 // Specimen prints what a test order's invoice looks like, marked as a test, outside the series. Nothing is saved

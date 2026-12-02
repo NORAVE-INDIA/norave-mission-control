@@ -63,6 +63,17 @@ func (s *Service) Month(ctx context.Context, month string) (Report, error) {
 			Interstate: r.Interstate, InvoicePaise: r.InvoicePaise, HSN: r.Hsn, Description: r.Description, Unit: r.Unit, Quantity: int(r.Quantity),
 			RateBP: int(r.RateBp), TaxablePaise: r.TaxablePaise, CGSTPaise: r.CgstPaise, SGSTPaise: r.SgstPaise, IGSTPaise: r.IgstPaise, TotalPaise: r.TotalPaise})
 	}
+	cl, err := s.q.GstReturnCreditLines(ctx, dbq.GstReturnCreditLinesParams{FromDay: f, ToDay: to})
+	if err != nil {
+		return Report{}, fmt.Errorf("read the month's credit notes: %w", err)
+	}
+	credits := make([]Line, 0, len(cl))
+	for _, r := range cl {
+		credits = append(credits, Line{Note: r.NoteNumber, NoteDate: r.NoteDate.Time, NotePaise: r.NotePaise, Number: deref(r.Number), Date: r.InvoiceDate.Time,
+			Buyer: r.BuyerName, GSTIN: r.BuyerGstin, POS: r.PlaceOfSupply, Interstate: r.Interstate, InvoicePaise: r.InvoicePaise, HSN: r.Hsn,
+			Description: r.Description, Unit: r.Unit, Quantity: int(r.Quantity), RateBP: int(r.RateBp), TaxablePaise: r.TaxablePaise,
+			CGSTPaise: r.CgstPaise, SGSTPaise: r.SgstPaise, IGSTPaise: r.IgstPaise, TotalPaise: r.TotalPaise})
+	}
 	inv, err := s.q.GstReturnInvoiceSeries(ctx, dbq.GstReturnInvoiceSeriesParams{FromDay: f, ToDay: to})
 	if err != nil {
 		return Report{}, fmt.Errorf("read the month's invoice series: %w", err)
@@ -71,14 +82,21 @@ func (s *Service) Month(ctx context.Context, month string) (Report, error) {
 	if err != nil {
 		return Report{}, fmt.Errorf("read the month's vouchers: %w", err)
 	}
-	series := make([]Series, 0, len(inv)+len(vch))
+	cns, err := s.q.GstReturnCreditSeries(ctx, dbq.GstReturnCreditSeriesParams{FromDay: f, ToDay: to})
+	if err != nil {
+		return Report{}, fmt.Errorf("read the month's credit note series: %w", err)
+	}
+	series := make([]Series, 0, len(inv)+len(vch)+len(cns))
 	for _, r := range inv {
 		series = append(series, Series{Kind: "invoice", First: r.FirstNumber, Last: r.LastNumber, Total: int(r.Total), Cancelled: int(r.Cancelled)})
 	}
 	for _, r := range vch {
 		series = append(series, Series{Kind: deref(r.Kind), First: r.FirstNumber, Last: r.LastNumber, Total: int(r.Total)})
 	}
-	return Build(month, lines, series), nil
+	for _, r := range cns {
+		series = append(series, Series{Kind: "credit", First: r.FirstNumber, Last: r.LastNumber, Total: int(r.Total)})
+	}
+	return Build(month, lines, credits, series), nil
 }
 
 func deref(p *string) string {

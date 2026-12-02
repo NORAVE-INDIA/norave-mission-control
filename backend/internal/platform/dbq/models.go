@@ -992,6 +992,26 @@ type ContentSiteVersion struct {
 	RequestKey      *string    `json:"request_key"`
 }
 
+type FinanceCreditNote struct {
+	ID           string      `json:"id"`
+	InvoiceID    string      `json:"invoice_id"`
+	Number       string      `json:"number"`
+	Prefix       string      `json:"prefix"`
+	Fy           string      `json:"fy"`
+	Seq          int32       `json:"seq"`
+	NoteDate     pgtype.Date `json:"note_date"`
+	Reason       string      `json:"reason"`
+	TaxablePaise int64       `json:"taxable_paise"`
+	CgstPaise    int64       `json:"cgst_paise"`
+	SgstPaise    int64       `json:"sgst_paise"`
+	IgstPaise    int64       `json:"igst_paise"`
+	TotalPaise   int64       `json:"total_paise"`
+	AmountWords  string      `json:"amount_words"`
+	IssuedBy     *string     `json:"issued_by"`
+	IssuedByName string      `json:"issued_by_name"`
+	IssuedAt     time.Time   `json:"issued_at"`
+}
+
 type FinanceInvoice struct {
 	ID              string      `json:"id"`
 	Status          string      `json:"status"`
