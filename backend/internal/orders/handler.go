@@ -2,7 +2,9 @@ package orders
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -193,6 +195,41 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		ctx, cancel := ctx10(r)
 		defer cancel()
 		reply(w, r, map[string]bool{"ok": true}, s.SetBox(ctx, actor(r), chi.URLParam(r, "id"), in))
+	})
+	// The packing photo (13b-3b): the people who pack add it; only people who see the address see it (the label).
+	fulfil.Post("/orders/{id}/box/photo", func(w http.ResponseWriter, r *http.Request) {
+		file, _, err := r.FormFile("file")
+		if err != nil {
+			var big *http.MaxBytesError
+			if errors.As(err, &big) {
+				httpapi.Error(w, r, http.StatusRequestEntityTooLarge, "BODY_TOO_LARGE", "That photo is too large to send. Try again, it is made smaller first.", nil)
+				return
+			}
+			httpapi.Error(w, r, http.StatusUnprocessableEntity, "VALIDATION", "Choose a photo.", map[string]string{"file": "Choose a photo."})
+			return
+		}
+		defer func() { _ = file.Close() }()
+		data, err := io.ReadAll(io.LimitReader(file, httpapi.MaxBodyBytes))
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		reply(w, r, map[string]bool{"ok": true}, s.SetBoxPhoto(ctx, actor(r), chi.URLParam(r, "id"), data))
+	})
+	view.With(auth.Require(auth.PermOrdersViewContact)).Get("/orders/{id}/box/photo", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		jpg, err := s.BoxPhoto(ctx, chi.URLParam(r, "id"))
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(jpg) //nolint:gosec // a JPEG the server encoded itself, sent as image/jpeg with nosniff
 	})
 	// Hold and team notes (13b-2a): the same people who pack and dispatch.
 	fulfil.Post("/orders/{id}/hold", func(w http.ResponseWriter, r *http.Request) {

@@ -347,17 +347,21 @@ func (q *Queries) LockOrderStep(ctx context.Context, orderID string) error {
 
 const orderBox = `-- name: OrderBox :one
 SELECT weight_g::int AS weight_g, length_cm::int AS length_cm, width_cm::int AS width_cm, height_cm::int AS height_cm,
-       box_by_name::text AS box_by_name, box_at::timestamptz AS box_at
+       box_by_name::text AS box_by_name, box_at::timestamptz AS box_at,
+       COALESCE(photo_key, '')::text AS photo_key, COALESCE(photo_by_name, '')::text AS photo_by_name, photo_at
 FROM ops.order_parcels WHERE order_id = $1::uuid AND weight_g IS NOT NULL
 `
 
 type OrderBoxRow struct {
-	WeightG   int32     `json:"weight_g"`
-	LengthCm  int32     `json:"length_cm"`
-	WidthCm   int32     `json:"width_cm"`
-	HeightCm  int32     `json:"height_cm"`
-	BoxByName string    `json:"box_by_name"`
-	BoxAt     time.Time `json:"box_at"`
+	WeightG     int32      `json:"weight_g"`
+	LengthCm    int32      `json:"length_cm"`
+	WidthCm     int32      `json:"width_cm"`
+	HeightCm    int32      `json:"height_cm"`
+	BoxByName   string     `json:"box_by_name"`
+	BoxAt       time.Time  `json:"box_at"`
+	PhotoKey    string     `json:"photo_key"`
+	PhotoByName string     `json:"photo_by_name"`
+	PhotoAt     *time.Time `json:"photo_at"`
 }
 
 func (q *Queries) OrderBox(ctx context.Context, orderID string) (OrderBoxRow, error) {
@@ -370,6 +374,9 @@ func (q *Queries) OrderBox(ctx context.Context, orderID string) (OrderBoxRow, er
 		&i.HeightCm,
 		&i.BoxByName,
 		&i.BoxAt,
+		&i.PhotoKey,
+		&i.PhotoByName,
+		&i.PhotoAt,
 	)
 	return i, err
 }
@@ -1595,6 +1602,26 @@ func (q *Queries) ReleaseHold(ctx context.Context, orderID string) (string, erro
 	var reason string
 	err := row.Scan(&reason)
 	return reason, err
+}
+
+const saveBoxPhoto = `-- name: SaveBoxPhoto :execrows
+UPDATE ops.order_parcels SET photo_key = $1::text, photo_by_name = $2::text, photo_at = now(), updated_at = now()
+WHERE order_id = $3::uuid AND weight_g IS NOT NULL
+`
+
+type SaveBoxPhotoParams struct {
+	PhotoKey string `json:"photo_key"`
+	ByName   string `json:"by_name"`
+	OrderID  string `json:"order_id"`
+}
+
+// The packing photo (13b-3b), on a box already recorded; answers 0 when there is no box yet.
+func (q *Queries) SaveBoxPhoto(ctx context.Context, arg SaveBoxPhotoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveBoxPhoto, arg.PhotoKey, arg.ByName, arg.OrderID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const saveOrderBox = `-- name: SaveOrderBox :exec

@@ -1207,6 +1207,9 @@ type OpsOrderParcel struct {
 	HeightCm      *int32     `json:"height_cm"`
 	BoxByName     *string    `json:"box_by_name"`
 	BoxAt         *time.Time `json:"box_at"`
+	PhotoKey      *string    `json:"photo_key"`
+	PhotoByName   *string    `json:"photo_by_name"`
+	PhotoAt       *time.Time `json:"photo_at"`
 }
 
 type OpsOutbox struct {
