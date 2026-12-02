@@ -72,6 +72,11 @@ func saveBox(ctx context.Context, q *dbq.Queries, a Actor, id string, p Box) err
 		WidthCm: int32(p.WidthCM), HeightCm: int32(p.HeightCM), CreatedBy: by, ByName: a.Name}) //nolint:gosec // checked above
 }
 
+// boxOfRow is the box as saved.
+func boxOfRow(r dbq.OrderBoxRow) Box {
+	return Box{WeightG: int(r.WeightG), LengthCM: int(r.LengthCm), WidthCM: int(r.WidthCm), HeightCM: int(r.HeightCm)}
+}
+
 // boxOf adds the box to an order page, when one was recorded.
 func (s *Service) boxOf(ctx context.Context, d *Detail) error {
 	p, err := s.q.OrderBox(ctx, d.ID)
@@ -81,7 +86,7 @@ func (s *Service) boxOf(ctx context.Context, d *Detail) error {
 	if err != nil {
 		return fmt.Errorf("order box: %w", err)
 	}
-	d.Box = &BoxInfo{Box: Box{WeightG: int(p.WeightG), LengthCM: int(p.LengthCm), WidthCM: int(p.WidthCm), HeightCM: int(p.HeightCm)},
+	d.Box = &BoxInfo{Box: boxOfRow(p),
 		By: p.BoxByName, At: p.BoxAt.UTC()}
 	return nil
 }
@@ -97,7 +102,7 @@ func (s *Service) sameBox(ctx context.Context, id string, sent Box) func(o dbq.O
 		if err != nil {
 			return fmt.Errorf("order box: %w", err)
 		}
-		saved := Box{WeightG: int(was.WeightG), LengthCM: int(was.LengthCm), WidthCM: int(was.WidthCm), HeightCM: int(was.HeightCm)}
+		saved := boxOfRow(was)
 		if saved == sent {
 			return nil
 		}
@@ -138,7 +143,7 @@ func (s *Service) SetBox(ctx context.Context, a Actor, id string, p Box) error {
 		number = v(o.Number)
 		var before map[string]any
 		if was, err := q.OrderBox(ctx, id); err == nil {
-			saved := Box{WeightG: int(was.WeightG), LengthCM: int(was.LengthCm), WidthCM: int(was.WidthCm), HeightCM: int(was.HeightCm)}
+			saved := boxOfRow(was)
 			if saved == p {
 				same = true // nothing changed: who recorded it stays as it was
 				return nil
