@@ -28,7 +28,9 @@ func (a *alertInbox) Send(_ context.Context, m mail.Message) (string, error) {
 // downMail is a sender that refuses every email, as when Resend is down.
 type downMail struct{}
 
-func (downMail) Send(context.Context, mail.Message) (string, error) { return "", errors.New("mail is down") }
+func (downMail) Send(context.Context, mail.Message) (string, error) {
+	return "", errors.New("mail is down")
+}
 
 func (a *alertInbox) to(email, number string) []mail.Message {
 	var out []mail.Message
