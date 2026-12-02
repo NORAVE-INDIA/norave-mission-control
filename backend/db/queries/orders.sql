@@ -385,3 +385,16 @@ LIMIT 20;
 
 -- name: OrderCancelAsked :one
 SELECT EXISTS (SELECT 1 FROM commerce.cancel_requests WHERE order_id = sqlc.arg(order_id)::uuid AND state = 'open')::bool AS asked;
+
+-- name: SaveOrderBox :exec
+-- The box an order went out in (13b-3b), written at packing and when corrected; the courier's charge stays.
+INSERT INTO ops.order_parcels (order_id, weight_g, length_cm, width_cm, height_cm, created_by, created_by_name, box_by_name, box_at)
+VALUES (sqlc.arg(order_id)::uuid, sqlc.arg(weight_g)::int, sqlc.arg(length_cm)::int, sqlc.arg(width_cm)::int, sqlc.arg(height_cm)::int,
+        sqlc.narg(created_by)::uuid, sqlc.arg(by_name)::text, sqlc.arg(by_name)::text, now())
+ON CONFLICT (order_id) DO UPDATE SET weight_g = EXCLUDED.weight_g, length_cm = EXCLUDED.length_cm, width_cm = EXCLUDED.width_cm,
+  height_cm = EXCLUDED.height_cm, box_by_name = EXCLUDED.box_by_name, box_at = now(), updated_at = now();
+
+-- name: OrderBox :one
+SELECT weight_g::int AS weight_g, length_cm::int AS length_cm, width_cm::int AS width_cm, height_cm::int AS height_cm,
+       box_by_name::text AS box_by_name, box_at::timestamptz AS box_at
+FROM ops.order_parcels WHERE order_id = sqlc.arg(order_id)::uuid AND weight_g IS NOT NULL;

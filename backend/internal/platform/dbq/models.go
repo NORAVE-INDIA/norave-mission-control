@@ -1195,12 +1195,18 @@ type OpsOrderNote struct {
 }
 
 type OpsOrderParcel struct {
-	OrderID       string    `json:"order_id"`
-	ChargePaise   *int64    `json:"charge_paise"`
-	CreatedBy     *string   `json:"created_by"`
-	CreatedByName string    `json:"created_by_name"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	OrderID       string     `json:"order_id"`
+	ChargePaise   *int64     `json:"charge_paise"`
+	CreatedBy     *string    `json:"created_by"`
+	CreatedByName string     `json:"created_by_name"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+	WeightG       *int32     `json:"weight_g"`
+	LengthCm      *int32     `json:"length_cm"`
+	WidthCm       *int32     `json:"width_cm"`
+	HeightCm      *int32     `json:"height_cm"`
+	BoxByName     *string    `json:"box_by_name"`
+	BoxAt         *time.Time `json:"box_at"`
 }
 
 type OpsOutbox struct {

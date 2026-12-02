@@ -174,14 +174,25 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	fulfil.Post("/orders/{id}/pack", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Version int `json:"version" validate:"min=1"`
+			Box     Box `json:"box"`
 		}
 		if !httpapi.Decode(w, r, &in) {
 			return
 		}
 		ctx, cancel := ctx10(r)
 		defer cancel()
-		out, err := s.Pack(ctx, actor(r), chi.URLParam(r, "id"), in.Version)
+		out, err := s.Pack(ctx, actor(r), chi.URLParam(r, "id"), in.Version, in.Box)
 		reply(w, r, out, err)
+	})
+	// Proof for a claim (13b-3b): correct the box of an order already packed.
+	fulfil.Put("/orders/{id}/box", func(w http.ResponseWriter, r *http.Request) {
+		var in Box
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		reply(w, r, map[string]bool{"ok": true}, s.SetBox(ctx, actor(r), chi.URLParam(r, "id"), in))
 	})
 	// Hold and team notes (13b-2a): the same people who pack and dispatch.
 	fulfil.Post("/orders/{id}/hold", func(w http.ResponseWriter, r *http.Request) {

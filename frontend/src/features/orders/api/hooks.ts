@@ -39,6 +39,18 @@ export function useOrderStep<B>(step: "pack" | "ship" | "deliver" | "tracking" |
   });
 }
 
+/** The box of an order as packed (13b-3b): what it weighs and its size, in grams and centimetres. */
+export type BoxBody = { weight_g: number; length_cm: number; width_cm: number; height_cm: number };
+
+/** Correct the box of an order already packed (13b-3b). */
+export function useSetBox() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: BoxBody }) => apiSend("PUT", `/v1/orders/${encodeURIComponent(id)}/box`, body, doneSchema),
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
 /** Hold, release or a team note on an order (13b-2a), and "the shopper kept the order" on a request to cancel (S10a1-2). */
 export function useOrderAction<B>(action: "hold" | "release" | "notes" | "keep") {
   const qc = useQueryClient();

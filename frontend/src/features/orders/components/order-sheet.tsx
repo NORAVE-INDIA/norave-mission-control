@@ -215,7 +215,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
             <RequestPart order={o} onAccept={() => setAsking(true)} onDone={showDone} />
             <TicketsPart order={o} />
             <NewsPart row={o.id} part="parcel">
-              <FulfilPart order={o} onDone={showDone} />
+              <FulfilPart key={o.id} order={o} onDone={showDone} />
             </NewsPart>
             <InvoicePart order={o} />
             <LabelsPart order={o} />
