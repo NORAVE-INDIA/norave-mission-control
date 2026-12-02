@@ -283,10 +283,11 @@ ORDER BY o.paid_at DESC, o.id DESC
 LIMIT 10;
 
 -- name: PeopleOrderTotals :one
--- How many real orders a person paid for, and what they spent: paid totals less money refunded. Test orders never count.
+-- How many real orders a person paid for, and what they spent: paid totals less money refunded. Test orders never
+-- count, nor cancelled or refunded ones (a cancelled order whose refund is still on its way is not spend).
 SELECT count(*)::int AS orders,
        COALESCE(sum(o.total_paise - COALESCE((SELECT sum(r.amount_paise) FROM commerce.refunds r WHERE r.order_id = o.id AND r.status = 'processed'), 0)), 0)::bigint AS spent_paise
 FROM commerce.orders o
 JOIN commerce.customers c ON c.id = sqlc.arg(id)::uuid
-WHERE o.paid_at IS NOT NULL AND NOT o.is_test
+WHERE o.paid_at IS NOT NULL AND NOT o.is_test AND o.status NOT IN ('cancelled', 'refunded')
   AND (o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email));

@@ -42,7 +42,17 @@ export function OrdersExport() {
   const error = download.error && !fields.from && !fields.to ? errorMessage(download.error) : null;
   return (
     <>
-      <Button type="button" variant="outline" className="h-11 gap-2 px-4 sm:h-9" onClick={() => { download.reset(); setOpen(true); }}>
+      <Button
+        type="button" variant="outline" className="h-11 gap-2 px-4 sm:h-9"
+        onClick={() => {
+          // Fresh days each time, so a page left open overnight never ends the range yesterday.
+          const now = todayIst();
+          setFrom(monthStart(now));
+          setTo(now);
+          download.reset();
+          setOpen(true);
+        }}
+      >
         <Download aria-hidden strokeWidth={1.5} className="size-4" />
         Download for the CA
       </Button>

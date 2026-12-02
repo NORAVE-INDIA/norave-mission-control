@@ -1149,7 +1149,6 @@ LEFT JOIN LATERAL (
 WHERE o.paid_at >= $1::timestamptz AND o.paid_at < $2::timestamptz
   AND ($3::bool OR NOT o.is_test)
 ORDER BY o.paid_at, o.number
-LIMIT 20000
 `
 
 type OrdersExportParams struct {
@@ -1179,8 +1178,9 @@ type OrdersExportRow struct {
 
 // The orders download for the CA (S9a-4e): every order paid in the days, oldest first, test orders only when asked.
 // The invoice is the issued one, else the one cancelled last (as InvoiceForOrder); refunded is money that reached
-// the shopper. shortcut: paid_at has no index (the store owns the table); fine for a few thousand orders a year,
-// ask the store for one if the download gets slow.
+// the shopper. No row limit: the range is at most a year, and a file cut short would be wrong for the CA.
+// shortcut: paid_at has no index (the store owns the table); fine for a few thousand orders a year, ask the store
+// for one if the download gets slow.
 func (q *Queries) OrdersExport(ctx context.Context, arg OrdersExportParams) ([]OrdersExportRow, error) {
 	rows, err := q.db.Query(ctx, ordersExport, arg.FromAt, arg.ToAt, arg.WithTest)
 	if err != nil {

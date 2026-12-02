@@ -19,7 +19,11 @@ import (
 
 // The orders download for the CA (S9a-4e): one row per order paid in a range of IST days, as a spreadsheet file.
 // Owners, admins and finance only (orders.export), behind a fresh 2FA code on the route, and every download is in
-// the audit log. Amounts are plain rupees with two decimals so a spreadsheet adds them up.
+// the audit log. Amounts are plain rupees with two decimals and times are "2026-12-02 3:04 PM", so a spreadsheet adds
+// them up and sorts them as dates.
+
+// sheetTime is how a time is written in the file: a spreadsheet reads it as a date, still in 12 hour time.
+const sheetTime = "2006-01-02 3:04 PM"
 
 // exportMaxDays is the longest range one download covers: a year, so a financial year fits.
 const exportMaxDays = 366
@@ -103,6 +107,8 @@ func (s *Service) Export(ctx context.Context, a Actor, role string, ask ExportAs
 // exportCSV writes the rows, every text cell guarded so a name is never read as a spreadsheet formula.
 func exportCSV(rows []dbq.OrdersExportRow) ([]byte, error) {
 	var buf bytes.Buffer
+	// The byte order mark makes Excel read the file as UTF-8, so ₹ and accented names come out right.
+	buf.WriteString("\uFEFF")
 	w := csv.NewWriter(&buf)
 	_ = w.Write([]string{"Order", "Paid on (IST)", "Status", "Test order", "Name", "State", "Pieces", "Subtotal (₹)", "Delivery (₹)",
 		"Discount (₹)", "Total (₹)", "Paid by", "Invoice", "Invoice status", "Refunded (₹)", "Cancelled on (IST)"})
@@ -112,10 +118,10 @@ func exportCSV(rows []dbq.OrdersExportRow) ([]byte, error) {
 			test = "Yes"
 		}
 		if r.CancelledAt.Valid {
-			cancelled = r.CancelledAt.Time.In(alertZone).Format("2 Jan 2006, 3:04 PM")
+			cancelled = r.CancelledAt.Time.In(alertZone).Format(sheetTime)
 		}
 		invoiceStatus := map[string]string{"issued": "Issued", "cancelled": "Cancelled"}[r.InvoiceStatus]
-		_ = w.Write(csvsafe.Row(v(r.Number), r.PaidAt.Time.In(alertZone).Format("2 Jan 2006, 3:04 PM"), exportStatus[v(r.Status)], test,
+		_ = w.Write(csvsafe.Row(v(r.Number), r.PaidAt.Time.In(alertZone).Format(sheetTime), exportStatus[v(r.Status)], test,
 			r.ShipName, gst.StateName(r.StateCode), strconv.Itoa(int(r.Pieces)), rupees(v(r.SubtotalPaise)), rupees(v(r.ShippingPaise)),
 			rupees(v(r.DiscountPaise)), rupees(v(r.TotalPaise)), exportMethod[r.PayMethod], r.InvoiceNumber, invoiceStatus,
 			rupees(r.RefundedPaise), cancelled))

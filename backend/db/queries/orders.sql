@@ -318,8 +318,9 @@ SELECT
 -- name: OrdersExport :many
 -- The orders download for the CA (S9a-4e): every order paid in the days, oldest first, test orders only when asked.
 -- The invoice is the issued one, else the one cancelled last (as InvoiceForOrder); refunded is money that reached
--- the shopper. shortcut: paid_at has no index (the store owns the table); fine for a few thousand orders a year,
--- ask the store for one if the download gets slow.
+-- the shopper. No row limit: the range is at most a year, and a file cut short would be wrong for the CA.
+-- shortcut: paid_at has no index (the store owns the table); fine for a few thousand orders a year, ask the store
+-- for one if the download gets slow.
 SELECT o.number, o.paid_at, o.status, o.is_test, COALESCE(o.ship_name, '')::text AS ship_name,
        COALESCE(o.ship_state_code, '')::text AS state_code,
        COALESCE((SELECT sum(l.quantity) FROM commerce.order_lines l WHERE l.order_id = o.id), 0)::int AS pieces,
@@ -337,5 +338,4 @@ LEFT JOIN LATERAL (
 ) inv ON true
 WHERE o.paid_at >= sqlc.arg(from_at)::timestamptz AND o.paid_at < sqlc.arg(to_at)::timestamptz
   AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
-ORDER BY o.paid_at, o.number
-LIMIT 20000;
+ORDER BY o.paid_at, o.number;

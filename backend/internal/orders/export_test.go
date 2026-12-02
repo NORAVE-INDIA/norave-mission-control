@@ -59,12 +59,15 @@ func TestExportCSV(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := strings.Split(strings.TrimSpace(string(body)), "\n")
+	if !strings.HasPrefix(string(body), "\uFEFF") {
+		t.Errorf("the file must start with the byte order mark so Excel reads ₹: %q", body[:8])
+	}
+	lines := strings.Split(strings.TrimSpace(strings.TrimPrefix(string(body), "\uFEFF")), "\n")
 	if len(lines) != 2 || !strings.HasPrefix(lines[0], "Order,Paid on (IST)") {
 		t.Fatalf("file: %q", body)
 	}
 	row := lines[1]
-	for _, want := range []string{"NRV-1001", "2 Dec 2026, 3:00 PM", "On its way", "Yes", "Delhi", "2998.00", "100.00", "2898.00", "UPI", "INV/26-27/1", "Issued"} {
+	for _, want := range []string{"NRV-1001", "2026-12-02 3:00 PM", "On its way", "Yes", "Delhi", "2998.00", "100.00", "2898.00", "UPI", "INV/26-27/1", "Issued"} {
 		if !strings.Contains(row, want) {
 			t.Errorf("row misses %q: %s", want, row)
 		}
