@@ -440,7 +440,7 @@ func (q *Queries) GetSessionByHash(ctx context.Context, tokenHash []byte) (GetSe
 }
 
 const getStaffByEmail = `-- name: GetStaffByEmail :one
-SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at, avatar_key, two_factor_on FROM admin.staff_users WHERE email = $1
+SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at, avatar_key, two_factor_on, order_alerts FROM admin.staff_users WHERE email = $1
 `
 
 func (q *Queries) GetStaffByEmail(ctx context.Context, email string) (AdminStaffUser, error) {
@@ -466,12 +466,13 @@ func (q *Queries) GetStaffByEmail(ctx context.Context, email string) (AdminStaff
 		&i.DisabledAt,
 		&i.AvatarKey,
 		&i.TwoFactorOn,
+		&i.OrderAlerts,
 	)
 	return i, err
 }
 
 const getStaffByID = `-- name: GetStaffByID :one
-SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at, avatar_key, two_factor_on FROM admin.staff_users WHERE id = $1
+SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at, avatar_key, two_factor_on, order_alerts FROM admin.staff_users WHERE id = $1
 `
 
 func (q *Queries) GetStaffByID(ctx context.Context, id string) (AdminStaffUser, error) {
@@ -497,6 +498,7 @@ func (q *Queries) GetStaffByID(ctx context.Context, id string) (AdminStaffUser, 
 		&i.DisabledAt,
 		&i.AvatarKey,
 		&i.TwoFactorOn,
+		&i.OrderAlerts,
 	)
 	return i, err
 }
