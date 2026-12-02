@@ -1,7 +1,7 @@
 "use client";
 
 import { ShoppingBag } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
@@ -23,7 +23,7 @@ import { TABS, isLate, ordersQuery, paymentText } from "../lib/orders";
 import { OrderSheet } from "./order-sheet";
 import { OrderStatus, ShopperText, TestMark } from "./order-parts";
 import { OrdersExport } from "./orders-export";
-import { ChosenBar, PackOutcome, PackTogether } from "./pack-together";
+import { ChosenBar, PackChosen, PackOutcome, PackTogether, ShipChosen } from "./pack-together";
 
 const NONE: Map<string, OrderRow> = new Map();
 
@@ -124,9 +124,13 @@ export function OrdersView() {
   // An order can be opened from the address (a link from a batch), then from a click.
   const [clicked, setOpen] = useState<string | null>(null);
   const open = clicked ?? params.get("open");
-  // Batch day (13b-4): orders chosen in To pack, by id with the row as seen, for the people who pack.
-  const choosing = status === "paid" && session.can("orders.fulfil");
-  const [chosen, setChosen] = useState<Map<string, OrderRow>>(() => new Map());
+  // Batch day (13b-4): orders chosen in To pack (to pack together) or Packed (Shiprocket's file, papers again), by id
+  // with the row as seen, for the people who pack. Changing list starts the choice again.
+  const choosing = (status === "paid" || status === "packed") && session.can("orders.fulfil");
+  // The choice belongs to the list it was made on: on another list it is gone, never mixed with a new one.
+  const [choice, setChoice] = useState<{ list: string; rows: Map<string, OrderRow> }>(() => ({ list: status, rows: new Map() }));
+  const chosen = choice.list === status ? choice.rows : NONE;
+  const setChosen = (next: (cur: Map<string, OrderRow>) => Map<string, OrderRow>) => setChoice((cur) => ({ list: status, rows: next(cur.list === status ? cur.rows : new Map()) }));
   const [packing, setPacking] = useState(false);
   const [outcome, setOutcome] = useState<{ results: PackManyResult[]; orders: OrderRow[] } | null>(null);
   const choose = (o: OrderRow, on: boolean) =>
@@ -139,8 +143,8 @@ export function OrdersView() {
   // Off To pack (or for someone who cannot pack) nothing counts as chosen, so nothing chosen there is packed from another list.
   const picked = choosing ? chosen : NONE;
 
-  const columns = useMemo<Column<OrderRow>[]>(
-    () => [
+  // Built each render: the tick box knows the list open now (a few rows, nothing heavy).
+  const columns: Column<OrderRow>[] = [
       ...(choosing ? [{ id: "choose", header: "Choose", className: "w-px", cell: (o: OrderRow) => <ChooseBox order={o} chosen={picked.has(o.id)} onChange={(on) => choose(o, on)} /> }] : []),
       { id: "number", header: "Order", cell: (o) => <NumberCell order={o} /> },
       { id: "placed", header: "Placed", cell: (o) => <Placed order={o} /> },
@@ -149,9 +153,7 @@ export function OrdersView() {
       { id: "status", header: "Status", cell: (o) => <OrderStatus status={o.status} /> },
       { id: "next", header: "Next", cell: (o) => <Next order={o} /> },
       { id: "payment", header: "Payment", cell: (o) => <span className="text-sm whitespace-nowrap">{paymentText(o.pay_status, o.pay_method)}</span> },
-    ],
-    [choosing, picked],
-  );
+  ];
   const filtered = Boolean(q || status);
   // Past the last page (an old bookmark): the server sends no rows and no total there, so go back to the first page
   // instead of saying there are no orders.
@@ -169,14 +171,15 @@ export function OrdersView() {
       </div>
       {orders.data ? <NewsElsewhere tab="/orders" shown={orders.data.items.map((o) => o.id)} onOpen={setOpen} /> : null}
       {outcome ? <PackOutcome results={outcome.results} orders={outcome.orders} onOpen={setOpen} onClose={() => setOutcome(null)} /> : null}
-      {status === "paid" && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations pack and dispatch orders.</p> : null}
+      {(status === "paid" || status === "packed") && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations pack and dispatch orders.</p> : null}
       {choosing && picked.size > 0 ? (
         <ChosenBar
           count={picked.size}
-          onPack={() => setPacking(true)}
           onAll={() => setChosen((cur) => new Map([...cur, ...(orders.data?.items ?? []).map((o) => [o.id, o] as const)]))}
-          onClear={() => setChosen(new Map())}
-        />
+          onClear={() => setChosen(() => new Map())}
+        >
+          {status === "paid" ? <PackChosen onPack={() => setPacking(true)} /> : <ShipChosen ids={[...picked.keys()]} canContact={contact} />}
+        </ChosenBar>
       ) : null}
       {orders.isPending || pastEnd ? (
         <div className="border border-border">
@@ -222,7 +225,7 @@ export function OrdersView() {
           onClose={() => setPacking(false)}
           onDone={(results) => {
             setOutcome({ results, orders: [...picked.values()] });
-            setChosen(new Map());
+            setChosen(() => new Map());
             setPacking(false);
           }}
         />

@@ -207,6 +207,24 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		}
 		sendPDF(w, p, false)
 	})
+	// Batch day (13b-4b): the chosen packed orders as Shiprocket's bulk order file (?ids=a,b,c). It holds shoppers'
+	// addresses and phones, so only the people who pack and may see contact details download it.
+	fulfil.With(auth.Require(auth.PermOrdersViewContact)).Get("/orders/shiprocket-file", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		name, body, err := s.ShiprocketFile(ctx, actor(r), r.URL.Query().Get("ids"))
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(name))
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(body) //nolint:gosec // a CSV attachment with nosniff, never shown as a page
+	})
 	// Batch day (13b-4): many orders packed at once into the same kind of box; each one's outcome comes back.
 	fulfil.Post("/orders/pack-many", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {

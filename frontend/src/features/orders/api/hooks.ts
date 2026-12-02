@@ -131,6 +131,11 @@ export function usePrintTogether() {
   });
 }
 
+/** Batch day (13b-4b): saves the chosen packed orders as Shiprocket's bulk order file. */
+export function useShiprocketFile() {
+  return useMutation({ mutationFn: async (ids: string[]) => saveDownload(await apiDownload(`/v1/orders/shiprocket-file?ids=${encodeURIComponent(ids.join(","))}`)) });
+}
+
 /** Refunds in full an order that left us and came back, or was lost (13b-3d). Asks for a fresh code first. */
 export function useRefundAfterLeft() {
   const qc = useQueryClient();

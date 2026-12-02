@@ -447,3 +447,21 @@ ORDER BY l.variant_id;
 -- us (its mark settled as refunded) or was lost.
 SELECT EXISTS (SELECT 1 FROM admin.audit_log WHERE entity = 'order' AND entity_id = sqlc.arg(order_id)::text AND action = 'order.returned')::bool AS ours,
        EXISTS (SELECT 1 FROM ops.parcel_returns WHERE order_id = sqlc.arg(order_id)::uuid AND settled_how = 'refunded')::bool AS back;
+
+-- name: ShiprocketLines :many
+-- Batch day (13b-4b): the chosen orders as Shiprocket's bulk order file needs them, one row per line, in the order
+-- chosen: the address, the box from packing (NULL when none was recorded) and each line's HSN code.
+SELECT o.id::text AS id, o.number, o.status, o.paid_at, o.is_test, o.discount_paise,
+       COALESCE(o.ship_name, '')::text AS ship_name, COALESCE(o.ship_phone, '')::text AS ship_phone,
+       COALESCE(o.ship_line1, '')::text AS ship_line1, COALESCE(o.ship_line2, '')::text AS ship_line2,
+       COALESCE(o.ship_landmark, '')::text AS ship_landmark, COALESCE(o.ship_city, '')::text AS ship_city,
+       COALESCE(o.ship_state_code, '')::text AS ship_state_code, COALESCE(o.ship_pincode, '')::text AS ship_pincode,
+       l.sku, l.product_name, l.size, l.colour, l.quantity, l.unit_price_paise, COALESCE(p.hsn_code, '')::text AS hsn,
+       b.weight_g, b.length_cm, b.width_cm, b.height_cm
+FROM commerce.orders o
+JOIN commerce.order_lines l ON l.order_id = o.id
+LEFT JOIN catalog.variants v ON v.id = l.variant_id
+LEFT JOIN catalog.products p ON p.id = v.product_id
+LEFT JOIN ops.order_parcels b ON b.order_id = o.id
+WHERE o.id = ANY(sqlc.arg(ids)::uuid[])
+ORDER BY array_position(sqlc.arg(ids)::uuid[], o.id), l.created_at, l.id;
