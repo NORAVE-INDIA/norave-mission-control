@@ -65,7 +65,7 @@ function ChooseBox({
 function NumberCell({ order }: { order: OrderRow }) {
   return (
     <span className="flex items-center gap-2">
-      <span className="font-medium text-foreground tabular-nums">
+      <span className="font-medium whitespace-nowrap text-foreground tabular-nums">
         {order.number}
       </span>
       {order.is_test ? <TestMark /> : null}
@@ -223,6 +223,7 @@ export function OrdersView() {
             {
               id: "choose",
               header: "Choose",
+              className: "w-px",
               cell: (o: OrderRow) => (
                 <ChooseBox
                   order={o}
