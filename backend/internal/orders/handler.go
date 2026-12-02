@@ -147,6 +147,17 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		}
 		reply(w, r, out, err)
 	})
+	// Batch day (13b-4): the invoices of many orders in one file (?ids=a,b,c), for the people who print invoices.
+	view.With(canInvoice).Get("/orders/invoices-together", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		p, err := s.InvoicesTogether(ctx, actor(r), r.URL.Query().Get("ids"))
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		sendPDF(w, p, false)
+	})
 	// The order's invoice (13c-1): anyone who packs, and the people who keep the invoices. A test order prints a
 	// specimen outside the series.
 	view.With(canInvoice).Get("/orders/{id}/invoice", func(w http.ResponseWriter, r *http.Request) {
@@ -184,6 +195,32 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 			return
 		}
 		sendPDF(w, p, false)
+	})
+	// Batch day (13b-4): the piece labels of many orders in one file (?ids=a,b,c), for the people who pack.
+	fulfil.Get("/orders/labels-together", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		p, err := s.LabelsTogether(ctx, r.URL.Query().Get("ids"), r.URL.Query().Get("sheet"))
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		sendPDF(w, p, false)
+	})
+	// Batch day (13b-4): many orders packed at once into the same kind of box; each one's outcome comes back.
+	fulfil.Post("/orders/pack-many", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Orders []PackItem `json:"orders" validate:"max=50,dive"`
+			Box    Box        `json:"box"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		// Longer than one order: each is packed in its own save with its invoice (a long route, IsLongRoute).
+		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+		defer cancel()
+		out, err := s.PackMany(ctx, actor(r), in.Orders, in.Box)
+		reply(w, r, map[string]any{"orders": out}, err)
 	})
 	fulfil.Post("/orders/{id}/pack", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -464,6 +501,9 @@ func paging(w http.ResponseWriter, r *http.Request) (page, size int, ok bool) {
 func IsLongRoute(r *http.Request) bool {
 	if r.Method != http.MethodPost {
 		return false
+	}
+	if r.URL.Path == "/v1/orders/pack-many" {
+		return true
 	}
 	for _, p := range []string{"/v1/orders/", "/v1/batches/"} {
 		if rest, ok := strings.CutPrefix(r.URL.Path, p); ok {

@@ -14,6 +14,8 @@ export const orderRowSchema = z.object({
   status: z.string(),
   total_paise: z.number(),
   pieces: z.number(),
+  // The order's version, for packing together from the list (13b-4); a batch's list leaves it out.
+  version: z.number().default(0),
   pay_method: text,
   pay_status: text,
   piece_nos: nos,
@@ -200,6 +202,21 @@ export const cancelledSchema = z.object({ refund_status: z.string() });
 
 /** What a pack, dispatch or delivery answers: the order's state and version now. */
 export const movedSchema = z.object({ status: z.string(), version: z.number(), invoice_number: z.string().optional() });
+
+/** Batch day (13b-4): what happened to each order packed together, packed or refused and why. */
+export const packManySchema = z.object({
+  orders: z.array(
+    z.object({
+      id: z.string(),
+      packed: z.boolean(),
+      version: z.number().optional(),
+      invoice_number: z.string().optional(),
+      code: z.string().optional(),
+      message: z.string().optional(),
+    }),
+  ),
+});
+export type PackManyResult = z.infer<typeof packManySchema>["orders"][number];
 
 /** How many orders are in each state, for the tabs. */
 export const countsSchema = z.record(z.string(), z.number());
