@@ -193,4 +193,20 @@ func TestPackManyHTTP(t *testing.T) {
 			t.Errorf("a dispatched order matched again: %v", m)
 		}
 	})
+
+	t.Run("the dispatched ones print on the courier's handover list; one not on its way is refused by name", func(t *testing.T) {
+		r := ops.b.get("/v1/orders/handover?ids=" + a + "," + b)
+		if r.code != 200 || r.header.Get("Content-Type") != "application/pdf" || len(r.body) < 1000 {
+			t.Fatalf("handover: %d %s", r.code, r.body)
+		}
+		if r := ops.b.get("/v1/orders/handover?ids=" + stale); r.code != 409 || r.errCode() != "NOT_ON_ITS_WAY" {
+			t.Errorf("an order not on its way: %d %s", r.code, r.body)
+		}
+		if r := editor.b.get("/v1/orders/handover?ids=" + a); r.code != 403 {
+			t.Errorf("editor prints the handover list: %d, want 403", r.code)
+		}
+		if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'orders.handover_printed' AND actor_id = $1::uuid`, ops.id); n != 1 {
+			t.Errorf("handover audit rows %d, want 1", n)
+		}
+	})
 }

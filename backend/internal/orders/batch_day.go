@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -215,4 +216,48 @@ func named(number string, err error) error {
 	out := *p
 	out.Message = number + ": " + p.Message
 	return &out
+}
+
+// Handover prints the courier's handover list for the chosen dispatched orders, in the order chosen. An order not on
+// its way is refused by name. It names shoppers and their towns, so every print is in the audit log.
+func (s *Service) Handover(ctx context.Context, a Actor, list string) (invoice.PDF, error) {
+	ids, err := chosenIDs(list)
+	if err != nil {
+		return invoice.PDF{}, err
+	}
+	rows, err := s.q.HandoverLines(ctx, ids)
+	if err != nil {
+		return invoice.PDF{}, fmt.Errorf("read the orders to hand over: %w", err)
+	}
+	if len(rows) != len(ids) {
+		return invoice.PDF{}, notFound()
+	}
+	h := invoicepdf.Handover{Day: time.Now()}
+	couriers := map[string]bool{}
+	numbers := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if v(r.Status) != "shipped" {
+			return invoice.PDF{}, problem(http.StatusConflict, "NOT_ON_ITS_WAY", r.Number+" is not on its way. Dispatch it first, or leave it out.")
+		}
+		first, _, _ := strings.Cut(strings.TrimSpace(r.ShipName), " ")
+		h.Rows = append(h.Rows, invoicepdf.HandoverRow{Number: r.Number, Name: first, City: r.ShipCity, Pincode: r.ShipPincode, Tracking: r.Awb, WeightG: int(r.WeightG)})
+		couriers[r.Courier] = true
+		numbers = append(numbers, r.Number)
+	}
+	h.Courier = "Several couriers"
+	if len(couriers) == 1 {
+		h.Courier = rows[0].Courier
+	}
+	if h.Brand, err = s.brand(ctx); err != nil {
+		return invoice.PDF{}, err
+	}
+	b, err := invoicepdf.RenderHandover(h)
+	if err != nil {
+		return invoice.PDF{}, fmt.Errorf("print the handover list: %w", err)
+	}
+	if err := audit.Record(ctx, s.q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionHandoverPrinted, Entity: "order",
+		After: map[string]any{"orders": numbers}}); err != nil {
+		return invoice.PDF{}, err
+	}
+	return invoice.PDF{Number: "Handover", FileName: fmt.Sprintf("Handover-%d-parcels.pdf", len(rows)), Bytes: b}, nil
 }

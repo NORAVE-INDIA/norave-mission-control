@@ -13,10 +13,12 @@ const match = vi.fn((_text: string, opts: Done<unknown>) =>
     ],
   }),
 );
+const print = vi.fn();
 const dispatch = vi.fn(async () => ({ orders: [{ id: "o1", dispatched: true }] }));
 vi.mock("../api/hooks", () => ({
   useMatchTracking: () => ({ mutate: match, isPending: false, error: null }),
   useDispatchMany: () => ({ mutateAsync: dispatch, isPending: false, error: null }),
+  usePrintTogether: () => ({ mutate: print, isPending: false, error: null }),
 }));
 
 describe("tracking numbers back (13b-4c)", () => {
@@ -32,5 +34,7 @@ describe("tracking numbers back (13b-4c)", () => {
     await user.click(screen.getByRole("button", { name: "Dispatch 1 order" }));
     expect(dispatch).toHaveBeenCalledWith([{ id: "o1", version: 4, tracking: "SR123456" }]);
     expect(await screen.findByText(/1 order dispatched with Shiprocket/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Print the handover list" }));
+    expect(print).toHaveBeenCalledWith({ what: "handover", ids: ["o1"] });
   });
 });

@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/client";
 
-import { useDispatchMany, useMatchTracking } from "../api/hooks";
+import { useDispatchMany, useMatchTracking, usePrintTogether } from "../api/hooks";
 import type { TrackingMatch } from "../api/schemas";
 import { MAX_TOGETHER } from "./pack-together";
 
@@ -19,7 +19,7 @@ const MAX_FILE = 512 * 1024;
  * the file Shiprocket gives, then Match: each order is shown with its tracking number, or why it cannot go. Dispatch
  * then sends the matched ones with Shiprocket, each as Dispatch on its page does (the shopper is emailed). */
 
-type Step = { kind: "ask" } | { kind: "matched"; rows: TrackingMatch[] } | { kind: "done"; sent: number; failed: { number: string; message: string }[] };
+type Step = { kind: "ask" } | { kind: "matched"; rows: TrackingMatch[] } | { kind: "done"; sent: string[]; failed: { number: string; message: string }[] };
 
 export function TrackingBack() {
   const [open, setOpen] = useState(false);
@@ -73,7 +73,7 @@ function TrackingDialog({ onClose }: { onClose: () => void }) {
         }
         const sentIds = new Set(results.filter((o) => o.dispatched).map((o) => o.id));
         const failed = ready.filter((r) => !sentIds.has(r.id ?? "")).map((r) => ({ number: r.number, message: results.find((o) => o.id === r.id)?.message ?? "Not sent. Match again to try it." }));
-        if (results.length > 0) setStep({ kind: "done", sent: sentIds.size, failed });
+        if (results.length > 0) setStep({ kind: "done", sent: [...sentIds], failed });
       })();
     } else {
       onClose();
@@ -119,7 +119,8 @@ function TrackingDialog({ onClose }: { onClose: () => void }) {
         </ul>
       ) : (
         <div role="status" className="grid gap-2 text-sm">
-          <p className="text-foreground">{step.sent === 1 ? "1 order dispatched with Shiprocket." : `${step.sent} orders dispatched with Shiprocket.`} Each shopper is emailed their tracking.</p>
+          <p className="text-foreground">{step.sent.length === 1 ? "1 order dispatched with Shiprocket." : `${step.sent.length} orders dispatched with Shiprocket.`} Each shopper is emailed their tracking.</p>
+          {step.sent.length > 0 ? <HandoverButton ids={step.sent} /> : null}
           {step.failed.length > 0 ? (
             <ul aria-label="Not dispatched" className="grid gap-1">
               {step.failed.map((f) => (
@@ -132,5 +133,18 @@ function TrackingDialog({ onClose }: { onClose: () => void }) {
         </div>
       )}
     </FormModal>
+  );
+}
+
+/** The courier's handover list for the orders just dispatched, signed when the parcels are collected (13b-4d). */
+function HandoverButton({ ids }: { ids: string[] }) {
+  const print = usePrintTogether();
+  return (
+    <div className="grid gap-1">
+      <Button type="button" variant="outline" className="h-11 w-fit px-4 sm:h-9" disabled={print.isPending} onClick={() => print.mutate({ what: "handover", ids })}>
+        {print.isPending ? "Preparing" : "Print the handover list"}
+      </Button>
+      {print.error ? <p role="alert" className="text-sm text-danger">{errorMessage(print.error)}</p> : null}
+    </div>
   );
 }

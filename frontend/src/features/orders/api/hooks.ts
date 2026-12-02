@@ -123,9 +123,9 @@ export function usePackMany() {
 /** Batch day (13b-4): saves the invoices, or the box labels, of many orders as one file to print. */
 export function usePrintTogether() {
   return useMutation({
-    mutationFn: async ({ what, ids }: { what: "invoices" | LabelSheet; ids: string[] }) => {
+    mutationFn: async ({ what, ids }: { what: "invoices" | "handover" | LabelSheet; ids: string[] }) => {
       const list = encodeURIComponent(ids.join(","));
-      const path = what === "invoices" ? `/v1/orders/invoices-together?ids=${list}` : `/v1/orders/labels-together?ids=${list}&sheet=${what}`;
+      const path = what === "invoices" ? `/v1/orders/invoices-together?ids=${list}` : what === "handover" ? `/v1/orders/handover?ids=${list}` : `/v1/orders/labels-together?ids=${list}&sheet=${what}`;
       saveDownload(await apiDownload(path));
     },
   });

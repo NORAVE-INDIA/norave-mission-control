@@ -475,3 +475,12 @@ WHERE o.number = ANY(sqlc.arg(numbers)::text[]);
 -- Batch day (13b-4c): orders already carrying one of these tracking numbers, so a number is never used twice.
 SELECT o.number::text AS number, lower(o.awb)::text AS awb FROM commerce.orders o
 WHERE lower(o.awb) = ANY(sqlc.arg(awbs)::text[]);
+
+-- name: HandoverLines :many
+-- Batch day (13b-4d): the chosen dispatched orders for the courier's handover list, in the order chosen.
+SELECT o.id::text AS id, o.number::text AS number, o.status, COALESCE(o.ship_name, '')::text AS ship_name,
+       COALESCE(o.ship_city, '')::text AS ship_city, COALESCE(o.ship_pincode, '')::text AS ship_pincode,
+       COALESCE(o.awb, '')::text AS awb, COALESCE(o.courier, '')::text AS courier, COALESCE(b.weight_g, 0)::int AS weight_g
+FROM commerce.orders o LEFT JOIN ops.order_parcels b ON b.order_id = o.id
+WHERE o.id = ANY(sqlc.arg(ids)::uuid[])
+ORDER BY array_position(sqlc.arg(ids)::uuid[], o.id);

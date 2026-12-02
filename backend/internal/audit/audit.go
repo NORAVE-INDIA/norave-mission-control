@@ -39,6 +39,7 @@ const (
 	ActionOrdersPackedTogether     = "orders.packed_together"
 	ActionShiprocketFile           = "orders.shiprocket_file"
 	ActionOrdersDispatchedTogether = "orders.dispatched_together"
+	ActionHandoverPrinted          = "orders.handover_printed"
 	ActionParcelRecorded           = "order.parcel_recorded"
 	ActionBoxPhotoAdded            = "order.box_photo_added"
 	ActionParcelCameBack           = "order.came_back"

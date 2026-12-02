@@ -307,6 +307,58 @@ func (q *Queries) DuePackedCancelRequests(ctx context.Context, before time.Time)
 	return items, nil
 }
 
+const handoverLines = `-- name: HandoverLines :many
+SELECT o.id::text AS id, o.number::text AS number, o.status, COALESCE(o.ship_name, '')::text AS ship_name,
+       COALESCE(o.ship_city, '')::text AS ship_city, COALESCE(o.ship_pincode, '')::text AS ship_pincode,
+       COALESCE(o.awb, '')::text AS awb, COALESCE(o.courier, '')::text AS courier, COALESCE(b.weight_g, 0)::int AS weight_g
+FROM commerce.orders o LEFT JOIN ops.order_parcels b ON b.order_id = o.id
+WHERE o.id = ANY($1::uuid[])
+ORDER BY array_position($1::uuid[], o.id)
+`
+
+type HandoverLinesRow struct {
+	ID          string  `json:"id"`
+	Number      string  `json:"number"`
+	Status      *string `json:"status"`
+	ShipName    string  `json:"ship_name"`
+	ShipCity    string  `json:"ship_city"`
+	ShipPincode string  `json:"ship_pincode"`
+	Awb         string  `json:"awb"`
+	Courier     string  `json:"courier"`
+	WeightG     int32   `json:"weight_g"`
+}
+
+// Batch day (13b-4d): the chosen dispatched orders for the courier's handover list, in the order chosen.
+func (q *Queries) HandoverLines(ctx context.Context, ids []string) ([]HandoverLinesRow, error) {
+	rows, err := q.db.Query(ctx, handoverLines, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HandoverLinesRow{}
+	for rows.Next() {
+		var i HandoverLinesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Status,
+			&i.ShipName,
+			&i.ShipCity,
+			&i.ShipPincode,
+			&i.Awb,
+			&i.Courier,
+			&i.WeightG,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const holdOrder = `-- name: HoldOrder :execrows
 INSERT INTO ops.order_holds (order_id, reason, created_by, created_by_name)
 VALUES ($1::uuid, $2::text, $3::uuid, $4::text)
