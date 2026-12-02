@@ -37,6 +37,25 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.List(ctx, Filter{Status: q.Get("status"), Q: q.Get("q"), Page: page, Size: size, Contact: contact(r)})
 		reply(w, r, out, err)
 	})
+	// The orders download for the CA (S9a-4e): orders.export and a fresh 2FA code, streamed behind sign in only.
+	view.With(auth.Require(auth.PermOrdersExport), stepUp).Get("/orders/export", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		p, _ := auth.FromContext(r.Context())
+		q := r.URL.Query()
+		f, err := s.Export(ctx, actor(r), p.Role, ExportAsk{From: q.Get("from"), To: q.Get("to"), WithTest: q.Get("test") == "1"})
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(f.Name))
+		w.Header().Set("Content-Length", strconv.Itoa(len(f.Bytes)))
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(f.Bytes)
+	})
 	view.Get("/orders/counts", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := ctx10(r)
 		defer cancel()

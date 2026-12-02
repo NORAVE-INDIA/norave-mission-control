@@ -96,6 +96,25 @@ type PersonDetail struct {
 	Account     *Account      `json:"account"`
 	Activity    Activity      `json:"activity"`
 	Visits      []PersonVisit `json:"visits"`
+	Orders      PersonOrders  `json:"orders"`
+}
+
+// PersonOrders is what a person bought (S9a-4e): how many real orders they paid for, what they spent (paid totals
+// less money refunded, nil without money.view) and their last ten paid orders, test ones marked.
+type PersonOrders struct {
+	Count      int           `json:"count"`
+	SpentPaise *int64        `json:"spent_paise"`
+	Recent     []PersonOrder `json:"recent"`
+}
+
+// PersonOrder is one of a person's paid orders. TotalPaise is nil without money.view.
+type PersonOrder struct {
+	ID         string    `json:"id"`
+	Number     string    `json:"number"`
+	Status     string    `json:"status"`
+	Test       bool      `json:"test"`
+	TotalPaise *int64    `json:"total_paise"`
+	PaidAt     time.Time `json:"paid_at"`
 }
 
 // Filter is what the people list is asked for.
@@ -300,7 +319,7 @@ func (s *Service) recordReveal(ctx context.Context, actor Actor, id string, hasP
 // Get is one person with their lists and their visits. Only someone who may manage people (full) sees the whole
 // mobile number and email, and every such opening is written to the audit log; everyone else sees them partly
 // hidden, as in the list. So paging through people one by one never hands out the whole list unrecorded.
-func (s *Service) Get(ctx context.Context, actor Actor, full bool, id string) (PersonDetail, error) {
+func (s *Service) Get(ctx context.Context, actor Actor, full, money bool, id string) (PersonDetail, error) {
 	missing := notFound("PERSON_NOT_FOUND", "That person is not here.")
 	if !uuidRe.MatchString(id) {
 		return PersonDetail{}, missing
@@ -343,10 +362,46 @@ func (s *Service) Get(ctx context.Context, actor Actor, full bool, id string) (P
 	if out.Activity, err = activityOf(ctx, s.q, id); err != nil {
 		return PersonDetail{}, err
 	}
+	if out.Orders, err = s.ordersOf(ctx, id, money); err != nil {
+		return PersonDetail{}, err
+	}
 	out.ContactOKAt = timeOrNil(r.ContactOkAt)
 	for _, v := range visits {
 		out.Visits = append(out.Visits, PersonVisit{ID: v.ID, StartedAt: utcOf(v.StartedAt), LastAt: utcOf(v.LastAt),
 			Source: campaignOr(v.Source, v.Campaign), City: v.City, Device: v.Device, LandingPath: v.LandingPath, Pages: int(v.Pages)})
 	}
 	return out, nil
+}
+
+// ordersOf reads a person's orders; amounts only with money.
+func (s *Service) ordersOf(ctx context.Context, id string, money bool) (PersonOrders, error) {
+	tot, err := s.q.PeopleOrderTotals(ctx, id)
+	if err != nil {
+		return PersonOrders{}, fmt.Errorf("count the orders of the person: %w", err)
+	}
+	rows, err := s.q.PeopleOrders(ctx, id)
+	if err != nil {
+		return PersonOrders{}, fmt.Errorf("read the orders of the person: %w", err)
+	}
+	out := PersonOrders{Count: int(tot.Orders), Recent: make([]PersonOrder, 0, len(rows))}
+	if money {
+		out.SpentPaise = &tot.SpentPaise
+	}
+	for _, r := range rows {
+		o := PersonOrder{ID: r.ID, Number: deref(r.Number), Status: deref(r.Status), Test: deref(r.IsTest), PaidAt: r.PaidAt.Time.UTC()}
+		if money {
+			t := deref(r.TotalPaise)
+			o.TotalPaise = &t
+		}
+		out.Recent = append(out.Recent, o)
+	}
+	return out, nil
+}
+
+func deref[T any](p *T) T {
+	var zero T
+	if p == nil {
+		return zero
+	}
+	return *p
 }

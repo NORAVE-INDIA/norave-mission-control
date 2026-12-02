@@ -314,3 +314,28 @@ SELECT
     (SELECT count(*) FROM commerce.orders o WHERE o.status = 'shipped' AND o.shipped_at < now() - interval '7 days')::int AS on_road_long,
     (SELECT count(*) FROM refunded)::int AS refunds,
     (SELECT COALESCE(sum(amount_paise), 0) FROM refunded)::bigint AS refunds_paise;
+
+-- name: OrdersExport :many
+-- The orders download for the CA (S9a-4e): every order paid in the days, oldest first, test orders only when asked.
+-- The invoice is the issued one, else the one cancelled last (as InvoiceForOrder); refunded is money that reached
+-- the shopper. No row limit: the range is at most a year, and a file cut short would be wrong for the CA.
+-- shortcut: paid_at has no index (the store owns the table); fine for a few thousand orders a year, ask the store
+-- for one if the download gets slow.
+SELECT o.number, o.paid_at, o.status, o.is_test, COALESCE(o.ship_name, '')::text AS ship_name,
+       COALESCE(o.ship_state_code, '')::text AS state_code,
+       COALESCE((SELECT sum(l.quantity) FROM commerce.order_lines l WHERE l.order_id = o.id), 0)::int AS pieces,
+       o.subtotal_paise, o.shipping_paise, o.discount_paise, o.total_paise,
+       COALESCE((SELECT p.method FROM commerce.payments p WHERE p.order_id = o.id AND p.status = 'captured'
+                 ORDER BY p.created_at DESC, p.id DESC LIMIT 1), '')::text AS pay_method,
+       COALESCE(inv.number, '')::text AS invoice_number, COALESCE(inv.status, '')::text AS invoice_status,
+       COALESCE((SELECT sum(r.amount_paise) FROM commerce.refunds r WHERE r.order_id = o.id AND r.status = 'processed'), 0)::bigint AS refunded_paise,
+       o.cancelled_at
+FROM commerce.orders o
+LEFT JOIN LATERAL (
+    SELECT i.number, i.status FROM finance.invoices i
+    WHERE lower(i.reference) = lower(o.number) AND i.status IN ('issued', 'cancelled')
+    ORDER BY (i.status = 'issued') DESC, i.created_at DESC LIMIT 1
+) inv ON true
+WHERE o.paid_at >= sqlc.arg(from_at)::timestamptz AND o.paid_at < sqlc.arg(to_at)::timestamptz
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+ORDER BY o.paid_at, o.number;

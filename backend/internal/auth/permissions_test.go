@@ -186,3 +186,13 @@ func TestMoneyPermissions(t *testing.T) {
 		}
 	}
 }
+
+// Orders export for the CA (S9a-4e): owners, admins and finance.
+func TestOrdersExportPermissions(t *testing.T) {
+	want := map[string]bool{"owner": true, "admin": true, "finance": true, "operations": false, "editor": false, "viewer": false}
+	for role, w := range want {
+		if Can(role, PermOrdersExport) != w {
+			t.Errorf("Can(%s, orders.export) = %v, want %v", role, Can(role, PermOrdersExport), w)
+		}
+	}
+}
