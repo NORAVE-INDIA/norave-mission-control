@@ -204,6 +204,20 @@ WHERE r.status = 'processed' AND COALESCE(r.updated_at, r.created_at) >= sqlc.ar
 ORDER BY at DESC
 LIMIT 100;
 
+-- name: NewsRefundsFailed :many
+-- A refund the payment engine refused (13b-3d), until a later refund of the same order went through. It is news to
+-- everyone who sees money, the person who started it too: the money has not gone back, so someone sends it again.
+SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r.amount_paise::bigint AS amount_paise,
+       COALESCE(r.updated_at, r.created_at)::timestamptz AS at
+FROM commerce.refunds r JOIN commerce.orders o ON o.id = r.order_id
+WHERE r.status = 'failed' AND COALESCE(r.updated_at, r.created_at) >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM commerce.refunds d WHERE d.order_id = r.order_id AND d.status = 'processed')
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'refund_failed' AND s.item_key = r.id::text)
+ORDER BY at DESC
+LIMIT 100;
+
 -- name: NewsStoreCallsFailed :many
 -- A change to the store that gave up after its tries.
 SELECT x.id::text AS item_key, x.id::text AS row_id, x.dead_at::timestamptz AS at

@@ -30,6 +30,7 @@ The registry is `kinds` in `backend/internal/news/news.go`; each kind reads fact
 | `batch_milestone` | A batch goes ahead, or is fully reserved | Batches, `reservations` | batches.view | |
 | `batch_clock` | A batch's dispatch clock turns red (3 days) | Batches, `reservations` | batches.view | Loud |
 | `refund_made` | A refund went through (not one the person made) | Orders, `refund` | money.view | |
+| `refund_failed` | A refund the payment engine refused, until a later one of the same order goes through (13b-3d) | Orders, `refund` | money.view | Loud |
 | `store_call_failed` | A change to the store gave up | System, `details` | outbox.manage | Loud |
 | `amazon_difference` | A product newly differs from Amazon (not in a check the person ran) | Amazon, `differences` | amazon.view | |
 | `list_joins` | People joined a Notify me list (one per list per day) | Lists, `joins` | people.view | |
