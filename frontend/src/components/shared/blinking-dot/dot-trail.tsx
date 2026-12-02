@@ -11,8 +11,9 @@ import { TRAIL_ON } from "./config";
 const NEXT = { tab: "row", row: "part" } as const;
 /** How long the trail waits for the next dot to appear (the list loading, the sheet loading its order); another tap ends the wait. */
 const WAIT_MS = 6000;
+/** The base line draws in DRAW_S; the gradient head runs on for GLIDE_S (it reaches the target dot at DRAW_S). */
 const DRAW_S = 0.45;
-const HEAD = 0.22;
+const GLIDE_S = DRAW_S * 2;
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
 type Point = { x: number; y: number };
@@ -68,7 +69,7 @@ function nextDot(at: "row" | "part", before: Set<Element>, signal: AbortSignal) 
 }
 
 /**
- * Blinking Dot's trail (BD-2, after 21st.dev's Gradient Tracing, rebuilt on Motion with our tokens): a tap on a tab
+ * Blinking Dot's trail (BD-2, 21st.dev's Gradient Tracing made one shot, in our tokens): a tap on a tab
  * or row that holds a dot draws a thin line from that dot to the next one it leads to, once, then gives way to it.
  * One fixed layer over the page, hidden from screen readers and never in the way of a tap. Keyboard taps and reduced
  * motion get no trail; TRAIL_ON turns it off.
@@ -111,38 +112,43 @@ export function DotTrail() {
   );
 }
 
+/**
+ * Gradient Tracing (preetsuthar17 on 21st.dev), one shot: a faint base line drawing in, and the same line stroked by
+ * a moving gradient whose bright head runs ahead and fades into a tail. The head runs twice the distance in GLIDE_S,
+ * so it reaches the target dot at DRAW_S, as the base line completes, and the tail follows it in.
+ */
 function TrailLine({ trail, onDone }: { trail: Trail; onDone: () => void }) {
-  const fade = useId();
+  const glow = useId();
+  const { from, to } = trail;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
   return (
-    <motion.g initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ delay: DRAW_S + 0.2, duration: 0.25 }} onAnimationComplete={onDone}>
+    <motion.g initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ delay: GLIDE_S - 0.15, duration: 0.25 }} onAnimationComplete={onDone}>
       <defs>
-        <linearGradient id={fade} gradientUnits="userSpaceOnUse" x1={trail.from.x} y1={trail.from.y} x2={trail.to.x} y2={trail.to.y}>
-          <stop offset="0" stopColor="currentColor" stopOpacity={0} />
-          <stop offset="1" stopColor="currentColor" stopOpacity={0.35} />
-        </linearGradient>
+        <motion.linearGradient
+          id={glow}
+          gradientUnits="userSpaceOnUse"
+          initial={{ x1: from.x, y1: from.y, x2: from.x, y2: from.y }}
+          animate={{ x1: from.x + 2 * dx, y1: from.y + 2 * dy, x2: to.x, y2: to.y }}
+          transition={{ duration: GLIDE_S, ease: "linear" }}
+        >
+          <stop stopColor="currentColor" stopOpacity={0} />
+          <stop stopColor="currentColor" />
+          <stop offset="1" stopColor="currentColor" stopOpacity={0} />
+        </motion.linearGradient>
       </defs>
-      {/* The faint track fading in towards the target, and the bright head travelling along it. */}
-      <motion.path d={trail.d} fill="none" stroke={`url(#${fade})`} strokeWidth={1.5} strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: DRAW_S, ease: EASE_OUT }} />
-      <motion.path
-        d={trail.d}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2}
-        strokeLinecap="round"
-        initial={{ pathLength: HEAD, pathOffset: 0, opacity: 0.9 }}
-        animate={{ pathOffset: 1 - HEAD, opacity: [0.9, 0.9, 0] }}
-        transition={{ duration: DRAW_S, ease: EASE_OUT }}
-      />
+      <motion.path d={trail.d} fill="none" stroke="currentColor" strokeOpacity={0.2} strokeWidth={1.5} strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: DRAW_S, ease: "linear" }} />
+      <path d={trail.d} fill="none" stroke={`url(#${glow})`} strokeWidth={2} strokeLinecap="round" />
       {/* Where it lands: a ring that opens around the dot waiting there. */}
       <motion.circle
-        cx={trail.to.x}
-        cy={trail.to.y}
+        cx={to.x}
+        cy={to.y}
         fill="none"
         stroke="currentColor"
         strokeWidth={1.5}
         initial={{ r: 3, opacity: 0 }}
         animate={{ r: 12, opacity: [0, 0.6, 0] }}
-        transition={{ delay: DRAW_S * 0.8, duration: 0.4, ease: EASE_OUT }}
+        transition={{ delay: DRAW_S * 0.9, duration: 0.4, ease: EASE_OUT }}
       />
     </motion.g>
   );
