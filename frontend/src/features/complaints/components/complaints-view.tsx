@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
-import { MarkAllSeen, RowDot } from "@/features/news/components/news-bits";
+import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
 import { Pagination } from "@/components/shared/pagination";
 import { PillGroup } from "@/components/shared/pill-group";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
@@ -89,6 +89,7 @@ export function ComplaintsView() {
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <PillGroup label="Complaints by state" options={options} value={state} onChange={(v) => go({ state: v === "open" ? "" : v || "all", page: "" })} />
       </div>
+      {tickets.data ? <NewsElsewhere tab="/complaints" shown={tickets.data.items.map((t) => t.id)} onOpen={setOpen} /> : null}
       {tickets.isPending || pastEnd ? (
         <div className="border border-border">
           <EntityTableSkeleton columns={columns.length} />

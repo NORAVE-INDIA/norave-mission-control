@@ -1,6 +1,6 @@
 "use client";
 
-import { RowDot } from "@/features/news/components/news-bits";
+import { NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
 import { PackageSearch } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -90,6 +90,7 @@ export function AmazonProducts({ hasCheck, canCheck, onUpload }: { hasCheck: boo
           ))}
         </TabsList>
       </Tabs>
+      {list.data ? <NewsElsewhere tab="/amazon" shown={list.data.items.map((r) => r.product_id)} onOpen={(id) => router.push(`/amazon/products/${id}`)} /> : null}
       {list.isPending ? (
         <EntityTableSkeleton columns={4} />
       ) : list.error ? (

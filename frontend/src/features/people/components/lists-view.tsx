@@ -1,6 +1,6 @@
 "use client";
 
-import { MarkAllSeen, RowDot } from "@/features/news/components/news-bits";
+import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
 import { ListChecks } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -69,6 +69,7 @@ export function ListsView() {
   return (
     <>
       <PageHeader title="Lists" description="One list for every product or collection that is not open yet, and one for everyone who asked to hear of every new batch. Open one to see joins per day, download it or mark it as told." action={<MarkAllSeen tab="/lists" />} />
+      {all ? <NewsElsewhere tab="/lists" shown={shown.map(listValue)} onOpen={setOpen} /> : null}
       {lists.isPending ? (
         <div className="border border-border">
           <EntityTableSkeleton columns={6} />

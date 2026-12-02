@@ -1,6 +1,6 @@
 "use client";
 
-import { MarkAllSeen } from "@/features/news/components/news-bits";
+import { MarkAllSeen, NewsElsewhere } from "@/features/news/components/news-bits";
 import { Package, Plus, SearchX } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
@@ -98,6 +98,7 @@ export function ProductsView() {
         {notice}
       </p>
 
+      {data ? <NewsElsewhere tab="/products" shown={data.items.map((p) => p.id)} onOpen={(id) => router.push(`/products/${id}`)} /> : null}
       <div className={cn("border border-border", list.isFetching && !list.isPending && "opacity-70 transition-opacity")} aria-busy={list.isFetching}>
         {list.isPending ? (
           <EntityTableSkeleton columns={7} />

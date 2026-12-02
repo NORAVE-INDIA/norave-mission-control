@@ -1,8 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { NewsFeed } from "../api/schemas";
-import { NewsPart } from "./news-bits";
+import { NewsElsewhere, NewsPart } from "./news-bits";
 
 let data: NewsFeed | undefined;
 vi.mock("../api/hooks", () => ({ useNews: () => ({ data }), useMarkSeen: () => ({ mutate: vi.fn() }), useSeenAll: () => ({}) }));
@@ -30,5 +30,26 @@ describe("NewsPart", () => {
     data = { items: [], looked: {} };
     rerender(part("o2"));
     expect(screen.queryByRole("img")).toBeNull();
+  });
+});
+
+describe("NewsElsewhere", () => {
+  const sold = (n: number) => ({ ...request, kind: "stock_low", key: `s${n}`, tab: "/products", row: `p${n}`, part: "sizes", line: `Sold out: belt ${n}`, loud: false });
+
+  it("names the news on other pages only, three at most, and opens one", () => {
+    data = { items: [sold(1), sold(2), sold(3), sold(4), sold(5)], looked: {} };
+    const opened: string[] = [];
+    render(<NewsElsewhere tab="/products" shown={["p1"]} onOpen={(r) => opened.push(r)} />);
+    expect(screen.queryByText("Sold out: belt 1")).toBeNull();
+    expect(screen.getAllByRole("button")).toHaveLength(3);
+    expect(screen.getByText("And 1 more. Mark all seen clears them.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /belt 2/ }));
+    expect(opened).toEqual(["p2"]);
+  });
+
+  it("says nothing when every row with news is on this page", () => {
+    data = { items: [sold(1)], looked: {} };
+    const { container } = render(<NewsElsewhere tab="/products" shown={["p1"]} onOpen={() => {}} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

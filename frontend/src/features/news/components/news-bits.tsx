@@ -51,7 +51,8 @@ export function NewsPart({ row, part, dot = true, className, children }: { row: 
     // After the sheet has placed its own first focus, so this one is the one that stays.
     const later = setTimeout(() => {
       led.current = true;
-      el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      // A part taller than the screen shows its top, where its dot is, not its bottom.
+      el.scrollIntoView({ block: el.offsetHeight > window.innerHeight * 0.8 ? "start" : "nearest", behavior: "smooth" });
       if (!document.activeElement?.matches("input, textarea, [contenteditable='true']")) el.focus({ preventScroll: true });
     }, 120);
     return () => clearTimeout(later);
@@ -86,11 +87,43 @@ export function NewsPart({ row, part, dot = true, className, children }: { row: 
   const loud = shown.some((i) => i.loud);
   const blinking = items.length > 0;
   return (
-    <div ref={ref} tabIndex={has && dot ? -1 : undefined} className={className ? `relative outline-none ${className}` : "relative outline-none"}>
+    <div ref={ref} tabIndex={has && dot ? -1 : undefined} className={className ? `relative scroll-mt-44 outline-none ${className}` : "relative scroll-mt-44 outline-none"}>
       {has && dot ? (
         <BlinkingDot at="part" loud={loud} blinking={blinking} className="absolute top-5 right-4 sm:right-5" label={dotLabel({ count: shown.length, loud, blinking, lines: shown.map((i) => i.line) })} />
       ) : null}
       {children}
+    </div>
+  );
+}
+
+/** How many news lines a list names when they sit on its other pages. */
+const ELSEWHERE_MAX = 3;
+
+/**
+ * News whose rows are not on the page of the list being shown (an old order refunded, a product further down): one
+ * line each, the newest first, with its dot, and a tap opens it. Nothing when every row with news is on this page.
+ */
+export function NewsElsewhere({ tab, shown, onOpen }: { tab: string; shown: string[]; onOpen: (row: string) => void }) {
+  const { data } = useNews();
+  const here = new Set(shown);
+  const rows = new Map<string, NewsItem>();
+  for (const i of data?.items ?? []) if (i.tab === tab && !here.has(i.row) && !rows.has(i.row)) rows.set(i.row, i);
+  if (rows.size === 0) return null;
+  const first = [...rows.values()].slice(0, ELSEWHERE_MAX);
+  return (
+    <div className="mb-4 grid gap-1">
+      <p className="tracking-label text-[0.6rem] uppercase text-muted-foreground">New on other pages</p>
+      <ul className="grid">
+        {first.map((i) => (
+          <li key={i.row}>
+            <button type="button" onClick={() => onOpen(i.row)} className="inline-flex min-h-11 items-center gap-2 text-left text-sm text-foreground underline-offset-4 hover:underline sm:min-h-9">
+              {i.line}
+              <RowDot tab={tab} row={i.row} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {rows.size > first.length ? <p className="text-xs text-muted-foreground">{`And ${rows.size - first.length} more. Mark all seen clears them.`}</p> : null}
     </div>
   );
 }
