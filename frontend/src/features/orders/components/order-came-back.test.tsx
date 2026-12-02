@@ -82,7 +82,7 @@ describe("came back to us", () => {
     expect(screen.queryByRole("button")).toBeNull();
     expect(
       screen.getByText(
-        "Only owners, admins and operations send a parcel again.",
+        "Only owners, admins and operations send a parcel again, and only owners and admins refund it.",
       ),
     ).toBeInTheDocument();
     rerender(

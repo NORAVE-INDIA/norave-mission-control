@@ -320,7 +320,8 @@ export function CameBackPart({
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">
-            Only owners, admins and operations send a parcel again.
+            Only owners, admins and operations send a parcel again, and only
+            owners and admins refund it.
           </p>
         )}
         {back && allowed && !canRefund ? (
