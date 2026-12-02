@@ -23,8 +23,13 @@ func TestLiveTellsOrderMoments(t *testing.T) {
 	  RETURNING id::text, number`, e.prefix+randHex(4)+"@example.invalid").Scan(&id, &number); err != nil {
 		t.Fatalf("make a paid test order: %v", err)
 	}
-	if _, err := store.Exec(ctx, `INSERT INTO commerce.order_events (order_id, from_status, to_status, actor) VALUES ($1, 'pending_payment', 'paid', 'store')`, id); err != nil {
-		t.Fatalf("record the payment: %v", err)
+	owner := e.join(auth.RoleOwner)
+	// The store paid it; the owner packed it; a strange actor (36 dashes, not an id) "returned" it and must never
+	// break the page.
+	if _, err := store.Exec(ctx, `INSERT INTO commerce.order_events (order_id, from_status, to_status, actor) VALUES
+	    ($1, 'pending_payment', 'paid', 'store'), ($1, 'paid', 'packed', $2), ($1, 'shipped', 'returned', 'mc:' || repeat('-', 36))`,
+		id, "mc:"+owner.id); err != nil {
+		t.Fatalf("record the order's changes: %v", err)
 	}
 	feed := func(b *browser) string {
 		r := b.get("/v1/analytics/live")
@@ -37,8 +42,12 @@ func TestLiveTellsOrderMoments(t *testing.T) {
 		}
 		return strings.Join(lines, "\n")
 	}
-	if f := feed(e.join(auth.RoleOwner).b); !strings.Contains(f, "Test order "+number+" paid, ₹1,499") {
-		t.Errorf("the owner's feed has no paid line with the amount:\n%s", f)
+	f0 := feed(owner.b)
+	for _, want := range []string{"Test order " + number + " paid, ₹1,499", "Test order " + number + " packed by " + owner.name,
+		"Test order " + number + " marked as returned by a former team member"} {
+		if !strings.Contains(f0, want) {
+			t.Errorf("the owner's feed has no %q:\n%s", want, f0)
+		}
 	}
 	f := feed(e.join(auth.RoleViewer).b)
 	if !strings.Contains(f, "Test order "+number+" paid") || strings.Contains(f, number+" paid, ₹") {
