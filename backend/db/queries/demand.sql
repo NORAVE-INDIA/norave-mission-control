@@ -35,7 +35,9 @@ WITH ev AS (
          sum(ms) AS ms,
          count(DISTINCT visit_id) FILTER (WHERE name = 'size_pick') AS sizes,
          count(*) FILTER (WHERE name = 'list_join') AS joins,
-         count(*) FILTER (WHERE name = 'bag_add') AS bag_adds
+         count(*) FILTER (WHERE name = 'bag_add') AS bag_adds,
+         -- Visits that wanted it: put a size in the bag or joined its list, each visit once.
+         count(DISTINCT visit_id) FILTER (WHERE name IN ('bag_add', 'list_join')) AS wanted
   FROM ev WHERE COALESCE(slug, '') <> ''
   GROUP BY slug
 )
@@ -43,6 +45,10 @@ SELECT p.id::text AS id, p.slug::text AS slug, p.name::text AS name, p.sell_stat
        COALESCE(st.visits, 0)::bigint AS visits, COALESCE(st.ms, 0)::bigint AS ms,
        COALESCE(st.sizes, 0)::bigint AS sizes, COALESCE(st.joins, 0)::bigint AS joins,
        COALESCE(st.bag_adds, 0)::bigint AS bag_adds,
+       COALESCE(st.wanted, 0)::bigint AS wanted,
+       -- The main photo, for the Demand charts.
+       COALESCE((SELECT a.variants FROM catalog.product_images pi JOIN catalog.media_assets a ON a.id = pi.asset_id
+         WHERE pi.product_id = p.id AND pi.position = 0 LIMIT 1), '[]'::jsonb)::jsonb AS thumb_variants,
        -- Pieces reserved in the range (S8c): batch numbers held by a confirmed payment and still held.
        (SELECT count(*) FROM catalog.batch_pieces x JOIN catalog.batches b ON b.id = x.batch_id
          WHERE b.product_id = p.id AND x.state = 'held'
@@ -90,7 +96,8 @@ SELECT c.id::text AS id, c.slug::text AS slug, c.name::text AS name,
        (SELECT COALESCE(sum(ev.ms), 0) FROM ev WHERE ev.name = 'page_leave' AND ev.slug = c.slug)::bigint AS ms,
        (SELECT count(*) FROM ev WHERE ev.name = 'list_join'
           AND ((ev.list = 'collection' AND ev.slug = c.slug)
-            OR (ev.list = 'product' AND ev.slug IN (SELECT m.slug FROM members m WHERE m.collection_id = c.id))))::bigint AS joins
+            OR (ev.list = 'product' AND ev.slug IN (SELECT m.slug FROM members m WHERE m.collection_id = c.id))))::bigint AS joins,
+       COALESCE((SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.cover_asset_id), '[]'::jsonb)::jsonb AS thumb_variants
 FROM catalog.collections c
 WHERE c.status = 'active' AND c.deleted_at IS NULL
 ORDER BY 5 DESC, c.name, c.slug;

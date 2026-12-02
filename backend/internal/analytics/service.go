@@ -50,6 +50,8 @@ type Service struct {
 	now      func() time.Time
 	storeKey []byte // STORE_SECRETS_KEY, for the team device key; nil when the Vault is not set up
 	storeURL string // the store's public address, for team device links
+	// mediaBase is the public address of product photos, for the Demand charts; "" shows none.
+	mediaBase string
 
 	mu       sync.Mutex
 	names    Names
@@ -64,6 +66,15 @@ func NewService(d auth.DB, storeKey []byte, storeURL string, now func() time.Tim
 	}
 	return &Service{db: d, q: dbq.New(d), now: now, storeKey: storeKey, storeURL: strings.TrimRight(storeURL, "/")}
 }
+
+// WithMedia sets the public address of product photos, so Demand can show them.
+func (s *Service) WithMedia(base string) *Service {
+	s.mediaBase = base
+	return s
+}
+
+// thumbWidth is the photo width the Demand charts ask for: small, they are shown at most a few hundred wide.
+const thumbWidth = 320
 
 // Visit is one visit as every screen shows it.
 type Visit struct {

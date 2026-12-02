@@ -233,12 +233,16 @@ func pickOrig(raw []byte, want int) string {
 
 // imageURL is the public address of the picture closest to the width, or "" when there is none or the
 // media base address is not set.
-func (s *Service) imageURL(raw []byte, want int) string {
+func (s *Service) imageURL(raw []byte, want int) string { return ImageURL(s.mediaBase, raw, want) }
+
+// ImageURL is the public address of a media asset's uncropped picture closest to the width, or "" when there is none
+// or the media base address is not set. Other screens that show a product photo (Demand) use it too.
+func ImageURL(base string, raw []byte, want int) string {
 	key := pickOrig(raw, want)
-	if key == "" || s.mediaBase == "" {
+	if key == "" || base == "" {
 		return ""
 	}
-	return media.PublicURL(s.mediaBase, key)
+	return media.PublicURL(base, key)
 }
 
 func (s *Service) imageURLPtr(raw []byte, want int) *string { //nolint:unparam // the width stays at the call site, like imageURL

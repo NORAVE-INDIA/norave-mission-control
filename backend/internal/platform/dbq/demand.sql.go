@@ -302,7 +302,8 @@ SELECT c.id::text AS id, c.slug::text AS slug, c.name::text AS name,
        (SELECT COALESCE(sum(ev.ms), 0) FROM ev WHERE ev.name = 'page_leave' AND ev.slug = c.slug)::bigint AS ms,
        (SELECT count(*) FROM ev WHERE ev.name = 'list_join'
           AND ((ev.list = 'collection' AND ev.slug = c.slug)
-            OR (ev.list = 'product' AND ev.slug IN (SELECT m.slug FROM members m WHERE m.collection_id = c.id))))::bigint AS joins
+            OR (ev.list = 'product' AND ev.slug IN (SELECT m.slug FROM members m WHERE m.collection_id = c.id))))::bigint AS joins,
+       COALESCE((SELECT a.variants FROM catalog.media_assets a WHERE a.id = c.cover_asset_id), '[]'::jsonb)::jsonb AS thumb_variants
 FROM catalog.collections c
 WHERE c.status = 'active' AND c.deleted_at IS NULL
 ORDER BY 5 DESC, c.name, c.slug
@@ -322,6 +323,7 @@ type DemandCollectionsRow struct {
 	ProductVisits int64  `json:"product_visits"`
 	Ms            int64  `json:"ms"`
 	Joins         int64  `json:"joins"`
+	ThumbVariants []byte `json:"thumb_variants"`
 }
 
 // Every active collection with its live pieces, the visits that opened it, the visits that went on to one of its
@@ -344,6 +346,7 @@ func (q *Queries) DemandCollections(ctx context.Context, arg DemandCollectionsPa
 			&i.ProductVisits,
 			&i.Ms,
 			&i.Joins,
+			&i.ThumbVariants,
 		); err != nil {
 			return nil, err
 		}
@@ -432,7 +435,9 @@ WITH ev AS (
          sum(ms) AS ms,
          count(DISTINCT visit_id) FILTER (WHERE name = 'size_pick') AS sizes,
          count(*) FILTER (WHERE name = 'list_join') AS joins,
-         count(*) FILTER (WHERE name = 'bag_add') AS bag_adds
+         count(*) FILTER (WHERE name = 'bag_add') AS bag_adds,
+         -- Visits that wanted it: put a size in the bag or joined its list, each visit once.
+         count(DISTINCT visit_id) FILTER (WHERE name IN ('bag_add', 'list_join')) AS wanted
   FROM ev WHERE COALESCE(slug, '') <> ''
   GROUP BY slug
 )
@@ -440,6 +445,10 @@ SELECT p.id::text AS id, p.slug::text AS slug, p.name::text AS name, p.sell_stat
        COALESCE(st.visits, 0)::bigint AS visits, COALESCE(st.ms, 0)::bigint AS ms,
        COALESCE(st.sizes, 0)::bigint AS sizes, COALESCE(st.joins, 0)::bigint AS joins,
        COALESCE(st.bag_adds, 0)::bigint AS bag_adds,
+       COALESCE(st.wanted, 0)::bigint AS wanted,
+       -- The main photo, for the Demand charts.
+       COALESCE((SELECT a.variants FROM catalog.product_images pi JOIN catalog.media_assets a ON a.id = pi.asset_id
+         WHERE pi.product_id = p.id AND pi.position = 0 LIMIT 1), '[]'::jsonb)::jsonb AS thumb_variants,
        -- Pieces reserved in the range (S8c): batch numbers held by a confirmed payment and still held.
        (SELECT count(*) FROM catalog.batch_pieces x JOIN catalog.batches b ON b.id = x.batch_id
          WHERE b.product_id = p.id AND x.state = 'held'
@@ -463,17 +472,19 @@ type DemandProductsParams struct {
 }
 
 type DemandProductsRow struct {
-	ID        string `json:"id"`
-	Slug      string `json:"slug"`
-	Name      string `json:"name"`
-	SellState string `json:"sell_state"`
-	Visits    int64  `json:"visits"`
-	Ms        int64  `json:"ms"`
-	Sizes     int64  `json:"sizes"`
-	Joins     int64  `json:"joins"`
-	BagAdds   int64  `json:"bag_adds"`
-	Reserved  int64  `json:"reserved"`
-	Paid      int64  `json:"paid"`
+	ID            string `json:"id"`
+	Slug          string `json:"slug"`
+	Name          string `json:"name"`
+	SellState     string `json:"sell_state"`
+	Visits        int64  `json:"visits"`
+	Ms            int64  `json:"ms"`
+	Sizes         int64  `json:"sizes"`
+	Joins         int64  `json:"joins"`
+	BagAdds       int64  `json:"bag_adds"`
+	Wanted        int64  `json:"wanted"`
+	ThumbVariants []byte `json:"thumb_variants"`
+	Reserved      int64  `json:"reserved"`
+	Paid          int64  `json:"paid"`
 }
 
 // Every live product, also those nobody opened, with what people did on it.
@@ -496,6 +507,8 @@ func (q *Queries) DemandProducts(ctx context.Context, arg DemandProductsParams) 
 			&i.Sizes,
 			&i.Joins,
 			&i.BagAdds,
+			&i.Wanted,
+			&i.ThumbVariants,
 			&i.Reserved,
 			&i.Paid,
 		); err != nil {
