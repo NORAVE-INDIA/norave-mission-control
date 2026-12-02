@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
-import { cancelledSchema, countsSchema, todaySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema } from "./schemas";
+import { cancelledSchema, countsSchema, todaySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema } from "./schemas";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -107,6 +107,15 @@ export function useCancelOrder() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/cancel`, { reason }, cancelledSchema),
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
+/** Batch day (13b-4): packs the chosen orders into the same kind of box, each on its own; answers each one's outcome. */
+export function usePackMany() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { orders: { id: string; version: number }[]; box: BoxBody }) => apiSend("POST", "/v1/orders/pack-many", body, packManySchema),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
