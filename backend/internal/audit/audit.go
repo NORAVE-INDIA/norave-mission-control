@@ -41,6 +41,7 @@ const (
 	ActionParcelCameBack      = "order.came_back"
 	ActionParcelSentAgain     = "order.sent_again"
 	ActionParcelMarkWithdrawn = "order.came_back_withdrawn"
+	ActionOrderReturned       = "order.returned_refunded"
 	ActionOrderShipped        = "order.shipped"
 	ActionOrderDelivered      = "order.delivered"
 	ActionTrackingCorrected   = "order.tracking_corrected"

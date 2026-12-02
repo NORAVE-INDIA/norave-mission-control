@@ -217,7 +217,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
             <TicketsPart order={o} />
             <NewsPart row={o.id} part="parcel">
               <FulfilPart key={o.id} order={o} onDone={showDone} />
-              <CameBackPart order={o} allowed={can("orders.fulfil")} onDone={showDone} />
+              <CameBackPart order={o} allowed={can("orders.fulfil")} canRefund={can("orders.refund")} onDone={showDone} />
             </NewsPart>
             <InvoicePart order={o} />
             <LabelsPart order={o} />
