@@ -488,11 +488,12 @@ func (q *Queries) NewsParcelProblems(ctx context.Context, arg NewsParcelProblems
 
 const newsParcelsLong = `-- name: NewsParcelsLong :many
 SELECT (o.id::text || '-' || to_char(o.shipped_at AT TIME ZONE 'Asia/Kolkata', 'YYYYMMDD'))::text AS item_key, o.id::text AS row_id,
-       o.number::text AS number, (o.shipped_at + make_interval(days => r.days))::timestamptz AS at
+       o.number::text AS number,
+       (((o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date + r.days)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
 FROM commerce.orders o
 CROSS JOIN (SELECT COALESCE((SELECT road_days FROM ops.delivery_settings ORDER BY version DESC LIMIT 1), 7) AS days) r
-WHERE o.status = 'shipped' AND o.shipped_at < now() - make_interval(days => r.days)
-  AND o.shipped_at + make_interval(days => r.days) >= $1::timestamptz
+WHERE o.status = 'shipped' AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - (o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date) >= r.days
+  AND (((o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date + r.days)::timestamp AT TIME ZONE 'Asia/Kolkata') >= $1::timestamptz
   AND ($2::bool OR NOT o.is_test)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = $3::uuid AND s.kind = 'parcel_long'
@@ -514,7 +515,8 @@ type NewsParcelsLongRow struct {
 	At      time.Time `json:"at"`
 }
 
-// A parcel on its way past the line in Sales, Delivery without a delivery (13b-3a), once per dispatch.
+// A parcel on its way that reached the line in Sales, Delivery in whole IST days without a delivery (13b-3a), once
+// per dispatch.
 func (q *Queries) NewsParcelsLong(ctx context.Context, arg NewsParcelsLongParams) ([]NewsParcelsLongRow, error) {
 	rows, err := q.db.Query(ctx, newsParcelsLong, arg.Since, arg.WithTest, arg.StaffID)
 	if err != nil {

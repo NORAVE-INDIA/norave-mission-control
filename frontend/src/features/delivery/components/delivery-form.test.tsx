@@ -99,12 +99,10 @@ describe("DeliveryForm", () => {
     const user = userEvent.setup();
     const { calls } = stubApi([() => error(422, "VALIDATION", "Please check the highlighted fields.", { road_days: "Use 3 to 30 days." })]);
     show(true);
-    const road = screen.getByLabelText("After");
-    await user.clear(road);
-    await user.type(road, "2");
+    // A cleared box is sent as 0, which the server refuses: it never quietly falls back to 7.
+    await user.clear(screen.getByLabelText("After"));
     await user.click(screen.getByRole("button", { name: /save/i }));
     expect(await screen.findByText("Use 3 to 30 days.")).toBeInTheDocument();
-    expect(JSON.parse(String(calls[0].init.body))).toMatchObject({ road_days: 2 });
+    expect(JSON.parse(String(calls[0].init.body))).toMatchObject({ road_days: 0 });
   });
 });
-

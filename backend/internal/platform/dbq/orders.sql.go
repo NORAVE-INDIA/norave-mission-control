@@ -1338,9 +1338,9 @@ SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name,
        d.leave_by::date AS leave_by, COALESCE(d.waiting, false)::bool AS waiting, COALESCE(d.waiting_batch, 0)::int AS waiting_batch,
        COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb, o.shipped_at, o.delivered_at,
        COALESCE(h.reason, '')::text AS hold_reason, cr.requested_at AS cancel_requested_at,
-       -- Long on the road (13b-3a): IST days since it left us, and whether that passed the line in Sales, Delivery.
+       -- Long on the road (13b-3a): IST days since it left us, and whether that reached the line in Sales, Delivery (the
        COALESCE(CASE WHEN o.status = 'shipped' THEN (now() AT TIME ZONE 'Asia/Kolkata')::date - (o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date END, 0)::int AS road_days,
-       (o.status = 'shipped' AND o.shipped_at < now() - make_interval(days => COALESCE(rd.days, 7)))::bool AS long_on_road,
+       (o.status = 'shipped' AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - (o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date) >= COALESCE(rd.days, 7))::bool AS long_on_road,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.orders o
 LEFT JOIN (SELECT road_days AS days FROM ops.delivery_settings ORDER BY version DESC LIMIT 1) rd ON true
@@ -1410,6 +1410,7 @@ type OrdersListRow struct {
 // address copy and phone are read only for people with orders.view_contact, the service leaves them out otherwise.
 // One page of orders, newest first. status is optional (NULL means all); q matches the order number, and the email
 // or the name on the order only when contact is true (people who may see them), so a search never reveals them.
+// same whole-day count everywhere: this list, the dashboard tile and the Blinking Dot).
 // A hold counts only while the order has not left us (13b-2a).
 // The shopper's open request to cancel (S10a1-2): its own list, and To pack leaves those orders out.
 // When the order should leave us (its latest line date), and whether a pre-order piece waits for its batch to arrive.
@@ -1497,7 +1498,7 @@ SELECT
     COALESCE((SELECT (SELECT d FROM today) - min((paid_at AT TIME ZONE 'Asia/Kolkata')::date) FROM queue), 0)::int AS oldest_wait_days,
     (SELECT count(*) FROM queue WHERE leave_by < (SELECT d FROM today))::int AS late,
     (SELECT count(*) FROM commerce.orders o WHERE o.status = 'shipped'
-       AND o.shipped_at < now() - make_interval(days => (SELECT road_days FROM road)))::int AS on_road_long,
+       AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - (o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date) >= (SELECT road_days FROM road))::int AS on_road_long,
     (SELECT road_days FROM road)::int AS road_days,
     (SELECT count(*) FROM refunded)::int AS refunds,
     (SELECT COALESCE(sum(amount_paise), 0) FROM refunded)::bigint AS refunds_paise

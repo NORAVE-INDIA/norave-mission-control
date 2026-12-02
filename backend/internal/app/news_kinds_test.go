@@ -1,8 +1,15 @@
 package app_test
 
 import (
+	"context"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/joho/godotenv"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 )
 
 // Blinking Dot's low stock rule (BD-3): news comes only for the movement that takes a size to its low stock line, and
@@ -39,5 +46,71 @@ func TestNewsStockLowCrossesTheLineOnce(t *testing.T) {
 	want := []string{"Sold out: " + c.name("low belt") + ", size M", "Low stock: " + c.name("low belt") + ", size M, 2 left"}
 	if strings.Join(lines, " | ") != strings.Join(want, " | ") {
 		t.Errorf("stock news %q, want %q (newest first)", lines, want)
+	}
+}
+
+// Long on the road (13b-3a): a parcel on its way for the line's whole IST days (7 by default) is marked on On its way
+// and is a Blinking Dot; one that left two days ago is neither.
+func TestNewsParcelLongOnTheRoad(t *testing.T) {
+	e := newEnv(t)
+	storeEnv, err := godotenv.Read(filepath.Join("..", "..", "..", "..", "norave-store", "backend", ".env"))
+	if err != nil || storeEnv["MIGRATION_DATABASE_URL"] == "" {
+		t.Skip("the store's .env is needed to make test orders")
+	}
+	ctx := context.Background()
+	store, err := pgx.Connect(ctx, storeEnv["MIGRATION_DATABASE_URL"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close(context.Background()) })
+	owner := e.join(auth.RoleOwner)
+	// News starts the day a person joined: this test member "joined" a month ago, so an older dispatch can be news.
+	e.exec(`UPDATE admin.staff_users SET created_at = now() - interval '30 days' WHERE id = $1::uuid`, owner.id)
+	line := e.queryInt(`SELECT road_days FROM ops.delivery_settings ORDER BY version DESC LIMIT 1`)
+
+	shipped := func(daysAgo int) string {
+		var id string
+		if err := store.QueryRow(ctx, `INSERT INTO commerce.orders (email, status, subtotal_paise, total_paise, is_test, paid_at, pay_engine, pay_mode,
+		    ship_name, ship_phone, ship_line1, ship_city, ship_state_code, ship_pincode, shipped_at, courier, awb)
+		  VALUES ($1, 'shipped', 149900, 149900, true, now() - make_interval(days => $2 + 2), 'simulator', 'test', 'Test Shopper', '+919876543210',
+		    '1 Test Road', 'Test City', '07', '110001', now() - make_interval(days => $2), 'DTDC', $3)
+		  RETURNING id::text`, e.prefix+randHex(4)+"@example.invalid", daysAgo, "TEST"+strings.ToUpper(randHex(5))).Scan(&id); err != nil {
+			t.Fatalf("make a shipped test order: %v", err)
+		}
+		// Orders are never deleted: once checked, it is delivered so it never stays long on the road on development.
+		t.Cleanup(func() {
+			_, _ = store.Exec(context.Background(), `UPDATE commerce.orders SET status = 'delivered', delivered_at = now() WHERE id = $1::uuid`, id)
+		})
+		return id
+	}
+	long, fresh := shipped(line+1), shipped(2)
+
+	r := owner.b.get("/v1/news")
+	mustCode(t, "news", r, 200, "")
+	got := map[string]string{}
+	for _, it := range r.arr("items") {
+		m := it.(map[string]any)
+		if m["kind"] == "parcel_long" {
+			got[m["row"].(string)] = m["line"].(string)
+		}
+	}
+	if !strings.HasSuffix(got[long], " is long on the road") || got[fresh] != "" {
+		t.Errorf("parcel_long news %v: want the order %d days out, not the one 2 days out", got, line+1)
+	}
+
+	list := owner.b.get("/v1/orders?status=shipped&size=100")
+	mustCode(t, "on its way", list, 200, "")
+	for _, it := range list.arr("items") {
+		m := it.(map[string]any)
+		switch m["id"] {
+		case long:
+			if m["long_on_road"] != true || m["road_days"] != float64(line+1) {
+				t.Errorf("long one: long_on_road %v, road_days %v", m["long_on_road"], m["road_days"])
+			}
+		case fresh:
+			if m["long_on_road"] != false || m["road_days"] != 2.0 {
+				t.Errorf("fresh one: long_on_road %v, road_days %v", m["long_on_road"], m["road_days"])
+			}
+		}
 	}
 }

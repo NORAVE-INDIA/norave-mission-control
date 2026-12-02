@@ -107,13 +107,15 @@ ORDER BY e.at DESC
 LIMIT 100;
 
 -- name: NewsParcelsLong :many
--- A parcel on its way past the line in Sales, Delivery without a delivery (13b-3a), once per dispatch.
+-- A parcel on its way that reached the line in Sales, Delivery in whole IST days without a delivery (13b-3a), once
+-- per dispatch.
 SELECT (o.id::text || '-' || to_char(o.shipped_at AT TIME ZONE 'Asia/Kolkata', 'YYYYMMDD'))::text AS item_key, o.id::text AS row_id,
-       o.number::text AS number, (o.shipped_at + make_interval(days => r.days))::timestamptz AS at
+       o.number::text AS number,
+       (((o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date + r.days)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
 FROM commerce.orders o
 CROSS JOIN (SELECT COALESCE((SELECT road_days FROM ops.delivery_settings ORDER BY version DESC LIMIT 1), 7) AS days) r
-WHERE o.status = 'shipped' AND o.shipped_at < now() - make_interval(days => r.days)
-  AND o.shipped_at + make_interval(days => r.days) >= sqlc.arg(since)::timestamptz
+WHERE o.status = 'shipped' AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - (o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date) >= r.days
+  AND (((o.shipped_at AT TIME ZONE 'Asia/Kolkata')::date + r.days)::timestamp AT TIME ZONE 'Asia/Kolkata') >= sqlc.arg(since)::timestamptz
   AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'parcel_long'
