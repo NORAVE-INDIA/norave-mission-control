@@ -1,5 +1,6 @@
 "use client";
 
+import { NewsPart } from "@/features/news/components/news-bits";
 import Link from "next/link";
 import { Suspense, useState } from "react";
 import { BellRing, Bookmark, Hash, History, Ruler } from "lucide-react";
@@ -119,6 +120,7 @@ export function BatchDetailView({ id }: { id: string }) {
         </p>
       ) : null}
       <div className="flex flex-col gap-6">
+        <NewsPart row={b.id} part="reservations">
         <Panel title="Reservations" icon={Bookmark}>
           <dl className="grid gap-5 sm:grid-cols-4">
             <Fact label="State">
@@ -159,6 +161,7 @@ export function BatchDetailView({ id }: { id: string }) {
             </Link>
           </p>
         </Panel>
+        </NewsPart>
 
         {b.state === "planned" || b.state === "open" ? (
           <Panel title="Notify me list" icon={BellRing} description="People who asked to hear when this piece opens.">

@@ -1,5 +1,6 @@
 "use client";
 
+import { NewsElsewhere, NewsPart } from "@/features/news/components/news-bits";
 import { Download, FileCheck2, Landmark, ReceiptText, Scale } from "lucide-react";
 import { useId } from "react";
 
@@ -267,6 +268,8 @@ export function GstReturnsView() {
           </div>
         }
       />
+      {/* A return falling due (Blinking Dot) in a month not shown is named here; its own month carries the dot. */}
+      <NewsElsewhere tab="/invoices/gst-returns" title="Due in another month" shown={[month]} onOpen={(m) => go({ month: m })} />
       {download.error ? (
         <p role="alert" className="mb-4 text-sm text-danger">
           {errorMessage(download.error)}
@@ -285,7 +288,9 @@ export function GstReturnsView() {
         </div>
       ) : (
         <div className={cn("transition-opacity", data.isPlaceholderData && "opacity-60")}>
-          <MonthReturn r={data.data} />
+          <NewsPart row={month} part="return">
+            <MonthReturn r={data.data} />
+          </NewsPart>
         </div>
       )}
     </>

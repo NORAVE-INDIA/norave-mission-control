@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { TOPIC_WORDS } from "@/features/complaints/api/schemas";
 import { useSession } from "@/features/auth/components/session-provider";
+import { NewsPart } from "@/features/news/components/news-bits";
 import { formatStamp } from "@/lib/format";
 
 import { useOrderAction } from "../api/hooks";
@@ -82,6 +83,7 @@ export function RequestPart({ order, onAccept, onDone }: { order: OrderDetail; o
   const open = order.cancel_requests.find((r) => r.state === "open");
   const past = order.cancel_requests.filter((r) => r.state !== "open");
   return (
+    <NewsPart row={order.id} part="cancel-request">
     <section aria-label="Requests to cancel" className="border-b border-border p-4 sm:p-5">
       <h3 className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
         <TitleIcon icon={Undo2} />
@@ -127,6 +129,7 @@ export function RequestPart({ order, onAccept, onDone }: { order: OrderDetail; o
       ) : null}
       {keeping ? <KeepForm order={order} onClose={() => setKeeping(false)} onDone={onDone} /> : null}
     </section>
+    </NewsPart>
   );
 }
 
