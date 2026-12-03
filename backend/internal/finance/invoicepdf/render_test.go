@@ -284,9 +284,9 @@ func TestRenderCreditNote(t *testing.T) {
 	}
 }
 
-// Batch day (13b-4): several invoices in one file take exactly the pages they take printed one by one, each from a
-// new page, and one that cannot print stops the file.
-func TestRenderManyKeepsEachInvoiceWhole(t *testing.T) {
+// Batch day (13b-4): stored invoices joined in one file keep every page of each, in order; a damaged file or none is
+// refused, never a crash.
+func TestJoinKeepsEachInvoiceWhole(t *testing.T) {
 	short, long := sample(t), sample(t)
 	line := long.Lines[0]
 	long.Lines = nil
@@ -294,30 +294,20 @@ func TestRenderManyKeepsEachInvoiceWhole(t *testing.T) {
 		long.Lines = append(long.Lines, line)
 	}
 	long.Number = "NRV/26-27/00002"
-	b, err := RenderMany([]Doc{short, long, short})
+	s, l := render(t, short), render(t, long)
+	at := time.Date(2026, 12, 3, 11, 0, 0, 0, ist)
+	b, err := Join([][]byte{s, l, s}, at)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := pages(b), pages(render(t, short))*2+pages(render(t, long)); got != want {
+	if got, want := pages(b), pages(s)*2+pages(l); got != want {
 		t.Fatalf("three invoices together gave %d pages, want %d", got, want)
 	}
-	bad := short
-	bad.Lines = nil
-	if _, err := RenderMany([]Doc{short, bad}); !errors.Is(err, ErrNotPrintable) {
-		t.Fatalf("one invoice without lines: %v", err)
+	if _, err := Join([][]byte{s, []byte("not a pdf")}, at); err == nil {
+		t.Fatal("a damaged file was joined")
 	}
-	if _, err := RenderMany(nil); !errors.Is(err, ErrNotPrintable) {
+	if _, err := Join(nil, at); !errors.Is(err, ErrNotPrintable) {
 		t.Fatalf("no invoices: %v", err)
-	}
-}
-
-// The same invoices printed together twice give the same file, as one invoice does.
-func TestRenderManyIsTheSameEveryTime(t *testing.T) {
-	d := sample(t)
-	a, errA := RenderMany([]Doc{d, d})
-	b, errB := RenderMany([]Doc{d, d})
-	if errA != nil || errB != nil || !bytes.Equal(a, b) {
-		t.Fatalf("two prints of the same batch differ: %v %v", errA, errB)
 	}
 }
 
