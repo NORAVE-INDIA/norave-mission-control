@@ -4,6 +4,8 @@ import { TopBar } from "@/components/shell/top-bar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { SessionProvider } from "@/features/auth/components/session-provider";
 import { LiveUpdates } from "@/features/live/live-updates";
+import { HandheldScanner } from "@/features/search/components/handheld-scanner";
+import { SearchBar } from "@/features/search/components/search-bar";
 
 export default function DashboardLayout({ children }: LayoutProps<"/">) {
   return (
@@ -24,6 +26,8 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
         </SidebarInset>
         <DotTrail />
         <LiveUpdates />
+        <SearchBar />
+        <HandheldScanner />
       </SidebarProvider>
     </SessionProvider>
   );

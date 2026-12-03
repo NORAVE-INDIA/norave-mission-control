@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+
+import { NAV } from "@/components/shell/nav";
+
+import { fuzzyScore, MIN_SCORE } from "./fuzzy";
+import { flatten, searchPages } from "./page-search";
+
+const all = () => true;
+const titles = (rows: { title: string }[]) => rows.map((r) => r.title);
+
+describe("fuzzyScore", () => {
+  it("forgives a typo or half a word", () => {
+    expect(fuzzyScore("navigaton", ["Navigation"])).toBeGreaterThanOrEqual(MIN_SCORE);
+    expect(fuzzyScore("chelsae", ["Classic Chelsea Boot"])).toBeGreaterThanOrEqual(MIN_SCORE);
+    expect(fuzzyScore("invo", ["Invoices"])).toBeGreaterThan(0.9);
+  });
+
+  it("does not match what is not alike", () => {
+    expect(fuzzyScore("wallet", ["Navigation"])).toBeLessThan(MIN_SCORE);
+    expect(fuzzyScore("a", ["Audit log"])).toBe(0);
+  });
+
+  it("ignores case and accents", () => {
+    expect(fuzzyScore("norave", ["NORAVÉ brand"])).toBeGreaterThan(0.9);
+  });
+});
+
+describe("searchPages", () => {
+  it("finds a menu page by name, with a typo", () => {
+    expect(titles(searchPages("invoces", NAV, all))).toContain("Invoices");
+  });
+
+  it("finds a card inside a page, nested under its page", () => {
+    const site = searchPages("announcement", NAV, all).find((r) => r.title === "Site content");
+    expect(site?.children.map((c) => c.href)).toEqual(["/site#announcement"]);
+  });
+
+  it("finds a card by its other words", () => {
+    const site = searchPages("maintenance", NAV, all).find((r) => r.title === "Site content");
+    expect(site?.children[0]?.title).toBe("Store mode");
+  });
+
+  it("shows a card reached by two menu items once", () => {
+    const rows = flatten([{ rows: searchPages("navigation", NAV, all) }]);
+    expect(rows.filter((r) => r.href === "/site#menu")).toHaveLength(1);
+  });
+
+  it("never shows a page the role may not open", () => {
+    const rows = searchPages("vault", NAV, (p) => p !== "vault.view");
+    expect(titles(rows)).not.toContain("Vault");
+  });
+
+  it("skips items that are not built yet", () => {
+    expect(titles(searchPages("expenses", NAV, all))).not.toContain("Expenses");
+  });
+
+  it("finds a card of the page open now that the menu does not list", () => {
+    const rows = searchPages("sizes and stock", NAV, all, { path: "/products", parts: [{ id: "stock", title: "Sizes and stock" }] });
+    expect(rows.find((r) => r.title === "Products")?.children[0]?.href).toBe("/products#stock");
+  });
+});

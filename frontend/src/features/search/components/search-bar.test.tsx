@@ -1,0 +1,83 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const push = vi.fn();
+let allowed: (p: string) => boolean = () => true;
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/" }));
+vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => ({ can: (p: string) => allowed(p) }) }));
+vi.mock("@/components/shared/barcode-scanner", () => ({ BarcodeScanner: () => null }));
+
+import { openSearch } from "../lib/open-search";
+import { SearchBar } from "./search-bar";
+
+const groups = {
+  groups: [
+    {
+      kind: "products",
+      label: "Products",
+      hits: [{ id: "p1", title: "Ranch Felt Cowboy Hat", subtitle: "Live", href: "/products/p1", children: [{ id: "v1", title: "M", subtitle: "NRV-HAT-M", href: "/products/p1#variants", children: [] }] }],
+    },
+  ],
+};
+
+function setup() {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <SearchBar />
+    </QueryClientProvider>,
+  );
+  return userEvent.setup();
+}
+
+beforeEach(() => {
+  push.mockClear();
+  allowed = () => true;
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(groups), { status: 200 }))));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("SearchBar", () => {
+  it("opens with Ctrl K and finds records with their sizes nested under them", async () => {
+    const user = setup();
+    await user.keyboard("{Control>}k{/Control}");
+    await user.type(await screen.findByRole("combobox"), "ranch");
+    const product = await screen.findByRole("option", { name: /Ranch Felt Cowboy Hat/ });
+    expect(screen.getByRole("option", { name: /NRV-HAT-M/ })).toBeInTheDocument();
+    expect(product).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("moves with the arrows and opens with Enter", async () => {
+    const user = setup();
+    act(() => openSearch());
+    await user.type(await screen.findByRole("combobox"), "ranch");
+    await screen.findByRole("option", { name: /NRV-HAT-M/ });
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(push).toHaveBeenCalledWith("/products/p1#variants");
+  });
+
+  it("finds a card inside a page, nested under its page, with a typo", async () => {
+    const user = setup();
+    act(() => openSearch());
+    await user.type(await screen.findByRole("combobox"), "anouncement");
+    const pages = await screen.findByRole("group", { name: "Pages" });
+    expect(within(pages).getByRole("option", { name: /^Site content/ })).toBeInTheDocument();
+    expect(within(pages).getByRole("option", { name: /Announcement bar/ })).toBeInTheDocument();
+  });
+
+  it("never lists a page the role may not open", async () => {
+    allowed = (p) => p !== "vault.view";
+    const user = setup();
+    act(() => openSearch());
+    await user.type(await screen.findByRole("combobox"), "vault");
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Pages" })).not.toBeInTheDocument());
+  });
+
+  it("offers a typed barcode first", async () => {
+    const user = setup();
+    act(() => openSearch());
+    await user.type(await screen.findByRole("combobox"), "2000000000015");
+    expect(await screen.findByRole("option", { name: /Open the size with barcode 2 000000 000015/ })).toBeInTheDocument();
+  });
+});

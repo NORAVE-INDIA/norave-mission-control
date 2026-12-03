@@ -1,9 +1,12 @@
-import { ArrowUpRight } from "lucide-react";
+"use client";
+
+import { ArrowUpRight, ScanBarcode, Search } from "lucide-react";
 
 import { UserMenu } from "@/components/shell/user-menu";
 import { ThemeSwitch } from "@/components/shared/theme-switch";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { MenuNews } from "@/features/news/components/news-bits";
+import { openSearch } from "@/features/search/lib/open-search";
 import { env } from "@/lib/env";
 
 export function TopBar() {
@@ -14,7 +17,24 @@ export function TopBar() {
         <MenuNews />
       </span>
       <span className="tracking-wordmark font-display text-xs uppercase text-ink md:hidden">NORAVÉ</span>
-      <div className="ml-auto flex items-center gap-2">
+      <button
+        type="button"
+        onClick={() => openSearch()}
+        aria-label="Search, or press Control K"
+        className="ml-1 hidden h-9 w-full max-w-xs items-center gap-2 border border-border px-3 text-sm text-muted-foreground hover:border-foreground/30 hover:text-foreground md:flex"
+      >
+        <Search aria-hidden className="size-4" strokeWidth={1.5} />
+        <span className="flex-1 text-left">Search</span>
+        <kbd className="font-sans text-xs">Ctrl K</kbd>
+      </button>
+      <div className="ml-auto flex items-center gap-1 sm:gap-2">
+        <button type="button" onClick={() => openSearch()} aria-label="Search" className="inline-flex size-11 items-center justify-center text-muted-foreground hover:text-foreground md:hidden">
+          <Search aria-hidden className="size-5" strokeWidth={1.5} />
+        </button>
+        <button type="button" onClick={() => openSearch({ scan: true })} aria-label="Scan a barcode" className="inline-flex size-11 items-center justify-center gap-1.5 text-sm text-muted-foreground hover:text-foreground md:h-9 md:w-auto md:px-2">
+          <ScanBarcode aria-hidden className="size-5 md:size-4" strokeWidth={1.5} />
+          <span className="hidden md:inline">Scan</span>
+        </button>
         <a
           href={env.NEXT_PUBLIC_STORE_URL}
           target="_blank"
