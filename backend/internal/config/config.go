@@ -78,6 +78,10 @@ type Config struct {
 	StoreInternalURL string
 	// StorePublicURL (STORE_PUBLIC_URL) is the address shoppers use for the store. Preview links open on it.
 	StorePublicURL string
+	// LiveNotifyURL (LIVE_NOTIFY_URL) is norave-live's /notify address and LiveSecret (LIVE_SECRET) its secret (S12g).
+	// Both empty: no live notes, screens load as before.
+	LiveNotifyURL string
+	LiveSecret    string
 }
 
 // MediaConfigured reports whether every R2 setting needed for media is present.
@@ -408,6 +412,17 @@ func (c *Config) loadStoreCalls(getenv func(string) string) []error {
 			errs = append(errs, fmt.Errorf("STORE_INTERNAL_URL must be an origin like https://host[:port]"))
 		case !c.IsDev() && u.Scheme != "https":
 			errs = append(errs, fmt.Errorf("STORE_INTERNAL_URL must use https outside development"))
+		}
+	}
+	c.LiveNotifyURL = strings.TrimSpace(getenv("LIVE_NOTIFY_URL"))
+	c.LiveSecret = strings.TrimSpace(getenv("LIVE_SECRET"))
+	if c.LiveNotifyURL != "" || c.LiveSecret != "" {
+		u, err := url.Parse(c.LiveNotifyURL)
+		switch {
+		case err != nil || u.Host == "" || (u.Scheme != "https" && !(c.IsDev() && u.Scheme == "http")):
+			errs = append(errs, fmt.Errorf("LIVE_NOTIFY_URL must be the https address of norave-live's /notify"))
+		case len(c.LiveSecret) < 32:
+			errs = append(errs, fmt.Errorf("LIVE_SECRET must be at least 32 characters when LIVE_NOTIFY_URL is set"))
 		}
 	}
 	if c.DatabaseURL != "" && !c.IsDev() {
