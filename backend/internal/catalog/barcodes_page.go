@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
@@ -63,7 +65,12 @@ func (s *Service) ListBarcodes(ctx context.Context, f BarcodeFilter) (BarcodePag
 		return BarcodePage{}, unprocessable("BAD_TAB", "tab", "Choose No barcode, In-house, GS1 or Replaced.")
 	}
 	q := dbq.New(s.db)
-	pattern := likeEscape(strings.TrimSpace(f.Q))
+	text := strings.TrimSpace(f.Q)
+	// A code copied from the screen or a sticker is grouped with spaces ("8 901234 567890"); it is stored as 13 digits.
+	if compact := strings.NewReplacer(" ", "", "-", "").Replace(text); compact != "" && strings.Trim(compact, "0123456789") == "" {
+		text = compact
+	}
+	pattern := likeEscape(text)
 	lim, off := int32(f.Size), int32((f.Page-1)*f.Size) //nolint:gosec // page and size are bounded by pageParams
 	out := BarcodePage{Items: []BarcodeRow{}}
 	if f.Tab == "replaced" {
@@ -95,25 +102,40 @@ func (s *Service) ListBarcodes(ctx context.Context, f BarcodeFilter) (BarcodePag
 	return out, nil
 }
 
+// GivenToAll is how many sizes got an in-house code, and, when the run stopped early, why. Sizes given before a stop
+// keep their codes (each product is its own save), so the count is always true.
+type GivenToAll struct {
+	Given   int    `json:"given"`
+	Stopped string `json:"stopped,omitempty"`
+}
+
 // GiveInHouseToAll gives an in-house code to every active size that has none, product by product (each product all or
-// none, as on its own page). Archived products are left out. It answers how many sizes got one.
-func (s *Service) GiveInHouseToAll(ctx context.Context, actor Actor) (int, error) {
+// none, as on its own page). Archived products are left out, and a product archived or trashed while the run goes on is
+// skipped. Any other problem stops the run and is said next to the count so far.
+func (s *Service) GiveInHouseToAll(ctx context.Context, actor Actor) (GivenToAll, error) {
 	if !auth.Can(actor.Role, auth.PermBarcodesAssign) {
-		return 0, errNoAssign
+		return GivenToAll{}, errNoAssign
 	}
 	ids, err := dbq.New(s.db).ProductsMissingBarcodes(ctx)
 	if err != nil {
-		return 0, err
+		return GivenToAll{}, err
 	}
-	total := 0
+	out := GivenToAll{}
 	for _, id := range ids {
 		n, err := s.GiveInHouseToMissing(ctx, actor, id)
-		if err != nil {
-			return total, err
+		var p *httpapi.Problem
+		switch {
+		case err == nil:
+			out.Given += n
+		case errors.As(err, &p) && (p.Code == "PRODUCT_ARCHIVED" || p.Status == http.StatusNotFound):
+			continue
+		default:
+			slog.WarnContext(ctx, "Giving in-house barcodes to all stopped", "given", out.Given, "error", err)
+			out.Stopped = "It stopped before the end. Give in-house again to finish the rest."
+			return out, nil
 		}
-		total += n
 	}
-	return total, nil
+	return out, nil
 }
 
 // ImportLine is one line of a GS1 sheet: a size's SKU and the code printed for it.
@@ -139,7 +161,7 @@ type ImportResult struct {
 }
 
 // maxImportLines keeps one sheet to one save the person can still read through.
-const maxImportLines = 1000
+const maxImportLines = 500
 
 // ImportBarcodes checks every line of a GS1 sheet and, when save is true and every line is good, gives all the codes in
 // one save. Nothing is saved while any line has a problem, so a sheet is never half imported.
@@ -153,11 +175,35 @@ func (s *Service) ImportBarcodes(ctx context.Context, actor Actor, lines []Impor
 	out := ImportResult{Lines: make([]ImportCheck, len(lines))}
 	ids := make([]string, len(lines))
 	q := dbq.New(s.db)
+	// Two look ups for the whole sheet: the sizes its SKUs name, and which of its codes were ever given.
+	skus, codes := make([]string, 0, len(lines)), make([]string, 0, len(lines))
+	for _, l := range lines {
+		skus = append(skus, strings.ToUpper(strings.TrimSpace(l.SKU)))
+		if c, err := NormalizeBarcode(l.Code); err == nil {
+			codes = append(codes, c)
+		}
+	}
+	found, err := q.VariantsBySKU(ctx, skus)
+	if err != nil {
+		return ImportResult{}, err
+	}
+	sizes := make(map[string]dbq.VariantsBySKURow, len(found))
+	for _, v := range found {
+		sizes[v.SkuKey] = v
+	}
+	usedRows, err := q.BarcodeCodesUsed(ctx, codes)
+	if err != nil {
+		return ImportResult{}, err
+	}
+	used := make(map[string]bool, len(usedRows))
+	for _, c := range usedRows {
+		used[c] = true
+	}
 	seenSKU, seenCode := map[string]int{}, map[string]int{}
 	bad := 0
 	for i, l := range lines {
 		c := ImportCheck{Line: i + 1, SKU: strings.TrimSpace(l.SKU)}
-		c.Problem, ids[i] = checkImportLine(ctx, q, &c, l.Code, seenSKU, seenCode)
+		c.Problem, ids[i] = checkImportLine(&c, l.Code, sizes, used, seenSKU, seenCode)
 		if c.Problem != "" {
 			bad++
 		}
@@ -166,17 +212,13 @@ func (s *Service) ImportBarcodes(ctx context.Context, actor Actor, lines []Impor
 	if !save || bad > 0 {
 		return out, nil
 	}
-	err := s.inTx(ctx, func(tx *dbq.Queries) error {
+	err = s.inTx(ctx, func(tx *dbq.Queries) error {
 		for i, l := range out.Lines {
 			owner, err := tx.VariantProductID(ctx, ids[i])
 			if err != nil {
 				return err
 			}
-			prod, err := lockProduct(ctx, tx, owner)
-			if err != nil {
-				return err
-			}
-			v, err := tx.LockVariant(ctx, ids[i])
+			prod, v, err := lockGivable(ctx, tx, owner, ids[i])
 			if err != nil {
 				return err
 			}
@@ -195,7 +237,7 @@ func (s *Service) ImportBarcodes(ctx context.Context, actor Actor, lines []Impor
 }
 
 // checkImportLine fills in what a line's SKU names and answers the line's problem ("" when it is good) with its size.
-func checkImportLine(ctx context.Context, q *dbq.Queries, c *ImportCheck, raw string, seenSKU, seenCode map[string]int) (string, string) {
+func checkImportLine(c *ImportCheck, raw string, sizes map[string]dbq.VariantsBySKURow, used map[string]bool, seenSKU, seenCode map[string]int) (string, string) {
 	if c.SKU == "" {
 		return "This line has no SKU.", ""
 	}
@@ -215,12 +257,9 @@ func checkImportLine(ctx context.Context, q *dbq.Queries, c *ImportCheck, raw st
 		return fmt.Sprintf("This barcode is also on line %d.", j), ""
 	}
 	seenSKU[key], seenCode[code] = c.Line, c.Line
-	v, err := q.VariantBySKU(ctx, c.SKU)
-	if noRows(err) {
+	v, ok := sizes[key]
+	if !ok {
 		return "No size has this SKU.", ""
-	}
-	if err != nil {
-		return "This line could not be checked. Please try again.", ""
 	}
 	c.ProductName, c.Size = v.ProductName, sizeName(v.Size, v.Colour)
 	switch {
@@ -232,13 +271,30 @@ func checkImportLine(ctx context.Context, q *dbq.Queries, c *ImportCheck, raw st
 		return "This size already has this barcode.", ""
 	case v.Code != "":
 		return "This size already has a barcode. An owner or admin can replace it.", ""
-	}
-	if used, err := q.BarcodeCodeUsed(ctx, code); err != nil {
-		return "This line could not be checked. Please try again.", ""
-	} else if used {
+	case used[code]:
 		return "This barcode is already on another size, or was used before.", ""
 	}
 	return "", v.ID
+}
+
+// lockGivable locks a product and one of its sizes for a barcode write, product first (the order every product level
+// write uses), and refuses an archived or trashed product or an archived size, as every barcode write does.
+func lockGivable(ctx context.Context, q *dbq.Queries, productID, variantID string) (dbq.CatalogProduct, dbq.LockVariantRow, error) {
+	prod, err := lockProduct(ctx, q, productID)
+	if err != nil {
+		return dbq.CatalogProduct{}, dbq.LockVariantRow{}, err
+	}
+	if prod.Status == "archived" {
+		return dbq.CatalogProduct{}, dbq.LockVariantRow{}, errArchivedProduct
+	}
+	v, err := q.LockVariant(ctx, variantID)
+	if err != nil {
+		return dbq.CatalogProduct{}, dbq.LockVariantRow{}, err
+	}
+	if v.Status != "active" {
+		return dbq.CatalogProduct{}, dbq.LockVariantRow{}, problem(http.StatusConflict, "VARIANT_ARCHIVED", sizeName(v.Size, v.Colour)+" is archived. Restore it first.")
+	}
+	return prod, v, nil
 }
 
 // BarcodeChange replaces a size's code with a new one (Code, or InHouse), or retires it (Retire) and leaves the size
@@ -292,11 +348,7 @@ func (s *Service) ChangeBarcode(ctx context.Context, actor Actor, variantID stri
 		if err != nil {
 			return err
 		}
-		prod, err := lockProduct(ctx, q, owner)
-		if err != nil {
-			return err
-		}
-		v, err := q.LockVariant(ctx, variantID)
+		prod, v, err := lockGivable(ctx, q, owner, variantID)
 		if err != nil {
 			return err
 		}

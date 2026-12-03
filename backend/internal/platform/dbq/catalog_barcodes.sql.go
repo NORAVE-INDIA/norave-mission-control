@@ -32,12 +32,38 @@ func (q *Queries) BarcodeCodeUsed(ctx context.Context, code string) (bool, error
 	return exists, err
 }
 
+const barcodeCodesUsed = `-- name: BarcodeCodesUsed :many
+SELECT code FROM catalog.barcodes WHERE code = ANY($1::text[])
+`
+
+// Which of these codes were ever given, to any size.
+func (q *Queries) BarcodeCodesUsed(ctx context.Context, codes []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, barcodeCodesUsed, codes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const barcodeCounts = `-- name: BarcodeCounts :one
 SELECT count(*) FILTER (WHERE b.id IS NULL)::int AS none, count(*) FILTER (WHERE b.kind = 'inhouse')::int AS inhouse,
        count(*) FILTER (WHERE b.kind = 'gs1')::int AS gs1,
-       (SELECT count(*) FROM catalog.barcodes r WHERE r.status = 'retired')::int AS retired
+       (SELECT count(*) FROM catalog.barcodes r JOIN catalog.variants rv ON rv.id = r.variant_id
+        JOIN catalog.products rp ON rp.id = rv.product_id AND rp.deleted_at IS NULL WHERE r.status = 'retired')::int AS retired
 FROM catalog.variants v
-JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL
+JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL AND p.status <> 'archived'
 LEFT JOIN catalog.barcodes b ON b.variant_id = v.id AND b.status = 'active'
 WHERE v.status = 'active'
 `
@@ -49,7 +75,8 @@ type BarcodeCountsRow struct {
 	Retired int32 `json:"retired"`
 }
 
-// How many active sizes have no code, an in-house code or a GS1 code, and how many codes were retired.
+// The tab numbers, by the same rules as the lists: active sizes of products neither archived nor in the trash, and
+// retired codes of products not in the trash.
 func (q *Queries) BarcodeCounts(ctx context.Context) (BarcodeCountsRow, error) {
 	row := q.db.QueryRow(ctx, barcodeCounts)
 	var i BarcodeCountsRow
@@ -356,7 +383,7 @@ SELECT v.id::text AS variant_id, p.id::text AS product_id, p.name AS product_nam
        COALESCE(v.colour, '')::text AS colour, COALESCE(b.code, '')::text AS code, COALESCE(b.kind, '')::text AS kind,
        b.set_at, COALESCE(b.set_by_label, '')::text AS set_by, count(*) OVER () AS total
 FROM catalog.variants v
-JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL
+JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL AND p.status <> 'archived'
 LEFT JOIN catalog.barcodes b ON b.variant_id = v.id AND b.status = 'active'
 WHERE v.status = 'active'
   AND ($1::text = '' OR ($1::text = 'none' AND b.id IS NULL) OR b.kind = $1::text)
@@ -387,7 +414,8 @@ type ListBarcodeSizesRow struct {
 	Total       int64      `json:"total"`
 }
 
-// The Barcodes page (Phase 1): every active size of a product not in the trash, with its active code. kind narrows to
+// The Barcodes page (Phase 1): every active size of a product that is neither archived nor in the trash (the ones a code
+// can be given to), with its active code. kind narrows to
 // 'none' (no code yet), 'inhouse' or 'gs1'; empty is every size. q matches the product, the SKU or the code.
 func (q *Queries) ListBarcodeSizes(ctx context.Context, arg ListBarcodeSizesParams) ([]ListBarcodeSizesRow, error) {
 	rows, err := q.db.Query(ctx, listBarcodeSizes,
@@ -433,7 +461,7 @@ SELECT b.code, b.kind, b.retired_at, COALESCE(b.retired_reason, '')::text AS rea
        COALESCE(v.size, '')::text AS size, COALESCE(v.colour, '')::text AS colour, count(*) OVER () AS total
 FROM catalog.barcodes b
 JOIN catalog.variants v ON v.id = b.variant_id
-JOIN catalog.products p ON p.id = v.product_id
+JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL
 WHERE b.status = 'retired'
   AND ($1::text = '' OR p.name ILIKE '%' || $1::text || '%' ESCAPE '\'
        OR v.sku ILIKE '%' || $1::text || '%' ESCAPE '\' OR b.code LIKE '%' || $1::text || '%' ESCAPE '\')
@@ -588,15 +616,17 @@ func (q *Queries) RetireBarcode(ctx context.Context, arg RetireBarcodeParams) er
 	return err
 }
 
-const variantBySKU = `-- name: VariantBySKU :one
-SELECT v.id::text AS id, v.status, p.id::text AS product_id, p.name AS product_name, p.status AS product_status,
-       p.deleted_at IS NOT NULL AS product_deleted, COALESCE(v.size, '')::text AS size, COALESCE(v.colour, '')::text AS colour,
+const variantsBySKU = `-- name: VariantsBySKU :many
+SELECT upper(v.sku)::text AS sku_key, v.id::text AS id, v.status, p.id::text AS product_id, p.name AS product_name,
+       p.status AS product_status, p.deleted_at IS NOT NULL AS product_deleted, COALESCE(v.size, '')::text AS size,
+       COALESCE(v.colour, '')::text AS colour,
        COALESCE((SELECT b.code FROM catalog.barcodes b WHERE b.variant_id = v.id AND b.status = 'active'), '')::text AS code
 FROM catalog.variants v JOIN catalog.products p ON p.id = v.product_id
-WHERE upper(v.sku) = upper($1::text)
+WHERE upper(v.sku) = ANY($1::text[])
 `
 
-type VariantBySKURow struct {
+type VariantsBySKURow struct {
+	SkuKey         string      `json:"sku_key"`
 	ID             string      `json:"id"`
 	Status         string      `json:"status"`
 	ProductID      string      `json:"product_id"`
@@ -608,22 +638,36 @@ type VariantBySKURow struct {
 	Code           string      `json:"code"`
 }
 
-// One size by its SKU, for a GS1 sheet's line, with the code it holds now.
-func (q *Queries) VariantBySKU(ctx context.Context, sku string) (VariantBySKURow, error) {
-	row := q.db.QueryRow(ctx, variantBySKU, sku)
-	var i VariantBySKURow
-	err := row.Scan(
-		&i.ID,
-		&i.Status,
-		&i.ProductID,
-		&i.ProductName,
-		&i.ProductStatus,
-		&i.ProductDeleted,
-		&i.Size,
-		&i.Colour,
-		&i.Code,
-	)
-	return i, err
+// The sizes a GS1 sheet names, in one look up, with the code each holds now.
+func (q *Queries) VariantsBySKU(ctx context.Context, skus []string) ([]VariantsBySKURow, error) {
+	rows, err := q.db.Query(ctx, variantsBySKU, skus)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []VariantsBySKURow{}
+	for rows.Next() {
+		var i VariantsBySKURow
+		if err := rows.Scan(
+			&i.SkuKey,
+			&i.ID,
+			&i.Status,
+			&i.ProductID,
+			&i.ProductName,
+			&i.ProductStatus,
+			&i.ProductDeleted,
+			&i.Size,
+			&i.Colour,
+			&i.Code,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const variantsWithoutBarcode = `-- name: VariantsWithoutBarcode :many

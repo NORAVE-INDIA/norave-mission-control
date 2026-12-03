@@ -39,7 +39,8 @@ export const historySchema = z.object({
 });
 export type BarcodeHistory = z.infer<typeof historySchema>["items"];
 
-export const givenSchema = z.object({ given: z.number() });
+/** How many sizes got an in-house code, and why the run stopped early when it did. */
+export const givenSchema = z.object({ given: z.number(), stopped: z.string().nullish().transform((v) => v ?? "") });
 export const changedSchema = z.object({ code: z.string(), kind: z.string() });
 
 /** Why a barcode changes, as the server takes it. */

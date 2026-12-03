@@ -129,4 +129,30 @@ func TestBarcodesPageDatabase(t *testing.T) {
 	t.Run("a_retired_code_never_changes_again", func(t *testing.T) {
 		wantCode(t, execErr(ctx, mig, "WITH ok AS (SELECT set_config('norave.barcode_change', 'confirmed', false)) UPDATE catalog.barcodes SET retired_reason = 'x' WHERE code = $1 AND EXISTS (SELECT 1 FROM ok)", codeB), "NR030")
 	})
+
+	t.Run("a_code_pasted_with_spaces_is_found", func(t *testing.T) {
+		grouped := codeB[:1] + " " + codeB[1:7] + " " + codeB[7:]
+		page, err := svc.ListBarcodes(ctx, catalog.BarcodeFilter{Tab: "replaced", Q: grouped, Page: 1, Size: 20})
+		if err != nil || len(page.Items) != 1 {
+			t.Fatalf("search %q = %+v, %v", grouped, page, err)
+		}
+	})
+
+	t.Run("archived_products_are_left_out_and_refused", func(t *testing.T) {
+		p := fx.product(t, mc, "draft", false)
+		v := fx.variant(t, p, "active", 0)
+		code := gs1Code(t)
+		if _, err := svc.GiveBarcode(ctx, owner, v, catalog.BarcodeInput{Code: code}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := mc.Exec(ctx, "UPDATE catalog.products SET status = 'archived' WHERE id = $1", p); err != nil {
+			t.Fatal(err)
+		}
+		page, err := svc.ListBarcodes(ctx, catalog.BarcodeFilter{Q: code, Page: 1, Size: 20})
+		if err != nil || len(page.Items) != 0 {
+			t.Fatalf("an archived product's size is listed: %+v, %v", page, err)
+		}
+		_, err = svc.ChangeBarcode(ctx, owner, v, catalog.BarcodeChange{Reason: "printed_wrong", Last4: code[9:], InHouse: true})
+		wantProblem(t, err, http.StatusConflict, "PRODUCT_ARCHIVED")
+	})
 }

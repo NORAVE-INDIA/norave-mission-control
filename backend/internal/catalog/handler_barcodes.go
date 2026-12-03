@@ -1,8 +1,10 @@
 package catalog
 
 import (
+	"context"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
@@ -54,15 +56,19 @@ func (h *handler) barcodeHistory(w http.ResponseWriter, r *http.Request) {
 	reply(w, r, map[string]any{"items": out}, err)
 }
 
+// bulkTimeout is for the two bulk barcode writes, which make a few queries per size: a whole catalogue or a 500 line
+// sheet needs longer than one edit.
+const bulkTimeout = time.Minute
+
 func (h *handler) giveInHouseToAll(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := deadline(r)
+	ctx, cancel := context.WithTimeout(r.Context(), bulkTimeout)
 	defer cancel()
-	n, err := h.s.GiveInHouseToAll(ctx, actorOf(r))
-	reply(w, r, map[string]int{"given": n}, err)
+	out, err := h.s.GiveInHouseToAll(ctx, actorOf(r))
+	reply(w, r, out, err)
 }
 
 type importBody struct {
-	Lines []ImportLine `json:"lines" validate:"required,min=1,max=1000,dive"`
+	Lines []ImportLine `json:"lines" validate:"required,min=1,max=500,dive"`
 	Save  bool         `json:"save"`
 }
 
@@ -71,7 +77,7 @@ func (h *handler) importBarcodes(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &in) {
 		return
 	}
-	ctx, cancel := deadline(r)
+	ctx, cancel := context.WithTimeout(r.Context(), bulkTimeout)
 	defer cancel()
 	out, err := h.s.ImportBarcodes(ctx, actorOf(r), in.Lines, in.Save)
 	reply(w, r, out, err)

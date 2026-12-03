@@ -64,7 +64,7 @@ export function ImportSheetDialog({ open, onClose, onDone }: Props) {
       }}
       title="Import GS1 barcodes"
       description="Two columns: the size's SKU and its GS1 barcode. Nothing saves until every line is good."
-      submitLabel={good ? `Give ${checked.lines.length} barcodes` : "Check the sheet"}
+      submitLabel={good ? `Give ${checked.lines.length} ${checked.lines.length === 1 ? "barcode" : "barcodes"}` : "Check the sheet"}
       savingLabel={good ? "Saving" : "Checking"}
       pending={run.isPending}
       submitDisabled={!text.trim()}
@@ -83,6 +83,7 @@ export function ImportSheetDialog({ open, onClose, onDone }: Props) {
             if (!f) return;
             setText(await f.text());
             setChecked(null);
+            run.reset();
           }}
         />
       </FormField>
@@ -97,6 +98,7 @@ export function ImportSheetDialog({ open, onClose, onDone }: Props) {
           onChange={(e) => {
             setText(e.target.value);
             setChecked(null);
+            run.reset();
           }}
         />
       </FormField>

@@ -49,13 +49,14 @@ INSERT INTO catalog.label_prints (variant_id, copies, sheet, printed_by, printed
 VALUES (sqlc.arg(variant_id)::uuid, sqlc.arg(copies)::int, sqlc.arg(sheet)::text, sqlc.narg(printed_by)::uuid, sqlc.arg(printed_by_label)::text);
 
 -- name: ListBarcodeSizes :many
--- The Barcodes page (Phase 1): every active size of a product not in the trash, with its active code. kind narrows to
+-- The Barcodes page (Phase 1): every active size of a product that is neither archived nor in the trash (the ones a code
+-- can be given to), with its active code. kind narrows to
 -- 'none' (no code yet), 'inhouse' or 'gs1'; empty is every size. q matches the product, the SKU or the code.
 SELECT v.id::text AS variant_id, p.id::text AS product_id, p.name AS product_name, v.sku, COALESCE(v.size, '')::text AS size,
        COALESCE(v.colour, '')::text AS colour, COALESCE(b.code, '')::text AS code, COALESCE(b.kind, '')::text AS kind,
        b.set_at, COALESCE(b.set_by_label, '')::text AS set_by, count(*) OVER () AS total
 FROM catalog.variants v
-JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL
+JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL AND p.status <> 'archived'
 LEFT JOIN catalog.barcodes b ON b.variant_id = v.id AND b.status = 'active'
 WHERE v.status = 'active'
   AND (sqlc.arg(kind)::text = '' OR (sqlc.arg(kind)::text = 'none' AND b.id IS NULL) OR b.kind = sqlc.arg(kind)::text)
@@ -72,7 +73,7 @@ SELECT b.code, b.kind, b.retired_at, COALESCE(b.retired_reason, '')::text AS rea
        COALESCE(v.size, '')::text AS size, COALESCE(v.colour, '')::text AS colour, count(*) OVER () AS total
 FROM catalog.barcodes b
 JOIN catalog.variants v ON v.id = b.variant_id
-JOIN catalog.products p ON p.id = v.product_id
+JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL
 WHERE b.status = 'retired'
   AND (sqlc.arg(pattern)::text = '' OR p.name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
        OR v.sku ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\' OR b.code LIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\')
@@ -80,12 +81,14 @@ ORDER BY b.retired_at DESC, b.code
 LIMIT sqlc.arg(lim)::int OFFSET sqlc.arg(off)::int;
 
 -- name: BarcodeCounts :one
--- How many active sizes have no code, an in-house code or a GS1 code, and how many codes were retired.
+-- The tab numbers, by the same rules as the lists: active sizes of products neither archived nor in the trash, and
+-- retired codes of products not in the trash.
 SELECT count(*) FILTER (WHERE b.id IS NULL)::int AS none, count(*) FILTER (WHERE b.kind = 'inhouse')::int AS inhouse,
        count(*) FILTER (WHERE b.kind = 'gs1')::int AS gs1,
-       (SELECT count(*) FROM catalog.barcodes r WHERE r.status = 'retired')::int AS retired
+       (SELECT count(*) FROM catalog.barcodes r JOIN catalog.variants rv ON rv.id = r.variant_id
+        JOIN catalog.products rp ON rp.id = rv.product_id AND rp.deleted_at IS NULL WHERE r.status = 'retired')::int AS retired
 FROM catalog.variants v
-JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL
+JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL AND p.status <> 'archived'
 LEFT JOIN catalog.barcodes b ON b.variant_id = v.id AND b.status = 'active'
 WHERE v.status = 'active';
 
@@ -96,13 +99,18 @@ JOIN catalog.variants v ON v.product_id = p.id AND v.status = 'active'
 WHERE p.deleted_at IS NULL AND p.status <> 'archived'
   AND NOT EXISTS (SELECT 1 FROM catalog.barcodes b WHERE b.variant_id = v.id AND b.status = 'active');
 
--- name: VariantBySKU :one
--- One size by its SKU, for a GS1 sheet's line, with the code it holds now.
-SELECT v.id::text AS id, v.status, p.id::text AS product_id, p.name AS product_name, p.status AS product_status,
-       p.deleted_at IS NOT NULL AS product_deleted, COALESCE(v.size, '')::text AS size, COALESCE(v.colour, '')::text AS colour,
+-- name: VariantsBySKU :many
+-- The sizes a GS1 sheet names, in one look up, with the code each holds now.
+SELECT upper(v.sku)::text AS sku_key, v.id::text AS id, v.status, p.id::text AS product_id, p.name AS product_name,
+       p.status AS product_status, p.deleted_at IS NOT NULL AS product_deleted, COALESCE(v.size, '')::text AS size,
+       COALESCE(v.colour, '')::text AS colour,
        COALESCE((SELECT b.code FROM catalog.barcodes b WHERE b.variant_id = v.id AND b.status = 'active'), '')::text AS code
 FROM catalog.variants v JOIN catalog.products p ON p.id = v.product_id
-WHERE upper(v.sku) = upper(sqlc.arg(sku)::text);
+WHERE upper(v.sku) = ANY(sqlc.arg(skus)::text[]);
+
+-- name: BarcodeCodesUsed :many
+-- Which of these codes were ever given, to any size.
+SELECT code FROM catalog.barcodes WHERE code = ANY(sqlc.arg(codes)::text[]);
 
 -- name: BarcodeCodeUsed :one
 -- Whether a code was ever given, to any size, active or retired.

@@ -99,8 +99,10 @@ export function BarcodesView() {
   const canAssign = can("barcodes.assign");
   const missing = data?.counts.none ?? 0;
   const lastPage = Math.max(1, Math.ceil((data?.total ?? 0) / size));
+  // Past the last page (an old link, or the last size on a page just changed): back to a page with rows. An empty page
+  // answers no total, so it goes to the first page.
   useEffect(() => {
-    if (data && data.items.length === 0 && data.total > 0 && page > lastPage) go({ page: lastPage > 1 ? String(lastPage) : "" });
+    if (data && data.items.length === 0 && page > 1) go({ page: data.total > 0 && lastPage > 1 ? String(lastPage) : "" });
   }, [data, page, lastPage, go]);
   const counts: Record<Tab, number | undefined> = { "": undefined, none: data?.counts.none, inhouse: data?.counts.inhouse, gs1: data?.counts.gs1, replaced: data?.counts.replaced };
   const replaced = tab === "replaced";
@@ -179,7 +181,7 @@ export function BarcodesView() {
           giveAll.mutate(undefined, {
             onSuccess: (r) => {
               setGiving(false);
-              setSaid(`${r.given} ${r.given === 1 ? "size" : "sizes"} got an in-house barcode.`);
+              setSaid(`${r.given} ${r.given === 1 ? "size" : "sizes"} got an in-house barcode.${r.stopped ? ` ${r.stopped}` : ""}`);
             },
             onError: (e) => {
               setGiving(false);
