@@ -53,7 +53,12 @@ export function searchPages(q: string, nav: readonly NavGroup[], can: (p: Permis
   return out.slice(0, MAX_PAGES);
 }
 
-/** Every row in the order the keyboard moves through them: each record, then the rows nested under it. */
-export function flatten(groups: readonly { rows: readonly SearchRow[] }[]): SearchRow[] {
-  return groups.flatMap((g) => g.rows.flatMap((r) => [r, ...r.children]));
+/**
+ * Every row in the order the keyboard moves through them (each record, then the rows nested under it), and each row's
+ * number in that order, worked out once so the lit row and the row Enter opens are always the same.
+ */
+export function keyboardOrder(groups: readonly { rows: readonly SearchRow[] }[]) {
+  const flat: SearchRow[] = [];
+  const places = groups.map((g) => g.rows.map((r) => ({ at: flat.push(r) - 1, children: r.children.map((c) => flat.push(c) - 1) })));
+  return { flat, places };
 }

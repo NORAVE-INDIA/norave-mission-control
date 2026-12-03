@@ -96,4 +96,15 @@ describe("SearchBar", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("not a barcode");
     expect(screen.getByRole("combobox")).toHaveValue("1234567890");
   });
+
+  it("opens again empty, never showing the last search", async () => {
+    const user = setup();
+    act(() => openSearch());
+    await user.type(await screen.findByRole("combobox"), "ranch");
+    await screen.findByRole("option", { name: /Ranch Felt Cowboy Hat/ });
+    await user.keyboard("{Escape}");
+    act(() => openSearch());
+    expect(await screen.findByRole("combobox")).toHaveValue("");
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+  });
 });

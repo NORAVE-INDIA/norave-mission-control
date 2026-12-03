@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { NAV } from "@/components/shell/nav";
 
 import { fuzzyScore, MIN_SCORE } from "./fuzzy";
-import { flatten, searchPages } from "./page-search";
+import { keyboardOrder, searchPages } from "./page-search";
 
 const all = () => true;
 const titles = (rows: { title: string }[]) => rows.map((r) => r.title);
@@ -41,7 +41,7 @@ describe("searchPages", () => {
   });
 
   it("shows a card reached by two menu items once", () => {
-    const rows = flatten([{ rows: searchPages("navigation", NAV, all) }]);
+    const rows = keyboardOrder([{ rows: searchPages("navigation", NAV, all) }]).flat;
     expect(rows.filter((r) => r.href === "/site#menu")).toHaveLength(1);
   });
 

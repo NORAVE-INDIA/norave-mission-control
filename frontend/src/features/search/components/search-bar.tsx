@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { useSearch } from "../api/hooks";
 import { iconForHref, KIND_ICON } from "../lib/icons";
 import { SEARCH_EVENT, openSearch, type SearchAsk } from "../lib/open-search";
-import { flatten, searchPages, type HerePart, type SearchRow } from "../lib/page-search";
+import { keyboardOrder, searchPages, type HerePart, type SearchRow } from "../lib/page-search";
 
 const W = ["w-[55%]", "w-[70%]", "w-[48%]", "w-[65%]"];
 const BARCODE_ROW = "barcode";
@@ -114,15 +114,17 @@ export function SearchBar() {
     const t = text.trim();
     return /^[\d\s-]{12,}$/.test(t) ? readBarcode(t).code : "";
   }, [text]);
+  // Both the box and the paused text, so a reopened bar never shows the last search for a moment.
+  const typed = text.trim().length >= 2 && q.trim().length >= 2;
   const groups = useMemo(() => {
     const out: Group[] = [];
     if (code) out.push({ kind: BARCODE_ROW, label: "Barcode", rows: [{ id: BARCODE_ROW, title: `Open the size with barcode ${groupedBarcode(code)}`, subtitle: "Products", href: "", children: [] }] });
-    const pages = q.trim().length >= 2 ? searchPages(q, NAV, can, here) : [];
+    const pages = typed ? searchPages(q, NAV, can, here) : [];
     if (pages.length) out.push({ kind: "pages", label: "Pages", rows: pages });
-    for (const g of records.data?.groups ?? []) out.push({ kind: g.kind, label: g.label, rows: g.hits });
+    if (typed) for (const g of records.data?.groups ?? []) out.push({ kind: g.kind, label: g.label, rows: g.hits });
     return out;
-  }, [code, q, can, here, records.data]);
-  const flat = useMemo(() => flatten(groups), [groups]);
+  }, [code, typed, q, can, here, records.data]);
+  const { flat, places } = useMemo(() => keyboardOrder(groups), [groups]);
   const at = Math.min(active, Math.max(flat.length - 1, 0));
 
   const choose = (row: SearchRow) => {
@@ -142,14 +144,7 @@ export function SearchBar() {
     }
   };
 
-  const typed = q.trim().length >= 2;
   const waiting = typed && records.isPending;
-  // Each row's place in the keyboard order, worked out once per answer.
-  const places = useMemo(() => {
-    let n = 0;
-    return groups.map((g) => g.rows.map((r) => ({ at: n++, children: r.children.map(() => n++) })));
-  }, [groups]);
-
   return (
     <>
       <Dialog open={open && !scanning} onOpenChange={(o) => !o && setOpen(false)}>
