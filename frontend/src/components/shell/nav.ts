@@ -23,6 +23,7 @@ import {
   Plug,
   Radio,
   ReceiptText,
+  ScanBarcode,
   ScrollText,
   ShoppingBag,
   ShoppingBasket,
@@ -66,6 +67,7 @@ export const NAV: NavGroup[] = [
     label: "Store",
     items: [
       { title: "Products", icon: Package, href: "/products", permission: "catalog.view" },
+      { title: "Barcodes", icon: ScanBarcode, href: "/barcodes", permission: "catalog.view", keywords: ["gs1", "ean", "labels", "sku codes"] },
       { title: "Batches", icon: Boxes, href: "/batches", permission: "batches.view" },
       { title: "Collections", icon: Layers, href: "/collections", permission: "catalog.view" },
       { title: "Trending", icon: Star, href: "/trending", permission: "catalog.view" },
