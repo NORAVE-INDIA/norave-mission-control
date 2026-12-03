@@ -93,6 +93,10 @@ const maxPrompt = 4000
 func BotRoutes(r chi.Router, b Bots) {
 	r.With(auth.Require(auth.PermCatalogView)).Get("/ai/bots", func(w http.ResponseWriter, r *http.Request) {
 		p, _ := auth.FromContext(r.Context())
+		// The bots are also added here when missing, in case the server started before its database change ran.
+		if err := SeedBots(r.Context(), b.DB); err != nil {
+			slog.WarnContext(r.Context(), "AI bots were not added", "error", err)
+		}
 		rows, err := dbq.New(b.DB).ListAIBots(r.Context())
 		if err != nil {
 			httpapi.Fail(w, r, err)
@@ -100,6 +104,9 @@ func BotRoutes(r chi.Router, b Bots) {
 		}
 		out := make([]Bot, 0, len(rows))
 		for _, row := range rows {
+			if _, known := builtins[row.BotKey]; !known {
+				continue // a bot a later release dropped: nothing uses it any more
+			}
 			out = append(out, Bot{Key: row.BotKey, Name: row.Name, Description: row.Description, Prompt: row.Prompt, Enabled: row.Enabled,
 				Edited: row.Prompt != builtins[row.BotKey].prompt, UpdatedAt: row.UpdatedAt.UTC(), UpdatedBy: row.UpdatedByName,
 				CanEdit: p != nil && auth.Can(p.Role, auth.PermAIManage)})
@@ -116,6 +123,10 @@ func BotRoutes(r chi.Router, b Bots) {
 		if !httpapi.Decode(w, r, &in) {
 			return
 		}
+		if in.Prompt == nil && in.Enabled == nil && !in.Reset {
+			httpapi.Error(w, r, http.StatusBadRequest, "VALIDATION", "There is nothing to save.", nil)
+			return
+		}
 		built, ok := builtins[key]
 		if !ok {
 			httpapi.Error(w, r, http.StatusNotFound, "NOT_FOUND", "There is no such bot.", nil)
@@ -126,6 +137,9 @@ func BotRoutes(r chi.Router, b Bots) {
 		err := db.InTx(r.Context(), b.DB, func(tx pgx.Tx) error {
 			q := dbq.New(tx)
 			before, err := q.GetAIBot(r.Context(), key)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return &httpapi.Problem{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "There is no such bot."}
+			}
 			if err != nil {
 				return err
 			}
@@ -157,6 +171,6 @@ func BotRoutes(r chi.Router, b Bots) {
 			return
 		}
 		httpapi.JSON(w, http.StatusOK, Bot{Key: saved.BotKey, Name: saved.Name, Description: saved.Description, Prompt: saved.Prompt, Enabled: saved.Enabled,
-			Edited: saved.Prompt != built.prompt, UpdatedAt: time.Now().UTC(), UpdatedBy: p.FullName, CanEdit: true})
+			Edited: saved.Prompt != built.prompt, UpdatedAt: saved.UpdatedAt.UTC(), UpdatedBy: p.FullName, CanEdit: true})
 	})
 }

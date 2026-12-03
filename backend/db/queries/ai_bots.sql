@@ -22,4 +22,4 @@ WHERE admin.ai_bots.seed_hash <> EXCLUDED.seed_hash OR admin.ai_bots.name <> EXC
 -- name: UpdateAIBot :one
 UPDATE admin.ai_bots SET prompt = sqlc.arg(prompt), enabled = sqlc.arg(enabled), updated_by = sqlc.narg(updated_by)::uuid, updated_at = now()
  WHERE bot_key = sqlc.arg(bot_key)
-RETURNING bot_key, name, description, prompt, enabled, seed_hash;
+RETURNING bot_key, name, description, prompt, enabled, seed_hash, updated_at;

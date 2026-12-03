@@ -121,7 +121,7 @@ func (q *Queries) SeedAIBot(ctx context.Context, arg SeedAIBotParams) error {
 const updateAIBot = `-- name: UpdateAIBot :one
 UPDATE admin.ai_bots SET prompt = $1, enabled = $2, updated_by = $3::uuid, updated_at = now()
  WHERE bot_key = $4
-RETURNING bot_key, name, description, prompt, enabled, seed_hash
+RETURNING bot_key, name, description, prompt, enabled, seed_hash, updated_at
 `
 
 type UpdateAIBotParams struct {
@@ -132,12 +132,13 @@ type UpdateAIBotParams struct {
 }
 
 type UpdateAIBotRow struct {
-	BotKey      string `json:"bot_key"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Prompt      string `json:"prompt"`
-	Enabled     bool   `json:"enabled"`
-	SeedHash    string `json:"seed_hash"`
+	BotKey      string    `json:"bot_key"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Prompt      string    `json:"prompt"`
+	Enabled     bool      `json:"enabled"`
+	SeedHash    string    `json:"seed_hash"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 func (q *Queries) UpdateAIBot(ctx context.Context, arg UpdateAIBotParams) (UpdateAIBotRow, error) {
@@ -155,6 +156,7 @@ func (q *Queries) UpdateAIBot(ctx context.Context, arg UpdateAIBotParams) (Updat
 		&i.Prompt,
 		&i.Enabled,
 		&i.SeedHash,
+		&i.UpdatedAt,
 	)
 	return i, err
 }

@@ -64,7 +64,8 @@ const BotCard = memo(function BotCard({ bot }: { bot: Bot }) {
       {
         onSuccess: (b) => {
           setBase(b.prompt);
-          setPrompt(b.prompt);
+          // A switch change keeps words typed but not saved yet.
+          if (body.prompt !== undefined || body.reset || !dirty) setPrompt(b.prompt);
           setSaid(done);
         },
         onError: (e) => setProblem(e instanceof ApiError && e.fields?.prompt ? e.fields.prompt : errorMessage(e)),
@@ -95,7 +96,7 @@ const BotCard = memo(function BotCard({ bot }: { bot: Bot }) {
       <p className="text-xs text-muted-foreground">
         {"{title_max}"} and {"{description_max}"} become the length limits.
         {bot.updated_by ? ` Changed by ${bot.updated_by} on ${formatDateIst(new Date(bot.updated_at))}.` : ""}
-        {bot.edited ? " Uses your own words." : " Uses the built-in words."}
+        {!bot.enabled ? " Off, so it uses the built-in words." : bot.edited ? " Uses your own words." : " Uses the built-in words."}
       </p>
       {bot.can_edit ? (
         <div className="flex flex-wrap items-center gap-3">
