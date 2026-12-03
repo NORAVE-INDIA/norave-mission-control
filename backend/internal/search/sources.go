@@ -1,0 +1,147 @@
+package search
+
+import (
+	"context"
+	"strconv"
+	"strings"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/orders"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+)
+
+// Sources is every kind of record the search bar finds, in the order the screen shows them. A new kind (expenses,
+// codes, vendors) is one entry here with its permission and one query in db/queries/search.sql; nothing else changes.
+func Sources() []Source {
+	return []Source{
+		{Kind: "products", Label: "Products", Permission: auth.PermCatalogView, Find: findProducts},
+		{Kind: "orders", Label: "Orders", Permission: auth.PermOrdersView, Find: findOrders},
+		{Kind: "people", Label: "People", Permission: auth.PermPeopleView, Find: findPeople},
+	}
+}
+
+// findProducts answers products by name, and products whose sizes matched by SKU or barcode, with those sizes nested
+// under them.
+func findProducts(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	ps, err := q.SearchProducts(ctx, dbq.SearchProductsParams{Q: a.Q, Pattern: a.Pattern, Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	sizes, err := q.SearchSizes(ctx, dbq.SearchSizesParams{Q: a.Q, Pattern: a.Pattern, Lim: a.Limit * 2})
+	if err != nil {
+		return nil, err
+	}
+	return mergeProducts(ps, sizes, a.Q, int(a.Limit)), nil
+}
+
+// mergeProducts puts each matched size under its product. A product found only through a size's code comes first
+// when that code is exactly what was typed (a scanned barcode, a full SKU: the person knows what they want), and after
+// the products found by name otherwise, so a few letters shared with many SKUs never push the named product out.
+func mergeProducts(ps []dbq.SearchProductsRow, sizes []dbq.SearchSizesRow, q string, limit int) []Hit {
+	named := make([]Hit, 0, len(ps))
+	at := map[string]int{}
+	for _, p := range ps {
+		at[p.ID] = len(named)
+		named = append(named, Hit{ID: p.ID, Title: p.Name, Subtitle: productLine(p.Status, p.SellState), Href: "/products/" + p.ID, Children: []Hit{}})
+	}
+	var exact, partial []Hit
+	byCode := map[string]*[]Hit{}
+	where := map[string]int{}
+	for _, v := range sizes {
+		child := Hit{ID: v.ID, Title: sizeName(v.Size, v.Colour), Subtitle: sizeLine(v.Sku, v.Barcode, v.StockOnHand), Href: "/products/" + v.ProductID + "#variants", Children: []Hit{}}
+		if i, ok := at[v.ProductID]; ok {
+			named[i].Children = append(named[i].Children, child)
+			continue
+		}
+		if list, ok := byCode[v.ProductID]; ok {
+			(*list)[where[v.ProductID]].Children = append((*list)[where[v.ProductID]].Children, child)
+			continue
+		}
+		list := &partial
+		if v.Barcode == q || strings.EqualFold(v.Sku, q) {
+			list = &exact
+		}
+		byCode[v.ProductID], where[v.ProductID] = list, len(*list)
+		*list = append(*list, Hit{ID: v.ProductID, Title: v.ProductName, Subtitle: "Found by its code", Href: "/products/" + v.ProductID, Children: []Hit{child}})
+	}
+	out := append(append(exact, named...), partial...)
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out
+}
+
+func productLine(status, sell string) string {
+	switch {
+	case status == "draft":
+		return "Draft"
+	case status == "archived":
+		return "Archived"
+	case sell == catalog.SellPreorder:
+		return "Live · Pre-order"
+	case sell == "notify":
+		return "Live · Notify me"
+	default:
+		return "Live"
+	}
+}
+
+func sizeName(size, colour string) string {
+	if n := strings.TrimSpace(strings.Join([]string{size, colour}, " ")); n != "" {
+		return n
+	}
+	return "One size"
+}
+
+func sizeLine(sku, barcode string, stock int32) string {
+	parts := []string{sku}
+	if barcode != "" {
+		parts = append(parts, barcode)
+	}
+	parts = append(parts, strconv.Itoa(int(stock))+" in stock")
+	return strings.Join(parts, " · ")
+}
+
+func findOrders(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchOrders(ctx, dbq.SearchOrdersParams{Q: a.Q, Pattern: a.Pattern, Contact: auth.Can(a.Role, auth.PermOrdersViewContact), Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, o := range rows {
+		line := []string{orders.StatusText(val(o.Status))}
+		if o.Shopper != "" {
+			line = append(line, o.Shopper)
+		}
+		if o.TotalPaise != nil {
+			line = append(line, catalog.FormatRupees(*o.TotalPaise))
+		}
+		out = append(out, Hit{ID: o.ID, Title: val(o.Number), Subtitle: strings.Join(line, " · "), Href: "/orders/" + o.ID, Children: []Hit{}})
+	}
+	return out, nil
+}
+
+func findPeople(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchPeople(ctx, dbq.SearchPeopleParams{Q: a.Q, Pattern: a.Pattern, Digits: a.Digits, Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, p := range rows {
+		title := p.Name
+		if title == "" {
+			title = "Name not given"
+		}
+		out = append(out, Hit{ID: p.ID, Title: title, Subtitle: p.Email, Href: "/people/" + p.ID, Children: []Hit{}})
+	}
+	return out, nil
+}
+
+func val(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+

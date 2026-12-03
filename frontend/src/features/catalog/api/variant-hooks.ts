@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { apiDownload, apiGet, apiSend, noContent, saveDownload } from "@/lib/api/client";
 
-import { variantKeys } from "./keys";
+import { productKeys, variantKeys } from "./keys";
 import { refreshProduct } from "./hooks";
 import {
   barcodeGivenSchema,
@@ -90,6 +90,21 @@ export function usePrintLabels(productId: string) {
   return useMutation({
     mutationFn: async (body: LabelPrint) => saveDownload(await apiDownload(`/v1/products/${enc(productId)}/labels`, body)),
     onSettled: () => refreshProduct(qc, productId),
+  });
+}
+
+const receivedSchema = z.object({ pieces: z.number() });
+
+/**
+ * Stock in by scanning (S17): every counted size's pieces in one save. The key stays the same for one count, so a
+ * retried save adds nothing twice.
+ */
+export function useReceiveStock() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, items }: { key: string; items: { variant_id: string; quantity: number }[] }) =>
+      apiSend("POST", "/v1/stock/receive", { items }, receivedSchema, { headers: { "Idempotency-Key": key } }),
+    onSettled: () => qc.invalidateQueries({ queryKey: productKeys.all }),
   });
 }
 

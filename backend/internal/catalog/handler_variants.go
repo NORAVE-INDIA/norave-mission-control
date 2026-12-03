@@ -218,6 +218,26 @@ func (h *handler) adjustStock(w http.ResponseWriter, r *http.Request) {
 	httpapi.JSON(w, http.StatusOK, res)
 }
 
+type receiveBody struct {
+	Items []ReceiveItem `json:"items" validate:"required,min=1,max=200,dive"`
+}
+
+// receiveStock saves Stock in by scanning: every counted size's pieces in one go (S17).
+func (h *handler) receiveStock(w http.ResponseWriter, r *http.Request) {
+	var req receiveBody
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	out, err := h.s.ReceiveStock(ctx, actorOf(r), req.Items, strings.TrimSpace(r.Header.Get("Idempotency-Key")))
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, out)
+}
+
 type barcodeBody struct {
 	Code    string `json:"code" validate:"max=40"`
 	InHouse bool   `json:"inhouse"`

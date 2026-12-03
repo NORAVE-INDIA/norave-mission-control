@@ -69,7 +69,7 @@ func topicOf(path string) string {
 		return "complaints"
 	case strings.HasPrefix(p, "/batches"):
 		return "batches"
-	case strings.HasPrefix(p, "/products"), strings.HasPrefix(p, "/variants"), strings.HasPrefix(p, "/prices"):
+	case strings.HasPrefix(p, "/products"), strings.HasPrefix(p, "/variants"), strings.HasPrefix(p, "/prices"), strings.HasPrefix(p, "/stock"):
 		return "stock"
 	}
 	return ""
