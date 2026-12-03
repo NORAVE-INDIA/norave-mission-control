@@ -1,8 +1,9 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { ScanBarcode } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
@@ -11,6 +12,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { FormModal } from "@/components/shared/form-modal";
 import { PriceInput } from "@/components/shared/price-input";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/client";
@@ -18,6 +20,7 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 import { batchKeys, batchStep, readBatch, refundBatchOrders, useBatchAction } from "../api/hooks";
 import type { BatchAction, BatchDetail } from "../api/schemas";
 import { dayLabel, sizeLabel } from "../lib/batch";
+import { ArrivalScan } from "./arrival-scan";
 import { showApiError } from "./batch-plan-dialog";
 
 type Props = { batch: BatchDetail; action: BatchAction; onClose: () => void; onDone: (message: string) => void };
@@ -262,9 +265,26 @@ function Arrive({ batch, onClose, onDone }: Props) {
     register,
     handleSubmit,
     setError,
+    getValues,
+    setValue,
     formState: { errors },
   } = useForm<{ good: string[] }>({ resolver: zodResolver(schema), defaultValues: { good: batch.sizes.map((s) => String(s.held)) } });
   const good = useWatch({ control, name: "good" });
+  // Count by scanning (S17): the first scan of an arrival starts every size at 0, then each good piece adds one.
+  const [scanning, setScanning] = useState(false);
+  const [scanned, setScanned] = useState(false);
+  // Read and set at once, so two reads before the screen updates never both start from 0.
+  const started = useRef(false);
+  const countOne = (i: number) => {
+    if (!started.current) {
+      started.current = true;
+      batch.sizes.forEach((_, j) => setValue(`good.${j}`, "0"));
+      setScanned(true);
+    }
+    const next = Number(getValues(`good.${i}`) || 0) + 1;
+    setValue(`good.${i}`, String(next), { shouldValidate: true });
+    return next;
+  };
   const toStock = batch.sizes.reduce((n, s, i) => n + Math.max(0, Number(good?.[i] || 0) - s.held), 0);
   const submit = handleSubmit((v) => {
     const sizes = batch.sizes.map((s, i) => ({ variant_id: s.variant_id, good: Number(v.good[i] || 0) }));
@@ -317,7 +337,18 @@ function Arrive({ batch, onClose, onDone }: Props) {
         <p aria-live="polite" className="text-sm text-foreground tabular-nums">
           {toStock > 0 ? `${toStock} pieces will go into stock.` : "Nothing goes into stock."}
         </p>
+        <Button type="button" variant="outline" className="h-11 w-fit px-3 sm:h-9" onClick={() => setScanning(true)}>
+          <ScanBarcode aria-hidden strokeWidth={1.5} />
+          {scanned ? "Keep counting by scanning" : "Count by scanning"}
+        </Button>
       </fieldset>
+      <ArrivalScan
+        sizes={batch.sizes}
+        counts={batch.sizes.map((_, i) => (scanned ? Number(good?.[i] || 0) : 0))}
+        open={scanning}
+        onClose={() => setScanning(false)}
+        onCount={countOne}
+      />
     </FormModal>
   );
 }
