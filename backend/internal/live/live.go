@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -74,8 +75,26 @@ func topicOf(path string) string {
 	return ""
 }
 
-// After is the step that, after any successful change (not a read) under a known path, tells the Mission Control room.
-// One place for every order, complaint, stock and batch action, so a new action is covered without remembering to.
+// orderRoom is the room of the one order a path changes ("/v1/orders/<id>/pack" is "order-<id>"), or "". The
+// shopper's open order page listens there (S12g-2b); orders changed in a group (pack-many) reach it through the
+// store's own order events instead.
+func orderRoom(path string) string {
+	rest, ok := strings.CutPrefix(path, "/v1/orders/")
+	if !ok {
+		return ""
+	}
+	id, _, _ := strings.Cut(rest, "/")
+	if !uuidPattern.MatchString(id) {
+		return ""
+	}
+	return "order-" + id
+}
+
+var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// After is the step that, after any successful change (not a read) under a known path, tells the Mission Control room,
+// and for one order also that order's room. One place for every order, complaint, stock and batch action, so a new
+// action is covered without remembering to.
 func (n *Notifier) After(next http.Handler) http.Handler {
 	if n == nil {
 		return next
@@ -91,6 +110,9 @@ func (n *Notifier) After(next http.Handler) http.Handler {
 			// The answer goes to the person first, so they never wait on the note.
 			_ = http.NewResponseController(w).Flush()
 			n.Send(r.Context(), "mc", topic, "")
+			if room := orderRoom(r.URL.Path); room != "" {
+				n.Send(r.Context(), room, "orders", "")
+			}
 		}
 	})
 }
