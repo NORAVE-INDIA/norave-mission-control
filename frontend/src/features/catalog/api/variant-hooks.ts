@@ -81,7 +81,8 @@ export function useGiveBarcodes(productId: string) {
 }
 
 export type LabelSheet = "a4" | "roll";
-export type LabelPrint = { sheet: LabelSheet; skip: number; sizes: { variant_id: string; copies: number }[] };
+export type LabelShow = "full" | "code" | "bars";
+export type LabelPrint = { sheet: LabelSheet; show: LabelShow; skip: number; sizes: { variant_id: string; copies: number }[] };
 
 /** Prints barcode stickers (S17c) and hands the PDF to the browser; each size's print is written down. */
 export function usePrintLabels(productId: string) {

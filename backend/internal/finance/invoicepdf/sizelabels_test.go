@@ -7,10 +7,12 @@ import (
 	"math"
 	"math/rand/v2"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/makiuchi-d/gozxing"
 	"github.com/makiuchi-d/gozxing/oned"
+	"github.com/signintech/gopdf"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 )
@@ -134,7 +136,7 @@ func TestStickerSheetsAndBlanks(t *testing.T) {
 		{"the label printer prints one a page", many(3), "roll", 5, 3},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			out, err := RenderSizeLabels(c.labels, c.sheet, "NORAVÉ", c.skip)
+			out, err := RenderSizeLabels(c.labels, catalog.LabelLayout{Sheet: c.sheet, Show: "full", Skip: c.skip}, "NORAVÉ")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -146,10 +148,55 @@ func TestStickerSheetsAndBlanks(t *testing.T) {
 	bad := label
 	bad.Barcode = "2009584254839"
 	var lp *LabelProblem
-	if _, err := RenderSizeLabels([]catalog.SizeLabel{bad}, "a4", "NORAVÉ", 0); !errors.As(err, &lp) {
+	if _, err := RenderSizeLabels([]catalog.SizeLabel{bad}, catalog.LabelLayout{Sheet: "a4"}, "NORAVÉ"); !errors.As(err, &lp) {
 		t.Fatalf("a wrong last digit is refused with the product named, got %v", err)
 	}
-	if _, err := RenderSizeLabels(nil, "a4", "NORAVÉ", 0); !errors.Is(err, ErrNoSizeLabels) {
+	if _, err := RenderSizeLabels(nil, catalog.LabelLayout{Sheet: "a4"}, "NORAVÉ"); !errors.Is(err, ErrNoSizeLabels) {
 		t.Fatalf("nothing to print is refused, got %v", err)
+	}
+}
+
+// A long name or SKU gets smaller before it is ever cut, and is cut with an ellipsis only when even the smallest size
+// is too wide, never running past the sticker.
+func TestLongTextShrinksBeforeItIsCut(t *testing.T) {
+	pdf, err := startPDF(*gopdf.PageSizeA4, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pdf.AddPage()
+	p := &page{pdf: pdf}
+	steps := []fitStep{{4.8, 0}, {4.3, 0}, {3.8, 0}}
+	const w = 70.0
+	width := func(s string) float64 {
+		tw, err := pdf.MeasureTextWidth(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tw
+	}
+	if got, _ := p.fitText(sans, ink, "Ranch Hat", w, steps); got != "Ranch Hat" || p.size != 4.8 {
+		t.Fatalf("a short name keeps the first size: %q at %v", got, p.size)
+	}
+	mid := "Ranch Felt Cowboy Hat Classic"
+	if got, _ := p.fitText(sans, ink, mid, w, steps); got != mid || p.size == 4.8 || width(got) > w {
+		t.Fatalf("a longer name shrinks and stays whole: %q at %v", got, p.size)
+	}
+	long := "Ranch Felt Cowboy Hat Classic Western Edition With A Very Long Name"
+	got, _ := p.fitText(sans, ink, long, w, steps)
+	if got == long || !strings.HasSuffix(got, "…") || p.size != 3.8 || width(got) > w {
+		t.Fatalf("a name too long even at the smallest size is cut to fit: %q at %v, %.1f wide", got, p.size, width(got))
+	}
+}
+
+// Every layout draws, on both sheets, with long text and without an MRP where none is shown.
+func TestEveryLayoutDraws(t *testing.T) {
+	long := catalog.SizeLabel{Product: strings.Repeat("Ranch Felt Cowboy Hat ", 5), Size: "Extra Extra Large", Colour: "Desert Sand Tan",
+		SKU: strings.Repeat("NRV-HAT-RANCH-", 4), Barcode: validEAN("200958425483"), MRPPaise: 12_99_999}
+	for _, show := range []string{"full", "code", "bars"} {
+		for _, sheet := range []string{"a4", "roll"} {
+			if _, err := RenderSizeLabels([]catalog.SizeLabel{long, long}, catalog.LabelLayout{Sheet: sheet, Show: show}, "NORAVÉ"); err != nil {
+				t.Errorf("%s on %s: %v", show, sheet, err)
+			}
+		}
 	}
 }

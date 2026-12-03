@@ -63,7 +63,7 @@ export const VariantsList = memo(function VariantsList({ product, disabled }: Pr
         }}
       />
       {canBarcode && printing > 0 ? (
-        <PrintLabelsDialog key={printing} productId={product.id} variants={sorted} open onClose={() => setPrinting(0)} />
+        <PrintLabelsDialog key={printing} productId={product.id} productName={product.name} variants={sorted} open onClose={() => setPrinting(0)} />
       ) : null}
       {canBarcode ? (
         <ScanSizesDialog
@@ -94,6 +94,8 @@ export const VariantsList = memo(function VariantsList({ product, disabled }: Pr
   );
 });
 
+const PRINT_READ_ONLY = "Owners, admins, editors and operations print labels.";
+
 type BarcodesBarProps = {
   missing: number;
   printable: number;
@@ -110,12 +112,12 @@ type BarcodesBarProps = {
  * button that gives each of them an in-house one. Quiet when none do.
  */
 function BarcodesBar({ missing, printable, canBarcode, pending, problem, onGive, onScan, onPrint }: BarcodesBarProps) {
-  if (missing === 0 && (printable === 0 || !canBarcode)) return null;
+  if (missing === 0 && printable === 0) return null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border border-border px-4 py-3">
       <p className="text-sm text-foreground">
         {missing > 0 ? `${missing} ${missing === 1 ? "size has" : "sizes have"} no barcode yet.` : "Every size has a barcode."}
-        {canBarcode ? null : <span className="text-muted-foreground"> {BARCODE_READ_ONLY}</span>}
+        {canBarcode ? null : <span className="text-muted-foreground"> {missing > 0 ? BARCODE_READ_ONLY : PRINT_READ_ONLY}</span>}
       </p>
       {canBarcode ? (
         <div className="flex flex-wrap gap-2">

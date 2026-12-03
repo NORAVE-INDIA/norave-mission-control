@@ -150,12 +150,12 @@ func Wire(deps *httpapi.Deps, p Params) {
 	dispatcher := outbox.NewDispatcher(p.Pool, store)
 	catalogSvc := catalog.NewService(p.Pool, mediaBase, p.Now).WithOutbox(dispatcher)
 	// Barcode stickers (S17c) are drawn like the invoices, with the brand as the store shows it (NORAVÉ).
-	catalogSvc.WithLabelPrinter(func(ctx context.Context, labels []catalog.SizeLabel, sheet string, skip int) ([]byte, error) {
+	catalogSvc.WithLabelPrinter(func(ctx context.Context, labels []catalog.SizeLabel, layout catalog.LabelLayout) ([]byte, error) {
 		published, err := dbq.New(p.Pool).GetPublishedSite(ctx)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("read the brand name: %w", err)
 		}
-		out, err := invoicepdf.RenderSizeLabels(labels, sheet, site.BrandName(published.Payload), skip)
+		out, err := invoicepdf.RenderSizeLabels(labels, layout, site.BrandName(published.Payload))
 		var lp *invoicepdf.LabelProblem
 		if errors.As(err, &lp) {
 			return nil, &catalog.LabelDoesNotFit{Why: "For " + lp.Product + ", " + lp.What + "."}

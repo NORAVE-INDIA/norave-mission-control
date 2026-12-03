@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -292,7 +291,7 @@ func (h *handler) printLabels(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &req) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	ctx, cancel := deadline(r)
 	defer cancel()
 	out, err := h.s.PrintLabels(ctx, actorOf(r), id, req)
 	if err != nil {

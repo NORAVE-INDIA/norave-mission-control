@@ -259,7 +259,7 @@ func TestBarcodesDatabase(t *testing.T) {
 	})
 	t.Run("print_labels_writes_each_size_down", func(t *testing.T) {
 		var got []catalog.SizeLabel
-		printer := svc.WithLabelPrinter(func(_ context.Context, labels []catalog.SizeLabel, sheet string, skip int) ([]byte, error) {
+		printer := svc.WithLabelPrinter(func(_ context.Context, labels []catalog.SizeLabel, _ catalog.LabelLayout) ([]byte, error) {
 			got = labels
 			return []byte("%PDF-test"), nil
 		})
@@ -296,6 +296,17 @@ func TestBarcodesDatabase(t *testing.T) {
 		}
 		if printed != 5 || audited != 2 {
 			t.Fatalf("want 5 labels over 2 prints written down, got %d labels, %d audit rows", printed, audited)
+		}
+		// No MRP: the full label asks for it, the barcode and SKU print without it. An id in capitals is the same size.
+		if _, err := fx.mig.Exec(ctx, "UPDATE catalog.variants SET mrp_paise = NULL WHERE id = $1::uuid", m); err != nil {
+			t.Fatal(err)
+		}
+		_, err = printer.PrintLabels(ctx, owner, p, req(catalog.LabelCopies{VariantID: m, Copies: 1}))
+		wantProblem(t, err, http.StatusUnprocessableEntity, "NO_MRP")
+		code := req(catalog.LabelCopies{VariantID: strings.ToUpper(m), Copies: 1})
+		code.Show = "code"
+		if _, err := printer.PrintLabels(ctx, owner, p, code); err != nil || len(got) != 1 {
+			t.Fatalf("barcode and SKU only, no MRP needed: %v %d", err, len(got))
 		}
 		wantCode(t, execErr(ctx, mc, "UPDATE catalog.label_prints SET copies = 1 WHERE variant_id = $1::uuid", m), "42501")
 		wantCode(t, execErr(ctx, mc, "DELETE FROM catalog.label_prints WHERE variant_id = $1::uuid", m), "42501")

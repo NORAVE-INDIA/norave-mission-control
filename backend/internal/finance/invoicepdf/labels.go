@@ -70,17 +70,9 @@ func RenderLabels(labels []PieceLabel, sheet, brand string, test bool) ([]byte, 
 	if sheet == SheetLabel {
 		size, cols, rows = gopdf.Rect{W: labelW, H: 2 * labelH}, 1, 2
 	}
-	pdf := &gopdf.GoPdf{}
-	pdf.Start(gopdf.Config{PageSize: size, Unit: gopdf.UnitPT})
-	pdf.SetInfo(gopdf.PdfInfo{Title: "Piece labels", Creator: "NORAVE Mission Control", Producer: "NORAVE Mission Control"})
-	for _, fam := range fontOrder {
-		data, err := fontFiles.ReadFile(fontsByFamily[fam])
-		if err != nil {
-			return nil, fmt.Errorf("invoicepdf: read font %s: %w", fam, err)
-		}
-		if err := pdf.AddTTFFontData(fam, data); err != nil {
-			return nil, fmt.Errorf("invoicepdf: add font %s: %w", fam, err)
-		}
+	pdf, err := startPDF(size, "Piece labels")
+	if err != nil {
+		return nil, err
 	}
 	p := &page{pdf: pdf, d: Doc{Seller: Seller{BrandName: brand}}}
 	x0, y0 := (size.W-float64(cols)*labelW)/2, (size.H-float64(rows)*labelH)/2
