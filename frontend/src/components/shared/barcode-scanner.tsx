@@ -20,6 +20,8 @@ type Props = {
   description?: string;
   /** Shown under the camera while it is open (Scan sizes in order puts its progress and Save here). */
   children?: ReactNode;
+  /** False turns the camera off while the dialog stays open (nothing left to read); true starts it again. */
+  reading?: boolean;
 };
 
 type Status = "starting" | "live" | "paused" | "denied" | "busy" | "none" | "insecure" | "failed" | "reader";
@@ -78,7 +80,7 @@ function statusOf(e: unknown): Status {
  * after two matching frames with a valid last digit. The view of a camera facing the person is flipped like a mirror;
  * the reader always reads the picture the right way round.
  */
-export function BarcodeScanner({ open, onClose, onRead, title = "Scan barcode", description = "Hold the barcode inside the frame. It reads by itself.", children }: Props) {
+export function BarcodeScanner({ open, onClose, onRead, title = "Scan barcode", description = "Hold the barcode inside the frame. It reads by itself.", children, reading = true }: Props) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="gap-3 sm:max-w-md">
@@ -86,7 +88,7 @@ export function BarcodeScanner({ open, onClose, onRead, title = "Scan barcode", 
           <DialogTitle className="font-display text-lg">{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        {open ? <ScannerBody onRead={onRead} /> : null}
+        {open && reading ? <ScannerBody onRead={onRead} /> : null}
         {open ? children : null}
       </DialogContent>
     </Dialog>
