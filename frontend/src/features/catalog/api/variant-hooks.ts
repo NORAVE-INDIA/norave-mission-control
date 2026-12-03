@@ -108,6 +108,37 @@ export function useReceiveStock() {
   });
 }
 
+export const stockCountSchema = z.object({
+  rows: z.array(
+    z.object({
+      variant_id: z.string(),
+      product_name: z.string(),
+      size: z.string(),
+      sku: z.string(),
+      on_hand: z.number(),
+      counted: z.number(),
+      change: z.number(),
+      reserved: z.number(),
+      problem: z.string().nullish(),
+    }),
+  ),
+  applied: z.number(),
+});
+export type StockCount = z.infer<typeof stockCountSchema>;
+
+/**
+ * Stock count (Phase 3): with apply false the counted sizes come back beside Mission Control's stock; with apply true
+ * each size is set to its count in one save. The key stays the same for one count, so a retried save changes nothing twice.
+ */
+export function useCountStock() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, apply, items }: { key: string; apply: boolean; items: { variant_id: string; counted: number }[] }) =>
+      apiSend("POST", "/v1/stock/count", { items, apply }, stockCountSchema, { headers: { "Idempotency-Key": key } }),
+    onSettled: (_d, _e, v) => (v.apply ? qc.invalidateQueries({ queryKey: productKeys.all }) : undefined),
+  });
+}
+
 // ---------- prices ----------
 
 export function usePriceHistory(variantId: string | null, page: number, size: number) {

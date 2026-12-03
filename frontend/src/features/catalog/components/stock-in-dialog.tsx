@@ -13,19 +13,30 @@ import { readBarcode } from "@/lib/barcode";
 import { ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-import { useReceiveStock } from "../api/variant-hooks";
+import { type StockCount, useCountStock, useReceiveStock } from "../api/variant-hooks";
 import { lookupBarcode } from "../lib/find-barcode";
 import { addPiece, cannotCount, setCount, totalPieces, type Counted } from "../lib/stock-in";
 
-type Props = { open: boolean; onClose: () => void; onDone: (said: string) => void };
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  onDone: (said: string) => void;
+  /** in adds the pieces to stock; count compares them with Mission Control's stock, then sets each size (Phase 3). */
+  mode?: "in" | "count";
+};
 
 /**
  * Stock in by scanning (S17): the camera stays open and each piece scanned adds one to its size. A handheld scanner can
  * type into the box instead. Counts can be corrected; nothing changes stock until Save, which adds every size in one
  * go as a restock, with its audit sentence.
  */
-export function StockInDialog({ open, onClose, onDone }: Props) {
+export function StockInDialog({ open, onClose, onDone, mode = "in" }: Props) {
   const save = useReceiveStock();
+  const tally = useCountStock();
+  // The comparison, once Compare is pressed in a stock count; scanning goes on after Back to counting.
+  const [compared, setCompared] = useState<StockCount | null>(null);
+  const counting = mode === "count";
+  const busy = save.isPending || tally.isPending;
   const reduce = useReducedMotion();
   const [list, setList] = useState<Counted[]>([]);
   const [said, setSaid] = useState<{ text: string; bad: boolean } | null>(null);
@@ -44,7 +55,7 @@ export function StockInDialog({ open, onClose, onDone }: Props) {
   const total = totalPieces(list);
 
   const count = async (raw: string) => {
-    if (save.isPending) return;
+    if (busy || compared) return;
     const mine = session.current;
     const { code } = readBarcode(raw);
     if (!code) {
@@ -80,16 +91,34 @@ export function StockInDialog({ open, onClose, onDone }: Props) {
     setList([]);
     setSaid(null);
     setLeaving(false);
+    setCompared(null);
     key.current = crypto.randomUUID();
     onClose();
   };
   const close = () => {
-    if (save.isPending) return;
+    if (busy) return;
     if (list.length > 0 && !leaving) {
       setLeaving(true);
       return;
     }
     reset();
+  };
+  const items = () => list.map((c) => ({ variant_id: c.variantId, counted: c.count }));
+  const onCompare = () => {
+    setSaid(null);
+    tally.mutate({ key: key.current, apply: false, items: items() }, { onSuccess: setCompared, onError: (e) => setSaid({ text: errorMessage(e), bad: true }) });
+  };
+  const onApply = () => {
+    tally.mutate(
+      { key: key.current, apply: true, items: items() },
+      {
+        onSuccess: (r) => {
+          reset();
+          onDone(r.applied === 0 ? "The count matched Mission Control. Nothing changed." : `Stock count saved: ${r.applied} ${r.applied === 1 ? "size" : "sizes"} changed.`);
+        },
+        onError: (e) => setSaid({ text: errorMessage(e), bad: true }),
+      },
+    );
   };
   const onSave = () => {
     save.mutate(
@@ -110,9 +139,13 @@ export function StockInDialog({ open, onClose, onDone }: Props) {
       open={open}
       onClose={close}
       onRead={(code) => void count(code)}
-      reading={!save.isPending}
-      title="Stock in"
-      description="Scan each piece as it comes in. Nothing changes stock until you save."
+      reading={!busy && !compared}
+      title={counting ? "Stock count" : "Stock in"}
+      description={
+        counting
+          ? "Scan every piece on the shelf. Only the sizes you scan are counted; nothing changes until you apply."
+          : "Scan each piece as it comes in. Nothing changes stock until you save."
+      }
     >
       <div className="grid gap-3 border-t border-border pt-3">
         <form
@@ -152,13 +185,15 @@ export function StockInDialog({ open, onClose, onDone }: Props) {
             </motion.p>
           ) : null}
         </AnimatePresence>
-        {list.length > 0 ? (
+        {compared ? (
+          <CountCompare rows={compared.rows} />
+        ) : list.length > 0 ? (
           <ul className="grid max-h-56 divide-y divide-border overflow-y-auto border border-border">
             {list.map((c) => (
               <CountRow
                 key={c.variantId}
                 item={c}
-                disabled={save.isPending}
+                disabled={busy}
                 onChange={(n) => {
                   listRef.current = setCount(listRef.current, c.variantId, n);
                   setList(listRef.current);
@@ -169,7 +204,9 @@ export function StockInDialog({ open, onClose, onDone }: Props) {
         ) : null}
         {leaving ? (
           <p role="alert" className="text-sm text-danger">
-            {total} {total === 1 ? "piece is" : "pieces are"} not added to stock yet. Close again to leave without adding them.
+            {counting
+              ? "This count is not applied yet. Close again to leave without applying it."
+              : `${total} ${total === 1 ? "piece is" : "pieces are"} not added to stock yet. Close again to leave without adding them.`}
           </p>
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -177,12 +214,51 @@ export function StockInDialog({ open, onClose, onDone }: Props) {
             <RollingNumber value={total} className="font-display text-2xl" />
             {total === 1 ? "piece" : "pieces"}
           </p>
-          <Button type="button" className="h-11 px-4 sm:h-9" disabled={total === 0 || save.isPending} onClick={onSave}>
-            {save.isPending ? "Saving" : "Add to stock"}
-          </Button>
+          {!counting ? (
+            <Button type="button" className="h-11 px-4 sm:h-9" disabled={total === 0 || busy} onClick={onSave}>
+              {save.isPending ? "Saving" : "Add to stock"}
+            </Button>
+          ) : compared ? (
+            <span className="flex flex-wrap gap-2">
+              <Button type="button" variant="ghost" className="h-11 px-3 sm:h-9" disabled={busy} onClick={() => setCompared(null)}>
+                Back to counting
+              </Button>
+              <Button type="button" className="h-11 px-4 sm:h-9" disabled={busy || compared.rows.some((r) => r.problem && r.change !== 0)} onClick={onApply}>
+                {tally.isPending ? "Saving" : changesLabel(compared.rows)}
+              </Button>
+            </span>
+          ) : (
+            <Button type="button" className="h-11 px-4 sm:h-9" disabled={total === 0 || busy} onClick={onCompare}>
+              {tally.isPending ? "Comparing" : "Compare with stock"}
+            </Button>
+          )}
         </div>
       </div>
     </BarcodeScanner>
+  );
+}
+
+function changesLabel(rows: StockCount["rows"]): string {
+  const n = rows.filter((r) => r.change !== 0).length;
+  return n === 0 ? "Finish, nothing to change" : `Apply ${n} ${n === 1 ? "change" : "changes"}`;
+}
+
+/** The count beside Mission Control's stock: what changes, and why a size cannot take its count. */
+function CountCompare({ rows }: { rows: StockCount["rows"] }) {
+  return (
+    <ul aria-label="The count beside Mission Control's stock" className="grid max-h-56 divide-y divide-border overflow-y-auto border border-border">
+      {rows.map((r) => (
+        <li key={r.variant_id} className="grid gap-0.5 px-3 py-2">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="truncate text-sm text-foreground">{`${r.product_name}, ${r.size}`}</span>
+            <span className={cn("shrink-0 text-sm tabular-nums", r.change === 0 ? "text-muted-foreground" : "text-foreground")}>
+              {r.change === 0 ? "Matches" : `${r.on_hand} to ${r.counted} (${r.change > 0 ? "+" : ""}${r.change})`}
+            </span>
+          </span>
+          {r.problem ? <span className="text-xs text-danger">{r.problem}</span> : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 
