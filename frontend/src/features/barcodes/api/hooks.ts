@@ -15,11 +15,12 @@ export const barcodeKeys = {
 };
 
 /** One page of the Barcodes page. `query` is the address part: tab, q, page, size. */
-export function useBarcodes(query: string) {
+export function useBarcodes(query: string, enabled = true) {
   return useQuery({
     queryKey: barcodeKeys.list(query),
     queryFn: ({ signal }) => apiGet(`/v1/barcodes?${query}`, barcodePageSchema, signal),
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

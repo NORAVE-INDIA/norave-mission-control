@@ -44,8 +44,9 @@ export function PrintLabelsDialog({ productId, productName, variants, open, onCl
   const waiting = variants.filter((v) => v.status === "active" && !v.barcode);
   const [copies, setCopies] = useState<Record<string, number>>(() => Object.fromEntries(ready.map((v) => [v.id, startCopies(v.stock_on_hand)])));
   // Opens on the sheet and layout this device printed last.
-  const [sheet, setSheet] = useState<LabelSheet>(() => rememberedLabelChoice().sheet);
-  const [show, setShow] = useState<LabelShow>(() => rememberedLabelChoice().show);
+  const [saved] = useState(rememberedLabelChoice);
+  const [sheet, setSheet] = useState<LabelSheet>(saved.sheet);
+  const [show, setShow] = useState<LabelShow>(saved.show);
   const startId = useId();
   // What is typed stays as typed until the box is left, so it can be cleared and typed again.
   const [startText, setStartText] = useState("1");
