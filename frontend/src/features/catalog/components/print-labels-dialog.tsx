@@ -2,7 +2,7 @@
 
 import { Minus, Plus, Printer, ScanBarcode } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { memo, useState } from "react";
+import { memo, useId, useState } from "react";
 
 import { BarcodeScanner } from "@/components/shared/barcode-scanner";
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
@@ -45,6 +45,7 @@ export function PrintLabelsDialog({ productId, productName, variants, open, onCl
   const [copies, setCopies] = useState<Record<string, number>>(() => Object.fromEntries(ready.map((v) => [v.id, startCopies(v.stock_on_hand)])));
   const [sheet, setSheet] = useState<LabelSheet>("a4");
   const [show, setShow] = useState<LabelShow>("full");
+  const startId = useId();
   // What is typed stays as typed until the box is left, so it can be cleared and typed again.
   const [startText, setStartText] = useState("1");
   const startAt = Math.min(STICKERS_PER_A4, Math.max(1, Math.round(Number(startText)) || 1));
@@ -112,9 +113,13 @@ export function PrintLabelsDialog({ productId, productName, variants, open, onCl
       <ChoiceToggle label="Each sticker shows" options={SHOWS} value={show} onChange={setShow} disabled={print.isPending} className="grid-cols-1 sm:grid-cols-3" />
       <ChoiceToggle label="Print on" options={SHEETS} value={sheet} onChange={setSheet} disabled={print.isPending} />
       {sheet === "a4" ? (
-        <label className="grid gap-1.5 text-sm">
-          <span className="text-foreground">Start at sticker</span>
+        <div className="grid gap-1.5 text-sm">
+          <label htmlFor={startId} className="text-foreground">
+            Start at sticker
+          </label>
           <Input
+            id={startId}
+            aria-describedby={`${startId}-hint`}
             type="number"
             inputMode="numeric"
             min={1}
@@ -125,8 +130,10 @@ export function PrintLabelsDialog({ productId, productName, variants, open, onCl
             onChange={(e) => setStartText(e.target.value)}
             onBlur={() => setStartText(String(startAt))}
           />
-          <span className="text-xs text-muted-foreground">Used some stickers on this sheet already? Start after them, counting across, then down.</span>
-        </label>
+          <span id={`${startId}-hint`} className="text-xs text-muted-foreground">
+            Used some stickers on this sheet already? Start after them, counting across, then down.
+          </span>
+        </div>
       ) : null}
       <p className="flex items-baseline gap-1.5 text-sm text-foreground" aria-live="polite">
         <RollingNumber value={total} className="font-display text-2xl" />
