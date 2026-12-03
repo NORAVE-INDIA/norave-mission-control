@@ -47,7 +47,7 @@ func (s *Service) variantViews(ctx context.Context, productID string) ([]Variant
 		v := Variant{
 			ID: r.ID, SKU: r.Sku, Size: r.Size, Colour: r.Colour, Status: r.Status, Position: int(r.Position),
 			LowStockThreshold: int(r.LowStockThreshold), StockOnHand: int(r.StockOnHand), Reserved: int(r.Reserved),
-			Available: avail, StockState: VariantStockState(avail, int(r.LowStockThreshold)),
+			Available: avail, StockState: VariantStockState(avail, int(r.LowStockThreshold)), LabelsPrinted: int(r.LabelsPrinted),
 		}
 		if e := EffectivePrice(byVariant[r.ID], now); e != nil {
 			v.Price = &PriceView{PricePaise: e.Price, MRPPaise: e.MRP, Kind: e.Kind, StartsAt: e.Starts.UTC(), EndsAt: utc(e.Ends)}

@@ -6,12 +6,15 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/amazon"
@@ -22,6 +25,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/delivery"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/returns"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/seller"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
@@ -145,6 +149,19 @@ func Wire(deps *httpapi.Deps, p Params) {
 	}
 	dispatcher := outbox.NewDispatcher(p.Pool, store)
 	catalogSvc := catalog.NewService(p.Pool, mediaBase, p.Now).WithOutbox(dispatcher)
+	// Barcode stickers (S17c) are drawn like the invoices, with the brand as the store shows it (NORAVÉ).
+	catalogSvc.WithLabelPrinter(func(ctx context.Context, labels []catalog.SizeLabel, layout catalog.LabelLayout) ([]byte, error) {
+		published, err := dbq.New(p.Pool).GetPublishedSite(ctx)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("read the brand name: %w", err)
+		}
+		out, err := invoicepdf.RenderSizeLabels(labels, layout, site.BrandName(published.Payload))
+		var lp *invoicepdf.LabelProblem
+		if errors.As(err, &lp) {
+			return nil, &catalog.LabelDoesNotFit{Why: "For " + lp.Product + ", " + lp.What + "."}
+		}
+		return out, err
+	})
 	if p.Media != nil {
 		catalogSvc.WithModels(p.Media)
 		catalogSvc.WithCutouts(p.Media.FillCutout)

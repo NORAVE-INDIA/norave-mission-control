@@ -329,7 +329,8 @@ const listProductVariants = `-- name: ListProductVariants :many
 SELECT v.id, v.sku, v.size, v.colour, v.status, v.position, v.low_stock_threshold, v.stock_on_hand,
        COALESCE((SELECT sum(sr.quantity) FROM catalog.stock_reservations sr
                  WHERE sr.variant_id = v.id AND sr.status = 'active' AND sr.expires_at > now()), 0)::int AS reserved,
-       b.code AS barcode, b.kind AS barcode_kind
+       b.code AS barcode, b.kind AS barcode_kind,
+       COALESCE((SELECT sum(lp.copies) FROM catalog.label_prints lp WHERE lp.variant_id = v.id), 0)::int AS labels_printed
 FROM catalog.variants v
 LEFT JOIN catalog.barcodes b ON b.variant_id = v.id AND b.status = 'active'
 WHERE v.product_id = $1
@@ -348,10 +349,12 @@ type ListProductVariantsRow struct {
 	Reserved          int32   `json:"reserved"`
 	Barcode           *string `json:"barcode"`
 	BarcodeKind       *string `json:"barcode_kind"`
+	LabelsPrinted     int32   `json:"labels_printed"`
 }
 
 // Variants ---------------------------------------------------------------------
-// Every variant of a product, archived last, with the units held by carts and its active barcode.
+// Every variant of a product, archived last, with the units held by carts, its active barcode and how many labels
+// it has had printed (S17c).
 func (q *Queries) ListProductVariants(ctx context.Context, productID string) ([]ListProductVariantsRow, error) {
 	rows, err := q.db.Query(ctx, listProductVariants, productID)
 	if err != nil {
@@ -373,6 +376,7 @@ func (q *Queries) ListProductVariants(ctx context.Context, productID string) ([]
 			&i.Reserved,
 			&i.Barcode,
 			&i.BarcodeKind,
+			&i.LabelsPrinted,
 		); err != nil {
 			return nil, err
 		}

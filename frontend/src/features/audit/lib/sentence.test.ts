@@ -16,6 +16,14 @@ describe("audit sentences", () => {
     expect(describeAudit(entry("team.disabled", { full_name: "Harman Dhindsa" }, { status: "disabled" }))).toBe("Disabled Harman Dhindsa");
     expect(describeAudit(entry("team.enabled", { full_name: "Harman Dhindsa" }))).toBe("Enabled Harman Dhindsa");
   });
+  it("says how many barcode labels were printed and where (S17c)", () => {
+    expect(describeAudit(entry("labels.printed", null, { name: "Ranch Hat", size: "M Tan", copies: 12, sheet: "a4" }))).toBe(
+      "Printed 12 barcode labels for Ranch Hat, M Tan on A4 sticker sheets",
+    );
+    expect(describeAudit(entry("labels.printed", null, { name: "Ranch Hat", size: "M Tan", copies: 1, sheet: "roll" }))).toBe(
+      "Printed 1 barcode label for Ranch Hat, M Tan on the label printer",
+    );
+  });
   it("falls back kindly when nobody is named", () => {
     expect(describeAudit(entry("team.disabled"))).toBe("Disabled a team member");
   });

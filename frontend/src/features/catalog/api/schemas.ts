@@ -66,6 +66,8 @@ export const variantSchema = z.object({
   next_change: nextChangeSchema.nullish(),
   /** The size's active barcode (S17a), or none yet. */
   barcode: z.object({ code: z.string(), kind: z.string() }).nullish(),
+  /** How many barcode stickers this size has had printed (S17c). */
+  labels_printed: z.number().default(0),
 });
 export type Variant = z.infer<typeof variantSchema>;
 

@@ -99,6 +99,11 @@ export const VariantRow = memo(function VariantRow({ variant: v, productId, canB
       </div>
       <div className="sm:col-span-2 lg:col-span-5">
         <BarcodeCell productId={productId} variant={v} canGive={canBarcode} />
+        {v.labels_printed > 0 ? (
+          <p className="mt-1 text-xs text-muted-foreground">
+            {v.labels_printed} {v.labels_printed === 1 ? "label" : "labels"} printed
+          </p>
+        ) : null}
       </div>
       {problem ? (
         <p role="alert" className="text-xs text-danger sm:col-span-2 lg:col-span-5">
