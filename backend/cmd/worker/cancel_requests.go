@@ -14,7 +14,7 @@ func init() { jobs["cancel_requests"] = cancelRequestsJob }
 // cancelRequestsJob accepts the requests to cancel a packed order that nobody settled within a day (S11b): the order
 // and its invoice are cancelled and the store refunds it in full. Requests on paid orders are the store's own sweep.
 func cancelRequestsJob(ctx context.Context) error {
-	_, pool, client, err := publishJobSetup("cancel-requests", true)
+	cfg, pool, client, err := publishJobSetup("cancel-requests", true)
 	if err != nil {
 		return err
 	}
@@ -26,5 +26,6 @@ func cancelRequestsJob(ctx context.Context) error {
 	if n > 0 {
 		slog.InfoContext(ctx, "Requests to cancel packed orders accepted after 24 hours", "orders", n)
 	}
+	liveNote(ctx, cfg, "orders", n)
 	return err
 }
