@@ -3,8 +3,8 @@ package search
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 
