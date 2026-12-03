@@ -122,6 +122,10 @@ export const stockCountSchema = z.object({
       problem: z.string().nullish(),
     }),
   ),
+  /** Sizes of the scanned products that hold stock but were not scanned: each can be counted as none. */
+  not_scanned: z
+    .array(z.object({ variant_id: z.string(), product_name: z.string(), size: z.string(), sku: z.string(), on_hand: z.number() }))
+    .default([]),
   applied: z.number(),
 });
 export type StockCount = z.infer<typeof stockCountSchema>;
@@ -133,7 +137,7 @@ export type StockCount = z.infer<typeof stockCountSchema>;
 export function useCountStock() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ key, apply, items }: { key: string; apply: boolean; items: { variant_id: string; counted: number }[] }) =>
+    mutationFn: ({ key, apply, items }: { key: string; apply: boolean; items: { variant_id: string; counted: number; on_hand?: number }[] }) =>
       apiSend("POST", "/v1/stock/count", { items, apply }, stockCountSchema, { headers: { "Idempotency-Key": key } }),
     onSettled: (_d, _e, v) => (v.apply ? qc.invalidateQueries({ queryKey: productKeys.all }) : undefined),
   });

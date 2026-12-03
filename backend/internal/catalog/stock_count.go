@@ -13,8 +13,9 @@ import (
 )
 
 // Stock count (Phase 3): the pieces on a shelf are scanned, then compared with Mission Control's stock, and the
-// differences are applied in one save as adjustments with the reason "Stock count". Only the sizes scanned are
-// counted; a size not scanned is left as it is.
+// differences are applied in one save as adjustments noted "Stock count". Only the sizes in the count change; the
+// comparison offers the other sizes of the scanned products that hold stock, so a size with none on the shelf can be
+// counted as 0.
 
 // maxCountSizes is the most sizes one count takes.
 const maxCountSizes = 300
@@ -22,7 +23,10 @@ const maxCountSizes = 300
 // CountItem is one size and how many pieces were found of it.
 type CountItem struct {
 	VariantID string `json:"variant_id" validate:"required,uuid"`
-	Counted   int    `json:"counted" validate:"min=0,max=100000"`
+	// Counted is required: a size sent without a count is refused, never read as 0.
+	Counted *int `json:"counted" validate:"required,min=0,max=100000"`
+	// OnHand is the stock the comparison showed; when it moved before Apply, the count is refused (compare again).
+	OnHand *int `json:"on_hand,omitempty"`
 }
 
 // CountRow is one counted size beside what Mission Control has.
@@ -39,23 +43,33 @@ type CountRow struct {
 	Problem string `json:"problem,omitempty"`
 }
 
-// StockCount is the comparison, or what was applied.
-type StockCount struct {
-	Rows    []CountRow `json:"rows"`
-	Applied int        `json:"applied"` // sizes changed, 0 for a check
+// NotScanned is a size of a scanned product that holds stock but was not in the count.
+type NotScanned struct {
+	VariantID   string `json:"variant_id"`
+	ProductName string `json:"product_name"`
+	Size        string `json:"size"`
+	SKU         string `json:"sku"`
+	OnHand      int    `json:"on_hand"`
 }
 
-func checkCountItems(items []CountItem) (map[string]int, []string, error) {
+// StockCount is the comparison, or what was applied.
+type StockCount struct {
+	Rows       []CountRow   `json:"rows"`
+	NotScanned []NotScanned `json:"not_scanned"`
+	Applied    int          `json:"applied"` // sizes changed, 0 for a check
+}
+
+func checkCountItems(items []CountItem) (map[string]CountItem, []string, error) {
 	if len(items) == 0 || len(items) > maxCountSizes {
 		return nil, nil, unprocessable("BAD_ITEMS", "items", "Scan at least one piece first.")
 	}
-	byID := map[string]int{}
+	byID := map[string]CountItem{}
 	for _, it := range items {
 		id := strings.ToLower(it.VariantID)
-		if _, seen := byID[id]; !auth.IsUUID(id) || seen || it.Counted < 0 || it.Counted > maxStockQuantity {
+		if _, seen := byID[id]; !auth.IsUUID(id) || seen || it.Counted == nil || *it.Counted < 0 || *it.Counted > maxStockQuantity {
 			return nil, nil, unprocessable("BAD_ITEMS", "items", "Each size once, with a count from 0 up.")
 		}
-		byID[id] = it.Counted
+		byID[id] = it
 	}
 	ids := make([]string, 0, len(byID))
 	for id := range byID {
@@ -79,7 +93,8 @@ func (s *Service) CountStock(ctx context.Context, actor Actor, items []CountItem
 		return StockCount{}, unprocessable("BAD_KEY", "idempotency_key", "The Idempotency-Key must be a UUID.")
 	}
 	key := strings.ToLower(requestKey)
-	out := StockCount{Rows: []CountRow{}}
+	out := StockCount{Rows: []CountRow{}, NotScanned: []NotScanned{}}
+	products := map[string]bool{}
 	err = s.inTx(ctx, func(q *dbq.Queries) error {
 		for _, id := range ids {
 			v, err := q.LockVariant(ctx, id)
@@ -89,27 +104,59 @@ func (s *Service) CountStock(ctx context.Context, actor Actor, items []CountItem
 			if err != nil {
 				return err
 			}
+			if v.Status != "active" {
+				return problem(http.StatusConflict, "VARIANT_ARCHIVED", sizeName(v.Size, v.Colour)+" of "+v.ProductName+" is archived, so it is not counted.")
+			}
+			products[v.ProductID] = true
 			nums, err := q.VariantStockNumbers(ctx, id)
 			if err != nil {
 				return err
 			}
 			row := CountRow{VariantID: id, ProductName: v.ProductName, Size: sizeName(v.Size, v.Colour), SKU: v.Sku,
-				OnHand: int(nums.StockOnHand), Counted: byID[id], Reserved: int(nums.Reserved)}
+				OnHand: int(nums.StockOnHand), Counted: *byID[id].Counted, Reserved: int(nums.Reserved)}
 			row.Change = row.Counted - row.OnHand
 			if row.Counted < row.Reserved {
 				row.Problem = fmt.Sprintf("%d %s held for orders, so the count cannot go below %d.", row.Reserved, pieceWord(row.Reserved), row.Reserved)
+			}
+			if apply && byID[id].OnHand != nil && *byID[id].OnHand != row.OnHand {
+				return problem(http.StatusConflict, "STOCK_MOVED", fmt.Sprintf(
+					"%s of %s changed since the comparison (now %d). Compare again before applying.", row.Size, row.ProductName, row.OnHand))
 			}
 			if apply && row.Change != 0 {
 				if row.Problem != "" {
 					return problem(http.StatusConflict, "BELOW_HELD", row.Size+" of "+row.ProductName+": "+row.Problem)
 				}
 				in := AdjustInput{Mode: ModeSet, Quantity: row.Counted, Reason: ReasonAdjustment, Note: "Stock count"}
-				if _, _, _, err := adjustOne(ctx, q, actor, id, in, in.Note, &key); err != nil {
+				res, replayed, _, err := adjustOne(ctx, q, actor, id, in, in.Note, &key)
+				if err != nil {
 					return err
 				}
-				out.Applied++
+				// The same count saved before (its answer was lost) with a different number since: never guess, say so.
+				if replayed && res.StockOnHand != row.Counted {
+					return problem(http.StatusConflict, "COUNT_CHANGED", fmt.Sprintf(
+						"%s of %s was already set by this count to %d. Close, then start a new count.", row.Size, row.ProductName, res.StockOnHand))
+				}
+				if !replayed {
+					out.Applied++
+				}
 			}
 			out.Rows = append(out.Rows, row)
+		}
+		if apply {
+			return nil
+		}
+		ids := make([]string, 0, len(products))
+		for id := range products {
+			ids = append(ids, id)
+		}
+		others, err := q.SizesWithStockOf(ctx, ids)
+		if err != nil {
+			return err
+		}
+		for _, o := range others {
+			if _, counted := byID[strings.ToLower(o.ID)]; !counted {
+				out.NotScanned = append(out.NotScanned, NotScanned{VariantID: o.ID, ProductName: o.ProductName, Size: sizeName(o.Size, o.Colour), SKU: o.Sku, OnHand: int(o.StockOnHand)})
+			}
 		}
 		return nil
 	})

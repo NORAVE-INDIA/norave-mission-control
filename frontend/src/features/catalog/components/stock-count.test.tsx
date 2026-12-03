@@ -30,7 +30,7 @@ describe("Stock count", () => {
       (url, init) => {
         if (!url.endsWith("/v1/stock/count") || init.method !== "POST") return undefined;
         const apply = JSON.parse(String(init.body)).apply;
-        return [200, { rows: [row], applied: apply ? 1 : 0 }];
+        return [200, { rows: [row], not_scanned: [{ variant_id: "v2", product_name: "Classic Leather Belt", size: "34", sku: "CLB-34", on_hand: 4 }], applied: apply ? 1 : 0 }];
       },
     ]);
     render(
@@ -48,7 +48,16 @@ describe("Stock count", () => {
     expect(await screen.findByText("5 to 2 (-3)")).toBeInTheDocument();
     const compare = calls.find((c) => c.url.endsWith("/v1/stock/count"));
     expect(JSON.parse(String(compare?.init.body))).toEqual({ items: [{ variant_id: "v1", counted: 2 }], apply: false });
-    await user.click(screen.getByRole("button", { name: "Apply 1 change" }));
+    // A size with stock that was not scanned can be counted as none; the count is compared again.
+    await user.click(screen.getByRole("button", { name: "Count as none" }));
+    expect(await screen.findByText("Classic Leather Belt, 34: counted as none. Compare again.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Compare with stock" }));
+    await user.click(await screen.findByRole("button", { name: "Apply 1 change" }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith("Stock count saved: 1 size changed."));
+    const applied = calls.filter((c) => c.url.endsWith("/v1/stock/count")).at(-1);
+    expect(JSON.parse(String(applied?.init.body))).toEqual({
+      items: [{ variant_id: "v1", counted: 2, on_hand: 5 }, { variant_id: "v2", counted: 0 }],
+      apply: true,
+    });
   });
 });

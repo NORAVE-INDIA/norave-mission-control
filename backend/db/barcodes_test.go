@@ -313,10 +313,11 @@ func TestBarcodesDatabase(t *testing.T) {
 	})
 
 	t.Run("stock_count_compares_then_sets_counted_sizes_once", func(t *testing.T) {
+		n := func(v int) *int { return &v }
 		p := fx.product(t, mc, "draft", false)
-		a, b := fx.variant(t, p, "active", 5), fx.variant(t, p, "active", 2)
+		a, b, c := fx.variant(t, p, "active", 5), fx.variant(t, p, "active", 2), fx.variant(t, p, "active", 4)
 		ops := catalog.Actor{Name: "Test operations", Role: "operations"}
-		items := []catalog.CountItem{{VariantID: a, Counted: 3}, {VariantID: b, Counted: 2}}
+		items := []catalog.CountItem{{VariantID: a, Counted: n(3)}, {VariantID: b, Counted: n(2)}}
 		check, err := svc.CountStock(ctx, ops, items, false, "")
 		if err != nil || len(check.Rows) != 2 || check.Applied != 0 || onHand(t, mc, a) != 5 {
 			t.Fatalf("a check changes nothing: %+v %v", check, err)
@@ -326,17 +327,31 @@ func TestBarcodesDatabase(t *testing.T) {
 				t.Errorf("a: change %d, want -2", r.Change)
 			}
 		}
+		// The size with stock that was not scanned is offered, to count as none.
+		if len(check.NotScanned) != 1 || check.NotScanned[0].VariantID != c || check.NotScanned[0].OnHand != 4 {
+			t.Errorf("not scanned = %+v", check.NotScanned)
+		}
 		_, err = svc.CountStock(ctx, catalog.Actor{Name: "Test viewer", Role: "viewer"}, items, true, randUUID())
 		wantProblem(t, err, http.StatusForbidden, "FORBIDDEN")
+		// Stock that moved since the comparison is never overwritten blind.
+		_, err = svc.CountStock(ctx, ops, []catalog.CountItem{{VariantID: a, Counted: n(3), OnHand: n(9)}}, true, randUUID())
+		wantProblem(t, err, http.StatusConflict, "STOCK_MOVED")
 		key := randUUID()
-		done, err := svc.CountStock(ctx, ops, items, true, key)
-		if err != nil || done.Applied != 1 || onHand(t, mc, a) != 3 || onHand(t, mc, b) != 2 {
-			t.Fatalf("apply: %+v %v, now %d and %d", done, err, onHand(t, mc, a), onHand(t, mc, b))
+		done, err := svc.CountStock(ctx, ops, append(items, catalog.CountItem{VariantID: c, Counted: n(0), OnHand: n(4)}), true, key)
+		if err != nil || done.Applied != 2 || onHand(t, mc, a) != 3 || onHand(t, mc, b) != 2 || onHand(t, mc, c) != 0 {
+			t.Fatalf("apply: %+v %v, now %d %d %d", done, err, onHand(t, mc, a), onHand(t, mc, b), onHand(t, mc, c))
 		}
 		// The same save sent again (a retry) changes nothing twice.
-		if _, err := svc.CountStock(ctx, ops, items, true, key); err != nil || onHand(t, mc, a) != 3 {
-			t.Fatalf("a retried count changed again: %v, now %d", err, onHand(t, mc, a))
+		if again, err := svc.CountStock(ctx, ops, items, true, key); err != nil || again.Applied != 0 || onHand(t, mc, a) != 3 {
+			t.Fatalf("a retried count changed again: %+v %v, now %d", again, err, onHand(t, mc, a))
 		}
+		// The same count with a changed number is refused, never guessed.
+		_, err = svc.CountStock(ctx, ops, []catalog.CountItem{{VariantID: a, Counted: n(4)}}, true, key)
+		wantProblem(t, err, http.StatusConflict, "COUNT_CHANGED")
+		// An archived size is not counted.
+		gone := fx.variant(t, p, "archived", 1)
+		_, err = svc.CountStock(ctx, ops, []catalog.CountItem{{VariantID: gone, Counted: n(0)}}, false, "")
+		wantProblem(t, err, http.StatusConflict, "VARIANT_ARCHIVED")
 	})
 
 	t.Run("stock_in_adds_every_size_or_none", func(t *testing.T) {

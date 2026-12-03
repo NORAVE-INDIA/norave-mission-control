@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 import { type StockCount, useCountStock, useReceiveStock } from "../api/variant-hooks";
 import { lookupBarcode } from "../lib/find-barcode";
-import { addPiece, cannotCount, setCount, totalPieces, type Counted } from "../lib/stock-in";
+import { addNone, addPiece, cannotCount, MAX_COUNTED, setCount, totalPieces, type Counted } from "../lib/stock-in";
 
 type Props = {
   open: boolean;
@@ -55,7 +55,11 @@ export function StockInDialog({ open, onClose, onDone, mode = "in" }: Props) {
   const total = totalPieces(list);
 
   const count = async (raw: string) => {
-    if (busy || compared) return;
+    if (compared) {
+      setSaid({ text: "Go back to counting to scan more pieces.", bad: true });
+      return;
+    }
+    if (busy) return;
     const mine = session.current;
     const { code } = readBarcode(raw);
     if (!code) {
@@ -70,7 +74,7 @@ export function StockInDialog({ open, onClose, onDone, mode = "in" }: Props) {
         setSaid({ text: why, bad: true });
         return;
       }
-      const next = addPiece(listRef.current, b);
+      const next = addPiece(listRef.current, b, counting ? MAX_COUNTED : undefined);
       listRef.current = next;
       setList(next);
       setScans((n) => n + 1);
@@ -106,11 +110,22 @@ export function StockInDialog({ open, onClose, onDone, mode = "in" }: Props) {
   const items = () => list.map((c) => ({ variant_id: c.variantId, counted: c.count }));
   const onCompare = () => {
     setSaid(null);
+    // Each comparison is a new save: a count corrected after a lost answer is never taken for the old one.
+    key.current = crypto.randomUUID();
     tally.mutate({ key: key.current, apply: false, items: items() }, { onSuccess: setCompared, onError: (e) => setSaid({ text: errorMessage(e), bad: true }) });
   };
+  const countNone = (o: StockCount["not_scanned"][number]) => {
+    const next = addNone(listRef.current, { variantId: o.variant_id, productId: "", product: o.product_name, size: o.size, sku: o.sku });
+    listRef.current = next;
+    setList(next);
+    setCompared(null);
+    setSaid({ text: `${o.product_name}, ${o.size}: counted as none. Compare again.`, bad: false });
+  };
   const onApply = () => {
+    // The stock the comparison showed goes along, so a sale or delivery since is never overwritten blind.
+    const shown = new Map(compared?.rows.map((r) => [r.variant_id, r.on_hand]));
     tally.mutate(
-      { key: key.current, apply: true, items: items() },
+      { key: key.current, apply: true, items: items().map((it) => ({ ...it, on_hand: shown.get(it.variant_id) })) },
       {
         onSuccess: (r) => {
           reset();
@@ -186,7 +201,7 @@ export function StockInDialog({ open, onClose, onDone, mode = "in" }: Props) {
           ) : null}
         </AnimatePresence>
         {compared ? (
-          <CountCompare rows={compared.rows} />
+          <CountCompare rows={compared.rows} notScanned={compared.not_scanned} onNone={countNone} disabled={busy} />
         ) : list.length > 0 ? (
           <ul className="grid max-h-56 divide-y divide-border overflow-y-auto border border-border">
             {list.map((c) => (
@@ -195,7 +210,7 @@ export function StockInDialog({ open, onClose, onDone, mode = "in" }: Props) {
                 item={c}
                 disabled={busy}
                 onChange={(n) => {
-                  listRef.current = setCount(listRef.current, c.variantId, n);
+                  listRef.current = setCount(listRef.current, c.variantId, n, counting, counting ? MAX_COUNTED : undefined);
                   setList(listRef.current);
                 }}
               />
@@ -243,9 +258,15 @@ function changesLabel(rows: StockCount["rows"]): string {
   return n === 0 ? "Finish, nothing to change" : `Apply ${n} ${n === 1 ? "change" : "changes"}`;
 }
 
-/** The count beside Mission Control's stock: what changes, and why a size cannot take its count. */
-function CountCompare({ rows }: { rows: StockCount["rows"] }) {
+type CompareProps = { rows: StockCount["rows"]; notScanned: StockCount["not_scanned"]; onNone: (o: StockCount["not_scanned"][number]) => void; disabled: boolean };
+
+/**
+ * The count beside Mission Control's stock: what changes and why a size cannot take its count, then the sizes of the
+ * same products that hold stock but were not scanned, each with Count as none.
+ */
+function CountCompare({ rows, notScanned, onNone, disabled }: CompareProps) {
   return (
+    <div className="grid gap-2">
     <ul aria-label="The count beside Mission Control's stock" className="grid max-h-56 divide-y divide-border overflow-y-auto border border-border">
       {rows.map((r) => (
         <li key={r.variant_id} className="grid gap-0.5 px-3 py-2">
@@ -259,6 +280,22 @@ function CountCompare({ rows }: { rows: StockCount["rows"] }) {
         </li>
       ))}
     </ul>
+    {notScanned.length > 0 ? (
+      <ul aria-label="Not scanned" className="grid max-h-40 divide-y divide-border overflow-y-auto border border-border">
+        {notScanned.map((o) => (
+          <li key={o.variant_id} className="flex items-center justify-between gap-3 px-3 py-2">
+            <span className="grid min-w-0">
+              <span className="truncate text-sm text-foreground">{`${o.product_name}, ${o.size}`}</span>
+              <span className="text-xs text-muted-foreground">{`Not scanned. Mission Control has ${o.on_hand}.`}</span>
+            </span>
+            <Button type="button" variant="outline" className="h-11 shrink-0 px-3 sm:h-9" disabled={disabled} onClick={() => onNone(o)}>
+              Count as none
+            </Button>
+          </li>
+        ))}
+      </ul>
+    ) : null}
+    </div>
   );
 }
 
