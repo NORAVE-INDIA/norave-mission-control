@@ -52,6 +52,9 @@ func (s *Service) variantViews(ctx context.Context, productID string) ([]Variant
 		if e := EffectivePrice(byVariant[r.ID], now); e != nil {
 			v.Price = &PriceView{PricePaise: e.Price, MRPPaise: e.MRP, Kind: e.Kind, StartsAt: e.Starts.UTC(), EndsAt: utc(e.Ends)}
 		}
+		if r.Barcode != nil && r.BarcodeKind != nil {
+			v.Barcode = &BarcodeView{Code: *r.Barcode, Kind: *r.BarcodeKind}
+		}
 		if n := NextChange(byVariant[r.ID], now); n != nil {
 			v.NextChange = &NextChangeView{PricePaise: n.Price, Kind: n.Kind, StartsAt: n.Starts.UTC()}
 		}

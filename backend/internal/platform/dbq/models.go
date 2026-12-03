@@ -190,6 +190,21 @@ type CatalogAmazonCheckItem struct {
 	Differences []string `json:"differences"`
 }
 
+type CatalogBarcode struct {
+	ID            string     `json:"id"`
+	VariantID     string     `json:"variant_id"`
+	Code          string     `json:"code"`
+	Kind          string     `json:"kind"`
+	Status        string     `json:"status"`
+	SetBy         *string    `json:"set_by"`
+	SetByLabel    string     `json:"set_by_label"`
+	SetAt         time.Time  `json:"set_at"`
+	RetiredBy     *string    `json:"retired_by"`
+	RetiredAt     *time.Time `json:"retired_at"`
+	RetiredReason *string    `json:"retired_reason"`
+	ReplacedBy    *string    `json:"replaced_by"`
+}
+
 type CatalogBatch struct {
 	ID              string      `json:"id"`
 	ProductID       string      `json:"product_id"`
