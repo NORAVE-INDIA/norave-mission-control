@@ -32,6 +32,9 @@ type SEO struct {
 	// affected. Owners and admins change it (ai.manage).
 	// Nil in a save means "not sent": the draft keeps what it has.
 	AITrainingOff *bool `json:"ai_training_off"`
+	// FeedOff takes down the product feed Google Merchant Center fetches. Owners and admins (ai.manage), like the
+	// training switch; nil in a save keeps what the draft has.
+	FeedOff *bool `json:"feed_off"`
 }
 
 // checkSEO validates the defaults a person typed and returns them as the payload stores them.
@@ -53,6 +56,9 @@ func checkSEO(in SEO) (map[string]any, map[string]string) {
 	if in.AITrainingOff != nil {
 		out["ai_training_off"] = *in.AITrainingOff
 	}
+	if in.FeedOff != nil {
+		out["feed_off"] = *in.FeedOff
+	}
 	return out, bad
 }
 
@@ -60,7 +66,8 @@ func checkSEO(in SEO) (map[string]any, map[string]string) {
 func seoOf(payload map[string]any) SEO {
 	s, _ := payload["seo"].(map[string]any)
 	off, _ := s["ai_training_off"].(bool)
-	return SEO{Title: str(s["title"]), TitleTemplate: str(s["title_template"]), Description: str(s["description"]), AITrainingOff: &off}
+	feedOff, _ := s["feed_off"].(bool)
+	return SEO{Title: str(s["title"]), TitleTemplate: str(s["title_template"]), Description: str(s["description"]), AITrainingOff: &off, FeedOff: &feedOff}
 }
 
 // seoFlat adds the SEO defaults as readable fields for the history and the diff.
@@ -70,25 +77,34 @@ func seoFlat(s SEO, out map[string]any) {
 	if s.AITrainingOff != nil && *s.AITrainingOff {
 		out["seo_ai_training"] = "Closed"
 	}
+	out["seo_feed"] = "On"
+	if s.FeedOff != nil && *s.FeedOff {
+		out["seo_feed"] = "Off"
+	}
 }
 
-// aiSwitchAllowed keeps the training crawler switch as it is when a save leaves it out, and refuses a save that
-// flips it by someone without ai.manage. An editor saving the other SEO fields sends it unchanged, which is fine.
+// guardedSwitches are the SEO switches only owners and admins change (ai.manage).
+var guardedSwitches = []string{"ai_training_off", "feed_off"}
+
+// aiSwitchAllowed keeps each guarded switch as it is when a save leaves it out, and refuses a save that flips one by
+// someone without ai.manage. An editor saving the other SEO fields sends them unchanged, which is fine.
 func aiSwitchAllowed(actor Actor, base, parts map[string]any) error {
 	next, ok := parts["seo"].(map[string]any)
 	if !ok {
 		return nil
 	}
 	was, _ := base["seo"].(map[string]any)
-	before, _ := was["ai_training_off"].(bool)
-	if _, sent := next["ai_training_off"]; !sent {
-		next["ai_training_off"] = before
-		return nil
+	for _, key := range guardedSwitches {
+		before, _ := was[key].(bool)
+		if _, sent := next[key]; !sent {
+			next[key] = before
+			continue
+		}
+		after, _ := next[key].(bool)
+		if before != after && !auth.Can(actor.Role, auth.PermAIManage) {
+			return &httpapi.Problem{Status: http.StatusForbidden, Code: "FORBIDDEN", Message: "Owners and admins change the AI and Google feed settings.",
+				Fields: map[string]string{"seo." + key: "Owners and admins change the AI and Google feed settings."}}
+		}
 	}
-	after, _ := next["ai_training_off"].(bool)
-	if before == after || auth.Can(actor.Role, auth.PermAIManage) {
-		return nil
-	}
-	return &httpapi.Problem{Status: http.StatusForbidden, Code: "FORBIDDEN", Message: "Owners and admins change the AI settings.",
-		Fields: map[string]string{"seo.ai_training_off": "Owners and admins change the AI settings."}}
+	return nil
 }

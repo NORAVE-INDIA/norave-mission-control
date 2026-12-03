@@ -96,6 +96,13 @@ func TestAITrainingSwitch(t *testing.T) {
 	if left["seo"].(map[string]any)["ai_training_off"] != true {
 		t.Error("a save without the switch must keep it closed")
 	}
+	// The feed switch follows the same rule.
+	if err := aiSwitchAllowed(Actor{Role: "editor"}, base, map[string]any{"seo": map[string]any{"feed_off": true}}); err == nil {
+		t.Error("an editor may not take the feed down")
+	}
+	if err := aiSwitchAllowed(Actor{Role: "admin"}, base, map[string]any{"seo": map[string]any{"feed_off": true}}); err != nil {
+		t.Errorf("an admin may: %v", err)
+	}
 	// A site saved before the switch existed reads as allowed, and an editor keeping it that way is fine.
 	if err := aiSwitchAllowed(Actor{Role: "editor"}, map[string]any{}, same); err != nil {
 		t.Errorf("old site: %v", err)

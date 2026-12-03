@@ -59,7 +59,7 @@ describe("search results", () => {
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(true));
     const body = JSON.parse(String(calls.find((c) => c.url.endsWith("/v1/site/draft"))?.init.body));
-    expect(body.seo).toEqual({ title: "NORAVE", title_template: "%s · NORAVE", description: "Western wear made with care.", ai_training_off: false });
+    expect(body.seo).toEqual({ title: "NORAVE", title_template: "%s · NORAVE", description: "Western wear made with care.", ai_training_off: false, feed_off: false });
   });
 
   it("turns a line break in the description into a space and hides the page preview for a broken pattern", async () => {
@@ -82,7 +82,8 @@ describe("search results", () => {
     show(site());
     const card = screen.getByRole("region", { name: "Search results" });
     expect(within(card).getByRole("switch", { name: "Let AI companies learn from the store" })).toHaveAttribute("aria-disabled", "true");
-    expect(within(card).getByText("Owners and admins change the AI settings.")).toBeInTheDocument();
+    expect(within(card).getAllByText("Owners and admins change the AI and Google feed settings.")).toHaveLength(2);
+    expect(within(card).getByRole("switch", { name: "Share the products with Google Shopping" })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("saves the AI training switch for an owner", async () => {

@@ -101,6 +101,8 @@ export const seoSchema = z.object({
   description: z.string().default(""),
   /** Crawlers that train AI models are kept out. Off (allowed) by default. */
   ai_training_off: z.boolean().default(false),
+  /** The product feed Google Merchant Center fetches is taken down. Off (feed on) by default. */
+  feed_off: z.boolean().default(false),
 });
 
 /** Whether shoppers see the store, an opening soon page or a back shortly page (S6f). */
@@ -163,7 +165,7 @@ export const siteSchema = z.object({
   brand: brandSchema.default({ name: "", tagline: "" }),
   redirects: redirectsSchema,
   mode: modeSchema.default({ state: "open", title: "", body: "" }),
-  seo: seoSchema.default({ title: "", title_template: "", description: "", ai_training_off: false }),
+  seo: seoSchema.default({ title: "", title_template: "", description: "", ai_training_off: false, feed_off: false }),
   fonts: fontsSchema.default({ heading: "house", body: "inter" }),
   theme: themeSchema.default({ greys: "neutral" }),
   emails: z.record(z.string(), emailTemplateSchema).default({}),

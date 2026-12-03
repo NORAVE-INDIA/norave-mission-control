@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useSession } from "@/features/auth/components/session-provider";
+import { env } from "@/lib/env";
 
 import { BRAND_MAX, PAGE_PLACEHOLDER, letters, type BrandErrors, type BrandValues } from "../lib/brand-form";
 
@@ -28,7 +29,7 @@ function Result({ title, description }: { title: string; description: string }) 
 
 /** The store's title in search results, the pattern every page title follows, and the description. */
 export function SeoFields({ values, errors, disabled, onChange }: Props) {
-  const ids = { title: useId(), template: useId(), description: useId(), training: useId() };
+  const ids = { title: useId(), template: useId(), description: useId(), training: useId(), feed: useId() };
   const canAI = useSession().can("ai.manage");
   const title = values.title.trim() || "Store title";
   const template = values.template.trim();
@@ -64,8 +65,26 @@ export function SeoFields({ values, errors, disabled, onChange }: Props) {
             <p id={`${ids.training}-note`} className="text-xs text-pretty text-muted-foreground">
               {canAI
                 ? "On helps a new brand be known by AI assistants. Off keeps out the crawlers that collect pages to train them. Google, Bing, ChatGPT search and other answer engines can always read the store."
-                : "Owners and admins change the AI settings."}
+                : "Owners and admins change the AI and Google feed settings."}
               {errors["seo.ai_training_off"] ? <span className="block text-danger">{errors["seo.ai_training_off"]}</span> : null}
+            </p>
+          </div>
+          <div className="grid gap-1.5">
+            <div className="flex items-center gap-3">
+              <Switch id={ids.feed} checked={!values.feedOff} disabled={disabled || !canAI} onCheckedChange={(on) => onChange({ ...values, feedOff: !on })} aria-describedby={`${ids.feed}-note`} />
+              <label htmlFor={ids.feed} className="text-sm font-medium text-foreground">
+                Share the products with Google Shopping
+              </label>
+            </div>
+            <p id={`${ids.feed}-note`} className="text-xs text-pretty text-muted-foreground">
+              {canAI ? (
+                <>
+                  Google Merchant Center reads this address once a day: <span className="break-all text-foreground">{`${env.NEXT_PUBLIC_STORE_URL.replace(/\/+$/, "")}/feeds/google.xml`}</span>. Off takes the list down.
+                </>
+              ) : (
+                "Owners and admins change the AI and Google feed settings."
+              )}
+              {errors["seo.feed_off"] ? <span className="block text-danger">{errors["seo.feed_off"]}</span> : null}
             </p>
           </div>
         </div>
