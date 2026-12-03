@@ -3,6 +3,7 @@ import { AppSidebar } from "@/components/shell/app-sidebar";
 import { TopBar } from "@/components/shell/top-bar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { SessionProvider } from "@/features/auth/components/session-provider";
+import { LiveUpdates } from "@/features/live/live-updates";
 
 export default function DashboardLayout({ children }: LayoutProps<"/">) {
   return (
@@ -22,6 +23,7 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
           </div>
         </SidebarInset>
         <DotTrail />
+        <LiveUpdates />
       </SidebarProvider>
     </SessionProvider>
   );
