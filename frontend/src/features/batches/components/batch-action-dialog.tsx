@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ScanBarcode } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
@@ -19,7 +19,7 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 
 import { batchKeys, batchStep, readBatch, refundBatchOrders, useBatchAction } from "../api/hooks";
 import type { BatchAction, BatchDetail } from "../api/schemas";
-import { dayLabel, sizeLabel } from "../lib/batch";
+import { arrivalUntouched, countOf, dayLabel, scanArrival, sizeLabel } from "../lib/batch";
 import { ArrivalScan } from "./arrival-scan";
 import { showApiError } from "./batch-plan-dialog";
 
@@ -270,21 +270,16 @@ function Arrive({ batch, onClose, onDone }: Props) {
     formState: { errors },
   } = useForm<{ good: string[] }>({ resolver: zodResolver(schema), defaultValues: { good: batch.sizes.map((s) => String(s.held)) } });
   const good = useWatch({ control, name: "good" });
-  // Count by scanning (S17): the first scan of an arrival starts every size at 0, then each good piece adds one.
+  // Count by scanning (S17): while the form holds its untouched reserved numbers the first scan starts every size
+  // at 0; typed numbers are kept and scans add to them. Read and set at once, so quick reads never miss each other.
   const [scanning, setScanning] = useState(false);
-  const [scanned, setScanned] = useState(false);
-  // Read and set at once, so two reads before the screen updates never both start from 0.
-  const started = useRef(false);
-  const countOne = (i: number) => {
-    if (!started.current) {
-      started.current = true;
-      batch.sizes.forEach((_, j) => setValue(`good.${j}`, "0"));
-      setScanned(true);
-    }
-    const next = Number(getValues(`good.${i}`) || 0) + 1;
-    setValue(`good.${i}`, String(next), { shouldValidate: true });
-    return next;
+  const held = batch.sizes.map((s) => s.held);
+  const countOne = (i: number, step: 1 | -1 = 1) => {
+    const next = scanArrival(getValues("good"), held, i, step);
+    next.forEach((n, j) => setValue(`good.${j}`, String(n), { shouldValidate: true }));
+    return next[i];
   };
+  const untouched = arrivalUntouched(good ?? [], held);
   const toStock = batch.sizes.reduce((n, s, i) => n + Math.max(0, Number(good?.[i] || 0) - s.held), 0);
   const submit = handleSubmit((v) => {
     const sizes = batch.sizes.map((s, i) => ({ variant_id: s.variant_id, good: Number(v.good[i] || 0) }));
@@ -339,15 +334,17 @@ function Arrive({ batch, onClose, onDone }: Props) {
         </p>
         <Button type="button" variant="outline" className="h-11 w-fit px-3 sm:h-9" onClick={() => setScanning(true)}>
           <ScanBarcode aria-hidden strokeWidth={1.5} />
-          {scanned ? "Keep counting by scanning" : "Count by scanning"}
+          Count by scanning
         </Button>
       </fieldset>
       <ArrivalScan
         sizes={batch.sizes}
-        counts={batch.sizes.map((_, i) => (scanned ? Number(good?.[i] || 0) : 0))}
+        counts={batch.sizes.map((_, i) => (untouched ? 0 : countOf(good?.[i])))}
+        fresh={untouched}
         open={scanning}
         onClose={() => setScanning(false)}
-        onCount={countOne}
+        onCount={(i) => countOne(i)}
+        onTakeOff={(i) => countOne(i, -1)}
       />
     </FormModal>
   );

@@ -61,3 +61,26 @@ export function istDay(n = 0, now = new Date()): string {
   ist.setUTCDate(ist.getUTCDate() + n);
   return ist.toISOString().slice(0, 10);
 }
+
+/** A count box's number: whole digits only, anything else (empty, "5a") is 0. */
+export function countOf(text: string | undefined): number {
+  const t = (text ?? "").trim();
+  return /^\d+$/.test(t) ? Number(t) : 0;
+}
+
+/**
+ * Count arrival by scanning (S17): the form's counts after one scanned piece of size i (or one taken off, step -1).
+ * While the form still holds its untouched reserved numbers, counting starts every size from 0; numbers the person
+ * typed are kept and the scan adds to them. Never below 0.
+ */
+export function scanArrival(values: readonly string[], held: readonly number[], i: number, step: 1 | -1 = 1): number[] {
+  const untouched = arrivalUntouched(values, held);
+  const counts = values.map((v) => (untouched ? 0 : countOf(v)));
+  counts[i] = Math.max(0, counts[i] + step);
+  return counts;
+}
+
+/** Whether the form still holds its untouched reserved numbers, so the first scan starts every size from 0. */
+export function arrivalUntouched(values: readonly string[], held: readonly number[]): boolean {
+  return values.every((v, j) => countOf(v) === held[j] && (v ?? "").trim() !== "");
+}
