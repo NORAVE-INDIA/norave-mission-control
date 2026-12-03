@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
@@ -83,41 +86,9 @@ func (s *Service) AdjustStock(ctx context.Context, actor Actor, variantID string
 	replayed := false
 	var sku string
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
-		v, err := q.LockVariant(ctx, variantID)
-		if noRows(err) || (err == nil && v.ProductDeletedAt != nil) {
-			return notFound("variant")
-		}
-		if err != nil {
-			return err
-		}
-		sku = v.Sku
-		nums, err := q.VariantStockNumbers(ctx, variantID)
-		if err != nil {
-			return err
-		}
-		if key != nil {
-			if delta, err := q.MovementByRequestKey(ctx, dbq.MovementByRequestKeyParams{VariantID: variantID, RequestKey: key}); err == nil {
-				res, replayed = stockResult(int(nums.StockOnHand), int(delta), int(nums.Reserved), int(nums.LowStockThreshold)), true
-				return nil
-			} else if !noRows(err) {
-				return err
-			}
-		}
-		_, err = AdjustStockBy(in.Mode, int(nums.StockOnHand), int(nums.Reserved), in.Quantity)
-		if err != nil {
-			return calcProblem(err, int(nums.Reserved))
-		}
-		out, err := q.AdjustStock(ctx, dbq.AdjustStockParams{
-			VariantID: variantID, Mode: in.Mode, Quantity: int32(in.Quantity), Reason: in.Reason, Actor: actor.Name, //nolint:gosec // bounded above
-			Note: nilIfEmpty(note), RequestKey: key,
-		})
-		if err != nil {
-			return stockProblem(err)
-		}
-		res = stockResult(int(out.StockOnHand), int(out.Delta), int(nums.Reserved), int(nums.LowStockThreshold))
-		return record(ctx, q, actor, audit.ActionStockAdjusted, audit.EntityVariant, variantID,
-			map[string]any{"name": v.ProductName, "sku": sku, "stock_on_hand": nums.StockOnHand},
-			map[string]any{"name": v.ProductName, "sku": sku, "stock_on_hand": out.StockOnHand, "delta": out.Delta, "reason": in.Reason, "note": note})
+		var err error
+		res, replayed, sku, err = adjustOne(ctx, q, actor, variantID, in, note, key)
+		return err
 	})
 	if err != nil {
 		return StockResult{}, err
@@ -126,6 +97,47 @@ func (s *Service) AdjustStock(ctx context.Context, actor Actor, variantID string
 		slog.InfoContext(ctx, fmt.Sprintf("Stock adjusted by %s, %s for %s", actor.Name, signed(res.Delta), sku))
 	}
 	return res, nil
+}
+
+// adjustOne changes one size's stock inside the caller's transaction, with its audit row: the one place a person's
+// stock change is made, for Adjust stock and for Stock in by scanning. A retry key already used on this size answers
+// the first result (replayed) and changes nothing.
+func adjustOne(ctx context.Context, q *dbq.Queries, actor Actor, variantID string, in AdjustInput, note string, key *string) (StockResult, bool, string, error) {
+	v, err := q.LockVariant(ctx, variantID)
+	if noRows(err) || (err == nil && v.ProductDeletedAt != nil) {
+		return StockResult{}, false, "", notFound("variant")
+	}
+	if err != nil {
+		return StockResult{}, false, "", err
+	}
+	nums, err := q.VariantStockNumbers(ctx, variantID)
+	if err != nil {
+		return StockResult{}, false, "", err
+	}
+	if key != nil {
+		delta, err := q.MovementByRequestKey(ctx, dbq.MovementByRequestKeyParams{VariantID: variantID, RequestKey: key})
+		if err == nil {
+			return stockResult(int(nums.StockOnHand), int(delta), int(nums.Reserved), int(nums.LowStockThreshold)), true, v.Sku, nil
+		}
+		if !noRows(err) {
+			return StockResult{}, false, "", err
+		}
+	}
+	if _, err := AdjustStockBy(in.Mode, int(nums.StockOnHand), int(nums.Reserved), in.Quantity); err != nil {
+		return StockResult{}, false, "", calcProblem(err, int(nums.Reserved))
+	}
+	out, err := q.AdjustStock(ctx, dbq.AdjustStockParams{
+		VariantID: variantID, Mode: in.Mode, Quantity: int32(in.Quantity), Reason: in.Reason, Actor: actor.Name, //nolint:gosec // bounded above
+		Note: nilIfEmpty(note), RequestKey: key,
+	})
+	if err != nil {
+		return StockResult{}, false, "", stockProblem(err)
+	}
+	res := stockResult(int(out.StockOnHand), int(out.Delta), int(nums.Reserved), int(nums.LowStockThreshold))
+	err = record(ctx, q, actor, audit.ActionStockAdjusted, audit.EntityVariant, variantID,
+		map[string]any{"name": v.ProductName, "sku": v.Sku, "stock_on_hand": nums.StockOnHand},
+		map[string]any{"name": v.ProductName, "sku": v.Sku, "stock_on_hand": out.StockOnHand, "delta": out.Delta, "reason": in.Reason, "note": note})
+	return res, false, v.Sku, err
 }
 
 func signed(n int) string {
@@ -185,5 +197,64 @@ func (s *Service) ListMovements(ctx context.Context, variantID string, page, siz
 			ID: r.ID, Delta: int(r.Delta), Reason: r.Reason, Actor: r.Actor, Note: deref(r.Note), OrderID: r.OrderID, CreatedAt: r.CreatedAt.UTC(),
 		})
 	}
+	return out, nil
+}
+
+// ReceiveItem is one size and how many of its pieces came in.
+type ReceiveItem struct {
+	VariantID string `json:"variant_id" validate:"required,uuid"`
+	Quantity  int    `json:"quantity" validate:"required,min=1,max=1000"`
+}
+
+// ReceivedStock is what Stock in did: each size's stock after it, and how many pieces were added in all.
+type ReceivedStock struct {
+	Sizes  map[string]StockResult `json:"sizes"`
+	Pieces int                    `json:"pieces"`
+}
+
+// ReceiveStock adds the pieces counted by scanning (S17 Stock in) to their sizes in one save, all or none, each as a
+// restock movement with its audit sentence, like Adjust stock. The same request key sent again (a retried save)
+// adds nothing twice. Sizes are changed in a fixed order so two saves at once never wait on each other.
+func (s *Service) ReceiveStock(ctx context.Context, actor Actor, items []ReceiveItem, requestKey string) (ReceivedStock, error) {
+	if !auth.Can(actor.Role, auth.PermStockAdjust) {
+		return ReceivedStock{}, problem(http.StatusForbidden, "FORBIDDEN", "Only owners, admins and operations change stock.")
+	}
+	if len(items) == 0 || len(items) > 200 {
+		return ReceivedStock{}, unprocessable("BAD_ITEMS", "items", "Scan at least one piece before saving.")
+	}
+	if !auth.IsUUID(requestKey) {
+		return ReceivedStock{}, unprocessable("BAD_KEY", "idempotency_key", "The Idempotency-Key must be a UUID.")
+	}
+	byID := map[string]int{}
+	for _, it := range items {
+		id := strings.ToLower(it.VariantID)
+		if !auth.IsUUID(id) || byID[id] > 0 || it.Quantity < 1 || it.Quantity > maxStockQuantity {
+			return ReceivedStock{}, unprocessable("BAD_ITEMS", "items", "Each size once, with 1 or more pieces.")
+		}
+		byID[id] = it.Quantity
+	}
+	ids := make([]string, 0, len(byID))
+	for id := range byID {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	out := ReceivedStock{Sizes: map[string]StockResult{}}
+	key := strings.ToLower(requestKey)
+	err := s.inTx(ctx, func(q *dbq.Queries) error {
+		for _, id := range ids {
+			in := AdjustInput{Mode: ModeAdd, Quantity: byID[id], Reason: ReasonRestock, Note: "Stock in by scanning"}
+			res, _, _, err := adjustOne(ctx, q, actor, id, in, in.Note, &key)
+			if err != nil {
+				return err
+			}
+			out.Sizes[id] = res
+			out.Pieces += byID[id]
+		}
+		return nil
+	})
+	if err != nil {
+		return ReceivedStock{}, err
+	}
+	slog.InfoContext(ctx, fmt.Sprintf("Stock in by %s, %d pieces to %d sizes", actor.Name, out.Pieces, len(ids)))
 	return out, nil
 }
