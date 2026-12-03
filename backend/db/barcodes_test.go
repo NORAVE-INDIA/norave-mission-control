@@ -312,6 +312,33 @@ func TestBarcodesDatabase(t *testing.T) {
 		wantCode(t, execErr(ctx, mc, "DELETE FROM catalog.label_prints WHERE variant_id = $1::uuid", m), "42501")
 	})
 
+	t.Run("stock_count_compares_then_sets_counted_sizes_once", func(t *testing.T) {
+		p := fx.product(t, mc, "draft", false)
+		a, b := fx.variant(t, p, "active", 5), fx.variant(t, p, "active", 2)
+		ops := catalog.Actor{Name: "Test operations", Role: "operations"}
+		items := []catalog.CountItem{{VariantID: a, Counted: 3}, {VariantID: b, Counted: 2}}
+		check, err := svc.CountStock(ctx, ops, items, false, "")
+		if err != nil || len(check.Rows) != 2 || check.Applied != 0 || onHand(t, mc, a) != 5 {
+			t.Fatalf("a check changes nothing: %+v %v", check, err)
+		}
+		for _, r := range check.Rows {
+			if r.VariantID == a && r.Change != -2 {
+				t.Errorf("a: change %d, want -2", r.Change)
+			}
+		}
+		_, err = svc.CountStock(ctx, catalog.Actor{Name: "Test viewer", Role: "viewer"}, items, true, randUUID())
+		wantProblem(t, err, http.StatusForbidden, "FORBIDDEN")
+		key := randUUID()
+		done, err := svc.CountStock(ctx, ops, items, true, key)
+		if err != nil || done.Applied != 1 || onHand(t, mc, a) != 3 || onHand(t, mc, b) != 2 {
+			t.Fatalf("apply: %+v %v, now %d and %d", done, err, onHand(t, mc, a), onHand(t, mc, b))
+		}
+		// The same save sent again (a retry) changes nothing twice.
+		if _, err := svc.CountStock(ctx, ops, items, true, key); err != nil || onHand(t, mc, a) != 3 {
+			t.Fatalf("a retried count changed again: %v, now %d", err, onHand(t, mc, a))
+		}
+	})
+
 	t.Run("stock_in_adds_every_size_or_none", func(t *testing.T) {
 		p := fx.product(t, mc, "draft", false)
 		a, b := fx.variant(t, p, "active", 2), fx.variant(t, p, "active", 0)

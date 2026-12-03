@@ -59,6 +59,7 @@ func Routes(r chi.Router, s *Service) {
 	view.Get("/variants/{id}/stock-movements", h.listMovements)
 	adjust.Post("/variants/{id}/stock/adjust", h.adjustStock)
 	adjust.Post("/stock/receive", h.receiveStock)
+	adjust.Post("/stock/count", h.countStock)
 
 	barcode := r.With(auth.Require(auth.PermBarcodesAssign))
 	view.Get("/barcodes/{code}", h.lookupBarcode)
