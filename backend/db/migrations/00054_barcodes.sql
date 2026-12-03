@@ -50,9 +50,11 @@ SET search_path = pg_catalog
 AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
-    -- Only rows of test products (web address test-...) may go, so the dev data can be cleaned after a test run.
-    IF EXISTS (SELECT 1 FROM catalog.variants v JOIN catalog.products p ON p.id = v.product_id
-               WHERE v.id = OLD.variant_id AND p.slug LIKE 'test-%') THEN
+    -- Only the database tests' clean up may remove rows: it turns on norave.barcode_cleanup in its own session, and only
+    -- rows of test products (web address test-...) go. The app's own login has no delete right on this table at all.
+    IF coalesce(current_setting('norave.barcode_cleanup', true), '') = 'test-data'
+       AND EXISTS (SELECT 1 FROM catalog.variants v JOIN catalog.products p ON p.id = v.product_id
+                   WHERE v.id = OLD.variant_id AND p.slug LIKE 'test-%') THEN
       RETURN OLD;
     END IF;
     RAISE EXCEPTION USING ERRCODE = 'NR030', MESSAGE = 'BARCODE_LOCKED', DETAIL = 'A barcode is never deleted.';
@@ -75,6 +77,8 @@ $$;
 -- +goose StatementEnd
 CREATE TRIGGER barcodes_guard BEFORE UPDATE OR DELETE ON catalog.barcodes
   FOR EACH ROW EXECUTE FUNCTION catalog.barcodes_guard();
+-- A barcode is never removed by the app, whatever the trigger allows.
+REVOKE DELETE, TRUNCATE ON catalog.barcodes FROM mc_api;
 
 -- +goose Down
 DROP TABLE catalog.barcodes;

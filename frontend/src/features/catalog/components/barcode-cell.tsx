@@ -26,6 +26,8 @@ export const BarcodeCell = memo(function BarcodeCell({ productId, variant, canGi
   const give = useGiveBarcode(productId);
   const [text, setText] = useState("");
   const [problem, setProblem] = useState("");
+  // Which button is working, so only that one says so.
+  const [doing, setDoing] = useState<"code" | "inhouse" | null>(null);
   const b = variant.barcode;
 
   if (b) {
@@ -55,9 +57,10 @@ export const BarcodeCell = memo(function BarcodeCell({ productId, variant, canGi
   const shown = problem || typo;
   const save = (body: { code?: string; inhouse?: boolean }) => {
     setProblem("");
+    setDoing(body.inhouse ? "inhouse" : "code");
     give.mutate(
       { id: variant.id, ...body },
-      { onSuccess: () => setText(""), onError: (e) => setProblem(errorMessage(e)) },
+      { onSuccess: () => setText(""), onError: (e) => setProblem(errorMessage(e)), onSettled: () => setDoing(null) },
     );
   };
 
@@ -91,10 +94,10 @@ export const BarcodeCell = memo(function BarcodeCell({ productId, variant, canGi
           className="h-11 w-52 font-mono text-base tabular-nums placeholder:font-sans sm:h-9 sm:text-sm"
         />
         <Button type="submit" variant="outline" className="h-11 px-3 sm:h-9" disabled={give.isPending || text.trim() === ""}>
-          {give.isPending && text ? "Saving" : "Save"}
+          {doing === "code" ? "Saving" : "Save"}
         </Button>
         <Button type="button" variant="ghost" className="h-11 px-3 sm:h-9" disabled={give.isPending} onClick={() => save({ inhouse: true })}>
-          Make in-house
+          {doing === "inhouse" ? "Making" : "Make in-house"}
         </Button>
       </div>
       <p id={`${id}-note`} role={shown ? "alert" : undefined} className={shown ? "text-xs text-danger" : "text-xs text-muted-foreground"}>

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 )
 
 // Barcode kinds (S17a). An in-house code is made by Mission Control and starts with 200; GS1 keeps 20 to 29 for use
@@ -41,8 +42,9 @@ func BarcodeMessage(err error) string {
 // digit UPC becomes the same item with a 0 in front, and the last digit must match the rest. The same rule runs in SQL
 // (catalog.ean13_ok) and on the screen (barcode.ts), checked against one shared list in the tests.
 func NormalizeBarcode(in string) (string, error) {
+	// Any space (a scanner's Enter, a pasted non-breaking space) and dashes go, as in barcode.ts.
 	code := strings.Map(func(r rune) rune {
-		if r == ' ' || r == '-' || r == '\t' {
+		if unicode.IsSpace(r) || r == '-' {
 			return -1
 		}
 		return r

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
@@ -18,7 +20,7 @@ const (
 	barcodeCodeIndex   = "barcodes_code_key"
 	barcodeActiveIndex = "barcodes_one_active"
 	// In-house numbers come from a sequence, so a clash only happens with a typed code that took the same number.
-	inHouseTries = 5
+	inHouseTries = 20
 )
 
 // BarcodeView is a size's active barcode.
@@ -50,6 +52,14 @@ type BarcodeInput struct {
 	Code    string
 	InHouse bool
 }
+
+// errTaken says a code is already on another size. The words are built after the failed transaction has ended, so the
+// look up never waits for a second connection while the first is still held.
+type errTaken struct{ code string }
+
+func (e errTaken) Error() string { return "barcode " + e.code + " is taken" }
+
+var errArchivedProduct = problem(http.StatusConflict, "PRODUCT_ARCHIVED", "This product is archived. Unarchive it to give barcodes.")
 
 var errNoAssign = problem(http.StatusForbidden, "FORBIDDEN", "Owners, admins, editors and operations add barcodes.")
 
@@ -111,6 +121,9 @@ func (s *Service) GiveBarcode(ctx context.Context, actor Actor, variantID string
 		if err != nil {
 			return err
 		}
+		if prod.Status == "archived" {
+			return errArchivedProduct
+		}
 		v, err := q.LockVariant(ctx, variantID)
 		if err != nil {
 			return err
@@ -123,7 +136,7 @@ func (s *Service) GiveBarcode(ctx context.Context, actor Actor, variantID string
 		return err
 	})
 	if err != nil {
-		return BarcodeView{}, err
+		return BarcodeView{}, s.explain(ctx, err)
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("Barcode given by %s, %s for %s", actor.Name, out.Code, sku), "kind", out.Kind)
 	return out, nil
@@ -140,6 +153,9 @@ func (s *Service) GiveInHouseToMissing(ctx context.Context, actor Actor, product
 		prod, err := lockProduct(ctx, q, productID)
 		if err != nil {
 			return err
+		}
+		if prod.Status == "archived" {
+			return errArchivedProduct
 		}
 		missing, err := q.VariantsWithoutBarcode(ctx, productID)
 		if err != nil {
@@ -158,7 +174,7 @@ func (s *Service) GiveInHouseToMissing(ctx context.Context, actor Actor, product
 		return nil
 	})
 	if err != nil {
-		return 0, err
+		return 0, s.explain(ctx, err)
 	}
 	if n > 0 {
 		slog.InfoContext(ctx, fmt.Sprintf("In-house barcodes given by %s to %d sizes", actor.Name, n), "product_id", productID)
@@ -172,36 +188,72 @@ func (s *Service) giveOne(ctx context.Context, q *dbq.Queries, actor Actor, prod
 	if actor.ID != "" {
 		by = &actor.ID
 	}
-	for try := 0; ; try++ {
-		c := code
-		if c == "" {
+	var out BarcodeView
+	if code != "" {
+		row, err := q.InsertBarcode(ctx, dbq.InsertBarcodeParams{VariantID: variantID, Code: code, Kind: BarcodeKindOf(code), SetBy: by, SetByLabel: actor.Name})
+		if err != nil {
+			return BarcodeView{}, insertProblem(err, code)
+		}
+		out = BarcodeView{Code: row.Code, Kind: row.Kind, SetAt: row.SetAt.UTC()}
+	} else {
+		// The sequence never repeats, but a number someone typed by hand may already hold it: that one is skipped.
+		for try := 0; out.Code == ""; try++ {
+			if try == inHouseTries {
+				return BarcodeView{}, problem(http.StatusConflict, "INHOUSE_BUSY", "No free in-house number was found. Please try again.")
+			}
 			seq, err := q.NextInhouseBarcode(ctx)
+			if isPgCode(err, "2200H") {
+				return BarcodeView{}, errInHouseUsedUp
+			}
 			if err != nil {
 				return BarcodeView{}, err
 			}
-			if c, err = InHouseBarcode(seq); err != nil {
-				return BarcodeView{}, err
+			c, err := InHouseBarcode(seq)
+			if err != nil {
+				return BarcodeView{}, errInHouseUsedUp
+			}
+			rows, err := q.InsertInhouseBarcode(ctx, dbq.InsertInhouseBarcodeParams{VariantID: variantID, Code: c, SetBy: by, SetByLabel: actor.Name})
+			if err != nil {
+				return BarcodeView{}, insertProblem(err, c)
+			}
+			if len(rows) == 1 {
+				out = BarcodeView{Code: rows[0].Code, Kind: rows[0].Kind, SetAt: rows[0].SetAt.UTC()}
 			}
 		}
-		row, err := q.InsertBarcode(ctx, dbq.InsertBarcodeParams{VariantID: variantID, Code: c, Kind: BarcodeKindOf(c), SetBy: by, SetByLabel: actor.Name})
-		switch {
-		case err == nil:
-			out := BarcodeView{Code: row.Code, Kind: row.Kind, SetAt: row.SetAt.UTC()}
-			return out, record(ctx, q, actor, audit.ActionBarcodeGiven, audit.EntityVariant, variantID, nil,
-				map[string]any{"name": product, "sku": sku, "size": sizeName(size, colour), "barcode": out.Code, "kind": out.Kind})
-		case uniqueOn(err, barcodeActiveIndex):
-			return BarcodeView{}, problem(http.StatusConflict, "HAS_BARCODE", "This size just got a barcode. Reload to see it.")
-		case uniqueOn(err, barcodeCodeIndex) && code == "" && try < inHouseTries:
-			continue // the sequence reached a number someone typed; take the next one
-		case uniqueOn(err, barcodeCodeIndex):
-			return BarcodeView{}, s.takenProblem(ctx, c)
-		default:
-			return BarcodeView{}, err
-		}
+	}
+	return out, record(ctx, q, actor, audit.ActionBarcodeGiven, audit.EntityVariant, variantID, nil,
+		map[string]any{"name": product, "sku": sku, "size": sizeName(size, colour), "barcode": out.Code, "kind": out.Kind})
+}
+
+var errInHouseUsedUp = problem(http.StatusConflict, "INHOUSE_USED_UP", "Every in-house number has been given. Add GS1 barcodes instead.")
+
+// insertProblem turns a refused insert into what the person is told.
+func insertProblem(err error, code string) error {
+	switch {
+	case uniqueOn(err, barcodeActiveIndex):
+		return problem(http.StatusConflict, "HAS_BARCODE", "This size just got a barcode. Reload to see it.")
+	case uniqueOn(err, barcodeCodeIndex):
+		return errTaken{code: code}
+	default:
+		return err
 	}
 }
 
-// takenProblem says which size already holds a code. It reads outside the failed transaction.
+func isPgCode(err error, code string) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == code
+}
+
+// explain gives a taken code its words, once the transaction that found it has ended.
+func (s *Service) explain(ctx context.Context, err error) error {
+	var taken errTaken
+	if errors.As(err, &taken) {
+		return s.takenProblem(ctx, taken.code)
+	}
+	return err
+}
+
+// takenProblem says which size already holds a code. Called only after the failed transaction has ended.
 func (s *Service) takenProblem(ctx context.Context, code string) error {
 	msg := "This barcode is already on another size. Each size needs its own."
 	if o, err := s.LookupBarcode(ctx, code); err == nil {

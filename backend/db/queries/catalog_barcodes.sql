@@ -5,6 +5,14 @@ INSERT INTO catalog.barcodes (variant_id, code, kind, set_by, set_by_label)
 VALUES (sqlc.arg(variant_id), sqlc.arg(code), sqlc.arg(kind), sqlc.narg(set_by), sqlc.arg(set_by_label))
 RETURNING code, kind, set_at;
 
+-- name: InsertInhouseBarcode :many
+-- An in-house code; a number someone already typed is skipped (no row), so the caller takes the next one. Still one
+-- active barcode per size: that clash is an error, as for any code.
+INSERT INTO catalog.barcodes (variant_id, code, kind, set_by, set_by_label)
+VALUES (sqlc.arg(variant_id), sqlc.arg(code), 'inhouse', sqlc.narg(set_by), sqlc.arg(set_by_label))
+ON CONFLICT (code) DO NOTHING
+RETURNING code, kind, set_at;
+
 -- name: NextInhouseBarcode :one
 -- The next in-house number. A sequence never hands the same number out twice, even to people saving at once.
 SELECT nextval('catalog.inhouse_barcode_seq')::bigint;

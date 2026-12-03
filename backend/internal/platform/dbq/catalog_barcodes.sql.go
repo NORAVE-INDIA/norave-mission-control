@@ -95,6 +95,53 @@ func (q *Queries) InsertBarcode(ctx context.Context, arg InsertBarcodeParams) (I
 	return i, err
 }
 
+const insertInhouseBarcode = `-- name: InsertInhouseBarcode :many
+INSERT INTO catalog.barcodes (variant_id, code, kind, set_by, set_by_label)
+VALUES ($1, $2, 'inhouse', $3, $4)
+ON CONFLICT (code) DO NOTHING
+RETURNING code, kind, set_at
+`
+
+type InsertInhouseBarcodeParams struct {
+	VariantID  string  `json:"variant_id"`
+	Code       string  `json:"code"`
+	SetBy      *string `json:"set_by"`
+	SetByLabel string  `json:"set_by_label"`
+}
+
+type InsertInhouseBarcodeRow struct {
+	Code  string    `json:"code"`
+	Kind  string    `json:"kind"`
+	SetAt time.Time `json:"set_at"`
+}
+
+// An in-house code; a number someone already typed is skipped (no row), so the caller takes the next one. Still one
+// active barcode per size: that clash is an error, as for any code.
+func (q *Queries) InsertInhouseBarcode(ctx context.Context, arg InsertInhouseBarcodeParams) ([]InsertInhouseBarcodeRow, error) {
+	rows, err := q.db.Query(ctx, insertInhouseBarcode,
+		arg.VariantID,
+		arg.Code,
+		arg.SetBy,
+		arg.SetByLabel,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InsertInhouseBarcodeRow{}
+	for rows.Next() {
+		var i InsertInhouseBarcodeRow
+		if err := rows.Scan(&i.Code, &i.Kind, &i.SetAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nextInhouseBarcode = `-- name: NextInhouseBarcode :one
 SELECT nextval('catalog.inhouse_barcode_seq')::bigint
 `

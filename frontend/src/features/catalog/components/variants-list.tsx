@@ -19,7 +19,8 @@ export const VariantsList = memo(function VariantsList({ product, disabled }: Pr
   const update = useUpdateVariant(product.id);
   const inHouse = useGiveInHouseBarcodes(product.id);
   const { can } = useSession();
-  const canBarcode = can("barcodes.assign") && !product.deleted_at;
+  // An archived product takes no barcode (the server refuses it), so its buttons never show.
+  const canBarcode = can("barcodes.assign") && !product.deleted_at && product.status !== "archived";
   const order = useOrderVariants(product.id);
   const [shown, setShown] = useState<string[] | null>(null);
   const [problems, setProblems] = useState<Record<string, string>>({});

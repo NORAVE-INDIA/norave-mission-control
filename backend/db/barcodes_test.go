@@ -95,6 +95,41 @@ func TestBarcodesDatabase(t *testing.T) {
 		}
 	})
 
+	t.Run("never_deleted_by_the_app", func(t *testing.T) {
+		wantCode(t, execErr(ctx, mc, "DELETE FROM catalog.barcodes WHERE variant_id = $1::uuid", sizeA), "42501")
+		// Even the owner of the table may not, without the test clean up's switch.
+		wantCode(t, execErr(ctx, mig, "DELETE FROM catalog.barcodes WHERE variant_id = $1::uuid", sizeA), "NR030")
+	})
+
+	t.Run("inhouse_skips_a_number_typed_by_hand", func(t *testing.T) {
+		var next int64
+		if err := mc.QueryRow(ctx, "SELECT last_value + 1 FROM catalog.inhouse_barcode_seq").Scan(&next); err != nil {
+			t.Fatal(err)
+		}
+		taken, err := catalog.InHouseBarcode(next)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := fx.product(t, mc, "draft", false)
+		typed, made := fx.variant(t, p, "active", 0), fx.variant(t, p, "active", 0)
+		if _, err := svc.GiveBarcode(ctx, owner, typed, catalog.BarcodeInput{Code: taken}); err != nil {
+			t.Fatal(err)
+		}
+		b, err := svc.GiveBarcode(ctx, owner, made, catalog.BarcodeInput{InHouse: true})
+		if err != nil || b.Code == taken || b.Kind != catalog.BarcodeInHouse {
+			t.Fatalf("in-house after a typed clash: %+v, %v", b, err)
+		}
+	})
+
+	t.Run("archived_product_refused", func(t *testing.T) {
+		p := fx.product(t, mc, "archived", false)
+		v := fx.variant(t, p, "active", 0)
+		_, err := svc.GiveBarcode(ctx, owner, v, catalog.BarcodeInput{InHouse: true})
+		wantProblem(t, err, http.StatusConflict, "PRODUCT_ARCHIVED")
+		_, err = svc.GiveInHouseToMissing(ctx, owner, p)
+		wantProblem(t, err, http.StatusConflict, "PRODUCT_ARCHIVED")
+	})
+
 	t.Run("roles_without_the_right_are_refused", func(t *testing.T) {
 		for _, role := range []string{"finance", "viewer"} {
 			_, err := svc.GiveBarcode(ctx, catalog.Actor{Name: "Test " + role, Role: role}, sizeB, catalog.BarcodeInput{InHouse: true})
