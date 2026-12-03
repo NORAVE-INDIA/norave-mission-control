@@ -6,7 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { variant } from "../test/fixtures";
 import { PrintLabelsDialog } from "./print-labels-dialog";
 
-afterEach(() => vi.unstubAllGlobals());
+// Each test starts on a fresh device: the dialog remembers the sheet and layout last printed.
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 const priced = { mrp_paise: 179900, price_paise: 149900, kind: "regular" as const, starts_at: "2026-12-01T00:00:00Z" };
 
@@ -50,6 +54,13 @@ describe("PrintLabelsDialog", () => {
         { variant_id: "l", copies: 1 },
       ],
     });
+  });
+
+  it("opens on the sheet and layout this device printed last", () => {
+    localStorage.setItem("norave.labels.choice", JSON.stringify({ sheet: "roll", show: "bars" }));
+    show([variant({ id: "m", size: "M", stock_on_hand: 1, barcode: { code: "4006381333931", kind: "gs1" }, price: priced })]);
+    expect(screen.getByRole("radio", { name: /label printer/i })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: /Barcode only/ })).toHaveAttribute("aria-checked", "true");
   });
 
   it("names a size without an MRP before printing the full label, and lets the barcode and SKU print", async () => {

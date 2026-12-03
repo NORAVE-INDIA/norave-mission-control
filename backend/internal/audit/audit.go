@@ -134,6 +134,13 @@ const (
 // ActionBarcodeGiven is a size getting its barcode: typed, scanned or made in-house (S17a).
 const ActionBarcodeGiven = "barcode.given"
 
+// ActionBarcodeReplaced is a size's code replaced by a new one, and ActionBarcodeRetired one taken away, each with a
+// fresh confirmation and a reason (Phase 1).
+const (
+	ActionBarcodeReplaced = "barcode.replaced"
+	ActionBarcodeRetired  = "barcode.retired"
+)
+
 // ActionLabelsPrinted is a print of one size's barcode stickers, with how many (S17c).
 const ActionLabelsPrinted = "labels.printed"
 

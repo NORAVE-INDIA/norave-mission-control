@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Unfold } from "@/components/brand/unfold";
+import { BarcodesTile } from "@/features/barcodes/components/barcodes-tile";
 import { ComplaintsTile } from "@/features/complaints/components/complaints-tile";
 import { DashboardPlate } from "@/features/dashboard/components/dashboard-plate";
 import { OrderTiles } from "@/features/orders/components/order-tiles";
@@ -20,6 +21,7 @@ export default function DashboardPage() {
           <ComplaintsTile />
           <AccountsCard />
           <TodayCards />
+          <BarcodesTile />
         </div>
         <WeekChart className="mt-3 sm:mt-4" />
       </Unfold>

@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { checkSticker, clampCopies, sheetsFor, startCopies } from "./labels";
+import { checkSticker, clampCopies, rememberLabelChoice, rememberedLabelChoice, sheetsFor, startCopies } from "./labels";
 
 describe("barcode labels", () => {
   it("starts each size at one sticker per piece on hand, at least one and at most 500", () => {
@@ -23,5 +23,25 @@ describe("barcode labels", () => {
     const printed = [{ name: "M Tan", code: "2009584254838" }];
     expect(checkSticker("2009584254838", printed)).toEqual({ ok: true, said: "Reads as M Tan. The labels are good." });
     expect(checkSticker("4006381333931", printed).ok).toBe(false);
+  });
+});
+
+describe("remembered label choice", () => {
+  afterEach(() => localStorage.clear());
+
+  it("starts on A4 with the full label", () => {
+    expect(rememberedLabelChoice()).toEqual({ sheet: "a4", show: "full" });
+  });
+
+  it("opens on what this device printed last", () => {
+    rememberLabelChoice({ sheet: "roll", show: "code" });
+    expect(rememberedLabelChoice()).toEqual({ sheet: "roll", show: "code" });
+  });
+
+  it("ignores anything it does not know", () => {
+    localStorage.setItem("norave.labels.choice", '{"sheet":"a3","show":"tiny"}');
+    expect(rememberedLabelChoice()).toEqual({ sheet: "a4", show: "full" });
+    localStorage.setItem("norave.labels.choice", "not json");
+    expect(rememberedLabelChoice()).toEqual({ sheet: "a4", show: "full" });
   });
 });

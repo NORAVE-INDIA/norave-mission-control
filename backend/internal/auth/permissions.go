@@ -25,6 +25,8 @@ const (
 	PermPriceChange   Permission = "price.change"
 	// PermBarcodesAssign gives a barcode to a size that has none (S17a). Changing one once set is owners and admins only.
 	PermBarcodesAssign Permission = "barcodes.assign"
+	// PermBarcodesReplace changes or retires a size's barcode once set, with a fresh confirmation (Phase 1). Owners and admins.
+	PermBarcodesReplace Permission = "barcodes.replace"
 
 	PermContentView    Permission = "content.view"
 	PermContentEdit    Permission = "content.edit"
@@ -95,7 +97,7 @@ const (
 var allPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
 	PermVaultView, PermVaultManage, PermVaultReveal, PermIntegrationsView, PermIntegrationsManage,
-	PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange, PermBarcodesAssign,
+	PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange, PermBarcodesAssign, PermBarcodesReplace,
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermSellerManage,
 	PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
@@ -109,7 +111,7 @@ var allPermissions = []Permission{
 // Admins may look at the Integrations screen.
 var adminPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
-	PermIntegrationsView, PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange, PermBarcodesAssign,
+	PermIntegrationsView, PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange, PermBarcodesAssign, PermBarcodesReplace,
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,

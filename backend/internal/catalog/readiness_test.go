@@ -18,7 +18,7 @@ func completeProduct() *Product {
 		MakerKind: "manufacturer", MakerName: "Agra Works", MakerAddress: "Agra", NetQuantityCount: &count, NetQuantityUnit: "unit",
 		MadeMonth: &month, MadeKind: "manufacture", CarePhone: "+91 98765 43210", GSTOverRatePercent: &over, GSTBandLimitPaise: &limit,
 		Images:   []Image{{AssetID: "a"}},
-		Variants: []Variant{{Status: "active", StockOnHand: 4, Price: &PriceView{PricePaise: 149900}}},
+		Variants: []Variant{{Status: "active", StockOnHand: 4, Price: &PriceView{PricePaise: 149900}, Barcode: &BarcodeView{Code: "2000000000015", Kind: BarcodeInHouse}}},
 	}
 }
 
@@ -31,7 +31,7 @@ func TestReadinessEmptyProduct(t *testing.T) {
 			t.Errorf("%s should be required, got %q", c, got[c])
 		}
 	}
-	for _, c := range []string{"NO_PRICE", "NO_STOCK", "GST_BAND_EDGE"} {
+	for _, c := range []string{"NO_PRICE", "NO_STOCK", "GST_BAND_EDGE", "NO_BARCODE"} {
 		if _, ok := got[c]; ok {
 			t.Errorf("%s must not fire on a product with no variants", c)
 		}
@@ -53,6 +53,10 @@ func TestReadinessVariantRules(t *testing.T) {
 	}
 	if got["NO_STOCK"] != "warning" {
 		t.Errorf("all at zero stock is a warning: %v", got)
+	}
+	// A size without a barcode is a warning, never a blocker; an archived one is not counted.
+	if got["NO_BARCODE"] != "warning" {
+		t.Errorf("a size without a barcode is a warning: %v", got)
 	}
 	p.Variants = []Variant{{Status: "archived"}}
 	if _, ok := codes(Readiness(p))["NO_PRICE"]; ok {

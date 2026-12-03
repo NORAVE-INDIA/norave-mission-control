@@ -40,6 +40,7 @@ export type Permission =
   | "catalog.manage"
   | "stock.adjust"
   | "barcodes.assign"
+  | "barcodes.replace"
   | "price.change"
   | "content.view"
   | "content.edit"

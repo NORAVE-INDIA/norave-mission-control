@@ -10,6 +10,129 @@ import (
 	"time"
 )
 
+const allowBarcodeChange = `-- name: AllowBarcodeChange :exec
+SELECT set_config('norave.barcode_change', 'confirmed', true)
+`
+
+// The guard trigger lets a code retire only inside a transaction that set this; it lasts until the transaction ends.
+func (q *Queries) AllowBarcodeChange(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, allowBarcodeChange)
+	return err
+}
+
+const barcodeCodeUsed = `-- name: BarcodeCodeUsed :one
+SELECT EXISTS (SELECT 1 FROM catalog.barcodes WHERE code = $1)
+`
+
+// Whether a code was ever given, to any size, active or retired.
+func (q *Queries) BarcodeCodeUsed(ctx context.Context, code string) (bool, error) {
+	row := q.db.QueryRow(ctx, barcodeCodeUsed, code)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const barcodeCodesUsed = `-- name: BarcodeCodesUsed :many
+SELECT code FROM catalog.barcodes WHERE code = ANY($1::text[])
+`
+
+// Which of these codes were ever given, to any size.
+func (q *Queries) BarcodeCodesUsed(ctx context.Context, codes []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, barcodeCodesUsed, codes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const barcodeCounts = `-- name: BarcodeCounts :one
+SELECT count(*) FILTER (WHERE b.id IS NULL)::int AS none, count(*) FILTER (WHERE b.kind = 'inhouse')::int AS inhouse,
+       count(*) FILTER (WHERE b.kind = 'gs1')::int AS gs1,
+       (SELECT count(*) FROM catalog.barcodes r JOIN catalog.variants rv ON rv.id = r.variant_id
+        JOIN catalog.products rp ON rp.id = rv.product_id AND rp.deleted_at IS NULL WHERE r.status = 'retired')::int AS retired
+FROM catalog.variants v
+JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL AND p.status <> 'archived'
+LEFT JOIN catalog.barcodes b ON b.variant_id = v.id AND b.status = 'active'
+WHERE v.status = 'active'
+`
+
+type BarcodeCountsRow struct {
+	None    int32 `json:"none"`
+	Inhouse int32 `json:"inhouse"`
+	Gs1     int32 `json:"gs1"`
+	Retired int32 `json:"retired"`
+}
+
+// The tab numbers, by the same rules as the lists: active sizes of products neither archived nor in the trash, and
+// retired codes of products not in the trash.
+func (q *Queries) BarcodeCounts(ctx context.Context) (BarcodeCountsRow, error) {
+	row := q.db.QueryRow(ctx, barcodeCounts)
+	var i BarcodeCountsRow
+	err := row.Scan(
+		&i.None,
+		&i.Inhouse,
+		&i.Gs1,
+		&i.Retired,
+	)
+	return i, err
+}
+
+const barcodeHistory = `-- name: BarcodeHistory :many
+SELECT code, kind, status, set_at, set_by_label, retired_at, COALESCE(retired_reason, '')::text AS reason
+FROM catalog.barcodes WHERE variant_id = $1 ORDER BY set_at DESC, code
+`
+
+type BarcodeHistoryRow struct {
+	Code       string     `json:"code"`
+	Kind       string     `json:"kind"`
+	Status     string     `json:"status"`
+	SetAt      time.Time  `json:"set_at"`
+	SetByLabel string     `json:"set_by_label"`
+	RetiredAt  *time.Time `json:"retired_at"`
+	Reason     string     `json:"reason"`
+}
+
+// Every code a size has had, newest first.
+func (q *Queries) BarcodeHistory(ctx context.Context, variantID string) ([]BarcodeHistoryRow, error) {
+	rows, err := q.db.Query(ctx, barcodeHistory, variantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BarcodeHistoryRow{}
+	for rows.Next() {
+		var i BarcodeHistoryRow
+		if err := rows.Scan(
+			&i.Code,
+			&i.Kind,
+			&i.Status,
+			&i.SetAt,
+			&i.SetByLabel,
+			&i.RetiredAt,
+			&i.Reason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const barcodeOwner = `-- name: BarcodeOwner :one
 SELECT b.code, b.kind, b.status, b.retired_at, b.set_at, v.id AS variant_id, v.sku, v.size, v.colour, v.status AS variant_status,
        p.id AS product_id, p.name AS product_name, p.deleted_at AS product_deleted_at,
@@ -91,6 +214,41 @@ func (q *Queries) InsertBarcode(ctx context.Context, arg InsertBarcodeParams) (I
 		arg.SetByLabel,
 	)
 	var i InsertBarcodeRow
+	err := row.Scan(&i.Code, &i.Kind, &i.SetAt)
+	return i, err
+}
+
+const insertBarcodeWithID = `-- name: InsertBarcodeWithID :one
+INSERT INTO catalog.barcodes (id, variant_id, code, kind, set_by, set_by_label)
+VALUES ($1::uuid, $2, $3, $4, $5, $6)
+RETURNING code, kind, set_at
+`
+
+type InsertBarcodeWithIDParams struct {
+	ID         string  `json:"id"`
+	VariantID  string  `json:"variant_id"`
+	Code       string  `json:"code"`
+	Kind       string  `json:"kind"`
+	SetBy      *string `json:"set_by"`
+	SetByLabel string  `json:"set_by_label"`
+}
+
+type InsertBarcodeWithIDRow struct {
+	Code  string    `json:"code"`
+	Kind  string    `json:"kind"`
+	SetAt time.Time `json:"set_at"`
+}
+
+func (q *Queries) InsertBarcodeWithID(ctx context.Context, arg InsertBarcodeWithIDParams) (InsertBarcodeWithIDRow, error) {
+	row := q.db.QueryRow(ctx, insertBarcodeWithID,
+		arg.ID,
+		arg.VariantID,
+		arg.Code,
+		arg.Kind,
+		arg.SetBy,
+		arg.SetByLabel,
+	)
+	var i InsertBarcodeWithIDRow
 	err := row.Scan(&i.Code, &i.Kind, &i.SetAt)
 	return i, err
 }
@@ -220,6 +378,181 @@ func (q *Queries) LabelSizes(ctx context.Context, arg LabelSizesParams) ([]Label
 	return items, nil
 }
 
+const listBarcodeSizes = `-- name: ListBarcodeSizes :many
+SELECT v.id::text AS variant_id, p.id::text AS product_id, p.name AS product_name, v.sku, COALESCE(v.size, '')::text AS size,
+       COALESCE(v.colour, '')::text AS colour, COALESCE(b.code, '')::text AS code, COALESCE(b.kind, '')::text AS kind,
+       b.set_at, COALESCE(b.set_by_label, '')::text AS set_by, count(*) OVER () AS total
+FROM catalog.variants v
+JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL AND p.status <> 'archived'
+LEFT JOIN catalog.barcodes b ON b.variant_id = v.id AND b.status = 'active'
+WHERE v.status = 'active'
+  AND ($1::text = '' OR ($1::text = 'none' AND b.id IS NULL) OR b.kind = $1::text)
+  AND ($2::text = '' OR p.name ILIKE '%' || $2::text || '%' ESCAPE '\'
+       OR v.sku ILIKE '%' || $2::text || '%' ESCAPE '\' OR b.code LIKE '%' || $2::text || '%' ESCAPE '\')
+ORDER BY p.name, v.position, v.created_at, v.id
+LIMIT $4::int OFFSET $3::int
+`
+
+type ListBarcodeSizesParams struct {
+	Kind    string `json:"kind"`
+	Pattern string `json:"pattern"`
+	Off     int32  `json:"off"`
+	Lim     int32  `json:"lim"`
+}
+
+type ListBarcodeSizesRow struct {
+	VariantID   string     `json:"variant_id"`
+	ProductID   string     `json:"product_id"`
+	ProductName string     `json:"product_name"`
+	Sku         string     `json:"sku"`
+	Size        string     `json:"size"`
+	Colour      string     `json:"colour"`
+	Code        string     `json:"code"`
+	Kind        string     `json:"kind"`
+	SetAt       *time.Time `json:"set_at"`
+	SetBy       string     `json:"set_by"`
+	Total       int64      `json:"total"`
+}
+
+// The Barcodes page (Phase 1): every active size of a product that is neither archived nor in the trash (the ones a code
+// can be given to), with its active code. kind narrows to
+// 'none' (no code yet), 'inhouse' or 'gs1'; empty is every size. q matches the product, the SKU or the code.
+func (q *Queries) ListBarcodeSizes(ctx context.Context, arg ListBarcodeSizesParams) ([]ListBarcodeSizesRow, error) {
+	rows, err := q.db.Query(ctx, listBarcodeSizes,
+		arg.Kind,
+		arg.Pattern,
+		arg.Off,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBarcodeSizesRow{}
+	for rows.Next() {
+		var i ListBarcodeSizesRow
+		if err := rows.Scan(
+			&i.VariantID,
+			&i.ProductID,
+			&i.ProductName,
+			&i.Sku,
+			&i.Size,
+			&i.Colour,
+			&i.Code,
+			&i.Kind,
+			&i.SetAt,
+			&i.SetBy,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRetiredBarcodes = `-- name: ListRetiredBarcodes :many
+SELECT b.code, b.kind, b.retired_at, COALESCE(b.retired_reason, '')::text AS reason,
+       COALESCE((SELECT r.code FROM catalog.barcodes r WHERE r.id = b.replaced_by), '')::text AS replaced_by,
+       v.id::text AS variant_id, p.id::text AS product_id, p.name AS product_name, v.sku,
+       COALESCE(v.size, '')::text AS size, COALESCE(v.colour, '')::text AS colour, count(*) OVER () AS total
+FROM catalog.barcodes b
+JOIN catalog.variants v ON v.id = b.variant_id
+JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL
+WHERE b.status = 'retired'
+  AND ($1::text = '' OR p.name ILIKE '%' || $1::text || '%' ESCAPE '\'
+       OR v.sku ILIKE '%' || $1::text || '%' ESCAPE '\' OR b.code LIKE '%' || $1::text || '%' ESCAPE '\')
+ORDER BY b.retired_at DESC, b.code
+LIMIT $3::int OFFSET $2::int
+`
+
+type ListRetiredBarcodesParams struct {
+	Pattern string `json:"pattern"`
+	Off     int32  `json:"off"`
+	Lim     int32  `json:"lim"`
+}
+
+type ListRetiredBarcodesRow struct {
+	Code        string     `json:"code"`
+	Kind        string     `json:"kind"`
+	RetiredAt   *time.Time `json:"retired_at"`
+	Reason      string     `json:"reason"`
+	ReplacedBy  string     `json:"replaced_by"`
+	VariantID   string     `json:"variant_id"`
+	ProductID   string     `json:"product_id"`
+	ProductName string     `json:"product_name"`
+	Sku         string     `json:"sku"`
+	Size        string     `json:"size"`
+	Colour      string     `json:"colour"`
+	Total       int64      `json:"total"`
+}
+
+// Codes that were replaced or retired, newest first, with the code that took their place.
+func (q *Queries) ListRetiredBarcodes(ctx context.Context, arg ListRetiredBarcodesParams) ([]ListRetiredBarcodesRow, error) {
+	rows, err := q.db.Query(ctx, listRetiredBarcodes, arg.Pattern, arg.Off, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRetiredBarcodesRow{}
+	for rows.Next() {
+		var i ListRetiredBarcodesRow
+		if err := rows.Scan(
+			&i.Code,
+			&i.Kind,
+			&i.RetiredAt,
+			&i.Reason,
+			&i.ReplacedBy,
+			&i.VariantID,
+			&i.ProductID,
+			&i.ProductName,
+			&i.Sku,
+			&i.Size,
+			&i.Colour,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockActiveBarcode = `-- name: LockActiveBarcode :one
+SELECT id::text AS id, code, kind FROM catalog.barcodes WHERE variant_id = $1 AND status = 'active' FOR UPDATE
+`
+
+type LockActiveBarcodeRow struct {
+	ID   string `json:"id"`
+	Code string `json:"code"`
+	Kind string `json:"kind"`
+}
+
+// A size's active code, locked for a confirmed change.
+func (q *Queries) LockActiveBarcode(ctx context.Context, variantID string) (LockActiveBarcodeRow, error) {
+	row := q.db.QueryRow(ctx, lockActiveBarcode, variantID)
+	var i LockActiveBarcodeRow
+	err := row.Scan(&i.ID, &i.Code, &i.Kind)
+	return i, err
+}
+
+const newBarcodeID = `-- name: NewBarcodeID :one
+SELECT uuidv7()::text
+`
+
+func (q *Queries) NewBarcodeID(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, newBarcodeID)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const nextInhouseBarcode = `-- name: NextInhouseBarcode :one
 SELECT nextval('catalog.inhouse_barcode_seq')::bigint
 `
@@ -230,6 +563,111 @@ func (q *Queries) NextInhouseBarcode(ctx context.Context) (int64, error) {
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const productsMissingBarcodes = `-- name: ProductsMissingBarcodes :many
+SELECT DISTINCT p.id::text AS id FROM catalog.products p
+JOIN catalog.variants v ON v.product_id = p.id AND v.status = 'active'
+WHERE p.deleted_at IS NULL AND p.status <> 'archived'
+  AND NOT EXISTS (SELECT 1 FROM catalog.barcodes b WHERE b.variant_id = v.id AND b.status = 'active')
+`
+
+// Products (not archived, not in the trash) with at least one active size that has no code, for Give in-house to all.
+func (q *Queries) ProductsMissingBarcodes(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, productsMissingBarcodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const retireBarcode = `-- name: RetireBarcode :exec
+UPDATE catalog.barcodes SET status = 'retired', retired_by = $1, retired_at = now(),
+       retired_reason = $2::text, replaced_by = $3::uuid
+WHERE id = $4::uuid
+`
+
+type RetireBarcodeParams struct {
+	RetiredBy  *string `json:"retired_by"`
+	Reason     string  `json:"reason"`
+	ReplacedBy *string `json:"replaced_by"`
+	ID         string  `json:"id"`
+}
+
+func (q *Queries) RetireBarcode(ctx context.Context, arg RetireBarcodeParams) error {
+	_, err := q.db.Exec(ctx, retireBarcode,
+		arg.RetiredBy,
+		arg.Reason,
+		arg.ReplacedBy,
+		arg.ID,
+	)
+	return err
+}
+
+const variantsBySKU = `-- name: VariantsBySKU :many
+SELECT upper(v.sku)::text AS sku_key, v.id::text AS id, v.status, p.id::text AS product_id, p.name AS product_name,
+       p.status AS product_status, p.deleted_at IS NOT NULL AS product_deleted, COALESCE(v.size, '')::text AS size,
+       COALESCE(v.colour, '')::text AS colour,
+       COALESCE((SELECT b.code FROM catalog.barcodes b WHERE b.variant_id = v.id AND b.status = 'active'), '')::text AS code
+FROM catalog.variants v JOIN catalog.products p ON p.id = v.product_id
+WHERE upper(v.sku) = ANY($1::text[])
+`
+
+type VariantsBySKURow struct {
+	SkuKey         string      `json:"sku_key"`
+	ID             string      `json:"id"`
+	Status         string      `json:"status"`
+	ProductID      string      `json:"product_id"`
+	ProductName    string      `json:"product_name"`
+	ProductStatus  string      `json:"product_status"`
+	ProductDeleted interface{} `json:"product_deleted"`
+	Size           string      `json:"size"`
+	Colour         string      `json:"colour"`
+	Code           string      `json:"code"`
+}
+
+// The sizes a GS1 sheet names, in one look up, with the code each holds now.
+func (q *Queries) VariantsBySKU(ctx context.Context, skus []string) ([]VariantsBySKURow, error) {
+	rows, err := q.db.Query(ctx, variantsBySKU, skus)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []VariantsBySKURow{}
+	for rows.Next() {
+		var i VariantsBySKURow
+		if err := rows.Scan(
+			&i.SkuKey,
+			&i.ID,
+			&i.Status,
+			&i.ProductID,
+			&i.ProductName,
+			&i.ProductStatus,
+			&i.ProductDeleted,
+			&i.Size,
+			&i.Colour,
+			&i.Code,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const variantsWithoutBarcode = `-- name: VariantsWithoutBarcode :many
