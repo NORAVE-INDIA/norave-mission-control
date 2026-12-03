@@ -133,6 +133,8 @@ type Line struct {
 	PieceNos       []int32 `json:"piece_nos"`
 	// Arrived is false while a pre-order piece's batch has not arrived, so the order cannot be packed yet.
 	Arrived bool `json:"arrived"`
+	// Barcode is the size's barcode now ("" when it has none), so each piece can be scanned into the box.
+	Barcode string `json:"barcode"`
 }
 
 // Payment is one attempt to pay.
@@ -437,7 +439,7 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		d.Lines = append(d.Lines, Line{
 			ID: l.ID, ProductName: v(l.ProductName), SKU: v(l.Sku), Size: v(l.Size), Colour: v(l.Colour),
 			UnitPricePaise: v(l.UnitPricePaise), Quantity: v(l.Quantity), LineTotalPaise: v(l.LineTotalPaise),
-			BatchID: l.BatchID, BatchNumber: l.BatchNumber, DispatchBy: day, PieceNos: l.PieceNos, Arrived: l.Arrived,
+			BatchID: l.BatchID, BatchNumber: l.BatchNumber, DispatchBy: day, PieceNos: l.PieceNos, Arrived: l.Arrived, Barcode: l.Barcode,
 		})
 	}
 	pays, err := s.q.OrderPayments(ctx, id)

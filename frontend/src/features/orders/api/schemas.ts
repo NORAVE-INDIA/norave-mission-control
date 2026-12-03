@@ -71,6 +71,8 @@ export const lineSchema = z.object({
   piece_nos: nos,
   // False while a pre-order piece's batch has not arrived, so the order cannot be packed yet.
   arrived: z.boolean().nullish().transform((v) => v ?? true),
+  /** The size's barcode now, "" when it has none: packing checks each piece by scanning it (Phase 3). */
+  barcode: z.string().nullish().transform((v) => v ?? ""),
 });
 export type Line = z.infer<typeof lineSchema>;
 

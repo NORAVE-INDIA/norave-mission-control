@@ -855,9 +855,12 @@ SELECT l.id::text AS id, l.product_name, l.sku, l.size, l.colour, l.unit_price_p
        COALESCE(l.batch_id::text, '')::text AS batch_id, COALESCE(b.number, 0)::int AS batch_number, l.dispatch_by,
        COALESCE(l.piece_nos, '{}')::int[] AS piece_nos,
        -- A pre-order piece can be packed once its batch has arrived; a Ready to ship piece always can.
-       (b.id IS NULL OR b.state IN ('ready', 'dispatched'))::bool AS arrived
+       (b.id IS NULL OR b.state IN ('ready', 'dispatched'))::bool AS arrived,
+       -- The size's barcode now, so packing can check each piece by scanning (Phase 3); empty when it has none.
+       COALESCE(bc.code, '')::text AS barcode
 FROM commerce.order_lines l
 LEFT JOIN catalog.batches b ON b.id = l.batch_id
+LEFT JOIN catalog.barcodes bc ON bc.variant_id = l.variant_id AND bc.status = 'active'
 WHERE l.order_id = $1::uuid
 ORDER BY l.created_at, l.id
 `
@@ -876,6 +879,7 @@ type OrderLinesRow struct {
 	DispatchBy     pgtype.Date `json:"dispatch_by"`
 	PieceNos       []int32     `json:"piece_nos"`
 	Arrived        bool        `json:"arrived"`
+	Barcode        string      `json:"barcode"`
 }
 
 func (q *Queries) OrderLines(ctx context.Context, orderID string) ([]OrderLinesRow, error) {
@@ -901,6 +905,7 @@ func (q *Queries) OrderLines(ctx context.Context, orderID string) ([]OrderLinesR
 			&i.DispatchBy,
 			&i.PieceNos,
 			&i.Arrived,
+			&i.Barcode,
 		); err != nil {
 			return nil, err
 		}
