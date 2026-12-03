@@ -49,6 +49,8 @@ export function SearchBar() {
   const [scanning, setScanning] = useState(false);
   const [here, setHere] = useState<{ path: string; parts: HerePart[] }>({ path: "", parts: [] });
   const latest = useRef(0);
+  // Opened straight to the camera (the top bar's Scan): closing the camera closes everything, not an empty search.
+  const scanOnly = useRef(false);
   const q = useDebouncedValue(text, 140);
   const records = useSearch(q);
 
@@ -80,9 +82,10 @@ export function SearchBar() {
       const ask = (e as CustomEvent<SearchAsk>).detail ?? {};
       latest.current++;
       setHere({ path: window.location.pathname, parts: partsHere() });
-      setText(ask.code ?? "");
+      setText(ask.code ?? ask.text ?? "");
       setActive(0);
-      setSaid("");
+      setSaid(ask.note ?? "");
+      scanOnly.current = !!ask.scan;
       setScanning(!!ask.scan);
       setOpen(true);
       if (ask.code) void findRef.current(ask.code);
@@ -176,7 +179,10 @@ export function SearchBar() {
             />
             <button
               type="button"
-              onClick={() => setScanning(true)}
+              onClick={() => {
+                scanOnly.current = false;
+                setScanning(true);
+              }}
               className="inline-flex size-11 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
               aria-label="Scan a barcode"
             >
@@ -187,12 +193,16 @@ export function SearchBar() {
             {said}
           </p>
           <div id={listId} role="listbox" aria-label="Results" className="min-h-0 overflow-y-auto overscroll-contain py-2">
-            {!typed && !code ? (
+            {records.isError && typed ? (
+              <Hint>Search could not reach Mission Control just now. Try again in a moment.</Hint>
+            ) : !typed && !code ? (
               <Hint>Type a name, an order number, a SKU or a barcode. Close spellings are found too.</Hint>
             ) : waiting && !groups.length ? (
               <SearchSkeleton />
-            ) : !groups.length ? (
+            ) : !groups.length && !records.data?.incomplete ? (
               <Hint>Nothing matches &ldquo;{q.trim()}&rdquo;.</Hint>
+            ) : !groups.length ? (
+              <Hint>Nothing found yet. Some lists were slow to answer, so try again in a moment.</Hint>
             ) : (
               groups.map((g, gi) => (
                 <div key={g.kind} role="group" aria-label={g.label} className="pb-1">
@@ -213,14 +223,21 @@ export function SearchBar() {
               ))
             )}
           </div>
+          {typed && records.data?.incomplete ? (
+            <p className="border-t border-border px-4 py-2 text-xs text-muted-foreground">Some lists were slow to answer, so this may not be everything. Try again in a moment.</p>
+          ) : null}
           <p className="hidden border-t border-border px-4 py-2 text-xs text-muted-foreground sm:block">↑ ↓ to move · Enter to open · Esc to close</p>
         </DialogContent>
       </Dialog>
       <BarcodeScanner
         open={scanning}
         title="Find by barcode"
-        onClose={() => setScanning(false)}
+        onClose={() => {
+          setScanning(false);
+          if (scanOnly.current) setOpen(false);
+        }}
         onRead={(c) => {
+          scanOnly.current = false;
           setScanning(false);
           setText(c);
           void findCode(c);

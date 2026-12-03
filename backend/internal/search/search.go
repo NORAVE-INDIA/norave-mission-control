@@ -5,7 +5,6 @@ package search
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"strings"
 	"sync"
@@ -70,15 +69,23 @@ func NewService(db dbq.DBTX) *Service {
 	return &Service{q: dbq.New(db), sources: Sources()}
 }
 
+// Answer is what the search bar shows. Incomplete is true when a list the person may see could not be read in time,
+// so the screen never says "nothing matches" for a record that only failed to load.
+type Answer struct {
+	Groups     []Group `json:"groups"`
+	Incomplete bool    `json:"incomplete"`
+}
+
 // Find runs every source the role may use at the same time and answers the kinds that found something. A kind that
-// fails is logged and left out, so one slow table never empties the whole search.
-func (s *Service) Find(ctx context.Context, role, text string) []Group {
+// fails is logged and left out, and the answer says so.
+func (s *Service) Find(ctx context.Context, role, text string) Answer {
 	a, ok := clean(text)
 	if !ok {
-		return []Group{}
+		return Answer{Groups: []Group{}}
 	}
 	a.Role = role
 	found := make([][]Hit, len(s.sources))
+	failed := make([]bool, len(s.sources))
 	var wg sync.WaitGroup
 	for i, src := range s.sources {
 		if !auth.Can(role, src.Permission) {
@@ -87,21 +94,28 @@ func (s *Service) Find(ctx context.Context, role, text string) []Group {
 		wg.Add(1)
 		go func(i int, src Source) {
 			defer wg.Done()
+			// A bug in one kind's list must never take the whole API down: this runs outside the request's recover.
+			defer func() {
+				if r := recover(); r != nil {
+					failed[i] = true
+					slog.ErrorContext(ctx, "A search list crashed", "kind", src.Kind, "panic", r)
+				}
+			}()
 			hits, err := src.Find(ctx, s.q, a)
 			if err != nil {
-				if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-					slog.WarnContext(ctx, "A search list could not be read", "kind", src.Kind, "err", err)
-				}
+				failed[i] = true
+				slog.WarnContext(ctx, "A search list could not be read", "kind", src.Kind, "err", err)
 				return
 			}
 			found[i] = hits
 		}(i, src)
 	}
 	wg.Wait()
-	out := []Group{}
+	out := Answer{Groups: []Group{}}
 	for i, src := range s.sources {
+		out.Incomplete = out.Incomplete || failed[i]
 		if len(found[i]) > 0 {
-			out = append(out, Group{Kind: src.Kind, Label: src.Label, Hits: found[i]})
+			out.Groups = append(out.Groups, Group{Kind: src.Kind, Label: src.Label, Hits: found[i]})
 		}
 	}
 	return out

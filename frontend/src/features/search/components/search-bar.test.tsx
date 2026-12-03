@@ -7,7 +7,9 @@ const push = vi.fn();
 let allowed: (p: string) => boolean = () => true;
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/" }));
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => ({ can: (p: string) => allowed(p) }) }));
-vi.mock("@/components/shared/barcode-scanner", () => ({ BarcodeScanner: () => null }));
+vi.mock("@/components/shared/barcode-scanner", () => ({
+  BarcodeScanner: ({ open, onClose }: { open: boolean; onClose: () => void }) => (open ? <button onClick={onClose}>Close camera</button> : null),
+}));
 
 import { openSearch } from "../lib/open-search";
 import { SearchBar } from "./search-bar";
@@ -79,5 +81,19 @@ describe("SearchBar", () => {
     act(() => openSearch());
     await user.type(await screen.findByRole("combobox"), "2000000000015");
     expect(await screen.findByRole("option", { name: /Open the size with barcode 2 000000 000015/ })).toBeInTheDocument();
+  });
+
+  it("closes everything when the camera opened from the top bar is closed", async () => {
+    const user = setup();
+    act(() => openSearch({ scan: true }));
+    await user.click(await screen.findByRole("button", { name: "Close camera" }));
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  it("says why when a handheld scan is not a barcode it reads", async () => {
+    setup();
+    act(() => openSearch({ text: "1234567890", note: "That scan is not a barcode Mission Control reads." }));
+    expect(await screen.findByRole("status")).toHaveTextContent("not a barcode");
+    expect(screen.getByRole("combobox")).toHaveValue("1234567890");
   });
 });

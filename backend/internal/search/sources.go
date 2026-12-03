@@ -32,35 +32,44 @@ func findProducts(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Hit, 0, len(ps)+len(sizes))
+	return mergeProducts(ps, sizes, a.Q, int(a.Limit)), nil
+}
+
+// mergeProducts puts each matched size under its product. A product found only through a size's code comes first
+// when that code is exactly what was typed (a scanned barcode, a full SKU: the person knows what they want), and after
+// the products found by name otherwise, so a few letters shared with many SKUs never push the named product out.
+func mergeProducts(ps []dbq.SearchProductsRow, sizes []dbq.SearchSizesRow, q string, limit int) []Hit {
+	named := make([]Hit, 0, len(ps))
 	at := map[string]int{}
 	for _, p := range ps {
-		at[p.ID] = len(out)
-		out = append(out, Hit{ID: p.ID, Title: p.Name, Subtitle: productLine(p.Status, p.SellState), Href: "/products/" + p.ID, Children: []Hit{}})
+		at[p.ID] = len(named)
+		named = append(named, Hit{ID: p.ID, Title: p.Name, Subtitle: productLine(p.Status, p.SellState), Href: "/products/" + p.ID, Children: []Hit{}})
 	}
-	// A size found by its code puts its product first: a barcode or SKU means the person knows exactly what they want.
-	var byCode []Hit
+	var exact, partial []Hit
+	byCode := map[string]*[]Hit{}
+	where := map[string]int{}
 	for _, v := range sizes {
 		child := Hit{ID: v.ID, Title: sizeName(v.Size, v.Colour), Subtitle: sizeLine(v.Sku, v.Barcode, v.StockOnHand), Href: "/products/" + v.ProductID + "#variants"}
 		if i, ok := at[v.ProductID]; ok {
-			out[i].Children = append(out[i].Children, child)
+			named[i].Children = append(named[i].Children, child)
 			continue
 		}
-		at[v.ProductID] = -1 - len(byCode)
-		byCode = append(byCode, Hit{ID: v.ProductID, Title: v.ProductName, Subtitle: "Found by its code", Href: "/products/" + v.ProductID, Children: []Hit{child}})
-	}
-	for i := range byCode {
-		for _, v := range sizes {
-			if v.ProductID == byCode[i].ID && v.ID != byCode[i].Children[0].ID {
-				byCode[i].Children = append(byCode[i].Children, Hit{ID: v.ID, Title: sizeName(v.Size, v.Colour), Subtitle: sizeLine(v.Sku, v.Barcode, v.StockOnHand), Href: "/products/" + v.ProductID + "#variants"})
-			}
+		if list, ok := byCode[v.ProductID]; ok {
+			(*list)[where[v.ProductID]].Children = append((*list)[where[v.ProductID]].Children, child)
+			continue
 		}
+		list := &partial
+		if v.Barcode == q || strings.EqualFold(v.Sku, q) {
+			list = &exact
+		}
+		byCode[v.ProductID], where[v.ProductID] = list, len(*list)
+		*list = append(*list, Hit{ID: v.ProductID, Title: v.ProductName, Subtitle: "Found by its code", Href: "/products/" + v.ProductID, Children: []Hit{child}})
 	}
-	out = append(byCode, out...)
-	if len(out) > int(a.Limit) {
-		out = out[:a.Limit]
+	out := append(append(exact, named...), partial...)
+	if len(out) > limit {
+		out = out[:limit]
 	}
-	return out, nil
+	return out
 }
 
 func productLine(status, sell string) string {

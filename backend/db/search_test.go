@@ -48,7 +48,7 @@ func TestSearchDatabase(t *testing.T) {
 	}
 
 	find := func(q string) []search.Hit {
-		for _, g := range svc.Find(ctx, "owner", q) {
+		for _, g := range svc.Find(ctx, "owner", q).Groups {
 			if g.Kind == "products" {
 				return g.Hits
 			}
@@ -75,7 +75,7 @@ func TestSearchDatabase(t *testing.T) {
 	if h == nil || len(h.Children) != 1 || h.Children[0].ID != vid || !strings.Contains(h.Children[0].Href, "#variants") {
 		t.Errorf("a SKU did not find its size under its product: %+v", h)
 	}
-	if got := svc.Find(ctx, "owner", "%_"); len(got) != 0 {
+	if got := svc.Find(ctx, "owner", "%_").Groups; len(got) != 0 {
 		t.Errorf("LIKE wildcards were not escaped: %+v", got)
 	}
 }

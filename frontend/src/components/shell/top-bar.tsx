@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowUpRight, ScanBarcode, Search } from "lucide-react";
+import { useSyncExternalStore } from "react";
 
 import { UserMenu } from "@/components/shell/user-menu";
 import { ThemeSwitch } from "@/components/shared/theme-switch";
@@ -9,8 +10,13 @@ import { MenuNews } from "@/features/news/components/news-bits";
 import { openSearch } from "@/features/search/lib/open-search";
 import { env } from "@/lib/env";
 
+const noChange = () => () => {};
+const onMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
+
 /** The bar above every page: the menu, Search (Ctrl or Cmd K), Scan, the store link, theme and account. */
 export function TopBar() {
+  // The shortcut is the same everywhere (Ctrl or Cmd K); the hint shows the key this computer has.
+  const mac = useSyncExternalStore(noChange, onMac, () => false);
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/90 px-2 backdrop-blur-md sm:px-4">
       <span className="relative">
@@ -21,12 +27,12 @@ export function TopBar() {
       <button
         type="button"
         onClick={() => openSearch()}
-        aria-label="Search, or press Control K"
+        aria-label={mac ? "Search, or press Command K" : "Search, or press Control K"}
         className="ml-1 hidden h-9 w-full max-w-xs items-center gap-2 border border-border px-3 text-sm text-muted-foreground hover:border-foreground/30 hover:text-foreground md:flex"
       >
         <Search aria-hidden className="size-4" strokeWidth={1.5} />
         <span className="flex-1 text-left">Search</span>
-        <kbd className="font-sans text-xs">Ctrl K</kbd>
+        <kbd className="font-sans text-xs">{mac ? "⌘ K" : "Ctrl K"}</kbd>
       </button>
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
         <button type="button" onClick={() => openSearch()} aria-label="Search" className="inline-flex size-11 items-center justify-center text-muted-foreground hover:text-foreground md:hidden">

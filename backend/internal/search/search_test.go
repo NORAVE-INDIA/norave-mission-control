@@ -59,14 +59,43 @@ func TestFindKeepsToTheRole(t *testing.T) {
 		}},
 		{Kind: "broken", Label: "Broken", Permission: auth.PermCatalogView, Find: func(context.Context, *dbq.Queries, Ask) ([]Hit, error) { return nil, errors.New("down") }},
 	}}
-	got := s.Find(context.Background(), "viewer", "ranch")
+	ans := s.Find(context.Background(), "viewer", "ranch")
+	got := ans.Groups
+	if !ans.Incomplete {
+		t.Error("a list that failed was not reported, so the screen would say nothing matches")
+	}
 	if ranLocked.Load() {
 		t.Fatal("a viewer's search ran a kind only owners may open")
 	}
 	if len(got) != 1 || got[0].Kind != "open" {
 		t.Fatalf("viewer got %+v, want only the open kind", got)
 	}
-	if got := s.Find(context.Background(), "owner", "r"); len(got) != 0 {
+	if got := s.Find(context.Background(), "owner", "r").Groups; len(got) != 0 {
 		t.Errorf("one letter searched anyway: %+v", got)
+	}
+}
+
+// Two sizes of one product found only by their SKUs sit together under that product, never crash the search, and
+// a few shared letters never push a product found by its name out of the list.
+func TestMergeProducts(t *testing.T) {
+	size := func(id, pid, sku, code string) dbq.SearchSizesRow {
+		return dbq.SearchSizesRow{ID: id, ProductID: pid, ProductName: "Saddle Bag", Size: id, Sku: sku, Barcode: code}
+	}
+	got := mergeProducts(nil, []dbq.SearchSizesRow{size("S", "p1", "NRV-SB-S", ""), size("M", "p1", "NRV-SB-M", "")}, "NRV-SB", 5)
+	if len(got) != 1 || len(got[0].Children) != 2 {
+		t.Fatalf("two sizes of one product = %+v, want one product with both sizes", got)
+	}
+
+	named := []dbq.SearchProductsRow{{ID: "hat", Name: "Hat"}}
+	var many []dbq.SearchSizesRow
+	for i := range 6 {
+		pid := string(rune('a' + i))
+		many = append(many, size(pid+"1", pid, "CHL-HAT-"+pid, ""))
+	}
+	if got := mergeProducts(named, many, "ha", 5); got[0].ID != "hat" {
+		t.Errorf("a product named for the search was pushed out: first is %q", got[0].ID)
+	}
+	if got := mergeProducts(named, []dbq.SearchSizesRow{size("M", "p9", "NRV-X-M", "2000000000015")}, "2000000000015", 5); got[0].ID != "p9" {
+		t.Errorf("a scanned barcode's product is not first: %+v", got)
 	}
 }

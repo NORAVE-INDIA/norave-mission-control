@@ -19,11 +19,14 @@ export function HandheldScanner() {
       if (e.metaKey || e.ctrlKey || e.altKey || typingInBox(e.target)) return;
       const digits = reader.key(e.key, e.timeStamp);
       if (!digits) return;
-      // The Enter that ends a scan must not also press a button that has focus.
+      // The Enter that ends a scan must not also press a button that has focus; the scan is always answered below.
       e.preventDefault();
       e.stopPropagation();
       const { code } = readBarcode(digits);
-      if (!code) return;
+      if (!code) {
+        openSearch({ text: digits, note: "That scan is not a barcode Mission Control reads. Check the label, or search by name." });
+        return;
+      }
       const target = currentScanTarget();
       if (target) target(code);
       else openSearch({ code });

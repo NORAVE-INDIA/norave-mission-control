@@ -42,6 +42,6 @@ func Routes(r chi.Router, s *Service) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
-		httpapi.JSON(w, http.StatusOK, map[string]any{"groups": s.Find(ctx, p.Role, r.URL.Query().Get("q"))})
+		httpapi.JSON(w, http.StatusOK, s.Find(ctx, p.Role, r.URL.Query().Get("q")))
 	})
 }
