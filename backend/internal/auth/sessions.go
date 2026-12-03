@@ -135,7 +135,7 @@ func (s *Service) StepUp(ctx context.Context, p *Principal, in SecondFactor) (ti
 		if !ok {
 			return errWrongCode
 		}
-		if err := att.giveBack(ctx, q); err != nil {
+		if err := att.succeeded(ctx, q); err != nil {
 			return err
 		}
 		if err := q.SetSessionStepUp(ctx, dbq.SetSessionStepUpParams{ID: p.SessionID, At: now}); err != nil {

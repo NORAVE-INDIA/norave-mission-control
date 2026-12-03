@@ -95,6 +95,10 @@ func (s *Service) ChangePassword(ctx context.Context, p *Principal, current, nex
 		if err := closeSignInDoors(ctx, q, st.ID, now); err != nil {
 			return err
 		}
+		// The session's own count goes too: its try was taken above and the change succeeded.
+		if err := q.ClearPair(ctx, dbq.ClearPairParams{StaffID: st.ID, AddrHash: s.fromSession(p.SessionID)}); err != nil {
+			return fmt.Errorf("clear sign in tries: %w", err)
+		}
 		n, err := q.RevokeOtherSessions(ctx, dbq.RevokeOtherSessionsParams{StaffID: st.ID, KeepID: p.SessionID, At: now, Reason: reasonPasswordChanged})
 		if err != nil {
 			return fmt.Errorf("sign out other devices: %w", err)

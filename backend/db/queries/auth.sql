@@ -247,9 +247,9 @@ UPDATE admin.sign_in_tries SET failed = GREATEST(failed - 1, 0)
 WHERE staff_id = sqlc.arg(staff_id) AND addr_hash = sqlc.arg(addr_hash) AND locked_until IS NULL;
 
 -- name: PairTries :one
--- This address's count on the account, locked for the decision that follows.
+-- This address's count and lock on the account (a plain read: the locks themselves are single statements).
 SELECT failed, locked_until FROM admin.sign_in_tries
-WHERE staff_id = sqlc.arg(staff_id) AND addr_hash = sqlc.arg(addr_hash) FOR UPDATE;
+WHERE staff_id = sqlc.arg(staff_id) AND addr_hash = sqlc.arg(addr_hash);
 
 -- name: ClearPair :exec
 -- A finished sign in from this address: its count is gone.

@@ -153,7 +153,7 @@ func (s *Service) TurnLoginCodeOn(ctx context.Context, p *Principal, mfaToken, c
 		if n != 1 {
 			return challengeExpired()
 		}
-		if err := att.giveBack(ctx, q); err != nil {
+		if err := att.succeeded(ctx, q); err != nil {
 			return err
 		}
 		if err := q.DeleteRecoveryCodes(ctx, st.ID); err != nil {

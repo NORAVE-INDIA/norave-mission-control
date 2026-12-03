@@ -285,13 +285,19 @@ func TestLoginFailuresFromManyAddressesLockTheAccount(t *testing.T) {
 	e := newEnv(t)
 	p := e.join(auth.RoleViewer)
 	bad := loginBody(p.email, "not-the-password-123", goodTurnstile)
+	var last *browser
 	for a := 0; a < 4; a++ {
-		b := e.newBrowser()
+		last = e.newBrowser()
 		for i := 0; i < 5; i++ {
-			if r := b.post("/v1/auth/login", bad); r.code != 401 {
+			if r := last.post("/v1/auth/login", bad); r.code != 401 {
 				t.Fatalf("address %d, try %d: %d %s", a, i, r.code, r.body)
 			}
 		}
+	}
+	// The twentieth wrong try was also the last address's fifth: that address is locked too, so its spent tries
+	// can never outlast the account's lock.
+	if n := e.queryInt(`SELECT count(*) FROM admin.sign_in_tries WHERE staff_id = $1::uuid AND locked_until > now()`, p.id); n != 4 {
+		t.Fatalf("addresses locked = %d, want all 4", n)
 	}
 	if e.queryInt(`SELECT count(*) FROM admin.staff_users WHERE id = $1::uuid AND locked_until > now()`, p.id) != 1 {
 		t.Fatal("twenty wrong passwords from many addresses must lock the account")
@@ -301,6 +307,12 @@ func TestLoginFailuresFromManyAddressesLockTheAccount(t *testing.T) {
 	}
 	if r := e.newBrowser().post("/v1/auth/login", loginBody(p.email, testPassword, goodTurnstile)); r.code != 429 || r.errCode() != "ACCOUNT_LOCKED" {
 		t.Fatalf("the right password from a fresh address while the account is locked: %d %s", r.code, r.body)
+	}
+	// When both locks have run out, the last address signs in again with the right password.
+	e.exec(`UPDATE admin.staff_users SET locked_until = now() - interval '1 second' WHERE id = $1::uuid`, p.id)
+	e.exec(`UPDATE admin.sign_in_tries SET locked_until = now() - interval '1 second' WHERE staff_id = $1::uuid`, p.id)
+	if r := last.post("/v1/auth/login", loginBody(p.email, testPassword, goodTurnstile)); r.code != 200 {
+		t.Fatalf("the last address after both locks ran out: %d %s", r.code, r.body)
 	}
 }
 

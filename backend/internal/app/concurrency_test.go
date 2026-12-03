@@ -167,6 +167,14 @@ func TestParallelWrongEnrolCodesAreCappedAtFive(t *testing.T) {
 	if !e.addressLocked(id) {
 		t.Fatal("five wrong first codes must lock this address out, not the person")
 	}
+	// Starting again and skipping the code is no way around the address's lock (five wrong codes ended the first try).
+	if again := b.post("/v1/auth/invites/"+token+"/accept", map[string]string{"password": testPassword}); again.code == 200 {
+		if r := b.post("/v1/auth/invites/"+token+"/skip-code", map[string]string{}); r.code != 429 || r.errCode() != "ACCOUNT_LOCKED" {
+			t.Fatalf("skip the code while this address is locked: %d %s", r.code, r.body)
+		}
+	} else if again.code != 429 {
+		t.Fatalf("accept again while this address is locked: %d %s", again.code, again.body)
+	}
 	p := &person{secret: acc.str("secret")}
 	if r := b.post("/v1/auth/invites/"+token+"/2fa", map[string]string{"code": e.codeNow(p)}); r.code == 200 {
 		t.Fatal("the right code must not work once the budget is spent")

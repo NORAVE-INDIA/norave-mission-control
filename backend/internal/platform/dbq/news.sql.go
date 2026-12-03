@@ -793,7 +793,7 @@ func (q *Queries) NewsShopperWrote(ctx context.Context, arg NewsShopperWrotePara
 const newsSignInLocked = `-- name: NewsSignInLocked :many
 SELECT l.id::text AS item_key, s.id::text AS row_id, s.full_name::text AS full_name, l.created_at::timestamptz AS at
 FROM admin.audit_log l JOIN admin.staff_users s ON s.id::text = l.entity_id
-WHERE l.action = 'auth.locked' AND l.created_at >= $1::timestamptz
+WHERE l.action = 'auth.locked' AND l.entity = 'staff_user' AND l.created_at >= $1::timestamptz
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
                   WHERE n.staff_id = $2::uuid AND n.kind = 'sign_in_locked' AND n.item_key = l.id::text)
 ORDER BY at DESC

@@ -81,6 +81,18 @@ func (s *Service) reserveAttempt(ctx context.Context, staffID string, addr []byt
 	return &attempt{s: s, id: staffID, addr: addr}, true, nil
 }
 
+// succeeded ends a right try inside the caller's save: the account's try goes back and this address's (or
+// session's) count is cleared, so earlier typos from here never add up across successes.
+func (a *attempt) succeeded(ctx context.Context, q *dbq.Queries) error {
+	if err := q.RefundAttempt(ctx, a.id); err != nil {
+		return fmt.Errorf("give back try: %w", err)
+	}
+	if err := q.ClearPair(ctx, dbq.ClearPairParams{StaffID: a.id, AddrHash: a.addr}); err != nil {
+		return fmt.Errorf("clear sign in tries: %w", err)
+	}
+	return nil
+}
+
 // giveBack returns a right try to both counts inside the caller's save.
 func (a *attempt) giveBack(ctx context.Context, q *dbq.Queries) error {
 	if err := q.RefundAttempt(ctx, a.id); err != nil {
@@ -119,26 +131,30 @@ func (s *Service) lockedFor(ctx context.Context, staffID string, addr []byte) er
 	if st.LockedUntil != nil && now.Before(*st.LockedUntil) {
 		until = *st.LockedUntil
 	}
-	err = db.InTx(ctx, s.db, func(tx pgx.Tx) error {
-		pair, err := s.q.WithTx(tx).PairTries(ctx, dbq.PairTriesParams{StaffID: staffID, AddrHash: addr})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if pair.LockedUntil != nil && pair.LockedUntil.After(until) {
-			until = *pair.LockedUntil
-		}
-		return nil
-	})
-	if err != nil {
-		return fmt.Errorf("read sign in lock: %w", err)
+	if pairUntil, err := s.pairLockedUntil(ctx, staffID, addr); err != nil {
+		return err
+	} else if pairUntil.After(until) {
+		until = pairUntil
 	}
 	if !until.After(now) {
 		until = now.Add(lockDuration)
 	}
 	return lockedProblem(until, now)
+}
+
+// pairLockedUntil is when this address's lock on the account ends, or the zero time when it is not locked.
+func (s *Service) pairLockedUntil(ctx context.Context, staffID string, addr []byte) (time.Time, error) {
+	pair, err := s.q.PairTries(ctx, dbq.PairTriesParams{StaffID: staffID, AddrHash: addr})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, fmt.Errorf("read sign in lock: %w", err)
+	}
+	if pair.LockedUntil == nil || !pair.LockedUntil.After(s.now()) {
+		return time.Time{}, nil
+	}
+	return *pair.LockedUntil, nil
 }
 
 // consumeChallengeAttempt takes one of the challenge's five tries and returns
@@ -156,11 +172,13 @@ func (s *Service) consumeChallengeAttempt(ctx context.Context, challengeID strin
 }
 
 // registerFailure records a wrong password or code whose try was already taken
-// with reserveAttempt: it audits the failure and, when all five tries are
-// spent, locks the account for 15 minutes. The decision is made under a lock
-// on the person's row. It returns the lock problem when this failure locked
-// the account, nil otherwise. known says whether the person already proved who
-// they are (they passed the password), which decides how the audit row is labelled.
+// with reserveAttempt: it audits the failure, locks the whole account for 15
+// minutes when its twenty tries are spent and this address when its five are
+// (both can happen on one failure). Each lock is one statement that locks only
+// when the tries are spent, so no row lock is held. It returns the lock problem
+// when this failure locked anything, nil otherwise. known says whether the
+// person already proved who they are (they passed the password), which decides
+// how the audit row is labelled.
 func (s *Service) registerFailure(ctx context.Context, st dbq.AdminStaffUser, known bool, step string, addr []byte) (*httpapi.Problem, error) {
 	var locked *httpapi.Problem
 	// No row lock is held across the save: each lock is one statement that locks only when the tries are spent, so
@@ -186,11 +204,15 @@ func (s *Service) registerFailure(ctx context.Context, st dbq.AdminStaffUser, kn
 		}
 		if n == 1 {
 			locked = lockedProblem(until, now)
-			return audit.Record(ctx, q, audit.Entry{
+			if err := audit.Record(ctx, q, audit.Entry{
 				ActorID: st.ID, ActorLabel: st.FullName, Action: audit.ActionLocked, Entity: audit.EntityStaffUser, EntityID: st.ID,
 				After: map[string]any{"locked_until": until.UTC().Format(time.RFC3339)},
-			})
+			}); err != nil {
+				return err
+			}
 		}
+		// This address too, even when the account just locked: otherwise its spent tries would outlast the account's
+		// lock with no lock of its own to run out.
 		n, err = q.LockPairIfSpent(ctx, dbq.LockPairIfSpentParams{StaffID: st.ID, AddrHash: addr, LockUntil: until, Now: now, MaxFailures: s.limits().failures})
 		if err != nil {
 			return fmt.Errorf("lock this address out: %w", err)

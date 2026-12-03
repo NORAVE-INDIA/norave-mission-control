@@ -639,7 +639,7 @@ func (q *Queries) LockPairIfSpent(ctx context.Context, arg LockPairIfSpentParams
 
 const pairTries = `-- name: PairTries :one
 SELECT failed, locked_until FROM admin.sign_in_tries
-WHERE staff_id = $1 AND addr_hash = $2 FOR UPDATE
+WHERE staff_id = $1 AND addr_hash = $2
 `
 
 type PairTriesParams struct {
@@ -652,7 +652,7 @@ type PairTriesRow struct {
 	LockedUntil *time.Time `json:"locked_until"`
 }
 
-// This address's count on the account, locked for the decision that follows.
+// This address's count and lock on the account (a plain read: the locks themselves are single statements).
 func (q *Queries) PairTries(ctx context.Context, arg PairTriesParams) (PairTriesRow, error) {
 	row := q.db.QueryRow(ctx, pairTries, arg.StaffID, arg.AddrHash)
 	var i PairTriesRow
