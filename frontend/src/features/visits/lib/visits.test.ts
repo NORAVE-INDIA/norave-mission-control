@@ -10,6 +10,7 @@ describe("words", () => {
   it("names sources and falls back to tidy words", () => {
     expect(sourceLabel("instagram")).toBe("Instagram");
     expect(sourceLabel("direct")).toBe("Typed address");
+    expect(sourceLabel("ai")).toBe("AI assistants");
     expect(sourceLabel("news_letter")).toBe("News letter");
     expect(sourceLabel("")).toBe("Not known");
   });
