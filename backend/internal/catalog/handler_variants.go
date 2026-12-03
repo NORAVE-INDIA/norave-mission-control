@@ -1,7 +1,10 @@
 package catalog
 
 import (
+	"context"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -277,6 +280,32 @@ func (h *handler) giveBarcodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpapi.JSON(w, http.StatusOK, map[string]any{"barcodes": out})
+}
+
+// printLabels answers the barcode stickers of the chosen sizes as a PDF (S17c).
+func (h *handler) printLabels(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "product")
+	if !ok {
+		return
+	}
+	var req LabelRequest
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	out, err := h.s.PrintLabels(ctx, actorOf(r), id, req)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", out.FileName))
+	w.Header().Set("Content-Length", strconv.Itoa(len(out.Bytes)))
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(out.Bytes)
 }
 
 func (h *handler) lookupBarcode(w http.ResponseWriter, r *http.Request) {

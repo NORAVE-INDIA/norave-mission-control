@@ -79,3 +79,24 @@ func TestRenderLabelsSample(t *testing.T) {
 		}
 	}
 }
+
+// A size with a barcode gets it on its box label (S17c), the one Mission Control's scanner reads, even when its SKU
+// would be too long for a Code 128 that scans; a wrong last digit is refused with the product named.
+func TestBoxLabelCarriesTheSizeBarcode(t *testing.T) {
+	l := sampleLabel()
+	l.SKU = strings.Repeat("NRV-LONG-SKU-", 6)
+	l.Barcode = validEAN("200958425483")
+	if _, err := RenderLabels([]PieceLabel{l}, SheetA4, "NORAVÉ", false); err != nil {
+		t.Fatalf("a long SKU prints when the size has a barcode: %v", err)
+	}
+	l.Barcode = "2009584254839"
+	var lp *LabelProblem
+	if _, err := RenderLabels([]PieceLabel{l}, SheetA4, "NORAVÉ", false); !errors.As(err, &lp) || lp.Product != "Chelsea Boot" {
+		t.Fatalf("a wrong barcode is refused naming the product, got %v", err)
+	}
+	// The bars sit inside the box label's barcode area with their quiet zones, wide enough for a shop scanner.
+	start, m := eanLayout(0, barW)
+	if m < eanMinModule || start < eanQuietL*m {
+		t.Fatalf("box label bars %.3f mm, start %.1f pt", m/mm, start)
+	}
+}

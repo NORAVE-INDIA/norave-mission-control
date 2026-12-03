@@ -99,7 +99,7 @@ func pieceLabels(rows []dbq.OrderPieceLabelsRow) ([]invoicepdf.PieceLabel, error
 			continue
 		}
 		l := invoicepdf.PieceLabel{
-			Product: name, Size: v(r.Size), Colour: v(r.Colour), SKU: v(r.Sku), MRPPaise: *r.MrpPaise,
+			Product: name, Size: v(r.Size), Colour: v(r.Colour), SKU: v(r.Sku), Barcode: r.Barcode, MRPPaise: *r.MrpPaise,
 			Net: netQuantity(*r.NetQuantityCount, v(r.NetQuantityUnit)), MadeKind: "Manufactured",
 			Made: r.MadeOn.Time.Format("Jan 2006"), Country: r.CountryOfOrigin,
 			Maker: v(r.MakerName), MakerAddress: v(r.MakerAddress),

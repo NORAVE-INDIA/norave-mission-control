@@ -17,14 +17,17 @@ import (
 type PieceLabel struct {
 	Product, Size, Colour, Piece string
 	SKU                          string
-	MRPPaise                     int64
-	Net                          string // "1 pair"
-	MadeKind                     string // "Manufactured" or "Imported"
-	Made                         string // "Nov 2026"
-	Country                      string
-	Maker, MakerAddress          string
-	CareName, CarePhone          string
-	CareEmail                    string
+	// Barcode is the size's EAN-13 (S17c), printed instead of the SKU barcode so Mission Control's scanner finds the
+	// size from the box; "" prints the SKU as Code 128 as before.
+	Barcode             string
+	MRPPaise            int64
+	Net                 string // "1 pair"
+	MadeKind            string // "Manufactured" or "Imported"
+	Made                string // "Nov 2026"
+	Country             string
+	Maker, MakerAddress string
+	CareName, CarePhone string
+	CareEmail           string
 }
 
 // Sheets the labels print on: six to an A4 sheet with cut marks, or two to a 4 by 6 inch label.
@@ -163,9 +166,18 @@ func (p *page) pieceLabel(x, y float64, l PieceLabel, test bool) {
 	p.font(sans, 5.5, 0, muted)
 	p.text(in+w-priceW, y+73, priceW, "Inclusive of all taxes", gopdf.Right)
 
-	// The SKU barcode (the one S17 scans) and the declarations beside it.
-	p.barcode(in, y+90, barW, 30, l.SKU)
-	p.caption(in, y+123, l.SKU)
+	// The size's barcode, the one Mission Control's scanner reads (the SKU's own when it has none yet), and the
+	// declarations beside it.
+	if l.Barcode != "" {
+		p.ean13(in, y+90, barW, 28, l.Barcode)
+		p.font(sans, 6.5, 1.2, ink)
+		p.spaced(in, y+120, barW, eanDigits(l.Barcode), 1.2, gopdf.Center)
+		p.font(sans, 5.5, 0.4, muted)
+		p.spaced(in, y+129, barW, oneLine(p, l.SKU, barW), 0.4, gopdf.Center)
+	} else {
+		p.barcode(in, y+90, barW, 30, l.SKU)
+		p.caption(in, y+123, l.SKU)
+	}
 	fx, fw := in+barW+18, w-barW-18
 	facts := [][2]string{{"Net quantity", l.Net}, {l.MadeKind, l.Made}, {"Country of origin", l.Country}}
 	for i, f := range facts {
@@ -215,6 +227,12 @@ func (p *page) addressLines(addr string, w float64) (lines []string, ok bool) {
 
 // fits refuses a label that would print a barcode no scanner reads or an address cut short.
 func (p *page) fits(l PieceLabel) error {
+	if l.Barcode != "" {
+		if _, err := eanBars(l.Barcode); err != nil {
+			return &LabelProblem{Product: l.Product, What: "its barcode " + l.Barcode + " is not a valid EAN-13"}
+		}
+		return p.fitsAddress(l)
+	}
 	code, err := code128.Encode(l.SKU)
 	if err != nil {
 		return &LabelProblem{Product: l.Product, What: "its SKU " + l.SKU + " has a letter a barcode cannot carry"}
@@ -222,6 +240,10 @@ func (p *page) fits(l PieceLabel) error {
 	if barW/float64(code.Bounds().Dx()) < minModule {
 		return &LabelProblem{Product: l.Product, What: "its SKU " + l.SKU + " is too long for a barcode that scans on a box label"}
 	}
+	return p.fitsAddress(l)
+}
+
+func (p *page) fitsAddress(l PieceLabel) error {
 	if _, ok := p.addressLines(l.MakerAddress, (labelW-2*labelPad-12)/2); !ok {
 		return &LabelProblem{Product: l.Product, What: "the maker's address is too long for the label"}
 	}
@@ -253,21 +275,7 @@ func (p *page) barcode(x, y, w, h float64, s string) {
 		p.fail(fmt.Errorf("barcode for %s: %w", s, err))
 		return
 	}
-	n := code.Bounds().Dx()
-	m := w / float64(n)
-	p.pdf.SetFillColor(0, 0, 0)
-	for i := 0; i < n; {
-		if !isBar(code.At(i, 0)) {
-			i++
-			continue
-		}
-		j := i
-		for j < n && isBar(code.At(j, 0)) {
-			j++
-		}
-		p.pdf.RectFromUpperLeftWithStyle(x+float64(i)*m, y, float64(j-i)*m, h, "F")
-		i = j
-	}
+	p.drawBars(barsOf(code, x, w/float64(code.Bounds().Dx())), y, h)
 }
 
 func isBar(c color.Color) bool {
