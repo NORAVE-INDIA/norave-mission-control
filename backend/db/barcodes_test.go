@@ -334,6 +334,16 @@ func TestBarcodesDatabase(t *testing.T) {
 		if _, err := svc.ReceiveStock(ctx, ops, items, key); err != nil || onHand(t, mc, a) != 5 || onHand(t, mc, b) != 1 {
 			t.Fatalf("a retried stock in added again: %v, now %d and %d", err, onHand(t, mc, a), onHand(t, mc, b))
 		}
+		// The same count with a changed number (its answer was lost, then one more scanned) is refused, never guessed.
+		_, err = svc.ReceiveStock(ctx, ops, []catalog.ReceiveItem{{VariantID: a, Quantity: 4}, {VariantID: b, Quantity: 1}}, key)
+		wantProblem(t, err, http.StatusConflict, "COUNT_CHANGED")
+		if onHand(t, mc, a) != 5 {
+			t.Fatal("a refused changed count adds nothing")
+		}
+		// An archived size takes no stock in.
+		gone := fx.variant(t, p, "archived", 0)
+		_, err = svc.ReceiveStock(ctx, ops, []catalog.ReceiveItem{{VariantID: gone, Quantity: 1}}, randUUID())
+		wantProblem(t, err, http.StatusConflict, "VARIANT_ARCHIVED")
 	})
 }
 

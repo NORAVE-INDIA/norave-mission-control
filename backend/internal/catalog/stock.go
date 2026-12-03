@@ -200,6 +200,9 @@ func (s *Service) ListMovements(ctx context.Context, variantID string, page, siz
 	return out, nil
 }
 
+// maxReceivePerSize is the most pieces of one size one Stock in takes.
+const maxReceivePerSize = 1000
+
 // ReceiveItem is one size and how many of its pieces came in.
 type ReceiveItem struct {
 	VariantID string `json:"variant_id" validate:"required,uuid"`
@@ -228,8 +231,8 @@ func (s *Service) ReceiveStock(ctx context.Context, actor Actor, items []Receive
 	byID := map[string]int{}
 	for _, it := range items {
 		id := strings.ToLower(it.VariantID)
-		if !auth.IsUUID(id) || byID[id] > 0 || it.Quantity < 1 || it.Quantity > maxStockQuantity {
-			return ReceivedStock{}, unprocessable("BAD_ITEMS", "items", "Each size once, with 1 or more pieces.")
+		if !auth.IsUUID(id) || byID[id] > 0 || it.Quantity < 1 || it.Quantity > maxReceivePerSize {
+			return ReceivedStock{}, unprocessable("BAD_ITEMS", "items", fmt.Sprintf("Each size once, with 1 to %d pieces.", maxReceivePerSize))
 		}
 		byID[id] = it.Quantity
 	}
@@ -242,10 +245,27 @@ func (s *Service) ReceiveStock(ctx context.Context, actor Actor, items []Receive
 	key := strings.ToLower(requestKey)
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
 		for _, id := range ids {
-			in := AdjustInput{Mode: ModeAdd, Quantity: byID[id], Reason: ReasonRestock, Note: "Stock in by scanning"}
-			res, _, _, err := adjustOne(ctx, q, actor, id, in, in.Note, &key)
+			// Only a size on sale takes stock in; an archived one is refused, as the screen says.
+			v, err := q.LockVariant(ctx, id)
+			if noRows(err) || (err == nil && v.ProductDeletedAt != nil) {
+				return notFound("variant")
+			}
 			if err != nil {
 				return err
+			}
+			if v.Status != "active" {
+				return problem(http.StatusConflict, "VARIANT_ARCHIVED", sizeName(v.Size, v.Colour)+" of "+v.ProductName+" is archived, so it takes no stock in.")
+			}
+			in := AdjustInput{Mode: ModeAdd, Quantity: byID[id], Reason: ReasonRestock, Note: "Stock in by scanning"}
+			res, replayed, _, err := adjustOne(ctx, q, actor, id, in, in.Note, &key)
+			if err != nil {
+				return err
+			}
+			// The same count saved before (an answer that was lost) with a different number since: never guess, say so.
+			if replayed && res.Delta != byID[id] {
+				return problem(http.StatusConflict, "COUNT_CHANGED", fmt.Sprintf(
+					"%s of %s was already added by this count, %d pieces. Close, check its stock, and scan only what is left in a new count.",
+					sizeName(v.Size, v.Colour), v.ProductName, res.Delta))
 			}
 			out.Sizes[id] = res
 			out.Pieces += byID[id]
