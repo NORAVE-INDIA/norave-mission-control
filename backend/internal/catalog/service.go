@@ -40,6 +40,8 @@ type Service struct {
 	models    Models             // checks and stores 3D models; nil when media storage is not set up
 	// cutouts reads an older photo as a cut-out once, for the lookbook check; nil when media storage is not set up.
 	cutouts func(ctx context.Context, assetID string) error
+	// labels draws barcode stickers as a PDF (S17c); nil until app.go hands the drawing in.
+	labels LabelPrinter
 }
 
 // WithOutbox sets the dispatcher that sends store calls right after a change is committed.

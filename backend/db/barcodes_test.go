@@ -257,6 +257,60 @@ func TestBarcodesDatabase(t *testing.T) {
 			t.Fatalf("one audit sentence per size, got %d", audited)
 		}
 	})
+	t.Run("print_labels_writes_each_size_down", func(t *testing.T) {
+		var got []catalog.SizeLabel
+		printer := svc.WithLabelPrinter(func(_ context.Context, labels []catalog.SizeLabel, _ catalog.LabelLayout) ([]byte, error) {
+			got = labels
+			return []byte("%PDF-test"), nil
+		})
+		p := fx.product(t, mc, "draft", false)
+		m, l := fx.variant(t, p, "active", 3), fx.variant(t, p, "active", 0)
+		if _, err := svc.GiveBarcode(ctx, owner, m, catalog.BarcodeInput{InHouse: true}); err != nil {
+			t.Fatal(err)
+		}
+		req := func(sizes ...catalog.LabelCopies) catalog.LabelRequest {
+			return catalog.LabelRequest{Sheet: "a4", Sizes: sizes}
+		}
+		// A size with no barcode refuses the whole print, and nothing is written down.
+		_, err := printer.PrintLabels(ctx, owner, p, req(catalog.LabelCopies{VariantID: m, Copies: 2}, catalog.LabelCopies{VariantID: l, Copies: 1}))
+		wantProblem(t, err, http.StatusUnprocessableEntity, "NO_BARCODE")
+		_, err = printer.PrintLabels(ctx, catalog.Actor{Name: "Test viewer", Role: "viewer"}, p, req(catalog.LabelCopies{VariantID: m, Copies: 1}))
+		wantProblem(t, err, http.StatusForbidden, "FORBIDDEN")
+		other := fx.variant(t, fx.product(t, mc, "draft", false), "active", 0)
+		_, err = printer.PrintLabels(ctx, owner, p, req(catalog.LabelCopies{VariantID: other, Copies: 1}))
+		wantProblem(t, err, http.StatusNotFound, "NOT_FOUND")
+
+		out, err := printer.PrintLabels(ctx, catalog.Actor{Name: "Test operations", Role: "operations"}, p, req(catalog.LabelCopies{VariantID: m, Copies: 3}))
+		if err != nil || string(out.Bytes) != "%PDF-test" || len(got) != 3 || got[0].Barcode == "" || got[0].MRPPaise != 199900 {
+			t.Fatalf("print: %+v %v %+v", out, err, got)
+		}
+		if _, err := printer.PrintLabels(ctx, owner, p, req(catalog.LabelCopies{VariantID: m, Copies: 2})); err != nil {
+			t.Fatal(err)
+		}
+		var printed, audited int
+		if err := mc.QueryRow(ctx, "SELECT COALESCE(sum(copies), 0)::int FROM catalog.label_prints WHERE variant_id = $1::uuid", m).Scan(&printed); err != nil {
+			t.Fatal(err)
+		}
+		if err := mc.QueryRow(ctx, "SELECT count(*)::int FROM admin.audit_log WHERE action = 'labels.printed' AND entity_id = $1", m).Scan(&audited); err != nil {
+			t.Fatal(err)
+		}
+		if printed != 5 || audited != 2 {
+			t.Fatalf("want 5 labels over 2 prints written down, got %d labels, %d audit rows", printed, audited)
+		}
+		// No MRP: the full label asks for it, the barcode and SKU print without it. An id in capitals is the same size.
+		if _, err := fx.mig.Exec(ctx, "UPDATE catalog.variants SET mrp_paise = NULL WHERE id = $1::uuid", m); err != nil {
+			t.Fatal(err)
+		}
+		_, err = printer.PrintLabels(ctx, owner, p, req(catalog.LabelCopies{VariantID: m, Copies: 1}))
+		wantProblem(t, err, http.StatusUnprocessableEntity, "NO_MRP")
+		code := req(catalog.LabelCopies{VariantID: strings.ToUpper(m), Copies: 1})
+		code.Show = "code"
+		if _, err := printer.PrintLabels(ctx, owner, p, code); err != nil || len(got) != 1 {
+			t.Fatalf("barcode and SKU only, no MRP needed: %v %d", err, len(got))
+		}
+		wantCode(t, execErr(ctx, mc, "UPDATE catalog.label_prints SET copies = 1 WHERE variant_id = $1::uuid", m), "42501")
+		wantCode(t, execErr(ctx, mc, "DELETE FROM catalog.label_prints WHERE variant_id = $1::uuid", m), "42501")
+	})
 }
 
 func execErr(ctx context.Context, c *pgx.Conn, sql string, args ...any) error {
@@ -270,4 +324,5 @@ func wantProblem(t *testing.T, err error, status int, code string) {
 	if !errors.As(err, &p) || p.Status != status || p.Code != code {
 		t.Errorf("want %d %s, got %v", status, code, err)
 	}
+
 }

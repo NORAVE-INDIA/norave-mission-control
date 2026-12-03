@@ -134,6 +134,9 @@ const (
 // ActionBarcodeGiven is a size getting its barcode: typed, scanned or made in-house (S17a).
 const ActionBarcodeGiven = "barcode.given"
 
+// ActionLabelsPrinted is a print of one size's barcode stickers, with how many (S17c).
+const ActionLabelsPrinted = "labels.printed"
+
 // Actions recorded by publishing.
 const (
 	ActionProductPublished         = "product.published"

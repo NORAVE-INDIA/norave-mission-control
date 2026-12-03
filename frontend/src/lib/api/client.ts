@@ -150,12 +150,24 @@ export type Download = { blob: Blob; fileName: string };
 
 /**
  * Fetches a file behind sign in (a download of a list). Like every call it asks for a fresh code when the server
- * wants one and then tries again. The browser saves the result with saveDownload.
+ * wants one and then tries again. The browser saves the result with saveDownload. With a body it is sent as a change
+ * (POST, with the CSRF token), for a file whose making is written down (barcode labels).
  */
-export async function apiDownload(path: string, retried = false): Promise<Download> {
+export async function apiDownload(path: string, body?: unknown, retried = false): Promise<Download> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  }
   let res: Response;
   try {
-    res = await fetch(apiUrl(path), { method: "GET", credentials: "include", signal: AbortSignal.timeout(20_000) });
+    res = await fetch(apiUrl(path), {
+      method: body === undefined ? "GET" : "POST",
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: "include",
+      signal: AbortSignal.timeout(20_000),
+    });
   } catch {
     throw new ApiError(0, "UNREACHABLE", "Mission Control's server could not be reached.");
   }
@@ -166,9 +178,11 @@ export async function apiDownload(path: string, retried = false): Promise<Downlo
     const e = parsed.data.error;
     if (res.status === 401 && e.code === "UNAUTHENTICATED") onUnauthenticated();
     if (res.status === 403 && e.code === "STEP_UP_REQUIRED" && !retried && stepUpHandler) {
-      if (await stepUpHandler()) return apiDownload(path, true);
+      if (await stepUpHandler()) return apiDownload(path, body, true);
     }
-    throw new ApiError(res.status, e.code, e.message, e.request_id);
+    const texts: Record<string, string> = {};
+    for (const [name, value] of Object.entries(e.fields ?? {})) if (typeof value === "string") texts[name] = value;
+    throw new ApiError(res.status, e.code, e.message, e.request_id, e.fields ? texts : undefined);
   }
   const named = /filename="?([^";]+)"?/i.exec(res.headers.get("Content-Disposition") ?? "")?.[1];
   return { blob: await res.blob(), fileName: named ?? "download" };

@@ -304,6 +304,16 @@ type CatalogEntityDraft struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type CatalogLabelPrint struct {
+	ID             int64     `json:"id"`
+	VariantID      string    `json:"variant_id"`
+	Copies         int32     `json:"copies"`
+	Sheet          string    `json:"sheet"`
+	PrintedBy      *string   `json:"printed_by"`
+	PrintedByLabel string    `json:"printed_by_label"`
+	PrintedAt      time.Time `json:"printed_at"`
+}
+
 type CatalogLook struct {
 	ID        string     `json:"id"`
 	AssetID   string     `json:"asset_id"`

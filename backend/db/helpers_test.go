@@ -136,6 +136,7 @@ func (f *fixtures) cleanup(t *testing.T, mig *pgx.Conn) {
 		// on in this session.
 		{`SELECT set_config('norave.barcode_cleanup', 'test-data', false)`, nil},
 		{`DELETE FROM catalog.barcodes WHERE variant_id IN (SELECT id FROM catalog.variants WHERE product_id = ANY($1::uuid[]))`, []any{f.products}},
+		{`DELETE FROM catalog.label_prints WHERE variant_id IN (SELECT id FROM catalog.variants WHERE product_id = ANY($1::uuid[]))`, []any{f.products}},
 		{`DELETE FROM catalog.batch_pieces WHERE batch_id IN (SELECT id FROM catalog.batches WHERE product_id = ANY($1::uuid[]))`, []any{f.products}},
 		{`DELETE FROM catalog.batches WHERE product_id = ANY($1::uuid[])`, []any{f.products}},
 		{`DELETE FROM catalog.variants WHERE product_id = ANY($1::uuid[])`, []any{f.products}},
