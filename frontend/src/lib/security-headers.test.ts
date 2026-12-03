@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { securityHeaders } from "./security-headers";
 
-const byName = (dev: boolean) => Object.fromEntries(securityHeaders(dev).map((h) => [h.key, h.value]));
+const byName = (dev: boolean, api = "same-origin") => Object.fromEntries(securityHeaders(dev, api).map((h) => [h.key, h.value]));
+const directive = (dev: boolean, name: string, api?: string) =>
+  byName(dev, api)["Content-Security-Policy"].split("; ").find((d) => d.startsWith(name + " ")) ?? "";
 
 describe("securityHeaders", () => {
   it("lets only Mission Control frame its own pages", () => {
@@ -27,7 +29,21 @@ describe("securityHeaders", () => {
     expect(byName(true)["Strict-Transport-Security"]).toBeUndefined();
   });
 
-  it("does not yet set a script policy, which would need nonces", () => {
-    expect(byName(false)["Content-Security-Policy"]).not.toContain("script-src");
+  // Opening check 2 (S14b): scripts only from Mission Control and Cloudflare's robot check, never any other site.
+  it("lets scripts come only from Mission Control and the robot check", () => {
+    expect(directive(false, "script-src")).toBe("script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com");
+    expect(directive(false, "default-src")).toBe("default-src 'self'");
+    expect(directive(false, "frame-src")).toBe("frame-src 'self' https://challenges.cloudflare.com");
+  });
+
+  it("talks only to its API and the photo store's uploads", () => {
+    expect(directive(false, "connect-src")).toBe("connect-src 'self' https://*.r2.cloudflarestorage.com");
+    expect(directive(false, "connect-src", "https://api.example.invalid/v1")).toBe("connect-src 'self' https://api.example.invalid https://*.r2.cloudflarestorage.com");
+  });
+
+  it("allows the development server's live reload and error overlay only on a local run", () => {
+    expect(directive(true, "script-src")).toContain("'unsafe-eval'");
+    expect(directive(true, "connect-src")).toContain("ws:");
+    expect(directive(false, "script-src")).not.toContain("'unsafe-eval'");
   });
 });
