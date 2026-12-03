@@ -47,3 +47,89 @@ ORDER BY v.position, v.created_at, v.id;
 -- One size's stickers in a print, written down so the Sizes table shows how many labels it has had.
 INSERT INTO catalog.label_prints (variant_id, copies, sheet, printed_by, printed_by_label)
 VALUES (sqlc.arg(variant_id)::uuid, sqlc.arg(copies)::int, sqlc.arg(sheet)::text, sqlc.narg(printed_by)::uuid, sqlc.arg(printed_by_label)::text);
+
+-- name: ListBarcodeSizes :many
+-- The Barcodes page (Phase 1): every active size of a product not in the trash, with its active code. kind narrows to
+-- 'none' (no code yet), 'inhouse' or 'gs1'; empty is every size. q matches the product, the SKU or the code.
+SELECT v.id::text AS variant_id, p.id::text AS product_id, p.name AS product_name, v.sku, COALESCE(v.size, '')::text AS size,
+       COALESCE(v.colour, '')::text AS colour, COALESCE(b.code, '')::text AS code, COALESCE(b.kind, '')::text AS kind,
+       b.set_at, COALESCE(b.set_by_label, '')::text AS set_by, count(*) OVER () AS total
+FROM catalog.variants v
+JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL
+LEFT JOIN catalog.barcodes b ON b.variant_id = v.id AND b.status = 'active'
+WHERE v.status = 'active'
+  AND (sqlc.arg(kind)::text = '' OR (sqlc.arg(kind)::text = 'none' AND b.id IS NULL) OR b.kind = sqlc.arg(kind)::text)
+  AND (sqlc.arg(pattern)::text = '' OR p.name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+       OR v.sku ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\' OR b.code LIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\')
+ORDER BY p.name, v.position, v.created_at, v.id
+LIMIT sqlc.arg(lim)::int OFFSET sqlc.arg(off)::int;
+
+-- name: ListRetiredBarcodes :many
+-- Codes that were replaced or retired, newest first, with the code that took their place.
+SELECT b.code, b.kind, b.retired_at, COALESCE(b.retired_reason, '')::text AS reason,
+       COALESCE((SELECT r.code FROM catalog.barcodes r WHERE r.id = b.replaced_by), '')::text AS replaced_by,
+       v.id::text AS variant_id, p.id::text AS product_id, p.name AS product_name, v.sku,
+       COALESCE(v.size, '')::text AS size, COALESCE(v.colour, '')::text AS colour, count(*) OVER () AS total
+FROM catalog.barcodes b
+JOIN catalog.variants v ON v.id = b.variant_id
+JOIN catalog.products p ON p.id = v.product_id
+WHERE b.status = 'retired'
+  AND (sqlc.arg(pattern)::text = '' OR p.name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+       OR v.sku ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\' OR b.code LIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\')
+ORDER BY b.retired_at DESC, b.code
+LIMIT sqlc.arg(lim)::int OFFSET sqlc.arg(off)::int;
+
+-- name: BarcodeCounts :one
+-- How many active sizes have no code, an in-house code or a GS1 code, and how many codes were retired.
+SELECT count(*) FILTER (WHERE b.id IS NULL)::int AS none, count(*) FILTER (WHERE b.kind = 'inhouse')::int AS inhouse,
+       count(*) FILTER (WHERE b.kind = 'gs1')::int AS gs1,
+       (SELECT count(*) FROM catalog.barcodes r WHERE r.status = 'retired')::int AS retired
+FROM catalog.variants v
+JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL
+LEFT JOIN catalog.barcodes b ON b.variant_id = v.id AND b.status = 'active'
+WHERE v.status = 'active';
+
+-- name: ProductsMissingBarcodes :many
+-- Products (not archived, not in the trash) with at least one active size that has no code, for Give in-house to all.
+SELECT DISTINCT p.id::text AS id FROM catalog.products p
+JOIN catalog.variants v ON v.product_id = p.id AND v.status = 'active'
+WHERE p.deleted_at IS NULL AND p.status <> 'archived'
+  AND NOT EXISTS (SELECT 1 FROM catalog.barcodes b WHERE b.variant_id = v.id AND b.status = 'active');
+
+-- name: VariantBySKU :one
+-- One size by its SKU, for a GS1 sheet's line, with the code it holds now.
+SELECT v.id::text AS id, v.status, p.id::text AS product_id, p.name AS product_name, p.status AS product_status,
+       p.deleted_at IS NOT NULL AS product_deleted, COALESCE(v.size, '')::text AS size, COALESCE(v.colour, '')::text AS colour,
+       COALESCE((SELECT b.code FROM catalog.barcodes b WHERE b.variant_id = v.id AND b.status = 'active'), '')::text AS code
+FROM catalog.variants v JOIN catalog.products p ON p.id = v.product_id
+WHERE upper(v.sku) = upper(sqlc.arg(sku)::text);
+
+-- name: BarcodeCodeUsed :one
+-- Whether a code was ever given, to any size, active or retired.
+SELECT EXISTS (SELECT 1 FROM catalog.barcodes WHERE code = $1);
+
+-- name: LockActiveBarcode :one
+-- A size's active code, locked for a confirmed change.
+SELECT id::text AS id, code, kind FROM catalog.barcodes WHERE variant_id = $1 AND status = 'active' FOR UPDATE;
+
+-- name: NewBarcodeID :one
+SELECT uuidv7()::text;
+
+-- name: AllowBarcodeChange :exec
+-- The guard trigger lets a code retire only inside a transaction that set this; it lasts until the transaction ends.
+SELECT set_config('norave.barcode_change', 'confirmed', true);
+
+-- name: RetireBarcode :exec
+UPDATE catalog.barcodes SET status = 'retired', retired_by = sqlc.narg(retired_by), retired_at = now(),
+       retired_reason = sqlc.arg(reason)::text, replaced_by = sqlc.narg(replaced_by)::uuid
+WHERE id = sqlc.arg(id)::uuid;
+
+-- name: InsertBarcodeWithID :one
+INSERT INTO catalog.barcodes (id, variant_id, code, kind, set_by, set_by_label)
+VALUES (sqlc.arg(id)::uuid, sqlc.arg(variant_id), sqlc.arg(code), sqlc.arg(kind), sqlc.narg(set_by), sqlc.arg(set_by_label))
+RETURNING code, kind, set_at;
+
+-- name: BarcodeHistory :many
+-- Every code a size has had, newest first.
+SELECT code, kind, status, set_at, set_by_label, retired_at, COALESCE(retired_reason, '')::text AS reason
+FROM catalog.barcodes WHERE variant_id = $1 ORDER BY set_at DESC, code;
