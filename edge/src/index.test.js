@@ -100,6 +100,10 @@ describe("live updates", () => {
     assert.equal((await worker.fetch(upgrade(""), liveEnv)).status, 401);
     assert.equal(joins.length, 0);
     assert.equal((await worker.fetch(upgrade("mc_session=abc"), env)).status, 404);
+    globalThis.fetch = async () => {
+      throw new TypeError("network down");
+    };
+    assert.equal((await worker.fetch(upgrade("mc_session=abc"), liveEnv)).status, 503);
   });
 });
 

@@ -10,6 +10,12 @@ import { bearer, isRoom, readNote, sameSecret } from "./rules.js";
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 export class LiveRoom extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    // A tab's keep alive ping is answered by Cloudflare itself, so the room stays asleep (and costs nothing) between notes.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
   async fetch(request) {
     if (request.headers.get("upgrade") === "websocket") {
       const [client, server] = Object.values(new WebSocketPair());
@@ -29,10 +35,8 @@ export class LiveRoom extends DurableObject {
     return json(200, { sent });
   }
 
-  // Tabs send nothing we act on; a ping keeps a phone's connection open through mobile networks.
-  webSocketMessage(ws, message) {
-    if (message === "ping") ws.send("pong");
-  }
+  // Tabs send nothing we act on (their ping is answered without waking the room).
+  webSocketMessage() {}
 
   webSocketClose(ws, code, reason) {
     try {

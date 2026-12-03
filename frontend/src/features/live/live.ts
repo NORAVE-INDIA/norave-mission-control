@@ -7,12 +7,15 @@ export type Note = { topic: string; ref?: string };
 
 /** The cached data each kind of change makes old: an order changes its list, the dashboard, the news dots and batches. */
 export const TOPIC_KEYS: Record<string, readonly (readonly string[])[]> = {
-  orders: [["orders"], ["news"], ["batches"]],
+  orders: [["orders"], ["news"], ["batches"], ["people"], ["finance", "invoices"], ["delivery"]],
   complaints: [["complaints"], ["news"]],
   stock: [["catalog"], ["news"]],
-  batches: [["batches"], ["catalog"], ["news"]],
+  batches: [["batches"], ["catalog"], ["people"], ["news"]],
   news: [["news"]],
 };
+
+/** Opens in a row that fail before the tab stops trying until it is looked at again (a signed out tab). */
+export const GIVE_UP_AFTER = 5;
 
 /** Every key, for the one catch up after a dropped connection comes back. */
 export const ALL_KEYS = [...new Map(Object.values(TOPIC_KEYS).flat().map((k) => [k.join("/"), k])).values()];

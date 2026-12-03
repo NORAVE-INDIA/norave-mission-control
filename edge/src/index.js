@@ -23,9 +23,21 @@ export const LIVE_GATE_HEADER = "x-norave-live-gate";
  */
 async function joinLive(request, env, url) {
   if (!env.LIVE || !env.LIVE_GATE) return new Response("Live updates are not set up.", { status: 404 });
-  const check = await fetch(new URL("/v1/auth/session", env.API_ORIGIN), {
-    headers: { cookie: request.headers.get("cookie") ?? "", [ORIGIN_HEADER]: env.ORIGIN_SECRET, "x-forwarded-host": url.host, "x-forwarded-proto": "https" },
-  });
+  let check;
+  try {
+    check = await fetch(new URL("/v1/auth/session", env.API_ORIGIN), {
+      headers: {
+        cookie: request.headers.get("cookie") ?? "",
+        [ORIGIN_HEADER]: env.ORIGIN_SECRET,
+        [CLIENT_IP_HEADER]: request.headers.get("cf-connecting-ip") ?? "",
+        "x-forwarded-host": url.host,
+        "x-forwarded-proto": "https",
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    return new Response("Live updates are not reachable just now.", { status: 503 });
+  }
   if (check.status !== 200) return new Response("Sign in to Mission Control first.", { status: 401 });
   const headers = new Headers(request.headers);
   headers.set(LIVE_GATE_HEADER, env.LIVE_GATE);

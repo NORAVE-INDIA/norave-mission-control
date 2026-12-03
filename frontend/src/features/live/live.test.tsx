@@ -76,7 +76,7 @@ describe("LiveUpdates", () => {
     expect(ws.url).toBe("wss://mc.example/live");
     act(() => ws.open());
     act(() => ws.onmessage?.({ data: '{"topic":"orders","ref":"NRV-1002"}' }));
-    expect(invalidated).toEqual(["orders", "news", "batches"]);
+    expect(invalidated).toEqual(["orders", "news", "batches", "people", "finance/invoices", "delivery"]);
     invalidated = [];
     act(() => void vi.advanceTimersByTime(10 * 60_000));
     expect(invalidated).toEqual([]);
@@ -91,6 +91,21 @@ describe("LiveUpdates", () => {
     expect(FakeSocket.all).toHaveLength(2);
     act(() => FakeSocket.all[1].open());
     expect(invalidated.sort()).toEqual(ALL_KEYS.map((k) => k.join("/")).sort());
+  });
+
+  it("a tab that keeps failing rests, and tries again when looked at", () => {
+    show();
+    for (let i = 0; i < 5; i++) {
+      act(() => FakeSocket.all[FakeSocket.all.length - 1].close());
+      act(() => void vi.advanceTimersByTime(30_000));
+    }
+    const before = FakeSocket.all.length;
+    act(() => FakeSocket.all[before - 1].close());
+    act(() => void vi.advanceTimersByTime(10 * 60_000));
+    expect(FakeSocket.all).toHaveLength(before);
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(FakeSocket.all).toHaveLength(before + 1);
   });
 
   it("closes the connection when the app is left", () => {

@@ -102,13 +102,26 @@ func TestNoSettingsNoNotes(t *testing.T) {
 	}
 }
 
-func TestAFailingRoomNeverSlowsTheAnswer(t *testing.T) {
-	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { time.Sleep(2 * time.Second) }))
+func TestTheAnswerIsSentBeforeTheNote(t *testing.T) {
+	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { time.Sleep(300 * time.Millisecond) }))
 	t.Cleanup(slow.Close)
 	n := New(slow.URL, "s3cret-s3cret-s3cret-s3cret-s3cret")
-	start := time.Now()
-	n.After(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/v1/orders/x/pack", nil))
-	if time.Since(start) > 200*time.Millisecond {
-		t.Fatal("the answer waited for the note")
+	rec := httptest.NewRecorder()
+	n.After(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("packed")) })).
+		ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/orders/x/pack", nil))
+	if !rec.Flushed || rec.Body.String() != "packed" {
+		t.Fatal("the answer must be flushed to the person before the note is sent")
+	}
+}
+
+func TestEveryOrderPlaceIsCovered(t *testing.T) {
+	for path, want := range map[string]string{
+		"/v1/orders/x/pack": "orders", "/v1/finance/invoices/x/cancel": "orders", "/v1/delivery": "orders",
+		"/v1/complaints/t/reply": "complaints", "/v1/batches/b/open": "batches", "/v1/variants/v/stock/adjust": "stock",
+		"/v1/news/seen": "", "/v1/team/invite": "",
+	} {
+		if got := topicOf(path); got != want {
+			t.Errorf("topicOf(%q) = %q, want %q", path, got, want)
+		}
 	}
 }

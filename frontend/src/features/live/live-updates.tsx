@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { ALL_KEYS, TOPIC_KEYS, liveAddress, readNote, retryAfter } from "./live";
+import { ALL_KEYS, GIVE_UP_AFTER, TOPIC_KEYS, liveAddress, readNote, retryAfter } from "./live";
 
 /** Keeps a phone's connection open through mobile networks; not a poll, nothing is asked for. */
 const KEEP_OPEN_MS = 50_000;
@@ -41,12 +41,22 @@ export function LiveUpdates() {
         clearInterval(keepOpen);
         if (stopped) return;
         dropped = true;
+        // Failing again and again (signed out, or the room is down): rest until the person comes back to the tab.
+        if (tries >= GIVE_UP_AFTER) return;
         retry = setTimeout(open, retryAfter(tries++));
       };
     };
+    const onLook = () => {
+      if (document.visibilityState === "visible" && tries >= GIVE_UP_AFTER && ws?.readyState !== WebSocket.OPEN) {
+        tries = 0;
+        open();
+      }
+    };
     open();
+    document.addEventListener("visibilitychange", onLook);
     return () => {
       stopped = true;
+      document.removeEventListener("visibilitychange", onLook);
       clearTimeout(retry);
       clearInterval(keepOpen);
       ws?.close();
