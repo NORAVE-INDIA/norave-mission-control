@@ -16,6 +16,7 @@ import (
 func aiWriter(db dbq.DBTX, cfg config.Config) aiwrite.Writer {
 	groq, _ := integrations.Find(integrations.GroqKey)
 	return aiwrite.Writer{
+		DB: db,
 		Key: func(ctx context.Context) (string, error) {
 			vals, err := integrations.Values(ctx, db, cfg.VaultMasterKey, groq)
 			if err != nil {

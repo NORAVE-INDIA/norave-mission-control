@@ -79,6 +79,7 @@ const (
 	ActionVaultDeleted             = "vault.deleted"
 	ActionVaultRevealed            = "vault.revealed"
 	ActionIntegrationSaved         = "integration.saved"
+	ActionAIBotChanged             = "ai_bot.changed"
 	ActionIntegrationTested        = "integration.tested"
 	// ActionPaymentsSwitched is the payments switch moving between the simulator, Razorpay test and live.
 	ActionPaymentsSwitched = "payments.switched"
@@ -238,6 +239,7 @@ const (
 	EntityInvoice     = "invoice"
 	EntityAnalytics   = "analytics"
 	EntityBatch       = "batch"
+	EntityAIBot       = "ai_bot"
 )
 
 // Entry is one thing that happened.

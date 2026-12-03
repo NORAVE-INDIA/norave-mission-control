@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AdminAiBot struct {
+	BotKey      string    `json:"bot_key"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Prompt      string    `json:"prompt"`
+	Enabled     bool      `json:"enabled"`
+	SeedHash    string    `json:"seed_hash"`
+	UpdatedBy   *string   `json:"updated_by"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
 type AdminAuditLog struct {
 	ID         int64       `json:"id"`
 	ActorID    *string     `json:"actor_id"`

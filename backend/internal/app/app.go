@@ -298,6 +298,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		orders.Routes(r, ordersSvc, stepUp)
 		// The search bar (Phase 1): every kind the person may see, close spellings included.
 		search.Routes(r, search.NewService(p.Pool))
+		aiwrite.BotRoutes(r, aiwrite.Bots{DB: p.Pool})
 		aiwrite.Routes(r, aiWriter(p.Pool, cfg), func(ctx context.Context, id string) (aiwrite.Facts, error) {
 			pr, err := catalogSvc.GetProduct(ctx, id)
 			if err != nil {

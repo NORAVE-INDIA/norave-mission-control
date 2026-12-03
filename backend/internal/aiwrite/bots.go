@@ -1,0 +1,162 @@
+package aiwrite
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+)
+
+// The words {title_max} and {description_max} in a bot's prompt become the limits of the call.
+
+type builtin struct{ name, description, prompt string }
+
+// builtins are the bots Mission Control starts with, by their fixed key. To improve a built-in prompt, change it
+// here: every bot nobody has edited takes the new words on the next start.
+var builtins = map[string]builtin{
+	"product_seo": {"Product SEO", "Writes a product's search title and description from the product itself.",
+		"Write a search title (product name first, then what sets it apart) and a description that makes a shopper want to open the page. The title has at most {title_max} letters. The description has at most {description_max} letters."},
+	"rephrase": {"Rephrase", "Says the current title and description again in fresh words.",
+		"Rephrase the current title and description in fresh words, keeping their meaning. The title has at most {title_max} letters. The description has at most {description_max} letters."},
+	"shorter": {"Shorter", "Makes the current title and description shorter and tighter.",
+		"Make the current title and description shorter and tighter, keeping the key facts. The title has at most {title_max} letters. The description has at most {description_max} letters."},
+	"luxury": {"More luxurious", "Makes the current title and description read more quietly luxurious.",
+		"Rewrite the current title and description so they read more quietly luxurious, never louder. The title has at most {title_max} letters. The description has at most {description_max} letters."},
+}
+
+// botKeyOf is the bot an action uses.
+var botKeyOf = map[string]string{ActionWrite: "product_seo", ActionRephrase: "rephrase", ActionShorter: "shorter", ActionLuxury: "luxury"}
+
+func hashOf(prompt string) string {
+	sum := sha256.Sum256([]byte(prompt))
+	return hex.EncodeToString(sum[:])
+}
+
+// SeedBots adds the built-in bots that are missing and refreshes the unedited ones. Safe to run on every start.
+func SeedBots(ctx context.Context, db dbq.DBTX) error {
+	q := dbq.New(db)
+	for key, b := range builtins {
+		if err := q.SeedAIBot(ctx, dbq.SeedAIBotParams{BotKey: key, Name: b.name, Description: b.description, Prompt: b.prompt, SeedHash: hashOf(b.prompt)}); err != nil {
+			return fmt.Errorf("seed AI bot %s: %w", key, err)
+		}
+	}
+	return nil
+}
+
+// promptFor is the words a bot follows: its saved prompt, or the built-in one when it is off, empty or unreadable.
+func promptFor(ctx context.Context, db dbq.DBTX, key string) string {
+	if db != nil {
+		b, err := dbq.New(db).GetAIBot(ctx, key)
+		if err == nil && b.Enabled && strings.TrimSpace(b.Prompt) != "" {
+			return b.Prompt
+		}
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			slog.WarnContext(ctx, "Could not read an AI bot, using its built-in words", "bot", key, "error", err)
+		}
+	}
+	return builtins[key].prompt
+}
+
+// Bot is one bot as the Settings page shows it.
+type Bot struct {
+	Key         string    `json:"key"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Prompt      string    `json:"prompt"`
+	Enabled     bool      `json:"enabled"`
+	Edited      bool      `json:"edited"` // differs from the built-in words
+	UpdatedAt   time.Time `json:"updated_at"`
+	UpdatedBy   string    `json:"updated_by"`
+	CanEdit     bool      `json:"can_edit"`
+}
+
+// Bots lists every bot. Everyone who can see the catalog reads them; owners and admins change them.
+type Bots struct{ DB auth.DB }
+
+const maxPrompt = 4000
+
+// BotRoutes registers GET /ai/bots and PATCH /ai/bots/{key} (owners and admins, ai.manage).
+func BotRoutes(r chi.Router, b Bots) {
+	r.With(auth.Require(auth.PermCatalogView)).Get("/ai/bots", func(w http.ResponseWriter, r *http.Request) {
+		p, _ := auth.FromContext(r.Context())
+		rows, err := dbq.New(b.DB).ListAIBots(r.Context())
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		out := make([]Bot, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, Bot{Key: row.BotKey, Name: row.Name, Description: row.Description, Prompt: row.Prompt, Enabled: row.Enabled,
+				Edited: row.Prompt != builtins[row.BotKey].prompt, UpdatedAt: row.UpdatedAt.UTC(), UpdatedBy: row.UpdatedByName,
+				CanEdit: p != nil && auth.Can(p.Role, auth.PermAIManage)})
+		}
+		httpapi.JSON(w, http.StatusOK, map[string]any{"items": out})
+	})
+	r.With(auth.Require(auth.PermAIManage)).Patch("/ai/bots/{key}", func(w http.ResponseWriter, r *http.Request) {
+		key := chi.URLParam(r, "key")
+		var in struct {
+			Prompt  *string `json:"prompt"`
+			Enabled *bool   `json:"enabled"`
+			Reset   bool    `json:"reset"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		built, ok := builtins[key]
+		if !ok {
+			httpapi.Error(w, r, http.StatusNotFound, "NOT_FOUND", "There is no such bot.", nil)
+			return
+		}
+		p, _ := auth.FromContext(r.Context())
+		var saved dbq.UpdateAIBotRow
+		err := db.InTx(r.Context(), b.DB, func(tx pgx.Tx) error {
+			q := dbq.New(tx)
+			before, err := q.GetAIBot(r.Context(), key)
+			if err != nil {
+				return err
+			}
+			prompt, enabled := before.Prompt, before.Enabled
+			switch {
+			case in.Reset:
+				prompt = built.prompt
+			case in.Prompt != nil:
+				prompt = strings.TrimSpace(*in.Prompt)
+			}
+			if in.Enabled != nil {
+				enabled = *in.Enabled
+			}
+			if prompt == "" || len([]rune(prompt)) > maxPrompt {
+				return &httpapi.Problem{Status: http.StatusBadRequest, Code: "VALIDATION", Message: "Please check the highlighted fields.",
+					Fields: map[string]string{"prompt": fmt.Sprintf("Write the bot's instructions, up to %d letters.", maxPrompt)}}
+			}
+			if saved, err = q.UpdateAIBot(r.Context(), dbq.UpdateAIBotParams{BotKey: key, Prompt: prompt, Enabled: enabled, UpdatedBy: &p.StaffID}); err != nil {
+				return err
+			}
+			return audit.Record(r.Context(), q, audit.Entry{
+				ActorID: p.StaffID, ActorLabel: p.FullName, Action: audit.ActionAIBotChanged, Entity: audit.EntityAIBot, EntityID: key,
+				Before: map[string]any{"bot": before.Name, "prompt": before.Prompt, "on": before.Enabled},
+				After:  map[string]any{"bot": saved.Name, "prompt": saved.Prompt, "on": saved.Enabled, "reset": in.Reset},
+			})
+		})
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		httpapi.JSON(w, http.StatusOK, Bot{Key: saved.BotKey, Name: saved.Name, Description: saved.Description, Prompt: saved.Prompt, Enabled: saved.Enabled,
+			Edited: saved.Prompt != built.prompt, UpdatedAt: time.Now().UTC(), UpdatedBy: p.FullName, CanEdit: true})
+	})
+}

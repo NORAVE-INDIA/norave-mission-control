@@ -121,3 +121,16 @@ func TestKeepsTheFirstDraftWhenTheRetryFails(t *testing.T) {
 		t.Fatalf("the first draft comes back with its problem: %+v %v", d, err)
 	}
 }
+
+func TestBotWordsFillTheLimits(t *testing.T) {
+	w := writer("http://unused", "k") // no database: the built-in words
+	got := w.instruction(context.Background(), ActionShorter, 47)
+	if !strings.Contains(got, "shorter") || !strings.Contains(got, "at most 47 letters") || !strings.Contains(got, "at most 155 letters") {
+		t.Errorf("instruction = %q", got)
+	}
+	for action, key := range botKeyOf {
+		if builtins[key].prompt == "" {
+			t.Errorf("action %s has no built-in bot", action)
+		}
+	}
+}
