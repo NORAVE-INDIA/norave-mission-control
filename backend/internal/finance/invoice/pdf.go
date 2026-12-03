@@ -52,43 +52,27 @@ func pdfKey(fy, id string) string { return "invoices/" + fy + "/" + id + ".pdf" 
 // fileName is the number as a file name: NRV/26-27/00001 becomes NRV-26-27-00001.pdf.
 func fileName(number string) string { return strings.ReplaceAll(number, "/", "-") + ".pdf" }
 
-// IssuedDoc is an issued invoice as a document, to print with others on batch day (13b-4), noted on the invoice and
-// in the audit log as a download. Its fresh print must match the fingerprint kept on the invoice, as a single
-// download's must, so a batch never prints an invoice that differs from its stored original.
-func (s *Service) IssuedDoc(ctx context.Context, actor Actor, id string) (invoicepdf.Doc, error) {
-	row, err := s.q.GetInvoice(ctx, id)
-	if noRows(err) {
-		return invoicepdf.Doc{}, errNotFound
-	}
+// IssuedPDF is an issued invoice's PDF, to print with others on batch day (13b-4): its stored original, exactly as a
+// single download gives it (an invoice issued before a layout change keeps its own layout). NotePrinted records it
+// once the whole file is made, so a batch that fails never shows as printed.
+func (s *Service) IssuedPDF(ctx context.Context, id string) (PDF, error) {
+	p, row, err := s.printed(ctx, id)
 	if err != nil {
-		return invoicepdf.Doc{}, fmt.Errorf("read invoice: %w", err)
+		return PDF{}, err
 	}
-	lines, err := s.q.ListInvoiceLines(ctx, id)
-	if err != nil {
-		return invoicepdf.Doc{}, fmt.Errorf("read invoice lines: %w", err)
+	if row.Status != "issued" {
+		return PDF{}, problem(http.StatusConflict, "INVOICE_CANCELLED", "Invoice "+p.Number+" is cancelled. Print it from its page.", nil)
 	}
-	d, err := s.docOf(ctx, row, lines)
-	if err != nil {
-		return invoicepdf.Doc{}, err
-	}
-	if row.PdfSha256 != nil {
-		b, err := invoicepdf.Render(d)
-		if err != nil {
-			return invoicepdf.Doc{}, fmt.Errorf("print invoice %s: %w", d.Number, err)
-		}
-		if sum(b) != *row.PdfSha256 {
-			slog.ErrorContext(ctx, fmt.Sprintf("Invoice %s printed differently from its stored original, the batch was not printed", d.Number))
-			return invoicepdf.Doc{}, problem(http.StatusInternalServerError, "PDF_MISMATCH", "The original PDF of invoice "+d.Number+" could not be found. Nothing was printed.", nil)
-		}
-	}
+	return p, nil
+}
+
+// NotePrinted records an invoice printed with others, on the invoice and in the audit log, as a download.
+func (s *Service) NotePrinted(ctx context.Context, actor Actor, id, number string) error {
 	if err := s.q.InsertInvoiceEvent(ctx, dbq.InsertInvoiceEventParams{InvoiceID: id, Kind: "downloaded", Detail: "Printed with other invoices", ActorID: uuidOrNil(actor.ID), ActorName: actor.Name}); err != nil {
-		return invoicepdf.Doc{}, fmt.Errorf("note download: %w", err)
+		return fmt.Errorf("note download: %w", err)
 	}
-	if err := audit.Record(ctx, s.q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionInvoiceDownloaded, Entity: audit.EntityInvoice,
-		EntityID: id, After: map[string]any{"name": d.Number, "together": true}}); err != nil {
-		return invoicepdf.Doc{}, err
-	}
-	return d, nil
+	return audit.Record(ctx, s.q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionInvoiceDownloaded, Entity: audit.EntityInvoice,
+		EntityID: id, After: map[string]any{"name": number, "together": true}})
 }
 
 // docOf turns a stored invoice into what the printer needs. Only the copy kept on the invoice is read, so a

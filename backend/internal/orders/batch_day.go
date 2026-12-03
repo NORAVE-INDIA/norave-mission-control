@@ -15,6 +15,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
 // Batch day (13b-4): many orders packed at once. Each order is packed on its own, exactly as Mark packed on its page
@@ -109,7 +110,7 @@ func chosenIDs(list string) ([]string, error) {
 }
 
 // InvoicesTogether prints the invoices of the chosen orders in one file, in the order chosen: each issued invoice
-// printed from its saved details (its stored original stays the record), a test order's as its test copy. An order
+// as its stored original (what a single download gives), a test order's as its test copy. An order
 // without an invoice is named, and nothing prints until it is left out. Audited once, naming every invoice.
 func (s *Service) InvoicesTogether(ctx context.Context, a Actor, list string) (invoice.PDF, error) {
 	ids, err := chosenIDs(list)
@@ -119,8 +120,9 @@ func (s *Service) InvoicesTogether(ctx context.Context, a Actor, list string) (i
 	if s.inv == nil {
 		return invoice.PDF{}, problem(http.StatusServiceUnavailable, "INVOICES_NOT_SET_UP", "Invoices are not set up here yet.")
 	}
-	docs := make([]invoicepdf.Doc, 0, len(ids))
-	numbers := make([]string, 0, len(ids))
+	// The orders first: tax invoices and test copies never share a file, so a test page never goes out with real
+	// ones, and a mixed batch is refused before anything is printed.
+	orders := make([]dbq.OrderGetRow, 0, len(ids))
 	tests := 0
 	for _, id := range ids {
 		o, err := s.q.OrderGet(ctx, id)
@@ -130,48 +132,66 @@ func (s *Service) InvoicesTogether(ctx context.Context, a Actor, list string) (i
 		if err != nil {
 			return invoice.PDF{}, fmt.Errorf("read order: %w", err)
 		}
-		var d invoicepdf.Doc
 		if v(o.IsTest) {
 			tests++
-			in, err := s.invoiceInput(ctx, id)
-			if err != nil {
-				return invoice.PDF{}, named(v(o.Number), err)
-			}
-			if d, err = s.inv.SpecimenDoc(ctx, in); err != nil {
-				return invoice.PDF{}, named(v(o.Number), err)
-			}
-		} else {
-			ref, err := s.inv.OfOrder(ctx, v(o.Number))
-			if err != nil {
-				return invoice.PDF{}, err
-			}
-			switch {
-			case ref == nil:
-				return invoice.PDF{}, problem(http.StatusConflict, "NO_INVOICE", v(o.Number)+" has no invoice yet. Pack it first, or leave it out.")
-			case ref.Status != "issued":
-				return invoice.PDF{}, problem(http.StatusConflict, "INVOICE_CANCELLED", v(o.Number)+"'s invoice is cancelled. Print it from its page, or leave it out.")
-			}
-			if d, err = s.inv.IssuedDoc(ctx, invoiceActor(a), ref.ID); err != nil {
-				return invoice.PDF{}, named(v(o.Number), err)
-			}
 		}
-		docs = append(docs, d)
-		numbers = append(numbers, d.Number)
+		orders = append(orders, o)
 	}
-	// Tax invoices and test copies never share a file, so a test page never goes out with real ones.
 	if tests > 0 && tests < len(ids) {
 		return invoice.PDF{}, problem(http.StatusConflict, "TEST_AND_REAL", "Test orders' invoices are test copies. Print them on their own.")
 	}
-	b, err := invoicepdf.RenderMany(docs)
+	files := make([][]byte, 0, len(ids))
+	numbers := make([]string, 0, len(ids))
+	var realIDs, realNumbers []string // the real invoices, noted as printed once the file is made
+	for i, o := range orders {
+		if v(o.IsTest) {
+			in, err := s.invoiceInput(ctx, ids[i])
+			if err != nil {
+				return invoice.PDF{}, named(v(o.Number), err)
+			}
+			d, err := s.inv.SpecimenDoc(ctx, in)
+			if err != nil {
+				return invoice.PDF{}, named(v(o.Number), err)
+			}
+			b, err := invoicepdf.Render(d)
+			if err != nil {
+				return invoice.PDF{}, named(v(o.Number), err)
+			}
+			files, numbers = append(files, b), append(numbers, d.Number)
+			continue
+		}
+		ref, err := s.inv.OfOrder(ctx, v(o.Number))
+		if err != nil {
+			return invoice.PDF{}, err
+		}
+		switch {
+		case ref == nil:
+			return invoice.PDF{}, problem(http.StatusConflict, "NO_INVOICE", v(o.Number)+" has no invoice yet. Pack it first, or leave it out.")
+		case ref.Status != "issued":
+			return invoice.PDF{}, problem(http.StatusConflict, "INVOICE_CANCELLED", v(o.Number)+"'s invoice is cancelled. Print it from its page, or leave it out.")
+		}
+		p, err := s.inv.IssuedPDF(ctx, ref.ID)
+		if err != nil {
+			return invoice.PDF{}, named(v(o.Number), err)
+		}
+		files, numbers = append(files, p.Bytes), append(numbers, p.Number)
+		realIDs, realNumbers = append(realIDs, ref.ID), append(realNumbers, p.Number)
+	}
+	b, err := invoicepdf.Join(files, time.Now())
 	if err != nil {
 		return invoice.PDF{}, fmt.Errorf("print the invoices: %w", err)
+	}
+	for i, id := range realIDs {
+		if err := s.inv.NotePrinted(ctx, invoiceActor(a), id, realNumbers[i]); err != nil {
+			return invoice.PDF{}, err
+		}
 	}
 	// Who took a copy of tax documents is kept, as for one invoice.
 	if err := audit.Record(ctx, s.q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionInvoicesPrintedTogether, Entity: "order",
 		After: map[string]any{"invoices": numbers, "orders": ids}}); err != nil {
 		return invoice.PDF{}, err
 	}
-	return invoice.PDF{Number: "Invoices", FileName: fmt.Sprintf("Invoices-%d-orders.pdf", len(docs)), Bytes: b}, nil
+	return invoice.PDF{Number: "Invoices", FileName: fmt.Sprintf("Invoices-%d-orders.pdf", len(files)), Bytes: b}, nil
 }
 
 // LabelsTogether prints the piece labels of the chosen orders in one file, in the order chosen. Test orders' labels
