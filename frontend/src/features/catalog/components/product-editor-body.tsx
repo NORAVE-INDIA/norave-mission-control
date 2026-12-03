@@ -202,7 +202,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
           <PricesSection product={product} canPrice={can("price.change")} editable={editable} />
           <StockSection product={product} canAdjust={can("stock.adjust")} />
           <ProductBatchesSection productId={product.id} productName={product.name} live={product.status === "active"} deleted={!!product.deleted_at} />
-          <SeoSection disabled={sectionsOff} />
+          <SeoSection productId={product.id} disabled={sectionsOff} />
           <StorySection product={product} disabled={sectionsOff} />
           <LegalSection product={product} disabled={sectionsOff} />
           <AmazonSection productId={product.id} disabled={sectionsOff} />

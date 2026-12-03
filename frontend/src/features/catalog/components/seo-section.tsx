@@ -10,15 +10,18 @@ import type { ProductFormValues } from "../lib/product-form";
 import { jumpToSection } from "../lib/use-active-section";
 import { EditorSection } from "./editor-section";
 import { FieldGroup } from "./field-group";
+import { SeoAiButton, SeoAiNote, useSeoAi } from "./seo-ai";
 import { TextAreaField, TextField } from "./form-fields";
 
 /** Title and description for search results, with a live preview of what they look like. */
-export const SeoSection = memo(function SeoSection({ disabled }: { disabled: boolean }) {
+export const SeoSection = memo(function SeoSection({ productId, disabled }: { productId: string; disabled: boolean }) {
   const { control } = useFormContext<ProductFormValues>();
+  const ai = useSeoAi(productId, disabled);
   const [seoTitle, seoDescription, name, description, slug] = useWatch({ control, name: ["seo_title", "seo_description", "name", "description", "slug"] });
   return (
-    <EditorSection id="seo" title="SEO" description="How this product looks in search results.">
+    <EditorSection id="seo" title="SEO" description="How this product looks in search results." action={<SeoAiButton ai={ai} />}>
       <div className="grid gap-5">
+        <SeoAiNote ai={ai} />
         <FieldGroup disabled={disabled}>
           <TextField name="seo_title" label="SEO title" counter={SEO_TITLE_MAX} />
           <TextAreaField name="seo_description" label="SEO description" counter={SEO_DESCRIPTION_MAX} rows={3} />
