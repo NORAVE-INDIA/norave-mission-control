@@ -245,7 +245,10 @@ jobs:
           # permission denied: the first deploys without the key, the second fails the step. The
           # github-deployer account may list the versions of these two secrets (roles/secretmanager.viewer,
           # set in gcp-staging-setup.sh) but cannot read their values.
-          for pair in R2_ACCESS_KEY_ID=mc-r2-access-key-id R2_SECRET_ACCESS_KEY=mc-r2-secret-access-key; do
+          pairs="R2_ACCESS_KEY_ID=mc-r2-access-key-id R2_SECRET_ACCESS_KEY=mc-r2-secret-access-key"
+          # Live updates (S12g): the live-secret is looked for only once the LIVE_NOTIFY_URL variable is set.
+          if [ -n "$LIVE_NOTIFY_URL" ]; then pairs="$pairs LIVE_SECRET=live-secret"; fi
+          for pair in $pairs; do
             name="${pair#*=}"
             if ! found=$(gcloud secrets versions list "$name" --project "$PROJECT" --filter 'state=enabled' --limit 1 --format 'value(name)' 2>"$RUNNER_TEMP/secret-list.err"); then
               echo "::error::Could not list the versions of secret $name (is github-deployer allowed to list them? run gcp-staging-setup.sh again)"
@@ -258,12 +261,8 @@ jobs:
               echo "Secret $name has no enabled version yet, deploying without it"
             fi
           done
-          # Live updates (S12g): only once the live-secret exists in this project and the LIVE_NOTIFY_URL variable is set,
-          # so a deploy before that setup works as before.
-          if [ -n "$LIVE_NOTIFY_URL" ] && [ -n "$(gcloud secrets versions list live-secret --project "$PROJECT" --filter state=enabled --limit 1 --format 'value(name)' 2>/dev/null)" ]; then
-            ENV_VARS="$ENV_VARS,LIVE_NOTIFY_URL=$LIVE_NOTIFY_URL"
-            SECRETS="$SECRETS,LIVE_SECRET=live-secret:latest"
-          fi
+          # The address goes with the secret, so a deploy before the live setup works as before.
+          case "$SECRETS" in *LIVE_SECRET=*) ENV_VARS="$ENV_VARS,LIVE_NOTIFY_URL=$LIVE_NOTIFY_URL" ;; esac
           # 2Gi memory and a 60 second timeout: confirming an upload decodes and re-encodes a photo inside the request (two at once, up to 40 megapixels each).
           gcloud run deploy mc-api --quiet --project "$PROJECT" --region "$REGION" \
             --image "$IMAGES/mc-api:$TAG" \
@@ -438,7 +437,10 @@ jobs:
           # permission denied: the first deploys without the key, the second fails the step. The
           # github-deployer account may list the versions of these two secrets (roles/secretmanager.viewer,
           # set in gcp-staging-setup.sh) but cannot read their values.
-          for pair in R2_ACCESS_KEY_ID=mc-r2-access-key-id R2_SECRET_ACCESS_KEY=mc-r2-secret-access-key; do
+          pairs="R2_ACCESS_KEY_ID=mc-r2-access-key-id R2_SECRET_ACCESS_KEY=mc-r2-secret-access-key"
+          # Live updates (S12g): the live-secret is looked for only once the LIVE_NOTIFY_URL variable is set.
+          if [ -n "$LIVE_NOTIFY_URL" ]; then pairs="$pairs LIVE_SECRET=live-secret"; fi
+          for pair in $pairs; do
             name="${pair#*=}"
             if ! found=$(gcloud secrets versions list "$name" --project "$PROJECT" --filter 'state=enabled' --limit 1 --format 'value(name)' 2>"$RUNNER_TEMP/secret-list.err"); then
               echo "::error::Could not list the versions of secret $name (is github-deployer allowed to list them? run gcp-staging-setup.sh again)"
@@ -451,12 +453,8 @@ jobs:
               echo "Secret $name has no enabled version yet, deploying without it"
             fi
           done
-          # Live updates (S12g): only once the live-secret exists in this project and the LIVE_NOTIFY_URL variable is set,
-          # so a deploy before that setup works as before.
-          if [ -n "$LIVE_NOTIFY_URL" ] && [ -n "$(gcloud secrets versions list live-secret --project "$PROJECT" --filter state=enabled --limit 1 --format 'value(name)' 2>/dev/null)" ]; then
-            ENV_VARS="$ENV_VARS,LIVE_NOTIFY_URL=$LIVE_NOTIFY_URL"
-            SECRETS="$SECRETS,LIVE_SECRET=live-secret:latest"
-          fi
+          # The address goes with the secret, so a deploy before the live setup works as before.
+          case "$SECRETS" in *LIVE_SECRET=*) ENV_VARS="$ENV_VARS,LIVE_NOTIFY_URL=$LIVE_NOTIFY_URL" ;; esac
           # 2Gi memory and a 60 second timeout: confirming an upload decodes and re-encodes a photo inside the request (two at once, up to 40 megapixels each).
           gcloud run deploy mc-api --quiet --project "$PROJECT" --region "$REGION" \
             --image "$IMAGES/mc-api:$TAG" \
