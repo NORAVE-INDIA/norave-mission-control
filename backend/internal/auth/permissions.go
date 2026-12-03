@@ -23,6 +23,8 @@ const (
 	PermCatalogManage Permission = "catalog.manage"
 	PermStockAdjust   Permission = "stock.adjust"
 	PermPriceChange   Permission = "price.change"
+	// PermBarcodesAssign gives a barcode to a size that has none (S17a). Changing one once set is owners and admins only.
+	PermBarcodesAssign Permission = "barcodes.assign"
 
 	PermContentView    Permission = "content.view"
 	PermContentEdit    Permission = "content.edit"
@@ -93,7 +95,7 @@ const (
 var allPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
 	PermVaultView, PermVaultManage, PermVaultReveal, PermIntegrationsView, PermIntegrationsManage,
-	PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange,
+	PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange, PermBarcodesAssign,
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermSellerManage,
 	PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
@@ -107,7 +109,7 @@ var allPermissions = []Permission{
 // Admins may look at the Integrations screen.
 var adminPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
-	PermIntegrationsView, PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange,
+	PermIntegrationsView, PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange, PermBarcodesAssign,
 	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
@@ -122,11 +124,12 @@ var staffPermissions = []Permission{PermDashboardView, PermSystemView, PermMedia
 
 // editorPermissions adds managing media and the catalog to the staff basics, editing and publishing the
 // site and the catalog, and running the Amazon check. Editors never change prices and never restore a version.
-var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermMediaManage, PermCatalogView, PermCatalogManage,
+var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermMediaManage, PermCatalogView, PermCatalogManage, PermBarcodesAssign,
 	PermContentView, PermContentEdit, PermPublishRun, PermAmazonView, PermAmazonCheck, PermAnalyticsView, PermBatchesView, PermOrdersView}
 
-// operationsPermissions adds adjusting stock to the staff basics. Operations cannot edit products.
-var operationsPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermStockAdjust, PermContentView, PermAmazonView,
+// operationsPermissions adds adjusting stock and giving barcodes (they handle the pieces) to the staff basics.
+// Operations cannot edit products.
+var operationsPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermStockAdjust, PermBarcodesAssign, PermContentView, PermAmazonView,
 	PermLeadsView, PermLeadsManage, PermAnalyticsView, PermPeopleView, PermBatchesView, PermOrdersView, PermOrdersViewContact, PermOrdersFulfil,
 	PermSupportView, PermSupportReply}
 

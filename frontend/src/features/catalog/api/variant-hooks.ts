@@ -9,6 +9,8 @@ import { apiGet, apiSend, noContent } from "@/lib/api/client";
 import { variantKeys } from "./keys";
 import { refreshProduct } from "./hooks";
 import {
+  barcodeGivenSchema,
+  barcodesGivenSchema,
   generateResultSchema,
   movementListSchema,
   priceCreatedSchema,
@@ -44,6 +46,26 @@ export function useOrderVariants(productId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (ids: string[]) => apiSend("PUT", `/v1/products/${enc(productId)}/variants/order`, { ids }, answerNotRead),
+    onSettled: () => refreshProduct(qc, productId),
+  });
+}
+
+// ---------- barcodes (S17a) ----------
+
+/** Give one size its barcode: a typed or scanned code, or an in-house one Mission Control makes. */
+export function useGiveBarcode(productId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; code?: string; inhouse?: boolean }) => apiSend("POST", `/v1/variants/${enc(id)}/barcode`, body, barcodeGivenSchema),
+    onSettled: () => refreshProduct(qc, productId),
+  });
+}
+
+/** Give an in-house barcode to every size of the product that has none. */
+export function useGiveInHouseBarcodes(productId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiSend("POST", `/v1/products/${enc(productId)}/barcodes/inhouse`, {}, barcodesGivenSchema),
     onSettled: () => refreshProduct(qc, productId),
   });
 }

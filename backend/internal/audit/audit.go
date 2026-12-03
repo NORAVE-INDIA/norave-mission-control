@@ -131,6 +131,9 @@ const (
 	ActionLookDeleted   = "look.deleted"
 )
 
+// ActionBarcodeGiven is a size getting its barcode: typed, scanned or made in-house (S17a).
+const ActionBarcodeGiven = "barcode.given"
+
 // Actions recorded by publishing.
 const (
 	ActionProductPublished         = "product.published"

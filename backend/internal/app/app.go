@@ -27,6 +27,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/leads"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/live"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/news"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/orders"
@@ -238,7 +239,10 @@ func Wire(deps *httpapi.Deps, p Params) {
 		auth.PublicRoutes(r, authSvc)
 		integrations.PublicRoutes(r, secrets, cfg.TurnstileSiteKey)
 	}
+	// Live updates (S12g): after any successful change, open Mission Control screens are told to reload that part.
+	liveNotes := live.New(cfg.LiveNotifyURL, cfg.LiveSecret)
 	deps.Mount = func(r chi.Router) {
+		r.Use(liveNotes.After)
 		stepUp := auth.RequireStepUp(authSvc.Now)
 		auth.ProtectedRoutes(r, authSvc)
 		vault.Routes(r, vaultSvc, stepUp)

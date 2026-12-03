@@ -20,7 +20,7 @@ describe("securityHeaders", () => {
       const h = byName(dev);
       expect(h["X-Content-Type-Options"]).toBe("nosniff");
       expect(h["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
-      expect(h["Permissions-Policy"]).toBe("camera=(), microphone=(), geolocation=()");
+      expect(h["Permissions-Policy"]).toBe("camera=(self), microphone=(), geolocation=()");
     }
   });
 
@@ -31,7 +31,7 @@ describe("securityHeaders", () => {
 
   // Opening check 2 (S14b): scripts only from Mission Control and Cloudflare's robot check, never any other site.
   it("lets scripts come only from Mission Control and the robot check", () => {
-    expect(directive(false, "script-src")).toBe("script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com");
+    expect(directive(false, "script-src")).toBe("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com");
     expect(directive(false, "default-src")).toBe("default-src 'self'");
     expect(directive(false, "frame-src")).toBe("frame-src 'self' https://challenges.cloudflare.com");
   });

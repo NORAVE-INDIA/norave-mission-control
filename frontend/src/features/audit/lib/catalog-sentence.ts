@@ -18,6 +18,7 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "price.sale_ended", label: "Sale ended" },
   { value: "price.cancelled", label: "Scheduled price cancelled" },
   { value: "stock.adjusted", label: "Stock adjusted" },
+  { value: "barcode.given", label: "Barcode given" },
   { value: "batch.created", label: "Batch planned" },
   { value: "batch.updated", label: "Batch changed" },
   { value: "batch.opened", label: "Batch opened" },
@@ -367,6 +368,11 @@ export function describeCatalogAudit(item: AuditItem): string | null {
     case "people.list_told": {
       const a = item.after as { list?: string; people?: number } | null;
       return `Marked the ${a?.list ?? "a"} list as told, ${a?.people ?? 0} ${a?.people === 1 ? "person" : "people"}`;
+    }
+    case "barcode.given": {
+      const a = item.after as { name?: string; size?: string; barcode?: string; kind?: string } | null;
+      const kind = a?.kind === "inhouse" ? "an in-house barcode" : "the barcode";
+      return `Gave ${a?.name ?? "a product"}, ${a?.size ?? "a size"} ${kind} ${a?.barcode ?? ""}`.trim();
     }
     case "variant.amazon_sku_set": {
       const a = item.after as { name?: string; sku?: string; amazon_sku?: string | null } | null;

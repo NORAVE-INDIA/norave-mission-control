@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/go-chi/chi/v5"
 )
 
 type generateBody struct {
@@ -213,4 +214,54 @@ func (h *handler) adjustStock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpapi.JSON(w, http.StatusOK, res)
+}
+
+type barcodeBody struct {
+	Code    string `json:"code" validate:"max=40"`
+	InHouse bool   `json:"inhouse"`
+}
+
+func (h *handler) giveBarcode(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "variant")
+	if !ok {
+		return
+	}
+	var req barcodeBody
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	b, err := h.s.GiveBarcode(ctx, actorOf(r), id, BarcodeInput(req))
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, b)
+}
+
+func (h *handler) giveInHouseToMissing(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "product")
+	if !ok {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	n, err := h.s.GiveInHouseToMissing(ctx, actorOf(r), id)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]int{"given": n})
+}
+
+func (h *handler) lookupBarcode(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := deadline(r)
+	defer cancel()
+	b, err := h.s.LookupBarcode(ctx, chi.URLParam(r, "code"))
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, b)
 }

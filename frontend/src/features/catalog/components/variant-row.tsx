@@ -11,6 +11,7 @@ import { errorMessage } from "@/lib/api/client";
 import { formatPaise } from "@/lib/money";
 
 import type { Variant } from "../api/schemas";
+import { BarcodeCell } from "./barcode-cell";
 
 export const THRESHOLD_MAX = 10000;
 
@@ -60,14 +61,19 @@ const ThresholdInput = memo(function ThresholdInput({ variant, disabled, onSave 
 
 type RowProps = {
   variant: Variant;
+  /** The product, for the barcode's save. */
+  productId: string;
+  /** The person may give this size a barcode (barcodes.assign, product not in the trash). Separate from disabled, since
+   * operations give barcodes without editing products, and a live product takes one too. */
+  canBarcode: boolean;
   disabled: boolean;
   onThreshold: (id: string, value: number) => Promise<unknown>;
   onStatus: (id: string, status: "active" | "archived") => void;
   problem?: string;
 };
 
-/** One variant: SKU with copy, size and colour, low stock number, stock, price and Archive or Restore. */
-export const VariantRow = memo(function VariantRow({ variant: v, disabled, onThreshold, onStatus, problem }: RowProps) {
+/** One variant: SKU with copy, size and colour, low stock number, stock, price, Archive or Restore, and its barcode. */
+export const VariantRow = memo(function VariantRow({ variant: v, productId, canBarcode, disabled, onThreshold, onStatus, problem }: RowProps) {
   const archived = v.status === "archived";
   const left = leftText(v.stock_state, v.available);
   return (
@@ -90,6 +96,9 @@ export const VariantRow = memo(function VariantRow({ variant: v, disabled, onThr
         <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={disabled} onClick={() => onStatus(v.id, archived ? "active" : "archived")}>
           {archived ? "Restore" : "Archive"}
         </Button>
+      </div>
+      <div className="sm:col-span-2 lg:col-span-5">
+        <BarcodeCell productId={productId} variant={v} canGive={canBarcode} />
       </div>
       {problem ? (
         <p role="alert" className="text-xs text-danger sm:col-span-2 lg:col-span-5">
