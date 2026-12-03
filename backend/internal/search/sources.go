@@ -144,4 +144,3 @@ func val(s *string) string {
 	}
 	return *s
 }
-
