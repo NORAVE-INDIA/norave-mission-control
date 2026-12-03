@@ -59,7 +59,7 @@ describe("search results", () => {
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(true));
     const body = JSON.parse(String(calls.find((c) => c.url.endsWith("/v1/site/draft"))?.init.body));
-    expect(body.seo).toEqual({ title: "NORAVE", title_template: "%s · NORAVE", description: "Western wear made with care." });
+    expect(body.seo).toEqual({ title: "NORAVE", title_template: "%s · NORAVE", description: "Western wear made with care.", ai_training_off: false });
   });
 
   it("turns a line break in the description into a space and hides the page preview for a broken pattern", async () => {
@@ -75,5 +75,28 @@ describe("search results", () => {
     await user.type(pattern, "%s - %s");
     expect(screen.getByTestId("seo-preview")).toHaveTextContent("Put %s once in the page title pattern");
     expect(screen.getByTestId("seo-preview")).not.toHaveTextContent("Classic Leather Belt");
+  });
+
+  it("lets an owner or admin close the store to AI training crawlers, and tells an editor who may", async () => {
+    stubApi([]);
+    show(site());
+    const card = screen.getByRole("region", { name: "Search results" });
+    expect(within(card).getByRole("switch", { name: "Let AI companies learn from the store" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(card).getByText("Owners and admins change the AI settings.")).toBeInTheDocument();
+  });
+
+  it("saves the AI training switch for an owner", async () => {
+    granted = ["content.view", "content.edit", "publish.run", "ai.manage"];
+    const user = userEvent.setup();
+    const { calls } = stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? [200, site()] : undefined)]);
+    show(site());
+    const card = screen.getByRole("region", { name: "Search results" });
+    const training = within(card).getByRole("switch", { name: "Let AI companies learn from the store" });
+    expect(training).toBeChecked();
+    await user.click(training);
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(true));
+    const body = JSON.parse(String(calls.find((c) => c.url.endsWith("/v1/site/draft"))?.init.body));
+    expect(body.seo.ai_training_off).toBe(true);
   });
 });

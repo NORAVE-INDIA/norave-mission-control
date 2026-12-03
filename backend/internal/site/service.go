@@ -537,6 +537,9 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 				return err
 			}
 		}
+		if err := aiSwitchAllowed(actor, base, parts); err != nil {
+			return err
+		}
 		payload := withHome(base, home)
 		for k, v := range parts {
 			if patch, ok := v.(map[string]any); ok && k == "emails" {

@@ -42,6 +42,7 @@ export type Permission =
   | "barcodes.assign"
   | "barcodes.replace"
   | "price.change"
+  | "ai.manage"
   | "content.view"
   | "content.edit"
   | "publish.run"

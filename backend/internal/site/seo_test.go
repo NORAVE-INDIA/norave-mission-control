@@ -43,15 +43,52 @@ func TestCheckSEO(t *testing.T) {
 
 func TestSEOOfAndFlat(t *testing.T) {
 	s := seoOf(map[string]any{"seo": map[string]any{"title": "NORAVE", "title_template": "%s | NORAVE", "description": "d"}})
-	if s != (SEO{"NORAVE", "%s | NORAVE", "d"}) {
+	if s != (SEO{Title: "NORAVE", TitleTemplate: "%s | NORAVE", Description: "d"}) {
 		t.Errorf("seoOf = %+v", s)
 	}
 	out := map[string]any{}
 	seoFlat(s, out)
-	if out["seo_template"] != "%s | NORAVE" || out["seo_description"] != "d" {
+	if out["seo_template"] != "%s | NORAVE" || out["seo_description"] != "d" || out["seo_ai_training"] != "Allowed" {
 		t.Errorf("flat = %v", out)
 	}
 	if seoOf(map[string]any{}) != (SEO{}) {
 		t.Error("a payload without seo should read as empty")
+	}
+}
+
+func TestAITrainingSwitch(t *testing.T) {
+	closed := seoOf(map[string]any{"seo": map[string]any{"title": "NORAVÉ", "ai_training_off": true}})
+	if !closed.AITrainingOff {
+		t.Fatal("seoOf lost the switch")
+	}
+	if out, _ := checkSEO(SEO{Title: "NORAVÉ", TitleTemplate: "%s", AITrainingOff: true}); out["ai_training_off"] != true {
+		t.Errorf("checkSEO dropped the switch: %v", out)
+	}
+	base := map[string]any{"seo": map[string]any{"title": "NORAVÉ", "ai_training_off": false}}
+	flip := map[string]any{"seo": map[string]any{"title": "NORAVÉ", "ai_training_off": true}}
+	same := map[string]any{"seo": map[string]any{"title": "New title", "ai_training_off": false}}
+	tests := []struct {
+		name  string
+		role  string
+		parts map[string]any
+		ok    bool
+	}{
+		{"owner flips it", "owner", flip, true},
+		{"admin flips it", "admin", flip, true},
+		{"editor may not flip it", "editor", flip, false},
+		{"editor saves other SEO fields", "editor", same, true},
+		{"a save without SEO", "viewer", map[string]any{}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := aiSwitchAllowed(Actor{Role: tt.role}, base, tt.parts)
+			if (err == nil) != tt.ok {
+				t.Errorf("err = %v, want ok %v", err, tt.ok)
+			}
+		})
+	}
+	// A site saved before the switch existed reads as allowed, and an editor keeping it that way is fine.
+	if err := aiSwitchAllowed(Actor{Role: "editor"}, map[string]any{}, same); err != nil {
+		t.Errorf("old site: %v", err)
 	}
 }
