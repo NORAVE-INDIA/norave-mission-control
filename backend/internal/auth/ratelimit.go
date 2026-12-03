@@ -16,7 +16,8 @@ const (
 	loginLimit   = 10
 	secondLimit  = 20
 	limitWindow  = 15 * time.Minute
-	maxFailures  = 5
+	maxFailures  = 5  // wrong tries in a row from one address on one account
+	maxAccount   = 20 // wrong tries in a row on one account from any addresses
 	lockDuration = 15 * time.Minute
 )
 
@@ -24,18 +25,19 @@ const (
 // and invite steps, and wrong passwords or codes before an account locks.
 type limits struct {
 	login, second int
-	failures      int32
+	failures      int32 // per address on one account
+	account       int32 // the whole account
 }
 
 // looseLimits are for local and staging only (Settings.LooseSignInLimits), never production.
-var looseLimits = limits{login: 100, second: 200, failures: 100}
+var looseLimits = limits{login: 100, second: 200, failures: 100, account: 400}
 
 // limitsFor picks the loose limits only when asked for, else the strict ones above.
 func limitsFor(loose bool) limits {
 	if loose {
 		return looseLimits
 	}
-	return limits{login: loginLimit, second: secondLimit, failures: maxFailures}
+	return limits{login: loginLimit, second: secondLimit, failures: maxFailures, account: maxAccount}
 }
 
 // limits returns the sign in limits for this run.

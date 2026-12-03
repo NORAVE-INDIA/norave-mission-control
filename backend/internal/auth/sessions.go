@@ -117,12 +117,12 @@ func (s *Service) StepUp(ctx context.Context, p *Principal, in SecondFactor) (ti
 	if err != nil {
 		return time.Time{}, fmt.Errorf("find account: %w", err)
 	}
-	att, ok, err := s.reserveAttempt(ctx, st.ID)
+	att, ok, err := s.reserveAttempt(ctx, st.ID, s.fromSession(p.SessionID))
 	if err != nil {
 		return time.Time{}, err
 	}
 	if !ok {
-		return time.Time{}, s.lockedFor(ctx, st.ID)
+		return time.Time{}, s.lockedFor(ctx, st.ID, s.fromSession(p.SessionID))
 	}
 	defer att.release(ctx)
 	now := s.now()
@@ -135,8 +135,8 @@ func (s *Service) StepUp(ctx context.Context, p *Principal, in SecondFactor) (ti
 		if !ok {
 			return errWrongCode
 		}
-		if err := q.RefundAttempt(ctx, st.ID); err != nil {
-			return fmt.Errorf("give back try: %w", err)
+		if err := att.succeeded(ctx, q); err != nil {
+			return err
 		}
 		if err := q.SetSessionStepUp(ctx, dbq.SetSessionStepUpParams{ID: p.SessionID, At: now}); err != nil {
 			return fmt.Errorf("open step up: %w", err)
@@ -148,7 +148,7 @@ func (s *Service) StepUp(ctx context.Context, p *Principal, in SecondFactor) (ti
 	})
 	if errors.Is(err, errWrongCode) {
 		att.settled = true
-		locked, ferr := s.registerFailure(ctx, st, true, "step up")
+		locked, ferr := s.registerFailure(ctx, st, true, "step up", s.fromSession(p.SessionID))
 		if ferr != nil {
 			return time.Time{}, ferr
 		}

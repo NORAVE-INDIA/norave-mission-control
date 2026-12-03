@@ -42,6 +42,7 @@ var tickJobs = []tickEntry{
 	{name: "order_alerts", due: everyTick},
 	{name: "amazon_purge", due: oncePerDay},
 	{name: "news_purge", due: oncePerDay},
+	{name: "sign_in_prune", due: oncePerDay},
 }
 
 // oncePerDay is due on the first tick after 3 AM IST (21:30 UTC), so daily clean ups run once a day.

@@ -23,6 +23,7 @@ const (
 	ActionSignInFailed             = "auth.sign_in_failed"
 	ActionSignedOut                = "auth.signed_out"
 	ActionLocked                   = "auth.locked"
+	ActionAddressLocked            = "auth.address_locked"
 	ActionUnlocked                 = "auth.unlocked"
 	ActionEnrolled                 = "auth.enrolled"
 	ActionStepUp                   = "auth.step_up"

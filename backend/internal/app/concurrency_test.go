@@ -42,8 +42,9 @@ func countCodes(rs []*resp) map[int]int {
 
 func (e *env) failedAudits(staffEmail, step string) int {
 	e.t.Helper()
-	return e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.sign_in_failed' AND after->>'email' = $1 AND after->>'step' = $2`,
-		auth.MaskEmail(staffEmail), step)
+	// Every test email masks to the same text, so only this run's own addresses are counted.
+	return e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.sign_in_failed' AND after->>'email' = $1 AND after->>'step' = $2
+		AND ip <<= ($3::text || '/48')::inet`, auth.MaskEmail(staffEmail), step, e.net)
 }
 
 func (e *env) isLocked(id string) bool {
@@ -51,10 +52,18 @@ func (e *env) isLocked(id string) bool {
 	return e.queryInt(`SELECT count(*) FROM admin.staff_users WHERE id = $1::uuid AND locked_until > now()`, id) == 1
 }
 
-func TestParallelWrongPasswordsAreCappedAtFive(t *testing.T) {
+// addressLocked is one address (or one session) locked out of the account, the account itself still open.
+func (e *env) addressLocked(id string) bool {
+	e.t.Helper()
+	return e.queryInt(`SELECT count(*) FROM admin.sign_in_tries WHERE staff_id = $1::uuid AND locked_until > now()`, id) == 1 && !e.isLocked(id)
+}
+
+// Guessing spread over many addresses (opening check 2, S14b): each address has its own five tries, the whole account
+// twenty, so of 25 parallel wrong passwords from 25 addresses exactly twenty are checked and the account locks.
+func TestParallelWrongPasswordsFromManyAddressesAreCappedAtTwenty(t *testing.T) {
 	e := newEnv(t)
 	p := e.join(auth.RoleViewer)
-	rs := fire(parallelGuesses, func(int) *resp {
+	rs := fire(25, func(int) *resp {
 		return e.newBrowser().post("/v1/auth/login", loginBody(p.email, "not-the-password-123", goodTurnstile))
 	})
 	for _, r := range rs {
@@ -62,8 +71,8 @@ func TestParallelWrongPasswordsAreCappedAtFive(t *testing.T) {
 			t.Fatalf("every wrong password answers 401 INVALID_CREDENTIALS: %d %s", r.code, r.body)
 		}
 	}
-	if n := e.failedAudits(p.email, "password"); n != 5 {
-		t.Fatalf("exactly five of %d parallel wrong passwords may be checked, %d were", parallelGuesses, n)
+	if n := e.failedAudits(p.email, "password"); n != 20 {
+		t.Fatalf("exactly twenty of 25 parallel wrong passwords may be checked, %d were", n)
 	}
 	if !e.isLocked(p.id) {
 		t.Fatal("the account must be locked")
@@ -100,8 +109,8 @@ func TestParallelWrongSignInCodesAreCappedAtFive(t *testing.T) {
 	if e.queryInt(`SELECT attempts FROM admin.mfa_challenges WHERE staff_id = $1::uuid AND purpose = 'login'`, p.id) != 5 {
 		t.Fatal("the challenge allows five tries")
 	}
-	if !e.isLocked(p.id) {
-		t.Fatal("five wrong codes must lock the account")
+	if !e.addressLocked(p.id) {
+		t.Fatal("five wrong codes must lock this address out of the account, not the account")
 	}
 	if r := b.post("/v1/auth/login/2fa", map[string]string{"code": e.nextCode(p)}); r.code == 200 {
 		t.Fatal("the right code must not work once the budget is spent")
@@ -125,8 +134,8 @@ func TestParallelWrongStepUpCodesAreCappedAtFive(t *testing.T) {
 	if n := e.failedAudits(p.email, "step up"); n != 5 {
 		t.Fatalf("exactly five of %d parallel wrong codes may be checked, %d were (%v)", parallelGuesses, n, countCodes(rs))
 	}
-	if !e.isLocked(p.id) {
-		t.Fatal("five wrong step up codes must lock the account")
+	if !e.addressLocked(p.id) {
+		t.Fatal("five wrong step up codes must lock this session out, not the account")
 	}
 	if r := p.b.post("/v1/auth/step-up", map[string]string{"code": e.nextCode(p)}); r.code != 429 || r.errCode() != "ACCOUNT_LOCKED" {
 		t.Fatalf("the right code while locked: %d %s", r.code, r.body)
@@ -155,8 +164,16 @@ func TestParallelWrongEnrolCodesAreCappedAtFive(t *testing.T) {
 	if n := e.failedAudits(email, "enrol"); n != 5 {
 		t.Fatalf("exactly five of %d parallel wrong first codes may be checked, %d were (%v)", parallelGuesses, n, countCodes(rs))
 	}
-	if !e.isLocked(id) {
-		t.Fatal("five wrong first codes must lock the person")
+	if !e.addressLocked(id) {
+		t.Fatal("five wrong first codes must lock this address out, not the person")
+	}
+	// Starting again and skipping the code is no way around the address's lock (five wrong codes ended the first try).
+	if again := b.post("/v1/auth/invites/"+token+"/accept", map[string]string{"password": testPassword}); again.code == 200 {
+		if r := b.post("/v1/auth/invites/"+token+"/skip-code", map[string]string{}); r.code != 429 || r.errCode() != "ACCOUNT_LOCKED" {
+			t.Fatalf("skip the code while this address is locked: %d %s", r.code, r.body)
+		}
+	} else if again.code != 429 {
+		t.Fatalf("accept again while this address is locked: %d %s", again.code, again.body)
 	}
 	p := &person{secret: acc.str("secret")}
 	if r := b.post("/v1/auth/invites/"+token+"/2fa", map[string]string{"code": e.codeNow(p)}); r.code == 200 {

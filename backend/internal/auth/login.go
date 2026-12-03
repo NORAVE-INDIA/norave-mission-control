@@ -76,7 +76,7 @@ func (s *Service) Login(ctx context.Context, in LoginInput, c Client) (LoginStar
 		}
 		return LoginStart{}, invalidCredentials()
 	}
-	att, ok, err := s.reserveAttempt(ctx, st.ID)
+	att, ok, err := s.reserveAttempt(ctx, st.ID, s.fromAddress(c.IP))
 	if err != nil {
 		return LoginStart{}, err
 	}
@@ -91,14 +91,14 @@ func (s *Service) Login(ctx context.Context, in LoginInput, c Client) (LoginStar
 		// is told so; a wrong one looks like any other wrong password and is
 		// not counted again.
 		if good {
-			return LoginStart{}, s.lockedFor(ctx, st.ID)
+			return LoginStart{}, s.lockedFor(ctx, st.ID, s.fromAddress(c.IP))
 		}
 		return LoginStart{}, invalidCredentials()
 	case !good:
 		att.settled = true
 		// Even the failure that locks the account answers like any wrong
 		// password; the lock shows to someone who then has the right one.
-		if _, err := s.registerFailure(ctx, st, false, "password"); err != nil {
+		if _, err := s.registerFailure(ctx, st, false, "password", s.fromAddress(c.IP)); err != nil {
 			return LoginStart{}, err
 		}
 		return LoginStart{}, invalidCredentials()
@@ -111,8 +111,8 @@ func (s *Service) Login(ctx context.Context, in LoginInput, c Client) (LoginStar
 	err = db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		// The password was right, so its try goes back. The second step has its own.
-		if err := q.RefundAttempt(ctx, st.ID); err != nil {
-			return fmt.Errorf("give back try: %w", err)
+		if err := att.giveBack(ctx, q); err != nil {
+			return err
 		}
 		if err := q.EndChallenges(ctx, dbq.EndChallengesParams{At: now, StaffID: st.ID, Purpose: purposeLogin}); err != nil {
 			return fmt.Errorf("close old challenges: %w", err)
@@ -170,12 +170,12 @@ func (s *Service) CompleteLogin(ctx context.Context, challengeToken string, in S
 	if err != nil {
 		return SessionResult{}, err
 	}
-	att, ok, err := s.reserveAttempt(ctx, st.ID)
+	att, ok, err := s.reserveAttempt(ctx, st.ID, s.fromAddress(c.IP))
 	if err != nil {
 		return SessionResult{}, err
 	}
 	if !ok {
-		return SessionResult{}, s.lockedFor(ctx, st.ID)
+		return SessionResult{}, s.lockedFor(ctx, st.ID, s.fromAddress(c.IP))
 	}
 	defer att.release(ctx)
 
@@ -204,6 +204,9 @@ func (s *Service) CompleteLogin(ctx context.Context, challengeToken string, in S
 		if err := q.RecordSuccessfulLogin(ctx, dbq.RecordSuccessfulLoginParams{ID: st.ID, At: now}); err != nil {
 			return fmt.Errorf("record sign in: %w", err)
 		}
+		if err := q.ClearPair(ctx, dbq.ClearPairParams{StaffID: st.ID, AddrHash: s.fromAddress(c.IP)}); err != nil {
+			return fmt.Errorf("clear sign in tries: %w", err)
+		}
 		result, err = s.newSession(ctx, q, st, c)
 		if err != nil {
 			return err
@@ -215,7 +218,7 @@ func (s *Service) CompleteLogin(ctx context.Context, challengeToken string, in S
 	})
 	if errors.Is(err, errWrongCode) {
 		att.settled = true
-		return SessionResult{}, s.secondFactorFailed(ctx, ch.ID, tries, st)
+		return SessionResult{}, s.secondFactorFailed(ctx, ch.ID, tries, st, s.fromAddress(c.IP))
 	}
 	if err == nil {
 		att.settled = true // the sign in reset the count
@@ -236,14 +239,14 @@ func methodOf(in SecondFactor) string {
 // secondFactorFailed records a wrong code: its try on the challenge is already
 // taken (tries is how many are now used), and it counts toward the account's
 // lockout. It says which problem to show.
-func (s *Service) secondFactorFailed(ctx context.Context, challengeID string, tries int32, st dbq.AdminStaffUser) error {
+func (s *Service) secondFactorFailed(ctx context.Context, challengeID string, tries int32, st dbq.AdminStaffUser, addr []byte) error {
 	ended := tries >= maxChallengeTries
 	if ended {
 		if _, err := s.q.UseChallenge(ctx, dbq.UseChallengeParams{ID: challengeID, At: s.now()}); err != nil {
 			return fmt.Errorf("end challenge: %w", err)
 		}
 	}
-	locked, err := s.registerFailure(ctx, st, true, "2fa")
+	locked, err := s.registerFailure(ctx, st, true, "2fa", addr)
 	if err != nil {
 		return err
 	}
