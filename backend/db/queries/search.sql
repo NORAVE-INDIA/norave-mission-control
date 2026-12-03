@@ -1,0 +1,54 @@
+-- The search bar (Phase 1): one short list per kind, close spellings included. word_similarity (pg_trgm, already in
+-- every database) forgives a typo or half a word; ILIKE keeps exact parts of codes and emails. pattern is q with LIKE's
+-- wildcards escaped. Each list is capped by lim and ordered by how close it matched.
+-- shortcut: no trigram indexes, every list scans its table; fine for thousands of rows, add GIN trigram indexes when a
+-- table passes about 50,000.
+
+-- name: SearchProducts :many
+SELECT p.id::text AS id, p.name, p.status, p.sell_state,
+       greatest(word_similarity(sqlc.arg(q)::text, p.name), word_similarity(sqlc.arg(q)::text, p.slug))::float8 AS score
+FROM catalog.products p
+WHERE p.deleted_at IS NULL
+  AND (p.name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+       OR p.slug ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+       OR word_similarity(sqlc.arg(q)::text, p.name) >= 0.45)
+ORDER BY score DESC, p.updated_at DESC
+LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchSizes :many
+-- Sizes found by SKU or barcode, shown under their product.
+SELECT v.id::text AS id, p.id::text AS product_id, p.name AS product_name, COALESCE(v.size, '')::text AS size,
+       COALESCE(v.colour, '')::text AS colour, v.sku, v.stock_on_hand, COALESCE(b.code, '')::text AS barcode
+FROM catalog.variants v
+JOIN catalog.products p ON p.id = v.product_id AND p.deleted_at IS NULL
+LEFT JOIN catalog.barcodes b ON b.variant_id = v.id AND b.status = 'active'
+WHERE v.status = 'active'
+  AND (v.sku ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\' OR b.code = sqlc.arg(q)::text)
+ORDER BY (b.code = sqlc.arg(q)::text) DESC NULLS LAST, v.sku
+LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchOrders :many
+-- By number for everyone who sees orders; by the shopper's name or email only with contact (orders.view_contact).
+SELECT o.id::text AS id, o.number, o.status, o.total_paise, o.created_at,
+       CASE WHEN sqlc.arg(contact)::bool THEN COALESCE(o.ship_name, '') ELSE '' END::text AS shopper,
+       greatest(word_similarity(sqlc.arg(q)::text, o.number),
+                CASE WHEN sqlc.arg(contact)::bool THEN word_similarity(sqlc.arg(q)::text, COALESCE(o.ship_name, '')) ELSE 0 END)::float8 AS score
+FROM commerce.orders o
+WHERE o.status <> 'pending_payment'
+  AND (o.number ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+       OR (sqlc.arg(contact)::bool AND (o.email::text ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+                                        OR word_similarity(sqlc.arg(q)::text, COALESCE(o.ship_name, '')) >= 0.5)))
+ORDER BY score DESC, o.created_at DESC
+LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchPeople :many
+SELECT c.id::text AS id, COALESCE(c.full_name, '')::text AS name, COALESCE(c.email::text, '')::text AS email,
+       word_similarity(sqlc.arg(q)::text, COALESCE(c.full_name, ''))::float8 AS score
+FROM commerce.customers c
+WHERE c.anonymised_at IS NULL
+  AND (c.email::text ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+       OR c.full_name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+       OR word_similarity(sqlc.arg(q)::text, COALESCE(c.full_name, '')) >= 0.5
+       OR (sqlc.arg(digits)::text <> '' AND c.phone LIKE '%' || sqlc.arg(digits)::text || '%'))
+ORDER BY score DESC, c.created_at DESC
+LIMIT sqlc.arg(lim)::int;

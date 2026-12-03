@@ -1,0 +1,81 @@
+package db
+
+import (
+	"context"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/search"
+)
+
+// TestSearchDatabase runs the search bar's queries on the dev database: a misspelt name still finds its product, a
+// SKU finds the size nested under its product, and a product in the trash is never found. Only with NORAVE_DB_TESTS=1.
+func TestSearchDatabase(t *testing.T) {
+	if os.Getenv("NORAVE_DB_TESTS") != "1" {
+		t.Skip("set NORAVE_DB_TESTS=1 to run the database tests (they use the shared Neon dev branch)")
+	}
+	_ = godotenv.Load("../.env")
+	ctx := context.Background()
+	mc := connect(t, "DATABASE_URL", "mc_api")
+	mig := connect(t, "MIGRATION_DATABASE_URL", "mc_migrator")
+	fx := &fixtures{mig: mig}
+	t.Cleanup(func() { fx.cleanup(t, mig) })
+	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	svc := search.NewService(pool)
+
+	word := "Zephyrine" + strings.ToUpper(randHex(2))
+	named := func(name string, deleted bool) string {
+		id := fx.product(t, mc, "active", deleted)
+		if _, err := mc.Exec(ctx, `UPDATE catalog.products SET name = $2 WHERE id = $1`, id, name); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	live := named(word+" Saddle Bag", false)
+	trashed := named(word+" Old Saddle Bag", true)
+	vid := fx.variant(t, live, "active", 3)
+	var sku string
+	if err := mc.QueryRow(ctx, `SELECT sku FROM catalog.variants WHERE id = $1`, vid).Scan(&sku); err != nil {
+		t.Fatal(err)
+	}
+
+	find := func(q string) []search.Hit {
+		for _, g := range svc.Find(ctx, "owner", q) {
+			if g.Kind == "products" {
+				return g.Hits
+			}
+		}
+		return nil
+	}
+	has := func(hits []search.Hit, id string) *search.Hit {
+		for i := range hits {
+			if hits[i].ID == id {
+				return &hits[i]
+			}
+		}
+		return nil
+	}
+
+	misspelt := strings.ToLower(word[:len(word)-3]) + word[len(word)-2:] + " sadle"
+	if has(find(misspelt), live) == nil {
+		t.Errorf("a misspelt name (%q) did not find its product", misspelt)
+	}
+	if has(find(word), trashed) != nil {
+		t.Error("a product in the trash was found")
+	}
+	h := has(find(strings.ToLower(sku)), live)
+	if h == nil || len(h.Children) != 1 || h.Children[0].ID != vid || !strings.Contains(h.Children[0].Href, "#variants") {
+		t.Errorf("a SKU did not find its size under its product: %+v", h)
+	}
+	if got := svc.Find(ctx, "owner", "%_"); len(got) != 0 {
+		t.Errorf("LIKE wildcards were not escaped: %+v", got)
+	}
+}
