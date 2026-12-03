@@ -51,6 +51,42 @@ describe("BarcodeScanner", () => {
     expect(track.stop).toHaveBeenCalled();
   });
 
+  it("a camera that answers after the scanner closed is stopped at once, so its light never stays on", async () => {
+    const { stream, track } = fakeStream();
+    let answer: (s: MediaStream) => void = () => {};
+    camera(() => new Promise<MediaStream>((ok) => (answer = ok)));
+    const { rerender } = render(<BarcodeScanner open onClose={() => {}} onRead={() => {}} />);
+    await act(async () => rerender(<BarcodeScanner open={false} onClose={() => {}} onRead={() => {}} />));
+    await act(async () => answer(stream));
+    expect(track.stop).toHaveBeenCalled();
+  });
+
+  it("forgets a remembered camera that is gone and opens the usual one", async () => {
+    localStorage.setItem("norave.scan.camera", "unplugged-webcam");
+    const { stream } = fakeStream();
+    const asks: unknown[] = [];
+    camera(() => Promise.reject(new DOMException("gone", "OverconstrainedError")));
+    (navigator.mediaDevices.getUserMedia as unknown as ReturnType<typeof vi.fn>).mockImplementation((c: MediaStreamConstraints) => {
+      asks.push(c.video);
+      return asks.length === 1 ? Promise.reject(new DOMException("gone", "OverconstrainedError")) : Promise.resolve(stream);
+    });
+    detect.mockResolvedValue([]);
+    render(<BarcodeScanner open onClose={() => {}} onRead={() => {}} />);
+    expect(await screen.findByRole("button", { name: "Flip view" })).toBeInTheDocument();
+    expect(localStorage.getItem("norave.scan.camera")).toBeNull();
+    expect(asks[1]).toMatchObject({ facingMode: { ideal: "environment" } });
+  });
+
+  it("a reader that fails frame after frame says so and lets the camera go", async () => {
+    const { stream, track } = fakeStream();
+    camera(() => Promise.resolve(stream));
+    detect.mockRejectedValue(new Error("reader broke"));
+    render(<BarcodeScanner open onClose={() => {}} onRead={() => {}} />);
+    expect(await screen.findByText(/The scanner could not load just now/, undefined, { timeout: 4000 })).toBeInTheDocument();
+    expect(track.stop).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
   it("a back camera is not flipped, and Flip view flips it", async () => {
     const user = userEvent.setup();
     camera(() => Promise.resolve(fakeStream().stream));

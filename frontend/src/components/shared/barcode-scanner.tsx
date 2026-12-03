@@ -14,15 +14,18 @@ import { cn } from "@/lib/utils";
 
 type Props = { open: boolean; onClose: () => void; onRead: (code: string) => void; title?: string };
 
-type Status = "starting" | "live" | "denied" | "busy" | "none" | "insecure" | "failed";
+type Status = "starting" | "live" | "paused" | "denied" | "busy" | "none" | "insecure" | "failed" | "reader";
 
-const WORDS: Record<Exclude<Status, "starting" | "live">, string> = {
+const WORDS: Record<Exclude<Status, "starting" | "live" | "paused">, string> = {
   denied: "The camera is not allowed for Mission Control. Allow it from the camera mark in the address bar, then press Try again.",
   busy: "Another app is using the camera. Close it and press Try again.",
   none: "No camera was found. Type the number under the stripes instead.",
   insecure: "The camera opens only on Mission Control's secure address. Open Mission Control the usual way and scan there.",
   failed: "The camera could not start. Press Try again, or type the number instead.",
+  reader: "The scanner could not load just now. Press Try again, or type the number instead.",
 };
+/** Readings that fail in a row before the reader is called broken, rather than just not seeing a code. */
+const READER_FAILS = 10;
 const HOLD_BACK = "Hold the label a little further back, about a hand's length.";
 const FLIP_KEY = "norave.scan.flip";
 const CAMERA_KEY = "norave.scan.camera";
@@ -45,11 +48,19 @@ function remember(key: string, value: string) {
   }
 }
 
+function forget(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Nothing kept, nothing to forget.
+  }
+}
+
 function statusOf(e: unknown): Status {
   const name = e instanceof DOMException ? e.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") return "denied";
   if (name === "NotReadableError" || name === "AbortError") return "busy";
-  if (name === "NotFoundError" || name === "OverconstrainedError") return "none";
+  if (name === "NotFoundError") return "none";
   return "failed";
 }
 
@@ -84,17 +95,23 @@ function ScannerBody({ onRead }: { onRead: (code: string) => void }) {
   const [camera, setCamera] = useState(() => remembered(CAMERA_KEY) ?? "");
   const [hint, setHint] = useState("");
   const [hit, setHit] = useState(0);
+  // The camera actually running, for the picker (the browser may choose a different one than asked).
+  const [showing, setShowing] = useState("");
   useEffect(() => {
     read.current = onRead;
   }, [onRead]);
 
+  // Each start gets a number; a camera that answers after a newer start, or after closing, is stopped at once.
+  const run = useRef(0);
   const stop = useCallback(() => {
+    run.current++;
     stream.current?.getTracks().forEach((t) => t.stop());
     stream.current = null;
   }, []);
 
   const start = useCallback(async () => {
     stop();
+    const mine = run.current;
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       setStatus("insecure");
       return;
@@ -105,10 +122,17 @@ function ScannerBody({ onRead }: { onRead: (code: string) => void }) {
         video: camera ? { deviceId: { exact: camera } } : { facingMode: { ideal: "environment" }, width: { ideal: 1280 } },
         audio: false,
       });
+      if (mine !== run.current) {
+        s.getTracks().forEach((t) => t.stop());
+        return;
+      }
       stream.current = s;
-      const settings = s.getVideoTracks()[0]?.getSettings();
+      const track = s.getVideoTracks()[0];
+      const settings = track?.getSettings();
+      // A camera picked by name rarely says which way it faces; its name usually does ("Back Camera").
+      const facing = settings?.facingMode ?? (/back|rear|environment/i.test(track?.label ?? "") ? "environment" : undefined);
       const saved = remembered(FLIP_KEY);
-      setMirror(mirrorFor(settings?.facingMode, saved === "flip" || saved === "plain" ? saved : null));
+      setMirror(mirrorFor(facing, saved === "flip" || saved === "plain" ? saved : null));
       if (video.current) {
         video.current.srcObject = s;
         await video.current.play().catch(() => {});
@@ -116,18 +140,38 @@ function ScannerBody({ onRead }: { onRead: (code: string) => void }) {
       const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
       const list = devices.filter((d) => d.kind === "videoinput").map((d, i) => ({ value: d.deviceId, label: d.label || `Camera ${i + 1}` }));
       setCameras(list.length > 1 ? list : []);
+      setShowing(settings?.deviceId ?? "");
       setStatus("live");
     } catch (e) {
+      if (mine !== run.current) return;
+      // A remembered camera that is gone (unplugged, renamed) is forgotten, and the usual camera opens instead.
+      if (camera && e instanceof DOMException && (e.name === "OverconstrainedError" || e.name === "NotFoundError")) {
+        forget(CAMERA_KEY);
+        setCamera("");
+        return;
+      }
       setStatus(statusOf(e));
     }
   }, [camera, stop]);
 
-  // The camera runs only while this is on screen and the tab is in view.
+  // The camera runs only while this is on screen and the tab is in view. Hidden, it stops and the reading pauses.
   useEffect(() => {
     // Starting the camera is the outside system this effect keeps in step with; its status is that system's answer.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void start();
-    const onVisible = () => (document.visibilityState === "hidden" ? stop() : void start());
+    // Only a camera that was running when the tab hid starts again when it comes back.
+    let paused = false;
+    const onVisible = () => {
+      if (document.visibilityState === "hidden") {
+        if (!stream.current) return;
+        paused = true;
+        stop();
+        setStatus("paused");
+      } else if (paused) {
+        paused = false;
+        void start();
+      }
+    };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
@@ -143,9 +187,16 @@ function ScannerBody({ onRead }: { onRead: (code: string) => void }) {
     let busy = false;
     let lastRead = Date.now();
     let alive = true;
+    let fails = 0;
+    // A reader that cannot load, or fails frame after frame, releases the camera and says so.
+    const broken = () => {
+      if (!alive) return;
+      stop();
+      setStatus("reader");
+    };
     getDetector()
       .then((d) => (detector = d))
-      .catch(() => alive && setStatus("failed"));
+      .catch(broken);
     const timer = setInterval(() => {
       const v = video.current;
       if (!detector || busy || !v || v.readyState < 2) return;
@@ -153,6 +204,7 @@ function ScannerBody({ onRead }: { onRead: (code: string) => void }) {
       readFrame(detector, v)
         .then((seen) => {
           if (!alive) return;
+          fails = 0;
           if (seen.length) lastRead = Date.now();
           setHint(Date.now() - lastRead > HINT_AFTER_MS ? HOLD_BACK : "");
           const code = gate.frame(seen);
@@ -161,7 +213,9 @@ function ScannerBody({ onRead }: { onRead: (code: string) => void }) {
           setHit((n) => n + 1);
           read.current(code);
         })
-        .catch(() => {})
+        .catch(() => {
+          if (++fails >= READER_FAILS) broken();
+        })
         .finally(() => {
           busy = false;
         });
@@ -170,9 +224,9 @@ function ScannerBody({ onRead }: { onRead: (code: string) => void }) {
       alive = false;
       clearInterval(timer);
     };
-  }, [status]);
+  }, [status, stop]);
 
-  const problem = status !== "starting" && status !== "live" ? WORDS[status] : "";
+  const problem = status !== "starting" && status !== "live" && status !== "paused" ? WORDS[status] : "";
   return (
     <div className="grid gap-3">
       {problem ? (
@@ -216,10 +270,8 @@ function ScannerBody({ onRead }: { onRead: (code: string) => void }) {
             className="h-11 px-3 sm:h-9"
             aria-pressed={mirror}
             onClick={() => {
-              setMirror((m) => {
-                remember(FLIP_KEY, m ? "plain" : "flip");
-                return !m;
-              });
+              remember(FLIP_KEY, mirror ? "plain" : "flip");
+              setMirror(!mirror);
             }}
           >
             <FlipHorizontal2 aria-hidden strokeWidth={1.5} />
@@ -228,7 +280,7 @@ function ScannerBody({ onRead }: { onRead: (code: string) => void }) {
         ) : null}
         {cameras.length > 1 ? (
           <PxSelect
-            value={camera || cameras[0].value}
+            value={showing || camera || cameras[0].value}
             items={cameras}
             label="Camera"
             className="h-11 min-w-44 sm:h-9"
