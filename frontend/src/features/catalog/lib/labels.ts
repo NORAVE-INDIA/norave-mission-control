@@ -32,3 +32,33 @@ export function checkSticker(code: string, printed: readonly PrintedSize[]): { o
   if (hit) return { ok: true, said: `Reads as ${hit.name}. The labels are good.` };
   return { ok: false, said: `This sticker reads ${code}, which is not one of the sizes just printed. Check the sheet before sticking them on.` };
 }
+
+const CHOICE_KEY = "norave.labels.choice";
+const SHEETS = ["a4", "roll"] as const;
+const SHOWS = ["full", "code", "bars"] as const;
+export type LabelChoice = { sheet: (typeof SHEETS)[number]; show: (typeof SHOWS)[number] };
+
+/**
+ * The sheet and sticker layout last printed on this device (Phase 1, 1-4): a label printer sits beside one computer and
+ * A4 sheets beside another, so each device opens Print labels on what it used last. A4 and the full label to start.
+ */
+export function rememberedLabelChoice(): LabelChoice {
+  const start: LabelChoice = { sheet: "a4", show: "full" };
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHOICE_KEY) ?? "null") as Partial<LabelChoice> | null;
+    return {
+      sheet: SHEETS.find((s) => s === saved?.sheet) ?? start.sheet,
+      show: SHOWS.find((s) => s === saved?.show) ?? start.show,
+    };
+  } catch {
+    return start;
+  }
+}
+
+export function rememberLabelChoice(choice: LabelChoice) {
+  try {
+    localStorage.setItem(CHOICE_KEY, JSON.stringify(choice));
+  } catch {
+    // A private window keeps nothing; the choice simply lasts this visit.
+  }
+}

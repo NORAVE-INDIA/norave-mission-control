@@ -21,6 +21,7 @@ const CODE_SECTION: Record<string, SectionId> = {
   NO_IMAGE: "images",
   LOOKBOOK_TOO_FEW: "lookbook",
   NO_VARIANT: "variants",
+  NO_BARCODE: "variants",
   NO_PRICE: "prices",
   NO_STOCK: "stock",
   NO_SEO_DESCRIPTION: "seo",

@@ -70,6 +70,16 @@ var readinessChecks = []readinessCheck{
 			}
 			return true
 		}},
+	// Phase 1: a warning only. Labels, Stock in and packing by scanning need a barcode, selling does not.
+	{"NO_BARCODE", "Some sizes have no barcode yet. Give them one under Variants, or on the Barcodes page.", sectionVariants, levelWarning,
+		func(_ *Product, active []Variant) bool {
+			for _, v := range active {
+				if v.Barcode == nil {
+					return true
+				}
+			}
+			return false
+		}},
 	{"GST_BAND_EDGE", "A price sits close to the GST rate change. Ask your CA how it is read.", sectionTax, levelWarning,
 		func(p *Product, active []Variant) bool { return bandEdgeHit(p, active) }},
 }
