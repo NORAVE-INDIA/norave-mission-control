@@ -11,6 +11,7 @@ import { refreshProduct } from "./hooks";
 import {
   barcodeGivenSchema,
   barcodesGivenSchema,
+  barcodesSavedSchema,
   generateResultSchema,
   movementListSchema,
   priceCreatedSchema,
@@ -66,6 +67,15 @@ export function useGiveInHouseBarcodes(productId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => apiSend("POST", `/v1/products/${enc(productId)}/barcodes/inhouse`, {}, barcodesGivenSchema),
+    onSettled: () => refreshProduct(qc, productId),
+  });
+}
+
+/** Scan sizes in order: every scanned size's barcode in one save, all or none. */
+export function useGiveBarcodes(productId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (sizes: { variant_id: string; code: string }[]) => apiSend("POST", `/v1/products/${enc(productId)}/barcodes`, { sizes }, barcodesSavedSchema),
     onSettled: () => refreshProduct(qc, productId),
   });
 }
