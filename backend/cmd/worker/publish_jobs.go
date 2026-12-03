@@ -13,6 +13,7 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/live"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/orders"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
@@ -41,6 +42,14 @@ func publishJobSetup(name string, needStore bool) (cfg config.Config, pool *pgxp
 		return cfg, nil, nil, err
 	}
 	return cfg, p, client, nil
+}
+
+// liveNote tells open Mission Control screens that a job changed topic (S12g-2c), only when it changed anything, so
+// a quiet tick wakes no screen. Without the live settings it sends nothing.
+func liveNote(ctx context.Context, cfg config.Config, topic string, changed int) {
+	if changed > 0 {
+		live.New(cfg.LiveNotifyURL, cfg.LiveSecret).Send(ctx, "mc", topic, "")
+	}
 }
 
 // outboxDispatchJob sends up to 50 waiting store calls, then removes sent rows older than 30 days.
@@ -75,14 +84,15 @@ func priceSwitchJob(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	svc := catalog.NewService(pool, cfg.MediaPublicBaseURL, nil).WithOutbox(outbox.NewDispatcher(pool, client))
-	_, err = svc.SwitchPrices(ctx)
+	switched, err := svc.SwitchPrices(ctx)
+	liveNote(ctx, cfg, "stock", switched)
 	return err
 }
 
 // parcelsDeliveredJob marks delivered, as the courier, every order whose parcel Shiprocket says is delivered. The
 // Delivered email it queues goes out with the outbox dispatch that runs next in the tick.
 func parcelsDeliveredJob(ctx context.Context) error {
-	_, pool, _, err := publishJobSetup("parcels-delivered", false)
+	cfg, pool, _, err := publishJobSetup("parcels-delivered", false)
 	if err != nil {
 		return err
 	}
@@ -93,5 +103,6 @@ func parcelsDeliveredJob(ctx context.Context) error {
 	if moved > 0 {
 		slog.InfoContext(ctx, "Orders the courier delivered marked delivered", "orders", moved)
 	}
+	liveNote(ctx, cfg, "orders", moved)
 	return err
 }
