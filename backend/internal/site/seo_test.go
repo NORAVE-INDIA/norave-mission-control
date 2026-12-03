@@ -82,7 +82,7 @@ func TestAITrainingSwitch(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := aiSwitchAllowed(Actor{Role: tt.role}, base, tt.parts)
+			err := guardedSwitchesAllowed(Actor{Role: tt.role}, base, tt.parts)
 			if (err == nil) != tt.ok {
 				t.Errorf("err = %v, want ok %v", err, tt.ok)
 			}
@@ -90,21 +90,21 @@ func TestAITrainingSwitch(t *testing.T) {
 	}
 	// A save that leaves the switch out keeps it closed, and an editor doing so is not refused.
 	left := map[string]any{"seo": map[string]any{"title": "New title"}}
-	if err := aiSwitchAllowed(Actor{Role: "editor"}, flip, left); err != nil {
+	if err := guardedSwitchesAllowed(Actor{Role: "editor"}, flip, left); err != nil {
 		t.Errorf("a save without the switch: %v", err)
 	}
 	if left["seo"].(map[string]any)["ai_training_off"] != true {
 		t.Error("a save without the switch must keep it closed")
 	}
 	// The feed switch follows the same rule.
-	if err := aiSwitchAllowed(Actor{Role: "editor"}, base, map[string]any{"seo": map[string]any{"feed_off": true}}); err == nil {
+	if err := guardedSwitchesAllowed(Actor{Role: "editor"}, base, map[string]any{"seo": map[string]any{"feed_off": true}}); err == nil {
 		t.Error("an editor may not take the feed down")
 	}
-	if err := aiSwitchAllowed(Actor{Role: "admin"}, base, map[string]any{"seo": map[string]any{"feed_off": true}}); err != nil {
+	if err := guardedSwitchesAllowed(Actor{Role: "admin"}, base, map[string]any{"seo": map[string]any{"feed_off": true}}); err != nil {
 		t.Errorf("an admin may: %v", err)
 	}
 	// A site saved before the switch existed reads as allowed, and an editor keeping it that way is fine.
-	if err := aiSwitchAllowed(Actor{Role: "editor"}, map[string]any{}, same); err != nil {
+	if err := guardedSwitchesAllowed(Actor{Role: "editor"}, map[string]any{}, same); err != nil {
 		t.Errorf("old site: %v", err)
 	}
 }

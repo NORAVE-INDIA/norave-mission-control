@@ -86,9 +86,9 @@ func seoFlat(s SEO, out map[string]any) {
 // guardedSwitches are the SEO switches only owners and admins change (ai.manage).
 var guardedSwitches = []string{"ai_training_off", "feed_off"}
 
-// aiSwitchAllowed keeps each guarded switch as it is when a save leaves it out, and refuses a save that flips one by
+// guardedSwitchesAllowed keeps each guarded switch as it is when a save leaves it out, and refuses a save that flips one by
 // someone without ai.manage. An editor saving the other SEO fields sends them unchanged, which is fine.
-func aiSwitchAllowed(actor Actor, base, parts map[string]any) error {
+func guardedSwitchesAllowed(actor Actor, base, parts map[string]any) error {
 	next, ok := parts["seo"].(map[string]any)
 	if !ok {
 		return nil

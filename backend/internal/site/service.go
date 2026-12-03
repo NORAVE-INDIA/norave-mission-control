@@ -537,7 +537,7 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 				return err
 			}
 		}
-		if err := aiSwitchAllowed(actor, base, parts); err != nil {
+		if err := guardedSwitchesAllowed(actor, base, parts); err != nil {
 			return err
 		}
 		payload := withHome(base, home)
