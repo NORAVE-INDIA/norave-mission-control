@@ -61,6 +61,8 @@ func SourceLabel(source, campaign string) string {
 		return "Google"
 	case "facebook", "fb":
 		return "Facebook"
+	case "ai":
+		return "AI assistants"
 	case "", "direct", "(direct)":
 		return "a typed address"
 	}
