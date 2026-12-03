@@ -36,8 +36,9 @@ describe("DateField", () => {
     render(<DateField label="To" value="2026-12-10" min="2026-12-05" max="2026-12-20" clearable onChange={onChange} />);
     await user.click(screen.getByRole("button", { name: /To: 10 Dec 2026/ }));
     await screen.findByRole("grid");
-    expect(screen.getByRole("button", { name: "4 Dec 2026" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "21 Dec 2026" })).toBeDisabled();
+    // A day may read "…, today" on the day the test runs, so the names match from the start.
+    expect(screen.getByRole("button", { name: /^4 Dec 2026/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^21 Dec 2026/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Previous month" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Clear" }));
     expect(onChange).toHaveBeenCalledWith("");
