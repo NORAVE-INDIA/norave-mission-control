@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"strings"
@@ -199,6 +200,61 @@ func TestBarcodesDatabase(t *testing.T) {
 		}
 		if n, err = svc.GiveInHouseToMissing(ctx, owner, p); err != nil || n != 0 {
 			t.Fatalf("a second run gives nothing: %d, %v", n, err)
+		}
+	})
+
+	t.Run("scan_sizes_in_order_saves_all_or_none", func(t *testing.T) {
+		// Codes no sequence reaches soon, different on every run.
+		code := func() string {
+			c, err := catalog.InHouseBarcode(800_000_000 + int64(rand.IntN(99_999_999)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return c
+		}
+		p := fx.product(t, mc, "draft", false)
+		s1, s2, s3 := fx.variant(t, p, "active", 0), fx.variant(t, p, "active", 0), fx.variant(t, p, "active", 0)
+		other := fx.variant(t, fx.product(t, mc, "draft", false), "active", 0)
+		c1, c2, c3 := code(), code(), code()
+		has := func(v string) bool {
+			var n int
+			if err := mc.QueryRow(ctx, "SELECT count(*)::int FROM catalog.barcodes WHERE variant_id = $1::uuid", v).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			return n == 1
+		}
+
+		// A code already on another size refuses the whole save, and names the size it was scanned for.
+		if _, err := svc.GiveBarcode(ctx, owner, s3, catalog.BarcodeInput{Code: c3}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := svc.GiveBarcodes(ctx, owner, p, []catalog.SizeBarcode{{VariantID: s1, Code: c1}, {VariantID: s2, Code: c3}})
+		wantProblem(t, err, http.StatusUnprocessableEntity, "BARCODE_TAKEN")
+		if has(s1) {
+			t.Fatal("a refused save keeps nothing, not even the sizes before the clash")
+		}
+		// The same code twice, another product's size, a size that has one, and a role without the right.
+		_, err = svc.GiveBarcodes(ctx, owner, p, []catalog.SizeBarcode{{VariantID: s1, Code: c1}, {VariantID: s2, Code: c1}})
+		wantProblem(t, err, http.StatusUnprocessableEntity, "BARCODE_TWICE")
+		_, err = svc.GiveBarcodes(ctx, owner, p, []catalog.SizeBarcode{{VariantID: other, Code: c1}})
+		wantProblem(t, err, http.StatusNotFound, "NOT_FOUND")
+		_, err = svc.GiveBarcodes(ctx, owner, p, []catalog.SizeBarcode{{VariantID: s3, Code: c1}})
+		wantProblem(t, err, http.StatusConflict, "HAS_BARCODE")
+		_, err = svc.GiveBarcodes(ctx, catalog.Actor{Name: "Test viewer", Role: "viewer"}, p, []catalog.SizeBarcode{{VariantID: s1, Code: c1}})
+		wantProblem(t, err, http.StatusForbidden, "FORBIDDEN")
+
+		got, err := svc.GiveBarcodes(ctx, catalog.Actor{Name: "Test operations", Role: "operations"}, p,
+			[]catalog.SizeBarcode{{VariantID: s1, Code: c1}, {VariantID: s2, Code: c2}})
+		if err != nil || len(got) != 2 || got[0].Code != c1 || got[1].Code != c2 || !has(s1) || !has(s2) {
+			t.Fatalf("save all: %+v, %v", got, err)
+		}
+		var audited int
+		if err := mc.QueryRow(ctx, `SELECT count(*)::int FROM admin.audit_log WHERE action = 'barcode.given' AND entity_id = ANY($1::text[])`,
+			[]string{s1, s2}).Scan(&audited); err != nil {
+			t.Fatal(err)
+		}
+		if audited != 2 {
+			t.Fatalf("one audit sentence per size, got %d", audited)
 		}
 	})
 }
