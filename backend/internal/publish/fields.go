@@ -36,6 +36,8 @@ var ProductFields = []Field{
 	{Key: "uses_colour", Label: "Uses colours", Kind: KindText, NoRestore: true},
 	{Key: "seo_title", Label: "Search title", Kind: KindText},
 	{Key: "seo_description", Label: "Search description", Kind: KindText},
+	{Key: "details", Label: "Details", Kind: KindText, NamesKey: "details_text"},
+	{Key: "questions", Label: "Questions", Kind: KindText, NamesKey: "questions_text"},
 	{Key: "hsn_code", Label: "HSN code", Kind: KindText},
 	{Key: "gst_rate_percent", Label: "GST rate", Kind: KindNumber},
 	{Key: "gst_over_rate_percent", Label: "GST rate above the price limit", Kind: KindNumber},

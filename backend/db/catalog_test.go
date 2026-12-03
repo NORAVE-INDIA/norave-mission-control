@@ -105,6 +105,8 @@ var publicColumns = []string{
 	"product_looks_v1.variants jsonb", "product_looks_v1.piece_product_ids uuid[]",
 	// 00025: a product's search title and description.
 	"product_seo_v1.id uuid", "product_seo_v1.seo_title text", "product_seo_v1.seo_description text",
+	// 00057: each live product's details and questions (Phase 2).
+	"product_story_v1.id uuid", "product_story_v1.details jsonb", "product_story_v1.questions jsonb",
 	"products_v1.id uuid", "products_v1.slug text", "products_v1.name text", "products_v1.description text",
 	"products_v1.updated_at timestamp with time zone",
 	// 00030: how the product is sold, added as the last column so the running store is not affected.

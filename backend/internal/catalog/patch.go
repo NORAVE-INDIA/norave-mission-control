@@ -57,33 +57,35 @@ func sellStateName(s string) string {
 // To add a product field: add it here, to productEdit, to textRules (or the number part of apply), to
 // editFields, to editFromRow and to params.
 type ProductPatch struct {
-	Version            int           `json:"version" validate:"required,min=1"`
-	Name               Field[string] `json:"name"`
-	Slug               Field[string] `json:"slug"`
-	Description        Field[string] `json:"description"`
-	SKUPrefix          Field[string] `json:"sku_prefix"`
-	SubBrandID         Field[string] `json:"sub_brand_id"`
-	UsesSize           Field[bool]   `json:"uses_size"`
-	UsesColour         Field[bool]   `json:"uses_colour"`
-	SellState          Field[string] `json:"sell_state"`
-	SEOTitle           Field[string] `json:"seo_title"`
-	SEODescription     Field[string] `json:"seo_description"`
-	HSNCode            Field[string] `json:"hsn_code"`
-	GSTRatePercent     Field[int]    `json:"gst_rate_percent"`
-	GSTOverRatePercent Field[int]    `json:"gst_over_rate_percent"`
-	GSTBandLimitPaise  Field[int64]  `json:"gst_band_limit_paise"`
-	AmazonASIN         Field[string] `json:"amazon_asin"`
-	CountryOfOrigin    Field[string] `json:"country_of_origin"`
-	MakerKind          Field[string] `json:"maker_kind"`
-	MakerName          Field[string] `json:"maker_name"`
-	MakerAddress       Field[string] `json:"maker_address"`
-	NetQuantityCount   Field[int]    `json:"net_quantity_count"`
-	NetQuantityUnit    Field[string] `json:"net_quantity_unit"`
-	MadeMonth          Field[string] `json:"made_month"`
-	MadeKind           Field[string] `json:"made_kind"`
-	CareName           Field[string] `json:"care_name"`
-	CarePhone          Field[string] `json:"care_phone"`
-	CareEmail          Field[string] `json:"care_email"`
+	Version            int               `json:"version" validate:"required,min=1"`
+	Name               Field[string]     `json:"name"`
+	Slug               Field[string]     `json:"slug"`
+	Description        Field[string]     `json:"description"`
+	SKUPrefix          Field[string]     `json:"sku_prefix"`
+	SubBrandID         Field[string]     `json:"sub_brand_id"`
+	UsesSize           Field[bool]       `json:"uses_size"`
+	UsesColour         Field[bool]       `json:"uses_colour"`
+	SellState          Field[string]     `json:"sell_state"`
+	SEOTitle           Field[string]     `json:"seo_title"`
+	SEODescription     Field[string]     `json:"seo_description"`
+	HSNCode            Field[string]     `json:"hsn_code"`
+	GSTRatePercent     Field[int]        `json:"gst_rate_percent"`
+	GSTOverRatePercent Field[int]        `json:"gst_over_rate_percent"`
+	GSTBandLimitPaise  Field[int64]      `json:"gst_band_limit_paise"`
+	AmazonASIN         Field[string]     `json:"amazon_asin"`
+	CountryOfOrigin    Field[string]     `json:"country_of_origin"`
+	MakerKind          Field[string]     `json:"maker_kind"`
+	MakerName          Field[string]     `json:"maker_name"`
+	MakerAddress       Field[string]     `json:"maker_address"`
+	NetQuantityCount   Field[int]        `json:"net_quantity_count"`
+	NetQuantityUnit    Field[string]     `json:"net_quantity_unit"`
+	MadeMonth          Field[string]     `json:"made_month"`
+	MadeKind           Field[string]     `json:"made_kind"`
+	CareName           Field[string]     `json:"care_name"`
+	CarePhone          Field[string]     `json:"care_phone"`
+	CareEmail          Field[string]     `json:"care_email"`
+	Details            Field[[]Detail]   `json:"details"`
+	Questions          Field[[]Question] `json:"questions"`
 }
 
 // productEdit is the working copy of a product's editable fields. Empty text means not set. The json names are
@@ -117,6 +119,9 @@ type productEdit struct {
 	GSTOver         *int   `json:"gst_over_rate_percent"`
 	NetCount        *int   `json:"net_quantity_count"`
 	BandLimit       *int64 `json:"gst_band_limit_paise"`
+	// Details and Questions (Phase 2) are the product's facts and questions, always lists.
+	Details   []Detail   `json:"details"`
+	Questions []Question `json:"questions"`
 }
 
 func percentOf(bp *int32) *int {
@@ -143,6 +148,7 @@ func editFromRow(r dbq.CatalogProduct) productEdit {
 		NetUnit: deref(r.NetQuantityUnit), MadeKind: deref(r.MadeKind), CareName: deref(r.CareName), CarePhone: deref(r.CarePhone),
 		CareEmail: deref(r.CareEmail), UsesSize: r.UsesSize, UsesColour: r.UsesColour, LookbookEnabled: r.LookbookEnabled, SellState: r.SellState,
 		GSTRate: percentOf(r.GstRateBp), GSTOver: percentOf(r.GstOverRateBp), NetCount: intOf(r.NetQuantityCount), BandLimit: r.GstBandLimitPaise,
+		Details: detailsOf(r.Details), Questions: questionsOf(r.Questions),
 	}
 	if r.MadeOn.Valid {
 		e.MadeMonth = r.MadeOn.Time.Format("2006-01")
@@ -180,6 +186,7 @@ func (e productEdit) params(id string) dbq.UpdateProductParams {
 		MakerAddress: nilIfEmpty(e.MakerAddress), NetQuantityCount: countOf(e.NetCount), NetQuantityUnit: nilIfEmpty(e.NetUnit),
 		MadeOn: madeOn, MadeKind: nilIfEmpty(e.MadeKind), CareName: nilIfEmpty(e.CareName), CarePhone: nilIfEmpty(e.CarePhone),
 		CareEmail: nilIfEmpty(e.CareEmail), LookbookEnabled: e.LookbookEnabled, SellState: e.SellState,
+		Details: storyJSON(e.Details), Questions: storyJSON(e.Questions),
 	}
 }
 
@@ -214,6 +221,8 @@ var editFields = []struct {
 	{"care_name", func(e *productEdit) any { return e.CareName }},
 	{"care_phone", func(e *productEdit) any { return e.CarePhone }},
 	{"care_email", func(e *productEdit) any { return e.CareEmail }},
+	{"details", func(e *productEdit) any { return e.Details }},
+	{"questions", func(e *productEdit) any { return e.Questions }},
 }
 
 // diffEdits returns the changed fields before and after, for the audit row.
@@ -386,6 +395,20 @@ func (e *productEdit) apply(p ProductPatch, now time.Time) map[string]string {
 		e.UsesColour = *p.UsesColour.Value
 	}
 	e.applyNumbers(p, bad)
+	if p.Details.Set {
+		var in []Detail
+		if p.Details.Value != nil {
+			in = *p.Details.Value
+		}
+		e.Details = checkDetails(in, bad) // a refused list fails the whole patch, so nothing half saves
+	}
+	if p.Questions.Set {
+		var in []Question
+		if p.Questions.Value != nil {
+			in = *p.Questions.Value
+		}
+		e.Questions = checkQuestions(in, bad)
+	}
 	return bad
 }
 

@@ -409,6 +409,8 @@ type CatalogProduct struct {
 	ArchivedAt        *time.Time  `json:"archived_at"`
 	LookbookEnabled   bool        `json:"lookbook_enabled"`
 	SellState         string      `json:"sell_state"`
+	Details           []byte      `json:"details"`
+	Questions         []byte      `json:"questions"`
 }
 
 type CatalogProductImage struct {
@@ -537,6 +539,12 @@ type CatalogPublicProductSeoV1 struct {
 	ID             string  `json:"id"`
 	SeoTitle       *string `json:"seo_title"`
 	SeoDescription *string `json:"seo_description"`
+}
+
+type CatalogPublicProductStoryV1 struct {
+	ID        string `json:"id"`
+	Details   []byte `json:"details"`
+	Questions []byte `json:"questions"`
 }
 
 type CatalogPublicProductsV1 struct {
