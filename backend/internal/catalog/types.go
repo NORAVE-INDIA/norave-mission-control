@@ -71,6 +71,8 @@ type Variant struct {
 	NextChange        *NextChangeView `json:"next_change"`
 	// Barcode is the size's active barcode, or nil when it has none yet (S17a).
 	Barcode *BarcodeView `json:"barcode"`
+	// LabelsPrinted is how many barcode stickers this size has had printed (S17c).
+	LabelsPrinted int `json:"labels_printed"`
 }
 
 // Options are the typed Size and Colour values.

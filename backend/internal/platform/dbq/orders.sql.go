@@ -1062,11 +1062,14 @@ SELECT l.product_name, l.sku, l.size, l.colour, l.quantity,
        COALESCE(v.product_id::text, '')::text AS product_id,
        v.mrp_paise,
        p.net_quantity_count, p.net_quantity_unit, p.made_on, p.made_kind, p.maker_name, p.maker_address,
-       COALESCE(p.country_of_origin, '')::text AS country_of_origin, p.care_name, p.care_phone, p.care_email
+       COALESCE(p.country_of_origin, '')::text AS country_of_origin, p.care_name, p.care_phone, p.care_email,
+       -- The size's barcode today (S17c), so the box label scans in Mission Control.
+       COALESCE(bc.code, '')::text AS barcode
 FROM commerce.order_lines l
 LEFT JOIN catalog.batches b ON b.id = l.batch_id
 LEFT JOIN catalog.variants v ON v.id = l.variant_id
 LEFT JOIN catalog.products p ON p.id = v.product_id
+LEFT JOIN catalog.barcodes bc ON bc.variant_id = l.variant_id AND bc.status = 'active'
 WHERE l.order_id = $1::uuid
 ORDER BY l.created_at, l.id
 `
@@ -1091,6 +1094,7 @@ type OrderPieceLabelsRow struct {
 	CareName         *string     `json:"care_name"`
 	CarePhone        *string     `json:"care_phone"`
 	CareEmail        *string     `json:"care_email"`
+	Barcode          string      `json:"barcode"`
 }
 
 // What each piece's own label prints (13c-5, Legal Metrology): the line as bought, the variant's MRP today (none means
@@ -1125,6 +1129,7 @@ func (q *Queries) OrderPieceLabels(ctx context.Context, orderID string) ([]Order
 			&i.CareName,
 			&i.CarePhone,
 			&i.CareEmail,
+			&i.Barcode,
 		); err != nil {
 			return nil, err
 		}

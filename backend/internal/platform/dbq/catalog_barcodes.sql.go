@@ -142,6 +142,84 @@ func (q *Queries) InsertInhouseBarcode(ctx context.Context, arg InsertInhouseBar
 	return items, nil
 }
 
+const insertLabelPrint = `-- name: InsertLabelPrint :exec
+INSERT INTO catalog.label_prints (variant_id, copies, sheet, printed_by, printed_by_label)
+VALUES ($1::uuid, $2::int, $3::text, $4::uuid, $5::text)
+`
+
+type InsertLabelPrintParams struct {
+	VariantID      string  `json:"variant_id"`
+	Copies         int32   `json:"copies"`
+	Sheet          string  `json:"sheet"`
+	PrintedBy      *string `json:"printed_by"`
+	PrintedByLabel string  `json:"printed_by_label"`
+}
+
+// One size's stickers in a print, written down so the Sizes table shows how many labels it has had.
+func (q *Queries) InsertLabelPrint(ctx context.Context, arg InsertLabelPrintParams) error {
+	_, err := q.db.Exec(ctx, insertLabelPrint,
+		arg.VariantID,
+		arg.Copies,
+		arg.Sheet,
+		arg.PrintedBy,
+		arg.PrintedByLabel,
+	)
+	return err
+}
+
+const labelSizes = `-- name: LabelSizes :many
+SELECT v.id, v.sku, v.size, v.colour, v.status, v.mrp_paise, b.code AS barcode
+FROM catalog.variants v
+LEFT JOIN catalog.barcodes b ON b.variant_id = v.id AND b.status = 'active'
+WHERE v.product_id = $1::uuid AND v.id = ANY($2::uuid[])
+ORDER BY v.position, v.created_at, v.id
+`
+
+type LabelSizesParams struct {
+	ProductID  string   `json:"product_id"`
+	VariantIds []string `json:"variant_ids"`
+}
+
+type LabelSizesRow struct {
+	ID       string  `json:"id"`
+	Sku      string  `json:"sku"`
+	Size     string  `json:"size"`
+	Colour   string  `json:"colour"`
+	Status   string  `json:"status"`
+	MrpPaise *int64  `json:"mrp_paise"`
+	Barcode  *string `json:"barcode"`
+}
+
+// The sizes of one product a label print asks for (S17c): what each sticker shows, its MRP today and its active
+// barcode. A size of another product never comes back, so the print refuses it.
+func (q *Queries) LabelSizes(ctx context.Context, arg LabelSizesParams) ([]LabelSizesRow, error) {
+	rows, err := q.db.Query(ctx, labelSizes, arg.ProductID, arg.VariantIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LabelSizesRow{}
+	for rows.Next() {
+		var i LabelSizesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sku,
+			&i.Size,
+			&i.Colour,
+			&i.Status,
+			&i.MrpPaise,
+			&i.Barcode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nextInhouseBarcode = `-- name: NextInhouseBarcode :one
 SELECT nextval('catalog.inhouse_barcode_seq')::bigint
 `

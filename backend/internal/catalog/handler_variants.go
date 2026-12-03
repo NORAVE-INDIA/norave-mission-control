@@ -1,7 +1,9 @@
 package catalog
 
 import (
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -216,6 +218,26 @@ func (h *handler) adjustStock(w http.ResponseWriter, r *http.Request) {
 	httpapi.JSON(w, http.StatusOK, res)
 }
 
+type receiveBody struct {
+	Items []ReceiveItem `json:"items" validate:"required,min=1,max=200,dive"`
+}
+
+// receiveStock saves Stock in by scanning: every counted size's pieces in one go (S17).
+func (h *handler) receiveStock(w http.ResponseWriter, r *http.Request) {
+	var req receiveBody
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	out, err := h.s.ReceiveStock(ctx, actorOf(r), req.Items, strings.TrimSpace(r.Header.Get("Idempotency-Key")))
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, out)
+}
+
 type barcodeBody struct {
 	Code    string `json:"code" validate:"max=40"`
 	InHouse bool   `json:"inhouse"`
@@ -253,6 +275,56 @@ func (h *handler) giveInHouseToMissing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpapi.JSON(w, http.StatusOK, map[string]int{"given": n})
+}
+
+type sizeBarcodesBody struct {
+	Sizes []SizeBarcode `json:"sizes" validate:"required,min=1,max=100,dive"`
+}
+
+// giveBarcodes saves Scan sizes in order: every scanned size of one product in one go.
+func (h *handler) giveBarcodes(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "product")
+	if !ok {
+		return
+	}
+	var req sizeBarcodesBody
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	out, err := h.s.GiveBarcodes(ctx, actorOf(r), id, req.Sizes)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]any{"barcodes": out})
+}
+
+// printLabels answers the barcode stickers of the chosen sizes as a PDF (S17c).
+func (h *handler) printLabels(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "product")
+	if !ok {
+		return
+	}
+	var req LabelRequest
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	out, err := h.s.PrintLabels(ctx, actorOf(r), id, req)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", out.FileName))
+	w.Header().Set("Content-Length", strconv.Itoa(len(out.Bytes)))
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(out.Bytes)
 }
 
 func (h *handler) lookupBarcode(w http.ResponseWriter, r *http.Request) {

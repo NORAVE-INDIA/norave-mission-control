@@ -66,6 +66,8 @@ export const variantSchema = z.object({
   next_change: nextChangeSchema.nullish(),
   /** The size's active barcode (S17a), or none yet. */
   barcode: z.object({ code: z.string(), kind: z.string() }).nullish(),
+  /** How many barcode stickers this size has had printed (S17c). */
+  labels_printed: z.number().default(0),
 });
 export type Variant = z.infer<typeof variantSchema>;
 
@@ -200,6 +202,7 @@ export const stockAdjustedSchema = z.object({ stock_on_hand: z.number(), delta: 
 
 export const barcodeGivenSchema = z.object({ code: z.string(), kind: z.string() });
 export const barcodesGivenSchema = z.object({ given: z.number() });
+export const barcodesSavedSchema = z.object({ barcodes: z.array(barcodeGivenSchema) });
 
 /** Who a barcode belongs to (S17b Find). */
 export const barcodeLookupSchema = z.object({

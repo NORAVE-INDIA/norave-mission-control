@@ -12,6 +12,9 @@
   --color-foreground: var(--foreground);
   --color-ink: var(--ink);
   --color-qr: var(--qr-background);
+  --color-label-paper: var(--label-paper);
+  --color-label-ink: var(--label-ink);
+  --color-label-grey: var(--label-grey);
   --color-badge: var(--badge);
   --color-brand-grey: var(--brand-grey);
   --color-surface: var(--surface);

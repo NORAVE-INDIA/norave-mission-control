@@ -2,17 +2,28 @@
 
 import { CameraOff, FlipHorizontal2 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ease } from "@/lib/motion";
+import { pushScanTarget } from "@/lib/scan/handheld";
 import { createReadGate, mirrorFor } from "@/lib/scan/read-gate";
 import { getDetector, readFrame, type Detector } from "@/lib/scan/reader";
 import { cn } from "@/lib/utils";
 
-type Props = { open: boolean; onClose: () => void; onRead: (code: string) => void; title?: string };
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  onRead: (code: string) => void;
+  title?: string;
+  description?: string;
+  /** Shown under the camera while it is open (Scan sizes in order puts its progress and Save here). */
+  children?: ReactNode;
+  /** False turns the camera off while the dialog stays open (nothing left to read); true starts it again. */
+  reading?: boolean;
+};
 
 type Status = "starting" | "live" | "paused" | "denied" | "busy" | "none" | "insecure" | "failed" | "reader";
 
@@ -70,15 +81,32 @@ function statusOf(e: unknown): Status {
  * after two matching frames with a valid last digit. The view of a camera facing the person is flipped like a mirror;
  * the reader always reads the picture the right way round.
  */
-export function BarcodeScanner({ open, onClose, onRead, title = "Scan barcode" }: Props) {
+export function BarcodeScanner({ open, onClose, onRead, title = "Scan barcode", description = "Hold the barcode inside the frame. It reads by itself.", children, reading = true }: Props) {
+  // A handheld scanner's code goes to the scanner that is open, the same as a camera read (Phase 1).
+  const readRef = useRef(onRead);
+  useEffect(() => {
+    readRef.current = onRead;
+  });
+  // While it waits (reading off, for example during Save) a scan is held back here, never sent to the page beneath.
+  const readingRef = useRef(reading);
+  useEffect(() => {
+    readingRef.current = reading;
+  });
+  useEffect(() => {
+    if (!open) return;
+    return pushScanTarget((code) => {
+      if (readingRef.current) readRef.current(code);
+    });
+  }, [open]);
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="gap-3 sm:max-w-md">
         <DialogHeader className="pr-8">
           <DialogTitle className="font-display text-lg">{title}</DialogTitle>
-          <DialogDescription>Hold the barcode inside the frame. It reads by itself.</DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        {open ? <ScannerBody onRead={onRead} /> : null}
+        {open && reading ? <ScannerBody onRead={onRead} /> : null}
+        {open ? children : null}
       </DialogContent>
     </Dialog>
   );

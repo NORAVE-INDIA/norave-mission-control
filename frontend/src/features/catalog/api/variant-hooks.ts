@@ -4,13 +4,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { z } from "zod";
 
-import { apiGet, apiSend, noContent } from "@/lib/api/client";
+import { apiDownload, apiGet, apiSend, noContent, saveDownload } from "@/lib/api/client";
 
-import { variantKeys } from "./keys";
+import { productKeys, variantKeys } from "./keys";
 import { refreshProduct } from "./hooks";
 import {
   barcodeGivenSchema,
   barcodesGivenSchema,
+  barcodesSavedSchema,
   generateResultSchema,
   movementListSchema,
   priceCreatedSchema,
@@ -67,6 +68,43 @@ export function useGiveInHouseBarcodes(productId: string) {
   return useMutation({
     mutationFn: () => apiSend("POST", `/v1/products/${enc(productId)}/barcodes/inhouse`, {}, barcodesGivenSchema),
     onSettled: () => refreshProduct(qc, productId),
+  });
+}
+
+/** Scan sizes in order: every scanned size's barcode in one save, all or none. */
+export function useGiveBarcodes(productId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (sizes: { variant_id: string; code: string }[]) => apiSend("POST", `/v1/products/${enc(productId)}/barcodes`, { sizes }, barcodesSavedSchema),
+    onSettled: () => refreshProduct(qc, productId),
+  });
+}
+
+export type LabelSheet = "a4" | "roll";
+export type LabelShow = "full" | "code" | "bars";
+export type LabelPrint = { sheet: LabelSheet; show: LabelShow; skip: number; sizes: { variant_id: string; copies: number }[] };
+
+/** Prints barcode stickers (S17c) and hands the PDF to the browser; each size's print is written down. */
+export function usePrintLabels(productId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: LabelPrint) => saveDownload(await apiDownload(`/v1/products/${enc(productId)}/labels`, body)),
+    onSettled: () => refreshProduct(qc, productId),
+  });
+}
+
+const receivedSchema = z.object({ pieces: z.number() });
+
+/**
+ * Stock in by scanning (S17): every counted size's pieces in one save. The key stays the same for one count, so a
+ * retried save adds nothing twice.
+ */
+export function useReceiveStock() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, items }: { key: string; items: { variant_id: string; quantity: number }[] }) =>
+      apiSend("POST", "/v1/stock/receive", { items }, receivedSchema, { headers: { "Idempotency-Key": key } }),
+    onSettled: () => qc.invalidateQueries({ queryKey: productKeys.all }),
   });
 }
 

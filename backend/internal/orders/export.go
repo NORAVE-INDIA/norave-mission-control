@@ -45,6 +45,9 @@ var exportStatus = map[string]string{
 	"delivered": "Delivered", "cancelled": "Cancelled", "returned": "Returned", "refunded": "Refunded",
 }
 
+// StatusText is an order's status in the words the screens use ("On its way"), for other parts that show an order.
+func StatusText(status string) string { return exportStatus[status] }
+
 var exportMethod = map[string]string{
 	"test": "Simulator", "upi": "UPI", "card": "Card", "netbanking": "Netbanking", "wallet": "Wallet", "emi": "EMI", "paylater": "Pay later",
 }

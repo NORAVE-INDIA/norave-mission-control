@@ -13,6 +13,7 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
@@ -182,6 +183,93 @@ func (s *Service) GiveInHouseToMissing(ctx context.Context, actor Actor, product
 	return n, nil
 }
 
+// SizeBarcode is one size's code in Scan sizes in order.
+type SizeBarcode struct {
+	VariantID string `json:"variant_id" validate:"required,uuid"`
+	Code      string `json:"code" validate:"required,max=40"`
+}
+
+// maxSizesPerSave caps one Scan sizes in order save; a product never has this many sizes.
+const maxSizesPerSave = 100
+
+// GiveBarcodes saves the codes scanned in Scan sizes in order (S17a) for sizes of one product, in one save: all of them
+// or none. A size that already has a barcode, another product's size, an archived size, the same code twice or a code on
+// another size refuses the whole save and names the size, so nothing is ever overwritten. It answers the saved codes in
+// the order given.
+func (s *Service) GiveBarcodes(ctx context.Context, actor Actor, productID string, sizes []SizeBarcode) ([]BarcodeView, error) {
+	if !auth.Can(actor.Role, auth.PermBarcodesAssign) {
+		return nil, errNoAssign
+	}
+	if len(sizes) == 0 || len(sizes) > maxSizesPerSave {
+		return nil, unprocessable("BAD_SIZES", "sizes", "Scan at least one size before saving.")
+	}
+	codes := make([]string, len(sizes))
+	seenCode, seenSize := map[string]bool{}, map[string]bool{}
+	for i, sz := range sizes {
+		c, err := NormalizeBarcode(sz.Code)
+		if err != nil {
+			return nil, unprocessable("BAD_BARCODE", "code", BarcodeMessage(err))
+		}
+		if !auth.IsUUID(sz.VariantID) || seenSize[sz.VariantID] {
+			return nil, unprocessable("BAD_SIZES", "sizes", "Each size can be scanned once in a save.")
+		}
+		if seenCode[c] {
+			return nil, unprocessable("BARCODE_TWICE", "code", "The same barcode was scanned for two sizes. Each size needs its own.")
+		}
+		seenCode[c], seenSize[sz.VariantID], codes[i] = true, true, c
+	}
+	out := make([]BarcodeView, 0, len(sizes))
+	failed := "" // the size whose code was refused, named in the answer
+	productName := ""
+	err := s.inTx(ctx, func(q *dbq.Queries) error {
+		// Product first, then its sizes: the lock order every product level write uses.
+		prod, err := lockProduct(ctx, q, productID)
+		if err != nil {
+			return err
+		}
+		if prod.Status == "archived" {
+			return errArchivedProduct
+		}
+		productName = prod.Name
+		for i, sz := range sizes {
+			owner, err := q.VariantProductID(ctx, sz.VariantID)
+			if noRows(err) || (err == nil && owner != productID) {
+				return notFound("variant")
+			}
+			if err != nil {
+				return err
+			}
+			v, err := q.LockVariant(ctx, sz.VariantID)
+			if err != nil {
+				return err
+			}
+			failed = sizeName(v.Size, v.Colour)
+			if v.Status != "active" {
+				return problem(http.StatusConflict, "VARIANT_ARCHIVED", failed+" is archived. Restore it to give it a barcode.")
+			}
+			b, err := s.giveOne(ctx, q, actor, prod.Name, v.ID, v.Sku, v.Size, v.Colour, codes[i])
+			if err != nil {
+				return err
+			}
+			out = append(out, b)
+		}
+		return nil
+	})
+	if err != nil {
+		var taken errTaken
+		if errors.As(err, &taken) {
+			return nil, s.takenProblem(ctx, taken.code, failed)
+		}
+		var p *httpapi.Problem
+		if errors.As(err, &p) && p.Code == "HAS_BARCODE" {
+			return nil, problem(http.StatusConflict, "HAS_BARCODE", failed+" already has a barcode. Reload to see it, then scan the rest.")
+		}
+		return nil, err
+	}
+	slog.InfoContext(ctx, fmt.Sprintf("Barcodes given by %s to %d sizes of %s", actor.Name, len(out), productName), "product_id", productID)
+	return out, nil
+}
+
 // giveOne saves one barcode inside the caller's transaction, with its audit row. An empty code makes an in-house one.
 func (s *Service) giveOne(ctx context.Context, q *dbq.Queries, actor Actor, product, variantID, sku, size, colour, code string) (BarcodeView, error) {
 	var by *string
@@ -248,13 +336,14 @@ func isPgCode(err error, code string) bool {
 func (s *Service) explain(ctx context.Context, err error) error {
 	var taken errTaken
 	if errors.As(err, &taken) {
-		return s.takenProblem(ctx, taken.code)
+		return s.takenProblem(ctx, taken.code, "")
 	}
 	return err
 }
 
-// takenProblem says which size already holds a code. Called only after the failed transaction has ended.
-func (s *Service) takenProblem(ctx context.Context, code string) error {
+// takenProblem says which size already holds a code; forSize names the size it was scanned for, when there were many.
+// Called only after the failed transaction has ended.
+func (s *Service) takenProblem(ctx context.Context, code, forSize string) error {
 	msg := "This barcode is already on another size. Each size needs its own."
 	if o, err := s.LookupBarcode(ctx, code); err == nil {
 		msg = fmt.Sprintf("This barcode is already on %s, %s. Each size needs its own.", o.ProductName, sizeName(o.Size, o.Colour))
@@ -263,6 +352,9 @@ func (s *Service) takenProblem(ctx context.Context, code string) error {
 		}
 	} else if !errors.Is(err, context.Canceled) {
 		slog.WarnContext(ctx, "Could not say which size holds a barcode", "error", err)
+	}
+	if forSize != "" {
+		msg = forSize + ": " + msg
 	}
 	return unprocessable("BARCODE_TAKEN", "code", msg)
 }

@@ -51,6 +51,19 @@ describe("BarcodeScanner", () => {
     expect(track.stop).toHaveBeenCalled();
   });
 
+  it("turns the camera off while there is nothing to read, keeps what is shown under it, and starts again", async () => {
+    const { stream, track } = fakeStream();
+    camera(() => Promise.resolve(stream));
+    const { rerender } = render(<BarcodeScanner open onClose={() => {}} onRead={() => {}}>Every size is read</BarcodeScanner>);
+    await waitFor(() => expect(screen.getByLabelText("Camera view")).toBeInTheDocument());
+    await act(async () => rerender(<BarcodeScanner open reading={false} onClose={() => {}} onRead={() => {}}>Every size is read</BarcodeScanner>));
+    expect(track.stop).toHaveBeenCalled();
+    expect(screen.queryByLabelText("Camera view")).not.toBeInTheDocument();
+    expect(screen.getByText("Every size is read")).toBeInTheDocument();
+    await act(async () => rerender(<BarcodeScanner open onClose={() => {}} onRead={() => {}}>Every size is read</BarcodeScanner>));
+    expect(await screen.findByLabelText("Camera view")).toBeInTheDocument();
+  });
+
   it("a camera that answers after the scanner closed is stopped at once, so its light never stays on", async () => {
     const { stream, track } = fakeStream();
     let answer: (s: MediaStream) => void = () => {};

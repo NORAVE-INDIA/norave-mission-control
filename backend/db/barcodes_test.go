@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"strings"
@@ -201,6 +202,149 @@ func TestBarcodesDatabase(t *testing.T) {
 			t.Fatalf("a second run gives nothing: %d, %v", n, err)
 		}
 	})
+
+	t.Run("scan_sizes_in_order_saves_all_or_none", func(t *testing.T) {
+		// Codes no sequence reaches soon, different on every run.
+		code := func() string {
+			c, err := catalog.InHouseBarcode(800_000_000 + int64(rand.IntN(99_999_999)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return c
+		}
+		p := fx.product(t, mc, "draft", false)
+		s1, s2, s3 := fx.variant(t, p, "active", 0), fx.variant(t, p, "active", 0), fx.variant(t, p, "active", 0)
+		other := fx.variant(t, fx.product(t, mc, "draft", false), "active", 0)
+		c1, c2, c3 := code(), code(), code()
+		has := func(v string) bool {
+			var n int
+			if err := mc.QueryRow(ctx, "SELECT count(*)::int FROM catalog.barcodes WHERE variant_id = $1::uuid", v).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			return n == 1
+		}
+
+		// A code already on another size refuses the whole save, and names the size it was scanned for.
+		if _, err := svc.GiveBarcode(ctx, owner, s3, catalog.BarcodeInput{Code: c3}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := svc.GiveBarcodes(ctx, owner, p, []catalog.SizeBarcode{{VariantID: s1, Code: c1}, {VariantID: s2, Code: c3}})
+		wantProblem(t, err, http.StatusUnprocessableEntity, "BARCODE_TAKEN")
+		if has(s1) {
+			t.Fatal("a refused save keeps nothing, not even the sizes before the clash")
+		}
+		// The same code twice, another product's size, a size that has one, and a role without the right.
+		_, err = svc.GiveBarcodes(ctx, owner, p, []catalog.SizeBarcode{{VariantID: s1, Code: c1}, {VariantID: s2, Code: c1}})
+		wantProblem(t, err, http.StatusUnprocessableEntity, "BARCODE_TWICE")
+		_, err = svc.GiveBarcodes(ctx, owner, p, []catalog.SizeBarcode{{VariantID: other, Code: c1}})
+		wantProblem(t, err, http.StatusNotFound, "NOT_FOUND")
+		_, err = svc.GiveBarcodes(ctx, owner, p, []catalog.SizeBarcode{{VariantID: s3, Code: c1}})
+		wantProblem(t, err, http.StatusConflict, "HAS_BARCODE")
+		_, err = svc.GiveBarcodes(ctx, catalog.Actor{Name: "Test viewer", Role: "viewer"}, p, []catalog.SizeBarcode{{VariantID: s1, Code: c1}})
+		wantProblem(t, err, http.StatusForbidden, "FORBIDDEN")
+
+		got, err := svc.GiveBarcodes(ctx, catalog.Actor{Name: "Test operations", Role: "operations"}, p,
+			[]catalog.SizeBarcode{{VariantID: s1, Code: c1}, {VariantID: s2, Code: c2}})
+		if err != nil || len(got) != 2 || got[0].Code != c1 || got[1].Code != c2 || !has(s1) || !has(s2) {
+			t.Fatalf("save all: %+v, %v", got, err)
+		}
+		var audited int
+		if err := mc.QueryRow(ctx, `SELECT count(*)::int FROM admin.audit_log WHERE action = 'barcode.given' AND entity_id = ANY($1::text[])`,
+			[]string{s1, s2}).Scan(&audited); err != nil {
+			t.Fatal(err)
+		}
+		if audited != 2 {
+			t.Fatalf("one audit sentence per size, got %d", audited)
+		}
+	})
+	t.Run("print_labels_writes_each_size_down", func(t *testing.T) {
+		var got []catalog.SizeLabel
+		printer := svc.WithLabelPrinter(func(_ context.Context, labels []catalog.SizeLabel, _ catalog.LabelLayout) ([]byte, error) {
+			got = labels
+			return []byte("%PDF-test"), nil
+		})
+		p := fx.product(t, mc, "draft", false)
+		m, l := fx.variant(t, p, "active", 3), fx.variant(t, p, "active", 0)
+		if _, err := svc.GiveBarcode(ctx, owner, m, catalog.BarcodeInput{InHouse: true}); err != nil {
+			t.Fatal(err)
+		}
+		req := func(sizes ...catalog.LabelCopies) catalog.LabelRequest {
+			return catalog.LabelRequest{Sheet: "a4", Sizes: sizes}
+		}
+		// A size with no barcode refuses the whole print, and nothing is written down.
+		_, err := printer.PrintLabels(ctx, owner, p, req(catalog.LabelCopies{VariantID: m, Copies: 2}, catalog.LabelCopies{VariantID: l, Copies: 1}))
+		wantProblem(t, err, http.StatusUnprocessableEntity, "NO_BARCODE")
+		_, err = printer.PrintLabels(ctx, catalog.Actor{Name: "Test viewer", Role: "viewer"}, p, req(catalog.LabelCopies{VariantID: m, Copies: 1}))
+		wantProblem(t, err, http.StatusForbidden, "FORBIDDEN")
+		other := fx.variant(t, fx.product(t, mc, "draft", false), "active", 0)
+		_, err = printer.PrintLabels(ctx, owner, p, req(catalog.LabelCopies{VariantID: other, Copies: 1}))
+		wantProblem(t, err, http.StatusNotFound, "NOT_FOUND")
+
+		out, err := printer.PrintLabels(ctx, catalog.Actor{Name: "Test operations", Role: "operations"}, p, req(catalog.LabelCopies{VariantID: m, Copies: 3}))
+		if err != nil || string(out.Bytes) != "%PDF-test" || len(got) != 3 || got[0].Barcode == "" || got[0].MRPPaise != 199900 {
+			t.Fatalf("print: %+v %v %+v", out, err, got)
+		}
+		if _, err := printer.PrintLabels(ctx, owner, p, req(catalog.LabelCopies{VariantID: m, Copies: 2})); err != nil {
+			t.Fatal(err)
+		}
+		var printed, audited int
+		if err := mc.QueryRow(ctx, "SELECT COALESCE(sum(copies), 0)::int FROM catalog.label_prints WHERE variant_id = $1::uuid", m).Scan(&printed); err != nil {
+			t.Fatal(err)
+		}
+		if err := mc.QueryRow(ctx, "SELECT count(*)::int FROM admin.audit_log WHERE action = 'labels.printed' AND entity_id = $1", m).Scan(&audited); err != nil {
+			t.Fatal(err)
+		}
+		if printed != 5 || audited != 2 {
+			t.Fatalf("want 5 labels over 2 prints written down, got %d labels, %d audit rows", printed, audited)
+		}
+		// No MRP: the full label asks for it, the barcode and SKU print without it. An id in capitals is the same size.
+		if _, err := fx.mig.Exec(ctx, "UPDATE catalog.variants SET mrp_paise = NULL WHERE id = $1::uuid", m); err != nil {
+			t.Fatal(err)
+		}
+		_, err = printer.PrintLabels(ctx, owner, p, req(catalog.LabelCopies{VariantID: m, Copies: 1}))
+		wantProblem(t, err, http.StatusUnprocessableEntity, "NO_MRP")
+		code := req(catalog.LabelCopies{VariantID: strings.ToUpper(m), Copies: 1})
+		code.Show = "code"
+		if _, err := printer.PrintLabels(ctx, owner, p, code); err != nil || len(got) != 1 {
+			t.Fatalf("barcode and SKU only, no MRP needed: %v %d", err, len(got))
+		}
+		wantCode(t, execErr(ctx, mc, "UPDATE catalog.label_prints SET copies = 1 WHERE variant_id = $1::uuid", m), "42501")
+		wantCode(t, execErr(ctx, mc, "DELETE FROM catalog.label_prints WHERE variant_id = $1::uuid", m), "42501")
+	})
+
+	t.Run("stock_in_adds_every_size_or_none", func(t *testing.T) {
+		p := fx.product(t, mc, "draft", false)
+		a, b := fx.variant(t, p, "active", 2), fx.variant(t, p, "active", 0)
+		ops := catalog.Actor{Name: "Test operations", Role: "operations"}
+		key := randUUID()
+		items := []catalog.ReceiveItem{{VariantID: a, Quantity: 3}, {VariantID: strings.ToUpper(b), Quantity: 1}}
+		// A size that is not there refuses the whole save: nothing is added to the others.
+		_, err := svc.ReceiveStock(ctx, ops, append(items, catalog.ReceiveItem{VariantID: randUUID(), Quantity: 1}), randUUID())
+		wantProblem(t, err, http.StatusNotFound, "NOT_FOUND")
+		if onHand(t, mc, a) != 2 {
+			t.Fatal("a refused stock in changes nothing")
+		}
+		_, err = svc.ReceiveStock(ctx, catalog.Actor{Name: "Test viewer", Role: "viewer"}, items, key)
+		wantProblem(t, err, http.StatusForbidden, "FORBIDDEN")
+		out, err := svc.ReceiveStock(ctx, ops, items, key)
+		if err != nil || out.Pieces != 4 || onHand(t, mc, a) != 5 || onHand(t, mc, b) != 1 {
+			t.Fatalf("stock in: %+v %v, now %d and %d", out, err, onHand(t, mc, a), onHand(t, mc, b))
+		}
+		// The same save sent again (a retry) adds nothing twice.
+		if _, err := svc.ReceiveStock(ctx, ops, items, key); err != nil || onHand(t, mc, a) != 5 || onHand(t, mc, b) != 1 {
+			t.Fatalf("a retried stock in added again: %v, now %d and %d", err, onHand(t, mc, a), onHand(t, mc, b))
+		}
+		// The same count with a changed number (its answer was lost, then one more scanned) is refused, never guessed.
+		_, err = svc.ReceiveStock(ctx, ops, []catalog.ReceiveItem{{VariantID: a, Quantity: 4}, {VariantID: b, Quantity: 1}}, key)
+		wantProblem(t, err, http.StatusConflict, "COUNT_CHANGED")
+		if onHand(t, mc, a) != 5 {
+			t.Fatal("a refused changed count adds nothing")
+		}
+		// An archived size takes no stock in.
+		gone := fx.variant(t, p, "archived", 0)
+		_, err = svc.ReceiveStock(ctx, ops, []catalog.ReceiveItem{{VariantID: gone, Quantity: 1}}, randUUID())
+		wantProblem(t, err, http.StatusConflict, "VARIANT_ARCHIVED")
+	})
 }
 
 func execErr(ctx context.Context, c *pgx.Conn, sql string, args ...any) error {
@@ -214,4 +358,5 @@ func wantProblem(t *testing.T, err error, status int, code string) {
 	if !errors.As(err, &p) || p.Status != status || p.Code != code {
 		t.Errorf("want %d %s, got %v", status, code, err)
 	}
+
 }

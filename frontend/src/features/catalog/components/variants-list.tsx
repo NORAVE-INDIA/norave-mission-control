@@ -1,5 +1,6 @@
 "use client";
 
+import { Printer, ScanBarcode } from "lucide-react";
 import { memo, useState } from "react";
 
 import { SortableList } from "@/components/shared/sortable-list";
@@ -10,6 +11,8 @@ import { errorMessage } from "@/lib/api/client";
 import type { Product, Variant } from "../api/schemas";
 import { useGiveInHouseBarcodes, useOrderVariants, useUpdateVariant } from "../api/variant-hooks";
 import { BARCODE_READ_ONLY } from "./barcode-cell";
+import { PrintLabelsDialog } from "./print-labels-dialog";
+import { ScanSizesDialog } from "./scan-sizes-dialog";
 import { VariantRow, variantName } from "./variant-row";
 
 type Props = { product: Product; disabled: boolean };
@@ -24,6 +27,9 @@ export const VariantsList = memo(function VariantsList({ product, disabled }: Pr
   const order = useOrderVariants(product.id);
   const [shown, setShown] = useState<string[] | null>(null);
   const [problems, setProblems] = useState<Record<string, string>>({});
+  const [scanning, setScanning] = useState(false);
+  // A new print starts fresh each time it opens.
+  const [printing, setPrinting] = useState(0);
 
   const active = product.variants.filter((v) => v.status === "active");
   const archived = product.variants.filter((v) => v.status === "archived");
@@ -48,12 +54,25 @@ export const VariantsList = memo(function VariantsList({ product, disabled }: Pr
           {problems.order}
         </p>
       ) : null}
-      <BarcodesBar missing={active.filter((v) => !v.barcode).length} canBarcode={canBarcode} pending={inHouse.isPending} problem={problems.barcodes}
+      <BarcodesBar missing={active.filter((v) => !v.barcode).length} printable={active.filter((v) => v.barcode).length} canBarcode={canBarcode} pending={inHouse.isPending} problem={problems.barcodes}
+        onScan={() => setScanning(true)}
+        onPrint={() => setPrinting((n) => n + 1)}
         onGive={() => {
           setProblems((p) => Object.fromEntries(Object.entries(p).filter(([k]) => k !== "barcodes")));
           inHouse.mutate(undefined, { onError: (e) => setProblems((p) => ({ ...p, barcodes: errorMessage(e) })) });
         }}
       />
+      {canBarcode && printing > 0 ? (
+        <PrintLabelsDialog key={printing} productId={product.id} productName={product.name} variants={sorted} open onClose={() => setPrinting(0)} />
+      ) : null}
+      {canBarcode ? (
+        <ScanSizesDialog
+          productId={product.id}
+          sizes={sorted.filter((v) => !v.barcode).map((v) => ({ id: v.id, name: variantName(v) }))}
+          open={scanning}
+          onClose={() => setScanning(false)}
+        />
+      ) : null}
       <SortableList items={sorted} getId={(v) => v.id} getLabel={variantName} label="Variants, in display order" disabled={disabled} pending={order.isPending} onReorder={reorder} renderItem={(v) => <VariantRow variant={v} productId={product.id} canBarcode={canBarcode} disabled={disabled} onThreshold={threshold} onStatus={status} problem={problems[v.id]} />} />
       {sorted.length === 0 ? <p className="text-sm text-muted-foreground">Every variant is archived.</p> : null}
       {archived.length > 0 ? (
@@ -75,21 +94,51 @@ export const VariantsList = memo(function VariantsList({ product, disabled }: Pr
   );
 });
 
-type BarcodesBarProps = { missing: number; canBarcode: boolean; pending: boolean; problem?: string; onGive: () => void };
+const PRINT_READ_ONLY = "Owners, admins, editors and operations print labels.";
 
-/** How many sizes still need a barcode, with one button that gives each of them an in-house one. Quiet when none do. */
-function BarcodesBar({ missing, canBarcode, pending, problem, onGive }: BarcodesBarProps) {
-  if (missing === 0) return null;
+type BarcodesBarProps = {
+  missing: number;
+  printable: number;
+  canBarcode: boolean;
+  pending: boolean;
+  problem?: string;
+  onGive: () => void;
+  onScan: () => void;
+  onPrint: () => void;
+};
+
+/**
+ * How many sizes still need a barcode, with Scan sizes in order (each size's own label, one after another) and one
+ * button that gives each of them an in-house one. Quiet when none do.
+ */
+function BarcodesBar({ missing, printable, canBarcode, pending, problem, onGive, onScan, onPrint }: BarcodesBarProps) {
+  if (missing === 0 && printable === 0) return null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border border-border px-4 py-3">
       <p className="text-sm text-foreground">
-        {missing} {missing === 1 ? "size has" : "sizes have"} no barcode yet.
-        {canBarcode ? null : <span className="text-muted-foreground"> {BARCODE_READ_ONLY}</span>}
+        {missing > 0 ? `${missing} ${missing === 1 ? "size has" : "sizes have"} no barcode yet.` : "Every size has a barcode."}
+        {canBarcode ? null : <span className="text-muted-foreground"> {missing > 0 ? BARCODE_READ_ONLY : PRINT_READ_ONLY}</span>}
       </p>
       {canBarcode ? (
-        <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={pending} onClick={onGive}>
-          {pending ? "Giving" : missing === 1 ? "Give in-house barcode" : "Give in-house barcodes to all"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {missing > 0 ? (
+            <>
+              <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={pending} onClick={onScan}>
+                <ScanBarcode aria-hidden strokeWidth={1.5} />
+                Scan sizes in order
+              </Button>
+              <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={pending} onClick={onGive}>
+                {pending ? "Giving" : missing === 1 ? "Give in-house barcode" : "Give in-house barcodes to all"}
+              </Button>
+            </>
+          ) : null}
+          {printable > 0 ? (
+            <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={pending} onClick={onPrint}>
+              <Printer aria-hidden strokeWidth={1.5} />
+              Print labels
+            </Button>
+          ) : null}
+        </div>
       ) : null}
       {problem ? (
         <p role="alert" className="w-full text-xs text-danger">

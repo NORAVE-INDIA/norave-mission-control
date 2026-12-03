@@ -10,6 +10,9 @@
 :root[data-theme="light"] {
   color-scheme: light;
   --qr-background: #ffffff;    /* QR codes need a light ground in both themes to scan */
+  --label-paper: #ffffff;      /* a printed sticker's preview: white paper and black ink in both themes (S17c) */
+  --label-ink: #000000;
+  --label-grey: #6b6b6b;
   --ink: #000000;              /* wordmark */
   --badge: #1a1a1a;            /* badge and solid fills */
   --brand-grey: #7a7a7a;       /* logo subtext grey, large or decorative text only */
