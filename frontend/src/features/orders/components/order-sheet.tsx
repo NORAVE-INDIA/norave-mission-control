@@ -19,7 +19,7 @@ import { formatPaise } from "@/lib/money";
 
 import { useOrder } from "../api/hooks";
 import type { Address, Line, OrderDetail, OrderEmail, OrderEvent, Payment, Refund } from "../api/schemas";
-import { emailText, engineText, methodText, piecesText, statusText } from "../lib/orders";
+import { emailText, engineText, methodText, piecesText, refundToSend, statusText } from "../lib/orders";
 import { CancelOrderDialog } from "./cancel-order-dialog";
 import { AddressChange } from "./order-address";
 import { CameBackPart } from "./order-came-back";
@@ -165,10 +165,10 @@ export function OrderSkeleton() {
 }
 
 /** What Cancel and refund can do now: "cancel" an order that has not left us (paid or packed), "retry" a cancelled
- * one whose refund has not gone through, or nothing. The server checks the same. */
+ * one whose refund still has to be sent (not while one is on its way), or nothing. The server checks the same. */
 export function refundAction(o: OrderDetail): "cancel" | "retry" | null {
   if (o.status === "paid" || o.status === "packed") return "cancel";
-  if (o.status === "cancelled" && o.payments.some((p) => p.status === "captured") && !o.refunds.some((r) => r.status === "processed")) return "retry";
+  if (o.status === "cancelled" && refundToSend(o)) return "retry";
   return null;
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { emailText, engineText, ordersQuery, paymentText, piecesText, statusText } from "./orders";
+import { emailText, engineText, ordersQuery, paymentText, piecesText, refundToSend, statusText } from "./orders";
 
 describe("order words", () => {
   it("says how the payment went", () => {
@@ -42,5 +42,17 @@ describe("pack and dispatch words", () => {
     expect(isLate("2026-11-20", at)).toBe(true);
     expect(isLate("2026-11-21", at)).toBe(false);
     expect(isLate("", at)).toBe(false);
+  });
+});
+
+describe("refund to send", () => {
+  const paid = [{ status: "captured" }];
+  it("is sent again only when no refund went through or is on its way", () => {
+    expect(refundToSend({ payments: paid, refunds: [] })).toBe(true);
+    expect(refundToSend({ payments: paid, refunds: [{ status: "failed", provider_refund_id: "rfnd_1" }] })).toBe(true);
+    expect(refundToSend({ payments: paid, refunds: [{ status: "pending", provider_refund_id: "" }] })).toBe(true);
+    expect(refundToSend({ payments: paid, refunds: [{ status: "pending", provider_refund_id: "rfnd_1" }] })).toBe(false);
+    expect(refundToSend({ payments: paid, refunds: [{ status: "processed", provider_refund_id: "rfnd_1" }] })).toBe(false);
+    expect(refundToSend({ payments: [{ status: "failed" }], refunds: [] })).toBe(false);
   });
 });

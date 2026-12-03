@@ -13,6 +13,7 @@ import { formatStamp } from "@/lib/format";
 
 import { type TrackingBody, useOrderAction, useOrderStep } from "../api/hooks";
 import type { OrderDetail } from "../api/schemas";
+import { refundToSend } from "../lib/orders";
 import { CourierFields } from "./order-fulfil";
 import { type Done, type Errors, errorsOf, FieldNote } from "./order-parts";
 import { type After, RefundAfterDialog } from "./refund-after-dialog";
@@ -89,7 +90,7 @@ function SendAgain({ order, onClose, onDone }: { order: OrderDetail; onClose: ()
 
 /** A returned order whose money came in and whose refund has not gone through (13b-3d): its refund is sent again. */
 export function refundPending(o: OrderDetail): boolean {
-  return o.status === "returned" && o.payments.some((p) => p.status === "captured") && !o.refunds.some((r) => r.status === "processed");
+  return o.status === "returned" && refundToSend(o);
 }
 
 /** Under Pack and dispatch for an order on its way: Came back to us, or, once marked, why and when with Send again or
