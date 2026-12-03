@@ -197,6 +197,8 @@ func TestInviteExpiredAndReissued(t *testing.T) {
 	}
 }
 
+// Five wrong passwords from one address lock that address out of the account for 15 minutes (opening check 2,
+// S14b): a stranger who knows the email cannot lock the owner out everywhere, the owner signs in from elsewhere.
 func TestLoginFailuresLockTheAccount(t *testing.T) {
 	e := newEnv(t)
 	p := e.join(auth.RoleViewer)
@@ -214,14 +216,17 @@ func TestLoginFailuresLockTheAccount(t *testing.T) {
 			first = r
 		}
 	}
-	if e.queryInt(`SELECT count(*) FROM admin.staff_users WHERE id = $1::uuid AND locked_until > now()`, p.id) != 1 {
-		t.Fatal("the fifth wrong password must lock the account, even though it answers 401")
+	if e.queryInt(`SELECT count(*) FROM admin.sign_in_tries WHERE staff_id = $1::uuid AND locked_until > now()`, p.id) != 1 {
+		t.Fatal("the fifth wrong password must lock this address out, even though it answers 401")
+	}
+	if e.queryInt(`SELECT count(*) FROM admin.staff_users WHERE id = $1::uuid AND locked_until > now()`, p.id) != 0 {
+		t.Fatal("five wrong passwords from one address must not lock the account everywhere")
 	}
 	// More wrong passwords while locked look the same and are not counted.
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 2; i++ {
 		r := b.post("/v1/auth/login", bad)
 		if r.code != 401 || r.errCode() != "INVALID_CREDENTIALS" || r.str("error", "message") != first.str("error", "message") || r.header.Get("Retry-After") != "" {
-			t.Fatalf("a wrong password on a locked account must look like any wrong password: %d %v %s", r.code, r.header, r.body)
+			t.Fatalf("a wrong password on a locked address must look like any wrong password: %d %v %s", r.code, r.header, r.body)
 		}
 	}
 	// A visitor guessing emails cannot tell this account from one that does not exist.
@@ -232,34 +237,70 @@ func TestLoginFailuresLockTheAccount(t *testing.T) {
 	// Only someone who knows the password is told about the lock.
 	r := b.post("/v1/auth/login", loginBody(p.email, testPassword, goodTurnstile))
 	if r.code != 429 || r.errCode() != "ACCOUNT_LOCKED" || r.header.Get("Retry-After") == "" {
-		t.Fatalf("the right password on a locked account: %d %v %s", r.code, r.header, r.body)
+		t.Fatalf("the right password from the locked address: %d %v %s", r.code, r.header, r.body)
 	}
 	if !strings.Contains(r.str("error", "message"), "PM.") && !strings.Contains(r.str("error", "message"), "AM.") {
 		t.Fatalf("the lock message should give a 12 hour time: %s", r.str("error", "message"))
 	}
 	if b.cookie(auth.MFACookie) != "" {
-		t.Fatal("a locked account must not get a challenge")
+		t.Fatal("a locked address must not get a challenge")
 	}
-	// Audit: exactly the five counted failures and the lock. Every test email masks to the same text, so only
-	// this run's own addresses are counted, whatever another run left in the shared database.
+	// The person signs in from anywhere else as usual.
+	elsewhere := e.newBrowser()
+	if r := elsewhere.post("/v1/auth/login", loginBody(p.email, testPassword, goodTurnstile)); r.code != 200 {
+		t.Fatalf("the right password from another address: %d %s", r.code, r.body)
+	}
+	if r := elsewhere.post("/v1/auth/login/2fa", map[string]string{"code": e.nextCode(p)}); r.code != 200 {
+		t.Fatalf("2fa from another address: %d %s", r.code, r.body)
+	}
+	// Audit: exactly the five counted failures and the address lock, no account lock. Every test email masks to the
+	// same text, so only this run's own addresses are counted, whatever another run left in the shared database.
 	if e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.sign_in_failed' AND after->>'email' = $1 AND ip <<= ($2::text || '/48')::inet`, auth.MaskEmail(p.email), e.net) != 5 {
 		t.Fatal("five failed sign ins should be audited, and none after the lock")
 	}
-	if e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.locked' AND actor_id = $1::uuid`, p.id) != 1 {
-		t.Fatal("the lock should be audited")
+	if e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.address_locked' AND actor_id = $1::uuid`, p.id) != 1 ||
+		e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.locked' AND actor_id = $1::uuid`, p.id) != 0 {
+		t.Fatal("the address lock is audited, and the account was never locked")
 	}
 
-	// When the lock passes the right password works and the counter starts again.
-	e.exec(`UPDATE admin.staff_users SET locked_until = now() - interval '1 second' WHERE id = $1::uuid`, p.id)
-	again := e.newBrowser() // the first one has used its ten logins for this quarter hour
-	if r := again.post("/v1/auth/login", loginBody(p.email, testPassword, goodTurnstile)); r.code != 200 {
+	// When the lock passes the right password works from the locked address too, and its count starts again.
+	e.exec(`UPDATE admin.sign_in_tries SET locked_until = now() - interval '1 second' WHERE staff_id = $1::uuid`, p.id)
+	if r := b.post("/v1/auth/login", loginBody(p.email, testPassword, goodTurnstile)); r.code != 200 {
 		t.Fatalf("after the lock: %d %s", r.code, r.body)
 	}
-	if r := again.post("/v1/auth/login/2fa", map[string]string{"code": e.nextCode(p)}); r.code != 200 {
+	if r := b.post("/v1/auth/login/2fa", map[string]string{"code": e.nextCode(p)}); r.code != 200 {
 		t.Fatalf("2fa after the lock: %d %s", r.code, r.body)
 	}
+	if n := e.queryInt(`SELECT count(*) FROM admin.sign_in_tries WHERE staff_id = $1::uuid`, p.id); n != 0 {
+		t.Fatalf("a full sign in clears the address's count: %d left", n)
+	}
 	if e.queryInt(`SELECT failed_logins FROM admin.staff_users WHERE id = $1::uuid`, p.id) != 0 {
-		t.Fatal("a full sign in resets the failure counter")
+		t.Fatal("a full sign in resets the account's count")
+	}
+}
+
+// Guessing spread over four addresses: each keeps its five tries, and the twentieth wrong one locks the whole
+// account everywhere for 15 minutes, audited once.
+func TestLoginFailuresFromManyAddressesLockTheAccount(t *testing.T) {
+	e := newEnv(t)
+	p := e.join(auth.RoleViewer)
+	bad := loginBody(p.email, "not-the-password-123", goodTurnstile)
+	for a := 0; a < 4; a++ {
+		b := e.newBrowser()
+		for i := 0; i < 5; i++ {
+			if r := b.post("/v1/auth/login", bad); r.code != 401 {
+				t.Fatalf("address %d, try %d: %d %s", a, i, r.code, r.body)
+			}
+		}
+	}
+	if e.queryInt(`SELECT count(*) FROM admin.staff_users WHERE id = $1::uuid AND locked_until > now()`, p.id) != 1 {
+		t.Fatal("twenty wrong passwords from many addresses must lock the account")
+	}
+	if e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.locked' AND actor_id = $1::uuid`, p.id) != 1 {
+		t.Fatal("the account lock is audited once")
+	}
+	if r := e.newBrowser().post("/v1/auth/login", loginBody(p.email, testPassword, goodTurnstile)); r.code != 429 || r.errCode() != "ACCOUNT_LOCKED" {
+		t.Fatalf("the right password from a fresh address while the account is locked: %d %s", r.code, r.body)
 	}
 }
 

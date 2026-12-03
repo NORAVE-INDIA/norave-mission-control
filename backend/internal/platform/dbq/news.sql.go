@@ -790,6 +790,55 @@ func (q *Queries) NewsShopperWrote(ctx context.Context, arg NewsShopperWrotePara
 	return items, nil
 }
 
+const newsSignInLocked = `-- name: NewsSignInLocked :many
+SELECT l.id::text AS item_key, s.id::text AS row_id, s.full_name::text AS full_name, l.created_at::timestamptz AS at
+FROM admin.audit_log l JOIN admin.staff_users s ON s.id::text = l.entity_id
+WHERE l.action = 'auth.locked' AND l.created_at >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
+                  WHERE n.staff_id = $2::uuid AND n.kind = 'sign_in_locked' AND n.item_key = l.id::text)
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsSignInLockedParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsSignInLockedRow struct {
+	ItemKey  string    `json:"item_key"`
+	RowID    string    `json:"row_id"`
+	FullName string    `json:"full_name"`
+	At       time.Time `json:"at"`
+}
+
+// An account locked everywhere after many wrong sign in tries from many addresses (opening check 2, S14b): news to
+// the people who manage the team, so a partner who cannot get in is helped and a guessing attack is noticed.
+func (q *Queries) NewsSignInLocked(ctx context.Context, arg NewsSignInLockedParams) ([]NewsSignInLockedRow, error) {
+	rows, err := q.db.Query(ctx, newsSignInLocked, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsSignInLockedRow{}
+	for rows.Next() {
+		var i NewsSignInLockedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.FullName,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsStockLow = `-- name: NewsStockLow :many
 WITH m AS (
   SELECT sm.id, sm.variant_id, sm.delta, sm.created_at,

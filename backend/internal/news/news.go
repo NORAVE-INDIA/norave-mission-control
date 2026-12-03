@@ -186,6 +186,14 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	{name: "sign_in_locked", perm: auth.PermTeamView, tab: "/team", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsSignInLocked(ctx, dbq.NewsSignInLockedParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Sign in to " + r.FullName + " locked after many wrong tries", At: r.At})
+		}
+		return out, err
+	}},
 	{name: "store_call_failed", perm: auth.PermOutboxManage, tab: "/system", part: "details", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsStoreCallsFailed(ctx, dbq.NewsStoreCallsFailedParams{Since: a.since, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))

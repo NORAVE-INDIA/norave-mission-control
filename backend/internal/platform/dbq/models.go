@@ -94,6 +94,14 @@ type AdminSession struct {
 	UserAgent     *string     `json:"user_agent"`
 }
 
+type AdminSignInTry struct {
+	StaffID     string     `json:"staff_id"`
+	AddrHash    []byte     `json:"addr_hash"`
+	Failed      int32      `json:"failed"`
+	LockedUntil *time.Time `json:"locked_until"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
 type AdminStaffUser struct {
 	ID                string     `json:"id"`
 	Email             string     `json:"email"`

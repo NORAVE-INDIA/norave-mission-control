@@ -2,6 +2,7 @@ import { memo } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { ROLE_LABEL } from "@/features/auth/api/schemas";
+import { RowDot } from "@/features/news/components/news-bits";
 import { formatStamp } from "@/lib/format";
 
 import type { Member, MemberStatus } from "../api/schemas";
@@ -35,6 +36,8 @@ export function NameCell({ member, isYou }: { member: Member; isYou: boolean }) 
       <span className="flex items-center gap-2 text-sm font-medium text-foreground">
         <span className="truncate">{member.full_name}</span>
         {isYou ? <Badge variant="ghost" className="text-muted-foreground">You</Badge> : null}
+        {/* Sign in locked after many wrong tries (Blinking Dot, opening check 2). */}
+        <RowDot tab="/team" row={member.id} />
       </span>
       <span className="truncate text-xs text-muted-foreground">{member.email}</span>
     </div>

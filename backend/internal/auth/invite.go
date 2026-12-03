@@ -162,12 +162,12 @@ func (s *Service) FinishEnrolment(ctx context.Context, token, mfaToken, code str
 	if err != nil {
 		return EnrolResult{}, err
 	}
-	att, ok, err := s.reserveAttempt(ctx, st.ID)
+	att, ok, err := s.reserveAttempt(ctx, st.ID, s.fromAddress(c.IP))
 	if err != nil {
 		return EnrolResult{}, err
 	}
 	if !ok {
-		return EnrolResult{}, s.lockedFor(ctx, st.ID)
+		return EnrolResult{}, s.lockedFor(ctx, st.ID, s.fromAddress(c.IP))
 	}
 	defer att.release(ctx)
 	secret, err := Open(s.set.TOTPKey, ch.PendingSecretEnc, ch.PendingNonce, st.ID)
@@ -178,7 +178,7 @@ func (s *Service) FinishEnrolment(ctx context.Context, token, mfaToken, code str
 	step, ok := MatchTOTP(string(secret), code, now)
 	if !ok {
 		att.settled = true
-		return EnrolResult{}, s.enrolCodeFailed(ctx, ch.ID, tries, st)
+		return EnrolResult{}, s.enrolCodeFailed(ctx, ch.ID, tries, st, s.fromAddress(c.IP))
 	}
 	codes, err := NewRecoveryCodes()
 	if err != nil {
@@ -207,6 +207,10 @@ func (s *Service) FinishEnrolment(ctx context.Context, token, mfaToken, code str
 		}
 		if n != 1 {
 			return inviteNotFound()
+		}
+		// A finished enrolment is a full sign in: this address's count is gone (opening check 2, S14b).
+		if err := q.ClearPair(ctx, dbq.ClearPairParams{StaffID: st.ID, AddrHash: s.fromAddress(c.IP)}); err != nil {
+			return fmt.Errorf("clear sign in tries: %w", err)
 		}
 		if err := q.DeleteRecoveryCodes(ctx, st.ID); err != nil {
 			return fmt.Errorf("clear recovery codes: %w", err)
@@ -265,7 +269,7 @@ func (s *Service) SkipEnrolmentCode(ctx context.Context, token, mfaToken string,
 	}
 	// Wrong first codes count toward the lockout, and skipping must not be a way around it.
 	if st.LockedUntil != nil && s.now().Before(*st.LockedUntil) {
-		return SessionResult{}, s.lockedFor(ctx, st.ID)
+		return SessionResult{}, s.lockedFor(ctx, st.ID, s.fromAddress(c.IP))
 	}
 	now := s.now()
 	var sess SessionResult
@@ -287,6 +291,10 @@ func (s *Service) SkipEnrolmentCode(ctx context.Context, token, mfaToken string,
 		}
 		if n != 1 {
 			return inviteNotFound()
+		}
+		// A finished enrolment is a full sign in: this address's count is gone (opening check 2, S14b).
+		if err := q.ClearPair(ctx, dbq.ClearPairParams{StaffID: st.ID, AddrHash: s.fromAddress(c.IP)}); err != nil {
+			return fmt.Errorf("clear sign in tries: %w", err)
 		}
 		if err := q.DeleteRecoveryCodes(ctx, st.ID); err != nil {
 			return fmt.Errorf("clear recovery codes: %w", err)
@@ -319,14 +327,14 @@ func (s *Service) SkipEnrolmentCode(ctx context.Context, token, mfaToken string,
 // enrolCodeFailed records a wrong first code. Its try on the challenge is
 // already taken (tries is how many are used) and five end the challenge. It
 // also counts toward the account's lockout.
-func (s *Service) enrolCodeFailed(ctx context.Context, challengeID string, tries int32, st dbq.AdminStaffUser) error {
+func (s *Service) enrolCodeFailed(ctx context.Context, challengeID string, tries int32, st dbq.AdminStaffUser, addr []byte) error {
 	ended := tries >= maxChallengeTries
 	if ended {
 		if _, err := s.q.UseChallenge(ctx, dbq.UseChallengeParams{ID: challengeID, At: s.now()}); err != nil {
 			return fmt.Errorf("end challenge: %w", err)
 		}
 	}
-	locked, err := s.registerFailure(ctx, st, false, "enrol")
+	locked, err := s.registerFailure(ctx, st, false, "enrol", addr)
 	if err != nil {
 		return err
 	}

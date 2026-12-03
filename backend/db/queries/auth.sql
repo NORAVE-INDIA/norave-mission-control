@@ -20,13 +20,10 @@ RETURNING failed_logins;
 -- Gives back a try that turned out right (or never reached a check).
 UPDATE admin.staff_users SET failed_logins = GREATEST(failed_logins - 1, 0) WHERE id = $1;
 
--- name: LockAccount :exec
--- Starts the lockout and the count from zero. Called under the row lock taken by LockStaff.
-UPDATE admin.staff_users SET failed_logins = 0, locked_until = sqlc.arg(lock_until)::timestamptz
-WHERE id = sqlc.arg(id);
-
 -- name: UnlockStaff :exec
 -- Break glass: clears the failure count and any lock.
+-- Every address locked out of this account is cleared too (opening check 2, S14b).
+WITH cleared AS (DELETE FROM admin.sign_in_tries WHERE staff_id = $1)
 UPDATE admin.staff_users SET failed_logins = 0, locked_until = NULL WHERE id = $1;
 
 -- name: RecordSuccessfulLogin :exec
@@ -227,3 +224,51 @@ UPDATE admin.staff_users SET
   failed_logins = 0,
   locked_until = NULL
 WHERE id = sqlc.arg(id) AND status = 'active';
+
+-- Sign in tries per account and address (opening check 2, S14b). The address is a keyed hash: the visitor's address
+-- before sign in, the session after it.
+
+-- name: ReservePairAttempt :one
+-- Takes one of this address's five tries on this account, in one atomic statement like ReserveAttempt: no row comes
+-- back while the address is locked out of the account or all its tries are taken. A lock that has run out starts
+-- the count again.
+INSERT INTO admin.sign_in_tries AS t (staff_id, addr_hash, failed, updated_at)
+VALUES (sqlc.arg(staff_id), sqlc.arg(addr_hash), 1, sqlc.arg(now)::timestamptz)
+ON CONFLICT (staff_id, addr_hash) DO UPDATE
+  SET failed = CASE WHEN t.locked_until IS NOT NULL THEN 1 ELSE t.failed + 1 END,
+      locked_until = NULL, updated_at = sqlc.arg(now)::timestamptz
+  WHERE (t.locked_until IS NULL OR t.locked_until <= sqlc.arg(now)::timestamptz)
+    AND (t.locked_until IS NOT NULL OR t.failed < sqlc.arg(max_failures)::int)
+RETURNING failed;
+
+-- name: RefundPairAttempt :exec
+-- Gives back this address's try that turned out right (or never reached a check).
+UPDATE admin.sign_in_tries SET failed = GREATEST(failed - 1, 0)
+WHERE staff_id = sqlc.arg(staff_id) AND addr_hash = sqlc.arg(addr_hash) AND locked_until IS NULL;
+
+-- name: PairTries :one
+-- This address's count on the account, locked for the decision that follows.
+SELECT failed, locked_until FROM admin.sign_in_tries
+WHERE staff_id = sqlc.arg(staff_id) AND addr_hash = sqlc.arg(addr_hash) FOR UPDATE;
+
+-- name: ClearPair :exec
+-- A finished sign in from this address: its count is gone.
+DELETE FROM admin.sign_in_tries WHERE staff_id = sqlc.arg(staff_id) AND addr_hash = sqlc.arg(addr_hash);
+
+-- name: PruneSignInTries :execrows
+-- Clears addresses not tried for a day and no longer locked.
+DELETE FROM admin.sign_in_tries
+WHERE updated_at < sqlc.arg(before)::timestamptz AND (locked_until IS NULL OR locked_until < sqlc.arg(now)::timestamptz);
+
+-- name: LockAccountIfSpent :execrows
+-- Locks the whole account once all its tries are spent, in one statement, so many wrong tries at once never queue
+-- behind a row lock. One row back means this call locked it (the count starts again from zero).
+UPDATE admin.staff_users SET failed_logins = 0, locked_until = sqlc.arg(lock_until)::timestamptz
+WHERE id = sqlc.arg(id) AND failed_logins >= sqlc.arg(max_failures)::int
+  AND (locked_until IS NULL OR locked_until <= sqlc.arg(now)::timestamptz);
+
+-- name: LockPairIfSpent :execrows
+-- The same for one address on the account.
+UPDATE admin.sign_in_tries SET failed = 0, locked_until = sqlc.arg(lock_until)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
+WHERE staff_id = sqlc.arg(staff_id) AND addr_hash = sqlc.arg(addr_hash) AND failed >= sqlc.arg(max_failures)::int
+  AND (locked_until IS NULL OR locked_until <= sqlc.arg(now)::timestamptz);

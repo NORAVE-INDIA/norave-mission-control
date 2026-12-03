@@ -80,6 +80,21 @@ func (q *Queries) ActivateStaffWithoutCode(ctx context.Context, arg ActivateStaf
 	return result.RowsAffected(), nil
 }
 
+const clearPair = `-- name: ClearPair :exec
+DELETE FROM admin.sign_in_tries WHERE staff_id = $1 AND addr_hash = $2
+`
+
+type ClearPairParams struct {
+	StaffID  string `json:"staff_id"`
+	AddrHash []byte `json:"addr_hash"`
+}
+
+// A finished sign in from this address: its count is gone.
+func (q *Queries) ClearPair(ctx context.Context, arg ClearPairParams) error {
+	_, err := q.db.Exec(ctx, clearPair, arg.StaffID, arg.AddrHash)
+	return err
+}
+
 const clearStaffCredentials = `-- name: ClearStaffCredentials :exec
 UPDATE admin.staff_users SET
   password_hash = NULL, totp_secret_enc = NULL, totp_nonce = NULL, totp_enabled_at = NULL,
@@ -565,20 +580,84 @@ func (q *Queries) ListActiveSessions(ctx context.Context, arg ListActiveSessions
 	return items, nil
 }
 
-const lockAccount = `-- name: LockAccount :exec
+const lockAccountIfSpent = `-- name: LockAccountIfSpent :execrows
 UPDATE admin.staff_users SET failed_logins = 0, locked_until = $1::timestamptz
-WHERE id = $2
+WHERE id = $2 AND failed_logins >= $3::int
+  AND (locked_until IS NULL OR locked_until <= $4::timestamptz)
 `
 
-type LockAccountParams struct {
-	LockUntil time.Time `json:"lock_until"`
-	ID        string    `json:"id"`
+type LockAccountIfSpentParams struct {
+	LockUntil   time.Time `json:"lock_until"`
+	ID          string    `json:"id"`
+	MaxFailures int32     `json:"max_failures"`
+	Now         time.Time `json:"now"`
 }
 
-// Starts the lockout and the count from zero. Called under the row lock taken by LockStaff.
-func (q *Queries) LockAccount(ctx context.Context, arg LockAccountParams) error {
-	_, err := q.db.Exec(ctx, lockAccount, arg.LockUntil, arg.ID)
-	return err
+// Locks the whole account once all its tries are spent, in one statement, so many wrong tries at once never queue
+// behind a row lock. One row back means this call locked it (the count starts again from zero).
+func (q *Queries) LockAccountIfSpent(ctx context.Context, arg LockAccountIfSpentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, lockAccountIfSpent,
+		arg.LockUntil,
+		arg.ID,
+		arg.MaxFailures,
+		arg.Now,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const lockPairIfSpent = `-- name: LockPairIfSpent :execrows
+UPDATE admin.sign_in_tries SET failed = 0, locked_until = $1::timestamptz, updated_at = $2::timestamptz
+WHERE staff_id = $3 AND addr_hash = $4 AND failed >= $5::int
+  AND (locked_until IS NULL OR locked_until <= $2::timestamptz)
+`
+
+type LockPairIfSpentParams struct {
+	LockUntil   time.Time `json:"lock_until"`
+	Now         time.Time `json:"now"`
+	StaffID     string    `json:"staff_id"`
+	AddrHash    []byte    `json:"addr_hash"`
+	MaxFailures int32     `json:"max_failures"`
+}
+
+// The same for one address on the account.
+func (q *Queries) LockPairIfSpent(ctx context.Context, arg LockPairIfSpentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, lockPairIfSpent,
+		arg.LockUntil,
+		arg.Now,
+		arg.StaffID,
+		arg.AddrHash,
+		arg.MaxFailures,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const pairTries = `-- name: PairTries :one
+SELECT failed, locked_until FROM admin.sign_in_tries
+WHERE staff_id = $1 AND addr_hash = $2 FOR UPDATE
+`
+
+type PairTriesParams struct {
+	StaffID  string `json:"staff_id"`
+	AddrHash []byte `json:"addr_hash"`
+}
+
+type PairTriesRow struct {
+	Failed      int32      `json:"failed"`
+	LockedUntil *time.Time `json:"locked_until"`
+}
+
+// This address's count on the account, locked for the decision that follows.
+func (q *Queries) PairTries(ctx context.Context, arg PairTriesParams) (PairTriesRow, error) {
+	row := q.db.QueryRow(ctx, pairTries, arg.StaffID, arg.AddrHash)
+	var i PairTriesRow
+	err := row.Scan(&i.Failed, &i.LockedUntil)
+	return i, err
 }
 
 const passwordResetsSince = `-- name: PasswordResetsSince :one
@@ -597,6 +676,25 @@ func (q *Queries) PasswordResetsSince(ctx context.Context, arg PasswordResetsSin
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const pruneSignInTries = `-- name: PruneSignInTries :execrows
+DELETE FROM admin.sign_in_tries
+WHERE updated_at < $1::timestamptz AND (locked_until IS NULL OR locked_until < $2::timestamptz)
+`
+
+type PruneSignInTriesParams struct {
+	Before time.Time `json:"before"`
+	Now    time.Time `json:"now"`
+}
+
+// Clears addresses not tried for a day and no longer locked.
+func (q *Queries) PruneSignInTries(ctx context.Context, arg PruneSignInTriesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, pruneSignInTries, arg.Before, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const recordSuccessfulLogin = `-- name: RecordSuccessfulLogin :exec
@@ -625,6 +723,22 @@ func (q *Queries) RefundAttempt(ctx context.Context, id string) error {
 	return err
 }
 
+const refundPairAttempt = `-- name: RefundPairAttempt :exec
+UPDATE admin.sign_in_tries SET failed = GREATEST(failed - 1, 0)
+WHERE staff_id = $1 AND addr_hash = $2 AND locked_until IS NULL
+`
+
+type RefundPairAttemptParams struct {
+	StaffID  string `json:"staff_id"`
+	AddrHash []byte `json:"addr_hash"`
+}
+
+// Gives back this address's try that turned out right (or never reached a check).
+func (q *Queries) RefundPairAttempt(ctx context.Context, arg RefundPairAttemptParams) error {
+	_, err := q.db.Exec(ctx, refundPairAttempt, arg.StaffID, arg.AddrHash)
+	return err
+}
+
 const reserveAttempt = `-- name: ReserveAttempt :one
 UPDATE admin.staff_users SET failed_logins = failed_logins + 1
 WHERE id = $1
@@ -649,6 +763,42 @@ func (q *Queries) ReserveAttempt(ctx context.Context, arg ReserveAttemptParams) 
 	var failed_logins int32
 	err := row.Scan(&failed_logins)
 	return failed_logins, err
+}
+
+const reservePairAttempt = `-- name: ReservePairAttempt :one
+
+INSERT INTO admin.sign_in_tries AS t (staff_id, addr_hash, failed, updated_at)
+VALUES ($1, $2, 1, $3::timestamptz)
+ON CONFLICT (staff_id, addr_hash) DO UPDATE
+  SET failed = CASE WHEN t.locked_until IS NOT NULL THEN 1 ELSE t.failed + 1 END,
+      locked_until = NULL, updated_at = $3::timestamptz
+  WHERE (t.locked_until IS NULL OR t.locked_until <= $3::timestamptz)
+    AND (t.locked_until IS NOT NULL OR t.failed < $4::int)
+RETURNING failed
+`
+
+type ReservePairAttemptParams struct {
+	StaffID     string    `json:"staff_id"`
+	AddrHash    []byte    `json:"addr_hash"`
+	Now         time.Time `json:"now"`
+	MaxFailures int32     `json:"max_failures"`
+}
+
+// Sign in tries per account and address (opening check 2, S14b). The address is a keyed hash: the visitor's address
+// before sign in, the session after it.
+// Takes one of this address's five tries on this account, in one atomic statement like ReserveAttempt: no row comes
+// back while the address is locked out of the account or all its tries are taken. A lock that has run out starts
+// the count again.
+func (q *Queries) ReservePairAttempt(ctx context.Context, arg ReservePairAttemptParams) (int32, error) {
+	row := q.db.QueryRow(ctx, reservePairAttempt,
+		arg.StaffID,
+		arg.AddrHash,
+		arg.Now,
+		arg.MaxFailures,
+	)
+	var failed int32
+	err := row.Scan(&failed)
+	return failed, err
 }
 
 const revokeInvitesForStaff = `-- name: RevokeInvitesForStaff :exec
@@ -856,10 +1006,12 @@ func (q *Queries) TurnLoginCodeOn(ctx context.Context, arg TurnLoginCodeOnParams
 }
 
 const unlockStaff = `-- name: UnlockStaff :exec
+WITH cleared AS (DELETE FROM admin.sign_in_tries WHERE staff_id = $1)
 UPDATE admin.staff_users SET failed_logins = 0, locked_until = NULL WHERE id = $1
 `
 
 // Break glass: clears the failure count and any lock.
+// Every address locked out of this account is cleared too (opening check 2, S14b).
 func (q *Queries) UnlockStaff(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, unlockStaff, id)
 	return err

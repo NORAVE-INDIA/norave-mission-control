@@ -11,6 +11,7 @@ import { Panel } from "@/components/shared/panel";
 import { Button } from "@/components/ui/button";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
+import { MarkAllSeen } from "@/features/news/components/news-bits";
 import { useTransientMessage } from "@/hooks/use-transient-message";
 import { errorMessage } from "@/lib/api/client";
 
@@ -90,12 +91,15 @@ export function TeamView() {
         title="Team"
         description="Everyone who can sign in to Mission Control, and what their role allows."
         action={
-          canManage ? (
-            <Button className="h-11 w-full px-4 sm:h-9 sm:w-auto" onClick={() => setDialog({ kind: "invite" })}>
-              <Plus aria-hidden strokeWidth={1.5} />
-              Invite someone
-            </Button>
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-2">
+            <MarkAllSeen tab="/team" />
+            {canManage ? (
+              <Button className="h-11 w-full px-4 sm:h-9 sm:w-auto" onClick={() => setDialog({ kind: "invite" })}>
+                <Plus aria-hidden strokeWidth={1.5} />
+                Invite someone
+              </Button>
+            ) : null}
+          </div>
         }
       />
       <p role="status" aria-live="polite" className={notice || problem || renew.isPending ? "mb-4 border border-border bg-surface px-4 py-3 text-sm text-foreground" : "sr-only"}>
