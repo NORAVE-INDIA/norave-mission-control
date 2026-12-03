@@ -52,11 +52,13 @@ export function ScanSizesDialog({ productId, sizes, open, onClose }: Props) {
       onRead={onRead}
       title="Scan sizes in order"
       description="Hold each size's piece to the camera, top to bottom. Nothing is saved until Save barcodes."
+      reading={next !== null}
     >
       <div className="grid gap-3 border-t border-border pt-3">
         <p className="font-display text-2xl text-foreground" aria-live="polite">
           {next ? `Now: ${next.name}` : "Every size is read"}
         </p>
+        {next ? null : <p className="text-sm text-muted-foreground">The camera is off. Save the barcodes, or Undo last to scan a size again.</p>}
         <p className="text-xs text-muted-foreground">
           {reads.length} of {sizes.length} read{said ? `. ${said}` : ""}
         </p>
