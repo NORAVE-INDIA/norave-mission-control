@@ -11,14 +11,18 @@ const sizeOf = (l: Line) => [l.size, l.colour].filter(Boolean).join(" ") || "one
 
 /**
  * One scan while packing (Phase 3): the piece counts on the first line of its size with room left. A size the order
- * does not have, or one more piece than the order wants, is refused in plain words and nothing changes.
+ * does not have, one more piece than the order wants, or a piece whose batch has not arrived is refused in plain words
+ * and nothing changes. A packing aid on the screen, not a lock on the server: Count by hand is there for a torn label.
  */
 export function scanIntoBox(lines: Line[], counts: Counts, code: string): ScanResult {
-  const mine = lines.filter((l) => l.barcode && l.barcode === code);
+  const mine = lines.filter((l) => l.barcode && (l.barcode === code || l.barcodes.includes(code)));
   if (mine.length === 0) {
     return { counts, ok: false, said: `${groupedBarcode(code)} is not in this order. Check the size before it goes in the box.` };
   }
-  const open = mine.find((l) => (counts[l.id] ?? 0) < l.quantity);
+  if (mine.every((l) => !l.arrived)) {
+    return { counts, ok: false, said: `${mine[0].product_name}, ${sizeOf(mine[0])} waits for its batch to arrive, so it cannot be packed yet.` };
+  }
+  const open = mine.find((l) => l.arrived && (counts[l.id] ?? 0) < l.quantity);
   if (!open) {
     const l = mine[0];
     const all = mine.reduce((n, x) => n + x.quantity, 0);

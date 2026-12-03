@@ -135,6 +135,8 @@ type Line struct {
 	Arrived bool `json:"arrived"`
 	// Barcode is the size's barcode now ("" when it has none), so each piece can be scanned into the box.
 	Barcode string `json:"barcode"`
+	// Barcodes is every code the size ever had, the replaced ones included, for scanning older labels.
+	Barcodes []string `json:"barcodes"`
 }
 
 // Payment is one attempt to pay.
@@ -439,7 +441,7 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		d.Lines = append(d.Lines, Line{
 			ID: l.ID, ProductName: v(l.ProductName), SKU: v(l.Sku), Size: v(l.Size), Colour: v(l.Colour),
 			UnitPricePaise: v(l.UnitPricePaise), Quantity: v(l.Quantity), LineTotalPaise: v(l.LineTotalPaise),
-			BatchID: l.BatchID, BatchNumber: l.BatchNumber, DispatchBy: day, PieceNos: l.PieceNos, Arrived: l.Arrived, Barcode: l.Barcode,
+			BatchID: l.BatchID, BatchNumber: l.BatchNumber, DispatchBy: day, PieceNos: l.PieceNos, Arrived: l.Arrived, Barcode: l.Barcode, Barcodes: l.Barcodes,
 		})
 	}
 	pays, err := s.q.OrderPayments(ctx, id)

@@ -73,6 +73,8 @@ export const lineSchema = z.object({
   arrived: z.boolean().nullish().transform((v) => v ?? true),
   /** The size's barcode now, "" when it has none: packing checks each piece by scanning it (Phase 3). */
   barcode: z.string().nullish().transform((v) => v ?? ""),
+  /** Every code the size ever had, so a piece still wearing a replaced label scans too. */
+  barcodes: z.array(z.string()).nullish().transform((v) => v ?? []),
 });
 export type Line = z.infer<typeof lineSchema>;
 

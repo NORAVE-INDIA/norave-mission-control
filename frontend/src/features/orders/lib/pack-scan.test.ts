@@ -5,11 +5,11 @@ import { lineDone, scanIntoBox } from "./pack-scan";
 
 const line = (over: Partial<Line>): Line =>
   ({ id: "l1", product_name: "Classic Leather Belt", sku: "CLB-32", size: "32", colour: "", unit_price_paise: 149900, quantity: 1, line_total_paise: 149900,
-    batch_id: "", batch_number: 0, dispatch_by: "", piece_nos: [], arrived: true, barcode: "2000000000015", ...over }) as Line;
+    batch_id: "", batch_number: 0, dispatch_by: "", piece_nos: [], arrived: true, barcode: "2000000000015", barcodes: ["2000000000015"], ...over }) as Line;
 
 describe("packing by scanning", () => {
   const two = line({ id: "a", quantity: 2 });
-  const other = line({ id: "b", sku: "CLB-34", size: "34", barcode: "2000000000022" });
+  const other = line({ id: "b", sku: "CLB-34", size: "34", barcode: "2000000000022", barcodes: ["2000000000022"] });
 
   it("counts each scan on its line until the line is full", () => {
     let r = scanIntoBox([two, other], {}, "2000000000015");
@@ -30,5 +30,13 @@ describe("packing by scanning", () => {
 
   it("never matches a line whose size has no barcode", () => {
     expect(scanIntoBox([line({ barcode: "" })], {}, "").ok).toBe(false);
+  });
+
+  it("accepts a piece still wearing a replaced label, and refuses a piece whose batch has not arrived", () => {
+    const relabelled = line({ barcode: "2000000000039", barcodes: ["2000000000015", "2000000000039"] });
+    expect(scanIntoBox([relabelled], {}, "2000000000015").ok).toBe(true);
+    const waiting = scanIntoBox([line({ arrived: false })], {}, "2000000000015");
+    expect(waiting.ok).toBe(false);
+    expect(waiting.said).toContain("waits for its batch");
   });
 });

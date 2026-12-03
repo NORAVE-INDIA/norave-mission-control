@@ -82,6 +82,11 @@ function PackLine({ line, count, disabled, onCount }: { line: Line; count: numbe
             Count by hand
           </button>
         ) : null}
+        {count > 0 && !disabled ? (
+          <button type="button" onClick={() => onCount(0)} className="inline-flex min-h-11 items-center text-xs text-muted-foreground underline underline-offset-4 sm:min-h-8">
+            Start again
+          </button>
+        ) : null}
       </span>
     </li>
   );
@@ -98,8 +103,13 @@ function PackStep({ order, allowed, onDone, box, setBox }: { order: OrderDetail;
   const scanning = order.lines.some((l) => l.barcode);
   // The newest counts, for scans that arrive one after another before the screen catches up.
   const countsRef = useRef<Counts>({});
+  const packing = useRef(false);
+  useEffect(() => {
+    packing.current = pack.isPending;
+  }, [pack.isPending]);
   const onScan = useCallback(
     (raw: string) => {
+      if (packing.current) return; // a stray scan while Mark packed saves changes nothing
       const { code } = readBarcode(raw);
       if (!code) {
         setSaid({ text: "That is not a barcode Mission Control reads. Check the number on the label.", ok: false });
@@ -144,7 +154,7 @@ function PackStep({ order, allowed, onDone, box, setBox }: { order: OrderDetail;
         </Button>
       ) : null}
       {said ? (
-        <p role={said.ok ? "status" : "alert"} aria-live="polite" className={cn("text-sm", said.ok ? "text-foreground" : "text-danger")}>
+        <p role={said.ok ? "status" : "alert"} className={cn("text-sm", said.ok ? "text-foreground" : "text-danger")}>
           {said.text}
         </p>
       ) : null}
