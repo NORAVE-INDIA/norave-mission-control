@@ -174,6 +174,7 @@ export function OrdersView() {
       {orders.data ? <NewsElsewhere tab="/orders" shown={orders.data.items.map((o) => o.id)} onOpen={setOpen} /> : null}
       {outcome ? <PackOutcome results={outcome.results} orders={outcome.orders} onOpen={setOpen} onClose={() => setOutcome(null)} /> : null}
       {(status === "paid" || status === "packed") && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations pack and dispatch orders.</p> : null}
+      {status === "shipped" && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations print the courier handover list.</p> : null}
       {status === "packed" && choosing ? <TrackingBack /> : null}
       {choosing && picked.size > 0 ? (
         <ChosenBar
