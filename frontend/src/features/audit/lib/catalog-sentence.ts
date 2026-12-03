@@ -19,6 +19,7 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "price.cancelled", label: "Scheduled price cancelled" },
   { value: "stock.adjusted", label: "Stock adjusted" },
   { value: "barcode.given", label: "Barcode given" },
+  { value: "labels.printed", label: "Labels printed" },
   { value: "batch.created", label: "Batch planned" },
   { value: "batch.updated", label: "Batch changed" },
   { value: "batch.opened", label: "Batch opened" },
@@ -373,6 +374,12 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const a = item.after as { name?: string; size?: string; barcode?: string; kind?: string } | null;
       const kind = a?.kind === "inhouse" ? "an in-house barcode" : "the barcode";
       return `Gave ${a?.name ?? "a product"}, ${a?.size ?? "a size"} ${kind} ${a?.barcode ?? ""}`.trim();
+    }
+    case "labels.printed": {
+      const a = item.after as { name?: string; size?: string; copies?: number; sheet?: string } | null;
+      const n = a?.copies ?? 0;
+      const on = a?.sheet === "roll" ? "on the label printer" : "on A4 sticker sheets";
+      return `Printed ${n} barcode ${n === 1 ? "label" : "labels"} for ${a?.name ?? "a product"}, ${a?.size ?? "a size"} ${on}`;
     }
     case "variant.amazon_sku_set": {
       const a = item.after as { name?: string; sku?: string; amazon_sku?: string | null } | null;

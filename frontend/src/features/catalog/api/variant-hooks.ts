@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { z } from "zod";
 
-import { apiGet, apiSend, noContent } from "@/lib/api/client";
+import { apiDownload, apiGet, apiSend, noContent, saveDownload } from "@/lib/api/client";
 
 import { variantKeys } from "./keys";
 import { refreshProduct } from "./hooks";
@@ -76,6 +76,18 @@ export function useGiveBarcodes(productId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (sizes: { variant_id: string; code: string }[]) => apiSend("POST", `/v1/products/${enc(productId)}/barcodes`, { sizes }, barcodesSavedSchema),
+    onSettled: () => refreshProduct(qc, productId),
+  });
+}
+
+export type LabelSheet = "a4" | "roll";
+export type LabelPrint = { sheet: LabelSheet; skip: number; sizes: { variant_id: string; copies: number }[] };
+
+/** Prints barcode stickers (S17c) and hands the PDF to the browser; each size's print is written down. */
+export function usePrintLabels(productId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: LabelPrint) => saveDownload(await apiDownload(`/v1/products/${enc(productId)}/labels`, body)),
     onSettled: () => refreshProduct(qc, productId),
   });
 }
