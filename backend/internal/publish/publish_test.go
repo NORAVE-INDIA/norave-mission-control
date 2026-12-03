@@ -106,3 +106,11 @@ func TestSubsetDropsUnknownKeys(t *testing.T) {
 		t.Errorf("subset: %v", got)
 	}
 }
+
+func TestDetailsShowAsPlainLinesInTheHistory(t *testing.T) {
+	f := Field{Key: "details", Label: "Details", Kind: KindText, NamesKey: "details_text"}
+	snap := map[string]any{"details": []any{map[string]any{"label": "Material", "value": "Wool felt"}}, "details_text": "Material: Wool felt"}
+	if got := shown(f, snap); got != "Material: Wool felt" {
+		t.Errorf("shown = %v", got)
+	}
+}

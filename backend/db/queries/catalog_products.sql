@@ -89,14 +89,14 @@ UPDATE catalog.products SET deleted_at = now(), deleted_by = sqlc.narg(by) WHERE
 UPDATE catalog.products SET deleted_at = NULL, deleted_by = NULL, slug = sqlc.arg(slug), sub_brand_id = sqlc.narg(sub_brand_id) WHERE id = sqlc.arg(id) AND deleted_at IS NOT NULL;
 
 -- name: DuplicateProduct :one
--- Same text, tax, legal and SEO fields (the sub brand is passed in, the service drops one that was deleted). No prefix, ASIN, variants, prices or stock.
+-- Same text, tax, legal and SEO fields, details and questions (the sub brand is passed in, the service drops one that was deleted). No prefix, ASIN, variants, prices or stock.
 INSERT INTO catalog.products (
   name, slug, description, sub_brand_id, uses_size, uses_colour, seo_title, seo_description, hsn_code, gst_rate_bp,
   gst_over_rate_bp, gst_band_limit_paise, country_of_origin, maker_kind, maker_name, maker_address,
-  net_quantity_count, net_quantity_unit, made_on, made_kind, care_name, care_phone, care_email)
+  net_quantity_count, net_quantity_unit, made_on, made_kind, care_name, care_phone, care_email, details, questions)
 SELECT sqlc.arg(name), sqlc.arg(slug), s.description, sqlc.narg(sub_brand_id)::uuid, s.uses_size, s.uses_colour, s.seo_title, s.seo_description,
   s.hsn_code, s.gst_rate_bp, s.gst_over_rate_bp, s.gst_band_limit_paise, s.country_of_origin, s.maker_kind, s.maker_name, s.maker_address,
-  s.net_quantity_count, s.net_quantity_unit, s.made_on, s.made_kind, s.care_name, s.care_phone, s.care_email
+  s.net_quantity_count, s.net_quantity_unit, s.made_on, s.made_kind, s.care_name, s.care_phone, s.care_email, s.details, s.questions
 FROM catalog.products s WHERE s.id = sqlc.arg(source_id)
 RETURNING id;
 

@@ -145,10 +145,10 @@ const duplicateProduct = `-- name: DuplicateProduct :one
 INSERT INTO catalog.products (
   name, slug, description, sub_brand_id, uses_size, uses_colour, seo_title, seo_description, hsn_code, gst_rate_bp,
   gst_over_rate_bp, gst_band_limit_paise, country_of_origin, maker_kind, maker_name, maker_address,
-  net_quantity_count, net_quantity_unit, made_on, made_kind, care_name, care_phone, care_email)
+  net_quantity_count, net_quantity_unit, made_on, made_kind, care_name, care_phone, care_email, details, questions)
 SELECT $1, $2, s.description, $3::uuid, s.uses_size, s.uses_colour, s.seo_title, s.seo_description,
   s.hsn_code, s.gst_rate_bp, s.gst_over_rate_bp, s.gst_band_limit_paise, s.country_of_origin, s.maker_kind, s.maker_name, s.maker_address,
-  s.net_quantity_count, s.net_quantity_unit, s.made_on, s.made_kind, s.care_name, s.care_phone, s.care_email
+  s.net_quantity_count, s.net_quantity_unit, s.made_on, s.made_kind, s.care_name, s.care_phone, s.care_email, s.details, s.questions
 FROM catalog.products s WHERE s.id = $4
 RETURNING id
 `
@@ -160,7 +160,7 @@ type DuplicateProductParams struct {
 	SourceID   string  `json:"source_id"`
 }
 
-// Same text, tax, legal and SEO fields (the sub brand is passed in, the service drops one that was deleted). No prefix, ASIN, variants, prices or stock.
+// Same text, tax, legal and SEO fields, details and questions (the sub brand is passed in, the service drops one that was deleted). No prefix, ASIN, variants, prices or stock.
 func (q *Queries) DuplicateProduct(ctx context.Context, arg DuplicateProductParams) (string, error) {
 	row := q.db.QueryRow(ctx, duplicateProduct,
 		arg.Name,

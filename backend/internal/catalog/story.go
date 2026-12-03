@@ -49,10 +49,13 @@ func checkDetails(in []Detail, bad map[string]string) []Detail {
 			continue // an empty row is dropped, not refused
 		case label == "":
 			bad[f+".label"] = "Name the detail, like Material."
+			continue
 		case value == "":
 			bad[f+".value"] = "Fill in the detail, or remove the line."
+			continue
 		case seen[strings.ToLower(label)]:
 			bad[f+".label"] = label + " is in the list twice."
+			continue
 		}
 		seen[strings.ToLower(label)] = true
 		out = append(out, Detail{Label: label, Value: value})
@@ -76,8 +79,10 @@ func checkQuestions(in []Question, bad map[string]string) []Question {
 			continue
 		case question == "":
 			bad[f+".question"] = "Write the question."
+			continue
 		case answer == "":
 			bad[f+".answer"] = "Write the answer, or remove the question."
+			continue
 		}
 		out = append(out, Question{Question: question, Answer: answer})
 	}
