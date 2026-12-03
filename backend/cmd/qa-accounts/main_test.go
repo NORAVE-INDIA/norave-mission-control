@@ -111,7 +111,7 @@ func TestEnsureCreatesRefreshesAndFixesAccounts(t *testing.T) {
 // edits, one that only looks and the people who pack. Every address is a QA one, which production refuses.
 func TestSpecsAreTheQAOwnerEditorAndViewer(t *testing.T) {
 	want := []spec{{"owner", "qa-owner@qa.invalid", "QA Owner"}, {"editor", "qa-editor@qa.invalid", "QA Editor"}, {"viewer", "qa-viewer@qa.invalid", "QA Viewer"},
-		{"operations", "qa-operations@qa.invalid", "QA Operations"}}
+		{"operations", "qa-operations@qa.invalid", "QA Operations"}, {"admin", "qa-admin@qa.invalid", "QA Admin"}, {"finance", "qa-finance@qa.invalid", "QA Finance"}}
 	if len(specs) != len(want) {
 		t.Fatalf("unexpected specs %+v", specs)
 	}

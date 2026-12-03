@@ -1,0 +1,9 @@
+# Keeps the GitHub actions, pinned to exact commits (opening check 2, S14b), up to date: a monthly pull request into
+# dev with the new commit and its version, reviewed like any change. Never main.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    target-branch: dev
