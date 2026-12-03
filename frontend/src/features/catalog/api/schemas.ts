@@ -64,6 +64,8 @@ export const variantSchema = z.object({
   stock_state: variantStockStateSchema,
   price: priceNowSchema.nullish(),
   next_change: nextChangeSchema.nullish(),
+  /** The size's active barcode (S17a), or none yet. */
+  barcode: z.object({ code: z.string(), kind: z.string() }).nullish(),
 });
 export type Variant = z.infer<typeof variantSchema>;
 
@@ -195,3 +197,7 @@ export const movementSchema = z.object({
 export type Movement = z.infer<typeof movementSchema>;
 export const movementListSchema = z.object({ items: z.array(movementSchema), total: z.number(), stock_on_hand: z.number(), reserved: z.number().default(0), available: z.number() });
 export const stockAdjustedSchema = z.object({ stock_on_hand: z.number(), delta: z.number(), reserved: z.number().default(0), available: z.number(), stock_state: variantStockStateSchema });
+
+export const barcodeGivenSchema = z.object({ code: z.string(), kind: z.string() });
+export const barcodesGivenSchema = z.object({ given: z.number() });
+
