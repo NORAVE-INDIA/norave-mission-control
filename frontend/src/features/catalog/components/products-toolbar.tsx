@@ -2,7 +2,7 @@
 
 import { ScanBarcode } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { BarcodeScanner } from "@/components/shared/barcode-scanner";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
@@ -33,18 +33,24 @@ export function ProductsToolbar({ filters, onChange }: Props) {
   const [found, setFound] = useState("");
   // A scanned or typed barcode opens its product; a handheld scanner types 13 digits into the search, so a full valid
   // code there is looked up instead of searched as a name.
+  // Only the latest look up may act: a slow answer after the person moved on is dropped.
+  const latest = useRef(0);
   const find = async (code: string, typed?: string) => {
+    const mine = ++latest.current;
     setFound("Looking up the barcode");
     try {
       const r = findResult(await lookupBarcode(code));
+      if (mine !== latest.current) return;
       if ("open" in r) {
         setFound("");
         router.push(r.open);
       } else setFound(r.say);
     } catch (e) {
+      if (mine !== latest.current) return;
       const unknown = e instanceof ApiError && e.status === 404;
-      // A typed number that is no one's barcode may still be part of a name or SKU, so it is searched as usual.
-      if (unknown && typed !== undefined) {
+      // A typed number that is no one's barcode, or whose look up failed, may still be part of a name or SKU, so it is
+      // searched as usual.
+      if (typed !== undefined) {
         setFound("");
         onChange({ q: typed });
         return;
@@ -73,14 +79,23 @@ export function ProductsToolbar({ filters, onChange }: Props) {
             value={filters.q}
             onCommit={(q) => {
               const { code } = readBarcode(q);
-              if (code && /^[\d\s-]+$/.test(q.trim())) void find(code, q);
-              else onChange({ q });
+              if (code && /^[\d\s-]+$/.test(q.trim())) {
+                void find(code, q);
+                return;
+              }
+              latest.current++;
+              setFound("");
+              onChange({ q });
             }}
             label="Search products by name, web address, SKU or barcode"
             placeholder="Search name, SKU or barcode"
             className="min-w-0 flex-1"
           />
-          <Button type="button" variant="outline" size="icon" aria-label="Find by scanning a barcode" className="size-11 shrink-0 sm:size-9" onClick={() => setScanning(true)}>
+          <Button type="button" variant="outline" size="icon" aria-label="Find by scanning a barcode" className="size-11 shrink-0 sm:size-9" onClick={() => {
+              latest.current++;
+              setFound("");
+              setScanning(true);
+            }}>
             <ScanBarcode aria-hidden strokeWidth={1.5} />
           </Button>
         </div>

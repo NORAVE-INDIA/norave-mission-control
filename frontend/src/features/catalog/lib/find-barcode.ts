@@ -20,9 +20,12 @@ export function findResult(b: BarcodeLookup): FindResult {
   const what = `${b.product_name}, ${sizeOf(b)}`;
   if (b.status === "retired") {
     // The day in IST from the full time, so a change just after midnight is not dated the day before.
-    const when = b.retired_at ? ` on ${formatDateIst(new Date(b.retired_at))}` : "";
-    return { say: `This label was replaced${when}. Reprint the label for ${what}.` };
+    const d = b.retired_at ? new Date(b.retired_at) : null;
+    const when = d && !Number.isNaN(d.getTime()) ? ` on ${formatDateIst(d)}` : "";
+    const now = b.replaced_by ? ` Its barcode is now ${b.replaced_by}.` : "";
+    return { say: `This label was replaced${when}. Reprint the label for ${what}.${now}` };
   }
   if (b.product_deleted) return { say: `This barcode is on ${what}, which is in the trash.` };
+  if (b.variant_status !== "active") return { say: `This barcode is on ${what}, a size that is archived. Restore the size to sell it again.` };
   return { open: `/products/${b.product_id}` };
 }
