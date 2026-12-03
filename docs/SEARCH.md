@@ -1,0 +1,50 @@
+# Search
+
+Mission Control's search bar (Phase 1, built 3 Dec 2026). Ask for it by name: "add it to search".
+
+## What a team member sees
+
+- **Open it** with Ctrl K (⌘ K on a Mac), the Search box in the top bar, or a handheld scanner. Scan in the top bar opens the camera straight away.
+- **Type** a name, an order number, a SKU, an email, a phone or a barcode. Close spellings are found too ("chelsae", "anouncement").
+- **Results** come in groups: Pages, then each kind of record. A row can have rows nested under it on a thin line: a product with the sizes that matched its SKU or barcode, a page with the cards inside it.
+- **Keyboard:** up and down move, Enter opens, Esc closes. On a phone each row is a full finger wide.
+- **Roles:** a person sees only the kinds and pages their role may open. The server checks each kind's permission before it searches; order shoppers' names and emails only for roles with `orders.view_contact`.
+- **A handheld scanner** works on every page. With a scanner open (Stock in, Count arrival, Find by barcode, Scan sizes in order) the scan goes there; otherwise search opens on that product. A scan that is not a barcode Mission Control reads says so.
+- **Slow lists** never pretend: when a list could not be read in time the bar says "this may not be everything".
+
+## What is found automatically, and what needs one line
+
+| You add | Found by search | What to do |
+|---|---|---|
+| A new page in the menu (`src/components/shell/nav.ts`) | Yes, by its title | Nothing. Add `keywords` if people call it something else |
+| A new card on the page that is open | Yes, read from the page | Give the card `<section id="x" aria-labelledby="x-title">` with its heading `id="x-title"`, as Site content does |
+| A new card on another page, to jump straight to it | One line | Add `{ title, id, keywords }` to that page's `parts` in `nav.ts`. Site content has a test (`site-parts.test.ts`) that fails when a card is missing |
+| A new kind of record (expenses, codes, vendors, reviews) | One source | See below |
+
+## Adding a new kind of record
+
+1. **Query:** one `-- name: SearchX :many` in `backend/db/queries/search.sql`, then `sqlc generate`. Match with `word_similarity(q, name) >= 0.45` for close spellings and `ILIKE '%' || pattern || '%' ESCAPE '\'` for codes and emails; `pattern` is already escaped. Never return a field the role may not see.
+2. **Source:** one entry in `Sources()` in `backend/internal/search/sources.go`: kind, label, the permission that opens that screen, and a `Find` that turns rows into `Hit`s (title, a short subtitle in plain words, the address it opens, nested children if parts of it matched).
+3. **Icon (optional):** add the kind to `KIND_ICON` in `frontend/src/features/search/lib/icons.ts`. Without it the row shows the search icon; nothing else on the screen changes.
+4. **Test:** a case in `backend/db/search_test.go` that finds the new kind by a misspelt name and never finds a deleted one, and the permission row in the role table test if the permission is new.
+
+Planned kinds, each added in its own phase (`norave-workspace/08-strategy/tech/ROADMAP-REVISED.md`):
+
+| Phase | Kind | Found by | Permission |
+|---|---|---|---|
+| 5b | Returns | order number, shopper, piece | orders.view |
+| 7 | Redeem codes, creators | the code, the creator's name | price.change to change, orders.view to see |
+| 8 | Reviews | the product, the reviewer's first name | catalog.view |
+| 9 | Expenses | what it was for, who paid, the amount | money.view |
+| 11 | Vendors | name, what they make | money.view |
+| 12 | Purchase orders | PO number, the maker, the batch | batches.view |
+| 15 | Campaigns and journeys | name | the campaigns permission |
+| 16 | Social posts | caption words | the social permission |
+| 17 | Share links | what was shared | content.view |
+| Existing, not yet in search | Invoices and credit notes (number, buyer), collections, batches (number), complaints (ticket, order) | invoices.view, catalog.view, batches.view, support.view |
+
+## Later
+
+- **Bigger lists:** the queries scan their tables (`shortcut:` note in `search.sql`). Add GIN trigram indexes when a table passes about 50,000 rows.
+- **Search by meaning** ("something for a winter wedding"): only if the catalogue grows to thousands of products; then look at a search engine such as MeiliSearch.
+- **MCP (Phase 18):** the same `Find` becomes a tool, with the same role checks.
