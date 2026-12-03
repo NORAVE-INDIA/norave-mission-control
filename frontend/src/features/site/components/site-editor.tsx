@@ -434,7 +434,7 @@ export function SiteEditor({ site }: { site: Site }) {
           <section id="emails" aria-labelledby="emails-title" className="mt-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
               <h2 id="emails-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Mail} />Emails</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">The words of the emails customers get from NORAVE.</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">The words of the emails customers get from NORAVÉ.</p>
             </header>
             <div className="p-4 sm:p-5">
               <EmailFields kinds={emails.kinds} values={emails.values} errors={emails.errors} disabled={!canEdit || save.isPending} onChange={emails.change} />

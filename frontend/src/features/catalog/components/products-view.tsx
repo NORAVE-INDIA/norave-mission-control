@@ -1,7 +1,7 @@
 "use client";
 
 import { MarkAllSeen, NewsElsewhere } from "@/features/news/components/news-bits";
-import { Package, Plus, SearchX } from "lucide-react";
+import { Package, PackagePlus, Plus, SearchX } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 
@@ -21,6 +21,7 @@ import { DEFAULT_FILTERS, hasFilters, parseFilters, toSearch, type ProductFilter
 import { NewProductDialog } from "./new-product-dialog";
 import { NameCell, PriceText, ProductCard, SellCell, StatusBadge, StockCell, UpdatedText } from "./product-row-parts";
 import { StarButton } from "./star-button";
+import { StockInDialog } from "./stock-in-dialog";
 import { ProductsToolbar } from "./products-toolbar";
 import { RestoreDialog } from "./restore-dialog";
 
@@ -36,6 +37,7 @@ export function ProductsView() {
   const filters = parseFilters(params);
   const list = useProducts(filters, can("catalog.view"));
   const [creating, setCreating] = useState(false);
+  const [stockIn, setStockIn] = useState(false);
   const [restoring, setRestoring] = useState<{ id: string; name: string } | null>(null);
   const [notice, showNotice] = useTransientMessage(5000);
   const restore = useRestoreProduct();
@@ -90,9 +92,18 @@ export function ProductsView() {
     </Button>
   ) : undefined;
 
+  // Stock in by scanning (S17), for the roles that change stock.
+  const stockInButton = can("stock.adjust") ? (
+    <Button variant="outline" className={cn(BUTTON, "w-full sm:w-auto")} onClick={() => setStockIn(true)}>
+      <PackagePlus aria-hidden strokeWidth={1.5} />
+      Stock in
+    </Button>
+  ) : undefined;
+
   return (
     <>
-      <PageHeader title="Products" description="Everything the store sells. A product shows on the store once it is published." action={<span className="flex flex-wrap items-center gap-2"><MarkAllSeen tab="/products" />{newButton}</span>} />
+      <PageHeader title="Products" description="Everything the store sells. A product shows on the store once it is published." action={<span className="flex flex-wrap items-center gap-2"><MarkAllSeen tab="/products" />{stockInButton}{newButton}</span>} />
+      {stockInButton ? <StockInDialog open={stockIn} onClose={() => setStockIn(false)} onDone={showNotice} /> : null}
       <ProductsToolbar filters={filters} onChange={change} />
       <p role="status" aria-live="polite" className={notice ? "mb-4 border border-border bg-surface px-4 py-3 text-sm text-foreground" : "sr-only"}>
         {notice}

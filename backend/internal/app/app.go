@@ -38,6 +38,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/people"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/search"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/system"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/team"
@@ -290,6 +291,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 			ordersSvc.WithStore(store.Post)
 		}
 		orders.Routes(r, ordersSvc, stepUp)
+		// The search bar (Phase 1): every kind the person may see, close spellings included.
+		search.Routes(r, search.NewService(p.Pool))
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Require(auth.PermSystemView))
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger})

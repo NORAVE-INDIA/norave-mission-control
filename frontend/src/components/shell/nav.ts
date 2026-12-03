@@ -48,7 +48,14 @@ export type NavItem = {
   href?: string;
   /** The permission needed to see this item. Items without one are for everybody. */
   permission?: Permission;
+  /** Other words people use for this page, so the search bar finds it by them too. */
+  keywords?: string[];
+  /** Cards inside the page with their own #part, so the search bar opens straight at them. */
+  parts?: NavPart[];
 };
+
+/** One card inside a page: its heading and the id of its section (the page scrolls to #id). */
+export type NavPart = { title: string; id: string; keywords?: string[] };
 
 export type NavGroup = { label: string; items: NavItem[] };
 
@@ -63,7 +70,32 @@ export const NAV: NavGroup[] = [
       { title: "Collections", icon: Layers, href: "/collections", permission: "catalog.view" },
       { title: "Trending", icon: Star, href: "/trending", permission: "catalog.view" },
       { title: "Lookbook", icon: Aperture, href: "/looks", permission: "catalog.view" },
-      { title: "Site content", icon: PanelsTopLeft, href: "/site", permission: "content.view" },
+      {
+        title: "Site content",
+        icon: PanelsTopLeft,
+        href: "/site",
+        permission: "content.view",
+        keywords: ["store words", "settings"],
+        // Every card on the page, so search opens straight at it. site-parts.test.ts fails when a card is added there
+        // without a line here.
+        parts: [
+          { title: "Store mode", id: "mode", keywords: ["maintenance", "launch", "open", "closed"] },
+          { title: "Brand", id: "brand", keywords: ["name", "tagline", "logo"] },
+          { title: "Announcement bar", id: "announcement", keywords: ["banner", "top line"] },
+          { title: "Visit counting notice", id: "notice", keywords: ["cookies", "consent"] },
+          { title: "Notify me words", id: "notify", keywords: ["coming soon"] },
+          { title: "Checkout words", id: "checkout", keywords: ["pay", "reassurance"] },
+          { title: "Menu", id: "menu", keywords: ["navigation", "links"] },
+          { title: "Home page", id: "home", keywords: ["hero", "photograph"] },
+          { title: "Footer", id: "footer", keywords: ["social links"] },
+          { title: "Contact", id: "contact", keywords: ["phone", "email", "whatsapp"] },
+          { title: "Fonts", id: "fonts", keywords: ["typeface", "type"] },
+          { title: "Greys", id: "greys", keywords: ["colour", "color", "theme"] },
+          { title: "Emails", id: "emails", keywords: ["mail", "order email"] },
+          { title: "Redirects", id: "redirects", keywords: ["old address", "301"] },
+          { title: "Search results", id: "seo", keywords: ["seo", "google", "sharing"] },
+        ],
+      },
       { title: "Media", icon: Images, href: "/media", permission: "media.view" },
       { title: "Pages", icon: FileText, href: "/pages", permission: "content.view" },
       // The menu is edited with the rest of the site, so it opens the Menu card on Site content.

@@ -311,6 +311,40 @@ func TestBarcodesDatabase(t *testing.T) {
 		wantCode(t, execErr(ctx, mc, "UPDATE catalog.label_prints SET copies = 1 WHERE variant_id = $1::uuid", m), "42501")
 		wantCode(t, execErr(ctx, mc, "DELETE FROM catalog.label_prints WHERE variant_id = $1::uuid", m), "42501")
 	})
+
+	t.Run("stock_in_adds_every_size_or_none", func(t *testing.T) {
+		p := fx.product(t, mc, "draft", false)
+		a, b := fx.variant(t, p, "active", 2), fx.variant(t, p, "active", 0)
+		ops := catalog.Actor{Name: "Test operations", Role: "operations"}
+		key := randUUID()
+		items := []catalog.ReceiveItem{{VariantID: a, Quantity: 3}, {VariantID: strings.ToUpper(b), Quantity: 1}}
+		// A size that is not there refuses the whole save: nothing is added to the others.
+		_, err := svc.ReceiveStock(ctx, ops, append(items, catalog.ReceiveItem{VariantID: randUUID(), Quantity: 1}), randUUID())
+		wantProblem(t, err, http.StatusNotFound, "NOT_FOUND")
+		if onHand(t, mc, a) != 2 {
+			t.Fatal("a refused stock in changes nothing")
+		}
+		_, err = svc.ReceiveStock(ctx, catalog.Actor{Name: "Test viewer", Role: "viewer"}, items, key)
+		wantProblem(t, err, http.StatusForbidden, "FORBIDDEN")
+		out, err := svc.ReceiveStock(ctx, ops, items, key)
+		if err != nil || out.Pieces != 4 || onHand(t, mc, a) != 5 || onHand(t, mc, b) != 1 {
+			t.Fatalf("stock in: %+v %v, now %d and %d", out, err, onHand(t, mc, a), onHand(t, mc, b))
+		}
+		// The same save sent again (a retry) adds nothing twice.
+		if _, err := svc.ReceiveStock(ctx, ops, items, key); err != nil || onHand(t, mc, a) != 5 || onHand(t, mc, b) != 1 {
+			t.Fatalf("a retried stock in added again: %v, now %d and %d", err, onHand(t, mc, a), onHand(t, mc, b))
+		}
+		// The same count with a changed number (its answer was lost, then one more scanned) is refused, never guessed.
+		_, err = svc.ReceiveStock(ctx, ops, []catalog.ReceiveItem{{VariantID: a, Quantity: 4}, {VariantID: b, Quantity: 1}}, key)
+		wantProblem(t, err, http.StatusConflict, "COUNT_CHANGED")
+		if onHand(t, mc, a) != 5 {
+			t.Fatal("a refused changed count adds nothing")
+		}
+		// An archived size takes no stock in.
+		gone := fx.variant(t, p, "archived", 0)
+		_, err = svc.ReceiveStock(ctx, ops, []catalog.ReceiveItem{{VariantID: gone, Quantity: 1}}, randUUID())
+		wantProblem(t, err, http.StatusConflict, "VARIANT_ARCHIVED")
+	})
 }
 
 func execErr(ctx context.Context, c *pgx.Conn, sql string, args ...any) error {

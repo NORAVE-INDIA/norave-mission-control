@@ -8,6 +8,7 @@ import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ease } from "@/lib/motion";
+import { pushScanTarget } from "@/lib/scan/handheld";
 import { createReadGate, mirrorFor } from "@/lib/scan/read-gate";
 import { getDetector, readFrame, type Detector } from "@/lib/scan/reader";
 import { cn } from "@/lib/utils";
@@ -81,6 +82,22 @@ function statusOf(e: unknown): Status {
  * the reader always reads the picture the right way round.
  */
 export function BarcodeScanner({ open, onClose, onRead, title = "Scan barcode", description = "Hold the barcode inside the frame. It reads by itself.", children, reading = true }: Props) {
+  // A handheld scanner's code goes to the scanner that is open, the same as a camera read (Phase 1).
+  const readRef = useRef(onRead);
+  useEffect(() => {
+    readRef.current = onRead;
+  });
+  // While it waits (reading off, for example during Save) a scan is held back here, never sent to the page beneath.
+  const readingRef = useRef(reading);
+  useEffect(() => {
+    readingRef.current = reading;
+  });
+  useEffect(() => {
+    if (!open) return;
+    return pushScanTarget((code) => {
+      if (readingRef.current) readRef.current(code);
+    });
+  }, [open]);
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="gap-3 sm:max-w-md">
