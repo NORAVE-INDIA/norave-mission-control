@@ -130,7 +130,7 @@ func (p *page) sizeSticker(x, y, w, h float64, l catalog.SizeLabel, show string)
 		p.ean13(in, y+5*s, iw, 32*s, l.Barcode)
 		p.font(sans, 5.4*s, 1*s, ink)
 		p.spaced(in, y+38.5*s, iw, eanDigits(l.Barcode), 1*s, gopdf.Center)
-		sku, sp := p.fitText(sans, ink, l.SKU, iw, []fitStep{{5 * s, 0.6 * s}, {4.4 * s, 0.3 * s}, {3.8 * s, 0}})
+		sku, sp := p.fitText(ink, l.SKU, iw, []fitStep{{5 * s, 0.6 * s}, {4.4 * s, 0.3 * s}, {3.8 * s, 0}})
 		p.spaced(in, y+47*s, iw, sku, sp, gopdf.Center)
 		return
 	}
@@ -140,11 +140,11 @@ func (p *page) sizeSticker(x, y, w, h float64, l catalog.SizeLabel, show string)
 	p.spaced(in, y+5*s, iw, p.wordmark(), 1.8*s, gopdf.Center)
 
 	mrpW := 30 * s
-	name, _ := p.fitText(sans, ink, l.Product, iw-mrpW-2*s, []fitStep{{4.8 * s, 0}, {4.3 * s, 0}, {3.8 * s, 0}})
+	name, _ := p.fitText(ink, l.Product, iw-mrpW-2*s, []fitStep{{4.8 * s, 0}, {4.3 * s, 0}, {3.8 * s, 0}})
 	p.text(in, y+14*s, iw-mrpW, name, gopdf.Left)
 	p.font(sansBold, 4.8*s, 0, ink)
 	p.text(in+iw-mrpW, y+14*s, mrpW, "MRP "+catalog.FormatRupees(l.MRPPaise), gopdf.Right)
-	size, _ := p.fitText(sans, muted, joinNonEmpty([]string{l.Size, l.Colour}, " · "), iw-mrpW-2*s, []fitStep{{4.2 * s, 0}, {3.7 * s, 0}})
+	size, _ := p.fitText(muted, joinNonEmpty([]string{l.Size, l.Colour}, " · "), iw-mrpW-2*s, []fitStep{{4.2 * s, 0}, {3.7 * s, 0}})
 	p.text(in, y+19.6*s, iw-mrpW, size, gopdf.Left)
 	p.font(sans, 3.3*s, 0, muted)
 	p.text(in+iw-mrpW, y+20.2*s, mrpW, "Incl. of all taxes", gopdf.Right)
@@ -152,25 +152,25 @@ func (p *page) sizeSticker(x, y, w, h float64, l catalog.SizeLabel, show string)
 	p.ean13(in, y+26*s, iw, 18*s, l.Barcode)
 	p.font(sans, 5*s, 0.9*s, ink)
 	p.spaced(in, y+44.8*s, iw, eanDigits(l.Barcode), 0.9*s, gopdf.Center)
-	sku, sp := p.fitText(sans, muted, l.SKU, iw, []fitStep{{3.6 * s, 0.4 * s}, {3.2 * s, 0.2 * s}, {2.9 * s, 0}})
+	sku, sp := p.fitText(muted, l.SKU, iw, []fitStep{{3.6 * s, 0.4 * s}, {3.2 * s, 0.2 * s}, {2.9 * s, 0}})
 	p.spaced(in, y+51.4*s, iw, sku, sp, gopdf.Center)
 }
 
 // fitStep is one font size and letter spacing to try.
 type fitStep struct{ size, spacing float64 }
 
-// fitText sets the font to the first step at which s fits w on one line, so a long name or SKU gets smaller before it
+// fitText sets the body font to the first step at which s fits w on one line, so a long name or SKU gets smaller before it
 // is ever cut. Only when even the last step is too wide is it shortened with an ellipsis, at that step with no
 // spacing. It answers the text to write and the spacing set.
-func (p *page) fitText(family string, t tone, s string, w float64, steps []fitStep) (string, float64) {
+func (p *page) fitText(t tone, s string, w float64, steps []fitStep) (string, float64) {
 	for _, st := range steps {
-		p.font(family, st.size, st.spacing, t)
+		p.font(sans, st.size, st.spacing, t)
 		if tw, err := p.pdf.MeasureTextWidth(s); err == nil && tw+st.spacing*float64(len([]rune(s))) <= w {
 			return s, st.spacing
 		}
 	}
 	last := steps[len(steps)-1]
-	p.font(family, last.size, 0, t)
+	p.font(sans, last.size, 0, t)
 	return oneLine(p, s, w), 0
 }
 

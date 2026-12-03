@@ -174,15 +174,15 @@ func TestLongTextShrinksBeforeItIsCut(t *testing.T) {
 		}
 		return tw
 	}
-	if got, _ := p.fitText(sans, ink, "Ranch Hat", w, steps); got != "Ranch Hat" || p.size != 4.8 {
+	if got, _ := p.fitText(ink, "Ranch Hat", w, steps); got != "Ranch Hat" || p.size != 4.8 {
 		t.Fatalf("a short name keeps the first size: %q at %v", got, p.size)
 	}
 	mid := "Ranch Felt Cowboy Hat Classic"
-	if got, _ := p.fitText(sans, ink, mid, w, steps); got != mid || p.size == 4.8 || width(got) > w {
+	if got, _ := p.fitText(ink, mid, w, steps); got != mid || p.size == 4.8 || width(got) > w {
 		t.Fatalf("a longer name shrinks and stays whole: %q at %v", got, p.size)
 	}
 	long := "Ranch Felt Cowboy Hat Classic Western Edition With A Very Long Name"
-	got, _ := p.fitText(sans, ink, long, w, steps)
+	got, _ := p.fitText(ink, long, w, steps)
 	if got == long || !strings.HasSuffix(got, "…") || p.size != 3.8 || width(got) > w {
 		t.Fatalf("a name too long even at the smallest size is cut to fit: %q at %v, %.1f wide", got, p.size, width(got))
 	}
