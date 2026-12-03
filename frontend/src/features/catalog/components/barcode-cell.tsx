@@ -1,8 +1,9 @@
 "use client";
 
-import { Lock } from "lucide-react";
+import { Lock, ScanBarcode } from "lucide-react";
 import { memo, useId, useState } from "react";
 
+import { BarcodeScanner } from "@/components/shared/barcode-scanner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,7 @@ type Props = { productId: string; variant: Variant; canGive: boolean };
 /**
  * A size's barcode, beside its SKU (S17a). Set: the digits with a lock, the kind and Copy, never editable again.
  * Empty: a box to type the number under the stripes, checked as it is typed, or Make in-house for a number Mission
- * Control makes. Scanning with the camera joins this box in S17b.
+ * Control makes. The camera button scans the label into the box (S17b).
  */
 export const BarcodeCell = memo(function BarcodeCell({ productId, variant, canGive }: Props) {
   const id = useId();
@@ -28,6 +29,7 @@ export const BarcodeCell = memo(function BarcodeCell({ productId, variant, canGi
   const [problem, setProblem] = useState("");
   // Which button is working, so only that one says so.
   const [doing, setDoing] = useState<"code" | "inhouse" | null>(null);
+  const [scanning, setScanning] = useState(false);
   const b = variant.barcode;
 
   if (b) {
@@ -93,6 +95,9 @@ export const BarcodeCell = memo(function BarcodeCell({ productId, variant, canGi
           aria-describedby={`${id}-note`}
           className="h-11 w-52 font-mono text-base tabular-nums placeholder:font-sans sm:h-9 sm:text-sm"
         />
+        <Button type="button" variant="outline" size="icon" aria-label="Scan barcode" className="size-11 sm:size-9" disabled={give.isPending} onClick={() => setScanning(true)}>
+          <ScanBarcode aria-hidden strokeWidth={1.5} />
+        </Button>
         <Button type="submit" variant="outline" className="h-11 px-3 sm:h-9" disabled={give.isPending || text.trim() === ""}>
           {doing === "code" ? "Saving" : "Save"}
         </Button>
@@ -100,8 +105,19 @@ export const BarcodeCell = memo(function BarcodeCell({ productId, variant, canGi
           {doing === "inhouse" ? "Making" : "Make in-house"}
         </Button>
       </div>
+      {/* A scan fills the box and closes; the number is saved only with Save, since a barcode is locked once saved. */}
+      <BarcodeScanner
+        open={scanning}
+        onClose={() => setScanning(false)}
+        title={`Scan the barcode for ${variant.size || variant.colour ? [variant.size, variant.colour].filter(Boolean).join(" ") : "this size"}`}
+        onRead={(code) => {
+          setText(code);
+          setProblem("");
+          setScanning(false);
+        }}
+      />
       <p id={`${id}-note`} role={shown ? "alert" : undefined} className={shown ? "text-xs text-danger" : "text-xs text-muted-foreground"}>
-        {shown || "Type the number on the label, or let Mission Control make one. Locked once saved."}
+        {shown || "Scan or type the number on the label, or let Mission Control make one. Locked once saved."}
       </p>
     </form>
   );
