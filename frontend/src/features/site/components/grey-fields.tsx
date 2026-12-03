@@ -17,7 +17,7 @@ function Swatch({ steps, page, ink }: { steps: GreySteps; page: string; ink: str
     <span className="grid gap-1.5 p-2" style={{ backgroundColor: page }}>
       <span className="grid gap-1 border p-2" style={{ backgroundColor: steps.surface, borderColor: steps.border }}>
         <span className="text-sm" style={{ color: ink }}>₹1,499</span>
-        <span className="text-xs" style={{ color: steps.muted }}>Free delivery</span>
+        <span className="text-xs" style={{ color: steps.muted }}>Complimentary delivery</span>
       </span>
       <span className="flex gap-1">
         {[steps.surfaceStrong, steps.borderStrong, steps.brandGrey].map((c) => (

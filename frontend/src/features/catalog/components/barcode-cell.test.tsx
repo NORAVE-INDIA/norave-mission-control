@@ -34,13 +34,13 @@ describe("BarcodeCell", () => {
 
   it("sends the clean code, and Make in-house asks the server for one", async () => {
     const user = userEvent.setup();
-    const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ code: "4006381333931", kind: "gs1" }), { status: 200 })));
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() => Promise.resolve(new Response(JSON.stringify({ code: "4006381333931", kind: "gs1" }), { status: 200 })));
     vi.stubGlobal("fetch", fetchMock);
     show();
     await user.type(screen.getByLabelText("Barcode"), "400 6381 333931");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await user.click(screen.getByRole("button", { name: "Make in-house" }));
-    const bodies = fetchMock.mock.calls.map((c) => JSON.parse(String((c[1] as RequestInit).body)));
+    const bodies = fetchMock.mock.calls.map((c) => JSON.parse(String(c[1].body)));
     expect(bodies[0]).toEqual({ code: "4006381333931" });
     expect(bodies[1]).toEqual({ inhouse: true });
   });
