@@ -1,0 +1,33 @@
+# norave-live (S12g): the live update rooms. A Durable Object per room, WebSockets with hibernation.
+# Secrets, never written here: LIVE_SECRET (the APIs' notify secret) and LIVE_GATE (added by the edge Workers):
+#   npx wrangler secret put LIVE_SECRET --env staging   (and --env production)
+name = "norave-live"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+workers_dev = false
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LiveRoom"]
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "LiveRoom"
+
+[env.staging]
+name = "norave-live-staging"
+workers_dev = true
+preview_urls = false
+
+[[env.staging.durable_objects.bindings]]
+name = "ROOMS"
+class_name = "LiveRoom"
+
+[env.production]
+name = "norave-live"
+workers_dev = true
+preview_urls = false
+
+[[env.production.durable_objects.bindings]]
+name = "ROOMS"
+class_name = "LiveRoom"
