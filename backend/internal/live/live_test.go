@@ -125,3 +125,26 @@ func TestEveryOrderPlaceIsCovered(t *testing.T) {
 		}
 	}
 }
+
+func TestOneOrderAlsoTellsItsOwnRoom(t *testing.T) {
+	const id = "3f1c2a9e-8b7d-4c6a-9e2f-1a2b3c4d5e6f"
+	for path, want := range map[string]string{
+		"/v1/orders/" + id + "/pack":  "order-" + id,
+		"/v1/orders/" + id:            "order-" + id,
+		"/v1/orders/pack-many":        "", // a group reaches the shopper through the store's order events
+		"/v1/orders/NRV-1001/pack":    "", // never a name the rooms refuse
+		"/v1/complaints/" + id + "/x": "",
+		"/v1/orders/" + id + "x/pack": "",
+	} {
+		if got := orderRoom(path); got != want {
+			t.Errorf("orderRoom(%q) = %q, want %q", path, got, want)
+		}
+	}
+	r := &rooms{}
+	h := New(r.server(t).URL, "s3cret-s3cret-s3cret-s3cret-s3cret").After(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/v1/orders/"+id+"/ship", nil))
+	got := r.wait(t, 2)
+	if got[0]["room"] != "mc" || got[1]["room"] != "order-"+id || got[1]["topic"] != "orders" || got[1]["ref"] != "" {
+		t.Fatalf("want the team's note, then the order's own: %v", got)
+	}
+}
