@@ -70,17 +70,11 @@ export function countOf(text: string | undefined): number {
 
 /**
  * Count arrival by scanning (S17): the form's counts after one scanned piece of size i (or one taken off, step -1).
- * While the form still holds its untouched reserved numbers, counting starts every size from 0; numbers the person
- * typed are kept and the scan adds to them. Never below 0.
+ * fresh is true only before the first scan or typed number of this arrival: then every size starts from 0 instead of
+ * the reserved numbers the form opened with. After that the numbers are kept and the scan adds to them. Never below 0.
  */
-export function scanArrival(values: readonly string[], held: readonly number[], i: number, step: 1 | -1 = 1): number[] {
-  const untouched = arrivalUntouched(values, held);
-  const counts = values.map((v) => (untouched ? 0 : countOf(v)));
+export function scanArrival(values: readonly string[], i: number, fresh: boolean, step: 1 | -1 = 1): number[] {
+  const counts = values.map((v) => (fresh ? 0 : countOf(v)));
   counts[i] = Math.max(0, counts[i] + step);
   return counts;
-}
-
-/** Whether the form still holds its untouched reserved numbers, so the first scan starts every size from 0. */
-export function arrivalUntouched(values: readonly string[], held: readonly number[]): boolean {
-  return values.every((v, j) => countOf(v) === held[j] && (v ?? "").trim() !== "");
 }

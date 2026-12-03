@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { arrivalUntouched, clockText, countOf, dayLabel, istDay, reservedText, scanArrival, sizeLabel, stateLabel } from "./batch";
+import { clockText, countOf, dayLabel, istDay, reservedText, scanArrival, sizeLabel, stateLabel } from "./batch";
 
 describe("batch words", () => {
   it("names states and days", () => {
@@ -29,17 +29,21 @@ describe("batch words", () => {
 });
 
 describe("count arrival by scanning", () => {
-  it("starts from 0 while the form holds the reserved numbers, and adds to numbers a person typed", () => {
-    expect(scanArrival(["2", "0"], [2, 0], 0)).toEqual([1, 0]);
-    expect(scanArrival(["12", "8"], [2, 0], 1)).toEqual([12, 9]);
-    expect(arrivalUntouched(["2", "0"], [2, 0])).toBe(true);
-    expect(arrivalUntouched(["", "0"], [0, 0])).toBe(false);
+  it("starts from 0 on the first scan only, then adds, even when the counts pass the reserved numbers", () => {
+    let v = ["2", "0"]; // the form opens with 2 reserved M
+    let counts = scanArrival(v, 0, true);
+    expect(counts).toEqual([1, 0]);
+    v = counts.map(String);
+    counts = scanArrival(v, 0, false); // M 2, L 0: the reserved numbers again
+    v = counts.map(String);
+    expect(scanArrival(v, 1, false)).toEqual([2, 1]);
   });
 
-  it("reads a box that is not a number as 0, and never takes a count below 0", () => {
+  it("keeps typed numbers, reads a box that is not a number as 0, and never goes below 0", () => {
+    expect(scanArrival(["12", "8"], 1, false)).toEqual([12, 9]);
     expect(countOf("5a")).toBe(0);
     expect(countOf(" 7 ")).toBe(7);
-    expect(scanArrival(["5a", "3"], [2, 0], 0)).toEqual([1, 3]);
-    expect(scanArrival(["0", "3"], [2, 0], 0, -1)).toEqual([0, 3]);
+    expect(scanArrival(["5a", "3"], 0, false)).toEqual([1, 3]);
+    expect(scanArrival(["0", "3"], 0, false, -1)).toEqual([0, 3]);
   });
 });
