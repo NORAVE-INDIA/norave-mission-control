@@ -13,6 +13,7 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/indexnow"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/live"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/orders"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
@@ -54,14 +55,14 @@ func liveNote(ctx context.Context, cfg config.Config, topic string, changed int)
 
 // outboxDispatchJob sends up to 50 waiting store calls, then removes sent rows older than 30 days.
 func outboxDispatchJob(ctx context.Context) error {
-	_, pool, client, err := publishJobSetup("outbox-dispatch", true)
+	cfg, pool, client, err := publishJobSetup("outbox-dispatch", true)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	d := outbox.NewDispatcher(pool, client)
+	d := outbox.NewDispatcher(pool, client).WithAfterSent(indexnow.New(pool, cfg.StorePublicURL, cfg.Env == config.EnvProduction).AfterSent)
 	sent, err := d.RunDue(ctx)
 	if err != nil {
 		return err

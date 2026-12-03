@@ -23,6 +23,14 @@ type Dispatcher struct {
 	q      *dbq.Queries
 	client *Client // nil when the store calls are not set up
 	jitter func() float64
+	// afterSent runs once the store confirmed a row (IndexNow on production). Nil does nothing.
+	afterSent func(context.Context, dbq.OpsOutbox)
+}
+
+// WithAfterSent sets what runs after the store confirms a row. It must not block.
+func (d *Dispatcher) WithAfterSent(f func(context.Context, dbq.OpsOutbox)) *Dispatcher {
+	d.afterSent = f
+	return d
 }
 
 // NewDispatcher builds a dispatcher. A nil client leaves rows pending and logs a warning.
@@ -109,6 +117,9 @@ func (d *Dispatcher) deliver(ctx context.Context, row dbq.OpsOutbox) Verdict {
 	case Sent:
 		werr = d.q.MarkOutboxSent(write, dbq.MarkOutboxSentParams{ID: row.ID, LastStatus: last})
 		slog.InfoContext(ctx, "Store told about a change", "event", row.Event, "attempts", attempts, "duration_ms", time.Since(start).Milliseconds())
+		if werr == nil && d.afterSent != nil {
+			d.afterSent(ctx, row)
+		}
 	case Dead:
 		werr = d.q.MarkOutboxDead(write, dbq.MarkOutboxDeadParams{ID: row.ID, LastStatus: last, LastError: reasonPtr})
 		slog.ErrorContext(ctx, "Store call gave up", "event", row.Event, "attempts", attempts, "status", status, "reason", reason)
