@@ -60,11 +60,13 @@ const perKind = 5
 
 var likeEscape = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
+// Service runs the search bar: every registered kind, checked against the person's role.
 type Service struct {
 	q       *dbq.Queries
 	sources []Source
 }
 
+// NewService answers searches from the database with every kind in Sources.
 func NewService(db dbq.DBTX) *Service {
 	return &Service{q: dbq.New(db), sources: Sources()}
 }
