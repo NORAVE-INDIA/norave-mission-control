@@ -30,7 +30,8 @@ type SEO struct {
 	// AITrainingOff closes the store to crawlers that collect pages to train AI models (GPTBot, ClaudeBot and the
 	// like). Off by default: being in the models helps a new brand be known. Search and answer crawlers are never
 	// affected. Owners and admins change it (ai.manage).
-	AITrainingOff bool `json:"ai_training_off"`
+	// Nil in a save means "not sent": the draft keeps what it has.
+	AITrainingOff *bool `json:"ai_training_off"`
 }
 
 // checkSEO validates the defaults a person typed and returns them as the payload stores them.
@@ -48,27 +49,31 @@ func checkSEO(in SEO) (map[string]any, map[string]string) {
 		bad["seo.title_template"] = "Use the % sign only in %s."
 	}
 	desc := cleanLine(in.Description, maxSEODescription, "seo.description", "description", bad)
-	return map[string]any{"title": title, "title_template": tmpl, "description": desc, "ai_training_off": in.AITrainingOff}, bad
+	out := map[string]any{"title": title, "title_template": tmpl, "description": desc}
+	if in.AITrainingOff != nil {
+		out["ai_training_off"] = *in.AITrainingOff
+	}
+	return out, bad
 }
 
 // seoOf reads the SEO defaults of a payload.
 func seoOf(payload map[string]any) SEO {
 	s, _ := payload["seo"].(map[string]any)
 	off, _ := s["ai_training_off"].(bool)
-	return SEO{Title: str(s["title"]), TitleTemplate: str(s["title_template"]), Description: str(s["description"]), AITrainingOff: off}
+	return SEO{Title: str(s["title"]), TitleTemplate: str(s["title_template"]), Description: str(s["description"]), AITrainingOff: &off}
 }
 
 // seoFlat adds the SEO defaults as readable fields for the history and the diff.
 func seoFlat(s SEO, out map[string]any) {
 	out["seo_title"], out["seo_template"], out["seo_description"] = s.Title, s.TitleTemplate, s.Description
 	out["seo_ai_training"] = "Allowed"
-	if s.AITrainingOff {
+	if s.AITrainingOff != nil && *s.AITrainingOff {
 		out["seo_ai_training"] = "Closed"
 	}
 }
 
-// aiSwitchAllowed refuses a save that flips the training crawler switch by someone without ai.manage. An editor
-// saving the other SEO fields sends the switch unchanged, which is fine.
+// aiSwitchAllowed keeps the training crawler switch as it is when a save leaves it out, and refuses a save that
+// flips it by someone without ai.manage. An editor saving the other SEO fields sends it unchanged, which is fine.
 func aiSwitchAllowed(actor Actor, base, parts map[string]any) error {
 	next, ok := parts["seo"].(map[string]any)
 	if !ok {
@@ -76,6 +81,10 @@ func aiSwitchAllowed(actor Actor, base, parts map[string]any) error {
 	}
 	was, _ := base["seo"].(map[string]any)
 	before, _ := was["ai_training_off"].(bool)
+	if _, sent := next["ai_training_off"]; !sent {
+		next["ai_training_off"] = before
+		return nil
+	}
 	after, _ := next["ai_training_off"].(bool)
 	if before == after || auth.Can(actor.Role, auth.PermAIManage) {
 		return nil

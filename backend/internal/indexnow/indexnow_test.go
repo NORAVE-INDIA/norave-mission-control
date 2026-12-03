@@ -22,7 +22,7 @@ func TestOnlyProductionPings(t *testing.T) {
 	}
 	// A nil Pinger (every place but production) does nothing, even for a page event.
 	var p *Pinger
-	p.AfterSent(context.Background(), dbq.OpsOutbox{Event: "product.published", Entity: "product", EntityID: "x"})
+	p.AfterSent(context.Background(), []dbq.OpsOutbox{{Event: "product.published", Entity: "product", EntityID: "x"}})
 }
 
 func TestOnlyPageEventsPing(t *testing.T) {
@@ -45,7 +45,7 @@ func TestPingSendsThePageAndTheKey(t *testing.T) {
 	}))
 	defer srv.Close()
 	p := &Pinger{store: "https://norave.in", endpoint: srv.URL, client: srv.Client()}
-	if err := p.ping(context.Background(), "https://norave.in/products/ranch-hat"); err != nil {
+	if err := p.ping(context.Background(), []string{"https://norave.in/products/ranch-hat"}); err != nil {
 		t.Fatal(err)
 	}
 	if got["host"] != "norave.in" || got["key"] != Key || got["keyLocation"] != "https://norave.in/indexnow.txt" {
@@ -55,7 +55,22 @@ func TestPingSendsThePageAndTheKey(t *testing.T) {
 		t.Errorf("urlList = %v", got["urlList"])
 	}
 	status = http.StatusForbidden // a key IndexNow does not accept is reported
-	if err := p.ping(context.Background(), "https://norave.in/products/ranch-hat"); err == nil {
+	if err := p.ping(context.Background(), []string{"https://norave.in/products/ranch-hat"}); err == nil {
 		t.Error("a refused ping should report an error")
+	}
+}
+
+func TestOnePingPerRunWithoutRepeats(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	// Only page events of products and collections ping; others are left out before any database read.
+	p := &Pinger{store: "https://norave.in", endpoint: srv.URL, client: srv.Client()}
+	p.AfterSent(context.Background(), []dbq.OpsOutbox{{Event: "site.published", Entity: "site"}, {Event: "trending.changed", Entity: "trending"}})
+	if calls != 0 {
+		t.Errorf("non page events pinged %d times", calls)
 	}
 }

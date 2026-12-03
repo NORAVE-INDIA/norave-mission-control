@@ -43,7 +43,7 @@ func TestCheckSEO(t *testing.T) {
 
 func TestSEOOfAndFlat(t *testing.T) {
 	s := seoOf(map[string]any{"seo": map[string]any{"title": "NORAVE", "title_template": "%s | NORAVE", "description": "d"}})
-	if s != (SEO{Title: "NORAVE", TitleTemplate: "%s | NORAVE", Description: "d"}) {
+	if s.Title != "NORAVE" || s.TitleTemplate != "%s | NORAVE" || s.Description != "d" || s.AITrainingOff == nil || *s.AITrainingOff {
 		t.Errorf("seoOf = %+v", s)
 	}
 	out := map[string]any{}
@@ -51,17 +51,18 @@ func TestSEOOfAndFlat(t *testing.T) {
 	if out["seo_template"] != "%s | NORAVE" || out["seo_description"] != "d" || out["seo_ai_training"] != "Allowed" {
 		t.Errorf("flat = %v", out)
 	}
-	if seoOf(map[string]any{}) != (SEO{}) {
+	if e := seoOf(map[string]any{}); e.Title != "" || *e.AITrainingOff {
 		t.Error("a payload without seo should read as empty")
 	}
 }
 
 func TestAITrainingSwitch(t *testing.T) {
 	closed := seoOf(map[string]any{"seo": map[string]any{"title": "NORAVÉ", "ai_training_off": true}})
-	if !closed.AITrainingOff {
+	if !*closed.AITrainingOff {
 		t.Fatal("seoOf lost the switch")
 	}
-	if out, _ := checkSEO(SEO{Title: "NORAVÉ", TitleTemplate: "%s", AITrainingOff: true}); out["ai_training_off"] != true {
+	yes := true
+	if out, _ := checkSEO(SEO{Title: "NORAVÉ", TitleTemplate: "%s", AITrainingOff: &yes}); out["ai_training_off"] != true {
 		t.Errorf("checkSEO dropped the switch: %v", out)
 	}
 	base := map[string]any{"seo": map[string]any{"title": "NORAVÉ", "ai_training_off": false}}
@@ -86,6 +87,14 @@ func TestAITrainingSwitch(t *testing.T) {
 				t.Errorf("err = %v, want ok %v", err, tt.ok)
 			}
 		})
+	}
+	// A save that leaves the switch out keeps it closed, and an editor doing so is not refused.
+	left := map[string]any{"seo": map[string]any{"title": "New title"}}
+	if err := aiSwitchAllowed(Actor{Role: "editor"}, flip, left); err != nil {
+		t.Errorf("a save without the switch: %v", err)
+	}
+	if left["seo"].(map[string]any)["ai_training_off"] != true {
+		t.Error("a save without the switch must keep it closed")
 	}
 	// A site saved before the switch existed reads as allowed, and an editor keeping it that way is fine.
 	if err := aiSwitchAllowed(Actor{Role: "editor"}, map[string]any{}, same); err != nil {

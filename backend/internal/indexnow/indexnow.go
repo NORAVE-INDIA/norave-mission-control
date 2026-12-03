@@ -47,28 +47,41 @@ func New(db dbq.DBTX, storeURL string, production bool) *Pinger {
 	return &Pinger{q: dbq.New(db), store: storeURL, endpoint: endpoint, client: &http.Client{Timeout: 5 * time.Second}}
 }
 
-// AfterSent is called once the store confirmed an outbox row. It works out the page's address and pings, waiting
+// AfterSent is called once per dispatch run with the rows the store confirmed. It works out each changed page's
+// address, drops repeats (a stock change can queue many rows for one product), and sends them in one ping, waiting
 // at most 5 seconds (the worker is a short job that would end a background ping). A failed ping changes nothing:
 // the next change pings again, and Google and Bing still read the sitemap.
-func (p *Pinger) AfterSent(ctx context.Context, row dbq.OpsOutbox) {
-	if p == nil || !pinged[row.Event] {
+func (p *Pinger) AfterSent(ctx context.Context, rows []dbq.OpsOutbox) {
+	if p == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	page, err := p.pageURL(ctx, row)
-	if err != nil {
-		slog.WarnContext(ctx, "Could not find the page to tell search engines about", "event", row.Event, "error", err)
+	seen := map[string]bool{}
+	var pages []string
+	for _, row := range rows {
+		key := row.Entity + ":" + row.EntityID
+		if !pinged[row.Event] || seen[key] {
+			continue
+		}
+		seen[key] = true
+		page, err := p.pageURL(ctx, row)
+		if err != nil {
+			slog.WarnContext(ctx, "Could not find the page to tell search engines about", "event", row.Event, "error", err)
+			continue
+		}
+		if page != "" {
+			pages = append(pages, page)
+		}
+	}
+	if len(pages) == 0 {
 		return
 	}
-	if page == "" {
+	if err := p.ping(ctx, pages); err != nil {
+		slog.WarnContext(ctx, "Search engines were not told about page changes", "pages", len(pages), "error", err)
 		return
 	}
-	if err := p.ping(ctx, page); err != nil {
-		slog.WarnContext(ctx, "Search engines were not told about a page change", "page", page, "error", err)
-		return
-	}
-	slog.InfoContext(ctx, "Search engines told about a page change", "page", page)
+	slog.InfoContext(ctx, "Search engines told about page changes", "pages", len(pages), "first", pages[0])
 }
 
 // pageURL is the store address of a published product or collection, or "" when it is not on the store.
@@ -90,12 +103,12 @@ func (p *Pinger) pageURL(ctx context.Context, row dbq.OpsOutbox) (string, error)
 	return "", nil
 }
 
-func (p *Pinger) ping(ctx context.Context, page string) error {
+func (p *Pinger) ping(ctx context.Context, pages []string) error {
 	u, err := url.Parse(p.store)
 	if err != nil {
 		return err
 	}
-	body, _ := json.Marshal(map[string]any{"host": u.Host, "key": Key, "keyLocation": p.store + KeyPath, "urlList": []string{page}})
+	body, _ := json.Marshal(map[string]any{"host": u.Host, "key": Key, "keyLocation": p.store + KeyPath, "urlList": pages})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpoint, bytes.NewReader(body))
 	if err != nil {
 		return err

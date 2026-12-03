@@ -23,12 +23,12 @@ type Dispatcher struct {
 	q      *dbq.Queries
 	client *Client // nil when the store calls are not set up
 	jitter func() float64
-	// afterSent runs once the store confirmed a row (IndexNow on production). Nil does nothing.
-	afterSent func(context.Context, dbq.OpsOutbox)
+	// afterSent runs once per run with the rows the store confirmed (IndexNow on production). Nil does nothing.
+	afterSent func(context.Context, []dbq.OpsOutbox)
 }
 
-// WithAfterSent sets what runs after the store confirms a row. It must not block.
-func (d *Dispatcher) WithAfterSent(f func(context.Context, dbq.OpsOutbox)) *Dispatcher {
+// WithAfterSent sets what runs after a run, with the rows the store confirmed in it.
+func (d *Dispatcher) WithAfterSent(f func(context.Context, []dbq.OpsOutbox)) *Dispatcher {
 	d.afterSent = f
 	return d
 }
@@ -61,7 +61,12 @@ func (d *Dispatcher) Dispatch(ctx context.Context, ids []string) {
 // deliverAll sends the rows one by one. When the time is up it stops and gives the rest back without
 // counting an attempt, so they are tried again on the next tick.
 func (d *Dispatcher) deliverAll(ctx context.Context, rows []dbq.OpsOutbox) int {
-	sent := 0
+	var confirmed []dbq.OpsOutbox
+	defer func() {
+		if d.afterSent != nil && len(confirmed) > 0 {
+			d.afterSent(ctx, confirmed)
+		}
+	}()
 	for i, r := range rows {
 		if ctx.Err() != nil {
 			release, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -74,10 +79,10 @@ func (d *Dispatcher) deliverAll(ctx context.Context, rows []dbq.OpsOutbox) int {
 			break
 		}
 		if d.deliver(ctx, r) == Sent {
-			sent++
+			confirmed = append(confirmed, r)
 		}
 	}
-	return sent
+	return len(confirmed)
 }
 
 // RunDue sends up to 50 pending rows that are due. It is the tick job. It returns how many it sent.
@@ -117,9 +122,6 @@ func (d *Dispatcher) deliver(ctx context.Context, row dbq.OpsOutbox) Verdict {
 	case Sent:
 		werr = d.q.MarkOutboxSent(write, dbq.MarkOutboxSentParams{ID: row.ID, LastStatus: last})
 		slog.InfoContext(ctx, "Store told about a change", "event", row.Event, "attempts", attempts, "duration_ms", time.Since(start).Milliseconds())
-		if werr == nil && d.afterSent != nil {
-			d.afterSent(ctx, row)
-		}
 	case Dead:
 		werr = d.q.MarkOutboxDead(write, dbq.MarkOutboxDeadParams{ID: row.ID, LastStatus: last, LastError: reasonPtr})
 		slog.ErrorContext(ctx, "Store call gave up", "event", row.Event, "attempts", attempts, "status", status, "reason", reason)
