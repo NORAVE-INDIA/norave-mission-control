@@ -277,3 +277,14 @@ LIMIT 100;
 -- Which of these items of one kind the person has seen (for news worked out in Go, like a GST return falling due).
 SELECT item_key FROM admin.news_seen
 WHERE staff_id = sqlc.arg(staff_id)::uuid AND kind = sqlc.arg(kind)::text AND item_key = ANY (sqlc.arg(item_keys)::text[]);
+
+-- name: NewsSignInLocked :many
+-- An account locked everywhere after many wrong sign in tries from many addresses (opening check 2, S14b): news to
+-- the people who manage the team, so a partner who cannot get in is helped and a guessing attack is noticed.
+SELECT l.id::text AS item_key, s.id::text AS row_id, s.full_name::text AS full_name, l.created_at::timestamptz AS at
+FROM admin.audit_log l JOIN admin.staff_users s ON s.id::text = l.entity_id
+WHERE l.action = 'auth.locked' AND l.entity = 'staff_user' AND l.created_at >= sqlc.arg(since)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
+                  WHERE n.staff_id = sqlc.arg(staff_id)::uuid AND n.kind = 'sign_in_locked' AND n.item_key = l.id::text)
+ORDER BY at DESC
+LIMIT 100;

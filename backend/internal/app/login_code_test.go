@@ -69,7 +69,9 @@ func TestLoginCodeOffAndOnAgain(t *testing.T) {
 	}
 
 	// Turning it on again needs the password again first (the code is off), then: scan a new authenticator,
-	// a wrong code is refused, the right one gives new backup codes.
+	// a wrong code is refused, the right one gives new backup codes. The password step up above is still open, so
+	// its five minutes run out first.
+	e.clk.Advance(auth.StepUpWindow + time.Second)
 	if r := c.post("/v1/auth/login-code/setup", nil); r.code != 403 || r.errCode() != "STEP_UP_REQUIRED" {
 		t.Fatalf("setup without confirming: %d %s", r.code, r.body)
 	}

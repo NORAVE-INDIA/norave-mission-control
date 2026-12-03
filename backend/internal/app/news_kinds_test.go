@@ -165,3 +165,36 @@ func TestNewsRefundFailed(t *testing.T) {
 		t.Errorf("a refund that went through after settles it, got %q", got)
 	}
 }
+
+// An account locked everywhere after many wrong sign in tries (opening check 2, S14b) is news to the people who
+// manage the team, on the Team tab and its row, and never to anyone else.
+func TestNewsSignInLocked(t *testing.T) {
+	e := newEnv(t)
+	owner, admin, editor := e.join(auth.RoleOwner), e.join(auth.RoleAdmin), e.join(auth.RoleEditor)
+	p := e.join(auth.RoleViewer)
+	bad := loginBody(p.email, "not-the-password-123", goodTurnstile)
+	for a := 0; a < 4; a++ {
+		b := e.newBrowser()
+		for i := 0; i < 5; i++ {
+			b.post("/v1/auth/login", bad)
+		}
+	}
+	news := func(q *person) (string, string) {
+		r := q.b.get("/v1/news")
+		mustCode(t, "news", r, 200, "")
+		for _, it := range r.arr("items") {
+			if m := it.(map[string]any); m["kind"] == "sign_in_locked" && m["row"] == p.id {
+				return m["line"].(string), m["tab"].(string)
+			}
+		}
+		return "", ""
+	}
+	for _, q := range []*person{owner, admin} {
+		if line, tab := news(q); !strings.HasPrefix(line, "Sign in to ") || !strings.HasSuffix(line, " locked after many wrong tries") || tab != "/team" {
+			t.Errorf("%s's sign_in_locked news: %q on %q", q.role, line, tab)
+		}
+	}
+	if line, _ := news(editor); line != "" {
+		t.Errorf("an editor, who cannot see the team, got %q", line)
+	}
+}

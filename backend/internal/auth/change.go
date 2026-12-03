@@ -48,12 +48,12 @@ func (s *Service) ChangePassword(ctx context.Context, p *Principal, current, nex
 	if err := ValidatePassword(next, st.Email); err != nil {
 		return 0, validationProblem("new_password", err.Error())
 	}
-	att, ok, err := s.reserveAttempt(ctx, st.ID)
+	att, ok, err := s.reserveAttempt(ctx, st.ID, s.fromSession(p.SessionID))
 	if err != nil {
 		return 0, err
 	}
 	if !ok {
-		return 0, s.lockedFor(ctx, st.ID)
+		return 0, s.lockedFor(ctx, st.ID, s.fromSession(p.SessionID))
 	}
 	defer att.release(ctx)
 	good := false
@@ -64,7 +64,7 @@ func (s *Service) ChangePassword(ctx context.Context, p *Principal, current, nex
 	}
 	if !good {
 		att.settled = true
-		locked, err := s.registerFailure(ctx, st, true, "change password")
+		locked, err := s.registerFailure(ctx, st, true, "change password", s.fromSession(p.SessionID))
 		if err != nil {
 			return 0, err
 		}
@@ -94,6 +94,10 @@ func (s *Service) ChangePassword(ctx context.Context, p *Principal, current, nex
 		}
 		if err := closeSignInDoors(ctx, q, st.ID, now); err != nil {
 			return err
+		}
+		// The session's own count goes too: its try was taken above and the change succeeded.
+		if err := q.ClearPair(ctx, dbq.ClearPairParams{StaffID: st.ID, AddrHash: s.fromSession(p.SessionID)}); err != nil {
+			return fmt.Errorf("clear sign in tries: %w", err)
 		}
 		n, err := q.RevokeOtherSessions(ctx, dbq.RevokeOtherSessionsParams{StaffID: st.ID, KeepID: p.SessionID, At: now, Reason: reasonPasswordChanged})
 		if err != nil {

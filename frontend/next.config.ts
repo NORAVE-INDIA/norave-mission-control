@@ -23,7 +23,7 @@ const nextConfig: NextConfig = {
   },
   // Framing, type sniffing, referrer and device rules on every page (see src/lib/security-headers.ts).
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders(process.env.NODE_ENV === "development") }];
+    return [{ source: "/:path*", headers: securityHeaders(process.env.NODE_ENV === "development", process.env.NEXT_PUBLIC_API_URL) }];
   },
   // The browser talks to the API on this site's own address, so login cookies stay first party
   // and no credentialed cross origin requests are needed.

@@ -82,7 +82,7 @@ func TestSeenChecksItsInput(t *testing.T) {
 	if err := s.Seen(context.Background(), Person{Role: auth.RoleViewer}, "shopper_wrote", []string{"1"}); status(err) != http.StatusForbidden {
 		t.Errorf("viewer marking a ticket: %v, want 403", err)
 	}
-	if err := s.Looked(context.Background(), owner, "/team"); err == nil || !strings.Contains(err.Error(), "VALIDATION") {
+	if err := s.Looked(context.Background(), owner, "/vault"); err == nil || !strings.Contains(err.Error(), "VALIDATION") {
 		t.Errorf("looked at a tab without news: %v", err)
 	}
 }
@@ -103,7 +103,7 @@ func TestEveryRoleGetsItsKinds(t *testing.T) {
 		auth.RoleEditor:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference"},
 		auth.RoleViewer:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference"},
 	}
-	bd3 := []string{"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "store_call_failed", "amazon_difference", "list_joins", "gst_due"}
+	bd3 := []string{"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "store_call_failed", "amazon_difference", "list_joins", "gst_due", "sign_in_locked"}
 	for role, kindsWanted := range want {
 		for _, name := range bd3 {
 			_, err := kindFor(name, role)
@@ -116,6 +116,10 @@ func TestEveryRoleGetsItsKinds(t *testing.T) {
 		if _, err := kindFor(name, auth.RoleOwner); err != nil {
 			t.Errorf("owner cannot get %s: %v", name, err)
 		}
+	}
+	// A locked sign in is for the people who manage the team (opening check 2, S14b).
+	if _, err := kindFor("sign_in_locked", auth.RoleAdmin); err != nil {
+		t.Errorf("admin cannot get sign_in_locked: %v", err)
 	}
 }
 
