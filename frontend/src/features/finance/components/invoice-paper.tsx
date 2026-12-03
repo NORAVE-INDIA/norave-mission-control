@@ -2,6 +2,7 @@
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/format";
+import { groupedBarcode } from "@/lib/barcode";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -31,6 +32,8 @@ export type PaperSeller = {
 export type PaperLine = {
   description: string;
   sku: string;
+  /** The size's barcode copied when the invoice was issued (Phase 3); absent on drafts and older invoices. */
+  barcode?: string;
   hsn: string;
   quantity: number;
   unit: string;
@@ -188,6 +191,7 @@ export function InvoicePaper({ seller, status, number, date, input, placeCode, p
                   <td className="py-2 pr-2">
                     <span className="block text-foreground">{l.description || "Item"}</span>
                     {l.sku ? <span className="block text-muted-foreground">{l.sku}</span> : null}
+                    {l.barcode ? <span className="block font-mono text-muted-foreground tabular-nums">Barcode {groupedBarcode(l.barcode)}</span> : null}
                     {l.discount_paise > 0 ? <span className="block text-muted-foreground">Discount {formatPaise(l.discount_paise)}</span> : null}
                   </td>
                   <td className="py-2 pr-2 tabular-nums">{l.hsn}</td>

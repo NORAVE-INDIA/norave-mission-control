@@ -90,7 +90,7 @@ export const invoiceSchema = z.object({
   interstate: z.boolean(),
   totals: totalsSchema,
   amount_words: z.string(),
-  saved_lines: z.array(lineInputSchema.extend({ rate_applied_bp: z.number(), taxable_paise: z.number(), cgst_paise: z.number(), sgst_paise: z.number(), igst_paise: z.number(), total_paise: z.number() })),
+  saved_lines: z.array(lineInputSchema.extend({ barcode: z.string().nullish().transform((v) => v ?? ""), rate_applied_bp: z.number(), taxable_paise: z.number(), cgst_paise: z.number(), sgst_paise: z.number(), igst_paise: z.number(), total_paise: z.number() })),
   hsn_summary: z.array(hsnRowSchema),
   seller: sellerSnapshotSchema.nullable(),
   cancel_reason: z.string().nullable(),

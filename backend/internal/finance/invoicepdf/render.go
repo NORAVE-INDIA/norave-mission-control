@@ -435,6 +435,9 @@ func (p *page) lines() {
 		if what := joinNonEmpty([]string{rest, l.SKU}, " · "); what != "" {
 			sub = append(sub, p.wrap(what, cs[0].w-pad)...)
 		}
+		if l.Barcode != "" {
+			sub = append(sub, "Barcode "+eanDigits(l.Barcode))
+		}
 		if l.DiscountPaise > 0 {
 			sub = append(sub, "Discount "+catalog.FormatRupees(l.DiscountPaise))
 		}

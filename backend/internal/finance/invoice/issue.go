@@ -276,6 +276,10 @@ func (s *Service) issueIn(ctx context.Context, q *dbq.Queries, actor Actor, id s
 		return "", 0, err
 	}
 	sq, sellerID, name := seq, seller.ID, actor.Name
+	// Each line keeps its size's barcode as it is now; once issued the invoice never changes (Phase 3).
+	if err := q.CopyLineBarcodes(ctx, id); err != nil {
+		return "", 0, fmt.Errorf("copy the barcodes onto the lines: %w", err)
+	}
 	n, err := q.IssueInvoice(ctx, dbq.IssueInvoiceParams{
 		Number: &number, Prefix: &prefix, Fy: &fy, Seq: &sq, InvoiceDate: dateOf(date.Format(time.DateOnly)), SellerProfileID: &sellerID,
 		Seller: snap, Interstate: p.Interstate, TaxablePaise: p.Totals.TaxablePaise, CgstPaise: p.Totals.CGSTPaise, SgstPaise: p.Totals.SGSTPaise,

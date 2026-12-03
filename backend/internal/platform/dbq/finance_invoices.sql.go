@@ -39,6 +39,18 @@ func (q *Queries) CancelInvoice(ctx context.Context, arg CancelInvoiceParams) (i
 	return result.RowsAffected(), nil
 }
 
+const copyLineBarcodes = `-- name: CopyLineBarcodes :exec
+UPDATE finance.invoice_lines l SET barcode = b.code
+  FROM catalog.barcodes b
+ WHERE l.invoice_id = $1 AND b.variant_id = l.variant_id AND b.status = 'active'
+`
+
+// Copies each line's size barcode onto the line, just before the invoice is issued (Phase 3).
+func (q *Queries) CopyLineBarcodes(ctx context.Context, invoiceID string) error {
+	_, err := q.db.Exec(ctx, copyLineBarcodes, invoiceID)
+	return err
+}
+
 const countInvoiceEventsSince = `-- name: CountInvoiceEventsSince :one
 SELECT count(*) FROM finance.invoice_events
 WHERE invoice_id = $1 AND kind = $2 AND created_at > $3
@@ -560,7 +572,7 @@ func (q *Queries) ListInvoiceEvents(ctx context.Context, invoiceID string) ([]Li
 }
 
 const listInvoiceLines = `-- name: ListInvoiceLines :many
-SELECT id, invoice_id, position, product_id, variant_id, sku, description, hsn, quantity, unit, price_paise, discount_paise, base_rate_bp, over_rate_bp, band_limit_paise, rate_bp, taxable_paise, cgst_paise, sgst_paise, igst_paise, total_paise FROM finance.invoice_lines WHERE invoice_id = $1 ORDER BY position
+SELECT id, invoice_id, position, product_id, variant_id, sku, description, hsn, quantity, unit, price_paise, discount_paise, base_rate_bp, over_rate_bp, band_limit_paise, rate_bp, taxable_paise, cgst_paise, sgst_paise, igst_paise, total_paise, barcode FROM finance.invoice_lines WHERE invoice_id = $1 ORDER BY position
 `
 
 func (q *Queries) ListInvoiceLines(ctx context.Context, invoiceID string) ([]FinanceInvoiceLine, error) {
@@ -594,6 +606,7 @@ func (q *Queries) ListInvoiceLines(ctx context.Context, invoiceID string) ([]Fin
 			&i.SgstPaise,
 			&i.IgstPaise,
 			&i.TotalPaise,
+			&i.Barcode,
 		); err != nil {
 			return nil, err
 		}

@@ -1161,6 +1161,7 @@ type FinanceInvoiceLine struct {
 	SgstPaise      int64   `json:"sgst_paise"`
 	IgstPaise      int64   `json:"igst_paise"`
 	TotalPaise     int64   `json:"total_paise"`
+	Barcode        string  `json:"barcode"`
 }
 
 type FinanceSellerProfile struct {
