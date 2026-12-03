@@ -102,3 +102,10 @@ export function emailText(kind: string, status: string): string {
   if (status === "not_set_up") return `${what} not sent, email is not set up on the store`;
   return `${what} could not be sent`;
 }
+
+/** Whether a refund still has to be sent for money that came in: none has gone through, and none is already with
+ * Razorpay on its way (pending with its refund id). A failed refund, or one that never reached Razorpay, is sent again. */
+export function refundToSend(o: { payments: { status: string }[]; refunds: { status: string; provider_refund_id?: string }[] }): boolean {
+  if (!o.payments.some((p) => p.status === "captured")) return false;
+  return !o.refunds.some((r) => r.status === "processed" || (r.status === "pending" && !!r.provider_refund_id));
+}
