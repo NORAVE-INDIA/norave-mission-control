@@ -201,3 +201,21 @@ export const stockAdjustedSchema = z.object({ stock_on_hand: z.number(), delta: 
 export const barcodeGivenSchema = z.object({ code: z.string(), kind: z.string() });
 export const barcodesGivenSchema = z.object({ given: z.number() });
 
+/** Who a barcode belongs to (S17b Find). */
+export const barcodeLookupSchema = z.object({
+  code: z.string(),
+  kind: z.string(),
+  status: z.enum(["active", "retired"]),
+  retired_at: z.string().nullish(),
+  replaced_by: z.string().nullish(),
+  variant_id: z.string(),
+  sku: z.string(),
+  size: z.string().nullish(),
+  colour: z.string().nullish(),
+  variant_status: z.string(),
+  product_id: z.string(),
+  product_name: z.string(),
+  product_deleted: z.boolean(),
+});
+export type BarcodeLookup = z.infer<typeof barcodeLookupSchema>;
+

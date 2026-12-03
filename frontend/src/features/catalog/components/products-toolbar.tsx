@@ -1,11 +1,20 @@
 "use client";
 
+import { ScanBarcode } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+import { BarcodeScanner } from "@/components/shared/barcode-scanner";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { PxSelect } from "@/components/shared/px-select";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
+import { ApiError, errorMessage } from "@/lib/api/client";
+import { readBarcode } from "@/lib/barcode";
 
 import { useCollections } from "../api/collection-hooks";
 import { useSubBrands } from "../api/hooks";
+import { findResult, lookupBarcode } from "../lib/find-barcode";
 import { SORTS, TABS, tabOf, type StatusFilter, SORT_LABEL, STOCKS, STOCK_LABEL, type ProductFilters, type ProductSort, type ProductView, type StockFilter } from "../lib/product-filters";
 
 const STOCK_ITEMS = STOCKS.map((s) => ({ value: s, label: STOCK_LABEL[s] }));
@@ -13,12 +22,36 @@ const SORT_ITEMS = SORTS.map((s) => ({ value: s, label: SORT_LABEL[s] }));
 
 type Props = { filters: ProductFilters; onChange: (patch: Partial<ProductFilters>) => void };
 
-/** Live or Trash, search, the stock, sub brand and collection filters, and the sort order. */
+/** Live or Trash, search (a barcode typed or scanned opens its product), the stock, sub brand and collection filters, and the sort order. */
 export function ProductsToolbar({ filters, onChange }: Props) {
   const subBrands = useSubBrands();
   const collections = useCollections("live", "");
   const subBrandItems = [{ value: "", label: "All sub brands" }, ...(subBrands.data?.items ?? []).map((s) => ({ value: s.id, label: s.name }))];
   const collectionItems = [{ value: "", label: "All collections" }, ...(collections.data?.items ?? []).map((c) => ({ value: c.id, label: c.name }))];
+  const router = useRouter();
+  const [scanning, setScanning] = useState(false);
+  const [found, setFound] = useState("");
+  // A scanned or typed barcode opens its product; a handheld scanner types 13 digits into the search, so a full valid
+  // code there is looked up instead of searched as a name.
+  const find = async (code: string, typed?: string) => {
+    setFound("Looking up the barcode");
+    try {
+      const r = findResult(await lookupBarcode(code));
+      if ("open" in r) {
+        setFound("");
+        router.push(r.open);
+      } else setFound(r.say);
+    } catch (e) {
+      const unknown = e instanceof ApiError && e.status === 404;
+      // A typed number that is no one's barcode may still be part of a name or SKU, so it is searched as usual.
+      if (unknown && typed !== undefined) {
+        setFound("");
+        onChange({ q: typed });
+        return;
+      }
+      setFound(unknown ? "No size has this barcode yet." : errorMessage(e));
+    }
+  };
 
   return (
     <div className="mb-5 flex flex-col gap-3 sm:mb-6">
@@ -35,14 +68,43 @@ export function ProductsToolbar({ filters, onChange }: Props) {
           </TabsList>
         </Tabs>
         </div>
-        <DebouncedSearch value={filters.q} onCommit={(q) => onChange({ q })} label="Search products by name, web address or SKU" placeholder="Search name, web address or SKU" className="lg:w-96" />
+        <div className="flex items-center gap-2 lg:w-[26rem]">
+          <DebouncedSearch
+            value={filters.q}
+            onCommit={(q) => {
+              const { code } = readBarcode(q);
+              if (code && /^[\d\s-]+$/.test(q.trim())) void find(code, q);
+              else onChange({ q });
+            }}
+            label="Search products by name, web address, SKU or barcode"
+            placeholder="Search name, SKU or barcode"
+            className="min-w-0 flex-1"
+          />
+          <Button type="button" variant="outline" size="icon" aria-label="Find by scanning a barcode" className="size-11 shrink-0 sm:size-9" onClick={() => setScanning(true)}>
+            <ScanBarcode aria-hidden strokeWidth={1.5} />
+          </Button>
+        </div>
       </div>
+      {found ? (
+        <p role="status" aria-live="polite" className="border border-border bg-surface px-4 py-3 text-sm text-foreground">
+          {found}
+        </p>
+      ) : null}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <PxSelect label="Filter by stock" value={filters.stock} items={STOCK_ITEMS} onChange={(v) => onChange({ stock: v as StockFilter })} />
         <PxSelect label="Filter by sub brand" value={filters.sub_brand} items={subBrandItems} onChange={(v) => onChange({ sub_brand: v })} />
         <PxSelect label="Filter by collection" value={filters.collection} items={collectionItems} onChange={(v) => onChange({ collection: v })} />
         <PxSelect label="Sort products" value={filters.sort} items={SORT_ITEMS} onChange={(v) => onChange({ sort: v as ProductSort })} />
       </div>
+      <BarcodeScanner
+        open={scanning}
+        title="Find by barcode"
+        onClose={() => setScanning(false)}
+        onRead={(code) => {
+          setScanning(false);
+          void find(code);
+        }}
+      />
     </div>
   );
 }
