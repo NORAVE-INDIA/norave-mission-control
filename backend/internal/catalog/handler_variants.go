@@ -255,6 +255,30 @@ func (h *handler) giveInHouseToMissing(w http.ResponseWriter, r *http.Request) {
 	httpapi.JSON(w, http.StatusOK, map[string]int{"given": n})
 }
 
+type sizeBarcodesBody struct {
+	Sizes []SizeBarcode `json:"sizes" validate:"required,min=1,max=100,dive"`
+}
+
+// giveBarcodes saves Scan sizes in order: every scanned size of one product in one go.
+func (h *handler) giveBarcodes(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "product")
+	if !ok {
+		return
+	}
+	var req sizeBarcodesBody
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	out, err := h.s.GiveBarcodes(ctx, actorOf(r), id, req.Sizes)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]any{"barcodes": out})
+}
+
 func (h *handler) lookupBarcode(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := deadline(r)
 	defer cancel()

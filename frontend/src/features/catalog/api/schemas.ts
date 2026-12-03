@@ -200,6 +200,7 @@ export const stockAdjustedSchema = z.object({ stock_on_hand: z.number(), delta: 
 
 export const barcodeGivenSchema = z.object({ code: z.string(), kind: z.string() });
 export const barcodesGivenSchema = z.object({ given: z.number() });
+export const barcodesSavedSchema = z.object({ barcodes: z.array(barcodeGivenSchema) });
 
 /** Who a barcode belongs to (S17b Find). */
 export const barcodeLookupSchema = z.object({

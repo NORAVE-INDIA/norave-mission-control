@@ -1,5 +1,6 @@
 "use client";
 
+import { ScanBarcode } from "lucide-react";
 import { memo, useState } from "react";
 
 import { SortableList } from "@/components/shared/sortable-list";
@@ -10,6 +11,7 @@ import { errorMessage } from "@/lib/api/client";
 import type { Product, Variant } from "../api/schemas";
 import { useGiveInHouseBarcodes, useOrderVariants, useUpdateVariant } from "../api/variant-hooks";
 import { BARCODE_READ_ONLY } from "./barcode-cell";
+import { ScanSizesDialog } from "./scan-sizes-dialog";
 import { VariantRow, variantName } from "./variant-row";
 
 type Props = { product: Product; disabled: boolean };
@@ -24,6 +26,7 @@ export const VariantsList = memo(function VariantsList({ product, disabled }: Pr
   const order = useOrderVariants(product.id);
   const [shown, setShown] = useState<string[] | null>(null);
   const [problems, setProblems] = useState<Record<string, string>>({});
+  const [scanning, setScanning] = useState(false);
 
   const active = product.variants.filter((v) => v.status === "active");
   const archived = product.variants.filter((v) => v.status === "archived");
@@ -49,11 +52,20 @@ export const VariantsList = memo(function VariantsList({ product, disabled }: Pr
         </p>
       ) : null}
       <BarcodesBar missing={active.filter((v) => !v.barcode).length} canBarcode={canBarcode} pending={inHouse.isPending} problem={problems.barcodes}
+        onScan={() => setScanning(true)}
         onGive={() => {
           setProblems((p) => Object.fromEntries(Object.entries(p).filter(([k]) => k !== "barcodes")));
           inHouse.mutate(undefined, { onError: (e) => setProblems((p) => ({ ...p, barcodes: errorMessage(e) })) });
         }}
       />
+      {canBarcode ? (
+        <ScanSizesDialog
+          productId={product.id}
+          sizes={sorted.filter((v) => !v.barcode).map((v) => ({ id: v.id, name: variantName(v) }))}
+          open={scanning}
+          onClose={() => setScanning(false)}
+        />
+      ) : null}
       <SortableList items={sorted} getId={(v) => v.id} getLabel={variantName} label="Variants, in display order" disabled={disabled} pending={order.isPending} onReorder={reorder} renderItem={(v) => <VariantRow variant={v} productId={product.id} canBarcode={canBarcode} disabled={disabled} onThreshold={threshold} onStatus={status} problem={problems[v.id]} />} />
       {sorted.length === 0 ? <p className="text-sm text-muted-foreground">Every variant is archived.</p> : null}
       {archived.length > 0 ? (
@@ -75,10 +87,13 @@ export const VariantsList = memo(function VariantsList({ product, disabled }: Pr
   );
 });
 
-type BarcodesBarProps = { missing: number; canBarcode: boolean; pending: boolean; problem?: string; onGive: () => void };
+type BarcodesBarProps = { missing: number; canBarcode: boolean; pending: boolean; problem?: string; onGive: () => void; onScan: () => void };
 
-/** How many sizes still need a barcode, with one button that gives each of them an in-house one. Quiet when none do. */
-function BarcodesBar({ missing, canBarcode, pending, problem, onGive }: BarcodesBarProps) {
+/**
+ * How many sizes still need a barcode, with Scan sizes in order (each size's own label, one after another) and one
+ * button that gives each of them an in-house one. Quiet when none do.
+ */
+function BarcodesBar({ missing, canBarcode, pending, problem, onGive, onScan }: BarcodesBarProps) {
   if (missing === 0) return null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border border-border px-4 py-3">
@@ -87,9 +102,15 @@ function BarcodesBar({ missing, canBarcode, pending, problem, onGive }: Barcodes
         {canBarcode ? null : <span className="text-muted-foreground"> {BARCODE_READ_ONLY}</span>}
       </p>
       {canBarcode ? (
-        <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={pending} onClick={onGive}>
-          {pending ? "Giving" : missing === 1 ? "Give in-house barcode" : "Give in-house barcodes to all"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={pending} onClick={onScan}>
+            <ScanBarcode aria-hidden strokeWidth={1.5} />
+            Scan sizes in order
+          </Button>
+          <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={pending} onClick={onGive}>
+            {pending ? "Giving" : missing === 1 ? "Give in-house barcode" : "Give in-house barcodes to all"}
+          </Button>
+        </div>
       ) : null}
       {problem ? (
         <p role="alert" className="w-full text-xs text-danger">
