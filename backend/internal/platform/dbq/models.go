@@ -94,6 +94,14 @@ type AdminSession struct {
 	UserAgent     *string     `json:"user_agent"`
 }
 
+type AdminSignInTry struct {
+	StaffID     string     `json:"staff_id"`
+	AddrHash    []byte     `json:"addr_hash"`
+	Failed      int32      `json:"failed"`
+	LockedUntil *time.Time `json:"locked_until"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
 type AdminStaffUser struct {
 	ID                string     `json:"id"`
 	Email             string     `json:"email"`
@@ -992,6 +1000,26 @@ type ContentSiteVersion struct {
 	RequestKey      *string    `json:"request_key"`
 }
 
+type FinanceCreditNote struct {
+	ID           string      `json:"id"`
+	InvoiceID    string      `json:"invoice_id"`
+	Number       string      `json:"number"`
+	Prefix       string      `json:"prefix"`
+	Fy           string      `json:"fy"`
+	Seq          int32       `json:"seq"`
+	NoteDate     pgtype.Date `json:"note_date"`
+	Reason       string      `json:"reason"`
+	TaxablePaise int64       `json:"taxable_paise"`
+	CgstPaise    int64       `json:"cgst_paise"`
+	SgstPaise    int64       `json:"sgst_paise"`
+	IgstPaise    int64       `json:"igst_paise"`
+	TotalPaise   int64       `json:"total_paise"`
+	AmountWords  string      `json:"amount_words"`
+	IssuedBy     *string     `json:"issued_by"`
+	IssuedByName string      `json:"issued_by_name"`
+	IssuedAt     time.Time   `json:"issued_at"`
+}
+
 type FinanceInvoice struct {
 	ID              string      `json:"id"`
 	Status          string      `json:"status"`
@@ -1144,6 +1172,7 @@ type OpsDeliverySetting struct {
 	CreatedBy     *string   `json:"created_by"`
 	CreatedByName string    `json:"created_by_name"`
 	CreatedAt     time.Time `json:"created_at"`
+	RoadDays      int32     `json:"road_days"`
 }
 
 type OpsLead struct {
@@ -1194,12 +1223,21 @@ type OpsOrderNote struct {
 }
 
 type OpsOrderParcel struct {
-	OrderID       string    `json:"order_id"`
-	ChargePaise   *int64    `json:"charge_paise"`
-	CreatedBy     *string   `json:"created_by"`
-	CreatedByName string    `json:"created_by_name"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	OrderID       string     `json:"order_id"`
+	ChargePaise   *int64     `json:"charge_paise"`
+	CreatedBy     *string    `json:"created_by"`
+	CreatedByName string     `json:"created_by_name"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+	WeightG       *int32     `json:"weight_g"`
+	LengthCm      *int32     `json:"length_cm"`
+	WidthCm       *int32     `json:"width_cm"`
+	HeightCm      *int32     `json:"height_cm"`
+	BoxByName     *string    `json:"box_by_name"`
+	BoxAt         *time.Time `json:"box_at"`
+	PhotoKey      *string    `json:"photo_key"`
+	PhotoByName   *string    `json:"photo_by_name"`
+	PhotoAt       *time.Time `json:"photo_at"`
 }
 
 type OpsOutbox struct {
@@ -1222,6 +1260,19 @@ type OpsOutbox struct {
 	SentAt        *time.Time `json:"sent_at"`
 	DeadAt        *time.Time `json:"dead_at"`
 	DismissedAt   *time.Time `json:"dismissed_at"`
+}
+
+type OpsParcelReturn struct {
+	ID            int64      `json:"id"`
+	OrderID       string     `json:"order_id"`
+	Reason        string     `json:"reason"`
+	Note          string     `json:"note"`
+	CreatedBy     *string    `json:"created_by"`
+	CreatedByName string     `json:"created_by_name"`
+	CreatedAt     time.Time  `json:"created_at"`
+	SettledAt     *time.Time `json:"settled_at"`
+	SettledHow    *string    `json:"settled_how"`
+	SettledByName *string    `json:"settled_by_name"`
 }
 
 type OpsTicketAlert struct {

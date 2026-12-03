@@ -14,6 +14,8 @@ export const orderRowSchema = z.object({
   status: z.string(),
   total_paise: z.number(),
   pieces: z.number(),
+  // The order's version, for packing together from the list (13b-4); a batch's list leaves it out.
+  version: z.number().default(0),
   pay_method: text,
   pay_status: text,
   piece_nos: nos,
@@ -31,6 +33,9 @@ export const orderRowSchema = z.object({
   hold_reason: text,
   // When the shopper asked to cancel, while the request waits for a decision (S10a1-2).
   cancel_requested_at: when,
+  road_days: z.number(),
+  long_on_road: z.boolean(),
+  came_back: z.boolean(),
 });
 export type OrderRow = z.infer<typeof orderRowSchema>;
 
@@ -136,11 +141,27 @@ export const orderDetailSchema = z.object({
   emails: z.array(emailSchema).nullish().transform((v) => v ?? []),
   // Set while the order is held (13b-2a). Notes come only to people who see contact details.
   hold: z.object({ reason: z.string(), by: text, at: z.string() }).nullish().transform((v) => v ?? null),
+  // Back with us (13b-3c), waiting to be sent again or refunded.
+  came_back: z.object({ reason: z.string(), words: z.string(), note: z.string(), by: text, at: z.string() }).nullish().transform((v) => v ?? null),
+  // The box it went out in (13b-3b), once packed.
+  box: z
+    .object({ weight_g: z.number(), length_cm: z.number(), width_cm: z.number(), height_cm: z.number(), by: text, at: z.string(), has_photo: z.boolean(), photo_by: text, photo_at: z.string().nullable() })
+    .nullish()
+    .transform((v) => v ?? null),
   notes: z.array(z.object({ body: z.string(), by: text, at: z.string() })).nullish().transform((v) => v ?? []),
   // The address form's states, sent only while the address can still be changed (13b-2b).
   states: z.array(z.object({ code: z.string(), name: z.string() })).nullish().transform((v) => v ?? []),
   // The GST invoice issued at packing (13c-1); only for people who pack or keep the invoices.
-  invoice: z.object({ id: z.string(), number: z.string(), status: z.string() }).nullish().transform((v) => v ?? null),
+  invoice: z
+    .object({
+      id: z.string(),
+      number: z.string(),
+      status: z.string(),
+      // The credit note of an order refunded after it left us (13b-3d).
+      credit_note: z.object({ id: z.string(), number: z.string(), date: z.string(), reason: z.string() }).nullish().transform((v) => v ?? null),
+    })
+    .nullish()
+    .transform((v) => v ?? null),
   // The GST receipt for the money and the refund voucher when it went back (13c-4), numbered by the store.
   vouchers: z.array(z.object({ kind: z.enum(["receipt", "refund"]), number: z.string(), amount_paise: z.number(), issued_on: z.string() })).default([]),
   // Where the parcel is from the courier's scans (tracking step T4), and the key of the shopper's own tracking page.
@@ -182,6 +203,30 @@ export const cancelledSchema = z.object({ refund_status: z.string() });
 /** What a pack, dispatch or delivery answers: the order's state and version now. */
 export const movedSchema = z.object({ status: z.string(), version: z.number(), invoice_number: z.string().optional() });
 
+/** Batch day (13b-4): what happened to each order packed together, packed or refused and why. */
+export const packManySchema = z.object({
+  orders: z.array(
+    z.object({
+      id: z.string(),
+      packed: z.boolean(),
+      version: z.number().optional(),
+      invoice_number: z.string().optional(),
+      code: z.string().optional(),
+      message: z.string().optional(),
+    }),
+  ),
+});
+export type PackManyResult = z.infer<typeof packManySchema>["orders"][number];
+
+/** Batch day (13b-4c): each order a Shiprocket file or pasted list names, with its tracking number, matched or why not. */
+export const trackingMatchSchema = z.object({
+  orders: z.array(z.object({ number: z.string(), id: z.string().optional(), version: z.number().optional(), tracking: z.string(), ok: z.boolean(), message: z.string().optional() })),
+});
+export type TrackingMatch = z.infer<typeof trackingMatchSchema>["orders"][number];
+
+/** Batch day (13b-4c): what happened to each order dispatched together. */
+export const dispatchManySchema = z.object({ orders: z.array(z.object({ id: z.string(), dispatched: z.boolean(), message: z.string().optional() })) });
+
 /** How many orders are in each state, for the tabs. */
 export const countsSchema = z.record(z.string(), z.number());
 
@@ -194,6 +239,7 @@ export const todaySchema = z.object({
   oldest_wait_days: z.number(),
   late: z.number(),
   on_road_long: z.number(),
+  road_days: z.number(),
   refunds: z.number(),
   refunds_paise: z.number().nullable(),
 });

@@ -43,7 +43,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("footer editor", () => {
   it("builds a footer: a social link, a column, a link that waits switched off, and saves it all", async () => {
-    const user = userEvent.setup();
+    // It types a lot: no pause between keys, so a busy test machine never runs it past the time limit.
+    const user = userEvent.setup({ delay: null });
     const { calls } = stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? [200, site()] : undefined)]);
     show(site());
     const card = footerCard();
@@ -70,7 +71,7 @@ describe("footer editor", () => {
       social: [{ network: "instagram", href: INSTA }],
       columns: [{ title: "Shop", links: [{ label: "Cowboy hats", href: "/collections/cowboy-hats", on: false }] }],
     });
-  });
+  }, 30_000);
 
   it("shows a link in the preview once it is switched on", async () => {
     const user = userEvent.setup();

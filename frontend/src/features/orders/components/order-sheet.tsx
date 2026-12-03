@@ -22,6 +22,7 @@ import type { Address, Line, OrderDetail, OrderEmail, OrderEvent, Payment, Refun
 import { emailText, engineText, methodText, piecesText, statusText } from "../lib/orders";
 import { CancelOrderDialog } from "./cancel-order-dialog";
 import { AddressChange } from "./order-address";
+import { CameBackPart } from "./order-came-back";
 import { FulfilPart } from "./order-fulfil";
 import { InvoicePart } from "./order-invoice";
 import { LabelsPart } from "./order-labels";
@@ -215,7 +216,8 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
             <RequestPart order={o} onAccept={() => setAsking(true)} onDone={showDone} />
             <TicketsPart order={o} />
             <NewsPart row={o.id} part="parcel">
-              <FulfilPart order={o} onDone={showDone} />
+              <FulfilPart key={o.id} order={o} onDone={showDone} />
+              <CameBackPart order={o} allowed={can("orders.fulfil")} canRefund={can("orders.refund")} onDone={showDone} />
             </NewsPart>
             <InvoicePart order={o} />
             <LabelsPart order={o} />
@@ -249,7 +251,8 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
             </Part>
             {o.refunds.length > 0 || o.cancel_reason ? (
               <NewsPart row={o.id} part="refund">
-              <Part title="Cancel and refund" icon={RotateCcw}>
+              {/* An order refunded after it left us (13b-3d) was returned, never cancelled. */}
+              <Part title={o.status === "returned" ? "Refund" : "Cancel and refund"} icon={RotateCcw}>
                 {o.cancel_reason ? <p className="mb-2 text-sm text-foreground">Cancelled{o.cancelled_at ? ` ${formatDateTime(new Date(o.cancelled_at))}` : ""}: {o.cancel_reason}</p> : null}
                 <ul aria-label="Refunds of this order">
                   {o.refunds.map((r) => (

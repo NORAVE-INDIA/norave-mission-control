@@ -52,6 +52,29 @@ func pdfKey(fy, id string) string { return "invoices/" + fy + "/" + id + ".pdf" 
 // fileName is the number as a file name: NRV/26-27/00001 becomes NRV-26-27-00001.pdf.
 func fileName(number string) string { return strings.ReplaceAll(number, "/", "-") + ".pdf" }
 
+// IssuedPDF is an issued invoice's PDF, to print with others on batch day (13b-4): its stored original, exactly as a
+// single download gives it (an invoice issued before a layout change keeps its own layout). NotePrinted records it
+// once the whole file is made, so a batch that fails never shows as printed.
+func (s *Service) IssuedPDF(ctx context.Context, id string) (PDF, error) {
+	p, row, err := s.printed(ctx, id)
+	if err != nil {
+		return PDF{}, err
+	}
+	if row.Status != "issued" {
+		return PDF{}, problem(http.StatusConflict, "INVOICE_CANCELLED", "Invoice "+p.Number+" is cancelled. Print it from its page.", nil)
+	}
+	return p, nil
+}
+
+// NotePrinted records an invoice printed with others, on the invoice and in the audit log, as a download.
+func (s *Service) NotePrinted(ctx context.Context, actor Actor, id, number string) error {
+	if err := s.q.InsertInvoiceEvent(ctx, dbq.InsertInvoiceEventParams{InvoiceID: id, Kind: "downloaded", Detail: "Printed with other invoices", ActorID: uuidOrNil(actor.ID), ActorName: actor.Name}); err != nil {
+		return fmt.Errorf("note download: %w", err)
+	}
+	return audit.Record(ctx, s.q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionInvoiceDownloaded, Entity: audit.EntityInvoice,
+		EntityID: id, After: map[string]any{"name": number, "together": true}})
+}
+
 // docOf turns a stored invoice into what the printer needs. Only the copy kept on the invoice is read, so a
 // later change to the seller details never changes an old invoice.
 func (s *Service) docOf(ctx context.Context, row dbq.FinanceInvoice, lines []dbq.FinanceInvoiceLine) (invoicepdf.Doc, error) {

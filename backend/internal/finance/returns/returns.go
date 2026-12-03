@@ -6,6 +6,10 @@
 // ₹1,00,000 since 1 Aug 2024 (Notification 12/2024-CT); Table 12 HSN is split into B2B and B2C since the May 2025
 // period; Table 13 counts invoices, receipt vouchers and refund vouchers by series. Advances for goods carry no GST
 // (Notification 66/2017-CT), so Table 11 stays empty.
+//
+// Credit notes (13b-3d) count in the month of the note, not of its invoice: Table 9B lists each one against a
+// registered buyer (CDNR) or against a B2C large invoice (CDNUR); one against a B2C small invoice is netted in Table 7,
+// and Tables 8 and 12 and GSTR-3B 3.1 and 3.2 are reported net of them.
 package returns
 
 import (
@@ -38,11 +42,15 @@ type Line struct {
 	SGSTPaise    int64
 	IGSTPaise    int64
 	TotalPaise   int64
+	// A credit note's line: the note's number, date and value. Empty on an invoice's line.
+	Note      string
+	NoteDate  time.Time
+	NotePaise int64
 }
 
 // Series is one numbered series used in the month, for Table 13.
 type Series struct {
-	Kind      string // invoice, receipt or refund
+	Kind      string // invoice, receipt, refund or credit
 	First     string
 	Last      string
 	Total     int
@@ -57,11 +65,12 @@ type Tax struct {
 	SGSTPaise    int64 `json:"sgst_paise"`
 }
 
-func (t *Tax) add(l Line) {
-	t.TaxablePaise += l.TaxablePaise
-	t.IGSTPaise += l.IGSTPaise
-	t.CGSTPaise += l.CGSTPaise
-	t.SGSTPaise += l.SGSTPaise
+// add counts a line in: sign 1 for an invoice's line, -1 for a credit note's.
+func (t *Tax) add(l Line, sign int64) {
+	t.TaxablePaise += sign * l.TaxablePaise
+	t.IGSTPaise += sign * l.IGSTPaise
+	t.CGSTPaise += sign * l.CGSTPaise
+	t.SGSTPaise += sign * l.SGSTPaise
 }
 
 // InvoiceRate is one invoice at one rate: a row of Table 4A (B2B) or Table 5 (B2C large).
@@ -74,6 +83,21 @@ type InvoiceRate struct {
 	POS          string `json:"place_of_supply"`
 	PlaceName    string `json:"place_name"`
 	RateBP       int    `json:"rate_bp"`
+	Tax
+}
+
+// NoteRate is one credit note at one rate: a row of Table 9B, CDNR (registered buyer) or CDNUR (B2C large).
+type NoteRate struct {
+	GSTIN       string `json:"gstin,omitempty"`
+	Buyer       string `json:"buyer,omitempty"`
+	Number      string `json:"number"`
+	Date        string `json:"date"`
+	Invoice     string `json:"invoice"`
+	InvoiceDate string `json:"invoice_date"`
+	NotePaise   int64  `json:"note_paise"`
+	POS         string `json:"place_of_supply"`
+	PlaceName   string `json:"place_name"`
+	RateBP      int    `json:"rate_bp"`
 	Tax
 }
 
@@ -131,8 +155,12 @@ type Report struct {
 	Month    string        `json:"month"`
 	Invoices int           `json:"invoices"`
 	Total    Tax           `json:"total"`
+	Notes    int           `json:"credit_notes"`
+	Credited Tax           `json:"credited"`
 	B2B      []InvoiceRate `json:"b2b"`
 	B2CL     []InvoiceRate `json:"b2cl"`
+	CDNR     []NoteRate    `json:"cdnr"`
+	CDNUR    []NoteRate    `json:"cdnur"`
 	B2CS     []StateRate   `json:"b2cs"`
 	Nil      []NilRow      `json:"nil"`
 	HSNB2B   []HSNRow      `json:"hsn_b2b"`
@@ -150,11 +178,13 @@ const (
 )
 
 // Natures of document, as Table 13 names them.
-var natures = map[string]string{"invoice": "Invoices for outward supply", "receipt": "Receipt voucher", "refund": "Refund voucher"}
+var natures = map[string]string{"invoice": "Invoices for outward supply", "receipt": "Receipt voucher", "refund": "Refund voucher",
+	"credit": "Credit Note"}
 
-// Build sorts the month's lines and series into the tables. lines are in series order, one invoice's lines together.
-func Build(month string, lines []Line, series []Series) Report {
-	r := Report{Month: month, B2B: []InvoiceRate{}, B2CL: []InvoiceRate{}, B2CS: []StateRate{}, Nil: []NilRow{},
+// Build sorts the month's lines, credit note lines and series into the tables. lines are in series order, one
+// invoice's lines together; credits are the lines of the invoices credited by the month's notes, Note set.
+func Build(month string, lines, credits []Line, series []Series) Report {
+	r := Report{Month: month, B2B: []InvoiceRate{}, B2CL: []InvoiceRate{}, CDNR: []NoteRate{}, CDNUR: []NoteRate{}, B2CS: []StateRate{}, Nil: []NilRow{},
 		HSNB2B: []HSNRow{}, HSNB2C: []HSNRow{}, Docs: []DocRow{}, GSTR3B: Summary3B{Interstate: []StateTax{}}}
 
 	type invRate struct {
@@ -189,18 +219,30 @@ func Build(month string, lines []Line, series []Series) Report {
 			}
 			m[k] = row
 		}
-		row.add(l)
+		row.add(l, 1)
+	}
+	// A credit note's row shows the note's own value as positive figures; the netting happens in the other tables.
+	noteRow := func(m map[invRate]*NoteRate, l Line, withBuyer bool) {
+		k := invRate{l.Note, l.RateBP}
+		row := m[k]
+		if row == nil {
+			row = &NoteRate{Number: l.Note, Date: l.NoteDate.Format(time.DateOnly), Invoice: l.Number, InvoiceDate: l.Date.Format(time.DateOnly),
+				NotePaise: l.NotePaise, POS: l.POS, PlaceName: gst.StateName(l.POS), RateBP: l.RateBP}
+			if withBuyer {
+				row.GSTIN, row.Buyer = l.GSTIN, l.Buyer
+			}
+			m[k] = row
+		}
+		row.add(l, 1)
 	}
 
-	for _, l := range lines {
-		if !seen[l.Number] {
-			seen[l.Number] = true
-			r.Invoices++
-		}
-		r.Total.add(l)
+	notes := map[string]bool{}
+	cdnr, cdnur := map[invRate]*NoteRate{}, map[invRate]*NoteRate{}
+	// take counts a line into every table: sign 1 for an invoice's line, -1 for a credit note's.
+	take := func(l Line, sign int64) {
 		registered := l.GSTIN != ""
 
-		// Table 12 counts every line, nil rated too, under the tab for its buyer.
+		// Table 12 counts every line, nil rated too, under the tab for its buyer, net of credit notes.
 		hm := hsnB2C
 		if registered {
 			hm = hsnB2B
@@ -211,23 +253,27 @@ func Build(month string, lines []Line, series []Series) Report {
 			h = &HSNRow{HSN: l.HSN, Description: l.Description, Unit: l.Unit, RateBP: l.RateBP}
 			hm[hk] = h
 		}
-		h.Quantity += l.Quantity
-		h.TotalPaise += l.TotalPaise
-		h.add(l)
+		h.Quantity += int(sign) * l.Quantity
+		h.TotalPaise += sign * l.TotalPaise
+		h.add(l, sign)
 
 		if l.RateBP == 0 {
 			kind := map[[2]bool]string{{true, true}: NilInterRegistered, {false, true}: NilIntraRegistered,
 				{true, false}: NilInterUnregistered, {false, false}: NilIntraUnregistered}[[2]bool{l.Interstate, registered}]
-			nils[kind] += l.TaxablePaise
-			r.GSTR3B.NilPaise += l.TaxablePaise
-			continue
+			nils[kind] += sign * l.TaxablePaise
+			r.GSTR3B.NilPaise += sign * l.TaxablePaise
+			return
 		}
-		r.GSTR3B.Taxable.add(l)
+		r.GSTR3B.Taxable.add(l, sign)
 		switch {
-		case registered:
+		case registered && sign > 0:
 			invoiceRow(b2b, l, true)
-		case l.Interstate && l.InvoicePaise > B2CLLimitPaise:
+		case registered:
+			noteRow(cdnr, l, true)
+		case l.Interstate && l.InvoicePaise > B2CLLimitPaise && sign > 0:
 			invoiceRow(b2cl, l, false)
+		case l.Interstate && l.InvoicePaise > B2CLLimitPaise:
+			noteRow(cdnur, l, false)
 		default:
 			k := posRate{l.POS, l.RateBP}
 			row := b2cs[k]
@@ -235,7 +281,7 @@ func Build(month string, lines []Line, series []Series) Report {
 				row = &StateRate{POS: l.POS, PlaceName: gst.StateName(l.POS), RateBP: l.RateBP}
 				b2cs[k] = row
 			}
-			row.add(l)
+			row.add(l, sign)
 		}
 		if !registered && l.Interstate {
 			st := states[l.POS]
@@ -243,14 +289,35 @@ func Build(month string, lines []Line, series []Series) Report {
 				st = &StateTax{POS: l.POS, PlaceName: gst.StateName(l.POS)}
 				states[l.POS] = st
 			}
-			st.TaxablePaise += l.TaxablePaise
-			st.IGSTPaise += l.IGSTPaise
+			st.TaxablePaise += sign * l.TaxablePaise
+			st.IGSTPaise += sign * l.IGSTPaise
 		}
 	}
 
+	for _, l := range lines {
+		if !seen[l.Number] {
+			seen[l.Number] = true
+			r.Invoices++
+		}
+		r.Total.add(l, 1)
+		take(l, 1)
+	}
+	for _, l := range credits {
+		if !notes[l.Note] {
+			notes[l.Note] = true
+			r.Notes++
+		}
+		r.Credited.add(l, 1)
+		take(l, -1)
+	}
+
 	r.B2B, r.B2CL = invoiceRows(b2b), invoiceRows(b2cl)
+	r.CDNR, r.CDNUR = noteRows(cdnr), noteRows(cdnur)
+	// A row a credit note nets to nothing (its invoice was in the same month) is left out: the portal takes no empty row.
 	for _, v := range b2cs {
-		r.B2CS = append(r.B2CS, *v)
+		if v.Tax != (Tax{}) {
+			r.B2CS = append(r.B2CS, *v)
+		}
 	}
 	sort.Slice(r.B2CS, func(i, j int) bool {
 		if r.B2CS[i].POS != r.B2CS[j].POS {
@@ -260,12 +327,14 @@ func Build(month string, lines []Line, series []Series) Report {
 	})
 	r.HSNB2B, r.HSNB2C = hsnRows(hsnB2B), hsnRows(hsnB2C)
 	for _, k := range []string{NilInterRegistered, NilIntraRegistered, NilInterUnregistered, NilIntraUnregistered} {
-		if nils[k] > 0 {
+		if nils[k] != 0 {
 			r.Nil = append(r.Nil, NilRow{Kind: k, Paise: nils[k]})
 		}
 	}
 	for _, s := range states {
-		r.GSTR3B.Interstate = append(r.GSTR3B.Interstate, *s)
+		if s.TaxablePaise != 0 || s.IGSTPaise != 0 {
+			r.GSTR3B.Interstate = append(r.GSTR3B.Interstate, *s)
+		}
 	}
 	sort.Slice(r.GSTR3B.Interstate, func(i, j int) bool { return r.GSTR3B.Interstate[i].POS < r.GSTR3B.Interstate[j].POS })
 	for _, s := range series {
@@ -288,10 +357,26 @@ func invoiceRows[K comparable](m map[K]*InvoiceRate) []InvoiceRate {
 	return out
 }
 
+func noteRows[K comparable](m map[K]*NoteRate) []NoteRate {
+	out := make([]NoteRate, 0, len(m))
+	for _, v := range m {
+		out = append(out, *v)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Number != out[j].Number {
+			return out[i].Number < out[j].Number
+		}
+		return out[i].RateBP < out[j].RateBP
+	})
+	return out
+}
+
 func hsnRows[K comparable](m map[K]*HSNRow) []HSNRow {
 	out := make([]HSNRow, 0, len(m))
 	for _, v := range m {
-		out = append(out, *v)
+		if v.Quantity != 0 || v.TotalPaise != 0 || v.Tax != (Tax{}) {
+			out = append(out, *v)
+		}
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].HSN != out[j].HSN {

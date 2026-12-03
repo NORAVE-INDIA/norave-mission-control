@@ -26,6 +26,8 @@ type OrderInvoice struct {
 	ID     string `json:"id"`
 	Number string `json:"number"`
 	Status string `json:"status"` // issued or cancelled
+	// CreditNote is set once the order was refunded after it left us (13b-3d).
+	CreditNote *CreditNote `json:"credit_note"`
 }
 
 // notReady refuses an order's invoice in plain words, with the first thing to fix. The invoice form's field names
@@ -113,31 +115,49 @@ func (s *Service) OfOrder(ctx context.Context, reference string) (*OrderInvoice,
 	if err != nil {
 		return nil, fmt.Errorf("find the order's invoice: %w", err)
 	}
-	return &OrderInvoice{ID: r.ID, Number: deref(r.Number), Status: r.Status}, nil
+	cn, err := s.creditOf(ctx, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &OrderInvoice{ID: r.ID, Number: deref(r.Number), Status: r.Status, CreditNote: cn}, nil
 }
 
 // Specimen prints what a test order's invoice looks like, marked as a test, outside the series. Nothing is saved
 // and no number is taken.
 func (s *Service) Specimen(ctx context.Context, in Input) (PDF, error) {
+	d, err := s.SpecimenDoc(ctx, in)
+	if err != nil {
+		return PDF{}, err
+	}
+	b, err := invoicepdf.Render(d)
+	if err != nil {
+		return PDF{}, fmt.Errorf("print a test invoice: %w", err)
+	}
+	return PDF{Number: "Test", FileName: "Test-" + in.Reference + ".pdf", Bytes: b}, nil
+}
+
+// SpecimenDoc is a test order's invoice as a document to print, marked as a test, with no number taken: printed on
+// its own by Specimen, or with others on batch day (13b-4).
+func (s *Service) SpecimenDoc(ctx context.Context, in Input) (invoicepdf.Doc, error) {
 	in, bad := in.Clean()
 	if len(bad) > 0 {
-		return PDF{}, notReady(bad)
+		return invoicepdf.Doc{}, notReady(bad)
 	}
 	seller, err := s.q.CurrentSellerProfile(ctx)
 	if noRows(err) {
-		return PDF{}, problem(http.StatusUnprocessableEntity, "SELLER_MISSING", "Fill in the seller details before the first invoice.", nil)
+		return invoicepdf.Doc{}, problem(http.StatusUnprocessableEntity, "SELLER_MISSING", "Fill in the seller details before the first invoice.", nil)
 	}
 	if err != nil {
-		return PDF{}, fmt.Errorf("read seller details: %w", err)
+		return invoicepdf.Doc{}, fmt.Errorf("read seller details: %w", err)
 	}
 	sl := snapshot(seller)
 	if sl.BrandName, err = brandName(ctx, s.q); err != nil {
-		return PDF{}, err
+		return invoicepdf.Doc{}, err
 	}
 	sl.Footer = closingLine(sl)
 	p, err := preview(in, sl.StateCode, in.PlaceOfSupply())
 	if err != nil {
-		return PDF{}, err
+		return invoicepdf.Doc{}, err
 	}
 	inv := Invoice{Input: in, PlaceOfSupply: p.PlaceOfSupply, PlaceName: p.PlaceName, Interstate: p.Interstate, Totals: p.Totals,
 		AmountWords: p.AmountWords, HSNSummary: p.HSNSummary}
@@ -154,9 +174,5 @@ func (s *Service) Specimen(ctx context.Context, in Input) (PDF, error) {
 	now := s.now()
 	d := docFrom(inv, sl, sig, "Test", day(now).Format(time.DateOnly), now)
 	d.Specimen = true
-	b, err := invoicepdf.Render(d)
-	if err != nil {
-		return PDF{}, fmt.Errorf("print a test invoice: %w", err)
-	}
-	return PDF{Number: "Test", FileName: "Test-" + in.Reference + ".pdf", Bytes: b}, nil
+	return d, nil
 }

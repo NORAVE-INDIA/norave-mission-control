@@ -148,24 +148,46 @@ func (s *Service) Cancel(ctx context.Context, a Actor, id, reason string) (Cance
 			return Cancelled{}, moveErr(err)
 		}
 	}
-	body, err := json.Marshal(map[string]string{"reason": reason, "actor": "mc:" + strings.ToLower(a.ID)})
+	refund, err := s.storeRefund(ctx, a, id, v(o.Number), map[string]string{"reason": reason},
+		problem(http.StatusConflict, "CANNOT_CANCEL", "This order can no longer be cancelled here. It may be packed already."))
 	if err != nil {
 		return Cancelled{}, err
 	}
-	code, reply, err := s.post(ctx, "/internal/v1/orders/"+id+"/refund", body)
+	retry := v(o.Status) == "cancelled"
+	if err := audit.Record(ctx, s.q, audit.Entry{
+		ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrderCancelled, Entity: "order", EntityID: id,
+		Before: map[string]any{"number": v(o.Number), "status": v(o.Status)},
+		After:  map[string]any{"number": v(o.Number), "status": "cancelled", "refund": refund, "reason": reason, "amount_paise": v(o.TotalPaise), "retry": retry},
+	}); err != nil {
+		// The refund is made and cannot be taken back; a missing audit row is logged loudly rather than reported as a failure.
+		slog.ErrorContext(ctx, "Order refunded but its audit row was not written", "order", v(o.Number), "error", err)
+	}
+	slog.InfoContext(ctx, "Order cancelled and refunded", "order", v(o.Number), "by", a.Name, "amount_paise", v(o.TotalPaise), "refund", refund)
+	return Cancelled{RefundStatus: refund}, nil
+}
+
+// storeRefund asks the store to refund the order in full (body carries the reason and, for an order that left us,
+// after) and answers the refund's status. conflict is the answer when the store says the order cannot be refunded.
+func (s *Service) storeRefund(ctx context.Context, a Actor, id, number string, body map[string]string, conflict error) (string, error) {
+	body["actor"] = "mc:" + strings.ToLower(a.ID)
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return "", err
+	}
+	code, reply, err := s.post(ctx, "/internal/v1/orders/"+id+"/refund", raw)
 	if err != nil && code == 0 {
-		slog.WarnContext(ctx, "The store did not answer a refund", "order", v(o.Number), "error", err)
-		return Cancelled{}, problem(http.StatusServiceUnavailable, "STORE_UNREACHABLE", "The store did not answer. Try again, an order is never refunded twice.")
+		slog.WarnContext(ctx, "The store did not answer a refund", "order", number, "error", err)
+		return "", problem(http.StatusServiceUnavailable, "STORE_UNREACHABLE", "The store did not answer. Try again, an order is never refunded twice.")
 	}
 	switch code {
 	case http.StatusOK:
 	case http.StatusConflict:
-		return Cancelled{}, problem(http.StatusConflict, "CANNOT_CANCEL", "This order can no longer be cancelled here. It may be packed already.")
+		return "", conflict
 	case http.StatusNotFound:
-		return Cancelled{}, notFound()
+		return "", notFound()
 	default:
-		slog.WarnContext(ctx, "The store refused a refund", "order", v(o.Number), "status", code)
-		return Cancelled{}, problem(http.StatusServiceUnavailable, "STORE_UNREACHABLE", "The store could not make the refund just now. Try again, an order is never refunded twice.")
+		slog.WarnContext(ctx, "The store refused a refund", "order", number, "status", code)
+		return "", problem(http.StatusServiceUnavailable, "STORE_UNREACHABLE", "The store could not make the refund just now. Try again, an order is never refunded twice.")
 	}
 	var out struct {
 		Status string `json:"status"`
@@ -174,15 +196,5 @@ func (s *Service) Cancel(ctx context.Context, a Actor, id, reason string) (Cance
 	if json.Unmarshal(reply, &out) != nil || out.Status == "" {
 		out.Status = "pending"
 	}
-	retry := v(o.Status) == "cancelled"
-	if err := audit.Record(ctx, s.q, audit.Entry{
-		ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrderCancelled, Entity: "order", EntityID: id,
-		Before: map[string]any{"number": v(o.Number), "status": v(o.Status)},
-		After:  map[string]any{"number": v(o.Number), "status": "cancelled", "refund": out.Status, "reason": reason, "amount_paise": v(o.TotalPaise), "retry": retry},
-	}); err != nil {
-		// The refund is made and cannot be taken back; a missing audit row is logged loudly rather than reported as a failure.
-		slog.ErrorContext(ctx, "Order refunded but its audit row was not written", "order", v(o.Number), "error", err)
-	}
-	slog.InfoContext(ctx, "Order cancelled and refunded", "order", v(o.Number), "by", a.Name, "amount_paise", v(o.TotalPaise), "refund", out.Status)
-	return Cancelled{RefundStatus: out.Status}, nil
+	return out.Status, nil
 }

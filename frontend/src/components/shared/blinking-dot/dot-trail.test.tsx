@@ -47,4 +47,27 @@ describe("DotTrail", () => {
     await new Promise((r) => setTimeout(r, 200));
     expect(container.querySelector("svg")).toBeNull();
   });
+
+  it("leads from a row's dot only when the row or its own link is tapped, never another button in it", async () => {
+    const { container } = render(<DotTrail />);
+    const table = document.createElement("table");
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    const link = document.createElement("a");
+    link.href = "#o1";
+    link.addEventListener("click", (e) => e.preventDefault());
+    const button = document.createElement("button");
+    td.append(link, button);
+    tr.appendChild(td);
+    table.appendChild(tr);
+    document.body.appendChild(table);
+    dot("row", 100, 100, td);
+    fireEvent.click(button, { detail: 1 });
+    dot("part", 600, 200, document.body);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(container.querySelector("svg")).toBeNull();
+    fireEvent.click(link, { detail: 1 });
+    dot("part", 700, 300, document.body);
+    await waitFor(() => expect(container.querySelector("svg path")).toHaveAttribute("d", "M 103 103 C 403 103, 403 303, 703 303"));
+  });
 });

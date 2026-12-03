@@ -1,8 +1,9 @@
 "use client";
 
 import { ShoppingBag } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { EmptyState } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
@@ -17,16 +18,30 @@ import { formatClock, formatDateIst, formatDay } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 
 import { useOrderCounts, useOrders } from "../api/hooks";
-import type { OrderRow } from "../api/schemas";
+import type { OrderRow, PackManyResult } from "../api/schemas";
 import { TABS, isLate, ordersQuery, paymentText } from "../lib/orders";
 import { OrderSheet } from "./order-sheet";
 import { OrderStatus, ShopperText, TestMark } from "./order-parts";
 import { OrdersExport } from "./orders-export";
+import { ChosenBar, PackChosen, PackOutcome, PackTogether, ShipChosen } from "./pack-together";
+import { HandoverButton, TrackingBack } from "./tracking-back";
+
+const NONE: Map<string, OrderRow> = new Map();
+
+/** The tick box of a row in To pack (13b-4), for choosing orders to pack together. */
+function ChooseBox({ order, chosen, onChange }: { order: OrderRow; chosen: boolean; onChange: (on: boolean) => void }) {
+  return (
+    // The row opens its order; the tick box only chooses it.
+    <span className="flex min-h-11 items-center" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} role="presentation">
+      <Checkbox aria-label={`Choose ${order.number}`} checked={chosen} onCheckedChange={(v) => onChange(v === true)} />
+    </span>
+  );
+}
 
 function NumberCell({ order }: { order: OrderRow }) {
   return (
     <span className="flex items-center gap-2">
-      <span className="font-medium text-foreground tabular-nums">{order.number}</span>
+      <span className="font-medium whitespace-nowrap text-foreground tabular-nums">{order.number}</span>
       {order.is_test ? <TestMark /> : null}
       <RowDot tab="/orders" row={order.id} />
     </span>
@@ -68,11 +83,22 @@ function Next({ order }: { order: OrderRow }) {
       <span className="grid">
         <span className="text-sm whitespace-nowrap">{order.courier}</span>
         <span className="font-mono text-xs text-muted-foreground">{order.tracking}</span>
+        {/* Long on the road (13b-3a): days since it left us, red once past the line in Sales, Delivery; or back with us (13b-3c). */}
+        {order.came_back ? (
+          <span className="text-xs text-danger">Came back to us</span>
+        ) : (
+          <span className={order.long_on_road ? "text-xs text-danger" : "text-xs text-muted-foreground"}>{roadText(order.road_days)}</span>
+        )}
       </span>
     );
   }
   if (order.status === "delivered" && order.delivered_at) return <span className="text-sm whitespace-nowrap">Delivered {formatDateIst(new Date(order.delivered_at))}</span>;
   return null;
+}
+
+function roadText(days: number): string {
+  if (days <= 0) return "Left us today";
+  return days === 1 ? "On the road 1 day" : `On the road ${days} days`;
 }
 
 function piecesWord(n: number): string {
@@ -86,7 +112,8 @@ const COLUMNS = 7;
 export function OrdersView() {
   const { params, page, size, go } = useListParams();
   // Roles without the shopper's details search by order number only, the server matches nothing else for them.
-  const contact = useSession().can("orders.view_contact");
+  const session = useSession();
+  const contact = session.can("orders.view_contact");
   const q = params.get("q") ?? "";
   const status = params.get("status") ?? "";
   const orders = useOrders(ordersQuery({ q, status, page, size }));
@@ -98,9 +125,29 @@ export function OrdersView() {
   // An order can be opened from the address (a link from a batch), then from a click.
   const [clicked, setOpen] = useState<string | null>(null);
   const open = clicked ?? params.get("open");
+  // Batch day (13b-4): orders chosen in To pack (to pack together) or Packed (Shiprocket's file, papers again), by id
+  // with the row as seen, for the people who pack. Changing list starts the choice again.
+  // On its way (13b-4d): the chosen ones' courier handover list, printed again.
+  const choosing = (status === "paid" || status === "packed" || status === "shipped") && session.can("orders.fulfil");
+  // The choice belongs to the list it was made on: on another list it is gone, never mixed with a new one.
+  const [choice, setChoice] = useState<{ list: string; rows: Map<string, OrderRow> }>(() => ({ list: status, rows: new Map() }));
+  const chosen = choice.list === status ? choice.rows : NONE;
+  const setChosen = (next: (cur: Map<string, OrderRow>) => Map<string, OrderRow>) => setChoice((cur) => ({ list: status, rows: next(cur.list === status ? cur.rows : new Map()) }));
+  const [packing, setPacking] = useState(false);
+  const [outcome, setOutcome] = useState<{ results: PackManyResult[]; orders: OrderRow[] } | null>(null);
+  const choose = (o: OrderRow, on: boolean) =>
+    setChosen((cur) => {
+      const next = new Map(cur);
+      if (on) next.set(o.id, o);
+      else next.delete(o.id);
+      return next;
+    });
+  // Off To pack (or for someone who cannot pack) nothing counts as chosen, so nothing chosen there is packed from another list.
+  const picked = choosing ? chosen : NONE;
 
-  const columns = useMemo<Column<OrderRow>[]>(
-    () => [
+  // Built each render: the tick box knows the list open now (a few rows, nothing heavy).
+  const columns: Column<OrderRow>[] = [
+      ...(choosing ? [{ id: "choose", header: "Choose", className: "w-px", cell: (o: OrderRow) => <ChooseBox order={o} chosen={picked.has(o.id)} onChange={(on) => choose(o, on)} /> }] : []),
       { id: "number", header: "Order", cell: (o) => <NumberCell order={o} /> },
       { id: "placed", header: "Placed", cell: (o) => <Placed order={o} /> },
       { id: "shopper", header: "Shopper", className: "max-w-[16rem]", cell: (o) => <Shopper order={o} /> },
@@ -108,9 +155,7 @@ export function OrdersView() {
       { id: "status", header: "Status", cell: (o) => <OrderStatus status={o.status} /> },
       { id: "next", header: "Next", cell: (o) => <Next order={o} /> },
       { id: "payment", header: "Payment", cell: (o) => <span className="text-sm whitespace-nowrap">{paymentText(o.pay_status, o.pay_method)}</span> },
-    ],
-    [],
-  );
+  ];
   const filtered = Boolean(q || status);
   // Past the last page (an old bookmark): the server sends no rows and no total there, so go back to the first page
   // instead of saying there are no orders.
@@ -127,6 +172,27 @@ export function OrdersView() {
         <PillGroup label="Orders by where they are" options={tabs} value={status} onChange={(v) => go({ status: v, page: "" })} />
       </div>
       {orders.data ? <NewsElsewhere tab="/orders" shown={orders.data.items.map((o) => o.id)} onOpen={setOpen} /> : null}
+      {outcome ? <PackOutcome results={outcome.results} orders={outcome.orders} onOpen={setOpen} onClose={() => setOutcome(null)} /> : null}
+      {(status === "paid" || status === "packed") && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations pack and dispatch orders.</p> : null}
+      {status === "shipped" && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations print the courier handover list.</p> : null}
+      {status === "packed" && choosing ? <TrackingBack /> : null}
+      {choosing && picked.size > 0 ? (
+        <ChosenBar
+          count={picked.size}
+          onAll={() => setChosen((cur) => new Map([...cur, ...(orders.data?.items ?? []).map((o) => [o.id, o] as const)]))}
+          onClear={() => setChosen(() => new Map())}
+        >
+          {status === "paid" ? (
+            <PackChosen onPack={() => setPacking(true)} />
+          ) : status === "packed" ? (
+            <ShipChosen ids={[...picked.keys()]} canContact={contact} />
+          ) : (
+            <div className="flex justify-end">
+              <HandoverButton ids={[...picked.keys()]} />
+            </div>
+          )}
+        </ChosenBar>
+      ) : null}
       {orders.isPending || pastEnd ? (
         <div className="border border-border">
           <EntityTableSkeleton columns={COLUMNS} />
@@ -146,6 +212,8 @@ export function OrdersView() {
             rowKey={(o) => o.id}
             onRowClick={(o) => setOpen(o.id)}
             renderCard={(o) => (
+              <span className="flex items-start gap-3">
+              {choosing ? <ChooseBox order={o} chosen={picked.has(o.id)} onChange={(on) => choose(o, on)} /> : null}
               <button type="button" onClick={() => setOpen(o.id)} className="grid w-full gap-1.5 text-left">
                 <span className="flex items-center justify-between gap-2">
                   <NumberCell order={o} />
@@ -157,11 +225,23 @@ export function OrdersView() {
                 </span>
                 <Next order={o} />
               </button>
+              </span>
             )}
           />
           <Pagination page={page} size={size} total={orders.data.total} onPageChange={(n) => go({ page: String(n) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
         </div>
       )}
+      {packing ? (
+        <PackTogether
+          orders={[...picked.values()]}
+          onClose={() => setPacking(false)}
+          onDone={(results) => {
+            setOutcome({ results, orders: [...picked.values()] });
+            setChosen(() => new Map());
+            setPacking(false);
+          }}
+        />
+      ) : null}
       <OrderSheet id={open} onClose={() => { setOpen(null); if (params.get("open")) go({ open: "" }); }} />
     </>
   );

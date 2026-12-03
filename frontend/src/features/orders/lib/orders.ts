@@ -66,6 +66,8 @@ const EMAIL_KINDS: Record<string, string> = {
   new_date: "New dispatch date email",
   cancel_requested: "Cancellation requested email",
   kept: "Order goes ahead email",
+  came_back: "Came back to us email",
+  lost: "Lost on the way email",
 };
 
 /** The tabs of the orders list, in the order the work flows. "" is every order. */

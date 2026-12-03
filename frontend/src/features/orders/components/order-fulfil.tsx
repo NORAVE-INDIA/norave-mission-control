@@ -19,9 +19,10 @@ import { formatDateIst, formatStamp } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
-import { type ShipBody, type TrackingBody, useOrderStep } from "../api/hooks";
+import { type BoxBody, type ShipBody, type TrackingBody, useOrderStep } from "../api/hooks";
 import type { Line, OrderDetail } from "../api/schemas";
 import { piecesText, todayIst } from "../lib/orders";
+import { type BoxDraft, BoxFields, BoxLine, boxBody, EMPTY_BOX } from "./order-box";
 import { HoldBar } from "./order-hold";
 import { type Done, type Errors, errorsOf, FieldNote } from "./order-parts";
 
@@ -54,16 +55,16 @@ function PieceCheck({ line, checked, disabled, onChange }: { line: Line; checked
   );
 }
 
-function PackStep({ order, allowed, onDone }: { order: OrderDetail; allowed: boolean; onDone: Done }) {
+function PackStep({ order, allowed, onDone, box, setBox }: { order: OrderDetail; allowed: boolean; onDone: Done; box: BoxDraft; setBox: (b: BoxDraft) => void }) {
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Errors>({});
-  const pack = useOrderStep<{ version: number }>("pack");
+  const pack = useOrderStep<{ version: number; box: BoxBody }>("pack");
   const waiting = order.lines.filter((l) => !l.arrived);
   const all = order.lines.every((l) => ticked[l.id]);
   const submit = () => {
     setErrors({});
     pack.mutate(
-      { id: order.id, body: { version: order.version } },
+      { id: order.id, body: { version: order.version, box: boxBody(box) } },
       {
         onSuccess: (m) => onDone(m.invoice_number ? `Packed, with tax invoice ${m.invoice_number}. Print it from Invoice below.` : "Packed. It now waits in Packed to be dispatched."),
         onError: (e) => setErrors(errorsOf(e)),
@@ -80,6 +81,7 @@ function PackStep({ order, allowed, onDone }: { order: OrderDetail; allowed: boo
           <PieceCheck key={l.id} line={l} checked={Boolean(ticked[l.id])} disabled={!allowed || pack.isPending} onChange={(v) => setTicked((t) => ({ ...t, [l.id]: v }))} />
         ))}
       </ul>
+      {allowed ? <BoxFields value={box} onChange={setBox} errors={errors} disabled={pack.isPending} /> : null}
       {waiting.length > 0 ? <Note tone="danger">This order can be packed once {batchLabel(waiting[0].batch_number)} has arrived and is received under Batches.</Note> : null}
       {errors.form ? <Note tone="danger">{errors.form}</Note> : null}
       {allowed ? (
@@ -101,7 +103,7 @@ type CourierFieldsProps = {
 };
 
 /** The courier and tracking number boxes, shared by Dispatch and Correct the tracking. */
-function CourierFields({ courier, tracking, onCourier, onTracking, errors, disabled }: CourierFieldsProps) {
+export function CourierFields({ courier, tracking, onCourier, onTracking, errors, disabled }: CourierFieldsProps) {
   const id = useId();
   const delivery = useDelivery();
   const items = (delivery.data?.couriers ?? []).map((c) => ({ value: c.name, label: c.name }));
@@ -279,7 +281,8 @@ function ShippedStep({ order, allowed, onDone }: { order: OrderDetail; allowed: 
   return (
     <div className="grid gap-4">
       <ParcelFacts order={order} />
-      {allowed ? (
+      {/* Back with us (13b-3c): nothing to deliver until it is sent again. */}
+      {allowed && !order.came_back ? (
         <>
           <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
             <div className="grid gap-1.5">
@@ -301,12 +304,16 @@ function ShippedStep({ order, allowed, onDone }: { order: OrderDetail; allowed: 
   );
 }
 
-const SHOWN = new Set(["paid", "packed", "shipped", "delivered"]);
+// A returned order keeps its part for the box, the proof for a claim (13b-3b).
+const SHOWN = new Set(["paid", "packed", "shipped", "delivered", "returned"]);
 
 /** The Pack and dispatch part of an order. Everyone who sees orders sees where it is; only owners, admins and
  * operations act, and everyone else is told why. */
 export function FulfilPart({ order, onDone }: { order: OrderDetail; onDone: Done }) {
   const { can } = useSession();
+  // The box being typed lives here, above the step keyed by the order's version, so another person's note or change
+  // never empties it (13b-3b).
+  const [box, setBox] = useState<BoxDraft>(EMPTY_BOX);
   if (!SHOWN.has(order.status)) return null;
   const allowed = can("orders.fulfil");
   return (
@@ -316,12 +323,13 @@ export function FulfilPart({ order, onDone }: { order: OrderDetail; onDone: Done
         Pack and dispatch
       </h3>
       <div className="grid gap-3">
-        {!allowed && order.status !== "delivered" ? <Note>Only owners, admins and operations pack and dispatch orders.</Note> : null}
+        {!allowed && order.status !== "delivered" && order.status !== "returned" ? <Note>Only owners, admins and operations pack and dispatch orders.</Note> : null}
         {order.status === "paid" || order.status === "packed" ? <HoldBar order={order} allowed={allowed} onDone={onDone} /> : null}
-        {order.status === "paid" && !order.hold ? <PackStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
+        {order.status === "paid" && !order.hold ? <PackStep key={order.version} order={order} allowed={allowed} onDone={onDone} box={box} setBox={setBox} /> : null}
         {order.status === "packed" && !order.hold ? <ShipStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "shipped" ? <ShippedStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "delivered" ? <ParcelFacts order={order} /> : null}
+        {order.status !== "paid" ? <BoxLine order={order} allowed={allowed} onDone={onDone} /> : null}
       </div>
     </section>
   );

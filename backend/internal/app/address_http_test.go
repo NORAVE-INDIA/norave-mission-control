@@ -112,7 +112,7 @@ func TestChangeAddressHTTP(t *testing.T) {
 	})
 
 	t.Run("refused once packed", func(t *testing.T) {
-		mustCode(t, "pack", owner.b.post("/v1/orders/"+one+"/pack", map[string]any{"version": version(one)}), 200, "")
+		mustCode(t, "pack", owner.b.post("/v1/orders/"+one+"/pack", map[string]any{"version": version(one), "box": testBox}), 200, "")
 		mustCode(t, "change a packed order", change(ops, one, body(one, nil)), 409, "CANNOT_MOVE")
 	})
 }

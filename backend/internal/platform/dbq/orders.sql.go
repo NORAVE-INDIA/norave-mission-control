@@ -307,6 +307,60 @@ func (q *Queries) DuePackedCancelRequests(ctx context.Context, before time.Time)
 	return items, nil
 }
 
+const handoverLines = `-- name: HandoverLines :many
+SELECT o.id::text AS id, o.number::text AS number, o.status, o.is_test, split_part(COALESCE(o.ship_name, ''), ' ', 1)::text AS first_name,
+       COALESCE(o.ship_city, '')::text AS ship_city, COALESCE(o.ship_pincode, '')::text AS ship_pincode,
+       COALESCE(o.awb, '')::text AS awb, COALESCE(o.courier, '')::text AS courier, COALESCE(b.weight_g, 0)::int AS weight_g
+FROM commerce.orders o LEFT JOIN ops.order_parcels b ON b.order_id = o.id
+WHERE o.id = ANY($1::uuid[])
+ORDER BY array_position($1::uuid[], o.id)
+`
+
+type HandoverLinesRow struct {
+	ID          string  `json:"id"`
+	Number      string  `json:"number"`
+	Status      *string `json:"status"`
+	IsTest      *bool   `json:"is_test"`
+	FirstName   string  `json:"first_name"`
+	ShipCity    string  `json:"ship_city"`
+	ShipPincode string  `json:"ship_pincode"`
+	Awb         string  `json:"awb"`
+	Courier     string  `json:"courier"`
+	WeightG     int32   `json:"weight_g"`
+}
+
+// Batch day (13b-4d): the chosen dispatched orders for the courier's handover list, in the order chosen.
+func (q *Queries) HandoverLines(ctx context.Context, ids []string) ([]HandoverLinesRow, error) {
+	rows, err := q.db.Query(ctx, handoverLines, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HandoverLinesRow{}
+	for rows.Next() {
+		var i HandoverLinesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Status,
+			&i.IsTest,
+			&i.FirstName,
+			&i.ShipCity,
+			&i.ShipPincode,
+			&i.Awb,
+			&i.Courier,
+			&i.WeightG,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const holdOrder = `-- name: HoldOrder :execrows
 INSERT INTO ops.order_holds (order_id, reason, created_by, created_by_name)
 VALUES ($1::uuid, $2::text, $3::uuid, $4::text)
@@ -334,6 +388,33 @@ func (q *Queries) HoldOrder(ctx context.Context, arg HoldOrderParams) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const insertParcelReturn = `-- name: InsertParcelReturn :one
+INSERT INTO ops.parcel_returns (order_id, reason, note, created_by, created_by_name)
+VALUES ($1::uuid, $2::text, $3::text, $4::uuid, $5::text)
+RETURNING id
+`
+
+type InsertParcelReturnParams struct {
+	OrderID       string  `json:"order_id"`
+	Reason        string  `json:"reason"`
+	Note          string  `json:"note"`
+	CreatedBy     *string `json:"created_by"`
+	CreatedByName string  `json:"created_by_name"`
+}
+
+func (q *Queries) InsertParcelReturn(ctx context.Context, arg InsertParcelReturnParams) (int64, error) {
+	row := q.db.QueryRow(ctx, insertParcelReturn,
+		arg.OrderID,
+		arg.Reason,
+		arg.Note,
+		arg.CreatedBy,
+		arg.CreatedByName,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockOrderStep = `-- name: LockOrderStep :exec
 SELECT pg_advisory_xact_lock(hashtextextended('order-step:' || $1::uuid::text, 0))
 `
@@ -343,6 +424,69 @@ SELECT pg_advisory_xact_lock(hashtextextended('order-step:' || $1::uuid::text, 0
 func (q *Queries) LockOrderStep(ctx context.Context, orderID string) error {
 	_, err := q.db.Exec(ctx, lockOrderStep, orderID)
 	return err
+}
+
+const openParcelReturn = `-- name: OpenParcelReturn :one
+SELECT id, reason, note, created_by_name, created_at FROM ops.parcel_returns
+WHERE order_id = $1::uuid AND settled_at IS NULL
+`
+
+type OpenParcelReturnRow struct {
+	ID            int64     `json:"id"`
+	Reason        string    `json:"reason"`
+	Note          string    `json:"note"`
+	CreatedByName string    `json:"created_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+// Came back to us (13b-3c): the order's open mark, if any.
+func (q *Queries) OpenParcelReturn(ctx context.Context, orderID string) (OpenParcelReturnRow, error) {
+	row := q.db.QueryRow(ctx, openParcelReturn, orderID)
+	var i OpenParcelReturnRow
+	err := row.Scan(
+		&i.ID,
+		&i.Reason,
+		&i.Note,
+		&i.CreatedByName,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const orderBox = `-- name: OrderBox :one
+SELECT weight_g::int AS weight_g, length_cm::int AS length_cm, width_cm::int AS width_cm, height_cm::int AS height_cm,
+       box_by_name::text AS box_by_name, box_at::timestamptz AS box_at,
+       COALESCE(photo_key, '')::text AS photo_key, COALESCE(photo_by_name, '')::text AS photo_by_name, photo_at
+FROM ops.order_parcels WHERE order_id = $1::uuid AND weight_g IS NOT NULL
+`
+
+type OrderBoxRow struct {
+	WeightG     int32      `json:"weight_g"`
+	LengthCm    int32      `json:"length_cm"`
+	WidthCm     int32      `json:"width_cm"`
+	HeightCm    int32      `json:"height_cm"`
+	BoxByName   string     `json:"box_by_name"`
+	BoxAt       time.Time  `json:"box_at"`
+	PhotoKey    string     `json:"photo_key"`
+	PhotoByName string     `json:"photo_by_name"`
+	PhotoAt     *time.Time `json:"photo_at"`
+}
+
+func (q *Queries) OrderBox(ctx context.Context, orderID string) (OrderBoxRow, error) {
+	row := q.db.QueryRow(ctx, orderBox, orderID)
+	var i OrderBoxRow
+	err := row.Scan(
+		&i.WeightG,
+		&i.LengthCm,
+		&i.WidthCm,
+		&i.HeightCm,
+		&i.BoxByName,
+		&i.BoxAt,
+		&i.PhotoKey,
+		&i.PhotoByName,
+		&i.PhotoAt,
+	)
+	return i, err
 }
 
 const orderCancelAsked = `-- name: OrderCancelAsked :one
@@ -1201,6 +1345,77 @@ func (q *Queries) OrdersByBatch(ctx context.Context, arg OrdersByBatchParams) ([
 	return items, nil
 }
 
+const ordersByNumbers = `-- name: OrdersByNumbers :many
+SELECT o.id::text AS id, o.number::text AS number, o.status, o.version, o.is_test FROM commerce.orders o
+WHERE o.number = ANY($1::text[])
+`
+
+type OrdersByNumbersRow struct {
+	ID      string  `json:"id"`
+	Number  string  `json:"number"`
+	Status  *string `json:"status"`
+	Version *int32  `json:"version"`
+	IsTest  *bool   `json:"is_test"`
+}
+
+// Batch day (13b-4c): the orders a Shiprocket file or pasted list names, by number, with what dispatching needs.
+func (q *Queries) OrdersByNumbers(ctx context.Context, numbers []string) ([]OrdersByNumbersRow, error) {
+	rows, err := q.db.Query(ctx, ordersByNumbers, numbers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrdersByNumbersRow{}
+	for rows.Next() {
+		var i OrdersByNumbersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Status,
+			&i.Version,
+			&i.IsTest,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ordersByTracking = `-- name: OrdersByTracking :many
+SELECT o.number::text AS number, lower(o.awb)::text AS awb FROM commerce.orders o
+WHERE lower(o.awb) = ANY($1::text[])
+`
+
+type OrdersByTrackingRow struct {
+	Number string `json:"number"`
+	Awb    string `json:"awb"`
+}
+
+// Batch day (13b-4c): orders already carrying one of these tracking numbers, so a number is never used twice.
+func (q *Queries) OrdersByTracking(ctx context.Context, awbs []string) ([]OrdersByTrackingRow, error) {
+	rows, err := q.db.Query(ctx, ordersByTracking, awbs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrdersByTrackingRow{}
+	for rows.Next() {
+		var i OrdersByTrackingRow
+		if err := rows.Scan(&i.Number, &i.Awb); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ordersDeliveredByCourier = `-- name: OrdersDeliveredByCourier :many
 SELECT o.id, o.version,
        greatest(coalesce((SELECT max(e.at) FROM commerce.parcel_events e WHERE e.order_id = o.id AND e.step = 'delivered'), p.updated_at),
@@ -1332,14 +1547,20 @@ func (q *Queries) OrdersExport(ctx context.Context, arg OrdersExportParams) ([]O
 const ordersList = `-- name: OrdersList :many
 
 SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name, '')::text AS ship_name,
-       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at,
+       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at, o.version,
        COALESCE((SELECT sum(l.quantity) FROM commerce.order_lines l WHERE l.order_id = o.id), 0)::int AS pieces,
        COALESCE(lp.method, '')::text AS pay_method, COALESCE(lp.status, '')::text AS pay_status,
        d.leave_by::date AS leave_by, COALESCE(d.waiting, false)::bool AS waiting, COALESCE(d.waiting_batch, 0)::int AS waiting_batch,
        COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb, o.shipped_at, o.delivered_at,
        COALESCE(h.reason, '')::text AS hold_reason, cr.requested_at AS cancel_requested_at,
+       -- Long on the road (13b-3a): IST days on the road (ops.road_start: since it left us or was sent again, none while it
+       COALESCE(CASE WHEN o.status = 'shipped' THEN ((now() AT TIME ZONE 'Asia/Kolkata')::date - ops.road_start(o.id, o.shipped_at)) END, 0)::int AS road_days,
+       COALESCE(o.status = 'shipped' AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - ops.road_start(o.id, o.shipped_at)) >= COALESCE(rd.days, 7), false)::bool AS long_on_road,
+       -- Came back to us (13b-3c): back with us and waiting to be sent again or refunded.
+       EXISTS (SELECT 1 FROM ops.parcel_returns pr WHERE pr.order_id = o.id AND pr.settled_at IS NULL)::bool AS came_back,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.orders o
+LEFT JOIN (SELECT road_days AS days FROM ops.delivery_settings ORDER BY version DESC LIMIT 1) rd ON true
 LEFT JOIN ops.order_holds h ON h.order_id = o.id AND o.status IN ('paid', 'packed')
 LEFT JOIN commerce.cancel_requests cr ON cr.order_id = o.id AND cr.state = 'open'
 LEFT JOIN LATERAL (
@@ -1362,6 +1583,9 @@ WHERE ($1::text IS NULL
                                         OR o.ship_name ILIKE '%' || $2::text || '%')))
 ORDER BY CASE WHEN $1::text = 'paid' THEN d.leave_by END ASC NULLS LAST,
          CASE WHEN $1::text = 'paid' THEN o.created_at END ASC,
+         -- Back with us (no road start) first, they wait on us; then the longest on the road (13b-3c).
+         CASE WHEN $1::text = 'shipped' THEN ops.road_start(o.id, o.shipped_at) END ASC NULLS FIRST,
+         CASE WHEN $1::text = 'shipped' THEN o.shipped_at END ASC,
          o.created_at DESC, o.id DESC
 LIMIT $5::int OFFSET $4::int
 `
@@ -1384,6 +1608,7 @@ type OrdersListRow struct {
 	IsTest            *bool              `json:"is_test"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	PaidAt            pgtype.Timestamptz `json:"paid_at"`
+	Version           *int32             `json:"version"`
 	Pieces            int32              `json:"pieces"`
 	PayMethod         string             `json:"pay_method"`
 	PayStatus         string             `json:"pay_status"`
@@ -1396,6 +1621,9 @@ type OrdersListRow struct {
 	DeliveredAt       pgtype.Timestamptz `json:"delivered_at"`
 	HoldReason        string             `json:"hold_reason"`
 	CancelRequestedAt pgtype.Timestamptz `json:"cancel_requested_at"`
+	RoadDays          int32              `json:"road_days"`
+	LongOnRoad        bool               `json:"long_on_road"`
+	CameBack          bool               `json:"came_back"`
 	TotalRows         int64              `json:"total_rows"`
 }
 
@@ -1403,11 +1631,13 @@ type OrdersListRow struct {
 // address copy and phone are read only for people with orders.view_contact, the service leaves them out otherwise.
 // One page of orders, newest first. status is optional (NULL means all); q matches the order number, and the email
 // or the name on the order only when contact is true (people who may see them), so a search never reveals them.
+// is back with us), and whether that reached the line in Sales, Delivery: the same rule as the tile and the dot.
 // A hold counts only while the order has not left us (13b-2a).
 // The shopper's open request to cancel (S10a1-2): its own list, and To pack leaves those orders out.
 // When the order should leave us (its latest line date), and whether a pre-order piece waits for its batch to arrive.
 // On hold is its own list, so To pack and Packed leave held orders out.
-// To pack (paid) is a queue: the earliest leave-by date first, then the oldest order. Every other list is newest first.
+// To pack (paid) is a queue: the earliest leave-by date first, then the oldest order. On its way (shipped) shows the
+// longest on the road first. Every other list is newest first.
 func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]OrdersListRow, error) {
 	rows, err := q.db.Query(ctx, ordersList,
 		arg.Status,
@@ -1433,6 +1663,7 @@ func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]Order
 			&i.IsTest,
 			&i.CreatedAt,
 			&i.PaidAt,
+			&i.Version,
 			&i.Pieces,
 			&i.PayMethod,
 			&i.PayStatus,
@@ -1445,6 +1676,9 @@ func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]Order
 			&i.DeliveredAt,
 			&i.HoldReason,
 			&i.CancelRequestedAt,
+			&i.RoadDays,
+			&i.LongOnRoad,
+			&i.CameBack,
 			&i.TotalRows,
 		); err != nil {
 			return nil, err
@@ -1459,6 +1693,7 @@ func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]Order
 
 const ordersToday = `-- name: OrdersToday :one
 WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date AS d),
+road AS (SELECT COALESCE((SELECT road_days FROM ops.delivery_settings ORDER BY version DESC LIMIT 1), 7) AS road_days),
 paid AS (
     SELECT o.total_paise, (o.paid_at AT TIME ZONE 'Asia/Kolkata')::date AS day
     FROM commerce.orders o
@@ -1485,7 +1720,9 @@ SELECT
     -- How many IST days the oldest To pack order has waited since it was paid; 0 when the queue is empty.
     COALESCE((SELECT (SELECT d FROM today) - min((paid_at AT TIME ZONE 'Asia/Kolkata')::date) FROM queue), 0)::int AS oldest_wait_days,
     (SELECT count(*) FROM queue WHERE leave_by < (SELECT d FROM today))::int AS late,
-    (SELECT count(*) FROM commerce.orders o WHERE o.status = 'shipped' AND o.shipped_at < now() - interval '7 days')::int AS on_road_long,
+    (SELECT count(*) FROM commerce.orders o WHERE o.status = 'shipped'
+       AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - ops.road_start(o.id, o.shipped_at)) >= (SELECT road_days FROM road))::int AS on_road_long,
+    (SELECT road_days FROM road)::int AS road_days,
     (SELECT count(*) FROM refunded)::int AS refunds,
     (SELECT COALESCE(sum(amount_paise), 0) FROM refunded)::bigint AS refunds_paise
 `
@@ -1498,6 +1735,7 @@ type OrdersTodayRow struct {
 	OldestWaitDays  int32 `json:"oldest_wait_days"`
 	Late            int32 `json:"late"`
 	OnRoadLong      int32 `json:"on_road_long"`
+	RoadDays        int32 `json:"road_days"`
 	Refunds         int32 `json:"refunds"`
 	RefundsPaise    int64 `json:"refunds_paise"`
 }
@@ -1505,6 +1743,7 @@ type OrdersTodayRow struct {
 // The dashboard's order tiles (S9a-4), on the IST day. Money counts real orders only: a test order is never money
 // in. The queue numbers count exactly what the Orders tabs list (test orders included, a held order out of To pack),
 // so a tile and its tab agree. Late is a To pack order whose leave-by day has passed.
+// Long on the road (13b-3a): the line set in Sales, Delivery, 7 if there were no settings.
 func (q *Queries) OrdersToday(ctx context.Context) (OrdersTodayRow, error) {
 	row := q.db.QueryRow(ctx, ordersToday)
 	var i OrdersTodayRow
@@ -1516,6 +1755,7 @@ func (q *Queries) OrdersToday(ctx context.Context) (OrdersTodayRow, error) {
 		&i.OldestWaitDays,
 		&i.Late,
 		&i.OnRoadLong,
+		&i.RoadDays,
 		&i.Refunds,
 		&i.RefundsPaise,
 	)
@@ -1551,6 +1791,156 @@ func (q *Queries) ReleaseHold(ctx context.Context, orderID string) (string, erro
 	return reason, err
 }
 
+const returnOrder = `-- name: ReturnOrder :one
+SELECT commerce.transition_order($1::uuid, 'returned', $2::text, $3::text, NULL, NULL,
+                                 $4::int)::int AS version
+`
+
+type ReturnOrderParams struct {
+	OrderID         string `json:"order_id"`
+	Actor           string `json:"actor"`
+	Note            string `json:"note"`
+	ExpectedVersion int32  `json:"expected_version"`
+}
+
+// An order that left us and is refunded after (13b-3d): it came back, or the courier lost it. The store's rule puts
+// each Ready to ship piece back in stock.
+func (q *Queries) ReturnOrder(ctx context.Context, arg ReturnOrderParams) (int32, error) {
+	row := q.db.QueryRow(ctx, returnOrder,
+		arg.OrderID,
+		arg.Actor,
+		arg.Note,
+		arg.ExpectedVersion,
+	)
+	var version int32
+	err := row.Scan(&version)
+	return version, err
+}
+
+const returnedHere = `-- name: ReturnedHere :one
+SELECT EXISTS (SELECT 1 FROM admin.audit_log WHERE entity = 'order' AND entity_id = $1::text AND action = 'order.returned')::bool AS ours,
+       EXISTS (SELECT 1 FROM ops.parcel_returns WHERE order_id = $1::uuid AND settled_how = 'refunded')::bool AS back
+`
+
+type ReturnedHereRow struct {
+	Ours bool `json:"ours"`
+	Back bool `json:"back"`
+}
+
+// A returned order whose refund is asked for again (13b-3d): whether Refund after it left us returned it (its audit row,
+// so a return made any other way is never refunded without its credit note and stock), and whether it came back to
+// us (its mark settled as refunded) or was lost.
+func (q *Queries) ReturnedHere(ctx context.Context, orderID string) (ReturnedHereRow, error) {
+	row := q.db.QueryRow(ctx, returnedHere, orderID)
+	var i ReturnedHereRow
+	err := row.Scan(&i.Ours, &i.Back)
+	return i, err
+}
+
+const returnedLinesStock = `-- name: ReturnedLinesStock :many
+SELECT l.sku, r.stock_on_hand::int AS stock_on_hand, r.delta::int AS delta
+FROM commerce.order_lines l,
+     LATERAL catalog.adjust_stock(l.variant_id, $1::text, l.quantity, 'adjustment', $2::text,
+                                  $3::text, md5('returned:' || $1::text || ':' || l.id::text)::uuid) AS r(stock_on_hand, delta)
+WHERE l.order_id = $4::uuid AND (l.reservation_id IS NULL) = $5::bool
+ORDER BY l.variant_id
+`
+
+type ReturnedLinesStockParams struct {
+	Mode     string `json:"mode"`
+	Actor    string `json:"actor"`
+	Note     string `json:"note"`
+	OrderID  string `json:"order_id"`
+	PreOrder bool   `json:"pre_order"`
+}
+
+type ReturnedLinesStockRow struct {
+	Sku         *string `json:"sku"`
+	StockOnHand int32   `json:"stock_on_hand"`
+	Delta       int32   `json:"delta"`
+}
+
+// What the store's rule leaves out when an order is returned (13b-3d), corrected in the same save: a pre-order piece
+// that came back becomes stock of its size (mode add, pre_order true), and a lost parcel's Ready to ship pieces,
+// put back by the rule, come off again (mode remove, pre_order false). Keyed on the line, so it never counts twice.
+func (q *Queries) ReturnedLinesStock(ctx context.Context, arg ReturnedLinesStockParams) ([]ReturnedLinesStockRow, error) {
+	rows, err := q.db.Query(ctx, returnedLinesStock,
+		arg.Mode,
+		arg.Actor,
+		arg.Note,
+		arg.OrderID,
+		arg.PreOrder,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReturnedLinesStockRow{}
+	for rows.Next() {
+		var i ReturnedLinesStockRow
+		if err := rows.Scan(&i.Sku, &i.StockOnHand, &i.Delta); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const saveBoxPhoto = `-- name: SaveBoxPhoto :execrows
+UPDATE ops.order_parcels SET photo_key = $1::text, photo_by_name = $2::text, photo_at = now(), updated_at = now()
+WHERE order_id = $3::uuid AND weight_g IS NOT NULL
+`
+
+type SaveBoxPhotoParams struct {
+	PhotoKey string `json:"photo_key"`
+	ByName   string `json:"by_name"`
+	OrderID  string `json:"order_id"`
+}
+
+// The packing photo (13b-3b), on a box already recorded; answers 0 when there is no box yet.
+func (q *Queries) SaveBoxPhoto(ctx context.Context, arg SaveBoxPhotoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveBoxPhoto, arg.PhotoKey, arg.ByName, arg.OrderID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const saveOrderBox = `-- name: SaveOrderBox :exec
+INSERT INTO ops.order_parcels (order_id, weight_g, length_cm, width_cm, height_cm, created_by, created_by_name, box_by_name, box_at)
+VALUES ($1::uuid, $2::int, $3::int, $4::int, $5::int,
+        $6::uuid, $7::text, $7::text, now())
+ON CONFLICT (order_id) DO UPDATE SET weight_g = EXCLUDED.weight_g, length_cm = EXCLUDED.length_cm, width_cm = EXCLUDED.width_cm,
+  height_cm = EXCLUDED.height_cm, box_by_name = EXCLUDED.box_by_name, box_at = now(), updated_at = now()
+`
+
+type SaveOrderBoxParams struct {
+	OrderID   string  `json:"order_id"`
+	WeightG   int32   `json:"weight_g"`
+	LengthCm  int32   `json:"length_cm"`
+	WidthCm   int32   `json:"width_cm"`
+	HeightCm  int32   `json:"height_cm"`
+	CreatedBy *string `json:"created_by"`
+	ByName    string  `json:"by_name"`
+}
+
+// The box an order went out in (13b-3b), written at packing and when corrected; the courier's charge stays.
+func (q *Queries) SaveOrderBox(ctx context.Context, arg SaveOrderBoxParams) error {
+	_, err := q.db.Exec(ctx, saveOrderBox,
+		arg.OrderID,
+		arg.WeightG,
+		arg.LengthCm,
+		arg.WidthCm,
+		arg.HeightCm,
+		arg.CreatedBy,
+		arg.ByName,
+	)
+	return err
+}
+
 const saveOrderParcel = `-- name: SaveOrderParcel :exec
 INSERT INTO ops.order_parcels (order_id, charge_paise, created_by, created_by_name)
 VALUES ($1::uuid, $2, $3::uuid, $4)
@@ -1573,6 +1963,26 @@ func (q *Queries) SaveOrderParcel(ctx context.Context, arg SaveOrderParcelParams
 		arg.CreatedByName,
 	)
 	return err
+}
+
+const settleParcelReturn = `-- name: SettleParcelReturn :execrows
+UPDATE ops.parcel_returns SET settled_at = now(), settled_how = $1::text, settled_by_name = $2::text
+WHERE order_id = $3::uuid AND settled_at IS NULL
+`
+
+type SettleParcelReturnParams struct {
+	How     string `json:"how"`
+	ByName  string `json:"by_name"`
+	OrderID string `json:"order_id"`
+}
+
+// Settles the open mark: sent again with a new tracking number, or refunded (13b-3d).
+func (q *Queries) SettleParcelReturn(ctx context.Context, arg SettleParcelReturnParams) (int64, error) {
+	result, err := q.db.Exec(ctx, settleParcelReturn, arg.How, arg.ByName, arg.OrderID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const shipOrder = `-- name: ShipOrder :one
@@ -1601,4 +2011,97 @@ func (q *Queries) ShipOrder(ctx context.Context, arg ShipOrderParams) (int32, er
 	var version int32
 	err := row.Scan(&version)
 	return version, err
+}
+
+const shiprocketLines = `-- name: ShiprocketLines :many
+SELECT o.id::text AS id, o.number, o.status, o.paid_at, o.is_test, o.discount_paise,
+       COALESCE(o.ship_name, '')::text AS ship_name, COALESCE(o.ship_phone, '')::text AS ship_phone,
+       COALESCE(o.ship_line1, '')::text AS ship_line1, COALESCE(o.ship_line2, '')::text AS ship_line2,
+       COALESCE(o.ship_landmark, '')::text AS ship_landmark, COALESCE(o.ship_city, '')::text AS ship_city,
+       COALESCE(o.ship_state_code, '')::text AS ship_state_code, COALESCE(o.ship_pincode, '')::text AS ship_pincode,
+       l.sku, l.product_name, l.size, l.colour, l.quantity, l.unit_price_paise, COALESCE(p.hsn_code, '')::text AS hsn,
+       b.weight_g, b.length_cm, b.width_cm, b.height_cm
+FROM commerce.orders o
+JOIN commerce.order_lines l ON l.order_id = o.id
+LEFT JOIN catalog.variants v ON v.id = l.variant_id
+LEFT JOIN catalog.products p ON p.id = v.product_id
+LEFT JOIN ops.order_parcels b ON b.order_id = o.id
+WHERE o.id = ANY($1::uuid[])
+ORDER BY array_position($1::uuid[], o.id), l.created_at, l.id
+`
+
+type ShiprocketLinesRow struct {
+	ID             string             `json:"id"`
+	Number         *string            `json:"number"`
+	Status         *string            `json:"status"`
+	PaidAt         pgtype.Timestamptz `json:"paid_at"`
+	IsTest         *bool              `json:"is_test"`
+	DiscountPaise  *int64             `json:"discount_paise"`
+	ShipName       string             `json:"ship_name"`
+	ShipPhone      string             `json:"ship_phone"`
+	ShipLine1      string             `json:"ship_line1"`
+	ShipLine2      string             `json:"ship_line2"`
+	ShipLandmark   string             `json:"ship_landmark"`
+	ShipCity       string             `json:"ship_city"`
+	ShipStateCode  string             `json:"ship_state_code"`
+	ShipPincode    string             `json:"ship_pincode"`
+	Sku            *string            `json:"sku"`
+	ProductName    *string            `json:"product_name"`
+	Size           *string            `json:"size"`
+	Colour         *string            `json:"colour"`
+	Quantity       *int32             `json:"quantity"`
+	UnitPricePaise *int64             `json:"unit_price_paise"`
+	Hsn            string             `json:"hsn"`
+	WeightG        *int32             `json:"weight_g"`
+	LengthCm       *int32             `json:"length_cm"`
+	WidthCm        *int32             `json:"width_cm"`
+	HeightCm       *int32             `json:"height_cm"`
+}
+
+// Batch day (13b-4b): the chosen orders as Shiprocket's bulk order file needs them, one row per line, in the order
+// chosen: the address, the box from packing (NULL when none was recorded) and each line's HSN code.
+func (q *Queries) ShiprocketLines(ctx context.Context, ids []string) ([]ShiprocketLinesRow, error) {
+	rows, err := q.db.Query(ctx, shiprocketLines, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ShiprocketLinesRow{}
+	for rows.Next() {
+		var i ShiprocketLinesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Status,
+			&i.PaidAt,
+			&i.IsTest,
+			&i.DiscountPaise,
+			&i.ShipName,
+			&i.ShipPhone,
+			&i.ShipLine1,
+			&i.ShipLine2,
+			&i.ShipLandmark,
+			&i.ShipCity,
+			&i.ShipStateCode,
+			&i.ShipPincode,
+			&i.Sku,
+			&i.ProductName,
+			&i.Size,
+			&i.Colour,
+			&i.Quantity,
+			&i.UnitPricePaise,
+			&i.Hsn,
+			&i.WeightG,
+			&i.LengthCm,
+			&i.WidthCm,
+			&i.HeightCm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -72,7 +72,7 @@ func TestFulfilHTTP(t *testing.T) {
 
 	t.Run("only owners, admins and operations pack", func(t *testing.T) {
 		for role, p := range map[string]*person{"finance": finance, "editor": editor} {
-			if r := post(p, one, "pack", map[string]any{"version": version(one)}); r.code != 403 {
+			if r := post(p, one, "pack", map[string]any{"version": version(one), "box": testBox}); r.code != 403 {
 				t.Errorf("%s pack: %d %s, want 403", role, r.code, r.body)
 			}
 		}
@@ -80,12 +80,12 @@ func TestFulfilHTTP(t *testing.T) {
 
 	t.Run("pack, and a second tap is done too", func(t *testing.T) {
 		v := version(one)
-		r := post(ops, one, "pack", map[string]any{"version": v})
+		r := post(ops, one, "pack", map[string]any{"version": v, "box": testBox})
 		mustCode(t, "pack", r, 200, "")
 		if r.str("status") != "packed" || int(r.num("version")) != v+1 {
 			t.Fatalf("pack answer %s", r.body)
 		}
-		mustCode(t, "pack again with the old version", post(ops, one, "pack", map[string]any{"version": v}), 200, "")
+		mustCode(t, "pack again with the old version", post(ops, one, "pack", map[string]any{"version": v, "box": testBox}), 200, "")
 		if n := storeInt(`SELECT count(*) FROM commerce.order_events WHERE order_id = $1::uuid AND to_status = 'packed'`, one); n != 1 {
 			t.Errorf("packed %d times", n)
 		}
@@ -129,7 +129,7 @@ func TestFulfilHTTP(t *testing.T) {
 	})
 
 	t.Run("a tracking number already on another order is refused", func(t *testing.T) {
-		mustCode(t, "pack two", post(ops, two, "pack", map[string]any{"version": version(two)}), 200, "")
+		mustCode(t, "pack two", post(ops, two, "pack", map[string]any{"version": version(two), "box": testBox}), 200, "")
 		r := post(ops, two, "ship", map[string]any{"courier": "Delhivery", "tracking": strings.ToLower(awb), "version": version(two)})
 		mustCode(t, "same tracking", r, 422, "VALIDATION")
 		if !strings.Contains(r.field("tracking"), "Another order") {
@@ -184,7 +184,7 @@ func TestFulfilHTTP(t *testing.T) {
 		mustCode(t, "hold with no reason", post(ops, held, "hold", map[string]any{"reason": " "}), 422, "VALIDATION")
 		mustCode(t, "hold", post(ops, held, "hold", map[string]any{"reason": "Check the address"}), 200, "")
 		mustCode(t, "hold again", post(ops, held, "hold", map[string]any{"reason": "Another reason"}), 200, "")
-		r := post(ops, held, "pack", map[string]any{"version": version(held)})
+		r := post(ops, held, "pack", map[string]any{"version": version(held), "box": testBox})
 		mustCode(t, "pack while held", r, 409, "ON_HOLD")
 		if !strings.Contains(string(r.body), "Check the address") {
 			t.Errorf("the refusal names the reason: %s", r.body)
@@ -204,7 +204,7 @@ func TestFulfilHTTP(t *testing.T) {
 		}
 		mustCode(t, "release", post(ops, held, "release", map[string]any{}), 200, "")
 		mustCode(t, "release again", post(ops, held, "release", map[string]any{}), 200, "")
-		mustCode(t, "pack after release", post(ops, held, "pack", map[string]any{"version": version(held)}), 200, "")
+		mustCode(t, "pack after release", post(ops, held, "pack", map[string]any{"version": version(held), "box": testBox}), 200, "")
 		for _, action := range []string{"order.held", "order.released", "order.noted"} {
 			if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE entity_id = $1 AND action = $2`, held, action); n != 1 {
 				t.Errorf("%s audit rows = %d, want 1", action, n)
@@ -239,7 +239,7 @@ func TestFulfilHTTP(t *testing.T) {
 
 	t.Run("a packed order the shopper asked to cancel is not dispatched, and after a day it is cancelled and refunded", func(t *testing.T) {
 		three := paid()
-		mustCode(t, "pack three", post(ops, three, "pack", map[string]any{"version": version(three)}), 200, "")
+		mustCode(t, "pack three", post(ops, three, "pack", map[string]any{"version": version(three), "box": testBox}), 200, "")
 		if _, err := store.Exec(ctx, `INSERT INTO commerce.payments (order_id, engine, mode, provider_order_id, provider_payment_id, amount_paise, status, captured_at)
 		  VALUES ($1::uuid, 'simulator', 'test', $2, $3, 149900, 'captured', now())`, three, "sim_order_"+randHex(8), "sim_pay_"+randHex(8)); err != nil {
 			t.Fatalf("its payment: %v", err)

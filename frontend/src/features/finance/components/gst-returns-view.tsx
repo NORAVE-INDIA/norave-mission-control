@@ -1,6 +1,6 @@
 "use client";
 
-import { NewsElsewhere, NewsPart } from "@/features/news/components/news-bits";
+import { MarkAllSeen, NewsElsewhere, NewsPart } from "@/features/news/components/news-bits";
 import { Download, FileCheck2, Landmark, ReceiptText, Scale } from "lucide-react";
 import { useId } from "react";
 
@@ -16,7 +16,7 @@ import { formatDay } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
-import { useDownloadGstReturn, useGstReturn, type GstReturn, type HsnRow, type InvoiceRate, type StateRate } from "../api/gst-returns";
+import { useDownloadGstReturn, useGstReturn, type GstReturn, type HsnRow, type InvoiceRate, type NoteRate, type StateRate } from "../api/gst-returns";
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const monthFmt = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
@@ -78,6 +78,40 @@ const B2B_COLUMNS: Column<InvoiceRate>[] = [
     ),
   },
   ...INVOICE_COLUMNS,
+];
+const NOTE_COLUMNS: Column<NoteRate>[] = [
+  { id: "number", header: "Credit note", className: "tabular-nums", cell: (r) => text(r.number) },
+  { id: "date", header: "Date", className: "tabular-nums", cell: (r) => text(formatDay(r.date)) },
+  {
+    id: "invoice",
+    header: "Against invoice",
+    className: "tabular-nums",
+    cell: (r) => (
+      <span className="grid">
+        <span className="text-sm">{r.invoice}</span>
+        <span className="text-xs text-muted-foreground">{formatDay(r.invoice_date)}</span>
+      </span>
+    ),
+  },
+  { id: "place", header: "Place of supply", cell: (r) => text(place(r.place_of_supply, r.place_name)) },
+  { id: "rate", header: "Rate", className: "text-right tabular-nums", cell: (r) => text(rate(r.rate_bp)) },
+  { id: "value", header: "Note value", className: "text-right", cell: (r) => money(r.note_paise) },
+  { id: "taxable", header: "Taxable value", className: "text-right", cell: (r) => money(r.taxable_paise) },
+  { id: "tax", header: "Tax", className: "text-right", cell: (r) => money(tax(r)) },
+];
+const CDNR_COLUMNS: Column<NoteRate>[] = [
+  {
+    id: "gstin",
+    header: "Buyer GSTIN",
+    className: "tabular-nums",
+    cell: (r) => (
+      <span className="grid">
+        <span className="text-sm">{r.gstin}</span>
+        <span className="text-xs text-muted-foreground">{r.buyer}</span>
+      </span>
+    ),
+  },
+  ...NOTE_COLUMNS,
 ];
 const STATE_COLUMNS: Column<StateRate>[] = [
   { id: "place", header: "Place of supply", cell: (r) => text(place(r.place_of_supply, r.place_name)) },
@@ -185,18 +219,24 @@ export function GstReturnsSkeleton() {
 
 function MonthReturn({ r }: { r: GstReturn }) {
   const t = r.gstr3b.taxable;
+  const net = r.credit_notes > 0;
   const receipts = r.docs.filter((d) => d.nature === "Receipt voucher").reduce((n, d) => n + d.total, 0);
   return (
     <div className="grid gap-10">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiTile label="Invoices" icon={ReceiptText} value={String(r.invoices)} hint="Issued this month" />
-        <KpiTile label="Taxable value" icon={Scale} value={formatPaise(r.total.taxable_paise)} hint="Before GST" />
-        <KpiTile label="GST on sales" icon={Landmark} value={formatPaise(tax(r.total))} hint="IGST, CGST and SGST" />
+        <KpiTile
+          label="Invoices"
+          icon={ReceiptText}
+          value={String(r.invoices)}
+          hint={net ? `Issued this month, and ${r.credit_notes} credit ${r.credit_notes === 1 ? "note" : "notes"}` : "Issued this month"}
+        />
+        <KpiTile label="Taxable value" icon={Scale} value={formatPaise(r.total.taxable_paise - r.credited.taxable_paise)} hint={net ? "Before GST, less credit notes" : "Before GST"} />
+        <KpiTile label="GST on sales" icon={Landmark} value={formatPaise(tax(r.total) - tax(r.credited))} hint={net ? "Less credit notes" : "IGST, CGST and SGST"} />
         <KpiTile label="Receipts" icon={FileCheck2} value={String(receipts)} hint="Money received before packing" />
       </div>
 
       <div className="grid gap-6">
-        <Heading title="GSTR-3B" about="The monthly summary you pay tax from. Copy these figures into the same boxes on the GST portal." />
+        <Heading title="GSTR-3B" about="The monthly summary you pay tax from, less this month's credit notes. Copy these figures into the same boxes on the GST portal." />
         <dl className="max-w-xl border border-border px-4">
           <Fact label="3.1(a) Taxable value" value={formatPaise(t.taxable_paise)} />
           <Fact label="3.1(a) Integrated tax" value={formatPaise(t.igst_paise)} />
@@ -207,7 +247,7 @@ function MonthReturn({ r }: { r: GstReturn }) {
         <Part
           table="Table 3.2"
           title="Sales to unregistered buyers in other states"
-          about="Already inside 3.1(a). The portal asks for them again by state."
+          about="Already inside 3.1(a). The portal asks for them again by state, less their credit notes."
           rows={r.gstr3b.unregistered}
           columns={UNREGISTERED_COLUMNS}
           rowKey={(x) => x.place_of_supply}
@@ -218,20 +258,36 @@ function MonthReturn({ r }: { r: GstReturn }) {
         <Heading title="GSTR-1" about="Every sale of the month, table by table. Download the files and import them in the GST offline tool, or type these rows on the portal." />
         <Part table="Table 4A" title="Business buyers" about="Invoices to buyers who gave a GSTIN, one row for each rate on an invoice." rows={r.b2b} columns={B2B_COLUMNS} rowKey={(x) => `${x.number}-${x.rate_bp}`} />
         <Part table="Table 5" title="Large sales to other states" about="Invoices over ₹1,00,000 to buyers without a GSTIN in another state." rows={r.b2cl} columns={INVOICE_COLUMNS} rowKey={(x) => `${x.number}-${x.rate_bp}`} />
-        <Part table="Table 7" title="Other shopper sales" about="Everything else sold to shoppers, added up by state and rate." rows={r.b2cs} columns={STATE_COLUMNS} rowKey={(x) => `${x.place_of_supply}-${x.rate_bp}`} />
-        <Part table="Table 8" title="Nil rated sales" about="Sales at a 0% rate." rows={r.nil} columns={NIL_COLUMNS} rowKey={(x) => x.kind} />
-        <Part table="Table 12, B2B" title="HSN summary for business buyers" about="The same sales by HSN code and rate." rows={r.hsn_b2b} columns={HSN_COLUMNS} rowKey={(x) => `${x.hsn}-${x.rate_bp}`} />
-        <Part table="Table 12, B2C" title="HSN summary for shoppers" about="The same sales by HSN code and rate." rows={r.hsn_b2c} columns={HSN_COLUMNS} rowKey={(x) => `${x.hsn}-${x.rate_bp}`} />
+        <Part
+          table="Table 9B, registered"
+          title="Credit notes to business buyers"
+          about="Credit notes issued this month to buyers who gave a GSTIN, one row for each rate. Their invoices stay in the month they were issued."
+          rows={r.cdnr}
+          columns={CDNR_COLUMNS}
+          rowKey={(x) => `${x.number}-${x.rate_bp}`}
+        />
+        <Part
+          table="Table 9B, unregistered"
+          title="Credit notes on large sales to other states"
+          about="Credit notes issued this month against invoices from Table 5."
+          rows={r.cdnur}
+          columns={NOTE_COLUMNS}
+          rowKey={(x) => `${x.number}-${x.rate_bp}`}
+        />
+        <Part table="Table 7" title="Other shopper sales" about="Everything else sold to shoppers, added up by state and rate, less this month's credit notes on them. A minus is a credit note on an earlier month's sale." rows={r.b2cs} columns={STATE_COLUMNS} rowKey={(x) => `${x.place_of_supply}-${x.rate_bp}`} />
+        <Part table="Table 8" title="Nil rated sales" about="Sales at a 0% rate, less their credit notes." rows={r.nil} columns={NIL_COLUMNS} rowKey={(x) => x.kind} />
+        <Part table="Table 12, B2B" title="HSN summary for business buyers" about="The same sales by HSN code and rate, less credit notes." rows={r.hsn_b2b} columns={HSN_COLUMNS} rowKey={(x) => `${x.hsn}-${x.rate_bp}-${x.unit}`} />
+        <Part table="Table 12, B2C" title="HSN summary for shoppers" about="The same sales by HSN code and rate, less credit notes." rows={r.hsn_b2c} columns={HSN_COLUMNS} rowKey={(x) => `${x.hsn}-${x.rate_bp}-${x.unit}`} />
         <Part
           table="Table 13"
           title="Documents issued"
-          about="Each number series used this month: invoices, receipts for money paid before packing and refund vouchers."
+          about="Each number series used this month: invoices, credit notes, receipts for money paid before packing and refund vouchers."
           rows={r.docs}
           columns={DOC_COLUMNS}
           rowKey={(x) => `${x.nature}-${x.from}`}
         />
         <p className="max-w-prose text-sm text-muted-foreground">
-          Table 11 stays empty: money paid for goods before they leave carries no GST, so nothing is due until the invoice. Returns and their credit notes join these tables when they are built.
+          Table 11 stays empty: money paid for goods before they leave carries no GST, so nothing is due until the invoice.
         </p>
       </div>
     </div>
@@ -252,9 +308,10 @@ export function GstReturnsView() {
     <>
       <PageHeader
         title="GST returns"
-        description="What GSTR-1 and GSTR-3B ask for, worked out from the month's invoices, receipts and refund vouchers. Test orders never count."
+        description="What GSTR-1 and GSTR-3B ask for, worked out from the month's invoices, credit notes, receipts and refund vouchers. Test orders never count."
         action={
           <div className="flex flex-wrap items-end gap-2">
+            <MarkAllSeen tab="/invoices/gst-returns" />
             <div className="grid gap-1.5">
               <label htmlFor={`${id}-month`} className="text-xs text-muted-foreground">
                 Month

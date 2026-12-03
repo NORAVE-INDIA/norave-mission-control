@@ -117,6 +117,22 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	{name: "parcel_long", perm: auth.PermOrdersView, tab: "/orders", part: "parcel", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsParcelsLong(ctx, dbq.NewsParcelsLongParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: r.Number + " is long on the road", At: r.At})
+		}
+		return out, err
+	}},
+	{name: "parcel_back", perm: auth.PermOrdersView, tab: "/orders", part: "parcel", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsParcelsBack(ctx, dbq.NewsParcelsBackParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: r.Number + " came back to us", At: r.At})
+		}
+		return out, err
+	}},
 	{name: "stock_low", perm: auth.PermCatalogView, tab: "/products", part: "sizes", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsStockLow(ctx, dbq.NewsStockLowParams{Since: a.since, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
@@ -158,6 +174,23 @@ var kinds = []kind{
 		out := make([]Item, 0, len(rows))
 		for _, r := range rows {
 			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Refund of " + catalog.FormatRupees(r.AmountPaise) + " made on " + r.Number, At: r.At})
+		}
+		return out, err
+	}},
+	// A refund that did not go through (13b-3d): loud, the shopper's money has not gone back yet.
+	{name: "refund_failed", perm: auth.PermMoneyView, tab: "/orders", part: "refund", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsRefundsFailed(ctx, dbq.NewsRefundsFailedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Refund of " + catalog.FormatRupees(r.AmountPaise) + " on " + r.Number + " did not go through. Send it again", At: r.At})
+		}
+		return out, err
+	}},
+	{name: "sign_in_locked", perm: auth.PermTeamView, tab: "/team", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsSignInLocked(ctx, dbq.NewsSignInLockedParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Sign in to " + r.FullName + " locked after many wrong tries", At: r.At})
 		}
 		return out, err
 	}},
@@ -240,8 +273,11 @@ func dueReturns(now, since time.Time) []Item {
 			continue
 		}
 		from := time.Date(y, m, r.day-gstDueDays, 0, 0, 0, 0, ist)
+		if due := time.Date(y, m, r.day+1, 0, 0, 0, 0, ist); !due.After(since) {
+			continue // the person's news starts after this return was due
+		}
 		if from.Before(since) {
-			continue
+			from = since // joined inside the window: still news, from the day they joined
 		}
 		key := strings.ToLower(strings.ReplaceAll(r.name, "-", "")) + "-" + last.Format("2006-01")
 		out = append(out, Item{Key: key, Row: last.Format("2006-01"), At: from,

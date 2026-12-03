@@ -191,7 +191,7 @@ func (s *Service) move(ctx context.Context, id, from, to string, check, same fun
 // Pack marks a paid order packed once every piece is there: a pre-order piece waits until its batch has arrived. A
 // real order's invoice is issued in the same save; when it cannot be made (a product without its HSN code, no seller
 // details yet) Pack is refused with the reason and nothing changes.
-func (s *Service) Pack(ctx context.Context, a Actor, id string, version int) (Moved, error) {
+func (s *Service) Pack(ctx context.Context, a Actor, id string, version int, box Box) (Moved, error) {
 	var in *invoice.Input
 	var invID, invNumber string
 	m, err := s.move(ctx, id, "paid", "packed", func(o dbq.OrderForFulfilRow) error {
@@ -200,6 +200,10 @@ func (s *Service) Pack(ctx context.Context, a Actor, id string, version int) (Mo
 		}
 		if o.Waiting {
 			return problem(http.StatusConflict, "BATCH_NOT_ARRIVED", "A piece in this order waits for its batch to arrive, so it cannot be packed yet.")
+		}
+		// The box is asked after the order's own reasons, so a held or waiting order says why first.
+		if err := box.check(); err != nil {
+			return err
 		}
 		if s.inv == nil || v(o.IsTest) {
 			return nil
@@ -210,7 +214,7 @@ func (s *Service) Pack(ctx context.Context, a Actor, id string, version int) (Mo
 		}
 		in = &built
 		return nil
-	}, nil, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
+	}, s.sameBox(ctx, id, box), func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
 		if err := askedToCancel(ctx, q, id, "packing"); err != nil {
 			return 0, err
 		}
@@ -218,7 +222,10 @@ func (s *Service) Pack(ctx context.Context, a Actor, id string, version int) (Mo
 		if err != nil {
 			return 0, err
 		}
-		after := map[string]any{"number": v(o.Number), "status": "packed"}
+		if err := saveBox(ctx, q, a, id, box); err != nil {
+			return 0, err
+		}
+		after := map[string]any{"number": v(o.Number), "status": "packed", "parcel": box.audit()}
 		if in != nil {
 			if invID, invNumber, err = s.inv.IssueForOrder(ctx, q, invoiceActor(a), *in); err != nil {
 				return 0, err
@@ -316,6 +323,18 @@ func (s *Service) Deliver(ctx context.Context, a Actor, id, on string, version i
 	}
 	var notice string
 	m, err := s.move(ctx, id, "shipped", "delivered", nil, nil, func(q *dbq.Queries, o dbq.OrderForFulfilRow) (int32, error) {
+		// Came back to us (13b-3c): a person cannot mark it delivered while it is back with us; the courier's own
+		// delivered scan says it reached the shopper after all, and settles the mark.
+		if _, err := q.OpenParcelReturn(ctx, id); err == nil {
+			if a != CourierActor {
+				return 0, problem(http.StatusConflict, "BACK_WITH_US", "This parcel came back to us. Send it again, or take back the mark if it was a mistake.")
+			}
+			if _, err := q.SettleParcelReturn(ctx, dbq.SettleParcelReturnParams{OrderID: id, How: "delivered", ByName: a.Name}); err != nil {
+				return 0, err
+			}
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return 0, err
+		}
 		n, err := q.DeliverOrder(ctx, dbq.DeliverOrderParams{OrderID: id, Actor: actorOf(a), DeliveredOn: dateOf(day), ExpectedVersion: int32(version)}) //nolint:gosec // a small version number
 		if err != nil {
 			return 0, err
@@ -368,6 +387,12 @@ func (s *Service) DeliverFromCourier(ctx context.Context) (int, error) {
 // CorrectTracking changes a wrong courier or tracking number while the parcel is on its way, with a reason, and
 // asks the store to email the shopper the new one.
 func (s *Service) CorrectTracking(ctx context.Context, a Actor, id string, in TrackingInput) (Moved, error) {
+	return s.correctTracking(ctx, a, id, in, audit.ActionTrackingCorrected, nil)
+}
+
+// correctTracking is Correct the tracking with its audit action, and also, inside the same save, whatever then must
+// change with it (Send again settles the order's came back mark).
+func (s *Service) correctTracking(ctx context.Context, a Actor, id string, in TrackingInput, action string, also func(q *dbq.Queries) error) (Moved, error) {
 	tracking := cleanTracking(in.Tracking)
 	couriers, err := delivery.Couriers(ctx, s.q)
 	if err != nil {
@@ -409,7 +434,12 @@ func (s *Service) CorrectTracking(ctx context.Context, a Actor, id string, in Tr
 			DedupeKey: fmt.Sprintf("%s:%s:%d", outbox.OrderTracking, id, version), ActorID: a.ID}); err != nil {
 			return err
 		}
-		return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionTrackingCorrected, Entity: "order", EntityID: id,
+		if also != nil {
+			if err := also(q); err != nil {
+				return err
+			}
+		}
+		return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: action, Entity: "order", EntityID: id,
 			Before: map[string]any{"number": v(o.Number)}, After: map[string]any{"number": v(o.Number), "courier": c.Name, "tracking": tracking, "reason": reason}})
 	})
 	if err != nil {

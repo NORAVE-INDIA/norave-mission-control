@@ -25,38 +25,53 @@ func (s *Service) PieceLabels(ctx context.Context, id, sheet string) (invoice.PD
 	if sheet != invoicepdf.SheetLabel {
 		sheet = invoicepdf.SheetA4
 	}
-	o, err := s.q.OrderGet(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && o.Number == nil) {
-		return invoice.PDF{}, notFound()
-	}
-	if err != nil {
-		return invoice.PDF{}, fmt.Errorf("read order: %w", err)
-	}
-	if !labelled[v(o.Status)] {
-		return invoice.PDF{}, problem(http.StatusConflict, "NOT_LABELLED", "Piece labels print for paid orders that have not been cancelled.")
-	}
-	rows, err := s.q.OrderPieceLabels(ctx, id)
-	if err != nil {
-		return invoice.PDF{}, fmt.Errorf("read order lines: %w", err)
-	}
-	labels, err := pieceLabels(rows)
+	labels, number, test, err := s.orderLabels(ctx, id)
 	if err != nil {
 		return invoice.PDF{}, err
 	}
-	// The brand as the store shows it (NORAVÉ); the starter's name when nothing is published yet.
-	published, err := s.q.GetPublishedSite(ctx)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return invoice.PDF{}, fmt.Errorf("read the brand name: %w", err)
+	out, err := s.renderLabels(ctx, labels, sheet, test)
+	if err != nil {
+		return invoice.PDF{}, err
 	}
-	out, err := invoicepdf.RenderLabels(labels, sheet, site.BrandName(published.Payload), v(o.IsTest))
-	var lp *invoicepdf.LabelProblem
-	if errors.As(err, &lp) {
-		return invoice.PDF{}, problem(http.StatusUnprocessableEntity, "LABEL_DOES_NOT_FIT", "Change it in Products first: for "+lp.Product+", "+lp.What+".")
+	return invoice.PDF{Number: number, FileName: "Labels-" + number + ".pdf", Bytes: out}, nil
+}
+
+// orderLabels is one label for each piece of an order, with its number and whether it is a test order; refused for
+// an order not paid (or cancelled), or a product whose legal details are not filled in.
+func (s *Service) orderLabels(ctx context.Context, id string) ([]invoicepdf.PieceLabel, string, bool, error) {
+	o, err := s.q.OrderGet(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && o.Number == nil) {
+		return nil, "", false, notFound()
 	}
 	if err != nil {
-		return invoice.PDF{}, fmt.Errorf("print piece labels: %w", err)
+		return nil, "", false, fmt.Errorf("read order: %w", err)
 	}
-	return invoice.PDF{Number: v(o.Number), FileName: "Labels-" + v(o.Number) + ".pdf", Bytes: out}, nil
+	if !labelled[v(o.Status)] {
+		return nil, "", false, problem(http.StatusConflict, "NOT_LABELLED", "Piece labels print for paid orders that have not been cancelled.")
+	}
+	rows, err := s.q.OrderPieceLabels(ctx, id)
+	if err != nil {
+		return nil, "", false, fmt.Errorf("read order lines: %w", err)
+	}
+	labels, err := pieceLabels(rows)
+	return labels, v(o.Number), v(o.IsTest), err
+}
+
+// renderLabels prints labels with the brand as the store shows it; test marks a test order's labels.
+func (s *Service) renderLabels(ctx context.Context, labels []invoicepdf.PieceLabel, sheet string, test bool) ([]byte, error) {
+	brand, err := s.brand(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out, err := invoicepdf.RenderLabels(labels, sheet, brand, test)
+	var lp *invoicepdf.LabelProblem
+	if errors.As(err, &lp) {
+		return nil, problem(http.StatusUnprocessableEntity, "LABEL_DOES_NOT_FIT", "Change it in Products first: for "+lp.Product+", "+lp.What+".")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("print piece labels: %w", err)
+	}
+	return out, nil
 }
 
 // labelled are the statuses whose pieces get box labels, the same as the order page shows the button for.
@@ -160,4 +175,13 @@ func joinWords(w []string) string {
 		return strings.Join(w, "")
 	}
 	return strings.Join(w[:len(w)-1], ", ") + " and " + w[len(w)-1]
+}
+
+// brand is the brand as the store shows it (NORAVÉ), for printed papers; the starter's name when nothing is published yet.
+func (s *Service) brand(ctx context.Context) (string, error) {
+	published, err := s.q.GetPublishedSite(ctx)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("read the brand name: %w", err)
+	}
+	return site.BrandName(published.Payload), nil
 }

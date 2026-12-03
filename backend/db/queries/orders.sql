@@ -5,14 +5,21 @@
 -- One page of orders, newest first. status is optional (NULL means all); q matches the order number, and the email
 -- or the name on the order only when contact is true (people who may see them), so a search never reveals them.
 SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name, '')::text AS ship_name,
-       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at,
+       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at, o.version,
        COALESCE((SELECT sum(l.quantity) FROM commerce.order_lines l WHERE l.order_id = o.id), 0)::int AS pieces,
        COALESCE(lp.method, '')::text AS pay_method, COALESCE(lp.status, '')::text AS pay_status,
        d.leave_by::date AS leave_by, COALESCE(d.waiting, false)::bool AS waiting, COALESCE(d.waiting_batch, 0)::int AS waiting_batch,
        COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb, o.shipped_at, o.delivered_at,
        COALESCE(h.reason, '')::text AS hold_reason, cr.requested_at AS cancel_requested_at,
+       -- Long on the road (13b-3a): IST days on the road (ops.road_start: since it left us or was sent again, none while it
+-- is back with us), and whether that reached the line in Sales, Delivery: the same rule as the tile and the dot.
+       COALESCE(CASE WHEN o.status = 'shipped' THEN ((now() AT TIME ZONE 'Asia/Kolkata')::date - ops.road_start(o.id, o.shipped_at)) END, 0)::int AS road_days,
+       COALESCE(o.status = 'shipped' AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - ops.road_start(o.id, o.shipped_at)) >= COALESCE(rd.days, 7), false)::bool AS long_on_road,
+       -- Came back to us (13b-3c): back with us and waiting to be sent again or refunded.
+       EXISTS (SELECT 1 FROM ops.parcel_returns pr WHERE pr.order_id = o.id AND pr.settled_at IS NULL)::bool AS came_back,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.orders o
+LEFT JOIN (SELECT road_days AS days FROM ops.delivery_settings ORDER BY version DESC LIMIT 1) rd ON true
 -- A hold counts only while the order has not left us (13b-2a).
 LEFT JOIN ops.order_holds h ON h.order_id = o.id AND o.status IN ('paid', 'packed')
 -- The shopper's open request to cancel (S10a1-2): its own list, and To pack leaves those orders out.
@@ -37,9 +44,13 @@ WHERE (sqlc.narg(status)::text IS NULL
   AND (sqlc.narg(q)::text IS NULL OR o.number ILIKE '%' || sqlc.narg(q)::text || '%'
        OR (sqlc.arg(contact)::bool AND (o.email::text ILIKE '%' || sqlc.narg(q)::text || '%'
                                         OR o.ship_name ILIKE '%' || sqlc.narg(q)::text || '%')))
--- To pack (paid) is a queue: the earliest leave-by date first, then the oldest order. Every other list is newest first.
+-- To pack (paid) is a queue: the earliest leave-by date first, then the oldest order. On its way (shipped) shows the
+-- longest on the road first. Every other list is newest first.
 ORDER BY CASE WHEN sqlc.narg(status)::text = 'paid' THEN d.leave_by END ASC NULLS LAST,
          CASE WHEN sqlc.narg(status)::text = 'paid' THEN o.created_at END ASC,
+         -- Back with us (no road start) first, they wait on us; then the longest on the road (13b-3c).
+         CASE WHEN sqlc.narg(status)::text = 'shipped' THEN ops.road_start(o.id, o.shipped_at) END ASC NULLS FIRST,
+         CASE WHEN sqlc.narg(status)::text = 'shipped' THEN o.shipped_at END ASC,
          o.created_at DESC, o.id DESC
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
@@ -292,6 +303,8 @@ LIMIT 100;
 -- in. The queue numbers count exactly what the Orders tabs list (test orders included, a held order out of To pack),
 -- so a tile and its tab agree. Late is a To pack order whose leave-by day has passed.
 WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date AS d),
+-- Long on the road (13b-3a): the line set in Sales, Delivery, 7 if there were no settings.
+road AS (SELECT COALESCE((SELECT road_days FROM ops.delivery_settings ORDER BY version DESC LIMIT 1), 7) AS road_days),
 paid AS (
     SELECT o.total_paise, (o.paid_at AT TIME ZONE 'Asia/Kolkata')::date AS day
     FROM commerce.orders o
@@ -318,7 +331,9 @@ SELECT
     -- How many IST days the oldest To pack order has waited since it was paid; 0 when the queue is empty.
     COALESCE((SELECT (SELECT d FROM today) - min((paid_at AT TIME ZONE 'Asia/Kolkata')::date) FROM queue), 0)::int AS oldest_wait_days,
     (SELECT count(*) FROM queue WHERE leave_by < (SELECT d FROM today))::int AS late,
-    (SELECT count(*) FROM commerce.orders o WHERE o.status = 'shipped' AND o.shipped_at < now() - interval '7 days')::int AS on_road_long,
+    (SELECT count(*) FROM commerce.orders o WHERE o.status = 'shipped'
+       AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - ops.road_start(o.id, o.shipped_at)) >= (SELECT road_days FROM road))::int AS on_road_long,
+    (SELECT road_days FROM road)::int AS road_days,
     (SELECT count(*) FROM refunded)::int AS refunds,
     (SELECT COALESCE(sum(amount_paise), 0) FROM refunded)::bigint AS refunds_paise;
 
@@ -374,3 +389,98 @@ LIMIT 20;
 
 -- name: OrderCancelAsked :one
 SELECT EXISTS (SELECT 1 FROM commerce.cancel_requests WHERE order_id = sqlc.arg(order_id)::uuid AND state = 'open')::bool AS asked;
+
+-- name: SaveOrderBox :exec
+-- The box an order went out in (13b-3b), written at packing and when corrected; the courier's charge stays.
+INSERT INTO ops.order_parcels (order_id, weight_g, length_cm, width_cm, height_cm, created_by, created_by_name, box_by_name, box_at)
+VALUES (sqlc.arg(order_id)::uuid, sqlc.arg(weight_g)::int, sqlc.arg(length_cm)::int, sqlc.arg(width_cm)::int, sqlc.arg(height_cm)::int,
+        sqlc.narg(created_by)::uuid, sqlc.arg(by_name)::text, sqlc.arg(by_name)::text, now())
+ON CONFLICT (order_id) DO UPDATE SET weight_g = EXCLUDED.weight_g, length_cm = EXCLUDED.length_cm, width_cm = EXCLUDED.width_cm,
+  height_cm = EXCLUDED.height_cm, box_by_name = EXCLUDED.box_by_name, box_at = now(), updated_at = now();
+
+-- name: OrderBox :one
+SELECT weight_g::int AS weight_g, length_cm::int AS length_cm, width_cm::int AS width_cm, height_cm::int AS height_cm,
+       box_by_name::text AS box_by_name, box_at::timestamptz AS box_at,
+       COALESCE(photo_key, '')::text AS photo_key, COALESCE(photo_by_name, '')::text AS photo_by_name, photo_at
+FROM ops.order_parcels WHERE order_id = sqlc.arg(order_id)::uuid AND weight_g IS NOT NULL;
+
+-- name: SaveBoxPhoto :execrows
+-- The packing photo (13b-3b), on a box already recorded; answers 0 when there is no box yet.
+UPDATE ops.order_parcels SET photo_key = sqlc.arg(photo_key)::text, photo_by_name = sqlc.arg(by_name)::text, photo_at = now(), updated_at = now()
+WHERE order_id = sqlc.arg(order_id)::uuid AND weight_g IS NOT NULL;
+
+-- name: OpenParcelReturn :one
+-- Came back to us (13b-3c): the order's open mark, if any.
+SELECT id, reason, note, created_by_name, created_at FROM ops.parcel_returns
+WHERE order_id = sqlc.arg(order_id)::uuid AND settled_at IS NULL;
+
+-- name: InsertParcelReturn :one
+INSERT INTO ops.parcel_returns (order_id, reason, note, created_by, created_by_name)
+VALUES (sqlc.arg(order_id)::uuid, sqlc.arg(reason)::text, sqlc.arg(note)::text, sqlc.narg(created_by)::uuid, sqlc.arg(created_by_name)::text)
+RETURNING id;
+
+-- name: SettleParcelReturn :execrows
+-- Settles the open mark: sent again with a new tracking number, or refunded (13b-3d).
+UPDATE ops.parcel_returns SET settled_at = now(), settled_how = sqlc.arg(how)::text, settled_by_name = sqlc.arg(by_name)::text
+WHERE order_id = sqlc.arg(order_id)::uuid AND settled_at IS NULL;
+
+-- name: ReturnOrder :one
+-- An order that left us and is refunded after (13b-3d): it came back, or the courier lost it. The store's rule puts
+-- each Ready to ship piece back in stock.
+SELECT commerce.transition_order(sqlc.arg(order_id)::uuid, 'returned', sqlc.arg(actor)::text, sqlc.arg(note)::text, NULL, NULL,
+                                 sqlc.arg(expected_version)::int)::int AS version;
+
+-- name: ReturnedLinesStock :many
+-- What the store's rule leaves out when an order is returned (13b-3d), corrected in the same save: a pre-order piece
+-- that came back becomes stock of its size (mode add, pre_order true), and a lost parcel's Ready to ship pieces,
+-- put back by the rule, come off again (mode remove, pre_order false). Keyed on the line, so it never counts twice.
+SELECT l.sku, r.stock_on_hand::int AS stock_on_hand, r.delta::int AS delta
+FROM commerce.order_lines l,
+     LATERAL catalog.adjust_stock(l.variant_id, sqlc.arg(mode)::text, l.quantity, 'adjustment', sqlc.arg(actor)::text,
+                                  sqlc.arg(note)::text, md5('returned:' || sqlc.arg(mode)::text || ':' || l.id::text)::uuid) AS r(stock_on_hand, delta)
+WHERE l.order_id = sqlc.arg(order_id)::uuid AND (l.reservation_id IS NULL) = sqlc.arg(pre_order)::bool
+ORDER BY l.variant_id;
+
+-- name: ReturnedHere :one
+-- A returned order whose refund is asked for again (13b-3d): whether Refund after it left us returned it (its audit row,
+-- so a return made any other way is never refunded without its credit note and stock), and whether it came back to
+-- us (its mark settled as refunded) or was lost.
+SELECT EXISTS (SELECT 1 FROM admin.audit_log WHERE entity = 'order' AND entity_id = sqlc.arg(order_id)::text AND action = 'order.returned')::bool AS ours,
+       EXISTS (SELECT 1 FROM ops.parcel_returns WHERE order_id = sqlc.arg(order_id)::uuid AND settled_how = 'refunded')::bool AS back;
+
+-- name: ShiprocketLines :many
+-- Batch day (13b-4b): the chosen orders as Shiprocket's bulk order file needs them, one row per line, in the order
+-- chosen: the address, the box from packing (NULL when none was recorded) and each line's HSN code.
+SELECT o.id::text AS id, o.number, o.status, o.paid_at, o.is_test, o.discount_paise,
+       COALESCE(o.ship_name, '')::text AS ship_name, COALESCE(o.ship_phone, '')::text AS ship_phone,
+       COALESCE(o.ship_line1, '')::text AS ship_line1, COALESCE(o.ship_line2, '')::text AS ship_line2,
+       COALESCE(o.ship_landmark, '')::text AS ship_landmark, COALESCE(o.ship_city, '')::text AS ship_city,
+       COALESCE(o.ship_state_code, '')::text AS ship_state_code, COALESCE(o.ship_pincode, '')::text AS ship_pincode,
+       l.sku, l.product_name, l.size, l.colour, l.quantity, l.unit_price_paise, COALESCE(p.hsn_code, '')::text AS hsn,
+       b.weight_g, b.length_cm, b.width_cm, b.height_cm
+FROM commerce.orders o
+JOIN commerce.order_lines l ON l.order_id = o.id
+LEFT JOIN catalog.variants v ON v.id = l.variant_id
+LEFT JOIN catalog.products p ON p.id = v.product_id
+LEFT JOIN ops.order_parcels b ON b.order_id = o.id
+WHERE o.id = ANY(sqlc.arg(ids)::uuid[])
+ORDER BY array_position(sqlc.arg(ids)::uuid[], o.id), l.created_at, l.id;
+
+-- name: OrdersByNumbers :many
+-- Batch day (13b-4c): the orders a Shiprocket file or pasted list names, by number, with what dispatching needs.
+SELECT o.id::text AS id, o.number::text AS number, o.status, o.version, o.is_test FROM commerce.orders o
+WHERE o.number = ANY(sqlc.arg(numbers)::text[]);
+
+-- name: OrdersByTracking :many
+-- Batch day (13b-4c): orders already carrying one of these tracking numbers, so a number is never used twice.
+SELECT o.number::text AS number, lower(o.awb)::text AS awb FROM commerce.orders o
+WHERE lower(o.awb) = ANY(sqlc.arg(awbs)::text[]);
+
+-- name: HandoverLines :many
+-- Batch day (13b-4d): the chosen dispatched orders for the courier's handover list, in the order chosen.
+SELECT o.id::text AS id, o.number::text AS number, o.status, o.is_test, split_part(COALESCE(o.ship_name, ''), ' ', 1)::text AS first_name,
+       COALESCE(o.ship_city, '')::text AS ship_city, COALESCE(o.ship_pincode, '')::text AS ship_pincode,
+       COALESCE(o.awb, '')::text AS awb, COALESCE(o.courier, '')::text AS courier, COALESCE(b.weight_g, 0)::int AS weight_g
+FROM commerce.orders o LEFT JOIN ops.order_parcels b ON b.order_id = o.id
+WHERE o.id = ANY(sqlc.arg(ids)::uuid[])
+ORDER BY array_position(sqlc.arg(ids)::uuid[], o.id);

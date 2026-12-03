@@ -14,8 +14,26 @@ const MONTH = {
   month: "2026-12",
   invoices: 1,
   total: tax,
+  credit_notes: 1,
+  credited: { taxable_paise: 40000, igst_paise: 2000, cgst_paise: 0, sgst_paise: 0 },
   b2b: [],
   b2cl: [],
+  cdnr: [
+    {
+      gstin: "07AAAAA0000A1Z5",
+      buyer: "Asha Traders",
+      number: "CN/26-27/00001",
+      date: "2026-12-02",
+      invoice: "NRV/26-27/00007",
+      invoice_date: "2026-11-28",
+      note_paise: 105000,
+      place_of_supply: "07",
+      place_name: "Delhi",
+      rate_bp: 500,
+      ...tax,
+    },
+  ],
+  cdnur: [],
   b2cs: [{ place_of_supply: "07", place_name: "Delhi", rate_bp: 500, ...tax }],
   nil: [],
   hsn_b2b: [],
@@ -47,5 +65,12 @@ describe("GST returns", () => {
     expect(within(screen.getByRole("region", { name: "Business buyers" })).getByText("None this month.")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Documents issued" })).getAllByText("RCT-26-27-00001").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Download GSTR-1 files" })).toBeEnabled();
+    // Credit notes (13b-3d): the count on the tile and each note in Table 9B, with the invoice it reduces.
+    expect(screen.getByText("Issued this month, and 1 credit note")).toBeInTheDocument();
+    expect(screen.getByText("Before GST, less credit notes")).toBeInTheDocument();
+    const notes = screen.getByRole("region", { name: "Credit notes to business buyers" });
+    expect(within(notes).getAllByText("CN/26-27/00001").length).toBeGreaterThan(0);
+    expect(within(notes).getAllByText("NRV/26-27/00007").length).toBeGreaterThan(0);
+    expect(within(screen.getByRole("region", { name: "Credit notes on large sales to other states" })).getByText("None this month.")).toBeInTheDocument();
   });
 });

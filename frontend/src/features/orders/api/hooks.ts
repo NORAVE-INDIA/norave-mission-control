@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
-import { cancelledSchema, countsSchema, todaySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema } from "./schemas";
+import { cancelledSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, trackingMatchSchema } from "./schemas";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -31,7 +31,7 @@ export type ShipBody = { courier: string; tracking: string; charge_paise: number
 export type TrackingBody = { courier: string; tracking: string; reason: string; version: number };
 
 /** One step of pack and dispatch (S10a1-1): pack, ship, deliver or tracking. Every list, count and the order refresh after it. */
-export function useOrderStep<B>(step: "pack" | "ship" | "deliver" | "tracking" | "address") {
+export function useOrderStep<B>(step: "pack" | "ship" | "deliver" | "tracking" | "address" | "send-again" | "came-back/undo") {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: B }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/${step}`, body, movedSchema),
@@ -39,8 +39,34 @@ export function useOrderStep<B>(step: "pack" | "ship" | "deliver" | "tracking" |
   });
 }
 
+/** The box of an order as packed (13b-3b): what it weighs and its size, in grams and centimetres. */
+export type BoxBody = { weight_g: number; length_cm: number; width_cm: number; height_cm: number };
+
+/** Correct the box of an order already packed (13b-3b). */
+export function useSetBox() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: BoxBody }) => apiSend("PUT", `/v1/orders/${encodeURIComponent(id)}/box`, body, doneSchema),
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
+/** Add or replace the packing photo of an order (13b-3b), sent as a file already made small in the browser. */
+export function useAddBoxPhoto() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, photo }: { id: string; photo: Blob }) => {
+      const form = new FormData();
+      form.append("file", photo, "box.jpg");
+      // A photo over a slow phone connection needs longer than the usual 10 seconds.
+      return apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/box/photo`, form, doneSchema, { timeoutMs: 60_000 });
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
 /** Hold, release or a team note on an order (13b-2a), and "the shopper kept the order" on a request to cancel (S10a1-2). */
-export function useOrderAction<B>(action: "hold" | "release" | "notes" | "keep") {
+export function useOrderAction<B>(action: "hold" | "release" | "notes" | "keep" | "came-back") {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: B }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/${action}`, body, doneSchema),
@@ -81,6 +107,55 @@ export function useCancelOrder() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/cancel`, { reason }, cancelledSchema),
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
+/** Batch day (13b-4): packs the chosen orders into the same kind of box, each on its own; answers each one's outcome. */
+export function usePackMany() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { orders: { id: string; version: number }[]; box: BoxBody }) => apiSend("POST", "/v1/orders/pack-many", body, packManySchema),
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
+/** Batch day (13b-4): saves the invoices, or the box labels, of many orders as one file to print. */
+export function usePrintTogether() {
+  return useMutation({
+    mutationFn: async ({ what, ids }: { what: "invoices" | "handover" | LabelSheet; ids: string[] }) => {
+      const list = encodeURIComponent(ids.join(","));
+      const path = what === "invoices" ? `/v1/orders/invoices-together?ids=${list}` : what === "handover" ? `/v1/orders/handover?ids=${list}` : `/v1/orders/labels-together?ids=${list}&sheet=${what}`;
+      saveDownload(await apiDownload(path));
+    },
+  });
+}
+
+/** Batch day (13b-4b): saves the chosen packed orders as Shiprocket's bulk order file. */
+export function useShiprocketFile() {
+  return useMutation({ mutationFn: async (ids: string[]) => saveDownload(await apiDownload(`/v1/orders/shiprocket-file?ids=${encodeURIComponent(ids.join(","))}`)) });
+}
+
+/** Batch day (13b-4c): reads Shiprocket's file or pasted lines and matches each order to its tracking number. Changes nothing. */
+export function useMatchTracking() {
+  return useMutation({ mutationFn: (text: string) => apiSend("POST", "/v1/orders/tracking-match", { text }, trackingMatchSchema) });
+}
+
+/** Batch day (13b-4c): dispatches the matched orders with Shiprocket, each on its own; answers each one's outcome. */
+export function useDispatchMany() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orders: { id: string; version: number; tracking: string }[]) => apiSend("POST", "/v1/orders/dispatch-many", { orders }, dispatchManySchema),
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
+/** Refunds in full an order that left us and came back, or was lost (13b-3d). Asks for a fresh code first. */
+export function useRefundAfterLeft() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, after, reason }: { id: string; after: "came_back" | "lost"; reason: string }) =>
+      apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/refund-after-left`, { after, reason }, cancelledSchema),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }

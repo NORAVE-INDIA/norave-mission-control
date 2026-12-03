@@ -69,6 +69,8 @@ WITH d AS (
   JOIN catalog.amazon_check_items i ON i.check_id = c.id AND i.state = 'differs'
   WHERE c.status = 'done' AND c.created_at >= $2::timestamptz
     AND c.created_by IS DISTINCT FROM $1::uuid
+    -- The first check ever has nothing to be new against, so it is not news.
+    AND EXISTS (SELECT 1 FROM catalog.amazon_checks pc WHERE pc.status = 'done' AND pc.created_at < c.created_at)
     AND NOT EXISTS (SELECT 1 FROM catalog.amazon_check_items pi
                     WHERE pi.product_id = i.product_id AND pi.state = 'differs'
                       AND pi.check_id = (SELECT pc.id FROM catalog.amazon_checks pc
@@ -123,14 +125,15 @@ func (q *Queries) NewsAmazonDifferences(ctx context.Context, arg NewsAmazonDiffe
 }
 
 const newsBatchClock = `-- name: NewsBatchClock :many
-SELECT (b.id::text || '-clock')::text AS item_key, b.id::text AS row_id, p.name::text AS product, b.number::int AS number,
+SELECT (b.id::text || '-clock-' || to_char(b.dispatch_by, 'YYYYMMDD'))::text AS item_key, b.id::text AS row_id, p.name::text AS product, b.number::int AS number,
        ((b.dispatch_by - 3)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
 FROM catalog.batches b JOIN catalog.products p ON p.id = b.product_id
 WHERE b.state NOT IN ('planned', 'dispatched', 'called_off')
   AND (now() AT TIME ZONE 'Asia/Kolkata')::date >= b.dispatch_by - 3
   AND ((b.dispatch_by - 3)::timestamp AT TIME ZONE 'Asia/Kolkata') >= $1::timestamptz
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
-                  WHERE s.staff_id = $2::uuid AND s.kind = 'batch_clock' AND s.item_key = b.id::text || '-clock')
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'batch_clock'
+                    AND s.item_key = b.id::text || '-clock-' || to_char(b.dispatch_by, 'YYYYMMDD'))
 ORDER BY at DESC
 LIMIT 100
 `
@@ -149,7 +152,8 @@ type NewsBatchClockRow struct {
 }
 
 // A batch still to be dispatched whose clock turned red: three days or less to its dispatch date (catalog's
-// batchClockRedAt), in IST days.
+// batchClockRedAt), in IST days. Planned batches are left out, as on the Batches tile (catalog.BatchTotals). The key
+// holds the date, so a batch moved to a new date warns again.
 func (q *Queries) NewsBatchClock(ctx context.Context, arg NewsBatchClockParams) ([]NewsBatchClockRow, error) {
 	rows, err := q.db.Query(ctx, newsBatchClock, arg.Since, arg.StaffID)
 	if err != nil {
@@ -293,14 +297,14 @@ WITH j AS (
   WHERE j.joined_at >= $2::timestamptz
   GROUP BY j.list_kind, j.list_id, 3
 )
-SELECT (j.list_id::text || '-' || to_char(j.day, 'YYYYMMDD'))::text AS item_key, (j.list_kind || ':' || j.list_id::text)::text AS row_id,
+SELECT (j.list_id::text || '-' || to_char(j.day, 'YYYYMMDD') || '-' || j.people)::text AS item_key, (j.list_kind || ':' || j.list_id::text)::text AS row_id,
        COALESCE(p.name, cl.name, '')::text AS name, j.people, j.at::timestamptz AS at
 FROM j
 LEFT JOIN catalog.products p ON j.list_kind = 'product' AND p.id = j.list_id
 LEFT JOIN catalog.collections cl ON j.list_kind = 'collection' AND cl.id = j.list_id
 WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = $1::uuid AND s.kind = 'list_joins'
-                    AND s.item_key = j.list_id::text || '-' || to_char(j.day, 'YYYYMMDD'))
+                    AND s.item_key = j.list_id::text || '-' || to_char(j.day, 'YYYYMMDD') || '-' || j.people)
 ORDER BY j.at DESC
 LIMIT 100
 `
@@ -318,7 +322,8 @@ type NewsListJoinsRow struct {
 	At      time.Time `json:"at"`
 }
 
-// People joining a Notify me list: one piece of news per list per IST day, however many joined.
+// People joining a Notify me list: one piece of news per list per IST day; the key holds the count, so more joins
+// later that day light it again.
 func (q *Queries) NewsListJoins(ctx context.Context, arg NewsListJoinsParams) ([]NewsListJoinsRow, error) {
 	rows, err := q.db.Query(ctx, newsListJoins, arg.StaffID, arg.Since)
 	if err != nil {
@@ -481,6 +486,171 @@ func (q *Queries) NewsParcelProblems(ctx context.Context, arg NewsParcelProblems
 	return items, nil
 }
 
+const newsParcelsBack = `-- name: NewsParcelsBack :many
+SELECT pr.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, pr.created_by_name::text AS by_name,
+       pr.created_at::timestamptz AS at
+FROM ops.parcel_returns pr JOIN commerce.orders o ON o.id = pr.order_id
+WHERE pr.settled_at IS NULL AND o.status = 'shipped' AND pr.created_at >= $1::timestamptz
+  AND pr.created_by IS DISTINCT FROM $2::uuid
+  AND ($3::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'parcel_back' AND s.item_key = pr.id::text)
+ORDER BY pr.created_at DESC
+LIMIT 100
+`
+
+type NewsParcelsBackParams struct {
+	Since    time.Time `json:"since"`
+	StaffID  string    `json:"staff_id"`
+	WithTest bool      `json:"with_test"`
+}
+
+type NewsParcelsBackRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Number  string    `json:"number"`
+	ByName  string    `json:"by_name"`
+	At      time.Time `json:"at"`
+}
+
+// A parcel marked as come back to us (13b-3c) by someone else: it waits for Send again or a refund.
+func (q *Queries) NewsParcelsBack(ctx context.Context, arg NewsParcelsBackParams) ([]NewsParcelsBackRow, error) {
+	rows, err := q.db.Query(ctx, newsParcelsBack, arg.Since, arg.StaffID, arg.WithTest)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsParcelsBackRow{}
+	for rows.Next() {
+		var i NewsParcelsBackRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.ByName,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsParcelsLong = `-- name: NewsParcelsLong :many
+SELECT (o.id::text || '-' || to_char(ops.road_start(o.id, o.shipped_at), 'YYYYMMDD'))::text AS item_key, o.id::text AS row_id,
+       o.number::text AS number,
+       ((ops.road_start(o.id, o.shipped_at) + r.days)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
+FROM commerce.orders o
+CROSS JOIN (SELECT COALESCE((SELECT road_days FROM ops.delivery_settings ORDER BY version DESC LIMIT 1), 7) AS days) r
+WHERE o.status = 'shipped' AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - ops.road_start(o.id, o.shipped_at)) >= r.days
+  AND ((ops.road_start(o.id, o.shipped_at) + r.days)::timestamp AT TIME ZONE 'Asia/Kolkata') >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'parcel_long'
+                    AND s.item_key = o.id::text || '-' || to_char(ops.road_start(o.id, o.shipped_at), 'YYYYMMDD'))
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsParcelsLongParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsParcelsLongRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Number  string    `json:"number"`
+	At      time.Time `json:"at"`
+}
+
+// A parcel on its way that reached the line in Sales, Delivery in whole IST days without a delivery (13b-3a), once
+// per time on the road (ops.road_start: the dispatch or the last Send again; none while it is back with us).
+func (q *Queries) NewsParcelsLong(ctx context.Context, arg NewsParcelsLongParams) ([]NewsParcelsLongRow, error) {
+	rows, err := q.db.Query(ctx, newsParcelsLong, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsParcelsLongRow{}
+	for rows.Next() {
+		var i NewsParcelsLongRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsRefundsFailed = `-- name: NewsRefundsFailed :many
+SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r.amount_paise::bigint AS amount_paise,
+       COALESCE(r.updated_at, r.created_at)::timestamptz AS at
+FROM commerce.refunds r JOIN commerce.orders o ON o.id = r.order_id
+WHERE r.status = 'failed' AND COALESCE(r.updated_at, r.created_at) >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM commerce.refunds d WHERE d.order_id = r.order_id AND d.status = 'processed')
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'refund_failed' AND s.item_key = r.id::text)
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsRefundsFailedParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsRefundsFailedRow struct {
+	ItemKey     string    `json:"item_key"`
+	RowID       string    `json:"row_id"`
+	Number      string    `json:"number"`
+	AmountPaise int64     `json:"amount_paise"`
+	At          time.Time `json:"at"`
+}
+
+// A refund the payment engine refused (13b-3d), until a later refund of the same order went through. It is news to
+// everyone who sees money, the person who started it too: the money has not gone back, so someone sends it again.
+func (q *Queries) NewsRefundsFailed(ctx context.Context, arg NewsRefundsFailedParams) ([]NewsRefundsFailedRow, error) {
+	rows, err := q.db.Query(ctx, newsRefundsFailed, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsRefundsFailedRow{}
+	for rows.Next() {
+		var i NewsRefundsFailedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.AmountPaise,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsRefundsMade = `-- name: NewsRefundsMade :many
 SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r.amount_paise::bigint AS amount_paise,
        COALESCE(r.updated_at, r.created_at)::timestamptz AS at
@@ -608,6 +778,55 @@ func (q *Queries) NewsShopperWrote(ctx context.Context, arg NewsShopperWrotePara
 			&i.ItemKey,
 			&i.RowID,
 			&i.Number,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsSignInLocked = `-- name: NewsSignInLocked :many
+SELECT l.id::text AS item_key, s.id::text AS row_id, s.full_name::text AS full_name, l.created_at::timestamptz AS at
+FROM admin.audit_log l JOIN admin.staff_users s ON s.id::text = l.entity_id
+WHERE l.action = 'auth.locked' AND l.entity = 'staff_user' AND l.created_at >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
+                  WHERE n.staff_id = $2::uuid AND n.kind = 'sign_in_locked' AND n.item_key = l.id::text)
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsSignInLockedParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsSignInLockedRow struct {
+	ItemKey  string    `json:"item_key"`
+	RowID    string    `json:"row_id"`
+	FullName string    `json:"full_name"`
+	At       time.Time `json:"at"`
+}
+
+// An account locked everywhere after many wrong sign in tries from many addresses (opening check 2, S14b): news to
+// the people who manage the team, so a partner who cannot get in is helped and a guessing attack is noticed.
+func (q *Queries) NewsSignInLocked(ctx context.Context, arg NewsSignInLockedParams) ([]NewsSignInLockedRow, error) {
+	rows, err := q.db.Query(ctx, newsSignInLocked, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsSignInLockedRow{}
+	for rows.Next() {
+		var i NewsSignInLockedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.FullName,
 			&i.At,
 		); err != nil {
 			return nil, err

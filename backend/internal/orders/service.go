@@ -41,6 +41,9 @@ type Service struct {
 	post StorePost
 	inv  *invoice.Service   // nil: Pack makes no invoice (tests of other steps)
 	out  *outbox.Dispatcher // sends the store's notices right after the save; nil leaves them to the scheduled tick
+	// files and bucket keep packing photos in the private bucket (13b-3b); nil leaves photos off.
+	files  PhotoFiles
+	bucket string
 }
 
 // NewService builds the service.
@@ -48,7 +51,9 @@ func NewService(d auth.DB) *Service { return &Service{db: d, q: dbq.New(d)} }
 
 // Row is one order in a list.
 type Row struct {
-	ID         string     `json:"id"`
+	ID string `json:"id"`
+	// Version is the order's version, for a change made from the list (packing together, 13b-4); 0 in a batch's list.
+	Version    int        `json:"version,omitempty"`
 	Number     string     `json:"number"`
 	Shopper    string     `json:"shopper"`
 	Email      string     `json:"email"`
@@ -73,6 +78,12 @@ type Row struct {
 	HoldReason   string     `json:"hold_reason"`
 	// CancelRequestedAt is when the shopper asked to cancel, while the request is open (S10a1-2).
 	CancelRequestedAt *time.Time `json:"cancel_requested_at"`
+	// RoadDays is the IST days an order on its way has been on the road; LongOnRoad says it passed the line set in
+	// Sales, Delivery (13b-3a).
+	RoadDays   int32 `json:"road_days"`
+	LongOnRoad bool  `json:"long_on_road"`
+	// CameBack says the parcel is back with us, waiting to be sent again or refunded (13b-3c).
+	CameBack bool `json:"came_back"`
 }
 
 // Page is one page of orders and how many there are in all.
@@ -202,8 +213,12 @@ type Detail struct {
 	Timeline    []Event   `json:"timeline"`
 	Emails      []Email   `json:"emails"`
 	// Hold is set while the order is held (13b-2a). Notes are the team's own, only for people who see contact details.
-	Hold  *Hold  `json:"hold"`
-	Notes []Note `json:"notes"`
+	Hold *Hold `json:"hold"`
+	// CameBack is set while the parcel is back with us (13b-3c), waiting to be sent again or refunded.
+	CameBack *CameBack `json:"came_back"`
+	// Box is the box it went out in (13b-3b), once packed.
+	Box   *BoxInfo `json:"box"`
+	Notes []Note   `json:"notes"`
 	// States is the state list for the address form, only while the address can still be changed (13b-2b).
 	States []gst.State `json:"states,omitempty"`
 	// Invoice is the order's invoice, issued at packing (13c-1); only for people who pack or keep the invoices.
@@ -312,10 +327,10 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 		out.Items = append(out.Items, Row{
 			ID: r.ID, Number: v(r.Number), Shopper: hide(r.ShipName, f.Contact), Email: hide(r.Email, f.Contact), Status: v(r.Status),
 			TotalPaise: v(r.TotalPaise), Pieces: r.Pieces, PayMethod: r.PayMethod, PayStatus: r.PayStatus,
-			IsTest: v(r.IsTest), CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt),
+			IsTest: v(r.IsTest), CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt), Version: int(v(r.Version)),
 			LeaveBy: dayOf(r.LeaveBy), Waiting: r.Waiting, WaitingBatch: r.WaitingBatch, Courier: r.Courier, Tracking: r.Awb,
 			ShippedAt: atOrNil(r.ShippedAt), DeliveredAt: atOrNil(r.DeliveredAt), HoldReason: r.HoldReason,
-			CancelRequestedAt: atOrNil(r.CancelRequestedAt),
+			CancelRequestedAt: atOrNil(r.CancelRequestedAt), RoadDays: r.RoadDays, LongOnRoad: r.LongOnRoad, CameBack: r.CameBack,
 		})
 	}
 	return out, nil
@@ -468,6 +483,12 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		return Detail{}, err
 	}
 	if err := s.orderTickets(ctx, &d); err != nil {
+		return Detail{}, err
+	}
+	if err := s.boxOf(ctx, &d); err != nil {
+		return Detail{}, err
+	}
+	if err := s.cameBackOf(ctx, &d); err != nil {
 		return Detail{}, err
 	}
 	if err := s.holdAndNotes(ctx, &d, withContact); err != nil {

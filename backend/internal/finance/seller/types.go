@@ -194,7 +194,10 @@ func (in Input) Clean() (Input, gst.Registration, map[string]string) {
 		bad["phone"] = "Enter a 10 digit mobile number, or leave it empty."
 	}
 	out.SeriesPrefix = strings.ToUpper(strings.TrimSpace(in.SeriesPrefix))
-	if !gst.ValidPrefix(out.SeriesPrefix) {
+	switch {
+	case out.SeriesPrefix == "CN":
+		bad["series_prefix"] = "CN is kept for credit notes. Use other letters, for example NRV."
+	case !gst.ValidPrefix(out.SeriesPrefix):
 		bad["series_prefix"] = "Use 2 to 4 capital letters, for example NRV."
 	}
 	var ok bool

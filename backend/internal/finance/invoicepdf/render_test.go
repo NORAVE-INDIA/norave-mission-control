@@ -265,3 +265,66 @@ func TestSignatureShrinksToFitButNeverGrows(t *testing.T) {
 		}
 	}
 }
+
+// A credit note (13b-3d) prints from its invoice: it is its own document, titled and dated as a credit note, and the
+// same credit note always gives the same bytes.
+func TestRenderCreditNote(t *testing.T) {
+	d := sample(t)
+	invoiceBytes := render(t, d)
+	d.Credit = &Credit{Number: "CN/26-27/00001", Date: "2026-12-03", Reason: "Came back to us: refused by the shopper", IssuedAt: d.IssuedAt.Add(48 * time.Hour)}
+	credit := render(t, d)
+	if bytes.Equal(credit, invoiceBytes) {
+		t.Fatal("the credit note printed the same as its invoice")
+	}
+	if titleOf(d) != "Credit note CN/26-27/00001" || subjectOf(d) != "Credit note" || totalLabel(d) != "Total credited" {
+		t.Errorf("credit note words: %q %q %q", titleOf(d), subjectOf(d), totalLabel(d))
+	}
+	if !bytes.Equal(render(t, d), credit) {
+		t.Error("the same credit note printed other bytes")
+	}
+}
+
+// Batch day (13b-4): stored invoices joined in one file keep every page of each, in order; a damaged file or none is
+// refused, never a crash.
+func TestJoinKeepsEachInvoiceWhole(t *testing.T) {
+	short, long := sample(t), sample(t)
+	line := long.Lines[0]
+	long.Lines = nil
+	for range 100 {
+		long.Lines = append(long.Lines, line)
+	}
+	long.Number = "NRV/26-27/00002"
+	s, l := render(t, short), render(t, long)
+	at := time.Date(2026, 12, 3, 11, 0, 0, 0, ist)
+	b, err := Join([][]byte{s, l, s}, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := pages(b), pages(s)*2+pages(l); got != want {
+		t.Fatalf("three invoices together gave %d pages, want %d", got, want)
+	}
+	if _, err := Join([][]byte{s, []byte("not a pdf")}, at); err == nil {
+		t.Fatal("a damaged file was joined")
+	}
+	if _, err := Join(nil, at); !errors.Is(err, ErrNotPrintable) {
+		t.Fatalf("no invoices: %v", err)
+	}
+}
+
+// Batch day (13b-4d): the handover list takes one page per 20 parcels and refuses an empty list.
+func TestRenderHandover(t *testing.T) {
+	rows := make([]HandoverRow, 21)
+	for i := range rows {
+		rows[i] = HandoverRow{Number: "NRV-1001", Name: "Asha", City: "Thiruvananthapuram Municipal Corporation Area", Pincode: "201301", Tracking: "SR1234567890", WeightG: 450 * (i % 2)}
+	}
+	b, err := RenderHandover(Handover{Brand: "NORAVÉ", Courier: "Shiprocket", Day: time.Date(2026, 12, 3, 10, 0, 0, 0, ist), Rows: rows})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := pages(b); n != 2 {
+		t.Fatalf("21 parcels gave %d pages, want 2", n)
+	}
+	if _, err := RenderHandover(Handover{}); !errors.Is(err, ErrNoParcels) {
+		t.Fatalf("an empty list: %v", err)
+	}
+}

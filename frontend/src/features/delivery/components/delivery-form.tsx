@@ -1,6 +1,6 @@
 "use client";
 
-import { PackageCheck, Plus, X } from "lucide-react";
+import { PackageCheck, Plus, Truck, X } from "lucide-react";
 import { useId, useState } from "react";
 
 import { BUTTON, Field, Section } from "@/components/shared/form-bits";
@@ -67,6 +67,7 @@ export function DeliveryForm({ delivery, canManage, onSaved }: Props) {
   const id = useId();
   const [min, setMin] = useState(String(delivery.ready_min_days));
   const [max, setMax] = useState(String(delivery.ready_max_days));
+  const [road, setRoad] = useState(String(delivery.road_days));
   const [couriers, setCouriers] = useState<Courier[]>(delivery.couriers);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useSaveDelivery();
@@ -82,7 +83,7 @@ export function DeliveryForm({ delivery, canManage, onSaved }: Props) {
     e.preventDefault();
     setErrors({});
     save
-      .mutateAsync({ ready_min_days: lo, ready_max_days: hi, couriers })
+      .mutateAsync({ ready_min_days: lo, ready_max_days: hi, road_days: days(road), couriers })
       .then((d) => onSaved(d.version !== delivery.version ? `Saved as version ${d.version}. Orders already paid keep the date they were given.` : "Nothing changed."))
       .catch((err: unknown) => setErrors(err instanceof ApiError && err.fields ? err.fields : { form: `That did not save. ${errorMessage(err)}` }));
   };
@@ -97,6 +98,12 @@ export function DeliveryForm({ delivery, canManage, onSaved }: Props) {
             <Field id={`${id}-max`} label="To" value={max} onChange={(v) => (setMax(v), clear("ready_max_days"))} error={errors.ready_max_days} max={2} inputMode="numeric" hint="Each order gets the last of these days as its leave-by date." />
           </div>
           <p className="border border-border bg-surface px-4 py-3 text-sm text-foreground">Shoppers read: {lo > 0 && hi >= lo ? promiseOf(lo, hi) : "fix the days above"}</p>
+        </Section>
+
+        <Section title="Long on the road" icon={Truck} text="A parcel on its way this many days without a delivery is marked in On its way and on the dashboard, and the team gets a dot.">
+          <div className="grid gap-x-4 sm:grid-cols-2">
+            <Field id={`${id}-road`} label="After" value={road} onChange={(v) => (setRoad(v), clear("road_days"))} error={errors.road_days} max={2} inputMode="numeric" hint="Days, 3 to 30." />
+          </div>
         </Section>
 
         <Section

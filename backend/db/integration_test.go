@@ -196,6 +196,25 @@ func testMigratorPrivileges(t *testing.T, mig *pgx.Conn) {
 
 func testStockFunctions(t *testing.T, fx *fixtures, mc, store *pgx.Conn) {
 	ctx := context.Background()
+	// Committing and releasing stock happen only inside the order steps (as their owner), never as the store
+	// (opening check 2, S14b): the store reserves, nothing more. Called here as the owner, the way those steps do.
+	asOwner := func(t *testing.T, f func(c *pgx.Conn)) {
+		t.Helper()
+		if _, err := fx.mig.Exec(ctx, `SET ROLE stock_owner`); err != nil {
+			t.Fatalf("act as the stock owner: %v", err)
+		}
+		defer func() { _, _ = fx.mig.Exec(ctx, `RESET ROLE`) }()
+		f(fx.mig)
+	}
+	for _, fn := range []string{"catalog.commit_stock(uuid, uuid)", "catalog.release_stock(uuid, uuid)", "catalog.free_batch_pieces(uuid)"} {
+		var can bool
+		if err := mc.QueryRow(ctx, `SELECT has_function_privilege('store_api', $1::text::regprocedure, 'EXECUTE')`, fn).Scan(&can); err != nil {
+			t.Fatalf("check %s: %v", fn, err)
+		}
+		if can {
+			t.Errorf("the store can run %s; only the order steps may", fn)
+		}
+	}
 	session := "test-" + randHex(6)
 	product := fx.product(t, mc, "active", false)
 
@@ -212,9 +231,11 @@ func testStockFunctions(t *testing.T, fx *fixtures, mc, store *pgx.Conn) {
 		if got := onHand(t, mc, v); got != 5 {
 			t.Fatalf("on hand after reserve = %d, want 5", got)
 		}
-		if _, err := store.Exec(ctx, `SELECT catalog.commit_stock($1::uuid, $2::uuid)`, res, order); err != nil {
-			t.Fatalf("commit: %v", err)
-		}
+		asOwner(t, func(c *pgx.Conn) {
+			if _, err := c.Exec(ctx, `SELECT catalog.commit_stock($1::uuid, $2::uuid)`, res, order); err != nil {
+				t.Fatalf("commit: %v", err)
+			}
+		})
 		if got := onHand(t, mc, v); got != 3 {
 			t.Fatalf("on hand after commit = %d, want 3", got)
 		}
@@ -228,9 +249,11 @@ func testStockFunctions(t *testing.T, fx *fixtures, mc, store *pgx.Conn) {
 			t.Fatalf("sale movement = (%d, %q, %v), want (-2, sale, nil)", delta, reason, err)
 		}
 		// Committing again is a no op.
-		if _, err := store.Exec(ctx, `SELECT catalog.commit_stock($1::uuid, $2::uuid)`, res, order); err != nil {
-			t.Fatalf("second commit: %v", err)
-		}
+		asOwner(t, func(c *pgx.Conn) {
+			if _, err := c.Exec(ctx, `SELECT catalog.commit_stock($1::uuid, $2::uuid)`, res, order); err != nil {
+				t.Fatalf("second commit: %v", err)
+			}
+		})
 		if got := onHand(t, mc, v); got != 3 {
 			t.Fatalf("on hand after second commit = %d, want 3", got)
 		}
@@ -322,17 +345,21 @@ func testStockFunctions(t *testing.T, fx *fixtures, mc, store *pgx.Conn) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for i, want := range []bool{true, false} {
-			var got bool
-			err := store.QueryRow(ctx, `SELECT catalog.release_stock($1::uuid, $2::uuid)`, res, order).Scan(&got)
-			if err != nil || got != want {
-				t.Fatalf("release call %d = (%v, %v), want %v", i+1, got, err, want)
+		asOwner(t, func(c *pgx.Conn) {
+			for i, want := range []bool{true, false} {
+				var got bool
+				err := c.QueryRow(ctx, `SELECT catalog.release_stock($1::uuid, $2::uuid)`, res, order).Scan(&got)
+				if err != nil || got != want {
+					t.Fatalf("release call %d = (%v, %v), want %v", i+1, got, err, want)
+				}
 			}
-		}
+		})
 		if got := available(t, store, v); got != 5 {
 			t.Fatalf("available after release = %d, want 5", got)
 		}
-		_, err = store.Exec(ctx, `SELECT catalog.release_stock($1::uuid, $2::uuid)`, res, randUUID())
+		asOwner(t, func(c *pgx.Conn) {
+			_, err = c.Exec(ctx, `SELECT catalog.release_stock($1::uuid, $2::uuid)`, res, randUUID())
+		})
 		wantCode(t, err, "NR004")
 	})
 }

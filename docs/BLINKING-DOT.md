@@ -24,14 +24,18 @@ The registry is `kinds` in `backend/internal/news/news.go`; each kind reads fact
 | `shopper_wrote` | A shopper writes again on a ticket | Complaints, `messages` | support.view | Loud |
 | `ticket_clock` | An open ticket passes 3 weeks, then 4 | Complaints, `clock` | support.view | Loud |
 | `parcel_problem` | The courier says a parcel needs a look | Orders, `parcel` | orders.view | Loud |
+| `parcel_long` | A parcel on its way past the Long on the road line in Sales, Delivery | Orders, `parcel` | orders.view | Loud |
+| `parcel_back` | A parcel someone else marked as come back to us, waiting to be sent again or refunded | Orders, `parcel` | orders.view | Loud |
 | `stock_low` | A size falls to its low stock line, or sells out | Products, `sizes` | catalog.view | |
 | `batch_milestone` | A batch goes ahead, or is fully reserved | Batches, `reservations` | batches.view | |
 | `batch_clock` | A batch's dispatch clock turns red (3 days) | Batches, `reservations` | batches.view | Loud |
 | `refund_made` | A refund went through (not one the person made) | Orders, `refund` | money.view | |
+| `refund_failed` | A refund the payment engine refused, until a later one of the same order goes through (13b-3d) | Orders, `refund` | money.view | Loud |
 | `store_call_failed` | A change to the store gave up | System, `details` | outbox.manage | Loud |
 | `amazon_difference` | A product newly differs from Amazon (not in a check the person ran) | Amazon, `differences` | amazon.view | |
 | `list_joins` | People joined a Notify me list (one per list per day) | Lists, `joins` | people.view | |
 | `gst_due` | Last month's GSTR-1 (12th) or GSTR-3B (20th), from 5 days before | GST returns, `return` | invoices.view | Loud |
+| `sign_in_locked` | An account locked everywhere after 20 wrong sign in tries from many addresses (opening check 2, S14b); five from one address lock only that address, which is not news | Team, the person's row | team.view | Loud |
 
 Test orders count everywhere but production, so the dots can be tried before a real order. A role gets only the kinds whose screen it may open; the server checks it on every read and every mark (`TestEveryRoleGetsItsKinds` pins the table).
 

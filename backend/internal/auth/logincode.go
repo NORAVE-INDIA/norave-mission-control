@@ -115,12 +115,12 @@ func (s *Service) TurnLoginCodeOn(ctx context.Context, p *Principal, mfaToken, c
 	if err != nil {
 		return nil, err
 	}
-	att, ok, err := s.reserveAttempt(ctx, st.ID)
+	att, ok, err := s.reserveAttempt(ctx, st.ID, s.fromSession(p.SessionID))
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		return nil, s.lockedFor(ctx, st.ID)
+		return nil, s.lockedFor(ctx, st.ID, s.fromSession(p.SessionID))
 	}
 	defer att.release(ctx)
 	secret, err := Open(s.set.TOTPKey, ch.PendingSecretEnc, ch.PendingNonce, st.ID)
@@ -131,7 +131,7 @@ func (s *Service) TurnLoginCodeOn(ctx context.Context, p *Principal, mfaToken, c
 	step, ok := MatchTOTP(string(secret), code, now)
 	if !ok {
 		att.settled = true
-		return nil, s.enrolCodeFailed(ctx, ch.ID, tries, st)
+		return nil, s.enrolCodeFailed(ctx, ch.ID, tries, st, s.fromSession(p.SessionID))
 	}
 	codes, err := NewRecoveryCodes()
 	if err != nil {
@@ -153,8 +153,8 @@ func (s *Service) TurnLoginCodeOn(ctx context.Context, p *Principal, mfaToken, c
 		if n != 1 {
 			return challengeExpired()
 		}
-		if err := q.RefundAttempt(ctx, st.ID); err != nil {
-			return fmt.Errorf("give back try: %w", err)
+		if err := att.succeeded(ctx, q); err != nil {
+			return err
 		}
 		if err := q.DeleteRecoveryCodes(ctx, st.ID); err != nil {
 			return fmt.Errorf("clear recovery codes: %w", err)

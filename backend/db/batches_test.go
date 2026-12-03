@@ -240,12 +240,22 @@ func testBatchFree(t *testing.T, fx *fixtures, mc, store *pgx.Conn) {
 	if _, err := reservePieces(store, c, b, v, 1); err != nil {
 		t.Fatal(err)
 	}
-	var freed int
-	if err := store.QueryRow(ctx, `SELECT catalog.free_batch_pieces($1::uuid)`, a).Scan(&freed); err != nil || freed != 2 {
-		t.Fatalf("freed %d %v, want 2", freed, err)
+	// Freed only inside the order steps, as the stock owner, never by the store itself (opening check 2, S14b).
+	if _, err := fx.mig.Exec(ctx, `SET ROLE stock_owner`); err != nil {
+		t.Fatalf("act as the stock owner: %v", err)
 	}
-	if err := store.QueryRow(ctx, `SELECT catalog.free_batch_pieces($1::uuid)`, a).Scan(&freed); err != nil || freed != 0 {
-		t.Errorf("freeing twice freed %d %v, want 0", freed, err)
+	var freed int
+	err1 := fx.mig.QueryRow(ctx, `SELECT catalog.free_batch_pieces($1::uuid)`, a).Scan(&freed)
+	first := freed
+	err2 := fx.mig.QueryRow(ctx, `SELECT catalog.free_batch_pieces($1::uuid)`, a).Scan(&freed)
+	if _, err := fx.mig.Exec(ctx, `RESET ROLE`); err != nil {
+		t.Fatal(err)
+	}
+	if err1 != nil || first != 2 {
+		t.Fatalf("freed %d %v, want 2", first, err1)
+	}
+	if err2 != nil || freed != 0 {
+		t.Errorf("freeing twice freed %d %v, want 0", freed, err2)
 	}
 	next, err := reservePieces(store, randUUID(), b, v, 2)
 	if err != nil || len(next) != 2 || next[0] != 1 || next[1] != 2 {
