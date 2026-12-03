@@ -419,7 +419,7 @@ func (c *Config) loadStoreCalls(getenv func(string) string) []error {
 	if c.LiveNotifyURL != "" || c.LiveSecret != "" {
 		u, err := url.Parse(c.LiveNotifyURL)
 		switch {
-		case err != nil || u.Host == "" || (u.Scheme != "https" && !(c.IsDev() && u.Scheme == "http")):
+		case err != nil || u.Host == "" || (u.Scheme != "https" && (!c.IsDev() || u.Scheme != "http")):
 			errs = append(errs, fmt.Errorf("LIVE_NOTIFY_URL must be the https address of norave-live's /notify"))
 		case len(c.LiveSecret) < 32:
 			errs = append(errs, fmt.Errorf("LIVE_SECRET must be at least 32 characters when LIVE_NOTIFY_URL is set"))
