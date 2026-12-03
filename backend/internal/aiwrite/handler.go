@@ -24,12 +24,16 @@ const perMinute = 6
 // IsLongRoute picks out the draft route for the server's long deadline (55 seconds): an answer and one retry from
 // Groq, each held to 25 seconds, fit inside it.
 func IsLongRoute(r *http.Request) bool {
-	return r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/products/") && strings.HasSuffix(r.URL.Path, "/seo-draft")
+	return r.Method == http.MethodPost && (strings.HasPrefix(r.URL.Path, "/v1/products/") || strings.HasPrefix(r.URL.Path, "/v1/collections/")) &&
+		strings.HasSuffix(r.URL.Path, "/seo-draft")
 }
 
-// Routes registers GET /ai (is the button ready) and POST /products/{id}/seo-draft for people who edit products.
-// facts reads the product as the editor shows it, working copy included.
-func Routes(r chi.Router, w Writer, facts func(ctx context.Context, id string) (Facts, error)) {
+// FactsOf reads a product or collection as the editor shows it, working copy included.
+type FactsOf func(ctx context.Context, id string) (Facts, error)
+
+// Routes registers GET /ai (is the button ready) and POST /products/{id}/seo-draft and /collections/{id}/seo-draft
+// for people who edit the catalog.
+func Routes(r chi.Router, w Writer, products, collections FactsOf) {
 	edit := r.With(auth.Require(auth.PermCatalogManage))
 	edit.Get("/ai", func(rw http.ResponseWriter, r *http.Request) {
 		key, err := w.Key(r.Context())
@@ -50,7 +54,13 @@ func Routes(r chi.Router, w Writer, facts func(ctx context.Context, id string) (
 			httpapi.Error(rw, r, http.StatusTooManyRequests, "RATE_LIMITED", "That is a lot of drafts in a minute. Please wait a moment.", nil)
 		}),
 	)
-	edit.With(limit).Post("/products/{id}/seo-draft", func(rw http.ResponseWriter, r *http.Request) {
+	edit.With(limit).Post("/products/{id}/seo-draft", draft(w, products))
+	edit.With(limit).Post("/collections/{id}/seo-draft", draft(w, collections))
+}
+
+// draft answers one draft request for the thing facts reads.
+func draft(w Writer, facts FactsOf) http.HandlerFunc {
+	return func(rw http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Action string `json:"action"`
 			// The text in the boxes now, saved or not: Rephrase, Shorter and More luxurious work on it.
@@ -93,7 +103,7 @@ func Routes(r chi.Router, w Writer, facts func(ctx context.Context, id string) (
 		default:
 			httpapi.JSON(rw, http.StatusOK, d)
 		}
-	})
+	}
 }
 
 // sentence turns an error into a line for the screen: first letter capital, full stop at the end.

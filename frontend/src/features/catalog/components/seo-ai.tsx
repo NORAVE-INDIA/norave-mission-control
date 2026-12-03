@@ -10,11 +10,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useSession } from "@/features/auth/components/session-provider";
 import { errorMessage } from "@/lib/api/client";
 
-import { type SeoAction, useAiReady, useSeoDraft } from "../api/ai";
-import type { ProductFormValues } from "../lib/product-form";
+import { type SeoAction, type SeoOf, useAiReady, useSeoDraft } from "../api/ai";
+
+/** Any form with the two SEO boxes: a product's or a collection's. */
+type SeoForm = { seo_title: string; seo_description: string };
 
 const MENU: { action: SeoAction; label: string }[] = [
-  { action: "write", label: "Write again from the product" },
+  { action: "write", label: "Write again from scratch" },
   { action: "rephrase", label: "Rephrase" },
   { action: "shorter", label: "Shorter" },
   { action: "luxury", label: "More luxurious" },
@@ -23,15 +25,21 @@ const MENU: { action: SeoAction; label: string }[] = [
 type Before = { title: string; description: string } | null;
 
 /**
- * The AI button of a product's SEO box. With both boxes empty one press writes from the product; with text in
+ * The AI button of a product's or collection's SEO box. With both boxes empty one press writes from the product; with text in
  * them it offers a menu. The answer lands as unsaved text: Save keeps it, Undo puts back what was there.
  */
-export function useSeoAi(productId: string, disabled: boolean) {
+/** Reads and writes the two SEO boxes of a form. */
+export type SeoBoxes = { get: (box: keyof SeoForm) => string; set: (box: keyof SeoForm, value: string) => void };
+
+export function useSeoAi(of: SeoOf, disabled: boolean, boxes?: SeoBoxes) {
   const { can } = useSession();
   const editor = can("catalog.manage");
   const ready = useAiReady(editor && !disabled).data?.ready ?? false;
-  const draft = useSeoDraft(productId);
-  const { getValues, setValue } = useFormContext<ProductFormValues>();
+  const draft = useSeoDraft(of);
+  // The form comes from the page around it, or is handed in by a page that makes the form itself.
+  const ctx = useFormContext<SeoForm>();
+  const getValues = boxes ? boxes.get : (box: keyof SeoForm) => ctx.getValues(box);
+  const setValue = boxes ? (box: keyof SeoForm, v: string) => boxes.set(box, v) : (box: keyof SeoForm, v: string) => ctx.setValue(box, v, { shouldDirty: true });
   const [before, setBefore] = useState<Before>(null);
   const [note, setNote] = useState("");
 
@@ -41,8 +49,8 @@ export function useSeoAi(productId: string, disabled: boolean) {
     draft.mutate({ action, ...was }, {
       onSuccess: (d) => {
         setBefore(was);
-        setValue("seo_title", d.title, { shouldDirty: true });
-        setValue("seo_description", d.description, { shouldDirty: true });
+        setValue("seo_title", d.title);
+        setValue("seo_description", d.description);
         setNote(d.problems.length ? `Check before saving: ${d.problems.join(" ")}` : "A suggestion. Save keeps it.");
       },
       onError: (e) => setNote(errorMessage(e)),
@@ -50,8 +58,8 @@ export function useSeoAi(productId: string, disabled: boolean) {
   };
   const undo = () => {
     if (!before) return;
-    setValue("seo_title", before.title, { shouldDirty: true });
-    setValue("seo_description", before.description, { shouldDirty: true });
+    setValue("seo_title", before.title);
+    setValue("seo_description", before.description);
     setBefore(null);
     setNote("");
   };

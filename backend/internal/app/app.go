@@ -305,6 +305,12 @@ func Wire(deps *httpapi.Deps, p Params) {
 				return aiwrite.Facts{}, err
 			}
 			return productFacts(pr), nil
+		}, func(ctx context.Context, id string) (aiwrite.Facts, error) {
+			c, err := catalogSvc.GetCollection(ctx, id)
+			if err != nil {
+				return aiwrite.Facts{}, err
+			}
+			return collectionFacts(c), nil
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Require(auth.PermSystemView))

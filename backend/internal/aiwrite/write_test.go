@@ -124,7 +124,10 @@ func TestKeepsTheFirstDraftWhenTheRetryFails(t *testing.T) {
 
 func TestBotWordsFillTheLimits(t *testing.T) {
 	w := writer("http://unused", "k") // no database: the built-in words
-	got := w.instruction(context.Background(), ActionShorter, 47)
+	got := w.instruction(context.Background(), ActionShorter, "product", 47)
+	if c := w.instruction(context.Background(), ActionWrite, "collection", 47); !strings.Contains(c, "collection") {
+		t.Errorf("a collection's Write uses the Collection SEO bot: %q", c)
+	}
 	if !strings.Contains(got, "shorter") || !strings.Contains(got, "at most 47 letters") || !strings.Contains(got, "at most 155 letters") {
 		t.Errorf("instruction = %q", got)
 	}

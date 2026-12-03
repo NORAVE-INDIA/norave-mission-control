@@ -30,6 +30,8 @@ type builtin struct{ name, description, prompt string }
 var builtins = map[string]builtin{
 	"product_seo": {"Product SEO", "Writes a product's search title and description from the product itself.",
 		"Write a search title (product name first, then what sets it apart) and a description that makes a shopper want to open the page. The title has at most {title_max} letters. The description has at most {description_max} letters."},
+	"collection_seo": {"Collection SEO", "Writes a collection's search title and description from its name, words and pieces.",
+		"Write a search title for this collection (its name first, then what kind of pieces it holds) and a description that says what a shopper finds inside. The title has at most {title_max} letters. The description has at most {description_max} letters."},
 	"rephrase": {"Rephrase", "Says the current title and description again in fresh words.",
 		"Rephrase the current title and description in fresh words, keeping their meaning. The title has at most {title_max} letters. The description has at most {description_max} letters."},
 	"shorter": {"Shorter", "Makes the current title and description shorter and tighter.",
@@ -38,7 +40,7 @@ var builtins = map[string]builtin{
 		"Rewrite the current title and description so they read more quietly luxurious, never louder. The title has at most {title_max} letters. The description has at most {description_max} letters."},
 }
 
-// botKeyOf is the bot an action uses.
+// botKeyOf is the bot an action uses (Write on a collection uses collection_seo).
 var botKeyOf = map[string]string{ActionWrite: "product_seo", ActionRephrase: "rephrase", ActionShorter: "shorter", ActionLuxury: "luxury"}
 
 func hashOf(prompt string) string {

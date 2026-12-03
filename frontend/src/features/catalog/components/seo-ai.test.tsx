@@ -8,6 +8,7 @@ import { stubApi } from "@/test/api-mock";
 
 import { product, sessionFor } from "../test/fixtures";
 import { toFormValues } from "../lib/product-form";
+import { SeoAiButton, useSeoAi } from "./seo-ai";
 import { SeoSection } from "./seo-section";
 
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor("catalog.view", "catalog.manage") }));
@@ -63,5 +64,26 @@ describe("the AI button in SEO", () => {
     await waitFor(() => expect(screen.getByLabelText(/SEO title/)).toBeInTheDocument());
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByRole("button", { name: "Write with AI" })).toBeNull();
+  });
+
+  it("drafts a collection's SEO through boxes the page hands in", async () => {
+    const user = userEvent.setup();
+    const boxes = { seo_title: "", seo_description: "" };
+    function Collection() {
+      const ai = useSeoAi({ kind: "collections", id: "c1" }, false, { get: (b) => boxes[b], set: (b, v) => (boxes[b] = v) });
+      return <SeoAiButton ai={ai} />;
+    }
+    const { calls } = stubApi([
+      (url) => (url.endsWith("/v1/ai") ? [200, { ready: true }] : undefined),
+      (url) => (url.endsWith("/v1/collections/c1/seo-draft") ? [200, { title: "Felt Hats", description: "Hats in wool felt, shaped by hand.", problems: [] }] : undefined),
+    ]);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+        <Collection />
+      </QueryClientProvider>,
+    );
+    await user.click(await screen.findByRole("button", { name: "Write with AI" }));
+    await waitFor(() => expect(boxes.seo_title).toBe("Felt Hats"));
+    expect(calls.some((c) => c.url.endsWith("/v1/collections/c1/seo-draft"))).toBe(true);
   });
 });

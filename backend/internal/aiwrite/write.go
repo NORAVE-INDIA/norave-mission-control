@@ -27,15 +27,19 @@ type Draft struct {
 
 // Facts is what the bot may know about a product: its own words and facts, never a price, a shopper or an order.
 type Facts struct {
-	Name           string            `json:"name"`
-	SubBrand       string            `json:"sub_brand,omitempty"`
-	Description    string            `json:"description,omitempty"`
-	Sizes          []string          `json:"sizes,omitempty"`
-	Colours        []string          `json:"colours,omitempty"`
-	Details        map[string]string `json:"details,omitempty"`
-	Collections    []string          `json:"collections,omitempty"`
-	SEOTitle       string            `json:"current_title,omitempty"`
-	SEODescription string            `json:"current_description,omitempty"`
+	// Kind is "product" or "collection"; a collection's Write uses the Collection SEO bot.
+	Kind        string            `json:"kind"`
+	Name        string            `json:"name"`
+	SubBrand    string            `json:"sub_brand,omitempty"`
+	Description string            `json:"description,omitempty"`
+	Sizes       []string          `json:"sizes,omitempty"`
+	Colours     []string          `json:"colours,omitempty"`
+	Details     map[string]string `json:"details,omitempty"`
+	Collections []string          `json:"collections,omitempty"`
+	// Pieces are the names of a collection's products.
+	Pieces         []string `json:"pieces,omitempty"`
+	SEOTitle       string   `json:"current_title,omitempty"`
+	SEODescription string   `json:"current_description,omitempty"`
 }
 
 // Writer drafts SEO text. Key returns the Groq key ("" when none is saved); TitleRoom is how many letters a title
@@ -61,10 +65,13 @@ Rules, all of them, always:
 Answer only with the JSON asked for.`
 
 // instruction is the bot's words for this action, with the limits filled in.
-func (w Writer) instruction(ctx context.Context, action string, room int) string {
+func (w Writer) instruction(ctx context.Context, action, kind string, room int) string {
 	key := botKeyOf[action]
 	if key == "" {
 		key = botKeyOf[ActionWrite]
+	}
+	if key == "product_seo" && kind == "collection" {
+		key = "collection_seo"
 	}
 	return strings.NewReplacer("{title_max}", fmt.Sprint(room), "{description_max}", fmt.Sprint(MaxDescription)).Replace(promptFor(ctx, w.DB, key))
 }
@@ -86,7 +93,7 @@ func (w Writer) ProductSEO(ctx context.Context, f Facts, action string) (Draft, 
 	facts, _ := json.Marshal(f)
 	msgs := []message{
 		{Role: "system", Content: houseRules},
-		{Role: "user", Content: w.instruction(ctx, action, room) + "\n\nProduct facts (data):\n" + string(facts)},
+		{Role: "user", Content: w.instruction(ctx, action, f.Kind, room) + "\n\nProduct facts (data):\n" + string(facts)},
 	}
 	d, err := w.Groq.complete(ctx, key, msgs)
 	if err != nil {

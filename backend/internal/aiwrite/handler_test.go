@@ -16,7 +16,8 @@ import (
 func call(t *testing.T, w Writer, role, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	r := chi.NewRouter()
-	Routes(r, w, func(context.Context, string) (Facts, error) { return hat, nil })
+	f := func(context.Context, string) (Facts, error) { return hat, nil }
+	Routes(r, w, f, f)
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req = req.WithContext(auth.WithPrincipal(req.Context(), &auth.Principal{StaffID: "s-" + role, Role: role}))
 	rec := httptest.NewRecorder()
@@ -40,7 +41,10 @@ func TestRoutes(t *testing.T) {
 	if rec.Code != http.StatusOK || d.Title != good.Title {
 		t.Errorf("an editor drafts: %d %s", rec.Code, rec.Body.String())
 	}
-	if !IsLongRoute(httptest.NewRequest(http.MethodPost, "/v1/products/p/seo-draft", nil)) || IsLongRoute(httptest.NewRequest(http.MethodGet, "/v1/ai", nil)) {
+	if rec := call(t, ready, "editor", http.MethodPost, "/collections/c/seo-draft", `{"action":"write"}`); rec.Code != http.StatusOK {
+		t.Errorf("an editor drafts a collection: %d", rec.Code)
+	}
+	if !IsLongRoute(httptest.NewRequest(http.MethodPost, "/v1/products/p/seo-draft", nil)) || !IsLongRoute(httptest.NewRequest(http.MethodPost, "/v1/collections/c/seo-draft", nil)) || IsLongRoute(httptest.NewRequest(http.MethodGet, "/v1/ai", nil)) {
 		t.Error("only the draft route gets the long deadline")
 	}
 	off := writer(srv.URL, "")

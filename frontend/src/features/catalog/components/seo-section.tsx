@@ -16,7 +16,7 @@ import { TextAreaField, TextField } from "./form-fields";
 /** Title and description for search results, with a live preview of what they look like. */
 export const SeoSection = memo(function SeoSection({ productId, disabled }: { productId: string; disabled: boolean }) {
   const { control } = useFormContext<ProductFormValues>();
-  const ai = useSeoAi(productId, disabled);
+  const ai = useSeoAi({ kind: "products", id: productId }, disabled);
   const [seoTitle, seoDescription, name, description, slug] = useWatch({ control, name: ["seo_title", "seo_description", "name", "description", "slug"] });
   return (
     <EditorSection id="seo" title="SEO" description="How this product looks in search results." action={<SeoAiButton ai={ai} />}>

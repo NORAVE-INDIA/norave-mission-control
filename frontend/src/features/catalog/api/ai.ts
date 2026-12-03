@@ -24,10 +24,13 @@ export function useAiReady(enabled: boolean) {
   });
 }
 
+/** Whose SEO is drafted: a product or a collection. */
+export type SeoOf = { kind: "products" | "collections"; id: string };
+
 /** The text in the boxes goes along, saved or not, so Rephrase, Shorter and More luxurious work on what is on screen. */
-export function useSeoDraft(productId: string) {
+export function useSeoDraft(of: SeoOf) {
   return useMutation({
     mutationFn: (input: { action: SeoAction; title: string; description: string }) =>
-      apiSend("POST", `/v1/products/${encodeURIComponent(productId)}/seo-draft`, input, seoDraftSchema),
+      apiSend("POST", `/v1/${of.kind}/${encodeURIComponent(of.id)}/seo-draft`, input, seoDraftSchema),
   });
 }

@@ -37,7 +37,7 @@ func aiWriter(db dbq.DBTX, cfg config.Config) aiwrite.Writer {
 // productFacts is what the writer may know about a product: its words and facts, never its price.
 func productFacts(p *catalog.Product) aiwrite.Facts {
 	f := aiwrite.Facts{
-		Name: p.Name, Description: p.Description, Sizes: p.Options.Sizes, Colours: p.Options.Colours,
+		Kind: "product", Name: p.Name, Description: p.Description, Sizes: p.Options.Sizes, Colours: p.Options.Colours,
 		SEOTitle: p.SEOTitle, SEODescription: p.SEODescription,
 	}
 	if p.SubBrand != nil {
@@ -51,6 +51,15 @@ func productFacts(p *catalog.Product) aiwrite.Facts {
 	}
 	for _, c := range p.Collections {
 		f.Collections = append(f.Collections, c.Name)
+	}
+	return f
+}
+
+// collectionFacts is what the writer may know about a collection: its words and the names of its pieces.
+func collectionFacts(c *catalog.Collection) aiwrite.Facts {
+	f := aiwrite.Facts{Kind: "collection", Name: c.Name, Description: c.Description, SEOTitle: c.SEOTitle, SEODescription: c.SEODescription}
+	for _, p := range c.Products {
+		f.Pieces = append(f.Pieces, p.Name)
 	}
 	return f
 }
