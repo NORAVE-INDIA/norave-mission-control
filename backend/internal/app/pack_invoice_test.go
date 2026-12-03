@@ -183,6 +183,29 @@ func TestPackInvoiceHTTP(t *testing.T) {
 		}
 	})
 
+	// Batch day (13b-4): a real order's invoice printed with others is its stored original, noted as a download.
+	t.Run("printed with others, a real invoice is its stored original", func(t *testing.T) {
+		pageCount := func(b []byte) int {
+			return strings.Count(string(b), "/Type /Page") - strings.Count(string(b), "/Type /Pages")
+		}
+		single := c.ops.b.get("/v1/orders/" + real + "/invoice")
+		mustCode(t, "single", single, 200, "")
+		r := c.ops.b.get("/v1/orders/invoices-together?ids=" + real)
+		if r.code != 200 || r.header.Get("Content-Type") != "application/pdf" || !strings.HasPrefix(string(r.body), "%PDF-") {
+			t.Fatalf("invoices together: %d %s", r.code, r.body)
+		}
+		if got, want := pageCount(r.body), pageCount(single.body); got != want || want == 0 {
+			t.Errorf("together %d pages, the invoice alone %d", got, want)
+		}
+		if n := e.queryInt(`SELECT count(*) FROM finance.invoice_events v JOIN finance.invoices i ON i.id = v.invoice_id
+		  WHERE i.number = $1 AND v.kind = 'downloaded' AND v.detail = 'Printed with other invoices'`, invoiceNo); n != 1 {
+			t.Errorf("batch prints in the invoice's history: %d, want 1", n)
+		}
+		if r := c.editor.b.get("/v1/orders/invoices-together?ids=" + real); r.code != 403 {
+			t.Errorf("editor prints invoices: %d, want 403", r.code)
+		}
+	})
+
 	// Credit notes (13b-3d): the refund after a parcel left us credits the order's invoice in full, once.
 	t.Run("a credit note credits the order's invoice in full, once, in its own series, and prints", func(t *testing.T) {
 		// Its own real order, packed (its invoice issued); the order above is cancelled further down.

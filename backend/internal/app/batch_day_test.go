@@ -136,6 +136,10 @@ func TestPackManyHTTP(t *testing.T) {
 		if _, err := store.Exec(ctx, `UPDATE commerce.orders SET is_test = false WHERE id = ANY($1::uuid[])`, []string{a, b}); err != nil {
 			t.Fatal(err)
 		}
+		// A real and a test order's invoices never share a file: refused before anything is looked up or printed.
+		if r := ops.b.get("/v1/orders/invoices-together?ids=" + a + "," + stale); r.code != 409 || r.errCode() != "TEST_AND_REAL" {
+			t.Errorf("a real and a test order's invoices together: %d %s", r.code, r.body)
+		}
 		r := ops.b.get("/v1/orders/shiprocket-file?ids=" + a + "," + b)
 		if r.code != 200 || !strings.HasPrefix(r.header.Get("Content-Type"), "text/csv") {
 			t.Fatalf("shiprocket file: %d %s", r.code, r.body)
