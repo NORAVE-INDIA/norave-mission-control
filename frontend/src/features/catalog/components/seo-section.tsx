@@ -22,7 +22,8 @@ export const SeoSection = memo(function SeoSection({ productId, disabled }: { pr
     <EditorSection id="seo" title="SEO" description="How this product looks in search results." action={<SeoAiButton ai={ai} />}>
       <div className="grid gap-5">
         <SeoAiNote ai={ai} />
-        <FieldGroup disabled={disabled}>
+        {/* Held while a draft is being written, so nothing typed meanwhile is replaced by the answer. */}
+        <FieldGroup disabled={disabled || ai.pending}>
           <TextField name="seo_title" label="SEO title" counter={SEO_TITLE_MAX} />
           <TextAreaField name="seo_description" label="SEO description" counter={SEO_DESCRIPTION_MAX} rows={3} />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">

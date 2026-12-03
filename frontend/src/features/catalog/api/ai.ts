@@ -24,8 +24,10 @@ export function useAiReady(enabled: boolean) {
   });
 }
 
+/** The text in the boxes goes along, saved or not, so Rephrase, Shorter and More luxurious work on what is on screen. */
 export function useSeoDraft(productId: string) {
   return useMutation({
-    mutationFn: (action: SeoAction) => apiSend("POST", `/v1/products/${encodeURIComponent(productId)}/seo-draft`, { action }, seoDraftSchema),
+    mutationFn: (input: { action: SeoAction; title: string; description: string }) =>
+      apiSend("POST", `/v1/products/${encodeURIComponent(productId)}/seo-draft`, input, seoDraftSchema),
   });
 }

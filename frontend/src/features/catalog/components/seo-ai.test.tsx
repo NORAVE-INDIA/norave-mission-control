@@ -42,7 +42,8 @@ describe("the AI button in SEO", () => {
     const { calls } = show(true);
     await user.click(await screen.findByRole("button", { name: "Write with AI" }));
     await waitFor(() => expect(screen.getByLabelText(/SEO title/)).toHaveValue("Ranch Felt Cowboy Hat, wool felt"));
-    expect(JSON.parse(String(calls.find((c) => c.url.endsWith("/seo-draft"))?.init.body))).toEqual({ action: "write" });
+    expect(JSON.parse(String(calls.find((c) => c.url.endsWith("/seo-draft"))?.init.body))).toEqual({ action: "write", title: "", description: "" });
+    expect(screen.queryByRole("menu")).toBeNull();
     expect(screen.getByText("A suggestion. Save keeps it.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Undo" }));
     expect(screen.getByLabelText(/SEO title/)).toHaveValue("");
@@ -54,7 +55,7 @@ describe("the AI button in SEO", () => {
     await user.click(await screen.findByRole("button", { name: "Write with AI" }));
     await user.click(await screen.findByRole("menuitem", { name: "Shorter" }));
     await waitFor(() => expect(calls.some((c) => c.url.endsWith("/seo-draft"))).toBe(true));
-    expect(JSON.parse(String(calls.find((c) => c.url.endsWith("/seo-draft"))?.init.body))).toEqual({ action: "shorter" });
+    expect(JSON.parse(String(calls.find((c) => c.url.endsWith("/seo-draft"))?.init.body))).toEqual({ action: "shorter", title: "Old title", description: "Old words" });
   });
 
   it("stays hidden while no Groq key is saved", async () => {

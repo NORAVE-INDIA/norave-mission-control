@@ -38,7 +38,7 @@ export function useSeoAi(productId: string, disabled: boolean) {
   const run = (action: SeoAction) => {
     setNote("");
     const was = { title: getValues("seo_title"), description: getValues("seo_description") };
-    draft.mutate(action, {
+    draft.mutate({ action, ...was }, {
       onSuccess: (d) => {
         setBefore(was);
         setValue("seo_title", d.title, { shouldDirty: true });
@@ -61,6 +61,14 @@ export function useSeoAi(productId: string, disabled: boolean) {
 export function SeoAiButton({ ai }: { ai: ReturnType<typeof useSeoAi> }) {
   const reduce = useReducedMotion();
   const [menu, setMenu] = useState(false);
+  // Both boxes empty: the press writes at once and the menu stays shut.
+  const onOpenChange = (open: boolean) => {
+    if (open && ai.empty()) {
+      ai.run("write");
+      return;
+    }
+    setMenu(open);
+  };
   if (!ai.show) return null;
   const icon = (
     <motion.span aria-hidden className="inline-flex" animate={ai.pending && !reduce ? { rotate: 360 } : { rotate: 0 }} transition={ai.pending ? { duration: 0.9, ease: "easeInOut", repeat: Infinity } : { duration: 0 }}>
@@ -69,7 +77,7 @@ export function SeoAiButton({ ai }: { ai: ReturnType<typeof useSeoAi> }) {
   );
   const label = ai.pending ? "Writing" : "Write with AI";
   return (
-    <DropdownMenu open={menu} onOpenChange={setMenu}>
+    <DropdownMenu open={menu} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger
         render={
           <Button
@@ -77,13 +85,6 @@ export function SeoAiButton({ ai }: { ai: ReturnType<typeof useSeoAi> }) {
             variant="outline"
             className="h-11 gap-2 sm:h-9"
             disabled={ai.pending}
-            onClick={(e) => {
-              // Both boxes empty: write at once, no menu.
-              if (ai.empty()) {
-                e.preventDefault();
-                ai.run("write");
-              }
-            }}
           />
         }
       >

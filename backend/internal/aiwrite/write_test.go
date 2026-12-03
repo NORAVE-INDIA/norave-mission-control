@@ -102,3 +102,22 @@ func TestErrorsAPersonCanActOn(t *testing.T) {
 		t.Errorf("garbled: %v", err)
 	}
 }
+
+func TestKeepsTheFirstDraftWhenTheRetryFails(t *testing.T) {
+	bad := Draft{Title: "The best felt hat", Description: "Wool felt, shaped by hand."}
+	n := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n++
+		if n > 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		content, _ := json.Marshal(bad)
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": string(content)}}}})
+	}))
+	defer srv.Close()
+	d, err := writer(srv.URL, "k").ProductSEO(context.Background(), hat, ActionWrite)
+	if err != nil || d.Title != bad.Title || len(d.Problems) == 0 {
+		t.Fatalf("the first draft comes back with its problem: %+v %v", d, err)
+	}
+}

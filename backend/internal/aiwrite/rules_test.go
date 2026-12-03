@@ -22,6 +22,7 @@ func TestCheck(t *testing.T) {
 		{"handle", good, "Follow @norave.india for drops.", "@ handle"},
 		{"phone", good, "Call 98765 43210 now.", "phone number"},
 		{"boast", "The best felt hat", "fine", "best"},
+		{"number one", "The #1 felt hat", "fine", "best"},
 		{"price", good, "Yours for ₹1,499.", "price"},
 	}
 	for _, tt := range tests {

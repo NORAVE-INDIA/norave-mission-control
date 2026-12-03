@@ -21,7 +21,7 @@ var (
 	email    = regexp.MustCompile(`[^\s@]+@[^\s@]+\.[^\s@]+`)
 	handle   = regexp.MustCompile(`(^|\s)@[A-Za-z0-9_.]{2,}`)
 	phone    = regexp.MustCompile(`\d[\d\s-]{7,}\d`)
-	boasts   = regexp.MustCompile(`(?i)\b(best|cheapest|number one|no\.? ?1|#1)\b`)
+	boasts   = regexp.MustCompile(`(?i)\b(best|cheapest|number one|no\.? ?1)\b|#1\b`)
 	currency = regexp.MustCompile(`₹|\bRs\.?\s?\d|\bINR\b`)
 )
 

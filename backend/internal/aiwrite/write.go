@@ -96,10 +96,14 @@ func (w Writer) ProductSEO(ctx context.Context, f Facts, action string) (Draft, 
 		answer, _ := json.Marshal(d)
 		msgs = append(msgs, message{Role: "assistant", Content: string(answer)},
 			message{Role: "user", Content: "That breaks these rules: " + strings.Join(problems, " ") + " Write it again, keeping every rule."})
-		if d, err = w.Groq.complete(ctx, key, msgs); err != nil {
-			return Draft{}, err
+		again, err := w.Groq.complete(ctx, key, msgs)
+		if err != nil {
+			// The retry failed: the first draft is still worth showing, with what to check named.
+			d.Problems = problems
+		} else {
+			d = again
+			d.Problems = Check(d.Title, d.Description, room)
 		}
-		d.Problems = Check(d.Title, d.Description, room)
 	}
 	d.Title, d.Description = strings.TrimSpace(d.Title), strings.TrimSpace(d.Description)
 	return d, nil

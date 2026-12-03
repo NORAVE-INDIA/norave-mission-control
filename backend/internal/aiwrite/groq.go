@@ -51,7 +51,7 @@ func (g Groq) complete(ctx context.Context, key string, msgs []message) (Draft, 
 	}
 	client := g.Client
 	if client == nil {
-		client = &http.Client{Timeout: 30 * time.Second}
+		client = &http.Client{Timeout: 25 * time.Second}
 	}
 	body, _ := json.Marshal(map[string]any{
 		"model": Model, "messages": msgs, "temperature": 0.6,
@@ -65,6 +65,9 @@ func (g Groq) complete(ctx context.Context, key string, msgs []message) (Draft, 
 	req.Header.Set("Content-Type", "application/json")
 	res, err := client.Do(req)
 	if err != nil {
+		if ctx.Err() != nil {
+			return Draft{}, ctx.Err() // the person left, or the deadline passed: not Groq's doing
+		}
 		return Draft{}, ErrBusy
 	}
 	defer func() { _ = res.Body.Close() }()

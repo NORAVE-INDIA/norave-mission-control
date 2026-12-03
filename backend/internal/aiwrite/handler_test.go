@@ -40,6 +40,9 @@ func TestRoutes(t *testing.T) {
 	if rec.Code != http.StatusOK || d.Title != good.Title {
 		t.Errorf("an editor drafts: %d %s", rec.Code, rec.Body.String())
 	}
+	if !IsLongRoute(httptest.NewRequest(http.MethodPost, "/v1/products/p/seo-draft", nil)) || IsLongRoute(httptest.NewRequest(http.MethodGet, "/v1/ai", nil)) {
+		t.Error("only the draft route gets the long deadline")
+	}
 	off := writer(srv.URL, "")
 	if rec := call(t, off, "owner", http.MethodGet, "/ai", ""); !strings.Contains(rec.Body.String(), `"ready":false`) {
 		t.Errorf("no key says not ready: %s", rec.Body.String())

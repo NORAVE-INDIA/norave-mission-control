@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 	"unicode"
 
@@ -19,12 +21,21 @@ import (
 // perMinute keeps a person to a few drafts a minute, so Groq's free allowance lasts the day.
 const perMinute = 6
 
+// IsLongRoute picks out the draft route for the server's long deadline (55 seconds): an answer and one retry from
+// Groq, each held to 25 seconds, fit inside it.
+func IsLongRoute(r *http.Request) bool {
+	return r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/products/") && strings.HasSuffix(r.URL.Path, "/seo-draft")
+}
+
 // Routes registers GET /ai (is the button ready) and POST /products/{id}/seo-draft for people who edit products.
 // facts reads the product as the editor shows it, working copy included.
 func Routes(r chi.Router, w Writer, facts func(ctx context.Context, id string) (Facts, error)) {
 	edit := r.With(auth.Require(auth.PermCatalogManage))
 	edit.Get("/ai", func(rw http.ResponseWriter, r *http.Request) {
 		key, err := w.Key(r.Context())
+		if err != nil {
+			slog.ErrorContext(r.Context(), "Could not read the Groq key", "error", err)
+		}
 		httpapi.JSON(rw, http.StatusOK, map[string]bool{"ready": err == nil && key != ""})
 	})
 	limit := httprate.LimitBy(perMinute, time.Minute,
@@ -42,6 +53,9 @@ func Routes(r chi.Router, w Writer, facts func(ctx context.Context, id string) (
 	edit.With(limit).Post("/products/{id}/seo-draft", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Action string `json:"action"`
+			// The text in the boxes now, saved or not: Rephrase, Shorter and More luxurious work on it.
+			Title       *string `json:"title"`
+			Description *string `json:"description"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(rw, r.Body, 1<<10)).Decode(&in); err != nil {
 			httpapi.Error(rw, r, http.StatusBadRequest, "VALIDATION", "Choose what to write.", nil)
@@ -53,12 +67,18 @@ func Routes(r chi.Router, w Writer, facts func(ctx context.Context, id string) (
 			httpapi.Error(rw, r, http.StatusBadRequest, "VALIDATION", "Choose what to write.", nil)
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 70*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), 52*time.Second)
 		defer cancel()
 		f, err := facts(ctx, chi.URLParam(r, "id"))
 		if err != nil {
 			httpapi.Fail(rw, r, err)
 			return
+		}
+		if in.Title != nil {
+			f.SEOTitle = *in.Title
+		}
+		if in.Description != nil {
+			f.SEODescription = *in.Description
 		}
 		d, err := w.ProductSEO(ctx, f, in.Action)
 		switch {
