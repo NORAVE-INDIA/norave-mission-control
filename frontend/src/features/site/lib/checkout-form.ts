@@ -17,7 +17,7 @@ export const CHECKOUT_DEFAULTS = {
   lede: "Three short steps, then your pieces are reserved in your name.",
   note1_title: "Paid in full, safely",
   note1_line: "Your card details never touch our site.",
-  note2_title: "Free delivery",
+  note2_title: "Complimentary delivery",
   note2_line: "Packed by hand and sent to your door. [How delivery works](/pages/shipping)",
   note3_title: "Full refund",
   note3_line: "Cancel any time until your order leaves us. [How refunds work](/pages/refunds)",

@@ -79,7 +79,8 @@ describe("states", () => {
     expect(screen.getAllByText("Published with changes").length).toBeGreaterThan(0);
     expect(screen.getByText("You have changes that are not on the store yet.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "View changes" })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Discard" }).length).toBe(2);
+    // One Discard: the working copy's. The Save bar's own Discard only shows while something is typed.
+    expect(screen.getAllByRole("button", { name: "Discard" }).length).toBe(1);
     expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled();
   });
 

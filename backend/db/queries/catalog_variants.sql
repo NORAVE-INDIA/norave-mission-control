@@ -60,11 +60,13 @@ LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 -- Variants ---------------------------------------------------------------------
 
 -- name: ListProductVariants :many
--- Every variant of a product, archived last, with the units held by carts.
+-- Every variant of a product, archived last, with the units held by carts and its active barcode.
 SELECT v.id, v.sku, v.size, v.colour, v.status, v.position, v.low_stock_threshold, v.stock_on_hand,
        COALESCE((SELECT sum(sr.quantity) FROM catalog.stock_reservations sr
-                 WHERE sr.variant_id = v.id AND sr.status = 'active' AND sr.expires_at > now()), 0)::int AS reserved
+                 WHERE sr.variant_id = v.id AND sr.status = 'active' AND sr.expires_at > now()), 0)::int AS reserved,
+       b.code AS barcode, b.kind AS barcode_kind
 FROM catalog.variants v
+LEFT JOIN catalog.barcodes b ON b.variant_id = v.id AND b.status = 'active'
 WHERE v.product_id = $1
 ORDER BY (v.status = 'archived'), v.position, v.created_at, v.id;
 

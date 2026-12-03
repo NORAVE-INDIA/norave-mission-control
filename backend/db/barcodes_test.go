@@ -1,0 +1,217 @@
+package db
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+)
+
+// TestBarcodesDatabase checks barcodes (S17a, migration 00054) on the shared Neon dev branch: the SQL check digit
+// agrees with Go, a code is locked once saved, one size never gets two, fifty in-house codes made at once are all
+// different, and a role without the right is refused. It runs only with NORAVE_DB_TESTS=1, on test- products only.
+func TestBarcodesDatabase(t *testing.T) {
+	if os.Getenv("NORAVE_DB_TESTS") != "1" {
+		t.Skip("set NORAVE_DB_TESTS=1 to run the database tests (they use the shared Neon dev branch)")
+	}
+	_ = godotenv.Load("../.env")
+	ctx := context.Background()
+	mc := connect(t, "DATABASE_URL", "mc_api")
+	mig := connect(t, "MIGRATION_DATABASE_URL", "mc_migrator")
+	fx := &fixtures{mig: mig}
+	t.Cleanup(func() { fx.cleanup(t, mig) })
+	cfg, err := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The same query mode as the app's own pool, so an audit row with no before is written as the app writes it.
+	cfg.MaxConns = 10
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	svc := catalog.NewService(pool, "", nil)
+	owner := catalog.Actor{Name: "Test owner", Role: "owner"}
+
+	t.Run("sql_check_digit_agrees_with_go", func(t *testing.T) {
+		raw, err := os.ReadFile("../internal/catalog/testdata/barcodes.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var vectors []struct{ In, Code string }
+		if err := json.Unmarshal(raw, &vectors); err != nil {
+			t.Fatal(err)
+		}
+		checked := 0
+		for _, v := range vectors {
+			if len(v.In) != 13 || strings.ContainsAny(v.In, " -") {
+				continue // the SQL rule takes clean 13 digit text only; the rest is Go's to clean
+			}
+			var ok bool
+			if err := mc.QueryRow(ctx, "SELECT catalog.ean13_ok($1)", v.In).Scan(&ok); err != nil {
+				t.Fatal(err)
+			}
+			if ok != (v.Code == v.In) {
+				t.Errorf("ean13_ok(%q) = %v, Go says %q", v.In, ok, v.Code)
+			}
+			checked++
+		}
+		if checked < 500 {
+			t.Fatalf("only %d vectors checked", checked)
+		}
+	})
+
+	product := fx.product(t, mc, "draft", false)
+	sizeA := fx.variant(t, product, "active", 0)
+	sizeB := fx.variant(t, product, "active", 0)
+
+	t.Run("give_then_locked", func(t *testing.T) {
+		b, err := svc.GiveBarcode(ctx, owner, sizeA, catalog.BarcodeInput{Code: "400 6381 333931"})
+		if err != nil || b.Code != "4006381333931" || b.Kind != catalog.BarcodeGS1 {
+			t.Fatalf("give: %+v, %v", b, err)
+		}
+		_, err = svc.GiveBarcode(ctx, owner, sizeB, catalog.BarcodeInput{Code: "4006381333931"})
+		wantProblem(t, err, http.StatusUnprocessableEntity, "BARCODE_TAKEN")
+		_, err = svc.GiveBarcode(ctx, owner, sizeA, catalog.BarcodeInput{InHouse: true})
+		wantProblem(t, err, http.StatusConflict, "HAS_BARCODE")
+		wantCode(t, execErr(ctx, mig, "UPDATE catalog.barcodes SET code = '0036000291452' WHERE variant_id = $1::uuid", sizeA), "NR030")
+		wantCode(t, execErr(ctx, mig, "UPDATE catalog.barcodes SET status = 'retired', retired_at = now(), retired_reason = 'x' WHERE variant_id = $1::uuid", sizeA), "NR030")
+		wantCode(t, execErr(ctx, mc, "INSERT INTO catalog.barcodes (variant_id, code, kind, set_by_label) VALUES ($1::uuid, '4006381333932', 'gs1', 'x')", sizeB), "23514")
+		got, err := svc.LookupBarcode(ctx, "4006381333931")
+		if err != nil || got.VariantID != sizeA || got.Status != "active" {
+			t.Fatalf("lookup: %+v, %v", got, err)
+		}
+	})
+
+	t.Run("never_deleted_by_the_app", func(t *testing.T) {
+		wantCode(t, execErr(ctx, mc, "DELETE FROM catalog.barcodes WHERE variant_id = $1::uuid", sizeA), "42501")
+		// Even the owner of the table may not, without the test clean up's switch.
+		wantCode(t, execErr(ctx, mig, "DELETE FROM catalog.barcodes WHERE variant_id = $1::uuid", sizeA), "NR030")
+	})
+
+	t.Run("inhouse_skips_a_number_typed_by_hand", func(t *testing.T) {
+		var next int64
+		if err := mc.QueryRow(ctx, "SELECT last_value + 1 FROM catalog.inhouse_barcode_seq").Scan(&next); err != nil {
+			t.Fatal(err)
+		}
+		taken, err := catalog.InHouseBarcode(next)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := fx.product(t, mc, "draft", false)
+		typed, made := fx.variant(t, p, "active", 0), fx.variant(t, p, "active", 0)
+		if _, err := svc.GiveBarcode(ctx, owner, typed, catalog.BarcodeInput{Code: taken}); err != nil {
+			t.Fatal(err)
+		}
+		b, err := svc.GiveBarcode(ctx, owner, made, catalog.BarcodeInput{InHouse: true})
+		if err != nil || b.Code == taken || b.Kind != catalog.BarcodeInHouse {
+			t.Fatalf("in-house after a typed clash: %+v, %v", b, err)
+		}
+	})
+
+	t.Run("archived_product_refused", func(t *testing.T) {
+		p := fx.product(t, mc, "archived", false)
+		v := fx.variant(t, p, "active", 0)
+		_, err := svc.GiveBarcode(ctx, owner, v, catalog.BarcodeInput{InHouse: true})
+		wantProblem(t, err, http.StatusConflict, "PRODUCT_ARCHIVED")
+		_, err = svc.GiveInHouseToMissing(ctx, owner, p)
+		wantProblem(t, err, http.StatusConflict, "PRODUCT_ARCHIVED")
+	})
+
+	t.Run("roles_without_the_right_are_refused", func(t *testing.T) {
+		for _, role := range []string{"finance", "viewer"} {
+			_, err := svc.GiveBarcode(ctx, catalog.Actor{Name: "Test " + role, Role: role}, sizeB, catalog.BarcodeInput{InHouse: true})
+			wantProblem(t, err, http.StatusForbidden, "FORBIDDEN")
+		}
+	})
+
+	t.Run("two_at_once_one_wins", func(t *testing.T) {
+		var wg sync.WaitGroup
+		errs := make([]error, 2)
+		for i := range errs {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				_, errs[i] = svc.GiveBarcode(ctx, catalog.Actor{Name: "Test editor", Role: "editor"}, sizeB, catalog.BarcodeInput{InHouse: true})
+			}(i)
+		}
+		wg.Wait()
+		if (errs[0] == nil) == (errs[1] == nil) {
+			t.Fatalf("exactly one should win: %v, %v", errs[0], errs[1])
+		}
+	})
+
+	t.Run("fifty_inhouse_at_once_all_different", func(t *testing.T) {
+		p := fx.product(t, mc, "draft", false)
+		sizes := make([]string, 50)
+		for i := range sizes {
+			sizes[i] = fx.variant(t, p, "active", 0)
+		}
+		var wg sync.WaitGroup
+		codes := make([]string, len(sizes))
+		errs := make([]error, len(sizes))
+		for i, v := range sizes {
+			wg.Add(1)
+			go func(i int, v string) {
+				defer wg.Done()
+				var b catalog.BarcodeView
+				b, errs[i] = svc.GiveBarcode(ctx, catalog.Actor{Name: "Test operations", Role: "operations"}, v, catalog.BarcodeInput{InHouse: true})
+				codes[i] = b.Code
+			}(i, v)
+		}
+		wg.Wait()
+		seen := map[string]bool{}
+		for i, c := range codes {
+			if errs[i] != nil {
+				t.Fatalf("size %d: %v", i, errs[i])
+			}
+			if seen[c] || !strings.HasPrefix(c, "200") {
+				t.Fatalf("code %q repeated or not in-house", c)
+			}
+			seen[c] = true
+		}
+	})
+
+	t.Run("give_inhouse_to_every_size_missing_one", func(t *testing.T) {
+		p := fx.product(t, mc, "draft", false)
+		have := fx.variant(t, p, "active", 0)
+		fx.variant(t, p, "active", 0)
+		fx.variant(t, p, "active", 0)
+		fx.variant(t, p, "archived", 0)
+		if _, err := svc.GiveBarcode(ctx, owner, have, catalog.BarcodeInput{InHouse: true}); err != nil {
+			t.Fatal(err)
+		}
+		n, err := svc.GiveInHouseToMissing(ctx, owner, p)
+		if err != nil || n != 2 {
+			t.Fatalf("want 2 given, got %d, %v", n, err)
+		}
+		if n, err = svc.GiveInHouseToMissing(ctx, owner, p); err != nil || n != 0 {
+			t.Fatalf("a second run gives nothing: %d, %v", n, err)
+		}
+	})
+}
+
+func execErr(ctx context.Context, c *pgx.Conn, sql string, args ...any) error {
+	_, err := c.Exec(ctx, sql, args...)
+	return err
+}
+
+func wantProblem(t *testing.T, err error, status int, code string) {
+	t.Helper()
+	var p *httpapi.Problem
+	if !errors.As(err, &p) || p.Status != status || p.Code != code {
+		t.Errorf("want %d %s, got %v", status, code, err)
+	}
+}
