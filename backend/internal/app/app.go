@@ -304,11 +304,17 @@ func Wire(deps *httpapi.Deps, p Params) {
 			if err != nil {
 				return aiwrite.Facts{}, err
 			}
+			if !pr.CanEdit {
+				return aiwrite.Facts{}, &httpapi.Problem{Status: http.StatusConflict, Code: "NOT_EDITABLE", Message: "This product can no longer be changed."}
+			}
 			return productFacts(pr), nil
 		}, func(ctx context.Context, id string) (aiwrite.Facts, error) {
 			c, err := catalogSvc.GetCollection(ctx, id)
 			if err != nil {
 				return aiwrite.Facts{}, err
+			}
+			if !c.CanEdit {
+				return aiwrite.Facts{}, &httpapi.Problem{Status: http.StatusConflict, Code: "NOT_EDITABLE", Message: "This collection can no longer be changed."}
 			}
 			return collectionFacts(c), nil
 		})

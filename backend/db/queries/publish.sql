@@ -130,7 +130,7 @@ SELECT count(*)::int FROM catalog.variants WHERE product_id = $1 AND status = 'a
 
 -- name: ListProductsByIDs :many
 -- The products with the given ids in the order given, with the main image and the stock state (for a collection's working copy).
-SELECT p.id, p.name, p.slug, (t.ord - 1)::int AS position, COALESCE(img.variants, '[]'::jsonb) AS image_variants,
+SELECT p.id, p.name, p.slug, p.status, (t.ord - 1)::int AS position, COALESCE(img.variants, '[]'::jsonb) AS image_variants,
        (CASE WHEN count(v.id) = 0 THEN 'no_variants'
              WHEN count(v.id) FILTER (WHERE catalog.stock_state(av.available, v.low_stock_threshold) = 'none') = count(v.id) THEN 'none'
              WHEN count(v.id) FILTER (WHERE catalog.stock_state(av.available, v.low_stock_threshold) <> 'ok') > 0 THEN 'low'

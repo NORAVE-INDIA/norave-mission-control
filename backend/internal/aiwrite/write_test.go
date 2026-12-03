@@ -55,7 +55,7 @@ func TestWritesAGoodDraft(t *testing.T) {
 		Messages []message `json:"messages"`
 	}
 	_ = json.Unmarshal([]byte(body), &req)
-	_, facts, _ := strings.Cut(req.Messages[len(req.Messages)-1].Content, "Product facts (data):")
+	_, facts, _ := strings.Cut(req.Messages[len(req.Messages)-1].Content, "(data):")
 	for _, banned := range []string{"price", "paise", "mrp", "email", "phone", "order"} {
 		if strings.Contains(strings.ToLower(facts), banned) {
 			t.Errorf("the product facts carry %q", banned)

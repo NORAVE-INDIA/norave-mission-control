@@ -55,11 +55,18 @@ func productFacts(p *catalog.Product) aiwrite.Facts {
 	return f
 }
 
-// collectionFacts is what the writer may know about a collection: its words and the names of its pieces.
+// maxPieces is how many piece names a collection draft is given: enough to say what is inside, small enough to keep
+// the call quick.
+const maxPieces = 30
+
+// collectionFacts is what the writer may know about a collection: its words and the names of its live pieces. A
+// piece not on the store yet is never named, so its name cannot reach public text before it is published.
 func collectionFacts(c *catalog.Collection) aiwrite.Facts {
 	f := aiwrite.Facts{Kind: "collection", Name: c.Name, Description: c.Description, SEOTitle: c.SEOTitle, SEODescription: c.SEODescription}
 	for _, p := range c.Products {
-		f.Pieces = append(f.Pieces, p.Name)
+		if p.Status == "active" && len(f.Pieces) < maxPieces {
+			f.Pieces = append(f.Pieces, p.Name)
+		}
 	}
 	return f
 }

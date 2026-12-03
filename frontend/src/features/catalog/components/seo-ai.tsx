@@ -24,13 +24,13 @@ const MENU: { action: SeoAction; label: string }[] = [
 
 type Before = { title: string; description: string } | null;
 
-/**
- * The AI button of a product's or collection's SEO box. With both boxes empty one press writes from the product; with text in
- * them it offers a menu. The answer lands as unsaved text: Save keeps it, Undo puts back what was there.
- */
 /** Reads and writes the two SEO boxes of a form. */
 export type SeoBoxes = { get: (box: keyof SeoForm) => string; set: (box: keyof SeoForm, value: string) => void };
 
+/**
+ * The AI button of a product's or collection's SEO box. With both boxes empty one press writes from the product or collection; with text in
+ * them it offers a menu. The answer lands as unsaved text: Save keeps it, Undo puts back what was there.
+ */
 export function useSeoAi(of: SeoOf, disabled: boolean, boxes?: SeoBoxes) {
   const { can } = useSession();
   const editor = can("catalog.manage");

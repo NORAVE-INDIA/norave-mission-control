@@ -284,6 +284,8 @@ type CollectionProduct struct {
 	ImageURL   *string `json:"image_url"`
 	StockState string  `json:"stock_state"`
 	Position   int     `json:"position"`
+	// Status is the product's own state (active means on the store); the AI writer names only live pieces.
+	Status string `json:"status"`
 }
 
 // CollectionCover is the picture of a collection.
