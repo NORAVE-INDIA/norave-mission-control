@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/aiwrite"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/amazon"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/analytics"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
@@ -295,6 +296,13 @@ func Wire(deps *httpapi.Deps, p Params) {
 		orders.Routes(r, ordersSvc, stepUp)
 		// The search bar (Phase 1): every kind the person may see, close spellings included.
 		search.Routes(r, search.NewService(p.Pool))
+		aiwrite.Routes(r, aiWriter(p.Pool, cfg), func(ctx context.Context, id string) (aiwrite.Facts, error) {
+			pr, err := catalogSvc.GetProduct(ctx, id)
+			if err != nil {
+				return aiwrite.Facts{}, err
+			}
+			return productFacts(pr), nil
+		})
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Require(auth.PermSystemView))
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger})
