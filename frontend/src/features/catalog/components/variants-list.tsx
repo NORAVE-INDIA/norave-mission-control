@@ -3,10 +3,13 @@
 import { memo, useState } from "react";
 
 import { SortableList } from "@/components/shared/sortable-list";
+import { Button } from "@/components/ui/button";
+import { useSession } from "@/features/auth/components/session-provider";
 import { errorMessage } from "@/lib/api/client";
 
 import type { Product, Variant } from "../api/schemas";
-import { useOrderVariants, useUpdateVariant } from "../api/variant-hooks";
+import { useGiveInHouseBarcodes, useOrderVariants, useUpdateVariant } from "../api/variant-hooks";
+import { BARCODE_READ_ONLY } from "./barcode-cell";
 import { VariantRow, variantName } from "./variant-row";
 
 type Props = { product: Product; disabled: boolean };
@@ -14,6 +17,10 @@ type Props = { product: Product; disabled: boolean };
 /** The product's variants: active ones in an order that can be changed with Move buttons, archived ones folded away. */
 export const VariantsList = memo(function VariantsList({ product, disabled }: Props) {
   const update = useUpdateVariant(product.id);
+  const inHouse = useGiveInHouseBarcodes(product.id);
+  const { can } = useSession();
+  // An archived product takes no barcode (the server refuses it), so its buttons never show.
+  const canBarcode = can("barcodes.assign") && !product.deleted_at && product.status !== "archived";
   const order = useOrderVariants(product.id);
   const [shown, setShown] = useState<string[] | null>(null);
   const [problems, setProblems] = useState<Record<string, string>>({});
@@ -41,7 +48,13 @@ export const VariantsList = memo(function VariantsList({ product, disabled }: Pr
           {problems.order}
         </p>
       ) : null}
-      <SortableList items={sorted} getId={(v) => v.id} getLabel={variantName} label="Variants, in display order" disabled={disabled} pending={order.isPending} onReorder={reorder} renderItem={(v) => <VariantRow variant={v} disabled={disabled} onThreshold={threshold} onStatus={status} problem={problems[v.id]} />} />
+      <BarcodesBar missing={active.filter((v) => !v.barcode).length} canBarcode={canBarcode} pending={inHouse.isPending} problem={problems.barcodes}
+        onGive={() => {
+          setProblems((p) => Object.fromEntries(Object.entries(p).filter(([k]) => k !== "barcodes")));
+          inHouse.mutate(undefined, { onError: (e) => setProblems((p) => ({ ...p, barcodes: errorMessage(e) })) });
+        }}
+      />
+      <SortableList items={sorted} getId={(v) => v.id} getLabel={variantName} label="Variants, in display order" disabled={disabled} pending={order.isPending} onReorder={reorder} renderItem={(v) => <VariantRow variant={v} productId={product.id} canBarcode={canBarcode} disabled={disabled} onThreshold={threshold} onStatus={status} problem={problems[v.id]} />} />
       {sorted.length === 0 ? <p className="text-sm text-muted-foreground">Every variant is archived.</p> : null}
       {archived.length > 0 ? (
         <details className="border border-border">
@@ -49,7 +62,7 @@ export const VariantsList = memo(function VariantsList({ product, disabled }: Pr
           <ul className="divide-y divide-border border-t border-border">
             {archived.map((v) => (
               <li key={v.id} className="px-4 py-3">
-                <VariantRow variant={v} disabled={disabled} onThreshold={threshold} onStatus={status} problem={problems[v.id]} />
+                <VariantRow variant={v} productId={product.id} canBarcode={canBarcode} disabled={disabled} onThreshold={threshold} onStatus={status} problem={problems[v.id]} />
               </li>
             ))}
           </ul>
@@ -61,3 +74,29 @@ export const VariantsList = memo(function VariantsList({ product, disabled }: Pr
     </div>
   );
 });
+
+type BarcodesBarProps = { missing: number; canBarcode: boolean; pending: boolean; problem?: string; onGive: () => void };
+
+/** How many sizes still need a barcode, with one button that gives each of them an in-house one. Quiet when none do. */
+function BarcodesBar({ missing, canBarcode, pending, problem, onGive }: BarcodesBarProps) {
+  if (missing === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border border-border px-4 py-3">
+      <p className="text-sm text-foreground">
+        {missing} {missing === 1 ? "size has" : "sizes have"} no barcode yet.
+        {canBarcode ? null : <span className="text-muted-foreground"> {BARCODE_READ_ONLY}</span>}
+      </p>
+      {canBarcode ? (
+        <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={pending} onClick={onGive}>
+          {pending ? "Giving" : missing === 1 ? "Give in-house barcode" : "Give in-house barcodes to all"}
+        </Button>
+      ) : null}
+      {problem ? (
+        <p role="alert" className="w-full text-xs text-danger">
+          {problem}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+

@@ -67,7 +67,7 @@ describe("ProductsView", () => {
     expect(url).toContain("q=hat");
     expect(url).toContain("stock=low");
     expect(url).toContain("sort=stock");
-    expect(screen.getByLabelText("Search products by name, web address or SKU")).toHaveValue("hat");
+    expect(screen.getByLabelText("Search products by name, web address, SKU or barcode")).toHaveValue("hat");
   });
 
   it("changing the stock filter writes it to the address and goes back to page one", async () => {

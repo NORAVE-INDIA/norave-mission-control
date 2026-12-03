@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -45,7 +45,8 @@ describe("product editor", () => {
     expect(screen.getByRole("button", { name: "Add images" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Set price" })).toBeDisabled();
     expect(screen.getByText("Only owners and admins change prices.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    // The Save bar comes up once something is typed.
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
   it("chooses how the product is sold from three choices, each with its hint, and saves it with the other fields", async () => {
@@ -73,12 +74,16 @@ describe("product editor", () => {
     granted = ["catalog.view", "catalog.manage"];
     const user = userEvent.setup();
     show();
-    expect(screen.getByText("All changes are saved.")).toBeInTheDocument();
+    // Nothing typed: the header says Saved and the Save bar stays away.
+    expect(screen.getByText("Saved")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("Name"), " II");
     expect(screen.getAllByText("Unsaved changes").length).toBeGreaterThan(0);
+    expect(screen.getByText("You have unsaved changes.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Discard" }));
     expect(screen.getByLabelText("Name")).toHaveValue("Classic felt hat");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument());
   });
 
   it("an SEO title of 71 characters shows an error and the counter turns over the limit", async () => {

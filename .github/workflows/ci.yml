@@ -221,6 +221,7 @@ jobs:
           R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
           MEDIA_PUBLIC_BASE_URL: ${{ vars.MEDIA_PUBLIC_BASE_URL }}
           STORE_PUBLIC_URL: ${{ vars.STAGING_STORE_URL }}
+          LIVE_NOTIFY_URL: ${{ vars.LIVE_NOTIFY_URL }}
         run: |
           # Media storage: the account and public address come from repository variables and are
           # skipped when empty. The two R2 keys are added only once their secrets hold a value, so
@@ -257,6 +258,12 @@ jobs:
               echo "Secret $name has no enabled version yet, deploying without it"
             fi
           done
+          # Live updates (S12g): only once the live-secret exists in this project and the LIVE_NOTIFY_URL variable is set,
+          # so a deploy before that setup works as before.
+          if [ -n "$LIVE_NOTIFY_URL" ] && [ -n "$(gcloud secrets versions list live-secret --project "$PROJECT" --filter state=enabled --limit 1 --format 'value(name)' 2>/dev/null)" ]; then
+            ENV_VARS="$ENV_VARS,LIVE_NOTIFY_URL=$LIVE_NOTIFY_URL"
+            SECRETS="$SECRETS,LIVE_SECRET=live-secret:latest"
+          fi
           # 2Gi memory and a 60 second timeout: confirming an upload decodes and re-encodes a photo inside the request (two at once, up to 40 megapixels each).
           gcloud run deploy mc-api --quiet --project "$PROJECT" --region "$REGION" \
             --image "$IMAGES/mc-api:$TAG" \
@@ -407,6 +414,7 @@ jobs:
           MEDIA_PUBLIC_BASE_URL: ${{ vars.PROD_MEDIA_URL }}
           TURNSTILE_SITE_KEY: ${{ vars.PROD_TURNSTILE_SITE_KEY }}
           STORE_PUBLIC_URL: ${{ vars.PROD_URL }}
+          LIVE_NOTIFY_URL: ${{ vars.PROD_LIVE_NOTIFY_URL }}
         run: |
           # Media storage: the account and public address come from repository variables and are
           # skipped when empty. The two R2 keys are added only once their secrets hold a value, so
@@ -443,6 +451,12 @@ jobs:
               echo "Secret $name has no enabled version yet, deploying without it"
             fi
           done
+          # Live updates (S12g): only once the live-secret exists in this project and the LIVE_NOTIFY_URL variable is set,
+          # so a deploy before that setup works as before.
+          if [ -n "$LIVE_NOTIFY_URL" ] && [ -n "$(gcloud secrets versions list live-secret --project "$PROJECT" --filter state=enabled --limit 1 --format 'value(name)' 2>/dev/null)" ]; then
+            ENV_VARS="$ENV_VARS,LIVE_NOTIFY_URL=$LIVE_NOTIFY_URL"
+            SECRETS="$SECRETS,LIVE_SECRET=live-secret:latest"
+          fi
           # 2Gi memory and a 60 second timeout: confirming an upload decodes and re-encodes a photo inside the request (two at once, up to 40 megapixels each).
           gcloud run deploy mc-api --quiet --project "$PROJECT" --region "$REGION" \
             --image "$IMAGES/mc-api:$TAG" \

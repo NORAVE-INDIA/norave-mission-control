@@ -69,6 +69,8 @@ type Variant struct {
 	StockState        string          `json:"stock_state"`
 	Price             *PriceView      `json:"price"`
 	NextChange        *NextChangeView `json:"next_change"`
+	// Barcode is the size's active barcode, or nil when it has none yet (S17a).
+	Barcode *BarcodeView `json:"barcode"`
 }
 
 // Options are the typed Size and Colour values.

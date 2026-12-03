@@ -1,0 +1,10 @@
+{
+  "name": "norave-live",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "dev": "npx --yes wrangler@4.156.0 dev --port 8787",
+    "deploy:staging": "npx --yes wrangler@4.156.0 deploy --env staging"
+  }
+}

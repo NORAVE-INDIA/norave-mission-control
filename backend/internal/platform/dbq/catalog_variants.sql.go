@@ -328,26 +328,30 @@ const listProductVariants = `-- name: ListProductVariants :many
 
 SELECT v.id, v.sku, v.size, v.colour, v.status, v.position, v.low_stock_threshold, v.stock_on_hand,
        COALESCE((SELECT sum(sr.quantity) FROM catalog.stock_reservations sr
-                 WHERE sr.variant_id = v.id AND sr.status = 'active' AND sr.expires_at > now()), 0)::int AS reserved
+                 WHERE sr.variant_id = v.id AND sr.status = 'active' AND sr.expires_at > now()), 0)::int AS reserved,
+       b.code AS barcode, b.kind AS barcode_kind
 FROM catalog.variants v
+LEFT JOIN catalog.barcodes b ON b.variant_id = v.id AND b.status = 'active'
 WHERE v.product_id = $1
 ORDER BY (v.status = 'archived'), v.position, v.created_at, v.id
 `
 
 type ListProductVariantsRow struct {
-	ID                string `json:"id"`
-	Sku               string `json:"sku"`
-	Size              string `json:"size"`
-	Colour            string `json:"colour"`
-	Status            string `json:"status"`
-	Position          int32  `json:"position"`
-	LowStockThreshold int32  `json:"low_stock_threshold"`
-	StockOnHand       int32  `json:"stock_on_hand"`
-	Reserved          int32  `json:"reserved"`
+	ID                string  `json:"id"`
+	Sku               string  `json:"sku"`
+	Size              string  `json:"size"`
+	Colour            string  `json:"colour"`
+	Status            string  `json:"status"`
+	Position          int32   `json:"position"`
+	LowStockThreshold int32   `json:"low_stock_threshold"`
+	StockOnHand       int32   `json:"stock_on_hand"`
+	Reserved          int32   `json:"reserved"`
+	Barcode           *string `json:"barcode"`
+	BarcodeKind       *string `json:"barcode_kind"`
 }
 
 // Variants ---------------------------------------------------------------------
-// Every variant of a product, archived last, with the units held by carts.
+// Every variant of a product, archived last, with the units held by carts and its active barcode.
 func (q *Queries) ListProductVariants(ctx context.Context, productID string) ([]ListProductVariantsRow, error) {
 	rows, err := q.db.Query(ctx, listProductVariants, productID)
 	if err != nil {
@@ -367,6 +371,8 @@ func (q *Queries) ListProductVariants(ctx context.Context, productID string) ([]
 			&i.LowStockThreshold,
 			&i.StockOnHand,
 			&i.Reserved,
+			&i.Barcode,
+			&i.BarcodeKind,
 		); err != nil {
 			return nil, err
 		}
