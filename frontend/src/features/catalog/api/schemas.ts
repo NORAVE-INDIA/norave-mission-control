@@ -139,6 +139,9 @@ export const productSchema = z.object({
   care_name: z.string().nullish(),
   care_phone: z.string().nullish(),
   care_email: z.string().nullish(),
+  /** The product's facts and questions (Phase 2), shown on the product page and to search engines. */
+  details: z.array(z.object({ label: z.string(), value: z.string() })).default([]),
+  questions: z.array(z.object({ question: z.string(), answer: z.string() })).default([]),
   images: z.array(productImageSchema).default([]),
   lookbook: lookbookSchema.default({ enabled: false, looks: [] }),
   options: z.object({ sizes: z.array(z.string()).default([]), colours: z.array(z.string()).default([]) }).default({ sizes: [], colours: [] }),

@@ -43,6 +43,7 @@ import { RestoreDialog } from "./restore-dialog";
 import { SaveBar } from "./save-bar";
 import { SectionRail } from "./section-nav";
 import { SeoSection } from "./seo-section";
+import { StorySection } from "./story-section";
 import { StarButton } from "./star-button";
 import { StockSection } from "./stock-section";
 import { VariantsSection } from "./variants-section";
@@ -202,6 +203,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
           <StockSection product={product} canAdjust={can("stock.adjust")} />
           <ProductBatchesSection productId={product.id} productName={product.name} live={product.status === "active"} deleted={!!product.deleted_at} />
           <SeoSection disabled={sectionsOff} />
+          <StorySection product={product} disabled={!editable} />
           <LegalSection product={product} disabled={sectionsOff} />
           <AmazonSection productId={product.id} disabled={sectionsOff} />
         </div>

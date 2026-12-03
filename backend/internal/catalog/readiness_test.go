@@ -19,6 +19,7 @@ func completeProduct() *Product {
 		MadeMonth: &month, MadeKind: "manufacture", CarePhone: "+91 98765 43210", GSTOverRatePercent: &over, GSTBandLimitPaise: &limit,
 		Images:   []Image{{AssetID: "a"}},
 		Variants: []Variant{{Status: "active", StockOnHand: 4, Price: &PriceView{PricePaise: 149900}, Barcode: &BarcodeView{Code: "2000000000015", Kind: BarcodeInHouse}}},
+		Details:  []Detail{{Label: "Material", Value: "Wool felt"}},
 	}
 }
 
@@ -110,5 +111,14 @@ func TestReadinessBandEdge(t *testing.T) {
 	p.Variants = []Variant{{Status: "active", StockOnHand: 1, Price: &PriceView{PricePaise: 280000}}}
 	if _, ok := codes(Readiness(p))["GST_BAND_EDGE"]; ok {
 		t.Error("no band, no edge warning")
+	}
+}
+
+func TestReadinessDetailsAreAWarningOnly(t *testing.T) {
+	p := completeProduct()
+	p.Details = nil
+	items := Readiness(p)
+	if len(items) != 1 || items[0].Code != "NO_DETAILS" || items[0].Level != levelWarning || items[0].Section != "story" {
+		t.Fatalf("a product without details gets one warning in its own section, got %v", items)
 	}
 }
