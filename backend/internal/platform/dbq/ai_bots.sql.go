@@ -11,6 +11,7 @@ import (
 )
 
 const getAIBot = `-- name: GetAIBot :one
+
 SELECT bot_key, name, description, prompt, enabled, seed_hash FROM admin.ai_bots WHERE bot_key = $1
 `
 
@@ -23,6 +24,7 @@ type GetAIBotRow struct {
 	SeedHash    string `json:"seed_hash"`
 }
 
+// the main bot first, the menu's bots after it
 func (q *Queries) GetAIBot(ctx context.Context, botKey string) (GetAIBotRow, error) {
 	row := q.db.QueryRow(ctx, getAIBot, botKey)
 	var i GetAIBotRow
@@ -41,7 +43,7 @@ const listAIBots = `-- name: ListAIBots :many
 SELECT b.bot_key, b.name, b.description, b.prompt, b.enabled, b.seed_hash, b.updated_at,
        coalesce(s.full_name, '')::text AS updated_by_name
   FROM admin.ai_bots b LEFT JOIN admin.staff_users s ON s.id = b.updated_by
- ORDER BY b.bot_key
+ ORDER BY b.bot_key <> 'product_seo', b.name
 `
 
 type ListAIBotsRow struct {
