@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
-import worker, { CLIENT_IP_HEADER, ORIGIN_HEADER, isApiPath } from "./index.js";
+import worker, { CLIENT_IP_HEADER, LIVE_GATE_HEADER, ORIGIN_HEADER, isApiPath } from "./index.js";
 
 const env = {
   ORIGIN_SECRET: "s".repeat(40),
@@ -73,3 +73,33 @@ describe("fetch", () => {
     assert.equal(calls.length, 0);
   });
 });
+
+describe("live updates", () => {
+  const gate = "g".repeat(48);
+  const joins = [];
+  const live = { fetch: async (req) => { joins.push(req); return new Response("joined", { status: 200 }); } };
+  const liveEnv = { ...env, LIVE: live, LIVE_GATE: gate };
+  const upgrade = (cookie, sent = {}) =>
+    new Request("https://mc.example/live", { headers: { upgrade: "websocket", cookie, [LIVE_GATE_HEADER]: "from-the-visitor", ...sent } });
+
+  it("joins a signed in tab to the Mission Control room with the gate secret, never the visitor's", async () => {
+    joins.length = 0;
+    const res = await worker.fetch(upgrade("mc_session=abc"), liveEnv);
+    assert.equal(res.status, 200);
+    assert.equal(calls[0].url, "https://api-123.a.run.app/v1/auth/session");
+    assert.equal(new Headers(calls[0].init.headers).get("cookie"), "mc_session=abc");
+    assert.equal(joins.length, 1);
+    assert.equal(joins[0].url, "https://live/connect?room=mc");
+    assert.equal(joins[0].headers.get(LIVE_GATE_HEADER), gate);
+    assert.equal(joins[0].headers.get("cookie"), null);
+  });
+
+  it("refuses a tab that is not signed in, and is quiet when live updates are not set up", async () => {
+    joins.length = 0;
+    globalThis.fetch = async () => new Response("no", { status: 401 });
+    assert.equal((await worker.fetch(upgrade(""), liveEnv)).status, 401);
+    assert.equal(joins.length, 0);
+    assert.equal((await worker.fetch(upgrade("mc_session=abc"), env)).status, 404);
+  });
+});
+
