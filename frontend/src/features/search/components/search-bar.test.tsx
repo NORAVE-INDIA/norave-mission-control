@@ -19,7 +19,7 @@ const groups = {
     {
       kind: "products",
       label: "Products",
-      hits: [{ id: "p1", title: "Ranch Felt Cowboy Hat", subtitle: "Live", href: "/products/p1", children: [{ id: "v1", title: "M", subtitle: "NRV-HAT-M", href: "/products/p1#variants", children: [] }] }],
+      hits: [{ id: "p1", title: "Ranch Felt Cowboy Hat", subtitle: "Live", href: "/products/p1", children: [{ id: "v1", title: "M", subtitle: "NRV-HAT-M", href: "/products/p1#variants", children: null }] }],
     },
   ],
 };

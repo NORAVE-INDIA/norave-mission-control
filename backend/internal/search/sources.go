@@ -49,7 +49,7 @@ func mergeProducts(ps []dbq.SearchProductsRow, sizes []dbq.SearchSizesRow, q str
 	byCode := map[string]*[]Hit{}
 	where := map[string]int{}
 	for _, v := range sizes {
-		child := Hit{ID: v.ID, Title: sizeName(v.Size, v.Colour), Subtitle: sizeLine(v.Sku, v.Barcode, v.StockOnHand), Href: "/products/" + v.ProductID + "#variants"}
+		child := Hit{ID: v.ID, Title: sizeName(v.Size, v.Colour), Subtitle: sizeLine(v.Sku, v.Barcode, v.StockOnHand), Href: "/products/" + v.ProductID + "#variants", Children: []Hit{}}
 		if i, ok := at[v.ProductID]; ok {
 			named[i].Children = append(named[i].Children, child)
 			continue

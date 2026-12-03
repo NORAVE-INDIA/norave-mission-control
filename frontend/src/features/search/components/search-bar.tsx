@@ -144,7 +144,8 @@ export function SearchBar() {
     }
   };
 
-  const waiting = typed && records.isPending;
+  // Still loading this text, or showing the last text's answer while it loads: never "nothing matches" yet.
+  const waiting = typed && (records.isPending || records.isPlaceholderData);
   return (
     <>
       <Dialog open={open && !scanning} onOpenChange={(o) => !o && setOpen(false)}>

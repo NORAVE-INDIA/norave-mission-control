@@ -8,7 +8,7 @@ const hitSchema: z.ZodType<SearchRow> = z.lazy(() =>
     title: z.string(),
     subtitle: z.string(),
     href: z.string(),
-    children: z.array(hitSchema).default([]),
+    children: z.array(hitSchema).nullish().transform((v) => v ?? []),
   }),
 );
 

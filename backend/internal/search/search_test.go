@@ -2,6 +2,8 @@ package search
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"errors"
 	"sync/atomic"
 	"testing"
@@ -84,6 +86,10 @@ func TestMergeProducts(t *testing.T) {
 	got := mergeProducts(nil, []dbq.SearchSizesRow{size("S", "p1", "NRV-SB-S", ""), size("M", "p1", "NRV-SB-M", "")}, "NRV-SB", 5)
 	if len(got) != 1 || len(got[0].Children) != 2 {
 		t.Fatalf("two sizes of one product = %+v, want one product with both sizes", got)
+	}
+	// The screen reads children as a list on every row, so a size row never sends null.
+	if b, _ := json.Marshal(got); strings.Contains(string(b), `"children":null`) {
+		t.Errorf("a row sent children as null: %s", b)
 	}
 
 	named := []dbq.SearchProductsRow{{ID: "hat", Name: "Hat"}}
