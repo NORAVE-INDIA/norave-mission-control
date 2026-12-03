@@ -8,7 +8,7 @@ vi.mock("@/components/shared/barcode-scanner", () => ({ BarcodeScanner: () => nu
 import { ChangeBarcodeDialog } from "./change-barcode-dialog";
 
 function setup(onDone = vi.fn()) {
-  const fetch = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response(JSON.stringify({ code: "2000000003597", kind: "inhouse" }), { status: 200 })));
+  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() => Promise.resolve(new Response(JSON.stringify({ code: "2000000003597", kind: "inhouse" }), { status: 200 })));
   vi.stubGlobal("fetch", fetch);
   render(
     <QueryClientProvider client={new QueryClient()}>
