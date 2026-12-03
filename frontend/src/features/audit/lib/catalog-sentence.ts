@@ -19,6 +19,8 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "price.cancelled", label: "Scheduled price cancelled" },
   { value: "stock.adjusted", label: "Stock adjusted" },
   { value: "barcode.given", label: "Barcode given" },
+  { value: "barcode.replaced", label: "Barcode replaced" },
+  { value: "barcode.retired", label: "Barcode retired" },
   { value: "labels.printed", label: "Labels printed" },
   { value: "batch.created", label: "Batch planned" },
   { value: "batch.updated", label: "Batch changed" },
@@ -374,6 +376,16 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const a = item.after as { name?: string; size?: string; barcode?: string; kind?: string } | null;
       const kind = a?.kind === "inhouse" ? "an in-house barcode" : "the barcode";
       return `Gave ${a?.name ?? "a product"}, ${a?.size ?? "a size"} ${kind} ${a?.barcode ?? ""}`.trim();
+    }
+    case "barcode.replaced":
+    case "barcode.retired": {
+      const a = item.after as { name?: string; size?: string; barcode?: string; reason?: string } | null;
+      const b = item.before as { barcode?: string } | null;
+      const what = `${a?.name ?? "a product"}, ${a?.size ?? "a size"}`;
+      const why = a?.reason ? `. Reason: ${a.reason}` : "";
+      return item.action === "barcode.retired"
+        ? `Retired the barcode ${b?.barcode ?? ""} of ${what}${why}`
+        : `Replaced the barcode of ${what}, ${b?.barcode ?? ""} with ${a?.barcode ?? ""}${why}`;
     }
     case "labels.printed": {
       const a = item.after as { name?: string; size?: string; copies?: number; sheet?: string } | null;
