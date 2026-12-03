@@ -9,6 +9,7 @@ import { MenuNews } from "@/features/news/components/news-bits";
 import { openSearch } from "@/features/search/lib/open-search";
 import { env } from "@/lib/env";
 
+/** The bar above every page: the menu, Search (Ctrl or Cmd K), Scan, the store link, theme and account. */
 export function TopBar() {
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/90 px-2 backdrop-blur-md sm:px-4">

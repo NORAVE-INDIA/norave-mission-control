@@ -26,6 +26,7 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
         </SidebarInset>
         <DotTrail />
         <LiveUpdates />
+        {/* The search bar and the handheld scanner work on every page (Phase 1). */}
         <SearchBar />
         <HandheldScanner />
       </SidebarProvider>
