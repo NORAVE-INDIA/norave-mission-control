@@ -1,13 +1,22 @@
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-/** Loading look of the product editor: header, section list, and a few sections with fields of varied width. */
+/** Loading look of the product editor: header, the four facts, section list, and a few sections with fields of varied width. */
 export function EditorSkeleton() {
   return (
     <div aria-busy aria-label="Loading the product" className="flex flex-col gap-6">
       <div className="flex flex-col gap-3 border-b border-border pb-4">
         <Skeleton className="h-3 w-20" />
         <Skeleton className="h-8 w-2/3 max-w-md" />
+      </div>
+      <div className="grid grid-cols-2 gap-px border border-border bg-border lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="flex flex-col gap-3 bg-background p-4">
+            <Skeleton className="h-2.5 w-16" />
+            <Skeleton className={cn("h-6", skeletonWidth(i))} />
+            <Skeleton className={cn("h-2.5", skeletonWidth(i + 2))} />
+          </div>
+        ))}
       </div>
       <div className="flex gap-2 overflow-hidden lg:hidden">
         {Array.from({ length: 5 }, (_, i) => (

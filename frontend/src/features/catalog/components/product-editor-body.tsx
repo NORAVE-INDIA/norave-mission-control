@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
+import { motion, useReducedMotion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
@@ -11,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/components/session-provider";
 import { ProductBatchesSection } from "@/features/batches/components/product-batches-section";
 import { useTransientMessage } from "@/hooks/use-transient-message";
+import { duration, ease } from "@/lib/motion";
 import { ApiError, errorMessage } from "@/lib/api/client";
 
 import { ArchivedBanner, ChangesBanner } from "@/features/publish/components/changes-banner";
@@ -34,6 +36,7 @@ import { ImagesSection } from "./images-section";
 import { LegalSection } from "./legal-section";
 import { ProductLooksSection } from "./product-looks-section";
 import { PricesSection } from "./prices-section";
+import { ProductGlance } from "./product-glance";
 import { DeleteProductDialog } from "./product-actions";
 import { ReadinessPanel } from "./readiness-panel";
 import { RestoreDialog } from "./restore-dialog";
@@ -91,6 +94,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
   const [reloading, setReloading] = useState(false);
   const [copying, setCopying] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
+  const reduce = useReducedMotion();
 
   const invalid = () => setProblem("Some fields need a look. They are marked below.");
   const save = form.handleSubmit((values) => {
@@ -161,6 +165,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
         onDelete={() => setDeleting(true)}
       />
       <div className="mt-4 grid gap-4">
+        <ProductGlance product={product} />
         {reason && product.status !== "archived" ? (
           <div role="status" className="flex flex-wrap items-center justify-between gap-3 border border-border bg-surface px-4 py-3 text-sm text-foreground">
             <span>{reason}</span>
@@ -183,7 +188,8 @@ export function ProductEditorBody({ product }: { product: Product }) {
         ) : null}
         <ReadinessPanel items={product.readiness} />
       </div>
-      <div className="mt-6 lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-8">
+      {/* The page arrives softly in place of its skeleton. Opacity only, so the sticky list and the anchors stay put. */}
+      <motion.div initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: duration.base, ease }} className="mt-6 lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-8">
         <SectionRail active={active} />
         <div className="grid min-w-0 gap-6 pb-6">
           <BasicsSection product={product} disabled={sectionsOff} />
@@ -199,7 +205,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
           <LegalSection product={product} disabled={sectionsOff} />
           <AmazonSection productId={product.id} disabled={sectionsOff} />
         </div>
-      </div>
+      </motion.div>
       {editable ? <SaveBar dirty={dirty} saving={update.isPending} problem={problem} onSave={() => void save()} onDiscard={() => { form.reset(saved); setProblem(null); }} leaving={guard.leaving} onStay={guard.stay} onLeave={guard.leave} /> : problem ? <p role="alert" className="text-sm text-danger">{problem}</p> : null}
 
       <ConfirmDialog open={stale} onOpenChange={(o) => !o && !reloading && setStale(false)} title="Someone else changed this product" description="Reload to see their changes. That replaces what you typed. Choose Cancel to keep your text on the page so you can copy it first." confirmLabel="Reload" pendingLabel="Reloading" pending={reloading} onConfirm={() => void reload()} />

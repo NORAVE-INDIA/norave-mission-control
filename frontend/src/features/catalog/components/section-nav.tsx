@@ -1,5 +1,6 @@
 "use client";
 
+import { motion, useReducedMotion } from "motion/react";
 import { BookOpen, Boxes, FileText, Images, IndianRupee, Layers, PackageOpen, Scale, Search, ShoppingCart, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -33,8 +34,15 @@ function go(e: React.MouseEvent, id: SectionId) {
   jumpToSection(id);
 }
 
+/** The mark on the open section slides to the next one, so the eye follows where the page is. */
+function useSlide() {
+  const reduce = useReducedMotion();
+  return reduce ? { duration: 0 } : ({ type: "spring", duration: 0.28, bounce: 0 } as const);
+}
+
 /** Phone and tablet: one row of section names that scrolls sideways and stays under the header. */
 export function SectionTabs({ active }: Props) {
+  const slide = useSlide();
   return (
     <nav aria-label="Product sections" className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:hidden">
       <ul className="flex w-max gap-1">
@@ -44,8 +52,9 @@ export function SectionTabs({ active }: Props) {
               href={`#${sectionAnchor(s.id)}`}
               aria-current={active === s.id ? "location" : undefined}
               onClick={(e) => go(e, s.id)}
-              className={cn("flex h-11 items-center gap-2 border-b-2 px-3 text-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring", active === s.id ? "border-foreground font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}
+              className={cn("relative flex h-11 items-center gap-2 border-b-2 border-transparent px-3 text-sm whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring", active === s.id ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground")}
             >
+              {active === s.id ? <motion.span layoutId="section-tabs-on" aria-hidden className="absolute inset-x-0 -bottom-0.5 h-0.5 bg-foreground" transition={slide} /> : null}
               <SectionIcon id={s.id} />
               {s.label}
             </a>
@@ -58,6 +67,7 @@ export function SectionTabs({ active }: Props) {
 
 /** Desktop: a list down the left that follows the scroll and marks where you are. */
 export function SectionRail({ active }: Props) {
+  const slide = useSlide();
   return (
     <nav aria-label="Product sections" className="hidden lg:sticky lg:top-40 lg:block lg:self-start">
       <ul className="flex flex-col">
@@ -67,8 +77,9 @@ export function SectionRail({ active }: Props) {
               href={`#${sectionAnchor(s.id)}`}
               aria-current={active === s.id ? "location" : undefined}
               onClick={(e) => go(e, s.id)}
-              className={cn("flex h-9 items-center gap-2 border-l-2 px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring", active === s.id ? "border-foreground font-medium text-foreground" : "border-border text-muted-foreground hover:text-foreground")}
+              className={cn("relative flex h-9 items-center gap-2 border-l-2 border-border px-3 text-sm outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring", active === s.id ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground")}
             >
+              {active === s.id ? <motion.span layoutId="section-rail-on" aria-hidden className="absolute inset-y-0 -left-0.5 w-0.5 bg-foreground" transition={slide} /> : null}
               <SectionIcon id={s.id} />
               {s.label}
             </a>

@@ -1,8 +1,10 @@
 "use client";
 
 import { AlertTriangle, CheckCircle2, ChevronDown } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { useId, useState } from "react";
 
+import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 import type { ReadinessItem } from "../api/schemas";
@@ -32,6 +34,7 @@ function Item({ item, warning }: { item: ReadinessItem; warning?: boolean }) {
 export function ReadinessPanel({ items }: { items: readonly ReadinessItem[] }) {
   const [open, setOpen] = useState(true);
   const id = useId();
+  const reduce = useReducedMotion();
   const { required, warnings } = splitReadiness(items);
   const ready = required.length === 0;
   const summary = ready ? (warnings.length ? `Ready, with ${warnings.length} ${warnings.length === 1 ? "note" : "notes"}` : "Ready to publish") : `${required.length} to do before publishing`;
@@ -44,7 +47,9 @@ export function ReadinessPanel({ items }: { items: readonly ReadinessItem[] }) {
         </span>
         <ChevronDown aria-hidden strokeWidth={1.5} className={cn("size-4 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")} />
       </button>
-      <div id={id} hidden={!open} className="border-t border-border px-4 py-2">
+      {/* Folded away it is also out of reach of the keyboard and screen readers. */}
+      <motion.div id={id} inert={!open} initial={false} animate={{ height: open ? "auto" : 0, opacity: open ? 1 : 0 }} transition={{ duration: reduce ? 0 : duration.menu, ease }} className="overflow-hidden">
+        <div className="border-t border-border px-4 py-2">
         {items.length === 0 ? (
           <p className="py-2 text-sm text-muted-foreground">Everything needed is filled in.</p>
         ) : (
@@ -57,7 +62,8 @@ export function ReadinessPanel({ items }: { items: readonly ReadinessItem[] }) {
             ))}
           </ul>
         )}
-      </div>
+        </div>
+      </motion.div>
     </div>
   );
 }
