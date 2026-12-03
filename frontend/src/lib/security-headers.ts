@@ -5,11 +5,12 @@
  * location stay off. HSTS keeps every visit on https once a browser has seen the site, so it is left off on a
  * local run (plain http).
  *
- * The script policy (opening check 2, S14b): scripts only from Mission Control and Cloudflare's robot check, never
- * any other site; the browser talks only to its API and the photo store (uploads go straight to it); frames only
- * Mission Control itself and the robot check. Inline scripts stay allowed: pages are prebuilt shells (Cache
- * Components) whose data Next writes as inline scripts, which a per request nonce cannot reach. Photos may come
- * from any https address (the media host differs per environment; a photo cannot run code).
+ * The script policy (opening check 2, S14b): script files only from Mission Control and Cloudflare's robot check,
+ * never any other site; the browser talks only to its API and the photo store (uploads go straight to it); frames
+ * only Mission Control itself and the robot check. It does not stop an inline script: pages are prebuilt shells
+ * (Cache Components) whose data Next writes as inline scripts, which a per request nonce cannot reach, so inline
+ * scripts stay allowed and every typed text stays escaped. Photos may come from any https address (the media host
+ * differs per environment; a photo cannot run code).
  */
 export function securityHeaders(dev: boolean, apiURL?: string): { key: string; value: string }[] {
   const api = apiURL && apiURL !== "same-origin" ? originOf(apiURL) : "";
