@@ -10,8 +10,8 @@ export const SCAN_GAP_MS = 40;
 export const SCAN_END_MS = 100;
 const MIN_DIGITS = 8;
 const MAX_DIGITS = 14;
-/** An invoice number as the series writes it: two to four letters, the financial year, five digits. */
-const INVOICE_NUMBER = /^[A-Z]{2,4}\/\d{2}-\d{2}\/\d{5}$/;
+/** An invoice number as the series writes it: two to four letters, the financial year, five digits or more. */
+const INVOICE_NUMBER = /^[A-Z]{2,4}\/\d{2}-\d{2}\/\d{5,}$/;
 
 export type HandheldReader = {
   /** One key as typed, with its event time. Answers the digits, or an invoice number, when this key ends a scan. */

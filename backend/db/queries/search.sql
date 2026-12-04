@@ -58,9 +58,10 @@ LIMIT sqlc.arg(lim)::int;
 SELECT i.id::text AS id, COALESCE(i.number, '')::text AS number, i.status, i.buyer_name, COALESCE(i.reference, '')::text AS reference,
        i.total_paise, i.invoice_date
 FROM finance.invoices i
-WHERE i.number ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
-   OR i.reference ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
-   OR i.buyer_name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
-   OR word_similarity(sqlc.arg(q)::text, i.buyer_name) >= 0.5
-ORDER BY (i.number = sqlc.arg(q)::text) DESC, (i.status = 'issued') DESC, i.created_at DESC
+WHERE i.status <> 'discarded'
+  AND (i.number ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+    OR i.reference ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+    OR i.buyer_name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+    OR word_similarity(sqlc.arg(q)::text, i.buyer_name) >= 0.5)
+ORDER BY COALESCE(i.number = sqlc.arg(q)::text, false) DESC, (i.status = 'issued') DESC, i.created_at DESC
 LIMIT sqlc.arg(lim)::int;

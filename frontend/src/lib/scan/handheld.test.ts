@@ -55,6 +55,7 @@ describe("handheld scanner", () => {
     }
     expect(r.key("Enter", at + 5)).toBe("NRV/26-27/00001");
     expect(type("nrv/26-27/00001", 0, 5)).toBe("NRV/26-27/00001");
+    expect(type("NRV/26-27/100000", 0, 5)).toBe("NRV/26-27/100000");
   });
 
   it("never counts letters that are not an invoice number, or one typed by hand", () => {

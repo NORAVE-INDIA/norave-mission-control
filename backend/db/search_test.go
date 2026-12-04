@@ -103,4 +103,18 @@ func TestSearchDatabase(t *testing.T) {
 	if has(invoices("editor", "REF-"+word), inv) != nil {
 		t.Error("an editor (no invoices.view) found an invoice")
 	}
+	// A discarded draft is gone from search.
+	if _, err := mc.Exec(ctx, `UPDATE finance.invoices SET status = 'discarded' WHERE id = $1::uuid`, inv); err != nil {
+		t.Fatal(err)
+	}
+	if has(invoices("owner", "REF-"+word), inv) != nil {
+		t.Error("a discarded invoice was found")
+	}
+	// A scanned number finds its invoice first. Any issued invoice will do: issuing one here would take a real number.
+	var number string
+	if err := mc.QueryRow(ctx, `SELECT number FROM finance.invoices WHERE status = 'issued' ORDER BY created_at DESC LIMIT 1`).Scan(&number); err == nil {
+		if hits := invoices("owner", number); len(hits) == 0 || hits[0].Title != number {
+			t.Errorf("scanning %s did not put its invoice first: %+v", number, hits)
+		}
+	}
 }

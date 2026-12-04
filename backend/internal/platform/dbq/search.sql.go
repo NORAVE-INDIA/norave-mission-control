@@ -15,11 +15,12 @@ const searchInvoices = `-- name: SearchInvoices :many
 SELECT i.id::text AS id, COALESCE(i.number, '')::text AS number, i.status, i.buyer_name, COALESCE(i.reference, '')::text AS reference,
        i.total_paise, i.invoice_date
 FROM finance.invoices i
-WHERE i.number ILIKE '%' || $1::text || '%' ESCAPE '\'
-   OR i.reference ILIKE '%' || $1::text || '%' ESCAPE '\'
-   OR i.buyer_name ILIKE '%' || $1::text || '%' ESCAPE '\'
-   OR word_similarity($2::text, i.buyer_name) >= 0.5
-ORDER BY (i.number = $2::text) DESC, (i.status = 'issued') DESC, i.created_at DESC
+WHERE i.status <> 'discarded'
+  AND (i.number ILIKE '%' || $1::text || '%' ESCAPE '\'
+    OR i.reference ILIKE '%' || $1::text || '%' ESCAPE '\'
+    OR i.buyer_name ILIKE '%' || $1::text || '%' ESCAPE '\'
+    OR word_similarity($2::text, i.buyer_name) >= 0.5)
+ORDER BY COALESCE(i.number = $2::text, false) DESC, (i.status = 'issued') DESC, i.created_at DESC
 LIMIT $3::int
 `
 
