@@ -293,7 +293,7 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
                 <DateField id="exp-billdate" label="Date on the bill" value={draft.bill_date} max={todayIst()} clearable placeholder="Same day" onChange={(v) => set("bill_date", v)} invalid={Boolean(fields.bill_date)} />
               </FormField>
               <div className="grid gap-2">
-                <p aria-hidden className="text-sm">The bill's GST</p>
+                <p aria-hidden className="text-sm">The bill&apos;s GST</p>
                 <ChoiceToggle label="The bill's GST" options={GST_KINDS} value={draft.gstKind} onChange={(v) => set("gstKind", v)} />
               </div>
               <div className="grid gap-4 sm:grid-cols-3">
