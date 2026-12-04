@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AdminAiBot struct {
+	BotKey      string    `json:"bot_key"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Prompt      string    `json:"prompt"`
+	Enabled     bool      `json:"enabled"`
+	SeedHash    string    `json:"seed_hash"`
+	UpdatedBy   *string   `json:"updated_by"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
 type AdminAuditLog struct {
 	ID         int64       `json:"id"`
 	ActorID    *string     `json:"actor_id"`
@@ -295,6 +306,42 @@ type CatalogCollectionSlugHistory struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
+type CatalogDiscountBatchCode struct {
+	ID        string    `json:"id"`
+	OfferID   string    `json:"offer_id"`
+	Code      string    `json:"code"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type CatalogDiscountCode struct {
+	ID             string     `json:"id"`
+	Code           string     `json:"code"`
+	Kind           string     `json:"kind"`
+	Value          int32      `json:"value"`
+	AppliesTo      string     `json:"applies_to"`
+	MinOrderPaise  int64      `json:"min_order_paise"`
+	MaxUses        *int32     `json:"max_uses"`
+	MaxPerPerson   int32      `json:"max_per_person"`
+	StartsAt       *time.Time `json:"starts_at"`
+	EndsAt         *time.Time `json:"ends_at"`
+	FirstOrderOnly bool       `json:"first_order_only"`
+	Active         bool       `json:"active"`
+	Creator        *string    `json:"creator"`
+	Note           string     `json:"note"`
+	Version        int32      `json:"version"`
+	CreatedByName  string     `json:"created_by_name"`
+	UpdatedByName  string     `json:"updated_by_name"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	BatchSize      *int32     `json:"batch_size"`
+}
+
+type CatalogDiscountCodeTarget struct {
+	CodeID    string  `json:"code_id"`
+	ProductID string  `json:"product_id"`
+	VariantID *string `json:"variant_id"`
+}
+
 type CatalogEntityDraft struct {
 	Entity      string    `json:"entity"`
 	EntityID    string    `json:"entity_id"`
@@ -409,6 +456,10 @@ type CatalogProduct struct {
 	ArchivedAt        *time.Time  `json:"archived_at"`
 	LookbookEnabled   bool        `json:"lookbook_enabled"`
 	SellState         string      `json:"sell_state"`
+	Details           []byte      `json:"details"`
+	Questions         []byte      `json:"questions"`
+	SizeChartID       *string     `json:"size_chart_id"`
+	FitNote           string      `json:"fit_note"`
 }
 
 type CatalogProductImage struct {
@@ -485,6 +536,26 @@ type CatalogPublicCollectionsV1 struct {
 	CoverVariants  []byte  `json:"cover_variants"`
 }
 
+type CatalogPublicDiscountCodeTargetsV1 struct {
+	CodeID    string  `json:"code_id"`
+	ProductID string  `json:"product_id"`
+	VariantID *string `json:"variant_id"`
+}
+
+type CatalogPublicDiscountCodesV1 struct {
+	ID             string     `json:"id"`
+	Code           string     `json:"code"`
+	Kind           string     `json:"kind"`
+	Value          int32      `json:"value"`
+	AppliesTo      string     `json:"applies_to"`
+	MinOrderPaise  int64      `json:"min_order_paise"`
+	MaxUses        *int32     `json:"max_uses"`
+	MaxPerPerson   int32      `json:"max_per_person"`
+	StartsAt       *time.Time `json:"starts_at"`
+	EndsAt         *time.Time `json:"ends_at"`
+	FirstOrderOnly bool       `json:"first_order_only"`
+}
+
 type CatalogPublicLooksV1 struct {
 	ID       string `json:"id"`
 	Position int32  `json:"position"`
@@ -495,6 +566,15 @@ type CatalogPublicLooksV1 struct {
 	Height   *int32 `json:"height"`
 	Variants []byte `json:"variants"`
 	Pieces   []byte `json:"pieces"`
+}
+
+type CatalogPublicProductFitV1 struct {
+	ID           string  `json:"id"`
+	FitNote      string  `json:"fit_note"`
+	ChartKind    *string `json:"chart_kind"`
+	ChartColumns []byte  `json:"chart_columns"`
+	ChartRows    []byte  `json:"chart_rows"`
+	ChartNote    string  `json:"chart_note"`
 }
 
 type CatalogPublicProductImagesV1 struct {
@@ -537,6 +617,12 @@ type CatalogPublicProductSeoV1 struct {
 	ID             string  `json:"id"`
 	SeoTitle       *string `json:"seo_title"`
 	SeoDescription *string `json:"seo_description"`
+}
+
+type CatalogPublicProductStoryV1 struct {
+	ID        string `json:"id"`
+	Details   []byte `json:"details"`
+	Questions []byte `json:"questions"`
 }
 
 type CatalogPublicProductsV1 struct {
@@ -591,6 +677,20 @@ type CatalogPublishVersion struct {
 	PublishedByName string    `json:"published_by_name"`
 	RequestKey      *string   `json:"request_key"`
 	CreatedAt       time.Time `json:"created_at"`
+}
+
+type CatalogSizeChart struct {
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	Kind          string    `json:"kind"`
+	Columns       []byte    `json:"columns"`
+	Rows          []byte    `json:"rows"`
+	Note          string    `json:"note"`
+	Version       int32     `json:"version"`
+	CreatedByName string    `json:"created_by_name"`
+	UpdatedByName string    `json:"updated_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 type CatalogStockMovement struct {
@@ -713,6 +813,18 @@ type CommerceCancelRequest struct {
 	Note        *string            `json:"note"`
 }
 
+type CommerceConsent struct {
+	ID         *string            `json:"id"`
+	CustomerID *string            `json:"customer_id"`
+	Channel    *string            `json:"channel"`
+	Yes        *bool              `json:"yes"`
+	Place      *string            `json:"place"`
+	Words      *string            `json:"words"`
+	ListKind   *string            `json:"list_kind"`
+	ListID     *string            `json:"list_id"`
+	At         pgtype.Timestamptz `json:"at"`
+}
+
 type CommerceCustomer struct {
 	ID              *string            `json:"id"`
 	Email           string             `json:"email"`
@@ -731,6 +843,8 @@ type CommerceCustomer struct {
 	PhotoUrl        *string            `json:"photo_url"`
 	SignupPage      *string            `json:"signup_page"`
 	SignupAt        pgtype.Timestamptz `json:"signup_at"`
+	OffersOk        *bool              `json:"offers_ok"`
+	OffersOkAt      pgtype.Timestamptz `json:"offers_ok_at"`
 }
 
 type CommerceCustomerIdentity struct {
@@ -750,6 +864,12 @@ type CommerceCustomerVisitor struct {
 	VisitorID  *string            `json:"visitor_id"`
 	CustomerID *string            `json:"customer_id"`
 	LinkedAt   pgtype.Timestamptz `json:"linked_at"`
+}
+
+type CommerceForgetRequest struct {
+	ID      *string            `json:"id"`
+	Outcome *string            `json:"outcome"`
+	At      pgtype.Timestamptz `json:"at"`
 }
 
 type CommerceListJoin struct {
@@ -800,6 +920,8 @@ type CommerceOrder struct {
 	IdempotencyKey *string            `json:"idempotency_key"`
 	HoldExpiresAt  pgtype.Timestamptz `json:"hold_expires_at"`
 	TrackUrl       *string            `json:"track_url"`
+	CodeID         *string            `json:"code_id"`
+	Code           *string            `json:"code"`
 }
 
 type CommerceOrderEmail struct {
@@ -837,6 +959,7 @@ type CommerceOrderLine struct {
 	BatchID        *string            `json:"batch_id"`
 	DispatchBy     pgtype.Date        `json:"dispatch_by"`
 	PieceNos       []int32            `json:"piece_nos"`
+	DiscountPaise  *int64             `json:"discount_paise"`
 }
 
 type CommerceOrderTicket struct {
@@ -908,6 +1031,12 @@ type CommerceRefund struct {
 	Actor            *string            `json:"actor"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+}
+
+type CommerceSavedPiece struct {
+	CustomerID *string            `json:"customer_id"`
+	ProductID  *string            `json:"product_id"`
+	SavedAt    pgtype.Timestamptz `json:"saved_at"`
 }
 
 type CommerceShopperSession struct {
@@ -1045,6 +1174,75 @@ type FinanceCreditNote struct {
 	IssuedAt     time.Time   `json:"issued_at"`
 }
 
+type FinanceExpense struct {
+	ID              string      `json:"id"`
+	Status          string      `json:"status"`
+	ExpenseDate     pgtype.Date `json:"expense_date"`
+	BillDate        pgtype.Date `json:"bill_date"`
+	VendorName      string      `json:"vendor_name"`
+	VendorGstin     *string     `json:"vendor_gstin"`
+	BillNumber      *string     `json:"bill_number"`
+	CategoryID      string      `json:"category_id"`
+	Description     string      `json:"description"`
+	PaymentMode     string      `json:"payment_mode"`
+	PaidBy          string      `json:"paid_by"`
+	PaidByPartner   *string     `json:"paid_by_partner"`
+	TaxablePaise    int64       `json:"taxable_paise"`
+	CgstPaise       int64       `json:"cgst_paise"`
+	SgstPaise       int64       `json:"sgst_paise"`
+	IgstPaise       int64       `json:"igst_paise"`
+	CessPaise       int64       `json:"cess_paise"`
+	TotalPaise      int64       `json:"total_paise"`
+	PlaceOfSupply   *string     `json:"place_of_supply"`
+	ReverseCharge   bool        `json:"reverse_charge"`
+	InputCredit     string      `json:"input_credit"`
+	SplitMode       string      `json:"split_mode"`
+	PartnerRevision int32       `json:"partner_revision"`
+	Notes           string      `json:"notes"`
+	Version         int32       `json:"version"`
+	CreatedBy       *string     `json:"created_by"`
+	CreatedByName   string      `json:"created_by_name"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedByName   string      `json:"updated_by_name"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+	DeletedByName   *string     `json:"deleted_by_name"`
+	DeletedAt       *time.Time  `json:"deleted_at"`
+	DeleteReason    *string     `json:"delete_reason"`
+}
+
+type FinanceExpenseBill struct {
+	ID             string     `json:"id"`
+	ExpenseID      *string    `json:"expense_id"`
+	FileKey        string     `json:"file_key"`
+	ContentType    string     `json:"content_type"`
+	SizeBytes      int32      `json:"size_bytes"`
+	Sha256         string     `json:"sha256"`
+	UploadToken    string     `json:"upload_token"`
+	FileName       string     `json:"file_name"`
+	UploadedBy     *string    `json:"uploaded_by"`
+	UploadedByName string     `json:"uploaded_by_name"`
+	CreatedAt      time.Time  `json:"created_at"`
+	AttachedAt     *time.Time `json:"attached_at"`
+	DetachedAt     *time.Time `json:"detached_at"`
+	DetachedByName *string    `json:"detached_by_name"`
+}
+
+type FinanceExpenseCategory struct {
+	ID          string     `json:"id"`
+	Name        string     `json:"name"`
+	InputCredit string     `json:"input_credit"`
+	Position    int32      `json:"position"`
+	ArchivedAt  *time.Time `json:"archived_at"`
+}
+
+type FinanceExpenseShare struct {
+	ExpenseID   string `json:"expense_id"`
+	PartnerID   string `json:"partner_id"`
+	Position    int32  `json:"position"`
+	Weight      int64  `json:"weight"`
+	AmountPaise int64  `json:"amount_paise"`
+}
+
 type FinanceInvoice struct {
 	ID              string      `json:"id"`
 	Status          string      `json:"status"`
@@ -1142,6 +1340,68 @@ type FinanceInvoiceLine struct {
 	SgstPaise      int64   `json:"sgst_paise"`
 	IgstPaise      int64   `json:"igst_paise"`
 	TotalPaise     int64   `json:"total_paise"`
+	Barcode        string  `json:"barcode"`
+}
+
+type FinancePartner struct {
+	ID            string     `json:"id"`
+	StaffUserID   *string    `json:"staff_user_id"`
+	Name          string     `json:"name"`
+	ShareBp       int32      `json:"share_bp"`
+	Active        bool       `json:"active"`
+	Position      int32      `json:"position"`
+	JoinedAt      time.Time  `json:"joined_at"`
+	LeftAt        *time.Time `json:"left_at"`
+	UpdatedByName string     `json:"updated_by_name"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
+type FinancePartnerSet struct {
+	ID        int16      `json:"id"`
+	Revision  int32      `json:"revision"`
+	Equal     bool       `json:"equal"`
+	UpdatedAt *time.Time `json:"updated_at"`
+}
+
+type FinanceRazorpayPayout struct {
+	ID          string    `json:"id"`
+	Mode        string    `json:"mode"`
+	AmountPaise int64     `json:"amount_paise"`
+	Status      string    `json:"status"`
+	Utr         string    `json:"utr"`
+	CreatedAt   time.Time `json:"created_at"`
+	FetchedAt   time.Time `json:"fetched_at"`
+}
+
+type FinanceRazorpayRow struct {
+	Mode           string     `json:"mode"`
+	Type           string     `json:"type"`
+	EntityID       string     `json:"entity_id"`
+	DebitPaise     int64      `json:"debit_paise"`
+	CreditPaise    int64      `json:"credit_paise"`
+	AmountPaise    int64      `json:"amount_paise"`
+	FeePaise       int64      `json:"fee_paise"`
+	TaxPaise       int64      `json:"tax_paise"`
+	Settled        bool       `json:"settled"`
+	SettlementID   *string    `json:"settlement_id"`
+	SettlementUtr  string     `json:"settlement_utr"`
+	OrderID        string     `json:"order_id"`
+	PaymentID      string     `json:"payment_id"`
+	Method         string     `json:"method"`
+	CreatedAt      time.Time  `json:"created_at"`
+	SettledAt      *time.Time `json:"settled_at"`
+	ReviewedByName *string    `json:"reviewed_by_name"`
+	ReviewedAt     *time.Time `json:"reviewed_at"`
+	FetchedAt      time.Time  `json:"fetched_at"`
+}
+
+type FinanceRazorpaySync struct {
+	ID            int32      `json:"id"`
+	FirstLiveOkAt *time.Time `json:"first_live_ok_at"`
+	LastOkAt      *time.Time `json:"last_ok_at"`
+	LastTryAt     *time.Time `json:"last_try_at"`
+	LastProblem   string     `json:"last_problem"`
+	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
 type FinanceSellerProfile struct {
@@ -1180,6 +1440,23 @@ type FinanceSellerSignature struct {
 	CreatedBy     *string   `json:"created_by"`
 	CreatedByName string    `json:"created_by_name"`
 	CreatedAt     time.Time `json:"created_at"`
+}
+
+type FinanceSettlement struct {
+	ID            string      `json:"id"`
+	Status        string      `json:"status"`
+	FromPartner   string      `json:"from_partner"`
+	ToPartner     string      `json:"to_partner"`
+	AmountPaise   int64       `json:"amount_paise"`
+	PaidOn        pgtype.Date `json:"paid_on"`
+	PaymentMode   string      `json:"payment_mode"`
+	Note          string      `json:"note"`
+	CreatedBy     *string     `json:"created_by"`
+	CreatedByName string      `json:"created_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	DeletedByName *string     `json:"deleted_by_name"`
+	DeletedAt     *time.Time  `json:"deleted_at"`
+	DeleteReason  *string     `json:"delete_reason"`
 }
 
 type OpsCancelRequestAlert struct {

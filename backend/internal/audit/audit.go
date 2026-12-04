@@ -79,6 +79,7 @@ const (
 	ActionVaultDeleted             = "vault.deleted"
 	ActionVaultRevealed            = "vault.revealed"
 	ActionIntegrationSaved         = "integration.saved"
+	ActionAIBotChanged             = "ai_bot.changed"
 	ActionIntegrationTested        = "integration.tested"
 	// ActionPaymentsSwitched is the payments switch moving between the simulator, Razorpay test and live.
 	ActionPaymentsSwitched = "payments.switched"
@@ -129,6 +130,16 @@ const (
 	ActionLookReordered = "look.reordered"
 	ActionLookPins      = "look.pins_updated"
 	ActionLookDeleted   = "look.deleted"
+	// Size charts (Phase 4): live when saved, shared by many products.
+	ActionSizeChartCreated = "size_chart.created"
+	ActionSizeChartUpdated = "size_chart.updated"
+	ActionSizeChartDeleted = "size_chart.deleted"
+	// Redeem codes (Phase 7): live when saved, never deleted, only switched off.
+	ActionDiscountCodeCreated  = "discount_code.created"
+	ActionDiscountCodeUpdated  = "discount_code.updated"
+	ActionDiscountCodeSwitched = "discount_code.switched"
+	// ActionDiscountBatchDownloaded is a batch's codes downloaded (7e2): they are money, so who took them is kept.
+	ActionDiscountBatchDownloaded = "discount_code.batch_downloaded"
 )
 
 // ActionBarcodeGiven is a size getting its barcode: typed, scanned or made in-house (S17a).
@@ -176,9 +187,20 @@ const (
 	ActionLeadDeleted = "lead.deleted"
 	ActionLeadsExport = "leads.exported"
 	// Seller details on invoices.
-	ActionSellerSaved    = "seller.saved"
-	ActionDeliverySaved  = "delivery.saved"
-	ActionSignatureAdded = "seller.signature_added"
+	ActionSellerSaved = "seller.saved"
+	// ActionPartnersSet is the owner choosing the partners and their shares (Phase 9a).
+	ActionPartnersSet = "partners.set"
+	// Expenses (Phase 9b): added, changed, and deleted with a reason (never removed).
+	ActionExpenseAdded   = "expense.added"
+	ActionExpenseEdited  = "expense.edited"
+	ActionExpenseDeleted = "expense.deleted"
+	// Settling up between partners (Phase 9d).
+	ActionSettlementRecorded = "settlement.recorded"
+	ActionSettlementDeleted  = "settlement.deleted"
+	// Razorpay payouts (Phase 10): a row that needed a look, looked at.
+	ActionPayoutRowReviewed = "payout.row_reviewed"
+	ActionDeliverySaved     = "delivery.saved"
+	ActionSignatureAdded    = "seller.signature_added"
 	// GST invoices.
 	ActionInvoiceDraftSaved       = "invoice.draft_saved"
 	ActionInvoiceIssued           = "invoice.issued"
@@ -234,10 +256,17 @@ const (
 	EntityTrending    = "trending"
 	EntityLook        = "look"
 	EntitySeller      = "seller"
+	EntityPartners    = "partners"
+	EntityExpense     = "expense"
+	EntitySettlement  = "settlement"
+	EntityRazorpayRow = "razorpay_row"
 	EntityDelivery    = "delivery"
 	EntityInvoice     = "invoice"
 	EntityAnalytics   = "analytics"
 	EntityBatch       = "batch"
+	EntityAIBot       = "ai_bot"
+	EntitySizeChart   = "size_chart"
+	EntityDiscount    = "discount_code"
 )
 
 // Entry is one thing that happened.

@@ -11,6 +11,227 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const searchCreators = `-- name: SearchCreators :many
+SELECT min(c.creator)::text AS name, count(*)::int AS codes
+FROM catalog.discount_codes c
+WHERE c.creator IS NOT NULL
+  AND (c.creator ILIKE '%' || $1::text || '%' ESCAPE '\' OR word_similarity($2::text, c.creator) >= 0.45)
+GROUP BY lower(c.creator)
+ORDER BY (lower(min(c.creator)) = lower($2::text)) DESC, lower(min(c.creator))
+LIMIT $3::int
+`
+
+type SearchCreatorsParams struct {
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchCreatorsRow struct {
+	Name  string `json:"name"`
+	Codes int32  `json:"codes"`
+}
+
+// Creators by name (Phase 7e): each name once, however it was typed, with how many codes carry it.
+func (q *Queries) SearchCreators(ctx context.Context, arg SearchCreatorsParams) ([]SearchCreatorsRow, error) {
+	rows, err := q.db.Query(ctx, searchCreators, arg.Pattern, arg.Q, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchCreatorsRow{}
+	for rows.Next() {
+		var i SearchCreatorsRow
+		if err := rows.Scan(&i.Name, &i.Codes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchDiscountCodes = `-- name: SearchDiscountCodes :many
+SELECT x.id, x.code, x.kind, x.value, x.active, x.creator, x.batch_size FROM (
+  SELECT c.id::text AS id, c.code, c.kind, c.value, c.active, COALESCE(c.creator, '')::text AS creator, COALESCE(c.batch_size, 0)::int AS batch_size
+  FROM catalog.discount_codes c
+  WHERE c.code ILIKE '%' || $1::text || '%' ESCAPE '\'
+     OR word_similarity(upper($2::text), c.code) >= 0.5
+  UNION ALL
+  SELECT c.id::text, b.code, c.kind, c.value, c.active, COALESCE(c.creator, '')::text, 0
+  FROM catalog.discount_batch_codes b JOIN catalog.discount_codes c ON c.id = b.offer_id
+  WHERE b.code = upper($2::text)
+) x
+ORDER BY (x.code = upper($2::text)) DESC, x.active DESC, x.code
+LIMIT $3::int
+`
+
+type SearchDiscountCodesParams struct {
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchDiscountCodesRow struct {
+	ID        string `json:"id"`
+	Code      string `json:"code"`
+	Kind      string `json:"kind"`
+	Value     int32  `json:"value"`
+	Active    bool   `json:"active"`
+	Creator   string `json:"creator"`
+	BatchSize int32  `json:"batch_size"`
+}
+
+// Redeem codes by the code (Phase 7e), on first, with what each gives and its creator.
+// A code of a batch (7e2) finds its offer, named by the code that was typed, so "my code does not work" is one search.
+func (q *Queries) SearchDiscountCodes(ctx context.Context, arg SearchDiscountCodesParams) ([]SearchDiscountCodesRow, error) {
+	rows, err := q.db.Query(ctx, searchDiscountCodes, arg.Pattern, arg.Q, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchDiscountCodesRow{}
+	for rows.Next() {
+		var i SearchDiscountCodesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Kind,
+			&i.Value,
+			&i.Active,
+			&i.Creator,
+			&i.BatchSize,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchExpenses = `-- name: SearchExpenses :many
+SELECT e.id::text AS id, e.vendor_name, e.expense_date, e.total_paise, c.name AS category_name
+FROM finance.expenses e
+JOIN finance.expense_categories c ON c.id = e.category_id
+WHERE e.status = 'recorded'
+  AND (e.vendor_name ILIKE '%' || $1::text || '%' ESCAPE '\'
+       OR word_similarity($2::text, e.vendor_name) >= 0.5
+       OR COALESCE(e.bill_number, '') ILIKE '%' || $1::text || '%' ESCAPE '\'
+       OR ($3::bigint > 0 AND e.total_paise = $3::bigint))
+ORDER BY e.expense_date DESC, e.created_at DESC
+LIMIT $4::int
+`
+
+type SearchExpensesParams struct {
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Amount  int64  `json:"amount"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchExpensesRow struct {
+	ID           string      `json:"id"`
+	VendorName   string      `json:"vendor_name"`
+	ExpenseDate  pgtype.Date `json:"expense_date"`
+	TotalPaise   int64       `json:"total_paise"`
+	CategoryName string      `json:"category_name"`
+}
+
+// Expenses (Phase 9b) by vendor (close spellings too), bill number or exact amount, newest first; deleted ones never.
+func (q *Queries) SearchExpenses(ctx context.Context, arg SearchExpensesParams) ([]SearchExpensesRow, error) {
+	rows, err := q.db.Query(ctx, searchExpenses,
+		arg.Pattern,
+		arg.Q,
+		arg.Amount,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchExpensesRow{}
+	for rows.Next() {
+		var i SearchExpensesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VendorName,
+			&i.ExpenseDate,
+			&i.TotalPaise,
+			&i.CategoryName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchInvoices = `-- name: SearchInvoices :many
+SELECT i.id::text AS id, COALESCE(i.number, '')::text AS number, i.status, i.buyer_name, COALESCE(i.reference, '')::text AS reference,
+       i.total_paise, i.invoice_date
+FROM finance.invoices i
+WHERE i.status <> 'discarded'
+  AND (i.number ILIKE '%' || $1::text || '%' ESCAPE '\'
+    OR i.reference ILIKE '%' || $1::text || '%' ESCAPE '\'
+    OR i.buyer_name ILIKE '%' || $1::text || '%' ESCAPE '\'
+    OR word_similarity($2::text, i.buyer_name) >= 0.5)
+ORDER BY COALESCE(i.number = $2::text, false) DESC, (i.status = 'issued') DESC, i.created_at DESC
+LIMIT $3::int
+`
+
+type SearchInvoicesParams struct {
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchInvoicesRow struct {
+	ID          string      `json:"id"`
+	Number      string      `json:"number"`
+	Status      string      `json:"status"`
+	BuyerName   string      `json:"buyer_name"`
+	Reference   string      `json:"reference"`
+	TotalPaise  int64       `json:"total_paise"`
+	InvoiceDate pgtype.Date `json:"invoice_date"`
+}
+
+// Invoices by number (a scanned invoice, or part of one), reference or buyer (Phase 3, step 3c1). Issued ones first.
+func (q *Queries) SearchInvoices(ctx context.Context, arg SearchInvoicesParams) ([]SearchInvoicesRow, error) {
+	rows, err := q.db.Query(ctx, searchInvoices, arg.Pattern, arg.Q, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchInvoicesRow{}
+	for rows.Next() {
+		var i SearchInvoicesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Status,
+			&i.BuyerName,
+			&i.Reference,
+			&i.TotalPaise,
+			&i.InvoiceDate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchOrders = `-- name: SearchOrders :many
 SELECT o.id::text AS id, o.number, o.status, o.total_paise, o.created_at,
        CASE WHEN $1::bool THEN COALESCE(o.ship_name, '') ELSE '' END::text AS shopper,
@@ -180,6 +401,55 @@ func (q *Queries) SearchProducts(ctx context.Context, arg SearchProductsParams) 
 			&i.Status,
 			&i.SellState,
 			&i.Score,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchSizeCharts = `-- name: SearchSizeCharts :many
+SELECT c.id::text AS id, c.name, c.kind,
+       (SELECT count(*) FROM catalog.products p WHERE p.size_chart_id = c.id AND p.deleted_at IS NULL)::int AS products
+FROM catalog.size_charts c
+WHERE c.name ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR word_similarity($2::text, c.name) >= 0.5
+ORDER BY (lower(c.name) = lower($2::text)) DESC, lower(c.name)
+LIMIT $3::int
+`
+
+type SearchSizeChartsParams struct {
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchSizeChartsRow struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Products int32  `json:"products"`
+}
+
+// Size charts by name (Phase 4, step 4a), with how many products use each.
+func (q *Queries) SearchSizeCharts(ctx context.Context, arg SearchSizeChartsParams) ([]SearchSizeChartsRow, error) {
+	rows, err := q.db.Query(ctx, searchSizeCharts, arg.Pattern, arg.Q, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchSizeChartsRow{}
+	for rows.Next() {
+		var i SearchSizeChartsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.Products,
 		); err != nil {
 			return nil, err
 		}

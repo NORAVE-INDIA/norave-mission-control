@@ -84,7 +84,7 @@ LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
 -- name: OrderGet :one
 SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.customer_id::text, '')::text AS customer_id, o.status,
-       o.subtotal_paise, o.shipping_paise, o.discount_paise, o.total_paise,
+       o.subtotal_paise, o.shipping_paise, o.discount_paise, o.total_paise, COALESCE(o.code, '')::text AS code,
        COALESCE(o.ship_name, '')::text AS ship_name, COALESCE(o.ship_phone, '')::text AS ship_phone,
        COALESCE(o.ship_line1, '')::text AS ship_line1, COALESCE(o.ship_line2, '')::text AS ship_line2,
        COALESCE(o.ship_landmark, '')::text AS ship_landmark, COALESCE(o.ship_city, '')::text AS ship_city,
@@ -99,13 +99,18 @@ FROM commerce.orders o
 WHERE o.id = sqlc.arg(id)::uuid;
 
 -- name: OrderLines :many
-SELECT l.id::text AS id, l.product_name, l.sku, l.size, l.colour, l.unit_price_paise, l.quantity, l.line_total_paise,
+SELECT l.id::text AS id, l.product_name, l.sku, l.size, l.colour, l.unit_price_paise, l.quantity, l.line_total_paise, l.discount_paise,
        COALESCE(l.batch_id::text, '')::text AS batch_id, COALESCE(b.number, 0)::int AS batch_number, l.dispatch_by,
        COALESCE(l.piece_nos, '{}')::int[] AS piece_nos,
        -- A pre-order piece can be packed once its batch has arrived; a Ready to ship piece always can.
-       (b.id IS NULL OR b.state IN ('ready', 'dispatched'))::bool AS arrived
+       (b.id IS NULL OR b.state IN ('ready', 'dispatched'))::bool AS arrived,
+       -- The size's barcode now, so packing can check each piece by scanning (Phase 3); empty when it has none.
+       COALESCE(bc.code, '')::text AS barcode,
+       -- Every code the size ever had, so a piece still wearing a replaced label is accepted too.
+       COALESCE((SELECT array_agg(x.code ORDER BY x.code) FROM catalog.barcodes x WHERE x.variant_id = l.variant_id), '{}')::text[] AS barcodes
 FROM commerce.order_lines l
 LEFT JOIN catalog.batches b ON b.id = l.batch_id
+LEFT JOIN catalog.barcodes bc ON bc.variant_id = l.variant_id AND bc.status = 'active'
 WHERE l.order_id = sqlc.arg(order_id)::uuid
 ORDER BY l.created_at, l.id;
 
@@ -238,7 +243,7 @@ VALUES (sqlc.arg(order_id)::uuid, sqlc.arg(body)::text, sqlc.narg(created_by)::u
 -- name: OrderInvoiceLines :many
 -- What an order's invoice is made of (13c-1): each line as bought, with its product's HSN, GST rule and unit today.
 -- The price is the one paid (kept on the line); the tax rule comes from the product, as on a hand made invoice.
-SELECT l.product_name, l.sku, l.size, l.colour, l.unit_price_paise, l.quantity,
+SELECT l.product_name, l.sku, l.size, l.colour, l.unit_price_paise, l.quantity, l.discount_paise,
        COALESCE(l.piece_nos, '{}')::int[] AS piece_nos, COALESCE(b.number, 0)::int AS batch_number,
        COALESCE(v.product_id::text, '')::text AS product_id, l.variant_id::text AS variant_id,
        p.hsn_code, p.gst_rate_bp, p.gst_over_rate_bp, p.gst_band_limit_paise, p.net_quantity_unit

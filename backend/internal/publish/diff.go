@@ -72,6 +72,12 @@ func shown(f Field, snap map[string]any) any {
 		}
 		return "No"
 	case []any:
+		// A list kept as one text field (product details and questions) shows its plain lines.
+		if f.Kind == KindText && f.NamesKey != "" {
+			if n, ok := snap[f.NamesKey].(string); ok {
+				return n
+			}
+		}
 		if f.Kind == KindList && f.NamesKey != "" {
 			names, _ := snap[f.NamesKey].(map[string]any)
 			out := make([]any, 0, len(t))

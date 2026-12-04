@@ -213,3 +213,10 @@ UPDATE catalog.variants SET status = sqlc.arg(status) WHERE id = sqlc.arg(id);
 -- name: VariantProductID :one
 -- The product a variant belongs to, read without a lock, so the product can be locked before the variant.
 SELECT product_id FROM catalog.variants WHERE id = $1;
+
+-- name: SizesWithStockOf :many
+-- The live sizes of these products that hold stock: a stock count offers the ones not scanned, to count as none.
+SELECT v.id, v.sku, v.size, v.colour, v.stock_on_hand, p.name AS product_name
+FROM catalog.variants v JOIN catalog.products p ON p.id = v.product_id
+WHERE v.product_id = ANY(sqlc.arg(product_ids)::uuid[]) AND v.status = 'active' AND v.stock_on_hand > 0 AND p.deleted_at IS NULL
+ORDER BY p.name, v.position, v.id;

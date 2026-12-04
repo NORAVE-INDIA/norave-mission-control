@@ -52,3 +52,65 @@ WHERE c.anonymised_at IS NULL
        OR (sqlc.arg(digits)::text <> '' AND c.phone LIKE '%' || sqlc.arg(digits)::text || '%'))
 ORDER BY score DESC, c.created_at DESC
 LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchInvoices :many
+-- Invoices by number (a scanned invoice, or part of one), reference or buyer (Phase 3, step 3c1). Issued ones first.
+SELECT i.id::text AS id, COALESCE(i.number, '')::text AS number, i.status, i.buyer_name, COALESCE(i.reference, '')::text AS reference,
+       i.total_paise, i.invoice_date
+FROM finance.invoices i
+WHERE i.status <> 'discarded'
+  AND (i.number ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+    OR i.reference ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+    OR i.buyer_name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+    OR word_similarity(sqlc.arg(q)::text, i.buyer_name) >= 0.5)
+ORDER BY COALESCE(i.number = sqlc.arg(q)::text, false) DESC, (i.status = 'issued') DESC, i.created_at DESC
+LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchSizeCharts :many
+-- Size charts by name (Phase 4, step 4a), with how many products use each.
+SELECT c.id::text AS id, c.name, c.kind,
+       (SELECT count(*) FROM catalog.products p WHERE p.size_chart_id = c.id AND p.deleted_at IS NULL)::int AS products
+FROM catalog.size_charts c
+WHERE c.name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+   OR word_similarity(sqlc.arg(q)::text, c.name) >= 0.5
+ORDER BY (lower(c.name) = lower(sqlc.arg(q)::text)) DESC, lower(c.name)
+LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchDiscountCodes :many
+-- Redeem codes by the code (Phase 7e), on first, with what each gives and its creator.
+-- A code of a batch (7e2) finds its offer, named by the code that was typed, so "my code does not work" is one search.
+SELECT x.id, x.code, x.kind, x.value, x.active, x.creator, x.batch_size FROM (
+  SELECT c.id::text AS id, c.code, c.kind, c.value, c.active, COALESCE(c.creator, '')::text AS creator, COALESCE(c.batch_size, 0)::int AS batch_size
+  FROM catalog.discount_codes c
+  WHERE c.code ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+     OR word_similarity(upper(sqlc.arg(q)::text), c.code) >= 0.5
+  UNION ALL
+  SELECT c.id::text, b.code, c.kind, c.value, c.active, COALESCE(c.creator, '')::text, 0
+  FROM catalog.discount_batch_codes b JOIN catalog.discount_codes c ON c.id = b.offer_id
+  WHERE b.code = upper(sqlc.arg(q)::text)
+) x
+ORDER BY (x.code = upper(sqlc.arg(q)::text)) DESC, x.active DESC, x.code
+LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchCreators :many
+-- Creators by name (Phase 7e): each name once, however it was typed, with how many codes carry it.
+SELECT min(c.creator)::text AS name, count(*)::int AS codes
+FROM catalog.discount_codes c
+WHERE c.creator IS NOT NULL
+  AND (c.creator ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\' OR word_similarity(sqlc.arg(q)::text, c.creator) >= 0.45)
+GROUP BY lower(c.creator)
+ORDER BY (lower(min(c.creator)) = lower(sqlc.arg(q)::text)) DESC, lower(min(c.creator))
+LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchExpenses :many
+-- Expenses (Phase 9b) by vendor (close spellings too), bill number or exact amount, newest first; deleted ones never.
+SELECT e.id::text AS id, e.vendor_name, e.expense_date, e.total_paise, c.name AS category_name
+FROM finance.expenses e
+JOIN finance.expense_categories c ON c.id = e.category_id
+WHERE e.status = 'recorded'
+  AND (e.vendor_name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+       OR word_similarity(sqlc.arg(q)::text, e.vendor_name) >= 0.5
+       OR COALESCE(e.bill_number, '') ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+       OR (sqlc.arg(amount)::bigint > 0 AND e.total_paise = sqlc.arg(amount)::bigint))
+ORDER BY e.expense_date DESC, e.created_at DESC
+LIMIT sqlc.arg(lim)::int;

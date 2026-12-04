@@ -164,3 +164,9 @@ ON CONFLICT (invoice_id) DO NOTHING;
 SELECT i.id FROM finance.invoices i
 WHERE lower(i.reference) = lower(sqlc.arg(reference)::text) AND i.status = 'issued' AND i.source = 'order'
   AND NOT EXISTS (SELECT 1 FROM finance.invoice_copies c WHERE c.invoice_id = i.id);
+
+-- name: CopyLineBarcodes :exec
+-- Copies each line's size barcode onto the line, just before the invoice is issued (Phase 3).
+UPDATE finance.invoice_lines l SET barcode = b.code
+  FROM catalog.barcodes b
+ WHERE l.invoice_id = sqlc.arg(invoice_id) AND b.variant_id = l.variant_id AND b.status = 'active';

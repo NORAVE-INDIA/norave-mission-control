@@ -80,12 +80,14 @@ func (in Input) PlaceOfSupply() string {
 // Line is a saved line with what the engine worked out.
 type Line struct {
 	LineInput
-	RateApplied  int   `json:"rate_applied_bp"`
-	TaxablePaise int64 `json:"taxable_paise"`
-	CGSTPaise    int64 `json:"cgst_paise"`
-	SGSTPaise    int64 `json:"sgst_paise"`
-	IGSTPaise    int64 `json:"igst_paise"`
-	TotalPaise   int64 `json:"total_paise"`
+	// Barcode is the size's barcode copied when the invoice was issued ("" before Phase 3 or for a size without one).
+	Barcode      string `json:"barcode"`
+	RateApplied  int    `json:"rate_applied_bp"`
+	TaxablePaise int64  `json:"taxable_paise"`
+	CGSTPaise    int64  `json:"cgst_paise"`
+	SGSTPaise    int64  `json:"sgst_paise"`
+	IGSTPaise    int64  `json:"igst_paise"`
+	TotalPaise   int64  `json:"total_paise"`
 }
 
 // Event is one entry in an invoice's own history.

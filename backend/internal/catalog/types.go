@@ -133,6 +133,10 @@ type Product struct {
 	CareName           string            `json:"care_name"`
 	CarePhone          string            `json:"care_phone"`
 	CareEmail          string            `json:"care_email"`
+	Details            []Detail          `json:"details"`
+	Questions          []Question        `json:"questions"`
+	SizeChartID        *string           `json:"size_chart_id"`
+	FitNote            string            `json:"fit_note"`
 	Version            int               `json:"version"`
 	FirstPublishedAt   *time.Time        `json:"first_published_at"`
 	PublishedVersion   int               `json:"published_version"`
@@ -282,6 +286,8 @@ type CollectionProduct struct {
 	ImageURL   *string `json:"image_url"`
 	StockState string  `json:"stock_state"`
 	Position   int     `json:"position"`
+	// Status is the product's own state (active means on the store); the AI writer names only live pieces.
+	Status string `json:"status"`
 }
 
 // CollectionCover is the picture of a collection.

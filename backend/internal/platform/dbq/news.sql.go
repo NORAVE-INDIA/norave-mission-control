@@ -289,6 +289,189 @@ func (q *Queries) NewsCancelRequests(ctx context.Context, arg NewsCancelRequests
 	return items, nil
 }
 
+const newsCodesNearlyUsed = `-- name: NewsCodesNearlyUsed :many
+WITH c AS (
+  SELECT id, code, max_uses, LEAST(ceil(max_uses * 0.8)::int, max_uses - 1) AS mark
+  FROM catalog.discount_codes
+  WHERE active AND max_uses >= 3 AND batch_size IS NULL -- a batch's limit is per code, so it is never "nearly used up"
+), u AS (
+  SELECT o.code_id, o.paid_at, row_number() OVER (PARTITION BY o.code_id ORDER BY o.paid_at, o.id) AS n,
+         count(*) OVER (PARTITION BY o.code_id) AS used
+  FROM commerce.orders o JOIN c ON c.id = o.code_id
+  WHERE o.status IN ('paid', 'packed', 'shipped', 'delivered') AND o.paid_at IS NOT NULL
+    AND ($3::bool OR NOT o.is_test)
+)
+SELECT (c.id::text || '-' || c.max_uses::text)::text AS item_key, c.id::text AS row_id, c.code::text AS code,
+       c.max_uses::int AS max_uses, u.used::int AS used, u.paid_at::timestamptz AS at
+FROM c JOIN u ON u.code_id = c.id AND u.n = c.mark
+WHERE u.paid_at >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'code_nearly_used'
+                    AND s.item_key = c.id::text || '-' || c.max_uses::text)
+ORDER BY u.paid_at DESC
+LIMIT 100
+`
+
+type NewsCodesNearlyUsedParams struct {
+	Since    time.Time `json:"since"`
+	StaffID  string    `json:"staff_id"`
+	WithTest bool      `json:"with_test"`
+}
+
+type NewsCodesNearlyUsedRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Code    string    `json:"code"`
+	MaxUses int32     `json:"max_uses"`
+	Used    int32     `json:"used"`
+	At      time.Time `json:"at"`
+}
+
+// A code that is on, with a limit of 3 uses or more, reaching 80 percent of it (never the last use: that is "used up",
+// not "nearly"), at the paid order that took it there (Phase 7e). Keyed by the code and its limit, so raising the limit
+// later tells again at the new mark. Only limited codes that are on are read.
+func (q *Queries) NewsCodesNearlyUsed(ctx context.Context, arg NewsCodesNearlyUsedParams) ([]NewsCodesNearlyUsedRow, error) {
+	rows, err := q.db.Query(ctx, newsCodesNearlyUsed, arg.Since, arg.StaffID, arg.WithTest)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsCodesNearlyUsedRow{}
+	for rows.Next() {
+		var i NewsCodesNearlyUsedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Code,
+			&i.MaxUses,
+			&i.Used,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsCreatorCodesUsed = `-- name: NewsCreatorCodesUsed :many
+SELECT o.number::text AS item_key, c.id::text AS row_id, COALESCE(o.code, c.code)::text AS code, c.creator::text AS creator,
+       o.paid_at::timestamptz AS at
+FROM commerce.orders o
+LEFT JOIN catalog.discount_batch_codes b ON b.id = o.code_id
+JOIN catalog.discount_codes c ON c.id = COALESCE(b.offer_id, o.code_id) AND c.creator IS NOT NULL
+WHERE o.status IN ('paid', 'packed', 'shipped', 'delivered') AND o.paid_at >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'creator_code_used' AND s.item_key = o.number::text)
+ORDER BY o.paid_at DESC
+LIMIT 100
+`
+
+type NewsCreatorCodesUsedParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsCreatorCodesUsedRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Code    string    `json:"code"`
+	Creator string    `json:"creator"`
+	At      time.Time `json:"at"`
+}
+
+// An order paid with a creator's code (Phase 7e): one item per order, on the code's row in Discounts.
+func (q *Queries) NewsCreatorCodesUsed(ctx context.Context, arg NewsCreatorCodesUsedParams) ([]NewsCreatorCodesUsedRow, error) {
+	rows, err := q.db.Query(ctx, newsCreatorCodesUsed, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsCreatorCodesUsedRow{}
+	for rows.Next() {
+		var i NewsCreatorCodesUsedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Code,
+			&i.Creator,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsExpenseShares = `-- name: NewsExpenseShares :many
+SELECT e.id::text AS item_key, e.id::text AS row_id, e.vendor_name, s.amount_paise::bigint AS amount_paise,
+       payer.name AS payer_name, e.created_at::timestamptz AS at
+FROM finance.expense_shares s
+JOIN finance.partners me ON me.id = s.partner_id
+JOIN finance.expenses e ON e.id = s.expense_id
+JOIN finance.partners payer ON payer.id = e.paid_by_partner
+WHERE me.staff_user_id = $1::uuid
+  AND e.status = 'recorded' AND e.paid_by = 'partner' AND e.paid_by_partner <> s.partner_id AND s.amount_paise > 0
+  AND e.created_at >= $2::timestamptz
+  AND e.created_by IS DISTINCT FROM $1::uuid
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
+                  WHERE n.staff_id = $1::uuid AND n.kind = 'expense_share' AND n.item_key = e.id::text)
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsExpenseSharesParams struct {
+	StaffID string    `json:"staff_id"`
+	Since   time.Time `json:"since"`
+}
+
+type NewsExpenseSharesRow struct {
+	ItemKey     string    `json:"item_key"`
+	RowID       string    `json:"row_id"`
+	VendorName  string    `json:"vendor_name"`
+	AmountPaise int64     `json:"amount_paise"`
+	PayerName   string    `json:"payer_name"`
+	At          time.Time `json:"at"`
+}
+
+// Phase 9d: an expense another partner paid, in which the person asking (a partner) has a share. Not the payer's own,
+// not one the person added, and only while it is recorded.
+func (q *Queries) NewsExpenseShares(ctx context.Context, arg NewsExpenseSharesParams) ([]NewsExpenseSharesRow, error) {
+	rows, err := q.db.Query(ctx, newsExpenseShares, arg.StaffID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsExpenseSharesRow{}
+	for rows.Next() {
+		var i NewsExpenseSharesRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.VendorName,
+			&i.AmountPaise,
+			&i.PayerName,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsListJoins = `-- name: NewsListJoins :many
 WITH j AS (
   SELECT j.list_kind, j.list_id, (j.joined_at AT TIME ZONE 'Asia/Kolkata')::date AS day, count(*)::int AS people, max(j.joined_at) AS at
@@ -584,6 +767,55 @@ func (q *Queries) NewsParcelsLong(ctx context.Context, arg NewsParcelsLongParams
 			&i.ItemKey,
 			&i.RowID,
 			&i.Number,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsPeopleForgotten = `-- name: NewsPeopleForgotten :many
+SELECT f.id::text AS item_key, f.id::text AS row_id, f.outcome::text AS outcome, f.at::timestamptz AS at
+FROM commerce.forget_requests f
+WHERE f.at >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
+                  WHERE n.staff_id = $2::uuid AND n.kind = 'people_forgotten' AND n.item_key = f.id::text)
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsPeopleForgottenParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsPeopleForgottenRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Outcome string    `json:"outcome"`
+	At      time.Time `json:"at"`
+}
+
+// Phase 6c: a customer deleted their account on the store (removed, or anonymised as orders stay for GST). The record
+// names nobody, so the news says only that it happened and how.
+func (q *Queries) NewsPeopleForgotten(ctx context.Context, arg NewsPeopleForgottenParams) ([]NewsPeopleForgottenRow, error) {
+	rows, err := q.db.Query(ctx, newsPeopleForgotten, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsPeopleForgottenRow{}
+	for rows.Next() {
+		var i NewsPeopleForgottenRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Outcome,
 			&i.At,
 		); err != nil {
 			return nil, err

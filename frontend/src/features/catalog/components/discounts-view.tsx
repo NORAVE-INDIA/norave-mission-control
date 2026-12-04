@@ -1,0 +1,155 @@
+"use client";
+
+import { BadgePercent, Plus } from "lucide-react";
+import { useState } from "react";
+
+import { ChoiceToggle } from "@/components/shared/choice-toggle";
+import { EmptyState } from "@/components/shared/empty-state";
+import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
+import { PageHeader } from "@/components/shared/page-header";
+import { Button } from "@/components/ui/button";
+import { useListParams } from "@/features/amazon/lib/use-list-params";
+import { useSession } from "@/features/auth/components/session-provider";
+import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
+import { errorMessage } from "@/lib/api/client";
+
+import { type DiscountCode, useDiscountCode, useDiscountCodes } from "../api/discounts";
+import { codeCovers, codeGives, codeLimits, codeState, codeUses } from "../lib/discount";
+import { CreatorsView } from "./creators-view";
+import { DiscountSheet } from "./discount-sheet";
+
+/** A code as the list names it: a batch by how its codes start (7e2). */
+function codeName(c: DiscountCode): string {
+  return c.batch_size ? `${c.code}-…` : c.code;
+}
+
+function StateCell({ code }: { code: DiscountCode }) {
+  const s = codeState(code, new Date());
+  return <span className={s.on ? "text-sm text-foreground" : "text-sm text-muted-foreground"}>{s.label}</span>;
+}
+
+const COLUMNS: Column<DiscountCode>[] = [
+  {
+    id: "code",
+    header: "Code",
+    cell: (c) => (
+      <span className="inline-flex items-center gap-2 font-mono text-sm tracking-wide text-foreground">
+        {codeName(c)}
+        <RowDot tab="/discounts" row={c.id} />
+      </span>
+    ),
+  },
+  { id: "gives", header: "Gives", cell: (c) => <span className="text-sm">{codeGives(c)}</span> },
+  { id: "covers", header: "Covers", cell: (c) => <span className="text-sm">{codeCovers(c)}</span> },
+  { id: "limits", header: "Limits", cell: (c) => <span className="text-sm">{codeLimits(c)}</span> },
+  { id: "uses", header: "Used", cell: (c) => <span className="text-sm tabular-nums">{codeUses(c)}</span> },
+  { id: "state", header: "Now", cell: (c) => <StateCell code={c} /> },
+  { id: "creator", header: "Creator", cell: (c) => <span className="text-sm">{c.creator || "The house"}</span> },
+];
+
+/** A code on a phone: the whole card opens it (the table's rows do the same on wider screens). */
+function CodeCard({ code, onOpen }: { code: DiscountCode; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} className="grid w-full gap-1 text-left">
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="inline-flex items-center gap-2 font-mono text-sm tracking-wide text-foreground">
+          {codeName(code)}
+          <RowDot tab="/discounts" row={code.id} />
+        </span>
+        <StateCell code={code} />
+      </span>
+      <span className="text-sm text-foreground">{codeGives(code)}, {codeCovers(code).toLowerCase()}</span>
+      <span className="text-xs text-muted-foreground">{codeUses(code)}{code.creator ? `, ${code.creator}` : ""}</span>
+    </button>
+  );
+}
+
+/**
+ * A code opened from the list: read again with what it covers, named, then edited. Keyed by the code only, so
+ * switching it on or off (a new version) keeps what is typed and the next save goes over the new version.
+ */
+function OpenCode({ id, listed, editable, onClose }: { id: string; listed?: DiscountCode; editable: boolean; onClose: () => void }) {
+  const detail = useDiscountCode(id);
+  if (detail.error) {
+    // A link to a code that is not there (or not readable) says so, with a way back to the list.
+    return (
+      <p role="alert" className="mt-4 flex flex-wrap items-center gap-x-3 text-sm text-danger">
+        {errorMessage(detail.error)}
+        <Button type="button" variant="link" className="h-11 px-0 sm:h-9" onClick={onClose}>
+          Back to the codes
+        </Button>
+      </p>
+    );
+  }
+  // Waits for the list too, so the sheet never says "Not used yet" of a used code for a moment.
+  if (!detail.data || !listed) return null;
+  // Uses and sales come with the list; the code itself is read again with what it covers.
+  const code = { ...detail.data, uses: listed?.uses ?? 0, sales_paise: listed?.sales_paise };
+  return <DiscountSheet key={code.id} code={code} open editable={editable} onOpenChange={(o) => !o && onClose()} />;
+}
+
+const VIEWS = [
+  { value: "codes", label: "Codes" },
+  { value: "creators", label: "Creators" },
+] as const;
+
+/**
+ * Discounts (Phase 7, steps 7a and 7e): redeem codes, a percent or an amount off the pieces they cover, with how often
+ * each was used; and Creators, the people codes are made for. Live when saved, switched off at once, never deleted.
+ * Owners and admins change them; everyone else reads. The open code and the view live in the address (replaced, not
+ * added, as every list setting is), so search and links can open them.
+ */
+export function DiscountsView() {
+  const { can } = useSession();
+  const editable = can("price.change");
+  const money = can("money.view");
+  const codes = useDiscountCodes();
+  const { params, go } = useListParams();
+  const open = params.get("code");
+  const view = params.get("view") === "creators" ? "creators" : "codes";
+  const only = params.get("creator") ?? "";
+  const setOpen = (id: string | null) => go({ code: id ?? "" });
+  const [making, setMaking] = useState(0);
+  const items = codes.data?.items ?? [];
+  return (
+    <>
+      <PageHeader
+        title="Discounts"
+        description="Codes shoppers type in the bag or arrive with in a link. A code is live as soon as it is saved, and stops the moment it is switched off."
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <MarkAllSeen tab="/discounts" />
+            {editable ? (
+              <Button type="button" className="h-11 gap-2 sm:h-9" onClick={() => setMaking((n) => n + 1)}>
+                <Plus aria-hidden strokeWidth={1.5} />
+                New code
+              </Button>
+            ) : null}
+          </div>
+        }
+      />
+      <ChoiceToggle label="Show" options={VIEWS} value={view} onChange={(v) => go({ view: v === "codes" ? "" : v, creator: "", code: "" })} className="mb-4 max-w-xs" />
+      {!editable ? <p className="mb-4 text-sm text-muted-foreground">Only owners and admins change prices and codes.</p> : null}
+      {codes.isPending ? (
+        <div className="border border-border">
+          <EntityTableSkeleton columns={COLUMNS.length} />
+        </div>
+      ) : codes.error ? (
+        <p role="alert" className="text-sm text-danger">{errorMessage(codes.error)}</p>
+      ) : view === "creators" ? (
+        <CreatorsView codes={items} money={money} only={only} onOpen={setOpen} onShowAll={() => go({ creator: "" })} />
+      ) : codes.data.items.length === 0 ? (
+        <div className="border border-border">
+          <EmptyState icon={BadgePercent} title="No codes yet" text={editable ? "Make the first with New code: a percent or an amount off, for every product or chosen ones." : "Codes appear here once an owner or admin makes one."} />
+        </div>
+      ) : (
+        <>
+          <NewsElsewhere tab="/discounts" shown={items.map((c) => c.id)} onOpen={setOpen} />
+          <EntityTable label="Codes" columns={COLUMNS} rows={codes.data.items} rowKey={(c) => c.id} renderCard={(c) => <CodeCard code={c} onOpen={() => setOpen(c.id)} />} onRowClick={(c) => setOpen(c.id)} />
+        </>
+      )}
+      {open ? <OpenCode id={open} listed={items.find((c) => c.id === open)} editable={editable} onClose={() => setOpen(null)} /> : null}
+      {making > 0 ? <DiscountSheet key={`new-${making}`} code={null} open editable={editable} onOpenChange={(o) => !o && setMaking(0)} /> : null}
+    </>
+  );
+}

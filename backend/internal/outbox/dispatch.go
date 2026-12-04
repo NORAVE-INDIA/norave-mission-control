@@ -23,6 +23,14 @@ type Dispatcher struct {
 	q      *dbq.Queries
 	client *Client // nil when the store calls are not set up
 	jitter func() float64
+	// afterSent runs once per run with the rows the store confirmed (IndexNow on production). Nil does nothing.
+	afterSent func(context.Context, []dbq.OpsOutbox)
+}
+
+// WithAfterSent sets what runs after a run, with the rows the store confirmed in it.
+func (d *Dispatcher) WithAfterSent(f func(context.Context, []dbq.OpsOutbox)) *Dispatcher {
+	d.afterSent = f
+	return d
 }
 
 // NewDispatcher builds a dispatcher. A nil client leaves rows pending and logs a warning.
@@ -53,7 +61,12 @@ func (d *Dispatcher) Dispatch(ctx context.Context, ids []string) {
 // deliverAll sends the rows one by one. When the time is up it stops and gives the rest back without
 // counting an attempt, so they are tried again on the next tick.
 func (d *Dispatcher) deliverAll(ctx context.Context, rows []dbq.OpsOutbox) int {
-	sent := 0
+	var confirmed []dbq.OpsOutbox
+	defer func() {
+		if d.afterSent != nil && len(confirmed) > 0 {
+			d.afterSent(ctx, confirmed)
+		}
+	}()
 	for i, r := range rows {
 		if ctx.Err() != nil {
 			release, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -66,10 +79,10 @@ func (d *Dispatcher) deliverAll(ctx context.Context, rows []dbq.OpsOutbox) int {
 			break
 		}
 		if d.deliver(ctx, r) == Sent {
-			sent++
+			confirmed = append(confirmed, r)
 		}
 	}
-	return sent
+	return len(confirmed)
 }
 
 // RunDue sends up to 50 pending rows that are due. It is the tick job. It returns how many it sent.

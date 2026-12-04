@@ -5,11 +5,11 @@ Mission Control's search bar (Phase 1, built 3 Dec 2026). Ask for it by name: "a
 ## What a team member sees
 
 - **Open it** with Ctrl K (⌘ K on a Mac), the Search box in the top bar, or a handheld scanner. Scan in the top bar opens the camera straight away.
-- **Type** a name, an order number, a SKU, an email, a phone or a barcode. Close spellings are found too ("chelsae", "anouncement").
+- **Type** a name, an order number, an invoice number, a SKU, an email, a phone or a barcode. Close spellings are found too ("chelsae", "anouncement").
 - **Results** come in groups: Pages, then each kind of record. A row can have rows nested under it on a thin line: a product with the sizes that matched its SKU or barcode, a page with the cards inside it.
 - **Keyboard:** up and down move, Enter opens, Esc closes. On a phone each row is a full finger wide.
 - **Roles:** a person sees only the kinds and pages their role may open. The server checks each kind's permission before it searches; order shoppers' names and emails only for roles with `orders.view_contact`.
-- **A handheld scanner** works on every page. With a scanner open (Stock in, Count arrival, Find by barcode, Scan sizes in order) the scan goes there; otherwise search opens on that product. A scan that is not a barcode Mission Control reads says so.
+- **A handheld scanner** works on every page. With a scanner open (Stock in, Stock count, Count arrival, packing an order, Find by barcode, Scan sizes in order) the scan goes there; otherwise search opens on that product. Scanning the barcode printed on an invoice (its number, Phase 3) opens search on that invoice. A scan that is not a barcode Mission Control reads says so.
 - **Slow lists** never pretend: when a list could not be read in time the bar says "this may not be everything".
 
 ## What is found automatically, and what needs one line
@@ -28,12 +28,13 @@ Mission Control's search bar (Phase 1, built 3 Dec 2026). Ask for it by name: "a
 3. **Icon (optional):** add the kind to `KIND_ICON` in `frontend/src/features/search/lib/icons.ts`. Without it the row shows the search icon; nothing else on the screen changes.
 4. **Test:** a case in `backend/db/search_test.go` that finds the new kind by a misspelt name and never finds a deleted one, and the permission row in the role table test if the permission is new.
 
+Kinds today: products (with their sizes), orders, people, invoices (by number, reference or buyer; `invoices.view`, Phase 3 step 3c1), size charts (by name; `catalog.view`, Phase 4 step 4a), redeem codes (by the code, opening it on Discounts) and creators (by name, close spellings too, opening Creators on them; both `catalog.view`, Phase 7 step 7e1). Expenses: by vendor (close spellings too), bill number or exact amount, recorded ones only, opening Expenses on them; `expenses.view`, which every partner also has (Phase 9 step 9b), so the search checks the partner flag as well as the role.
+
 Planned kinds, each added in its own phase (`norave-workspace/08-strategy/tech/ROADMAP-REVISED.md`):
 
 | Phase | Kind | Found by | Permission |
 |---|---|---|---|
 | 5b | Returns | order number, shopper, piece | orders.view |
-| 7 | Redeem codes, creators | the code, the creator's name | price.change to change, orders.view to see |
 | 8 | Reviews | the product, the reviewer's first name | catalog.view |
 | 9 | Expenses | what it was for, who paid, the amount | money.view |
 | 11 | Vendors | name, what they make | money.view |
@@ -41,7 +42,7 @@ Planned kinds, each added in its own phase (`norave-workspace/08-strategy/tech/R
 | 15 | Campaigns and journeys | name | the campaigns permission |
 | 16 | Social posts | caption words | the social permission |
 | 17 | Share links | what was shared | content.view |
-| Existing, not yet in search | Invoices and credit notes (number, buyer), collections, batches (number), complaints (ticket, order) | invoices.view, catalog.view, batches.view, support.view |
+| Existing, not yet in search | Credit notes (number, buyer), collections, batches (number), complaints (ticket, order) | invoices.view, catalog.view, batches.view, support.view |
 
 ## Later
 

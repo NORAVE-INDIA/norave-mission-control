@@ -47,6 +47,16 @@ describe("HandheldScanner", () => {
     expect(asks).toEqual([expect.objectContaining({ text: "1234567890" })]);
   });
 
+  it("sends a bad scan to the open scanner, which explains it, and never opens search over it", () => {
+    render(<HandheldScanner />);
+    const got = vi.fn();
+    const pop = pushScanTarget(got);
+    scan("9999999999999");
+    pop();
+    expect(got).toHaveBeenCalledWith("9999999999999");
+    expect(asks).toEqual([]);
+  });
+
   it("leaves keys typed into a box to the box", () => {
     render(<HandheldScanner />);
     const box = document.body.appendChild(document.createElement("input"));

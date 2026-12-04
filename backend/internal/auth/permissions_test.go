@@ -6,18 +6,19 @@ func TestPermissionMatrix(t *testing.T) {
 	all := []Permission{PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
 		PermVaultView, PermVaultManage, PermVaultReveal, PermIntegrationsView, PermIntegrationsManage,
 		PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange, PermBarcodesAssign, PermBarcodesReplace,
-		PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage}
+		PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage, PermAIManage}
 	want := map[string]map[Permission]bool{
 		"owner": {PermDashboardView: true, PermSystemView: true, PermTeamView: true, PermTeamManage: true, PermAuditView: true,
 			PermMediaView: true, PermMediaManage: true, PermVaultView: true, PermVaultManage: true, PermVaultReveal: true,
 			PermIntegrationsView: true, PermIntegrationsManage: true,
 			PermCatalogView: true, PermCatalogManage: true, PermStockAdjust: true, PermPriceChange: true, PermBarcodesAssign: true, PermBarcodesReplace: true,
-			PermContentView: true, PermContentEdit: true, PermPublishRun: true, PermPublishRestore: true, PermOutboxManage: true},
+			PermContentView: true, PermContentEdit: true, PermPublishRun: true, PermPublishRestore: true, PermOutboxManage: true, PermAIManage: true},
 		// Admins see the Integrations screen but never the Vault and cannot save keys.
 		"admin": {PermDashboardView: true, PermSystemView: true, PermTeamView: true, PermTeamManage: true, PermAuditView: true,
 			PermMediaView: true, PermMediaManage: true, PermIntegrationsView: true,
 			PermCatalogView: true, PermCatalogManage: true, PermStockAdjust: true, PermPriceChange: true, PermBarcodesAssign: true, PermBarcodesReplace: true,
-			PermContentView: true, PermContentEdit: true, PermPublishRun: true, PermPublishRestore: true, PermOutboxManage: true},
+			PermContentView: true, PermContentEdit: true, PermPublishRun: true, PermPublishRestore: true, PermOutboxManage: true, PermAIManage: true},
+		// Only owners and admins change how AI services treat the store (Phase 2).
 		// Editors edit the catalog but never prices or stock, operations adjust stock but cannot edit products.
 		// Editors publish but never restore a version, operations, finance and viewer only look.
 		// Editors and operations give a barcode to a size with none (S17a); finance and viewer only read barcodes. Only owners
@@ -205,6 +206,37 @@ func TestSupportPermissions(t *testing.T) {
 	for role := range view {
 		if Can(role, PermSupportView) != view[role] || Can(role, PermSupportReply) != reply[role] {
 			t.Errorf("%s: support.view %v (want %v), support.reply %v (want %v)", role, Can(role, PermSupportView), view[role], Can(role, PermSupportReply), reply[role])
+		}
+	}
+}
+
+// Phase 9: expenses for owners, admins and finance; partners for the owner only. Being a partner adds expenses to any
+// role (it is their money) and nothing else; the menu and screens read the same rights.
+func TestExpensePermissions(t *testing.T) {
+	for role, want := range map[string][3]bool{
+		"owner": {true, true, true}, "admin": {true, true, false}, "finance": {true, true, false},
+		"editor": {false, false, false}, "operations": {false, false, false}, "viewer": {false, false, false},
+	} {
+		got := [3]bool{Can(role, PermExpensesView), Can(role, PermExpensesManage), Can(role, PermPartnersManage)}
+		if got != want {
+			t.Errorf("%s: expenses view, manage, partners = %v, want %v", role, got, want)
+		}
+		// As a partner every role sees and adds expenses, and never gains anything else.
+		if !Allowed(role, true, PermExpensesView) || !Allowed(role, true, PermExpensesManage) {
+			t.Errorf("%s partner cannot see or add expenses", role)
+		}
+		for _, other := range []Permission{PermPartnersManage, PermMoneyView, PermPriceChange, PermTeamManage} {
+			if Allowed(role, true, other) != Can(role, other) {
+				t.Errorf("being a partner changed %s's %s", role, other)
+			}
+		}
+		perms := PermissionsOf(role, true)
+		seen := map[string]int{}
+		for _, p := range perms {
+			seen[p]++
+		}
+		if seen["expenses.view"] != 1 || seen["expenses.manage"] != 1 {
+			t.Errorf("%s partner's list names expenses %d and %d times, want once each", role, seen["expenses.view"], seen["expenses.manage"])
 		}
 	}
 }

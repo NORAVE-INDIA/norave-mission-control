@@ -1,7 +1,7 @@
 "use client";
 
 import { MarkAllSeen, NewsElsewhere } from "@/features/news/components/news-bits";
-import { Package, PackagePlus, Plus, SearchX } from "lucide-react";
+import { ClipboardCheck, Package, PackagePlus, Plus, SearchX } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 
@@ -38,6 +38,7 @@ export function ProductsView() {
   const list = useProducts(filters, can("catalog.view"));
   const [creating, setCreating] = useState(false);
   const [stockIn, setStockIn] = useState(false);
+  const [counting, setCounting] = useState(false);
   const [restoring, setRestoring] = useState<{ id: string; name: string } | null>(null);
   const [notice, showNotice] = useTransientMessage(5000);
   const restore = useRestoreProduct();
@@ -99,11 +100,20 @@ export function ProductsView() {
       Stock in
     </Button>
   ) : undefined;
+  // Stock count by scanning the shelf (Phase 3), for the same roles.
+  const countButton = can("stock.adjust") ? (
+    <Button variant="outline" className={cn(BUTTON, "w-full sm:w-auto")} onClick={() => setCounting(true)}>
+      <ClipboardCheck aria-hidden strokeWidth={1.5} />
+      Stock count
+    </Button>
+  ) : undefined;
 
   return (
     <>
-      <PageHeader title="Products" description="Everything the store sells. A product shows on the store once it is published." action={<span className="flex flex-wrap items-center gap-2"><MarkAllSeen tab="/products" />{stockInButton}{newButton}</span>} />
+      <PageHeader title="Products" description="Everything the store sells. A product shows on the store once it is published." action={<span className="flex flex-wrap items-center gap-2"><MarkAllSeen tab="/products" />{stockInButton}{countButton}{newButton}</span>} />
+      {!stockInButton ? <p className="-mt-3 mb-4 text-sm text-muted-foreground">Stock in and stock counts are done by owners, admins and operations.</p> : null}
       {stockInButton ? <StockInDialog open={stockIn} onClose={() => setStockIn(false)} onDone={showNotice} /> : null}
+      {countButton ? <StockInDialog mode="count" open={counting} onClose={() => setCounting(false)} onDone={showNotice} /> : null}
       <ProductsToolbar filters={filters} onChange={change} />
       <p role="status" aria-live="polite" className={notice ? "mb-4 border border-border bg-surface px-4 py-3 text-sm text-foreground" : "sr-only"}>
         {notice}

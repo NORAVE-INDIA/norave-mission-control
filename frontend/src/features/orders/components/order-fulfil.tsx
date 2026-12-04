@@ -1,8 +1,9 @@
 "use client";
 
-import { ExternalLink, PackageCheck } from "lucide-react";
-import { useId, useState } from "react";
+import { ExternalLink, PackageCheck, ScanBarcode } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
+import { BarcodeScanner } from "@/components/shared/barcode-scanner";
 import { DateField } from "@/components/shared/date-field";
 import { FormModal } from "@/components/shared/form-modal";
 import { PriceInput } from "@/components/shared/price-input";
@@ -16,12 +17,15 @@ import { useSession } from "@/features/auth/components/session-provider";
 import { useDelivery } from "@/features/delivery/api/delivery";
 import { env } from "@/lib/env";
 import { formatDateIst, formatStamp } from "@/lib/format";
+import { readBarcode } from "@/lib/barcode";
 import { formatPaise } from "@/lib/money";
+import { pushScanTarget } from "@/lib/scan/handheld";
 import { cn } from "@/lib/utils";
 
 import { type BoxBody, type ShipBody, type TrackingBody, useOrderStep } from "../api/hooks";
 import type { Line, OrderDetail } from "../api/schemas";
 import { piecesText, todayIst } from "../lib/orders";
+import { type Counts, lineDone, scanIntoBox } from "../lib/pack-scan";
 import { type BoxDraft, BoxFields, BoxLine, boxBody, EMPTY_BOX } from "./order-box";
 import { HoldBar } from "./order-hold";
 import { type Done, type Errors, errorsOf, FieldNote } from "./order-parts";
@@ -39,28 +43,94 @@ function batchLabel(n: number): string {
   return `Batch ${String(n).padStart(2, "0")}`;
 }
 
-/** One piece to tick before the order is packed: what it is, the size and colour, the SKU and its piece number. */
-function PieceCheck({ line, checked, disabled, onChange }: { line: Line; checked: boolean; disabled: boolean; onChange: (v: boolean) => void }) {
+/**
+ * One line to fill before the order is packed (Phase 3). A size with a barcode fills as its pieces are scanned, with
+ * Count by hand for a torn label; a size without one is ticked by hand.
+ */
+function PackLine({ line, count, disabled, onCount }: { line: Line; count: number; disabled: boolean; onCount: (n: number) => void }) {
   const id = useId();
+  const done = count >= line.quantity;
   const what = [line.size, line.colour, line.quantity > 1 ? `${line.quantity} pieces` : "", line.sku, piecesText(line.piece_nos)].filter(Boolean).join(", ");
+  const about = (
+    <>
+      <span className="text-sm text-foreground">{line.product_name}</span>
+      <span className="text-xs text-muted-foreground">{what}</span>
+      {!line.arrived ? <span className="text-xs text-danger">Waiting for {batchLabel(line.batch_number)} to arrive</span> : null}
+    </>
+  );
+  if (!line.barcode) {
+    return (
+      <li className="flex items-start gap-3 border-b border-border py-2.5 last:border-b-0">
+        <Checkbox id={id} checked={done} disabled={disabled} onCheckedChange={(c) => onCount(c === true ? line.quantity : 0)} className="mt-0.5" />
+        <Label htmlFor={id} className="grid gap-0.5 font-normal">
+          {about}
+          <span className="text-xs text-muted-foreground">No barcode on this size, so tick it as it goes in.</span>
+        </Label>
+      </li>
+    );
+  }
   return (
-    <li className="flex items-start gap-3 border-b border-border py-2.5 last:border-b-0">
-      <Checkbox id={id} checked={checked} disabled={disabled} onCheckedChange={(c) => onChange(c === true)} className="mt-0.5" />
-      <Label htmlFor={id} className="grid gap-0.5 font-normal">
-        <span className="text-sm text-foreground">{line.product_name}</span>
-        <span className="text-xs text-muted-foreground">{what}</span>
-        {!line.arrived ? <span className="text-xs text-danger">Waiting for {batchLabel(line.batch_number)} to arrive</span> : null}
-      </Label>
+    <li className="flex flex-wrap items-start justify-between gap-3 border-b border-border py-2.5 last:border-b-0">
+      <span className="grid gap-0.5">{about}</span>
+      <span className="flex items-center gap-3">
+        <span className={cn("text-sm tabular-nums", done ? "text-foreground" : "text-muted-foreground")} aria-label={`${count} of ${line.quantity} scanned`}>
+          {done ? <PackageCheck aria-hidden strokeWidth={1.5} className="mr-1 inline size-4" /> : null}
+          {count} of {line.quantity}
+        </span>
+        {!done && !disabled ? (
+          <button type="button" onClick={() => onCount(line.quantity)} className="inline-flex min-h-11 items-center text-xs text-foreground underline underline-offset-4 sm:min-h-8">
+            Count by hand
+          </button>
+        ) : null}
+        {count > 0 && !disabled ? (
+          <button type="button" onClick={() => onCount(0)} className="inline-flex min-h-11 items-center text-xs text-muted-foreground underline underline-offset-4 sm:min-h-8">
+            Start again
+          </button>
+        ) : null}
+      </span>
     </li>
   );
 }
 
 function PackStep({ order, allowed, onDone, box, setBox }: { order: OrderDetail; allowed: boolean; onDone: Done; box: BoxDraft; setBox: (b: BoxDraft) => void }) {
-  const [ticked, setTicked] = useState<Record<string, boolean>>({});
+  const [counts, setCounts] = useState<Counts>({});
+  const [said, setSaid] = useState<{ text: string; ok: boolean } | null>(null);
+  const [camera, setCamera] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const pack = useOrderStep<{ version: number; box: BoxBody }>("pack");
   const waiting = order.lines.filter((l) => !l.arrived);
-  const all = order.lines.every((l) => ticked[l.id]);
+  const all = order.lines.every((l) => lineDone(l, counts));
+  const scanning = order.lines.some((l) => l.barcode);
+  // The newest counts, for scans that arrive one after another before the screen catches up.
+  const countsRef = useRef<Counts>({});
+  const packing = useRef(false);
+  useEffect(() => {
+    packing.current = pack.isPending;
+  }, [pack.isPending]);
+  const onScan = useCallback(
+    (raw: string) => {
+      if (packing.current) return; // a stray scan while Mark packed saves changes nothing
+      const { code } = readBarcode(raw);
+      if (!code) {
+        setSaid({ text: "That is not a barcode Mission Control reads. Check the number on the label.", ok: false });
+        return;
+      }
+      const r = scanIntoBox(order.lines, countsRef.current, code);
+      countsRef.current = r.counts;
+      setCounts(r.counts);
+      setSaid({ text: r.said, ok: r.ok });
+      if (r.ok) navigator.vibrate?.(40);
+    },
+    [order.lines],
+  );
+  // A handheld scanner fills the box while this step is open; the camera sheet takes over while it is open.
+  useEffect(() => (allowed && scanning ? pushScanTarget(onScan) : undefined), [allowed, scanning, onScan]);
+  const setLine = (l: Line, n: number) => {
+    const next = { ...countsRef.current, [l.id]: n };
+    countsRef.current = next;
+    setCounts(next);
+    setSaid(null); // the last scan's words no longer fit after a count by hand or Start again
+  };
   const submit = () => {
     setErrors({});
     pack.mutate(
@@ -74,11 +144,29 @@ function PackStep({ order, allowed, onDone, box, setBox }: { order: OrderDetail;
   return (
     <div className="grid gap-3">
       {order.address?.note ? <p className="border-l-2 border-foreground pl-3 text-sm text-foreground">From the shopper: {order.address.note}</p> : null}
-      <Note>Tick each piece as it goes into the box. Mark packed opens when every piece is ticked.</Note>
+      <Note>
+        {!allowed
+          ? "Each piece is checked as it goes into the box, by scanning or ticking it."
+          : scanning
+            ? "Scan each piece as it goes into the box, with a handheld scanner or Scan. A wrong size is stopped before the box closes."
+            : "Tick each piece as it goes into the box."}{" "}
+        Mark packed opens when every piece is in.
+      </Note>
       <Note>{order.is_test ? "This is a test order, so packing gives a test copy of its invoice, never an invoice number." : "Mark packed also issues the order's GST invoice, dated today, to go inside the parcel."}</Note>
+      {allowed && scanning ? (
+        <Button type="button" variant="outline" className={cn(BUTTON, "justify-self-start")} disabled={pack.isPending} onClick={() => setCamera(true)}>
+          <ScanBarcode aria-hidden strokeWidth={1.5} />
+          Scan
+        </Button>
+      ) : null}
+      {said ? (
+        <p role={said.ok ? "status" : "alert"} className={cn("text-sm", said.ok ? "text-foreground" : "text-danger")}>
+          {said.text}
+        </p>
+      ) : null}
       <ul aria-label="Pieces to pack">
         {order.lines.map((l) => (
-          <PieceCheck key={l.id} line={l} checked={Boolean(ticked[l.id])} disabled={!allowed || pack.isPending} onChange={(v) => setTicked((t) => ({ ...t, [l.id]: v }))} />
+          <PackLine key={l.id} line={l} count={counts[l.id] ?? 0} disabled={!allowed || pack.isPending} onCount={(n) => setLine(l, n)} />
         ))}
       </ul>
       {allowed ? <BoxFields value={box} onChange={setBox} errors={errors} disabled={pack.isPending} /> : null}
@@ -89,6 +177,10 @@ function PackStep({ order, allowed, onDone, box, setBox }: { order: OrderDetail;
           {pack.isPending ? "Saving" : "Mark packed"}
         </Button>
       ) : null}
+      <BarcodeScanner open={camera} onClose={() => setCamera(false)} onRead={onScan} reading={!all} title="Pack by scanning" description="Scan each piece as it goes into the box.">
+        {said ? <p className={cn("text-sm", said.ok ? "text-foreground" : "text-danger")}>{said.text}</p> : null}
+        {all ? <p className="text-sm text-foreground">Every piece is in. Close this and press Mark packed.</p> : null}
+      </BarcodeScanner>
     </div>
   );
 }

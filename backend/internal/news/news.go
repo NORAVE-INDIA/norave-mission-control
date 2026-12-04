@@ -15,6 +15,7 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/payouts"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
@@ -186,6 +187,16 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// Phase 9d: an expense another partner paid, in which the person has a share. Quiet: it waits on nobody; the
+	// balances show what is owed.
+	{name: "expense_share", perm: auth.PermExpensesView, tab: "/expenses", part: "split", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsExpenseShares(ctx, dbq.NewsExpenseSharesParams{StaffID: a.staffID, Since: a.since})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Your share of " + catalog.FormatRupees(r.AmountPaise) + " for " + r.VendorName + ", paid by " + r.PayerName, At: r.At})
+		}
+		return out, err
+	}},
 	{name: "sign_in_locked", perm: auth.PermTeamView, tab: "/team", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsSignInLocked(ctx, dbq.NewsSignInLockedParams{Since: a.since, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
@@ -210,6 +221,40 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// Redeem codes (Phase 7e): on the code's row in Discounts, for the roles that change codes (owners and admins).
+	{name: "code_nearly_used", perm: auth.PermPriceChange, tab: "/discounts", part: "uses", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsCodesNearlyUsed(ctx, dbq.NewsCodesNearlyUsedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			line := fmt.Sprintf("A code is nearly used up: %s, %d of %d uses", r.Code, r.Used, r.MaxUses)
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
+		}
+		return out, err
+	}},
+	{name: "creator_code_used", perm: auth.PermPriceChange, tab: "/discounts", part: "uses", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsCreatorCodesUsed(ctx, dbq.NewsCreatorCodesUsedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			line := fmt.Sprintf("A creator's code was used: %s, %s's, on %s", r.Code, r.Creator, r.ItemKey)
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
+		}
+		return out, err
+	}},
+	// Phase 6c: owners and admins hear when a customer deletes their account, so nothing about them is used after.
+	{name: "people_forgotten", perm: auth.PermPeopleManage, tab: "/people", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsPeopleForgotten(ctx, dbq.NewsPeopleForgottenParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			// The time tells two requests apart; nothing else about the person is known any more.
+			when := r.At.In(ist).Format("2 Jan, 3:04\u00a0PM") // the time never splits from its PM
+			line := "A customer asked to be forgotten on " + when + ": their account and details were removed"
+			if r.Outcome == "anonymised" {
+				line = "A customer asked to be forgotten on " + when + ": their details were removed, their orders stay for GST"
+			}
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
+		}
+		return out, err
+	}},
 	{name: "list_joins", perm: auth.PermPeopleView, tab: "/lists", part: "joins", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsListJoins(ctx, dbq.NewsListJoinsParams{Since: a.since, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
@@ -223,6 +268,9 @@ var kinds = []kind{
 		return out, err
 	}},
 	{name: "gst_due", perm: auth.PermInvoicesView, tab: "/invoices/gst-returns", part: "return", loud: true, read: gstDue},
+	// Phase 10: something in Razorpay's payouts needs a look (a row the store does not know, an amount that differs, a
+	// payment not paid out, a failed payout, an adjustment, Razorpay not answering). Loud: money may be missing.
+	{name: "settlement_mismatch", perm: auth.PermMoneyView, tab: "/payouts", loud: true, read: settlementMismatch},
 }
 
 // ist is India's clock, for the days GST returns fall due.
@@ -306,6 +354,8 @@ func NewService(d auth.DB, withTest bool, now func() time.Time) *Service {
 type Person struct {
 	StaffID string
 	Role    string
+	// Partner adds the expenses permissions whatever the role (Phase 9), as the menu and search read them.
+	Partner bool
 }
 
 // Feed answers the person's unseen news for every kind their role may open, newest first.
@@ -317,7 +367,7 @@ func (s *Service) Feed(ctx context.Context, p Person) (Feed, error) {
 	out := Feed{Items: []Item{}, Looked: map[string]time.Time{}}
 	a := ask{staffID: p.StaffID, since: since, withTest: s.withTest, now: s.now()}
 	for _, k := range kinds {
-		if !auth.Can(p.Role, k.perm) {
+		if !auth.Allowed(p.Role, p.Partner, k.perm) {
 			continue
 		}
 		items, err := k.read(ctx, s.q, a)
@@ -357,7 +407,7 @@ var keyRe = regexp.MustCompile(`^[0-9a-zA-Z-]{1,64}$`)
 
 // Seen marks items of one kind seen by this person only. The kind must be one their role may open.
 func (s *Service) Seen(ctx context.Context, p Person, kindName string, keys []string) error {
-	k, err := kindFor(kindName, p.Role)
+	k, err := kindFor(kindName, p.Role, p.Partner)
 	if err != nil {
 		return err
 	}
@@ -377,7 +427,7 @@ func (s *Service) Seen(ctx context.Context, p Person, kindName string, keys []st
 
 // Looked notes that the person looked at a tab's list, so its dots stop blinking and stay until opened.
 func (s *Service) Looked(ctx context.Context, p Person, tab string) error {
-	if !tabFor(tab, p.Role) {
+	if !tabFor(tab, p.Role, p.Partner) {
 		return field("tab", "That list has no news for your role.")
 	}
 	if err := s.q.MarkNewsLooked(ctx, dbq.MarkNewsLookedParams{StaffID: p.StaffID, Tab: tab}); err != nil {
@@ -388,7 +438,7 @@ func (s *Service) Looked(ctx context.Context, p Person, tab string) error {
 
 // SeenAll marks everything new on one tab seen by this person (Mark all seen). Answers how many.
 func (s *Service) SeenAll(ctx context.Context, p Person, tab string) (int, error) {
-	if !tabFor(tab, p.Role) {
+	if !tabFor(tab, p.Role, p.Partner) {
 		return 0, field("tab", "That list has no news for your role.")
 	}
 	// Each kind answers its newest 100, so after days away the next 100 surface once these are seen: go round until
@@ -441,10 +491,10 @@ func (s *Service) Purge(ctx context.Context) (int64, error) {
 	return s.q.PurgeNewsSeen(ctx)
 }
 
-func kindFor(name, role string) (kind, error) {
+func kindFor(name, role string, partner bool) (kind, error) {
 	for _, k := range kinds {
 		if k.name == name {
-			if !auth.Can(role, k.perm) {
+			if !auth.Allowed(role, partner, k.perm) {
 				return kind{}, &httpapi.Problem{Status: http.StatusForbidden, Code: "FORBIDDEN", Message: "Your role cannot open this."}
 			}
 			return k, nil
@@ -453,9 +503,9 @@ func kindFor(name, role string) (kind, error) {
 	return kind{}, field("kind", "That kind of news is not one Mission Control knows.")
 }
 
-func tabFor(tab, role string) bool {
+func tabFor(tab, role string, partner bool) bool {
 	for _, k := range kinds {
-		if k.tab == tab && auth.Can(role, k.perm) {
+		if k.tab == tab && auth.Allowed(role, partner, k.perm) {
 			return true
 		}
 	}
@@ -464,4 +514,38 @@ func tabFor(tab, role string) bool {
 
 func field(name, msg string) error {
 	return &httpapi.Problem{Status: http.StatusUnprocessableEntity, Code: "VALIDATION", Message: "Please check the request.", Fields: map[string]string{name: msg}}
+}
+
+// settlementMismatch is everything in Razorpay's payouts that needs a look (payouts.NeedsLook), worked out on read
+// like gst_due, so seen is looked up for it. Each item's row is its own key: the dot sits on its line in Needs a look.
+func settlementMismatch(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+	all, err := payouts.NeedsLook(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	var items []Item
+	for _, it := range all {
+		if it.At.Before(a.since) {
+			continue
+		}
+		items = append(items, Item{Key: it.Key, Row: it.Key, Line: it.Line, At: it.At})
+	}
+	if len(items) == 0 {
+		return []Item{}, nil
+	}
+	keys := make([]string, len(items))
+	for i, it := range items {
+		keys[i] = it.Key
+	}
+	seen, err := q.NewsSeenOf(ctx, dbq.NewsSeenOfParams{StaffID: a.staffID, Kind: "settlement_mismatch", ItemKeys: keys})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Item, 0, len(items))
+	for _, it := range items {
+		if !slices.Contains(seen, it.Key) {
+			out = append(out, it)
+		}
+	}
+	return out, nil
 }

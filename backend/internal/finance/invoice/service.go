@@ -318,7 +318,7 @@ func invoiceOf(r dbq.FinanceInvoice, lines []dbq.FinanceInvoiceLine) Invoice {
 		}
 		in.Lines = append(in.Lines, li)
 		t := gst.LineTax{GrossPaise: l.TotalPaise, RateBP: int(l.RateBp), TaxablePaise: l.TaxablePaise, CGSTPaise: l.CgstPaise, SGSTPaise: l.SgstPaise, IGSTPaise: l.IgstPaise}
-		saved = append(saved, Line{LineInput: li, RateApplied: t.RateBP, TaxablePaise: t.TaxablePaise, CGSTPaise: t.CGSTPaise,
+		saved = append(saved, Line{LineInput: li, Barcode: l.Barcode, RateApplied: t.RateBP, TaxablePaise: t.TaxablePaise, CGSTPaise: t.CGSTPaise,
 			SGSTPaise: t.SGSTPaise, IGSTPaise: t.IGSTPaise, TotalPaise: t.GrossPaise})
 		hsn = append(hsn, l.Hsn)
 		taxes = append(taxes, t)

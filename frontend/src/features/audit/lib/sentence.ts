@@ -42,6 +42,7 @@ export const ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "vault.deleted", label: "Vault item deleted" },
   { value: "vault.revealed", label: "Vault value shown" },
   { value: "integration.saved", label: "Integration saved" },
+  { value: "ai_bot.changed", label: "AI bot changed" },
   ...CATALOG_ACTION_OPTIONS,
 ];
 
@@ -179,6 +180,11 @@ export function describeAudit(item: AuditItem): string {
       return `Deleted ${vaultName(item, "a secret")} from the Vault`;
     case "vault.revealed":
       return `Looked at the value of ${vaultName(item, "a secret")}`;
+    case "ai_bot.changed": {
+      const bot = field(item.after, "bot");
+      if (field(item.after, "reset")) return `Put the ${typeof bot === "string" ? bot : "AI"} bot back to its built-in words`;
+      return `Changed the ${typeof bot === "string" ? bot : "AI"} bot`;
+    }
     case "integration.saved": {
       const name = vaultName(item, "");
       return name ? `Saved the ${name} settings` : "Saved an integration's settings";

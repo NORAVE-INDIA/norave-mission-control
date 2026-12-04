@@ -42,6 +42,14 @@ type Service struct {
 	cutouts func(ctx context.Context, assetID string) error
 	// labels draws barcode stickers as a PDF (S17c); nil until app.go hands the drawing in.
 	labels LabelPrinter
+	// withTest counts test orders in a code's uses and sales, everywhere but production (Phase 7e), as the dots do.
+	withTest bool
+}
+
+// WithTestOrders counts test orders in a code's uses and sales; app.go sets it everywhere but production.
+func (s *Service) WithTestOrders(on bool) *Service {
+	s.withTest = on
+	return s
 }
 
 // WithOutbox sets the dispatcher that sends store calls right after a change is committed.

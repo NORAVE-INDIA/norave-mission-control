@@ -50,6 +50,7 @@ type Seller struct {
 type Line struct {
 	Description   string
 	SKU           string
+	Barcode       string // the size's barcode when the invoice was issued, "" when none
 	HSN           string
 	Quantity      int
 	Unit          string // NOS, PRS or SET

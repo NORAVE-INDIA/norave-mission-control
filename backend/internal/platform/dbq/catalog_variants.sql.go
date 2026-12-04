@@ -938,6 +938,50 @@ func (q *Queries) SetVariantStatus(ctx context.Context, arg SetVariantStatusPara
 	return err
 }
 
+const sizesWithStockOf = `-- name: SizesWithStockOf :many
+SELECT v.id, v.sku, v.size, v.colour, v.stock_on_hand, p.name AS product_name
+FROM catalog.variants v JOIN catalog.products p ON p.id = v.product_id
+WHERE v.product_id = ANY($1::uuid[]) AND v.status = 'active' AND v.stock_on_hand > 0 AND p.deleted_at IS NULL
+ORDER BY p.name, v.position, v.id
+`
+
+type SizesWithStockOfRow struct {
+	ID          string `json:"id"`
+	Sku         string `json:"sku"`
+	Size        string `json:"size"`
+	Colour      string `json:"colour"`
+	StockOnHand int32  `json:"stock_on_hand"`
+	ProductName string `json:"product_name"`
+}
+
+// The live sizes of these products that hold stock: a stock count offers the ones not scanned, to count as none.
+func (q *Queries) SizesWithStockOf(ctx context.Context, productIds []string) ([]SizesWithStockOfRow, error) {
+	rows, err := q.db.Query(ctx, sizesWithStockOf, productIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SizesWithStockOfRow{}
+	for rows.Next() {
+		var i SizesWithStockOfRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sku,
+			&i.Size,
+			&i.Colour,
+			&i.StockOnHand,
+			&i.ProductName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateVariantFields = `-- name: UpdateVariantFields :exec
 UPDATE catalog.variants SET low_stock_threshold = $1, status = $2
 WHERE id = $3

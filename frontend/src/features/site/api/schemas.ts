@@ -95,7 +95,15 @@ export const emailPreviewSchema = z.object({ subject: z.string(), html: z.string
 export const emailTestSchema = z.object({ sent_to: z.string() });
 
 /** The store's search and link preview defaults (S6f): plain text, never Markdown. */
-export const seoSchema = z.object({ title: z.string().default(""), title_template: z.string().default(""), description: z.string().default("") });
+export const seoSchema = z.object({
+  title: z.string().default(""),
+  title_template: z.string().default(""),
+  description: z.string().default(""),
+  /** Crawlers that train AI models are kept out. Off (allowed) by default. */
+  ai_training_off: z.boolean().default(false),
+  /** The product feed Google Merchant Center fetches is taken down. Off (feed on) by default. */
+  feed_off: z.boolean().default(false),
+});
 
 /** Whether shoppers see the store, an opening soon page or a back shortly page (S6f). */
 export const modeSchema = z.object({ state: z.string().default("open"), title: z.string().default(""), body: z.string().default("") });
@@ -157,7 +165,7 @@ export const siteSchema = z.object({
   brand: brandSchema.default({ name: "", tagline: "" }),
   redirects: redirectsSchema,
   mode: modeSchema.default({ state: "open", title: "", body: "" }),
-  seo: seoSchema.default({ title: "", title_template: "", description: "" }),
+  seo: seoSchema.default({ title: "", title_template: "", description: "", ai_training_off: false, feed_off: false }),
   fonts: fontsSchema.default({ heading: "house", body: "inter" }),
   theme: themeSchema.default({ greys: "neutral" }),
   emails: z.record(z.string(), emailTemplateSchema).default({}),

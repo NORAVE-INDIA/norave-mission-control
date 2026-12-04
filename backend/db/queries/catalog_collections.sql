@@ -67,7 +67,7 @@ SELECT old_slug, created_at FROM catalog.collection_slug_history WHERE collectio
 
 -- name: ListCollectionProducts :many
 -- Live products of a collection in display order, with the main image and the stock state.
-SELECT p.id, p.name, p.slug, cp.position, COALESCE(img.variants, '[]'::jsonb) AS image_variants,
+SELECT p.id, p.name, p.slug, p.status, cp.position, COALESCE(img.variants, '[]'::jsonb) AS image_variants,
        (CASE WHEN count(v.id) = 0 THEN 'no_variants'
              WHEN count(v.id) FILTER (WHERE catalog.stock_state(av.available, v.low_stock_threshold) = 'none') = count(v.id) THEN 'none'
              WHEN count(v.id) FILTER (WHERE catalog.stock_state(av.available, v.low_stock_threshold) <> 'ok') > 0 THEN 'low'
