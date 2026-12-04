@@ -1,6 +1,6 @@
 # Expenses and partners
 
-Phase 9 (plan: `norave-workspace/08-strategy/tech/PHASE-9-EXPENSES-PLAN.md`). Every expense is the company's and is split between the partners. This page grows with each step; 9a (partners), 9b (expenses by hand) and 9c (bills) are built.
+Phase 9 (plan: `norave-workspace/08-strategy/tech/PHASE-9-EXPENSES-PLAN.md`). Every expense is the company's and is split between the partners. This page grows with each step; 9a (partners), 9b (expenses by hand), 9c (bills) and 9d (balances and settling up) are built.
 
 ## Partners (9a)
 
@@ -33,6 +33,15 @@ Phase 9 (plan: `norave-workspace/08-strategy/tech/PHASE-9-EXPENSES-PLAN.md`). Ev
 - **Pieces:** migration `00066_expense_bills.sql`, queries `db/queries/finance_expense_bills.sql`, `internal/finance/expenses/bills.go` (routes in `handler.go`: `POST /v1/expenses/bills`, `POST /v1/expenses/bills/{token}/confirm`), `add_bills` and `remove_bills` on the expense save, `r2.Client.ListOlder`, worker job `cmd/worker/bill_cleanup.go`, screen `frontend/src/features/finance/components/expense-bills.tsx`.
 - **Tests:** `bills_test.go` (accepted types, file names, a PDF kept, photos re-encoded without camera data, shrunk, see-through on white, too many pixels refused), `TestExpenseBillsHTTP` (roles, someone else's waiting bill, a refused save then a retry, one upload confirmed twice, the same file twice, the stream's headers for a photo and a PDF, take off keeps it readable, the database refusing a delete, the cleanup), `expense-bills.test.tsx`.
 
+## Balances and settling up (9d)
+
+- **What a team member sees:** on Expenses, the Balances view (`?view=balances`). "Where everyone stands": a card per partner, the person's own first and outlined ("You are owed ₹1,475", "You owe", "You are all square"), with paid for expenses, their share of those, and payments sent and received; a partner who left shows while they still owe or are owed. "To even out": who pays whom, each with "Record this payment" (filled in). "Record a payment" for any amount. "Payments made": newest first, a deleted one struck through with who deleted it and why.
+- **The rule:** only expenses a partner paid count; when the company pays, nobody owes anyone. Net is paid, less share of those, plus payments sent, less payments received. Everything is summed on each read, never stored, so a deleted expense or payment leaves the balances at once. Who pays whom: the one who owes most pays the one owed most, as much as either needs, until everyone is square (fewer payments than partners).
+- **Who may do what:** owners, admins and finance record or delete any payment. A partner with another role sees all balances (own first), records only payments they made or received (told before sending, and the server refuses the rest), and deletes only the ones they recorded. Anyone else gets no Balances. Payments are deleted with a reason, never removed; both are in the audit log.
+- **Blinking Dot:** `expense_share` (quiet): another partner paid an expense in which the person has a share. On the expense's row and its split; opening it marks it seen. News now reads the partner flag through `auth.Allowed`, like the menu and search. An expense changed to partner paid after it was added gives no dot (the dot follows when an expense is added).
+- **Pieces:** migration `00067_settlements.sql` (`finance.settlements`), queries `db/queries/finance_settlements.sql` and `NewsExpenseShares` in `news.sql`, `internal/finance/expenses/settle.go` (routes `GET /v1/expenses/balances`, `POST /v1/settlements`, `POST /v1/settlements/{id}/delete`), screens `balances-view.tsx` and `settle-dialog.tsx`.
+- **Tests:** `settle_test.go` (who pays whom always evens everyone out, payment checks), `TestSettleUpHTTP` (three partners, the balances, who pays whom, the dot for the partner who owes and not the payer, a partner refused a payment between others, a viewer refused, paying back, deleting with a reason and the debt returning, audit), `TestExpenseShareKind`, `balances-view.test.tsx` (standing in words, buttons only where allowed, one payment on a double tap).
+
 ## Next
 
-9d balances and settle up, 9e reading the bill (waits for the owner's choice of service).
+9e reading the bill (waits for the owner's choice of service).
