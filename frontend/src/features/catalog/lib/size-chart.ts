@@ -3,10 +3,16 @@ import type { ChartKind, SizeChartInput } from "../api/size-charts";
 /** The server's limits (backend/internal/catalog/size_charts.go). */
 export const CHART_LIMITS = { name: 60, columns: 12, rows: 30, cell: 40, note: 400 } as const;
 
-export const KIND_OPTIONS: readonly { value: ChartKind; label: string }[] = [
+/** The kinds of chart. A shopper keeps one size per kind, and the store draws each kind's measuring figure. */
+export const KIND_OPTIONS: readonly { value: ChartKind; label: string; description?: string }[] = [
   { value: "hats", label: "Hats" },
-  { value: "boots", label: "Boots" },
+  { value: "caps", label: "Caps" },
+  { value: "boots", label: "Boots and shoes" },
   { value: "belts", label: "Belts" },
+  { value: "full_sleeve", label: "Full sleeve", description: "Jackets and shirts" },
+  { value: "half_sleeve", label: "Half sleeve", description: "Jackets, shirts and t-shirts" },
+  { value: "vests", label: "Vests", description: "Sleeveless" },
+  { value: "lowers", label: "Lowers", description: "Jeans and trousers" },
   { value: "other", label: "Other" },
 ];
 
@@ -16,7 +22,7 @@ export type ChartDraft = Omit<SizeChartInput, "version">;
  * Starting tables with the usual measurements, to edit before linking: a maker's own chart may differ. Nothing shows on
  * the store until a product links the chart.
  */
-export const STARTING_CHARTS: Record<"hats" | "boots" | "belts", ChartDraft> = {
+export const STARTING_CHARTS: Record<Exclude<ChartKind, "other">, ChartDraft> = {
   hats: {
     name: "Hats by head size",
     kind: "hats",
@@ -63,6 +69,67 @@ export const STARTING_CHARTS: Record<"hats" | "boots" | "belts", ChartDraft> = {
       ["44", "42", "107"],
     ],
     note: "Choose two sizes above your trouser waist, or measure where the belt sits.",
+  },
+  caps: {
+    name: "Caps by head size",
+    kind: "caps",
+    columns: ["Size", "Head (cm)", "Head (in)"],
+    rows: [
+      ["S/M", "55-57", "21 3/4-22 1/2"],
+      ["L/XL", "58-60", "22 3/4-23 1/2"],
+    ],
+    note: "Measure around your head, just above the ears and across the forehead.",
+  },
+  full_sleeve: {
+    name: "Jackets and full sleeve shirts",
+    kind: "full_sleeve",
+    columns: ["Size", "Chest (in)", "Shoulder (in)", "Sleeve (in)", "Length (in)"],
+    rows: [
+      ["S", "38", "17", "24 1/2", "28"],
+      ["M", "40", "17 1/2", "25", "29"],
+      ["L", "42", "18 1/4", "25 1/2", "30"],
+      ["XL", "44", "19", "26", "31"],
+      ["XXL", "46", "19 3/4", "26 1/2", "32"],
+    ],
+    note: "Chest: around the fullest part, under the arms. Sleeve: from the shoulder seam to the wrist bone.",
+  },
+  half_sleeve: {
+    name: "Half sleeve jackets and shirts",
+    kind: "half_sleeve",
+    columns: ["Size", "Chest (in)", "Shoulder (in)", "Sleeve (in)", "Length (in)"],
+    rows: [
+      ["S", "38", "17", "8", "27"],
+      ["M", "40", "17 1/2", "8 1/2", "28"],
+      ["L", "42", "18 1/4", "9", "29"],
+      ["XL", "44", "19", "9 1/2", "30"],
+      ["XXL", "46", "19 3/4", "10", "31"],
+    ],
+    note: "Chest: around the fullest part, under the arms. Length: from the top of the shoulder to the hem.",
+  },
+  vests: {
+    name: "Vests",
+    kind: "vests",
+    columns: ["Size", "Chest (in)", "Length (in)"],
+    rows: [
+      ["S", "38", "25"],
+      ["M", "40", "26"],
+      ["L", "42", "27"],
+      ["XL", "44", "28"],
+    ],
+    note: "Chest: around the fullest part, under the arms, over a shirt.",
+  },
+  lowers: {
+    name: "Jeans and trousers",
+    kind: "lowers",
+    columns: ["Size", "Waist (in)", "Hip (in)", "Inseam (in)", "Length (in)"],
+    rows: [
+      ["30", "30", "38", "31", "40"],
+      ["32", "32", "40", "31 1/2", "41"],
+      ["34", "34", "42", "32", "41 1/2"],
+      ["36", "36", "44", "32", "42"],
+      ["38", "38", "46", "32 1/2", "42 1/2"],
+    ],
+    note: "Waist: where the waistband sits. Inseam: from the crotch to the ankle, along the inner leg.",
   },
 };
 

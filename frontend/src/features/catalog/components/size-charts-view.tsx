@@ -15,9 +15,7 @@ import { BLANK_CHART, type ChartDraft, STARTING_CHARTS } from "../lib/size-chart
 import { SizeChartCard } from "./size-chart-card";
 
 const STARTS: readonly { label: string; draft: ChartDraft }[] = [
-  { label: "Hats by head size", draft: STARTING_CHARTS.hats },
-  { label: "Boots by UK size", draft: STARTING_CHARTS.boots },
-  { label: "Belts by waist", draft: STARTING_CHARTS.belts },
+  ...Object.values(STARTING_CHARTS).map((draft) => ({ label: draft.name, draft })),
   { label: "A blank chart", draft: BLANK_CHART },
 ];
 
@@ -53,7 +51,7 @@ export function SizeChartsView() {
           ))}
           {data.items.length === 0 && !fresh ? (
             <p className="border border-dashed border-border p-6 text-sm text-muted-foreground">
-              No size charts yet. {editable ? "Start one from New chart: hats, boots and belts come with the usual measurements to check and edit." : ""}
+              No size charts yet. {editable ? "Start one from New chart: each kind comes with the usual measurements to check and edit." : ""}
             </p>
           ) : null}
         </div>

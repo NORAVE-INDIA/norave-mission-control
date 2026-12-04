@@ -29,8 +29,9 @@ const (
 	MaxChartNote    = 400
 )
 
-// ChartKinds are the kinds a chart can be: a shopper keeps one size per kind in Your sizes (4b).
-var ChartKinds = []string{"hats", "boots", "belts", "other"}
+// ChartKinds are the kinds a chart can be: a shopper keeps one size per kind in Your sizes (4b), and the store draws
+// each kind's measuring figure. Full sleeve covers jackets and shirts; half sleeve jackets, shirts and t-shirts.
+var ChartKinds = []string{"hats", "caps", "boots", "belts", "full_sleeve", "half_sleeve", "vests", "lowers", "other"}
 
 // SizeChart is a chart as the screen shows it.
 type SizeChart struct {
@@ -73,7 +74,7 @@ func cleanChart(in SizeChartInput) (SizeChartInput, map[string]string) {
 		bad["name"] = "Name the chart, like Hats by head size."
 	}
 	if !oneOfKinds(in.Kind) {
-		bad["kind"] = "Choose hats, boots, belts or other."
+		bad["kind"] = "Choose a kind from the list."
 	}
 	out.Note = storyLine(in.Note, MaxChartNote, true, "note", bad)
 	if len(in.Columns) == 0 || len(in.Columns) > MaxChartColumns {

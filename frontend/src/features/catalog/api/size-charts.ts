@@ -7,7 +7,7 @@ import { apiGet, apiSend, noContent } from "@/lib/api/client";
 export const sizeChartSchema = z.object({
   id: z.string(),
   name: z.string(),
-  kind: z.enum(["hats", "boots", "belts", "other"]),
+  kind: z.enum(["hats", "caps", "boots", "belts", "full_sleeve", "half_sleeve", "vests", "lowers", "other"]),
   columns: z.array(z.string()),
   rows: z.array(z.array(z.string())),
   note: z.string(),
