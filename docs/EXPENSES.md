@@ -1,6 +1,6 @@
 # Expenses and partners
 
-Phase 9 (plan: `norave-workspace/08-strategy/tech/PHASE-9-EXPENSES-PLAN.md`). Every expense is the company's and is split between the partners. This page grows with each step; 9a (partners) and 9b (expenses by hand) are built.
+Phase 9 (plan: `norave-workspace/08-strategy/tech/PHASE-9-EXPENSES-PLAN.md`). Every expense is the company's and is split between the partners. This page grows with each step; 9a (partners), 9b (expenses by hand) and 9c (bills) are built.
 
 ## Partners (9a)
 
@@ -23,6 +23,16 @@ Phase 9 (plan: `norave-workspace/08-strategy/tech/PHASE-9-EXPENSES-PLAN.md`). Ev
 - **Tests:** `expenses_test.go` (field rules, every split mode and refusal including values that would wrap int64, amount search text, re-split weights), `split_test.go` (wrapping weights refused), `TestExpensesHTTP` (partner editor adds, equal split, the same bill twice in any case, partners changed, finance splits by amounts, a partner refused on someone else's, stale version, month search and tiles, search bar for a partner editor and not a viewer, delete with reason and audit), `expense.test.ts` (the preview equals the server's split), `expense-sheet.test.tsx` (typed split, one save on a double tap, the duplicate question, read only reasons).
 - **Not in 9b:** the place of supply and reverse charge have no field yet (kept as saved); bills attached come in 9c, balances and settle up in 9d.
 
+## Bills on expenses (9c)
+
+- **What a team member sees:** a Bills part on the expense sheet. "Add a bill" takes a photo or the PDF (several at once, up to 10 on an expense); each shows as it is checked, then "Added, kept when the expense is saved". Save waits ("Adding the bill") until every bill is in. A saved bill opens in a new tab; "Take off" (with "Keep" to undo) takes it off this expense when saved, and it stays in the books. A file refused is named with the reason (an iPhone HEIC photo: "Please send it as a JPEG or PDF"); the same file already on another expense is pointed out with a link to that expense. Someone who may not change the expense only opens its bills.
+- **How a bill travels:** the browser sends it straight to a holding place in the private bucket under the person's own key (`quarantine/bills/<staff>/<token>`); Mission Control then reads it, decides its type from its bytes (never the name), keeps a PDF as it is, and re-encodes a photo as JPEG from its pixels (upright, at most 3,000 on its longest side, see-through parts on white), so no location or camera data survives. Photos over 20 megapixels are refused, and two are read at a time at most. It is stored at `bills/<id>.pdf|jpg` with its row written first, so a file never exists without a row; one upload makes one bill even if confirmed twice.
+- **Waiting and attaching:** a checked bill waits with no expense, its uploader's alone, and is attached inside the expense's save (so a refused save leaves it waiting, and the retry attaches it). Only bills under 23 hours old attach; the `bill_cleanup` worker job (every tick) removes after a day bills never attached and uploads never confirmed (listed from the holding place).
+- **Kept as tax records:** taken off, a bill keeps its row and file and stays readable from its expense. Database triggers refuse deleting an attached bill, moving or changing it, or emptying the table.
+- **Opening one:** streamed through Mission Control behind sign in (`GET /v1/expenses/{id}/bills/{bill}`), never a public link: no-store, nosniff, a fixed name (`bill.pdf`, `bill.jpg`). A photo is sandboxed; a PDF may only not be framed, because Chrome's PDF viewer shows a blank page under a sandbox (checked 5 Dec 2026), the same way the invoice PDFs are served.
+- **Pieces:** migration `00066_expense_bills.sql`, queries `db/queries/finance_expense_bills.sql`, `internal/finance/expenses/bills.go` (routes in `handler.go`: `POST /v1/expenses/bills`, `POST /v1/expenses/bills/{token}/confirm`), `add_bills` and `remove_bills` on the expense save, `r2.Client.ListOlder`, worker job `cmd/worker/bill_cleanup.go`, screen `frontend/src/features/finance/components/expense-bills.tsx`.
+- **Tests:** `bills_test.go` (accepted types, file names, a PDF kept, photos re-encoded without camera data, shrunk, see-through on white, too many pixels refused), `TestExpenseBillsHTTP` (roles, someone else's waiting bill, a refused save then a retry, one upload confirmed twice, the same file twice, the stream's headers for a photo and a PDF, take off keeps it readable, the database refusing a delete, the cleanup), `expense-bills.test.tsx`.
+
 ## Next
 
-9c bills attached, 9d balances and settle up, 9e reading the bill (waits for the owner's choice of service).
+9d balances and settle up, 9e reading the bill (waits for the owner's choice of service).
