@@ -145,11 +145,6 @@ func canManageCharts(actor Actor) error {
 	return nil
 }
 
-func jsonOf(v any) []byte {
-	raw, _ := json.Marshal(v)
-	return raw
-}
-
 // ListSizeCharts answers every chart, by name.
 func (s *Service) ListSizeCharts(ctx context.Context) ([]SizeChart, error) {
 	rows, err := s.q.ListSizeCharts(ctx)
@@ -215,7 +210,7 @@ func (s *Service) SaveSizeChart(ctx context.Context, actor Actor, id string, in 
 		} else if taken {
 			return fieldProblem("name", "Another chart has that name.")
 		}
-		cols, rows := jsonOf(in.Columns), jsonOf(in.Rows)
+		cols, rows := storyJSON(in.Columns), storyJSON(in.Rows)
 		if id == "" {
 			c, err := q.InsertSizeChart(ctx, dbq.InsertSizeChartParams{Name: in.Name, Kind: in.Kind, Columns: cols, Rows: rows, Note: in.Note, ByName: actor.Name})
 			if uniqueOn(err, "size_charts_name_key") {

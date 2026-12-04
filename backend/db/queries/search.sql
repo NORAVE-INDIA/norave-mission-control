@@ -65,3 +65,13 @@ WHERE i.status <> 'discarded'
     OR word_similarity(sqlc.arg(q)::text, i.buyer_name) >= 0.5)
 ORDER BY COALESCE(i.number = sqlc.arg(q)::text, false) DESC, (i.status = 'issued') DESC, i.created_at DESC
 LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchSizeCharts :many
+-- Size charts by name (Phase 4, step 4a), with how many products use each.
+SELECT c.id::text AS id, c.name, c.kind,
+       (SELECT count(*) FROM catalog.products p WHERE p.size_chart_id = c.id AND p.deleted_at IS NULL)::int AS products
+FROM catalog.size_charts c
+WHERE c.name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+   OR word_similarity(sqlc.arg(q)::text, c.name) >= 0.5
+ORDER BY (lower(c.name) = lower(sqlc.arg(q)::text)) DESC, lower(c.name)
+LIMIT sqlc.arg(lim)::int;

@@ -117,4 +117,20 @@ func TestSearchDatabase(t *testing.T) {
 			t.Errorf("scanning %s did not put its invoice first: %+v", number, hits)
 		}
 	}
+
+	// Size charts (Phase 4, step 4a): by name, opening the Size charts screen, for every role that sees the catalog.
+	var chart string
+	if err := mc.QueryRow(ctx, `INSERT INTO catalog.size_charts (name, kind, columns, created_by_name, updated_by_name)
+	  VALUES ($1, 'hats', '["Size"]', 'Test', 'Test') RETURNING id::text`, "test-chart "+word).Scan(&chart); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = mig.Exec(context.Background(), `DELETE FROM catalog.size_charts WHERE id = $1::uuid`, chart) })
+	for _, g := range svc.Find(ctx, "viewer", "chart "+strings.ToLower(word)).Groups {
+		if g.Kind == "size_charts" {
+			if h := has(g.Hits, chart); h != nil && h.Href == "/size-charts" && h.Subtitle == "Not linked to a product yet" {
+				return
+			}
+		}
+	}
+	t.Error("a size chart was not found by its name")
 }

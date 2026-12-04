@@ -249,6 +249,55 @@ func (q *Queries) SearchProducts(ctx context.Context, arg SearchProductsParams) 
 	return items, nil
 }
 
+const searchSizeCharts = `-- name: SearchSizeCharts :many
+SELECT c.id::text AS id, c.name, c.kind,
+       (SELECT count(*) FROM catalog.products p WHERE p.size_chart_id = c.id AND p.deleted_at IS NULL)::int AS products
+FROM catalog.size_charts c
+WHERE c.name ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR word_similarity($2::text, c.name) >= 0.5
+ORDER BY (lower(c.name) = lower($2::text)) DESC, lower(c.name)
+LIMIT $3::int
+`
+
+type SearchSizeChartsParams struct {
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchSizeChartsRow struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Products int32  `json:"products"`
+}
+
+// Size charts by name (Phase 4, step 4a), with how many products use each.
+func (q *Queries) SearchSizeCharts(ctx context.Context, arg SearchSizeChartsParams) ([]SearchSizeChartsRow, error) {
+	rows, err := q.db.Query(ctx, searchSizeCharts, arg.Pattern, arg.Q, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchSizeChartsRow{}
+	for rows.Next() {
+		var i SearchSizeChartsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.Products,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchSizes = `-- name: SearchSizes :many
 SELECT v.id::text AS id, p.id::text AS product_id, p.name AS product_name, COALESCE(v.size, '')::text AS size,
        COALESCE(v.colour, '')::text AS colour, v.sku, v.stock_on_hand, COALESCE(b.code, '')::text AS barcode

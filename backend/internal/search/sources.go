@@ -19,6 +19,7 @@ func Sources() []Source {
 		{Kind: "orders", Label: "Orders", Permission: auth.PermOrdersView, Find: findOrders},
 		{Kind: "people", Label: "People", Permission: auth.PermPeopleView, Find: findPeople},
 		{Kind: "invoices", Label: "Invoices", Permission: auth.PermInvoicesView, Find: findInvoices},
+		{Kind: "size_charts", Label: "Size charts", Permission: auth.PermCatalogView, Find: findSizeCharts},
 	}
 }
 
@@ -41,6 +42,26 @@ func findInvoices(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
 		}
 		line = append(line, catalog.FormatRupees(r.TotalPaise))
 		out = append(out, Hit{ID: r.ID, Title: title, Subtitle: strings.Join(line, " · "), Href: "/invoices/" + r.ID, Children: []Hit{}})
+	}
+	return out, nil
+}
+
+// findSizeCharts answers size charts by name (Phase 4), each opening the Size charts screen.
+func findSizeCharts(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchSizeCharts(ctx, dbq.SearchSizeChartsParams{Q: a.Q, Pattern: a.Pattern, Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		used := "Not linked to a product yet"
+		switch {
+		case r.Products == 1:
+			used = "Linked to 1 product"
+		case r.Products > 1:
+			used = "Linked to " + strconv.Itoa(int(r.Products)) + " products"
+		}
+		out = append(out, Hit{ID: r.ID, Title: r.Name, Subtitle: used, Href: "/size-charts", Children: []Hit{}})
 	}
 	return out, nil
 }

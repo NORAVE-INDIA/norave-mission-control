@@ -28,7 +28,7 @@ Mission Control's search bar (Phase 1, built 3 Dec 2026). Ask for it by name: "a
 3. **Icon (optional):** add the kind to `KIND_ICON` in `frontend/src/features/search/lib/icons.ts`. Without it the row shows the search icon; nothing else on the screen changes.
 4. **Test:** a case in `backend/db/search_test.go` that finds the new kind by a misspelt name and never finds a deleted one, and the permission row in the role table test if the permission is new.
 
-Kinds today: products (with their sizes), orders, people, invoices (by number, reference or buyer; `invoices.view`, Phase 3 step 3c1).
+Kinds today: products (with their sizes), orders, people, invoices (by number, reference or buyer; `invoices.view`, Phase 3 step 3c1), size charts (by name; `catalog.view`, Phase 4 step 4a).
 
 Planned kinds, each added in its own phase (`norave-workspace/08-strategy/tech/ROADMAP-REVISED.md`):
 
