@@ -843,6 +843,24 @@ func (q *Queries) PeopleMarkTold(ctx context.Context, arg PeopleMarkToldParams) 
 	return result.RowsAffected(), nil
 }
 
+const peopleMerge = `-- name: PeopleMerge :one
+SELECT row_to_json(commerce.mc_merge_people($1::uuid, $2::uuid))::text AS merged
+`
+
+type PeopleMergeParams struct {
+	FromID string `json:"from_id"`
+	IntoID string `json:"into_id"`
+}
+
+// Phase 6b: merges a record without an account into an account, in the store's own function (it checks both, moves
+// the lists, visitor links and choices, then removes the merged record). Its answer as JSON: result and counts.
+func (q *Queries) PeopleMerge(ctx context.Context, arg PeopleMergeParams) (string, error) {
+	row := q.db.QueryRow(ctx, peopleMerge, arg.FromID, arg.IntoID)
+	var merged string
+	err := row.Scan(&merged)
+	return merged, err
+}
+
 const peopleOrderTotals = `-- name: PeopleOrderTotals :one
 SELECT count(*)::int AS orders,
        COALESCE(sum(o.total_paise - COALESCE((SELECT sum(r.amount_paise) FROM commerce.refunds r WHERE r.order_id = o.id AND r.status = 'processed'), 0)), 0)::bigint AS spent_paise

@@ -82,6 +82,19 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		defer cancel()
 		noContent(w, r, s.SetSignInBlocked(ctx, actorOf(r), chi.URLParam(r, "id"), false))
 	})
+	// Phase 6b: merge this record (no account) into an account, with a fresh code or password.
+	manage.With(stepUp).Post("/people/{id}/merge", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Into string `json:"into" validate:"required,max=40"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.Merge(ctx, actorOf(r), chi.URLParam(r, "id"), in.Into)
+		reply(w, r, out, err)
+	})
 	view.Get("/lists", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := ctx10(r)
 		defer cancel()

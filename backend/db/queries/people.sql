@@ -306,3 +306,8 @@ FROM commerce.orders o
 JOIN commerce.customers c ON c.id = sqlc.arg(id)::uuid
 WHERE o.paid_at IS NOT NULL AND NOT o.is_test AND o.status NOT IN ('cancelled', 'refunded')
   AND (o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email));
+
+-- name: PeopleMerge :one
+-- Phase 6b: merges a record without an account into an account, in the store's own function (it checks both, moves
+-- the lists, visitor links and choices, then removes the merged record). Its answer as JSON: result and counts.
+SELECT row_to_json(commerce.mc_merge_people(sqlc.arg(from_id)::uuid, sqlc.arg(into_id)::uuid))::text AS merged;

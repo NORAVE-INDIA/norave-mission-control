@@ -154,7 +154,7 @@ export function PeopleView() {
           <Pagination page={page} size={size} total={people.data.total} onPageChange={(n) => go({ page: String(n) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
         </div>
       )}
-      <PersonSheet id={open} onClose={() => { setOpen(null); if (params.get("open")) go({ open: "" }); }} />
+      <PersonSheet id={open} onClose={() => { setOpen(null); if (params.get("open")) go({ open: "" }); }} onOpen={setOpen} />
     </>
   );
 }

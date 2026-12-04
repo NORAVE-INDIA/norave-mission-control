@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiDownload, apiGet, apiSend, noContent, saveDownload } from "@/lib/api/client";
 
-import { accountCountsSchema, daysSchema, listsSchema, ofVisitSchema, personDetailSchema, personListSchema, signedOutSchema, toldSchema } from "./schemas";
+import { accountCountsSchema, daysSchema, listsSchema, mergedSchema, ofVisitSchema, personDetailSchema, personListSchema, signedOutSchema, toldSchema } from "./schemas";
 
 export const peopleKeys = {
   all: ["people"] as const,
@@ -89,6 +89,33 @@ export function useRemovePerson() {
     onSuccess: (_data, id) => {
       // The person is gone: drop their detail instead of refetching it (that would answer "not here" behind the dialog).
       qc.removeQueries({ queryKey: peopleKeys.detail(id) });
+      void qc.invalidateQueries({ queryKey: peopleKeys.lists() });
+      void qc.invalidateQueries({ queryKey: peopleKeys.boards() });
+      void qc.invalidateQueries({ queryKey: peopleKeys.ofVisits() });
+    },
+  });
+}
+
+/** Accounts whose email, name or number matches, for picking the one to merge into (Phase 6b). Asked from 2 letters. */
+export function useAccountSearch(q: string) {
+  const query = new URLSearchParams({ account: "yes", q, page: "1", size: "8" }).toString();
+  return useQuery({
+    queryKey: peopleKeys.list(query),
+    queryFn: ({ signal }) => apiGet(`/v1/people?${query}`, personListSchema, signal),
+    enabled: q.trim().length >= 2,
+  });
+}
+
+/** Merges a record without an account into an account (Phase 6b); asks for a fresh code first when needed. */
+export function useMergePerson() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ from, into }: { from: string; into: string }) =>
+      apiSend("POST", `/v1/people/${encodeURIComponent(from)}/merge`, { into }, mergedSchema),
+    onSuccess: (_d, { from, into }) => {
+      // The merged record is gone; the account holds what it had.
+      qc.removeQueries({ queryKey: peopleKeys.detail(from) });
+      void qc.invalidateQueries({ queryKey: peopleKeys.detail(into) });
       void qc.invalidateQueries({ queryKey: peopleKeys.lists() });
       void qc.invalidateQueries({ queryKey: peopleKeys.boards() });
       void qc.invalidateQueries({ queryKey: peopleKeys.ofVisits() });

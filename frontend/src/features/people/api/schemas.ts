@@ -131,6 +131,17 @@ export const personDetailSchema = z.object({
   choices: choicesSchema.default({ new_batches: false, new_batches_at: null, offers: false, offers_at: null, history: [] }),
 });
 
+/** What a merge moved into the account (Phase 6b). */
+export const mergedSchema = z.object({
+  into: z.string(),
+  lists_moved: z.number(),
+  lists_joined: z.number(),
+  visitors: z.number(),
+  choices: z.number(),
+  phone_moved: z.boolean(),
+});
+export type Merged = z.infer<typeof mergedSchema>;
+
 export const accountCountsSchema = z.object({ total: z.number(), today: z.number() });
 
 export const signedOutSchema = z.object({ devices: z.number() });
