@@ -43,7 +43,7 @@ export const vendorSchema = z.object({
 });
 export type Vendor = z.infer<typeof vendorSchema>;
 
-export type VendorInput = { version: number; name: string; gstin: string; makes: string; phone: string; email: string; notes: string; active: boolean };
+export type VendorInput = { version: number; name: string; gstin: string; makes: string; phone: string; email: string; notes: string; active?: boolean };
 export type VendorFilters = { q: string; active: string; page: number; size: number };
 
 export const vendorKeys = {

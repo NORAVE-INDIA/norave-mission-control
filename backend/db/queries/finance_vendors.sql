@@ -1,6 +1,7 @@
 -- Vendors (Phase 11, step 11a): the people and companies NORAVÉ buys from or pays. Switched off, never removed.
 
 -- name: ListVendors :many
+-- shortcut: the close-spelling match scans the table, fine for a few hundred vendors; add a word_similarity index past that.
 -- Vendors by name, active first, by a search (name, GSTIN, what they make; close spellings too) and active or not.
 SELECT v.id::text AS id, v.name, COALESCE(v.gstin, '')::text AS gstin, v.makes, v.phone, v.active,
        count(*) OVER ()::int AS total

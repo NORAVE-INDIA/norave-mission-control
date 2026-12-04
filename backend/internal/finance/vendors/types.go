@@ -39,7 +39,8 @@ type Input struct {
 	Phone   string `json:"phone" validate:"max=200"`
 	Email   string `json:"email" validate:"max=1000"`
 	Notes   string `json:"notes" validate:"max=3000"`
-	Active  bool   `json:"active"`
+	// Active left out keeps what is stored (a new vendor starts active), so a save that omits it never switches one off.
+	Active *bool `json:"active"`
 }
 
 // Line is one vendor in the list.

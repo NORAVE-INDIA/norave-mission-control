@@ -176,6 +176,8 @@ export function useSaveExpense() {
       qc.setQueryData(expenseKeys.detail(x.id), x);
       void qc.invalidateQueries({ queryKey: expenseKeys.lists() });
       void qc.invalidateQueries({ queryKey: expenseKeys.balances() });
+      // A vendor sheet shows what was spent with it (11a); the raw key, as vendors.ts imports this file.
+      void qc.invalidateQueries({ queryKey: ["finance", "vendors", "detail"] });
     },
   });
 }
@@ -189,6 +191,8 @@ export function useDeleteExpense() {
       void qc.invalidateQueries({ queryKey: expenseKeys.detail(id) });
       void qc.invalidateQueries({ queryKey: expenseKeys.lists() });
       void qc.invalidateQueries({ queryKey: expenseKeys.balances() });
+      // A vendor sheet shows what was spent with it (11a); the raw key, as vendors.ts imports this file.
+      void qc.invalidateQueries({ queryKey: ["finance", "vendors", "detail"] });
     },
   });
 }

@@ -149,6 +149,7 @@ type ListVendorsRow struct {
 }
 
 // Vendors (Phase 11, step 11a): the people and companies NORAVÉ buys from or pays. Switched off, never removed.
+// shortcut: the close-spelling match scans the table, fine for a few hundred vendors; add a word_similarity index past that.
 // Vendors by name, active first, by a search (name, GSTIN, what they make; close spellings too) and active or not.
 func (q *Queries) ListVendors(ctx context.Context, arg ListVendorsParams) ([]ListVendorsRow, error) {
 	rows, err := q.db.Query(ctx, listVendors,

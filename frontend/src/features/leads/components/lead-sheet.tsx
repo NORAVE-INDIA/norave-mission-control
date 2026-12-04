@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useVendorFromLead } from "@/features/finance/api/vendors";
-import { errorMessage } from "@/lib/api/client";
+import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
 
 import { useDeleteLead, useUpdateLead } from "../api/hooks";
@@ -94,6 +94,7 @@ function LeadForm({ lead, canManage, onClose }: { lead: Lead; canManage: boolean
   const { can } = useSession();
   const router = useRouter();
   const makeVendor = useVendorFromLead();
+  const vendorErr = makeVendor.error instanceof ApiError ? makeVendor.error : null;
 
   return (
     <>
@@ -133,7 +134,17 @@ function LeadForm({ lead, canManage, onClose }: { lead: Lead; canManage: boolean
           ) : (
             <p className="text-xs text-muted-foreground">Owners and admins make a lead a vendor once NORAVÉ buys from them.</p>
           )}
-          {makeVendor.error ? <p role="alert" className="text-sm text-danger">{errorMessage(makeVendor.error)}</p> : null}
+          {makeVendor.error ? (
+            <p role="alert" className="flex flex-wrap items-center gap-x-3 text-sm text-danger">
+              {/* A vendor with this name already: say so plainly and offer it, rather than a form error with no form. */}
+              {vendorErr?.fields?.name ?? errorMessage(makeVendor.error)}
+              {vendorErr?.fields?.other_id ? (
+                <Button type="button" variant="link" className="h-11 px-0 sm:h-9" onClick={() => router.push(`/vendors?vendor=${encodeURIComponent(vendorErr.fields?.other_id ?? "")}`)}>
+                  Open that vendor
+                </Button>
+              ) : null}
+            </p>
+          ) : null}
         </div>
       </div>
       {canManage ? (

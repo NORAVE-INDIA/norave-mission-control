@@ -292,7 +292,12 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
             </FormField>
           ) : null}
           <FormField id="exp-vendor" label="Who was paid" error={fields.vendor_name}>
-            <Input {...fieldProps("exp-vendor", fields.vendor_name)} value={draft.vendor_name} maxLength={120} autoComplete="off" onChange={(e) => set("vendor_name", e.target.value)} className="h-11 sm:h-9" />
+            <Input {...fieldProps("exp-vendor", fields.vendor_name)} value={draft.vendor_name} maxLength={120} autoComplete="off" onChange={(e) => {
+              // Another name typed is another payee: the picked vendor no longer applies.
+              if (save.error) save.reset();
+              const name = e.target.value;
+              setDraft((d) => ({ ...d, vendor_name: name, vendor_id: "" }));
+            }} className="h-11 sm:h-9" />
           </FormField>
         </div>
         <FormField id="exp-desc" label="What it was for" error={fields.description}>

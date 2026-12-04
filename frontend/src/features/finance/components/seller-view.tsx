@@ -64,7 +64,7 @@ export function SellerView() {
 
   return (
     <>
-      <PageHeader title="Seller details" description="Who NORAVE is on its invoices. Every save is kept as a version, so invoices issued before never change." />
+      <PageHeader title="Seller details" description="Who NORAVÉ is on its invoices. Every save is kept as a version, so invoices issued before never change." />
       <p role="status" aria-live="polite" className={notice ? "mb-4 border border-border bg-surface px-4 py-3 text-sm text-foreground" : "sr-only"}>
         {notice}
       </p>

@@ -49,7 +49,7 @@ describe("search results", () => {
     await user.clear(pattern);
     await user.type(pattern, "NORAVE store");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
-    expect(await within(card).findByText("Put %s once where the page's own title goes, like %s | NORAVE.")).toBeInTheDocument();
+    expect(await within(card).findByText("Put %s once where the page's own title goes, like %s | NORAVÉ.")).toBeInTheDocument();
     expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(false);
     await user.clear(pattern);
     await user.type(pattern, "%s · NORAVE");

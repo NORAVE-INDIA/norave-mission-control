@@ -165,7 +165,8 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Vendo
 		return Vendor{}, fieldsProblem(bad)
 	}
 	if id == "" {
-		in.Active = true // a new vendor starts active, whatever was sent
+		on := true // a new vendor starts active, whatever was sent
+		in.Active = &on
 	}
 	saved, err := s.write(ctx, a, id, in, "")
 	if err != nil {
@@ -196,8 +197,12 @@ func (s *Service) write(ctx context.Context, a Actor, id string, in Input, leadI
 			}
 			before = &Vendor{Name: r.Name, GSTIN: r.Gstin, Makes: r.Makes, Phone: r.Phone, Email: r.Email, Notes: r.Notes, Active: r.Active,
 				LeadName: r.LeadName}
+			active := r.Active
+			if in.Active != nil {
+				active = *in.Active
+			}
 			if _, err := q.UpdateVendor(ctx, dbq.UpdateVendorParams{ID: id, Version: int32(in.Version), Name: in.Name, //nolint:gosec // a version is small
-				Gstin: optional(in.GSTIN), Makes: in.Makes, Phone: in.Phone, Email: in.Email, Notes: in.Notes, Active: in.Active,
+				Gstin: optional(in.GSTIN), Makes: in.Makes, Phone: in.Phone, Email: in.Email, Notes: in.Notes, Active: active,
 				ByName: a.Name}); err != nil {
 				if noRows(err) {
 					return errStale
@@ -210,7 +215,8 @@ func (s *Service) write(ctx context.Context, a Actor, id string, in Input, leadI
 				createdBy = &a.ID
 			}
 			newID, err := q.InsertVendor(ctx, dbq.InsertVendorParams{Name: in.Name, Gstin: optional(in.GSTIN), Makes: in.Makes,
-				Phone: in.Phone, Email: in.Email, Notes: in.Notes, Active: in.Active, LeadID: optional(leadID), CreatedBy: createdBy, ByName: a.Name})
+				Phone: in.Phone, Email: in.Email, Notes: in.Notes, Active: in.Active == nil || *in.Active, LeadID: optional(leadID), CreatedBy: createdBy,
+				ByName: a.Name})
 			if err != nil {
 				return err
 			}
@@ -230,14 +236,15 @@ func (s *Service) write(ctx context.Context, a Actor, id string, in Input, leadI
 			Before: prev, After: auditOf(after)})
 	})
 	if uniqueViolation(err) {
-		// Someone saved the same name or GSTIN at the same moment: say which, as the check above would have.
-		if cErr := clash(ctx, s.q, self, in); cErr != nil {
-			return "", cErr
-		}
+		// A second tap on Make a vendor made the same vendor a moment earlier: answer that one.
 		if leadID != "" {
 			if other, rErr := s.q.VendorByLead(ctx, leadID); rErr == nil {
 				return other, nil
 			}
+		}
+		// Someone saved the same name or GSTIN at the same moment: say which, as the check above would have.
+		if cErr := clash(ctx, s.q, self, in); cErr != nil {
+			return "", cErr
 		}
 	}
 	if err != nil {
@@ -259,7 +266,7 @@ func (s *Service) write(ctx context.Context, a Actor, id string, in Input, leadI
 // answers that vendor (a second tap makes nothing new). It needs both vendor and lead rights.
 func (s *Service) FromLead(ctx context.Context, a Actor, leadID string) (Vendor, error) {
 	if !auth.Allowed(a.Role, a.Partner, auth.PermVendorsManage) || !auth.Allowed(a.Role, a.Partner, auth.PermLeadsView) {
-		return Vendor{}, problem(http.StatusForbidden, "FORBIDDEN", "Only owners and admins make a vendor from a lead.", nil)
+		return Vendor{}, problem(http.StatusForbidden, "FORBIDDEN", "Making a vendor from a lead needs both Vendors and Leads rights, so owners and admins do it.", nil)
 	}
 	if !auth.IsUUID(leadID) {
 		return Vendor{}, problem(http.StatusNotFound, "NOT_FOUND", "That lead is not here.", nil)
@@ -276,7 +283,7 @@ func (s *Service) FromLead(ctx context.Context, a Actor, leadID string) (Vendor,
 	if err != nil {
 		return Vendor{}, fmt.Errorf("read lead: %w", err)
 	}
-	in, bad := clean(Input{Name: cut(l.Name, maxName), Makes: cut(deref(l.Category), maxMakes), Phone: cut(deref(l.Phone), maxPhone), Active: true})
+	in, bad := clean(Input{Name: cut(l.Name, maxName), Makes: cut(deref(l.Category), maxMakes), Phone: cut(deref(l.Phone), maxPhone)})
 	if len(bad) > 0 {
 		return Vendor{}, fieldsProblem(bad)
 	}

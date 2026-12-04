@@ -133,9 +133,9 @@ export function VendorsView() {
           )
         }
       />
-      <div className="mb-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_20rem] md:items-end">
+      <div className="mb-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_24rem] md:items-end">
         <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search vendors" placeholder="Name, GSTIN or what they make" className="min-w-0" />
-        <ChoiceToggle label="Show" options={SHOW} value={show} onChange={(v) => go({ show: v === "yes" ? "" : v, page: "" })} className="grid-cols-3" />
+        <ChoiceToggle label="Show" options={SHOW} value={show} onChange={(v) => go({ show: v === "yes" ? "" : v, page: "" })} className="grid-cols-3" itemClassName="whitespace-nowrap" />
       </div>
       {list.isPending || pastEnd ? (
         <VendorsSkeleton />
