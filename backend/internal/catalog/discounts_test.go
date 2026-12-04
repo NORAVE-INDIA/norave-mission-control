@@ -95,3 +95,47 @@ func TestCanManageCodes(t *testing.T) {
 		}
 	}
 }
+
+// Phase 7e2: a batch's codes are the start, a dash and 8 letters and numbers without look-alikes, and differ.
+func TestBatchCode(t *testing.T) {
+	seen := map[string]bool{}
+	for range 200 {
+		c, err := batchCode("DIWALI")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tail, ok := strings.CutPrefix(c, "DIWALI-")
+		if !ok || len(tail) != batchTail || strings.ContainsAny(tail, "0O1IL") || !codeRe.MatchString(c) {
+			t.Fatalf("code %q", c)
+		}
+		seen[c] = true
+	}
+	if len(seen) < 199 {
+		t.Errorf("only %d different codes in 200", len(seen))
+	}
+}
+
+// A batch asks for 1 to 500 codes, a start short enough to type, and a limit on each code.
+func TestCleanBatch(t *testing.T) {
+	one := 1
+	for name, c := range map[string]struct {
+		size, uses *int
+		code       string
+		bad        string
+	}{
+		"fine":            {size: ptrInt(200), uses: &one, code: "DIWALI"},
+		"none":            {size: ptrInt(0), uses: &one, code: "DIWALI", bad: "batch_size"},
+		"too many":        {size: ptrInt(501), uses: &one, code: "DIWALI", bad: "batch_size"},
+		"long start":      {size: ptrInt(5), uses: &one, code: "SIXTEENLETTERSXX", bad: "code"},
+		"no limit a code": {size: ptrInt(5), uses: nil, code: "DIWALI", bad: "max_uses"},
+	} {
+		in := goodCode()
+		in.Code, in.BatchSize, in.MaxUses = c.code, c.size, c.uses
+		_, bad := cleanCode(in)
+		if c.bad == "" && len(bad) != 0 || c.bad != "" && bad[c.bad] == "" {
+			t.Errorf("%s: %v", name, bad)
+		}
+	}
+}
+
+func ptrInt(n int) *int { return &n }

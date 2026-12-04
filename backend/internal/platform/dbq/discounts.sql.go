@@ -435,6 +435,17 @@ func (q *Queries) ListDiscountCodes(ctx context.Context) ([]ListDiscountCodesRow
 	return items, nil
 }
 
+const lockCodeText = `-- name: LockCodeText :exec
+SELECT pg_advisory_xact_lock(hashtextextended('code-text:' || $1::text, 0))
+`
+
+// One writer at a time for a code's text, for the rest of the transaction: a single code and a batch code live in two
+// tables, so this is what keeps one text from being both (7e2).
+func (q *Queries) LockCodeText(ctx context.Context, code string) error {
+	_, err := q.db.Exec(ctx, lockCodeText, code)
+	return err
+}
+
 const lockDiscountCode = `-- name: LockDiscountCode :one
 SELECT id, code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at, first_order_only, active, creator, note, version, created_by_name, updated_by_name, created_at, updated_at, batch_size FROM catalog.discount_codes WHERE id = $1::uuid FOR UPDATE
 `

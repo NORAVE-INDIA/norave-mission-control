@@ -29,9 +29,9 @@ func batchCode(start string) (string, error) {
 	var b strings.Builder
 	b.WriteString(start)
 	b.WriteByte('-')
-	max := big.NewInt(int64(len(batchLetters)))
+	letters := big.NewInt(int64(len(batchLetters)))
 	for range batchTail {
-		n, err := rand.Int(rand.Reader, max)
+		n, err := rand.Int(rand.Reader, letters)
 		if err != nil {
 			return "", fmt.Errorf("draw a code: %w", err)
 		}
@@ -50,6 +50,9 @@ func makeBatch(ctx context.Context, q *dbq.Queries, offerID, start string, n int
 		}
 		code, err := batchCode(start)
 		if err != nil {
+			return err
+		}
+		if err := q.LockCodeText(ctx, code); err != nil {
 			return err
 		}
 		added, err := q.AddBatchCode(ctx, dbq.AddBatchCodeParams{OfferID: offerID, Code: code})

@@ -142,6 +142,10 @@ func cleanCode(in DiscountInput) (DiscountInput, map[string]string) {
 		if *out.BatchSize < 1 || *out.BatchSize > MaxBatchCodes {
 			bad["batch_size"] = fmt.Sprintf("Make 1 to %d codes at a time.", MaxBatchCodes)
 		}
+		// One-off codes need a limit on each: without one, a card given to one person works for everyone it is shown to.
+		if out.MaxUses == nil {
+			bad["max_uses"] = "Give how many times each code may be used, like 1."
+		}
 		// The start, a dash and 8 letters and numbers must stay within a code's 24.
 		if len(out.Code) > MaxBatchStart {
 			bad["code"] = fmt.Sprintf("Keep the start to %d letters or numbers, so each code stays short enough to type.", MaxBatchStart)
@@ -186,7 +190,7 @@ func codeView(c dbq.CatalogDiscountCode, targets int) DiscountCode {
 func codeAudit(c DiscountCode) map[string]any {
 	return map[string]any{"redeem_code": c.Code, "kind": c.Kind, "value": c.Value, "applies_to": c.AppliesTo, "targets": c.Targets,
 		"min_order_rupees": c.MinOrderRupees, "max_uses": c.MaxUses, "max_per_person": c.MaxPerPerson, "starts_at": c.StartsAt,
-		"ends_at": c.EndsAt, "first_order_only": c.FirstOrderOnly, "creator": c.Creator, "active": c.Active}
+		"ends_at": c.EndsAt, "first_order_only": c.FirstOrderOnly, "creator": c.Creator, "active": c.Active, "batch_size": c.BatchSize}
 }
 
 func canManageCodes(actor Actor) error {
@@ -307,6 +311,9 @@ func (s *Service) SaveDiscountCode(ctx context.Context, actor Actor, id string, 
 		if self == "" {
 			self = "00000000-0000-0000-0000-000000000000"
 		}
+		if err := q.LockCodeText(ctx, in.Code); err != nil {
+			return err
+		}
 		if t, err := q.DiscountCodeTaken(ctx, dbq.DiscountCodeTakenParams{Code: in.Code, ID: self}); err != nil {
 			return err
 		} else if t {
@@ -353,6 +360,9 @@ func (s *Service) SaveDiscountCode(ctx context.Context, actor Actor, id string, 
 			// A batch's codes were made from its start: the start stays as it was made.
 			if old.BatchSize != nil && in.Code != old.Code {
 				return fieldProblem("code", "A batch keeps the start its codes were made with.")
+			}
+			if old.BatchSize != nil && maxUses == nil {
+				return fieldProblem("max_uses", "Give how many times each code may be used, like 1.")
 			}
 			before = codeAudit(was)
 			c, err := q.UpdateDiscountCode(ctx, dbq.UpdateDiscountCodeParams{ID: id, Version: int32(in.Version), Code: in.Code, Kind: in.Kind, //nolint:gosec // a version is small

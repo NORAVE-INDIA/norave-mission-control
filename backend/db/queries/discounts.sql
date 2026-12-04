@@ -113,3 +113,8 @@ SELECT b.code,
 FROM catalog.discount_batch_codes b
 WHERE b.offer_id = sqlc.arg(offer_id)::uuid
 ORDER BY b.code;
+
+-- name: LockCodeText :exec
+-- One writer at a time for a code's text, for the rest of the transaction: a single code and a batch code live in two
+-- tables, so this is what keeps one text from being both (7e2).
+SELECT pg_advisory_xact_lock(hashtextextended('code-text:' || sqlc.arg(code)::text, 0));
