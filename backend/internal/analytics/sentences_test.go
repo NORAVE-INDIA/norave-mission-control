@@ -114,6 +114,7 @@ func TestTimelineSentences(t *testing.T) {
 		{"checkout step", ev("checkout_open", "/checkout", nil), "", false},
 		{"pay start", ev("pay_start", "/checkout", map[string]any{"order": "NRV-1101"}), "Started paying for NRV-1101", true},
 		{"pay start no order", ev("pay_start", "/checkout", nil), "Started paying", true},
+		{"pay start with a code", ev("pay_start", "/checkout", map[string]any{"order": "NRV-1101", "code": "WELCOME10"}), "Started paying for NRV-1101 with the code WELCOME10", true},
 		{"checkout page view", ev("page_view", "/checkout", nil), "Opened the checkout page", true},
 		{"checkout page leave", ev("page_leave", "/checkout", map[string]any{"ms": 20000.0}), "Spent 20 s on the checkout page", true},
 		{"account signed up", ev("account_signed_up", "/auth/google/callback", nil), "Signed up with Google", true},
