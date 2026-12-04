@@ -90,6 +90,7 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "invoice.downloaded", label: "Invoice PDF downloaded" },
   { value: "invoice.emailed", label: "Invoice emailed" },
   { value: "people.removed", label: "Person removed" },
+  { value: "people.merged", label: "People merged" },
   { value: "people.list_exported", label: "List downloaded" },
   { value: "people.list_told", label: "List marked as told" },
   { value: "people.revealed", label: "Contact opened" },
@@ -370,6 +371,11 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const a = item.after as { lists?: number; list_names?: string[] } | null;
       const names = a?.list_names?.length ? ` (${a.list_names.join(", ")})` : "";
       return `Removed a person who was on ${a?.lists ?? 0} ${a?.lists === 1 ? "list" : "lists"}${names}`;
+    }
+    case "people.merged": {
+      const a = item.after as { lists_moved?: number; lists_joined?: number; choices?: number; phone_moved?: boolean } | null;
+      const lists = (a?.lists_moved ?? 0) + (a?.lists_joined ?? 0);
+      return `Merged a record without an account into an account, with ${lists} ${lists === 1 ? "list" : "lists"} and ${a?.choices ?? 0} ${a?.choices === 1 ? "choice" : "choices"}${a?.phone_moved ? " and the number" : ""}`;
     }
     case "people.list_exported": {
       const a = item.after as { list?: string; people?: number } | null;

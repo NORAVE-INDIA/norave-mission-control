@@ -50,7 +50,7 @@ func mergeRefused(result string) error {
 	case "into_no_account":
 		return invalid(map[string]string{"into": "Pick a person with an account to merge into."})
 	case "from_has_account":
-		return conflict("HAS_ACCOUNT", "This person has an account. Merge the record without an account into it instead.")
+		return conflict("HAS_ACCOUNT", "This person already has an account. Open the record without an account and merge that one into this account.")
 	case "from_has_orders":
 		return conflict("HAS_ORDERS", "This person has orders, so their record has to stay.")
 	case "forgotten":
