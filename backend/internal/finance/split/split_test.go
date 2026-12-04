@@ -1,6 +1,7 @@
 package split
 
 import (
+	"errors"
 	"math/rand/v2"
 	"slices"
 	"testing"
@@ -35,6 +36,9 @@ func TestByShares(t *testing.T) {
 	}
 	if _, err := ByShares(-1, Equal(2)); err == nil {
 		t.Error("a total below nothing was accepted")
+	}
+	if _, err := ByShares(1<<62, Equal(2)); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("a total too large to split exactly: %v", err)
 	}
 }
 

@@ -25,10 +25,10 @@ const ROLE: Record<string, string> = { owner: "Owner", admin: "Admin", editor: "
 
 type Row = { staff_id: string; name: string; role: string; share: string };
 
-/** A typed percent ("33.5") in basis points, or NaN when it is not a number. */
+/** A typed percent ("33.5", up to two decimals) in basis points, or NaN when it is not one (blank, "50abc"). */
 function toBP(share: string): number {
-  const n = Number.parseFloat(share.replace(",", "."));
-  return Number.isFinite(n) ? Math.round(n * 100) : Number.NaN;
+  const t = share.trim().replace(",", ".");
+  return /^\d{1,3}(\.\d{1,2})?$/.test(t) ? Math.round(Number(t) * 100) : Number.NaN;
 }
 
 /** The skeleton of the partners list. */
@@ -75,8 +75,10 @@ function PartnersRead({ set }: { set: PartnerSet }) {
  */
 function PartnersEditor({ set }: { set: PartnerSet }) {
   const [equal, setEqual] = useState(set.equal);
+  // A partner removed from the team cannot be kept: they are named below and stop being a partner on the next save.
+  const gone = set.partners.filter((p) => p.staff_id === "");
   const [rows, setRows] = useState<Row[]>(() =>
-    set.partners.map((p) => ({ staff_id: p.staff_id, name: p.name, role: p.role, share: String(p.share_bp / 100) })),
+    set.partners.filter((p) => p.staff_id !== "").map((p) => ({ staff_id: p.staff_id, name: p.name, role: p.role, share: String(p.share_bp / 100) })),
   );
   const save = useSavePartners();
   // A double tap sends one save.
@@ -86,7 +88,7 @@ function PartnersEditor({ set }: { set: PartnerSet }) {
   const people = (set.people ?? []).filter((p) => !rows.some((r) => r.staff_id === p.id));
   const shares = equal ? equalShares(rows.length) : rows.map((r) => toBP(r.share));
   const total = shares.reduce((a, b) => a + (Number.isNaN(b) ? 0 : b), 0);
-  const adds = equal || rows.length === 0 || total === 10000;
+  const adds = equal || rows.length === 0 || (total === 10000 && !shares.some(Number.isNaN));
 
   const change = (next: Row[]) => {
     if (save.error) save.reset();
@@ -117,6 +119,11 @@ function PartnersEditor({ set }: { set: PartnerSet }) {
         {equal ? "Each expense is split by head: three partners pay a third each, to the paisa." : "Each expense is split by these shares, which must add to 100%."}
       </p>
       {rows.length === 0 ? <p className="text-sm text-muted-foreground">No partners yet. Add the first from the team below.</p> : null}
+      {gone.length > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {gone.map((p) => p.name).join(", ")} {gone.length === 1 ? "is" : "are"} no longer in the team, so {gone.length === 1 ? "stops" : "stop"} being a partner when you save.
+        </p>
+      ) : null}
       <ul className="grid border border-border empty:hidden" aria-label="Partners">
         {rows.map((r, i) => (
           <li key={r.staff_id} className="grid gap-1 border-b border-border px-4 py-2 last:border-b-0">
@@ -152,7 +159,11 @@ function PartnersEditor({ set }: { set: PartnerSet }) {
       </ul>
       {!equal && rows.length > 0 ? (
         <p className={adds ? "text-sm text-muted-foreground" : "text-sm text-danger"}>
-          {adds ? "Adds to 100%." : `Adds to ${shareWords(total)}, ${total < 10000 ? `${shareWords(10000 - total)} to go` : `${shareWords(total - 10000)} too much`}.`}
+          {shares.some(Number.isNaN)
+            ? "Give each partner a share, like 50 or 33.5."
+            : adds
+              ? "Adds to 100%."
+              : `Adds to ${shareWords(total)}, ${total < 10000 ? `${shareWords(10000 - total)} to go` : `${shareWords(total - 10000)} too much`}.`}
         </p>
       ) : null}
       {people.length > 0 ? (
@@ -170,7 +181,7 @@ function PartnersEditor({ set }: { set: PartnerSet }) {
       ) : null}
       {save.error ? (
         <p role="alert" className="text-sm text-danger">
-          {stale ? "Someone changed the partners since this page opened. Reload it, look again, then save." : fields.partners || errorMessage(save.error)}
+          {stale ? "Someone changed the partners since this page opened. It now shows their change; look again, then save." : fields.partners || errorMessage(save.error)}
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-3">

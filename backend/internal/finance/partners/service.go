@@ -206,9 +206,15 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (Set, error) 
 		}
 		keep := make([]string, 0, len(in.Partners))
 		names := make([]string, len(in.Partners))
+		already := map[string]bool{}
+		for _, p := range before.Partners {
+			already[p.StaffID] = true
+		}
 		for i, w := range in.Partners {
 			p, err := q.PartnerCandidate(ctx, w.StaffID)
-			if errors.Is(err, pgx.ErrNoRows) || (err == nil && p.Status == "disabled") {
+			// A partner whose sign in was disabled stays a partner (that ends their sign in, not the partnership); a
+			// disabled person is only refused as a new partner.
+			if errors.Is(err, pgx.ErrNoRows) || (err == nil && p.Status == "disabled" && !already[w.StaffID]) {
 				return problem(http.StatusUnprocessableEntity, "VALIDATION", "Please check the highlighted fields.",
 					map[string]string{fmt.Sprintf("partners.%d", i): "This person is no longer in the team."})
 			}

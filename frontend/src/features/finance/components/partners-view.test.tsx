@@ -86,6 +86,12 @@ describe("Partners", () => {
     await user.type(akash, "40");
     expect(screen.getByText("Adds to 90%, 10% to go.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save partners" })).toBeDisabled();
+    // A blank or unreadable share never lets Save on, even when the rest add up.
+    await user.clear(akash);
+    expect(screen.getByText("Give each partner a share, like 50 or 33.5.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save partners" })).toBeDisabled();
+    await user.type(akash, "50abc");
+    expect(screen.getByRole("button", { name: "Save partners" })).toBeDisabled();
     await user.clear(akash);
     await user.type(akash, "50");
     expect(screen.getByText("Adds to 100%.")).toBeInTheDocument();

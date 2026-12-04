@@ -5,11 +5,15 @@ package split
 
 import (
 	"errors"
+	"math"
 	"sort"
 )
 
 // Whole is 100 percent in basis points.
 const Whole = 10000
+
+// ErrTooLarge is a total too large to split exactly.
+var ErrTooLarge = errors.New("the amount is too large to split")
 
 // ErrShares is no weights, a weight below nothing, or weights that add to nothing.
 var ErrShares = errors.New("the shares must be more than nothing")
@@ -28,6 +32,10 @@ func ByShares(total int64, weights []int) ([]int64, error) {
 	}
 	if len(weights) == 0 || sum == 0 || total < 0 {
 		return nil, ErrShares
+	}
+	// total times a weight must fit, or the parts would be wrong: far beyond any expense (about ₹9,000 crore at 100%).
+	if total > math.MaxInt64/sum {
+		return nil, ErrTooLarge
 	}
 	out := make([]int64, len(weights))
 	rem := make([]int64, len(weights))

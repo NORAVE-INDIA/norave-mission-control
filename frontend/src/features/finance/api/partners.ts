@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
 import { authKeys } from "@/features/auth/api/keys";
-import { apiGet, apiSend } from "@/lib/api/client";
+import { ApiError, apiGet, apiSend } from "@/lib/api/client";
 
 /** Partners (Phase 9a): who shares the company's costs, and their shares in basis points (10,000 is 100 percent). */
 
@@ -44,6 +44,10 @@ export function useSavePartners() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: PartnersInput) => apiSend("PUT", "/v1/partners", body, partnerSetSchema),
+    // Someone changed the partners since the page opened: it reads them again, so it shows their change.
+    onError: (e) => {
+      if (e instanceof ApiError && e.code === "STALE_VERSION") void qc.invalidateQueries({ queryKey: KEY });
+    },
     onSuccess: (set) => {
       qc.setQueryData(KEY, set);
       // Being a partner changes what a person may open: their session is read again.
@@ -54,8 +58,8 @@ export function useSavePartners() {
 
 /** A share in basis points as people read it: "33.34%", "50%". */
 export function shareWords(bp: number): string {
-  const pct = bp / 100;
-  return `${Number.isInteger(pct) ? pct : pct.toFixed(2)}%`;
+  // 1050 is "10.5%", never "10.50%"; 3334 is "33.34%".
+  return `${Number.parseFloat((bp / 100).toFixed(2))}%`;
 }
 
 /** Equal shares for n partners in basis points, as the server works them out (the first takes the odd one). */

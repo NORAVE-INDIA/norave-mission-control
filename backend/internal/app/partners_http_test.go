@@ -70,6 +70,19 @@ func TestPartnersHTTP(t *testing.T) {
 		t.Error("a viewer who is not a partner sees expenses")
 	}
 
+	// Disabling a partner's sign in does not end the partnership: the owner can still save with them kept.
+	if _, err := e.mig.Exec(context.Background(), `UPDATE admin.staff_users SET status = 'disabled' WHERE id = $1::uuid`, editor.id); err != nil {
+		t.Fatal(err)
+	}
+	keep := map[string]any{"revision": rev + 1, "equal": true, "partners": []map[string]any{{"staff_id": owner.id}, {"staff_id": editor.id}}}
+	if r := owner.b.call("PUT", "/v1/partners", keep); r.code != 200 {
+		t.Fatalf("keeping a partner whose sign in was disabled: %d %s", r.code, r.body)
+	}
+	rev++
+	if _, err := e.mig.Exec(context.Background(), `UPDATE admin.staff_users SET status = 'active' WHERE id = $1::uuid`, editor.id); err != nil {
+		t.Fatal(err)
+	}
+
 	// A page opened before that change is refused; shares that do not add to 100 percent are refused.
 	if r := owner.b.call("PUT", "/v1/partners", body); r.code != 409 {
 		t.Errorf("saving over a change made since: %d %s", r.code, r.body)
@@ -90,7 +103,7 @@ func TestPartnersHTTP(t *testing.T) {
 	if n := e.queryInt(`SELECT count(*)::int FROM finance.partners WHERE staff_user_id = $1 AND NOT active AND share_bp = 0 AND left_at IS NOT NULL`, editor.id); n != 1 {
 		t.Errorf("the editor's partner row is not kept as past: %d", n)
 	}
-	if n := e.queryInt(`SELECT count(*)::int FROM admin.audit_log WHERE action = 'partners.set' AND actor_id = $1::uuid`, owner.id); n != 2 {
-		t.Errorf("%d audit rows for setting partners, want 2", n)
+	if n := e.queryInt(`SELECT count(*)::int FROM admin.audit_log WHERE action = 'partners.set' AND actor_id = $1::uuid`, owner.id); n != 3 {
+		t.Errorf("%d audit rows for setting partners, want 3", n)
 	}
 }
