@@ -60,10 +60,10 @@ func orderInvoice(o dbq.OrderGetRow, lines []dbq.OrderInvoiceLinesRow) (invoice.
 	if len(lines) == 0 {
 		return in, notReady("This order has no pieces to put on an invoice.")
 	}
-	// The invoice holds the pieces; delivery and discounts are not on it yet, so an order with either is refused
-	// rather than invoiced for the wrong amount.
-	if v(o.ShippingPaise) != 0 || v(o.DiscountPaise) != 0 {
-		return in, notReady("This order has a delivery charge or a discount, which the invoice does not carry yet.")
+	// The invoice holds the pieces, each with its redeem code saving (Phase 7, 7d); delivery is free and not on it
+	// yet, so an order with a delivery charge is refused rather than invoiced for the wrong amount.
+	if v(o.ShippingPaise) != 0 {
+		return in, notReady("This order has a delivery charge, which the invoice does not carry yet.")
 	}
 	var sum int64
 	for _, l := range lines {
@@ -88,14 +88,15 @@ func orderInvoice(o dbq.OrderGetRow, lines []dbq.OrderInvoiceLinesRow) (invoice.
 		pid, vid := l.ProductID, l.VariantID
 		li := invoice.LineInput{ProductID: &pid, VariantID: &vid, SKU: v(l.Sku), Description: desc, HSN: *l.HsnCode,
 			Quantity: int(v(l.Quantity)), Unit: invoice.UnitOf(l.NetQuantityUnit), PricePaise: v(l.UnitPricePaise),
-			RateBP: int(*l.GstRateBp), BandLimitPaise: l.GstBandLimitPaise}
+			DiscountPaise: v(l.DiscountPaise), RateBP: int(*l.GstRateBp), BandLimitPaise: l.GstBandLimitPaise}
 		if l.GstOverRateBp != nil {
 			r := int(*l.GstOverRateBp)
 			li.OverRateBP = &r
 		}
 		in.Lines = append(in.Lines, li)
-		sum += li.PricePaise * int64(li.Quantity)
+		sum += li.PricePaise*int64(li.Quantity) - li.DiscountPaise
 	}
+	// What was paid, to the paisa: the lines less their savings are the order's total.
 	if sum != v(o.TotalPaise) {
 		return in, notReady("The pieces of this order do not add up to what the shopper paid, so no invoice is made.")
 	}

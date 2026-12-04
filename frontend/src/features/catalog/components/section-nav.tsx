@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { BookOpen, Boxes, FileText, Images, IndianRupee, Layers, PackageOpen, Scale, Search, ShoppingCart, type LucideIcon } from "lucide-react";
+import { BookOpen, Boxes, FileText, Images, IndianRupee, Layers, ListChecks, PackageOpen, Ruler, Scale, Search, ShoppingCart, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -18,6 +18,8 @@ export const SECTION_ICONS: Record<SectionId, LucideIcon> = {
   stock: Boxes,
   batches: PackageOpen,
   seo: Search,
+  story: ListChecks,
+  fit: Ruler,
   legal: Scale,
   amazon: ShoppingCart,
 };

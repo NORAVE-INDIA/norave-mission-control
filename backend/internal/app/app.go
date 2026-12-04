@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/aiwrite"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/amazon"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/analytics"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
@@ -24,11 +25,15 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/delivery"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/expenses"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/partners"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/payouts"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/returns"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/seller"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/indexnow"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/leads"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/live"
@@ -76,8 +81,12 @@ type Params struct {
 	// points at a fake store.
 	Store *outbox.Client
 	// InvoiceFiles and InvoiceMailer replace where printed invoices are kept and how they are emailed (tests only).
-	InvoiceFiles  invoice.Files
-	InvoiceMailer func(context.Context) (invoice.Mailer, error)
+	InvoiceFiles invoice.Files
+	// PayoutsBaseURL and PayoutsKeys point Razorpay payouts at a fake Razorpay with fake keys (tests only), so tests
+	// never read or write the real Razorpay keys.
+	PayoutsBaseURL string
+	PayoutsKeys    payouts.Keys
+	InvoiceMailer  func(context.Context) (invoice.Mailer, error)
 	// TeamMailer replaces how invite links are emailed (tests only).
 	TeamMailer func(context.Context) (team.Mailer, error)
 	// AuthMailer replaces how forgot password links are emailed (tests only).
@@ -148,8 +157,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 	if store == nil {
 		store, _ = outbox.NewClient(cfg.StoreInternalURL, cfg.InternalKeys, nil, p.Now) // missing settings leave the calls queued
 	}
-	dispatcher := outbox.NewDispatcher(p.Pool, store)
-	catalogSvc := catalog.NewService(p.Pool, mediaBase, p.Now).WithOutbox(dispatcher)
+	dispatcher := outbox.NewDispatcher(p.Pool, store).WithAfterSent(indexnow.New(p.Pool, cfg.StorePublicURL, cfg.Env == config.EnvProduction).AfterSent)
+	catalogSvc := catalog.NewService(p.Pool, mediaBase, p.Now).WithOutbox(dispatcher).WithTestOrders(cfg.Env != config.EnvProduction)
 	// Barcode stickers (S17c) are drawn like the invoices, with the brand as the store shows it (NORAVÉ).
 	catalogSvc.WithLabelPrinter(func(ctx context.Context, labels []catalog.SizeLabel, layout catalog.LabelLayout) ([]byte, error) {
 		published, err := dbq.New(p.Pool).GetPublishedSite(ctx)
@@ -249,7 +258,9 @@ func Wire(deps *httpapi.Deps, p Params) {
 	})
 	chain := auth.NewChain(authSvc, cfg.SessionSecret, cfg.PublicBaseURL)
 	deps.LongTimeout = media.LongTimeout
-	deps.LongRoute = func(r *http.Request) bool { return media.IsLongRoute(r) || orders.IsLongRoute(r) }
+	deps.LongRoute = func(r *http.Request) bool {
+		return media.IsLongRoute(r) || orders.IsLongRoute(r) || aiwrite.IsLongRoute(r)
+	}
 
 	deps.V1Chain = append([]func(http.Handler) http.Handler{audit.Middleware}, chain.Middlewares()...)
 	deps.RequireAuth = auth.RequireAuth
@@ -269,6 +280,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		audit.Routes(r, dbq.New(p.Pool), auth.Require(auth.PermAuditView))
 		media.Routes(r, p.Media)
 		catalog.Routes(r, catalogSvc)
+		catalog.CodeBatchRoutes(r, catalogSvc, stepUp)
 		catalog.BatchRoutes(r, catalogSvc, stepUp)
 		catalog.BarcodeRoutes(r, catalogSvc, stepUp)
 		site.Routes(r, siteSvc)
@@ -279,6 +291,16 @@ func Wire(deps *httpapi.Deps, p Params) {
 		leads.Routes(r, leadsSvc, stepUp)
 		analytics.Routes(r, analytics.NewService(p.Pool, cfg.StoreSecretsKey, cfg.StorePublicURL, p.Now).WithMedia(mediaBase), stepUp)
 		seller.Routes(r, seller.NewService(p.Pool, mediaBase, nil), stepUp)
+		// Partners (Phase 9a): who shares the company's costs; expenses follow in 9b.
+		partners.Routes(r, partners.NewService(p.Pool, p.Now), stepUp)
+		// Bills (9c) live in the private bucket beside the media; without storage, adding one says so.
+		expenseSvc := expenses.NewService(p.Pool, p.Now)
+		if p.Media != nil {
+			expenseSvc.WithFiles(p.Media.Private())
+		}
+		expenses.Routes(r, expenseSvc)
+		// Razorpay payouts (Phase 10): its record of money paid into the bank, read with the saved live keys.
+		payouts.Routes(r, payoutsService(p))
 		invoice.Routes(r, invoiceSvc)
 		returns.Routes(r, returns.NewService(p.Pool, p.Now), stepUp)
 		delivery.Routes(r, delivery.NewService(p.Pool))
@@ -294,6 +316,26 @@ func Wire(deps *httpapi.Deps, p Params) {
 		orders.Routes(r, ordersSvc, stepUp)
 		// The search bar (Phase 1): every kind the person may see, close spellings included.
 		search.Routes(r, search.NewService(p.Pool))
+		aiwrite.BotRoutes(r, aiwrite.Bots{DB: p.Pool})
+		aiwrite.Routes(r, aiWriter(p.Pool, cfg), func(ctx context.Context, id string) (aiwrite.Facts, error) {
+			pr, err := catalogSvc.GetProduct(ctx, id)
+			if err != nil {
+				return aiwrite.Facts{}, err
+			}
+			if !pr.CanEdit {
+				return aiwrite.Facts{}, &httpapi.Problem{Status: http.StatusConflict, Code: "NOT_EDITABLE", Message: "This product can no longer be changed."}
+			}
+			return productFacts(pr), nil
+		}, func(ctx context.Context, id string) (aiwrite.Facts, error) {
+			c, err := catalogSvc.GetCollection(ctx, id)
+			if err != nil {
+				return aiwrite.Facts{}, err
+			}
+			if !c.CanEdit {
+				return aiwrite.Facts{}, &httpapi.Problem{Status: http.StatusConflict, Code: "NOT_EDITABLE", Message: "This collection can no longer be changed."}
+			}
+			return collectionFacts(c), nil
+		})
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Require(auth.PermSystemView))
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger})

@@ -188,6 +188,14 @@ func (s *Service) checkRestoredProduct(ctx context.Context, q *dbq.Queries, row 
 			return nil, err
 		}
 	}
+	if sc, ok := from.text("size_chart_id"); ok && sc != "" && sc != current.SizeChartID {
+		if _, err := q.ShareSizeChart(ctx, sc); noRows(err) {
+			delete(from, "size_chart_id")
+			skipped = append(skipped, Skipped{Field: "size_chart_id", Reason: "That size chart is gone, so the current one was kept."})
+		} else if err != nil {
+			return nil, err
+		}
+	}
 	return skipped, nil
 }
 

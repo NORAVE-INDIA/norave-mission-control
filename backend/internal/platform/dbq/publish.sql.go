@@ -343,7 +343,7 @@ func (q *Queries) ListImageAssets(ctx context.Context, ids []string) ([]ListImag
 }
 
 const listProductsByIDs = `-- name: ListProductsByIDs :many
-SELECT p.id, p.name, p.slug, (t.ord - 1)::int AS position, COALESCE(img.variants, '[]'::jsonb) AS image_variants,
+SELECT p.id, p.name, p.slug, p.status, (t.ord - 1)::int AS position, COALESCE(img.variants, '[]'::jsonb) AS image_variants,
        (CASE WHEN count(v.id) = 0 THEN 'no_variants'
              WHEN count(v.id) FILTER (WHERE catalog.stock_state(av.available, v.low_stock_threshold) = 'none') = count(v.id) THEN 'none'
              WHEN count(v.id) FILTER (WHERE catalog.stock_state(av.available, v.low_stock_threshold) <> 'ok') > 0 THEN 'low'
@@ -368,6 +368,7 @@ type ListProductsByIDsRow struct {
 	ID            string `json:"id"`
 	Name          string `json:"name"`
 	Slug          string `json:"slug"`
+	Status        string `json:"status"`
 	Position      int32  `json:"position"`
 	ImageVariants []byte `json:"image_variants"`
 	StockState    string `json:"stock_state"`
@@ -387,6 +388,7 @@ func (q *Queries) ListProductsByIDs(ctx context.Context, ids []string) ([]ListPr
 			&i.ID,
 			&i.Name,
 			&i.Slug,
+			&i.Status,
 			&i.Position,
 			&i.ImageVariants,
 			&i.StockState,

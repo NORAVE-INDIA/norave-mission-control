@@ -130,7 +130,7 @@ func (s *Service) Body(p *Principal) SessionBody {
 	}
 	return SessionBody{
 		User:          SessionUser{ID: p.StaffID, FullName: p.FullName, Email: p.Email, Role: p.Role, AvatarURL: AvatarURL(s.set.MediaBaseURL, p.AvatarKey), TwoFactor: p.TwoFactorOn},
-		Permissions:   PermissionsFor(p.Role),
+		Permissions:   PermissionsOf(p.Role, p.Partner),
 		CSRFToken:     CSRFToken(s.set.SessionSecret, p.SessionID),
 		ExpiresAt:     second(p.ExpiresAt),
 		IdleExpiresAt: second(idle),
@@ -193,7 +193,7 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Principal, error) 
 	return &Principal{
 		SessionID: row.SessionID, StaffID: row.StaffID, FullName: row.FullName, Email: row.Email, Role: row.Role,
 		AvatarKey: row.AvatarKey, CreatedAt: row.CreatedAt, LastSeenAt: seen, ExpiresAt: row.ExpiresAt, StepUpAt: s.stepUpAt(row.StepUpAt),
-		TwoFactorOn: row.TwoFactorOn,
+		TwoFactorOn: row.TwoFactorOn, Partner: row.Partner,
 	}, nil
 }
 

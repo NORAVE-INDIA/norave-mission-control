@@ -56,6 +56,8 @@ export function productFormSchema(now: Date = new Date()) {
       care_name: z.string().max(100, "Keep the name to 100 characters."),
       care_phone: z.string().trim().refine((v) => v === "" || (PHONE.test(v) && v.replace(/\D/g, "").length >= 8 && v.replace(/\D/g, "").length <= 15), "Use digits and spaces, with an optional + at the start, 8 to 15 digits."),
       care_email: z.string().trim().max(254, "Keep the address to 254 characters.").refine((v) => v === "" || EMAIL.test(v), "Enter a valid email address."),
+      size_chart_id: z.string(),
+      fit_note: z.string().max(200, "Keep the fit note to 200 characters."),
     })
     .superRefine((v, ctx) => {
       const over = v.gst_over_rate_percent !== "";

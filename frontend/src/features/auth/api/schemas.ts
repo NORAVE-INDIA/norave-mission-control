@@ -42,6 +42,7 @@ export type Permission =
   | "barcodes.assign"
   | "barcodes.replace"
   | "price.change"
+  | "ai.manage"
   | "content.view"
   | "content.edit"
   | "publish.run"
@@ -72,7 +73,11 @@ export type Permission =
   | "money.view"
   | "orders.export"
   | "support.view"
-  | "support.reply";
+  | "support.reply"
+  // Expenses and partners (Phase 9): a partner gets the expenses ones whatever their role.
+  | "expenses.view"
+  | "expenses.manage"
+  | "partners.manage";
 
 export const sessionSchema = z.object({
   user: z.object({

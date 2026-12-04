@@ -114,11 +114,12 @@ func TestOrderInvoiceRefused(t *testing.T) {
 	if _, err := orderInvoice(testOrder(), nil); err == nil {
 		t.Error("an order with no lines was given an invoice")
 	}
-	// What the shopper paid must be what the invoice says: delivery, a discount or a different total is refused.
+	// What the shopper paid must be what the invoice says: delivery, an order saving its lines do not carry or a
+	// different total is refused.
 	for name, edit := range map[string]func(*dbq.OrderGetRow){
-		"delivery charge": func(o *dbq.OrderGetRow) { o.ShippingPaise, o.TotalPaise = ptr(int64(5000)), ptr(int64(354900)) },
-		"discount":        func(o *dbq.OrderGetRow) { o.DiscountPaise, o.TotalPaise = ptr(int64(5000)), ptr(int64(344900)) },
-		"other total":     func(o *dbq.OrderGetRow) { o.TotalPaise = ptr(int64(349800)) },
+		"delivery charge":          func(o *dbq.OrderGetRow) { o.ShippingPaise, o.TotalPaise = ptr(int64(5000)), ptr(int64(354900)) },
+		"a saving not on the line": func(o *dbq.OrderGetRow) { o.DiscountPaise, o.TotalPaise = ptr(int64(5000)), ptr(int64(344900)) },
+		"other total":              func(o *dbq.OrderGetRow) { o.TotalPaise = ptr(int64(349800)) },
 	} {
 		o := testOrder()
 		edit(&o)
@@ -126,5 +127,47 @@ func TestOrderInvoiceRefused(t *testing.T) {
 		if _, err := orderInvoice(o, []dbq.OrderInvoiceLinesRow{hatLine()}); !errors.As(err, &p) || p.Code != "INVOICE_NOT_READY" {
 			t.Errorf("%s: err = %v, want INVOICE_NOT_READY", name, err)
 		}
+	}
+}
+
+// Phase 7, 7d: an order with a redeem code is invoiced with each line's saving, and its total is what was paid.
+func TestOrderInvoiceWithACode(t *testing.T) {
+	hat := hatLine()
+	hat.DiscountPaise = ptr(int64(52400)) // 15% of ₹3,499 in whole rupees: ₹524
+	o := testOrder()
+	o.DiscountPaise, o.TotalPaise = ptr(int64(52400)), ptr(int64(349900-52400))
+	in, err := orderInvoice(o, []dbq.OrderInvoiceLinesRow{hat})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := in.Lines[0]; l.PricePaise != 349900 || l.DiscountPaise != 52400 {
+		t.Errorf("line = price %d, saving %d", l.PricePaise, l.DiscountPaise)
+	}
+	// A line saving that does not reach the order's total is refused, never invoiced for the wrong amount.
+	o.TotalPaise = ptr(int64(349900))
+	if _, err := orderInvoice(o, []dbq.OrderInvoiceLinesRow{hat}); err == nil {
+		t.Error("an order whose lines and total disagree was given an invoice")
+	}
+}
+
+// A saving on a two piece line is the whole line's, beside a line without one: the invoice keeps each as it is and
+// the lines less their savings are what was paid.
+func TestOrderInvoiceSavingOnTwoPieces(t *testing.T) {
+	belts := hatLine()
+	belts.ProductName, belts.Quantity, belts.UnitPricePaise = ptr("Leather Belt"), ptr(int32(2)), ptr(int64(149900))
+	belts.DiscountPaise = ptr(int64(44800)) // 15% of ₹1,499 is ₹224 a piece, ₹448 for two
+	hat := hatLine()                        // no saving: not covered by the code
+	o := testOrder()
+	o.DiscountPaise = ptr(int64(44800))
+	o.TotalPaise = ptr(int64(2*149900 - 44800 + 349900))
+	in, err := orderInvoice(o, []dbq.OrderInvoiceLinesRow{belts, hat})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := in.Lines[0]; l.Quantity != 2 || l.PricePaise != 149900 || l.DiscountPaise != 44800 {
+		t.Errorf("belts = %d × %d less %d", l.Quantity, l.PricePaise, l.DiscountPaise)
+	}
+	if l := in.Lines[1]; l.DiscountPaise != 0 || l.PricePaise != 349900 {
+		t.Errorf("hat = %d less %d", l.PricePaise, l.DiscountPaise)
 	}
 }

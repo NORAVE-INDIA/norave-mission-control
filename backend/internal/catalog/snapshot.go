@@ -24,6 +24,7 @@ func productSnapshot(edit productEdit, imgs []Image, looks []Look, subBrandName 
 	}
 	m[keyImages], m["image_alts"], m["sub_brand_name"] = ids, alts, subBrandName
 	m["sell_state_name"] = sellStateName(edit.SellState)
+	m["details_text"], m["questions_text"] = detailsText(edit.Details), questionsText(edit.Questions)
 	lookSnapshotFields(m, looks)
 	list := make([]map[string]any, 0, len(variants))
 	for _, v := range variants {
@@ -92,7 +93,15 @@ func (s *Service) contentSnapshot(ctx context.Context, id string, merge bool) (m
 	if err != nil {
 		return nil, err
 	}
-	return productSnapshot(edit, imgs, looks, sub, vs), nil
+	m := productSnapshot(edit, imgs, looks, sub, vs)
+	if edit.SizeChartID != "" {
+		c, err := s.q.GetSizeChart(ctx, edit.SizeChartID)
+		if err != nil && !noRows(err) {
+			return nil, err
+		}
+		m["size_chart_name"] = c.Name // empty when the chart is gone
+	}
+	return m, nil
 }
 
 // collectionSnapshot builds the snapshot of a collection.

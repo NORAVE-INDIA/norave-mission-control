@@ -2,11 +2,13 @@ package search
 
 import (
 	"context"
+	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/expenses"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/orders"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
@@ -18,7 +20,67 @@ func Sources() []Source {
 		{Kind: "products", Label: "Products", Permission: auth.PermCatalogView, Find: findProducts},
 		{Kind: "orders", Label: "Orders", Permission: auth.PermOrdersView, Find: findOrders},
 		{Kind: "people", Label: "People", Permission: auth.PermPeopleView, Find: findPeople},
+		{Kind: "invoices", Label: "Invoices", Permission: auth.PermInvoicesView, Find: findInvoices},
+		{Kind: "size_charts", Label: "Size charts", Permission: auth.PermCatalogView, Find: findSizeCharts},
+		// Redeem codes and creators (Phase 7e): Discounts opens for every role, read only for those that cannot change codes.
+		{Kind: "codes", Label: "Redeem codes", Permission: auth.PermCatalogView, Find: findCodes},
+		{Kind: "creators", Label: "Creators", Permission: auth.PermCatalogView, Find: findCreators},
+		// Expenses (Phase 9b): owners, admins, finance and every partner.
+		{Kind: "expenses", Label: "Expenses", Permission: auth.PermExpensesView, Find: findExpenses},
 	}
+}
+
+// findInvoices answers invoices by number, reference or buyer (Phase 3): scanning the barcode printed on an invoice
+// types its number into the search bar and lands here.
+func findInvoices(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchInvoices(ctx, dbq.SearchInvoicesParams{Q: a.Q, Pattern: a.Pattern, Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		title := r.Number
+		if title == "" {
+			title = "Draft invoice"
+		}
+		line := []string{invoiceStatus(r.Status)}
+		if r.BuyerName != "" {
+			line = append(line, r.BuyerName)
+		}
+		line = append(line, catalog.FormatRupees(r.TotalPaise))
+		out = append(out, Hit{ID: r.ID, Title: title, Subtitle: strings.Join(line, " · "), Href: "/invoices/" + r.ID, Children: []Hit{}})
+	}
+	return out, nil
+}
+
+// findSizeCharts answers size charts by name (Phase 4), each opening the Size charts screen.
+func findSizeCharts(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchSizeCharts(ctx, dbq.SearchSizeChartsParams{Q: a.Q, Pattern: a.Pattern, Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		used := "Not linked to a product yet"
+		switch {
+		case r.Products == 1:
+			used = "Linked to 1 product"
+		case r.Products > 1:
+			used = "Linked to " + strconv.Itoa(int(r.Products)) + " products"
+		}
+		out = append(out, Hit{ID: r.ID, Title: r.Name, Subtitle: used, Href: "/size-charts", Children: []Hit{}})
+	}
+	return out, nil
+}
+
+func invoiceStatus(s string) string {
+	switch s {
+	case "issued":
+		return "Issued"
+	case "cancelled":
+		return "Cancelled"
+	}
+	return "Draft"
 }
 
 // findProducts answers products by name, and products whose sizes matched by SKU or barcode, with those sizes nested
@@ -143,4 +205,71 @@ func val(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// findCodes answers redeem codes by the code, each opening on Discounts.
+func findCodes(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchDiscountCodes(ctx, dbq.SearchDiscountCodesParams{Q: a.Q, Pattern: a.Pattern, Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		line := []string{codeGives(r.Kind, int64(r.Value))}
+		if r.BatchSize > 0 {
+			line = append(line, "A batch of "+strconv.Itoa(int(r.BatchSize))+" codes")
+		}
+		if r.Creator != "" {
+			line = append(line, r.Creator+"'s")
+		}
+		if !r.Active {
+			line = append(line, "Switched off")
+		}
+		out = append(out, Hit{ID: r.ID, Title: r.Code, Subtitle: strings.Join(line, " · "), Href: "/discounts?code=" + r.ID, Children: []Hit{}})
+	}
+	return out, nil
+}
+
+// codeGives is what a code takes off, as Discounts says it: "10% off" or "₹200 off".
+func codeGives(kind string, value int64) string {
+	if kind == "percent" {
+		return strconv.FormatInt(value/100, 10) + "% off"
+	}
+	return catalog.FormatRupees(value) + " off"
+}
+
+// findCreators answers the people codes are made for, each opening Discounts on their codes.
+func findCreators(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchCreators(ctx, dbq.SearchCreatorsParams{Q: a.Q, Pattern: a.Pattern, Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		codes := "1 code"
+		if r.Codes != 1 {
+			codes = strconv.Itoa(int(r.Codes)) + " codes"
+		}
+		out = append(out, Hit{ID: "creator-" + strings.ToLower(r.Name), Title: r.Name, Subtitle: codes,
+			Href: "/discounts?view=creators&creator=" + url.QueryEscape(r.Name), Children: []Hit{}})
+	}
+	return out, nil
+}
+
+// findExpenses answers expenses by vendor, bill number or amount, each opening on Expenses.
+func findExpenses(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchExpenses(ctx, dbq.SearchExpensesParams{Q: a.Q, Pattern: a.Pattern, Amount: expenses.AmountOf(a.Q), Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		when := ""
+		if r.ExpenseDate.Valid {
+			when = r.ExpenseDate.Time.Format("2 Jan 2006")
+		}
+		line := strings.Join([]string{catalog.FormatRupees(r.TotalPaise), when, r.CategoryName}, " · ")
+		out = append(out, Hit{ID: r.ID, Title: r.VendorName, Subtitle: line, Href: "/expenses?expense=" + r.ID, Children: []Hit{}})
+	}
+	return out, nil
 }

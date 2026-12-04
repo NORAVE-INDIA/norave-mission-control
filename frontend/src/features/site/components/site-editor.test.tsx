@@ -94,7 +94,7 @@ describe("site editor fields", () => {
       brand: { name: "NORAVE", tagline: "" },
       fonts: { heading: "house", body: "inter" },
       theme: { greys: "neutral" },
-      seo: { title: "NORAVE", title_template: "%s | NORAVE", description: "" },
+      seo: { title: "NORAVE", title_template: "%s | NORAVE", description: "", ai_training_off: false, feed_off: false },
       mode: { state: "open", title: "", body: "" },
       redirects: [],
       contact: { email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } },

@@ -460,7 +460,9 @@ SELECT p.id::text AS id, p.slug::text AS slug, p.name::text AS name, p.sell_stat
          JOIN commerce.orders o ON o.id = l.order_id
          JOIN catalog.variants cv ON cv.id = l.variant_id
          WHERE cv.product_id = p.id AND NOT o.is_test
-           AND o.paid_at >= $1::timestamptz AND o.paid_at < $2::timestamptz)::bigint AS paid
+           AND o.paid_at >= $1::timestamptz AND o.paid_at < $2::timestamptz)::bigint AS paid,
+       -- Pieces saved with the heart right now (Phase 4, step 4c), whatever the range: a save is kept until let go.
+       (SELECT count(*) FROM commerce.saved_pieces sp WHERE sp.product_id = p.id)::bigint AS saved
 FROM catalog.products p
 LEFT JOIN st ON st.slug = p.slug
 WHERE p.status = 'active' AND p.deleted_at IS NULL
@@ -486,6 +488,7 @@ type DemandProductsRow struct {
 	ThumbVariants []byte `json:"thumb_variants"`
 	Reserved      int64  `json:"reserved"`
 	Paid          int64  `json:"paid"`
+	Saved         int64  `json:"saved"`
 }
 
 // Every live product, also those nobody opened, with what people did on it.
@@ -512,6 +515,7 @@ func (q *Queries) DemandProducts(ctx context.Context, arg DemandProductsParams) 
 			&i.ThumbVariants,
 			&i.Reserved,
 			&i.Paid,
+			&i.Saved,
 		); err != nil {
 			return nil, err
 		}

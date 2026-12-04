@@ -169,3 +169,12 @@ func TestBrandName(t *testing.T) {
 		}
 	}
 }
+
+func TestTitleRoom(t *testing.T) {
+	if got := TitleRoom([]byte(`{"seo":{"title_template":"%s | NORAVÉ"}}`)); got != 51 {
+		t.Errorf("room = %d, want 51", got)
+	}
+	if got := TitleRoom(nil); got != 51 {
+		t.Errorf("no site yet reads the house pattern: %d", got)
+	}
+}

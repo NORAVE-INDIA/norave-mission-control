@@ -49,6 +49,9 @@ type Config struct {
 	// password alone: no authenticator screen when joining or signing in, and no
 	// fresh code prompts. Refused in every other environment.
 	DevSkip2FA bool
+	// DevGroqKey (GROQ_API_KEY) is the AI writing key for a local run only. Staging and production read the key from
+	// Integrations alone, so a stray environment value never becomes the live key (Phase 2, SEO plan 3c).
+	DevGroqKey string
 	// LooseSignInLimits gives local and staging 100 sign in tries instead of 10 (owner
 	// decision 2026-11-12). Always false in production.
 	LooseSignInLimits bool
@@ -291,6 +294,10 @@ func (c *Config) loadAuth(getenv func(string) string) []error {
 		default:
 			c.DevSkip2FA = on
 		}
+	}
+
+	if c.IsDev() {
+		c.DevGroqKey = strings.TrimSpace(getenv("GROQ_API_KEY"))
 	}
 
 	c.SessionSecret = strings.TrimSpace(getenv("SESSION_SECRET"))

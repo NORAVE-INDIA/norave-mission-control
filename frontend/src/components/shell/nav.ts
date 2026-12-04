@@ -2,11 +2,14 @@ import {
   Activity,
   Aperture,
   BadgePercent,
+  Banknote,
+  Bot,
   Boxes,
   FileText,
   Filter,
   Footprints,
   Hammer,
+  Handshake,
   Images,
   KeyRound,
   Landmark,
@@ -23,6 +26,7 @@ import {
   Plug,
   Radio,
   ReceiptText,
+  Ruler,
   ScanBarcode,
   ScrollText,
   ShoppingBag,
@@ -32,12 +36,11 @@ import {
   Store,
   TrendingUp,
   Truck,
+  type LucideIcon,
   UserCog,
   UserRound,
-  Users,
   Wallet,
   Wrench,
-  type LucideIcon,
 } from "lucide-react";
 
 import type { Permission } from "@/features/auth/api/schemas";
@@ -68,6 +71,7 @@ export const NAV: NavGroup[] = [
     items: [
       { title: "Products", icon: Package, href: "/products", permission: "catalog.view" },
       { title: "Barcodes", icon: ScanBarcode, href: "/barcodes", permission: "catalog.view", keywords: ["gs1", "ean", "labels", "sku codes"] },
+      { title: "Size charts", icon: Ruler, href: "/size-charts", permission: "catalog.view", keywords: ["size guide", "fit", "measurements"] },
       { title: "Batches", icon: Boxes, href: "/batches", permission: "batches.view" },
       { title: "Collections", icon: Layers, href: "/collections", permission: "catalog.view" },
       { title: "Trending", icon: Star, href: "/trending", permission: "catalog.view" },
@@ -119,7 +123,8 @@ export const NAV: NavGroup[] = [
   {
     label: "People",
     items: [
-      { title: "People", icon: UserRound, href: "/people", permission: "people.view" },
+      // People is the customers screen (Phase 6c): the old "Customers, Soon" item is gone, and searching "customers" finds it.
+      { title: "People", icon: UserRound, href: "/people", permission: "people.view", keywords: ["customers", "shoppers", "accounts"] },
       { title: "Lists", icon: ListChecks, href: "/lists", permission: "people.view" },
     ],
   },
@@ -130,8 +135,8 @@ export const NAV: NavGroup[] = [
       { title: "Delivery", icon: Truck, href: "/orders/delivery", permission: "orders.view" },
       // Help with this order (S10a1-3): the shoppers' tickets with their one month clock.
       { title: "Complaints", icon: LifeBuoy, href: "/complaints", permission: "support.view" },
-      { title: "Customers", icon: Users },
-      { title: "Discounts", icon: BadgePercent },
+      // Redeem codes (Phase 7): every role reads, owners and admins change.
+      { title: "Discounts", icon: BadgePercent, href: "/discounts", permission: "catalog.view", keywords: ["codes", "coupons", "redeem", "creators"] },
     ],
   },
   {
@@ -139,8 +144,13 @@ export const NAV: NavGroup[] = [
     items: [
       { title: "Invoices", icon: ReceiptText, href: "/invoices", permission: "invoices.view" },
       { title: "Seller details", icon: Stamp, href: "/invoices/seller", permission: "seller.view" },
-      { title: "Expenses", icon: Wallet },
+      // Expenses (Phase 9b): owners, admins, finance and every partner; a partner without money rights changes only their own.
+      { title: "Expenses", icon: Wallet, href: "/expenses", permission: "expenses.view", keywords: ["costs", "bills", "spend"] },
+      // Partners (Phase 9a): owners, admins, finance and every partner read; only the owner changes them.
+      { title: "Partners", icon: Handshake, href: "/partners", permission: "expenses.view", keywords: ["shares", "split", "owners"] },
       { title: "GST returns", icon: Landmark, href: "/invoices/gst-returns", permission: "invoices.view" },
+      // Razorpay payouts (Phase 10): the money Razorpay pays into the bank, matched to orders.
+      { title: "Razorpay payouts", icon: Banknote, href: "/payouts", permission: "money.view", keywords: ["settlements", "razorpay", "payouts", "bank", "fees"] },
     ],
   },
   {
@@ -158,6 +168,7 @@ export const NAV: NavGroup[] = [
       { title: "Team", icon: UserCog, href: "/team", permission: "team.view" },
       { title: "Audit log", icon: ScrollText, href: "/audit", permission: "audit.view" },
       { title: "Integrations", icon: Plug, href: "/integrations", permission: "integrations.view" },
+      { title: "AI bots", icon: Bot, href: "/ai-bots", permission: "catalog.view", keywords: ["ai", "groq", "prompt", "seo writing"] },
       { title: "Tools", icon: Wrench },
       { title: "System", icon: Activity, href: "/system", permission: "system.view" },
       // Local only: the GitHub builds page exists only under `next dev` on the owner's Mac. No permission on

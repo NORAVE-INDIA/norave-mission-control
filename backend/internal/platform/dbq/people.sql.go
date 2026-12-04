@@ -285,6 +285,57 @@ func (q *Queries) PeopleByVisits(ctx context.Context, ids []string) ([]PeopleByV
 	return items, nil
 }
 
+const peopleChoices = `-- name: PeopleChoices :many
+SELECT k.id::text AS id, k.channel::text AS channel, k.yes::boolean AS yes, k.place::text AS place, k.words::text AS words, k.at,
+       COALESCE(p.name, cl.name, '')::text AS list_name
+FROM commerce.consents k
+LEFT JOIN catalog.products p ON k.list_kind = 'product' AND p.id = k.list_id
+LEFT JOIN catalog.collections cl ON k.list_kind = 'collection' AND cl.id = k.list_id
+WHERE k.customer_id = $1::uuid
+ORDER BY k.at DESC, k.id DESC
+LIMIT 50
+`
+
+type PeopleChoicesRow struct {
+	ID       string             `json:"id"`
+	Channel  string             `json:"channel"`
+	Yes      bool               `json:"yes"`
+	Place    string             `json:"place"`
+	Words    string             `json:"words"`
+	At       pgtype.Timestamptz `json:"at"`
+	ListName string             `json:"list_name"`
+}
+
+// Phase 6a: a person's choice record, newest first: each yes and no with the words shown, where and when, and the
+// product or collection a Notify me yes was for.
+func (q *Queries) PeopleChoices(ctx context.Context, id string) ([]PeopleChoicesRow, error) {
+	rows, err := q.db.Query(ctx, peopleChoices, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PeopleChoicesRow{}
+	for rows.Next() {
+		var i PeopleChoicesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Channel,
+			&i.Yes,
+			&i.Place,
+			&i.Words,
+			&i.At,
+			&i.ListName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const peopleDevices = `-- name: PeopleDevices :many
 SELECT s.id::text AS id, s.device, s.created_at, s.last_seen_at
 FROM commerce.shopper_sessions s
@@ -347,7 +398,10 @@ SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email:
        (SELECT pw.set_at FROM commerce.customer_passwords pw WHERE pw.customer_id = c.id) AS password_set_at,
        COALESCE((SELECT s.method FROM commerce.sign_ins s WHERE s.customer_id = c.id ORDER BY s.at DESC, s.id DESC LIMIT 1), '')::text AS last_method,
        COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city,
-       COALESCE(c.signup_page, '')::text AS signup_page
+       COALESCE(c.signup_page, '')::text AS signup_page,
+       -- Phase 6a: the yes to every new batch by the one rule of the Every new batch list, and the offers choice.
+       (c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL)))::boolean AS new_batches,
+       COALESCE(c.signup_at, c.contact_ok_at) AS new_batches_at, c.offers_ok::boolean AS offers_ok, c.offers_ok_at
 FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
 WHERE c.id = $1::uuid AND c.anonymised_at IS NULL
@@ -373,6 +427,10 @@ type PeopleGetRow struct {
 	Campaign        string             `json:"campaign"`
 	City            string             `json:"city"`
 	SignupPage      string             `json:"signup_page"`
+	NewBatches      bool               `json:"new_batches"`
+	NewBatchesAt    pgtype.Timestamptz `json:"new_batches_at"`
+	OffersOk        bool               `json:"offers_ok"`
+	OffersOkAt      pgtype.Timestamptz `json:"offers_ok_at"`
 }
 
 // One person with their account (S8b-4): never a token, a password or Google's account number.
@@ -399,6 +457,10 @@ func (q *Queries) PeopleGet(ctx context.Context, id string) (PeopleGetRow, error
 		&i.Campaign,
 		&i.City,
 		&i.SignupPage,
+		&i.NewBatches,
+		&i.NewBatchesAt,
+		&i.OffersOk,
+		&i.OffersOkAt,
 	)
 	return i, err
 }
@@ -781,6 +843,24 @@ func (q *Queries) PeopleMarkTold(ctx context.Context, arg PeopleMarkToldParams) 
 	return result.RowsAffected(), nil
 }
 
+const peopleMerge = `-- name: PeopleMerge :one
+SELECT row_to_json(commerce.mc_merge_people($1::uuid, $2::uuid))::text AS merged
+`
+
+type PeopleMergeParams struct {
+	FromID string `json:"from_id"`
+	IntoID string `json:"into_id"`
+}
+
+// Phase 6b: merges a record without an account into an account, in the store's own function (it checks both, moves
+// the lists, visitor links and choices, then removes the merged record). Its answer as JSON: result and counts.
+func (q *Queries) PeopleMerge(ctx context.Context, arg PeopleMergeParams) (string, error) {
+	row := q.db.QueryRow(ctx, peopleMerge, arg.FromID, arg.IntoID)
+	var merged string
+	err := row.Scan(&merged)
+	return merged, err
+}
+
 const peopleOrderTotals = `-- name: PeopleOrderTotals :one
 SELECT count(*)::int AS orders,
        COALESCE(sum(o.total_paise - COALESCE((SELECT sum(r.amount_paise) FROM commerce.refunds r WHERE r.order_id = o.id AND r.status = 'processed'), 0)), 0)::bigint AS spent_paise
@@ -955,6 +1035,54 @@ func (q *Queries) PeopleSetSignInBlocked(ctx context.Context, arg PeopleSetSignI
 	var changed bool
 	err := row.Scan(&changed)
 	return changed, err
+}
+
+const peopleTickets = `-- name: PeopleTickets :many
+SELECT t.id::text AS id, t.number, t.topic, t.state, t.opened_at, o.number AS order_number
+FROM commerce.order_tickets t
+JOIN commerce.orders o ON o.id = t.order_id
+JOIN commerce.customers c ON c.id = $1::uuid
+WHERE o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email)
+ORDER BY t.opened_at DESC, t.id DESC
+LIMIT 20
+`
+
+type PeopleTicketsRow struct {
+	ID          string             `json:"id"`
+	Number      *string            `json:"number"`
+	Topic       *string            `json:"topic"`
+	State       *string            `json:"state"`
+	OpenedAt    pgtype.Timestamptz `json:"opened_at"`
+	OrderNumber *string            `json:"order_number"`
+}
+
+// Phase 6c: a person's complaints (Help with an order), newest first, on the orders that are theirs as on Orders: on
+// their account, or a guest order with the same email. Only for a role that may look at complaints.
+func (q *Queries) PeopleTickets(ctx context.Context, id string) ([]PeopleTicketsRow, error) {
+	rows, err := q.db.Query(ctx, peopleTickets, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PeopleTicketsRow{}
+	for rows.Next() {
+		var i PeopleTicketsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Topic,
+			&i.State,
+			&i.OpenedAt,
+			&i.OrderNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const peopleVisits = `-- name: PeopleVisits :many

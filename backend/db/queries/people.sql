@@ -53,10 +53,25 @@ SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email:
        (SELECT pw.set_at FROM commerce.customer_passwords pw WHERE pw.customer_id = c.id) AS password_set_at,
        COALESCE((SELECT s.method FROM commerce.sign_ins s WHERE s.customer_id = c.id ORDER BY s.at DESC, s.id DESC LIMIT 1), '')::text AS last_method,
        COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city,
-       COALESCE(c.signup_page, '')::text AS signup_page
+       COALESCE(c.signup_page, '')::text AS signup_page,
+       -- Phase 6a: the yes to every new batch by the one rule of the Every new batch list, and the offers choice.
+       (c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL)))::boolean AS new_batches,
+       COALESCE(c.signup_at, c.contact_ok_at) AS new_batches_at, c.offers_ok::boolean AS offers_ok, c.offers_ok_at
 FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
 WHERE c.id = sqlc.arg(id)::uuid AND c.anonymised_at IS NULL;
+
+-- name: PeopleChoices :many
+-- Phase 6a: a person's choice record, newest first: each yes and no with the words shown, where and when, and the
+-- product or collection a Notify me yes was for.
+SELECT k.id::text AS id, k.channel::text AS channel, k.yes::boolean AS yes, k.place::text AS place, k.words::text AS words, k.at,
+       COALESCE(p.name, cl.name, '')::text AS list_name
+FROM commerce.consents k
+LEFT JOIN catalog.products p ON k.list_kind = 'product' AND p.id = k.list_id
+LEFT JOIN catalog.collections cl ON k.list_kind = 'collection' AND cl.id = k.list_id
+WHERE k.customer_id = sqlc.arg(id)::uuid
+ORDER BY k.at DESC, k.id DESC
+LIMIT 50;
 
 -- name: PeopleJoins :many
 -- The lists of some people, newest first, with the name and address word of the product or collection.
@@ -291,3 +306,19 @@ FROM commerce.orders o
 JOIN commerce.customers c ON c.id = sqlc.arg(id)::uuid
 WHERE o.paid_at IS NOT NULL AND NOT o.is_test AND o.status NOT IN ('cancelled', 'refunded')
   AND (o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email));
+
+-- name: PeopleMerge :one
+-- Phase 6b: merges a record without an account into an account, in the store's own function (it checks both, moves
+-- the lists, visitor links and choices, then removes the merged record). Its answer as JSON: result and counts.
+SELECT row_to_json(commerce.mc_merge_people(sqlc.arg(from_id)::uuid, sqlc.arg(into_id)::uuid))::text AS merged;
+
+-- name: PeopleTickets :many
+-- Phase 6c: a person's complaints (Help with an order), newest first, on the orders that are theirs as on Orders: on
+-- their account, or a guest order with the same email. Only for a role that may look at complaints.
+SELECT t.id::text AS id, t.number, t.topic, t.state, t.opened_at, o.number AS order_number
+FROM commerce.order_tickets t
+JOIN commerce.orders o ON o.id = t.order_id
+JOIN commerce.customers c ON c.id = sqlc.arg(id)::uuid
+WHERE o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email)
+ORDER BY t.opened_at DESC, t.id DESC
+LIMIT 20;

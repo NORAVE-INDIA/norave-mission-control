@@ -66,7 +66,16 @@ function LineRow({ line }: { line: Line }) {
         <span className="text-xs text-muted-foreground">{[what, `${line.quantity} × ${formatPaise(line.unit_price_paise)}`].filter(Boolean).join(", ")}</span>
         {batch ? <span className="text-xs text-muted-foreground">{batch}</span> : null}
       </span>
-      <span className="text-sm tabular-nums">{formatPaise(line.line_total_paise)}</span>
+      <span className="grid justify-items-end gap-0.5 text-right">
+        {line.discount_paise ? (
+          <>
+            <span className="text-xs tabular-nums text-muted-foreground line-through">{formatPaise(line.line_total_paise)}</span>
+            <span className="text-sm tabular-nums">{formatPaise(line.line_total_paise - line.discount_paise)}</span>
+          </>
+        ) : (
+          <span className="text-sm tabular-nums">{formatPaise(line.line_total_paise)}</span>
+        )}
+      </span>
     </li>
   );
 }
@@ -230,7 +239,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
               </ul>
               <dl className="mt-2 grid gap-1 text-sm">
                 <div className="flex justify-between"><dt className="text-muted-foreground">Delivery</dt><dd>{o.shipping_paise ? formatPaise(o.shipping_paise) : "Free"}</dd></div>
-                {o.discount_paise ? <div className="flex justify-between"><dt className="text-muted-foreground">Discount</dt><dd className="tabular-nums">{formatPaise(o.discount_paise)}</dd></div> : null}
+                {o.discount_paise ? <div className="flex justify-between"><dt className="text-muted-foreground">{o.code ? `Code ${o.code}` : "Discount"}</dt><dd className="tabular-nums">{`− ${formatPaise(o.discount_paise)}`}</dd></div> : null}
                 <div className="flex justify-between font-medium"><dt>Total</dt><dd className="tabular-nums">{formatPaise(o.total_paise)}</dd></div>
               </dl>
             </Part>

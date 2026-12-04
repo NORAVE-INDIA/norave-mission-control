@@ -54,6 +54,8 @@ type DemandProduct struct {
 	Reserved int `json:"reserved"`
 	// Paid is how many of its pieces were paid for in the range, test orders left out (S9a-4c).
 	Paid int `json:"paid"`
+	// Saved is how many shoppers have it saved with the heart right now (Phase 4, step 4c).
+	Saved int `json:"saved"`
 	// ThumbURL is the main photo, "" when it has none.
 	ThumbURL string `json:"thumb_url"`
 }
@@ -179,7 +181,7 @@ func (s *Service) Demand(ctx context.Context, from, to string) (Demand, error) {
 		thumbs[p.Slug] = thumb
 		out.Products = append(out.Products, DemandProduct{
 			ID: p.ID, Slug: p.Slug, Name: p.Name, SellState: p.SellState, Visits: int(p.Visits),
-			Seconds: avgSeconds(p.Ms, p.Visits), Sizes: int(p.Sizes), Joins: int(p.Joins), BagAdds: int(p.BagAdds), Wanted: int(p.Wanted), Reserved: int(p.Reserved), Paid: int(p.Paid),
+			Seconds: avgSeconds(p.Ms, p.Visits), Sizes: int(p.Sizes), Joins: int(p.Joins), BagAdds: int(p.BagAdds), Wanted: int(p.Wanted), Reserved: int(p.Reserved), Paid: int(p.Paid), Saved: int(p.Saved),
 			ThumbURL: thumb,
 		})
 	}

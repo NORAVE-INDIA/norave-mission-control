@@ -76,6 +76,18 @@ CREATE TABLE commerce.cancel_requests (
   note text
 );
 
+CREATE TABLE commerce.consents (
+  id uuid,
+  customer_id uuid,
+  channel text,
+  yes boolean,
+  place text,
+  words text,
+  list_kind text,
+  list_id uuid,
+  at timestamp with time zone
+);
+
 CREATE TABLE commerce.customer_identities (
   id uuid,
   customer_id uuid,
@@ -112,7 +124,15 @@ CREATE TABLE commerce.customers (
   contact_ok_at timestamp with time zone,
   photo_url text,
   signup_page text,
-  signup_at timestamp with time zone
+  signup_at timestamp with time zone,
+  offers_ok boolean,
+  offers_ok_at timestamp with time zone
+);
+
+CREATE TABLE commerce.forget_requests (
+  id uuid,
+  outcome text,
+  at timestamp with time zone
 );
 
 CREATE TABLE commerce.list_joins (
@@ -160,7 +180,8 @@ CREATE TABLE commerce.order_lines (
   created_at timestamp with time zone,
   batch_id uuid,
   dispatch_by date,
-  piece_nos integer[]
+  piece_nos integer[],
+  discount_paise bigint
 );
 
 CREATE TABLE commerce.order_tickets (
@@ -212,7 +233,9 @@ CREATE TABLE commerce.orders (
   is_test boolean,
   idempotency_key text,
   hold_expires_at timestamp with time zone,
-  track_url text
+  track_url text,
+  code_id uuid,
+  code text
 );
 
 CREATE TABLE commerce.parcel_events (
@@ -271,6 +294,12 @@ CREATE TABLE commerce.refunds (
   actor text,
   created_at timestamp with time zone,
   updated_at timestamp with time zone
+);
+
+CREATE TABLE commerce.saved_pieces (
+  customer_id uuid,
+  product_id uuid,
+  saved_at timestamp with time zone
 );
 
 CREATE TABLE commerce.shopper_sessions (
