@@ -194,8 +194,11 @@ const (
 	ActionExpenseAdded   = "expense.added"
 	ActionExpenseEdited  = "expense.edited"
 	ActionExpenseDeleted = "expense.deleted"
-	ActionDeliverySaved  = "delivery.saved"
-	ActionSignatureAdded = "seller.signature_added"
+	// Settling up between partners (Phase 9d).
+	ActionSettlementRecorded = "settlement.recorded"
+	ActionSettlementDeleted  = "settlement.deleted"
+	ActionDeliverySaved      = "delivery.saved"
+	ActionSignatureAdded     = "seller.signature_added"
 	// GST invoices.
 	ActionInvoiceDraftSaved       = "invoice.draft_saved"
 	ActionInvoiceIssued           = "invoice.issued"
@@ -253,6 +256,7 @@ const (
 	EntitySeller      = "seller"
 	EntityPartners    = "partners"
 	EntityExpense     = "expense"
+	EntitySettlement  = "settlement"
 	EntityDelivery    = "delivery"
 	EntityInvoice     = "invoice"
 	EntityAnalytics   = "analytics"

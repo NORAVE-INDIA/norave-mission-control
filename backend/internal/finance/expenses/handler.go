@@ -33,6 +33,36 @@ func Routes(r chi.Router, s *Service) {
 			Q: q.Get("q"), Page: page, Size: size})
 		reply(w, r, http.StatusOK, out, err)
 	})
+	// Balances and settling up (9d). The static path is matched before /expenses/{id}.
+	view.Get("/expenses/balances", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.Balances(ctx, actorOf(r))
+		reply(w, r, http.StatusOK, out, err)
+	})
+	manage.Post("/settlements", func(w http.ResponseWriter, r *http.Request) {
+		var in SettleInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.RecordSettlement(ctx, actorOf(r), in)
+		reply(w, r, http.StatusCreated, out, err)
+	})
+	manage.Post("/settlements/{id}/delete", func(w http.ResponseWriter, r *http.Request) {
+		var in deleteBody
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		if err := s.DeleteSettlement(ctx, actorOf(r), chi.URLParam(r, "id"), in.Reason); err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	view.Get("/expenses/{id}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()

@@ -38,9 +38,10 @@ The registry is `kinds` in `backend/internal/news/news.go`; each kind reads fact
 | `creator_code_used` | An order is paid with a code that names a creator (one per order; Phase 7e). The plan said owners only; owners and admins both change codes, so both get it | Discounts, `uses` | price.change | |
 | `list_joins` | People joined a Notify me list (one per list per day) | Lists, `joins` | people.view | |
 | `gst_due` | Last month's GSTR-1 (12th) or GSTR-3B (20th), from 5 days before | GST returns, `return` | invoices.view | Loud |
+| `expense_share` | Another partner paid an expense in which the person (a partner) has a share; not the payer's own, not one the person added (Phase 9d) | Expenses, `split` | expenses.view (partners through `auth.Allowed`) | |
 | `sign_in_locked` | An account locked everywhere after 20 wrong sign in tries from many addresses (opening check 2, S14b); five from one address lock only that address, which is not news | Team, the person's row | team.view | Loud |
 
-Test orders count everywhere but production, so the dots can be tried before a real order. A role gets only the kinds whose screen it may open; the server checks it on every read and every mark (`TestEveryRoleGetsItsKinds` pins the table).
+Test orders count everywhere but production, so the dots can be tried before a real order. A role gets only the kinds whose screen it may open (a partner also those `auth.Allowed` adds, expenses); the server checks it on every read and every mark (`TestEveryRoleGetsItsKinds` pins the table).
 
 ## Adding a kind (the rule)
 

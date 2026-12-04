@@ -1401,6 +1401,23 @@ type FinanceSellerSignature struct {
 	CreatedAt     time.Time `json:"created_at"`
 }
 
+type FinanceSettlement struct {
+	ID            string      `json:"id"`
+	Status        string      `json:"status"`
+	FromPartner   string      `json:"from_partner"`
+	ToPartner     string      `json:"to_partner"`
+	AmountPaise   int64       `json:"amount_paise"`
+	PaidOn        pgtype.Date `json:"paid_on"`
+	PaymentMode   string      `json:"payment_mode"`
+	Note          string      `json:"note"`
+	CreatedBy     *string     `json:"created_by"`
+	CreatedByName string      `json:"created_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	DeletedByName *string     `json:"deleted_by_name"`
+	DeletedAt     *time.Time  `json:"deleted_at"`
+	DeleteReason  *string     `json:"delete_reason"`
+}
+
 type OpsCancelRequestAlert struct {
 	RequestID string    `json:"request_id"`
 	SentTo    int32     `json:"sent_to"`

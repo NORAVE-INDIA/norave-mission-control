@@ -412,6 +412,66 @@ func (q *Queries) NewsCreatorCodesUsed(ctx context.Context, arg NewsCreatorCodes
 	return items, nil
 }
 
+const newsExpenseShares = `-- name: NewsExpenseShares :many
+SELECT e.id::text AS item_key, e.id::text AS row_id, e.vendor_name, s.amount_paise::bigint AS amount_paise,
+       payer.name AS payer_name, e.created_at::timestamptz AS at
+FROM finance.expense_shares s
+JOIN finance.partners me ON me.id = s.partner_id
+JOIN finance.expenses e ON e.id = s.expense_id
+JOIN finance.partners payer ON payer.id = e.paid_by_partner
+WHERE me.staff_user_id = $1::uuid
+  AND e.status = 'recorded' AND e.paid_by = 'partner' AND e.paid_by_partner <> s.partner_id AND s.amount_paise > 0
+  AND e.created_at >= $2::timestamptz
+  AND e.created_by IS DISTINCT FROM $1::uuid
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
+                  WHERE n.staff_id = $1::uuid AND n.kind = 'expense_share' AND n.item_key = e.id::text)
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsExpenseSharesParams struct {
+	StaffID string    `json:"staff_id"`
+	Since   time.Time `json:"since"`
+}
+
+type NewsExpenseSharesRow struct {
+	ItemKey     string    `json:"item_key"`
+	RowID       string    `json:"row_id"`
+	VendorName  string    `json:"vendor_name"`
+	AmountPaise int64     `json:"amount_paise"`
+	PayerName   string    `json:"payer_name"`
+	At          time.Time `json:"at"`
+}
+
+// Phase 9d: an expense another partner paid, in which the person asking (a partner) has a share. Not the payer's own,
+// not one the person added, and only while it is recorded.
+func (q *Queries) NewsExpenseShares(ctx context.Context, arg NewsExpenseSharesParams) ([]NewsExpenseSharesRow, error) {
+	rows, err := q.db.Query(ctx, newsExpenseShares, arg.StaffID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsExpenseSharesRow{}
+	for rows.Next() {
+		var i NewsExpenseSharesRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.VendorName,
+			&i.AmountPaise,
+			&i.PayerName,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsListJoins = `-- name: NewsListJoins :many
 WITH j AS (
   SELECT j.list_kind, j.list_id, (j.joined_at AT TIME ZONE 'Asia/Kolkata')::date AS day, count(*)::int AS people, max(j.joined_at) AS at

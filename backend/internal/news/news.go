@@ -186,6 +186,16 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// Phase 9d: an expense another partner paid, in which the person has a share. Quiet: it waits on nobody; the
+	// balances show what is owed.
+	{name: "expense_share", perm: auth.PermExpensesView, tab: "/expenses", part: "split", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsExpenseShares(ctx, dbq.NewsExpenseSharesParams{StaffID: a.staffID, Since: a.since})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Your share of " + catalog.FormatRupees(r.AmountPaise) + " for " + r.VendorName + ", paid by " + r.PayerName, At: r.At})
+		}
+		return out, err
+	}},
 	{name: "sign_in_locked", perm: auth.PermTeamView, tab: "/team", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsSignInLocked(ctx, dbq.NewsSignInLockedParams{Since: a.since, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
@@ -340,6 +350,8 @@ func NewService(d auth.DB, withTest bool, now func() time.Time) *Service {
 type Person struct {
 	StaffID string
 	Role    string
+	// Partner adds the expenses permissions whatever the role (Phase 9), as the menu and search read them.
+	Partner bool
 }
 
 // Feed answers the person's unseen news for every kind their role may open, newest first.
@@ -351,7 +363,7 @@ func (s *Service) Feed(ctx context.Context, p Person) (Feed, error) {
 	out := Feed{Items: []Item{}, Looked: map[string]time.Time{}}
 	a := ask{staffID: p.StaffID, since: since, withTest: s.withTest, now: s.now()}
 	for _, k := range kinds {
-		if !auth.Can(p.Role, k.perm) {
+		if !auth.Allowed(p.Role, p.Partner, k.perm) {
 			continue
 		}
 		items, err := k.read(ctx, s.q, a)
@@ -391,7 +403,7 @@ var keyRe = regexp.MustCompile(`^[0-9a-zA-Z-]{1,64}$`)
 
 // Seen marks items of one kind seen by this person only. The kind must be one their role may open.
 func (s *Service) Seen(ctx context.Context, p Person, kindName string, keys []string) error {
-	k, err := kindFor(kindName, p.Role)
+	k, err := kindFor(kindName, p.Role, p.Partner)
 	if err != nil {
 		return err
 	}
@@ -411,7 +423,7 @@ func (s *Service) Seen(ctx context.Context, p Person, kindName string, keys []st
 
 // Looked notes that the person looked at a tab's list, so its dots stop blinking and stay until opened.
 func (s *Service) Looked(ctx context.Context, p Person, tab string) error {
-	if !tabFor(tab, p.Role) {
+	if !tabFor(tab, p.Role, p.Partner) {
 		return field("tab", "That list has no news for your role.")
 	}
 	if err := s.q.MarkNewsLooked(ctx, dbq.MarkNewsLookedParams{StaffID: p.StaffID, Tab: tab}); err != nil {
@@ -422,7 +434,7 @@ func (s *Service) Looked(ctx context.Context, p Person, tab string) error {
 
 // SeenAll marks everything new on one tab seen by this person (Mark all seen). Answers how many.
 func (s *Service) SeenAll(ctx context.Context, p Person, tab string) (int, error) {
-	if !tabFor(tab, p.Role) {
+	if !tabFor(tab, p.Role, p.Partner) {
 		return 0, field("tab", "That list has no news for your role.")
 	}
 	// Each kind answers its newest 100, so after days away the next 100 surface once these are seen: go round until
@@ -475,10 +487,10 @@ func (s *Service) Purge(ctx context.Context) (int64, error) {
 	return s.q.PurgeNewsSeen(ctx)
 }
 
-func kindFor(name, role string) (kind, error) {
+func kindFor(name, role string, partner bool) (kind, error) {
 	for _, k := range kinds {
 		if k.name == name {
-			if !auth.Can(role, k.perm) {
+			if !auth.Allowed(role, partner, k.perm) {
 				return kind{}, &httpapi.Problem{Status: http.StatusForbidden, Code: "FORBIDDEN", Message: "Your role cannot open this."}
 			}
 			return k, nil
@@ -487,9 +499,9 @@ func kindFor(name, role string) (kind, error) {
 	return kind{}, field("kind", "That kind of news is not one Mission Control knows.")
 }
 
-func tabFor(tab, role string) bool {
+func tabFor(tab, role string, partner bool) bool {
 	for _, k := range kinds {
-		if k.tab == tab && auth.Can(role, k.perm) {
+		if k.tab == tab && auth.Allowed(role, partner, k.perm) {
 			return true
 		}
 	}
