@@ -210,6 +210,19 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// Phase 6c: owners and admins hear when a customer deletes their account, so nothing about them is used after.
+	{name: "people_forgotten", perm: auth.PermPeopleManage, tab: "/people", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsPeopleForgotten(ctx, dbq.NewsPeopleForgottenParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			line := "A customer asked to be forgotten: their account and details were removed"
+			if r.Outcome == "anonymised" {
+				line = "A customer asked to be forgotten: their details were removed, their orders stay for GST"
+			}
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
+		}
+		return out, err
+	}},
 	{name: "list_joins", perm: auth.PermPeopleView, tab: "/lists", part: "joins", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsListJoins(ctx, dbq.NewsListJoinsParams{Since: a.since, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))

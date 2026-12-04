@@ -810,6 +810,12 @@ type CommerceCustomerVisitor struct {
 	LinkedAt   pgtype.Timestamptz `json:"linked_at"`
 }
 
+type CommerceForgetRequest struct {
+	ID      *string            `json:"id"`
+	Outcome *string            `json:"outcome"`
+	At      pgtype.Timestamptz `json:"at"`
+}
+
 type CommerceListJoin struct {
 	ID         *string            `json:"id"`
 	CustomerID *string            `json:"customer_id"`

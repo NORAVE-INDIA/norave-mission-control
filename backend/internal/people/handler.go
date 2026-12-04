@@ -48,7 +48,8 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		ctx, cancel := ctx10(r)
 		defer cancel()
 		p, _ := auth.FromContext(r.Context())
-		out, err := s.Get(ctx, actorOf(r), auth.Can(p.Role, auth.PermPeopleManage), auth.Can(p.Role, auth.PermMoneyView), chi.URLParam(r, "id"))
+		out, err := s.Get(ctx, actorOf(r), Sees{Contact: auth.Can(p.Role, auth.PermPeopleManage), Money: auth.Can(p.Role, auth.PermMoneyView),
+			Complaints: auth.Can(p.Role, auth.PermSupportView)}, chi.URLParam(r, "id"))
 		reply(w, r, out, err)
 	})
 	view.Get("/people/of-visit/{id}", func(w http.ResponseWriter, r *http.Request) {

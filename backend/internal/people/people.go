@@ -98,6 +98,24 @@ type PersonDetail struct {
 	Visits      []PersonVisit `json:"visits"`
 	Orders      PersonOrders  `json:"orders"`
 	Choices     Choices       `json:"choices"`
+	// Complaints (Phase 6c) on the person's orders, newest first; nil for a role that may not look at complaints.
+	Complaints *[]PersonTicket `json:"complaints"`
+}
+
+// PersonTicket is one of a person's complaints, opening the complaint.
+type PersonTicket struct {
+	ID          string    `json:"id"`
+	Number      string    `json:"number"`
+	Topic       string    `json:"topic"`
+	State       string    `json:"state"`
+	OpenedAt    time.Time `json:"opened_at"`
+	OrderNumber string    `json:"order_number"`
+}
+
+// Sees is what the person looking may see on a person: the full contact (people.manage), money (money.view) and
+// complaints (support.view).
+type Sees struct {
+	Contact, Money, Complaints bool
 }
 
 // Choices is what a person chose to hear about (Phase 6a), read only: nobody in Mission Control changes a shopper's
@@ -342,7 +360,8 @@ func (s *Service) recordReveal(ctx context.Context, actor Actor, id string, hasP
 // Get is one person with their lists and their visits. Only someone who may manage people (full) sees the whole
 // mobile number and email, and every such opening is written to the audit log; everyone else sees them partly
 // hidden, as in the list. So paging through people one by one never hands out the whole list unrecorded.
-func (s *Service) Get(ctx context.Context, actor Actor, full, money bool, id string) (PersonDetail, error) {
+func (s *Service) Get(ctx context.Context, actor Actor, sees Sees, id string) (PersonDetail, error) {
+	full, money := sees.Contact, sees.Money
 	missing := notFound("PERSON_NOT_FOUND", "That person is not here.")
 	if !uuidRe.MatchString(id) {
 		return PersonDetail{}, missing
@@ -391,6 +410,18 @@ func (s *Service) Get(ctx context.Context, actor Actor, full, money bool, id str
 	out.ContactOKAt = timeOrNil(r.ContactOkAt)
 	if out.Choices, err = s.choicesOf(ctx, r); err != nil {
 		return PersonDetail{}, err
+	}
+	if sees.Complaints {
+		rows, err := s.q.PeopleTickets(ctx, id)
+		if err != nil {
+			return PersonDetail{}, fmt.Errorf("read the complaints of the person: %w", err)
+		}
+		list := make([]PersonTicket, 0, len(rows))
+		for _, t := range rows {
+			list = append(list, PersonTicket{ID: t.ID, Number: deref(t.Number), Topic: deref(t.Topic), State: deref(t.State),
+				OpenedAt: utcOf(t.OpenedAt), OrderNumber: deref(t.OrderNumber)})
+		}
+		out.Complaints = &list
 	}
 	for _, v := range visits {
 		out.Visits = append(out.Visits, PersonVisit{ID: v.ID, StartedAt: utcOf(v.StartedAt), LastAt: utcOf(v.LastAt),

@@ -103,7 +103,7 @@ func TestEveryRoleGetsItsKinds(t *testing.T) {
 		auth.RoleEditor:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference"},
 		auth.RoleViewer:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference"},
 	}
-	bd3 := []string{"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "store_call_failed", "amazon_difference", "list_joins", "gst_due", "sign_in_locked"}
+	bd3 := []string{"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "store_call_failed", "amazon_difference", "list_joins", "gst_due", "sign_in_locked", "people_forgotten"}
 	for role, kindsWanted := range want {
 		for _, name := range bd3 {
 			_, err := kindFor(name, role)
@@ -120,6 +120,10 @@ func TestEveryRoleGetsItsKinds(t *testing.T) {
 	// A locked sign in is for the people who manage the team (opening check 2, S14b).
 	if _, err := kindFor("sign_in_locked", auth.RoleAdmin); err != nil {
 		t.Errorf("admin cannot get sign_in_locked: %v", err)
+	}
+	// A customer asked to be forgotten is for owners and admins only (Phase 6c): operations sees People, not this.
+	if _, err := kindFor("people_forgotten", auth.RoleAdmin); err != nil {
+		t.Errorf("admin cannot get people_forgotten: %v", err)
 	}
 }
 

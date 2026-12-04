@@ -288,3 +288,14 @@ WHERE l.action = 'auth.locked' AND l.entity = 'staff_user' AND l.created_at >= s
                   WHERE n.staff_id = sqlc.arg(staff_id)::uuid AND n.kind = 'sign_in_locked' AND n.item_key = l.id::text)
 ORDER BY at DESC
 LIMIT 100;
+
+-- name: NewsPeopleForgotten :many
+-- Phase 6c: a customer deleted their account on the store (removed, or anonymised as orders stay for GST). The record
+-- names nobody, so the news says only that it happened and how.
+SELECT f.id::text AS item_key, f.id::text AS row_id, f.outcome::text AS outcome, f.at::timestamptz AS at
+FROM commerce.forget_requests f
+WHERE f.at >= sqlc.arg(since)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
+                  WHERE n.staff_id = sqlc.arg(staff_id)::uuid AND n.kind = 'people_forgotten' AND n.item_key = f.id::text)
+ORDER BY at DESC
+LIMIT 100;

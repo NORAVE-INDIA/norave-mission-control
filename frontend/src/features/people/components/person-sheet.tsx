@@ -22,6 +22,7 @@ import { REMOVED_TEXT, signupText, whoText } from "../lib/people";
 import { AccountPart } from "./account-part";
 import { ActivityPart } from "./activity-part";
 import { ChoicesPart } from "./choices-part";
+import { ComplaintsPart } from "./complaints-part";
 import { MergeDialog, mergedText } from "./merge-dialog";
 import { OrdersPart } from "./orders-part";
 import { Fact } from "./fact";
@@ -122,6 +123,7 @@ export function PersonSheet({ id, onClose, onOpen }: { id: string | null; onClos
             </dl>
             {detail.data?.account ? <AccountPart personId={person.id} name={person.name || person.email} account={detail.data.account} /> : null}
             {detail.data ? <OrdersPart orders={detail.data.orders} /> : null}
+            {detail.data?.complaints ? <ComplaintsPart complaints={detail.data.complaints} /> : null}
             {detail.data ? <ActivityPart activity={detail.data.activity} /> : null}
             {detail.data ? <ChoicesPart choices={detail.data.choices} /> : null}
             <div className="border-b border-border p-4 sm:p-5">

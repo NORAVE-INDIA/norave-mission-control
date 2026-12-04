@@ -311,3 +311,14 @@ WHERE o.paid_at IS NOT NULL AND NOT o.is_test AND o.status NOT IN ('cancelled', 
 -- Phase 6b: merges a record without an account into an account, in the store's own function (it checks both, moves
 -- the lists, visitor links and choices, then removes the merged record). Its answer as JSON: result and counts.
 SELECT row_to_json(commerce.mc_merge_people(sqlc.arg(from_id)::uuid, sqlc.arg(into_id)::uuid))::text AS merged;
+
+-- name: PeopleTickets :many
+-- Phase 6c: a person's complaints (Help with an order), newest first, on the orders that are theirs as on Orders: on
+-- their account, or a guest order with the same email. Only for a role that may look at complaints.
+SELECT t.id::text AS id, t.number, t.topic, t.state, t.opened_at, o.number AS order_number
+FROM commerce.order_tickets t
+JOIN commerce.orders o ON o.id = t.order_id
+JOIN commerce.customers c ON c.id = sqlc.arg(id)::uuid
+WHERE o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email)
+ORDER BY t.opened_at DESC, t.id DESC
+LIMIT 20;

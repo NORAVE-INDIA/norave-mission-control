@@ -596,6 +596,55 @@ func (q *Queries) NewsParcelsLong(ctx context.Context, arg NewsParcelsLongParams
 	return items, nil
 }
 
+const newsPeopleForgotten = `-- name: NewsPeopleForgotten :many
+SELECT f.id::text AS item_key, f.id::text AS row_id, f.outcome::text AS outcome, f.at::timestamptz AS at
+FROM commerce.forget_requests f
+WHERE f.at >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
+                  WHERE n.staff_id = $2::uuid AND n.kind = 'people_forgotten' AND n.item_key = f.id::text)
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsPeopleForgottenParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsPeopleForgottenRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Outcome string    `json:"outcome"`
+	At      time.Time `json:"at"`
+}
+
+// Phase 6c: a customer deleted their account on the store (removed, or anonymised as orders stay for GST). The record
+// names nobody, so the news says only that it happened and how.
+func (q *Queries) NewsPeopleForgotten(ctx context.Context, arg NewsPeopleForgottenParams) ([]NewsPeopleForgottenRow, error) {
+	rows, err := q.db.Query(ctx, newsPeopleForgotten, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsPeopleForgottenRow{}
+	for rows.Next() {
+		var i NewsPeopleForgottenRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Outcome,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsRefundsFailed = `-- name: NewsRefundsFailed :many
 SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r.amount_paise::bigint AS amount_paise,
        COALESCE(r.updated_at, r.created_at)::timestamptz AS at

@@ -1037,6 +1037,54 @@ func (q *Queries) PeopleSetSignInBlocked(ctx context.Context, arg PeopleSetSignI
 	return changed, err
 }
 
+const peopleTickets = `-- name: PeopleTickets :many
+SELECT t.id::text AS id, t.number, t.topic, t.state, t.opened_at, o.number AS order_number
+FROM commerce.order_tickets t
+JOIN commerce.orders o ON o.id = t.order_id
+JOIN commerce.customers c ON c.id = $1::uuid
+WHERE o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email)
+ORDER BY t.opened_at DESC, t.id DESC
+LIMIT 20
+`
+
+type PeopleTicketsRow struct {
+	ID          string             `json:"id"`
+	Number      *string            `json:"number"`
+	Topic       *string            `json:"topic"`
+	State       *string            `json:"state"`
+	OpenedAt    pgtype.Timestamptz `json:"opened_at"`
+	OrderNumber *string            `json:"order_number"`
+}
+
+// Phase 6c: a person's complaints (Help with an order), newest first, on the orders that are theirs as on Orders: on
+// their account, or a guest order with the same email. Only for a role that may look at complaints.
+func (q *Queries) PeopleTickets(ctx context.Context, id string) ([]PeopleTicketsRow, error) {
+	rows, err := q.db.Query(ctx, peopleTickets, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PeopleTicketsRow{}
+	for rows.Next() {
+		var i PeopleTicketsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Topic,
+			&i.State,
+			&i.OpenedAt,
+			&i.OrderNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const peopleVisits = `-- name: PeopleVisits :many
 SELECT v.id::text AS id, v.started_at, v.last_at, COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign,
        COALESCE(v.city, '')::text AS city, COALESCE(v.device, '')::text AS device, COALESCE(v.landing_path, '')::text AS landing_path,

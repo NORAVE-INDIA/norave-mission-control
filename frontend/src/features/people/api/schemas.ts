@@ -121,6 +121,17 @@ export const choicesSchema = z.object({
 });
 export type Choices = z.infer<typeof choicesSchema>;
 
+/** A person's complaints (Phase 6c), newest first; null for a role that may not look at complaints. */
+export const personTicketSchema = z.object({
+  id: z.string(),
+  number: text,
+  topic: text,
+  state: text,
+  opened_at: z.string(),
+  order_number: text,
+});
+export type PersonTicket = z.infer<typeof personTicketSchema>;
+
 export const personDetailSchema = z.object({
   person: personSchema,
   contact_ok_at: when,
@@ -129,6 +140,7 @@ export const personDetailSchema = z.object({
   visits: z.array(personVisitSchema).default([]),
   orders: personOrdersSchema.default({ count: 0, spent_paise: null, recent: [] }),
   choices: choicesSchema.default({ new_batches: false, new_batches_at: null, offers: false, offers_at: null, history: [] }),
+  complaints: z.array(personTicketSchema).nullish().transform((v) => v ?? null),
 });
 
 /** What a merge moved into the account (Phase 6b). */

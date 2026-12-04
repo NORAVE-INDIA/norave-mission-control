@@ -36,7 +36,6 @@ import {
   Truck,
   UserCog,
   UserRound,
-  Users,
   Wallet,
   Wrench,
   type LucideIcon,
@@ -122,7 +121,8 @@ export const NAV: NavGroup[] = [
   {
     label: "People",
     items: [
-      { title: "People", icon: UserRound, href: "/people", permission: "people.view" },
+      // People is the customers screen (Phase 6c): the old "Customers, Soon" item is gone, and searching "customers" finds it.
+      { title: "People", icon: UserRound, href: "/people", permission: "people.view", keywords: ["customers", "shoppers", "accounts"] },
       { title: "Lists", icon: ListChecks, href: "/lists", permission: "people.view" },
     ],
   },
@@ -133,7 +133,6 @@ export const NAV: NavGroup[] = [
       { title: "Delivery", icon: Truck, href: "/orders/delivery", permission: "orders.view" },
       // Help with this order (S10a1-3): the shoppers' tickets with their one month clock.
       { title: "Complaints", icon: LifeBuoy, href: "/complaints", permission: "support.view" },
-      { title: "Customers", icon: Users },
       { title: "Discounts", icon: BadgePercent },
     ],
   },

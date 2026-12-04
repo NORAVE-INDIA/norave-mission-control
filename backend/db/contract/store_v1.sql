@@ -129,6 +129,12 @@ CREATE TABLE commerce.customers (
   offers_ok_at timestamp with time zone
 );
 
+CREATE TABLE commerce.forget_requests (
+  id uuid,
+  outcome text,
+  at timestamp with time zone
+);
+
 CREATE TABLE commerce.list_joins (
   id uuid,
   customer_id uuid,
