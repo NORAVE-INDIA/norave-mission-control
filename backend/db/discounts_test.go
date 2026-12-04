@@ -79,6 +79,33 @@ func TestDiscountCodesDatabase(t *testing.T) {
 		t.Errorf("a stale save = %v", err)
 	}
 
+	// The size picker: found by name, every size of a product together, an archived product never, "%" taken as a letter.
+	word := "Zorvex" + strings.ToUpper(randHex(3))
+	for id, name := range map[string]string{whole: word + " Belt", other: word + " Boot"} {
+		if _, err := mc.Exec(ctx, `UPDATE catalog.products SET name = $2 WHERE id = $1`, id, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone := fx.product(t, mc, "archived", false)
+	fx.variant(t, gone, "active", 1)
+	if _, err := mc.Exec(ctx, `UPDATE catalog.products SET name = $2 WHERE id = $1`, gone, word+" Old"); err != nil {
+		t.Fatal(err)
+	}
+	found, err := svc.DiscountPickable(ctx, strings.ToLower(word))
+	if err != nil {
+		t.Fatal(err)
+	}
+	products := map[string]int{}
+	for _, f := range found {
+		products[f.ProductID]++
+	}
+	if products[gone] != 0 || products[other] != 1 {
+		t.Errorf("picker found %v (archived %s, the boot %s with one size)", products, gone, other)
+	}
+	if none, err := svc.DiscountPickable(ctx, word+"%"); err != nil || len(none) != 0 {
+		t.Errorf("a %% in the search matched %d sizes, %v", len(none), err)
+	}
+
 	// Switched off: gone from the store at once, its targets too; a second tap writes nothing.
 	if c, err = svc.SetDiscountCodeActive(ctx, owner, c.ID, false); err != nil || c.Active {
 		t.Fatalf("switch off = %+v, %v", c, err)

@@ -41,11 +41,14 @@ function CodeCard({ code }: { code: DiscountCode }) {
   );
 }
 
-/** A code opened from the list: read again with what it covers, named, then edited. */
+/**
+ * A code opened from the list: read again with what it covers, named, then edited. Keyed by the code only, so
+ * switching it on or off (a new version) keeps what is typed and the next save goes over the new version.
+ */
 function OpenCode({ id, editable, onClose }: { id: string; editable: boolean; onClose: () => void }) {
   const detail = useDiscountCode(id);
   if (!detail.data) return null;
-  return <DiscountSheet key={`${detail.data.id}:${detail.data.version}`} code={detail.data} open editable={editable} onOpenChange={(o) => !o && onClose()} />;
+  return <DiscountSheet key={detail.data.id} code={detail.data} open editable={editable} onOpenChange={(o) => !o && onClose()} />;
 }
 
 /**

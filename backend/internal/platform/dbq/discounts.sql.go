@@ -102,10 +102,16 @@ SELECT p.id::text AS product_id, p.name::text AS product_name, v.id::text AS var
 FROM catalog.products p
 JOIN catalog.variants v ON v.product_id = p.id AND v.status = 'active'
 LEFT JOIN LATERAL catalog.effective_price(v.id, now()) AS ep(price_paise, mrp_paise, kind, starts_at, ends_at) ON true
-WHERE p.deleted_at IS NULL AND p.status <> 'archived'
-  AND ($1::text = '' OR p.name ILIKE '%' || $1::text || '%' OR v.sku ILIKE '%' || $1::text || '%')
+WHERE p.id IN (
+    -- The first 20 matching products, each with every one of its sizes (never half a product's sizes).
+    SELECT DISTINCT ON (lower(m.name), m.id) m.id
+    FROM catalog.products m
+    JOIN catalog.variants mv ON mv.product_id = m.id AND mv.status = 'active'
+    WHERE m.deleted_at IS NULL AND m.status <> 'archived'
+      AND ($1::text = '' OR m.name ILIKE '%' || $1::text || '%' OR mv.sku ILIKE '%' || $1::text || '%')
+    ORDER BY lower(m.name), m.id
+    LIMIT 20)
 ORDER BY lower(p.name), p.id, v.position
-LIMIT 60
 `
 
 type DiscountPickableRow struct {

@@ -45,6 +45,9 @@ function draftOf(c: DiscountCode | null): Draft {
   };
 }
 
+/** A whole number box shows nothing for 0, so it can be cleared and typed again; the server says when 0 is not allowed. */
+const shown = (n: number) => (n === 0 ? "" : String(n));
+
 function whole(v: string): number {
   const n = Number.parseInt(v.replace(/\D/g, ""), 10);
   return Number.isFinite(n) ? n : 0;
@@ -69,6 +72,8 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
   const save = useSaveDiscountCode();
   const toggle = useSetDiscountCodeActive();
   const fields = save.error instanceof ApiError ? (save.error.fields ?? {}) : {};
+  // Someone else saved first: said in words, since its only field (the current version) is not one on the form.
+  const stale = save.error instanceof ApiError && save.error.code === "STALE_VERSION";
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const exampleTarget = draft.targets.find((t) => prices[t.variant_id || t.product_id]);
   const examplePrice = exampleTarget ? prices[exampleTarget.variant_id || exampleTarget.product_id] : TYPICAL;
@@ -109,8 +114,8 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
       }
     >
       <fieldset disabled={!editable || save.isPending} className="grid gap-5 p-4 sm:p-5">
-        {save.error && !(save.error instanceof ApiError && save.error.fields) ? (
-          <p role="alert" className="text-sm text-danger">{errorMessage(save.error)}</p>
+        {save.error && (stale || !(save.error instanceof ApiError && save.error.fields)) ? (
+          <p role="alert" className="text-sm text-danger">{stale ? "Someone else changed this code. Close it and open it again to see their changes." : errorMessage(save.error)}</p>
         ) : null}
         {toggle.error ? <p role="alert" className="text-sm text-danger">{errorMessage(toggle.error)}</p> : null}
         <FormField id="code-text" label="Code" error={fields.code} hint="What shoppers type, like WELCOME10. Letters, numbers and dashes.">
@@ -120,7 +125,7 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
         <div className="grid gap-2">
           <ChoiceToggle label="What the code gives" options={KINDS} value={draft.kind} onChange={(k) => set("kind", k)} />
           <FormField id="code-value" label={draft.kind === "percent" ? "Percent off" : "Rupees off the order"} error={fields.value}>
-            <Input {...fieldProps("code-value", fields.value)} inputMode="numeric" value={String(draft.value)} onChange={(e) => set("value", whole(e.target.value))} className="h-11 w-32 sm:h-9" />
+            <Input {...fieldProps("code-value", fields.value)} inputMode="numeric" value={shown(draft.value)} onChange={(e) => set("value", whole(e.target.value))} className="h-11 w-32 sm:h-9" />
           </FormField>
           <p className="text-sm text-foreground">{exampleLine(draft, examplePrice, exampleTarget?.product_name ?? "piece")}</p>
         </div>
@@ -155,14 +160,14 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <FormField id="code-min" label="Smallest bag (₹)" error={fields.min_order_rupees} hint="0 for any bag.">
-            <Input {...fieldProps("code-min", fields.min_order_rupees, true)} inputMode="numeric" value={String(draft.min_order_rupees)} onChange={(e) => set("min_order_rupees", whole(e.target.value))} className="h-11 sm:h-9" />
+            <Input {...fieldProps("code-min", fields.min_order_rupees, true)} inputMode="numeric" value={shown(draft.min_order_rupees)} placeholder="0" onChange={(e) => set("min_order_rupees", whole(e.target.value))} className="h-11 sm:h-9" />
           </FormField>
           <FormField id="code-uses" label="Uses in all" error={fields.max_uses} hint="Empty for no limit.">
             <Input {...fieldProps("code-uses", fields.max_uses, true)} inputMode="numeric" value={draft.max_uses === null ? "" : String(draft.max_uses)}
               onChange={(e) => set("max_uses", e.target.value.trim() === "" ? null : whole(e.target.value))} className="h-11 sm:h-9" />
           </FormField>
           <FormField id="code-each" label="Uses for each person" error={fields.max_per_person}>
-            <Input {...fieldProps("code-each", fields.max_per_person)} inputMode="numeric" value={String(draft.max_per_person)} onChange={(e) => set("max_per_person", whole(e.target.value))} className="h-11 sm:h-9" />
+            <Input {...fieldProps("code-each", fields.max_per_person)} inputMode="numeric" value={shown(draft.max_per_person)} onChange={(e) => set("max_per_person", whole(e.target.value))} className="h-11 sm:h-9" />
           </FormField>
         </div>
         <WhenField label="Starts later" value={draft.starts_at} onChange={(v) => set("starts_at", v)} />
