@@ -341,8 +341,10 @@ func TestBarcodesDatabase(t *testing.T) {
 		if err != nil || done.Applied != 2 || onHand(t, mc, a) != 3 || onHand(t, mc, b) != 2 || onHand(t, mc, c) != 0 {
 			t.Fatalf("apply: %+v %v, now %d %d %d", done, err, onHand(t, mc, a), onHand(t, mc, b), onHand(t, mc, c))
 		}
-		// The same save sent again (a retry) changes nothing twice.
-		if again, err := svc.CountStock(ctx, ops, items, true, key); err != nil || again.Applied != 0 || onHand(t, mc, a) != 3 {
+		// The same save sent again (a retry after a lost answer, with the stock the comparison showed, as the screen
+		// sends it) changes nothing twice and is not refused as moved stock.
+		shown := []catalog.CountItem{{VariantID: a, Counted: n(3), OnHand: n(5)}, {VariantID: b, Counted: n(2), OnHand: n(2)}, {VariantID: c, Counted: n(0), OnHand: n(4)}}
+		if again, err := svc.CountStock(ctx, ops, shown, true, key); err != nil || again.Applied != 0 || onHand(t, mc, a) != 3 {
 			t.Fatalf("a retried count changed again: %+v %v, now %d", again, err, onHand(t, mc, a))
 		}
 		// The same count with a changed number is refused, never guessed.

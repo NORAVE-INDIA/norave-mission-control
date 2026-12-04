@@ -118,7 +118,8 @@ func (s *Service) CountStock(ctx context.Context, actor Actor, items []CountItem
 			if row.Counted < row.Reserved {
 				row.Problem = fmt.Sprintf("%d %s held for orders, so the count cannot go below %d.", row.Reserved, pieceWord(row.Reserved), row.Reserved)
 			}
-			if apply && byID[id].OnHand != nil && *byID[id].OnHand != row.OnHand {
+			// A retry of a count already saved (its answer was lost) finds its own change, not moved stock: adjustOne replays it.
+			if apply && byID[id].OnHand != nil && *byID[id].OnHand != row.OnHand && !savedBefore(ctx, q, id, key) {
 				return problem(http.StatusConflict, "STOCK_MOVED", fmt.Sprintf(
 					"%s of %s changed since the comparison (now %d). Compare again before applying.", row.Size, row.ProductName, row.OnHand))
 			}
@@ -167,6 +168,12 @@ func (s *Service) CountStock(ctx context.Context, actor Actor, items []CountItem
 		slog.InfoContext(ctx, fmt.Sprintf("Stock count by %s, %d of %d sizes changed", actor.Name, out.Applied, len(ids)))
 	}
 	return out, nil
+}
+
+// savedBefore reports whether this count's key already changed this size's stock.
+func savedBefore(ctx context.Context, q *dbq.Queries, variantID, key string) bool {
+	_, err := q.MovementByRequestKey(ctx, dbq.MovementByRequestKeyParams{VariantID: variantID, RequestKey: &key})
+	return err == nil
 }
 
 func pieceWord(n int) string {
