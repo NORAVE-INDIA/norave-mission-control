@@ -8,6 +8,7 @@ import {
   Filter,
   Footprints,
   Hammer,
+  Handshake,
   Images,
   KeyRound,
   Landmark,
@@ -34,11 +35,11 @@ import {
   Store,
   TrendingUp,
   Truck,
+  type LucideIcon,
   UserCog,
   UserRound,
   Wallet,
   Wrench,
-  type LucideIcon,
 } from "lucide-react";
 
 import type { Permission } from "@/features/auth/api/schemas";
@@ -143,6 +144,8 @@ export const NAV: NavGroup[] = [
       { title: "Invoices", icon: ReceiptText, href: "/invoices", permission: "invoices.view" },
       { title: "Seller details", icon: Stamp, href: "/invoices/seller", permission: "seller.view" },
       { title: "Expenses", icon: Wallet },
+      // Partners (Phase 9a): owners, admins, finance and every partner read; only the owner changes them.
+      { title: "Partners", icon: Handshake, href: "/partners", permission: "expenses.view", keywords: ["shares", "split", "owners"] },
       { title: "GST returns", icon: Landmark, href: "/invoices/gst-returns", permission: "invoices.view" },
     ],
   },
