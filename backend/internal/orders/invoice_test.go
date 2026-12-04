@@ -149,3 +149,25 @@ func TestOrderInvoiceWithACode(t *testing.T) {
 		t.Error("an order whose lines and total disagree was given an invoice")
 	}
 }
+
+// A saving on a two piece line is the whole line's, beside a line without one: the invoice keeps each as it is and
+// the lines less their savings are what was paid.
+func TestOrderInvoiceSavingOnTwoPieces(t *testing.T) {
+	belts := hatLine()
+	belts.ProductName, belts.Quantity, belts.UnitPricePaise = ptr("Leather Belt"), ptr(int32(2)), ptr(int64(149900))
+	belts.DiscountPaise = ptr(int64(44800)) // 15% of ₹1,499 is ₹224 a piece, ₹448 for two
+	hat := hatLine()                        // no saving: not covered by the code
+	o := testOrder()
+	o.DiscountPaise = ptr(int64(44800))
+	o.TotalPaise = ptr(int64(2*149900 - 44800 + 349900))
+	in, err := orderInvoice(o, []dbq.OrderInvoiceLinesRow{belts, hat})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := in.Lines[0]; l.Quantity != 2 || l.PricePaise != 149900 || l.DiscountPaise != 44800 {
+		t.Errorf("belts = %d × %d less %d", l.Quantity, l.PricePaise, l.DiscountPaise)
+	}
+	if l := in.Lines[1]; l.DiscountPaise != 0 || l.PricePaise != 349900 {
+		t.Errorf("hat = %d less %d", l.PricePaise, l.DiscountPaise)
+	}
+}
