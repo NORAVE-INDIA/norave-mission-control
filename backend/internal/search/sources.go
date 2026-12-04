@@ -8,6 +8,7 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/expenses"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/orders"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
@@ -24,6 +25,8 @@ func Sources() []Source {
 		// Redeem codes and creators (Phase 7e): Discounts opens for every role, read only for those that cannot change codes.
 		{Kind: "codes", Label: "Redeem codes", Permission: auth.PermCatalogView, Find: findCodes},
 		{Kind: "creators", Label: "Creators", Permission: auth.PermCatalogView, Find: findCreators},
+		// Expenses (Phase 9b): owners, admins, finance and every partner.
+		{Kind: "expenses", Label: "Expenses", Permission: auth.PermExpensesView, Find: findExpenses},
 	}
 }
 
@@ -249,6 +252,24 @@ func findCreators(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
 		}
 		out = append(out, Hit{ID: "creator-" + strings.ToLower(r.Name), Title: r.Name, Subtitle: codes,
 			Href: "/discounts?view=creators&creator=" + url.QueryEscape(r.Name), Children: []Hit{}})
+	}
+	return out, nil
+}
+
+// findExpenses answers expenses by vendor, bill number or amount, each opening on Expenses.
+func findExpenses(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchExpenses(ctx, dbq.SearchExpensesParams{Q: a.Q, Pattern: a.Pattern, Amount: expenses.AmountOf(a.Q), Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		when := ""
+		if r.ExpenseDate.Valid {
+			when = r.ExpenseDate.Time.Format("2 Jan 2006")
+		}
+		line := strings.Join([]string{catalog.FormatRupees(r.TotalPaise), when, r.CategoryName}, " · ")
+		out = append(out, Hit{ID: r.ID, Title: r.VendorName, Subtitle: line, Href: "/expenses?expense=" + r.ID, Children: []Hit{}})
 	}
 	return out, nil
 }

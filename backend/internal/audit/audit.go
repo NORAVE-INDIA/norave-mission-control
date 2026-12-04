@@ -189,7 +189,11 @@ const (
 	// Seller details on invoices.
 	ActionSellerSaved = "seller.saved"
 	// ActionPartnersSet is the owner choosing the partners and their shares (Phase 9a).
-	ActionPartnersSet    = "partners.set"
+	ActionPartnersSet = "partners.set"
+	// Expenses (Phase 9b): added, changed, and deleted with a reason (never removed).
+	ActionExpenseAdded   = "expense.added"
+	ActionExpenseEdited  = "expense.edited"
+	ActionExpenseDeleted = "expense.deleted"
 	ActionDeliverySaved  = "delivery.saved"
 	ActionSignatureAdded = "seller.signature_added"
 	// GST invoices.
@@ -248,6 +252,7 @@ const (
 	EntityLook        = "look"
 	EntitySeller      = "seller"
 	EntityPartners    = "partners"
+	EntityExpense     = "expense"
 	EntityDelivery    = "delivery"
 	EntityInvoice     = "invoice"
 	EntityAnalytics   = "analytics"

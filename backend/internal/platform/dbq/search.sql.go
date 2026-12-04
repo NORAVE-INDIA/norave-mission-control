@@ -114,6 +114,66 @@ func (q *Queries) SearchDiscountCodes(ctx context.Context, arg SearchDiscountCod
 	return items, nil
 }
 
+const searchExpenses = `-- name: SearchExpenses :many
+SELECT e.id::text AS id, e.vendor_name, e.expense_date, e.total_paise, c.name AS category_name
+FROM finance.expenses e
+JOIN finance.expense_categories c ON c.id = e.category_id
+WHERE e.status = 'recorded'
+  AND (e.vendor_name ILIKE '%' || $1::text || '%' ESCAPE '\'
+       OR word_similarity($2::text, e.vendor_name) >= 0.5
+       OR COALESCE(e.bill_number, '') ILIKE '%' || $1::text || '%' ESCAPE '\'
+       OR ($3::bigint > 0 AND e.total_paise = $3::bigint))
+ORDER BY e.expense_date DESC, e.created_at DESC
+LIMIT $4::int
+`
+
+type SearchExpensesParams struct {
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Amount  int64  `json:"amount"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchExpensesRow struct {
+	ID           string      `json:"id"`
+	VendorName   string      `json:"vendor_name"`
+	ExpenseDate  pgtype.Date `json:"expense_date"`
+	TotalPaise   int64       `json:"total_paise"`
+	CategoryName string      `json:"category_name"`
+}
+
+// Expenses (Phase 9b) by vendor (close spellings too), bill number or exact amount, newest first; deleted ones never.
+func (q *Queries) SearchExpenses(ctx context.Context, arg SearchExpensesParams) ([]SearchExpensesRow, error) {
+	rows, err := q.db.Query(ctx, searchExpenses,
+		arg.Pattern,
+		arg.Q,
+		arg.Amount,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchExpensesRow{}
+	for rows.Next() {
+		var i SearchExpensesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VendorName,
+			&i.ExpenseDate,
+			&i.TotalPaise,
+			&i.CategoryName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchInvoices = `-- name: SearchInvoices :many
 SELECT i.id::text AS id, COALESCE(i.number, '')::text AS number, i.status, i.buyer_name, COALESCE(i.reference, '')::text AS reference,
        i.total_paise, i.invoice_date

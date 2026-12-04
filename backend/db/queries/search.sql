@@ -101,3 +101,16 @@ WHERE c.creator IS NOT NULL
 GROUP BY lower(c.creator)
 ORDER BY (lower(min(c.creator)) = lower(sqlc.arg(q)::text)) DESC, lower(min(c.creator))
 LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchExpenses :many
+-- Expenses (Phase 9b) by vendor (close spellings too), bill number or exact amount, newest first; deleted ones never.
+SELECT e.id::text AS id, e.vendor_name, e.expense_date, e.total_paise, c.name AS category_name
+FROM finance.expenses e
+JOIN finance.expense_categories c ON c.id = e.category_id
+WHERE e.status = 'recorded'
+  AND (e.vendor_name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+       OR word_similarity(sqlc.arg(q)::text, e.vendor_name) >= 0.5
+       OR COALESCE(e.bill_number, '') ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+       OR (sqlc.arg(amount)::bigint > 0 AND e.total_paise = sqlc.arg(amount)::bigint))
+ORDER BY e.expense_date DESC, e.created_at DESC
+LIMIT sqlc.arg(lim)::int;

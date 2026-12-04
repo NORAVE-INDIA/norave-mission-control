@@ -1174,6 +1174,58 @@ type FinanceCreditNote struct {
 	IssuedAt     time.Time   `json:"issued_at"`
 }
 
+type FinanceExpense struct {
+	ID              string      `json:"id"`
+	Status          string      `json:"status"`
+	ExpenseDate     pgtype.Date `json:"expense_date"`
+	BillDate        pgtype.Date `json:"bill_date"`
+	VendorName      string      `json:"vendor_name"`
+	VendorGstin     *string     `json:"vendor_gstin"`
+	BillNumber      *string     `json:"bill_number"`
+	CategoryID      string      `json:"category_id"`
+	Description     string      `json:"description"`
+	PaymentMode     string      `json:"payment_mode"`
+	PaidBy          string      `json:"paid_by"`
+	PaidByPartner   *string     `json:"paid_by_partner"`
+	TaxablePaise    int64       `json:"taxable_paise"`
+	CgstPaise       int64       `json:"cgst_paise"`
+	SgstPaise       int64       `json:"sgst_paise"`
+	IgstPaise       int64       `json:"igst_paise"`
+	CessPaise       int64       `json:"cess_paise"`
+	TotalPaise      int64       `json:"total_paise"`
+	PlaceOfSupply   *string     `json:"place_of_supply"`
+	ReverseCharge   bool        `json:"reverse_charge"`
+	InputCredit     string      `json:"input_credit"`
+	SplitMode       string      `json:"split_mode"`
+	PartnerRevision int32       `json:"partner_revision"`
+	Notes           string      `json:"notes"`
+	Version         int32       `json:"version"`
+	CreatedBy       *string     `json:"created_by"`
+	CreatedByName   string      `json:"created_by_name"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedByName   string      `json:"updated_by_name"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+	DeletedByName   *string     `json:"deleted_by_name"`
+	DeletedAt       *time.Time  `json:"deleted_at"`
+	DeleteReason    *string     `json:"delete_reason"`
+}
+
+type FinanceExpenseCategory struct {
+	ID          string     `json:"id"`
+	Name        string     `json:"name"`
+	InputCredit string     `json:"input_credit"`
+	Position    int32      `json:"position"`
+	ArchivedAt  *time.Time `json:"archived_at"`
+}
+
+type FinanceExpenseShare struct {
+	ExpenseID   string `json:"expense_id"`
+	PartnerID   string `json:"partner_id"`
+	Position    int32  `json:"position"`
+	Weight      int64  `json:"weight"`
+	AmountPaise int64  `json:"amount_paise"`
+}
+
 type FinanceInvoice struct {
 	ID              string      `json:"id"`
 	Status          string      `json:"status"`

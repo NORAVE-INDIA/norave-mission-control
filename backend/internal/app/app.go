@@ -25,6 +25,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/delivery"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/expenses"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/partners"
@@ -287,6 +288,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		seller.Routes(r, seller.NewService(p.Pool, mediaBase, nil), stepUp)
 		// Partners (Phase 9a): who shares the company's costs; expenses follow in 9b.
 		partners.Routes(r, partners.NewService(p.Pool, p.Now), stepUp)
+		expenses.Routes(r, expenses.NewService(p.Pool, p.Now))
 		invoice.Routes(r, invoiceSvc)
 		returns.Routes(r, returns.NewService(p.Pool, p.Now), stepUp)
 		delivery.Routes(r, delivery.NewService(p.Pool))
