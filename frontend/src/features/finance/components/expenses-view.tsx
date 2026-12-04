@@ -203,71 +203,71 @@ export function ExpensesView() {
         <BalancesView mayRecord={mayAdd} />
       ) : (
         <>
-      <div className="mb-4 flex items-center gap-2">
-        <Button type="button" variant="outline" className="size-11 sm:size-9" aria-label="The month before" onClick={() => go({ month: shiftMonth(month, -1), page: "" })}>
-          <ChevronLeft aria-hidden strokeWidth={1.5} />
-        </Button>
-        <p className="min-w-40 text-center font-display text-lg" aria-live="polite">
-          {monthLabel(month)}
-        </p>
-        <Button type="button" variant="outline" className="size-11 sm:size-9" aria-label="The month after" disabled={month >= now} onClick={() => go({ month: shiftMonth(month, 1), page: "" })}>
-          <ChevronRight aria-hidden strokeWidth={1.5} />
-        </Button>
-        {month !== now ? (
-          <Button type="button" variant="link" className="h-11 px-2 sm:h-9" onClick={() => go({ month: "", page: "" })}>
-            This month
-          </Button>
-        ) : null}
-      </div>
-      {list.isPending || pastEnd ? (
-        <ExpensesSkeleton />
-      ) : list.error ? (
-        <div className="grid gap-3">
-          <p role="alert" className="text-sm text-danger">
-            {errorMessage(list.error)}
-          </p>
-          <Button variant="outline" className="h-11 w-fit sm:h-9" onClick={() => void list.refetch()}>
-            Try again
-          </Button>
-        </div>
-      ) : (
-        <div className={cn("transition-opacity duration-150", list.isPlaceholderData && "opacity-60")}>
-          <MonthTiles list={list.data} />
-          <div className="mb-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_14rem_12rem] md:items-end">
-            <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search expenses" placeholder="Who was paid, bill or amount" className="min-w-0" />
-            <PxSelect
-              label="Category"
-              value={category}
-              onChange={(v) => go({ category: v, page: "" })}
-              items={[{ value: "", label: "Every category" }, ...list.data.categories.map((c) => ({ value: c.id, label: c.name }))]}
-              className="h-11 sm:h-9"
-            />
-            <PxSelect
-              label="Partner"
-              value={partner}
-              onChange={(v) => go({ partner: v, page: "" })}
-              items={[{ value: "", label: "Every partner" }, ...list.data.partners.map((p) => ({ value: p.id, label: p.me ? `${p.name} (you)` : p.name }))]}
-              className="h-11 sm:h-9"
-            />
+          <div className="mb-4 flex items-center gap-2">
+            <Button type="button" variant="outline" className="size-11 sm:size-9" aria-label="The month before" onClick={() => go({ month: shiftMonth(month, -1), page: "" })}>
+              <ChevronLeft aria-hidden strokeWidth={1.5} />
+            </Button>
+            <p className="min-w-40 text-center font-display text-lg" aria-live="polite">
+              {monthLabel(month)}
+            </p>
+            <Button type="button" variant="outline" className="size-11 sm:size-9" aria-label="The month after" disabled={month >= now} onClick={() => go({ month: shiftMonth(month, 1), page: "" })}>
+              <ChevronRight aria-hidden strokeWidth={1.5} />
+            </Button>
+            {month !== now ? (
+              <Button type="button" variant="link" className="h-11 px-2 sm:h-9" onClick={() => go({ month: "", page: "" })}>
+                This month
+              </Button>
+            ) : null}
           </div>
-          {q ? <p className="-mt-2 mb-4 text-xs text-muted-foreground">Searching every month. The tiles stay on {monthLabel(month)}.</p> : null}
-          {list.data.items.length === 0 ? (
-            <div className="border border-border">
-              <EmptyState
-                icon={ReceiptIndianRupee}
-                title={filtered ? "No expense matches" : "No expenses this month"}
-                text={filtered ? "Try other words, another category or every partner." : mayAdd ? "Add the first with New expense." : "Expenses appear here once a partner or finance adds one."}
-              />
+          {list.isPending || pastEnd ? (
+            <ExpensesSkeleton />
+          ) : list.error ? (
+            <div className="grid gap-3">
+              <p role="alert" className="text-sm text-danger">
+                {errorMessage(list.error)}
+              </p>
+              <Button variant="outline" className="h-11 w-fit sm:h-9" onClick={() => void list.refetch()}>
+                Try again
+              </Button>
             </div>
           ) : (
-            <>
-              <NewsElsewhere tab="/expenses" shown={list.data.items.map((r) => r.id)} onOpen={setOpen} />
-              <EntityTable label="Expenses" columns={COLUMNS} rows={list.data.items} rowKey={(r) => r.id} onRowClick={(r) => setOpen(r.id)} renderCard={(r) => <ExpenseCard row={r} onOpen={() => setOpen(r.id)} />} />
-              <Pagination page={page} size={size} total={list.data.total} onPageChange={(p) => go({ page: String(p) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
-            </>
+            <div className={cn("transition-opacity duration-150", list.isPlaceholderData && "opacity-60")}>
+              <MonthTiles list={list.data} />
+              <div className="mb-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_14rem_12rem] md:items-end">
+                <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search expenses" placeholder="Who was paid, bill or amount" className="min-w-0" />
+                <PxSelect
+                  label="Category"
+                  value={category}
+                  onChange={(v) => go({ category: v, page: "" })}
+                  items={[{ value: "", label: "Every category" }, ...list.data.categories.map((c) => ({ value: c.id, label: c.name }))]}
+                  className="h-11 sm:h-9"
+                />
+                <PxSelect
+                  label="Partner"
+                  value={partner}
+                  onChange={(v) => go({ partner: v, page: "" })}
+                  items={[{ value: "", label: "Every partner" }, ...list.data.partners.map((p) => ({ value: p.id, label: p.me ? `${p.name} (you)` : p.name }))]}
+                  className="h-11 sm:h-9"
+                />
+              </div>
+              {q ? <p className="-mt-2 mb-4 text-xs text-muted-foreground">Searching every month. The tiles stay on {monthLabel(month)}.</p> : null}
+              {list.data.items.length === 0 ? (
+                <div className="border border-border">
+                  <EmptyState
+                    icon={ReceiptIndianRupee}
+                    title={filtered ? "No expense matches" : "No expenses this month"}
+                    text={filtered ? "Try other words, another category or every partner." : mayAdd ? "Add the first with New expense." : "Expenses appear here once a partner or finance adds one."}
+                  />
+                </div>
+              ) : (
+                <>
+                  <NewsElsewhere tab="/expenses" shown={list.data.items.map((r) => r.id)} onOpen={setOpen} />
+                  <EntityTable label="Expenses" columns={COLUMNS} rows={list.data.items} rowKey={(r) => r.id} onRowClick={(r) => setOpen(r.id)} renderCard={(r) => <ExpenseCard row={r} onOpen={() => setOpen(r.id)} />} />
+                  <Pagination page={page} size={size} total={list.data.total} onPageChange={(p) => go({ page: String(p) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
+                </>
+              )}
+            </div>
           )}
-        </div>
-      )}
         </>
       )}
       {open && data ? <OpenExpense id={open} list={data} onClose={() => setOpen(null)} onOpen={setOpen} /> : null}

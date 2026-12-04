@@ -38,7 +38,9 @@ function BalanceCard({ b }: { b: Balance }) {
       <span className="font-display text-xl tabular-nums">{standing(b.net_paise, b.me)}</span>
       <span className="grid gap-0.5 text-xs text-muted-foreground tabular-nums">
         <span>Paid for expenses {formatPaise(b.paid_paise)}</span>
-        <span>Their share of those {formatPaise(b.share_paise)}</span>
+        <span>
+          {b.me ? "Your" : "Their"} share of those {formatPaise(b.share_paise)}
+        </span>
         {b.sent_paise > 0 || b.received_paise > 0 ? (
           <span>
             Payments sent {formatPaise(b.sent_paise)}, received {formatPaise(b.received_paise)}
@@ -204,7 +206,7 @@ export function BalancesView({ mayRecord }: { mayRecord: boolean }) {
       </section>
 
       {settling ? (
-        <SettleDialog key={settling.key} open partners={partners} start={settling} recordAny={record_any} onOpenChange={(o) => !o && setSettling(null)} />
+        <SettleDialog key={settling.key} open partners={partners} start={settling} recordAny={record_any} mine={mine} onOpenChange={(o) => !o && setSettling(null)} />
       ) : null}
       <ConfirmDialog
         open={deleting !== null}

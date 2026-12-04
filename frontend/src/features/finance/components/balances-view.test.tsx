@@ -58,13 +58,18 @@ describe("BalancesView", () => {
     const { calls } = stubApi([
       (url, init) =>
         url.endsWith("/v1/settlements") && init.method === "POST"
-          ? [201, { ...standing().settlements[0], id: "s2", status: "recorded", from_id: "p-k", to_id: "p-s", amount_paise: 98333, can_delete: true }]
+          ? // The server answers after a moment, as a real one does, so the second tap lands while the first is on its way.
+            new Promise((done) =>
+              setTimeout(() => done([201, { ...standing().settlements[0], id: "s2", status: "recorded", from_id: "p-k", to_id: "p-s", amount_paise: 98333, can_delete: true }]), 30),
+            )
           : undefined,
       () => [200, standing()],
     ]);
     show();
     await user.click(await screen.findByRole("button", { name: "Record this payment" }));
-    await user.click(screen.getByRole("button", { name: "Record payment" }));
+    // A double tap records one payment.
+    await user.dblClick(screen.getByRole("button", { name: "Record payment" }));
+    expect(calls.filter((c) => c.init.method === "POST")).toHaveLength(1);
     const post = calls.find((c) => c.init.method === "POST");
     expect(JSON.parse(String(post?.init.body))).toMatchObject({ from_id: "p-k", to_id: "p-s", amount_paise: 98333, payment_mode: "upi" });
   });

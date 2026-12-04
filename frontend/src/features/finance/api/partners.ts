@@ -6,6 +6,8 @@ import { z } from "zod";
 import { authKeys } from "@/features/auth/api/keys";
 import { ApiError, apiGet, apiSend } from "@/lib/api/client";
 
+import { expenseKeys } from "./expenses";
+
 /** Partners (Phase 9a): who shares the company's costs, and their shares in basis points (10,000 is 100 percent). */
 
 export const partnerSchema = z.object({
@@ -50,8 +52,10 @@ export function useSavePartners() {
     },
     onSuccess: (set) => {
       qc.setQueryData(KEY, set);
-      // Being a partner changes what a person may open: their session is read again.
+      // Being a partner changes what a person may open: their session is read again. Who the partners are changes
+      // the expenses' forms and the balances too.
       void qc.invalidateQueries({ queryKey: authKeys.session() });
+      void qc.invalidateQueries({ queryKey: expenseKeys.all });
     },
   });
 }

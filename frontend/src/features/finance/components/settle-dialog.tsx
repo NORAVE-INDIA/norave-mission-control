@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { DateField, todayIst } from "@/components/shared/date-field";
 import { FormField, fieldProps } from "@/components/shared/form-field";
@@ -23,13 +23,15 @@ type Props = {
   start: SettleStart;
   /** False for a partner without money rights: they record only payments they made or received. */
   recordAny: boolean;
+  /** The person's own partner id, "" when they are not a partner. */
+  mine: string;
 };
 
 /**
  * Records a payment from one partner to another (Phase 9d). It changes the balances at once and can be deleted with a
  * reason. A partner without money rights records only payments they made or received; the server checks it too.
  */
-export function SettleDialog({ open, onOpenChange, partners, start, recordAny }: Props) {
+export function SettleDialog({ open, onOpenChange, partners, start, recordAny, mine }: Props) {
   const [from, setFrom] = useState(start.from);
   const [to, setTo] = useState(start.to);
   const [amount, setAmount] = useState<number | null>(start.amount);
@@ -37,10 +39,18 @@ export function SettleDialog({ open, onOpenChange, partners, start, recordAny }:
   const [mode, setMode] = useState("upi");
   const [note, setNote] = useState("");
   const record = useRecordSettlement();
+  // A double tap records one payment: the second lands before the button says Recording.
+  const sending = useRef(false);
   const err = record.error instanceof ApiError ? record.error : null;
   const fields = err?.fields ?? {};
   const items = partners.map((p) => ({ value: p.id, label: p.name }));
-  const general = record.error && Object.keys(fields).length === 0 ? errorMessage(record.error) : null;
+  // Said before sending: a partner without money rights is in every payment they record.
+  const [notMine, setNotMine] = useState(false);
+  const general = notMine
+    ? "You record only payments you made or received. Choose yourself as who paid or who was paid."
+    : record.error && Object.keys(fields).length === 0
+      ? errorMessage(record.error)
+      : null;
   return (
     <FormModal
       open={open}
@@ -51,9 +61,24 @@ export function SettleDialog({ open, onOpenChange, partners, start, recordAny }:
       savingLabel="Recording"
       pending={record.isPending}
       error={general}
-      onSubmit={() =>
-        record.mutate({ from_id: from, to_id: to, amount_paise: amount ?? 0, paid_on: paidOn, payment_mode: mode, note }, { onSuccess: () => onOpenChange(false) })
-      }
+      onSubmit={() => {
+        if (!recordAny && from !== mine && to !== mine) {
+          setNotMine(true);
+          return;
+        }
+        setNotMine(false);
+        if (sending.current) return;
+        sending.current = true;
+        record.mutate(
+          { from_id: from, to_id: to, amount_paise: amount ?? 0, paid_on: paidOn, payment_mode: mode, note },
+          {
+            onSuccess: () => onOpenChange(false),
+            onError: () => {
+              sending.current = false;
+            },
+          },
+        );
+      }}
     >
       <fieldset disabled={record.isPending} className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-2">

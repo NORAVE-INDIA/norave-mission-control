@@ -13,14 +13,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { NewsPart } from "@/features/news/components/news-bits";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatPaise, paiseToInput } from "@/lib/money";
 
 import { type Expense, type ExpenseInput, type ExpenseList, type SplitMode, type WaitingBill, useDeleteExpense, useSaveExpense } from "../api/expenses";
 import { shareWords } from "../api/partners";
 import { PAY_MODES, type SplitPerson, amountWeights, gstOf } from "../lib/expense";
-import { NewsPart } from "@/features/news/components/news-bits";
-
 import { ExpenseBills } from "./expense-bills";
 import { ExpenseSplit, typedValues } from "./expense-split";
 
