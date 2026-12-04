@@ -28,6 +28,10 @@ func ByShares(total int64, weights []int) ([]int64, error) {
 		if w < 0 {
 			return nil, ErrShares
 		}
+		// Weights adding past int64 would wrap and slip past the checks below.
+		if int64(w) > math.MaxInt64-sum {
+			return nil, ErrTooLarge
+		}
 		sum += int64(w)
 	}
 	if len(weights) == 0 || sum == 0 || total < 0 {

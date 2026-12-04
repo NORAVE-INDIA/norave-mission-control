@@ -88,3 +88,11 @@ func TestEqual(t *testing.T) {
 		t.Error("Equal(0) should be nothing")
 	}
 }
+
+// Weights whose sum would wrap past int64 are refused, never split into wrong parts or a loop that does not end.
+func TestBySharesRefusesWrappingWeights(t *testing.T) {
+	huge := int(^uint(0) >> 1)
+	if _, err := ByShares(10000, []int{huge, huge, 10002}); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("wrapping weights: %v, want ErrTooLarge", err)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -111,6 +112,10 @@ func splitOf(total int64, mode string, partners []ref, typed []Part) ([]int64, [
 		for _, t := range typed {
 			if _, twice := given[t.PartnerID]; twice || t.Value < 0 {
 				return nil, nil, map[string]string{"split": "Give each partner one share, 0 or more."}
+			}
+			// No one part is more than the whole, so the parts' sum can never wrap past int64 and pass by accident.
+			if (mode == "percent" && t.Value > split.Whole) || (mode == "amount" && t.Value > total) {
+				return nil, nil, map[string]string{"split": "No one part can be more than the whole."}
 			}
 			given[t.PartnerID] = t.Value
 		}
@@ -224,14 +229,18 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 			}
 			// An expense first split by typed amounts re-splits by its stored amounts' proportions when edited by shares.
 			if was.SplitMode == "amount" && in.SplitMode == "shares" {
-				for i := range partners {
-					partners[i].weight = int(min(was.Shares[i].Weight, int64(1<<30)))
+				amounts := make([]int64, len(was.Shares))
+				for i, sh := range was.Shares {
+					amounts[i] = sh.Weight
+				}
+				for i, w := range amountWeights(amounts) {
+					partners[i].weight = w
 				}
 			}
 		}
 		if in.PaidBy == "partner" {
 			p, err := q.ExpensePartner(ctx, in.PaidByPartner)
-			if noRows(err) || !auth.IsUUID(in.PaidByPartner) || (err == nil && !p.Active && id == "") {
+			if noRows(err) || !auth.IsUUID(in.PaidByPartner) || (err == nil && !p.Active && (before == nil || before.PaidByPartner != in.PaidByPartner)) {
 				return fieldsProblem(map[string]string{"paid_by_partner": "Choose a partner from the list."})
 			}
 			if err != nil {
@@ -243,6 +252,10 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 			return fieldsProblem(bad)
 		}
 		if in.VendorGSTIN != "" && in.BillNumber != "" && !in.ConfirmDuplicate {
+			// Two people saving the same bill at once: the second waits here, then finds the first.
+			if err := q.LockBill(ctx, in.VendorGSTIN+"/"+strings.ToUpper(in.BillNumber)); err != nil {
+				return err
+			}
 			self := id
 			if self == "" {
 				self = "00000000-0000-0000-0000-000000000000"
@@ -343,11 +356,11 @@ func (s *Service) Delete(ctx context.Context, a Actor, id, reason string) error 
 		if err != nil {
 			return err
 		}
-		if old.Status != "recorded" {
-			return nil // a second tap changes nothing and writes no second audit row
-		}
 		if !canChange(a, s.myPartner(ctx, q, a), old.CreatedBy, old.PaidByPartner) {
 			return problem(http.StatusForbidden, "FORBIDDEN", "Only the person who added or paid it, or the owner, admin or finance, changes this expense.", nil)
+		}
+		if old.Status != "recorded" {
+			return nil // a second tap changes nothing and writes no second audit row
 		}
 		if err := q.DeleteExpense(ctx, dbq.DeleteExpenseParams{ID: id, ByName: &a.Name, Reason: &reason}); err != nil {
 			return fmt.Errorf("delete expense: %w", err)
@@ -431,10 +444,13 @@ func monthRange(m string, now time.Time) (string, time.Time, time.Time) {
 	return start.Format("2006-01"), start, start.AddDate(0, 1, -1)
 }
 
+var amountText = regexp.MustCompile(`^\d+(\.\d{1,2})?$`)
+
 // AmountOf reads a search typed as an amount ("2950", "₹2,950", "2,950.50") in paise, or 0 when it is not one.
 func AmountOf(q string) int64 {
 	t := strings.NewReplacer("₹", "", ",", "", " ", "").Replace(q)
-	if t == "" {
+	// Digits and a point only: ParseFloat alone would take "NaN", "1e3" and "0x10".
+	if !amountText.MatchString(t) {
 		return 0
 	}
 	f, err := strconv.ParseFloat(t, 64)
@@ -456,9 +472,8 @@ func (s *Service) List(ctx context.Context, a Actor, f Filter) (List, error) {
 	if f.Size != 10 && f.Size != 20 && f.Size != 50 && f.Size != 100 {
 		f.Size = 20
 	}
-	if f.Page < 1 {
-		f.Page = 1
-	}
+	// A page past 10,000 is never real, and its offset would wrap below zero.
+	f.Page = max(1, min(f.Page, 10000))
 	month, from, to := monthRange(f.Month, s.now())
 	var fromD, toD pgtype.Date
 	if f.Month != "" {
@@ -539,4 +554,21 @@ func (s *Service) List(ctx context.Context, a Actor, f Filter) (List, error) {
 		out.Partners = append(out.Partners, PartnerNow{ID: p.ID, Name: p.Name, ShareBP: int(p.ShareBp), Me: p.ID == me})
 	}
 	return out, nil
+}
+
+// amountWeights turns the amounts an expense was first split by into weights for splitting it again by shares: the
+// same proportions, scaled to a hundred million parts so a weight times any total stays far inside int64.
+func amountWeights(amounts []int64) []int {
+	var sum int64
+	for _, a := range amounts {
+		sum += a
+	}
+	out := make([]int, len(amounts))
+	if sum <= 0 {
+		return out
+	}
+	for i, a := range amounts {
+		out[i] = int(a * 100_000_000 / sum) // a is at most MaxTotalPaise (1e10), so a times 1e8 fits
+	}
+	return out
 }

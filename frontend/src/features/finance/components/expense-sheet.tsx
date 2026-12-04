@@ -18,7 +18,7 @@ import { formatPaise, paiseToInput } from "@/lib/money";
 
 import { type Expense, type ExpenseInput, type ExpenseList, type SplitMode, useDeleteExpense, useSaveExpense } from "../api/expenses";
 import { shareWords } from "../api/partners";
-import { PAY_MODES, type SplitPerson, gstOf } from "../lib/expense";
+import { PAY_MODES, type SplitPerson, amountWeights, gstOf } from "../lib/expense";
 import { ExpenseSplit, typedValues } from "./expense-split";
 
 type Draft = {
@@ -78,7 +78,11 @@ function draftOf(x: Expense | null, list: ExpenseList): Draft {
 
 /** Who a split is between: a new expense splits between today's partners, a saved one between the partners it was saved with. */
 function peopleOf(x: Expense | null, list: ExpenseList): SplitPerson[] {
-  if (x) return x.shares.map((s) => ({ id: s.partner_id, name: s.name, weight: s.weight }));
+  if (x) {
+    // One first split by amounts splits again by those amounts' proportions, scaled as the server scales them.
+    const weights = x.split_mode === "amount" ? amountWeights(x.shares.map((s) => s.weight)) : x.shares.map((s) => s.weight);
+    return x.shares.map((s, i) => ({ id: s.partner_id, name: s.name, weight: weights[i] }));
+  }
   return list.partners.map((p) => ({ id: p.id, name: p.name, weight: list.equal ? 1 : p.share_bp }));
 }
 
@@ -112,6 +116,8 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
   const [draft, setDraft] = useState<Draft>(() => draftOf(expense, list));
   const [deleting, setDeleting] = useState(false);
   const [reason, setReason] = useState("");
+  // The version first read: a background refresh of the expense never lets a save go over someone else's change.
+  const [baseVersion] = useState(expense?.version ?? 0);
   const save = useSaveExpense();
   const remove = useDeleteExpense();
   // A double tap sends one save: the second lands before the button says Saving.
@@ -140,14 +146,15 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
     const within = draft.gstKind === "within";
     const body: ExpenseInput & { id?: string } = {
       id: expense?.id,
-      version: expense?.version ?? 0,
+      version: baseVersion,
       // The partners the form shows now, so a split read before the partners changed is refused, never saved.
       partner_revision: list.revision,
       expense_date: draft.expense_date,
-      bill_date: draft.bill_date,
+      // A bill without GST sends none of the GST bill's details, even ones typed before the switch went off.
+      bill_date: draft.hasGst ? draft.bill_date : "",
       vendor_name: draft.vendor_name,
-      vendor_gstin: draft.vendor_gstin.trim().toUpperCase(),
-      bill_number: draft.bill_number,
+      vendor_gstin: draft.hasGst ? draft.vendor_gstin.trim().toUpperCase() : "",
+      bill_number: draft.hasGst ? draft.bill_number : "",
       category_id: draft.category_id,
       description: draft.description,
       payment_mode: draft.payment_mode,
@@ -176,7 +183,11 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
     });
   };
 
-  const general = err && !duplicate && (!err.fields || err.code === "PARTNERS_CHANGED" || err.code === "STALE_VERSION");
+  // A refusal on a field the form does not show (or no field at all) is said at the top, never lost.
+  const shown = new Set(["expense_date", "category_id", "vendor_name", "description", "total_paise", "payment_mode", "split", "split_mode", "notes"]);
+  if (draft.paid_by === "partner") shown.add("paid_by_partner");
+  if (draft.hasGst) for (const f of ["vendor_gstin", "bill_number", "bill_date", "taxable_paise", ...(draft.gstKind === "within" ? ["cgst_paise", "sgst_paise"] : ["igst_paise"])]) shown.add(f);
+  const general = err && !duplicate && (err.code === "PARTNERS_CHANGED" || err.code === "STALE_VERSION" || !Object.keys(fields).some((f) => shown.has(f)));
   return (
     <DetailSheet
       open={open}
@@ -310,7 +321,10 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
           <ExpenseSplit
             total={total}
             mode={draft.split_mode}
-            onMode={(m) => setDraft((d) => ({ ...d, split_mode: m, typed: m === d.split_mode ? d.typed : {} }))}
+            onMode={(m) => {
+              if (save.error) save.reset();
+              setDraft((d) => ({ ...d, split_mode: m, typed: m === d.split_mode ? d.typed : {} }));
+            }}
             people={people}
             sharesNote={sharesNoteOf(expense, list)}
             typed={draft.typed}
@@ -335,7 +349,10 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
           onOpenChange={(o) => {
             if (remove.isPending) return;
             setDeleting(o);
-            if (!o) remove.reset();
+            if (!o) {
+              remove.reset();
+              setReason("");
+            }
           }}
           title="Delete this expense?"
           description="It leaves the list and every sum, and stays readable with the reason, so the books keep it."

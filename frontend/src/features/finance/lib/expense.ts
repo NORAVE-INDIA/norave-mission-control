@@ -83,3 +83,13 @@ export function thisMonth(now = new Date()): string {
   const ist = new Date(now.getTime() + 330 * 60_000);
   return `${ist.getUTCFullYear()}-${String(ist.getUTCMonth() + 1).padStart(2, "0")}`;
 }
+
+/**
+ * The server's weights for splitting again by shares an expense first split by amounts (expenses.amountWeights): the
+ * same proportions in a hundred million parts.
+ */
+export function amountWeights(amounts: number[]): number[] {
+  const sum = amounts.reduce((a, w) => a + BigInt(w), BigInt(0));
+  if (sum <= BigInt(0)) return amounts.map(() => 0);
+  return amounts.map((a) => Number((BigInt(a) * BigInt(100_000_000)) / sum));
+}

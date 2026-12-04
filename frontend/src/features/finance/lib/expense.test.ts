@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { byShares, monthLabel, shiftMonth, splitPreview, thisMonth } from "./expense";
+import { amountWeights, byShares, monthLabel, shiftMonth, splitPreview, thisMonth } from "./expense";
 
 const three = [
   { id: "a", name: "Simran", weight: 1 },
@@ -53,5 +53,12 @@ describe("months", () => {
   it("reads this month in IST", () => {
     // 31 Dec 2026, 7 PM UTC is already 1 Jan 2027 in IST.
     expect(thisMonth(new Date("2026-12-31T19:00:00Z"))).toBe("2027-01");
+  });
+});
+
+describe("amountWeights, as the server scales them", () => {
+  it("keeps the proportions of a large split by amounts", () => {
+    expect(amountWeights([1_500_000_000, 500_000_000])).toEqual([75_000_000, 25_000_000]);
+    expect(amountWeights([0, 0])).toEqual([0, 0]);
   });
 });

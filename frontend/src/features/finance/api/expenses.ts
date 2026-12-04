@@ -141,10 +141,9 @@ export function useSaveExpense() {
   return useMutation({
     mutationFn: ({ id, ...body }: ExpenseInput & { id?: string }) =>
       id ? apiSend("PUT", `/v1/expenses/${encodeURIComponent(id)}`, body, expenseSchema) : apiSend("POST", "/v1/expenses", body, expenseSchema),
-    onError: (e) => {
-      // The partners changed since the form opened: read them again, so the split shows the new shares.
-      if (e instanceof ApiError && e.code === "PARTNERS_CHANGED") void qc.invalidateQueries({ queryKey: expenseKeys.lists() });
-    },
+    // The partners changed since the form opened: read them again before the mutation settles, so Save stays on
+    // "Saving" until the split shows the new shares and the next tap sends the new revision.
+    onError: (e) => (e instanceof ApiError && e.code === "PARTNERS_CHANGED" ? qc.invalidateQueries({ queryKey: expenseKeys.lists() }) : undefined),
     onSuccess: (x) => {
       qc.setQueryData(expenseKeys.detail(x.id), x);
       void qc.invalidateQueries({ queryKey: expenseKeys.lists() });

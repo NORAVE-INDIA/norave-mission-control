@@ -75,6 +75,9 @@ func TestSplitOf(t *testing.T) {
 		"someone not a partner": {"amount", []Part{{"a", 5000}, {"b", 5000}, {"c", 0}, {"z", 0}}},
 		"a partner twice":       {"amount", []Part{{"a", 5000}, {"a", 5000}, {"c", 0}}},
 		"an amount below zero":  {"amount", []Part{{"a", 15000}, {"b", -5000}, {"c", 0}}},
+		// Two parts at the int64 limit wrap their sum back to the total; each is refused as more than the whole.
+		"amounts that wrap":  {"amount", []Part{{"a", 1<<63 - 1}, {"b", 1<<63 - 1}, {"c", 10002}}},
+		"percents that wrap": {"percent", []Part{{"a", 1<<63 - 1}, {"b", 1<<63 - 1}, {"c", 10002}}},
 	} {
 		if _, _, bad := splitOf(10000, c.mode, ps, c.parts); len(bad) == 0 {
 			t.Errorf("%s was accepted", name)
@@ -83,9 +86,20 @@ func TestSplitOf(t *testing.T) {
 }
 
 func TestAmountOf(t *testing.T) {
-	for q, want := range map[string]int64{"2950": 295000, "₹2,950": 295000, "2,950.50": 295050, "AWS": 0, "": 0, "-5": 0} {
+	for q, want := range map[string]int64{"2950": 295000, "₹2,950": 295000, "2,950.50": 295050, "AWS": 0, "": 0, "-5": 0, "NaN": 0, "1e3": 0, "0x10": 0, "2950.505": 0} {
 		if got := AmountOf(q); got != want {
 			t.Errorf("AmountOf(%q) = %d, want %d", q, got, want)
 		}
+	}
+}
+
+// An expense first split by amounts keeps its proportions when split again by shares, even at ₹2 crore.
+func TestAmountWeights(t *testing.T) {
+	got := amountWeights([]int64{1_500_000_000, 500_000_000})
+	if !slices.Equal(got, []int{75_000_000, 25_000_000}) {
+		t.Errorf("weights: %v", got)
+	}
+	if got := amountWeights([]int64{0, 0}); !slices.Equal(got, []int{0, 0}) {
+		t.Errorf("nothing: %v", got)
 	}
 }

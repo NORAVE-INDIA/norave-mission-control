@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Plus, ReceiptIndianRupee } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { dayLabel } from "@/components/shared/date-field";
@@ -118,7 +118,8 @@ export function ExpensesView() {
   const { params, page, size, go } = useListParams();
   const now = thisMonth();
   const asked = params.get("month") ?? "";
-  const month = MONTH.test(asked) ? asked : now;
+  // A month still to come has nothing in it: the address falls back to this month.
+  const month = MONTH.test(asked) && asked <= now ? asked : now;
   const category = params.get("category") ?? "";
   const partner = params.get("partner") ?? "";
   const q = params.get("q") ?? "";
@@ -129,6 +130,11 @@ export function ExpensesView() {
   const filtered = Boolean(category || partner || q);
   const setOpen = (id: string | null) => go({ expense: id ?? "" });
   const noPartners = data !== undefined && data.partners.length === 0;
+  // A page past the end (the last row on it deleted, or an old link) goes back to the first page.
+  const pastEnd = data !== undefined && !list.isPlaceholderData && data.items.length === 0 && data.total > 0 && page > 1;
+  useEffect(() => {
+    if (pastEnd) go({ page: "" });
+  }, [pastEnd, go]);
 
   return (
     <>

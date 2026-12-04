@@ -139,6 +139,10 @@ WHERE e.status = 'recorded' AND e.expense_date BETWEEN sqlc.arg(from_date)::date
 -- name: SameBill :one
 -- Another recorded expense with this vendor's GSTIN and bill number: the same bill entered twice.
 SELECT id::text AS id FROM finance.expenses
-WHERE status = 'recorded' AND vendor_gstin = sqlc.arg(gstin)::text AND bill_number = sqlc.arg(bill_number)::text
+WHERE status = 'recorded' AND vendor_gstin = sqlc.arg(gstin)::text AND upper(bill_number) = upper(sqlc.arg(bill_number)::text)
   AND id <> sqlc.arg(self)::uuid
 LIMIT 1;
+
+-- name: LockBill :exec
+-- Holds one bill (GSTIN and bill number) until the transaction ends, so two saves of it at once cannot both pass SameBill.
+SELECT pg_advisory_xact_lock(hashtext('expense-bill/' || sqlc.arg(bill)::text));

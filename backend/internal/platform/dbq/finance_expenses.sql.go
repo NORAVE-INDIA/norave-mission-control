@@ -555,6 +555,16 @@ func (q *Queries) ListExpenses(ctx context.Context, arg ListExpensesParams) ([]L
 	return items, nil
 }
 
+const lockBill = `-- name: LockBill :exec
+SELECT pg_advisory_xact_lock(hashtext('expense-bill/' || $1::text))
+`
+
+// Holds one bill (GSTIN and bill number) until the transaction ends, so two saves of it at once cannot both pass SameBill.
+func (q *Queries) LockBill(ctx context.Context, bill string) error {
+	_, err := q.db.Exec(ctx, lockBill, bill)
+	return err
+}
+
 const lockExpense = `-- name: LockExpense :one
 SELECT id::text AS id, status, version, COALESCE(created_by::text, '')::text AS created_by,
        COALESCE(paid_by_partner::text, '')::text AS paid_by_partner, vendor_name, total_paise
@@ -605,7 +615,7 @@ func (q *Queries) PartnerSetForSave(ctx context.Context) (PartnerSetForSaveRow, 
 
 const sameBill = `-- name: SameBill :one
 SELECT id::text AS id FROM finance.expenses
-WHERE status = 'recorded' AND vendor_gstin = $1::text AND bill_number = $2::text
+WHERE status = 'recorded' AND vendor_gstin = $1::text AND upper(bill_number) = upper($2::text)
   AND id <> $3::uuid
 LIMIT 1
 `

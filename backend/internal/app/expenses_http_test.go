@@ -19,9 +19,14 @@ func TestExpensesHTTP(t *testing.T) {
 	vendor := "Testvendor " + strings.ToUpper(randHex(3))
 	t.Cleanup(func() {
 		bg := context.Background()
-		_, _ = e.mig.Exec(bg, `DELETE FROM finance.expense_shares WHERE expense_id IN (SELECT id FROM finance.expenses WHERE vendor_name LIKE $1)`, vendor+"%")
-		_, _ = e.mig.Exec(bg, `DELETE FROM finance.expenses WHERE vendor_name LIKE $1`, vendor+"%")
-		_, _ = e.mig.Exec(bg, `DELETE FROM finance.partners WHERE staff_user_id = ANY($1::uuid[])`, []string{owner.id, editor.id})
+		// Shares and expenses go in one statement: the shares-add-up check runs at its end and skips expenses gone by then.
+		if _, err := e.mig.Exec(bg, `WITH gone AS (DELETE FROM finance.expense_shares WHERE expense_id IN (SELECT id FROM finance.expenses WHERE vendor_name LIKE $1))
+			DELETE FROM finance.expenses WHERE vendor_name LIKE $1`, vendor+"%"); err != nil {
+			t.Errorf("remove the test expenses: %v", err)
+		}
+		if _, err := e.mig.Exec(bg, `DELETE FROM finance.partners WHERE staff_user_id = ANY($1::uuid[])`, []string{owner.id, editor.id}); err != nil {
+			t.Errorf("remove the test partners: %v", err)
+		}
 	})
 
 	// The owner and the editor are the partners, sharing equally.
@@ -75,7 +80,8 @@ func TestExpensesHTTP(t *testing.T) {
 	}
 
 	// The same bill again asks first, and saves when confirmed.
-	again := body(map[string]any{"bill_number": first["bill_number"], "vendor_name": vendor + " again"})
+	// Typed in small letters this time: still the same bill.
+	again := body(map[string]any{"bill_number": strings.ToLower(first["bill_number"].(string)), "vendor_name": vendor + " again"})
 	if r := editor.b.post("/v1/expenses", again); r.code != 409 || r.errCode() != "DUPLICATE_BILL" {
 		t.Errorf("the same bill twice: %d %s", r.code, r.errCode())
 	}

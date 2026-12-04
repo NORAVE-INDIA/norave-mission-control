@@ -77,7 +77,9 @@ export function ExpenseSplit({ total, mode, onMode, people, sharesNote, typed, o
                   {mode === "percent" ? <span aria-hidden className="text-muted-foreground">%</span> : null}
                 </span>
               ) : null}
-              <span className="w-24 text-right tabular-nums text-foreground">{preview.amounts ? formatPaise(preview.amounts[i]) : "…"}</span>
+              <span className="w-24 text-right tabular-nums text-foreground" aria-label={preview.amounts ? undefined : "Not worked out yet"}>
+                {preview.amounts ? formatPaise(preview.amounts[i]) : "…"}
+              </span>
             </span>
           </li>
         ))}

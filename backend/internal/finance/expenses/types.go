@@ -41,8 +41,8 @@ type Part struct {
 // Input is an expense as typed. Version is the one the editor read (0 for a new one); PartnerRevision is the partners'
 // revision the form split by (a new expense only).
 type Input struct {
-	Version          int    `json:"version" validate:"min=0"`
-	PartnerRevision  int    `json:"partner_revision" validate:"min=0"`
+	Version          int    `json:"version" validate:"min=0,max=1000000"`
+	PartnerRevision  int    `json:"partner_revision" validate:"min=0,max=1000000"`
 	ExpenseDate      string `json:"expense_date" validate:"max=10"`
 	BillDate         string `json:"bill_date" validate:"max=10"`
 	VendorName       string `json:"vendor_name" validate:"max=500"`
