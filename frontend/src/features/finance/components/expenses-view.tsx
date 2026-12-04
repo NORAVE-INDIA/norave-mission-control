@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Plus, ReceiptIndianRupee } from "lucide-reac
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { DetailSheet } from "@/components/shared/detail-sheet";
 import { dayLabel } from "@/components/shared/date-field";
@@ -17,13 +18,20 @@ import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
+import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
 import { errorMessage } from "@/lib/api/client";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { type ExpenseLine, type ExpenseList, useExpense, useExpenses } from "../api/expenses";
 import { monthLabel, shiftMonth, thisMonth } from "../lib/expense";
+import { BalancesView } from "./balances-view";
 import { ExpenseSheet } from "./expense-sheet";
+
+const VIEWS = [
+  { value: "expenses", label: "Expenses" },
+  { value: "balances", label: "Balances" },
+] as const;
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -38,7 +46,10 @@ const COLUMNS: Column<ExpenseLine>[] = [
     header: "Who was paid",
     cell: (r) => (
       <span className="grid">
-        <span className="text-sm text-foreground">{r.vendor_name}</span>
+        <span className="inline-flex items-center gap-2 text-sm text-foreground">
+          {r.vendor_name}
+          <RowDot tab="/expenses" row={r.id} />
+        </span>
         {r.description ? <span className="text-xs text-muted-foreground">{r.description}</span> : null}
       </span>
     ),
@@ -53,7 +64,10 @@ function ExpenseCard({ row, onOpen }: { row: ExpenseLine; onOpen: () => void }) 
   return (
     <button type="button" onClick={onOpen} className="grid w-full gap-1 text-left">
       <span className="flex items-baseline justify-between gap-3">
-        <span className="min-w-0 truncate text-sm text-foreground">{row.vendor_name}</span>
+        <span className="inline-flex min-w-0 items-center gap-2 text-sm text-foreground">
+          <span className="truncate">{row.vendor_name}</span>
+          <RowDot tab="/expenses" row={row.id} />
+        </span>
         <span className="text-sm tabular-nums">{formatPaise(row.total_paise)}</span>
       </span>
       <span className="text-xs text-muted-foreground">
@@ -142,6 +156,7 @@ export function ExpensesView() {
   const partner = params.get("partner") ?? "";
   const q = params.get("q") ?? "";
   const open = params.get("expense");
+  const view = params.get("view") === "balances" ? "balances" : "expenses";
   const list = useExpenses({ month, category, partner, q, page, size });
   const [making, setMaking] = useState(0);
   const data = list.data;
@@ -160,12 +175,15 @@ export function ExpensesView() {
         title="Expenses"
         description="What the company spends, month by month. Each expense is split between the partners when it is saved, and a deleted one stays readable with its reason."
         action={
-          mayAdd ? (
-            <Button type="button" className="h-11 gap-2 sm:h-9" disabled={!data || noPartners} onClick={() => setMaking((n) => n + 1)}>
-              <Plus aria-hidden strokeWidth={1.5} />
-              New expense
-            </Button>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            <MarkAllSeen tab="/expenses" />
+            {mayAdd ? (
+              <Button type="button" className="h-11 gap-2 sm:h-9" disabled={!data || noPartners} onClick={() => setMaking((n) => n + 1)}>
+                <Plus aria-hidden strokeWidth={1.5} />
+                New expense
+              </Button>
+            ) : null}
+          </div>
         }
       />
       {noPartners ? (
@@ -180,6 +198,11 @@ export function ExpensesView() {
           )}
         </p>
       ) : null}
+      <ChoiceToggle label="Show" options={VIEWS} value={view} onChange={(v) => go({ view: v === "expenses" ? "" : v, page: "" })} className="mb-4 max-w-xs" />
+      {view === "balances" ? (
+        <BalancesView mayRecord={mayAdd} />
+      ) : (
+        <>
       <div className="mb-4 flex items-center gap-2">
         <Button type="button" variant="outline" className="size-11 sm:size-9" aria-label="The month before" onClick={() => go({ month: shiftMonth(month, -1), page: "" })}>
           <ChevronLeft aria-hidden strokeWidth={1.5} />
@@ -238,11 +261,14 @@ export function ExpensesView() {
             </div>
           ) : (
             <>
+              <NewsElsewhere tab="/expenses" shown={list.data.items.map((r) => r.id)} onOpen={setOpen} />
               <EntityTable label="Expenses" columns={COLUMNS} rows={list.data.items} rowKey={(r) => r.id} onRowClick={(r) => setOpen(r.id)} renderCard={(r) => <ExpenseCard row={r} onOpen={() => setOpen(r.id)} />} />
               <Pagination page={page} size={size} total={list.data.total} onPageChange={(p) => go({ page: String(p) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
             </>
           )}
         </div>
+      )}
+        </>
       )}
       {open && data ? <OpenExpense id={open} list={data} onClose={() => setOpen(null)} onOpen={setOpen} /> : null}
       {making > 0 && data ? <ExpenseSheet key={`new-${making}`} expense={null} list={data} open onOpenChange={(o) => !o && setMaking(0)} onOpenOther={(id) => { setMaking(0); setOpen(id); }} /> : null}

@@ -19,6 +19,8 @@ import { formatPaise, paiseToInput } from "@/lib/money";
 import { type Expense, type ExpenseInput, type ExpenseList, type SplitMode, type WaitingBill, useDeleteExpense, useSaveExpense } from "../api/expenses";
 import { shareWords } from "../api/partners";
 import { PAY_MODES, type SplitPerson, amountWeights, gstOf } from "../lib/expense";
+import { NewsPart } from "@/features/news/components/news-bits";
+
 import { ExpenseBills } from "./expense-bills";
 import { ExpenseSplit, typedValues } from "./expense-split";
 
@@ -338,7 +340,7 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
             </>
           ) : null}
         </div>
-        <div className="border-t border-border pt-4">
+        <NewsPart row={expense?.id ?? ""} part="split" className="border-t border-border pt-4">
           <ExpenseSplit
             total={total}
             mode={draft.split_mode}
@@ -353,7 +355,7 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
             error={fields.split || fields.split_mode}
             disabled={!editable || save.isPending}
           />
-        </div>
+        </NewsPart>
         <div className="border-t border-border pt-4">
           <ExpenseBills
             expenseId={expense?.id ?? null}

@@ -134,6 +134,7 @@ export type ExpenseFilters = { month: string; category: string; partner: string;
 
 export const expenseKeys = {
   all: ["finance", "expenses"] as const,
+  balances: () => [...expenseKeys.all, "balances"] as const,
   lists: () => [...expenseKeys.all, "list"] as const,
   list: (f: ExpenseFilters) => [...expenseKeys.lists(), f] as const,
   details: () => [...expenseKeys.all, "detail"] as const,
@@ -166,6 +167,7 @@ export function useSaveExpense() {
     onSuccess: (x) => {
       qc.setQueryData(expenseKeys.detail(x.id), x);
       void qc.invalidateQueries({ queryKey: expenseKeys.lists() });
+      void qc.invalidateQueries({ queryKey: expenseKeys.balances() });
     },
   });
 }
@@ -178,6 +180,7 @@ export function useDeleteExpense() {
     onSuccess: (_, { id }) => {
       void qc.invalidateQueries({ queryKey: expenseKeys.detail(id) });
       void qc.invalidateQueries({ queryKey: expenseKeys.lists() });
+      void qc.invalidateQueries({ queryKey: expenseKeys.balances() });
     },
   });
 }
@@ -197,4 +200,72 @@ export function useUploadBill() {
 /** Where a saved bill opens: streamed through Mission Control behind sign in. */
 export function billUrl(expenseId: string, billId: string): string {
   return apiUrl(`/v1/expenses/${encodeURIComponent(expenseId)}/bills/${encodeURIComponent(billId)}`);
+}
+
+/** Balances and settling up (Phase 9d): summed on every read, never stored. */
+const balanceSchema = z.object({
+  partner_id: z.string(),
+  name: z.string(),
+  active: z.boolean(),
+  me: z.boolean(),
+  paid_paise: z.number(),
+  share_paise: z.number(),
+  sent_paise: z.number(),
+  received_paise: z.number(),
+  net_paise: z.number(),
+});
+export type Balance = z.infer<typeof balanceSchema>;
+
+const paymentSchema = z.object({ from_id: z.string(), from_name: z.string(), to_id: z.string(), to_name: z.string(), amount_paise: z.number() });
+export type SuggestedPayment = z.infer<typeof paymentSchema>;
+
+const settlementSchema = z.object({
+  id: z.string(),
+  status: z.enum(["recorded", "deleted"]),
+  from_id: z.string(),
+  from_name: z.string(),
+  to_id: z.string(),
+  to_name: z.string(),
+  amount_paise: z.number(),
+  paid_on: z.string(),
+  payment_mode: z.string(),
+  note: z.string(),
+  created_by_name: z.string(),
+  created_at: z.string(),
+  deleted_by_name: z.string().optional(),
+  delete_reason: z.string().optional(),
+  can_delete: z.boolean(),
+});
+export type Settlement = z.infer<typeof settlementSchema>;
+
+const standingSchema = z.object({
+  balances: z.array(balanceSchema),
+  payments: z.array(paymentSchema),
+  settlements: z.array(settlementSchema),
+  record_any: z.boolean(),
+});
+export type Standing = z.infer<typeof standingSchema>;
+
+export type SettleInput = { from_id: string; to_id: string; amount_paise: number; paid_on: string; payment_mode: string; note: string };
+
+export function useBalances() {
+  return useQuery({ queryKey: expenseKeys.balances(), queryFn: ({ signal }) => apiGet("/v1/expenses/balances", standingSchema, signal) });
+}
+
+/** Records a payment between partners; the balances are read again. */
+export function useRecordSettlement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SettleInput) => apiSend("POST", "/v1/settlements", body, settlementSchema),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: expenseKeys.balances() }),
+  });
+}
+
+/** Deletes a payment with a reason; it stays listed and leaves the balances. */
+export function useDeleteSettlement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => apiSend("POST", `/v1/settlements/${encodeURIComponent(id)}/delete`, { reason }, noContent),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: expenseKeys.balances() }),
+  });
 }
