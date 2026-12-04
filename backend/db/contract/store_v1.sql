@@ -273,6 +273,12 @@ CREATE TABLE commerce.refunds (
   updated_at timestamp with time zone
 );
 
+CREATE TABLE commerce.saved_pieces (
+  customer_id uuid,
+  product_id uuid,
+  saved_at timestamp with time zone
+);
+
 CREATE TABLE commerce.shopper_sessions (
   id uuid,
   customer_id uuid,

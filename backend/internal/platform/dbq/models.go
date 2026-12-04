@@ -954,6 +954,12 @@ type CommerceRefund struct {
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 }
 
+type CommerceSavedPiece struct {
+	CustomerID *string            `json:"customer_id"`
+	ProductID  *string            `json:"product_id"`
+	SavedAt    pgtype.Timestamptz `json:"saved_at"`
+}
+
 type CommerceShopperSession struct {
 	ID                *string            `json:"id"`
 	CustomerID        *string            `json:"customer_id"`
