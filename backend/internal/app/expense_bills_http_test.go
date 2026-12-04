@@ -107,9 +107,23 @@ func TestExpenseBillsHTTP(t *testing.T) {
 	}
 	billID := photo.str("id")
 
+	// One upload confirmed twice makes one bill: the second finds nothing to confirm.
+	twice := editor.b.post("/v1/expenses/bills", map[string]any{"content_type": "image/png", "size_bytes": 10})
+	if res := e.send(twice, pngBytes(t, 9, 30, 30)); res.StatusCode == 200 {
+		_ = res.Body.Close()
+		first := editor.b.post("/v1/expenses/bills/"+twice.str("id")+"/confirm", map[string]any{"file_name": "a.png"})
+		if second := editor.b.post("/v1/expenses/bills/"+twice.str("id")+"/confirm", map[string]any{"file_name": "a.png"}); first.code != 200 || second.code != 404 {
+			t.Errorf("one upload confirmed twice: %d then %d", first.code, second.code)
+		}
+	}
+
 	// The owner cannot take the editor's waiting bill.
 	if r := owner.b.post("/v1/expenses", body(map[string]any{"add_bills": []string{billID}})); r.code != 422 || r.str("error", "fields", "bills") == "" {
 		t.Errorf("someone else's waiting bill: %d %s", r.code, r.body)
+	}
+	// A save refused (the partners changed under it) keeps the bill waiting; the next save attaches it.
+	if r := editor.b.post("/v1/expenses", body(map[string]any{"add_bills": []string{billID}, "partner_revision": rev - 1})); r.code != 409 {
+		t.Errorf("a save from before the partners changed: %d %s", r.code, r.body)
 	}
 	saved := editor.b.post("/v1/expenses", body(map[string]any{"add_bills": []string{billID}}))
 	if saved.code != 201 {
@@ -140,9 +154,18 @@ func TestExpenseBillsHTTP(t *testing.T) {
 	if pdf.code != 200 || pdf.str("kind") != "pdf" {
 		t.Fatalf("a PDF: %d %s", pdf.code, pdf.body)
 	}
+	// A PDF is not sandboxed (Chrome's viewer shows nothing then) but may not be framed, and is never sniffed.
+	pdfBill := editor.b.call("PUT", "/v1/expenses/"+id, body(map[string]any{"version": 1, "add_bills": []string{pdf.str("id")}}))
+	if pdfBill.code != 200 {
+		t.Fatalf("attach the PDF: %d %s", pdfBill.code, pdfBill.body)
+	}
+	if r := owner.b.get("/v1/expenses/" + id + "/bills/" + pdf.str("id")); r.code != 200 || r.header.Get("Content-Type") != "application/pdf" ||
+		r.header.Get("Content-Security-Policy") != "frame-ancestors 'none'" || r.header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("open a PDF: %d %v", r.code, r.header)
+	}
 
 	// The editor (who added it) swaps the photo for the PDF in one save; the photo stays readable and in the database.
-	swap := editor.b.call("PUT", "/v1/expenses/"+id, body(map[string]any{"version": 1, "add_bills": []string{pdf.str("id")}, "remove_bills": []string{billID}}))
+	swap := editor.b.call("PUT", "/v1/expenses/"+id, body(map[string]any{"version": 2, "remove_bills": []string{billID}}))
 	if swap.code != 200 || len(swap.json["bills"].([]any)) != 1 || swap.json["bills"].([]any)[0].(map[string]any)["kind"] != "pdf" {
 		t.Errorf("swap bills: %d %s", swap.code, swap.body)
 	}
@@ -152,8 +175,8 @@ func TestExpenseBillsHTTP(t *testing.T) {
 	if _, err := e.mig.Exec(context.Background(), `DELETE FROM finance.expense_bills WHERE id = $1::uuid`, billID); err == nil {
 		t.Error("an attached bill was deleted")
 	}
-	if n := e.queryInt(`SELECT count(*)::int FROM admin.audit_log WHERE entity = 'expense' AND entity_id = $1 AND after::text LIKE '%invoice.pdf%'`, id); n != 1 {
-		t.Errorf("the swap's audit row names the bill: %d", n)
+	if n := e.queryInt(`SELECT count(*)::int FROM admin.audit_log WHERE entity = 'expense' AND entity_id = $1 AND after::text LIKE '%invoice.pdf%'`, id); n < 1 {
+		t.Errorf("no audit row names the attached bill: %d", n)
 	}
 
 	// A bill never attached (finance's copy) is removed by the cleanup job a day later; attached ones stay.

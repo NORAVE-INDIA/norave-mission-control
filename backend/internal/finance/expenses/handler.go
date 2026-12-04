@@ -63,8 +63,9 @@ func Routes(r chi.Router, s *Service) {
 		out, err := s.ConfirmBill(ctx, actorOf(r), chi.URLParam(r, "token"), in.FileName)
 		reply(w, r, http.StatusOK, out, err)
 	})
-	// A bill streams through Mission Control behind sign in, never as a public link. A PDF is sandboxed, so nothing in
-	// it runs with Mission Control's rights.
+	// A bill streams through Mission Control behind sign in, never as a public link. Its type is the one its bytes
+	// proved (never sniffed again). A photo is sandboxed outright; a PDF is not, because Chrome's viewer shows a blank
+	// page under a sandbox (checked 5 Dec 2026), so it may only not be framed, as the invoice PDFs are served.
 	view.Get("/expenses/{id}/bills/{bill}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
@@ -78,7 +79,11 @@ func Routes(r chi.Router, s *Service) {
 		w.Header().Set("Content-Length", strconv.Itoa(len(f.Bytes)))
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox")
+		if f.ContentType == "application/pdf" {
+			w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+		} else {
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox")
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(f.Bytes)
 	})

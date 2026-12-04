@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
 	"image/jpeg"
 	"log/slog"
 	"net/http"
@@ -51,8 +53,10 @@ const (
 	billUploadTTL = 15 * time.Minute
 	// billWait is how long a bill waits for its expense before the cleanup job removes it.
 	billWait = 24 * time.Hour
-	pdfType  = "application/pdf"
-	jpegType = "image/jpeg"
+	// billMaxPixels is the largest photo read (about 80 MB of memory while it is read).
+	billMaxPixels = 20_000_000
+	pdfType       = "application/pdf"
+	jpegType      = "image/jpeg"
 )
 
 var (
@@ -63,6 +67,7 @@ var (
 	errBillMissing  = problem(http.StatusNotFound, "UPLOAD_NOT_FOUND", "The bill did not finish uploading. Please add it again.", nil)
 	errBillNotHere  = problem(http.StatusNotFound, "NOT_FOUND", "That bill is not here.", nil)
 	billToken       = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	decodeSlots     = make(chan struct{}, 2)
 )
 
 // WithFiles keeps bills in bucket.
@@ -208,8 +213,13 @@ func readyBill(data []byte) ([]byte, string, error) {
 	if _, ref := process.KindOfType(t); ref == process.ErrHEIC {
 		return nil, "", errBillHEIC
 	}
-	if _, ref := process.Inspect(data); ref != nil {
+	info, ref := process.Inspect(data)
+	if ref != nil {
 		return nil, "", errBillType
+	}
+	// Pixels are what a decode costs, not bytes: a small file can open into a huge picture.
+	if info.Width*info.Height > billMaxPixels {
+		return nil, "", errBillTooLarge
 	}
 	img, err := process.Decode(data)
 	if err != nil {
@@ -217,6 +227,11 @@ func readyBill(data []byte) ([]byte, string, error) {
 	}
 	if b := img.Bounds(); max(b.Dx(), b.Dy()) > billSide {
 		img = imaging.Fit(img, billSide, billSide, imaging.Lanczos)
+	}
+	// A see-through PNG goes on white, as the bill was on paper (JPEG has no see-through, so it would turn black).
+	if process.HasAlpha(img) {
+		b := img.Bounds()
+		img = imaging.Overlay(imaging.New(b.Dx(), b.Dy(), color.White), img, image.Pt(0, 0), 1)
 	}
 	var out bytes.Buffer
 	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: 85}); err != nil {
@@ -252,7 +267,14 @@ func (s *Service) ConfirmBill(ctx context.Context, a Actor, token, fileName stri
 	case err != nil:
 		return WaitingBill{}, fmt.Errorf("read uploaded bill: %w", err)
 	}
+	// Two photos are read at a time at most, so many at once cannot exhaust the server's memory.
+	select {
+	case decodeSlots <- struct{}{}:
+	case <-ctx.Done():
+		return WaitingBill{}, ctx.Err()
+	}
 	out, contentType, err := readyBill(data)
+	<-decodeSlots
 	if err != nil {
 		return WaitingBill{}, err
 	}
@@ -263,33 +285,32 @@ func (s *Service) ConfirmBill(ctx context.Context, a Actor, token, fileName stri
 		return WaitingBill{}, fmt.Errorf("bill id: %w", err)
 	}
 	key := "bills/" + id + map[string]string{pdfType: ".pdf", jpegType: ".jpg"}[contentType]
-	if err := s.files.Put(ctx, s.bucket, key, out, contentType, "private, no-store"); err != nil {
-		return WaitingBill{}, fmt.Errorf("store bill: %w", err)
-	}
 	name := cleanFileName(fileName)
 	uploader := a.ID
-	if err := s.q.InsertBill(ctx, dbq.InsertBillParams{ID: id, FileKey: key, ContentType: contentType, SizeBytes: int32(len(out)), //nolint:gosec // at most MaxBillBytes
-		Sha256: sha, FileName: name, UploadedBy: &uploader, ByName: a.Name}); err != nil {
-		s.dropFile(ctx, key)
+	// The row first: a file is never stored without a row to find it by, and one upload makes one bill even when it
+	// is confirmed twice at once (the token is unique).
+	if _, err := s.q.InsertBill(ctx, dbq.InsertBillParams{ID: id, UploadToken: token, FileKey: key, ContentType: contentType,
+		SizeBytes: int32(len(out)), Sha256: sha, FileName: name, UploadedBy: &uploader, ByName: a.Name}); noRows(err) { //nolint:gosec // at most MaxBillBytes
+		return WaitingBill{}, errBillMissing
+	} else if err != nil {
 		return WaitingBill{}, fmt.Errorf("record bill: %w", err)
+	}
+	if err := s.files.Put(ctx, s.bucket, key, out, contentType, "private, no-store"); err != nil {
+		if derr := s.q.DropWaitingBill(context.WithoutCancel(ctx), id); derr != nil {
+			slog.WarnContext(ctx, "could not forget a bill that was not stored", "error", derr, "bill", id)
+		}
+		return WaitingBill{}, fmt.Errorf("store bill: %w", err)
 	}
 	now := s.now()
 	w := WaitingBill{Bill: Bill{ID: id, FileName: name, Kind: kindOf(contentType), AddedByName: a.Name, AddedAt: &now}}
+	// Only a hint: if it cannot be looked up, the bill is kept all the same.
 	if same, err := s.q.SameFileExpense(ctx, sha); err == nil {
 		w.SameAs = &SameFile{ExpenseID: same.ID, VendorName: same.VendorName}
 	} else if !noRows(err) {
-		return WaitingBill{}, fmt.Errorf("same file: %w", err)
+		slog.WarnContext(ctx, "could not look for the same bill on another expense", "error", err, "bill", id)
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("Bill added by %s, waiting for its expense", a.Name), "bill", id)
 	return w, nil
-}
-
-func (s *Service) dropFile(ctx context.Context, key string) {
-	dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
-	if err := s.files.Delete(dctx, s.bucket, key); err != nil && !errors.Is(err, r2.ErrNotFound) {
-		slog.WarnContext(dctx, "could not remove a bill file", "error", err)
-	}
 }
 
 // cleanBillIDs keeps each id once and refuses anything that is not one.
@@ -386,8 +407,9 @@ func (s *Service) OpenBill(ctx context.Context, a Actor, expenseID, billID strin
 	return BillFile{Bytes: data, ContentType: row.ContentType, FileName: "bill" + path.Ext(row.FileKey)}, nil
 }
 
-// CleanupBills removes bills uploaded but never attached, after a day: the file first, then the row, so a file is
-// never left without a row to find it by. It answers how many went and how many must wait for the next run.
+// CleanupBills removes, after a day, bills uploaded but never attached (the file first, then the row, so a file is
+// never left without a row to find it by) and uploads never confirmed (listed from the holding place when the storage
+// can list). It answers how many went and how many must wait for the next run.
 func CleanupBills(ctx context.Context, q *dbq.Queries, f Files, bucket string, now time.Time) (removed, failed int, err error) {
 	rows, err := q.WaitingBills(ctx, now.Add(-billWait))
 	if err != nil {
@@ -405,6 +427,22 @@ func CleanupBills(ctx context.Context, q *dbq.Queries, f Files, bucket string, n
 			continue
 		}
 		removed++
+	}
+	// Uploads never confirmed (a tab closed first) have no row: they are found by listing the holding place.
+	if l, ok := f.(interface {
+		ListOlder(ctx context.Context, bucket, prefix string, before time.Time, max int) ([]string, error)
+	}); ok {
+		keys, err := l.ListOlder(ctx, bucket, "quarantine/bills/", now.Add(-billWait), 500)
+		if err != nil {
+			return removed, failed, fmt.Errorf("list unconfirmed bills: %w", err)
+		}
+		for _, k := range keys {
+			if err := f.Delete(ctx, bucket, k); err != nil && !errors.Is(err, r2.ErrNotFound) {
+				failed++
+				continue
+			}
+			removed++
+		}
 	}
 	return removed, failed, nil
 }

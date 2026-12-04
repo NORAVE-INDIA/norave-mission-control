@@ -27,6 +27,7 @@ function Harness({ editable = true, saved = [savedBill], onOpenOther = () => {} 
         onDropAdded={(id) => setAdded((a) => a.filter((b) => b.id !== id))}
         onToggleRemove={(id) => setRemoved((r) => (r.includes(id) ? r.filter((x) => x !== id) : [...r, id]))}
         onOpenOther={onOpenOther}
+        onBusy={() => {}}
         editable={editable}
         disabled={false}
       />
@@ -86,6 +87,22 @@ describe("ExpenseBills", () => {
     expect(screen.getByTestId("state").textContent).toContain('"removed":["b1"]');
     await user.click(screen.getByRole("button", { name: "Keep Hosting bill.png" }));
     expect(screen.getByTestId("state").textContent).toContain('"removed":[]');
+  });
+
+  it("says how many more fit when too many are chosen, and adds only those", async () => {
+    const user = userEvent.setup();
+    let n = 0;
+    stubApi([
+      (url, init) => (url.endsWith("/v1/expenses/bills") && init.method === "POST" ? [201, ticket] : undefined),
+      (url) => (url.includes("/confirm") ? [200, { id: `w${++n}`, file_name: `bill${n}.png`, kind: "photo", added_by_name: "Akash", added_at: null }] : undefined),
+    ]);
+    // Nine saved bills leave room for one.
+    show({ saved: Array.from({ length: 9 }, (_, i) => ({ ...savedBill, id: `s${i}`, file_name: `old${i}.png` })) });
+    const files = [1, 2, 3].map((i) => new File(["x"], `new${i}.png`, { type: "image/png" }));
+    await user.upload(document.querySelector('input[type="file"]') as HTMLInputElement, files);
+    expect(await screen.findByText("Only 1 more bill fits on this expense, so only the first was added.")).toBeInTheDocument();
+    expect(await screen.findByText("bill1.png")).toBeInTheDocument();
+    expect(screen.getByTestId("state").textContent).toContain('"added":["w1"]');
   });
 
   it("lets someone who may not change the expense only open its bills", () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { FileText, Image as ImageIcon, Paperclip } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,6 +25,8 @@ type Props = {
   onDropAdded: (id: string) => void;
   onToggleRemove: (id: string) => void;
   onOpenOther: (expenseId: string) => void;
+  /** Told while bills are still being added, so the expense is not saved without them. */
+  onBusy: (busy: boolean) => void;
   editable: boolean;
   disabled: boolean;
   error?: string;
@@ -39,23 +41,34 @@ function BillIcon({ kind }: { kind: ExpenseBill["kind"] }) {
  * The bills on an expense (Phase 9c): a photo or a PDF each, added before the expense is saved and kept with it. A bill
  * taken off stays in the books (only this expense stops showing it). Opening one streams it through Mission Control.
  */
-export function ExpenseBills({ expenseId, saved, added, removed, onAdd, onDropAdded, onToggleRemove, onOpenOther, editable, disabled, error }: Props) {
+export function ExpenseBills({ expenseId, saved, added, removed, onAdd, onDropAdded, onToggleRemove, onOpenOther, onBusy, editable, disabled, error }: Props) {
   const upload = useUploadBill();
   const input = useRef<HTMLInputElement>(null);
   const [adding, setAdding] = useState(0);
-  const [failed, setFailed] = useState<string | null>(null);
+  // Every file refused in one choice is named, not only the last.
+  const [failed, setFailed] = useState<string[]>([]);
+  // Closing the sheet stops what is still being sent (made here, not in render, so a remount gets a fresh one).
+  const stop = useRef<AbortController | null>(null);
+  useEffect(() => {
+    stop.current = new AbortController();
+    return () => stop.current?.abort();
+  }, []);
+  useEffect(() => onBusy(adding > 0), [adding, onBusy]);
   const kept = saved.length - removed.length + added.length;
   const full = kept + adding >= MAX_BILLS;
 
   // Each chosen file goes one after another, so the order on screen is the order chosen.
   const send = async (files: File[]) => {
-    setFailed(null);
-    for (const file of files.slice(0, Math.max(0, MAX_BILLS - kept))) {
+    const room = Math.max(0, MAX_BILLS - kept - adding);
+    setFailed(files.length > room ? [room === 0 ? `An expense keeps at most ${MAX_BILLS} bills.` : room === 1 ? "Only 1 more bill fits on this expense, so only the first was added." : `Only ${room} more bills fit on this expense, so the first ${room} were added.`] : []);
+    for (const file of files.slice(0, room)) {
+      const signal = stop.current?.signal;
+      if (!signal || signal.aborted) return;
       setAdding((n) => n + 1);
       try {
-        onAdd(await upload.mutateAsync(file));
+        onAdd(await upload.mutateAsync({ file, signal }));
       } catch (e) {
-        setFailed(`${file.name}: ${errorMessage(e)}`);
+        if (!signal.aborted) setFailed((all) => [...all, `${file.name}: ${errorMessage(e)}`]);
       } finally {
         setAdding((n) => n - 1);
       }
@@ -122,10 +135,13 @@ export function ExpenseBills({ expenseId, saved, added, removed, onAdd, onDropAd
           </li>
         ))}
       </ul>
-      {failed || error ? (
-        <p role="alert" className="text-xs text-danger">
-          {failed ?? error}
-        </p>
+      {failed.length > 0 || error ? (
+        <div role="alert" className="grid gap-1 text-xs text-danger">
+          {failed.map((f) => (
+            <p key={f}>{f}</p>
+          ))}
+          {error ? <p>{error}</p> : null}
+        </div>
       ) : null}
       {editable ? (
         <div className="grid gap-1">

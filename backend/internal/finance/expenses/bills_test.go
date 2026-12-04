@@ -122,3 +122,32 @@ func TestCleanBillIDs(t *testing.T) {
 		t.Error("a key was taken as a bill id")
 	}
 }
+
+// A see-through PNG goes on white, never black; a photo too large to read safely is refused.
+func TestReadyBillAlphaAndPixels(t *testing.T) {
+	clear := image.NewNRGBA(image.Rect(0, 0, 8, 8)) // fully see-through
+	var b bytes.Buffer
+	if err := png.Encode(&b, clear); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := readyBill(b.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := jpeg.Decode(bytes.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, g, bl, _ := img.At(4, 4).RGBA(); r>>8 < 240 || g>>8 < 240 || bl>>8 < 240 {
+		t.Errorf("a see-through bill came out dark: %d %d %d", r>>8, g>>8, bl>>8)
+	}
+	// 5,000 by 4,500 is 22.5 megapixels: over the bill limit, under the media library's.
+	huge := image.NewGray(image.Rect(0, 0, 5000, 4500))
+	var h bytes.Buffer
+	if err := png.Encode(&h, huge); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := readyBill(h.Bytes()); codeOf(err) != codeOf(errBillTooLarge) {
+		t.Errorf("a 22.5 megapixel photo: %v", err)
+	}
+}

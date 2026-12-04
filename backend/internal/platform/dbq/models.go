@@ -1217,6 +1217,7 @@ type FinanceExpenseBill struct {
 	ContentType    string     `json:"content_type"`
 	SizeBytes      int32      `json:"size_bytes"`
 	Sha256         string     `json:"sha256"`
+	UploadToken    string     `json:"upload_token"`
 	FileName       string     `json:"file_name"`
 	UploadedBy     *string    `json:"uploaded_by"`
 	UploadedByName string     `json:"uploaded_by_name"`

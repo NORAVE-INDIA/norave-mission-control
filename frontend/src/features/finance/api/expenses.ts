@@ -185,10 +185,11 @@ export function useDeleteExpense() {
 /** Sends one bill: announced, sent straight to storage, then checked by Mission Control. It waits for the save. */
 export function useUploadBill() {
   return useMutation({
-    mutationFn: async (file: File) => {
-      const ticket = await apiSend("POST", "/v1/expenses/bills", { content_type: file.type, size_bytes: file.size }, uploadTicketSchema);
-      await putFile({ url: ticket.upload_url, headers: ticket.headers, file, onProgress: () => {}, signal: new AbortController().signal });
-      return apiSend("POST", `/v1/expenses/bills/${encodeURIComponent(ticket.id)}/confirm`, { file_name: file.name }, waitingBillSchema);
+    mutationFn: async ({ file, signal }: { file: File; signal: AbortSignal }) => {
+      const ticket = await apiSend("POST", "/v1/expenses/bills", { content_type: file.type, size_bytes: file.size }, uploadTicketSchema, { signal });
+      await putFile({ url: ticket.upload_url, headers: ticket.headers, file, onProgress: () => {}, signal });
+      // Reading a photo takes the server a moment longer than the usual call.
+      return apiSend("POST", `/v1/expenses/bills/${encodeURIComponent(ticket.id)}/confirm`, { file_name: file.name }, waitingBillSchema, { signal, timeoutMs: 30_000 });
     },
   });
 }

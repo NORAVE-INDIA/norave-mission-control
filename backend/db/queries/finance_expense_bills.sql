@@ -4,10 +4,13 @@
 -- name: NewBillID :one
 SELECT gen_random_uuid()::text AS id;
 
--- name: InsertBill :exec
-INSERT INTO finance.expense_bills (id, file_key, content_type, size_bytes, sha256, file_name, uploaded_by, uploaded_by_name)
-VALUES (sqlc.arg(id)::uuid, sqlc.arg(file_key), sqlc.arg(content_type), sqlc.arg(size_bytes), sqlc.arg(sha256), sqlc.arg(file_name),
-  sqlc.narg(uploaded_by)::uuid, sqlc.arg(by_name));
+-- name: InsertBill :one
+-- No row when this upload already became a bill (a second confirm at the same time).
+INSERT INTO finance.expense_bills (id, upload_token, file_key, content_type, size_bytes, sha256, file_name, uploaded_by, uploaded_by_name)
+VALUES (sqlc.arg(id)::uuid, sqlc.arg(upload_token), sqlc.arg(file_key), sqlc.arg(content_type), sqlc.arg(size_bytes), sqlc.arg(sha256),
+  sqlc.arg(file_name), sqlc.narg(uploaded_by)::uuid, sqlc.arg(by_name))
+ON CONFLICT (upload_token) DO NOTHING
+RETURNING id::text AS id;
 
 -- name: SameFileExpense :one
 -- A recorded expense that already has this very file on it.

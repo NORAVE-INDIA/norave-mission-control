@@ -127,6 +127,8 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
   // Bills added for this save (checked and waiting) and saved bills to take off (9c).
   const [addedBills, setAddedBills] = useState<WaitingBill[]>([]);
   const [removedBills, setRemovedBills] = useState<string[]>([]);
+  // A bill still being added holds the save, so it is never saved without it.
+  const [billsBusy, setBillsBusy] = useState(false);
   // The version first read: a background refresh of the expense never lets a save go over someone else's change.
   const [baseVersion] = useState(expense?.version ?? 0);
   const save = useSaveExpense();
@@ -210,8 +212,8 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
       footer={
         editable ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" className="h-11 px-4 sm:h-9" disabled={save.isPending} onClick={() => submit()}>
-              {save.isPending ? "Saving" : expense ? "Save expense" : "Add expense"}
+            <Button type="button" className="h-11 px-4 sm:h-9" disabled={save.isPending || billsBusy} onClick={() => submit()}>
+              {save.isPending ? "Saving" : billsBusy ? "Adding the bill" : expense ? "Save expense" : "Add expense"}
             </Button>
             {expense ? (
               <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={save.isPending} onClick={() => setDeleting(true)}>
@@ -365,6 +367,7 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
             onDropAdded={(id) => setAddedBills((all) => all.filter((b) => b.id !== id))}
             onToggleRemove={(id) => setRemovedBills((all) => (all.includes(id) ? all.filter((x) => x !== id) : [...all, id]))}
             onOpenOther={onOpenOther}
+            onBusy={setBillsBusy}
             editable={editable}
             disabled={!editable || save.isPending}
             error={fields.bills}

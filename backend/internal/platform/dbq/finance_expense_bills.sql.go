@@ -124,14 +124,17 @@ func (q *Queries) ExpenseBills(ctx context.Context, expenseID string) ([]Expense
 	return items, nil
 }
 
-const insertBill = `-- name: InsertBill :exec
-INSERT INTO finance.expense_bills (id, file_key, content_type, size_bytes, sha256, file_name, uploaded_by, uploaded_by_name)
+const insertBill = `-- name: InsertBill :one
+INSERT INTO finance.expense_bills (id, upload_token, file_key, content_type, size_bytes, sha256, file_name, uploaded_by, uploaded_by_name)
 VALUES ($1::uuid, $2, $3, $4, $5, $6,
-  $7::uuid, $8)
+  $7, $8::uuid, $9)
+ON CONFLICT (upload_token) DO NOTHING
+RETURNING id::text AS id
 `
 
 type InsertBillParams struct {
 	ID          string  `json:"id"`
+	UploadToken string  `json:"upload_token"`
 	FileKey     string  `json:"file_key"`
 	ContentType string  `json:"content_type"`
 	SizeBytes   int32   `json:"size_bytes"`
@@ -141,9 +144,11 @@ type InsertBillParams struct {
 	ByName      string  `json:"by_name"`
 }
 
-func (q *Queries) InsertBill(ctx context.Context, arg InsertBillParams) error {
-	_, err := q.db.Exec(ctx, insertBill,
+// No row when this upload already became a bill (a second confirm at the same time).
+func (q *Queries) InsertBill(ctx context.Context, arg InsertBillParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertBill,
 		arg.ID,
+		arg.UploadToken,
 		arg.FileKey,
 		arg.ContentType,
 		arg.SizeBytes,
@@ -152,7 +157,9 @@ func (q *Queries) InsertBill(ctx context.Context, arg InsertBillParams) error {
 		arg.UploadedBy,
 		arg.ByName,
 	)
-	return err
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const newBillID = `-- name: NewBillID :one
