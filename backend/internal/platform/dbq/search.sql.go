@@ -54,11 +54,17 @@ func (q *Queries) SearchCreators(ctx context.Context, arg SearchCreatorsParams) 
 }
 
 const searchDiscountCodes = `-- name: SearchDiscountCodes :many
-SELECT c.id::text AS id, c.code, c.kind, c.value, c.active, COALESCE(c.creator, '')::text AS creator
-FROM catalog.discount_codes c
-WHERE c.code ILIKE '%' || $1::text || '%' ESCAPE '\'
-   OR word_similarity(upper($2::text), c.code) >= 0.5
-ORDER BY (c.code = upper($2::text)) DESC, c.active DESC, c.code
+SELECT x.id, x.code, x.kind, x.value, x.active, x.creator, x.batch_size FROM (
+  SELECT c.id::text AS id, c.code, c.kind, c.value, c.active, COALESCE(c.creator, '')::text AS creator, COALESCE(c.batch_size, 0)::int AS batch_size
+  FROM catalog.discount_codes c
+  WHERE c.code ILIKE '%' || $1::text || '%' ESCAPE '\'
+     OR word_similarity(upper($2::text), c.code) >= 0.5
+  UNION ALL
+  SELECT c.id::text, b.code, c.kind, c.value, c.active, COALESCE(c.creator, '')::text, 0
+  FROM catalog.discount_batch_codes b JOIN catalog.discount_codes c ON c.id = b.offer_id
+  WHERE b.code = upper($2::text)
+) x
+ORDER BY (x.code = upper($2::text)) DESC, x.active DESC, x.code
 LIMIT $3::int
 `
 
@@ -69,15 +75,17 @@ type SearchDiscountCodesParams struct {
 }
 
 type SearchDiscountCodesRow struct {
-	ID      string `json:"id"`
-	Code    string `json:"code"`
-	Kind    string `json:"kind"`
-	Value   int32  `json:"value"`
-	Active  bool   `json:"active"`
-	Creator string `json:"creator"`
+	ID        string `json:"id"`
+	Code      string `json:"code"`
+	Kind      string `json:"kind"`
+	Value     int32  `json:"value"`
+	Active    bool   `json:"active"`
+	Creator   string `json:"creator"`
+	BatchSize int32  `json:"batch_size"`
 }
 
 // Redeem codes by the code (Phase 7e), on first, with what each gives and its creator.
+// A code of a batch (7e2) finds its offer, named by the code that was typed, so "my code does not work" is one search.
 func (q *Queries) SearchDiscountCodes(ctx context.Context, arg SearchDiscountCodesParams) ([]SearchDiscountCodesRow, error) {
 	rows, err := q.db.Query(ctx, searchDiscountCodes, arg.Pattern, arg.Q, arg.Lim)
 	if err != nil {
@@ -94,6 +102,7 @@ func (q *Queries) SearchDiscountCodes(ctx context.Context, arg SearchDiscountCod
 			&i.Value,
 			&i.Active,
 			&i.Creator,
+			&i.BatchSize,
 		); err != nil {
 			return nil, err
 		}

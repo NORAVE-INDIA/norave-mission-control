@@ -306,6 +306,13 @@ type CatalogCollectionSlugHistory struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
+type CatalogDiscountBatchCode struct {
+	ID        string    `json:"id"`
+	OfferID   string    `json:"offer_id"`
+	Code      string    `json:"code"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type CatalogDiscountCode struct {
 	ID             string     `json:"id"`
 	Code           string     `json:"code"`
@@ -326,6 +333,7 @@ type CatalogDiscountCode struct {
 	UpdatedByName  string     `json:"updated_by_name"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
+	BatchSize      *int32     `json:"batch_size"`
 }
 
 type CatalogDiscountCodeTarget struct {

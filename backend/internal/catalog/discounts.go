@@ -20,11 +20,14 @@ import (
 
 // Limits of a code, in the units the screen shows (whole percent, whole rupees).
 const (
-	MaxCodeTargets   = 200
-	MaxCodePercent   = 90 // a code never makes a piece free: the store also keeps ₹1 a piece
-	MaxCodeFlat      = 100000
-	MaxCodeMinOrder  = 10000000
-	MaxCodeUses      = 1000000
+	MaxCodeTargets  = 200
+	MaxCodePercent  = 90 // a code never makes a piece free: the store also keeps ₹1 a piece
+	MaxCodeFlat     = 100000
+	MaxCodeMinOrder = 10000000
+	MaxCodeUses     = 1000000
+	// MaxBatchCodes and MaxBatchStart bound a batch of one-off codes (7e2): codes at a time, and the start's length.
+	MaxBatchCodes    = 500
+	MaxBatchStart    = 15
 	MaxCodePerPerson = 100
 	MaxCodeCreator   = 60
 	MaxCodeNote      = 400
@@ -61,6 +64,10 @@ type DiscountCode struct {
 	Version        int          `json:"version"`
 	UpdatedByName  string       `json:"updated_by_name"`
 	UpdatedAt      time.Time    `json:"updated_at"`
+	// BatchSize is how many one-off codes the offer holds (7e2), nil for a single code; CodesUsed how many of them
+	// were used at least once.
+	BatchSize *int `json:"batch_size"`
+	CodesUsed int  `json:"codes_used"`
 	// Uses are the code's paid orders, not cancelled, returned or refunded (Phase 7e); SalesPaise what they came to,
 	// only for roles that see money.
 	Uses       int    `json:"uses"`
@@ -83,6 +90,8 @@ type DiscountInput struct {
 	Creator        string       `json:"creator" validate:"max=300"`
 	Note           string       `json:"note" validate:"max=2000"`
 	Version        int          `json:"version" validate:"min=0"`
+	// BatchSize makes a batch of one-off codes (7e2), read only when the code is made; Code is then how they start.
+	BatchSize *int `json:"batch_size"`
 }
 
 // cleanCode checks a typed code and returns it cleaned, with the problem per field (targets.2). Whether the chosen
@@ -129,6 +138,15 @@ func cleanCode(in DiscountInput) (DiscountInput, map[string]string) {
 	if out.MaxUses != nil && (*out.MaxUses < 1 || *out.MaxUses > MaxCodeUses) {
 		bad["max_uses"] = "Give how many times in all it may be used, or leave it empty for no limit."
 	}
+	if out.BatchSize != nil {
+		if *out.BatchSize < 1 || *out.BatchSize > MaxBatchCodes {
+			bad["batch_size"] = fmt.Sprintf("Make 1 to %d codes at a time.", MaxBatchCodes)
+		}
+		// The start, a dash and 8 letters and numbers must stay within a code's 24.
+		if len(out.Code) > MaxBatchStart {
+			bad["code"] = fmt.Sprintf("Keep the start to %d letters or numbers, so each code stays short enough to type.", MaxBatchStart)
+		}
+	}
 	if out.MaxPerPerson < 1 || out.MaxPerPerson > MaxCodePerPerson {
 		bad["max_per_person"] = fmt.Sprintf("Give 1 to %d uses for each person.", MaxCodePerPerson)
 	}
@@ -156,6 +174,10 @@ func codeView(c dbq.CatalogDiscountCode, targets int) DiscountCode {
 	}
 	if c.Creator != nil {
 		out.Creator = *c.Creator
+	}
+	if c.BatchSize != nil {
+		n := int(*c.BatchSize)
+		out.BatchSize = &n
 	}
 	return out
 }
@@ -194,10 +216,11 @@ func (s *Service) ListDiscountCodes(ctx context.Context, role string) ([]Discoun
 	for _, r := range rows {
 		c := dbq.CatalogDiscountCode{ID: r.ID, Code: r.Code, Kind: r.Kind, Value: r.Value, AppliesTo: r.AppliesTo, MinOrderPaise: r.MinOrderPaise,
 			MaxUses: r.MaxUses, MaxPerPerson: r.MaxPerPerson, StartsAt: r.StartsAt, EndsAt: r.EndsAt, FirstOrderOnly: r.FirstOrderOnly,
-			Active: r.Active, Creator: r.Creator, Note: r.Note, Version: r.Version, UpdatedByName: r.UpdatedByName, UpdatedAt: r.UpdatedAt}
+			Active: r.Active, Creator: r.Creator, Note: r.Note, Version: r.Version, UpdatedByName: r.UpdatedByName, UpdatedAt: r.UpdatedAt,
+			BatchSize: r.BatchSize}
 		v := codeView(c, int(r.Targets))
 		u := uses[c.ID]
-		v.Uses = int(u.Uses)
+		v.Uses, v.CodesUsed = int(u.Uses), int(u.CodesUsed)
 		if money {
 			sales := u.SalesPaise
 			v.SalesPaise = &sales
@@ -295,14 +318,24 @@ func (s *Service) SaveDiscountCode(ctx context.Context, actor Actor, id string, 
 		var row dbq.CatalogDiscountCode
 		var before map[string]any
 		if id == "" {
+			var batch *int32
+			if in.BatchSize != nil {
+				n := int32(*in.BatchSize) //nolint:gosec // checked by cleanCode
+				batch = &n
+			}
 			c, err := q.InsertDiscountCode(ctx, dbq.InsertDiscountCodeParams{Code: in.Code, Kind: in.Kind, Value: codeUnits(in.Value),
 				AppliesTo: in.AppliesTo, MinOrderPaise: in.MinOrderRupees * 100, MaxUses: maxUses, MaxPerPerson: int32(in.MaxPerPerson), //nolint:gosec // checked
-				StartsAt: in.StartsAt, EndsAt: in.EndsAt, FirstOrderOnly: in.FirstOrderOnly, Creator: creator, Note: in.Note, ByName: actor.Name})
+				StartsAt: in.StartsAt, EndsAt: in.EndsAt, FirstOrderOnly: in.FirstOrderOnly, Creator: creator, Note: in.Note, BatchSize: batch, ByName: actor.Name})
 			if uniqueOn(err, "discount_codes_code_key") {
 				return taken // two saves of one code at once
 			}
 			if err != nil {
 				return fmt.Errorf("add code: %w", err)
+			}
+			if batch != nil {
+				if err := makeBatch(ctx, q, c.ID, c.Code, int(*batch)); err != nil {
+					return err
+				}
 			}
 			row = c
 		} else {
@@ -316,6 +349,10 @@ func (s *Service) SaveDiscountCode(ctx context.Context, actor Actor, id string, 
 			was, err := withTargets(ctx, q, old)
 			if err != nil {
 				return err
+			}
+			// A batch's codes were made from its start: the start stays as it was made.
+			if old.BatchSize != nil && in.Code != old.Code {
+				return fieldProblem("code", "A batch keeps the start its codes were made with.")
 			}
 			before = codeAudit(was)
 			c, err := q.UpdateDiscountCode(ctx, dbq.UpdateDiscountCodeParams{ID: id, Version: int32(in.Version), Code: in.Code, Kind: in.Kind, //nolint:gosec // a version is small

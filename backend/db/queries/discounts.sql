@@ -13,14 +13,16 @@ SELECT * FROM catalog.discount_codes WHERE id = sqlc.arg(id)::uuid;
 SELECT * FROM catalog.discount_codes WHERE id = sqlc.arg(id)::uuid FOR UPDATE;
 
 -- name: DiscountCodeTaken :one
-SELECT EXISTS (SELECT 1 FROM catalog.discount_codes WHERE code = sqlc.arg(code)::text AND id <> sqlc.arg(id)::uuid) AS taken;
+-- Another code, or a code of a batch, already has this text.
+SELECT (EXISTS (SELECT 1 FROM catalog.discount_codes WHERE code = sqlc.arg(code)::text AND id <> sqlc.arg(id)::uuid)
+     OR EXISTS (SELECT 1 FROM catalog.discount_batch_codes WHERE code = sqlc.arg(code)::text))::bool AS taken;
 
 -- name: InsertDiscountCode :one
 INSERT INTO catalog.discount_codes (code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at,
-  first_order_only, creator, note, created_by_name, updated_by_name)
+  first_order_only, creator, note, batch_size, created_by_name, updated_by_name)
 VALUES (sqlc.arg(code), sqlc.arg(kind), sqlc.arg(value), sqlc.arg(applies_to), sqlc.arg(min_order_paise), sqlc.narg(max_uses),
   sqlc.arg(max_per_person), sqlc.narg(starts_at), sqlc.narg(ends_at), sqlc.arg(first_order_only), sqlc.narg(creator), sqlc.arg(note),
-  sqlc.arg(by_name), sqlc.arg(by_name))
+  sqlc.narg(batch_size), sqlc.arg(by_name), sqlc.arg(by_name))
 RETURNING *;
 
 -- name: UpdateDiscountCode :one
@@ -85,9 +87,29 @@ ORDER BY lower(p.name), p.id, v.position;
 
 -- name: DiscountCodeUses :many
 -- Each code's uses (Phase 7e): its paid orders that were not cancelled, returned or refunded, and what they came to, so
--- a creator's sales are after refunds. Test orders count only where they count everywhere (not production).
-SELECT o.code_id::text AS code_id, count(*)::int AS uses, COALESCE(sum(o.total_paise), 0)::bigint AS sales_paise
+-- a creator's sales are after refunds. A batch's codes count towards their offer, with how many of its codes were used
+-- (7e2). Test orders count only where they count everywhere (not production).
+SELECT COALESCE(b.offer_id, o.code_id)::text AS code_id, count(*)::int AS uses,
+       count(DISTINCT o.code_id)::int AS codes_used, COALESCE(sum(o.total_paise), 0)::bigint AS sales_paise
 FROM commerce.orders o
+LEFT JOIN catalog.discount_batch_codes b ON b.id = o.code_id
 WHERE o.code_id IS NOT NULL AND o.status IN ('paid', 'packed', 'shipped', 'delivered')
   AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
-GROUP BY o.code_id;
+GROUP BY COALESCE(b.offer_id, o.code_id);
+
+-- name: AddBatchCode :execrows
+-- One code of a batch (7e2); none when the random text was already taken, so the maker draws again.
+INSERT INTO catalog.discount_batch_codes (offer_id, code)
+SELECT sqlc.arg(offer_id)::uuid, sqlc.arg(code)::text
+WHERE NOT EXISTS (SELECT 1 FROM catalog.discount_codes WHERE code = sqlc.arg(code)::text)
+ON CONFLICT (code) DO NOTHING;
+
+-- name: BatchCodes :many
+-- An offer's codes, for the download, with how often each was used (paid orders, not cancelled or refunded).
+SELECT b.code,
+       (SELECT count(*) FROM commerce.orders o
+        WHERE o.code_id = b.id AND o.status IN ('paid', 'packed', 'shipped', 'delivered')
+          AND (sqlc.arg(with_test)::bool OR NOT o.is_test))::int AS uses
+FROM catalog.discount_batch_codes b
+WHERE b.offer_id = sqlc.arg(offer_id)::uuid
+ORDER BY b.code;

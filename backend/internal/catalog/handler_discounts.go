@@ -2,6 +2,11 @@ package catalog
 
 import (
 	"net/http"
+	"strconv"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 )
@@ -95,4 +100,31 @@ func (h *handler) discountPickable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpapi.JSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// CodeBatchRoutes registers the download of a batch's codes (7e2): owners and admins, with a fresh code, as every export.
+func CodeBatchRoutes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
+	h := &handler{s: s}
+	r.With(auth.Require(auth.PermPriceChange), stepUp).Get("/discounts/{id}/codes", h.downloadBatchCodes)
+}
+
+func (h *handler) downloadBatchCodes(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "code")
+	if !ok {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	f, err := h.s.BatchCodesFile(ctx, actorOf(r), id)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(f.Name))
+	w.Header().Set("Content-Length", strconv.Itoa(len(f.Bytes)))
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(f.Bytes)
 }

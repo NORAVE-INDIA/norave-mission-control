@@ -33,7 +33,7 @@ func TestCleanCode(t *testing.T) {
 		{"percent above 90", func(in *DiscountInput) { in.Value = 91 }, "value"},
 		{"percent of 0", func(in *DiscountInput) { in.Value = 0 }, "value"},
 		{"a flat amount", func(in *DiscountInput) { in.Kind, in.Value = "flat", 200 }, ""},
-		{"a flat amount too big", func(in *DiscountInput) { in.Kind, in.Value = "flat", MaxCodeFlat + 1 }, "value"},
+		{"a flat amount too big", func(in *DiscountInput) { in.Kind, in.Value = "flat", MaxCodeFlat+1 }, "value"},
 		{"chosen with nothing chosen", func(in *DiscountInput) { in.AppliesTo = "chosen" }, "targets"},
 		{"chosen with a product", func(in *DiscountInput) {
 			in.AppliesTo, in.Targets = "chosen", []CodeTarget{{ProductID: someProduct}}

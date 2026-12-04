@@ -138,6 +138,8 @@ const (
 	ActionDiscountCodeCreated  = "discount_code.created"
 	ActionDiscountCodeUpdated  = "discount_code.updated"
 	ActionDiscountCodeSwitched = "discount_code.switched"
+	// ActionDiscountBatchDownloaded is a batch's codes downloaded (7e2): they are money, so who took them is kept.
+	ActionDiscountBatchDownloaded = "discount_code.batch_downloaded"
 )
 
 // ActionBarcodeGiven is a size getting its barcode: typed, scanned or made in-house (S17a).

@@ -213,6 +213,9 @@ func findCodes(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
 	out := make([]Hit, 0, len(rows))
 	for _, r := range rows {
 		line := []string{codeGives(r.Kind, int64(r.Value))}
+		if r.BatchSize > 0 {
+			line = append(line, "A batch of "+strconv.Itoa(int(r.BatchSize))+" codes")
+		}
 		if r.Creator != "" {
 			line = append(line, r.Creator+"'s")
 		}

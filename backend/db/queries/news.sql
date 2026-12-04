@@ -307,7 +307,7 @@ LIMIT 100;
 WITH c AS (
   SELECT id, code, max_uses, LEAST(ceil(max_uses * 0.8)::int, max_uses - 1) AS mark
   FROM catalog.discount_codes
-  WHERE active AND max_uses >= 3
+  WHERE active AND max_uses >= 3 AND batch_size IS NULL -- a batch's limit is per code, so it is never "nearly used up"
 ), u AS (
   SELECT o.code_id, o.paid_at, row_number() OVER (PARTITION BY o.code_id ORDER BY o.paid_at, o.id) AS n,
          count(*) OVER (PARTITION BY o.code_id) AS used
@@ -327,10 +327,11 @@ LIMIT 100;
 
 -- name: NewsCreatorCodesUsed :many
 -- An order paid with a creator's code (Phase 7e): one item per order, on the code's row in Discounts.
-SELECT o.number::text AS item_key, c.id::text AS row_id, c.code::text AS code, c.creator::text AS creator,
+SELECT o.number::text AS item_key, c.id::text AS row_id, COALESCE(o.code, c.code)::text AS code, c.creator::text AS creator,
        o.paid_at::timestamptz AS at
 FROM commerce.orders o
-JOIN catalog.discount_codes c ON c.id = o.code_id AND c.creator IS NOT NULL
+LEFT JOIN catalog.discount_batch_codes b ON b.id = o.code_id
+JOIN catalog.discount_codes c ON c.id = COALESCE(b.offer_id, o.code_id) AND c.creator IS NOT NULL
 WHERE o.status IN ('paid', 'packed', 'shipped', 'delivered') AND o.paid_at >= sqlc.arg(since)::timestamptz
   AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
