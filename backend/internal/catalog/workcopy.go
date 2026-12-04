@@ -183,6 +183,7 @@ func rowWithEdit(r dbq.CatalogProduct, e productEdit) dbq.CatalogProduct {
 	r.CareName, r.CarePhone, r.CareEmail = p.CareName, p.CarePhone, p.CareEmail
 	r.LookbookEnabled, r.SellState = p.LookbookEnabled, p.SellState
 	r.Details, r.Questions = p.Details, p.Questions
+	r.SizeChartID, r.FitNote = p.SizeChartID, p.FitNote
 	return r
 }
 

@@ -38,6 +38,8 @@ var ProductFields = []Field{
 	{Key: "seo_description", Label: "Search description", Kind: KindText},
 	{Key: "details", Label: "Details", Kind: KindText, NamesKey: "details_text"},
 	{Key: "questions", Label: "Questions", Kind: KindText, NamesKey: "questions_text"},
+	{Key: "size_chart_id", Label: "Size chart", Kind: KindText, NamesKey: "size_chart_name"},
+	{Key: "fit_note", Label: "Fit note", Kind: KindText},
 	{Key: "hsn_code", Label: "HSN code", Kind: KindText},
 	{Key: "gst_rate_percent", Label: "GST rate", Kind: KindNumber},
 	{Key: "gst_over_rate_percent", Label: "GST rate above the price limit", Kind: KindNumber},

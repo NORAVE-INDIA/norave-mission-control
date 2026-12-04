@@ -90,6 +90,9 @@ var publicColumns = []string{
 	// 00027: the runway lookbook's looks, with their pinned pieces.
 	"looks_v1.id uuid", "looks_v1.position integer", "looks_v1.title text", "looks_v1.asset_id uuid", "looks_v1.alt_text text",
 	"looks_v1.width integer", "looks_v1.height integer", "looks_v1.variants jsonb", "looks_v1.pieces jsonb",
+	// 00060: each live product's fit note and size chart (Phase 4).
+	"product_fit_v1.id uuid", "product_fit_v1.fit_note text", "product_fit_v1.chart_kind text", "product_fit_v1.chart_columns jsonb",
+	"product_fit_v1.chart_rows jsonb", "product_fit_v1.chart_note text",
 	// 00011: photos of live products and the low stock line, for the store.
 	"product_images_v1.product_id uuid", "product_images_v1.position integer", "product_images_v1.asset_id uuid",
 	"product_images_v1.alt_text text", "product_images_v1.width integer", "product_images_v1.height integer",

@@ -37,6 +37,12 @@ func Routes(r chi.Router, s *Service) {
 	manage.Patch("/sub-brands/{id}", h.renameSubBrand)
 	manage.Delete("/sub-brands/{id}", h.deleteSubBrand)
 
+	view.Get("/size-charts", h.listSizeCharts)
+	manage.Post("/size-charts", h.createSizeChart)
+	view.Get("/size-charts/{id}/products", h.sizeChartUsers)
+	manage.Put("/size-charts/{id}", h.updateSizeChart)
+	manage.Delete("/size-charts/{id}", h.deleteSizeChart)
+
 	view.Get("/products", h.listProducts)
 	manage.Post("/products", h.createProduct)
 	view.Get("/products/{id}", h.getProduct)

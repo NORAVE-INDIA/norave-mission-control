@@ -139,6 +139,14 @@ func (s *Service) checkProductRules(ctx context.Context, q *dbq.Queries, row dbq
 			return err
 		}
 	}
+	if edit.SizeChartID != "" && edit.SizeChartID != before.SizeChartID {
+		if _, err := q.ShareSizeChart(ctx, edit.SizeChartID); err != nil {
+			if noRows(err) {
+				return fieldProblem("size_chart_id", "That size chart does not exist.")
+			}
+			return err
+		}
+	}
 	if edit.Slug != before.Slug {
 		if row.Status == publish.Active {
 			// A live product's new address is only claimed when the change is published.

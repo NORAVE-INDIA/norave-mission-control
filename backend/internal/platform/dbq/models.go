@@ -422,6 +422,8 @@ type CatalogProduct struct {
 	SellState         string      `json:"sell_state"`
 	Details           []byte      `json:"details"`
 	Questions         []byte      `json:"questions"`
+	SizeChartID       *string     `json:"size_chart_id"`
+	FitNote           string      `json:"fit_note"`
 }
 
 type CatalogProductImage struct {
@@ -508,6 +510,15 @@ type CatalogPublicLooksV1 struct {
 	Height   *int32 `json:"height"`
 	Variants []byte `json:"variants"`
 	Pieces   []byte `json:"pieces"`
+}
+
+type CatalogPublicProductFitV1 struct {
+	ID           string  `json:"id"`
+	FitNote      string  `json:"fit_note"`
+	ChartKind    *string `json:"chart_kind"`
+	ChartColumns []byte  `json:"chart_columns"`
+	ChartRows    []byte  `json:"chart_rows"`
+	ChartNote    string  `json:"chart_note"`
 }
 
 type CatalogPublicProductImagesV1 struct {
@@ -610,6 +621,20 @@ type CatalogPublishVersion struct {
 	PublishedByName string    `json:"published_by_name"`
 	RequestKey      *string   `json:"request_key"`
 	CreatedAt       time.Time `json:"created_at"`
+}
+
+type CatalogSizeChart struct {
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	Kind          string    `json:"kind"`
+	Columns       []byte    `json:"columns"`
+	Rows          []byte    `json:"rows"`
+	Note          string    `json:"note"`
+	Version       int32     `json:"version"`
+	CreatedByName string    `json:"created_by_name"`
+	UpdatedByName string    `json:"updated_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 type CatalogStockMovement struct {

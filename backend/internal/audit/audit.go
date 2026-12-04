@@ -125,11 +125,15 @@ const (
 	ActionClothingRailModelSaved  = "clothing_rail.model_saved"
 	ActionClothingRailShowChanged = "clothing_rail.show_changed"
 	// Looks: a photo tagged with products by pins.
-	ActionLookCreated   = "look.created"
-	ActionLookUpdated   = "look.updated"
-	ActionLookReordered = "look.reordered"
-	ActionLookPins      = "look.pins_updated"
-	ActionLookDeleted   = "look.deleted"
+	// Size charts (Phase 4): live when saved, shared by many products.
+	ActionSizeChartCreated = "size_chart.created"
+	ActionSizeChartUpdated = "size_chart.updated"
+	ActionSizeChartDeleted = "size_chart.deleted"
+	ActionLookCreated      = "look.created"
+	ActionLookUpdated      = "look.updated"
+	ActionLookReordered    = "look.reordered"
+	ActionLookPins         = "look.pins_updated"
+	ActionLookDeleted      = "look.deleted"
 )
 
 // ActionBarcodeGiven is a size getting its barcode: typed, scanned or made in-house (S17a).
@@ -240,6 +244,7 @@ const (
 	EntityAnalytics   = "analytics"
 	EntityBatch       = "batch"
 	EntityAIBot       = "ai_bot"
+	EntitySizeChart   = "size_chart"
 )
 
 // Entry is one thing that happened.

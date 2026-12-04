@@ -135,6 +135,8 @@ type Product struct {
 	CareEmail          string            `json:"care_email"`
 	Details            []Detail          `json:"details"`
 	Questions          []Question        `json:"questions"`
+	SizeChartID        *string           `json:"size_chart_id"`
+	FitNote            string            `json:"fit_note"`
 	Version            int               `json:"version"`
 	FirstPublishedAt   *time.Time        `json:"first_published_at"`
 	PublishedVersion   int               `json:"published_version"`

@@ -9,6 +9,7 @@ const (
 	sectionStock    = "stock"
 	sectionSEO      = "seo"
 	sectionStory    = "story"
+	sectionFit      = "fit"
 	sectionTax      = "tax"
 )
 
@@ -86,6 +87,9 @@ var readinessChecks = []readinessCheck{
 	// Phase 2: a warning only. Search engines and AI assistants quote products with clear facts far more often.
 	{"NO_DETAILS", "Add a few details, like the material and care, so shoppers and search engines get the facts.", sectionStory, levelWarning,
 		func(p *Product, _ []Variant) bool { return len(p.Details) == 0 }},
+	// Phase 4: a warning only. A chart beside the size picker heads off size returns.
+	{"NO_SIZE_CHART", "Link a size chart, so shoppers can check their size before they order.", sectionFit, levelWarning,
+		func(p *Product, _ []Variant) bool { return p.UsesSize && p.SizeChartID == nil }},
 }
 
 // Readiness lists what a product still needs, in the order of readinessChecks.
