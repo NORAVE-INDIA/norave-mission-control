@@ -187,7 +187,9 @@ const (
 	ActionLeadDeleted = "lead.deleted"
 	ActionLeadsExport = "leads.exported"
 	// Seller details on invoices.
-	ActionSellerSaved    = "seller.saved"
+	ActionSellerSaved = "seller.saved"
+	// ActionPartnersSet is the owner choosing the partners and their shares (Phase 9a).
+	ActionPartnersSet    = "partners.set"
 	ActionDeliverySaved  = "delivery.saved"
 	ActionSignatureAdded = "seller.signature_added"
 	// GST invoices.
@@ -245,6 +247,7 @@ const (
 	EntityTrending    = "trending"
 	EntityLook        = "look"
 	EntitySeller      = "seller"
+	EntityPartners    = "partners"
 	EntityDelivery    = "delivery"
 	EntityInvoice     = "invoice"
 	EntityAnalytics   = "analytics"

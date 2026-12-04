@@ -24,7 +24,13 @@ type Principal struct {
 	// TwoFactorOn is false when the person turned their login code off: then the password alone
 	// signs them in and confirms sensitive actions.
 	TwoFactorOn bool
+	// Partner is true while the person is one of the company's partners (Phase 9): read with the session on every
+	// request, it adds the rights to expenses whatever their role (Allowed).
+	Partner bool
 }
+
+// May reports whether the person may do perm, by their role or as a partner.
+func (p *Principal) May(perm Permission) bool { return Allowed(p.Role, p.Partner, perm) }
 
 // StepUpUntil is when the person's step up lapses, or nil when it already has
 // (or never happened).

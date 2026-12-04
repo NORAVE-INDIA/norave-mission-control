@@ -1274,6 +1274,26 @@ type FinanceInvoiceLine struct {
 	Barcode        string  `json:"barcode"`
 }
 
+type FinancePartner struct {
+	ID            string     `json:"id"`
+	StaffUserID   *string    `json:"staff_user_id"`
+	Name          string     `json:"name"`
+	ShareBp       int32      `json:"share_bp"`
+	Active        bool       `json:"active"`
+	Position      int32      `json:"position"`
+	JoinedAt      time.Time  `json:"joined_at"`
+	LeftAt        *time.Time `json:"left_at"`
+	UpdatedByName string     `json:"updated_by_name"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
+type FinancePartnerSet struct {
+	ID        int16      `json:"id"`
+	Revision  int32      `json:"revision"`
+	Equal     bool       `json:"equal"`
+	UpdatedAt *time.Time `json:"updated_at"`
+}
+
 type FinanceSellerProfile struct {
 	ID             string    `json:"id"`
 	Version        int32     `json:"version"`

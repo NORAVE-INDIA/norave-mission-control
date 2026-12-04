@@ -38,7 +38,9 @@ func TestDiscountCodesDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = mig.Exec(context.Background(), `DELETE FROM catalog.discount_codes WHERE id = $1::uuid`, c.ID) })
+	t.Cleanup(func() {
+		_, _ = mig.Exec(context.Background(), `DELETE FROM catalog.discount_codes WHERE id = $1::uuid`, c.ID)
+	})
 	if c.Code != code || c.Value != 15 || c.MinOrderRupees != 1000 || !c.Active || c.Version != 1 {
 		t.Fatalf("saved = %+v", c)
 	}
