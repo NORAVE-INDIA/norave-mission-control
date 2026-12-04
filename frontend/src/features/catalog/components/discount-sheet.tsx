@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Download, X } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
@@ -13,19 +13,24 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/client";
 
-import { type CodeTarget, type DiscountCode, type DiscountInput, useSaveDiscountCode, useSetDiscountCodeActive } from "../api/discounts";
+import { type CodeTarget, type DiscountCode, type DiscountInput, useDownloadBatchCodes, useSaveDiscountCode, useSetDiscountCodeActive } from "../api/discounts";
 import { NewsPart } from "@/features/news/components/news-bits";
 import { formatPaise } from "@/lib/money";
 
 import { codeState, codeUses, exampleLine } from "../lib/discount";
 import { PickSizesDialog } from "./pick-sizes-dialog";
 
-type Draft = Omit<DiscountInput, "targets" | "version"> & { targets: CodeTarget[] };
+type Draft = Omit<DiscountInput, "targets" | "version" | "batch_size"> & { targets: CodeTarget[]; batch_size: number | null };
 
 const BLANK: Draft = {
   code: "", kind: "percent", value: 10, applies_to: "all", targets: [], min_order_rupees: 0, max_uses: null, max_per_person: 1,
-  starts_at: null, ends_at: null, first_order_only: false, creator: "", note: "",
+  starts_at: null, ends_at: null, first_order_only: false, creator: "", note: "", batch_size: null,
 };
+
+const MAKES = [
+  { value: "one", label: "One code" },
+  { value: "batch", label: "A batch of codes" },
+] as const;
 
 const KINDS = [
   { value: "percent", label: "Percent off" },
@@ -44,7 +49,7 @@ function draftOf(c: DiscountCode | null): Draft {
   return {
     code: c.code, kind: c.kind, value: c.value, applies_to: c.applies_to, targets: c.targets, min_order_rupees: c.min_order_rupees,
     max_uses: c.max_uses, max_per_person: c.max_per_person, starts_at: c.starts_at, ends_at: c.ends_at,
-    first_order_only: c.first_order_only, creator: c.creator, note: c.note,
+    first_order_only: c.first_order_only, creator: c.creator, note: c.note, batch_size: c.batch_size,
   };
 }
 
@@ -76,6 +81,10 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
   // A double click sends one save: the second click lands before the button turns to Saving.
   const saving = useRef(false);
   const toggle = useSetDiscountCodeActive();
+  const download = useDownloadBatchCodes();
+  // A batch's codes are the start, a dash and 8 letters and numbers (7e2); the start stays as the batch was made.
+  const batch = draft.batch_size !== null;
+  const madeBatch = Boolean(code?.batch_size);
   const fields = save.error instanceof ApiError ? (save.error.fields ?? {}) : {};
   // Someone else saved first: said in words, since its only field (the current version) is not one on the form.
   const stale = save.error instanceof ApiError && save.error.code === "STALE_VERSION";
@@ -91,8 +100,11 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
   const submit = () => {
     if (saving.current) return;
     saving.current = true;
+    const { batch_size: size, ...rest } = draft;
     const body: DiscountInput & { id?: string } = {
-      ...draft,
+      ...rest,
+      // How many is read only when a batch is made.
+      ...(code ? {} : { batch_size: size }),
       code: draft.code.trim().toUpperCase(),
       targets: draft.applies_to === "chosen" ? draft.targets.map((t) => ({ product_id: t.product_id, variant_id: t.variant_id })) : [],
       version: code?.version ?? 0,
@@ -137,16 +149,52 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
         {toggle.error ? <p role="alert" className="text-sm text-danger">{errorMessage(toggle.error)}</p> : null}
         {code ? (
           // How often it was used (Phase 7e): where the dots for a code nearly used up or a creator's use land.
-          <NewsPart row={code.id} part="uses" className="grid gap-1 border border-border p-3">
+          <NewsPart row={code.id} part="uses" className="grid gap-2 border border-border p-3">
             <p className="text-sm text-foreground">{codeUses(code)}</p>
             <p className="text-xs text-muted-foreground">
-              {typeof code.sales_paise === "number" ? `Paid orders with it came to ${formatPaise(code.sales_paise)}, after refunds.` : "Counted from paid orders, after refunds."}
+              {typeof code.sales_paise === "number" ? `Paid orders with ${madeBatch ? "them" : "it"} came to ${formatPaise(code.sales_paise)}, after refunds.` : "Counted from paid orders, after refunds."}
             </p>
+            {madeBatch && editable ? (
+              <div className="grid gap-1">
+                <Button type="button" variant="outline" className="h-11 w-fit gap-2 px-4 sm:h-9" disabled={download.isPending} onClick={() => download.mutate(code.id)}>
+                  <Download aria-hidden strokeWidth={1.5} />
+                  {download.isPending ? "Preparing" : "Download the codes"}
+                </Button>
+                <p className="text-xs text-muted-foreground">A spreadsheet of every code and how often it was used. It asks for a fresh code first, as every download does.</p>
+                {download.error ? <p role="alert" className="text-xs text-danger">{errorMessage(download.error)}</p> : null}
+              </div>
+            ) : null}
           </NewsPart>
         ) : null}
-        <FormField id="code-text" label="Code" error={fields.code} hint="What shoppers type, like WELCOME10. Letters, numbers and dashes.">
-          <Input {...fieldProps("code-text", fields.code, true)} value={draft.code} autoComplete="off" spellCheck={false} maxLength={24}
-            onChange={(e) => set("code", e.target.value.toUpperCase())} className="h-11 font-mono tracking-wide sm:h-9" />
+        {!code && editable ? (
+          <div className="grid gap-2">
+            <ChoiceToggle
+              label="Make"
+              options={MAKES}
+              value={batch ? "batch" : "one"}
+              onChange={(v) => setDraft((d) => ({ ...d, batch_size: v === "batch" ? 50 : null, max_uses: v === "batch" ? 1 : null }))}
+            />
+            {batch ? (
+              <FormField id="code-batch" label="How many codes" error={fields.batch_size} hint="Up to 500 at a time. Give one code to one person.">
+                <Input {...fieldProps("code-batch", fields.batch_size)} inputMode="numeric" value={shown(draft.batch_size ?? 0)} onChange={(e) => set("batch_size", whole(e.target.value))} className="h-11 w-32 sm:h-9" />
+              </FormField>
+            ) : null}
+          </div>
+        ) : null}
+        <FormField
+          id="code-text"
+          label={batch ? "Codes start with" : "Code"}
+          error={fields.code}
+          hint={
+            madeBatch
+              ? "A batch keeps the start its codes were made with."
+              : batch
+                ? `Each code is this, a dash and 8 letters and numbers, like ${draft.code || "DIWALI"}-7KQ3MZP2.`
+                : "What shoppers type, like WELCOME10. Letters, numbers and dashes."
+          }
+        >
+          <Input {...fieldProps("code-text", fields.code, true)} value={draft.code} autoComplete="off" spellCheck={false} maxLength={batch ? 15 : 24}
+            readOnly={madeBatch} onChange={(e) => set("code", e.target.value.toUpperCase())} className="h-11 font-mono tracking-wide sm:h-9" />
         </FormField>
         <div className="grid gap-2">
           <ChoiceToggle label="What the code gives" options={KINDS} value={draft.kind} onChange={(k) => set("kind", k)} />
@@ -188,7 +236,7 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
           <FormField id="code-min" label="Smallest bag (₹)" error={fields.min_order_rupees} hint="0 for any bag.">
             <Input {...fieldProps("code-min", fields.min_order_rupees, true)} inputMode="numeric" value={shown(draft.min_order_rupees)} placeholder="0" onChange={(e) => set("min_order_rupees", whole(e.target.value))} className="h-11 sm:h-9" />
           </FormField>
-          <FormField id="code-uses" label="Uses in all" error={fields.max_uses} hint="Empty for no limit.">
+          <FormField id="code-uses" label={batch ? "Uses for each code" : "Uses in all"} error={fields.max_uses} hint={batch ? "1 so each code is used once." : "Empty for no limit."}>
             <Input {...fieldProps("code-uses", fields.max_uses, true)} inputMode="numeric" value={draft.max_uses === null ? "" : String(draft.max_uses)}
               onChange={(e) => set("max_uses", e.target.value.trim() === "" ? null : whole(e.target.value))} className="h-11 sm:h-9" />
           </FormField>

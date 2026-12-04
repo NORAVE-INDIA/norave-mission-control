@@ -17,12 +17,14 @@ export function codeCovers(c: Pick<DiscountCode, "applies_to" | "target_count">)
 }
 
 /** "Up to 100 uses, 1 for each person" or "No limit, 2 for each person". */
-export function codeLimits(c: Pick<DiscountCode, "max_uses" | "max_per_person">): string {
+export function codeLimits(c: Pick<DiscountCode, "max_uses" | "max_per_person"> & Partial<Pick<DiscountCode, "batch_size">>): string {
+  if (c.batch_size) return `A batch of ${c.batch_size} codes, ${c.max_uses === null ? "no limit" : `up to ${c.max_uses}`} for each code`;
   return `${c.max_uses === null ? "No limit" : `Up to ${c.max_uses} uses`}, ${c.max_per_person} for each person`;
 }
 
 /** How often a code was used (paid orders, not cancelled or refunded), against its limit when it has one. */
-export function codeUses(c: Pick<DiscountCode, "uses" | "max_uses">): string {
+export function codeUses(c: Pick<DiscountCode, "uses" | "max_uses"> & Partial<Pick<DiscountCode, "batch_size" | "codes_used">>): string {
+  if (c.batch_size) return `${c.codes_used ?? 0} of ${c.batch_size} codes used`;
   if (c.uses === 0) return c.max_uses === null ? "Not used yet" : `Not used yet, ${c.max_uses} allowed`;
   const times = c.uses === 1 ? "once" : `${c.uses} times`;
   return c.max_uses === null ? `Used ${times}` : `Used ${c.uses} of ${c.max_uses}`;

@@ -18,6 +18,11 @@ import { codeCovers, codeGives, codeLimits, codeState, codeUses } from "../lib/d
 import { CreatorsView } from "./creators-view";
 import { DiscountSheet } from "./discount-sheet";
 
+/** A code as the list names it: a batch by how its codes start (7e2). */
+function codeName(c: DiscountCode): string {
+  return c.batch_size ? `${c.code}-…` : c.code;
+}
+
 function StateCell({ code }: { code: DiscountCode }) {
   const s = codeState(code, new Date());
   return <span className={s.on ? "text-sm text-foreground" : "text-sm text-muted-foreground"}>{s.label}</span>;
@@ -29,7 +34,7 @@ const COLUMNS: Column<DiscountCode>[] = [
     header: "Code",
     cell: (c) => (
       <span className="inline-flex items-center gap-2 font-mono text-sm tracking-wide text-foreground">
-        {c.code}
+        {codeName(c)}
         <RowDot tab="/discounts" row={c.id} />
       </span>
     ),
@@ -48,7 +53,7 @@ function CodeCard({ code, onOpen }: { code: DiscountCode; onOpen: () => void }) 
     <button type="button" onClick={onOpen} className="grid w-full gap-1 text-left">
       <span className="flex items-baseline justify-between gap-3">
         <span className="inline-flex items-center gap-2 font-mono text-sm tracking-wide text-foreground">
-          {code.code}
+          {codeName(code)}
           <RowDot tab="/discounts" row={code.id} />
         </span>
         <StateCell code={code} />

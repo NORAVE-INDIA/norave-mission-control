@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { apiGet, apiSend } from "@/lib/api/client";
+import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
 /** Redeem codes (Phase 7, step 7a): live when saved, switched off at once, never deleted. Value is whole percent or rupees. */
 export const codeTargetSchema = z.object({
@@ -35,13 +35,16 @@ export const discountCodeSchema = z.object({
   // Paid orders with the code, not cancelled or refunded (Phase 7e); what they came to, only for roles that see money.
   uses: z.number().default(0),
   sales_paise: z.number().nullable().optional(),
+  // A batch of one-off codes (7e2): how many it holds, and how many of them were used.
+  batch_size: z.number().nullable().default(null),
+  codes_used: z.number().default(0),
 });
 export type DiscountCode = z.infer<typeof discountCodeSchema>;
 
 export type DiscountInput = Pick<
   DiscountCode,
   "code" | "kind" | "value" | "applies_to" | "min_order_rupees" | "max_uses" | "max_per_person" | "starts_at" | "ends_at" | "first_order_only" | "creator" | "note"
-> & { targets: Pick<CodeTarget, "product_id" | "variant_id">[]; version: number };
+> & { targets: Pick<CodeTarget, "product_id" | "variant_id">[]; version: number; batch_size?: number | null };
 
 export const pickSizeSchema = z.object({
   product_id: z.string(),
@@ -111,5 +114,12 @@ export function useSetDiscountCodeActive() {
     mutationFn: ({ id, active }: { id: string; active: boolean }) =>
       apiSend("POST", `/v1/discounts/${encodeURIComponent(id)}/active`, { active }, discountCodeSchema),
     onSuccess: (saved) => keep(qc, saved),
+  });
+}
+
+/** Saves a batch's codes as a spreadsheet (7e2). Asks for a fresh code first (the dialog opens by itself). */
+export function useDownloadBatchCodes() {
+  return useMutation({
+    mutationFn: async (id: string) => saveDownload(await apiDownload(`/v1/discounts/${encodeURIComponent(id)}/codes`)),
   });
 }
