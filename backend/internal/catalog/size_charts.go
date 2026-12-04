@@ -218,6 +218,9 @@ func (s *Service) SaveSizeChart(ctx context.Context, actor Actor, id string, in 
 		cols, rows := jsonOf(in.Columns), jsonOf(in.Rows)
 		if id == "" {
 			c, err := q.InsertSizeChart(ctx, dbq.InsertSizeChartParams{Name: in.Name, Kind: in.Kind, Columns: cols, Rows: rows, Note: in.Note, ByName: actor.Name})
+			if uniqueOn(err, "size_charts_name_key") {
+				return fieldProblem("name", "Another chart has that name.") // two saves of one name at once
+			}
 			if err != nil {
 				return fmt.Errorf("add size chart: %w", err)
 			}
@@ -235,6 +238,9 @@ func (s *Service) SaveSizeChart(ctx context.Context, actor Actor, id string, in 
 			Columns: cols, Rows: rows, Note: in.Note, ByName: actor.Name})
 		if noRows(err) {
 			return stale(old.Version)
+		}
+		if uniqueOn(err, "size_charts_name_key") {
+			return fieldProblem("name", "Another chart has that name.")
 		}
 		if err != nil {
 			return fmt.Errorf("save size chart: %w", err)

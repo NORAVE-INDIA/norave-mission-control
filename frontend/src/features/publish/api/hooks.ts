@@ -40,12 +40,13 @@ async function keep(qc: QueryClient, t: Target, data: unknown) {
   await refreshAfterPublish(qc, t);
 }
 
-/** Publish, Unpublish, Archive, Unarchive or Discard changes. Every call carries an Idempotency-Key. Only Publish uses it (a repeat returns the first result); the other moves are refused with a plain message when repeated. */
 /**
  * Publishing saves the version, tells the store and (in production) pings search engines in one request, which can
  * pass the usual 10 seconds on a slow link; waiting less showed "could not be reached" for a publish that worked.
  */
 const PUBLISH_TIMEOUT_MS = 30_000;
+
+/** Publish, Unpublish, Archive, Unarchive or Discard changes. Every call carries an Idempotency-Key. Only Publish uses it (a repeat returns the first result); the other moves are refused with a plain message when repeated. */
 
 export function usePublishAction(t: Target, action: PublishAction) {
   const qc = useQueryClient();

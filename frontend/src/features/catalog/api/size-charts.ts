@@ -56,11 +56,17 @@ export function useSaveSizeChart() {
       id ? apiSend("PUT", `/v1/size-charts/${encodeURIComponent(id)}`, body, sizeChartSchema) : apiSend("POST", "/v1/size-charts", body, sizeChartSchema),
     onSuccess: (saved) => {
       // The list shows the saved chart at once (a new card closes on save), then reads the counts again.
-      qc.setQueryData<{ items: SizeChart[] }>(sizeChartKeys.list(), (old) =>
-        old ? { items: [...old.items.filter((c) => c.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)) } : old,
-      );
+      // The save answer does not count the products, so a chart keeps its counts until the list is read again.
+      qc.setQueryData<{ items: SizeChart[] }>(sizeChartKeys.list(), (old) => {
+        if (!old) return old;
+        const was = old.items.find((c) => c.id === saved.id);
+        const next = was ? { ...saved, products: was.products, live_products: saved.live_products || was.live_products } : saved;
+        return { items: [...old.items.filter((c) => c.id !== saved.id), next].sort((a, b) => a.name.localeCompare(b.name)) };
+      });
       void qc.invalidateQueries({ queryKey: sizeChartKeys.all });
     },
+    // Someone else saved first: read their chart, so Discard shows it and the next save is not refused again.
+    onError: () => void qc.invalidateQueries({ queryKey: sizeChartKeys.all }),
   });
 }
 
