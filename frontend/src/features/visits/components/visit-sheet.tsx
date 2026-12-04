@@ -38,6 +38,7 @@ const EVENT_ICONS: Record<string, LucideIcon> = {
   filter: SlidersHorizontal,
   sort: ArrowUpDown,
   size_pick: Ruler,
+  size_guide_open: Ruler,
   photo_swipe: Images,
   look_open: BookOpen,
   rail_open: GalleryHorizontal,

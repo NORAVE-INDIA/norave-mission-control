@@ -133,6 +133,8 @@ func (n Names) action(e Event) (string, bool) {
 			return "picked a size on " + n.product(str(p["slug"])), true
 		}
 		return "picked size " + size + " on " + n.product(str(p["slug"])), true
+	case "size_guide_open":
+		return "opened the size guide on " + n.product(str(p["slug"])), true
 	case "photo_swipe":
 		return "looked through the photos of " + n.product(str(p["slug"])), true
 	case "look_open":
