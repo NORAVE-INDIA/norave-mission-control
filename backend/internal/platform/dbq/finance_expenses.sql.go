@@ -176,19 +176,25 @@ func (q *Queries) ExpenseCategories(ctx context.Context) ([]ExpenseCategoriesRow
 }
 
 const expenseCategory = `-- name: ExpenseCategory :one
-SELECT id::text AS id, name, input_credit FROM finance.expense_categories WHERE id = $1::uuid AND archived_at IS NULL
+SELECT id::text AS id, name, input_credit, (archived_at IS NOT NULL)::boolean AS archived FROM finance.expense_categories WHERE id = $1::uuid
 `
 
 type ExpenseCategoryRow struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	InputCredit string `json:"input_credit"`
+	Archived    bool   `json:"archived"`
 }
 
 func (q *Queries) ExpenseCategory(ctx context.Context, id string) (ExpenseCategoryRow, error) {
 	row := q.db.QueryRow(ctx, expenseCategory, id)
 	var i ExpenseCategoryRow
-	err := row.Scan(&i.ID, &i.Name, &i.InputCredit)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.InputCredit,
+		&i.Archived,
+	)
 	return i, err
 }
 

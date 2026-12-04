@@ -71,9 +71,16 @@ function draftOf(x: Expense | null, list: ExpenseList): Draft {
   return {
     expense_date: x.expense_date, bill_date: x.bill_date, vendor_name: x.vendor_name, vendor_gstin: x.vendor_gstin, bill_number: x.bill_number,
     category_id: x.category_id, description: x.description, payment_mode: x.payment_mode, paid_by: x.paid_by, paid_by_partner: x.paid_by_partner,
-    total: x.total_paise, hasGst: x.taxable_paise > 0, gstKind: x.igst_paise > 0 ? "other" : "within", taxable: x.taxable_paise || null,
+    total: x.total_paise, hasGst: x.taxable_paise > 0 || Boolean(x.vendor_gstin || x.bill_number || x.bill_date) || gstOf(x) > 0, gstKind: x.igst_paise > 0 ? "other" : "within", taxable: x.taxable_paise || null,
     cgst: x.cgst_paise || null, sgst: x.sgst_paise || null, igst: x.igst_paise || null, split_mode: x.split_mode, typed: typedOf(x), notes: x.notes,
   };
+}
+
+/** The categories to pick from; an expense in a category archived since keeps its own. */
+function categoriesFor(x: Expense | null, list: ExpenseList) {
+  const items = list.categories.map((c) => ({ value: c.id, label: c.name, description: c.input_credit === "blocked" ? "Its GST is not claimed back" : "Its GST may be claimed back" }));
+  if (x && !items.some((c) => c.value === x.category_id)) items.push({ value: x.category_id, label: x.category_name, description: "No longer offered for new expenses" });
+  return items;
 }
 
 /** Who a split is between: a new expense splits between today's partners, a saved one between the partners it was saved with. */
@@ -243,7 +250,7 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
               onChange={(v) => set("category_id", v)}
               placeholder="Choose a category"
               invalid={Boolean(fields.category_id)}
-              items={list.categories.map((c) => ({ value: c.id, label: c.name, description: c.input_credit === "blocked" ? "Its GST is not claimed back" : "Its GST may be claimed back" }))}
+              items={categoriesFor(expense, list)}
               className="h-11 sm:h-9"
             />
           </FormField>

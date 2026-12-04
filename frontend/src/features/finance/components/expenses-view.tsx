@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { DebouncedSearch } from "@/components/shared/debounced-search";
+import { DetailSheet } from "@/components/shared/detail-sheet";
 import { dayLabel } from "@/components/shared/date-field";
 import { EmptyState } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
@@ -13,6 +14,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
+import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
 import { errorMessage } from "@/lib/api/client";
@@ -90,6 +92,22 @@ export function ExpensesSkeleton() {
   );
 }
 
+/** The sheet while an expense is read, in the shape of the form, so a tap on a search result shows it opening. */
+function OpeningSheet({ onClose }: { onClose: () => void }) {
+  return (
+    <DetailSheet open onOpenChange={(o) => !o && onClose()} title="Opening the expense">
+      <div aria-busy aria-label="Loading the expense" className="grid gap-5 p-4 sm:p-5">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className="grid gap-2">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className={cn("h-9", skeletonWidth(i))} />
+          </div>
+        ))}
+      </div>
+    </DetailSheet>
+  );
+}
+
 /** An expense opened from the list or a link, read in full. */
 function OpenExpense({ id, list, onClose, onOpen }: { id: string; list: ExpenseList; onClose: () => void; onOpen: (id: string) => void }) {
   const x = useExpense(id);
@@ -103,7 +121,7 @@ function OpenExpense({ id, list, onClose, onOpen }: { id: string; list: ExpenseL
       </p>
     );
   }
-  if (!x.data) return null;
+  if (!x.data) return <OpeningSheet onClose={onClose} />;
   return <ExpenseSheet key={x.data.id} expense={x.data} list={list} open onOpenChange={(o) => !o && onClose()} onOpenOther={onOpen} />;
 }
 
@@ -209,6 +227,7 @@ export function ExpensesView() {
               className="h-11 sm:h-9"
             />
           </div>
+          {q ? <p className="-mt-2 mb-4 text-xs text-muted-foreground">Searching every month. The tiles stay on {monthLabel(month)}.</p> : null}
           {list.data.items.length === 0 ? (
             <div className="border border-border">
               <EmptyState

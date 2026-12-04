@@ -260,7 +260,7 @@ func clean(in Input, now time.Time) (Input, map[string]string) {
 		bad["igst_paise"] = "A bill has CGST and SGST, or IGST, not both."
 	}
 	// A bill whose parts are given must add up to what was paid, give or take ₹1 of rounding.
-	if parts := in.TaxablePaise + in.CGSTPaise + in.SGSTPaise + in.IGSTPaise + in.CessPaise; in.TaxablePaise > 0 && bad["total_paise"] == "" {
+	if parts := in.TaxablePaise + in.CGSTPaise + in.SGSTPaise + in.IGSTPaise + in.CessPaise; parts > 0 && bad["total_paise"] == "" {
 		if d := parts - in.TotalPaise; d > roundingPaise || d < -roundingPaise {
 			bad["total_paise"] = fmt.Sprintf("The bill's parts add to %s, not %s. Check the amounts.", rupees(parts), rupees(in.TotalPaise))
 		}

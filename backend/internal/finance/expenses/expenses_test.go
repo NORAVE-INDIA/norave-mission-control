@@ -29,6 +29,7 @@ func TestClean(t *testing.T) {
 		"paid by no partner":       {func(in *Input) { in.PaidBy = "partner" }, "paid_by_partner"},
 		"CGST and IGST":            {func(in *Input) { in.CGSTPaise, in.IGSTPaise = 100, 100 }, "igst_paise"},
 		"parts that do not add up": {func(in *Input) { in.TaxablePaise, in.CGSTPaise, in.SGSTPaise = 240000, 22500, 22500 }, "total_paise"},
+		"GST with no taxable":      {func(in *Input) { in.CGSTPaise = 5_000_000_000 }, "total_paise"},
 		"an unknown state":         {func(in *Input) { in.PlaceOfSupply = "99" }, "place_of_supply"},
 		"no split":                 {func(in *Input) { in.SplitMode = "" }, "split_mode"},
 	} {

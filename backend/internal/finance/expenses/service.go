@@ -170,10 +170,6 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 	saved := id
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		set, err := q.PartnerSetForSave(ctx)
-		if err != nil {
-			return fmt.Errorf("read the partners: %w", err)
-		}
 		cat, err := q.ExpenseCategory(ctx, in.CategoryID)
 		if noRows(err) || !auth.IsUUID(in.CategoryID) {
 			return fieldsProblem(map[string]string{"category_id": "Choose a category."})
@@ -187,7 +183,12 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 		}
 		var before *withOwner
 		var partners []ref
+		// A new expense reads the partners FOR SHARE, so the owner cannot change them under it; an edit keeps its own.
+		var set dbq.PartnerSetForSaveRow
 		if id == "" {
+			if set, err = q.PartnerSetForSave(ctx); err != nil {
+				return fmt.Errorf("read the partners: %w", err)
+			}
 			if in.PartnerRevision != int(set.Revision) {
 				return problem(http.StatusConflict, "PARTNERS_CHANGED", "The partners' shares changed, check the split.", nil)
 			}
@@ -247,11 +248,17 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 				return err
 			}
 		}
+		// A category archived since keeps its old expenses editable; nothing new goes into it.
+		if cat.Archived && (before == nil || before.CategoryID != in.CategoryID) {
+			return fieldsProblem(map[string]string{"category_id": "Choose a category."})
+		}
 		amounts, weights, bad := splitOf(in.TotalPaise, in.SplitMode, partners, in.Split)
 		if len(bad) > 0 {
 			return fieldsProblem(bad)
 		}
-		if in.VendorGSTIN != "" && in.BillNumber != "" && !in.ConfirmDuplicate {
+		// An edit that keeps its bill is not asked about again (it was saved knowing, or was the first).
+		sameAsBefore := before != nil && before.VendorGSTIN == in.VendorGSTIN && strings.EqualFold(before.BillNumber, in.BillNumber)
+		if in.VendorGSTIN != "" && in.BillNumber != "" && !in.ConfirmDuplicate && !sameAsBefore {
 			// Two people saving the same bill at once: the second waits here, then finds the first.
 			if err := q.LockBill(ctx, in.VendorGSTIN+"/"+strings.ToUpper(in.BillNumber)); err != nil {
 				return err
@@ -476,7 +483,8 @@ func (s *Service) List(ctx context.Context, a Actor, f Filter) (List, error) {
 	f.Page = max(1, min(f.Page, 10000))
 	month, from, to := monthRange(f.Month, s.now())
 	var fromD, toD pgtype.Date
-	if f.Month != "" {
+	// A search looks in every month (as the search bar does); the tiles stay on the month.
+	if f.Month != "" && strings.TrimSpace(f.Q) == "" {
 		fromD, toD = day(from), day(to)
 	}
 	var cat, partner *string

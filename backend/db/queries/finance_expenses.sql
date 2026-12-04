@@ -4,7 +4,7 @@
 SELECT id::text AS id, name, input_credit FROM finance.expense_categories WHERE archived_at IS NULL ORDER BY position, name;
 
 -- name: ExpenseCategory :one
-SELECT id::text AS id, name, input_credit FROM finance.expense_categories WHERE id = sqlc.arg(id)::uuid AND archived_at IS NULL;
+SELECT id::text AS id, name, input_credit, (archived_at IS NOT NULL)::boolean AS archived FROM finance.expense_categories WHERE id = sqlc.arg(id)::uuid;
 
 -- name: PartnerSetForSave :one
 -- Read while an expense is saved, so the owner cannot change the partners under it (they lock the set FOR UPDATE).
