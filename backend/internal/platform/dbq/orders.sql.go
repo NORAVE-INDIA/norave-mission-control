@@ -671,7 +671,7 @@ func (q *Queries) OrderForFulfil(ctx context.Context, id string) (OrderForFulfil
 
 const orderGet = `-- name: OrderGet :one
 SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.customer_id::text, '')::text AS customer_id, o.status,
-       o.subtotal_paise, o.shipping_paise, o.discount_paise, o.total_paise,
+       o.subtotal_paise, o.shipping_paise, o.discount_paise, o.total_paise, COALESCE(o.code, '')::text AS code,
        COALESCE(o.ship_name, '')::text AS ship_name, COALESCE(o.ship_phone, '')::text AS ship_phone,
        COALESCE(o.ship_line1, '')::text AS ship_line1, COALESCE(o.ship_line2, '')::text AS ship_line2,
        COALESCE(o.ship_landmark, '')::text AS ship_landmark, COALESCE(o.ship_city, '')::text AS ship_city,
@@ -696,6 +696,7 @@ type OrderGetRow struct {
 	ShippingPaise *int64             `json:"shipping_paise"`
 	DiscountPaise *int64             `json:"discount_paise"`
 	TotalPaise    *int64             `json:"total_paise"`
+	Code          string             `json:"code"`
 	ShipName      string             `json:"ship_name"`
 	ShipPhone     string             `json:"ship_phone"`
 	ShipLine1     string             `json:"ship_line1"`
@@ -735,6 +736,7 @@ func (q *Queries) OrderGet(ctx context.Context, id string) (OrderGetRow, error) 
 		&i.ShippingPaise,
 		&i.DiscountPaise,
 		&i.TotalPaise,
+		&i.Code,
 		&i.ShipName,
 		&i.ShipPhone,
 		&i.ShipLine1,
@@ -782,7 +784,7 @@ func (q *Queries) OrderHold(ctx context.Context, orderID string) (OrderHoldRow, 
 }
 
 const orderInvoiceLines = `-- name: OrderInvoiceLines :many
-SELECT l.product_name, l.sku, l.size, l.colour, l.unit_price_paise, l.quantity,
+SELECT l.product_name, l.sku, l.size, l.colour, l.unit_price_paise, l.quantity, l.discount_paise,
        COALESCE(l.piece_nos, '{}')::int[] AS piece_nos, COALESCE(b.number, 0)::int AS batch_number,
        COALESCE(v.product_id::text, '')::text AS product_id, l.variant_id::text AS variant_id,
        p.hsn_code, p.gst_rate_bp, p.gst_over_rate_bp, p.gst_band_limit_paise, p.net_quantity_unit
@@ -801,6 +803,7 @@ type OrderInvoiceLinesRow struct {
 	Colour            *string `json:"colour"`
 	UnitPricePaise    *int64  `json:"unit_price_paise"`
 	Quantity          *int32  `json:"quantity"`
+	DiscountPaise     *int64  `json:"discount_paise"`
 	PieceNos          []int32 `json:"piece_nos"`
 	BatchNumber       int32   `json:"batch_number"`
 	ProductID         string  `json:"product_id"`
@@ -830,6 +833,7 @@ func (q *Queries) OrderInvoiceLines(ctx context.Context, orderID string) ([]Orde
 			&i.Colour,
 			&i.UnitPricePaise,
 			&i.Quantity,
+			&i.DiscountPaise,
 			&i.PieceNos,
 			&i.BatchNumber,
 			&i.ProductID,
@@ -851,7 +855,7 @@ func (q *Queries) OrderInvoiceLines(ctx context.Context, orderID string) ([]Orde
 }
 
 const orderLines = `-- name: OrderLines :many
-SELECT l.id::text AS id, l.product_name, l.sku, l.size, l.colour, l.unit_price_paise, l.quantity, l.line_total_paise,
+SELECT l.id::text AS id, l.product_name, l.sku, l.size, l.colour, l.unit_price_paise, l.quantity, l.line_total_paise, l.discount_paise,
        COALESCE(l.batch_id::text, '')::text AS batch_id, COALESCE(b.number, 0)::int AS batch_number, l.dispatch_by,
        COALESCE(l.piece_nos, '{}')::int[] AS piece_nos,
        -- A pre-order piece can be packed once its batch has arrived; a Ready to ship piece always can.
@@ -876,6 +880,7 @@ type OrderLinesRow struct {
 	UnitPricePaise *int64      `json:"unit_price_paise"`
 	Quantity       *int32      `json:"quantity"`
 	LineTotalPaise *int64      `json:"line_total_paise"`
+	DiscountPaise  *int64      `json:"discount_paise"`
 	BatchID        string      `json:"batch_id"`
 	BatchNumber    int32       `json:"batch_number"`
 	DispatchBy     pgtype.Date `json:"dispatch_by"`
@@ -903,6 +908,7 @@ func (q *Queries) OrderLines(ctx context.Context, orderID string) ([]OrderLinesR
 			&i.UnitPricePaise,
 			&i.Quantity,
 			&i.LineTotalPaise,
+			&i.DiscountPaise,
 			&i.BatchID,
 			&i.BatchNumber,
 			&i.DispatchBy,

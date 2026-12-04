@@ -180,7 +180,8 @@ CREATE TABLE commerce.order_lines (
   created_at timestamp with time zone,
   batch_id uuid,
   dispatch_by date,
-  piece_nos integer[]
+  piece_nos integer[],
+  discount_paise bigint
 );
 
 CREATE TABLE commerce.order_tickets (
@@ -232,7 +233,9 @@ CREATE TABLE commerce.orders (
   is_test boolean,
   idempotency_key text,
   hold_expires_at timestamp with time zone,
-  track_url text
+  track_url text,
+  code_id uuid,
+  code text
 );
 
 CREATE TABLE commerce.parcel_events (

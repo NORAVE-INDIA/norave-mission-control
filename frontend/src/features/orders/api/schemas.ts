@@ -65,6 +65,8 @@ export const lineSchema = z.object({
   unit_price_paise: z.number(),
   quantity: z.number(),
   line_total_paise: z.number(),
+  /** A redeem code's saving on this line (Phase 7). */
+  discount_paise: z.number().default(0),
   batch_id: text,
   batch_number: z.number(),
   dispatch_by: text,
@@ -120,6 +122,8 @@ export const orderDetailSchema = z.object({
   subtotal_paise: z.number(),
   shipping_paise: z.number(),
   discount_paise: z.number(),
+  /** The redeem code the order was made with, or "". */
+  code: z.string().default(""),
   total_paise: z.number(),
   shopper: text,
   address: addressSchema.nullish().transform((v) => v ?? null),

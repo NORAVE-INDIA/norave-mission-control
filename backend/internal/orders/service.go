@@ -119,18 +119,20 @@ type Address struct {
 
 // Line is one thing bought.
 type Line struct {
-	ID             string  `json:"id"`
-	ProductName    string  `json:"product_name"`
-	SKU            string  `json:"sku"`
-	Size           string  `json:"size"`
-	Colour         string  `json:"colour"`
-	UnitPricePaise int64   `json:"unit_price_paise"`
-	Quantity       int32   `json:"quantity"`
-	LineTotalPaise int64   `json:"line_total_paise"`
-	BatchID        string  `json:"batch_id"`
-	BatchNumber    int32   `json:"batch_number"`
-	DispatchBy     string  `json:"dispatch_by"`
-	PieceNos       []int32 `json:"piece_nos"`
+	ID             string `json:"id"`
+	ProductName    string `json:"product_name"`
+	SKU            string `json:"sku"`
+	Size           string `json:"size"`
+	Colour         string `json:"colour"`
+	UnitPricePaise int64  `json:"unit_price_paise"`
+	Quantity       int32  `json:"quantity"`
+	LineTotalPaise int64  `json:"line_total_paise"`
+	// DiscountPaise is a redeem code's saving on this line (Phase 7); the line cost its total less it.
+	DiscountPaise int64   `json:"discount_paise"`
+	BatchID       string  `json:"batch_id"`
+	BatchNumber   int32   `json:"batch_number"`
+	DispatchBy    string  `json:"dispatch_by"`
+	PieceNos      []int32 `json:"piece_nos"`
 	// Arrived is false while a pre-order piece's batch has not arrived, so the order cannot be packed yet.
 	Arrived bool `json:"arrived"`
 	// Barcode is the size's barcode now ("" when it has none), so each piece can be scanned into the box.
@@ -185,30 +187,32 @@ type Email struct {
 
 // Detail is one order in full.
 type Detail struct {
-	ID            string     `json:"id"`
-	Number        string     `json:"number"`
-	Email         string     `json:"email"`
-	CustomerID    string     `json:"customer_id"`
-	Status        string     `json:"status"`
-	SubtotalPaise int64      `json:"subtotal_paise"`
-	ShippingPaise int64      `json:"shipping_paise"`
-	DiscountPaise int64      `json:"discount_paise"`
-	TotalPaise    int64      `json:"total_paise"`
-	Shopper       string     `json:"shopper"`
-	Address       *Address   `json:"address"`
-	PayEngine     string     `json:"pay_engine"`
-	PayMode       string     `json:"pay_mode"`
-	IsTest        bool       `json:"is_test"`
-	CreatedAt     time.Time  `json:"created_at"`
-	PaidAt        *time.Time `json:"paid_at"`
-	CancelledAt   *time.Time `json:"cancelled_at"`
-	CancelReason  string     `json:"cancel_reason"`
-	Version       int32      `json:"version"`
-	Courier       string     `json:"courier"`
-	Tracking      string     `json:"tracking"`
-	TrackURL      string     `json:"tracking_url"`
-	ShippedAt     *time.Time `json:"shipped_at"`
-	DeliveredAt   *time.Time `json:"delivered_at"`
+	ID            string `json:"id"`
+	Number        string `json:"number"`
+	Email         string `json:"email"`
+	CustomerID    string `json:"customer_id"`
+	Status        string `json:"status"`
+	SubtotalPaise int64  `json:"subtotal_paise"`
+	ShippingPaise int64  `json:"shipping_paise"`
+	DiscountPaise int64  `json:"discount_paise"`
+	TotalPaise    int64  `json:"total_paise"`
+	// Code is the redeem code the order was made with, as typed into the store ("" for none).
+	Code         string     `json:"code"`
+	Shopper      string     `json:"shopper"`
+	Address      *Address   `json:"address"`
+	PayEngine    string     `json:"pay_engine"`
+	PayMode      string     `json:"pay_mode"`
+	IsTest       bool       `json:"is_test"`
+	CreatedAt    time.Time  `json:"created_at"`
+	PaidAt       *time.Time `json:"paid_at"`
+	CancelledAt  *time.Time `json:"cancelled_at"`
+	CancelReason string     `json:"cancel_reason"`
+	Version      int32      `json:"version"`
+	Courier      string     `json:"courier"`
+	Tracking     string     `json:"tracking"`
+	TrackURL     string     `json:"tracking_url"`
+	ShippedAt    *time.Time `json:"shipped_at"`
+	DeliveredAt  *time.Time `json:"delivered_at"`
 	// ChargePaise is what the courier charged for the parcel, typed at dispatch; nil when not typed or not shown.
 	ChargePaise *int64    `json:"charge_paise"`
 	Lines       []Line    `json:"lines"`
@@ -413,7 +417,7 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 	}
 	d := Detail{
 		ID: o.ID, Number: v(o.Number), Email: hide(o.Email, withContact), CustomerID: hide(o.CustomerID, withContact), Status: v(o.Status),
-		SubtotalPaise: v(o.SubtotalPaise), ShippingPaise: v(o.ShippingPaise), DiscountPaise: v(o.DiscountPaise),
+		SubtotalPaise: v(o.SubtotalPaise), ShippingPaise: v(o.ShippingPaise), DiscountPaise: v(o.DiscountPaise), Code: o.Code,
 		TotalPaise: v(o.TotalPaise), Shopper: hide(o.ShipName, withContact), PayEngine: o.PayEngine, PayMode: o.PayMode,
 		IsTest: v(o.IsTest), CreatedAt: at(o.CreatedAt), PaidAt: atOrNil(o.PaidAt), CancelledAt: atOrNil(o.CancelledAt),
 		CancelReason: o.CancelReason, Version: v(o.Version), Courier: o.Courier, Tracking: o.Awb, TrackURL: o.TrackUrl,
@@ -440,7 +444,7 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		}
 		d.Lines = append(d.Lines, Line{
 			ID: l.ID, ProductName: v(l.ProductName), SKU: v(l.Sku), Size: v(l.Size), Colour: v(l.Colour),
-			UnitPricePaise: v(l.UnitPricePaise), Quantity: v(l.Quantity), LineTotalPaise: v(l.LineTotalPaise),
+			UnitPricePaise: v(l.UnitPricePaise), Quantity: v(l.Quantity), LineTotalPaise: v(l.LineTotalPaise), DiscountPaise: v(l.DiscountPaise),
 			BatchID: l.BatchID, BatchNumber: l.BatchNumber, DispatchBy: day, PieceNos: l.PieceNos, Arrived: l.Arrived, Barcode: l.Barcode, Barcodes: l.Barcodes,
 		})
 	}

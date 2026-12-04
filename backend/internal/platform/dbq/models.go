@@ -912,6 +912,8 @@ type CommerceOrder struct {
 	IdempotencyKey *string            `json:"idempotency_key"`
 	HoldExpiresAt  pgtype.Timestamptz `json:"hold_expires_at"`
 	TrackUrl       *string            `json:"track_url"`
+	CodeID         *string            `json:"code_id"`
+	Code           *string            `json:"code"`
 }
 
 type CommerceOrderEmail struct {
@@ -949,6 +951,7 @@ type CommerceOrderLine struct {
 	BatchID        *string            `json:"batch_id"`
 	DispatchBy     pgtype.Date        `json:"dispatch_by"`
 	PieceNos       []int32            `json:"piece_nos"`
+	DiscountPaise  *int64             `json:"discount_paise"`
 }
 
 type CommerceOrderTicket struct {
