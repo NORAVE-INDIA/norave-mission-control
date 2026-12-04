@@ -306,6 +306,34 @@ type CatalogCollectionSlugHistory struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
+type CatalogDiscountCode struct {
+	ID             string     `json:"id"`
+	Code           string     `json:"code"`
+	Kind           string     `json:"kind"`
+	Value          int32      `json:"value"`
+	AppliesTo      string     `json:"applies_to"`
+	MinOrderPaise  int64      `json:"min_order_paise"`
+	MaxUses        *int32     `json:"max_uses"`
+	MaxPerPerson   int32      `json:"max_per_person"`
+	StartsAt       *time.Time `json:"starts_at"`
+	EndsAt         *time.Time `json:"ends_at"`
+	FirstOrderOnly bool       `json:"first_order_only"`
+	Active         bool       `json:"active"`
+	Creator        *string    `json:"creator"`
+	Note           string     `json:"note"`
+	Version        int32      `json:"version"`
+	CreatedByName  string     `json:"created_by_name"`
+	UpdatedByName  string     `json:"updated_by_name"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+type CatalogDiscountCodeTarget struct {
+	CodeID    string  `json:"code_id"`
+	ProductID string  `json:"product_id"`
+	VariantID *string `json:"variant_id"`
+}
+
 type CatalogEntityDraft struct {
 	Entity      string    `json:"entity"`
 	EntityID    string    `json:"entity_id"`
@@ -498,6 +526,26 @@ type CatalogPublicCollectionsV1 struct {
 	CoverWidth     *int32  `json:"cover_width"`
 	CoverHeight    *int32  `json:"cover_height"`
 	CoverVariants  []byte  `json:"cover_variants"`
+}
+
+type CatalogPublicDiscountCodeTargetsV1 struct {
+	CodeID    string  `json:"code_id"`
+	ProductID string  `json:"product_id"`
+	VariantID *string `json:"variant_id"`
+}
+
+type CatalogPublicDiscountCodesV1 struct {
+	ID             string     `json:"id"`
+	Code           string     `json:"code"`
+	Kind           string     `json:"kind"`
+	Value          int32      `json:"value"`
+	AppliesTo      string     `json:"applies_to"`
+	MinOrderPaise  int64      `json:"min_order_paise"`
+	MaxUses        *int32     `json:"max_uses"`
+	MaxPerPerson   int32      `json:"max_per_person"`
+	StartsAt       *time.Time `json:"starts_at"`
+	EndsAt         *time.Time `json:"ends_at"`
+	FirstOrderOnly bool       `json:"first_order_only"`
 }
 
 type CatalogPublicLooksV1 struct {

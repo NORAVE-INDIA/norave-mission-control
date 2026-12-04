@@ -37,6 +37,13 @@ func Routes(r chi.Router, s *Service) {
 	manage.Patch("/sub-brands/{id}", h.renameSubBrand)
 	manage.Delete("/sub-brands/{id}", h.deleteSubBrand)
 
+	// Redeem codes (Phase 7): every role sees them, owners and admins change them.
+	view.Get("/discounts", h.listDiscountCodes)
+	view.Get("/discounts/{id}", h.getDiscountCode)
+	price.Post("/discounts", h.createDiscountCode)
+	price.Put("/discounts/{id}", h.updateDiscountCode)
+	price.Post("/discounts/{id}/active", h.setDiscountCodeActive)
+
 	view.Get("/size-charts", h.listSizeCharts)
 	manage.Post("/size-charts", h.createSizeChart)
 	view.Get("/size-charts/{id}/products", h.sizeChartUsers)

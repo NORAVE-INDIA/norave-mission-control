@@ -134,6 +134,10 @@ const (
 	ActionSizeChartCreated = "size_chart.created"
 	ActionSizeChartUpdated = "size_chart.updated"
 	ActionSizeChartDeleted = "size_chart.deleted"
+	// Redeem codes (Phase 7): live when saved, never deleted, only switched off.
+	ActionDiscountCodeCreated  = "discount_code.created"
+	ActionDiscountCodeUpdated  = "discount_code.updated"
+	ActionDiscountCodeSwitched = "discount_code.switched"
 )
 
 // ActionBarcodeGiven is a size getting its barcode: typed, scanned or made in-house (S17a).
@@ -245,6 +249,7 @@ const (
 	EntityBatch       = "batch"
 	EntityAIBot       = "ai_bot"
 	EntitySizeChart   = "size_chart"
+	EntityDiscount    = "discount_code"
 )
 
 // Entry is one thing that happened.

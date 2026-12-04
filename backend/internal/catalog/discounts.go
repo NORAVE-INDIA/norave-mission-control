@@ -1,0 +1,372 @@
+package catalog
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+)
+
+// Redeem codes (Phase 7, step 7a): a percent or a flat amount off the pieces a code covers. Pricing, not content: live
+// when saved, switched off at once, never deleted, so an order always keeps the code it used. Owners and admins change
+// codes (price.change); every role sees them. The store reads active codes from catalog_public and counts their uses
+// from its own orders. Plan: norave-workspace/08-strategy/tech/PHASE-7-CODES-PLAN.md.
+
+// Limits of a code, in the units the screen shows (whole percent, whole rupees).
+const (
+	MaxCodeTargets   = 200
+	MaxCodePercent   = 90 // a code never makes a piece free: the store also keeps ₹1 a piece
+	MaxCodeFlat      = 100000
+	MaxCodeMinOrder  = 10000000
+	MaxCodeUses      = 1000000
+	MaxCodePerPerson = 100
+	MaxCodeCreator   = 60
+	MaxCodeNote      = 400
+)
+
+var codeRe = regexp.MustCompile(`^[A-Z0-9][A-Z0-9-]{2,22}[A-Z0-9]$`)
+
+// CodeTarget is a product a chosen code covers, and inside it one size or colour (VariantID set) or every one.
+type CodeTarget struct {
+	ProductID    string `json:"product_id"`
+	VariantID    string `json:"variant_id"`
+	ProductName  string `json:"product_name,omitempty"`
+	VariantLabel string `json:"variant_label,omitempty"`
+}
+
+// DiscountCode is a code as the screen shows it. Value is whole percent for percent, whole rupees for flat.
+type DiscountCode struct {
+	ID             string       `json:"id"`
+	Code           string       `json:"code"`
+	Kind           string       `json:"kind"`
+	Value          int64        `json:"value"`
+	AppliesTo      string       `json:"applies_to"`
+	TargetCount    int          `json:"target_count"`
+	Targets        []CodeTarget `json:"targets,omitempty"`
+	MinOrderRupees int64        `json:"min_order_rupees"`
+	MaxUses        *int         `json:"max_uses"`
+	MaxPerPerson   int          `json:"max_per_person"`
+	StartsAt       *time.Time   `json:"starts_at"`
+	EndsAt         *time.Time   `json:"ends_at"`
+	FirstOrderOnly bool         `json:"first_order_only"`
+	Active         bool         `json:"active"`
+	Creator        string       `json:"creator"`
+	Note           string       `json:"note"`
+	Version        int          `json:"version"`
+	UpdatedByName  string       `json:"updated_by_name"`
+	UpdatedAt      time.Time    `json:"updated_at"`
+}
+
+// DiscountInput is a code as typed. Version is the one the editor read (0 for a new code).
+type DiscountInput struct {
+	Code           string       `json:"code" validate:"max=60"`
+	Kind           string       `json:"kind" validate:"max=10"`
+	Value          int64        `json:"value"`
+	AppliesTo      string       `json:"applies_to" validate:"max=10"`
+	Targets        []CodeTarget `json:"targets" validate:"max=500"`
+	MinOrderRupees int64        `json:"min_order_rupees"`
+	MaxUses        *int         `json:"max_uses"`
+	MaxPerPerson   int          `json:"max_per_person"`
+	StartsAt       *time.Time   `json:"starts_at"`
+	EndsAt         *time.Time   `json:"ends_at"`
+	FirstOrderOnly bool         `json:"first_order_only"`
+	Creator        string       `json:"creator" validate:"max=300"`
+	Note           string       `json:"note" validate:"max=2000"`
+	Version        int          `json:"version" validate:"min=0"`
+}
+
+// cleanCode checks a typed code and returns it cleaned, with the problem per field (targets.2). Whether the chosen
+// products and sizes exist is checked against the database in SaveDiscountCode.
+func cleanCode(in DiscountInput) (DiscountInput, map[string]string) {
+	bad := map[string]string{}
+	out := in
+	out.Code = strings.ToUpper(strings.TrimSpace(in.Code))
+	if !codeRe.MatchString(out.Code) {
+		bad["code"] = "Use 4 to 24 letters, numbers or dashes, like WELCOME10."
+	}
+	switch out.Kind {
+	case "percent":
+		if out.Value < 1 || out.Value > MaxCodePercent {
+			bad["value"] = fmt.Sprintf("Give 1 to %d percent.", MaxCodePercent)
+		}
+	case "flat":
+		if out.Value < 1 || out.Value > MaxCodeFlat {
+			bad["value"] = "Give an amount in whole rupees, like 200."
+		}
+	default:
+		bad["kind"] = "Choose percent off or an amount off."
+	}
+	switch out.AppliesTo {
+	case "all":
+		out.Targets = nil
+	case "chosen":
+		if len(out.Targets) == 0 {
+			bad["targets"] = "Pick at least one product, or let the code cover every product."
+		} else if len(out.Targets) > MaxCodeTargets {
+			bad["targets"] = fmt.Sprintf("Keep to %d products and sizes.", MaxCodeTargets)
+		}
+		for i, t := range out.Targets {
+			if !auth.IsUUID(t.ProductID) || (t.VariantID != "" && !auth.IsUUID(t.VariantID)) {
+				bad[fmt.Sprintf("targets.%d", i)] = "Pick the product again from the list."
+			}
+		}
+	default:
+		bad["applies_to"] = "Choose every product or chosen ones."
+	}
+	if out.MinOrderRupees < 0 || out.MinOrderRupees > MaxCodeMinOrder {
+		bad["min_order_rupees"] = "Give the smallest bag in whole rupees, or 0 for none."
+	}
+	if out.MaxUses != nil && (*out.MaxUses < 1 || *out.MaxUses > MaxCodeUses) {
+		bad["max_uses"] = "Give how many times in all it may be used, or leave it empty for no limit."
+	}
+	if out.MaxPerPerson < 1 || out.MaxPerPerson > MaxCodePerPerson {
+		bad["max_per_person"] = fmt.Sprintf("Give 1 to %d uses for each person.", MaxCodePerPerson)
+	}
+	if out.StartsAt != nil && out.EndsAt != nil && !out.EndsAt.After(*out.StartsAt) {
+		bad["ends_at"] = "The end has to come after the start."
+	}
+	out.Creator = storyLine(in.Creator, MaxCodeCreator, false, "creator", bad)
+	out.Note = storyLine(in.Note, MaxCodeNote, true, "note", bad)
+	return out, bad
+}
+
+// codeUnits turns the screen's whole percent or rupees into what is kept (basis points or paise).
+func codeUnits(v int64) int32 {
+	return int32(v * 100) //nolint:gosec // checked by cleanCode: at most 100000 rupees
+}
+
+func codeView(c dbq.CatalogDiscountCode, targets int) DiscountCode {
+	out := DiscountCode{ID: c.ID, Code: c.Code, Kind: c.Kind, Value: int64(c.Value) / 100, AppliesTo: c.AppliesTo, TargetCount: targets,
+		MinOrderRupees: c.MinOrderPaise / 100, MaxPerPerson: int(c.MaxPerPerson), StartsAt: c.StartsAt, EndsAt: c.EndsAt,
+		FirstOrderOnly: c.FirstOrderOnly, Active: c.Active, Note: c.Note, Version: int(c.Version), UpdatedByName: c.UpdatedByName,
+		UpdatedAt: c.UpdatedAt.UTC()}
+	if c.MaxUses != nil {
+		n := int(*c.MaxUses)
+		out.MaxUses = &n
+	}
+	if c.Creator != nil {
+		out.Creator = *c.Creator
+	}
+	return out
+}
+
+// codeAudit is what the audit row keeps of a code: what it gives and covers, in words.
+func codeAudit(c DiscountCode) map[string]any {
+	return map[string]any{"redeem_code": c.Code, "kind": c.Kind, "value": c.Value, "applies_to": c.AppliesTo, "targets": c.Targets,
+		"min_order_rupees": c.MinOrderRupees, "max_uses": c.MaxUses, "max_per_person": c.MaxPerPerson, "starts_at": c.StartsAt,
+		"ends_at": c.EndsAt, "first_order_only": c.FirstOrderOnly, "creator": c.Creator, "active": c.Active}
+}
+
+func canManageCodes(actor Actor) error {
+	if !auth.Can(actor.Role, auth.PermPriceChange) {
+		return problem(http.StatusForbidden, "FORBIDDEN", "Only owners and admins change prices and codes.")
+	}
+	return nil
+}
+
+// ListDiscountCodes answers every code, those on first, newest first.
+func (s *Service) ListDiscountCodes(ctx context.Context) ([]DiscountCode, error) {
+	rows, err := s.q.ListDiscountCodes(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list codes: %w", err)
+	}
+	out := make([]DiscountCode, 0, len(rows))
+	for _, r := range rows {
+		c := dbq.CatalogDiscountCode{ID: r.ID, Code: r.Code, Kind: r.Kind, Value: r.Value, AppliesTo: r.AppliesTo, MinOrderPaise: r.MinOrderPaise,
+			MaxUses: r.MaxUses, MaxPerPerson: r.MaxPerPerson, StartsAt: r.StartsAt, EndsAt: r.EndsAt, FirstOrderOnly: r.FirstOrderOnly,
+			Active: r.Active, Creator: r.Creator, Note: r.Note, Version: r.Version, UpdatedByName: r.UpdatedByName, UpdatedAt: r.UpdatedAt}
+		out = append(out, codeView(c, int(r.Targets)))
+	}
+	return out, nil
+}
+
+// GetDiscountCode answers one code with what it covers, named.
+func (s *Service) GetDiscountCode(ctx context.Context, id string) (DiscountCode, error) {
+	if !auth.IsUUID(id) {
+		return DiscountCode{}, notFound("code")
+	}
+	c, err := s.q.GetDiscountCode(ctx, id)
+	if noRows(err) {
+		return DiscountCode{}, notFound("code")
+	}
+	if err != nil {
+		return DiscountCode{}, err
+	}
+	return withTargets(ctx, s.q, c)
+}
+
+func withTargets(ctx context.Context, q *dbq.Queries, c dbq.CatalogDiscountCode) (DiscountCode, error) {
+	rows, err := q.DiscountCodeTargets(ctx, c.ID)
+	if err != nil {
+		return DiscountCode{}, fmt.Errorf("read what the code covers: %w", err)
+	}
+	out := codeView(c, len(rows))
+	out.Targets = make([]CodeTarget, 0, len(rows))
+	for _, r := range rows {
+		out.Targets = append(out.Targets, CodeTarget{ProductID: r.ProductID, VariantID: r.VariantID, ProductName: r.ProductName, VariantLabel: r.VariantLabel})
+	}
+	return out, nil
+}
+
+// checkTargets refuses a product that is gone or a size that is not the product's own.
+func checkTargets(ctx context.Context, q *dbq.Queries, targets []CodeTarget) error {
+	for i, t := range targets {
+		f := fmt.Sprintf("targets.%d", i)
+		if ok, err := q.ProductExists(ctx, t.ProductID); err != nil {
+			return err
+		} else if !ok {
+			return fieldProblem(f, "That product is not in Products any more.")
+		}
+		if t.VariantID == "" {
+			continue
+		}
+		if ok, err := q.VariantOfProduct(ctx, dbq.VariantOfProductParams{VariantID: t.VariantID, ProductID: t.ProductID}); err != nil {
+			return err
+		} else if !ok {
+			return fieldProblem(f, "That size is not one of the product's sizes.")
+		}
+	}
+	return nil
+}
+
+// SaveDiscountCode adds a code (id empty) or changes one over the version its editor read. Live at once.
+func (s *Service) SaveDiscountCode(ctx context.Context, actor Actor, id string, in DiscountInput) (DiscountCode, error) {
+	if err := canManageCodes(actor); err != nil {
+		return DiscountCode{}, err
+	}
+	in, bad := cleanCode(in)
+	if len(bad) > 0 {
+		return DiscountCode{}, fieldsProblem(bad)
+	}
+	if id != "" && !auth.IsUUID(id) {
+		return DiscountCode{}, notFound("code")
+	}
+	taken := fieldProblem("code", "Another code is already "+in.Code+".")
+	var maxUses *int32
+	if in.MaxUses != nil {
+		n := int32(*in.MaxUses) //nolint:gosec // checked by cleanCode
+		maxUses = &n
+	}
+	var creator *string
+	if in.Creator != "" {
+		creator = &in.Creator
+	}
+	var out DiscountCode
+	err := s.inTx(ctx, func(q *dbq.Queries) error {
+		self := id
+		if self == "" {
+			self = "00000000-0000-0000-0000-000000000000"
+		}
+		if t, err := q.DiscountCodeTaken(ctx, dbq.DiscountCodeTakenParams{Code: in.Code, ID: self}); err != nil {
+			return err
+		} else if t {
+			return taken
+		}
+		if err := checkTargets(ctx, q, in.Targets); err != nil {
+			return err
+		}
+		var row dbq.CatalogDiscountCode
+		var before map[string]any
+		if id == "" {
+			c, err := q.InsertDiscountCode(ctx, dbq.InsertDiscountCodeParams{Code: in.Code, Kind: in.Kind, Value: codeUnits(in.Value),
+				AppliesTo: in.AppliesTo, MinOrderPaise: in.MinOrderRupees * 100, MaxUses: maxUses, MaxPerPerson: int32(in.MaxPerPerson), //nolint:gosec // checked
+				StartsAt: in.StartsAt, EndsAt: in.EndsAt, FirstOrderOnly: in.FirstOrderOnly, Creator: creator, Note: in.Note, ByName: actor.Name})
+			if uniqueOn(err, "discount_codes_code_key") {
+				return taken // two saves of one code at once
+			}
+			if err != nil {
+				return fmt.Errorf("add code: %w", err)
+			}
+			row = c
+		} else {
+			old, err := q.LockDiscountCode(ctx, id)
+			if noRows(err) {
+				return notFound("code")
+			}
+			if err != nil {
+				return err
+			}
+			was, err := withTargets(ctx, q, old)
+			if err != nil {
+				return err
+			}
+			before = codeAudit(was)
+			c, err := q.UpdateDiscountCode(ctx, dbq.UpdateDiscountCodeParams{ID: id, Version: int32(in.Version), Code: in.Code, Kind: in.Kind, //nolint:gosec // a version is small
+				Value: codeUnits(in.Value), AppliesTo: in.AppliesTo, MinOrderPaise: in.MinOrderRupees * 100, MaxUses: maxUses,
+				MaxPerPerson: int32(in.MaxPerPerson), StartsAt: in.StartsAt, EndsAt: in.EndsAt, FirstOrderOnly: in.FirstOrderOnly, //nolint:gosec // checked
+				Creator: creator, Note: in.Note, ByName: actor.Name})
+			if noRows(err) {
+				return stale(old.Version)
+			}
+			if uniqueOn(err, "discount_codes_code_key") {
+				return taken
+			}
+			if err != nil {
+				return fmt.Errorf("save code: %w", err)
+			}
+			if err := q.ClearDiscountCodeTargets(ctx, id); err != nil {
+				return err
+			}
+			row = c
+		}
+		for _, t := range in.Targets {
+			var v *string
+			if t.VariantID != "" {
+				v = &t.VariantID
+			}
+			if err := q.AddDiscountCodeTarget(ctx, dbq.AddDiscountCodeTargetParams{CodeID: row.ID, ProductID: t.ProductID, VariantID: v}); err != nil {
+				return fmt.Errorf("save what the code covers: %w", err)
+			}
+		}
+		var err error
+		if out, err = withTargets(ctx, q, row); err != nil {
+			return err
+		}
+		action := audit.ActionDiscountCodeUpdated
+		if id == "" {
+			action = audit.ActionDiscountCodeCreated
+		}
+		return record(ctx, q, actor, action, audit.EntityDiscount, row.ID, before, codeAudit(out))
+	})
+	return out, err
+}
+
+// SetDiscountCodeActive switches a code on or off, at once. Never a delete: orders keep the code they used.
+func (s *Service) SetDiscountCodeActive(ctx context.Context, actor Actor, id string, active bool) (DiscountCode, error) {
+	if err := canManageCodes(actor); err != nil {
+		return DiscountCode{}, err
+	}
+	if !auth.IsUUID(id) {
+		return DiscountCode{}, notFound("code")
+	}
+	var out DiscountCode
+	err := s.inTx(ctx, func(q *dbq.Queries) error {
+		old, err := q.LockDiscountCode(ctx, id)
+		if noRows(err) {
+			return notFound("code")
+		}
+		if err != nil {
+			return err
+		}
+		if old.Active == active { // a second tap changes nothing and writes no second audit row
+			out, err = withTargets(ctx, q, old)
+			return err
+		}
+		c, err := q.SetDiscountCodeActive(ctx, dbq.SetDiscountCodeActiveParams{ID: id, Active: active, ByName: actor.Name})
+		if err != nil {
+			return err
+		}
+		if out, err = withTargets(ctx, q, c); err != nil {
+			return err
+		}
+		return record(ctx, q, actor, audit.ActionDiscountCodeSwitched, audit.EntityDiscount, id,
+			map[string]any{"redeem_code": old.Code, "active": old.Active}, map[string]any{"redeem_code": c.Code, "active": c.Active})
+	})
+	return out, err
+}

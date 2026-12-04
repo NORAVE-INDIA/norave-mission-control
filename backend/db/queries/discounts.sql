@@ -1,0 +1,64 @@
+-- Redeem codes (Phase 7, step 7a): made, changed and switched off by owners and admins; never deleted.
+
+-- name: ListDiscountCodes :many
+-- Every code, those on first, newest first, with how many products and sizes a chosen code covers.
+SELECT c.*, (SELECT count(*) FROM catalog.discount_code_targets t WHERE t.code_id = c.id)::int AS targets
+FROM catalog.discount_codes c
+ORDER BY c.active DESC, c.created_at DESC;
+
+-- name: GetDiscountCode :one
+SELECT * FROM catalog.discount_codes WHERE id = sqlc.arg(id)::uuid;
+
+-- name: LockDiscountCode :one
+SELECT * FROM catalog.discount_codes WHERE id = sqlc.arg(id)::uuid FOR UPDATE;
+
+-- name: DiscountCodeTaken :one
+SELECT EXISTS (SELECT 1 FROM catalog.discount_codes WHERE code = sqlc.arg(code)::text AND id <> sqlc.arg(id)::uuid) AS taken;
+
+-- name: InsertDiscountCode :one
+INSERT INTO catalog.discount_codes (code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at,
+  first_order_only, creator, note, created_by_name, updated_by_name)
+VALUES (sqlc.arg(code), sqlc.arg(kind), sqlc.arg(value), sqlc.arg(applies_to), sqlc.arg(min_order_paise), sqlc.narg(max_uses),
+  sqlc.arg(max_per_person), sqlc.narg(starts_at), sqlc.narg(ends_at), sqlc.arg(first_order_only), sqlc.narg(creator), sqlc.arg(note),
+  sqlc.arg(by_name), sqlc.arg(by_name))
+RETURNING *;
+
+-- name: UpdateDiscountCode :one
+-- Saves over the version the editor read; no row means someone else saved first.
+UPDATE catalog.discount_codes
+SET code = sqlc.arg(code), kind = sqlc.arg(kind), value = sqlc.arg(value), applies_to = sqlc.arg(applies_to),
+    min_order_paise = sqlc.arg(min_order_paise), max_uses = sqlc.narg(max_uses), max_per_person = sqlc.arg(max_per_person),
+    starts_at = sqlc.narg(starts_at), ends_at = sqlc.narg(ends_at), first_order_only = sqlc.arg(first_order_only),
+    creator = sqlc.narg(creator), note = sqlc.arg(note), updated_by_name = sqlc.arg(by_name), version = version + 1
+WHERE id = sqlc.arg(id)::uuid AND version = sqlc.arg(version)
+RETURNING *;
+
+-- name: SetDiscountCodeActive :one
+UPDATE catalog.discount_codes SET active = sqlc.arg(active), updated_by_name = sqlc.arg(by_name), version = version + 1
+WHERE id = sqlc.arg(id)::uuid
+RETURNING *;
+
+-- name: DiscountCodeTargets :many
+-- What a chosen code covers, named: the product, and the size or colour when it is one of them.
+SELECT t.product_id::text AS product_id, COALESCE(t.variant_id::text, '')::text AS variant_id, p.name::text AS product_name,
+       COALESCE(NULLIF(concat_ws(', ', NULLIF(v.size, ''), NULLIF(v.colour, '')), ''), v.sku, '')::text AS variant_label
+FROM catalog.discount_code_targets t
+JOIN catalog.products p ON p.id = t.product_id
+LEFT JOIN catalog.variants v ON v.id = t.variant_id
+WHERE t.code_id = sqlc.arg(code_id)::uuid
+ORDER BY lower(p.name), v.size NULLS FIRST, v.colour;
+
+-- name: ClearDiscountCodeTargets :exec
+DELETE FROM catalog.discount_code_targets WHERE code_id = sqlc.arg(code_id)::uuid;
+
+-- name: AddDiscountCodeTarget :exec
+INSERT INTO catalog.discount_code_targets (code_id, product_id, variant_id)
+VALUES (sqlc.arg(code_id)::uuid, sqlc.arg(product_id)::uuid, sqlc.narg(variant_id)::uuid)
+ON CONFLICT DO NOTHING;
+
+-- name: VariantOfProduct :one
+-- A chosen size must belong to the chosen product.
+SELECT EXISTS (SELECT 1 FROM catalog.variants WHERE id = sqlc.arg(variant_id)::uuid AND product_id = sqlc.arg(product_id)::uuid) AS ok;
+
+-- name: ProductExists :one
+SELECT EXISTS (SELECT 1 FROM catalog.products WHERE id = sqlc.arg(id)::uuid AND deleted_at IS NULL) AS ok;
