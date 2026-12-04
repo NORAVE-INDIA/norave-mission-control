@@ -95,6 +95,55 @@ func (q *Queries) DiscountCodeTargets(ctx context.Context, codeID string) ([]Dis
 	return items, nil
 }
 
+const discountPickable = `-- name: DiscountPickable :many
+SELECT p.id::text AS product_id, p.name::text AS product_name, v.id::text AS variant_id,
+       COALESCE(NULLIF(concat_ws(', ', NULLIF(v.size, ''), NULLIF(v.colour, '')), ''), v.sku)::text AS label,
+       COALESCE(ep.price_paise, v.price_paise, 0)::bigint AS price_paise
+FROM catalog.products p
+JOIN catalog.variants v ON v.product_id = p.id AND v.status = 'active'
+LEFT JOIN LATERAL catalog.effective_price(v.id, now()) AS ep(price_paise, mrp_paise, kind, starts_at, ends_at) ON true
+WHERE p.deleted_at IS NULL AND p.status <> 'archived'
+  AND ($1::text = '' OR p.name ILIKE '%' || $1::text || '%' OR v.sku ILIKE '%' || $1::text || '%')
+ORDER BY lower(p.name), p.id, v.position
+LIMIT 60
+`
+
+type DiscountPickableRow struct {
+	ProductID   string `json:"product_id"`
+	ProductName string `json:"product_name"`
+	VariantID   string `json:"variant_id"`
+	Label       string `json:"label"`
+	PricePaise  int64  `json:"price_paise"`
+}
+
+// Sizes to choose for a code: the product, its size or colour and today's price, found by name or SKU. Live and draft
+// products (a code can be made before a piece goes live); archived sizes and deleted products are left out.
+func (q *Queries) DiscountPickable(ctx context.Context, pattern string) ([]DiscountPickableRow, error) {
+	rows, err := q.db.Query(ctx, discountPickable, pattern)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DiscountPickableRow{}
+	for rows.Next() {
+		var i DiscountPickableRow
+		if err := rows.Scan(
+			&i.ProductID,
+			&i.ProductName,
+			&i.VariantID,
+			&i.Label,
+			&i.PricePaise,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getDiscountCode = `-- name: GetDiscountCode :one
 SELECT id, code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at, first_order_only, active, creator, note, version, created_by_name, updated_by_name, created_at, updated_at FROM catalog.discount_codes WHERE id = $1::uuid
 `

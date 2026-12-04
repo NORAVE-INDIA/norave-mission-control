@@ -1,0 +1,112 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
+
+import { apiGet, apiSend } from "@/lib/api/client";
+
+/** Redeem codes (Phase 7, step 7a): live when saved, switched off at once, never deleted. Value is whole percent or rupees. */
+export const codeTargetSchema = z.object({
+  product_id: z.string(),
+  variant_id: z.string().default(""),
+  product_name: z.string().default(""),
+  variant_label: z.string().default(""),
+});
+export type CodeTarget = z.infer<typeof codeTargetSchema>;
+
+export const discountCodeSchema = z.object({
+  id: z.string(),
+  code: z.string(),
+  kind: z.enum(["percent", "flat"]),
+  value: z.number(),
+  applies_to: z.enum(["all", "chosen"]),
+  target_count: z.number().default(0),
+  targets: z.array(codeTargetSchema).default([]),
+  min_order_rupees: z.number(),
+  max_uses: z.number().nullable(),
+  max_per_person: z.number(),
+  starts_at: z.string().nullable(),
+  ends_at: z.string().nullable(),
+  first_order_only: z.boolean(),
+  active: z.boolean(),
+  creator: z.string(),
+  note: z.string(),
+  version: z.number(),
+  updated_by_name: z.string(),
+  updated_at: z.string(),
+});
+export type DiscountCode = z.infer<typeof discountCodeSchema>;
+
+export type DiscountInput = Pick<
+  DiscountCode,
+  "code" | "kind" | "value" | "applies_to" | "min_order_rupees" | "max_uses" | "max_per_person" | "starts_at" | "ends_at" | "first_order_only" | "creator" | "note"
+> & { targets: Pick<CodeTarget, "product_id" | "variant_id">[]; version: number };
+
+export const pickSizeSchema = z.object({
+  product_id: z.string(),
+  product_name: z.string(),
+  variant_id: z.string(),
+  label: z.string(),
+  price_paise: z.number(),
+});
+export type PickSize = z.infer<typeof pickSizeSchema>;
+
+export const discountKeys = {
+  all: ["catalog", "discounts"] as const,
+  list: () => [...discountKeys.all, "list"] as const,
+  detail: (id: string) => [...discountKeys.all, "detail", id] as const,
+  pickable: (q: string) => [...discountKeys.all, "pickable", q] as const,
+};
+
+export function useDiscountCodes() {
+  return useQuery({
+    queryKey: discountKeys.list(),
+    queryFn: ({ signal }) => apiGet("/v1/discounts", z.object({ items: z.array(discountCodeSchema) }), signal),
+    staleTime: 30_000,
+  });
+}
+
+/** One code with what it covers, named. */
+export function useDiscountCode(id: string | null) {
+  return useQuery({
+    queryKey: discountKeys.detail(id ?? ""),
+    queryFn: ({ signal }) => apiGet(`/v1/discounts/${encodeURIComponent(id ?? "")}`, discountCodeSchema, signal),
+    enabled: Boolean(id),
+  });
+}
+
+/** Sizes to choose for a code, by product name or SKU. */
+export function useDiscountPickable(q: string, enabled: boolean) {
+  return useQuery({
+    queryKey: discountKeys.pickable(q),
+    queryFn: ({ signal }) => apiGet(`/v1/discounts/pickable?q=${encodeURIComponent(q)}`, z.object({ items: z.array(pickSizeSchema) }), signal),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+function keep(qc: ReturnType<typeof useQueryClient>, saved: DiscountCode) {
+  qc.setQueryData(discountKeys.detail(saved.id), saved);
+  qc.setQueryData<{ items: DiscountCode[] }>(discountKeys.list(), (old) =>
+    old ? { items: old.items.some((c) => c.id === saved.id) ? old.items.map((c) => (c.id === saved.id ? saved : c)) : [saved, ...old.items] } : old,
+  );
+  void qc.invalidateQueries({ queryKey: discountKeys.list() });
+}
+
+/** Makes a code (no id) or saves one over the version the editor read. */
+export function useSaveDiscountCode() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: DiscountInput & { id?: string }) =>
+      id ? apiSend("PUT", `/v1/discounts/${encodeURIComponent(id)}`, body, discountCodeSchema) : apiSend("POST", "/v1/discounts", body, discountCodeSchema),
+    onSuccess: (saved) => keep(qc, saved),
+  });
+}
+
+/** Switches a code on or off, at once. */
+export function useSetDiscountCodeActive() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, active }: { id: string; active: boolean }) =>
+      apiSend("POST", `/v1/discounts/${encodeURIComponent(id)}/active`, { active }, discountCodeSchema),
+    onSuccess: (saved) => keep(qc, saved),
+  });
+}

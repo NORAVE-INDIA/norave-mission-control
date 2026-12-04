@@ -62,3 +62,17 @@ SELECT EXISTS (SELECT 1 FROM catalog.variants WHERE id = sqlc.arg(variant_id)::u
 
 -- name: ProductExists :one
 SELECT EXISTS (SELECT 1 FROM catalog.products WHERE id = sqlc.arg(id)::uuid AND deleted_at IS NULL) AS ok;
+
+-- name: DiscountPickable :many
+-- Sizes to choose for a code: the product, its size or colour and today's price, found by name or SKU. Live and draft
+-- products (a code can be made before a piece goes live); archived sizes and deleted products are left out.
+SELECT p.id::text AS product_id, p.name::text AS product_name, v.id::text AS variant_id,
+       COALESCE(NULLIF(concat_ws(', ', NULLIF(v.size, ''), NULLIF(v.colour, '')), ''), v.sku)::text AS label,
+       COALESCE(ep.price_paise, v.price_paise, 0)::bigint AS price_paise
+FROM catalog.products p
+JOIN catalog.variants v ON v.product_id = p.id AND v.status = 'active'
+LEFT JOIN LATERAL catalog.effective_price(v.id, now()) AS ep(price_paise, mrp_paise, kind, starts_at, ends_at) ON true
+WHERE p.deleted_at IS NULL AND p.status <> 'archived'
+  AND (sqlc.arg(pattern)::text = '' OR p.name ILIKE '%' || sqlc.arg(pattern)::text || '%' OR v.sku ILIKE '%' || sqlc.arg(pattern)::text || '%')
+ORDER BY lower(p.name), p.id, v.position
+LIMIT 60;

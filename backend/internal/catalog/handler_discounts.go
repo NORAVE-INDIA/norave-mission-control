@@ -85,3 +85,14 @@ func (h *handler) setDiscountCodeActive(w http.ResponseWriter, r *http.Request) 
 	}
 	httpapi.JSON(w, http.StatusOK, c)
 }
+
+func (h *handler) discountPickable(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := deadline(r)
+	defer cancel()
+	items, err := h.s.DiscountPickable(ctx, r.URL.Query().Get("q"))
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]any{"items": items})
+}

@@ -370,3 +370,29 @@ func (s *Service) SetDiscountCodeActive(ctx context.Context, actor Actor, id str
 	})
 	return out, err
 }
+
+// PickSize is a size to choose for a code, with today's price for the live example.
+type PickSize struct {
+	ProductID   string `json:"product_id"`
+	ProductName string `json:"product_name"`
+	VariantID   string `json:"variant_id"`
+	Label       string `json:"label"`
+	PricePaise  int64  `json:"price_paise"`
+}
+
+// DiscountPickable finds sizes by product name or SKU for a code to cover (catalog.view).
+func (s *Service) DiscountPickable(ctx context.Context, q string) ([]PickSize, error) {
+	q = strings.TrimSpace(q)
+	if len([]rune(q)) > 100 {
+		return nil, fieldProblem("q", "Search with up to 100 characters.")
+	}
+	rows, err := s.q.DiscountPickable(ctx, strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q))
+	if err != nil {
+		return nil, fmt.Errorf("find sizes for a code: %w", err)
+	}
+	out := make([]PickSize, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, PickSize{ProductID: r.ProductID, ProductName: r.ProductName, VariantID: r.VariantID, Label: r.Label, PricePaise: r.PricePaise})
+	}
+	return out, nil
+}

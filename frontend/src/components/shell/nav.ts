@@ -133,7 +133,8 @@ export const NAV: NavGroup[] = [
       { title: "Delivery", icon: Truck, href: "/orders/delivery", permission: "orders.view" },
       // Help with this order (S10a1-3): the shoppers' tickets with their one month clock.
       { title: "Complaints", icon: LifeBuoy, href: "/complaints", permission: "support.view" },
-      { title: "Discounts", icon: BadgePercent },
+      // Redeem codes (Phase 7): every role reads, owners and admins change.
+      { title: "Discounts", icon: BadgePercent, href: "/discounts", permission: "catalog.view", keywords: ["codes", "coupons", "redeem", "creators"] },
     ],
   },
   {
