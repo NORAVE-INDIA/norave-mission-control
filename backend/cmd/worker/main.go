@@ -26,6 +26,8 @@ var jobs = map[string]func(ctx context.Context) error{
 	"orphan_check":  orphanCheckJob,
 	"media_cleanup": mediaCleanupJob,
 	"bill_cleanup":  billCleanupJob,
+	// razorpay_settlements reads Razorpay's payouts and their rows (Phase 10).
+	"razorpay_settlements": razorpaySettlementsJob,
 	// price_switch moves live prices when a scheduled price starts or a sale ends. outbox_dispatch sends the
 	// store calls that are waiting (retries included) and removes sent rows older than 30 days.
 	"price_switch":    priceSwitchJob,

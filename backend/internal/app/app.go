@@ -29,6 +29,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/partners"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/payouts"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/returns"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/seller"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
@@ -80,8 +81,12 @@ type Params struct {
 	// points at a fake store.
 	Store *outbox.Client
 	// InvoiceFiles and InvoiceMailer replace where printed invoices are kept and how they are emailed (tests only).
-	InvoiceFiles  invoice.Files
-	InvoiceMailer func(context.Context) (invoice.Mailer, error)
+	InvoiceFiles invoice.Files
+	// PayoutsBaseURL and PayoutsKeys point Razorpay payouts at a fake Razorpay with fake keys (tests only), so tests
+	// never read or write the real Razorpay keys.
+	PayoutsBaseURL string
+	PayoutsKeys    payouts.Keys
+	InvoiceMailer  func(context.Context) (invoice.Mailer, error)
 	// TeamMailer replaces how invite links are emailed (tests only).
 	TeamMailer func(context.Context) (team.Mailer, error)
 	// AuthMailer replaces how forgot password links are emailed (tests only).
@@ -294,6 +299,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 			expenseSvc.WithFiles(p.Media.Private())
 		}
 		expenses.Routes(r, expenseSvc)
+		// Razorpay payouts (Phase 10): its record of money paid into the bank, read with the saved live keys.
+		payouts.Routes(r, payoutsService(p))
 		invoice.Routes(r, invoiceSvc)
 		returns.Routes(r, returns.NewService(p.Pool, p.Now), stepUp)
 		delivery.Routes(r, delivery.NewService(p.Pool))

@@ -1363,6 +1363,47 @@ type FinancePartnerSet struct {
 	UpdatedAt *time.Time `json:"updated_at"`
 }
 
+type FinanceRazorpayPayout struct {
+	ID          string    `json:"id"`
+	Mode        string    `json:"mode"`
+	AmountPaise int64     `json:"amount_paise"`
+	Status      string    `json:"status"`
+	Utr         string    `json:"utr"`
+	CreatedAt   time.Time `json:"created_at"`
+	FetchedAt   time.Time `json:"fetched_at"`
+}
+
+type FinanceRazorpayRow struct {
+	Mode           string     `json:"mode"`
+	Type           string     `json:"type"`
+	EntityID       string     `json:"entity_id"`
+	DebitPaise     int64      `json:"debit_paise"`
+	CreditPaise    int64      `json:"credit_paise"`
+	AmountPaise    int64      `json:"amount_paise"`
+	FeePaise       int64      `json:"fee_paise"`
+	TaxPaise       int64      `json:"tax_paise"`
+	Settled        bool       `json:"settled"`
+	SettlementID   *string    `json:"settlement_id"`
+	SettlementUtr  string     `json:"settlement_utr"`
+	OrderID        string     `json:"order_id"`
+	PaymentID      string     `json:"payment_id"`
+	Method         string     `json:"method"`
+	CreatedAt      time.Time  `json:"created_at"`
+	SettledAt      *time.Time `json:"settled_at"`
+	ReviewedByName *string    `json:"reviewed_by_name"`
+	ReviewedAt     *time.Time `json:"reviewed_at"`
+	FetchedAt      time.Time  `json:"fetched_at"`
+}
+
+type FinanceRazorpaySync struct {
+	ID            int32      `json:"id"`
+	FirstLiveOkAt *time.Time `json:"first_live_ok_at"`
+	LastOkAt      *time.Time `json:"last_ok_at"`
+	LastTryAt     *time.Time `json:"last_try_at"`
+	LastProblem   string     `json:"last_problem"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
 type FinanceSellerProfile struct {
 	ID             string    `json:"id"`
 	Version        int32     `json:"version"`
