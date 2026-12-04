@@ -15,9 +15,9 @@ func TestPartnersHTTP(t *testing.T) {
 	e := newEnv(t)
 	owner, admin, editor, viewer := e.join(auth.RoleOwner), e.join(auth.RoleAdmin), e.join(auth.RoleEditor), e.join(auth.RoleViewer)
 	t.Cleanup(func() {
-		// The test's people stop being partners, so the development database's partner set is left as it found it.
-		_, _ = e.mig.Exec(context.Background(), `UPDATE finance.partners SET active = false, share_bp = 0, left_at = now()
-		  WHERE active AND staff_user_id = ANY($1::uuid[])`, []string{owner.id, editor.id, admin.id})
+		// The test's partner rows go entirely (as the test's people do), so the development database's Partners page is
+		// left as it was found, with no "Partners before" from tests.
+		_, _ = e.mig.Exec(context.Background(), `DELETE FROM finance.partners WHERE staff_user_id = ANY($1::uuid[])`, []string{owner.id, editor.id, admin.id})
 	})
 
 	perms := func(p *person) []string {
