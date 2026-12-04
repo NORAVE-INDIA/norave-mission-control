@@ -215,9 +215,11 @@ var kinds = []kind{
 		rows, err := q.NewsPeopleForgotten(ctx, dbq.NewsPeopleForgottenParams{Since: a.since, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
 		for _, r := range rows {
-			line := "A customer asked to be forgotten: their account and details were removed"
+			// The time tells two requests apart; nothing else about the person is known any more.
+			when := r.At.In(ist).Format("2 Jan, 3:04\u00a0PM") // the time never splits from its PM
+			line := "A customer asked to be forgotten on " + when + ": their account and details were removed"
 			if r.Outcome == "anonymised" {
-				line = "A customer asked to be forgotten: their details were removed, their orders stay for GST"
+				line = "A customer asked to be forgotten on " + when + ": their details were removed, their orders stay for GST"
 			}
 			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
 		}
