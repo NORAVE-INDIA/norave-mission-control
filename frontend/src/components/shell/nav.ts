@@ -1,46 +1,4 @@
-import {
-  Activity,
-  Aperture,
-  BadgePercent,
-  Bot,
-  Boxes,
-  FileText,
-  Filter,
-  Footprints,
-  Hammer,
-  Handshake,
-  Images,
-  KeyRound,
-  Landmark,
-  Layers,
-  LayoutDashboard,
-  LifeBuoy,
-  ListChecks,
-  MapPinned,
-  Megaphone,
-  Menu,
-  Package,
-  Palette,
-  PanelsTopLeft,
-  Plug,
-  Radio,
-  ReceiptText,
-  Ruler,
-  ScanBarcode,
-  ScrollText,
-  ShoppingBag,
-  ShoppingBasket,
-  Stamp,
-  Star,
-  Store,
-  TrendingUp,
-  Truck,
-  type LucideIcon,
-  UserCog,
-  UserRound,
-  Wallet,
-  Wrench,
-} from "lucide-react";
+import { Activity, Aperture, BadgePercent, Banknote, Bot, Boxes, FileText, Filter, Footprints, Hammer, Handshake, Images, KeyRound, Landmark, Layers, LayoutDashboard, LifeBuoy, ListChecks, type LucideIcon, MapPinned, Megaphone, Menu, Package, Palette, PanelsTopLeft, Plug, Radio, ReceiptText, Ruler, ScanBarcode, ScrollText, ShoppingBag, ShoppingBasket, Stamp, Star, Store, TrendingUp, Truck, UserCog, UserRound, Wallet, Wrench } from "lucide-react";
 
 import type { Permission } from "@/features/auth/api/schemas";
 
@@ -148,6 +106,8 @@ export const NAV: NavGroup[] = [
       // Partners (Phase 9a): owners, admins, finance and every partner read; only the owner changes them.
       { title: "Partners", icon: Handshake, href: "/partners", permission: "expenses.view", keywords: ["shares", "split", "owners"] },
       { title: "GST returns", icon: Landmark, href: "/invoices/gst-returns", permission: "invoices.view" },
+      // Razorpay payouts (Phase 10): the money Razorpay pays into the bank, matched to orders.
+      { title: "Razorpay payouts", icon: Banknote, href: "/payouts", permission: "money.view", keywords: ["settlements", "razorpay", "payouts", "bank", "fees"] },
     ],
   },
   {

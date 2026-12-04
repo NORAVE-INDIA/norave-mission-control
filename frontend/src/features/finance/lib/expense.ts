@@ -63,26 +63,8 @@ export function gstOf(x: { cgst_paise: number; sgst_paise: number; igst_paise: n
   return x.cgst_paise + x.sgst_paise + x.igst_paise + x.cess_paise;
 }
 
-const monthFmt = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
-
-/** "2026-12" as "December 2026". */
-export function monthLabel(m: string): string {
-  const [y, mo] = m.split("-").map(Number);
-  return monthFmt.format(new Date(Date.UTC(y, mo - 1, 15)));
-}
-
-/** The month before or after "2026-12". */
-export function shiftMonth(m: string, by: number): string {
-  const [y, mo] = m.split("-").map(Number);
-  const d = new Date(Date.UTC(y, mo - 1 + by, 15));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
-/** This month in IST, written 2026-12. */
-export function thisMonth(now = new Date()): string {
-  const ist = new Date(now.getTime() + 330 * 60_000);
-  return `${ist.getUTCFullYear()}-${String(ist.getUTCMonth() + 1).padStart(2, "0")}`;
-}
+// The month helpers live in lib/month (shared with Razorpay payouts); kept here too for the expense screens' imports.
+export { monthLabel, shiftMonth, thisMonth } from "@/lib/month";
 
 /**
  * The server's weights for splitting again by shares an expense first split by amounts (expenses.amountWeights): the

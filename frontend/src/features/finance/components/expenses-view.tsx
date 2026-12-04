@@ -1,10 +1,11 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Plus, ReceiptIndianRupee } from "lucide-react";
+import { Plus, ReceiptIndianRupee } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
+import { MonthStepper } from "@/components/shared/month-stepper";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { DetailSheet } from "@/components/shared/detail-sheet";
 import { dayLabel } from "@/components/shared/date-field";
@@ -24,7 +25,7 @@ import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { type ExpenseLine, type ExpenseList, useExpense, useExpenses } from "../api/expenses";
-import { monthLabel, shiftMonth, thisMonth } from "../lib/expense";
+import { monthLabel, thisMonth } from "../lib/expense";
 import { BalancesView } from "./balances-view";
 import { ExpenseSheet } from "./expense-sheet";
 
@@ -203,22 +204,7 @@ export function ExpensesView() {
         <BalancesView mayRecord={mayAdd} />
       ) : (
         <>
-          <div className="mb-4 flex items-center gap-2">
-            <Button type="button" variant="outline" className="size-11 sm:size-9" aria-label="The month before" onClick={() => go({ month: shiftMonth(month, -1), page: "" })}>
-              <ChevronLeft aria-hidden strokeWidth={1.5} />
-            </Button>
-            <p className="min-w-40 text-center font-display text-lg" aria-live="polite">
-              {monthLabel(month)}
-            </p>
-            <Button type="button" variant="outline" className="size-11 sm:size-9" aria-label="The month after" disabled={month >= now} onClick={() => go({ month: shiftMonth(month, 1), page: "" })}>
-              <ChevronRight aria-hidden strokeWidth={1.5} />
-            </Button>
-            {month !== now ? (
-              <Button type="button" variant="link" className="h-11 px-2 sm:h-9" onClick={() => go({ month: "", page: "" })}>
-                This month
-              </Button>
-            ) : null}
-          </div>
+          <MonthStepper month={month} onChange={(m) => go({ month: m, page: "" })} />
           {list.isPending || pastEnd ? (
             <ExpensesSkeleton />
           ) : list.error ? (
