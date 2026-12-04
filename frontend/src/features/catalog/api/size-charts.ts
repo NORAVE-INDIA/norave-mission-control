@@ -54,7 +54,13 @@ export function useSaveSizeChart() {
   return useMutation({
     mutationFn: ({ id, ...body }: SizeChartInput & { id?: string }) =>
       id ? apiSend("PUT", `/v1/size-charts/${encodeURIComponent(id)}`, body, sizeChartSchema) : apiSend("POST", "/v1/size-charts", body, sizeChartSchema),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: sizeChartKeys.all }),
+    onSuccess: (saved) => {
+      // The list shows the saved chart at once (a new card closes on save), then reads the counts again.
+      qc.setQueryData<{ items: SizeChart[] }>(sizeChartKeys.list(), (old) =>
+        old ? { items: [...old.items.filter((c) => c.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)) } : old,
+      );
+      void qc.invalidateQueries({ queryKey: sizeChartKeys.all });
+    },
   });
 }
 
@@ -62,6 +68,9 @@ export function useDeleteSizeChart() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => apiSend("DELETE", `/v1/size-charts/${encodeURIComponent(id)}`, undefined, noContent),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: sizeChartKeys.all }),
+    onSuccess: (_, id) => {
+      qc.setQueryData<{ items: SizeChart[] }>(sizeChartKeys.list(), (old) => (old ? { items: old.items.filter((c) => c.id !== id) } : old));
+      void qc.invalidateQueries({ queryKey: sizeChartKeys.all });
+    },
   });
 }

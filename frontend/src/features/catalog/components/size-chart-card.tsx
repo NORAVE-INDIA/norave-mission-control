@@ -27,7 +27,7 @@ import {
 } from "../lib/size-chart";
 
 const LABEL = "text-[0.6875rem] tracking-[0.18em] text-muted-foreground uppercase";
-const CELL = "h-11 min-w-24 text-base sm:h-9 sm:text-sm";
+const CELL = "h-11 min-w-28 text-base sm:h-9 sm:text-sm";
 
 const draftOf = (c: SizeChart): ChartDraft => ({ name: c.name, kind: c.kind, columns: c.columns, rows: c.rows, note: c.note });
 
@@ -216,7 +216,8 @@ function ChartTable({ draft, errors, disabled, onChange, label }: TableProps) {
       <p id={label} className={LABEL}>
         Table
       </p>
-      <div className="overflow-x-auto border border-border">
+      {/* relative: the hidden column label is placed inside this box, so it never widens the page. */}
+      <div className="relative overflow-x-auto border border-border">
         <table aria-labelledby={label} className="w-full border-collapse text-sm">
           <thead>
             <tr>
