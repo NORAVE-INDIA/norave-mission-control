@@ -1,6 +1,6 @@
 # Expenses and partners
 
-Phase 9 (plan: `norave-workspace/08-strategy/tech/PHASE-9-EXPENSES-PLAN.md`). Every expense is the company's and is split between the partners. This page grows with each step; 9a (partners) is built.
+Phase 9 (plan: `norave-workspace/08-strategy/tech/PHASE-9-EXPENSES-PLAN.md`). Every expense is the company's and is split between the partners. This page grows with each step; 9a (partners) and 9b (expenses by hand) are built.
 
 ## Partners (9a)
 
@@ -11,6 +11,18 @@ Phase 9 (plan: `norave-workspace/08-strategy/tech/PHASE-9-EXPENSES-PLAN.md`). Ev
 - **Pieces:** migration `00064_partners.sql` (`finance.partners`, `finance.partner_set` with `revision` and `equal`), queries `db/queries/finance_partners.sql`, `internal/finance/split` (the split, pure Go: largest remainder, odd paise in the partners' order), `internal/finance/partners` (service and routes `GET /v1/partners`, `PUT /v1/partners`), screen `frontend/src/features/finance/components/partners-view.tsx`, page `/partners`.
 - **Tests:** `split_test.go` (the parts always add up on 20,000 random splits), `TestExpensePermissions`, `TestPartnersHTTP` (owner with a fresh code, admin refused, a partner who is an editor gains and loses expenses at once, a stale page, shares not adding up, a disabled partner kept, the audit log), `partners-view.test.tsx`.
 
+## Expenses by hand (9b)
+
+- **What a team member sees:** Money, Expenses. A month at a time (arrows, "This month"), with tiles for what was spent, the GST on the bills, the asking partner's own share (partners only) and how many. Below: search (who was paid, close spellings too, bill number or an amount like ₹2,950), category and partner filters, the list (cards on a phone) and pages. The month, filters, search, page and the open expense live in the address, so a link or the search bar opens them. A month still to come falls back to this month; a page past the end goes back to the first.
+- **Adding one:** the day, category, who was paid, what for, the amount, how it was paid, who paid (the company or a partner; a partner adding one defaults to themselves), and, when the bill shows GST, the seller's GSTIN, bill number and date, and its taxable value with CGST and SGST or IGST (the parts must add to what was paid, give or take ₹1). The split shows each partner's part as it will be saved: **by shares** (equal by head, or the shares on Partners), **by percent** (must add to 100) or **by amount** (must add to the total). Whether its GST may be claimed back follows the category (Government and filings, Food and refreshments are not).
+- **A split never moves.** Shares are saved with the expense. A new expense sends the partners' revision it split by; if the owner changed the partners meanwhile it is refused, the form reads the new shares, says so, and the next tap saves. Editing splits between the partners it was saved with; one first split by amounts splits again by those amounts' proportions (scaled to a hundred million parts, the same on the screen and the server).
+- **The same bill twice** (same GSTIN and bill number, any letter case) asks first: "Save it again anyway" or "Open the one saved". Two saves of one bill at once wait on a lock, so the second always sees the first.
+- **Who changes what:** owners, admins and finance change any expense; a partner without money rights changes only the ones they added or paid, and reads the rest with the reason said in the footer. Non partners without `expenses.view` see neither the page, the menu item nor search results. Every add, change and delete is in the audit log. A save over a change made since (another tab, another person) is refused and says to reopen.
+- **Delete** needs a reason, keeps the expense readable ("Deleted by QA Owner on 5 Dec 2026: Entered twice") and takes it out of the list, the tiles and search.
+- **Pieces:** migration `00065_expenses.sql` (`finance.expense_categories`, `finance.expenses`, `finance.expense_shares`, deferred checks that shares add to the total, no DELETE), queries `db/queries/finance_expenses.sql` and `SearchExpenses` in `search.sql`, `internal/finance/expenses` (types, service, routes `GET/POST /v1/expenses`, `GET/PUT /v1/expenses/{id}`, `POST /v1/expenses/{id}/delete`), search through `FindAs` (role and partner), screens `frontend/src/features/finance/components/expenses-view.tsx`, `expense-sheet.tsx`, `expense-split.tsx`, the split preview in `features/finance/lib/expense.ts` (the server's split, in BigInt), page `/expenses`.
+- **Tests:** `expenses_test.go` (field rules, every split mode and refusal including values that would wrap int64, amount search text, re-split weights), `split_test.go` (wrapping weights refused), `TestExpensesHTTP` (partner editor adds, equal split, the same bill twice in any case, partners changed, finance splits by amounts, a partner refused on someone else's, stale version, month search and tiles, search bar for a partner editor and not a viewer, delete with reason and audit), `expense.test.ts` (the preview equals the server's split), `expense-sheet.test.tsx` (typed split, one save on a double tap, the duplicate question, read only reasons).
+- **Not in 9b:** the place of supply and reverse charge have no field yet (kept as saved); bills attached come in 9c, balances and settle up in 9d.
+
 ## Next
 
-9b expenses by hand, 9c bills attached, 9d balances and settle up, 9e reading the bill (waits for the owner's choice of service).
+9c bills attached, 9d balances and settle up, 9e reading the bill (waits for the owner's choice of service).
