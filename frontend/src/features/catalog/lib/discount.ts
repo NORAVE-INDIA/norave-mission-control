@@ -21,6 +21,32 @@ export function codeLimits(c: Pick<DiscountCode, "max_uses" | "max_per_person">)
   return `${c.max_uses === null ? "No limit" : `Up to ${c.max_uses} uses`}, ${c.max_per_person} for each person`;
 }
 
+/** How often a code was used (paid orders, not cancelled or refunded), against its limit when it has one. */
+export function codeUses(c: Pick<DiscountCode, "uses" | "max_uses">): string {
+  if (c.uses === 0) return c.max_uses === null ? "Not used yet" : `Not used yet, ${c.max_uses} allowed`;
+  const times = c.uses === 1 ? "once" : `${c.uses} times`;
+  return c.max_uses === null ? `Used ${times}` : `Used ${c.uses} of ${c.max_uses}`;
+}
+
+/** One creator with their codes, however their name was typed on each, and what the codes brought in. */
+export type Creator = { name: string; codes: DiscountCode[]; uses: number; salesPaise: number | null };
+
+/** The creators named on codes, most used first; sales only when the list carries money (roles that see it). */
+export function creatorsOf(codes: DiscountCode[]): Creator[] {
+  const by = new Map<string, Creator>();
+  for (const c of codes) {
+    const name = c.creator.trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    const row = by.get(key) ?? { name, codes: [], uses: 0, salesPaise: null };
+    row.codes.push(c);
+    row.uses += c.uses;
+    if (typeof c.sales_paise === "number") row.salesPaise = (row.salesPaise ?? 0) + c.sales_paise;
+    by.set(key, row);
+  }
+  return [...by.values()].sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name));
+}
+
 /** Where a code stands now: off, not started, ended or on. */
 export function codeState(c: Pick<DiscountCode, "active" | "starts_at" | "ends_at">, now: Date): { label: string; on: boolean } {
   if (!c.active) return { label: "Off", on: false };

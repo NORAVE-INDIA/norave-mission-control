@@ -14,7 +14,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/client";
 
 import { type CodeTarget, type DiscountCode, type DiscountInput, useSaveDiscountCode, useSetDiscountCodeActive } from "../api/discounts";
-import { codeState, exampleLine } from "../lib/discount";
+import { NewsPart } from "@/features/news/components/news-bits";
+import { formatPaise } from "@/lib/money";
+
+import { codeState, codeUses, exampleLine } from "../lib/discount";
 import { PickSizesDialog } from "./pick-sizes-dialog";
 
 type Draft = Omit<DiscountInput, "targets" | "version"> & { targets: CodeTarget[] };
@@ -132,6 +135,15 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
           <p role="alert" className="text-sm text-danger">{stale ? "Someone else changed this code. Close it and open it again to see their changes." : errorMessage(save.error)}</p>
         ) : null}
         {toggle.error ? <p role="alert" className="text-sm text-danger">{errorMessage(toggle.error)}</p> : null}
+        {code ? (
+          // How often it was used (Phase 7e): where the dots for a code nearly used up or a creator's use land.
+          <NewsPart row={code.id} part="uses" className="grid gap-1 border border-border p-3">
+            <p className="text-sm text-foreground">{codeUses(code)}</p>
+            <p className="text-xs text-muted-foreground">
+              {typeof code.sales_paise === "number" ? `Paid orders with it came to ${formatPaise(code.sales_paise)}, after refunds.` : "Counted from paid orders, after refunds."}
+            </p>
+          </NewsPart>
+        ) : null}
         <FormField id="code-text" label="Code" error={fields.code} hint="What shoppers type, like WELCOME10. Letters, numbers and dashes.">
           <Input {...fieldProps("code-text", fields.code, true)} value={draft.code} autoComplete="off" spellCheck={false} maxLength={24}
             onChange={(e) => set("code", e.target.value.toUpperCase())} className="h-11 font-mono tracking-wide sm:h-9" />

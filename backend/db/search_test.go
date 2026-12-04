@@ -131,7 +131,7 @@ func TestSearchDatabase(t *testing.T) {
 	})
 	foundCode, foundCreator := false, false
 	for _, g := range svc.Find(ctx, "viewer", strings.ToLower(codeText)).Groups {
-		if h := has(g.Hits, codeID); g.Kind == "codes" && h != nil && h.Href == "/discounts?code="+codeID && strings.HasPrefix(h.Subtitle, "10 percent off") {
+		if h := has(g.Hits, codeID); g.Kind == "codes" && h != nil && h.Href == "/discounts?code="+codeID && strings.HasPrefix(h.Subtitle, "10% off") {
 			foundCode = true
 		}
 	}

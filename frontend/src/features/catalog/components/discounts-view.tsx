@@ -3,15 +3,19 @@
 import { BadgePercent, Plus } from "lucide-react";
 import { useState } from "react";
 
+import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { EmptyState } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
+import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
+import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
 import { errorMessage } from "@/lib/api/client";
 
 import { type DiscountCode, useDiscountCode, useDiscountCodes } from "../api/discounts";
-import { codeCovers, codeGives, codeLimits, codeState } from "../lib/discount";
+import { codeCovers, codeGives, codeLimits, codeState, codeUses } from "../lib/discount";
+import { CreatorsView } from "./creators-view";
 import { DiscountSheet } from "./discount-sheet";
 
 function StateCell({ code }: { code: DiscountCode }) {
@@ -20,10 +24,20 @@ function StateCell({ code }: { code: DiscountCode }) {
 }
 
 const COLUMNS: Column<DiscountCode>[] = [
-  { id: "code", header: "Code", cell: (c) => <span className="font-mono text-sm tracking-wide text-foreground">{c.code}</span> },
+  {
+    id: "code",
+    header: "Code",
+    cell: (c) => (
+      <span className="inline-flex items-center gap-2 font-mono text-sm tracking-wide text-foreground">
+        {c.code}
+        <RowDot tab="/discounts" row={c.id} />
+      </span>
+    ),
+  },
   { id: "gives", header: "Gives", cell: (c) => <span className="text-sm">{codeGives(c)}</span> },
   { id: "covers", header: "Covers", cell: (c) => <span className="text-sm">{codeCovers(c)}</span> },
   { id: "limits", header: "Limits", cell: (c) => <span className="text-sm">{codeLimits(c)}</span> },
+  { id: "uses", header: "Used", cell: (c) => <span className="text-sm tabular-nums">{codeUses(c)}</span> },
   { id: "state", header: "Now", cell: (c) => <StateCell code={c} /> },
   { id: "creator", header: "Creator", cell: (c) => <span className="text-sm">{c.creator || "The house"}</span> },
 ];
@@ -33,11 +47,14 @@ function CodeCard({ code, onOpen }: { code: DiscountCode; onOpen: () => void }) 
   return (
     <button type="button" onClick={onOpen} className="grid w-full gap-1 text-left">
       <span className="flex items-baseline justify-between gap-3">
-        <span className="font-mono text-sm tracking-wide text-foreground">{code.code}</span>
+        <span className="inline-flex items-center gap-2 font-mono text-sm tracking-wide text-foreground">
+          {code.code}
+          <RowDot tab="/discounts" row={code.id} />
+        </span>
         <StateCell code={code} />
       </span>
       <span className="text-sm text-foreground">{codeGives(code)}, {codeCovers(code).toLowerCase()}</span>
-      <span className="text-xs text-muted-foreground">{codeLimits(code)}{code.creator ? `, ${code.creator}` : ""}</span>
+      <span className="text-xs text-muted-foreground">{codeUses(code)}{code.creator ? `, ${code.creator}` : ""}</span>
     </button>
   );
 }
@@ -46,36 +63,55 @@ function CodeCard({ code, onOpen }: { code: DiscountCode; onOpen: () => void }) 
  * A code opened from the list: read again with what it covers, named, then edited. Keyed by the code only, so
  * switching it on or off (a new version) keeps what is typed and the next save goes over the new version.
  */
-function OpenCode({ id, editable, onClose }: { id: string; editable: boolean; onClose: () => void }) {
+function OpenCode({ id, listed, editable, onClose }: { id: string; listed?: DiscountCode; editable: boolean; onClose: () => void }) {
   const detail = useDiscountCode(id);
   if (!detail.data) return null;
-  return <DiscountSheet key={detail.data.id} code={detail.data} open editable={editable} onOpenChange={(o) => !o && onClose()} />;
+  // Uses and sales come with the list; the code itself is read again with what it covers.
+  const code = { ...detail.data, uses: listed?.uses ?? 0, sales_paise: listed?.sales_paise };
+  return <DiscountSheet key={code.id} code={code} open editable={editable} onOpenChange={(o) => !o && onClose()} />;
 }
 
+const VIEWS = [
+  { value: "codes", label: "Codes" },
+  { value: "creators", label: "Creators" },
+] as const;
+
 /**
- * Discounts (Phase 7, step 7a): redeem codes, a percent or an amount off the pieces they cover. Live when saved,
- * switched off at once, never deleted. Owners and admins change them; everyone else reads.
+ * Discounts (Phase 7, steps 7a and 7e): redeem codes, a percent or an amount off the pieces they cover, with how often
+ * each was used; and Creators, the people codes are made for. Live when saved, switched off at once, never deleted.
+ * Owners and admins change them; everyone else reads. The open code and the view live in the address, so search can
+ * open them and Back works.
  */
 export function DiscountsView() {
   const { can } = useSession();
   const editable = can("price.change");
+  const money = can("money.view");
   const codes = useDiscountCodes();
-  const [open, setOpen] = useState<string | null>(null);
+  const { params, go } = useListParams();
+  const open = params.get("code");
+  const view = params.get("view") === "creators" ? "creators" : "codes";
+  const only = params.get("creator") ?? "";
+  const setOpen = (id: string | null) => go({ code: id ?? "" });
   const [making, setMaking] = useState(0);
+  const items = codes.data?.items ?? [];
   return (
     <>
       <PageHeader
         title="Discounts"
         description="Codes shoppers type in the bag or arrive with in a link. A code is live as soon as it is saved, and stops the moment it is switched off."
         action={
-          editable ? (
-            <Button type="button" className="h-11 gap-2 sm:h-9" onClick={() => setMaking((n) => n + 1)}>
-              <Plus aria-hidden strokeWidth={1.5} />
-              New code
-            </Button>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            <MarkAllSeen tab="/discounts" />
+            {editable ? (
+              <Button type="button" className="h-11 gap-2 sm:h-9" onClick={() => setMaking((n) => n + 1)}>
+                <Plus aria-hidden strokeWidth={1.5} />
+                New code
+              </Button>
+            ) : null}
+          </div>
         }
       />
+      <ChoiceToggle label="Show" options={VIEWS} value={view} onChange={(v) => go({ view: v === "codes" ? "" : v, creator: "" })} className="mb-4 max-w-xs" />
       {!editable ? <p className="mb-4 text-sm text-muted-foreground">Only owners and admins change prices and codes.</p> : null}
       {codes.isPending ? (
         <div className="border border-border">
@@ -83,14 +119,19 @@ export function DiscountsView() {
         </div>
       ) : codes.error ? (
         <p role="alert" className="text-sm text-danger">{errorMessage(codes.error)}</p>
+      ) : view === "creators" ? (
+        <CreatorsView codes={items} money={money} only={only} onOpen={setOpen} onShowAll={() => go({ creator: "" })} />
       ) : codes.data.items.length === 0 ? (
         <div className="border border-border">
           <EmptyState icon={BadgePercent} title="No codes yet" text={editable ? "Make the first with New code: a percent or an amount off, for every product or chosen ones." : "Codes appear here once an owner or admin makes one."} />
         </div>
       ) : (
-        <EntityTable label="Codes" columns={COLUMNS} rows={codes.data.items} rowKey={(c) => c.id} renderCard={(c) => <CodeCard code={c} onOpen={() => setOpen(c.id)} />} onRowClick={(c) => setOpen(c.id)} />
+        <>
+          <NewsElsewhere tab="/discounts" shown={items.map((c) => c.id)} onOpen={setOpen} />
+          <EntityTable label="Codes" columns={COLUMNS} rows={codes.data.items} rowKey={(c) => c.id} renderCard={(c) => <CodeCard code={c} onOpen={() => setOpen(c.id)} />} onRowClick={(c) => setOpen(c.id)} />
+        </>
       )}
-      {open ? <OpenCode id={open} editable={editable} onClose={() => setOpen(null)} /> : null}
+      {open ? <OpenCode id={open} listed={items.find((c) => c.id === open)} editable={editable} onClose={() => setOpen(null)} /> : null}
       {making > 0 ? <DiscountSheet key={`new-${making}`} code={null} open editable={editable} onOpenChange={(o) => !o && setMaking(0)} /> : null}
     </>
   );

@@ -32,6 +32,9 @@ export const discountCodeSchema = z.object({
   version: z.number(),
   updated_by_name: z.string(),
   updated_at: z.string(),
+  // Paid orders with the code, not cancelled or refunded (Phase 7e); what they came to, only for roles that see money.
+  uses: z.number().default(0),
+  sales_paise: z.number().nullable().optional(),
 });
 export type DiscountCode = z.infer<typeof discountCodeSchema>;
 

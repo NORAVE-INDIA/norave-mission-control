@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals());
 const saved: DiscountCode = {
   id: "d1", code: "WELCOME10", kind: "percent", value: 10, applies_to: "all", target_count: 0, targets: [], min_order_rupees: 0,
   max_uses: null, max_per_person: 1, starts_at: null, ends_at: null, first_order_only: false, active: true, creator: "",
-  note: "", version: 1, updated_by_name: "QA Owner", updated_at: "2026-12-05T00:00:00Z",
+  note: "", version: 1, updated_by_name: "QA Owner", updated_at: "2026-12-05T00:00:00Z", uses: 0,
 };
 
 function show(ui: React.ReactNode, answer: (body: Record<string, unknown>) => [number, unknown] = () => [201, saved]) {

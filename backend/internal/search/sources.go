@@ -224,10 +224,10 @@ func findCodes(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
 	return out, nil
 }
 
-// codeGives is what a code takes off, in words: "10 percent off" or "₹200 off".
+// codeGives is what a code takes off, as Discounts says it: "10% off" or "₹200 off".
 func codeGives(kind string, value int64) string {
 	if kind == "percent" {
-		return strconv.FormatInt(value/100, 10) + " percent off"
+		return strconv.FormatInt(value/100, 10) + "% off"
 	}
 	return catalog.FormatRupees(value) + " off"
 }
