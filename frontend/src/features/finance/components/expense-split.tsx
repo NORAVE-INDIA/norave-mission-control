@@ -56,7 +56,7 @@ export function ExpenseSplit({ total, mode, onMode, people, sharesNote, typed, o
   return (
     <fieldset className="grid gap-3" disabled={disabled}>
       <legend className="mb-2 text-sm">Split between the partners</legend>
-      <ChoiceToggle label="How to split it" options={MODES} value={mode} onChange={onMode} />
+      <ChoiceToggle label="How to split it" options={MODES} value={mode} onChange={onMode} className="grid-cols-3" itemClassName="px-3" />
       {mode === "shares" && people.length > 0 ? <p className="text-xs text-muted-foreground">{sharesNote}</p> : null}
       <ul className="grid gap-1" aria-label="Each partner's part">
         {people.map((p, i) => (

@@ -263,6 +263,8 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
           </FormField>
         </div>
         <div className="grid gap-2">
+          {/* Seen above the choice; the choice itself is named for screen readers. */}
+          <p aria-hidden className="text-sm">Who paid</p>
           <ChoiceToggle label="Who paid" options={PAID_BY} value={draft.paid_by} onChange={(v) => set("paid_by", v)} />
           {draft.paid_by === "partner" ? (
             <FormField id="exp-payer" label="The partner who paid" error={fields.paid_by_partner} hint="What they paid is owed back to them by the others.">
@@ -273,7 +275,8 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
         <div className="grid gap-3 border-t border-border pt-4">
           <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
             The bill shows GST
-            <Switch checked={draft.hasGst} onCheckedChange={(v) => set("hasGst", v)} />
+            {/* The switch does not follow the fieldset, so it is locked here too. */}
+            <Switch checked={draft.hasGst} disabled={!editable || save.isPending} onCheckedChange={(v) => set("hasGst", v)} />
           </label>
           {draft.hasGst ? (
             <>
@@ -289,7 +292,10 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
               <FormField id="exp-billdate" label="Date on the bill" error={fields.bill_date}>
                 <DateField id="exp-billdate" label="Date on the bill" value={draft.bill_date} max={todayIst()} clearable placeholder="Same day" onChange={(v) => set("bill_date", v)} invalid={Boolean(fields.bill_date)} />
               </FormField>
-              <ChoiceToggle label="The bill's GST" options={GST_KINDS} value={draft.gstKind} onChange={(v) => set("gstKind", v)} />
+              <div className="grid gap-2">
+                <p aria-hidden className="text-sm">The bill's GST</p>
+                <ChoiceToggle label="The bill's GST" options={GST_KINDS} value={draft.gstKind} onChange={(v) => set("gstKind", v)} />
+              </div>
               <div className="grid gap-4 sm:grid-cols-3">
                 <FormField id="exp-taxable" label="Taxable value" error={fields.taxable_paise}>
                   <PriceInput id="exp-taxable" value={draft.taxable} onChange={(v) => set("taxable", v)} className="h-11 sm:h-9" />

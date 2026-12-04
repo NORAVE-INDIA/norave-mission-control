@@ -23,6 +23,7 @@ func TestClean(t *testing.T) {
 		"no day":                   {func(in *Input) { in.ExpenseDate = "" }, "expense_date"},
 		"a day to come":            {func(in *Input) { in.ExpenseDate = "2026-12-09" }, "expense_date"},
 		"no vendor":                {func(in *Input) { in.VendorName = "  " }, "vendor_name"},
+		"no category":              {func(in *Input) { in.CategoryID = "" }, "category_id"},
 		"a wrong GSTIN":            {func(in *Input) { in.VendorGSTIN = "27AAPFU0939F1ZX" }, "vendor_gstin"},
 		"no amount":                {func(in *Input) { in.TotalPaise = 0 }, "total_paise"},
 		"paid by no partner":       {func(in *Input) { in.PaidBy = "partner" }, "paid_by_partner"},

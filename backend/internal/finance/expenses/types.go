@@ -230,6 +230,10 @@ func clean(in Input, now time.Time) (Input, map[string]string) {
 	if len([]rune(out.Notes)) > maxNotes {
 		bad["notes"] = fmt.Sprintf("Keep it to %d letters.", maxNotes)
 	}
+	// Said with the other fields, so an empty form names every gap at once (the service checks the category is real).
+	if strings.TrimSpace(in.CategoryID) == "" {
+		bad["category_id"] = "Choose a category."
+	}
 	if !payModes[in.PaymentMode] {
 		bad["payment_mode"] = "Choose how it was paid."
 	}

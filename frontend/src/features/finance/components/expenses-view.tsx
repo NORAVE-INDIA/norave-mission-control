@@ -178,7 +178,7 @@ export function ExpensesView() {
           </Button>
         ) : null}
       </div>
-      {list.isPending ? (
+      {list.isPending || pastEnd ? (
         <ExpensesSkeleton />
       ) : list.error ? (
         <div className="grid gap-3">
@@ -193,7 +193,7 @@ export function ExpensesView() {
         <div className={cn("transition-opacity duration-150", list.isPlaceholderData && "opacity-60")}>
           <MonthTiles list={list.data} />
           <div className="mb-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_14rem_12rem] md:items-end">
-            <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search expenses" placeholder="Who was paid, bill number or amount" className="min-w-0" />
+            <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search expenses" placeholder="Who was paid, bill or amount" className="min-w-0" />
             <PxSelect
               label="Category"
               value={category}
