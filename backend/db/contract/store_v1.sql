@@ -76,6 +76,18 @@ CREATE TABLE commerce.cancel_requests (
   note text
 );
 
+CREATE TABLE commerce.consents (
+  id uuid,
+  customer_id uuid,
+  channel text,
+  yes boolean,
+  place text,
+  words text,
+  list_kind text,
+  list_id uuid,
+  at timestamp with time zone
+);
+
 CREATE TABLE commerce.customer_identities (
   id uuid,
   customer_id uuid,
@@ -112,7 +124,9 @@ CREATE TABLE commerce.customers (
   contact_ok_at timestamp with time zone,
   photo_url text,
   signup_page text,
-  signup_at timestamp with time zone
+  signup_at timestamp with time zone,
+  offers_ok boolean,
+  offers_ok_at timestamp with time zone
 );
 
 CREATE TABLE commerce.list_joins (

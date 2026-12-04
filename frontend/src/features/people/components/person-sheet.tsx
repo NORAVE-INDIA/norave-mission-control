@@ -21,6 +21,7 @@ import type { Join, PersonVisit } from "../api/schemas";
 import { REMOVED_TEXT, signupText, whoText } from "../lib/people";
 import { AccountPart } from "./account-part";
 import { ActivityPart } from "./activity-part";
+import { ChoicesPart } from "./choices-part";
 import { OrdersPart } from "./orders-part";
 import { Fact } from "./fact";
 
@@ -110,6 +111,7 @@ export function PersonSheet({ id, onClose }: { id: string | null; onClose: () =>
             {detail.data?.account ? <AccountPart personId={person.id} name={person.name || person.email} account={detail.data.account} /> : null}
             {detail.data ? <OrdersPart orders={detail.data.orders} /> : null}
             {detail.data ? <ActivityPart activity={detail.data.activity} /> : null}
+            {detail.data ? <ChoicesPart choices={detail.data.choices} /> : null}
             <div className="border-b border-border p-4 sm:p-5">
               <h3 className="flex items-center gap-2 mb-1 text-sm font-medium text-foreground"><TitleIcon icon={ListChecks} />Lists</h3>
               {person.signup_page ? <p className="text-sm text-foreground">{signupText(person.signup_page)}</p> : null}

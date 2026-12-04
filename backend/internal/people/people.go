@@ -97,6 +97,29 @@ type PersonDetail struct {
 	Activity    Activity      `json:"activity"`
 	Visits      []PersonVisit `json:"visits"`
 	Orders      PersonOrders  `json:"orders"`
+	Choices     Choices       `json:"choices"`
+}
+
+// Choices is what a person chose to hear about (Phase 6a), read only: nobody in Mission Control changes a shopper's
+// choice. History is their choice record, newest first (at most 50): every yes and no with the words they were shown.
+type Choices struct {
+	NewBatches   bool       `json:"new_batches"`
+	NewBatchesAt *time.Time `json:"new_batches_at"`
+	Offers       bool       `json:"offers"`
+	OffersAt     *time.Time `json:"offers_at"`
+	History      []Choice   `json:"history"`
+}
+
+// Choice is one yes or no. Channel is new_batches, offers or list (a Notify me yes for ListName only); place is
+// account, welcome, notify or signup.
+type Choice struct {
+	ID       string    `json:"id"`
+	Channel  string    `json:"channel"`
+	Yes      bool      `json:"yes"`
+	Place    string    `json:"place"`
+	Words    string    `json:"words"`
+	ListName string    `json:"list_name"`
+	At       time.Time `json:"at"`
 }
 
 // PersonOrders is what a person bought (S9a-4e): how many real orders they paid for, what they spent (paid totals
@@ -366,9 +389,29 @@ func (s *Service) Get(ctx context.Context, actor Actor, full, money bool, id str
 		return PersonDetail{}, err
 	}
 	out.ContactOKAt = timeOrNil(r.ContactOkAt)
+	if out.Choices, err = s.choicesOf(ctx, r); err != nil {
+		return PersonDetail{}, err
+	}
 	for _, v := range visits {
 		out.Visits = append(out.Visits, PersonVisit{ID: v.ID, StartedAt: utcOf(v.StartedAt), LastAt: utcOf(v.LastAt),
 			Source: campaignOr(v.Source, v.Campaign), City: v.City, Device: v.Device, LandingPath: v.LandingPath, Pages: int(v.Pages)})
+	}
+	return out, nil
+}
+
+// choicesOf reads what the person chose and their choice record.
+func (s *Service) choicesOf(ctx context.Context, r dbq.PeopleGetRow) (Choices, error) {
+	rows, err := s.q.PeopleChoices(ctx, r.ID)
+	if err != nil {
+		return Choices{}, fmt.Errorf("read the choices of the person: %w", err)
+	}
+	out := Choices{NewBatches: r.NewBatches, Offers: r.OffersOk, OffersAt: timeOrNil(r.OffersOkAt), History: make([]Choice, 0, len(rows))}
+	if r.NewBatches {
+		out.NewBatchesAt = timeOrNil(r.NewBatchesAt)
+	}
+	for _, k := range rows {
+		out.History = append(out.History, Choice{ID: k.ID, Channel: k.Channel, Yes: k.Yes, Place: k.Place, Words: k.Words,
+			ListName: k.ListName, At: utcOf(k.At)})
 	}
 	return out, nil
 }

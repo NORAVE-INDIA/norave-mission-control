@@ -99,6 +99,28 @@ export const personOrdersSchema = z.object({
 });
 export type PersonOrders = z.infer<typeof personOrdersSchema>;
 
+/** What a person chose to hear about and their choice record, newest first (Phase 6a). Read only. */
+export const choicesSchema = z.object({
+  new_batches: z.boolean().default(false),
+  new_batches_at: when,
+  offers: z.boolean().default(false),
+  offers_at: when,
+  history: z
+    .array(
+      z.object({
+        id: z.string(),
+        channel: z.enum(["new_batches", "offers", "list"]),
+        yes: z.boolean(),
+        place: z.enum(["account", "welcome", "notify", "signup"]),
+        words: z.string(),
+        list_name: text,
+        at: z.string(),
+      }),
+    )
+    .default([]),
+});
+export type Choices = z.infer<typeof choicesSchema>;
+
 export const personDetailSchema = z.object({
   person: personSchema,
   contact_ok_at: when,
@@ -106,6 +128,7 @@ export const personDetailSchema = z.object({
   activity: activitySchema.default({ visits: 0, last_seen_at: null, pages: 0, products: [] }),
   visits: z.array(personVisitSchema).default([]),
   orders: personOrdersSchema.default({ count: 0, spent_paise: null, recent: [] }),
+  choices: choicesSchema.default({ new_batches: false, new_batches_at: null, offers: false, offers_at: null, history: [] }),
 });
 
 export const accountCountsSchema = z.object({ total: z.number(), today: z.number() });

@@ -757,6 +757,18 @@ type CommerceCancelRequest struct {
 	Note        *string            `json:"note"`
 }
 
+type CommerceConsent struct {
+	ID         *string            `json:"id"`
+	CustomerID *string            `json:"customer_id"`
+	Channel    *string            `json:"channel"`
+	Yes        *bool              `json:"yes"`
+	Place      *string            `json:"place"`
+	Words      *string            `json:"words"`
+	ListKind   *string            `json:"list_kind"`
+	ListID     *string            `json:"list_id"`
+	At         pgtype.Timestamptz `json:"at"`
+}
+
 type CommerceCustomer struct {
 	ID              *string            `json:"id"`
 	Email           string             `json:"email"`
@@ -775,6 +787,8 @@ type CommerceCustomer struct {
 	PhotoUrl        *string            `json:"photo_url"`
 	SignupPage      *string            `json:"signup_page"`
 	SignupAt        pgtype.Timestamptz `json:"signup_at"`
+	OffersOk        *bool              `json:"offers_ok"`
+	OffersOkAt      pgtype.Timestamptz `json:"offers_ok_at"`
 }
 
 type CommerceCustomerIdentity struct {
