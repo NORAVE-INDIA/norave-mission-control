@@ -28,13 +28,17 @@ export function HandheldScanner() {
         return;
       }
       const { code } = readBarcode(digits);
+      const target = currentScanTarget();
+      // An open scanner (packing, Stock in, a count) reads every scan, a bad one too, and says what is wrong itself.
+      if (target) {
+        target(code || digits);
+        return;
+      }
       if (!code) {
         openSearch({ text: digits, note: "That scan is not a barcode Mission Control reads. Check the label, or search by name." });
         return;
       }
-      const target = currentScanTarget();
-      if (target) target(code);
-      else openSearch({ code });
+      openSearch({ code });
     };
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true });

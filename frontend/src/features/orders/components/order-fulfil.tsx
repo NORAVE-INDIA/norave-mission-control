@@ -129,6 +129,7 @@ function PackStep({ order, allowed, onDone, box, setBox }: { order: OrderDetail;
     const next = { ...countsRef.current, [l.id]: n };
     countsRef.current = next;
     setCounts(next);
+    setSaid(null); // the last scan's words no longer fit after a count by hand or Start again
   };
   const submit = () => {
     setErrors({});
@@ -144,7 +145,12 @@ function PackStep({ order, allowed, onDone, box, setBox }: { order: OrderDetail;
     <div className="grid gap-3">
       {order.address?.note ? <p className="border-l-2 border-foreground pl-3 text-sm text-foreground">From the shopper: {order.address.note}</p> : null}
       <Note>
-        {scanning ? "Scan each piece as it goes into the box, with a handheld scanner or Scan. A wrong size is stopped before the box closes." : "Tick each piece as it goes into the box."} Mark packed opens when every piece is in.
+        {!allowed
+          ? "Each piece is checked as it goes into the box, by scanning or ticking it."
+          : scanning
+            ? "Scan each piece as it goes into the box, with a handheld scanner or Scan. A wrong size is stopped before the box closes."
+            : "Tick each piece as it goes into the box."}{" "}
+        Mark packed opens when every piece is in.
       </Note>
       <Note>{order.is_test ? "This is a test order, so packing gives a test copy of its invoice, never an invoice number." : "Mark packed also issues the order's GST invoice, dated today, to go inside the parcel."}</Note>
       {allowed && scanning ? (

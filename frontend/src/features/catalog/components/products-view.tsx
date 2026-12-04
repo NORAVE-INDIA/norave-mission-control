@@ -111,6 +111,7 @@ export function ProductsView() {
   return (
     <>
       <PageHeader title="Products" description="Everything the store sells. A product shows on the store once it is published." action={<span className="flex flex-wrap items-center gap-2"><MarkAllSeen tab="/products" />{stockInButton}{countButton}{newButton}</span>} />
+      {!stockInButton ? <p className="-mt-3 mb-4 text-sm text-muted-foreground">Stock in and stock counts are done by owners, admins and operations.</p> : null}
       {stockInButton ? <StockInDialog open={stockIn} onClose={() => setStockIn(false)} onDone={showNotice} /> : null}
       {countButton ? <StockInDialog mode="count" open={counting} onClose={() => setCounting(false)} onDone={showNotice} /> : null}
       <ProductsToolbar filters={filters} onChange={change} />

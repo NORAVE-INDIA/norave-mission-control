@@ -1,6 +1,6 @@
 "use client";
 
-import { CornerDownRight, ScanBarcode, Search as SearchIcon, type LucideIcon } from "lucide-react";
+import { CornerDownRight, ScanBarcode, Search as SearchIcon, X, type LucideIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -183,6 +183,15 @@ export function SearchBar() {
               aria-label="Scan a barcode"
             >
               <ScanBarcode aria-hidden className="size-5" strokeWidth={1.5} />
+            </button>
+            {/* A visible way out: Esc works too, but a phone has no Esc and no hint. */}
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="inline-flex size-11 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
+              aria-label="Close search"
+            >
+              <X aria-hidden className="size-5" strokeWidth={1.5} />
             </button>
           </div>
           <p role="status" aria-live="polite" className={cn("px-4 text-sm text-foreground", said && "border-b border-border py-3")}>
