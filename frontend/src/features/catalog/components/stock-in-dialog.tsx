@@ -271,7 +271,7 @@ function CountCompare({ rows, notScanned, onNone, disabled }: CompareProps) {
       {rows.map((r) => (
         <li key={r.variant_id} className="grid gap-0.5 px-3 py-2">
           <span className="flex items-baseline justify-between gap-3">
-            <span className="truncate text-sm text-foreground">{`${r.product_name}, ${r.size}`}</span>
+            <span className="text-sm break-words text-foreground">{`${r.product_name}, ${r.size}`}</span>
             <span className={cn("shrink-0 text-sm tabular-nums", r.change === 0 ? "text-muted-foreground" : "text-foreground")}>
               {r.change === 0 ? "Matches" : `${r.on_hand} to ${r.counted} (${r.change > 0 ? "+" : ""}${r.change})`}
             </span>
@@ -285,7 +285,7 @@ function CountCompare({ rows, notScanned, onNone, disabled }: CompareProps) {
         {notScanned.map((o) => (
           <li key={o.variant_id} className="flex items-center justify-between gap-3 px-3 py-2">
             <span className="grid min-w-0">
-              <span className="truncate text-sm text-foreground">{`${o.product_name}, ${o.size}`}</span>
+              <span className="text-sm break-words text-foreground">{`${o.product_name}, ${o.size}`}</span>
               <span className="text-xs text-muted-foreground">{`Not scanned. Mission Control has ${o.on_hand}.`}</span>
             </span>
             <Button type="button" variant="outline" className="h-11 shrink-0 px-3 sm:h-9" disabled={disabled} onClick={() => onNone(o)}>
@@ -307,7 +307,7 @@ const CountRow = memo(function CountRow({ item, disabled, onChange }: RowProps) 
   return (
     <li className="flex items-center justify-between gap-3 px-3 py-2">
       <span className="grid min-w-0">
-        <span className="truncate text-sm text-foreground">{name}</span>
+        <span className="text-sm break-words text-foreground">{name}</span>
         <span className="truncate font-mono text-xs text-muted-foreground">{item.sku}</span>
       </span>
       <span className="flex items-center gap-1">
