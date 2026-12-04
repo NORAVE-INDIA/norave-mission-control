@@ -42,6 +42,7 @@ import { ReadinessPanel } from "./readiness-panel";
 import { RestoreDialog } from "./restore-dialog";
 import { SaveBar } from "./save-bar";
 import { SectionRail } from "./section-nav";
+import { FitSection } from "./fit-section";
 import { SeoSection } from "./seo-section";
 import { StorySection } from "./story-section";
 import { StarButton } from "./star-button";
@@ -204,6 +205,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
           <ProductBatchesSection productId={product.id} productName={product.name} live={product.status === "active"} deleted={!!product.deleted_at} />
           <SeoSection productId={product.id} disabled={sectionsOff} />
           <StorySection product={product} disabled={sectionsOff} />
+          <FitSection disabled={sectionsOff} />
           <LegalSection product={product} disabled={sectionsOff} />
           <AmazonSection productId={product.id} disabled={sectionsOff} />
         </div>

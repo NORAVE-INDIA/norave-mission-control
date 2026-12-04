@@ -11,6 +11,7 @@ export const SECTIONS = [
   { id: "batches", label: "Batches" },
   { id: "seo", label: "SEO" },
   { id: "story", label: "Details and questions" },
+  { id: "fit", label: "Size and fit" },
   { id: "legal", label: "Tax and legal" },
   { id: "amazon", label: "Amazon" },
 ] as const;
@@ -27,6 +28,7 @@ const CODE_SECTION: Record<string, SectionId> = {
   NO_STOCK: "stock",
   NO_SEO_DESCRIPTION: "seo",
   NO_DETAILS: "story",
+  NO_SIZE_CHART: "fit",
   NO_DESCRIPTION: "basics",
   NO_HSN: "legal",
   NO_GST_RATE: "legal",
