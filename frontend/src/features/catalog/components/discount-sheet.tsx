@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { DateTimeField } from "@/components/shared/date-time-field";
@@ -70,6 +70,8 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [picking, setPicking] = useState(false);
   const save = useSaveDiscountCode();
+  // A double click sends one save: the second click lands before the button turns to Saving.
+  const saving = useRef(false);
   const toggle = useSetDiscountCodeActive();
   const fields = save.error instanceof ApiError ? (save.error.fields ?? {}) : {};
   // Someone else saved first: said in words, since its only field (the current version) is not one on the form.
@@ -80,6 +82,8 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
   const state = code ? codeState(code, new Date()) : null;
 
   const submit = () => {
+    if (saving.current) return;
+    saving.current = true;
     const body: DiscountInput & { id?: string } = {
       ...draft,
       code: draft.code.trim().toUpperCase(),
@@ -87,7 +91,13 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
       version: code?.version ?? 0,
       id: code?.id,
     };
-    save.mutate(body, { onSuccess: () => onOpenChange(false) });
+    save.mutate(body, {
+      // A saved sheet closes, so it never saves again; after a refusal the next tap may.
+      onSuccess: () => onOpenChange(false),
+      onError: () => {
+        saving.current = false;
+      },
+    });
   };
 
   return (

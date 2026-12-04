@@ -31,8 +31,9 @@ describe("a redeem code", () => {
     await user.clear(screen.getByLabelText("Percent off"));
     await user.type(screen.getByLabelText("Percent off"), "15");
     expect(screen.getByText("A ₹2,499 piece becomes ₹2,125.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Make code" }));
+    await user.dblClick(screen.getByRole("button", { name: "Make code" }));
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(calls.filter((c) => c.init.method === "POST")).toHaveLength(1);
     const body = JSON.parse(String(calls.find((c) => c.init.method === "POST")?.init.body));
     expect(body).toMatchObject({ code: "WELCOME10", kind: "percent", value: 15, applies_to: "all", targets: [], version: 0 });
   });
