@@ -124,7 +124,9 @@ func TestSearchDatabase(t *testing.T) {
 	  VALUES ($1, 'hats', '["Size"]', 'Test', 'Test') RETURNING id::text`, "test-chart "+word).Scan(&chart); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = mig.Exec(context.Background(), `DELETE FROM catalog.size_charts WHERE id = $1::uuid`, chart) })
+	t.Cleanup(func() {
+		_, _ = mig.Exec(context.Background(), `DELETE FROM catalog.size_charts WHERE id = $1::uuid`, chart)
+	})
 	for _, g := range svc.Find(ctx, "viewer", "chart "+strings.ToLower(word)).Groups {
 		if g.Kind == "size_charts" {
 			if h := has(g.Hits, chart); h != nil && h.Href == "/size-charts" && h.Subtitle == "Not linked to a product yet" {
