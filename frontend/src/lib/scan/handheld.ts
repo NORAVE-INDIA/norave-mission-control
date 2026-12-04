@@ -1,6 +1,7 @@
 /**
  * Handheld scanners (USB or Bluetooth) type the digits very fast and press Enter (Phase 1). A person never types 8 or more
- * digits that fast, so speed alone tells a scan from typing; a slow key starts over.
+ * digits that fast, so speed alone tells a scan from typing; a slow key starts over. A printed invoice's own barcode
+ * types its number, like NRV/26-27/00001 (3c1).
  */
 
 /** Longest gap between two digits of one scan. Scanners send a key every few milliseconds. */
@@ -9,9 +10,11 @@ export const SCAN_GAP_MS = 40;
 export const SCAN_END_MS = 100;
 const MIN_DIGITS = 8;
 const MAX_DIGITS = 14;
+/** An invoice number as the series writes it: two to four letters, the financial year, five digits. */
+const INVOICE_NUMBER = /^[A-Z]{2,4}\/\d{2}-\d{2}\/\d{5}$/;
 
 export type HandheldReader = {
-  /** One key as typed, with its event time. Answers the digits when this key ends a scan. */
+  /** One key as typed, with its event time. Answers the digits, or an invoice number, when this key ends a scan. */
   key: (key: string, at: number) => string | null;
 };
 
@@ -23,11 +26,15 @@ export function createHandheldReader(): HandheldReader {
       const gap = at - last;
       last = at;
       if (key === "Enter") {
-        const done = digits.length >= MIN_DIGITS && digits.length <= MAX_DIGITS && gap <= SCAN_END_MS ? digits : null;
+        const code = /^\d+$/.test(digits) && digits.length >= MIN_DIGITS && digits.length <= MAX_DIGITS;
+        const done = gap <= SCAN_END_MS && (code || INVOICE_NUMBER.test(digits)) ? digits : null;
         digits = "";
         return done;
       }
-      if (!/^\d$/.test(key)) {
+      // The scanner holds Shift for the capitals of an invoice number; Shift alone is not a key of the scan.
+      if (key === "Shift") return null;
+      key = key.toUpperCase();
+      if (!/^[\dA-Z/-]$/.test(key)) {
         digits = "";
         return null;
       }

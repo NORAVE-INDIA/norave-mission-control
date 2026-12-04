@@ -78,4 +78,29 @@ func TestSearchDatabase(t *testing.T) {
 	if got := svc.Find(ctx, "owner", "%_").Groups; len(got) != 0 {
 		t.Errorf("LIKE wildcards were not escaped: %+v", got)
 	}
+
+	// Invoices (Phase 3, step 3c1): by reference and by a misspelt buyer, never for a role without invoices.view.
+	var inv string
+	if err := mc.QueryRow(ctx, `INSERT INTO finance.invoices (created_by_name, updated_by_name, buyer_name, reference)
+	  VALUES ('Test', 'Test', $1, $2) RETURNING id::text`, word+" Traders", "REF-"+word).Scan(&inv); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = mc.Exec(context.Background(), `DELETE FROM finance.invoices WHERE id = $1::uuid`, inv) })
+	invoices := func(role, q string) []search.Hit {
+		for _, g := range svc.Find(ctx, role, q).Groups {
+			if g.Kind == "invoices" {
+				return g.Hits
+			}
+		}
+		return nil
+	}
+	if h := has(invoices("owner", "ref-"+strings.ToLower(word)), inv); h == nil || h.Href != "/invoices/"+inv || h.Title != "Draft invoice" {
+		t.Errorf("an invoice was not found by its reference: %+v", h)
+	}
+	if has(invoices("owner", misspelt[:len(misspelt)-6]+" tradrs"), inv) == nil {
+		t.Error("a misspelt buyer did not find the invoice")
+	}
+	if has(invoices("editor", "REF-"+word), inv) != nil {
+		t.Error("an editor (no invoices.view) found an invoice")
+	}
 }

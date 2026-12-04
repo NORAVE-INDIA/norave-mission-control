@@ -11,6 +11,63 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const searchInvoices = `-- name: SearchInvoices :many
+SELECT i.id::text AS id, COALESCE(i.number, '')::text AS number, i.status, i.buyer_name, COALESCE(i.reference, '')::text AS reference,
+       i.total_paise, i.invoice_date
+FROM finance.invoices i
+WHERE i.number ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR i.reference ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR i.buyer_name ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR word_similarity($2::text, i.buyer_name) >= 0.5
+ORDER BY (i.number = $2::text) DESC, (i.status = 'issued') DESC, i.created_at DESC
+LIMIT $3::int
+`
+
+type SearchInvoicesParams struct {
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchInvoicesRow struct {
+	ID          string      `json:"id"`
+	Number      string      `json:"number"`
+	Status      string      `json:"status"`
+	BuyerName   string      `json:"buyer_name"`
+	Reference   string      `json:"reference"`
+	TotalPaise  int64       `json:"total_paise"`
+	InvoiceDate pgtype.Date `json:"invoice_date"`
+}
+
+// Invoices by number (a scanned invoice, or part of one), reference or buyer (Phase 3, step 3c1). Issued ones first.
+func (q *Queries) SearchInvoices(ctx context.Context, arg SearchInvoicesParams) ([]SearchInvoicesRow, error) {
+	rows, err := q.db.Query(ctx, searchInvoices, arg.Pattern, arg.Q, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchInvoicesRow{}
+	for rows.Next() {
+		var i SearchInvoicesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Status,
+			&i.BuyerName,
+			&i.Reference,
+			&i.TotalPaise,
+			&i.InvoiceDate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchOrders = `-- name: SearchOrders :many
 SELECT o.id::text AS id, o.number, o.status, o.total_paise, o.created_at,
        CASE WHEN $1::bool THEN COALESCE(o.ship_name, '') ELSE '' END::text AS shopper,

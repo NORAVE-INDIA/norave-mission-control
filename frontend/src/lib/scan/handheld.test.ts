@@ -46,6 +46,23 @@ describe("handheld scanner", () => {
     expect(r.key("Enter", at + 5)).toBeNull();
   });
 
+  it("reads a printed invoice's number, with the Shift its capitals need", () => {
+    const r = createHandheldReader();
+    let at = 0;
+    for (const k of "NRV/26-27/00001") {
+      if (/[A-Z]/.test(k)) r.key("Shift", (at += 2));
+      r.key(k, (at += 5));
+    }
+    expect(r.key("Enter", at + 5)).toBe("NRV/26-27/00001");
+    expect(type("nrv/26-27/00001", 0, 5)).toBe("NRV/26-27/00001");
+  });
+
+  it("never counts letters that are not an invoice number, or one typed by hand", () => {
+    expect(type("ABCDEFGHIJ", 0, 5)).toBeNull();
+    expect(type("NRV/26-27/0001", 0, 5)).toBeNull();
+    expect(type("NRV/26-27/00001", 0, 120)).toBeNull();
+  });
+
   it("sends a scan to the newest open reader", () => {
     const got: string[] = [];
     const popA = pushScanTarget((c) => got.push(`a${c}`));

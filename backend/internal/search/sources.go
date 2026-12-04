@@ -18,7 +18,41 @@ func Sources() []Source {
 		{Kind: "products", Label: "Products", Permission: auth.PermCatalogView, Find: findProducts},
 		{Kind: "orders", Label: "Orders", Permission: auth.PermOrdersView, Find: findOrders},
 		{Kind: "people", Label: "People", Permission: auth.PermPeopleView, Find: findPeople},
+		{Kind: "invoices", Label: "Invoices", Permission: auth.PermInvoicesView, Find: findInvoices},
 	}
+}
+
+// findInvoices answers invoices by number, reference or buyer (Phase 3): scanning the barcode printed on an invoice
+// types its number into the search bar and lands here.
+func findInvoices(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchInvoices(ctx, dbq.SearchInvoicesParams{Q: a.Q, Pattern: a.Pattern, Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		title := r.Number
+		if title == "" {
+			title = "Draft invoice"
+		}
+		line := []string{invoiceStatus(r.Status)}
+		if r.BuyerName != "" {
+			line = append(line, r.BuyerName)
+		}
+		line = append(line, catalog.FormatRupees(r.TotalPaise))
+		out = append(out, Hit{ID: r.ID, Title: title, Subtitle: strings.Join(line, " · "), Href: "/invoices/" + r.ID, Children: []Hit{}})
+	}
+	return out, nil
+}
+
+func invoiceStatus(s string) string {
+	switch s {
+	case "issued":
+		return "Issued"
+	case "cancelled":
+		return "Cancelled"
+	}
+	return "Draft"
 }
 
 // findProducts answers products by name, and products whose sizes matched by SKU or barcode, with those sizes nested

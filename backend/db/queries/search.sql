@@ -52,3 +52,15 @@ WHERE c.anonymised_at IS NULL
        OR (sqlc.arg(digits)::text <> '' AND c.phone LIKE '%' || sqlc.arg(digits)::text || '%'))
 ORDER BY score DESC, c.created_at DESC
 LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchInvoices :many
+-- Invoices by number (a scanned invoice, or part of one), reference or buyer (Phase 3, step 3c1). Issued ones first.
+SELECT i.id::text AS id, COALESCE(i.number, '')::text AS number, i.status, i.buyer_name, COALESCE(i.reference, '')::text AS reference,
+       i.total_paise, i.invoice_date
+FROM finance.invoices i
+WHERE i.number ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+   OR i.reference ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+   OR i.buyer_name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+   OR word_similarity(sqlc.arg(q)::text, i.buyer_name) >= 0.5
+ORDER BY (i.number = sqlc.arg(q)::text) DESC, (i.status = 'issued') DESC, i.created_at DESC
+LIMIT sqlc.arg(lim)::int;

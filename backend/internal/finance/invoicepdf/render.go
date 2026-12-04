@@ -316,6 +316,11 @@ func (p *page) facts() {
 		}
 		fy += p.block(x+90, fy, factsW-90, r[1], gopdf.Right) + 1.5
 	}
+	if !p.d.Specimen {
+		// The invoice number as bars: a scan in Mission Control's search opens this invoice (3c1).
+		p.barcode(x, fy+6, factsW, 22, p.d.Number)
+		fy += 28
+	}
 	p.y = max(y+44, fy) + 16
 	if c := p.d.Credit; c != nil {
 		// What it does and why, across the page (Rule 53(1A)): a reason never squeezes the facts column.
