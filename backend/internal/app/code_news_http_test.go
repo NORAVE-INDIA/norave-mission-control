@@ -69,7 +69,7 @@ func TestCodeUsesAndNewsHTTP(t *testing.T) {
 		return got
 	}
 	got := news(owner)
-	if !got["code_nearly_used "+codeID] {
+	if !got["code_nearly_used "+codeID+"-5"] {
 		t.Errorf("the owner has no nearly used up dot: %v", got)
 	}
 	for _, n := range numbers {

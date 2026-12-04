@@ -290,20 +290,24 @@ func (q *Queries) NewsCancelRequests(ctx context.Context, arg NewsCancelRequests
 }
 
 const newsCodesNearlyUsed = `-- name: NewsCodesNearlyUsed :many
-WITH u AS (
-  SELECT o.code_id, o.paid_at,
-         row_number() OVER (PARTITION BY o.code_id ORDER BY o.paid_at, o.id) AS n
-  FROM commerce.orders o
-  WHERE o.code_id IS NOT NULL AND o.status IN ('paid', 'packed', 'shipped', 'delivered') AND o.paid_at IS NOT NULL
+WITH c AS (
+  SELECT id, code, max_uses, LEAST(ceil(max_uses * 0.8)::int, max_uses - 1) AS mark
+  FROM catalog.discount_codes
+  WHERE active AND max_uses >= 3
+), u AS (
+  SELECT o.code_id, o.paid_at, row_number() OVER (PARTITION BY o.code_id ORDER BY o.paid_at, o.id) AS n,
+         count(*) OVER (PARTITION BY o.code_id) AS used
+  FROM commerce.orders o JOIN c ON c.id = o.code_id
+  WHERE o.status IN ('paid', 'packed', 'shipped', 'delivered') AND o.paid_at IS NOT NULL
     AND ($3::bool OR NOT o.is_test)
 )
-SELECT c.id::text AS item_key, c.id::text AS row_id, c.code::text AS code, c.max_uses::int AS max_uses,
-       (SELECT count(*) FROM u u2 WHERE u2.code_id = c.id)::int AS used, u.paid_at::timestamptz AS at
-FROM catalog.discount_codes c
-JOIN u ON u.code_id = c.id AND u.n = ceil(c.max_uses * 0.8)::int
-WHERE c.max_uses IS NOT NULL AND c.active AND u.paid_at >= $1::timestamptz
+SELECT (c.id::text || '-' || c.max_uses::text)::text AS item_key, c.id::text AS row_id, c.code::text AS code,
+       c.max_uses::int AS max_uses, u.used::int AS used, u.paid_at::timestamptz AS at
+FROM c JOIN u ON u.code_id = c.id AND u.n = c.mark
+WHERE u.paid_at >= $1::timestamptz
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
-                  WHERE s.staff_id = $2::uuid AND s.kind = 'code_nearly_used' AND s.item_key = c.id::text)
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'code_nearly_used'
+                    AND s.item_key = c.id::text || '-' || c.max_uses::text)
 ORDER BY u.paid_at DESC
 LIMIT 100
 `
@@ -323,7 +327,9 @@ type NewsCodesNearlyUsedRow struct {
 	At      time.Time `json:"at"`
 }
 
-// A code with a limit that reaches 80 percent of its uses (Phase 7e), once per code, at the order that took it there.
+// A code that is on, with a limit of 3 uses or more, reaching 80 percent of it (never the last use: that is "used up",
+// not "nearly"), at the paid order that took it there (Phase 7e). Keyed by the code and its limit, so raising the limit
+// later tells again at the new mark. Only limited codes that are on are read.
 func (q *Queries) NewsCodesNearlyUsed(ctx context.Context, arg NewsCodesNearlyUsedParams) ([]NewsCodesNearlyUsedRow, error) {
 	rows, err := q.db.Query(ctx, newsCodesNearlyUsed, arg.Since, arg.StaffID, arg.WithTest)
 	if err != nil {

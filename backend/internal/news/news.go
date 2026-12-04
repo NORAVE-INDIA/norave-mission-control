@@ -210,7 +210,6 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
-	// Phase 6c: owners and admins hear when a customer deletes their account, so nothing about them is used after.
 	// Redeem codes (Phase 7e): on the code's row in Discounts, for the roles that change codes (owners and admins).
 	{name: "code_nearly_used", perm: auth.PermPriceChange, tab: "/discounts", part: "uses", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsCodesNearlyUsed(ctx, dbq.NewsCodesNearlyUsedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
@@ -230,6 +229,7 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// Phase 6c: owners and admins hear when a customer deletes their account, so nothing about them is used after.
 	{name: "people_forgotten", perm: auth.PermPeopleManage, tab: "/people", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsPeopleForgotten(ctx, dbq.NewsPeopleForgottenParams{Since: a.since, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))

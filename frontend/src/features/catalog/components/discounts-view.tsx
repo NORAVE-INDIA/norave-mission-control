@@ -65,7 +65,19 @@ function CodeCard({ code, onOpen }: { code: DiscountCode; onOpen: () => void }) 
  */
 function OpenCode({ id, listed, editable, onClose }: { id: string; listed?: DiscountCode; editable: boolean; onClose: () => void }) {
   const detail = useDiscountCode(id);
-  if (!detail.data) return null;
+  if (detail.error) {
+    // A link to a code that is not there (or not readable) says so, with a way back to the list.
+    return (
+      <p role="alert" className="mt-4 flex flex-wrap items-center gap-x-3 text-sm text-danger">
+        {errorMessage(detail.error)}
+        <Button type="button" variant="link" className="h-11 px-0 sm:h-9" onClick={onClose}>
+          Back to the codes
+        </Button>
+      </p>
+    );
+  }
+  // Waits for the list too, so the sheet never says "Not used yet" of a used code for a moment.
+  if (!detail.data || !listed) return null;
   // Uses and sales come with the list; the code itself is read again with what it covers.
   const code = { ...detail.data, uses: listed?.uses ?? 0, sales_paise: listed?.sales_paise };
   return <DiscountSheet key={code.id} code={code} open editable={editable} onOpenChange={(o) => !o && onClose()} />;
@@ -79,8 +91,8 @@ const VIEWS = [
 /**
  * Discounts (Phase 7, steps 7a and 7e): redeem codes, a percent or an amount off the pieces they cover, with how often
  * each was used; and Creators, the people codes are made for. Live when saved, switched off at once, never deleted.
- * Owners and admins change them; everyone else reads. The open code and the view live in the address, so search can
- * open them and Back works.
+ * Owners and admins change them; everyone else reads. The open code and the view live in the address (replaced, not
+ * added, as every list setting is), so search and links can open them.
  */
 export function DiscountsView() {
   const { can } = useSession();
@@ -111,7 +123,7 @@ export function DiscountsView() {
           </div>
         }
       />
-      <ChoiceToggle label="Show" options={VIEWS} value={view} onChange={(v) => go({ view: v === "codes" ? "" : v, creator: "" })} className="mb-4 max-w-xs" />
+      <ChoiceToggle label="Show" options={VIEWS} value={view} onChange={(v) => go({ view: v === "codes" ? "" : v, creator: "", code: "" })} className="mb-4 max-w-xs" />
       {!editable ? <p className="mb-4 text-sm text-muted-foreground">Only owners and admins change prices and codes.</p> : null}
       {codes.isPending ? (
         <div className="border border-border">
