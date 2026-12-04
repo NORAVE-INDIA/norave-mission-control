@@ -25,6 +25,7 @@ type Keys func(ctx context.Context) (keyID, secret string, err error)
 
 // Service reads Razorpay's record into Mission Control.
 type Service struct {
+	db   auth.DB
 	q    *dbq.Queries
 	keys Keys
 	now  func() time.Time
@@ -37,11 +38,11 @@ type Service struct {
 }
 
 // NewService builds the service.
-func NewService(d dbq.DBTX, keys Keys, now func() time.Time) *Service {
+func NewService(d auth.DB, keys Keys, now func() time.Time) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{q: dbq.New(d), keys: keys, now: now}
+	return &Service{db: d, q: dbq.New(d), keys: keys, now: now}
 }
 
 // Result is what a sync brought in, or the problem that stopped it (Razorpay refused the keys, or could not be reached).

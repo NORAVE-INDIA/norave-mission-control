@@ -8,7 +8,290 @@ package dbq
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const adjustmentsToReview = `-- name: AdjustmentsToReview :many
+SELECT entity_id, amount_paise, debit_paise, credit_paise, created_at FROM finance.razorpay_rows
+WHERE mode = 'live' AND type = 'adjustment' AND reviewed_at IS NULL
+ORDER BY created_at DESC
+LIMIT 100
+`
+
+type AdjustmentsToReviewRow struct {
+	EntityID    string    `json:"entity_id"`
+	AmountPaise int64     `json:"amount_paise"`
+	DebitPaise  int64     `json:"debit_paise"`
+	CreditPaise int64     `json:"credit_paise"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+func (q *Queries) AdjustmentsToReview(ctx context.Context) ([]AdjustmentsToReviewRow, error) {
+	rows, err := q.db.Query(ctx, adjustmentsToReview)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdjustmentsToReviewRow{}
+	for rows.Next() {
+		var i AdjustmentsToReviewRow
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.AmountPaise,
+			&i.DebitPaise,
+			&i.CreditPaise,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const failedPayouts = `-- name: FailedPayouts :many
+SELECT id, amount_paise, created_at FROM finance.razorpay_payouts WHERE mode = 'live' AND status = 'failed' ORDER BY created_at DESC LIMIT 50
+`
+
+type FailedPayoutsRow struct {
+	ID          string    `json:"id"`
+	AmountPaise int64     `json:"amount_paise"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+func (q *Queries) FailedPayouts(ctx context.Context) ([]FailedPayoutsRow, error) {
+	rows, err := q.db.Query(ctx, failedPayouts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FailedPayoutsRow{}
+	for rows.Next() {
+		var i FailedPayoutsRow
+		if err := rows.Scan(&i.ID, &i.AmountPaise, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markAdjustmentReviewed = `-- name: MarkAdjustmentReviewed :one
+UPDATE finance.razorpay_rows SET reviewed_by_name = $1::text, reviewed_at = now()
+WHERE mode = 'live' AND type = 'adjustment' AND entity_id = $2 AND reviewed_at IS NULL
+RETURNING amount_paise
+`
+
+type MarkAdjustmentReviewedParams struct {
+	ByName   string `json:"by_name"`
+	EntityID string `json:"entity_id"`
+}
+
+func (q *Queries) MarkAdjustmentReviewed(ctx context.Context, arg MarkAdjustmentReviewedParams) (int64, error) {
+	row := q.db.QueryRow(ctx, markAdjustmentReviewed, arg.ByName, arg.EntityID)
+	var amount_paise int64
+	err := row.Scan(&amount_paise)
+	return amount_paise, err
+}
+
+const matchedRows = `-- name: MatchedRows :many
+SELECT type, entity_id, amount_paise, fee_paise, tax_paise, settled, created_at, settled_at, method, store_amount_paise, order_id, order_number FROM (
+  SELECT r.type, r.entity_id, r.amount_paise, r.fee_paise, r.tax_paise, r.settled, r.created_at, r.settled_at, r.method,
+         COALESCE(p.amount_paise, rf.amount_paise, rf2.amount_paise) AS store_amount_paise,
+         COALESCE(o.id::text, '')::text AS order_id, COALESCE(o.number::text, '')::text AS order_number
+  FROM finance.razorpay_rows r
+  LEFT JOIN commerce.payments p ON r.type = 'payment' AND p.provider_payment_id = r.entity_id AND p.engine = 'razorpay' AND p.mode = 'live'
+  LEFT JOIN commerce.refunds rf ON r.type = 'refund' AND rf.provider_refund_id = r.entity_id
+  LEFT JOIN LATERAL (
+    SELECT f.amount_paise, f.order_id FROM commerce.refunds f JOIN commerce.payments fp ON fp.id = f.payment_id
+    WHERE r.type = 'refund' AND rf.id IS NULL AND r.payment_id <> '' AND fp.provider_payment_id = r.payment_id
+      AND f.amount_paise = r.amount_paise AND f.provider_refund_id IS NULL
+    LIMIT 1) rf2 ON true
+  LEFT JOIN commerce.orders o ON o.id = COALESCE(p.order_id, rf.order_id, rf2.order_id)
+  WHERE r.mode = 'live' AND ($1::text = '' OR r.settlement_id = $1::text)
+) m
+WHERE $1::text <> ''
+   OR (m.type IN ('payment', 'refund') AND (m.store_amount_paise IS NULL OR m.store_amount_paise <> m.amount_paise))
+ORDER BY m.type DESC, m.created_at
+LIMIT 500
+`
+
+type MatchedRowsRow struct {
+	Type             string     `json:"type"`
+	EntityID         string     `json:"entity_id"`
+	AmountPaise      int64      `json:"amount_paise"`
+	FeePaise         int64      `json:"fee_paise"`
+	TaxPaise         int64      `json:"tax_paise"`
+	Settled          bool       `json:"settled"`
+	CreatedAt        time.Time  `json:"created_at"`
+	SettledAt        *time.Time `json:"settled_at"`
+	Method           string     `json:"method"`
+	StoreAmountPaise *int64     `json:"store_amount_paise"`
+	OrderID          string     `json:"order_id"`
+	OrderNumber      string     `json:"order_number"`
+}
+
+// Razorpay's rows with the store's payment or refund they are: by id, or for a refund whose id the store never got
+// back (a timed out call), the refund of the same store payment for the same amount. With a payout, its rows; without,
+// the live payment and refund rows that match nothing or differ in amount.
+func (q *Queries) MatchedRows(ctx context.Context, settlementID string) ([]MatchedRowsRow, error) {
+	rows, err := q.db.Query(ctx, matchedRows, settlementID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MatchedRowsRow{}
+	for rows.Next() {
+		var i MatchedRowsRow
+		if err := rows.Scan(
+			&i.Type,
+			&i.EntityID,
+			&i.AmountPaise,
+			&i.FeePaise,
+			&i.TaxPaise,
+			&i.Settled,
+			&i.CreatedAt,
+			&i.SettledAt,
+			&i.Method,
+			&i.StoreAmountPaise,
+			&i.OrderID,
+			&i.OrderNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const paymentsNotPaidOut = `-- name: PaymentsNotPaidOut :many
+SELECT p.id::text AS id, p.provider_payment_id, p.amount_paise, p.captured_at, o.id::text AS order_id, o.number::text AS order_number
+FROM commerce.payments p
+JOIN commerce.orders o ON o.id = p.order_id
+WHERE p.engine = 'razorpay' AND p.mode = 'live' AND p.status = 'captured' AND p.provider_payment_id IS NOT NULL
+  AND p.captured_at >= $1::timestamptz AND p.captured_at < $2::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM finance.razorpay_rows r
+                  WHERE r.mode = 'live' AND r.type = 'payment' AND r.entity_id = p.provider_payment_id AND r.settled)
+  AND NOT EXISTS (SELECT 1 FROM commerce.refunds f WHERE f.payment_id = p.id AND f.status IN ('pending', 'processed'))
+ORDER BY p.captured_at
+LIMIT 100
+`
+
+type PaymentsNotPaidOutParams struct {
+	AfterAt  time.Time `json:"after_at"`
+	BeforeAt time.Time `json:"before_at"`
+}
+
+type PaymentsNotPaidOutRow struct {
+	ID                string             `json:"id"`
+	ProviderPaymentID *string            `json:"provider_payment_id"`
+	AmountPaise       *int64             `json:"amount_paise"`
+	CapturedAt        pgtype.Timestamptz `json:"captured_at"`
+	OrderID           string             `json:"order_id"`
+	OrderNumber       string             `json:"order_number"`
+}
+
+// Live store payments captured in the window with no settled Razorpay row, and not refunded (a refund before payout
+// takes the money back first).
+func (q *Queries) PaymentsNotPaidOut(ctx context.Context, arg PaymentsNotPaidOutParams) ([]PaymentsNotPaidOutRow, error) {
+	rows, err := q.db.Query(ctx, paymentsNotPaidOut, arg.AfterAt, arg.BeforeAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PaymentsNotPaidOutRow{}
+	for rows.Next() {
+		var i PaymentsNotPaidOutRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProviderPaymentID,
+			&i.AmountPaise,
+			&i.CapturedAt,
+			&i.OrderID,
+			&i.OrderNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const payoutMonth = `-- name: PayoutMonth :one
+SELECT
+  COALESCE((SELECT sum(amount_paise) FROM finance.razorpay_payouts
+            WHERE mode = 'live' AND status = 'processed' AND created_at >= $1::timestamptz AND created_at < $2::timestamptz), 0)::bigint AS paid_in_paise,
+  COALESCE((SELECT sum(fee_paise) FROM finance.razorpay_rows
+            WHERE mode = 'live' AND settled AND settled_at >= $1::timestamptz AND settled_at < $2::timestamptz), 0)::bigint AS fee_paise,
+  COALESCE((SELECT sum(tax_paise) FROM finance.razorpay_rows
+            WHERE mode = 'live' AND settled AND settled_at >= $1::timestamptz AND settled_at < $2::timestamptz), 0)::bigint AS tax_paise,
+  COALESCE((SELECT sum(amount_paise) FROM finance.razorpay_rows
+            WHERE mode = 'live' AND settled AND type = 'refund' AND settled_at >= $1::timestamptz AND settled_at < $2::timestamptz), 0)::bigint AS refunds_paise
+`
+
+type PayoutMonthParams struct {
+	FromAt time.Time `json:"from_at"`
+	ToAt   time.Time `json:"to_at"`
+}
+
+type PayoutMonthRow struct {
+	PaidInPaise  int64 `json:"paid_in_paise"`
+	FeePaise     int64 `json:"fee_paise"`
+	TaxPaise     int64 `json:"tax_paise"`
+	RefundsPaise int64 `json:"refunds_paise"`
+}
+
+// A month's money from Razorpay (IST month bounds given): paid into the bank, Razorpay's fees and the GST on them,
+// and the refunds taken back from payouts.
+func (q *Queries) PayoutMonth(ctx context.Context, arg PayoutMonthParams) (PayoutMonthRow, error) {
+	row := q.db.QueryRow(ctx, payoutMonth, arg.FromAt, arg.ToAt)
+	var i PayoutMonthRow
+	err := row.Scan(
+		&i.PaidInPaise,
+		&i.FeePaise,
+		&i.TaxPaise,
+		&i.RefundsPaise,
+	)
+	return i, err
+}
+
+const razorpayPayout = `-- name: RazorpayPayout :one
+SELECT id, amount_paise, status, utr, created_at FROM finance.razorpay_payouts WHERE mode = 'live' AND id = $1
+`
+
+type RazorpayPayoutRow struct {
+	ID          string    `json:"id"`
+	AmountPaise int64     `json:"amount_paise"`
+	Status      string    `json:"status"`
+	Utr         string    `json:"utr"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+func (q *Queries) RazorpayPayout(ctx context.Context, id string) (RazorpayPayoutRow, error) {
+	row := q.db.QueryRow(ctx, razorpayPayout, id)
+	var i RazorpayPayoutRow
+	err := row.Scan(
+		&i.ID,
+		&i.AmountPaise,
+		&i.Status,
+		&i.Utr,
+		&i.CreatedAt,
+	)
+	return i, err
+}
 
 const razorpaySync = `-- name: RazorpaySync :one
 SELECT first_live_ok_at, last_ok_at, last_try_at, last_problem FROM finance.razorpay_sync WHERE id = 1
@@ -63,6 +346,62 @@ type RazorpaySyncWorkedParams struct {
 func (q *Queries) RazorpaySyncWorked(ctx context.Context, arg RazorpaySyncWorkedParams) error {
 	_, err := q.db.Exec(ctx, razorpaySyncWorked, arg.At, arg.Live)
 	return err
+}
+
+const recentPayouts = `-- name: RecentPayouts :many
+SELECT p.id, p.amount_paise, p.status, p.utr, p.created_at,
+  (SELECT count(*) FROM finance.razorpay_rows r WHERE r.mode = 'live' AND r.settlement_id = p.id AND r.type = 'payment')::int AS payments,
+  (SELECT count(*) FROM finance.razorpay_rows r WHERE r.mode = 'live' AND r.settlement_id = p.id AND r.type = 'refund')::int AS refunds,
+  COALESCE((SELECT sum(r.fee_paise) FROM finance.razorpay_rows r WHERE r.mode = 'live' AND r.settlement_id = p.id), 0)::bigint AS fee_paise
+FROM finance.razorpay_payouts p
+WHERE p.mode = 'live' AND p.created_at >= $1::timestamptz AND p.created_at < $2::timestamptz
+ORDER BY p.created_at DESC
+LIMIT 100
+`
+
+type RecentPayoutsParams struct {
+	FromAt time.Time `json:"from_at"`
+	ToAt   time.Time `json:"to_at"`
+}
+
+type RecentPayoutsRow struct {
+	ID          string    `json:"id"`
+	AmountPaise int64     `json:"amount_paise"`
+	Status      string    `json:"status"`
+	Utr         string    `json:"utr"`
+	CreatedAt   time.Time `json:"created_at"`
+	Payments    int32     `json:"payments"`
+	Refunds     int32     `json:"refunds"`
+	FeePaise    int64     `json:"fee_paise"`
+}
+
+func (q *Queries) RecentPayouts(ctx context.Context, arg RecentPayoutsParams) ([]RecentPayoutsRow, error) {
+	rows, err := q.db.Query(ctx, recentPayouts, arg.FromAt, arg.ToAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecentPayoutsRow{}
+	for rows.Next() {
+		var i RecentPayoutsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AmountPaise,
+			&i.Status,
+			&i.Utr,
+			&i.CreatedAt,
+			&i.Payments,
+			&i.Refunds,
+			&i.FeePaise,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const upsertRazorpayPayout = `-- name: UpsertRazorpayPayout :exec

@@ -197,8 +197,10 @@ const (
 	// Settling up between partners (Phase 9d).
 	ActionSettlementRecorded = "settlement.recorded"
 	ActionSettlementDeleted  = "settlement.deleted"
-	ActionDeliverySaved      = "delivery.saved"
-	ActionSignatureAdded     = "seller.signature_added"
+	// Razorpay payouts (Phase 10): an adjustment someone looked at.
+	ActionPayoutAdjustmentReviewed = "payout.adjustment_reviewed"
+	ActionDeliverySaved            = "delivery.saved"
+	ActionSignatureAdded           = "seller.signature_added"
 	// GST invoices.
 	ActionInvoiceDraftSaved       = "invoice.draft_saved"
 	ActionInvoiceIssued           = "invoice.issued"
@@ -257,6 +259,7 @@ const (
 	EntityPartners    = "partners"
 	EntityExpense     = "expense"
 	EntitySettlement  = "settlement"
+	EntityRazorpayRow = "razorpay_row"
 	EntityDelivery    = "delivery"
 	EntityInvoice     = "invoice"
 	EntityAnalytics   = "analytics"

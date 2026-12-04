@@ -62,8 +62,8 @@ type Row struct {
 	Method        *string `json:"method"`
 }
 
-// Payout is one payment into the bank (a Razorpay settlement).
-type Payout struct {
+// RemotePayout is one payment into the bank as Razorpay sends it (a Razorpay settlement).
+type RemotePayout struct {
 	ID        string  `json:"id"`
 	Amount    int64   `json:"amount"`
 	Status    string  `json:"status"`
@@ -155,12 +155,12 @@ func (c *Client) Recon(ctx context.Context, year, month int) ([]Row, error) {
 }
 
 // Payouts reads the payouts made from one time to another, page by page until a short page.
-func (c *Client) Payouts(ctx context.Context, from, to time.Time) ([]Payout, error) {
-	var out []Payout
+func (c *Client) Payouts(ctx context.Context, from, to time.Time) ([]RemotePayout, error) {
+	var out []RemotePayout
 	for p := range maxPages {
 		q := url.Values{"from": {strconv.FormatInt(from.Unix(), 10)}, "to": {strconv.FormatInt(to.Unix(), 10)},
 			"count": {strconv.Itoa(payoutPage)}, "skip": {strconv.Itoa(p * payoutPage)}}
-		var pg page[Payout]
+		var pg page[RemotePayout]
 		if err := c.get(ctx, "/v1/settlements", q, &pg); err != nil {
 			return nil, err
 		}

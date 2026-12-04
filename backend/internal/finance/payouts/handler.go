@@ -26,4 +26,37 @@ func Routes(r chi.Router, s *Service) {
 		}
 		httpapi.JSON(w, http.StatusOK, out)
 	})
+	money.Get("/payouts", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		p, _ := auth.FromContext(r.Context())
+		out, err := s.Read(ctx, p.Role, r.URL.Query().Get("month"))
+		reply(w, r, out, err)
+	})
+	money.Get("/payouts/{id}", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		p, _ := auth.FromContext(r.Context())
+		out, err := s.OnePayout(ctx, p.Role, chi.URLParam(r, "id"))
+		reply(w, r, out, err)
+	})
+	// An adjustment looked at in Razorpay's dashboard, marked reviewed for everyone.
+	money.Post("/payouts/adjustments/{id}/reviewed", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		p, _ := auth.FromContext(r.Context())
+		if err := s.MarkReviewed(ctx, p.Role, p.StaffID, p.FullName, chi.URLParam(r, "id")); err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+}
+
+func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, v)
 }

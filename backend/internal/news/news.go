@@ -15,6 +15,7 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/payouts"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
@@ -267,6 +268,9 @@ var kinds = []kind{
 		return out, err
 	}},
 	{name: "gst_due", perm: auth.PermInvoicesView, tab: "/invoices/gst-returns", part: "return", loud: true, read: gstDue},
+	// Phase 10: something in Razorpay's payouts needs a look (a row the store does not know, an amount that differs, a
+	// payment not paid out, a failed payout, an adjustment, Razorpay not answering). Loud: money may be missing.
+	{name: "settlement_mismatch", perm: auth.PermMoneyView, tab: "/payouts", loud: true, read: settlementMismatch},
 }
 
 // ist is India's clock, for the days GST returns fall due.
@@ -510,4 +514,38 @@ func tabFor(tab, role string, partner bool) bool {
 
 func field(name, msg string) error {
 	return &httpapi.Problem{Status: http.StatusUnprocessableEntity, Code: "VALIDATION", Message: "Please check the request.", Fields: map[string]string{name: msg}}
+}
+
+// settlementMismatch is everything in Razorpay's payouts that needs a look (payouts.NeedsLook), worked out on read
+// like gst_due, so seen is looked up for it. Each item's row is its own key: the dot sits on its line in Needs a look.
+func settlementMismatch(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+	all, err := payouts.NeedsLook(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	var items []Item
+	for _, it := range all {
+		if it.At.Before(a.since) {
+			continue
+		}
+		items = append(items, Item{Key: it.Key, Row: it.Key, Line: it.Line, At: it.At})
+	}
+	if len(items) == 0 {
+		return []Item{}, nil
+	}
+	keys := make([]string, len(items))
+	for i, it := range items {
+		keys[i] = it.Key
+	}
+	seen, err := q.NewsSeenOf(ctx, dbq.NewsSeenOfParams{StaffID: a.staffID, Kind: "settlement_mismatch", ItemKeys: keys})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Item, 0, len(items))
+	for _, it := range items {
+		if !slices.Contains(seen, it.Key) {
+			out = append(out, it)
+		}
+	}
+	return out, nil
 }
