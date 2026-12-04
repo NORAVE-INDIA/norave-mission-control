@@ -299,3 +299,35 @@ WHERE f.at >= sqlc.arg(since)::timestamptz
                   WHERE n.staff_id = sqlc.arg(staff_id)::uuid AND n.kind = 'people_forgotten' AND n.item_key = f.id::text)
 ORDER BY at DESC
 LIMIT 100;
+
+-- name: NewsCodesNearlyUsed :many
+-- A code with a limit that reaches 80 percent of its uses (Phase 7e), once per code, at the order that took it there.
+WITH u AS (
+  SELECT o.code_id, o.paid_at,
+         row_number() OVER (PARTITION BY o.code_id ORDER BY o.paid_at, o.id) AS n
+  FROM commerce.orders o
+  WHERE o.code_id IS NOT NULL AND o.status IN ('paid', 'packed', 'shipped', 'delivered') AND o.paid_at IS NOT NULL
+    AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+)
+SELECT c.id::text AS item_key, c.id::text AS row_id, c.code::text AS code, c.max_uses::int AS max_uses,
+       (SELECT count(*) FROM u u2 WHERE u2.code_id = c.id)::int AS used, u.paid_at::timestamptz AS at
+FROM catalog.discount_codes c
+JOIN u ON u.code_id = c.id AND u.n = ceil(c.max_uses * 0.8)::int
+WHERE c.max_uses IS NOT NULL AND c.active AND u.paid_at >= sqlc.arg(since)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'code_nearly_used' AND s.item_key = c.id::text)
+ORDER BY u.paid_at DESC
+LIMIT 100;
+
+-- name: NewsCreatorCodesUsed :many
+-- An order paid with a creator's code (Phase 7e): one item per order, on the code's row in Discounts.
+SELECT o.number::text AS item_key, c.id::text AS row_id, c.code::text AS code, c.creator::text AS creator,
+       o.paid_at::timestamptz AS at
+FROM commerce.orders o
+JOIN catalog.discount_codes c ON c.id = o.code_id AND c.creator IS NOT NULL
+WHERE o.status IN ('paid', 'packed', 'shipped', 'delivered') AND o.paid_at >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'creator_code_used' AND s.item_key = o.number::text)
+ORDER BY o.paid_at DESC
+LIMIT 100;

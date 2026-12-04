@@ -11,6 +11,100 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const searchCreators = `-- name: SearchCreators :many
+SELECT min(c.creator)::text AS name, count(*)::int AS codes
+FROM catalog.discount_codes c
+WHERE c.creator IS NOT NULL
+  AND (c.creator ILIKE '%' || $1::text || '%' ESCAPE '\' OR word_similarity($2::text, c.creator) >= 0.45)
+GROUP BY lower(c.creator)
+ORDER BY (lower(min(c.creator)) = lower($2::text)) DESC, lower(min(c.creator))
+LIMIT $3::int
+`
+
+type SearchCreatorsParams struct {
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchCreatorsRow struct {
+	Name  string `json:"name"`
+	Codes int32  `json:"codes"`
+}
+
+// Creators by name (Phase 7e): each name once, however it was typed, with how many codes carry it.
+func (q *Queries) SearchCreators(ctx context.Context, arg SearchCreatorsParams) ([]SearchCreatorsRow, error) {
+	rows, err := q.db.Query(ctx, searchCreators, arg.Pattern, arg.Q, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchCreatorsRow{}
+	for rows.Next() {
+		var i SearchCreatorsRow
+		if err := rows.Scan(&i.Name, &i.Codes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchDiscountCodes = `-- name: SearchDiscountCodes :many
+SELECT c.id::text AS id, c.code, c.kind, c.value, c.active, COALESCE(c.creator, '')::text AS creator
+FROM catalog.discount_codes c
+WHERE c.code ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR word_similarity(upper($2::text), c.code) >= 0.5
+ORDER BY (c.code = upper($2::text)) DESC, c.active DESC, c.code
+LIMIT $3::int
+`
+
+type SearchDiscountCodesParams struct {
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchDiscountCodesRow struct {
+	ID      string `json:"id"`
+	Code    string `json:"code"`
+	Kind    string `json:"kind"`
+	Value   int32  `json:"value"`
+	Active  bool   `json:"active"`
+	Creator string `json:"creator"`
+}
+
+// Redeem codes by the code (Phase 7e), on first, with what each gives and its creator.
+func (q *Queries) SearchDiscountCodes(ctx context.Context, arg SearchDiscountCodesParams) ([]SearchDiscountCodesRow, error) {
+	rows, err := q.db.Query(ctx, searchDiscountCodes, arg.Pattern, arg.Q, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchDiscountCodesRow{}
+	for rows.Next() {
+		var i SearchDiscountCodesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Kind,
+			&i.Value,
+			&i.Active,
+			&i.Creator,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchInvoices = `-- name: SearchInvoices :many
 SELECT i.id::text AS id, COALESCE(i.number, '')::text AS number, i.status, i.buyer_name, COALESCE(i.reference, '')::text AS reference,
        i.total_paise, i.invoice_date

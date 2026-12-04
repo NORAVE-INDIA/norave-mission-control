@@ -82,3 +82,12 @@ WHERE p.id IN (
     ORDER BY lower(m.name), m.id
     LIMIT 20)
 ORDER BY lower(p.name), p.id, v.position;
+
+-- name: DiscountCodeUses :many
+-- Each code's uses (Phase 7e): its paid orders that were not cancelled, returned or refunded, and what they came to, so
+-- a creator's sales are after refunds. Test orders count only where they count everywhere (not production).
+SELECT o.code_id::text AS code_id, count(*)::int AS uses, COALESCE(sum(o.total_paise), 0)::bigint AS sales_paise
+FROM commerce.orders o
+WHERE o.code_id IS NOT NULL AND o.status IN ('paid', 'packed', 'shipped', 'delivered')
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+GROUP BY o.code_id;

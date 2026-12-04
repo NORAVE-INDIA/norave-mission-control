@@ -95,6 +95,42 @@ func (q *Queries) DiscountCodeTargets(ctx context.Context, codeID string) ([]Dis
 	return items, nil
 }
 
+const discountCodeUses = `-- name: DiscountCodeUses :many
+SELECT o.code_id::text AS code_id, count(*)::int AS uses, COALESCE(sum(o.total_paise), 0)::bigint AS sales_paise
+FROM commerce.orders o
+WHERE o.code_id IS NOT NULL AND o.status IN ('paid', 'packed', 'shipped', 'delivered')
+  AND ($1::bool OR NOT o.is_test)
+GROUP BY o.code_id
+`
+
+type DiscountCodeUsesRow struct {
+	CodeID     string `json:"code_id"`
+	Uses       int32  `json:"uses"`
+	SalesPaise int64  `json:"sales_paise"`
+}
+
+// Each code's uses (Phase 7e): its paid orders that were not cancelled, returned or refunded, and what they came to, so
+// a creator's sales are after refunds. Test orders count only where they count everywhere (not production).
+func (q *Queries) DiscountCodeUses(ctx context.Context, withTest bool) ([]DiscountCodeUsesRow, error) {
+	rows, err := q.db.Query(ctx, discountCodeUses, withTest)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DiscountCodeUsesRow{}
+	for rows.Next() {
+		var i DiscountCodeUsesRow
+		if err := rows.Scan(&i.CodeID, &i.Uses, &i.SalesPaise); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const discountPickable = `-- name: DiscountPickable :many
 SELECT p.id::text AS product_id, p.name::text AS product_name, v.id::text AS variant_id,
        COALESCE(NULLIF(concat_ws(', ', NULLIF(v.size, ''), NULLIF(v.colour, '')), ''), v.sku)::text AS label,

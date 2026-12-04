@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -20,6 +21,9 @@ func Sources() []Source {
 		{Kind: "people", Label: "People", Permission: auth.PermPeopleView, Find: findPeople},
 		{Kind: "invoices", Label: "Invoices", Permission: auth.PermInvoicesView, Find: findInvoices},
 		{Kind: "size_charts", Label: "Size charts", Permission: auth.PermCatalogView, Find: findSizeCharts},
+		// Redeem codes and creators (Phase 7e): Discounts opens for every role, read only for those that cannot change codes.
+		{Kind: "codes", Label: "Redeem codes", Permission: auth.PermCatalogView, Find: findCodes},
+		{Kind: "creators", Label: "Creators", Permission: auth.PermCatalogView, Find: findCreators},
 	}
 }
 
@@ -198,4 +202,50 @@ func val(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// findCodes answers redeem codes by the code, each opening on Discounts.
+func findCodes(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchDiscountCodes(ctx, dbq.SearchDiscountCodesParams{Q: a.Q, Pattern: a.Pattern, Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		line := []string{codeGives(r.Kind, int64(r.Value))}
+		if r.Creator != "" {
+			line = append(line, r.Creator+"'s")
+		}
+		if !r.Active {
+			line = append(line, "Switched off")
+		}
+		out = append(out, Hit{ID: r.ID, Title: r.Code, Subtitle: strings.Join(line, " · "), Href: "/discounts?code=" + r.ID, Children: []Hit{}})
+	}
+	return out, nil
+}
+
+// codeGives is what a code takes off, in words: "10 percent off" or "₹200 off".
+func codeGives(kind string, value int64) string {
+	if kind == "percent" {
+		return strconv.FormatInt(value/100, 10) + " percent off"
+	}
+	return catalog.FormatRupees(value) + " off"
+}
+
+// findCreators answers the people codes are made for, each opening Discounts on their codes.
+func findCreators(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchCreators(ctx, dbq.SearchCreatorsParams{Q: a.Q, Pattern: a.Pattern, Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		codes := "1 code"
+		if r.Codes != 1 {
+			codes = strconv.Itoa(int(r.Codes)) + " codes"
+		}
+		out = append(out, Hit{ID: "creator-" + strings.ToLower(r.Name), Title: r.Name, Subtitle: codes,
+			Href: "/discounts?view=creators&creator=" + url.QueryEscape(r.Name), Children: []Hit{}})
+	}
+	return out, nil
 }

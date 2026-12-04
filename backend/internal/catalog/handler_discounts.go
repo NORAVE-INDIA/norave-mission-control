@@ -11,7 +11,7 @@ import (
 func (h *handler) listDiscountCodes(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := deadline(r)
 	defer cancel()
-	items, err := h.s.ListDiscountCodes(ctx)
+	items, err := h.s.ListDiscountCodes(ctx, actorOf(r).Role)
 	if err != nil {
 		httpapi.Fail(w, r, err)
 		return

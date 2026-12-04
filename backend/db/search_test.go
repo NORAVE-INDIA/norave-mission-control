@@ -118,6 +118,34 @@ func TestSearchDatabase(t *testing.T) {
 		}
 	}
 
+	// Redeem codes and creators (Phase 7e): a code by its text, a creator by a misspelt name, for every role.
+	codeText := "TEST-" + strings.ToUpper(word)
+	creator := "Testcreator " + word
+	var codeID string
+	if err := mc.QueryRow(ctx, `INSERT INTO catalog.discount_codes (code, kind, value, creator, created_by_name, updated_by_name)
+	  VALUES ($1, 'percent', 1000, $2, 'Test', 'Test') RETURNING id::text`, codeText, creator).Scan(&codeID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = mig.Exec(context.Background(), `DELETE FROM catalog.discount_codes WHERE id = $1::uuid`, codeID)
+	})
+	foundCode, foundCreator := false, false
+	for _, g := range svc.Find(ctx, "viewer", strings.ToLower(codeText)).Groups {
+		if h := has(g.Hits, codeID); g.Kind == "codes" && h != nil && h.Href == "/discounts?code="+codeID && strings.HasPrefix(h.Subtitle, "10 percent off") {
+			foundCode = true
+		}
+	}
+	for _, g := range svc.Find(ctx, "viewer", "testcreatr "+word).Groups {
+		for _, h := range g.Hits {
+			if g.Kind == "creators" && h.Title == creator && h.Subtitle == "1 code" {
+				foundCreator = true
+			}
+		}
+	}
+	if !foundCode || !foundCreator {
+		t.Errorf("code found %v, creator found by a misspelt name %v", foundCode, foundCreator)
+	}
+
 	// Size charts (Phase 4, step 4a): by name, opening the Size charts screen, for every role that sees the catalog.
 	var chart string
 	if err := mc.QueryRow(ctx, `INSERT INTO catalog.size_charts (name, kind, columns, created_by_name, updated_by_name)

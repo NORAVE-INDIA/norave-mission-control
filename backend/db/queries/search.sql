@@ -75,3 +75,22 @@ WHERE c.name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
    OR word_similarity(sqlc.arg(q)::text, c.name) >= 0.5
 ORDER BY (lower(c.name) = lower(sqlc.arg(q)::text)) DESC, lower(c.name)
 LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchDiscountCodes :many
+-- Redeem codes by the code (Phase 7e), on first, with what each gives and its creator.
+SELECT c.id::text AS id, c.code, c.kind, c.value, c.active, COALESCE(c.creator, '')::text AS creator
+FROM catalog.discount_codes c
+WHERE c.code ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+   OR word_similarity(upper(sqlc.arg(q)::text), c.code) >= 0.5
+ORDER BY (c.code = upper(sqlc.arg(q)::text)) DESC, c.active DESC, c.code
+LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchCreators :many
+-- Creators by name (Phase 7e): each name once, however it was typed, with how many codes carry it.
+SELECT min(c.creator)::text AS name, count(*)::int AS codes
+FROM catalog.discount_codes c
+WHERE c.creator IS NOT NULL
+  AND (c.creator ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\' OR word_similarity(sqlc.arg(q)::text, c.creator) >= 0.45)
+GROUP BY lower(c.creator)
+ORDER BY (lower(min(c.creator)) = lower(sqlc.arg(q)::text)) DESC, lower(min(c.creator))
+LIMIT sqlc.arg(lim)::int;

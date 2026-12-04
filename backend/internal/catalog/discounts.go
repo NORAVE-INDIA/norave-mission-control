@@ -61,6 +61,10 @@ type DiscountCode struct {
 	Version        int          `json:"version"`
 	UpdatedByName  string       `json:"updated_by_name"`
 	UpdatedAt      time.Time    `json:"updated_at"`
+	// Uses are the code's paid orders, not cancelled, returned or refunded (Phase 7e); SalesPaise what they came to,
+	// only for roles that see money.
+	Uses       int    `json:"uses"`
+	SalesPaise *int64 `json:"sales_paise,omitempty"`
 }
 
 // DiscountInput is a code as typed. Version is the one the editor read (0 for a new code).
@@ -170,18 +174,35 @@ func canManageCodes(actor Actor) error {
 	return nil
 }
 
-// ListDiscountCodes answers every code, those on first, newest first.
-func (s *Service) ListDiscountCodes(ctx context.Context) ([]DiscountCode, error) {
+// ListDiscountCodes answers every code, those on first, newest first, with its uses, and its sales for a role that
+// sees money.
+func (s *Service) ListDiscountCodes(ctx context.Context, role string) ([]DiscountCode, error) {
 	rows, err := s.q.ListDiscountCodes(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list codes: %w", err)
 	}
+	used, err := s.q.DiscountCodeUses(ctx, s.withTest)
+	if err != nil {
+		return nil, fmt.Errorf("count code uses: %w", err)
+	}
+	uses := make(map[string]dbq.DiscountCodeUsesRow, len(used))
+	for _, u := range used {
+		uses[u.CodeID] = u
+	}
+	money := auth.Can(role, auth.PermMoneyView)
 	out := make([]DiscountCode, 0, len(rows))
 	for _, r := range rows {
 		c := dbq.CatalogDiscountCode{ID: r.ID, Code: r.Code, Kind: r.Kind, Value: r.Value, AppliesTo: r.AppliesTo, MinOrderPaise: r.MinOrderPaise,
 			MaxUses: r.MaxUses, MaxPerPerson: r.MaxPerPerson, StartsAt: r.StartsAt, EndsAt: r.EndsAt, FirstOrderOnly: r.FirstOrderOnly,
 			Active: r.Active, Creator: r.Creator, Note: r.Note, Version: r.Version, UpdatedByName: r.UpdatedByName, UpdatedAt: r.UpdatedAt}
-		out = append(out, codeView(c, int(r.Targets)))
+		v := codeView(c, int(r.Targets))
+		u := uses[c.ID]
+		v.Uses = int(u.Uses)
+		if money {
+			sales := u.SalesPaise
+			v.SalesPaise = &sales
+		}
+		out = append(out, v)
 	}
 	return out, nil
 }

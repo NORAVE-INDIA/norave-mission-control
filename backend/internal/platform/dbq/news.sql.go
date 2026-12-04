@@ -289,6 +289,122 @@ func (q *Queries) NewsCancelRequests(ctx context.Context, arg NewsCancelRequests
 	return items, nil
 }
 
+const newsCodesNearlyUsed = `-- name: NewsCodesNearlyUsed :many
+WITH u AS (
+  SELECT o.code_id, o.paid_at,
+         row_number() OVER (PARTITION BY o.code_id ORDER BY o.paid_at, o.id) AS n
+  FROM commerce.orders o
+  WHERE o.code_id IS NOT NULL AND o.status IN ('paid', 'packed', 'shipped', 'delivered') AND o.paid_at IS NOT NULL
+    AND ($3::bool OR NOT o.is_test)
+)
+SELECT c.id::text AS item_key, c.id::text AS row_id, c.code::text AS code, c.max_uses::int AS max_uses,
+       (SELECT count(*) FROM u u2 WHERE u2.code_id = c.id)::int AS used, u.paid_at::timestamptz AS at
+FROM catalog.discount_codes c
+JOIN u ON u.code_id = c.id AND u.n = ceil(c.max_uses * 0.8)::int
+WHERE c.max_uses IS NOT NULL AND c.active AND u.paid_at >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'code_nearly_used' AND s.item_key = c.id::text)
+ORDER BY u.paid_at DESC
+LIMIT 100
+`
+
+type NewsCodesNearlyUsedParams struct {
+	Since    time.Time `json:"since"`
+	StaffID  string    `json:"staff_id"`
+	WithTest bool      `json:"with_test"`
+}
+
+type NewsCodesNearlyUsedRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Code    string    `json:"code"`
+	MaxUses int32     `json:"max_uses"`
+	Used    int32     `json:"used"`
+	At      time.Time `json:"at"`
+}
+
+// A code with a limit that reaches 80 percent of its uses (Phase 7e), once per code, at the order that took it there.
+func (q *Queries) NewsCodesNearlyUsed(ctx context.Context, arg NewsCodesNearlyUsedParams) ([]NewsCodesNearlyUsedRow, error) {
+	rows, err := q.db.Query(ctx, newsCodesNearlyUsed, arg.Since, arg.StaffID, arg.WithTest)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsCodesNearlyUsedRow{}
+	for rows.Next() {
+		var i NewsCodesNearlyUsedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Code,
+			&i.MaxUses,
+			&i.Used,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsCreatorCodesUsed = `-- name: NewsCreatorCodesUsed :many
+SELECT o.number::text AS item_key, c.id::text AS row_id, c.code::text AS code, c.creator::text AS creator,
+       o.paid_at::timestamptz AS at
+FROM commerce.orders o
+JOIN catalog.discount_codes c ON c.id = o.code_id AND c.creator IS NOT NULL
+WHERE o.status IN ('paid', 'packed', 'shipped', 'delivered') AND o.paid_at >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'creator_code_used' AND s.item_key = o.number::text)
+ORDER BY o.paid_at DESC
+LIMIT 100
+`
+
+type NewsCreatorCodesUsedParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsCreatorCodesUsedRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Code    string    `json:"code"`
+	Creator string    `json:"creator"`
+	At      time.Time `json:"at"`
+}
+
+// An order paid with a creator's code (Phase 7e): one item per order, on the code's row in Discounts.
+func (q *Queries) NewsCreatorCodesUsed(ctx context.Context, arg NewsCreatorCodesUsedParams) ([]NewsCreatorCodesUsedRow, error) {
+	rows, err := q.db.Query(ctx, newsCreatorCodesUsed, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsCreatorCodesUsedRow{}
+	for rows.Next() {
+		var i NewsCreatorCodesUsedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Code,
+			&i.Creator,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsListJoins = `-- name: NewsListJoins :many
 WITH j AS (
   SELECT j.list_kind, j.list_id, (j.joined_at AT TIME ZONE 'Asia/Kolkata')::date AS day, count(*)::int AS people, max(j.joined_at) AS at
