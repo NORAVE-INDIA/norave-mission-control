@@ -76,7 +76,11 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
   const fields = save.error instanceof ApiError ? (save.error.fields ?? {}) : {};
   // Someone else saved first: said in words, since its only field (the current version) is not one on the form.
   const stale = save.error instanceof ApiError && save.error.code === "STALE_VERSION";
-  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
+  // Changing a field the server refused takes its message away (the rest stay until the next save).
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
+    if (fields[k] || (k === "targets" && Object.keys(fields).some((f) => f.startsWith("targets")))) save.reset();
+    setDraft((d) => ({ ...d, [k]: v }));
+  };
   const exampleTarget = draft.targets.find((t) => prices[t.variant_id || t.product_id]);
   const examplePrice = exampleTarget ? prices[exampleTarget.variant_id || exampleTarget.product_id] : TYPICAL;
   const state = code ? codeState(code, new Date()) : null;
@@ -200,6 +204,7 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
         chosen={draft.targets}
         onPick={(t, price) => {
           // A whole product covers its sizes, so its single sizes go when it is added.
+          if (fields.targets) save.reset();
           setDraft((d) => ({ ...d, targets: [...d.targets.filter((x) => !(t.variant_id === "" && x.product_id === t.product_id)), t] }));
           setPrices((p) => ({ ...p, [t.variant_id || t.product_id]: price }));
         }}

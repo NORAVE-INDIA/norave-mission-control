@@ -28,16 +28,17 @@ const COLUMNS: Column<DiscountCode>[] = [
   { id: "creator", header: "Creator", cell: (c) => <span className="text-sm">{c.creator || "The house"}</span> },
 ];
 
-function CodeCard({ code }: { code: DiscountCode }) {
+/** A code on a phone: the whole card opens it (the table's rows do the same on wider screens). */
+function CodeCard({ code, onOpen }: { code: DiscountCode; onOpen: () => void }) {
   return (
-    <div className="grid gap-1">
+    <button type="button" onClick={onOpen} className="grid w-full gap-1 text-left">
       <span className="flex items-baseline justify-between gap-3">
         <span className="font-mono text-sm tracking-wide text-foreground">{code.code}</span>
         <StateCell code={code} />
       </span>
       <span className="text-sm text-foreground">{codeGives(code)}, {codeCovers(code).toLowerCase()}</span>
       <span className="text-xs text-muted-foreground">{codeLimits(code)}{code.creator ? `, ${code.creator}` : ""}</span>
-    </div>
+    </button>
   );
 }
 
@@ -87,7 +88,7 @@ export function DiscountsView() {
           <EmptyState icon={BadgePercent} title="No codes yet" text={editable ? "Make the first with New code: a percent or an amount off, for every product or chosen ones." : "Codes appear here once an owner or admin makes one."} />
         </div>
       ) : (
-        <EntityTable label="Codes" columns={COLUMNS} rows={codes.data.items} rowKey={(c) => c.id} renderCard={(c) => <CodeCard code={c} />} onRowClick={(c) => setOpen(c.id)} />
+        <EntityTable label="Codes" columns={COLUMNS} rows={codes.data.items} rowKey={(c) => c.id} renderCard={(c) => <CodeCard code={c} onOpen={() => setOpen(c.id)} />} onRowClick={(c) => setOpen(c.id)} />
       )}
       {open ? <OpenCode id={open} editable={editable} onClose={() => setOpen(null)} /> : null}
       {making > 0 ? <DiscountSheet key={`new-${making}`} code={null} open editable={editable} onOpenChange={(o) => !o && setMaking(0)} /> : null}
