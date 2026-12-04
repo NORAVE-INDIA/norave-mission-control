@@ -34,7 +34,8 @@ RETURNING file_name;
 -- name: ExpenseBills :many
 SELECT id::text AS id, file_name, content_type, uploaded_by_name, attached_at FROM finance.expense_bills
 WHERE expense_id = sqlc.arg(expense_id)::uuid AND detached_at IS NULL
-ORDER BY attached_at, id;
+-- In the order they were added (several attached in one save share attached_at).
+ORDER BY attached_at, created_at, id;
 
 -- name: ExpenseBillFile :one
 -- An expense's bill, taken off or not (a bill is a tax record and stays readable).

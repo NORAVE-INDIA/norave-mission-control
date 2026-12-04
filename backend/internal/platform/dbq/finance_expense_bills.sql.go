@@ -87,7 +87,7 @@ func (q *Queries) ExpenseBillFile(ctx context.Context, arg ExpenseBillFileParams
 const expenseBills = `-- name: ExpenseBills :many
 SELECT id::text AS id, file_name, content_type, uploaded_by_name, attached_at FROM finance.expense_bills
 WHERE expense_id = $1::uuid AND detached_at IS NULL
-ORDER BY attached_at, id
+ORDER BY attached_at, created_at, id
 `
 
 type ExpenseBillsRow struct {
@@ -98,6 +98,7 @@ type ExpenseBillsRow struct {
 	AttachedAt     *time.Time `json:"attached_at"`
 }
 
+// In the order they were added (several attached in one save share attached_at).
 func (q *Queries) ExpenseBills(ctx context.Context, expenseID string) ([]ExpenseBillsRow, error) {
 	rows, err := q.db.Query(ctx, expenseBills, expenseID)
 	if err != nil {
