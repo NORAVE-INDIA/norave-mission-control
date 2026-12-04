@@ -98,7 +98,7 @@ export function useRemovePerson() {
 
 /** Accounts whose email, name or number matches, for picking the one to merge into (Phase 6b). Asked from 2 letters. */
 export function useAccountSearch(q: string) {
-  const query = new URLSearchParams({ account: "yes", q, page: "1", size: "8" }).toString();
+  const query = new URLSearchParams({ account: "yes", q, page: "1", size: "10" }).toString();
   return useQuery({
     queryKey: peopleKeys.list(query),
     queryFn: ({ signal }) => apiGet(`/v1/people?${query}`, personListSchema, signal),

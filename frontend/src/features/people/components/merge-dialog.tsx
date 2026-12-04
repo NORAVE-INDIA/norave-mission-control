@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
@@ -36,6 +36,8 @@ export function MergeDialog({ person, open, onOpenChange, onMerged }: Props) {
   const [picked, setPicked] = useState<Person | null>(null);
   const found = useAccountSearch(q);
   const merge = useMergePerson();
+  // A double click sends one merge: the second click lands before the button turns to Merging.
+  const sending = useRef(false);
   const close = (o: boolean) => {
     if (o || merge.isPending) return;
     setQ("");
@@ -56,8 +58,9 @@ export function MergeDialog({ person, open, onOpenChange, onMerged }: Props) {
       pending={merge.isPending}
       submitDisabled={!picked}
       error={merge.isError ? errorMessage(merge.error) : null}
-      onConfirm={() =>
-        picked &&
+      onConfirm={() => {
+        if (!picked || sending.current) return;
+        sending.current = true;
         merge.mutate(
           { from: person.id, into: picked.id },
           {
@@ -66,9 +69,12 @@ export function MergeDialog({ person, open, onOpenChange, onMerged }: Props) {
               setPicked(null);
               onMerged(picked.id, done);
             },
+            onSettled: () => {
+              sending.current = false;
+            },
           },
-        )
-      }
+        );
+      }}
     >
       <div className="grid gap-3">
         <DebouncedSearch value={q} onCommit={(v) => { setQ(v); setPicked(null); }} label="Find the account" placeholder="Email, name or number" />

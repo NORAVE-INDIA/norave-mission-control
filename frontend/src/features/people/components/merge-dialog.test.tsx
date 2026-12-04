@@ -15,7 +15,13 @@ const account = { id: "a1", name: "Simran K", email: "si••••@gmail.com",
 
 function show(mergeReply: [number, unknown], onMerged = vi.fn()) {
   const api = stubApi([
-    (url, init) => (url.includes("/v1/people?") && (!init.method || init.method === "GET") ? [200, { people: [account, { ...guest }], total: 2 }] : undefined),
+    // The list answers only the page sizes the People list allows (10, 20, 50, 100), like the server.
+    (url, init) =>
+      url.includes("/v1/people?") && (!init.method || init.method === "GET")
+        ? ["10", "20", "50", "100"].includes(new URL(url, "http://x").searchParams.get("size") ?? "")
+          ? [200, { people: [account, { ...guest }], total: 2 }]
+          : [400, { error: { code: "VALIDATION", message: "Please check the filters." } }]
+        : undefined,
     (url, init) => (url.endsWith("/v1/people/g1/merge") && init.method === "POST" ? mergeReply : undefined),
   ]);
   render(
@@ -37,8 +43,9 @@ describe("merge into an account", () => {
     expect(screen.getAllByRole("radio")).toHaveLength(1);
     await user.click(option);
     expect(option).toHaveAttribute("aria-checked", "true");
-    await user.click(screen.getByRole("button", { name: "Merge" }));
+    await user.dblClick(screen.getByRole("button", { name: "Merge" }));
     await waitFor(() => expect(onMerged).toHaveBeenCalledWith("a1", done));
+    expect(calls.filter((c) => c.init.method === "POST")).toHaveLength(1);
     const post = calls.find((c) => c.init.method === "POST");
     expect(JSON.parse(String(post?.init.body))).toEqual({ into: "a1" });
   });
