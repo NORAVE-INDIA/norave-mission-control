@@ -32,6 +32,7 @@ import { mapApiError } from "../lib/form-errors";
 import { slugify } from "../lib/slug";
 import { useUnsavedGuard } from "../lib/unsaved-guard";
 import { apiGet } from "@/lib/api/client";
+import { SeoAiButton, SeoAiNote, useSeoAi } from "./seo-ai";
 import { CollectionCover } from "./collection-cover";
 import { CollectionProductsSection } from "./collection-products-section";
 import { FieldGroup } from "./field-group";
@@ -39,15 +40,18 @@ import { TextAreaField, TextField } from "./form-fields";
 import { RestoreDialog } from "./restore-dialog";
 import { SaveBar } from "./save-bar";
 
-function Box({ id, title, icon, description, children }: { id: string; title: string; icon: LucideIcon; description?: string; children: React.ReactNode }) {
+function Box({ id, title, icon, description, action, children }: { id: string; title: string; icon: LucideIcon; description?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-32 border border-border bg-background">
-      <header className="border-b border-border px-4 py-3 sm:px-5">
-        <h2 id={`${id}-title`} tabIndex={-1} className="flex items-center gap-2 font-display text-lg leading-snug text-foreground outline-none">
-          <TitleIcon icon={icon} />
-          {title}
-        </h2>
-        {description ? <p className="mt-0.5 text-sm text-muted-foreground">{description}</p> : null}
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
+        <div className="min-w-0">
+          <h2 id={`${id}-title`} tabIndex={-1} className="flex items-center gap-2 font-display text-lg leading-snug text-foreground outline-none">
+            <TitleIcon icon={icon} />
+            {title}
+          </h2>
+          {description ? <p className="mt-0.5 text-sm text-muted-foreground">{description}</p> : null}
+        </div>
+        {action ? <div className="shrink-0">{action}</div> : null}
       </header>
       <div className="p-4 sm:p-5">{children}</div>
     </section>
@@ -137,6 +141,10 @@ export function CollectionEditorBody({ collection }: { collection: Collection })
   };
 
   const off = !editable || update.isPending;
+  const ai = useSeoAi({ kind: "collections", id: collection.id }, off, {
+    get: (box) => form.getValues(box),
+    set: (box, value) => form.setValue(box, value, { shouldDirty: true }),
+  });
   const indicator = !editable ? "" : update.isPending ? "Saving" : dirty ? "Unsaved changes" : (notice ?? "Saved");
   const base = storeBase();
   const deleted = !!collection.deleted_at;
@@ -208,9 +216,10 @@ export function CollectionEditorBody({ collection }: { collection: Collection })
         <Box id="coll-cover" title="Cover" icon={Image} description="The picture that stands for this collection. It saves straight away.">
           <CollectionCover collection={collection} disabled={!editable} />
         </Box>
-        <Box id="coll-seo" title="SEO" icon={Search} description="How this collection looks in search results.">
+        <Box id="coll-seo" title="SEO" icon={Search} description="How this collection looks in search results." action={<SeoAiButton ai={ai} />}>
           <div className="grid grid-cols-1 gap-5">
-            <FieldGroup disabled={off}>
+            <SeoAiNote ai={ai} />
+            <FieldGroup disabled={off || ai.pending}>
               <TextField<CollectionFormValues> name="seo_title" label="SEO title" counter={SEO_TITLE_MAX} />
               <TextAreaField<CollectionFormValues> name="seo_description" label="SEO description" counter={SEO_DESCRIPTION_MAX} rows={3} />
             </FieldGroup>

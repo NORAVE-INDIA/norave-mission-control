@@ -10,6 +10,8 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { PxSelect } from "@/components/shared/px-select";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
+import { useMarkSeen } from "@/features/news/api/hooks";
+import { MarkAllSeen, NewsElsewhere } from "@/features/news/components/news-bits";
 import { errorMessage } from "@/lib/api/client";
 import { formatClock, formatDateIst } from "@/lib/format";
 
@@ -78,6 +80,7 @@ export function PeopleView() {
   const days = params.get("days") ?? "";
   const account = params.get("account") ?? "";
   const lists = useLists();
+  const seen = useMarkSeen();
   const people = usePeople(peopleQuery({ q, list: listParam, account, days, page, size }));
   // A person can be opened from the address (the link in a visit), then from a click.
   const [clicked, setOpen] = useState<string | null>(null);
@@ -107,7 +110,9 @@ export function PeopleView() {
 
   return (
     <>
-      <PageHeader title="People" description="Everyone who left their details to hear when something opens, and everyone with an account. Open a person to see their account, lists and visits." />
+      <PageHeader title="People" action={<MarkAllSeen tab="/people" />} description="Everyone who left their details to hear when something opens, and everyone with an account. Open a person to see their account, lists and visits." />
+      {/* A customer who asked to be forgotten is gone from the list, so the news is named here; a tap marks it seen. */}
+      <NewsElsewhere tab="/people" shown={[]} title="New" onOpen={(row) => seen.mutate({ kind: "people_forgotten", keys: [row] })} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <DebouncedSearch label="Search by name, mobile number or email" placeholder="Name, mobile number or email" value={q} onCommit={(v) => go({ q: v, page: "" })} className="w-full sm:w-72" />
         <div className="grid gap-1.5">
@@ -154,7 +159,7 @@ export function PeopleView() {
           <Pagination page={page} size={size} total={people.data.total} onPageChange={(n) => go({ page: String(n) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
         </div>
       )}
-      <PersonSheet id={open} onClose={() => { setOpen(null); if (params.get("open")) go({ open: "" }); }} />
+      <PersonSheet id={open} onClose={() => { setOpen(null); if (params.get("open")) go({ open: "" }); }} onOpen={setOpen} />
     </>
   );
 }

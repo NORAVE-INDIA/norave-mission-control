@@ -238,6 +238,28 @@ func (h *handler) receiveStock(w http.ResponseWriter, r *http.Request) {
 	httpapi.JSON(w, http.StatusOK, out)
 }
 
+type countBody struct {
+	Items []CountItem `json:"items" validate:"required,min=1,max=300,dive"`
+	// Apply false answers the comparison only; true sets each counted size to its count.
+	Apply bool `json:"apply"`
+}
+
+// countStock compares a stock count with Mission Control's stock, or applies it (Phase 3).
+func (h *handler) countStock(w http.ResponseWriter, r *http.Request) {
+	var req countBody
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	out, err := h.s.CountStock(ctx, actorOf(r), req.Items, req.Apply, strings.TrimSpace(r.Header.Get("Idempotency-Key")))
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, out)
+}
+
 type barcodeBody struct {
 	Code    string `json:"code" validate:"max=40"`
 	InHouse bool   `json:"inhouse"`

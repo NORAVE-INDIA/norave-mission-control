@@ -62,6 +62,9 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "lead.updated", label: "Lead changed" },
   { value: "lead.deleted", label: "Lead deleted" },
   { value: "leads.exported", label: "Leads downloaded" },
+  { value: "size_chart.created", label: "Size chart added" },
+  { value: "size_chart.updated", label: "Size chart changed" },
+  { value: "size_chart.deleted", label: "Size chart deleted" },
   { value: "look.created", label: "Look added" },
   { value: "look.updated", label: "Look changed" },
   { value: "look.reordered", label: "Looks reordered" },
@@ -87,6 +90,7 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "invoice.downloaded", label: "Invoice PDF downloaded" },
   { value: "invoice.emailed", label: "Invoice emailed" },
   { value: "people.removed", label: "Person removed" },
+  { value: "people.merged", label: "People merged" },
   { value: "people.list_exported", label: "List downloaded" },
   { value: "people.list_told", label: "List marked as told" },
   { value: "people.revealed", label: "Contact opened" },
@@ -273,6 +277,12 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const n = (item.after as { leads?: number } | null)?.leads ?? 0;
       return `Downloaded ${n} ${n === 1 ? "lead" : "leads"}`;
     }
+    case "size_chart.created":
+      return `Added the size chart ${chartName(item)}`;
+    case "size_chart.updated":
+      return `Changed the size chart ${chartName(item)}`;
+    case "size_chart.deleted":
+      return `Deleted the size chart ${chartName(item)}`;
     case "look.created":
       return `Added ${lookName(item)}`;
     case "look.updated": {
@@ -362,6 +372,11 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const names = a?.list_names?.length ? ` (${a.list_names.join(", ")})` : "";
       return `Removed a person who was on ${a?.lists ?? 0} ${a?.lists === 1 ? "list" : "lists"}${names}`;
     }
+    case "people.merged": {
+      const a = item.after as { lists_moved?: number; lists_joined?: number; choices?: number; phone_moved?: boolean } | null;
+      const lists = (a?.lists_moved ?? 0) + (a?.lists_joined ?? 0);
+      return `Merged a record without an account into an account, with ${lists} ${lists === 1 ? "list" : "lists"} and ${a?.choices ?? 0} ${a?.choices === 1 ? "choice" : "choices"}${a?.phone_moved ? " and the number" : ""}`;
+    }
     case "people.list_exported": {
       const a = item.after as { list?: string; people?: number } | null;
       return `Downloaded the ${a?.list ?? "a"} list, ${a?.people ?? 0} ${a?.people === 1 ? "person" : "people"}`;
@@ -407,4 +422,13 @@ export function describeCatalogAudit(item: AuditItem): string | null {
     default:
       return null;
   }
+}
+
+/** A size chart's name from what the audit row kept (Phase 4). */
+function chartName(item: AuditItem): string {
+  for (const side of [item.after, item.before]) {
+    const n = side && typeof side === "object" ? (side as { name?: unknown }).name : undefined;
+    if (typeof n === "string" && n.trim()) return n.trim();
+  }
+  return "";
 }

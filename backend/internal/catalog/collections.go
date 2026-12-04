@@ -192,7 +192,7 @@ func (s *Service) fillCollectionProducts(ctx context.Context, c *Collection, wc 
 		}
 		for _, p := range rows {
 			c.Products = append(c.Products, CollectionProduct{
-				ID: p.ID, Name: p.Name, Slug: p.Slug, ImageURL: s.imageURLPtr(p.ImageVariants, 320), StockState: p.StockState, Position: int(p.Position),
+				ID: p.ID, Name: p.Name, Slug: p.Slug, ImageURL: s.imageURLPtr(p.ImageVariants, 320), StockState: p.StockState, Position: int(p.Position), Status: p.Status,
 			})
 		}
 		return nil
@@ -203,7 +203,7 @@ func (s *Service) fillCollectionProducts(ctx context.Context, c *Collection, wc 
 	}
 	for _, p := range prods {
 		c.Products = append(c.Products, CollectionProduct{
-			ID: p.ID, Name: p.Name, Slug: p.Slug, ImageURL: s.imageURLPtr(p.ImageVariants, 320), StockState: p.StockState, Position: int(p.Position),
+			ID: p.ID, Name: p.Name, Slug: p.Slug, ImageURL: s.imageURLPtr(p.ImageVariants, 320), StockState: p.StockState, Position: int(p.Position), Status: p.Status,
 		})
 	}
 	return nil

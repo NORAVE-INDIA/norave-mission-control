@@ -36,6 +36,9 @@ export type ProductFormValues = {
   care_name: string;
   care_phone: string;
   care_email: string;
+  /** The linked size chart's id, "" for none (Phase 4). */
+  size_chart_id: string;
+  fit_note: string;
 };
 
 export type FieldKey = keyof ProductFormValues;
@@ -80,6 +83,8 @@ export const FIELDS: Record<FieldKey, Field> = {
   care_name: { convert: "text", from: text((p) => p.care_name) },
   care_phone: { convert: "text", from: text((p) => p.care_phone) },
   care_email: { convert: "text", from: text((p) => p.care_email) },
+  size_chart_id: { convert: "text", from: text((p) => p.size_chart_id) },
+  fit_note: { convert: "text", from: text((p) => p.fit_note) },
 };
 
 export const FIELD_KEYS = Object.keys(FIELDS) as FieldKey[];

@@ -169,3 +169,22 @@ func (c *Client) Delete(ctx context.Context, bucket, key string) error {
 	}
 	return nil
 }
+
+// ListOlder returns up to max keys under prefix last changed before t, for jobs that sweep away files left behind
+// (an upload never confirmed).
+func (c *Client) ListOlder(ctx context.Context, bucket, prefix string, before time.Time, max int) ([]string, error) {
+	pages := s3.NewListObjectsV2Paginator(c.s3, &s3.ListObjectsV2Input{Bucket: aws.String(bucket), Prefix: aws.String(prefix)})
+	var out []string
+	for pages.HasMorePages() && len(out) < max {
+		page, err := pages.NextPage(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list objects: %w", err)
+		}
+		for _, o := range page.Contents {
+			if o.Key != nil && o.LastModified != nil && o.LastModified.Before(before) && len(out) < max {
+				out = append(out, *o.Key)
+			}
+		}
+	}
+	return out, nil
+}

@@ -80,7 +80,7 @@ func person(r *http.Request) Person {
 	if p == nil {
 		return Person{}
 	}
-	return Person{StaffID: p.StaffID, Role: p.Role}
+	return Person{StaffID: p.StaffID, Role: p.Role, Partner: p.Partner}
 }
 
 func reply(w http.ResponseWriter, r *http.Request, v any, err error) {

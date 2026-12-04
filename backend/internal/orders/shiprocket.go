@@ -90,7 +90,10 @@ func (s *Service) ShiprocketFile(ctx context.Context, a Actor, list string) (nam
 	out := [][]string{shiprocketHead}
 	for _, r := range rows {
 		number := v(r.Number)
-		if !found[r.ID] {
+		if found[r.ID] {
+			// The order's saving belongs to the order, written on its first row only, so it is never taken twice.
+			r.DiscountPaise = nil
+		} else {
 			found[r.ID] = true
 			numbers = append(numbers, number)
 		}

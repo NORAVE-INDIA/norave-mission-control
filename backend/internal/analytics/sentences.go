@@ -61,6 +61,8 @@ func SourceLabel(source, campaign string) string {
 		return "Google"
 	case "facebook", "fb":
 		return "Facebook"
+	case "ai":
+		return "AI assistants"
 	case "", "direct", "(direct)":
 		return "a typed address"
 	}
@@ -131,6 +133,10 @@ func (n Names) action(e Event) (string, bool) {
 			return "picked a size on " + n.product(str(p["slug"])), true
 		}
 		return "picked size " + size + " on " + n.product(str(p["slug"])), true
+	case "saved_piece":
+		return "saved " + n.product(str(p["slug"])), true
+	case "size_guide_open":
+		return "opened the size guide on " + n.product(str(p["slug"])), true
 	case "photo_swipe":
 		return "looked through the photos of " + n.product(str(p["slug"])), true
 	case "look_open":
@@ -164,10 +170,15 @@ func (n Names) action(e Event) (string, bool) {
 	// Checkout (S9a-4c), written by the store's server. checkout_open only counts in the Funnel: the page's own
 	// view already says "opened the checkout page", also on a visit the step missed. The order lines tell the payment.
 	case "pay_start":
-		if o := str(p["order"]); o != "" {
-			return "started paying for " + clip(o, 40), true
+		// The order made with a redeem code carries it (Phase 7), so Live shows a code was used.
+		with := ""
+		if c := str(p["code"]); c != "" {
+			with = " with the code " + clip(c, 24)
 		}
-		return "started paying", true
+		if o := str(p["order"]); o != "" {
+			return "started paying for " + clip(o, 40) + with, true
+		}
+		return "started paying" + with, true
 	// Shopper accounts (S8b). The store writes no name or email on these, and none is shown.
 	case "account_signed_up":
 		return "signed up with Google", true

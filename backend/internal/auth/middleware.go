@@ -121,7 +121,7 @@ func Require(p Permission) func(http.Handler) http.Handler {
 				Unauthenticated(w, r)
 				return
 			}
-			if !Can(who.Role, p) {
+			if !who.May(p) {
 				httpapi.Error(w, r, http.StatusForbidden, "FORBIDDEN", "Your role does not allow this.", nil)
 				return
 			}

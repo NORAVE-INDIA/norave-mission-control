@@ -81,6 +81,11 @@ type Answer struct {
 // Find runs every source the role may use at the same time and answers the kinds that found something. A kind that
 // fails is logged and left out, and the answer says so.
 func (s *Service) Find(ctx context.Context, role, text string) Answer {
+	return s.FindAs(ctx, role, false, text)
+}
+
+// FindAs is Find for a person who may be a partner (Phase 9): being a partner opens expenses whatever their role.
+func (s *Service) FindAs(ctx context.Context, role string, partner bool, text string) Answer {
 	a, ok := clean(text)
 	if !ok {
 		return Answer{Groups: []Group{}}
@@ -90,7 +95,7 @@ func (s *Service) Find(ctx context.Context, role, text string) Answer {
 	failed := make([]bool, len(s.sources))
 	var wg sync.WaitGroup
 	for i, src := range s.sources {
-		if !auth.Can(role, src.Permission) {
+		if !auth.Allowed(role, partner, src.Permission) {
 			continue
 		}
 		wg.Add(1)

@@ -1,5 +1,7 @@
 package auth
 
+import "slices"
+
 // Permission is one thing a role may do. Anything not listed is denied.
 type Permission string
 
@@ -27,6 +29,10 @@ const (
 	PermBarcodesAssign Permission = "barcodes.assign"
 	// PermBarcodesReplace changes or retires a size's barcode once set, with a fresh confirmation (Phase 1). Owners and admins.
 	PermBarcodesReplace Permission = "barcodes.replace"
+
+	// PermAIManage changes how AI services treat the store: the training crawler switch now, the AI bots later
+	// (Phase 2). Owners and admins.
+	PermAIManage Permission = "ai.manage"
 
 	PermContentView    Permission = "content.view"
 	PermContentEdit    Permission = "content.edit"
@@ -81,7 +87,15 @@ const (
 	// operations reply, note and close. Editors and viewers see only the count on the dashboard.
 	PermSupportView  Permission = "support.view"
 	PermSupportReply Permission = "support.reply"
+	// Expenses (Phase 9): owners, admins and finance, and every partner whatever their role (it is their money;
+	// partnerPermissions). Partners (who they are, their shares): the owner only, with a fresh 2FA code.
+	PermExpensesView   Permission = "expenses.view"
+	PermExpensesManage Permission = "expenses.manage"
+	PermPartnersManage Permission = "partners.manage"
 )
+
+// partnerPermissions is what being a partner adds to any role (Phase 9): their own money, nothing else.
+var partnerPermissions = []Permission{PermExpensesView, PermExpensesManage}
 
 // Role names, as stored in admin.staff_users.role.
 const (
@@ -98,12 +112,12 @@ var allPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
 	PermVaultView, PermVaultManage, PermVaultReveal, PermIntegrationsView, PermIntegrationsManage,
 	PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange, PermBarcodesAssign, PermBarcodesReplace,
-	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
+	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage, PermAIManage,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermSellerManage,
 	PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
-	PermOrdersExport, PermSupportView, PermSupportReply,
+	PermOrdersExport, PermSupportView, PermSupportReply, PermExpensesView, PermExpensesManage, PermPartnersManage,
 }
 
 // adminPermissions is everything except the Vault, changing integration keys and turning on real payments,
@@ -112,11 +126,11 @@ var allPermissions = []Permission{
 var adminPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
 	PermIntegrationsView, PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange, PermBarcodesAssign, PermBarcodesReplace,
-	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage,
+	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage, PermAIManage,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
-	PermOrdersExport, PermSupportView, PermSupportReply,
+	PermOrdersExport, PermSupportView, PermSupportReply, PermExpensesView, PermExpensesManage,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the
@@ -141,7 +155,7 @@ var rolePermissions = map[string][]Permission{
 	RoleEditor:     editorPermissions,
 	RoleOperations: operationsPermissions,
 	RoleFinance: append(staffPermissions[:len(staffPermissions):len(staffPermissions)], PermSellerView, PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
-		PermOrdersViewContact, PermMoneyView, PermOrdersExport, PermSupportView),
+		PermOrdersViewContact, PermMoneyView, PermOrdersExport, PermSupportView, PermExpensesView, PermExpensesManage),
 	RoleViewer: staffPermissions,
 }
 
@@ -154,6 +168,26 @@ func Can(role string, p Permission) bool {
 		}
 	}
 	return false
+}
+
+// Allowed reports whether a person may do p: their role allows it, or they are a partner and p is one of the rights
+// being a partner gives (Phase 9). The one check used wherever permissions are read: routes, the session body (the
+// menu and the screens), news and search.
+func Allowed(role string, partner bool, p Permission) bool {
+	return Can(role, p) || (partner && slices.Contains(partnerPermissions, p))
+}
+
+// PermissionsOf lists what a person may do, their role's rights and, for a partner, the rights being a partner gives.
+func PermissionsOf(role string, partner bool) []string {
+	out := PermissionsFor(role)
+	if partner {
+		for _, p := range partnerPermissions {
+			if !Can(role, p) {
+				out = append(out, string(p))
+			}
+		}
+	}
+	return out
 }
 
 // PermissionsFor lists what a role may do, as strings for the session body.

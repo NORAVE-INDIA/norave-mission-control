@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -200,12 +201,20 @@ func (s *Service) PublishProduct(ctx context.Context, actor Actor, id string, in
 	if err != nil {
 		return nil, err
 	}
-	s.dispatch(ctx, queued)
+	// The publish is saved: the store call and the read back get their own time, so a slow link never answers an
+	// error for a publish that worked (the store call keeps its own short budget).
+	after := context.WithoutCancel(ctx)
+	s.dispatch(after, queued)
 	if number > 0 {
 		slog.InfoContext(ctx, fmt.Sprintf("Product published by %s: version %d", actor.Name, number))
 	}
-	return s.GetProduct(ctx, id)
+	read, cancel := context.WithTimeout(after, readBackTimeout)
+	defer cancel()
+	return s.GetProduct(read, id)
 }
+
+// readBackTimeout bounds reading a product back after a publish that is already saved.
+const readBackTimeout = 5 * time.Second
 
 // goLive makes the product active as the next version: row, version record, outbox row and audit row.
 func (s *Service) goLive(ctx context.Context, q *dbq.Queries, actor Actor, row dbq.CatalogProduct, wc workCopy, note, key string, previous map[string]any, queued *[]string) (int, error) {

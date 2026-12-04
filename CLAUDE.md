@@ -50,7 +50,7 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 - **Validation:** every body and query param through `validator` tags plus service rules. Reject unknown JSON fields. 1 MB body limit.
 - **Errors:** one envelope `{"error":{"code","message","fields","request_id"}}`, correct status codes (400, 401, 403, 404, 409, 422, 429, 500, 503). Never 200 with an error. Never leak internals; log them.
 - **Money and tax:** integer paise, never floats. GST math (CGST plus SGST inside the home state, IGST outside, HSN per line) in one package with table tests. Invoice numbers gapless per financial year, issued inside a locked transaction. Tax rules double checked with the owner's CA before launch.
-- **Every new batch rule:** who is on it is written four times in `db/queries/people.sql`; change all four and keep `internal/people/batch_rule_test.go` passing. Details in `docs/PEOPLE-LISTS.md`.
+- **Every new batch rule:** who is on it is written five times in `db/queries/people.sql`; change all five and keep `internal/people/batch_rule_test.go` passing. Details in `docs/PEOPLE-LISTS.md`.
 - **Timeouts:** context deadline on every DB call and outside call (10s), retries with backoff, circuit breaker for outside services. Graceful shutdown on SIGTERM.
 
 ## Logging (every change ships its logs, like it ships a commit message)

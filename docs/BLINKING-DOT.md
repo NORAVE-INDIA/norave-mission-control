@@ -33,11 +33,16 @@ The registry is `kinds` in `backend/internal/news/news.go`; each kind reads fact
 | `refund_failed` | A refund the payment engine refused, until a later one of the same order goes through (13b-3d) | Orders, `refund` | money.view | Loud |
 | `store_call_failed` | A change to the store gave up | System, `details` | outbox.manage | Loud |
 | `amazon_difference` | A product newly differs from Amazon (not in a check the person ran) | Amazon, `differences` | amazon.view | |
+| `people_forgotten` | A customer deleted their account on the store (Phase 6c): removed, or anonymised as orders stay for GST; the record names nobody | People, named under the heading (the person is gone from the list); a tap marks it seen | people.manage | |
+| `code_nearly_used` | A redeem code with a limit reaches 80 percent of its uses (once per code, while it is on; Phase 7e) | Discounts, `uses` | price.change | |
+| `creator_code_used` | An order is paid with a code that names a creator (one per order; Phase 7e). The plan said owners only; owners and admins both change codes, so both get it | Discounts, `uses` | price.change | |
 | `list_joins` | People joined a Notify me list (one per list per day) | Lists, `joins` | people.view | |
 | `gst_due` | Last month's GSTR-1 (12th) or GSTR-3B (20th), from 5 days before | GST returns, `return` | invoices.view | Loud |
+| `expense_share` | Another partner paid an expense in which the person (a partner) has a share; not the payer's own, not one the person added (Phase 9d) | Expenses, `split` | expenses.view (partners through `auth.Allowed`) | |
+| `settlement_mismatch` | Something in Razorpay's payouts needs a look: a row the store does not know, another amount, a payment not paid out after 7 days, a failed payout, an adjustment, or Razorpay not answering (Phase 10; worked out on read, like `gst_due`) | Razorpay payouts, the item's line | money.view | Loud |
 | `sign_in_locked` | An account locked everywhere after 20 wrong sign in tries from many addresses (opening check 2, S14b); five from one address lock only that address, which is not news | Team, the person's row | team.view | Loud |
 
-Test orders count everywhere but production, so the dots can be tried before a real order. A role gets only the kinds whose screen it may open; the server checks it on every read and every mark (`TestEveryRoleGetsItsKinds` pins the table).
+Test orders count everywhere but production, so the dots can be tried before a real order. A role gets only the kinds whose screen it may open (a partner also those `auth.Allowed` adds, expenses); the server checks it on every read and every mark (`TestEveryRoleGetsItsKinds` pins the table).
 
 ## Adding a kind (the rule)
 

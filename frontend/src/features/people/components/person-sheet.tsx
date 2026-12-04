@@ -21,6 +21,9 @@ import type { Join, PersonVisit } from "../api/schemas";
 import { REMOVED_TEXT, signupText, whoText } from "../lib/people";
 import { AccountPart } from "./account-part";
 import { ActivityPart } from "./activity-part";
+import { ChoicesPart } from "./choices-part";
+import { ComplaintsPart } from "./complaints-part";
+import { MergeDialog, mergedText } from "./merge-dialog";
 import { OrdersPart } from "./orders-part";
 import { Fact } from "./fact";
 
@@ -73,11 +76,12 @@ export function PersonSkeleton() {
 }
 
 /** One person: how to reach them, their lists with told dates and their visits. Each visit opens as its timeline. */
-export function PersonSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
+export function PersonSheet({ id, onClose, onOpen }: { id: string | null; onClose: () => void; onOpen?: (id: string) => void }) {
   const { can } = useSession();
   const detail = usePerson(id);
   const remove = useRemovePerson();
   const [asking, setAsking] = useState(false);
+  const [merging, setMerging] = useState(false);
   const [visit, setVisit] = useState<string | null>(null);
   const [done, showDone] = useTransientMessage(6000);
   const person = detail.data?.person;
@@ -92,9 +96,19 @@ export function PersonSheet({ id, onClose }: { id: string | null; onClose: () =>
         description={person ? `Joined ${formatDateTime(new Date(person.joined_at))}` : undefined}
         footer={
           person && can("people.manage") ? (
-            <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" onClick={() => { remove.reset(); setAsking(true); }}>
-              Remove this person
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {/* A record without an account (a number left on Notify me) can join the account of the same person. */}
+              {detail.data && !detail.data.account && onOpen ? (
+                <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" onClick={() => setMerging(true)}>
+                  Merge into an account
+                </Button>
+              ) : null}
+              <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" onClick={() => { remove.reset(); setAsking(true); }}>
+                Remove this person
+              </Button>
+            </div>
+          ) : person ? (
+            <p className="text-sm text-muted-foreground">Only owners and admins merge or remove people.</p>
           ) : undefined
         }
       >
@@ -109,7 +123,9 @@ export function PersonSheet({ id, onClose }: { id: string | null; onClose: () =>
             </dl>
             {detail.data?.account ? <AccountPart personId={person.id} name={person.name || person.email} account={detail.data.account} /> : null}
             {detail.data ? <OrdersPart orders={detail.data.orders} /> : null}
+            {detail.data?.complaints ? <ComplaintsPart complaints={detail.data.complaints} /> : null}
             {detail.data ? <ActivityPart activity={detail.data.activity} /> : null}
+            {detail.data ? <ChoicesPart choices={detail.data.choices} /> : null}
             <div className="border-b border-border p-4 sm:p-5">
               <h3 className="flex items-center gap-2 mb-1 text-sm font-medium text-foreground"><TitleIcon icon={ListChecks} />Lists</h3>
               {person.signup_page ? <p className="text-sm text-foreground">{signupText(person.signup_page)}</p> : null}
@@ -143,6 +159,18 @@ export function PersonSheet({ id, onClose }: { id: string | null; onClose: () =>
         )}
       </DetailSheet>
       <VisitSheet id={visit} onClose={() => setVisit(null)} hidePersonLink />
+      {person && onOpen ? (
+        <MergeDialog
+          person={person}
+          open={merging}
+          onOpenChange={setMerging}
+          onMerged={(into, done) => {
+            setMerging(false);
+            showDone(mergedText(done));
+            onOpen(into);
+          }}
+        />
+      ) : null}
       <p role="status" aria-live="polite" className="sr-only">{done}</p>
       <ConfirmDialog
         open={asking}

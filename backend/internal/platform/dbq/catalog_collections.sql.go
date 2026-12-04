@@ -208,7 +208,7 @@ func (q *Queries) InsertCollectionSlugHistory(ctx context.Context, arg InsertCol
 }
 
 const listCollectionProducts = `-- name: ListCollectionProducts :many
-SELECT p.id, p.name, p.slug, cp.position, COALESCE(img.variants, '[]'::jsonb) AS image_variants,
+SELECT p.id, p.name, p.slug, p.status, cp.position, COALESCE(img.variants, '[]'::jsonb) AS image_variants,
        (CASE WHEN count(v.id) = 0 THEN 'no_variants'
              WHEN count(v.id) FILTER (WHERE catalog.stock_state(av.available, v.low_stock_threshold) = 'none') = count(v.id) THEN 'none'
              WHEN count(v.id) FILTER (WHERE catalog.stock_state(av.available, v.low_stock_threshold) <> 'ok') > 0 THEN 'low'
@@ -234,6 +234,7 @@ type ListCollectionProductsRow struct {
 	ID            string `json:"id"`
 	Name          string `json:"name"`
 	Slug          string `json:"slug"`
+	Status        string `json:"status"`
 	Position      int32  `json:"position"`
 	ImageVariants []byte `json:"image_variants"`
 	StockState    string `json:"stock_state"`
@@ -253,6 +254,7 @@ func (q *Queries) ListCollectionProducts(ctx context.Context, collectionID strin
 			&i.ID,
 			&i.Name,
 			&i.Slug,
+			&i.Status,
 			&i.Position,
 			&i.ImageVariants,
 			&i.StockState,

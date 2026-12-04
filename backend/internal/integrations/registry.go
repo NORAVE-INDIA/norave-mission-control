@@ -169,6 +169,14 @@ func Registry() []Integration {
 			Tester: AmazonTester{},
 		},
 		{
+			Key: GroqKey, Name: "Groq",
+			Description: "Writes search titles and descriptions from a product's own facts with the AI button. Free tier. Only product and brand facts are sent, never a shopper's details or a price.",
+			Fields: []Field{
+				{Key: "api_key", Label: "API key", Secret: true},
+			},
+			Tester: GroqTester{},
+		},
+		{
 			Key: GooglePlacesKey, Name: "Google Places",
 			Description: "Finds shops and makers by search on the Leads page, with their phone, website and map link. Google bills each search, so set a monthly cap in Google Cloud.",
 			Fields: []Field{

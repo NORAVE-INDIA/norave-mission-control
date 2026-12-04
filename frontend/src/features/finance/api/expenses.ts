@@ -1,0 +1,271 @@
+"use client";
+
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
+
+import { uploadTicketSchema } from "@/features/media/api/schemas";
+import { putFile } from "@/features/media/lib/put-file";
+import { ApiError, apiGet, apiSend, apiUrl, noContent } from "@/lib/api/client";
+
+/** Expenses (Phase 9b): the company's costs, each split between the partners when saved and never removed. */
+
+const shareSchema = z.object({ partner_id: z.string(), name: z.string(), weight: z.number(), amount_paise: z.number() });
+export type ExpenseShare = z.infer<typeof shareSchema>;
+
+export const billSchema = z.object({
+  id: z.string(),
+  file_name: z.string(),
+  kind: z.enum(["pdf", "photo"]),
+  added_by_name: z.string(),
+  added_at: z.string().nullable(),
+});
+export type ExpenseBill = z.infer<typeof billSchema>;
+
+/** A checked bill waiting for its expense to be saved, and the expense the same file is already on, if any. */
+export const waitingBillSchema = billSchema.extend({ same_as: z.object({ expense_id: z.string(), vendor_name: z.string() }).optional() });
+export type WaitingBill = z.infer<typeof waitingBillSchema>;
+
+export const expenseSchema = z.object({
+  id: z.string(),
+  status: z.enum(["recorded", "deleted"]),
+  expense_date: z.string(),
+  bill_date: z.string(),
+  vendor_name: z.string(),
+  vendor_gstin: z.string(),
+  bill_number: z.string(),
+  category_id: z.string(),
+  category_name: z.string(),
+  description: z.string(),
+  payment_mode: z.string(),
+  paid_by: z.enum(["company", "partner"]),
+  paid_by_partner: z.string(),
+  paid_by_name: z.string(),
+  taxable_paise: z.number(),
+  cgst_paise: z.number(),
+  sgst_paise: z.number(),
+  igst_paise: z.number(),
+  cess_paise: z.number(),
+  total_paise: z.number(),
+  place_of_supply: z.string(),
+  reverse_charge: z.boolean(),
+  input_credit: z.string(),
+  split_mode: z.enum(["shares", "percent", "amount"]),
+  partner_revision: z.number(),
+  notes: z.string(),
+  version: z.number(),
+  created_by_name: z.string(),
+  created_at: z.string(),
+  updated_by_name: z.string(),
+  updated_at: z.string(),
+  deleted_by_name: z.string().optional(),
+  deleted_at: z.string().optional(),
+  delete_reason: z.string().optional(),
+  shares: z.array(shareSchema),
+  bills: z.array(billSchema),
+  can_change: z.boolean(),
+});
+export type Expense = z.infer<typeof expenseSchema>;
+
+const lineSchema = z.object({
+  id: z.string(),
+  expense_date: z.string(),
+  vendor_name: z.string(),
+  bill_number: z.string(),
+  category_name: z.string(),
+  description: z.string(),
+  paid_by: z.enum(["company", "partner"]),
+  paid_by_name: z.string(),
+  total_paise: z.number(),
+  gst_paise: z.number(),
+  shares: z.array(shareSchema),
+});
+export type ExpenseLine = z.infer<typeof lineSchema>;
+
+const categorySchema = z.object({ id: z.string(), name: z.string(), input_credit: z.string() });
+export type ExpenseCategory = z.infer<typeof categorySchema>;
+
+const partnerNowSchema = z.object({ id: z.string(), name: z.string(), share_bp: z.number(), me: z.boolean() });
+export type PartnerNow = z.infer<typeof partnerNowSchema>;
+
+const listSchema = z.object({
+  items: z.array(lineSchema),
+  total: z.number(),
+  month: z.object({ month: z.string(), total_paise: z.number(), gst_paise: z.number(), share_paise: z.number().nullable(), expenses: z.number() }),
+  categories: z.array(categorySchema),
+  partners: z.array(partnerNowSchema),
+  revision: z.number(),
+  equal: z.boolean(),
+});
+export type ExpenseList = z.infer<typeof listSchema>;
+
+export type SplitMode = Expense["split_mode"];
+export type ExpenseInput = {
+  version: number;
+  partner_revision: number;
+  expense_date: string;
+  bill_date: string;
+  vendor_name: string;
+  vendor_gstin: string;
+  bill_number: string;
+  category_id: string;
+  description: string;
+  payment_mode: string;
+  paid_by: "company" | "partner";
+  paid_by_partner: string;
+  taxable_paise: number;
+  cgst_paise: number;
+  sgst_paise: number;
+  igst_paise: number;
+  cess_paise: number;
+  total_paise: number;
+  place_of_supply: string;
+  reverse_charge: boolean;
+  input_credit: string;
+  split_mode: SplitMode;
+  split: { partner_id: string; value: number }[];
+  notes: string;
+  confirm_duplicate: boolean;
+  /** The person's own waiting bills to put on, and saved bills to take off (they are kept). */
+  add_bills: string[];
+  remove_bills: string[];
+};
+
+export type ExpenseFilters = { month: string; category: string; partner: string; q: string; page: number; size: number };
+
+export const expenseKeys = {
+  all: ["finance", "expenses"] as const,
+  balances: () => [...expenseKeys.all, "balances"] as const,
+  lists: () => [...expenseKeys.all, "list"] as const,
+  list: (f: ExpenseFilters) => [...expenseKeys.lists(), f] as const,
+  details: () => [...expenseKeys.all, "detail"] as const,
+  detail: (id: string) => [...expenseKeys.details(), id] as const,
+};
+
+export function useExpenses(f: ExpenseFilters) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v !== "" && v !== undefined) qs.set(k, String(v));
+  return useQuery({
+    queryKey: expenseKeys.list(f),
+    queryFn: ({ signal }) => apiGet(`/v1/expenses?${qs}`, listSchema, signal),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useExpense(id: string) {
+  return useQuery({ queryKey: expenseKeys.detail(id), queryFn: ({ signal }) => apiGet(`/v1/expenses/${encodeURIComponent(id)}`, expenseSchema, signal) });
+}
+
+/** Adds an expense (no id) or saves over the version that was read. */
+export function useSaveExpense() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: ExpenseInput & { id?: string }) =>
+      id ? apiSend("PUT", `/v1/expenses/${encodeURIComponent(id)}`, body, expenseSchema) : apiSend("POST", "/v1/expenses", body, expenseSchema),
+    // The partners changed since the form opened: read them again before the mutation settles, so Save stays on
+    // "Saving" until the split shows the new shares and the next tap sends the new revision.
+    onError: (e) => (e instanceof ApiError && e.code === "PARTNERS_CHANGED" ? qc.invalidateQueries({ queryKey: expenseKeys.lists() }) : undefined),
+    onSuccess: (x) => {
+      qc.setQueryData(expenseKeys.detail(x.id), x);
+      void qc.invalidateQueries({ queryKey: expenseKeys.lists() });
+      void qc.invalidateQueries({ queryKey: expenseKeys.balances() });
+    },
+  });
+}
+
+/** Deletes an expense with the reason; it stays readable, out of the list and the sums. */
+export function useDeleteExpense() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => apiSend("POST", `/v1/expenses/${encodeURIComponent(id)}/delete`, { reason }, noContent),
+    onSuccess: (_, { id }) => {
+      void qc.invalidateQueries({ queryKey: expenseKeys.detail(id) });
+      void qc.invalidateQueries({ queryKey: expenseKeys.lists() });
+      void qc.invalidateQueries({ queryKey: expenseKeys.balances() });
+    },
+  });
+}
+
+/** Sends one bill: announced, sent straight to storage, then checked by Mission Control. It waits for the save. */
+export function useUploadBill() {
+  return useMutation({
+    mutationFn: async ({ file, signal }: { file: File; signal: AbortSignal }) => {
+      const ticket = await apiSend("POST", "/v1/expenses/bills", { content_type: file.type, size_bytes: file.size }, uploadTicketSchema, { signal });
+      await putFile({ url: ticket.upload_url, headers: ticket.headers, file, onProgress: () => {}, signal });
+      // Reading a photo takes the server a moment longer than the usual call.
+      return apiSend("POST", `/v1/expenses/bills/${encodeURIComponent(ticket.id)}/confirm`, { file_name: file.name }, waitingBillSchema, { signal, timeoutMs: 30_000 });
+    },
+  });
+}
+
+/** Where a saved bill opens: streamed through Mission Control behind sign in. */
+export function billUrl(expenseId: string, billId: string): string {
+  return apiUrl(`/v1/expenses/${encodeURIComponent(expenseId)}/bills/${encodeURIComponent(billId)}`);
+}
+
+/** Balances and settling up (Phase 9d): summed on every read, never stored. */
+const balanceSchema = z.object({
+  partner_id: z.string(),
+  name: z.string(),
+  active: z.boolean(),
+  me: z.boolean(),
+  paid_paise: z.number(),
+  share_paise: z.number(),
+  sent_paise: z.number(),
+  received_paise: z.number(),
+  net_paise: z.number(),
+});
+export type Balance = z.infer<typeof balanceSchema>;
+
+const paymentSchema = z.object({ from_id: z.string(), from_name: z.string(), to_id: z.string(), to_name: z.string(), amount_paise: z.number() });
+export type SuggestedPayment = z.infer<typeof paymentSchema>;
+
+const settlementSchema = z.object({
+  id: z.string(),
+  status: z.enum(["recorded", "deleted"]),
+  from_id: z.string(),
+  from_name: z.string(),
+  to_id: z.string(),
+  to_name: z.string(),
+  amount_paise: z.number(),
+  paid_on: z.string(),
+  payment_mode: z.string(),
+  note: z.string(),
+  created_by_name: z.string(),
+  created_at: z.string(),
+  deleted_by_name: z.string().optional(),
+  delete_reason: z.string().optional(),
+  can_delete: z.boolean(),
+});
+export type Settlement = z.infer<typeof settlementSchema>;
+
+const standingSchema = z.object({
+  balances: z.array(balanceSchema),
+  payments: z.array(paymentSchema),
+  settlements: z.array(settlementSchema),
+  record_any: z.boolean(),
+});
+export type Standing = z.infer<typeof standingSchema>;
+
+export type SettleInput = { from_id: string; to_id: string; amount_paise: number; paid_on: string; payment_mode: string; note: string };
+
+export function useBalances() {
+  return useQuery({ queryKey: expenseKeys.balances(), queryFn: ({ signal }) => apiGet("/v1/expenses/balances", standingSchema, signal) });
+}
+
+/** Records a payment between partners; the balances are read again. */
+export function useRecordSettlement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SettleInput) => apiSend("POST", "/v1/settlements", body, settlementSchema),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: expenseKeys.balances() }),
+  });
+}
+
+/** Deletes a payment with a reason; it stays listed and leaves the balances. */
+export function useDeleteSettlement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => apiSend("POST", `/v1/settlements/${encodeURIComponent(id)}/delete`, { reason }, noContent),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: expenseKeys.balances() }),
+  });
+}

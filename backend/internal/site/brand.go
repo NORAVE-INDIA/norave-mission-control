@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 )
@@ -114,6 +115,20 @@ func BrandName(payload []byte) string {
 		}
 	}
 	return brandOf(Starter()).Name
+}
+
+// TitleRoom is how many letters a page's own search title may have (60) once the store adds the ending of its title
+// pattern ("%s | NORAVÉ" adds 9), read from a published payload. The AI writer keeps to it (Phase 2).
+func TitleRoom(payload []byte) int {
+	var doc map[string]any
+	tmpl := "%s | NORAVÉ"
+	if json.Unmarshal(payload, &doc) == nil {
+		if t := strings.TrimSpace(seoOf(doc).TitleTemplate); strings.Contains(t, pagePlaceholder) {
+			tmpl = t
+		}
+	}
+	room := maxSEOTitle - (utf8.RuneCountInString(tmpl) - utf8.RuneCountInString(pagePlaceholder))
+	return max(room, 20)
 }
 
 // brandOf and contactOf read a payload as the editor shows it.

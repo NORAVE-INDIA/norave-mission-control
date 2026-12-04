@@ -138,7 +138,10 @@ describe("People sentences", () => {
     expect(describeAudit({ ...row, action: "people.removed", after: { lists: 2, list_names: ["Ranch Hat", "Belts"] } })).toContain("Removed a person who was on 2 lists (Ranch Hat, Belts)");
     expect(describeAudit({ ...row, action: "people.list_exported", after: { list: "Ranch Hat", people: 1 } })).toContain("Downloaded the Ranch Hat list, 1 person");
     expect(describeAudit({ ...row, action: "people.list_told", after: { list: "Ranch Hat", people: 12 } })).toContain("Marked the Ranch Hat list as told, 12 people");
-    expect(ACTION_OPTIONS.map((o) => o.value)).toEqual(expect.arrayContaining(["people.removed", "people.list_exported", "people.list_told"]));
+    expect(describeAudit({ ...row, action: "people.merged", after: { lists_moved: 1, lists_joined: 1, choices: 1, phone_moved: true } })).toContain(
+      "Merged a record without an account into an account, with 2 lists and 1 choice and the number",
+    );
+    expect(ACTION_OPTIONS.map((o) => o.value)).toEqual(expect.arrayContaining(["people.removed", "people.merged", "people.list_exported", "people.list_told"]));
   });
 
   it("reads a leads download with its count", () => {

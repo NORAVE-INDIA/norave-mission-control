@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import {
+  Heart,
   ArrowUpDown, BellPlus, BookOpen, CircleMinus, ExternalLink, Eye, FileText, GalleryHorizontal, Images, Info, KeyRound,
   LayoutGrid, LogIn, LogOut, Rows3, Ruler, Search, ShoppingBag, SlidersHorizontal, UserRoundPlus, UserRoundX, type LucideIcon,
 } from "lucide-react";
@@ -38,6 +39,8 @@ const EVENT_ICONS: Record<string, LucideIcon> = {
   filter: SlidersHorizontal,
   sort: ArrowUpDown,
   size_pick: Ruler,
+  size_guide_open: Ruler,
+  saved_piece: Heart,
   photo_swipe: Images,
   look_open: BookOpen,
   rail_open: GalleryHorizontal,

@@ -128,7 +128,7 @@ func docFrom(inv Invoice, sl Seller, sig []byte, number, date string, issuedAt t
 	}
 	for _, l := range inv.SavedLines {
 		d.Lines = append(d.Lines, invoicepdf.Line{
-			Description: l.Description, SKU: l.SKU, HSN: l.HSN, Quantity: l.Quantity, Unit: l.Unit, PricePaise: l.PricePaise,
+			Description: l.Description, SKU: l.SKU, Barcode: l.Barcode, HSN: l.HSN, Quantity: l.Quantity, Unit: l.Unit, PricePaise: l.PricePaise,
 			DiscountPaise: l.DiscountPaise, RateBP: l.RateApplied, TaxablePaise: l.TaxablePaise, CGSTPaise: l.CGSTPaise,
 			SGSTPaise: l.SGSTPaise, IGSTPaise: l.IGSTPaise, TotalPaise: l.TotalPaise,
 		})

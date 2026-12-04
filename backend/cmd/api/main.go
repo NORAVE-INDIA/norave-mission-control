@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/aiwrite"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/app"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
@@ -73,6 +74,14 @@ func run() error {
 		if cfg.IsDev() {
 			go checkDatabase(pool, db.Name(pool))
 		}
+		// The built-in AI bots are added or refreshed in the background; a failure leaves the built-in words in use.
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if err := aiwrite.SeedBots(ctx, pool); err != nil {
+				slog.Warn("AI bots were not added", "error", err)
+			}
+		}()
 	}
 
 	started := time.Now()
