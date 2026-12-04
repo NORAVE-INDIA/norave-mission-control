@@ -32,6 +32,7 @@ export const expenseSchema = z.object({
   bill_date: z.string(),
   vendor_name: z.string(),
   vendor_gstin: z.string(),
+  vendor_id: z.string(),
   bill_number: z.string(),
   category_id: z.string(),
   category_name: z.string(),
@@ -87,12 +88,17 @@ export type ExpenseCategory = z.infer<typeof categorySchema>;
 const partnerNowSchema = z.object({ id: z.string(), name: z.string(), share_bp: z.number(), me: z.boolean() });
 export type PartnerNow = z.infer<typeof partnerNowSchema>;
 
+/** An active vendor the form picks from (Phase 11a); picking one fills the name and GSTIN. */
+const vendorPickSchema = z.object({ id: z.string(), name: z.string(), gstin: z.string() });
+export type VendorPick = z.infer<typeof vendorPickSchema>;
+
 const listSchema = z.object({
   items: z.array(lineSchema),
   total: z.number(),
   month: z.object({ month: z.string(), total_paise: z.number(), gst_paise: z.number(), share_paise: z.number().nullable(), expenses: z.number() }),
   categories: z.array(categorySchema),
   partners: z.array(partnerNowSchema),
+  vendors: z.array(vendorPickSchema),
   revision: z.number(),
   equal: z.boolean(),
 });
@@ -106,6 +112,8 @@ export type ExpenseInput = {
   bill_date: string;
   vendor_name: string;
   vendor_gstin: string;
+  /** One of the vendors, or empty; the name typed is kept as saved either way. */
+  vendor_id: string;
   bill_number: string;
   category_id: string;
   description: string;

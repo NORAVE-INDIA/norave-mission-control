@@ -77,7 +77,10 @@ export type Permission =
   // Expenses and partners (Phase 9): a partner gets the expenses ones whatever their role.
   | "expenses.view"
   | "expenses.manage"
-  | "partners.manage";
+  | "partners.manage"
+  // Vendors (Phase 11a): a partner sees them whatever their role.
+  | "vendors.view"
+  | "vendors.manage";
 
 export const sessionSchema = z.object({
   user: z.object({

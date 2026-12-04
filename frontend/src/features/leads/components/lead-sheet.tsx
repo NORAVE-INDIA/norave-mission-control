@@ -1,6 +1,7 @@
 "use client";
 
 import { ExternalLink, Globe, MessageCircle, Phone } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
 import { DateField } from "@/components/shared/date-field";
@@ -10,6 +11,8 @@ import { FormField } from "@/components/shared/form-field";
 import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useSession } from "@/features/auth/components/session-provider";
+import { useVendorFromLead } from "@/features/finance/api/vendors";
 import { errorMessage } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
 
@@ -88,6 +91,9 @@ function LeadForm({ lead, canManage, onClose }: { lead: Lead; canManage: boolean
   const remove = useDeleteLead();
   const dirty = form.kind !== lead.kind || form.status !== lead.status || form.notes !== lead.notes || form.next_follow_up !== lead.next_follow_up;
   const set = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
+  const { can } = useSession();
+  const router = useRouter();
+  const makeVendor = useVendorFromLead();
 
   return (
     <>
@@ -109,6 +115,26 @@ function LeadForm({ lead, canManage, onClose }: { lead: Lead; canManage: boolean
           <Textarea id={ids.notes} value={form.notes} maxLength={2000} rows={5} onChange={(e) => set({ notes: e.target.value })} disabled={!canManage} />
         </FormField>
         {update.error ? <p role="alert" className="text-sm text-danger">{errorMessage(update.error)}</p> : null}
+        {/* Phase 11a: a lead NORAVÉ buys from becomes a vendor; a second tap opens the one already made. */}
+        <div className="grid gap-2 border-t border-border pt-4">
+          {can("vendors.manage") ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 w-fit sm:h-9"
+                disabled={makeVendor.isPending}
+                onClick={() => makeVendor.mutate(lead.id, { onSuccess: (v) => router.push(`/vendors?vendor=${encodeURIComponent(v.id)}`) })}
+              >
+                {makeVendor.isPending ? "Making the vendor" : "Make a vendor"}
+              </Button>
+              <p className="text-xs text-muted-foreground">Once you buy from them. Vendors keeps what is spent with them.</p>
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground">Owners and admins make a lead a vendor once NORAVÉ buys from them.</p>
+          )}
+          {makeVendor.error ? <p role="alert" className="text-sm text-danger">{errorMessage(makeVendor.error)}</p> : null}
+        </div>
       </div>
       {canManage ? (
         <footer className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-border bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">

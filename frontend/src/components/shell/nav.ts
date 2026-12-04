@@ -5,6 +5,7 @@ import {
   Banknote,
   Bot,
   Boxes,
+  Factory,
   FileText,
   Filter,
   Footprints,
@@ -147,6 +148,8 @@ export const NAV: NavGroup[] = [
       // Expenses (Phase 9b): owners, admins, finance and every partner; a partner without money rights changes only their own.
       { title: "Expenses", icon: Wallet, href: "/expenses", permission: "expenses.view", keywords: ["costs", "bills", "spend"] },
       // Partners (Phase 9a): owners, admins, finance and every partner read; only the owner changes them.
+      // Vendors (Phase 11a): who NORAVÉ buys from or pays; money roles, operations and every partner see them.
+      { title: "Vendors", icon: Factory, href: "/vendors", permission: "vendors.view", keywords: ["makers", "suppliers", "sellers", "gstin"] },
       { title: "Partners", icon: Handshake, href: "/partners", permission: "expenses.view", keywords: ["shares", "split", "owners"] },
       { title: "GST returns", icon: Landmark, href: "/invoices/gst-returns", permission: "invoices.view" },
       // Razorpay payouts (Phase 10): the money Razorpay pays into the bank, matched to orders.
