@@ -11,7 +11,7 @@ describe("DateField", () => {
     render(<DateField label="Day it arrived" value="2026-12-02" onChange={onChange} />);
     await user.click(screen.getByRole("button", { name: /Day it arrived: 2 Dec 2026/ }));
     expect(await screen.findByRole("grid", { name: "December 2026" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "5 Dec 2026" }));
+    await user.click(screen.getByRole("button", { name: /^5 Dec 2026/ }));
     expect(onChange).toHaveBeenCalledWith("2026-12-05");
   });
 
@@ -23,7 +23,7 @@ describe("DateField", () => {
     await screen.findByRole("grid");
     screen.getByRole("button", { name: /^2 Dec 2026/ }).focus();
     await user.keyboard("{ArrowRight}{ArrowDown}");
-    expect(screen.getByRole("button", { name: "10 Dec 2026" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: /^10 Dec 2026/ })).toHaveFocus();
     await user.keyboard("{PageDown}");
     expect(await screen.findByRole("grid", { name: "January 2027" })).toBeInTheDocument();
     await user.keyboard("{Enter}");
