@@ -143,7 +143,8 @@ export const NAV: NavGroup[] = [
     items: [
       { title: "Invoices", icon: ReceiptText, href: "/invoices", permission: "invoices.view" },
       { title: "Seller details", icon: Stamp, href: "/invoices/seller", permission: "seller.view" },
-      { title: "Expenses", icon: Wallet },
+      // Expenses (Phase 9b): owners, admins, finance and every partner; a partner without money rights changes only their own.
+      { title: "Expenses", icon: Wallet, href: "/expenses", permission: "expenses.view", keywords: ["costs", "bills", "spend"] },
       // Partners (Phase 9a): owners, admins, finance and every partner read; only the owner changes them.
       { title: "Partners", icon: Handshake, href: "/partners", permission: "expenses.view", keywords: ["shares", "split", "owners"] },
       { title: "GST returns", icon: Landmark, href: "/invoices/gst-returns", permission: "invoices.view" },

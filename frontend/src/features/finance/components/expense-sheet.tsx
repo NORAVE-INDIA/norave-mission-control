@@ -1,0 +1,367 @@
+"use client";
+
+import { useRef, useState } from "react";
+
+import { ChoiceToggle } from "@/components/shared/choice-toggle";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { DateField, dayLabel, todayIst } from "@/components/shared/date-field";
+import { DetailSheet } from "@/components/shared/detail-sheet";
+import { FormField, fieldProps } from "@/components/shared/form-field";
+import { PriceInput } from "@/components/shared/price-input";
+import { PxSelect } from "@/components/shared/px-select";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { ApiError, errorMessage } from "@/lib/api/client";
+import { formatPaise, paiseToInput } from "@/lib/money";
+
+import { type Expense, type ExpenseInput, type ExpenseList, type SplitMode, useDeleteExpense, useSaveExpense } from "../api/expenses";
+import { shareWords } from "../api/partners";
+import { PAY_MODES, type SplitPerson, gstOf } from "../lib/expense";
+import { ExpenseSplit, typedValues } from "./expense-split";
+
+type Draft = {
+  expense_date: string;
+  bill_date: string;
+  vendor_name: string;
+  vendor_gstin: string;
+  bill_number: string;
+  category_id: string;
+  description: string;
+  payment_mode: string;
+  paid_by: "company" | "partner";
+  paid_by_partner: string;
+  total: number | null;
+  hasGst: boolean;
+  gstKind: "within" | "other";
+  taxable: number | null;
+  cgst: number | null;
+  sgst: number | null;
+  igst: number | null;
+  split_mode: SplitMode;
+  typed: Record<string, string>;
+  notes: string;
+};
+
+const PAID_BY = [
+  { value: "company", label: "The company" },
+  { value: "partner", label: "A partner" },
+] as const;
+const GST_KINDS = [
+  { value: "within", label: "CGST and SGST" },
+  { value: "other", label: "IGST" },
+] as const;
+
+function typedOf(x: Expense): Record<string, string> {
+  if (x.split_mode === "shares") return {};
+  return Object.fromEntries(x.shares.map((s) => [s.partner_id, x.split_mode === "percent" ? String(s.weight / 100) : paiseToInput(s.amount_paise)]));
+}
+
+function draftOf(x: Expense | null, list: ExpenseList): Draft {
+  if (!x) {
+    // A partner adding a cost most likely paid it themselves.
+    const me = list.partners.find((p) => p.me);
+    return {
+      expense_date: todayIst(), bill_date: "", vendor_name: "", vendor_gstin: "", bill_number: "", category_id: "", description: "",
+      payment_mode: "upi", paid_by: me ? "partner" : "company", paid_by_partner: me?.id ?? "", total: null, hasGst: false, gstKind: "within",
+      taxable: null, cgst: null, sgst: null, igst: null, split_mode: "shares", typed: {}, notes: "",
+    };
+  }
+  return {
+    expense_date: x.expense_date, bill_date: x.bill_date, vendor_name: x.vendor_name, vendor_gstin: x.vendor_gstin, bill_number: x.bill_number,
+    category_id: x.category_id, description: x.description, payment_mode: x.payment_mode, paid_by: x.paid_by, paid_by_partner: x.paid_by_partner,
+    total: x.total_paise, hasGst: x.taxable_paise > 0, gstKind: x.igst_paise > 0 ? "other" : "within", taxable: x.taxable_paise || null,
+    cgst: x.cgst_paise || null, sgst: x.sgst_paise || null, igst: x.igst_paise || null, split_mode: x.split_mode, typed: typedOf(x), notes: x.notes,
+  };
+}
+
+/** Who a split is between: a new expense splits between today's partners, a saved one between the partners it was saved with. */
+function peopleOf(x: Expense | null, list: ExpenseList): SplitPerson[] {
+  if (x) return x.shares.map((s) => ({ id: s.partner_id, name: s.name, weight: s.weight }));
+  return list.partners.map((p) => ({ id: p.id, name: p.name, weight: list.equal ? 1 : p.share_bp }));
+}
+
+function sharesNoteOf(x: Expense | null, list: ExpenseList): string {
+  if (x) return "By the shares it was first saved with. Changing the partners later never moves an expense already saved.";
+  if (list.equal) return "Equally between the partners, as set on Partners.";
+  return `By the shares set on Partners: ${list.partners.map((p) => `${p.name} ${shareWords(p.share_bp)}`).join(", ")}.`;
+}
+
+/** Why the form is only for reading, in plain words. */
+function readOnlyReason(x: Expense): string {
+  if (x.status === "deleted") return `Deleted by ${x.deleted_by_name ?? "someone"}${x.deleted_at ? ` on ${dayLabel(x.deleted_at.slice(0, 10))}` : ""}: ${x.delete_reason ?? ""}`;
+  return "Only the person who added or paid it, or an owner, admin or finance, changes this expense.";
+}
+
+type Props = {
+  /** The expense to edit, or null for a new one. */
+  expense: Expense | null;
+  list: ExpenseList;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Opens another expense, the one a bill is already saved as. */
+  onOpenOther: (id: string) => void;
+};
+
+/**
+ * One expense (Phase 9b): when, who was paid, the bill's GST, who paid it and how it splits between the partners, with
+ * each part shown as it will be saved. A partner without money rights changes only the expenses they added or paid.
+ */
+export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }: Props) {
+  const [draft, setDraft] = useState<Draft>(() => draftOf(expense, list));
+  const [deleting, setDeleting] = useState(false);
+  const [reason, setReason] = useState("");
+  const save = useSaveExpense();
+  const remove = useDeleteExpense();
+  // A double tap sends one save: the second lands before the button says Saving.
+  const sending = useRef(false);
+  const editable = expense ? expense.can_change && expense.status === "recorded" : true;
+  const err = save.error instanceof ApiError ? save.error : null;
+  const fields = err?.fields ?? {};
+  const duplicate = err?.code === "DUPLICATE_BILL" ? (fields.other_id ?? "") : null;
+  const people = peopleOf(expense, list);
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
+    if (save.error) save.reset();
+    setDraft((d) => ({ ...d, [k]: v }));
+  };
+  const total = draft.total ?? 0;
+  const parts = draft.hasGst ? (draft.taxable ?? 0) + gstOf({ cgst_paise: draft.cgst ?? 0, sgst_paise: draft.sgst ?? 0, igst_paise: draft.igst ?? 0, cess_paise: expense?.cess_paise ?? 0 }) : 0;
+  const payers = [...list.partners.map((p) => ({ value: p.id, label: p.name }))];
+  // An expense paid by someone who is no longer a partner keeps them as the payer.
+  if (expense?.paid_by_partner && !payers.some((p) => p.value === expense.paid_by_partner)) payers.push({ value: expense.paid_by_partner, label: expense.paid_by_name });
+
+  const submit = (confirm = false) => {
+    if (sending.current) return;
+    const values = draft.split_mode === "shares" ? {} : typedValues(draft.split_mode, draft.typed);
+    // A percent or amount that is not one is said under the split already; nothing is sent.
+    if (values === null) return;
+    sending.current = true;
+    const within = draft.gstKind === "within";
+    const body: ExpenseInput & { id?: string } = {
+      id: expense?.id,
+      version: expense?.version ?? 0,
+      // The partners the form shows now, so a split read before the partners changed is refused, never saved.
+      partner_revision: list.revision,
+      expense_date: draft.expense_date,
+      bill_date: draft.bill_date,
+      vendor_name: draft.vendor_name,
+      vendor_gstin: draft.vendor_gstin.trim().toUpperCase(),
+      bill_number: draft.bill_number,
+      category_id: draft.category_id,
+      description: draft.description,
+      payment_mode: draft.payment_mode,
+      paid_by: draft.paid_by,
+      paid_by_partner: draft.paid_by === "partner" ? draft.paid_by_partner : "",
+      taxable_paise: draft.hasGst ? (draft.taxable ?? 0) : 0,
+      cgst_paise: draft.hasGst && within ? (draft.cgst ?? 0) : 0,
+      sgst_paise: draft.hasGst && within ? (draft.sgst ?? 0) : 0,
+      igst_paise: draft.hasGst && !within ? (draft.igst ?? 0) : 0,
+      cess_paise: draft.hasGst ? (expense?.cess_paise ?? 0) : 0,
+      total_paise: total,
+      place_of_supply: expense?.place_of_supply ?? "",
+      reverse_charge: expense?.reverse_charge ?? false,
+      // Empty: the category decides whether its GST may be claimed back.
+      input_credit: "",
+      split_mode: draft.split_mode,
+      split: draft.split_mode === "shares" ? [] : people.map((p) => ({ partner_id: p.id, value: values[p.id] ?? 0 })),
+      notes: draft.notes,
+      confirm_duplicate: confirm,
+    };
+    save.mutate(body, {
+      onSuccess: () => onOpenChange(false),
+      onError: () => {
+        sending.current = false;
+      },
+    });
+  };
+
+  const general = err && !duplicate && (!err.fields || err.code === "PARTNERS_CHANGED" || err.code === "STALE_VERSION");
+  return (
+    <DetailSheet
+      open={open}
+      onOpenChange={(o) => !save.isPending && !remove.isPending && onOpenChange(o)}
+      title={expense ? expense.vendor_name : "New expense"}
+      description={expense ? `${dayLabel(expense.expense_date)}, ${formatPaise(expense.total_paise)}${expense.status === "deleted" ? ", deleted" : ""}` : "Split between the partners when saved."}
+      footer={
+        editable ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" className="h-11 px-4 sm:h-9" disabled={save.isPending} onClick={() => submit()}>
+              {save.isPending ? "Saving" : expense ? "Save expense" : "Add expense"}
+            </Button>
+            {expense ? (
+              <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={save.isPending} onClick={() => setDeleting(true)}>
+                Delete
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">{expense ? readOnlyReason(expense) : ""}</p>
+        )
+      }
+    >
+      <fieldset disabled={!editable || save.isPending} className="grid gap-5 p-4 sm:p-5">
+        {general ? (
+          <p role="alert" className="text-sm text-danger">
+            {err?.code === "PARTNERS_CHANGED" ? "The partners' shares changed since this opened. The split below now uses the new shares, so check it and save again." : errorMessage(err)}
+          </p>
+        ) : null}
+        {duplicate !== null ? (
+          <div role="alert" className="grid gap-2 border border-border p-3 text-sm">
+            <p>This bill is already in Expenses, with the same GSTIN and bill number.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" className="h-11 px-4 sm:h-9" onClick={() => submit(true)}>
+                Save it again anyway
+              </Button>
+              {duplicate ? (
+                <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" onClick={() => onOpenOther(duplicate)}>
+                  Open the one saved
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField id="exp-date" label="Day the money went out" error={fields.expense_date}>
+            <DateField id="exp-date" label="Day the money went out" value={draft.expense_date} max={todayIst()} onChange={(v) => set("expense_date", v)} invalid={Boolean(fields.expense_date)} />
+          </FormField>
+          <FormField id="exp-cat" label="Category" error={fields.category_id}>
+            <PxSelect
+              id="exp-cat"
+              value={draft.category_id}
+              onChange={(v) => set("category_id", v)}
+              placeholder="Choose a category"
+              invalid={Boolean(fields.category_id)}
+              items={list.categories.map((c) => ({ value: c.id, label: c.name, description: c.input_credit === "blocked" ? "Its GST is not claimed back" : "Its GST may be claimed back" }))}
+              className="h-11 sm:h-9"
+            />
+          </FormField>
+        </div>
+        <FormField id="exp-vendor" label="Who was paid" error={fields.vendor_name}>
+          <Input {...fieldProps("exp-vendor", fields.vendor_name)} value={draft.vendor_name} maxLength={120} autoComplete="off" onChange={(e) => set("vendor_name", e.target.value)} className="h-11 sm:h-9" />
+        </FormField>
+        <FormField id="exp-desc" label="What it was for" error={fields.description}>
+          <Input {...fieldProps("exp-desc", fields.description)} value={draft.description} maxLength={300} onChange={(e) => set("description", e.target.value)} className="h-11 sm:h-9" />
+        </FormField>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField id="exp-total" label="Amount paid" error={fields.total_paise}>
+            <PriceInput id="exp-total" value={draft.total} onChange={(v) => set("total", v)} aria-invalid={fields.total_paise ? true : undefined} className="h-11 sm:h-9" />
+          </FormField>
+          <FormField id="exp-mode" label="Paid with" error={fields.payment_mode}>
+            <PxSelect id="exp-mode" value={draft.payment_mode} onChange={(v) => set("payment_mode", v)} items={PAY_MODES} className="h-11 sm:h-9" />
+          </FormField>
+        </div>
+        <div className="grid gap-2">
+          <ChoiceToggle label="Who paid" options={PAID_BY} value={draft.paid_by} onChange={(v) => set("paid_by", v)} />
+          {draft.paid_by === "partner" ? (
+            <FormField id="exp-payer" label="The partner who paid" error={fields.paid_by_partner} hint="What they paid is owed back to them by the others.">
+              <PxSelect id="exp-payer" value={draft.paid_by_partner} onChange={(v) => set("paid_by_partner", v)} items={payers} placeholder="Choose the partner" invalid={Boolean(fields.paid_by_partner)} className="h-11 sm:h-9" />
+            </FormField>
+          ) : null}
+        </div>
+        <div className="grid gap-3 border-t border-border pt-4">
+          <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+            The bill shows GST
+            <Switch checked={draft.hasGst} onCheckedChange={(v) => set("hasGst", v)} />
+          </label>
+          {draft.hasGst ? (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField id="exp-gstin" label="Seller's GSTIN" error={fields.vendor_gstin} hint="On the bill, 15 letters and numbers.">
+                  <Input {...fieldProps("exp-gstin", fields.vendor_gstin, true)} value={draft.vendor_gstin} maxLength={15} autoComplete="off" spellCheck={false}
+                    onChange={(e) => set("vendor_gstin", e.target.value.toUpperCase())} className="h-11 font-mono tracking-wide sm:h-9" />
+                </FormField>
+                <FormField id="exp-bill" label="Bill number" error={fields.bill_number}>
+                  <Input {...fieldProps("exp-bill", fields.bill_number)} value={draft.bill_number} maxLength={40} autoComplete="off" onChange={(e) => set("bill_number", e.target.value)} className="h-11 sm:h-9" />
+                </FormField>
+              </div>
+              <FormField id="exp-billdate" label="Date on the bill" error={fields.bill_date}>
+                <DateField id="exp-billdate" label="Date on the bill" value={draft.bill_date} max={todayIst()} clearable placeholder="Same day" onChange={(v) => set("bill_date", v)} invalid={Boolean(fields.bill_date)} />
+              </FormField>
+              <ChoiceToggle label="The bill's GST" options={GST_KINDS} value={draft.gstKind} onChange={(v) => set("gstKind", v)} />
+              <div className="grid gap-4 sm:grid-cols-3">
+                <FormField id="exp-taxable" label="Taxable value" error={fields.taxable_paise}>
+                  <PriceInput id="exp-taxable" value={draft.taxable} onChange={(v) => set("taxable", v)} className="h-11 sm:h-9" />
+                </FormField>
+                {draft.gstKind === "within" ? (
+                  <>
+                    <FormField id="exp-cgst" label="CGST" error={fields.cgst_paise}>
+                      <PriceInput id="exp-cgst" value={draft.cgst} onChange={(v) => set("cgst", v)} className="h-11 sm:h-9" />
+                    </FormField>
+                    <FormField id="exp-sgst" label="SGST" error={fields.sgst_paise}>
+                      <PriceInput id="exp-sgst" value={draft.sgst} onChange={(v) => set("sgst", v)} className="h-11 sm:h-9" />
+                    </FormField>
+                  </>
+                ) : (
+                  <FormField id="exp-igst" label="IGST" error={fields.igst_paise}>
+                    <PriceInput id="exp-igst" value={draft.igst} onChange={(v) => set("igst", v)} className="h-11 sm:h-9" />
+                  </FormField>
+                )}
+              </div>
+              {parts > 0 ? (
+                <p className={Math.abs(parts - total) > 100 ? "text-xs text-danger" : "text-xs text-muted-foreground"}>
+                  The bill adds to {formatPaise(parts)}{Math.abs(parts - total) > 100 ? `, not the ${formatPaise(total)} paid.` : "."}
+                </p>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+        <div className="border-t border-border pt-4">
+          <ExpenseSplit
+            total={total}
+            mode={draft.split_mode}
+            onMode={(m) => setDraft((d) => ({ ...d, split_mode: m, typed: m === d.split_mode ? d.typed : {} }))}
+            people={people}
+            sharesNote={sharesNoteOf(expense, list)}
+            typed={draft.typed}
+            onTyped={(id, text) => set("typed", { ...draft.typed, [id]: text })}
+            error={fields.split || fields.split_mode}
+            disabled={!editable || save.isPending}
+          />
+        </div>
+        <FormField id="exp-notes" label="Note for the partners" error={fields.notes}>
+          <Textarea {...fieldProps("exp-notes", fields.notes)} value={draft.notes} maxLength={500} rows={2} onChange={(e) => set("notes", e.target.value)} />
+        </FormField>
+        {expense ? (
+          <p className="text-xs text-muted-foreground">
+            Added by {expense.created_by_name}
+            {expense.updated_by_name && expense.version > 1 ? `, last changed by ${expense.updated_by_name}` : ""}.
+          </p>
+        ) : null}
+      </fieldset>
+      {expense ? (
+        <ConfirmDialog
+          open={deleting}
+          onOpenChange={(o) => {
+            if (remove.isPending) return;
+            setDeleting(o);
+            if (!o) remove.reset();
+          }}
+          title="Delete this expense?"
+          description="It leaves the list and every sum, and stays readable with the reason, so the books keep it."
+          confirmLabel="Delete expense"
+          pendingLabel="Deleting"
+          pending={remove.isPending}
+          submitDisabled={reason.trim() === ""}
+          destructive
+          error={remove.error ? errorMessage(remove.error) : null}
+          onConfirm={() =>
+            remove.mutate(
+              { id: expense.id, reason: reason.trim() },
+              {
+                onSuccess: () => {
+                  setDeleting(false);
+                  onOpenChange(false);
+                },
+              },
+            )
+          }
+        >
+          <FormField id="exp-reason" label="Why it is deleted" hint="For example: entered twice, or entered by mistake.">
+            <Textarea {...fieldProps("exp-reason", undefined, true)} value={reason} maxLength={300} rows={2} onChange={(e) => setReason(e.target.value)} />
+          </FormField>
+        </ConfirmDialog>
+      ) : null}
+    </DetailSheet>
+  );
+}
