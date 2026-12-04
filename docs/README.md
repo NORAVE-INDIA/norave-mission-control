@@ -2,6 +2,7 @@
 
 Notes on how Mission Control works: dashboards, data sources, sign in and deploy steps. One file per topic.
 
+- [Expenses and partners](EXPENSES.md): partners and their shares, the split, and who may see what (Phase 9).
 - [Lookbook](LOOKBOOK.md): looks, pins, the Lookbook section and the Grid or List choice.
 - [People lists](PEOPLE-LISTS.md): who is on Every new batch, why the rule is written four times, and the release order.
 - [Search](SEARCH.md): the search bar, what it finds by itself, and how a new kind of record is added in one source.
