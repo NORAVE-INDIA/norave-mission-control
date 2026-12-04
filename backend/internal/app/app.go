@@ -32,6 +32,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/payouts"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/returns"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/seller"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/vendors"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/indexnow"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
@@ -299,6 +300,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 			expenseSvc.WithFiles(p.Media.Private())
 		}
 		expenses.Routes(r, expenseSvc)
+		// Vendors (Phase 11a): who NORAVÉ buys from or pays, picked on an expense.
+		vendors.Routes(r, vendors.NewService(p.Pool))
 		// Razorpay payouts (Phase 10): its record of money paid into the bank, read with the saved live keys.
 		payouts.Routes(r, payoutsService(p))
 		invoice.Routes(r, invoiceSvc)

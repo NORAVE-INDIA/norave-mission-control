@@ -1208,6 +1208,7 @@ type FinanceExpense struct {
 	DeletedByName   *string     `json:"deleted_by_name"`
 	DeletedAt       *time.Time  `json:"deleted_at"`
 	DeleteReason    *string     `json:"delete_reason"`
+	VendorID        *string     `json:"vendor_id"`
 }
 
 type FinanceExpenseBill struct {
@@ -1457,6 +1458,24 @@ type FinanceSettlement struct {
 	DeletedByName *string     `json:"deleted_by_name"`
 	DeletedAt     *time.Time  `json:"deleted_at"`
 	DeleteReason  *string     `json:"delete_reason"`
+}
+
+type FinanceVendor struct {
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	Gstin         *string   `json:"gstin"`
+	Makes         string    `json:"makes"`
+	Phone         string    `json:"phone"`
+	Email         string    `json:"email"`
+	Notes         string    `json:"notes"`
+	Active        bool      `json:"active"`
+	LeadID        *string   `json:"lead_id"`
+	Version       int32     `json:"version"`
+	CreatedBy     *string   `json:"created_by"`
+	CreatedByName string    `json:"created_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedByName string    `json:"updated_by_name"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 type OpsCancelRequestAlert struct {

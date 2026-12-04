@@ -41,12 +41,14 @@ type Part struct {
 // Input is an expense as typed. Version is the one the editor read (0 for a new one); PartnerRevision is the partners'
 // revision the form split by (a new expense only).
 type Input struct {
-	Version          int    `json:"version" validate:"min=0,max=1000000"`
-	PartnerRevision  int    `json:"partner_revision" validate:"min=0,max=1000000"`
-	ExpenseDate      string `json:"expense_date" validate:"max=10"`
-	BillDate         string `json:"bill_date" validate:"max=10"`
-	VendorName       string `json:"vendor_name" validate:"max=500"`
-	VendorGSTIN      string `json:"vendor_gstin" validate:"max=40"`
+	Version         int    `json:"version" validate:"min=0,max=1000000"`
+	PartnerRevision int    `json:"partner_revision" validate:"min=0,max=1000000"`
+	ExpenseDate     string `json:"expense_date" validate:"max=10"`
+	BillDate        string `json:"bill_date" validate:"max=10"`
+	VendorName      string `json:"vendor_name" validate:"max=500"`
+	VendorGSTIN     string `json:"vendor_gstin" validate:"max=40"`
+	// VendorID names one of the vendors (11a), or is empty; the name typed is kept as saved either way.
+	VendorID         string `json:"vendor_id" validate:"max=40"`
 	BillNumber       string `json:"bill_number" validate:"max=200"`
 	CategoryID       string `json:"category_id" validate:"max=40"`
 	Description      string `json:"description" validate:"max=2000"`
@@ -87,6 +89,7 @@ type Expense struct {
 	BillDate        string     `json:"bill_date"`
 	VendorName      string     `json:"vendor_name"`
 	VendorGSTIN     string     `json:"vendor_gstin"`
+	VendorID        string     `json:"vendor_id"`
 	BillNumber      string     `json:"bill_number"`
 	CategoryID      string     `json:"category_id"`
 	CategoryName    string     `json:"category_name"`
@@ -143,6 +146,13 @@ type Category struct {
 	InputCredit string `json:"input_credit"`
 }
 
+// VendorPick is an active vendor the form picks from (11a), filling the name and GSTIN.
+type VendorPick struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	GSTIN string `json:"gstin"`
+}
+
 // PartnerNow is an active partner, as a new expense splits between them.
 type PartnerNow struct {
 	ID      string `json:"id"`
@@ -168,6 +178,7 @@ type List struct {
 	Month      Month        `json:"month"`
 	Categories []Category   `json:"categories"`
 	Partners   []PartnerNow `json:"partners"`
+	Vendors    []VendorPick `json:"vendors"`
 	Revision   int          `json:"revision"`
 	Equal      bool         `json:"equal"`
 }
@@ -195,6 +206,7 @@ func clean(in Input, now time.Time) (Input, map[string]string) {
 	bad := map[string]string{}
 	out := in
 	out.VendorName = strings.TrimSpace(in.VendorName)
+	out.VendorID = strings.TrimSpace(in.VendorID)
 	out.BillNumber = strings.TrimSpace(in.BillNumber)
 	out.Description = strings.TrimSpace(in.Description)
 	out.Notes = strings.TrimSpace(in.Notes)

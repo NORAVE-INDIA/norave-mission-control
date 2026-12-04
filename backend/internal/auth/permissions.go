@@ -92,10 +92,14 @@ const (
 	PermExpensesView   Permission = "expenses.view"
 	PermExpensesManage Permission = "expenses.manage"
 	PermPartnersManage Permission = "partners.manage"
+	// Vendors (Phase 11a): seen by money roles, operations (they deal with makers) and every partner (to pick on an
+	// expense); added and changed by owners, admins and finance.
+	PermVendorsView   Permission = "vendors.view"
+	PermVendorsManage Permission = "vendors.manage"
 )
 
 // partnerPermissions is what being a partner adds to any role (Phase 9): their own money, nothing else.
-var partnerPermissions = []Permission{PermExpensesView, PermExpensesManage}
+var partnerPermissions = []Permission{PermExpensesView, PermExpensesManage, PermVendorsView}
 
 // Role names, as stored in admin.staff_users.role.
 const (
@@ -118,6 +122,7 @@ var allPermissions = []Permission{
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
 	PermOrdersExport, PermSupportView, PermSupportReply, PermExpensesView, PermExpensesManage, PermPartnersManage,
+	PermVendorsView, PermVendorsManage,
 }
 
 // adminPermissions is everything except the Vault, changing integration keys and turning on real payments,
@@ -130,7 +135,7 @@ var adminPermissions = []Permission{
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
-	PermOrdersExport, PermSupportView, PermSupportReply, PermExpensesView, PermExpensesManage,
+	PermOrdersExport, PermSupportView, PermSupportReply, PermExpensesView, PermExpensesManage, PermVendorsView, PermVendorsManage,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the
@@ -147,7 +152,7 @@ var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMedi
 // Operations cannot edit products.
 var operationsPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermStockAdjust, PermBarcodesAssign, PermContentView, PermAmazonView,
 	PermLeadsView, PermLeadsManage, PermAnalyticsView, PermPeopleView, PermBatchesView, PermOrdersView, PermOrdersViewContact, PermOrdersFulfil,
-	PermSupportView, PermSupportReply}
+	PermSupportView, PermSupportReply, PermVendorsView}
 
 var rolePermissions = map[string][]Permission{
 	RoleOwner:      allPermissions,
@@ -155,7 +160,7 @@ var rolePermissions = map[string][]Permission{
 	RoleEditor:     editorPermissions,
 	RoleOperations: operationsPermissions,
 	RoleFinance: append(staffPermissions[:len(staffPermissions):len(staffPermissions)], PermSellerView, PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
-		PermOrdersViewContact, PermMoneyView, PermOrdersExport, PermSupportView, PermExpensesView, PermExpensesManage),
+		PermOrdersViewContact, PermMoneyView, PermOrdersExport, PermSupportView, PermExpensesView, PermExpensesManage, PermVendorsView, PermVendorsManage),
 	RoleViewer: staffPermissions,
 }
 

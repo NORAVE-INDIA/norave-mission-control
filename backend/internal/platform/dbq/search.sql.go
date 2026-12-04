@@ -519,3 +519,53 @@ func (q *Queries) SearchSizes(ctx context.Context, arg SearchSizesParams) ([]Sea
 	}
 	return items, nil
 }
+
+const searchVendors = `-- name: SearchVendors :many
+SELECT v.id::text AS id, v.name, COALESCE(v.gstin, '')::text AS gstin, v.makes, v.active
+FROM finance.vendors v
+WHERE (v.name || ' ' || COALESCE(v.gstin, '') || ' ' || v.makes) ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR word_similarity($2::text, v.name) >= 0.5
+ORDER BY v.active DESC, lower(v.name)
+LIMIT $3::int
+`
+
+type SearchVendorsParams struct {
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchVendorsRow struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Gstin  string `json:"gstin"`
+	Makes  string `json:"makes"`
+	Active bool   `json:"active"`
+}
+
+// Vendors (Phase 11a) by name (close spellings too), GSTIN or what they make, active first.
+func (q *Queries) SearchVendors(ctx context.Context, arg SearchVendorsParams) ([]SearchVendorsRow, error) {
+	rows, err := q.db.Query(ctx, searchVendors, arg.Pattern, arg.Q, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchVendorsRow{}
+	for rows.Next() {
+		var i SearchVendorsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Gstin,
+			&i.Makes,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

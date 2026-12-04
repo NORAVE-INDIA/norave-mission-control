@@ -197,6 +197,9 @@ const (
 	// Settling up between partners (Phase 9d).
 	ActionSettlementRecorded = "settlement.recorded"
 	ActionSettlementDeleted  = "settlement.deleted"
+	// Vendors (Phase 11a): added (by hand or from a lead) and changed; never removed.
+	ActionVendorAdded   = "vendor.added"
+	ActionVendorChanged = "vendor.changed"
 	// Razorpay payouts (Phase 10): a row that needed a look, looked at.
 	ActionPayoutRowReviewed = "payout.row_reviewed"
 	ActionDeliverySaved     = "delivery.saved"
@@ -259,6 +262,7 @@ const (
 	EntityPartners    = "partners"
 	EntityExpense     = "expense"
 	EntitySettlement  = "settlement"
+	EntityVendor      = "vendor"
 	EntityRazorpayRow = "razorpay_row"
 	EntityDelivery    = "delivery"
 	EntityInvoice     = "invoice"

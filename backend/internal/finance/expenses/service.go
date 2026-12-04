@@ -251,6 +251,16 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 				return err
 			}
 		}
+		// A vendor switched off since stays on its old expenses; nothing new names it (11a).
+		if in.VendorID != "" {
+			v, err := q.ExpenseVendor(ctx, in.VendorID)
+			if noRows(err) || !auth.IsUUID(in.VendorID) || (err == nil && !v.Active && (before == nil || before.VendorID != in.VendorID)) {
+				return fieldsProblem(map[string]string{"vendor_id": "Choose a vendor from the list, or leave it empty."})
+			}
+			if err != nil {
+				return err
+			}
+		}
 		// A category archived since keeps its old expenses editable; nothing new goes into it.
 		if cat.Archived && (before == nil || before.CategoryID != in.CategoryID) {
 			return fieldsProblem(map[string]string{"category_id": "Choose a category."})
@@ -294,7 +304,7 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 				PaymentMode: in.PaymentMode, PaidBy: in.PaidBy, PaidByPartner: optional(in.PaidByPartner), TaxablePaise: in.TaxablePaise,
 				CgstPaise: in.CGSTPaise, SgstPaise: in.SGSTPaise, IgstPaise: in.IGSTPaise, CessPaise: in.CessPaise, TotalPaise: in.TotalPaise,
 				PlaceOfSupply: optional(in.PlaceOfSupply), ReverseCharge: in.ReverseCharge, InputCredit: credit, SplitMode: in.SplitMode,
-				PartnerRevision: set.Revision, Notes: in.Notes, CreatedBy: createdBy, ByName: a.Name})
+				PartnerRevision: set.Revision, Notes: in.Notes, CreatedBy: createdBy, ByName: a.Name, VendorID: optional(in.VendorID)})
 			if err != nil {
 				return fmt.Errorf("add expense: %w", err)
 			}
@@ -304,7 +314,8 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 				Description: in.Description, PaymentMode: in.PaymentMode, PaidBy: in.PaidBy, PaidByPartner: optional(in.PaidByPartner),
 				TaxablePaise: in.TaxablePaise, CgstPaise: in.CGSTPaise, SgstPaise: in.SGSTPaise, IgstPaise: in.IGSTPaise, CessPaise: in.CessPaise,
 				TotalPaise: in.TotalPaise, PlaceOfSupply: optional(in.PlaceOfSupply), ReverseCharge: in.ReverseCharge, InputCredit: credit,
-				SplitMode: in.SplitMode, PartnerRevision: int32(before.PartnerRevision), Notes: in.Notes, ByName: a.Name}) //nolint:gosec // a revision is small
+				SplitMode: in.SplitMode, PartnerRevision: int32(before.PartnerRevision), Notes: in.Notes, ByName: a.Name, //nolint:gosec // a revision is small
+				VendorID: optional(in.VendorID)})
 			if noRows(err) {
 				return problem(http.StatusConflict, "STALE_VERSION", "Someone changed this expense since you opened it. Close it and open it again to see their changes.", nil)
 			}
@@ -419,7 +430,7 @@ func readOne(ctx context.Context, q *dbq.Queries, id string) (withOwner, error) 
 	if err != nil {
 		return withOwner{}, fmt.Errorf("read expense: %w", err)
 	}
-	e := Expense{ID: r.ID, Status: r.Status, ExpenseDate: dayText(r.ExpenseDate), BillDate: dayText(r.BillDate), VendorName: r.VendorName,
+	e := Expense{ID: r.ID, Status: r.Status, ExpenseDate: dayText(r.ExpenseDate), BillDate: dayText(r.BillDate), VendorName: r.VendorName, VendorID: r.VendorID,
 		VendorGSTIN: r.VendorGstin, BillNumber: r.BillNumber, CategoryID: r.CategoryID, CategoryName: r.CategoryName, Description: r.Description,
 		PaymentMode: r.PaymentMode, PaidBy: r.PaidBy, PaidByPartner: r.PaidByPartner, PaidByName: r.PaidByName, TaxablePaise: r.TaxablePaise,
 		CGSTPaise: r.CgstPaise, SGSTPaise: r.SgstPaise, IGSTPaise: r.IgstPaise, CessPaise: r.CessPaise, TotalPaise: r.TotalPaise,
@@ -575,6 +586,14 @@ func (s *Service) List(ctx context.Context, a Actor, f Filter) (List, error) {
 	}
 	for _, p := range ps {
 		out.Partners = append(out.Partners, PartnerNow{ID: p.ID, Name: p.Name, ShareBP: int(p.ShareBp), Me: p.ID == me})
+	}
+	vs, err := s.q.VendorPicks(ctx, nil)
+	if err != nil {
+		return List{}, err
+	}
+	out.Vendors = make([]VendorPick, 0, len(vs))
+	for _, v := range vs {
+		out.Vendors = append(out.Vendors, VendorPick{ID: v.ID, Name: v.Name, GSTIN: v.Gstin})
 	}
 	return out, nil
 }

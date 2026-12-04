@@ -310,7 +310,7 @@ SELECT e.id::text AS id, e.status, e.expense_date, e.bill_date, e.vendor_name, C
        e.total_paise, COALESCE(e.place_of_supply, '')::text AS place_of_supply, e.reverse_charge, e.input_credit, e.split_mode,
        e.partner_revision, e.notes, e.version, COALESCE(e.created_by::text, '')::text AS created_by, e.created_by_name, e.created_at,
        e.updated_by_name, e.updated_at, COALESCE(e.deleted_by_name, '')::text AS deleted_by_name, e.deleted_at,
-       COALESCE(e.delete_reason, '')::text AS delete_reason
+       COALESCE(e.delete_reason, '')::text AS delete_reason, COALESCE(e.vendor_id::text, '')::text AS vendor_id
 FROM finance.expenses e
 JOIN finance.expense_categories c ON c.id = e.category_id
 LEFT JOIN finance.partners pp ON pp.id = e.paid_by_partner
@@ -353,6 +353,7 @@ type GetExpenseRow struct {
 	DeletedByName   string      `json:"deleted_by_name"`
 	DeletedAt       *time.Time  `json:"deleted_at"`
 	DeleteReason    string      `json:"delete_reason"`
+	VendorID        string      `json:"vendor_id"`
 }
 
 func (q *Queries) GetExpense(ctx context.Context, id string) (GetExpenseRow, error) {
@@ -394,6 +395,7 @@ func (q *Queries) GetExpense(ctx context.Context, id string) (GetExpenseRow, err
 		&i.DeletedByName,
 		&i.DeletedAt,
 		&i.DeleteReason,
+		&i.VendorID,
 	)
 	return i, err
 }
@@ -401,12 +403,12 @@ func (q *Queries) GetExpense(ctx context.Context, id string) (GetExpenseRow, err
 const insertExpense = `-- name: InsertExpense :one
 INSERT INTO finance.expenses (expense_date, bill_date, vendor_name, vendor_gstin, bill_number, category_id, description, payment_mode,
   paid_by, paid_by_partner, taxable_paise, cgst_paise, sgst_paise, igst_paise, cess_paise, total_paise, place_of_supply, reverse_charge,
-  input_credit, split_mode, partner_revision, notes, created_by, created_by_name, updated_by_name)
+  input_credit, split_mode, partner_revision, notes, created_by, created_by_name, updated_by_name, vendor_id)
 VALUES ($1, $2, $3, $4, $5,
   $6::uuid, $7, $8, $9, $10::uuid,
   $11, $12, $13, $14, $15, $16,
   $17, $18, $19, $20, $21,
-  $22, $23::uuid, $24, $24)
+  $22, $23::uuid, $24, $24, $25::uuid)
 RETURNING id::text AS id
 `
 
@@ -435,6 +437,7 @@ type InsertExpenseParams struct {
 	Notes           string      `json:"notes"`
 	CreatedBy       *string     `json:"created_by"`
 	ByName          string      `json:"by_name"`
+	VendorID        *string     `json:"vendor_id"`
 }
 
 func (q *Queries) InsertExpense(ctx context.Context, arg InsertExpenseParams) (string, error) {
@@ -463,6 +466,7 @@ func (q *Queries) InsertExpense(ctx context.Context, arg InsertExpenseParams) (s
 		arg.Notes,
 		arg.CreatedBy,
 		arg.ByName,
+		arg.VendorID,
 	)
 	var id string
 	err := row.Scan(&id)
@@ -661,8 +665,9 @@ SET expense_date = $1, bill_date = $2, vendor_name = $3,
     sgst_paise = $13, igst_paise = $14, cess_paise = $15,
     total_paise = $16, place_of_supply = $17, reverse_charge = $18,
     input_credit = $19, split_mode = $20, partner_revision = $21,
-    notes = $22, updated_by_name = $23, updated_at = now(), version = version + 1
-WHERE id = $24::uuid AND version = $25 AND status = 'recorded'
+    notes = $22, vendor_id = $23::uuid, updated_by_name = $24, updated_at = now(),
+    version = version + 1
+WHERE id = $25::uuid AND version = $26 AND status = 'recorded'
 RETURNING id::text AS id
 `
 
@@ -689,6 +694,7 @@ type UpdateExpenseParams struct {
 	SplitMode       string      `json:"split_mode"`
 	PartnerRevision int32       `json:"partner_revision"`
 	Notes           string      `json:"notes"`
+	VendorID        *string     `json:"vendor_id"`
 	ByName          string      `json:"by_name"`
 	ID              string      `json:"id"`
 	Version         int32       `json:"version"`
@@ -719,6 +725,7 @@ func (q *Queries) UpdateExpense(ctx context.Context, arg UpdateExpenseParams) (s
 		arg.SplitMode,
 		arg.PartnerRevision,
 		arg.Notes,
+		arg.VendorID,
 		arg.ByName,
 		arg.ID,
 		arg.Version,
