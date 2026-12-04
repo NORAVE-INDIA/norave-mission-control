@@ -50,8 +50,9 @@ describe("searchPages", () => {
     expect(titles(rows)).not.toContain("Vault");
   });
 
-  it("skips items that are not built yet", () => {
-    expect(titles(searchPages("expenses", NAV, all))).not.toContain("Expenses");
+  it("skips pages the person may not open", () => {
+    expect(titles(searchPages("expenses", NAV, all))).toContain("Expenses");
+    expect(titles(searchPages("expenses", NAV, (p) => p !== "expenses.view"))).not.toContain("Expenses");
   });
 
   it("finds a card of the page open now that the menu does not list", () => {
