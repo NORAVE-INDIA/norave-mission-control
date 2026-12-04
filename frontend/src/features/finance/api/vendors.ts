@@ -69,8 +69,9 @@ function useSaved() {
   const qc = useQueryClient();
   return (v: Vendor) => {
     qc.setQueryData(vendorKeys.detail(v.id), v);
-    void qc.invalidateQueries({ queryKey: vendorKeys.lists() });
     void qc.invalidateQueries({ queryKey: expenseKeys.lists() });
+    // Returned, so Save stays on Saving until the list shows the vendor.
+    return qc.invalidateQueries({ queryKey: vendorKeys.lists() });
   };
 }
 

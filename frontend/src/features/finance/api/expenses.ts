@@ -174,10 +174,11 @@ export function useSaveExpense() {
     onError: (e) => (e instanceof ApiError && e.code === "PARTNERS_CHANGED" ? qc.invalidateQueries({ queryKey: expenseKeys.lists() }) : undefined),
     onSuccess: (x) => {
       qc.setQueryData(expenseKeys.detail(x.id), x);
-      void qc.invalidateQueries({ queryKey: expenseKeys.lists() });
       void qc.invalidateQueries({ queryKey: expenseKeys.balances() });
       // A vendor sheet shows what was spent with it (11a); the raw key, as vendors.ts imports this file.
       void qc.invalidateQueries({ queryKey: ["finance", "vendors", "detail"] });
+      // Returned, so Save stays on Saving until the list shows the expense: the sheet never closes onto a list without it.
+      return qc.invalidateQueries({ queryKey: expenseKeys.lists() });
     },
   });
 }
