@@ -29,8 +29,10 @@ const NotPaidOutAfter = 7 * 24 * time.Hour
 // Item is one thing that needs a look, in plain words, with the order it is about when there is one. Key is stable
 // (letters, digits and dashes) so the Blinking Dot can mark it seen per person.
 type Item struct {
-	Key         string    `json:"key"`
-	Kind        string    `json:"kind"` // not_ours, amount_differs, not_paid_out, payout_failed, adjustment, sync_problem
+	Key  string `json:"key"`
+	Kind string `json:"kind"` // not_ours, amount_differs, not_paid_out, payout_failed, adjustment, sync_problem
+	// Type is the Razorpay row's type when the item is a row that can be marked reviewed (payment, refund, adjustment).
+	Type        string    `json:"type"`
 	Line        string    `json:"line"`
 	At          time.Time `json:"at"`
 	OrderID     string    `json:"order_id"`
@@ -40,7 +42,8 @@ type Item struct {
 
 var keyUnsafe = regexp.MustCompile(`[^A-Za-z0-9-]`)
 
-// itemKey makes a news key from a kind and an id (underscores and anything else become dashes, 64 at most).
+// itemKey makes a news key from a kind and an id (underscores and anything else become dashes, 64 at most; only
+// ASCII is left, so cutting by bytes is safe).
 func itemKey(kind, id string) string {
 	k := keyUnsafe.ReplaceAllString(kind+"-"+id, "-")
 	if len(k) > 64 {
@@ -66,7 +69,8 @@ func NeedsLook(ctx context.Context, q *dbq.Queries) ([]Item, error) {
 		return nil, fmt.Errorf("sync state: %w", err)
 	}
 	if st.LastProblem != "" && st.LastTryAt != nil {
-		since, line := "never", st.LastProblem
+		// Before any sync worked, a new day's outage is new news.
+		since, line := "never-"+st.LastTryAt.In(gst.IST).Format("20060102"), st.LastProblem
 		if st.LastOkAt != nil {
 			since = fmt.Sprint(st.LastOkAt.Unix())
 			line += " Last checked " + whenOf(*st.LastOkAt) + "."
@@ -80,7 +84,7 @@ func NeedsLook(ctx context.Context, q *dbq.Queries) ([]Item, error) {
 	}
 	for _, r := range rows {
 		what := map[string]string{"payment": "payment", "refund": "refund"}[r.Type]
-		it := Item{Key: itemKey(r.Type, r.EntityID), At: r.CreatedAt, OrderID: r.OrderID, OrderNumber: r.OrderNumber, EntityID: r.EntityID}
+		it := Item{Key: itemKey(r.Type, r.EntityID), Type: r.Type, At: r.CreatedAt, OrderID: r.OrderID, OrderNumber: r.OrderNumber, EntityID: r.EntityID}
 		if r.StoreAmountPaise == nil {
 			it.Kind = "not_ours"
 			it.Line = fmt.Sprintf("A Razorpay %s of %s on %s is not one of the store's orders.", what, rupees(r.AmountPaise), dayOf(r.CreatedAt))
@@ -125,7 +129,7 @@ func NeedsLook(ctx context.Context, q *dbq.Queries) ([]Item, error) {
 		if a.CreditPaise > 0 {
 			way = "added"
 		}
-		out = append(out, Item{Key: itemKey("adj", a.EntityID), Kind: "adjustment", At: a.CreatedAt, EntityID: a.EntityID,
+		out = append(out, Item{Key: itemKey("adj", a.EntityID), Kind: "adjustment", Type: "adjustment", At: a.CreatedAt, EntityID: a.EntityID,
 			Line: fmt.Sprintf("Razorpay %s %s in an adjustment on %s. Look at it in Razorpay's dashboard, then mark it reviewed.", way, rupees(a.AmountPaise), dayOf(a.CreatedAt))})
 	}
 	return out, nil
@@ -221,6 +225,8 @@ type PayoutRow struct {
 	Type             string     `json:"type"`
 	EntityID         string     `json:"entity_id"`
 	AmountPaise      int64      `json:"amount_paise"`
+	DebitPaise       int64      `json:"debit_paise"`
+	CreditPaise      int64      `json:"credit_paise"`
 	FeePaise         int64      `json:"fee_paise"`
 	TaxPaise         int64      `json:"tax_paise"`
 	Method           string     `json:"method"`
@@ -260,7 +266,8 @@ func (s *Service) OnePayout(ctx context.Context, role, id string) (Payout, error
 	}
 	out := Payout{PayoutLine: PayoutLine{ID: p.ID, AmountPaise: p.AmountPaise, Status: p.Status, UTR: p.Utr, PaidAt: p.CreatedAt}, Rows: []PayoutRow{}}
 	for _, r := range rows {
-		out.Rows = append(out.Rows, PayoutRow{Type: r.Type, EntityID: r.EntityID, AmountPaise: r.AmountPaise, FeePaise: r.FeePaise, TaxPaise: r.TaxPaise,
+		out.Rows = append(out.Rows, PayoutRow{Type: r.Type, EntityID: r.EntityID, AmountPaise: r.AmountPaise, DebitPaise: r.DebitPaise, CreditPaise: r.CreditPaise,
+			FeePaise: r.FeePaise, TaxPaise: r.TaxPaise,
 			Method: r.Method, At: r.CreatedAt, SettledAt: r.SettledAt, StoreAmountPaise: r.StoreAmountPaise, OrderID: r.OrderID, OrderNumber: r.OrderNumber})
 		switch r.Type {
 		case "payment":
@@ -273,33 +280,37 @@ func (s *Service) OnePayout(ctx context.Context, role, id string) (Payout, error
 	return out, nil
 }
 
-// MarkReviewed marks a Razorpay adjustment reviewed for everyone (who and when), audited. A second mark changes nothing.
-func (s *Service) MarkReviewed(ctx context.Context, role, actorID, actorName, entityID string) error { //nolint:revive // the actor's parts, as the route has them
+// reviewable are the row types that can be marked reviewed.
+var reviewable = map[string]bool{"adjustment": true, "payment": true, "refund": true}
+
+// MarkReviewed marks a Razorpay row that needs a look (an adjustment, or a payment or refund the store does not know or
+// that differs in amount) reviewed for everyone (who and when), audited in the same transaction. A second mark changes
+// nothing.
+func (s *Service) MarkReviewed(ctx context.Context, role, actorID, actorName, rowType, entityID string) error { //nolint:revive // the actor's parts, as the route has them
 	if !auth.Can(role, auth.PermMoneyView) {
 		return errForbidden
 	}
 	entityID = strings.TrimSpace(entityID)
-	if entityID == "" || len(entityID) > 64 {
-		return &httpapi.Problem{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "That adjustment is not here."}
+	if !reviewable[rowType] || entityID == "" || len(entityID) > 64 {
+		return &httpapi.Problem{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "That row is not here."}
 	}
 	var amount int64
 	marked := false
-	// The mark and its audit row go together, or not at all.
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		a, err := q.MarkAdjustmentReviewed(ctx, dbq.MarkAdjustmentReviewedParams{ByName: actorName, EntityID: entityID})
+		a, err := q.MarkRowReviewed(ctx, dbq.MarkRowReviewedParams{ByName: actorName, Type: rowType, EntityID: entityID})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil // already reviewed, or not an adjustment: nothing to change
+			return nil // already reviewed, or not one: nothing to change
 		}
 		if err != nil {
 			return fmt.Errorf("mark reviewed: %w", err)
 		}
 		amount, marked = a, true
-		return audit.Record(ctx, q, audit.Entry{ActorID: actorID, ActorLabel: actorName, Action: audit.ActionPayoutAdjustmentReviewed,
-			Entity: audit.EntityRazorpayRow, EntityID: entityID, After: map[string]any{"adjustment": rupees(amount), "reviewed": true}})
+		return audit.Record(ctx, q, audit.Entry{ActorID: actorID, ActorLabel: actorName, Action: audit.ActionPayoutRowReviewed,
+			Entity: audit.EntityRazorpayRow, EntityID: entityID, After: map[string]any{rowType: rupees(amount), "reviewed": true}})
 	})
 	if err == nil && marked {
-		slog.InfoContext(ctx, fmt.Sprintf("Razorpay adjustment of %s marked reviewed by %s", rupees(amount), actorName))
+		slog.InfoContext(ctx, fmt.Sprintf("Razorpay %s of %s marked reviewed by %s", rowType, rupees(amount), actorName))
 	}
 	return err
 }

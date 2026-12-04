@@ -197,10 +197,10 @@ const (
 	// Settling up between partners (Phase 9d).
 	ActionSettlementRecorded = "settlement.recorded"
 	ActionSettlementDeleted  = "settlement.deleted"
-	// Razorpay payouts (Phase 10): an adjustment someone looked at.
-	ActionPayoutAdjustmentReviewed = "payout.adjustment_reviewed"
-	ActionDeliverySaved            = "delivery.saved"
-	ActionSignatureAdded           = "seller.signature_added"
+	// Razorpay payouts (Phase 10): a row that needed a look, looked at.
+	ActionPayoutRowReviewed = "payout.row_reviewed"
+	ActionDeliverySaved     = "delivery.saved"
+	ActionSignatureAdded    = "seller.signature_added"
 	// GST invoices.
 	ActionInvoiceDraftSaved       = "invoice.draft_saved"
 	ActionInvoiceIssued           = "invoice.issued"

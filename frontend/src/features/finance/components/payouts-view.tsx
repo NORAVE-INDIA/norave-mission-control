@@ -76,7 +76,7 @@ function SyncLine({ sync, canKeys }: { sync: View["sync"]; canKeys: boolean }) {
   );
 }
 
-function LookRow({ it, onReviewed, reviewing }: { it: LookItem; onReviewed: (entityId: string) => void; reviewing: boolean }) {
+function LookRow({ it, onReviewed, reviewing }: { it: LookItem; onReviewed: (it: LookItem) => void; reviewing: boolean }) {
   return (
     <li className="flex flex-wrap items-start justify-between gap-3 border-b border-border py-3 text-sm last:border-b-0">
       <span className="flex min-w-0 items-start gap-2">
@@ -90,8 +90,8 @@ function LookRow({ it, onReviewed, reviewing }: { it: LookItem; onReviewed: (ent
           ) : null}
         </span>
       </span>
-      {it.kind === "adjustment" ? (
-        <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={reviewing} onClick={() => onReviewed(it.entity_id)}>
+      {it.type ? (
+        <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={reviewing} onClick={() => onReviewed(it)}>
           Mark reviewed
         </Button>
       ) : null}
@@ -183,7 +183,7 @@ export function PayoutsView() {
               </h2>
               <ul aria-label="Needs a look">
                 {data.data.needs_look.map((it) => (
-                  <LookRow key={it.key} it={it} reviewing={review.isPending} onReviewed={(id) => review.mutate(id)} />
+                  <LookRow key={it.key} it={it} reviewing={review.isPending} onReviewed={(row) => review.mutate({ type: row.type, entityId: row.entity_id })} />
                 ))}
               </ul>
             </section>

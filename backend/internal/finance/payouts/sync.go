@@ -33,7 +33,8 @@ type Service struct {
 	BaseURL string
 	HTTP    *http.Client
 	Wait    func(ctx context.Context, d time.Duration) error
-	// one sync at a time in this process; upserts are safe if the worker runs one at the same moment.
+	// One sync at a time in this process. The worker runs in its own process and may sync at the same moment: that is
+	// safe, every write is an upsert.
 	running sync.Mutex
 }
 
@@ -69,10 +70,11 @@ func text(p *string) string {
 	return strings.TrimSpace(*p)
 }
 
-// clip keeps a value Razorpay sent inside the column's limit, so one odd value never stops a sync.
+// clip keeps a value Razorpay sent inside the column's limit (in letters, never cutting one in half), so one odd value
+// never stops a sync.
 func clip(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
 	}
 	return s
 }
@@ -93,6 +95,10 @@ func (s *Service) Sync(ctx context.Context) (Result, error) {
 		return Result{}, fmt.Errorf("read razorpay keys: %w", err)
 	}
 	if keyID == "" || secret == "" || integrations.RazorpayMode(keyID) != "live" {
+		// A problem from live keys that are gone is not one now.
+		if err := s.q.RazorpaySyncClear(ctx); err != nil {
+			return Result{}, fmt.Errorf("clear the old problem: %w", err)
+		}
 		return Result{}, ErrNotSetUp
 	}
 	if !s.running.TryLock() {

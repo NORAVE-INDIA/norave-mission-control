@@ -40,12 +40,12 @@ func Routes(r chi.Router, s *Service) {
 		out, err := s.OnePayout(ctx, p.Role, chi.URLParam(r, "id"))
 		reply(w, r, out, err)
 	})
-	// An adjustment looked at in Razorpay's dashboard, marked reviewed for everyone.
-	money.Post("/payouts/adjustments/{id}/reviewed", func(w http.ResponseWriter, r *http.Request) {
+	// A row that needs a look (an adjustment, a payment or refund), looked at and marked reviewed for everyone.
+	money.Post("/payouts/rows/{type}/{id}/reviewed", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
 		p, _ := auth.FromContext(r.Context())
-		if err := s.MarkReviewed(ctx, p.Role, p.StaffID, p.FullName, chi.URLParam(r, "id")); err != nil {
+		if err := s.MarkReviewed(ctx, p.Role, p.StaffID, p.FullName, chi.URLParam(r, "type"), chi.URLParam(r, "id")); err != nil {
 			httpapi.Fail(w, r, err)
 			return
 		}

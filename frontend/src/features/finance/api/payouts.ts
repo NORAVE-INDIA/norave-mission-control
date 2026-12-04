@@ -11,6 +11,8 @@ import { apiGet, apiSend, noContent } from "@/lib/api/client";
 const itemSchema = z.object({
   key: z.string(),
   kind: z.enum(["not_ours", "amount_differs", "not_paid_out", "payout_failed", "adjustment", "sync_problem"]),
+  /** The Razorpay row's type when the item can be marked reviewed. */
+  type: z.string(),
   line: z.string(),
   at: z.string(),
   order_id: z.string(),
@@ -43,6 +45,8 @@ const rowSchema = z.object({
   type: z.string(),
   entity_id: z.string(),
   amount_paise: z.number(),
+  debit_paise: z.number(),
+  credit_paise: z.number(),
   fee_paise: z.number(),
   tax_paise: z.number(),
   method: z.string(),
@@ -89,11 +93,12 @@ export function useCheckPayouts() {
   });
 }
 
-/** An adjustment looked at in Razorpay's dashboard, marked reviewed for everyone. */
+/** A row that needs a look (an adjustment, a payment or refund), looked at and marked reviewed for everyone. */
 export function useMarkReviewed() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (entityId: string) => apiSend("POST", `/v1/payouts/adjustments/${encodeURIComponent(entityId)}/reviewed`, {}, noContent),
+    mutationFn: ({ type, entityId }: { type: string; entityId: string }) =>
+      apiSend("POST", `/v1/payouts/rows/${encodeURIComponent(type)}/${encodeURIComponent(entityId)}/reviewed`, {}, noContent),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: payoutKeys.all });
       void qc.invalidateQueries({ queryKey: newsKeys.all });

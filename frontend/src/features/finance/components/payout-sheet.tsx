@@ -38,7 +38,7 @@ function RowLine({ r }: { r: PayoutRow }) {
           ) : null}
         </span>
         <span className={cn("tabular-nums", r.type === "payment" ? "text-foreground" : "text-muted-foreground")}>
-          {r.type === "payment" ? "" : "Less "}
+          {r.type === "payment" ? "" : r.credit_paise > 0 && r.debit_paise === 0 ? "Plus " : "Less "}
           {formatPaise(r.amount_paise)}
         </span>
       </span>

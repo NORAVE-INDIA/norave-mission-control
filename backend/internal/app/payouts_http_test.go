@@ -83,6 +83,14 @@ func TestPayoutsCheckHTTP(t *testing.T) {
 	if n := e.queryInt(`SELECT count(*)::int FROM finance.razorpay_rows WHERE entity_id LIKE $1`, "%test"+tag+"%"); n != 4 {
 		t.Errorf("rows after a refused check: %d", n)
 	}
+	// The live keys are taken away: the old problem is not one now.
+	rzpFake.set("rzp_test_fake", "secret", 0, rows, payouts)
+	if r := owner.b.post("/v1/payouts/check", nil); r.code != http.StatusConflict {
+		t.Errorf("test keys after a problem: %d", r.code)
+	}
+	if n := e.queryInt(`SELECT count(*)::int FROM finance.razorpay_sync WHERE last_problem = ''`); n != 1 {
+		t.Error("a problem from live keys that are gone was kept")
+	}
 }
 
 // Phase 10b: Razorpay's rows matched to the store. A payment by its id, a refund whose id the store never got back by
@@ -132,6 +140,13 @@ func TestPayoutsMatchHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, lateNumber, latePayment := order(10, 70000, "pay_test"+tag+"late")
+	// Not news: paid only 3 days ago, and one refunded before any payout.
+	_, _, recentPayment := order(3, 30000, "pay_test"+tag+"recent")
+	refundedOrder, _, refundedPayment := order(10, 40000, "pay_test"+tag+"refunded")
+	if _, err := store.Exec(bg, `INSERT INTO commerce.refunds (order_id, payment_id, amount_paise, reason, actor, status, provider_refund_id)
+	  VALUES ($1::uuid, $2::uuid, 40000, 'Test refund', 'store', 'processed', $3)`, refundedOrder, refundedPayment, "rfnd_test"+tag+"r"); err != nil {
+		t.Fatal(err)
+	}
 
 	now := time.Now().Unix()
 	setl := "setl_test" + tag
@@ -182,6 +197,11 @@ func TestPayoutsMatchHTTP(t *testing.T) {
 	if _, bad := got["refund-rfnd-test"+tag]; bad {
 		t.Error("a refund matched by its payment and amount needs a look")
 	}
+	for _, p := range []string{recentPayment, refundedPayment} {
+		if _, bad := got["late-"+p]; bad {
+			t.Errorf("payment %s needs a look as not paid out (paid 3 days ago, or refunded first)", p)
+		}
+	}
 
 	// The payout's rows, each with its order.
 	one := finance.b.get("/v1/payouts/" + setl)
@@ -215,17 +235,28 @@ func TestPayoutsMatchHTTP(t *testing.T) {
 	}
 
 	// The adjustment, reviewed: gone for everyone, audited; an editor and a viewer see and change nothing.
-	if r := editor.b.post("/v1/payouts/adjustments/adj_test"+tag+"/reviewed", nil); r.code != 403 {
+	if r := editor.b.post("/v1/payouts/rows/adjustment/adj_test"+tag+"/reviewed", nil); r.code != 403 {
 		t.Errorf("an editor marked an adjustment: %d", r.code)
 	}
 	if r := viewer.b.get("/v1/payouts"); r.code != 403 {
 		t.Errorf("a viewer read payouts: %d", r.code)
 	}
-	if r := finance.b.post("/v1/payouts/adjustments/adj_test"+tag+"/reviewed", nil); r.code != 204 {
+	if r := finance.b.post("/v1/payouts/rows/adjustment/adj_test"+tag+"/reviewed", nil); r.code != 204 {
 		t.Fatalf("mark reviewed: %d %s", r.code, r.body)
 	}
-	if _, still := look()["adj-adj-test"+tag]; still {
+	// A payment the store does not know (one taken in Razorpay's dashboard) can be marked reviewed too.
+	if r := finance.b.post("/v1/payouts/rows/payment/pay_test"+tag+"x/reviewed", nil); r.code != 204 {
+		t.Fatalf("mark a payment reviewed: %d %s", r.code, r.body)
+	}
+	after := look()
+	if _, still := after["adj-adj-test"+tag]; still {
 		t.Error("a reviewed adjustment still needs a look")
+	}
+	if _, still := after["payment-pay-test"+tag+"x"]; still {
+		t.Error("a reviewed payment still needs a look")
+	}
+	if r := finance.b.post("/v1/payouts/rows/payout/setl_x/reviewed", nil); r.code != 404 {
+		t.Errorf("a type that cannot be reviewed: %d", r.code)
 	}
 	if n := e.queryInt(`SELECT count(*)::int FROM admin.audit_log WHERE entity = 'razorpay_row' AND entity_id = $1`, "adj_test"+tag); n != 1 {
 		t.Errorf("audit rows for the review: %d", n)

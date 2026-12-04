@@ -62,7 +62,8 @@ SELECT id, amount_paise, status, utr, created_at FROM finance.razorpay_payouts W
 -- back (a timed out call), the refund of the same store payment for the same amount. With a payout, its rows; without,
 -- the live payment and refund rows that match nothing or differ in amount.
 SELECT * FROM (
-  SELECT r.type, r.entity_id, r.amount_paise, r.fee_paise, r.tax_paise, r.settled, r.created_at, r.settled_at, r.method,
+  SELECT r.type, r.entity_id, r.amount_paise, r.debit_paise, r.credit_paise, r.fee_paise, r.tax_paise, r.settled, r.created_at, r.settled_at,
+         r.method, r.reviewed_at,
          COALESCE(p.amount_paise, rf.amount_paise, rf2.amount_paise) AS store_amount_paise,
          COALESCE(o.id::text, '')::text AS order_id, COALESCE(o.number::text, '')::text AS order_number
   FROM finance.razorpay_rows r
@@ -71,14 +72,16 @@ SELECT * FROM (
   LEFT JOIN LATERAL (
     SELECT f.amount_paise, f.order_id FROM commerce.refunds f JOIN commerce.payments fp ON fp.id = f.payment_id
     WHERE r.type = 'refund' AND rf.id IS NULL AND r.payment_id <> '' AND fp.provider_payment_id = r.payment_id
-      AND f.amount_paise = r.amount_paise AND f.provider_refund_id IS NULL
+      AND f.amount_paise = r.amount_paise AND f.provider_refund_id IS NULL AND f.status <> 'failed'
+    ORDER BY (f.status = 'processed') DESC, f.created_at
     LIMIT 1) rf2 ON true
   LEFT JOIN commerce.orders o ON o.id = COALESCE(p.order_id, rf.order_id, rf2.order_id)
   WHERE r.mode = 'live' AND (sqlc.arg(settlement_id)::text = '' OR r.settlement_id = sqlc.arg(settlement_id)::text)
 ) m
 WHERE sqlc.arg(settlement_id)::text <> ''
-   OR (m.type IN ('payment', 'refund') AND (m.store_amount_paise IS NULL OR m.store_amount_paise <> m.amount_paise))
-ORDER BY m.type DESC, m.created_at
+   OR (m.type IN ('payment', 'refund') AND m.reviewed_at IS NULL AND (m.store_amount_paise IS NULL OR m.store_amount_paise <> m.amount_paise))
+-- Payments first, then refunds, then Razorpay's own adjustments and transfers, each oldest first.
+ORDER BY CASE m.type WHEN 'payment' THEN 0 WHEN 'refund' THEN 1 ELSE 2 END, m.created_at
 LIMIT 500;
 
 -- name: PaymentsNotPaidOut :many
@@ -104,7 +107,14 @@ WHERE mode = 'live' AND type = 'adjustment' AND reviewed_at IS NULL
 ORDER BY created_at DESC
 LIMIT 100;
 
--- name: MarkAdjustmentReviewed :one
+-- name: MarkRowReviewed :one
+-- An adjustment, or a payment or refund that needs a look (not the store's, or another amount), looked at and marked
+-- reviewed for everyone.
 UPDATE finance.razorpay_rows SET reviewed_by_name = sqlc.arg(by_name)::text, reviewed_at = now()
-WHERE mode = 'live' AND type = 'adjustment' AND entity_id = sqlc.arg(entity_id) AND reviewed_at IS NULL
+WHERE mode = 'live' AND type = sqlc.arg(type)::text AND entity_id = sqlc.arg(entity_id) AND reviewed_at IS NULL
+  AND type IN ('adjustment', 'payment', 'refund')
 RETURNING amount_paise;
+
+-- name: RazorpaySyncClear :exec
+-- No live keys any more: a problem from before is not one now.
+UPDATE finance.razorpay_sync SET last_problem = '', updated_at = now() WHERE id = 1 AND last_problem <> '';

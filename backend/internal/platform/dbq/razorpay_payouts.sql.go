@@ -83,27 +83,32 @@ func (q *Queries) FailedPayouts(ctx context.Context) ([]FailedPayoutsRow, error)
 	return items, nil
 }
 
-const markAdjustmentReviewed = `-- name: MarkAdjustmentReviewed :one
+const markRowReviewed = `-- name: MarkRowReviewed :one
 UPDATE finance.razorpay_rows SET reviewed_by_name = $1::text, reviewed_at = now()
-WHERE mode = 'live' AND type = 'adjustment' AND entity_id = $2 AND reviewed_at IS NULL
+WHERE mode = 'live' AND type = $2::text AND entity_id = $3 AND reviewed_at IS NULL
+  AND type IN ('adjustment', 'payment', 'refund')
 RETURNING amount_paise
 `
 
-type MarkAdjustmentReviewedParams struct {
+type MarkRowReviewedParams struct {
 	ByName   string `json:"by_name"`
+	Type     string `json:"type"`
 	EntityID string `json:"entity_id"`
 }
 
-func (q *Queries) MarkAdjustmentReviewed(ctx context.Context, arg MarkAdjustmentReviewedParams) (int64, error) {
-	row := q.db.QueryRow(ctx, markAdjustmentReviewed, arg.ByName, arg.EntityID)
+// An adjustment, or a payment or refund that needs a look (not the store's, or another amount), looked at and marked
+// reviewed for everyone.
+func (q *Queries) MarkRowReviewed(ctx context.Context, arg MarkRowReviewedParams) (int64, error) {
+	row := q.db.QueryRow(ctx, markRowReviewed, arg.ByName, arg.Type, arg.EntityID)
 	var amount_paise int64
 	err := row.Scan(&amount_paise)
 	return amount_paise, err
 }
 
 const matchedRows = `-- name: MatchedRows :many
-SELECT type, entity_id, amount_paise, fee_paise, tax_paise, settled, created_at, settled_at, method, store_amount_paise, order_id, order_number FROM (
-  SELECT r.type, r.entity_id, r.amount_paise, r.fee_paise, r.tax_paise, r.settled, r.created_at, r.settled_at, r.method,
+SELECT type, entity_id, amount_paise, debit_paise, credit_paise, fee_paise, tax_paise, settled, created_at, settled_at, method, reviewed_at, store_amount_paise, order_id, order_number FROM (
+  SELECT r.type, r.entity_id, r.amount_paise, r.debit_paise, r.credit_paise, r.fee_paise, r.tax_paise, r.settled, r.created_at, r.settled_at,
+         r.method, r.reviewed_at,
          COALESCE(p.amount_paise, rf.amount_paise, rf2.amount_paise) AS store_amount_paise,
          COALESCE(o.id::text, '')::text AS order_id, COALESCE(o.number::text, '')::text AS order_number
   FROM finance.razorpay_rows r
@@ -112,14 +117,15 @@ SELECT type, entity_id, amount_paise, fee_paise, tax_paise, settled, created_at,
   LEFT JOIN LATERAL (
     SELECT f.amount_paise, f.order_id FROM commerce.refunds f JOIN commerce.payments fp ON fp.id = f.payment_id
     WHERE r.type = 'refund' AND rf.id IS NULL AND r.payment_id <> '' AND fp.provider_payment_id = r.payment_id
-      AND f.amount_paise = r.amount_paise AND f.provider_refund_id IS NULL
+      AND f.amount_paise = r.amount_paise AND f.provider_refund_id IS NULL AND f.status <> 'failed'
+    ORDER BY (f.status = 'processed') DESC, f.created_at
     LIMIT 1) rf2 ON true
   LEFT JOIN commerce.orders o ON o.id = COALESCE(p.order_id, rf.order_id, rf2.order_id)
   WHERE r.mode = 'live' AND ($1::text = '' OR r.settlement_id = $1::text)
 ) m
 WHERE $1::text <> ''
-   OR (m.type IN ('payment', 'refund') AND (m.store_amount_paise IS NULL OR m.store_amount_paise <> m.amount_paise))
-ORDER BY m.type DESC, m.created_at
+   OR (m.type IN ('payment', 'refund') AND m.reviewed_at IS NULL AND (m.store_amount_paise IS NULL OR m.store_amount_paise <> m.amount_paise))
+ORDER BY CASE m.type WHEN 'payment' THEN 0 WHEN 'refund' THEN 1 ELSE 2 END, m.created_at
 LIMIT 500
 `
 
@@ -127,12 +133,15 @@ type MatchedRowsRow struct {
 	Type             string     `json:"type"`
 	EntityID         string     `json:"entity_id"`
 	AmountPaise      int64      `json:"amount_paise"`
+	DebitPaise       int64      `json:"debit_paise"`
+	CreditPaise      int64      `json:"credit_paise"`
 	FeePaise         int64      `json:"fee_paise"`
 	TaxPaise         int64      `json:"tax_paise"`
 	Settled          bool       `json:"settled"`
 	CreatedAt        time.Time  `json:"created_at"`
 	SettledAt        *time.Time `json:"settled_at"`
 	Method           string     `json:"method"`
+	ReviewedAt       *time.Time `json:"reviewed_at"`
 	StoreAmountPaise *int64     `json:"store_amount_paise"`
 	OrderID          string     `json:"order_id"`
 	OrderNumber      string     `json:"order_number"`
@@ -141,6 +150,7 @@ type MatchedRowsRow struct {
 // Razorpay's rows with the store's payment or refund they are: by id, or for a refund whose id the store never got
 // back (a timed out call), the refund of the same store payment for the same amount. With a payout, its rows; without,
 // the live payment and refund rows that match nothing or differ in amount.
+// Payments first, then refunds, then Razorpay's own adjustments and transfers, each oldest first.
 func (q *Queries) MatchedRows(ctx context.Context, settlementID string) ([]MatchedRowsRow, error) {
 	rows, err := q.db.Query(ctx, matchedRows, settlementID)
 	if err != nil {
@@ -154,12 +164,15 @@ func (q *Queries) MatchedRows(ctx context.Context, settlementID string) ([]Match
 			&i.Type,
 			&i.EntityID,
 			&i.AmountPaise,
+			&i.DebitPaise,
+			&i.CreditPaise,
 			&i.FeePaise,
 			&i.TaxPaise,
 			&i.Settled,
 			&i.CreatedAt,
 			&i.SettledAt,
 			&i.Method,
+			&i.ReviewedAt,
 			&i.StoreAmountPaise,
 			&i.OrderID,
 			&i.OrderNumber,
@@ -314,6 +327,16 @@ func (q *Queries) RazorpaySync(ctx context.Context) (RazorpaySyncRow, error) {
 		&i.LastProblem,
 	)
 	return i, err
+}
+
+const razorpaySyncClear = `-- name: RazorpaySyncClear :exec
+UPDATE finance.razorpay_sync SET last_problem = '', updated_at = now() WHERE id = 1 AND last_problem <> ''
+`
+
+// No live keys any more: a problem from before is not one now.
+func (q *Queries) RazorpaySyncClear(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, razorpaySyncClear)
+	return err
 }
 
 const razorpaySyncFailed = `-- name: RazorpaySyncFailed :exec

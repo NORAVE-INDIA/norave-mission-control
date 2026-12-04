@@ -31,8 +31,6 @@ var tickJobs = []tickEntry{
 	{name: "media_cleanup", due: everyTick},
 	// Bills uploaded for an expense that was never saved, after a day (9c).
 	{name: "bill_cleanup", due: everyTick},
-	// Razorpay's payouts and their rows, this month and last (Phase 10).
-	{name: "razorpay_settlements", due: everyTick},
 	// Prices first, so the calls they queue go out in the same run.
 	{name: "price_switch", due: everyTick},
 	// Queued before the dispatch, so it goes out in the same run; the hour is its dedupe key, so twice an hour is once.
@@ -47,6 +45,9 @@ var tickJobs = []tickEntry{
 	{name: "amazon_purge", due: oncePerDay},
 	{name: "news_purge", due: oncePerDay},
 	{name: "sign_in_prune", due: oncePerDay},
+	// Razorpay's payouts and their rows, this month and last (Phase 10). Last, so a slow Razorpay never holds up prices
+	// or the calls to the store.
+	{name: "razorpay_settlements", due: everyTick},
 }
 
 // oncePerDay is due on the first tick after 3 AM IST (21:30 UTC), so daily clean ups run once a day.
