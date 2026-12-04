@@ -253,7 +253,11 @@ func (s *Service) SaveSizeChart(ctx context.Context, actor Actor, id string, in 
 				queued = append(queued, oid)
 			}
 		}
-		out = chartView(c, 0, int32(len(live))) //nolint:gosec // at most the number of products
+		all, err := q.CountProductsWithSizeChart(ctx, &id)
+		if err != nil {
+			return fmt.Errorf("count the chart's products: %w", err)
+		}
+		out = chartView(c, all, int32(len(live))) //nolint:gosec // at most the number of products
 		return record(ctx, q, actor, audit.ActionSizeChartUpdated, audit.EntitySizeChart, id, chartAudit(chartView(old, 0, 0)), chartAudit(out))
 	})
 	if err != nil {

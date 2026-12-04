@@ -47,3 +47,7 @@ ORDER BY name;
 -- name: LiveProductsWithSizeChart :many
 -- The live products showing this chart, whose store pages a change refreshes.
 SELECT id FROM catalog.products WHERE size_chart_id = $1 AND status = 'active' AND deleted_at IS NULL ORDER BY id;
+
+-- name: CountProductsWithSizeChart :one
+-- How many products link to this chart, live or not, as the list counts them: a saved chart answers with it.
+SELECT count(*)::int FROM catalog.products WHERE size_chart_id = $1 AND deleted_at IS NULL;

@@ -55,4 +55,18 @@ describe("size chart card", () => {
     expect(screen.queryByRole("button", { name: "Save chart" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   });
+
+  it("never offers to delete a chart when which products use it could not be read", async () => {
+    const user = userEvent.setup();
+    stubApi([(url) => (url.endsWith("/products") ? [503, { error: { code: "UNAVAILABLE", message: "Try again." } }] : undefined)]);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+        <SizeChartCard chart={saved} editable />
+      </QueryClientProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText(/could not be read just now, so it cannot be deleted yet/)).toBeInTheDocument();
+    expect(screen.queryByText("No product uses it. It cannot be brought back.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Delete chart" })).toBeDisabled();
+  });
 });

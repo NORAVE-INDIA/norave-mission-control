@@ -10,6 +10,18 @@ import (
 	"time"
 )
 
+const countProductsWithSizeChart = `-- name: CountProductsWithSizeChart :one
+SELECT count(*)::int FROM catalog.products WHERE size_chart_id = $1 AND deleted_at IS NULL
+`
+
+// How many products link to this chart, live or not, as the list counts them: a saved chart answers with it.
+func (q *Queries) CountProductsWithSizeChart(ctx context.Context, sizeChartID *string) (int32, error) {
+	row := q.db.QueryRow(ctx, countProductsWithSizeChart, sizeChartID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteSizeChart = `-- name: DeleteSizeChart :exec
 DELETE FROM catalog.size_charts WHERE id = $1
 `

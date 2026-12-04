@@ -317,6 +317,8 @@ function DeleteChart({ chart, open, onOpenChange, remove }: DeleteProps) {
   const users = useSizeChartUsers(chart.id, open);
   const list = users.data?.items ?? [];
   const blocked = list.length > 0;
+  // Never "No product uses it" when that could not be read, or while an earlier answer is being read again.
+  const unknown = users.isError || users.isFetching;
   return (
     <ConfirmDialog
       open={open}
@@ -325,12 +327,20 @@ function DeleteChart({ chart, open, onOpenChange, remove }: DeleteProps) {
         onOpenChange(o);
       }}
       title={`Delete ${chart.name}?`}
-      description={blocked ? "These products still use this chart. Choose another chart on them first." : "No product uses it. It cannot be brought back."}
+      description={
+        users.isError
+          ? "Which products use this chart could not be read just now, so it cannot be deleted yet. Please try again in a moment."
+          : blocked
+            ? "These products still use this chart. Choose another chart on them first."
+            : unknown
+              ? "Checking which products use this chart."
+              : "No product uses it. It cannot be brought back."
+      }
       confirmLabel="Delete chart"
       pendingLabel="Deleting"
       destructive
       pending={remove.isPending}
-      submitDisabled={users.isPending || blocked}
+      submitDisabled={users.isPending || unknown || blocked}
       error={remove.isError ? errorMessage(remove.error) : null}
       onConfirm={() => remove.mutate(chart.id, { onSuccess: () => onOpenChange(false) })}
     >
