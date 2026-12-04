@@ -28,6 +28,9 @@ type Service struct {
 	db  auth.DB
 	q   *dbq.Queries
 	now func() time.Time
+	// files and bucket keep the bills (9c); nil until storage is set up.
+	files  Files
+	bucket string
 }
 
 // NewService builds the service.
@@ -318,6 +321,10 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 				return fmt.Errorf("save the split: %w", err)
 			}
 		}
+		// Bills go on and off with the save, so its audit row names them (9c).
+		if err := attachBills(ctx, q, a, saved, in.AddBills, in.RemoveBills); err != nil {
+			return err
+		}
 		after, err := readOne(ctx, q, saved)
 		if err != nil {
 			return err
@@ -429,6 +436,9 @@ func readOne(ctx context.Context, q *dbq.Queries, id string) (withOwner, error) 
 	for _, sh := range shares {
 		e.Shares = append(e.Shares, Share{PartnerID: sh.PartnerID, Name: sh.Name, Weight: sh.Weight, AmountPaise: sh.AmountPaise})
 	}
+	if e.Bills, err = billsOf(ctx, q, id); err != nil {
+		return withOwner{}, err
+	}
 	return withOwner{Expense: e, createdBy: r.CreatedBy}, nil
 }
 
@@ -437,8 +447,13 @@ func auditOf(e withOwner) map[string]any {
 	for i, sh := range e.Shares {
 		shares[i] = map[string]any{"partner": sh.Name, "amount": rupees(sh.AmountPaise)}
 	}
+	bills := make([]string, len(e.Bills))
+	for i, b := range e.Bills {
+		bills[i] = b.FileName
+	}
 	return map[string]any{"vendor": e.VendorName, "total": rupees(e.TotalPaise), "category": e.CategoryName, "date": e.ExpenseDate,
-		"paid_by": map[bool]string{true: e.PaidByName, false: "the company"}[e.PaidBy == "partner"], "split": e.SplitMode, "shares": shares}
+		"paid_by": map[bool]string{true: e.PaidByName, false: "the company"}[e.PaidBy == "partner"], "split": e.SplitMode, "shares": shares,
+		"bills": bills}
 }
 
 // monthRange is the first and last day of a month written 2026-12, or this month in IST when it is empty or unreadable.

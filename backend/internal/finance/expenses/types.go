@@ -66,6 +66,9 @@ type Input struct {
 	Split            []Part `json:"split" validate:"max=50"`
 	Notes            string `json:"notes" validate:"max=3000"`
 	ConfirmDuplicate bool   `json:"confirm_duplicate"`
+	// AddBills are the person's own waiting bills to put on; RemoveBills are bills to take off (they are kept).
+	AddBills    []string `json:"add_bills" validate:"max=10"`
+	RemoveBills []string `json:"remove_bills" validate:"max=10"`
 }
 
 // Share is one partner's part of a saved expense.
@@ -113,6 +116,7 @@ type Expense struct {
 	DeletedAt       *time.Time `json:"deleted_at,omitempty"`
 	DeleteReason    string     `json:"delete_reason,omitempty"`
 	Shares          []Share    `json:"shares"`
+	Bills           []Bill     `json:"bills"`
 	// CanChange says whether the person asking may edit or delete it (a partner without money rights: only their own).
 	CanChange bool `json:"can_change"`
 }

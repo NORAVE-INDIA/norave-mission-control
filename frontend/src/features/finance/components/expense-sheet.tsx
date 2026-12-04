@@ -16,9 +16,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatPaise, paiseToInput } from "@/lib/money";
 
-import { type Expense, type ExpenseInput, type ExpenseList, type SplitMode, useDeleteExpense, useSaveExpense } from "../api/expenses";
+import { type Expense, type ExpenseInput, type ExpenseList, type SplitMode, type WaitingBill, useDeleteExpense, useSaveExpense } from "../api/expenses";
 import { shareWords } from "../api/partners";
 import { PAY_MODES, type SplitPerson, amountWeights, gstOf } from "../lib/expense";
+import { ExpenseBills } from "./expense-bills";
 import { ExpenseSplit, typedValues } from "./expense-split";
 
 type Draft = {
@@ -123,6 +124,9 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
   const [draft, setDraft] = useState<Draft>(() => draftOf(expense, list));
   const [deleting, setDeleting] = useState(false);
   const [reason, setReason] = useState("");
+  // Bills added for this save (checked and waiting) and saved bills to take off (9c).
+  const [addedBills, setAddedBills] = useState<WaitingBill[]>([]);
+  const [removedBills, setRemovedBills] = useState<string[]>([]);
   // The version first read: a background refresh of the expense never lets a save go over someone else's change.
   const [baseVersion] = useState(expense?.version ?? 0);
   const save = useSaveExpense();
@@ -181,6 +185,8 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
       split: draft.split_mode === "shares" ? [] : people.map((p) => ({ partner_id: p.id, value: values[p.id] ?? 0 })),
       notes: draft.notes,
       confirm_duplicate: confirm,
+      add_bills: addedBills.map((b) => b.id),
+      remove_bills: removedBills,
     };
     save.mutate(body, {
       onSuccess: () => onOpenChange(false),
@@ -191,7 +197,7 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
   };
 
   // A refusal on a field the form does not show (or no field at all) is said at the top, never lost.
-  const shown = new Set(["expense_date", "category_id", "vendor_name", "description", "total_paise", "payment_mode", "split", "split_mode", "notes"]);
+  const shown = new Set(["expense_date", "category_id", "vendor_name", "description", "total_paise", "payment_mode", "split", "split_mode", "notes", "bills"]);
   if (draft.paid_by === "partner") shown.add("paid_by_partner");
   if (draft.hasGst) for (const f of ["vendor_gstin", "bill_number", "bill_date", "taxable_paise", ...(draft.gstKind === "within" ? ["cgst_paise", "sgst_paise"] : ["igst_paise"])]) shown.add(f);
   const general = err && !duplicate && (err.code === "PARTNERS_CHANGED" || err.code === "STALE_VERSION" || !Object.keys(fields).some((f) => shown.has(f)));
@@ -344,6 +350,24 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
             onTyped={(id, text) => set("typed", { ...draft.typed, [id]: text })}
             error={fields.split || fields.split_mode}
             disabled={!editable || save.isPending}
+          />
+        </div>
+        <div className="border-t border-border pt-4">
+          <ExpenseBills
+            expenseId={expense?.id ?? null}
+            saved={expense?.bills ?? []}
+            added={addedBills}
+            removed={removedBills}
+            onAdd={(b) => {
+              if (save.error) save.reset();
+              setAddedBills((all) => [...all, b]);
+            }}
+            onDropAdded={(id) => setAddedBills((all) => all.filter((b) => b.id !== id))}
+            onToggleRemove={(id) => setRemovedBills((all) => (all.includes(id) ? all.filter((x) => x !== id) : [...all, id]))}
+            onOpenOther={onOpenOther}
+            editable={editable}
+            disabled={!editable || save.isPending}
+            error={fields.bills}
           />
         </div>
         <FormField id="exp-notes" label="Note for the partners" error={fields.notes}>

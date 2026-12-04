@@ -288,7 +288,12 @@ func Wire(deps *httpapi.Deps, p Params) {
 		seller.Routes(r, seller.NewService(p.Pool, mediaBase, nil), stepUp)
 		// Partners (Phase 9a): who shares the company's costs; expenses follow in 9b.
 		partners.Routes(r, partners.NewService(p.Pool, p.Now), stepUp)
-		expenses.Routes(r, expenses.NewService(p.Pool, p.Now))
+		// Bills (9c) live in the private bucket beside the media; without storage, adding one says so.
+		expenseSvc := expenses.NewService(p.Pool, p.Now)
+		if p.Media != nil {
+			expenseSvc.WithFiles(p.Media.Private())
+		}
+		expenses.Routes(r, expenseSvc)
 		invoice.Routes(r, invoiceSvc)
 		returns.Routes(r, returns.NewService(p.Pool, p.Now), stepUp)
 		delivery.Routes(r, delivery.NewService(p.Pool))

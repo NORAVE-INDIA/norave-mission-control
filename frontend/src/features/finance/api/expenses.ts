@@ -3,12 +3,27 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { ApiError, apiGet, apiSend, noContent } from "@/lib/api/client";
+import { uploadTicketSchema } from "@/features/media/api/schemas";
+import { putFile } from "@/features/media/lib/put-file";
+import { ApiError, apiGet, apiSend, apiUrl, noContent } from "@/lib/api/client";
 
 /** Expenses (Phase 9b): the company's costs, each split between the partners when saved and never removed. */
 
 const shareSchema = z.object({ partner_id: z.string(), name: z.string(), weight: z.number(), amount_paise: z.number() });
 export type ExpenseShare = z.infer<typeof shareSchema>;
+
+export const billSchema = z.object({
+  id: z.string(),
+  file_name: z.string(),
+  kind: z.enum(["pdf", "photo"]),
+  added_by_name: z.string(),
+  added_at: z.string().nullable(),
+});
+export type ExpenseBill = z.infer<typeof billSchema>;
+
+/** A checked bill waiting for its expense to be saved, and the expense the same file is already on, if any. */
+export const waitingBillSchema = billSchema.extend({ same_as: z.object({ expense_id: z.string(), vendor_name: z.string() }).optional() });
+export type WaitingBill = z.infer<typeof waitingBillSchema>;
 
 export const expenseSchema = z.object({
   id: z.string(),
@@ -46,6 +61,7 @@ export const expenseSchema = z.object({
   deleted_at: z.string().optional(),
   delete_reason: z.string().optional(),
   shares: z.array(shareSchema),
+  bills: z.array(billSchema),
   can_change: z.boolean(),
 });
 export type Expense = z.infer<typeof expenseSchema>;
@@ -109,6 +125,9 @@ export type ExpenseInput = {
   split: { partner_id: string; value: number }[];
   notes: string;
   confirm_duplicate: boolean;
+  /** The person's own waiting bills to put on, and saved bills to take off (they are kept). */
+  add_bills: string[];
+  remove_bills: string[];
 };
 
 export type ExpenseFilters = { month: string; category: string; partner: string; q: string; page: number; size: number };
@@ -161,4 +180,20 @@ export function useDeleteExpense() {
       void qc.invalidateQueries({ queryKey: expenseKeys.lists() });
     },
   });
+}
+
+/** Sends one bill: announced, sent straight to storage, then checked by Mission Control. It waits for the save. */
+export function useUploadBill() {
+  return useMutation({
+    mutationFn: async (file: File) => {
+      const ticket = await apiSend("POST", "/v1/expenses/bills", { content_type: file.type, size_bytes: file.size }, uploadTicketSchema);
+      await putFile({ url: ticket.upload_url, headers: ticket.headers, file, onProgress: () => {}, signal: new AbortController().signal });
+      return apiSend("POST", `/v1/expenses/bills/${encodeURIComponent(ticket.id)}/confirm`, { file_name: file.name }, waitingBillSchema);
+    },
+  });
+}
+
+/** Where a saved bill opens: streamed through Mission Control behind sign in. */
+export function billUrl(expenseId: string, billId: string): string {
+  return apiUrl(`/v1/expenses/${encodeURIComponent(expenseId)}/bills/${encodeURIComponent(billId)}`);
 }

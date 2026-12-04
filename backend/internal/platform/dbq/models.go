@@ -1210,6 +1210,22 @@ type FinanceExpense struct {
 	DeleteReason    *string     `json:"delete_reason"`
 }
 
+type FinanceExpenseBill struct {
+	ID             string     `json:"id"`
+	ExpenseID      *string    `json:"expense_id"`
+	FileKey        string     `json:"file_key"`
+	ContentType    string     `json:"content_type"`
+	SizeBytes      int32      `json:"size_bytes"`
+	Sha256         string     `json:"sha256"`
+	FileName       string     `json:"file_name"`
+	UploadedBy     *string    `json:"uploaded_by"`
+	UploadedByName string     `json:"uploaded_by_name"`
+	CreatedAt      time.Time  `json:"created_at"`
+	AttachedAt     *time.Time `json:"attached_at"`
+	DetachedAt     *time.Time `json:"detached_at"`
+	DetachedByName *string    `json:"detached_by_name"`
+}
+
 type FinanceExpenseCategory struct {
 	ID          string     `json:"id"`
 	Name        string     `json:"name"`

@@ -31,6 +31,7 @@ const saved = (over: Partial<Expense> = {}): Expense => ({
     { partner_id: "p-a", name: "Simran", weight: 1, amount_paise: 147500 },
     { partner_id: "p-b", name: "Akash", weight: 1, amount_paise: 147500 },
   ],
+  bills: [],
   can_change: true,
   ...over,
 });
@@ -72,6 +73,7 @@ describe("ExpenseSheet", () => {
     const body = JSON.parse(String(posts()[0].init.body));
     expect(body).toMatchObject({ partner_revision: 7, total_paise: 295000, paid_by: "partner", paid_by_partner: "p-b", split_mode: "percent", confirm_duplicate: false });
     expect(body.split).toEqual([{ partner_id: "p-a", value: 6000 }, { partner_id: "p-b", value: 4000 }]);
+    expect(body).toMatchObject({ add_bills: [], remove_bills: [] });
 
     // The same bill twice asks first, and sends again only when told to.
     await user.click(await screen.findByRole("button", { name: "Save it again anyway" }));
