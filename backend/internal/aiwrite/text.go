@@ -62,6 +62,10 @@ var Fields = map[string]Field{
 	"site.mode.body":        {"the message shoppers see while the store is closed", 300, true, true, auth.PermContentEdit},
 	"seller.terms":          {"the terms printed on every tax invoice; promise nothing new", 600, false, true, auth.PermSellerManage},
 	"seller.footer":         {"the one line footer printed on every tax invoice", 200, false, false, auth.PermSellerManage},
+	"page.line":             {"a short line on a store page (a heading, an eyebrow or a caption)", 200, true, false, auth.PermContentEdit},
+	"page.text":             {"a paragraph of a store page", 2000, true, true, auth.PermContentEdit},
+	"page.doc":              {"the body of a store page such as shipping, refunds, privacy or terms; never change a promise, a time limit, a fee or a legal statement, only how it is said", 30000, true, true, auth.PermContentEdit},
+	"support.reply":         {"a reply to a shopper's complaint, emailed to them; keep every fact, date and promise, warm and plain", 2000, false, true, auth.PermSupportReply},
 	"catalog.description":   {"a product's or collection's description on its store page; never add a material, size or feature that is not in the words", 5000, false, true, auth.PermCatalogManage},
 }
 
@@ -205,8 +209,8 @@ func (w Writer) textOnce(ctx context.Context, key, model string, msgs []message)
 	return TextDraft{Text: d.Text}, nil
 }
 
-// maxText is the most letters sent: the longest field (a description) with room for its Markdown.
-const maxText = 6000
+// maxText is the most letters sent: the longest field (a store page's body) with room for its Markdown.
+const maxText = 32000
 
 // TextRoutes registers POST /ai/text for anyone signed in; the field decides who may use it.
 func TextRoutes(r chi.Router, w Writer) {
@@ -216,7 +220,7 @@ func TextRoutes(r chi.Router, w Writer) {
 			Action string `json:"action"`
 			Text   string `json:"text"`
 		}
-		r.Body = http.MaxBytesReader(rw, r.Body, 32<<10)
+		r.Body = http.MaxBytesReader(rw, r.Body, 128<<10)
 		if !httpapi.Decode(rw, r, &in) {
 			return
 		}

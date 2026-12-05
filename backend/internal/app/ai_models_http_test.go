@@ -151,6 +151,8 @@ func TestAITextHTTP(t *testing.T) {
 	mustCode(t, "the owner on invoice terms", ask(owner, "seller.terms", "rephrase", "Prices include GST."), 200, "")
 	mustCode(t, "finance on the invoice footer (only owners change seller details)", ask(finance, "seller.footer", "shorter", "Thank you."), 403, "FORBIDDEN")
 	mustCode(t, "a viewer on the announcement", ask(viewer, "site.announcement", "brief", "Words"), 403, "FORBIDDEN")
+	mustCode(t, "an editor on a store page's body", ask(editor, "page.doc", "rephrase", "Orders leave us within two days."), 200, "")
+	mustCode(t, "a viewer on a complaint reply", ask(viewer, "support.reply", "rephrase", "We are sorry."), 403, "FORBIDDEN")
 	mustCode(t, "no words", ask(owner, "site.announcement", "brief", "   "), 400, "VALIDATION")
 	mustCode(t, "an unknown field", ask(owner, "site.secret", "brief", "Words"), 404, "NOT_FOUND")
 	mustCode(t, "an unknown action", ask(owner, "site.announcement", "shout", "Words"), 400, "VALIDATION")
