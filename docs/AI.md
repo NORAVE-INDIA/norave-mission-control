@@ -22,9 +22,15 @@ Settings, AI bots, **Models**. Owners and admins (`ai.manage`) pick a model per 
 - **When Groq withdraws a chosen model**, or it refuses a call, the job uses the default for that call and logs a warning. The card says "Groq no longer offers X, so the default is used". If the default itself is gone, the card says so: choose another.
 - Stored in `admin.ai_models` (one row per job; no row means the default). Every change is in the audit log (`ai_model.changed`). Each person may try six models a minute.
 
-## AI bots
+## AI bots (Phase D, step Df: the workbench, after Ardoise's bots)
 
-The words each Write with AI action follows (Write, Rephrase, Shorter, More luxurious), editable by owners and admins, with the built-in words one tap away. The house rules (NORAVÉ with the accent, no place, price, link or long dash) are not a bot: they are in every call and every answer is checked against them.
+Settings, AI bots lists every bot (On or Off, own or built-in words, who changed them); a row opens the bot at `/ai-bots/{key}`:
+
+- **Instructions:** a code style box (`react-simple-code-editor`) with each `{variable}` coloured and an unknown one in red (Save waits until it is fixed); **Variables** puts one in at the cursor, with its meaning and usual value; **Preview** shows the words as Markdown with the usual values in bold. On or Off, Save, Restore default (asks first).
+- **Test** (owners and admins): runs the words in the box, saved or not, on a field's words (word bots) or one product or collection (search bots) with `POST /v1/ai/bots/{key}/test`. A variable left empty takes its real value (for `{max}`, the chosen field's limit); a typed one must be a number. The answer shows with the house rules check. Nothing is saved.
+- Variables: `{title_max}` and `{description_max}` for the search bots, `{max}` for the word bots (`varsOf` in `backend/internal/aiwrite/bottest.go`).
+
+The bots are the words each AI action follows, editable by owners and admins, with the built-in words one tap away. The house rules (NORAVÉ with the accent, no place, price, link or long dash) are not a bot: they are in every call and every answer is checked against them.
 
 ## The AI menu on word fields (Phase D, step De)
 
