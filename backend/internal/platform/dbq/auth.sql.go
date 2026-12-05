@@ -893,21 +893,25 @@ func (q *Queries) RevokeSessionsForStaff(ctx context.Context, arg RevokeSessions
 	return result.RowsAffected(), nil
 }
 
-const saveNavPins = `-- name: SaveNavPins :one
-UPDATE admin.staff_users SET nav_pins = $1::text[] WHERE id = $2::uuid RETURNING nav_pins
+const saveNavPins = `-- name: SaveNavPins :execrows
+UPDATE admin.staff_users SET nav_pins = $1::text[]
+WHERE id = $2::uuid AND status = 'active' AND nav_pins = $3::text[]
 `
 
 type SaveNavPinsParams struct {
 	Pins []string `json:"pins"`
 	ID   string   `json:"id"`
+	Was  []string `json:"was"`
 }
 
-// The person's own pinned menu items (Pinned pages), replaced whole.
-func (q *Queries) SaveNavPins(ctx context.Context, arg SaveNavPinsParams) ([]string, error) {
-	row := q.db.QueryRow(ctx, saveNavPins, arg.Pins, arg.ID)
-	var nav_pins []string
-	err := row.Scan(&nav_pins)
-	return nav_pins, err
+// The person's own pinned menu items (Pinned pages), replaced whole, only while they are still the list the page read
+// (`was`), so a second tab never undoes the first; 0 rows when they changed meanwhile or the account is not active.
+func (q *Queries) SaveNavPins(ctx context.Context, arg SaveNavPinsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveNavPins, arg.Pins, arg.ID, arg.Was)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setSessionStepUp = `-- name: SetSessionStepUp :exec

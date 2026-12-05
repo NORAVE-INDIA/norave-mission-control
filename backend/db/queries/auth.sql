@@ -275,6 +275,8 @@ UPDATE admin.sign_in_tries SET failed = 0, locked_until = sqlc.arg(lock_until)::
 WHERE staff_id = sqlc.arg(staff_id) AND addr_hash = sqlc.arg(addr_hash) AND failed >= sqlc.arg(max_failures)::int
   AND (locked_until IS NULL OR locked_until <= sqlc.arg(now)::timestamptz);
 
--- name: SaveNavPins :one
--- The person's own pinned menu items (Pinned pages), replaced whole.
-UPDATE admin.staff_users SET nav_pins = sqlc.arg(pins)::text[] WHERE id = sqlc.arg(id)::uuid RETURNING nav_pins;
+-- name: SaveNavPins :execrows
+-- The person's own pinned menu items (Pinned pages), replaced whole, only while they are still the list the page read
+-- (`was`), so a second tab never undoes the first; 0 rows when they changed meanwhile or the account is not active.
+UPDATE admin.staff_users SET nav_pins = sqlc.arg(pins)::text[]
+WHERE id = sqlc.arg(id)::uuid AND status = 'active' AND nav_pins = sqlc.arg(was)::text[];
