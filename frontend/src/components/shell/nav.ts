@@ -171,7 +171,14 @@ export const NAV: NavGroup[] = [
       { title: "Team", icon: UserCog, href: "/team", permission: "team.view" },
       { title: "Audit log", icon: ScrollText, href: "/audit", permission: "audit.view" },
       { title: "Integrations", icon: Plug, href: "/integrations", permission: "integrations.view" },
-      { title: "AI bots", icon: Bot, href: "/ai-bots", permission: "catalog.view", keywords: ["ai", "groq", "prompt", "seo writing"] },
+      {
+        title: "AI bots",
+        icon: Bot,
+        href: "/ai-bots",
+        permission: "catalog.view",
+        keywords: ["ai", "groq", "prompt", "seo writing"],
+        parts: [{ title: "AI models", id: "models", keywords: ["model", "groq", "llm", "bill reading"] }],
+      },
       { title: "Tools", icon: Wrench },
       { title: "System", icon: Activity, href: "/system", permission: "system.view" },
       // Local only: the GitHub builds page exists only under `next dev` on the owner's Mac. No permission on

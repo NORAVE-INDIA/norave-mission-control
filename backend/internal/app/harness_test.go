@@ -150,6 +150,9 @@ func newEnvWith(t *testing.T, store media.Store) *env {
 	}
 	cfg.DevSkip2FA = false        // tests always run the real two step sign in, whatever the local .env says
 	cfg.LooseSignInLimits = false // and the production sign in limits
+	if cfg.DevGroqKey == "" {
+		cfg.DevGroqKey = "test-groq-key" // the fake Groq (groqFake) takes any key
+	}
 	if !cfg.IsDev() || os.Getenv("APP_ENV") != config.EnvDevelopment {
 		t.Fatal("database tests only run with APP_ENV=development against the dev branch")
 	}
@@ -184,7 +187,7 @@ func newEnvWith(t *testing.T, store media.Store) *env {
 	}
 	app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pool, Started: time.Now(), Version: "test", Turnstile: fakeTurnstile{}, Now: clk.Now, Media: ms, Store: client, MediaBaseURL: mediaSettings(cfg, store).PublicBaseURL,
 		TestTurnstileKey: testTurnstile, TestRazorpayKey: testRazorpay, Testers: map[string]integrations.Tester{testTurnstile: fakeTester{}},
-		InvoiceMailer: fm.mailer, PayoutsBaseURL: rzpFake.url(), PayoutsKeys: rzpFake.keys, BillReader: billFake,
+		InvoiceMailer: fm.mailer, PayoutsBaseURL: rzpFake.url(), PayoutsKeys: rzpFake.keys, BillReader: billFake, GroqURL: groqFake.url(),
 		AuthMailer: func(ctx context.Context) (auth.Mailer, error) {
 			m, err := fm.mailer(ctx)
 			return auth.Mailer{Sender: m.Sender, From: m.From}, err
