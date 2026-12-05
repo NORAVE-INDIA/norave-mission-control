@@ -47,7 +47,7 @@ func (f *fakeGroq) url() string {
 }
 
 // AI models (Phase D, Da): owners see Groq's list (speech models left out) and choose a model per job; a model that
-// cannot do the job is refused in Groq's words and nothing changes; choosing the default or Use the default clears the
+// cannot do the job is refused in plain words and nothing changes; choosing the default or Use the default clears the
 // choice; every change is in the audit log; a viewer sees the choice without Groq's list; an editor cannot change it.
 func TestAIModelsHTTP(t *testing.T) {
 	e := newEnv(t)
@@ -96,9 +96,9 @@ func TestAIModelsHTTP(t *testing.T) {
 	if !strings.Contains(string(r.body), `"model":"meta/vision-x"`) {
 		t.Errorf("saved: %s", r.body)
 	}
-	// A model that cannot read pictures: refused in Groq's words, the choice stays.
+	// A model that cannot read pictures: refused in plain words (Groq's technical reason stays in the log), the choice stays.
 	r = put(owner, "bill_reading", map[string]any{"model": "text/only"})
-	if r.code != 400 || !strings.Contains(string(r.body), "could not read a picture") || !strings.Contains(string(r.body), "does not support image input") {
+	if r.code != 400 || !strings.Contains(string(r.body), "could not read a picture") || strings.Contains(string(r.body), "Groq said") {
 		t.Errorf("text only for bills: %d %s", r.code, r.body)
 	}
 	// The same model writes fine.
