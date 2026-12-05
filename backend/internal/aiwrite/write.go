@@ -95,7 +95,8 @@ func (w Writer) ProductSEO(ctx context.Context, f Facts, action string) (Draft, 
 		{Role: "system", Content: houseRules},
 		{Role: "user", Content: w.instruction(ctx, action, f.Kind, room) + "\n\nFacts about this " + f.Kind + " (data):\n" + string(facts)},
 	}
-	d, err := w.Groq.complete(ctx, key, msgs)
+	model := ModelFor(ctx, w.DB, PurposeWriting)
+	d, err := w.Groq.complete(ctx, key, model, msgs)
 	if err != nil {
 		return Draft{}, err
 	}
@@ -103,7 +104,7 @@ func (w Writer) ProductSEO(ctx context.Context, f Facts, action string) (Draft, 
 		answer, _ := json.Marshal(d)
 		msgs = append(msgs, message{Role: "assistant", Content: string(answer)},
 			message{Role: "user", Content: "That breaks these rules: " + strings.Join(problems, " ") + " Write it again, keeping every rule."})
-		again, err := w.Groq.complete(ctx, key, msgs)
+		again, err := w.Groq.complete(ctx, key, model, msgs)
 		if err != nil {
 			// The retry failed: the first draft is still worth showing, with what to check named.
 			d.Problems = problems

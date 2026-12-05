@@ -21,11 +21,20 @@ import (
 // perMinute keeps a person to a few drafts a minute, so Groq's free allowance lasts the day.
 const perMinute = 6
 
-// IsLongRoute picks out the draft route for the server's long deadline (55 seconds): an answer and one retry from
-// Groq, each held to 25 seconds, fit inside it.
+// IsLongRoute picks out the routes that wait on Groq for the server's long deadline (55 seconds): a draft, choosing a
+// model (Groq's list, then a test call) and reading a bill. Each Groq call is held to 25 seconds; quick refusals (a gone
+// model, an answer shape a model cannot give) are asked again within the same deadline, and running out of it reads
+// as "Groq is busy".
 func IsLongRoute(r *http.Request) bool {
-	return r.Method == http.MethodPost && (strings.HasPrefix(r.URL.Path, "/v1/products/") || strings.HasPrefix(r.URL.Path, "/v1/collections/")) &&
-		strings.HasSuffix(r.URL.Path, "/seo-draft")
+	p := r.URL.Path
+	switch r.Method {
+	case http.MethodPost:
+		return ((strings.HasPrefix(p, "/v1/products/") || strings.HasPrefix(p, "/v1/collections/")) && strings.HasSuffix(p, "/seo-draft")) ||
+			(strings.HasPrefix(p, "/v1/expenses/bills/") && strings.HasSuffix(p, "/read"))
+	case http.MethodPut:
+		return strings.HasPrefix(p, "/v1/ai/models/")
+	}
+	return false
 }
 
 // FactsOf reads a product or collection as the editor shows it, working copy included.
@@ -42,7 +51,15 @@ func Routes(r chi.Router, w Writer, products, collections FactsOf) {
 		}
 		httpapi.JSON(rw, http.StatusOK, map[string]bool{"ready": err == nil && key != ""})
 	})
-	limit := httprate.LimitBy(perMinute, time.Minute,
+	limit := perPerson("That is a lot of drafts in a minute. Please wait a moment.")
+	edit.With(limit).Post("/products/{id}/seo-draft", draft(w, products))
+	edit.With(limit).Post("/collections/{id}/seo-draft", draft(w, collections))
+}
+
+// perPerson keeps each person to perMinute calls a minute on the routes it guards, so Groq's free allowance lasts the
+// day; tooMany is what they read when they go over.
+func perPerson(tooMany string) func(http.Handler) http.Handler {
+	return httprate.LimitBy(perMinute, time.Minute,
 		func(r *http.Request) (string, error) {
 			if p, ok := auth.FromContext(r.Context()); ok {
 				return p.StaffID, nil
@@ -51,11 +68,9 @@ func Routes(r chi.Router, w Writer, products, collections FactsOf) {
 		},
 		httprate.WithLimitHandler(func(rw http.ResponseWriter, r *http.Request) {
 			rw.Header().Set("Retry-After", strconv.Itoa(60))
-			httpapi.Error(rw, r, http.StatusTooManyRequests, "RATE_LIMITED", "That is a lot of drafts in a minute. Please wait a moment.", nil)
+			httpapi.Error(rw, r, http.StatusTooManyRequests, "RATE_LIMITED", tooMany, nil)
 		}),
 	)
-	edit.With(limit).Post("/products/{id}/seo-draft", draft(w, products))
-	edit.With(limit).Post("/collections/{id}/seo-draft", draft(w, collections))
 }
 
 // draft answers one draft request for the thing facts reads.
@@ -94,8 +109,8 @@ func draft(w Writer, facts FactsOf) http.HandlerFunc {
 		switch {
 		case errors.Is(err, ErrNoKey), errors.Is(err, ErrRefusedKey):
 			httpapi.Error(rw, r, http.StatusConflict, "AI_NOT_READY", sentence(err), nil)
-		case errors.Is(err, ErrBusy):
-			httpapi.Error(rw, r, http.StatusServiceUnavailable, "AI_BUSY", sentence(err), nil)
+		case errors.Is(err, ErrBusy), errors.Is(err, context.DeadlineExceeded):
+			httpapi.Error(rw, r, http.StatusServiceUnavailable, "AI_BUSY", sentence(ErrBusy), nil)
 		case errors.Is(err, ErrBadAnswer):
 			httpapi.Error(rw, r, http.StatusBadGateway, "AI_BAD_ANSWER", sentence(err), nil)
 		case err != nil:

@@ -40,9 +40,11 @@ func groqKey(db dbq.DBTX, cfg config.Config) func(ctx context.Context) (string, 
 	}
 }
 
-// billReader reads bill photos for Scan a bill (9e2) with the same key.
+// billReader reads bill photos for Scan a bill (9e2) with the same key and the model chosen in Settings, AI bots.
 func billReader(db dbq.DBTX, cfg config.Config) billread.Reader {
-	return billread.Reader{Key: groqKey(db, cfg)}
+	return billread.Reader{Key: groqKey(db, cfg), Model: func(ctx context.Context) string {
+		return aiwrite.ModelFor(ctx, db, aiwrite.PurposeBillReading)
+	}}
 }
 
 // productFacts is what the writer may know about a product: its words and facts, never its price.

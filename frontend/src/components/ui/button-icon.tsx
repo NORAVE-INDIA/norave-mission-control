@@ -55,6 +55,8 @@ const ICONS: Record<string, LucideIcon> = {
   "record this payment": IndianRupee, "record a payment": IndianRupee, "mark reviewed": Check, "check now": RefreshCw,
   "more details": SlidersHorizontal, "make a vendor": Factory, "making the vendor": Factory,
   "scan a bill": Camera, "reading the bill": Camera, "save it again": Save,
+  // Defaults (Phase D)
+  "use the default": RotateCcw, "restore default": RotateCcw, "put the default back": RotateCcw,
   "open that": ArrowUpRight, "open the one saved": ArrowUpRight, "back to the": ArrowLeft,
 };
 
