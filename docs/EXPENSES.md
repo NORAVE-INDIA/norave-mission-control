@@ -1,6 +1,6 @@
 # Expenses and partners
 
-Phase 9 (plan: `norave-workspace/08-strategy/tech/PHASE-9-EXPENSES-PLAN.md`). Every expense is the company's and is split between the partners. This page grows with each step; 9a (partners), 9b (expenses by hand), 9c (bills) and 9d (balances and settling up) are built.
+Phase 9 (plan: `norave-workspace/08-strategy/tech/PHASE-9-EXPENSES-PLAN.md`). Every expense is the company's and is split between the partners. This page grows with each step; 9a (partners), 9b (expenses by hand), 9c (bills), 9d (balances and settling up) and 9e1 and 9e2 (Quick add and Scan a bill) are built.
 
 ## Partners (9a)
 
@@ -42,6 +42,18 @@ Phase 9 (plan: `norave-workspace/08-strategy/tech/PHASE-9-EXPENSES-PLAN.md`). Ev
 - **Pieces:** migration `00067_settlements.sql` (`finance.settlements`), queries `db/queries/finance_settlements.sql` and `NewsExpenseShares` in `news.sql`, `internal/finance/expenses/settle.go` (routes `GET /v1/expenses/balances`, `POST /v1/settlements`, `POST /v1/settlements/{id}/delete`), screens `balances-view.tsx` and `settle-dialog.tsx`.
 - **Tests:** `settle_test.go` (who pays whom always evens everyone out, payment checks), `TestSettleUpHTTP` (three partners, the balances, who pays whom, the dot for the partner who owes and not the payer, a partner refused a payment between others, a viewer refused, paying back, deleting with a reason and the debt returning, audit), `TestExpenseShareKind`, `balances-view.test.tsx` (standing in words, buttons only where allowed, one payment on a double tap).
 
+## Quick add and Scan a bill (9e)
+
+Plan: `norave-workspace/08-strategy/tech/PHASE-9E-QUICK-ADD-PLAN.md`. The idea is the split app's: an expense in two fields.
+
+- **Quick add (9e1):** New expense opens a short sheet: the amount (the keyboard opens on it), who was paid, then category, who paid, the day and how it was paid, each already filled. Who was paid offers chips: vendors (11a) and the last payees of the past 400 days, matched as you type; a chip fills the category it was last saved with and links the vendor. A typed name guesses the category from its words (food before marketing, so "Chai and snacks for the shoot" is Food); the usual categories show as chips. Who paid starts on the person adding it when they are a partner ("QA Owner (you)"), else The company; how it was paid starts on the person's last choice. Add saves with the shares split as on Partners; one tap saves once. The page then says "Added ₹X to Y. Change it" for 20 seconds (heard by screen readers too); Change opens the full form. More details opens the full form with everything typed so far.
+- **Scan a bill (9e2):** in Quick add, "Scan a bill" opens the phone's camera (a computer picks a photo). The photo is kept as the expense's bill the same way as in 9c, then Mission Control shrinks it and asks Groq's free vision model (`qwen/qwen3.8-27b`, named once in `billread.Model`) to read it. The amount, who was paid, the day, the category, the bill number, the GSTIN and the GST parts fill in, each marked "Read from the bill. Check it." until changed. Nothing is saved by reading; the person checks and taps Add.
+- **Nothing read is trusted:** every field is checked on the server (`billread.Check`). Amounts are read exactly, never through a float, and over ₹100 crore are dropped. The day is read day first and kept only if it is not in the future and at most 400 days old. A GSTIN must pass the checksum. The category must be one of ours by name. GST parts are kept only together, with one kind of GST and adding up to the total within ₹1. Whatever fails is left empty. The prompt says to ignore instructions printed on the bill, and the checks hold even if it does not.
+- **When it cannot read:** the bill stays attached and the reason is said: busy or the free allowance used up ("Try again in a minute"), a PDF ("Take a photo or screenshot of it"), the key refused (the owner checks Integrations), or a photo too unclear. Typing still works. Closing the sheet stops what is being sent.
+- **Who may scan:** whoever may add an expense, only their own waiting bill (another person's is not found), at most 30 reads an hour each. Scan a bill shows only when a Groq key is saved in Integrations (`scan_ready` on the list); until then an owner sees where to save it, and others see nothing. The bill's picture and words are never logged.
+- **Pieces:** `internal/finance/billread` (the Groq call and the checks), `internal/finance/expenses/read.go` (`POST /v1/expenses/bills/{bill}/read`), `list.go` (`recent`, `vendors`, `scan_ready` on the list), `RecentPayees` and `MyLastPayMode` in `finance_expenses.sql`, `WaitingBillFile` in `finance_expense_bills.sql`, the Groq key in `app/aiwrite.go` (shared with the AI writer), screens `quick-add-sheet.tsx` and `scan-bill.tsx`, guesses in `features/finance/lib/quick-add.ts`.
+- **Tests:** `billread_test.go` (amounts, days, a clean bill and a bill whose words try to steer the answer, Groq's errors), `TestBillReadHTTP` (Groq faked: own bill read and checked, someone else's not found, a viewer refused, a PDF, busy, offered only with a key), `quick-add.test.ts`, `quick-add-sheet.test.tsx` (two fields to save, chips, a scan filling and marking fields).
+
 ## Next
 
-9e reading the bill (waits for the owner's choice of service).
+9e3: the month by category as a chart, and the month as a CSV file.
