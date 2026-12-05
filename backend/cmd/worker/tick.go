@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
 )
 
@@ -15,6 +16,20 @@ import (
 // storage before its keys are added). Run by hand it still fails; inside the
 // tick it is skipped quietly so the schedule does not fail every run.
 var errNotSetUp = errors.New("not set up yet")
+
+// loadVaultMasterKey reads the Vault master key for a job that reads the Vault (the jobs loader leaves it out). Only the
+// master key matters: a missing store secrets key is not these jobs' problem. Not set: errNotSetUp; set but unreadable:
+// the reason.
+func loadVaultMasterKey(cfg *config.Config, getenv func(string) string) error {
+	verr := cfg.LoadVault(getenv)
+	if len(cfg.VaultMasterKey) > 0 {
+		return nil
+	}
+	if getenv("VAULT_MASTER_KEY") != "" {
+		return fmt.Errorf("vault keys: %w", verr)
+	}
+	return errNotSetUp
+}
 
 // tickEntry is one job the scheduled tick runs, with when it is due.
 type tickEntry struct {
