@@ -9,6 +9,9 @@ import { error, stubApi } from "@/test/api-mock";
 import { AppSidebar } from "./app-sidebar";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/expenses" }));
+// Each test sets whether the person asked for reduced motion.
+const motionPref = vi.hoisted(() => ({ reduce: false }));
+vi.mock("motion/react", async (actual) => ({ ...(await actual<typeof import("motion/react")>()), useReducedMotion: () => motionPref.reduce }));
 vi.mock("@/features/news/api/hooks", () => ({ useNews: () => ({ data: undefined }), useMarkLooked: () => ({ mutate: vi.fn() }) }));
 // The session as the app caches it, so a saved pin shows the way it does for real.
 vi.mock("@/features/auth/components/session-provider", async () => {
@@ -21,7 +24,10 @@ vi.mock("@/features/auth/components/session-provider", async () => {
   };
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  motionPref.reduce = false;
+});
 
 function show(pins: string[]) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -85,5 +91,23 @@ describe("AppSidebar pins", () => {
     reply = error(409, "PINS_CHANGED", "Your pins changed in another tab. Here they are now.");
     await user.click(screen.getByRole("button", { name: "Pin Orders" }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Your pins changed in another tab."));
+  });
+
+  it("closes the row an item left, as it flies up", async () => {
+    const user = userEvent.setup();
+    stubApi([(url, init) => (init.method === "PUT" ? [200, { pins: ["/orders"] }] : undefined)]);
+    show([]);
+    await user.click(screen.getByRole("button", { name: "Pin Orders" }));
+    expect(document.querySelectorAll("li[aria-hidden]")).toHaveLength(1);
+  });
+
+  it("with reduced motion pins at once, with no closing row", async () => {
+    motionPref.reduce = true;
+    const user = userEvent.setup();
+    stubApi([(url, init) => (init.method === "PUT" ? [200, { pins: ["/orders"] }] : undefined)]);
+    show([]);
+    await user.click(screen.getByRole("button", { name: "Pin Orders" }));
+    expect(within(pinned()!).getByRole("link", { name: "Orders" })).toBeInTheDocument();
+    expect(document.querySelectorAll("li[aria-hidden]")).toHaveLength(0);
   });
 });
