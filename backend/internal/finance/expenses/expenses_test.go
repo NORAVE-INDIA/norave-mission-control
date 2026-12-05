@@ -2,8 +2,11 @@ package expenses
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
 )
 
 var testNow = time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
@@ -103,5 +106,18 @@ func TestAmountWeights(t *testing.T) {
 	}
 	if got := amountWeights([]int64{0, 0}); !slices.Equal(got, []int{0, 0}) {
 		t.Errorf("nothing: %v", got)
+	}
+}
+
+// Typed text never breaks the Markdown month or turns into markup.
+func TestMonthMarkdown(t *testing.T) {
+	md := string(monthMarkdown(invoicepdf.ExpenseReport{Brand: "NORAVÉ", Month: "December 2026", MadeAt: time.Date(2026, 12, 5, 1, 30, 0, 0, time.UTC),
+		MadeBy: "Simran", TotalPaise: 118000, Rows: []invoicepdf.ReportRow{{Day: "4 Dec", PaidTo: "A | B *bold*", WhatFor: "line one\nline two <b>", Category: "Office",
+			PaidBy: "The company", TotalPaise: 118000}}}))
+	for _, want := range []string{"# NORAVÉ expenses, December 2026\n", "Prepared 5 Dec 2026, 7:00 AM by Simran.", `| A \| B \*bold\* | line one line two &lt;b> |`,
+		"| | **Total** | | | | ₹0 | **₹1,180** |"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("missing %q in:\n%s", want, md)
+		}
 	}
 }

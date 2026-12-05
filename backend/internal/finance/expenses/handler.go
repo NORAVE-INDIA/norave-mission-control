@@ -38,12 +38,12 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	view.With(stepUp).Get("/expenses/export", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
-		f, err := s.Export(ctx, actorOf(r), r.URL.Query().Get("month"))
+		f, err := s.Export(ctx, actorOf(r), r.URL.Query().Get("month"), r.URL.Query().Get("format"))
 		if err != nil {
 			httpapi.Fail(w, r, err)
 			return
 		}
-		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Type", f.Type)
 		w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(f.Name))
 		w.Header().Set("Content-Length", strconv.Itoa(len(f.Bytes)))
 		w.Header().Set("Cache-Control", "private, no-store")

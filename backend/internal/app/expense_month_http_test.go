@@ -78,8 +78,19 @@ func TestExpenseMonthHTTP(t *testing.T) {
 		!strings.Contains(csv, "'=HYPERLINK(1) "+vendor) || strings.Count(csv, "\n") != 4 || !strings.Contains(csv, "The company") {
 		t.Errorf("the file:\n%s", csv)
 	}
+	// The printed month and the same as Markdown; an unknown format is refused.
+	if r := editor.b.get(export + "&format=pdf"); r.code != 200 || !strings.HasPrefix(string(r.body), "%PDF") {
+		t.Errorf("the PDF: %d %.80s", r.code, r.body)
+	}
+	md := editor.b.get(export + "&format=md")
+	if body := string(md.body); md.code != 200 || !strings.Contains(body, " expenses, March 2001\n") || !strings.Contains(body, "| Marketing | 1 | ₹1,200 |") ||
+		!strings.Contains(body, "**₹1,950**") || !strings.Contains(body, vendor+" again") {
+		t.Errorf("the Markdown: %d\n%s", md.code, body)
+	}
+	mustCode(t, "an unknown format", editor.b.get(export+"&format=xls"), 400, "BAD_FORMAT")
 	if after := e.queryStr(`SELECT COALESCE(string_agg(after::text, ' '), '') FROM admin.audit_log WHERE action = 'expenses.exported' AND request_id = ANY($1::text[])`,
-		e.requestsSoFar()); !strings.Contains(after, `"month": "2001-03"`) || !strings.Contains(after, `"expenses": 3`) {
+		e.requestsSoFar()); !strings.Contains(after, `"month": "2001-03"`) || !strings.Contains(after, `"expenses": 3`) ||
+		!strings.Contains(after, `"format": "pdf"`) || !strings.Contains(after, `"format": "md"`) {
 		t.Errorf("the audit row: %s", after)
 	}
 }

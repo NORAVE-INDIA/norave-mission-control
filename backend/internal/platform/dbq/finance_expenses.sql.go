@@ -364,6 +364,47 @@ func (q *Queries) ExpenseMonthExport(ctx context.Context, arg ExpenseMonthExport
 	return items, nil
 }
 
+const expenseMonthShares = `-- name: ExpenseMonthShares :many
+SELECT p.name, sum(s.amount_paise)::bigint AS share_paise
+FROM finance.expense_shares s
+JOIN finance.expenses e ON e.id = s.expense_id
+JOIN finance.partners p ON p.id = s.partner_id
+WHERE e.status = 'recorded' AND e.expense_date BETWEEN $1::date AND $2::date AND s.amount_paise > 0
+GROUP BY p.id, p.name, p.position
+ORDER BY p.position, p.name
+`
+
+type ExpenseMonthSharesParams struct {
+	FromDate pgtype.Date `json:"from_date"`
+	ToDate   pgtype.Date `json:"to_date"`
+}
+
+type ExpenseMonthSharesRow struct {
+	Name       string `json:"name"`
+	SharePaise int64  `json:"share_paise"`
+}
+
+// Each partner's share of a month's expenses for the printed report (9e3), in the partners' order.
+func (q *Queries) ExpenseMonthShares(ctx context.Context, arg ExpenseMonthSharesParams) ([]ExpenseMonthSharesRow, error) {
+	rows, err := q.db.Query(ctx, expenseMonthShares, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExpenseMonthSharesRow{}
+	for rows.Next() {
+		var i ExpenseMonthSharesRow
+		if err := rows.Scan(&i.Name, &i.SharePaise); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const expensePartner = `-- name: ExpensePartner :one
 SELECT id::text AS id, COALESCE(staff_user_id::text, '')::text AS staff_id, name, active FROM finance.partners WHERE id = $1::uuid
 `

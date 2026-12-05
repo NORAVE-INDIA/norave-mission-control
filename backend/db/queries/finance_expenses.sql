@@ -189,3 +189,13 @@ JOIN finance.expense_categories c ON c.id = e.category_id
 LEFT JOIN finance.partners pp ON pp.id = e.paid_by_partner
 WHERE e.status = 'recorded' AND e.expense_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(to_date)::date
 ORDER BY e.expense_date, e.created_at;
+
+-- name: ExpenseMonthShares :many
+-- Each partner's share of a month's expenses for the printed report (9e3), in the partners' order.
+SELECT p.name, sum(s.amount_paise)::bigint AS share_paise
+FROM finance.expense_shares s
+JOIN finance.expenses e ON e.id = s.expense_id
+JOIN finance.partners p ON p.id = s.partner_id
+WHERE e.status = 'recorded' AND e.expense_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(to_date)::date AND s.amount_paise > 0
+GROUP BY p.id, p.name, p.position
+ORDER BY p.position, p.name;
