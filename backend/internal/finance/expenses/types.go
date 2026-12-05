@@ -278,8 +278,11 @@ func clean(in Input, now time.Time) (Input, map[string]string) {
 	default:
 		bad["paid_by"] = "Choose who paid: the company or a partner."
 	}
-	if in.TotalPaise <= 0 || in.TotalPaise > MaxTotalPaise {
+	switch {
+	case in.TotalPaise <= 0:
 		bad["total_paise"] = "Give the amount paid."
+	case in.TotalPaise > MaxTotalPaise:
+		bad["total_paise"] = "That is more than one expense can be. Check the amount for an extra zero."
 	}
 	for f, v := range map[string]int64{"taxable_paise": in.TaxablePaise, "cgst_paise": in.CGSTPaise, "sgst_paise": in.SGSTPaise,
 		"igst_paise": in.IGSTPaise, "cess_paise": in.CessPaise} {
