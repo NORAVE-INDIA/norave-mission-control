@@ -24,8 +24,9 @@ func razorpaySettlementsJob(ctx context.Context) error {
 	if cfg.DatabaseURL == "" {
 		return errors.New("DATABASE_URL is empty")
 	}
-	if len(cfg.VaultMasterKey) == 0 {
-		return fmt.Errorf("the Vault key is missing: %w", errNotSetUp)
+	// The jobs loader leaves the Vault keys out; this job reads the Razorpay keys from the Vault, so it loads the master key.
+	if err := loadVaultMasterKey(&cfg, os.Getenv); err != nil {
+		return fmt.Errorf("the Vault key is missing: %w", err)
 	}
 	pool, err := db.Open(cfg.DatabaseURL, "norave-mc-razorpay-payouts")
 	if err != nil {
