@@ -15,7 +15,7 @@ type Props = { values: NoticeValues; errors: NoticeErrors; disabled: boolean; on
 /** The notice that asks shoppers to allow counting visits: its sentence and the words on its two buttons. */
 export function NoticeFields({ values, errors, disabled, onChange, defaults, canRestore = false }: Props) {
   const ids = { text: useId(), allow: useId(), day: useId() };
-  const r = restoreFor(defaults, values, (k, v) => onChange({ ...values, [k]: v }), { canRestore, disabled });
+  const r = restoreFor(defaults, values, (k, v) => onChange({ ...values, [k]: v }), { canRestore, disabled, blankIsDefault: true });
   const letters = checkMarkdown(values.text, "text").visible;
   return (
     <div className="grid gap-5">

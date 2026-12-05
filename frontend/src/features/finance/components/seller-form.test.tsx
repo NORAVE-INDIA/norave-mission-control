@@ -36,12 +36,12 @@ describe("SellerForm", () => {
     const user = userEvent.setup();
     show(true);
     // The footer and title already hold their defaults in the fixture? The footer is empty, so it offers its default.
-    expect(screen.getByRole("button", { name: "Restore the default footer line" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Restore the default their title" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Restore the default terms" }));
+    expect(screen.getByRole("button", { name: "Restore the default Footer line" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Restore the default Their title" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Restore the default Terms" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Restore default" }));
     expect(screen.getByLabelText("Terms")).toHaveValue("Prices include GST.\nEvery piece is checked by hand before it leaves us.");
-    expect(screen.queryByRole("button", { name: "Restore the default terms" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Restore the default Terms" })).toBeNull();
   });
 
   it("offers no Restore default to someone without seller.manage", () => {

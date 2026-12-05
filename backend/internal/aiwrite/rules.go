@@ -55,7 +55,7 @@ func Check(title, description string, titleRoom int) []string {
 }
 
 // storeAddress is the store's own address, which may appear in words (a paper pointing to the refunds page).
-var storeAddress = regexp.MustCompile(`(?i)(^|[^@\w.])norave\.in(/[a-z0-9/-]*)?`)
+var storeAddress = regexp.MustCompile(`(?i)(^|[^@\w.])norave\.in\b(/[a-z0-9]+(?:[/-][a-z0-9]+)*)?`)
 
 // wordRules are the house rules every word a person reads keeps, written or default (Phase D): the search words add
 // no web address and no price on top.

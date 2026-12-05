@@ -15,7 +15,7 @@ type Props = { values: CheckoutValues; errors: CheckoutErrors; disabled: boolean
 /** One word box of the checkout card: a plain line, or Markdown for the lines shoppers read as sentences. */
 function WordField({ k, label, values, errors, disabled, onChange, defaults, canRestore = false }: Props & { k: CheckoutKey; label: string }) {
   const id = useId();
-  const restore = restoreFor(defaults, values, (key, v) => onChange({ ...values, [key]: v }), { canRestore, disabled })(k);
+  const restore = restoreFor(defaults, values, (key, v) => onChange({ ...values, [key]: v }), { canRestore, disabled, blankIsDefault: true })(k);
   const error = errors[`checkout.${k}`];
   const max = checkoutMax(k);
   const value = values[k];

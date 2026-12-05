@@ -89,7 +89,7 @@ export function SellerForm({ seller, canManage, onSaved }: Props) {
   const locked = !canManage || busy;
   // Restore default for the words with a default, only for people who may change them (Phase D).
   const restoreOf = (k: "terms" | "footer" | "signatory_title"): Restore | undefined =>
-    canManage && seller.defaults ? { value: seller.defaults[k], current: v[k], onRestore: set(k), disabled: busy } : undefined;
+    canManage && seller.defaults?.[k] ? { value: seller.defaults[k], current: v[k], onRestore: set(k), disabled: busy } : undefined;
 
   const gstState = seller.states.find((s) => s.code === v.gstin.slice(0, 2));
   const prefix = v.series_prefix.trim().toUpperCase();

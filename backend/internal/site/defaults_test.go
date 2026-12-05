@@ -70,7 +70,11 @@ func TestDefaultsMatchTheStore(t *testing.T) {
 			if i < 0 {
 				t.Fatalf("%s has no %s", file, block)
 			}
-			text = text[i : i+strings.Index(text[i:], "} as const")]
+			end := strings.Index(text[i:], "} as const")
+			if end < 0 {
+				t.Fatalf("%s: %s does not end with } as const", file, block)
+			}
+			text = text[i : i+end]
 		}
 		out := map[string]string{}
 		for _, m := range storeWord.FindAllStringSubmatch(text, -1) {

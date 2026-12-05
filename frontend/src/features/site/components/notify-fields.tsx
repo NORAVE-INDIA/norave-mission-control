@@ -15,7 +15,7 @@ type Props = { values: NotifyValues; errors: NotifyErrors; disabled: boolean; on
 /** The Notify me words: the button, the line about how the details are used, and the thank you line. */
 export function NotifyFields({ values, errors, disabled, onChange, defaults, canRestore = false }: Props) {
   const ids = { button: useId(), line: useId(), done: useId() };
-  const r = restoreFor(defaults, values, (k, v) => onChange({ ...values, [k]: v }), { canRestore, disabled });
+  const r = restoreFor(defaults, values, (k, v) => onChange({ ...values, [k]: v }), { canRestore, disabled, blankIsDefault: true });
   const letters = checkMarkdown(values.line, "text").visible;
   return (
     <div className="grid gap-5">

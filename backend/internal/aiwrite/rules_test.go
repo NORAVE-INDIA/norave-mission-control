@@ -48,6 +48,9 @@ func TestCheckWords(t *testing.T) {
 		"Quiet \u2014 and certain.": "long dash",
 		"The best belts.":           "best",
 		"Write to x@y.com.":         "email",
+		"Write to care@norave.in.":  "email",
+		"We are NORAVE.INDIA":       "accent",
+		"See norave.in/--":          "long dash",
 	} {
 		if p := CheckWords(text); len(p) == 0 || !strings.Contains(strings.Join(p, " "), want) {
 			t.Errorf("%q: %v, want a problem about %s", text, p, want)

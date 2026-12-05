@@ -24,10 +24,12 @@ describe("Notify me words", () => {
     expect(screen.getByText("7 of 30")).toBeInTheDocument();
   });
 
-  it("puts the default words into a box after asking (Phase D)", async () => {
+  it("puts the default words into a box after asking, and offers nothing on an empty box that already shows them (Phase D)", async () => {
     const user = userEvent.setup();
     render(<Harness />);
-    await user.click(screen.getByRole("button", { name: "Restore the default button" }));
+    expect(screen.queryByRole("button", { name: /restore the default/i })).toBeNull();
+    await user.type(screen.getByLabelText("Button"), "Ping me");
+    await user.click(screen.getByRole("button", { name: "Restore the default Button" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Restore default" }));
     expect(screen.getByLabelText("Button")).toHaveValue(DEFAULTS.button);
   });
