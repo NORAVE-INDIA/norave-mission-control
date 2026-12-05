@@ -5,6 +5,7 @@ import { useId } from "react";
 
 import { TitleIcon } from "@/components/shared/title-icon";
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { aiFor } from "@/components/shared/ai-words";
 import { restoreFor } from "@/components/shared/restore-default";
 import { MarkdownEditor } from "@/components/shared/markdown-editor";
 import { PxSelect } from "@/components/shared/px-select";
@@ -54,6 +55,7 @@ type Props = { values: FooterValues; errors: FooterErrors; disabled: boolean; on
 export function FooterFields({ values, errors, disabled, onChange, defaults, canRestore = false }: Props) {
   const noteId = useId();
   const r = restoreFor(defaults, values, (k, v) => onChange({ ...values, [k]: v }), { canRestore, disabled });
+  const a = aiFor("site", values, (k, v) => onChange({ ...values, [k]: v }), { canEdit: canRestore, disabled });
   const noteLetters = checkMarkdown(values.note, "text").visible;
   const unused = NETWORKS.find((n) => !values.social.some((s) => s.network === n.value));
   const setSocial = (i: number, next: FooterSocialValue) => onChange({ ...values, social: values.social.map((s, j) => (j === i ? next : s)) });
@@ -61,7 +63,7 @@ export function FooterFields({ values, errors, disabled, onChange, defaults, can
     <div className="grid gap-6">
       <FormField
         id={noteId}
-        restore={r("note")}
+        restore={r("note")} ai={a("note", "site.footer.note")}
         label="Note"
         error={errors["footer.note"]}
         hint={

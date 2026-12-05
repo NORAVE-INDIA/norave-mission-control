@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 
 import { signatureSrc, useAddSignature, useSaveSeller, type Seller, type SellerInput, type SellerProfile } from "../api/seller";
 import { BUTTON, Field, Section } from "@/components/shared/form-bits";
+import { aiFor } from "@/components/shared/ai-words";
 import { LabelRow, restoreFor } from "@/components/shared/restore-default";
 import { SignaturePad } from "./signature-pad";
 
@@ -89,6 +90,7 @@ export function SellerForm({ seller, canManage, onSaved }: Props) {
   const locked = !canManage || busy;
   // Restore default for the words with a default, only for people who may change them (Phase D).
   const restoreOf = restoreFor(seller.defaults, v, (k, value) => set(k)(value), { canRestore: canManage, disabled: busy });
+  const aiOf = aiFor("seller", v, (k, value) => set(k)(value), { canEdit: canManage, disabled: busy });
 
   const gstState = seller.states.find((s) => s.code === v.gstin.slice(0, 2));
   const prefix = v.series_prefix.trim().toUpperCase();
@@ -196,11 +198,11 @@ export function SellerForm({ seller, canManage, onSaved }: Props) {
 
         <Section title="Words on the invoice" icon={Type}>
           <div className="grid gap-1.5">
-            <LabelRow htmlFor={`${id}-terms`} label="Terms" restore={restoreOf("terms")} />
+            <LabelRow htmlFor={`${id}-terms`} label="Terms" restore={restoreOf("terms")} ai={aiOf("terms")} />
             <Textarea id={`${id}-terms`} value={v.terms} maxLength={600} rows={4} onChange={(e) => set("terms")(e.target.value)} aria-invalid={!!errors.terms} />
             <p className={cn("text-xs", errors.terms ? "text-danger" : "text-muted-foreground")}>{errors.terms ?? `${v.terms.length} of 600. For example returns and exchange terms.`}</p>
           </div>
-          <Field id={`${id}-footer`} label="Footer line" value={v.footer} onChange={set("footer")} error={errors.footer} max={200} hint="Optional, one line, for example a thank you." restore={restoreOf("footer")} />
+          <Field id={`${id}-footer`} label="Footer line" value={v.footer} onChange={set("footer")} error={errors.footer} max={200} hint="Optional, one line, for example a thank you." restore={restoreOf("footer")} ai={aiOf("footer")} />
         </Section>
       </fieldset>
 

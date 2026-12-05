@@ -62,7 +62,7 @@ var Fields = map[string]Field{
 	"site.mode.body":        {"the message shoppers see while the store is closed", 300, true, false, auth.PermContentEdit},
 	"seller.terms":          {"the terms printed on every tax invoice; promise nothing new", 600, false, true, auth.PermSellerManage},
 	"seller.footer":         {"the one line footer printed on every tax invoice", 200, false, false, auth.PermSellerManage},
-	"catalog.description":   {"a product's or collection's description on its store page; never add a material, size or feature that is not in the words", 5000, true, false, auth.PermCatalogManage},
+	"catalog.description":   {"a product's or collection's description on its store page; never add a material, size or feature that is not in the words", 5000, false, true, auth.PermCatalogManage},
 }
 
 // TextDraft is the reworked words, and any house rule they still break after one retry.

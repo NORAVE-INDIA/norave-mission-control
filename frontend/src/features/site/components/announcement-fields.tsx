@@ -3,6 +3,7 @@
 import { useId } from "react";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { aiFor } from "@/components/shared/ai-words";
 import { restoreFor } from "@/components/shared/restore-default";
 import { MarkdownEditor } from "@/components/shared/markdown-editor";
 import { Input } from "@/components/ui/input";
@@ -17,6 +18,7 @@ type Props = { values: AnnouncementValues; errors: AnnouncementErrors; disabled:
 export function AnnouncementFields({ values, errors, disabled, onChange, defaults, canRestore = false }: Props) {
   const ids = { on: useId(), text: useId(), href: useId() };
   const r = restoreFor(defaults, values, (k, v) => onChange({ ...values, [k]: v }), { canRestore, disabled });
+  const a = aiFor("site", values, (k, v) => onChange({ ...values, [k]: v }), { canEdit: canRestore, disabled });
   const letters = checkMarkdown(values.text, "line").visible;
   return (
     <div className="grid gap-5">
@@ -28,7 +30,7 @@ export function AnnouncementFields({ values, errors, disabled, onChange, default
       </div>
       <FormField
         id={ids.text}
-        restore={r("text")}
+        restore={r("text")} ai={a("text", "site.announcement")}
         label="Line"
         error={errors["announcement.text"]}
         hint={

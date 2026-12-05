@@ -3,6 +3,7 @@
 import { useId } from "react";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { aiFor } from "@/components/shared/ai-words";
 import { restoreFor } from "@/components/shared/restore-default";
 import { LetterCount } from "@/components/shared/letter-count";
 import { Input } from "@/components/ui/input";
@@ -18,13 +19,14 @@ const INPUT = "h-11 text-base sm:h-9 sm:text-sm";
 export function BrandFields({ values, errors, disabled, onChange, defaults, canRestore = false }: BrandProps) {
   const ids = { name: useId(), tagline: useId() };
   const r = restoreFor(defaults, values, (k, v) => onChange({ ...values, [k]: v }), { canRestore, disabled });
+  const a = aiFor("site", values, (k, v) => onChange({ ...values, [k]: v }), { canEdit: canRestore, disabled });
   return (
     <div className="@container">
       <div className="grid gap-5 @md:grid-cols-2">
         <FormField id={ids.name} restore={r("name")} label="Store name" error={errors["brand.name"]} hint={<LetterCount n={letters(values.name)} max={BRAND_MAX.name} />}>
           <Input {...fieldProps(ids.name, errors["brand.name"], true)} data-site-field="brandName" value={values.name} disabled={disabled} placeholder="NORAVÉ" onChange={(e) => onChange({ ...values, name: e.target.value })} autoComplete="off" className={INPUT} />
         </FormField>
-        <FormField id={ids.tagline} restore={r("tagline")} label="Line under the name" error={errors["brand.tagline"]} hint={<LetterCount n={letters(values.tagline)} max={BRAND_MAX.tagline} />}>
+        <FormField id={ids.tagline} restore={r("tagline")} ai={a("tagline", "site.brand.tagline")} label="Line under the name" error={errors["brand.tagline"]} hint={<LetterCount n={letters(values.tagline)} max={BRAND_MAX.tagline} />}>
           <Input {...fieldProps(ids.tagline, errors["brand.tagline"], true)} value={values.tagline} disabled={disabled} placeholder="ESTD 2026" onChange={(e) => onChange({ ...values, tagline: e.target.value })} autoComplete="off" className={INPUT} />
         </FormField>
       </div>

@@ -3,6 +3,7 @@
 import { useId } from "react";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { aiFor } from "@/components/shared/ai-words";
 import { restoreFor } from "@/components/shared/restore-default";
 import { LetterCount } from "@/components/shared/letter-count";
 import { Input } from "@/components/ui/input";
@@ -32,6 +33,7 @@ function Result({ title, description }: { title: string; description: string }) 
 export function SeoFields({ values, errors, disabled, onChange, defaults, canRestore = false }: Props) {
   const ids = { title: useId(), template: useId(), description: useId(), training: useId(), feed: useId() };
   const r = restoreFor(defaults, values, (k, v) => onChange({ ...values, [k]: v }), { canRestore, disabled });
+  const a = aiFor("site", values, (k, v) => onChange({ ...values, [k]: v }), { canEdit: canRestore, disabled });
   const canAI = useSession().can("ai.manage");
   const title = values.title.trim() || "Store title";
   const template = values.template.trim();
@@ -48,7 +50,7 @@ export function SeoFields({ values, errors, disabled, onChange, defaults, canRes
           <FormField id={ids.template} restore={r("template")} label="Page title pattern" error={errors["seo.title_template"]} hint={<>%s is where each page&apos;s own name goes. <LetterCount n={letters(values.template)} max={BRAND_MAX.seoTemplate} /></>}>
             <Input {...fieldProps(ids.template, errors["seo.title_template"], true)} value={values.template} disabled={disabled} placeholder="%s | NORAVÉ" onChange={(e) => onChange({ ...values, template: e.target.value })} autoComplete="off" className={INPUT} />
           </FormField>
-          <FormField id={ids.description} restore={r("description")} label="Description" error={errors["seo.description"]} hint={<>Shown under the title in search results and link previews. Plain words, no formatting. <LetterCount n={letters(values.description)} max={BRAND_MAX.seoDescription} /></>}>
+          <FormField id={ids.description} restore={r("description")} ai={a("description", "site.seo.description")} label="Description" error={errors["seo.description"]} hint={<>Shown under the title in search results and link previews. Plain words, no formatting. <LetterCount n={letters(values.description)} max={BRAND_MAX.seoDescription} /></>}>
             <Textarea {...fieldProps(ids.description, errors["seo.description"], true)} value={values.description} disabled={disabled} rows={3} placeholder="Cowboy hats, leather belts, boots and wallets, made with care." onChange={(e) => onChange({ ...values, description: e.target.value.replace(/\s*\n\s*/g, " ") })} className="min-h-24 text-base sm:text-sm" />
           </FormField>
           <div className="grid gap-1.5">

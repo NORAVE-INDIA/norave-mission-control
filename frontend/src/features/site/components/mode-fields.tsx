@@ -5,6 +5,7 @@ import { Hourglass, Store, Wrench, type LucideIcon } from "lucide-react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { aiFor } from "@/components/shared/ai-words";
 import { restoreFor } from "@/components/shared/restore-default";
 import { LetterCount } from "@/components/shared/letter-count";
 import { Markdown, MarkdownLine } from "@/components/shared/markdown";
@@ -37,6 +38,7 @@ const EYEBROW: Record<ModeState, string> = { open: "", coming_soon: "Opening soo
 export function ModeFields({ values, errors, disabled, onChange, defaults, canRestore = false }: Props) {
   // The default words follow the mode chosen: opening soon and back shortly say different things.
   const r = restoreFor(defaults?.[values.state], values, (k, v) => onChange({ ...values, [k]: v }), { canRestore, disabled });
+  const a = aiFor("site", values, (k, v) => onChange({ ...values, [k]: v }), { canEdit: canRestore, disabled });
   const ids = { title: useId(), body: useId() };
   const closed = values.state !== "open";
   return (
@@ -50,10 +52,10 @@ export function ModeFields({ values, errors, disabled, onChange, defaults, canRe
       </div>
       <div className="grid gap-5 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="grid content-start gap-5">
-          <FormField id={ids.title} restore={r("title")} label="Closed page headline" error={errors["mode.title"]} hint={<LetterCount n={checkMarkdown(values.title, "line").visible} max={MODE_MAX.title} />}>
+          <FormField id={ids.title} restore={r("title")} ai={a("title", "site.mode.title")} label="Closed page headline" error={errors["mode.title"]} hint={<LetterCount n={checkMarkdown(values.title, "line").visible} max={MODE_MAX.title} />}>
             <MarkdownEditor kind="line" name="the closed page headline" field={fieldProps(ids.title, errors["mode.title"], true)} dataField="modeTitle" value={values.title} disabled={disabled} placeholder="We are getting everything ready." onChange={(title) => onChange({ ...values, title })} />
           </FormField>
-          <FormField id={ids.body} restore={r("body")} label="Closed page message" error={errors["mode.body"]} hint={<>Optional. <LetterCount n={checkMarkdown(values.body, "text").visible} max={MODE_MAX.body} /></>}>
+          <FormField id={ids.body} restore={r("body")} ai={a("body", "site.mode.body")} label="Closed page message" error={errors["mode.body"]} hint={<>Optional. <LetterCount n={checkMarkdown(values.body, "text").visible} max={MODE_MAX.body} /></>}>
             <MarkdownEditor kind="text" name="the closed page message" field={fieldProps(ids.body, errors["mode.body"], true)} dataField="modeBody" value={values.body} disabled={disabled} rows={3} placeholder="The store opens here soon. Please check back shortly." onChange={(body) => onChange({ ...values, body })} />
           </FormField>
         </div>

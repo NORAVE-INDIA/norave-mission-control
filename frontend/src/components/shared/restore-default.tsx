@@ -5,6 +5,9 @@ import { useState } from "react";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+
+import { type AiWords, AiWordsMenu } from "./ai-words";
 
 /** A field's default words and how to put them back (Phase D). The button shows only when the box differs. */
 export type Restore = {
@@ -65,9 +68,9 @@ export function RestoreDefault({ label, restore, fieldId }: { label: string; res
   );
 }
 
-/** A field's label, with Restore default at its right when the field has a default. */
-export function LabelRow({ htmlFor, label, restore, className }: { htmlFor: string; label: string; restore?: Restore; className?: string }) {
-  if (!restore) {
+/** A field's label, with AI help and Restore default at its right when the field has them. */
+export function LabelRow({ htmlFor, label, restore, ai, className }: { htmlFor: string; label: string; restore?: Restore; ai?: AiWords; className?: string }) {
+  if (!restore && !ai) {
     return (
       <Label htmlFor={htmlFor} className={className}>
         {label}
@@ -75,11 +78,12 @@ export function LabelRow({ htmlFor, label, restore, className }: { htmlFor: stri
     );
   }
   return (
-    <div className="flex min-h-5 items-center justify-between gap-2">
-      <Label htmlFor={htmlFor} className={className}>
+    <div className="flex min-h-5 flex-wrap items-center gap-x-1 gap-y-1">
+      <Label htmlFor={htmlFor} className={cn("mr-auto", className)}>
         {label}
       </Label>
-      <RestoreDefault label={label} restore={restore} fieldId={htmlFor} />
+      {ai ? <AiWordsMenu label={label} ai={ai} /> : null}
+      {restore ? <RestoreDefault label={label} restore={restore} fieldId={htmlFor} /> : null}
     </div>
   );
 }

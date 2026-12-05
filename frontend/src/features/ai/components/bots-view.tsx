@@ -102,7 +102,7 @@ const BotCard = memo(function BotCard({ bot }: { bot: Bot }) {
       />
       <Textarea id={`${id}-prompt`} value={prompt} rows={4} disabled={off} maxLength={4000} aria-invalid={!!problem} onChange={(e) => setPrompt(e.target.value)} className="text-base sm:text-sm" />
       <p className="text-xs text-muted-foreground">
-        {"{title_max}"} and {"{description_max}"} become the length limits.
+        {bot.key.startsWith("words_") ? <>{"{max}"} becomes the limit of the field being written.</> : <>{"{title_max}"} and {"{description_max}"} become the length limits.</>}
         {bot.updated_by ? ` Changed by ${bot.updated_by} on ${formatDateIst(new Date(bot.updated_at))}.` : ""}
         {!bot.enabled ? " Off, so it uses the built-in words." : bot.edited ? " Uses your own words." : " Uses the built-in words."}
       </p>

@@ -3,6 +3,7 @@
 import type { LucideIcon } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
+import type { AiWords } from "@/components/shared/ai-words";
 import { LabelRow, type Restore } from "@/components/shared/restore-default";
 import { TitleIcon } from "@/components/shared/title-icon";
 import { cn } from "@/lib/utils";
@@ -27,13 +28,15 @@ type FieldProps = {
   className?: string;
   /** The field's default and how to put it back: shows Restore default by the label (Phase D). */
   restore?: Restore;
+  /** AI help with the field's words (Phase D, De). */
+  ai?: AiWords;
 };
 
 /** One labelled text box with its hint or error underneath. */
-export function Field({ id, label, value, onChange, error, hint, max, inputMode, upper, disabled, placeholder, autoComplete, className, restore }: FieldProps) {
+export function Field({ id, label, value, onChange, error, hint, max, inputMode, upper, disabled, placeholder, autoComplete, className, restore, ai }: FieldProps) {
   return (
     <div className={cn("grid min-w-0 content-start gap-1.5", className)}>
-      <LabelRow htmlFor={id} label={label} restore={restore} />
+      <LabelRow htmlFor={id} label={label} restore={restore} ai={ai} />
       <Input
         id={id}
         value={value}
