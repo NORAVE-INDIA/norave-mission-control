@@ -181,6 +181,40 @@ export const NAV: NavGroup[] = [
   },
 ];
 
+/** The most items one person pins (the server refuses more). */
+export const MAX_PINS = 8;
+
+/**
+ * The pinned items this person may see, in the order they pinned them (Pinned pages). A pin for a page they may no
+ * longer open, or one that no longer exists, is left out and comes back if it is allowed again.
+ */
+export function pinnedItems(groups: NavGroup[], pins: string[]): (NavItem & { href: string })[] {
+  const byHref = new Map(groups.flatMap((g) => g.items).flatMap((i) => (i.href ? [[i.href, { ...i, href: i.href }] as const] : [])));
+  return pins.flatMap((p) => byHref.get(p) ?? []);
+}
+
+/**
+ * Where each menu item shows: Pinned first, then New (news not looked at yet, newest first), else its own group. A
+ * pinned item with news stays in Pinned, so no item is ever drawn twice. `away` is every item not shown at home.
+ */
+export function placeItems(groups: NavGroup[], pins: string[], fresh: string[]) {
+  const pinned = pinnedItems(groups, pins);
+  const pinnedHrefs = new Set(pinned.map((i) => i.href));
+  const fresher = pinnedItems(groups, fresh.filter((h) => !pinnedHrefs.has(h)));
+  const away = new Set([...pinnedHrefs, ...fresher.map((i) => i.href)]);
+  return { pinned, fresh: fresher, away };
+}
+
+/**
+ * The pins after tapping one: unpinned when pinned, else added last. Pins this person cannot see are dropped, so they
+ * never count towards the eight. Null when it would make more than eight.
+ */
+export function togglePin(groups: NavGroup[], pins: string[], href: string): string[] | null {
+  const seen = pinnedItems(groups, pins).map((i) => i.href);
+  if (seen.includes(href)) return seen.filter((h) => h !== href);
+  return seen.length >= MAX_PINS ? null : [...seen, href];
+}
+
 /**
  * The one sidebar link to light for where the person is. A link with a #part (Navigation, Brand and site) wins on
  * its own part of the page; otherwise the link whose page this is, or a page under it, the closest one winning (Seller

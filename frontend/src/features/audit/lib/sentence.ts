@@ -22,6 +22,7 @@ export const ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "session.revoked", label: "Device signed out" },
   { value: "account.avatar_changed", label: "Profile picture changed" },
   { value: "account.avatar_removed", label: "Profile picture removed" },
+  { value: "account.pins_changed", label: "Pinned pages changed" },
   { value: "team.invited", label: "Invited" },
   { value: "team.invite_renewed", label: "New invite link" },
   { value: "team.invite_emailed", label: "Invite link emailed" },
@@ -130,6 +131,10 @@ export function describeAudit(item: AuditItem): string {
       return "Chose a new password from an emailed link";
     case "auth.password_changed":
       return "Changed their password";
+    case "account.pins_changed": {
+      const n = (item.after as { pins?: unknown[] } | null)?.pins?.length ?? 0;
+      return n === 0 ? "Unpinned every page in their menu" : `Pinned ${n} ${n === 1 ? "page" : "pages"} in their menu`;
+    }
     case "account.avatar_changed":
       return field(item.before, "picture") === true ? "Changed their profile picture" : "Added a profile picture";
     case "account.avatar_removed":

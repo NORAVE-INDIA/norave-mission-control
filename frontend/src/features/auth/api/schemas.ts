@@ -98,6 +98,8 @@ export const sessionSchema = z.object({
   expires_at: z.string(),
   idle_expires_at: z.string(),
   step_up_until: z.string().nullable(),
+  /** The menu items this person pinned, in order (Pinned pages). */
+  pins: z.array(z.string()).default([]),
 });
 export type SessionBody = z.infer<typeof sessionSchema>;
 
