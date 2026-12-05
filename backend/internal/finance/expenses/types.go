@@ -146,6 +146,19 @@ type Category struct {
 	InputCredit string `json:"input_credit"`
 }
 
+// RecentPayee is someone paid lately and the category they had last time.
+type RecentPayee struct {
+	Name       string `json:"name"`
+	VendorID   string `json:"vendor_id"`
+	CategoryID string `json:"category_id"`
+}
+
+// Recent is the Quick add defaults: recent payees, and the payment mode the person asking used last ("" for none).
+type Recent struct {
+	Payees      []RecentPayee `json:"payees"`
+	PaymentMode string        `json:"payment_mode"`
+}
+
 // VendorPick is an active vendor the form picks from (11a), filling the name and GSTIN.
 type VendorPick struct {
 	ID    string `json:"id"`
@@ -179,8 +192,10 @@ type List struct {
 	Categories []Category   `json:"categories"`
 	Partners   []PartnerNow `json:"partners"`
 	Vendors    []VendorPick `json:"vendors"`
-	Revision   int          `json:"revision"`
-	Equal      bool         `json:"equal"`
+	// Recent is what Quick add (9e1) fills from: the last payees with their last category, and how the person asking paid last.
+	Recent   Recent `json:"recent"`
+	Revision int    `json:"revision"`
+	Equal    bool   `json:"equal"`
 }
 
 // Filter is the list's settings: a month (YYYY-MM), a category, a partner, a search, and the page.

@@ -147,3 +147,22 @@ LIMIT 1;
 -- name: LockBill :exec
 -- Holds one bill (GSTIN and bill number) until the transaction ends, so two saves of it at once cannot both pass SameBill.
 SELECT pg_advisory_xact_lock(hashtext('expense-bill/' || sqlc.arg(bill)::text));
+
+-- name: RecentPayees :many
+-- Quick add (9e1): the last 40 payees, newest first, each with the category it had last time, so typing a name the
+-- partners paid before picks its category.
+SELECT vendor_name, vendor_id, category_id FROM (
+  SELECT DISTINCT ON (lower(e.vendor_name)) e.vendor_name, COALESCE(e.vendor_id::text, '')::text AS vendor_id,
+         e.category_id::text AS category_id, e.created_at
+  FROM finance.expenses e
+  WHERE e.status = 'recorded' AND e.created_at > now() - interval '400 days'
+  ORDER BY lower(e.vendor_name), e.created_at DESC) r
+ORDER BY created_at DESC
+LIMIT 40;
+
+-- name: MyLastPayMode :one
+-- Quick add (9e1): how this person paid last time.
+SELECT payment_mode FROM finance.expenses
+WHERE created_by = sqlc.arg(staff_id)::uuid AND status = 'recorded'
+ORDER BY created_at DESC
+LIMIT 1;

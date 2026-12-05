@@ -147,6 +147,14 @@ func TestVendorsHTTP(t *testing.T) {
 	if saved.code != 201 || saved.str("vendor_id") != id {
 		t.Fatalf("an expense names the vendor: %d %s", saved.code, saved.body)
 	}
+	// Quick add (9e1): the payee comes back with its category, and finance's last payment mode.
+	recent := finance.b.get("/v1/expenses").json["recent"].(map[string]any)
+	if recent["payment_mode"] != "upi" {
+		t.Errorf("the last payment mode: %v", recent["payment_mode"])
+	}
+	if p := recent["payees"].([]any)[0].(map[string]any); p["name"] != name+" Tannery" || p["vendor_id"] != id || p["category_id"] != list.json["categories"].([]any)[0].(map[string]any)["id"] {
+		t.Errorf("the newest payee with its category: %v", p)
+	}
 	if r := finance.b.get("/v1/vendors/" + id); r.json["spend"].(map[string]any)["total_paise"] != float64(125000) {
 		t.Errorf("the vendor shows the spend: %s", r.body)
 	}

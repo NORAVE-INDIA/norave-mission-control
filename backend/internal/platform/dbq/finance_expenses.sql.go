@@ -606,6 +606,21 @@ func (q *Queries) LockExpense(ctx context.Context, id string) (LockExpenseRow, e
 	return i, err
 }
 
+const myLastPayMode = `-- name: MyLastPayMode :one
+SELECT payment_mode FROM finance.expenses
+WHERE created_by = $1::uuid AND status = 'recorded'
+ORDER BY created_at DESC
+LIMIT 1
+`
+
+// Quick add (9e1): how this person paid last time.
+func (q *Queries) MyLastPayMode(ctx context.Context, staffID string) (string, error) {
+	row := q.db.QueryRow(ctx, myLastPayMode, staffID)
+	var payment_mode string
+	err := row.Scan(&payment_mode)
+	return payment_mode, err
+}
+
 const partnerSetForSave = `-- name: PartnerSetForSave :one
 SELECT revision, equal FROM finance.partner_set WHERE id = 1 FOR SHARE
 `
@@ -621,6 +636,45 @@ func (q *Queries) PartnerSetForSave(ctx context.Context) (PartnerSetForSaveRow, 
 	var i PartnerSetForSaveRow
 	err := row.Scan(&i.Revision, &i.Equal)
 	return i, err
+}
+
+const recentPayees = `-- name: RecentPayees :many
+SELECT vendor_name, vendor_id, category_id FROM (
+  SELECT DISTINCT ON (lower(e.vendor_name)) e.vendor_name, COALESCE(e.vendor_id::text, '')::text AS vendor_id,
+         e.category_id::text AS category_id, e.created_at
+  FROM finance.expenses e
+  WHERE e.status = 'recorded' AND e.created_at > now() - interval '400 days'
+  ORDER BY lower(e.vendor_name), e.created_at DESC) r
+ORDER BY created_at DESC
+LIMIT 40
+`
+
+type RecentPayeesRow struct {
+	VendorName string `json:"vendor_name"`
+	VendorID   string `json:"vendor_id"`
+	CategoryID string `json:"category_id"`
+}
+
+// Quick add (9e1): the last 40 payees, newest first, each with the category it had last time, so typing a name the
+// partners paid before picks its category.
+func (q *Queries) RecentPayees(ctx context.Context) ([]RecentPayeesRow, error) {
+	rows, err := q.db.Query(ctx, recentPayees)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecentPayeesRow{}
+	for rows.Next() {
+		var i RecentPayeesRow
+		if err := rows.Scan(&i.VendorName, &i.VendorID, &i.CategoryID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const sameBill = `-- name: SameBill :one
