@@ -1,0 +1,160 @@
+package aiwrite
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+)
+
+// The AI bots workbench (Phase D, Df): each bot's variables, and a test that runs a bot with the words in the box,
+// saved or not, on a real product, collection or field. Nothing is saved and nothing reaches the store.
+
+// BotVar is a variable a bot's words may hold, as {name}.
+type BotVar struct {
+	Name    string `json:"name"`
+	Meaning string `json:"meaning"`
+	// Usual is the value it takes on a normal call.
+	Usual string `json:"usual"`
+}
+
+var (
+	seoVars = []BotVar{
+		{"title_max", "The most letters a search title may have before the store adds its name", "51"},
+		{"description_max", "The most letters a search description may have", fmt.Sprint(MaxDescription)},
+	}
+	wordVars = []BotVar{{"max", "The most letters the field being written may have", "300"}}
+)
+
+// varsOf are a bot's variables.
+func varsOf(key string) []BotVar {
+	if strings.HasPrefix(key, "words_") {
+		return wordVars
+	}
+	return seoVars
+}
+
+// actionOf is the action a bot is called for: Write for the two search bots, else its own.
+func actionOf(key string) string {
+	for action, bot := range textActions {
+		if bot == key {
+			return action
+		}
+	}
+	for action, bot := range botKeyOf {
+		if bot == key {
+			return action
+		}
+	}
+	return ActionWrite // collection_seo
+}
+
+// TestResult is a bot test's answer: a search draft or reworked words, with the house rules still broken.
+type TestResult struct {
+	Title       string   `json:"title,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Text        string   `json:"text,omitempty"`
+	Problems    []string `json:"problems"`
+}
+
+// BotTestRoutes registers POST /ai/bots/{key}/test for owners and admins (ai.manage). products and collections read a
+// product's or collection's facts for the search bots.
+func BotTestRoutes(r chi.Router, w Writer, products, collections FactsOf) {
+	r.With(auth.Require(auth.PermAIManage), aiLimit).Post("/ai/bots/{key}/test", func(rw http.ResponseWriter, r *http.Request) {
+		key := chi.URLParam(r, "key")
+		if _, ok := builtins[key]; !ok {
+			httpapi.Error(rw, r, http.StatusNotFound, "NOT_FOUND", "There is no such bot.", nil)
+			return
+		}
+		var in struct {
+			Prompt       string            `json:"prompt"`
+			Vars         map[string]string `json:"vars"`
+			ProductID    string            `json:"product_id"`
+			CollectionID string            `json:"collection_id"`
+			Field        string            `json:"field"`
+			Text         string            `json:"text"`
+		}
+		r.Body = http.MaxBytesReader(rw, r.Body, 128<<10)
+		if !httpapi.Decode(rw, r, &in) {
+			return
+		}
+		bad := map[string]string{}
+		prompt := strings.TrimSpace(in.Prompt)
+		if prompt == "" || utf8.RuneCountInString(prompt) > maxPrompt {
+			bad["prompt"] = fmt.Sprintf("Write the bot's instructions, up to %d letters.", maxPrompt)
+		}
+		known := map[string]bool{}
+		for _, v := range varsOf(key) {
+			known[v.Name] = true
+		}
+		for name, v := range in.Vars {
+			if !known[name] || utf8.RuneCountInString(v) > 40 {
+				bad["vars"] = "Give each variable a short value."
+			}
+		}
+		words := strings.HasPrefix(key, "words_")
+		f, fieldOK := Fields[in.Field]
+		switch {
+		case words && !fieldOK:
+			bad["field"] = "Choose a field to try the words on."
+		case words && (strings.TrimSpace(in.Text) == "" || utf8.RuneCountInString(in.Text) > maxText):
+			bad["text"] = "Write the words to try the bot on."
+		case !words && in.ProductID == "" && in.CollectionID == "":
+			bad["sample"] = "Choose a product or a collection to try the bot on."
+		case key == "collection_seo" && in.CollectionID == "":
+			bad["sample"] = "Choose a collection: this bot writes for collections."
+		case key == "product_seo" && in.ProductID == "":
+			bad["sample"] = "Choose a product: this bot writes for products."
+		}
+		if len(bad) > 0 {
+			httpapi.Error(rw, r, http.StatusBadRequest, "VALIDATION", "Please check the highlighted fields.", bad)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 52*time.Second)
+		defer cancel()
+		trial := Trial{Prompt: prompt, Vars: in.Vars}
+		var out TestResult
+		var err error
+		if words {
+			var d TextDraft
+			d, err = w.text(ctx, f, actionOf(key), in.Text, trial)
+			out = TestResult{Text: d.Text, Problems: d.Problems}
+		} else {
+			var facts Facts
+			if in.CollectionID != "" {
+				facts, err = collections(ctx, in.CollectionID)
+			} else {
+				facts, err = products(ctx, in.ProductID)
+			}
+			if err == nil {
+				var d Draft
+				d, err = w.productSEO(ctx, facts, actionOf(key), trial)
+				out = TestResult{Title: d.Title, Description: d.Description, Problems: d.Problems}
+			}
+		}
+		if out.Problems == nil {
+			out.Problems = []string{}
+		}
+		switch {
+		case errors.Is(err, context.Canceled):
+		case errors.Is(err, ErrNoKey), errors.Is(err, ErrRefusedKey):
+			httpapi.Error(rw, r, http.StatusConflict, "AI_NOT_READY", sentence(err), nil)
+		case errors.Is(err, ErrBusy), errors.Is(err, context.DeadlineExceeded):
+			httpapi.Error(rw, r, http.StatusServiceUnavailable, "AI_BUSY", sentence(ErrBusy), nil)
+		case errors.Is(err, ErrBadAnswer):
+			httpapi.Error(rw, r, http.StatusBadGateway, "AI_BAD_ANSWER", sentence(ErrBadAnswer), nil)
+		case err != nil:
+			httpapi.Fail(rw, r, err)
+		default:
+			httpapi.JSON(rw, http.StatusOK, out)
+		}
+	})
+}

@@ -153,6 +153,10 @@ func visible(s string) string {
 // Text reworks the words of one field. An answer that breaks a rule is sent back once with the problems named; if it
 // still breaks one, the words come back with Problems filled for the person to decide.
 func (w Writer) Text(ctx context.Context, f Field, action, text string) (TextDraft, error) {
+	return w.text(ctx, f, action, text, Trial{})
+}
+
+func (w Writer) text(ctx context.Context, f Field, action, text string, t Trial) (TextDraft, error) {
 	key, err := w.Key(ctx)
 	if err != nil {
 		return TextDraft{}, fmt.Errorf("read the Groq key: %w", err)
@@ -160,7 +164,11 @@ func (w Writer) Text(ctx context.Context, f Field, action, text string) (TextDra
 	if strings.TrimSpace(key) == "" {
 		return TextDraft{}, ErrNoKey
 	}
-	ask := strings.NewReplacer("{max}", fmt.Sprint(f.Max)).Replace(promptFor(ctx, w.DB, textActions[action]))
+	words := t.Prompt
+	if words == "" {
+		words = promptFor(ctx, w.DB, textActions[action])
+	}
+	ask := fill(words, t, map[string]string{"max": fmt.Sprint(f.Max)})
 	kind := "Plain words only, no formatting."
 	switch {
 	case f.Markdown:
