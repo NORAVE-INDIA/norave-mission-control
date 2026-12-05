@@ -10,17 +10,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/jpeg"
 	"io"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/groq"
 )
 
-// Model is Groq's free model that reads images (5 Dec 2026). It is a preview model Groq may withdraw at short notice:
-// it is named here only, and a failure leaves the person typing the bill in.
+// Model is the default model that reads bills: Groq's free model that reads images (5 Dec 2026). Another can be chosen
+// in Settings, AI bots (Phase D, Da); a chosen model Groq withdraws falls back to this one. It is a preview model Groq
+// may withdraw at short notice: a failure leaves the person typing the bill in.
 const Model = "qwen/qwen3.8-27b"
 
 // Errors a person can act on.
@@ -40,6 +45,8 @@ type Reader struct {
 	Client *http.Client
 	// Key gives the Groq key (Integrations, else the development key); "" when none is saved.
 	Key func(ctx context.Context) (string, error)
+	// Model gives the chosen model (Settings, AI bots); nil uses Model.
+	Model func(ctx context.Context) string
 }
 
 // Ready says whether a key is saved, so the screen offers Scan a bill only when it can work.
@@ -87,44 +94,103 @@ func (r Reader) Read(ctx context.Context, jpeg []byte, categories []string) (Raw
 	if key == "" {
 		return Raw{}, ErrNoKey
 	}
+	model := Model
+	if r.Model != nil {
+		model = r.Model(ctx)
+	}
+	content, err := r.ask(ctx, key, model, jpeg, prompt(categories), true)
+	if errors.Is(err, errModelGone) && model != Model {
+		slog.WarnContext(ctx, "The chosen AI model is gone, the default was used", "chosen", model, "default", Model)
+		content, err = r.ask(ctx, key, Model, jpeg, prompt(categories), true)
+	}
+	if errors.Is(err, errModelGone) {
+		return Raw{}, ErrUnreadable
+	}
+	if err != nil {
+		return Raw{}, err
+	}
+	return parseRaw(content)
+}
+
+// ErrGone means Groq does not offer the model tried.
+var ErrGone = errors.New("this model is not offered by Groq")
+
+// Try checks that a model can read a picture, before it is chosen: a small blank picture and a one line ask. Any
+// answer counts (a blank picture has nothing to read); a refusal comes back as *groq.Refused in Groq's words.
+func (r Reader) Try(ctx context.Context, key, model string) error {
+	_, err := r.ask(ctx, key, model, blankJPEG, `Answer with the JSON object {"seen": "yes"}.`, true)
+	if errors.Is(err, errModelGone) {
+		return ErrGone
+	}
+	return err
+}
+
+// blankJPEG is a small white picture for Try, made once.
+var blankJPEG = func() []byte {
+	img := image.NewGray(image.Rect(0, 0, 64, 64))
+	for i := range img.Pix {
+		img.Pix[i] = 0xff
+	}
+	var b bytes.Buffer
+	_ = jpeg.Encode(&b, img, nil)
+	return b.Bytes()
+}()
+
+// errModelGone means Groq no longer offers the model asked for.
+var errModelGone = errors.New("the model is gone")
+
+// ask sends the picture and the words to the model and returns its answer as text. hideThinking asks a thinking model
+// to leave its thinking out; a model that does not think refuses that setting, so it is asked again without it.
+func (r Reader) ask(ctx context.Context, key, model string, jpeg []byte, words string, hideThinking bool) (string, error) {
 	url := r.URL
 	if url == "" {
-		url = "https://api.groq.com/openai/v1/chat/completions"
+		url = groq.ChatURL
 	}
 	client := r.Client
 	if client == nil {
 		client = &http.Client{Timeout: 20 * time.Second}
 	}
-	body, _ := json.Marshal(map[string]any{
-		"model": Model, "temperature": 0, "max_completion_tokens": 800, "reasoning_format": "hidden",
+	ask := map[string]any{
+		"model": model, "temperature": 0, "max_completion_tokens": 800,
 		"response_format": map[string]any{"type": "json_object"},
 		"messages": []map[string]any{{"role": "user", "content": []map[string]any{
-			{"type": "text", "text": prompt(categories)},
+			{"type": "text", "text": words},
 			{"type": "image_url", "image_url": map[string]any{"url": "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(jpeg)}},
 		}}},
-	})
+	}
+	if hideThinking {
+		ask["reasoning_format"] = "hidden"
+	}
+	body, _ := json.Marshal(ask)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
-		return Raw{}, fmt.Errorf("build the Groq call: %w", err)
+		return "", fmt.Errorf("build the Groq call: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("Content-Type", "application/json")
 	res, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return Raw{}, ctx.Err()
+			return "", ctx.Err()
 		}
-		return Raw{}, ErrBusy
+		return "", ErrBusy
 	}
 	defer func() { _ = res.Body.Close() }()
 	switch {
 	case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
-		return Raw{}, ErrRefusedKey
+		return "", ErrRefusedKey
 	case res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500:
-		return Raw{}, ErrBusy
+		return "", ErrBusy
 	case res.StatusCode != http.StatusOK:
-		// 400 or 404: the model was withdrawn or refused the picture. Typing still works.
-		return Raw{}, fmt.Errorf("%w (Groq answered %d)", ErrUnreadable, res.StatusCode)
+		head, _ := io.ReadAll(io.LimitReader(res.Body, 8<<10))
+		switch {
+		case groq.Gone(res.StatusCode, head):
+			return "", errModelGone
+		case hideThinking && res.StatusCode == http.StatusBadRequest && bytes.Contains(head, []byte("reasoning_format")):
+			return r.ask(ctx, key, model, jpeg, words, false)
+		}
+		// Any other 400: the model refused the picture or the ask. Typing still works.
+		return "", &groq.Refused{Status: res.StatusCode, Reason: groq.Reason(head), Base: ErrUnreadable}
 	}
 	var out struct {
 		Choices []struct {
@@ -134,9 +200,9 @@ func (r Reader) Read(ctx context.Context, jpeg []byte, categories []string) (Raw
 		} `json:"choices"`
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, maxAnswer)).Decode(&out); err != nil || len(out.Choices) == 0 {
-		return Raw{}, ErrUnreadable
+		return "", ErrUnreadable
 	}
-	return parseRaw(out.Choices[0].Message.Content)
+	return out.Choices[0].Message.Content, nil
 }
 
 // parseRaw takes the JSON object out of the answer (a model may wrap it in words or thinking, braces included) and reads

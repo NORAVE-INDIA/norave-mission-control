@@ -13,6 +13,7 @@ import { formatDateIst } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { type Bot, useBots, useSaveBot } from "../api/bots";
+import { ModelsCard } from "./models-card";
 
 /**
  * Settings, AI bots (Phase 2): the words each AI button follows. Owners and admins change a bot's words, switch it off
@@ -23,7 +24,8 @@ export function BotsView() {
   const { data, isPending, error } = useBots();
   return (
     <>
-      <PageHeader title="AI bots" description="The words each Write with AI button follows. The house rules always apply on top." />
+      <PageHeader title="AI bots" description="The model and the words each AI job follows. The house rules always apply on top." />
+      <ModelsCard />
       {error ? (
         <p role="alert" className="text-sm text-danger">
           The bots could not load. Please try again.

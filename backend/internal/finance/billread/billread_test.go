@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/groq"
 )
 
 var now = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
@@ -98,5 +100,59 @@ func TestRead(t *testing.T) {
 	}
 	if _, err := (Reader{URL: srv.URL, Key: func(context.Context) (string, error) { return "", nil }}).Read(context.Background(), nil, nil); !errors.Is(err, ErrNoKey) {
 		t.Errorf("no key: %v", err)
+	}
+}
+
+// TestChosenModels covers the model chosen in Settings (Phase D, Da): a gone model falls back to the default, a model
+// that does not think is asked again without the thinking setting, and Try counts any answer and names a refusal.
+func TestChosenModels(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		model, _ := req["model"].(string)
+		_, thinks := req["reasoning_format"]
+		asked = append(asked, model)
+		switch {
+		case strings.HasPrefix(model, "gone/"):
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"decommissioned","code":"model_decommissioned"}}`))
+			return
+		case model == "plain/vision" && thinks:
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"reasoning_format is not supported with this model"}}`))
+			return
+		case model == "text/only":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"This model does not support image input."}}`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": `The picture is blank.`}}}})
+	}))
+	defer srv.Close()
+	key := func(context.Context) (string, error) { return "k", nil }
+	chosen := func(m string) Reader {
+		return Reader{URL: srv.URL, Key: key, Model: func(context.Context) string { return m }}
+	}
+
+	// A gone model: the default reads instead (its blank answer is unreadable, but it was asked).
+	asked = nil
+	if _, err := chosen("gone/x").Read(context.Background(), []byte{1}, nil); !errors.Is(err, ErrUnreadable) || len(asked) != 2 || asked[1] != Model {
+		t.Fatalf("gone: %v, asked %v", err, asked)
+	}
+	// Try: any answer counts, even a blank picture's words.
+	asked = nil
+	if err := chosen("").Try(context.Background(), "k", "plain/vision"); err != nil || len(asked) != 2 {
+		t.Fatalf("plain vision: %v, asked %v", err, asked)
+	}
+	if len(blankJPEG) < 100 || blankJPEG[0] != 0xff || blankJPEG[1] != 0xd8 {
+		t.Fatalf("the blank picture is not a JPEG")
+	}
+	var refused *groq.Refused
+	if err := chosen("").Try(context.Background(), "k", "text/only"); !errors.As(err, &refused) || refused.Reason != "This model does not support image input." {
+		t.Fatalf("text only: %v", err)
+	}
+	if err := chosen("").Try(context.Background(), "k", "gone/y"); !errors.Is(err, ErrGone) {
+		t.Fatalf("gone try: %v", err)
 	}
 }

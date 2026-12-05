@@ -22,6 +22,13 @@ type AdminAiBot struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type AdminAiModel struct {
+	Purpose   string    `json:"purpose"`
+	Model     string    `json:"model"`
+	UpdatedBy *string   `json:"updated_by"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 type AdminAuditLog struct {
 	ID         int64       `json:"id"`
 	ActorID    *string     `json:"actor_id"`

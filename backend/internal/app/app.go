@@ -87,7 +87,10 @@ type Params struct {
 	// never read or write the real Razorpay keys.
 	PayoutsBaseURL string
 	// BillReader replaces Groq for Scan a bill (tests only).
-	BillReader    expenses.BillReader
+	BillReader expenses.BillReader
+	// GroqURL points the AI models card at a fake Groq (tests only): its list at GroqURL/models, its answers at
+	// GroqURL/chat/completions.
+	GroqURL       string
 	PayoutsKeys   payouts.Keys
 	InvoiceMailer func(context.Context) (invoice.Mailer, error)
 	// TeamMailer replaces how invite links are emailed (tests only).
@@ -328,6 +331,11 @@ func Wire(deps *httpapi.Deps, p Params) {
 		// The search bar (Phase 1): every kind the person may see, close spellings included.
 		search.Routes(r, search.NewService(p.Pool))
 		aiwrite.BotRoutes(r, aiwrite.Bots{DB: p.Pool})
+		models := aiwrite.Models{DB: p.Pool, Key: groqKey(p.Pool, cfg), Reader: billReader(p.Pool, cfg)}
+		if p.GroqURL != "" {
+			models.ListURL, models.Writer.URL, models.Reader.URL = p.GroqURL+"/models", p.GroqURL+"/chat/completions", p.GroqURL+"/chat/completions"
+		}
+		aiwrite.ModelRoutes(r, models)
 		aiwrite.Routes(r, aiWriter(p.Pool, cfg), func(ctx context.Context, id string) (aiwrite.Facts, error) {
 			pr, err := catalogSvc.GetProduct(ctx, id)
 			if err != nil {

@@ -82,6 +82,8 @@ const (
 	ActionVaultRevealed     = "vault.revealed"
 	ActionIntegrationSaved  = "integration.saved"
 	ActionAIBotChanged      = "ai_bot.changed"
+	// ActionAIModelChanged is the model an AI job uses being chosen or put back to its default (Phase D, Da).
+	ActionAIModelChanged    = "ai_model.changed"
 	ActionIntegrationTested = "integration.tested"
 	// ActionPaymentsSwitched is the payments switch moving between the simulator, Razorpay test and live.
 	ActionPaymentsSwitched = "payments.switched"
@@ -273,6 +275,7 @@ const (
 	EntityAnalytics   = "analytics"
 	EntityBatch       = "batch"
 	EntityAIBot       = "ai_bot"
+	EntityAIModel     = "ai_model"
 	EntitySizeChart   = "size_chart"
 	EntityDiscount    = "discount_code"
 )
