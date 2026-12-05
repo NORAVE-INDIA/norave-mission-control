@@ -1,6 +1,7 @@
 "use client";
 
 import { Factory, History, Tag } from "lucide-react";
+import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { DateField, todayIst } from "@/components/shared/date-field";
@@ -10,6 +11,7 @@ import { PriceInput } from "@/components/shared/price-input";
 import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useSession } from "@/features/auth/components/session-provider";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatPaise } from "@/lib/money";
 
@@ -32,7 +34,7 @@ function PayeeChip({ p, onPick }: { p: Payee; onPick: (p: Payee) => void }) {
   const Icon = p.vendorId ? Factory : History;
   return (
     <li>
-      <Button type="button" variant="outline" className="h-11 max-w-56 gap-2 px-3 sm:h-8" onClick={() => onPick(p)}>
+      <Button type="button" variant="outline" className="h-11 max-w-full gap-2 px-3 sm:h-8" onClick={() => onPick(p)}>
         <Icon aria-hidden strokeWidth={1.5} />
         <span className="truncate">{p.name}</span>
       </Button>
@@ -63,6 +65,7 @@ const NO_DETAILS: BillDetails = { gstin: "", number: "", date: "", taxable: 0, c
  */
 export function QuickAddSheet({ list, onClose, onAdded, onMore, onOpenOther }: Props) {
   const me = list.partners.find((p) => p.me);
+  const { can } = useSession();
   const [total, setTotal] = useState<number | null>(null);
   const [name, setName] = useState("");
   const [vendorId, setVendorId] = useState("");
@@ -226,6 +229,15 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore, onOpenOther }: P
               onRead={readIn}
               onBusy={setBusy}
             />
+          ) : can("integrations.manage") ? (
+            // Only the owner can add the key, so only the owner is told where.
+            <p className="text-xs text-muted-foreground">
+              Scan a bill fills this from a photo once the free Groq key is saved in{" "}
+              <Link href="/integrations" className="text-foreground underline underline-offset-4">
+                Integrations
+              </Link>
+              .
+            </p>
           ) : null}
           <FormField id="qa-amount" label="How much" error={fields.total_paise} hint={fromBillHint("total")}>
             <PriceInput id="qa-amount" autoFocus value={total} onChange={(v) => { touched(); mine("total"); setTotal(v); }}

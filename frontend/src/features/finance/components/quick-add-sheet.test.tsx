@@ -9,6 +9,8 @@ import type { ExpenseList } from "../api/expenses";
 import { guessCategory } from "../lib/quick-add";
 import { QuickAddSheet } from "./quick-add-sheet";
 
+vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => ({ can: () => false }) }));
+
 // Scan a bill's own sending and reading is the server's (tested there); here a stand-in hands a bill and a reading over.
 vi.mock("./scan-bill", () => ({
   ScanBill: ({ onBill, onRead }: { onBill: (b: unknown) => void; onRead: (r: unknown) => void }) => (
