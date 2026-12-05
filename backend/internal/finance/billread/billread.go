@@ -99,8 +99,9 @@ func (r Reader) Read(ctx context.Context, jpeg []byte, categories []string) (Raw
 		model = r.Model(ctx)
 	}
 	content, err := r.ask(ctx, key, model, jpeg, prompt(categories), true)
-	if errors.Is(err, errModelGone) && model != Model {
-		slog.WarnContext(ctx, "The chosen AI model is gone, the default was used", "chosen", model, "default", Model)
+	var refused *groq.Refused
+	if model != Model && (errors.Is(err, errModelGone) || errors.As(err, &refused)) {
+		slog.WarnContext(ctx, "The chosen AI model is gone or refused, the default was used", "chosen", model, "default", Model, "error", err)
 		content, err = r.ask(ctx, key, Model, jpeg, prompt(categories), true)
 	}
 	if errors.Is(err, errModelGone) {

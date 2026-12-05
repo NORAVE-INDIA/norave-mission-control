@@ -48,12 +48,13 @@ var draftSchema = map[string]any{
 	"additionalProperties": false,
 }
 
-// complete sends the conversation to the model and returns the answer's title and description. A model Groq no longer
-// offers falls back to the default, once.
+// complete sends the conversation to the model and returns the answer's title and description. A chosen model Groq no
+// longer offers, or one that refuses the call, falls back to the default, once.
 func (g Groq) complete(ctx context.Context, key, model string, msgs []message) (Draft, error) {
 	d, err := g.ask(ctx, key, model, msgs, true)
-	if errors.Is(err, errModelGone) && model != Model {
-		slog.WarnContext(ctx, "The chosen AI model is gone, the default was used", "chosen", model, "default", Model)
+	var refused *groq.Refused
+	if model != Model && (errors.Is(err, errModelGone) || errors.As(err, &refused)) {
+		slog.WarnContext(ctx, "The chosen AI model is gone or refused, the default was used", "chosen", model, "default", Model, "error", err)
 		d, err = g.ask(ctx, key, Model, msgs, true)
 	}
 	if errors.Is(err, errModelGone) {

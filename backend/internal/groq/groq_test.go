@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -18,7 +19,7 @@ func TestModelsKeepsActiveOnesWithDetails(t *testing.T) {
 			{"id":"qwen/qwen3.8-27b","owned_by":"Alibaba Cloud","active":true,"context_window":131072,"created":1764892800},
 			{"id":"old/gone","owned_by":"Meta","active":false,"context_window":8192,"created":1},
 			{"id":"openai/gpt-oss-120b","owned_by":"OpenAI","active":true,"context_window":131072,"created":1754438400},
-			{"id":"no-active-field","owned_by":"Groq","context_window":4096,"created":2}]}`))
+			{"id":"no-active-field","owned_by":"Groq","context_window":4096}]}`))
 	}))
 	defer srv.Close()
 	list, err := Models(context.Background(), nil, srv.URL, "k")
@@ -40,6 +41,9 @@ func TestModelsKeepsActiveOnesWithDetails(t *testing.T) {
 	}
 	if list[0].Maker != "Alibaba Cloud" || list[0].Context != 131072 || list[0].Added.Year() != 2025 {
 		t.Fatalf("details %+v", list[0])
+	}
+	if !list[1].Added.IsZero() {
+		t.Fatalf("a model without a date gets one: %v", list[1].Added)
 	}
 	if _, err := Models(context.Background(), nil, srv.URL, "wrong"); !errors.Is(err, ErrRefusedKey) {
 		t.Fatalf("a refused key: %v", err)
@@ -70,6 +74,9 @@ func TestGone(t *testing.T) {
 func TestReason(t *testing.T) {
 	if got := Reason([]byte(`{"error":{"message":"  This model does not support images. "}}`)); got != "This model does not support images." {
 		t.Fatalf("got %q", got)
+	}
+	if got := Reason([]byte(`{"error":{"message":"Limit reached for organization org_01abc on model x"}}`)); strings.Contains(got, "org_01abc") {
+		t.Fatalf("an account id is shown: %q", got)
 	}
 	if got := Reason([]byte(`not json`)); got != "" {
 		t.Fatalf("got %q", got)

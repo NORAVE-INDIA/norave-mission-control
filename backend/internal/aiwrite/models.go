@@ -3,6 +3,7 @@ package aiwrite
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -100,28 +101,34 @@ type ModelsView struct {
 	Items []ModelChoice `json:"items"`
 	// Choices is Groq's list, read only for people who can change the models.
 	Choices []groq.Model `json:"choices"`
-	// Problem says why the list is missing, in plain words; "" when it loaded or was not needed.
-	Problem string `json:"problem"`
-	CanEdit bool   `json:"can_edit"`
+	// Problem says why the list is missing, in plain words; "" when it loaded or was not needed. ProblemCode is
+	// "no_key" or "key_refused" (both fixed in Integrations) or "unreachable".
+	Problem     string `json:"problem"`
+	ProblemCode string `json:"problem_code"`
+	CanEdit     bool   `json:"can_edit"`
 }
 
-// choices reads Groq's list of models that write or read, with the key, or says in words why it could not.
-func (m Models) choices(ctx context.Context) ([]groq.Model, string, string) {
+// listProblem is why Groq's list is missing: a code for the screen and the words to show.
+type listProblem struct{ code, words string }
+
+// choices reads Groq's list of models that write or read, with the key, or says why it could not.
+func (m Models) choices(ctx context.Context) ([]groq.Model, string, *listProblem) {
 	key, err := m.Key(ctx)
 	if err != nil {
 		slog.ErrorContext(ctx, "Could not read the Groq key", "error", err)
-		return nil, "", "The Groq key could not be read. Try again in a moment."
+		return nil, "", &listProblem{"unreachable", "The Groq key could not be read. Try again in a moment."}
 	}
 	if key == "" {
-		return nil, "", "Save the Groq key in Integrations first."
+		return nil, "", &listProblem{"no_key", "Save the Groq key in Integrations first."}
 	}
+	// shortcut: the list is read on each open by owners and admins (a few times a day), no cache; add one if Groq limits it.
 	list, err := groq.Models(ctx, nil, m.ListURL, key)
 	switch {
 	case errors.Is(err, groq.ErrRefusedKey):
-		return nil, key, "Groq did not accept the saved key. Check it in Integrations."
+		return nil, key, &listProblem{"key_refused", "Groq did not accept the saved key. Check it in Integrations."}
 	case err != nil:
 		slog.WarnContext(ctx, "Could not read Groq's models", "error", err)
-		return nil, key, "Groq's list could not load. Try again in a moment."
+		return nil, key, &listProblem{"unreachable", "Groq's list could not load. Try again in a moment."}
 	}
 	out := list[:0]
 	for _, c := range list {
@@ -129,14 +136,14 @@ func (m Models) choices(ctx context.Context) ([]groq.Model, string, string) {
 			out = append(out, c)
 		}
 	}
-	return out, key, ""
+	return out, key, nil
 }
 
 // View answers the Models card for this person. Groq's list is read only for people who can change the models.
 func (m Models) View(ctx context.Context, p *auth.Principal) (ModelsView, error) {
 	rows, err := dbq.New(m.DB).ListAIModels(ctx)
 	if err != nil {
-		return ModelsView{}, err
+		return ModelsView{}, fmt.Errorf("list the AI models: %w", err)
 	}
 	saved := map[string]dbq.ListAIModelsRow{}
 	for _, r := range rows {
@@ -147,8 +154,9 @@ func (m Models) View(ctx context.Context, p *auth.Principal) (ModelsView, error)
 	listed := false
 	if v.CanEdit {
 		list, _, problem := m.choices(ctx)
-		v.Problem = problem
-		if problem == "" {
+		if problem != nil {
+			v.Problem, v.ProblemCode = problem.words, problem.code
+		} else {
 			v.Choices, listed = list, true
 			for _, c := range list {
 				offered[c.ID] = true
@@ -189,8 +197,8 @@ func (m Models) Choose(ctx context.Context, p *auth.Principal, key, model string
 			return fieldProblem("Choose a model from the list.")
 		}
 		list, groqKey, problem := m.choices(ctx)
-		if problem != "" {
-			return &httpapi.Problem{Status: http.StatusServiceUnavailable, Code: "AI_NOT_READY", Message: problem}
+		if problem != nil {
+			return &httpapi.Problem{Status: http.StatusServiceUnavailable, Code: "AI_NOT_READY", Message: problem.words}
 		}
 		found := false
 		for _, c := range list {
@@ -200,13 +208,19 @@ func (m Models) Choose(ctx context.Context, p *auth.Principal, key, model string
 			return fieldProblem("Groq does not offer this model now. Choose another.")
 		}
 		if err := m.try(ctx, key, groqKey, model); err != nil {
+			slog.InfoContext(ctx, fmt.Sprintf("AI model %s not chosen for %s, it could not do the job", model, pp.label), "error", err)
 			return err
 		}
 	}
 	return db.InTx(ctx, m.DB, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		before := ModelFor(ctx, tx, key)
-		var err error
+		before, err := q.GetAIModel(ctx, key)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			before = pp.fallback
+		case err != nil:
+			return fmt.Errorf("read the chosen AI model: %w", err)
+		}
 		if reset {
 			err = q.ResetAIModel(ctx, key)
 			model = pp.fallback
@@ -216,7 +230,7 @@ func (m Models) Choose(ctx context.Context, p *auth.Principal, key, model string
 		if err != nil {
 			return err
 		}
-		slog.InfoContext(ctx, "AI model chosen by "+p.FullName, "job", key, "model", model, "default", reset)
+		slog.InfoContext(ctx, fmt.Sprintf("AI model for %s chosen by %s", pp.label, p.FullName), "model", model, "default", reset)
 		return audit.Record(ctx, q, audit.Entry{
 			ActorID: p.StaffID, ActorLabel: p.FullName, Action: audit.ActionAIModelChanged, Entity: audit.EntityAIModel, EntityID: key,
 			Before: map[string]any{"job": pp.label, "model": before},
@@ -246,7 +260,7 @@ func (m Models) try(ctx context.Context, job, key, model string) error {
 		return fieldProblem(cant)
 	case errors.Is(err, ErrGone), errors.Is(err, billread.ErrGone):
 		return fieldProblem("Groq does not offer this model now. Choose another.")
-	case errors.Is(err, ErrBusy), errors.Is(err, billread.ErrBusy):
+	case errors.Is(err, ErrBusy), errors.Is(err, billread.ErrBusy), errors.Is(err, context.DeadlineExceeded):
 		return &httpapi.Problem{Status: http.StatusServiceUnavailable, Code: "AI_BUSY", Message: "Groq is busy, so the model could not be tried. Try again in a minute."}
 	case errors.Is(err, ErrRefusedKey), errors.Is(err, billread.ErrRefusedKey):
 		return &httpapi.Problem{Status: http.StatusConflict, Code: "AI_NOT_READY", Message: "Groq did not accept the saved key. Check it in Integrations."}

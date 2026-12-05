@@ -58,6 +58,14 @@ func TestAGoneModelFallsBackToTheDefault(t *testing.T) {
 	}
 }
 
+func TestAChosenModelThatRefusesFallsBackToTheDefault(t *testing.T) {
+	srv, asked := modelGroq(t)
+	d, err := Groq{URL: srv.URL}.complete(context.Background(), "k", "words/only", []message{{Role: "user", Content: "x"}})
+	if err != nil || d.Title == "" || len(*asked) != 2 || !strings.HasPrefix((*asked)[1], Model+" ") {
+		t.Fatalf("draft %+v, err %v, asked %v", d, err, *asked)
+	}
+}
+
 func TestAModelWithoutTheStrictShapeIsAskedForPlainJSON(t *testing.T) {
 	srv, asked := modelGroq(t)
 	if err := (Groq{URL: srv.URL}).Try(context.Background(), "k", "plain/only"); err != nil {

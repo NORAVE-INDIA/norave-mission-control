@@ -1,5 +1,6 @@
 "use client";
 
+import { useIsMutating } from "@tanstack/react-query";
 import { Cpu } from "lucide-react";
 import Link from "next/link";
 import { memo, useId, useState } from "react";
@@ -12,7 +13,7 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatDateIst } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { type GroqModel, type ModelChoice, useChooseModel, useModels } from "../api/models";
+import { chooseModelKey, type GroqModel, type ModelChoice, useChooseModel, useModels } from "../api/models";
 
 /** How much a model reads at once, in words: about three quarters of a word per token, rounded to the thousand. */
 export function readsAbout(tokens: number): string {
@@ -21,12 +22,18 @@ export function readsAbout(tokens: number): string {
   return `reads about ${words.toLocaleString("en-IN")} words at once`;
 }
 
+/** When Groq added a model, or "" when Groq did not say (a zero date). */
+function addedOn(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) || d.getUTCFullYear() < 2000 ? "" : `added ${formatDateIst(d)}`;
+}
+
 /** The menu's rows: Groq's models with their details, plus the saved model when Groq's list no longer has it. */
 export function modelOptions(choices: GroqModel[], item: ModelChoice): SelectOption[] {
   const rows: SelectOption[] = choices.map((m) => ({
     value: m.id,
     label: m.id === item.default ? `${m.id} (default)` : m.id,
-    description: [m.maker, readsAbout(m.context), `added ${formatDateIst(new Date(m.added))}`].filter(Boolean).join(" · "),
+    description: [m.maker, readsAbout(m.context), addedOn(m.added)].filter(Boolean).join(" · "),
   }));
   if (!choices.some((m) => m.id === item.model)) rows.unshift({ value: item.model, label: item.model, description: "Not on Groq's list now" });
   return rows;
@@ -34,11 +41,13 @@ export function modelOptions(choices: GroqModel[], item: ModelChoice): SelectOpt
 
 /**
  * Settings, AI bots, Models (Phase D, Da): which Groq model writes and which reads bills, chosen from Groq's live list.
- * A model is tried with one small call before it is saved; Use the default asks first. Owners and admins choose;
- * everyone else reads the choice.
+ * A model is tried with one small call before it is saved; Use the default asks first and needs no list. Owners and
+ * admins choose; everyone else reads the choice.
  */
 export function ModelsCard() {
   const { data, isPending, error, refetch, isFetching } = useModels();
+  const busy = useIsMutating({ mutationKey: chooseModelKey }) > 0;
+  const fixInIntegrations = data?.problem_code === "no_key" || data?.problem_code === "key_refused";
   return (
     <section id="models" aria-labelledby="ai-models-title" className="grid gap-4 border border-border bg-background p-4 sm:p-5">
       <header className="grid gap-1">
@@ -48,20 +57,25 @@ export function ModelsCard() {
         </h2>
         <p className="text-sm text-muted-foreground">The Groq model each AI job uses. A model is tried once before it is saved.</p>
       </header>
-      {error ? (
-        <p role="alert" className="text-sm text-danger">
-          The models could not load. Please try again.
-        </p>
+      {error && !data ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm text-danger">
+            The models could not load.
+          </p>
+          <Button type="button" variant="outline" className="h-11 sm:h-8" disabled={isFetching} onClick={() => void refetch()}>
+            {isFetching ? "Trying" : "Try again"}
+          </Button>
+        </div>
       ) : isPending ? (
         <ModelsSkeleton />
       ) : (
         <>
           {!data.can_edit ? <p className="text-sm text-muted-foreground">Owners and admins choose the models.</p> : null}
-          {data.problem ? (
+          {data.can_edit && data.problem ? (
             <div role="status" className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-              <span>{data.problem}</span>
-              {data.problem.includes("Integrations") ? (
-                <Link href="/integrations" className="text-foreground underline underline-offset-4">
+              <span>{data.problem} Choosing another model waits until Groq&apos;s list loads.</span>
+              {fixInIntegrations ? (
+                <Link href="/integrations" className="inline-flex min-h-11 items-center text-foreground underline underline-offset-4 sm:min-h-0">
                   Open Integrations
                 </Link>
               ) : (
@@ -73,7 +87,7 @@ export function ModelsCard() {
           ) : null}
           <div className="grid divide-y divide-border border-t border-border">
             {data.items.map((item) => (
-              <ModelRow key={item.purpose} item={item} choices={data.choices} canEdit={data.can_edit && !data.problem} />
+              <ModelRow key={item.purpose} item={item} choices={data.choices} canEdit={data.can_edit} listReady={!data.problem} busy={busy} />
             ))}
           </div>
         </>
@@ -82,22 +96,25 @@ export function ModelsCard() {
   );
 }
 
-const ModelRow = memo(function ModelRow({ item, choices, canEdit }: { item: ModelChoice; choices: GroqModel[]; canEdit: boolean }) {
+type RowProps = { item: ModelChoice; choices: GroqModel[]; canEdit: boolean; listReady: boolean; busy: boolean };
+
+const ModelRow = memo(function ModelRow({ item, choices, canEdit, listReady, busy }: RowProps) {
   const id = useId();
   const choose = useChooseModel();
   const [trying, setTrying] = useState("");
-  const [said, setSaid] = useState("");
+  // The confirmation belongs to the model it was said about: a change made elsewhere clears it.
+  const [said, setSaid] = useState<{ text: string; model: string } | null>(null);
   const [problem, setProblem] = useState("");
   const [asking, setAsking] = useState(false);
   const run = (body: { model?: string; reset?: boolean }, done: string) => {
-    setSaid("");
+    setSaid(null);
     setProblem("");
     setTrying(body.model ?? "");
     choose.mutate(
       { purpose: item.purpose, ...body },
       {
         onSuccess: () => {
-          setSaid(done);
+          setSaid({ text: done, model: body.model ?? item.default });
           setAsking(false);
         },
         onError: (e) => {
@@ -109,21 +126,28 @@ const ModelRow = memo(function ModelRow({ item, choices, canEdit }: { item: Mode
     );
   };
   const isDefault = item.model === item.default;
+  const message = problem || (said?.model === item.model ? said.text : "");
   return (
     <div className="grid gap-3 py-4 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:gap-6">
       <div className="min-w-0">
-        <label htmlFor={`${id}-model`} className="text-sm text-foreground">
-          {item.label}
-        </label>
+        {canEdit && listReady ? (
+          <label htmlFor={`${id}-model`} className="text-sm text-foreground">
+            {item.label}
+          </label>
+        ) : (
+          <p id={`${id}-label`} className="text-sm text-foreground">
+            {item.label}
+          </p>
+        )}
         <p className="text-sm text-muted-foreground">{item.what}</p>
       </div>
       <div className="grid min-w-0 gap-2">
-        {canEdit ? (
+        {canEdit && listReady ? (
           <PxSelect
             id={`${id}-model`}
             value={trying || item.model}
             items={modelOptions(choices, item)}
-            disabled={choose.isPending}
+            disabled={busy}
             invalid={!!problem}
             describedBy={`${id}-note`}
             className="h-11 w-full sm:h-9"
@@ -131,11 +155,11 @@ const ModelRow = memo(function ModelRow({ item, choices, canEdit }: { item: Mode
             onChange={(model) => model !== item.model && run({ model }, `Saved. ${item.label} now uses ${model}.`)}
           />
         ) : (
-          <p id={`${id}-model`} className="text-sm text-foreground">
+          <p aria-labelledby={`${id}-label`} className="text-sm text-foreground">
             {item.model}
           </p>
         )}
-        <p id={`${id}-note`} className="text-xs text-muted-foreground">
+        <p id={`${id}-note`} aria-live="polite" className="text-xs text-muted-foreground">
           {trying ? `Trying ${trying} with one small call. This takes a few seconds.` : isDefault ? "Uses the default." : `Default: ${item.default}.`}
           {item.updated_by && !trying ? ` Chosen by ${item.updated_by} on ${formatDateIst(new Date(item.updated_at))}.` : ""}
         </p>
@@ -145,15 +169,13 @@ const ModelRow = memo(function ModelRow({ item, choices, canEdit }: { item: Mode
         {item.default_offered === false ? <p className="text-xs text-danger">Groq no longer offers the default model either. Choose another.</p> : null}
         <div className="flex flex-wrap items-center gap-3">
           {canEdit && !isDefault ? (
-            <Button type="button" variant="ghost" className="h-11 sm:h-8" disabled={choose.isPending} onClick={() => setAsking(true)}>
+            <Button type="button" variant="ghost" className="h-11 sm:h-8" disabled={busy} onClick={() => setAsking(true)}>
               Use the default
             </Button>
           ) : null}
-          {said || problem ? (
-            <p role={problem ? "alert" : "status"} aria-live="polite" className={cn("text-sm", problem ? "text-danger" : "text-muted-foreground")}>
-              {problem || said}
-            </p>
-          ) : null}
+          <p role="status" className={cn("text-sm", problem ? "text-danger" : "text-muted-foreground", !message && "sr-only")}>
+            {message}
+          </p>
         </div>
       </div>
       <ConfirmDialog
@@ -172,14 +194,17 @@ const ModelRow = memo(function ModelRow({ item, choices, canEdit }: { item: Mode
 
 export function ModelsSkeleton() {
   return (
-    <div className="grid divide-y divide-border border-t border-border" aria-busy aria-label="Loading">
+    <div role="status" className="grid divide-y divide-border border-t border-border" aria-busy aria-label="Loading">
       {[0, 1].map((i) => (
         <div key={i} className="grid gap-3 py-4 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:gap-6">
           <div className="grid gap-2">
             <Skeleton className={cn("h-4", skeletonWidth(i))} />
             <Skeleton className={cn("h-3", skeletonWidth(i + 2))} />
           </div>
-          <Skeleton className="h-9 w-full" />
+          <div className="grid gap-2">
+            <Skeleton className="h-11 w-full sm:h-9" />
+            <Skeleton className={cn("h-3", skeletonWidth(i + 4))} />
+          </div>
         </div>
       ))}
     </div>

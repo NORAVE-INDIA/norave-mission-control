@@ -21,8 +21,10 @@ import (
 // perMinute keeps a person to a few drafts a minute, so Groq's free allowance lasts the day.
 const perMinute = 6
 
-// IsLongRoute picks out the routes that wait on Groq for the server's long deadline (55 seconds): a draft (an answer
-// and one retry, each held to 25 seconds), choosing a model (Groq's list, then a test call) and reading a bill.
+// IsLongRoute picks out the routes that wait on Groq for the server's long deadline (55 seconds): a draft, choosing a
+// model (Groq's list, then a test call) and reading a bill. Each Groq call is held to 25 seconds; quick refusals (a gone
+// model, an answer shape a model cannot give) are asked again within the same deadline, and running out of it reads
+// as "Groq is busy".
 func IsLongRoute(r *http.Request) bool {
 	p := r.URL.Path
 	switch r.Method {
@@ -107,8 +109,8 @@ func draft(w Writer, facts FactsOf) http.HandlerFunc {
 		switch {
 		case errors.Is(err, ErrNoKey), errors.Is(err, ErrRefusedKey):
 			httpapi.Error(rw, r, http.StatusConflict, "AI_NOT_READY", sentence(err), nil)
-		case errors.Is(err, ErrBusy):
-			httpapi.Error(rw, r, http.StatusServiceUnavailable, "AI_BUSY", sentence(err), nil)
+		case errors.Is(err, ErrBusy), errors.Is(err, context.DeadlineExceeded):
+			httpapi.Error(rw, r, http.StatusServiceUnavailable, "AI_BUSY", sentence(ErrBusy), nil)
 		case errors.Is(err, ErrBadAnswer):
 			httpapi.Error(rw, r, http.StatusBadGateway, "AI_BAD_ANSWER", sentence(err), nil)
 		case err != nil:

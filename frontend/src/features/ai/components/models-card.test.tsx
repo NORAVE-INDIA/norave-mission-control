@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -44,7 +44,8 @@ describe("AI models", () => {
     const { calls } = show(view(), (b) => [200, view({ items: [item({ model: String(b.model), updated_by: "Simran Dhindsa", updated_at: "2026-12-05T10:00:00Z" })] })]);
     await user.click(await screen.findByRole("combobox", { name: "Reading bills" }));
     expect(await screen.findByRole("option", { name: /qwen\/qwen3\.8-27b \(default\)/ })).toBeInTheDocument();
-    expect(screen.getAllByText(/Meta · reads about 98,000 words at once · added 5 Dec 2026/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Meta · reads about 98,000 words at once · added 5 Dec 2026")).toHaveLength(1);
+    expect(screen.getByText("Meta · reads about 6,000 words at once · added 5 Dec 2026")).toBeInTheDocument();
     await user.click(screen.getByRole("option", { name: /meta\/vision-x/ }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "PUT")).toBe(true));
     expect(JSON.parse(String(calls.find((c) => c.init.method === "PUT")?.init.body))).toEqual({ model: "meta/vision-x" });
@@ -58,7 +59,9 @@ describe("AI models", () => {
     show(view(), () => error(400, "VALIDATION", why, { model: why }));
     await user.click(await screen.findByRole("combobox", { name: "Reading bills" }));
     await user.click(await screen.findByRole("option", { name: /text\/only/ }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("does not support image input");
+    expect(await screen.findByText(/does not support image input/)).toHaveClass("text-danger");
+    // The menu goes back to the saved model.
+    expect(screen.getByRole("combobox", { name: "Reading bills" })).toHaveTextContent("qwen/qwen3.8-27b");
   });
 
   it("asks before putting the default model back", async () => {
@@ -67,8 +70,7 @@ describe("AI models", () => {
     await user.click(await screen.findByRole("button", { name: "Use the default" }));
     expect(calls.some((c) => c.init.method === "PUT")).toBe(false);
     expect(await screen.findByText("Put the default model back?")).toBeInTheDocument();
-    const dialog = screen.getByRole("dialog");
-    await user.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent?.includes("Use the default")) as HTMLElement);
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Use the default" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "PUT")).toBe(true));
     expect(JSON.parse(String(calls.find((c) => c.init.method === "PUT")?.init.body))).toEqual({ reset: true });
   });
@@ -86,8 +88,33 @@ describe("AI models", () => {
     expect(screen.getByText("qwen/qwen3.8-27b")).toBeInTheDocument();
   });
 
+  it("still puts the default back while Groq's list cannot load", async () => {
+    const user = userEvent.setup();
+    const { calls } = show(view({ choices: [], problem: "Groq's list could not load. Try again in a moment.", problem_code: "unreachable", items: [item({ model: "meta/vision-x", offered: null })] }), () => [200, view()]);
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Use the default" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Use the default" }));
+    await waitFor(() => expect(calls.some((c) => c.init.method === "PUT")).toBe(true));
+  });
+
+  it("offers Try again when the card cannot load", async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    stubApi([(url) => (url.endsWith("/v1/ai/models") ? (fail ? error(500, "INTERNAL", "Something went wrong.") : [200, view()]) : undefined)]);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ModelsCard />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("The models could not load.")).toBeInTheDocument();
+    fail = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("combobox", { name: "Reading bills" })).toBeInTheDocument();
+  });
+
   it("points to Integrations when no key is saved", async () => {
-    show(view({ choices: [], problem: "Save the Groq key in Integrations first.", items: [item({ offered: null, default_offered: null })] }));
+    show(view({ choices: [], problem: "Save the Groq key in Integrations first.", problem_code: "no_key", items: [item({ offered: null, default_offered: null })] }));
     expect(await screen.findByRole("link", { name: "Open Integrations" })).toHaveAttribute("href", "/integrations");
     expect(screen.queryByRole("combobox")).toBeNull();
   });

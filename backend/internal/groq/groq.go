@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -35,6 +36,9 @@ type Model struct {
 
 // ErrRefusedKey means Groq did not accept the key.
 var ErrRefusedKey = errors.New("the saved key was not accepted by Groq")
+
+// accountIDs are Groq organisation and key ids a message may name; they are hidden before a person sees it.
+var accountIDs = regexp.MustCompile(`\b(org|gsk|proj)_[A-Za-z0-9]+`)
 
 // maxList is the most of the list read: Groq's list is a few kilobytes.
 const maxList = 1 << 20
@@ -80,7 +84,11 @@ func Models(ctx context.Context, client *http.Client, url, key string) ([]Model,
 		if m.ID == "" || (m.Active != nil && !*m.Active) {
 			continue
 		}
-		list = append(list, Model{ID: m.ID, Maker: m.OwnedBy, Context: m.Context, Added: time.Unix(m.Created, 0).UTC()})
+		var added time.Time // zero when Groq does not say
+		if m.Created > 0 {
+			added = time.Unix(m.Created, 0).UTC()
+		}
+		list = append(list, Model{ID: m.ID, Maker: m.OwnedBy, Context: m.Context, Added: added})
 	}
 	sort.Slice(list, func(i, j int) bool {
 		if a, b := strings.ToLower(list[i].Maker), strings.ToLower(list[j].Maker); a != b {
@@ -123,7 +131,7 @@ func Reason(head []byte) string {
 		} `json:"error"`
 	}
 	_ = json.Unmarshal(head, &e)
-	msg := strings.TrimSpace(e.Error.Message)
+	msg := strings.TrimSpace(accountIDs.ReplaceAllString(e.Error.Message, "(hidden)"))
 	if r := []rune(msg); len(r) > 200 {
 		msg = string(r[:200])
 	}
