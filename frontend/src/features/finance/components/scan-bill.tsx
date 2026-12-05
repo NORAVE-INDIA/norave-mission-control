@@ -34,6 +34,8 @@ export function ScanBill({ onBill, onRead, disabled, onBusy }: Props) {
     return () => stop.current?.abort();
   }, []);
   useEffect(() => onBusy?.(stage !== "idle"), [stage, onBusy]);
+  // Taken away mid-scan (the key removed meanwhile), it must not leave the sheet waiting for good.
+  useEffect(() => () => onBusy?.(false), [onBusy]);
 
   const take = async (file: File) => {
     const signal = stop.current?.signal;

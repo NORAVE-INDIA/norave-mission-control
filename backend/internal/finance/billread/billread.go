@@ -139,15 +139,23 @@ func (r Reader) Read(ctx context.Context, jpeg []byte, categories []string) (Raw
 	return parseRaw(out.Choices[0].Message.Content)
 }
 
-// parseRaw takes the JSON object out of the answer (a model may wrap it in words or thinking) and reads it.
+// parseRaw takes the JSON object out of the answer (a model may wrap it in words or thinking, braces included) and reads
+// it: the first "{" from which a whole object decodes.
 func parseRaw(content string) (Raw, error) {
-	start, end := strings.Index(content, "{"), strings.LastIndex(content, "}")
-	if start < 0 || end <= start {
-		return Raw{}, ErrUnreadable
-	}
 	// Numbers or nulls instead of strings are read as text, so a model that ignores "string" still counts.
 	var loose map[string]any
-	if err := json.Unmarshal([]byte(content[start:end+1]), &loose); err != nil {
+	for i := strings.Index(content, "{"); i >= 0; {
+		if json.NewDecoder(strings.NewReader(content[i:])).Decode(&loose) == nil {
+			break
+		}
+		loose = nil
+		next := strings.Index(content[i+1:], "{")
+		if next < 0 {
+			return Raw{}, ErrUnreadable
+		}
+		i += 1 + next
+	}
+	if loose == nil {
 		return Raw{}, ErrUnreadable
 	}
 	text := func(k string) string {
@@ -217,11 +225,11 @@ func paiseOf(s string) int64 {
 	return p
 }
 
-// dayOf reads a bill date written 2026-12-05, 05-12-2026, 05/12/2026 or 05.12.26 (day first, as Indian bills are), and
+// dayOf reads a bill date written 2026-12-05, 5-12-2026, 05/12/2026 or 5.12.26 (day first, as Indian bills are), and
 // keeps it only when it is not in the future and not older than 400 days.
 func dayOf(s string, now time.Time) string {
 	s = strings.TrimSpace(s)
-	for _, layout := range []string{"2006-01-02", "02-01-2006", "02/01/2006", "02.01.2006", "02-01-06", "02/01/06", "02.01.06", "2 Jan 2006", "02 Jan 2006", "2-Jan-2006", "02-Jan-2006"} {
+	for _, layout := range []string{"2006-01-02", "2-1-2006", "2/1/2006", "2.1.2006", "2-1-06", "2/1/06", "2.1.06", "2 Jan 2006", "2-Jan-2006", "2 January 2006"} {
 		t, err := time.ParseInLocation(layout, s, gst.IST)
 		if err != nil {
 			continue

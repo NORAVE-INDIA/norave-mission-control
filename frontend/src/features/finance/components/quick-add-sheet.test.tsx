@@ -13,7 +13,11 @@ vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () =
 
 // Scan a bill's own sending and reading is the server's (tested there); here a stand-in hands a bill and a reading over.
 vi.mock("./scan-bill", () => ({
-  ScanBill: ({ onBill, onRead }: { onBill: (b: unknown) => void; onRead: (r: unknown) => void }) => (
+  ScanBill: ({ onBill, onRead, onBusy }: { onBill: (b: unknown) => void; onRead: (r: unknown) => void; onBusy: (b: boolean) => void }) => (
+    <>
+    <button type="button" onClick={() => onBusy(true)}>
+      Start a scan
+    </button>
     <button
       type="button"
       onClick={() => {
@@ -24,6 +28,7 @@ vi.mock("./scan-bill", () => ({
     >
       Scan a bill
     </button>
+    </>
   ),
 }));
 
@@ -111,12 +116,21 @@ describe("QuickAddSheet", () => {
     expect(screen.getByLabelText("How much")).toHaveValue("1180");
     expect(screen.getByLabelText("Who was paid")).toHaveValue("Amazon Web Services");
     expect(screen.getAllByText("Read from the bill. Check it.").length).toBe(4);
-    expect(screen.getByText(/GST on the bill ₹180 \(CGST and SGST\) on ₹1,000, bill INV-7/)).toBeInTheDocument();
+    expect(screen.getByText(/Read from the bill: GST ₹180 \(CGST and SGST\) on ₹1,000, bill INV-7, seller GSTIN 27AAPFU0939F1ZV/)).toBeInTheDocument();
     expect(screen.getByText("Bill added: aws.jpg")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add expense" }));
     const body = JSON.parse(String(calls.find((c) => c.init.method === "POST")!.init.body));
     expect(body).toMatchObject({ total_paise: 118000, vendor_gstin: "27AAPFU0939F1ZV", bill_number: "INV-7", bill_date: "2026-12-04", expense_date: "2026-12-04",
       taxable_paise: 100000, cgst_paise: 9000, sgst_paise: 9000, category_id: "c-soft", add_bills: ["b1"] });
+  });
+
+  it("waits while a bill is being sent or read", async () => {
+    const user = userEvent.setup();
+    stubApi([]);
+    show();
+    await user.click(screen.getByRole("button", { name: "Start a scan" }));
+    expect(screen.getByRole("button", { name: "Add expense" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "More details" })).toBeDisabled();
   });
 
   it("guesses a category from the words", () => {

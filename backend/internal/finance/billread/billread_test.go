@@ -28,7 +28,7 @@ func TestPaiseOf(t *testing.T) {
 
 func TestDayOf(t *testing.T) {
 	for in, want := range map[string]string{
-		"2026-12-04": "2026-12-04", "04/12/2026": "2026-12-04", "04-12-26": "2026-12-04", "4 Dec 2026": "2026-12-04",
+		"2026-12-04": "2026-12-04", "04/12/2026": "2026-12-04", "4/12/2026": "2026-12-04", "4-12-26": "2026-12-04", "04 Dec 2026": "2026-12-04", "04-12-26": "2026-12-04", "4 Dec 2026": "2026-12-04",
 		"2026-12-06":   "", // tomorrow
 		"2024-01-01":   "", // too old
 		"next tuesday": "",
@@ -54,6 +54,16 @@ func TestCheck(t *testing.T) {
 	}
 	if off := Check(Raw{Total: "1180", Taxable: "900", IGST: "100"}, now, cats); off.TaxablePaise != 0 {
 		t.Errorf("parts that do not add up are dropped: %+v", off)
+	}
+}
+
+func TestParseRaw(t *testing.T) {
+	raw, err := parseRaw(`<think>{plan: read the total}</think> {"total":"99","note":"{x}"} done`)
+	if err != nil || raw.Total != "99" {
+		t.Errorf("braces before the answer: %+v %v", raw, err)
+	}
+	if _, err := parseRaw("no object { here"); !errors.Is(err, ErrUnreadable) {
+		t.Errorf("no object: %v", err)
 	}
 }
 

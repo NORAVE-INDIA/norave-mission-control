@@ -94,6 +94,12 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore, onOpenOther }: P
   const usual = category ? [] : usualCategories(list);
 
   const hasGst = details.taxable > 0;
+  // What was read from the bill but has no field here, said in words so a misread can be seen before saving.
+  const billFacts = [
+    hasGst ? `GST ${formatPaise(details.cgst + details.sgst + details.igst + details.cess)} (${details.igst > 0 ? "IGST" : "CGST and SGST"}) on ${formatPaise(details.taxable)}` : "",
+    details.number ? `bill ${details.number}` : "",
+    details.gstin ? `seller GSTIN ${details.gstin}` : "",
+  ].filter(Boolean);
   const fromBillHint = (field: string) => (fromBill.has(field) ? "Read from the bill. Check it." : undefined);
   const readIn = (r: BillReading) => {
     touched();
@@ -112,7 +118,8 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore, onOpenOther }: P
     const guess = r.category_id || lastCategoryOf(r.vendor_name, "", list) || guessCategory(r.vendor_name, list.categories);
     if (!categoryChosen && guess) {
       setCategory(guess);
-      filled.add("category");
+      // Marked only when the bill named it; a guess from the name is not "read from the bill".
+      if (r.category_id) filled.add("category");
     }
     if (r.bill_date) {
       setDay(r.bill_date);
@@ -197,7 +204,7 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore, onOpenOther }: P
           <Button type="submit" form="quick-add" className="h-11 px-4 sm:h-9" disabled={save.isPending || busy}>
             {save.isPending ? "Saving" : "Add expense"}
           </Button>
-          <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={save.isPending} onClick={() => onMore(start())}>
+          <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={save.isPending || busy} onClick={() => onMore(start())}>
             More details
           </Button>
         </div>
@@ -256,7 +263,7 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore, onOpenOther }: P
               </ul>
             ) : null}
           </div>
-          {bills.length || hasGst || details.number ? (
+          {bills.length || billFacts.length ? (
             <div className="grid gap-1 border-l-2 border-border pl-3 text-sm" aria-label="From the bill">
               {bills.map((b) => (
                 <p key={b.id} className="flex flex-wrap items-center gap-x-3">
@@ -266,15 +273,7 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore, onOpenOther }: P
                   </Button>
                 </p>
               ))}
-              {hasGst ? (
-                <p className="text-muted-foreground">
-                  GST on the bill {formatPaise(details.cgst + details.sgst + details.igst + details.cess)} ({details.igst > 0 ? "IGST" : "CGST and SGST"}) on{" "}
-                  {formatPaise(details.taxable)}
-                  {details.number ? `, bill ${details.number}` : ""}. More details to change it.
-                </p>
-              ) : details.number ? (
-                <p className="text-muted-foreground">Bill {details.number}. More details to change it.</p>
-              ) : null}
+              {billFacts.length ? <p className="break-words text-muted-foreground">Read from the bill: {billFacts.join(", ")}. More details to change it.</p> : null}
             </div>
           ) : null}
           <div className="grid grid-cols-2 gap-x-3 gap-y-4">

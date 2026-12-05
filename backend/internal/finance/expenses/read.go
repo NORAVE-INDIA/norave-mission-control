@@ -94,6 +94,8 @@ func (s *Service) ReadBill(ctx context.Context, a Actor, billID string) (billrea
 	}
 	raw, err := s.reader.Read(ctx, small, names)
 	switch {
+	case ctx.Err() != nil:
+		return billread.Reading{}, ctx.Err() // the tab was closed or the time ran out: nothing to report
 	case errors.Is(err, billread.ErrNoKey):
 		return billread.Reading{}, errReadOff
 	case errors.Is(err, billread.ErrRefusedKey):
