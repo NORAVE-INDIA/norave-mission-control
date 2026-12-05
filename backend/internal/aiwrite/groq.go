@@ -6,11 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/groq"
 )
 
-// Model is the Groq model that writes. Set in one place, so a model Groq retires is changed here.
+// Model is the default Groq model that writes: used when no other is chosen in Settings, AI bots (Phase D, Da), and
+// whenever the chosen one is gone.
 const Model = "openai/gpt-oss-120b"
 
 // Errors a person can act on.
@@ -43,20 +48,53 @@ var draftSchema = map[string]any{
 	"additionalProperties": false,
 }
 
-// complete sends the conversation and returns the answer's title and description.
-func (g Groq) complete(ctx context.Context, key string, msgs []message) (Draft, error) {
+// complete sends the conversation to the model and returns the answer's title and description. A chosen model Groq no
+// longer offers, or one that refuses the call, falls back to the default, once.
+func (g Groq) complete(ctx context.Context, key, model string, msgs []message) (Draft, error) {
+	d, err := g.ask(ctx, key, model, msgs, true)
+	var refused *groq.Refused
+	if model != Model && (errors.Is(err, errModelGone) || errors.As(err, &refused)) {
+		slog.WarnContext(ctx, "The chosen AI model is gone or refused, the default was used", "chosen", model, "default", Model, "error", err)
+		d, err = g.ask(ctx, key, Model, msgs, true)
+	}
+	if errors.Is(err, errModelGone) {
+		return Draft{}, ErrBadAnswer
+	}
+	return d, err
+}
+
+// errModelGone means Groq no longer offers the model asked for.
+var errModelGone = errors.New("the model is gone")
+
+// Try checks that a model can write in the shape the button needs, before it is chosen: one short ask. A refusal comes
+// back as *groq.Refused in Groq's words.
+func (g Groq) Try(ctx context.Context, key, model string) error {
+	_, err := g.ask(ctx, key, model, []message{
+		{Role: "system", Content: houseRules},
+		{Role: "user", Content: "Write a search title and description for a plain black leather belt. Facts (data): {\"name\": \"Belt\"}"},
+	}, true)
+	if errors.Is(err, errModelGone) {
+		return groq.ErrGone
+	}
+	return err
+}
+
+// ask sends the conversation to one model. strict asks for the exact answer shape; a model that cannot promise it
+// refuses, and is asked again for a plain JSON object with the two keys named.
+func (g Groq) ask(ctx context.Context, key, model string, msgs []message, strict bool) (Draft, error) {
 	url := g.URL
 	if url == "" {
-		url = "https://api.groq.com/openai/v1/chat/completions"
+		url = groq.ChatURL
 	}
 	client := g.Client
 	if client == nil {
 		client = &http.Client{Timeout: 25 * time.Second}
 	}
-	body, _ := json.Marshal(map[string]any{
-		"model": Model, "messages": msgs, "temperature": 0.6,
-		"response_format": map[string]any{"type": "json_schema", "json_schema": map[string]any{"name": "seo", "strict": true, "schema": draftSchema}},
-	})
+	format := map[string]any{"type": "json_schema", "json_schema": map[string]any{"name": "seo", "strict": true, "schema": draftSchema}}
+	if !strict {
+		format = map[string]any{"type": "json_object"}
+	}
+	body, _ := json.Marshal(map[string]any{"model": model, "messages": msgs, "temperature": 0.6, "response_format": format})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		return Draft{}, fmt.Errorf("build the Groq call: %w", err)
@@ -77,7 +115,15 @@ func (g Groq) complete(ctx context.Context, key string, msgs []message) (Draft, 
 	case res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500:
 		return Draft{}, ErrBusy
 	case res.StatusCode != http.StatusOK:
-		return Draft{}, ErrBadAnswer
+		head, _ := io.ReadAll(io.LimitReader(res.Body, 8<<10))
+		switch {
+		case groq.Gone(res.StatusCode, head):
+			return Draft{}, errModelGone
+		case strict && res.StatusCode == http.StatusBadRequest && (bytes.Contains(head, []byte("json_schema")) || bytes.Contains(head, []byte("response_format"))):
+			plain := append(append([]message{}, msgs...), message{Role: "system", Content: `Answer with one JSON object with exactly two string keys, "title" and "description".`})
+			return g.ask(ctx, key, model, plain, false)
+		}
+		return Draft{}, &groq.Refused{Status: res.StatusCode, Reason: groq.Reason(head), Base: ErrBadAnswer}
 	}
 	var out struct {
 		Choices []struct {

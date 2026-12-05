@@ -2,6 +2,7 @@
 
 Notes on how Mission Control works: dashboards, data sources, sign in and deploy steps. One file per topic.
 
+- [AI](AI.md): the AI jobs (writing, reading bills), choosing each job's Groq model with its default, and the AI bots.
 - [Expenses and partners](EXPENSES.md): partners and their shares, the split, and who may see what (Phase 9).
 - [Razorpay payouts](RAZORPAY-PAYOUTS.md): Razorpay's payouts matched to orders and refunds, what needs a look, and the sync (Phase 10).
 - [Costs](COSTS.md): vendors (made by hand or from a lead, picked on an expense), and later purchase costs, recurring costs and input credit (Phase 11).

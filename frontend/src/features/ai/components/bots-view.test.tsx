@@ -16,6 +16,7 @@ const bot = (over: Record<string, unknown> = {}) => ({
 
 function show(items: unknown[], patch?: (body: unknown) => unknown) {
   const api = stubApi([
+    (url) => (url.endsWith("/v1/ai/models") ? [200, { items: [], choices: [], problem: "", can_edit: false }] : undefined),
     (url, init) => (url.endsWith("/v1/ai/bots") && (!init.method || init.method === "GET") ? [200, { items }] : undefined),
     (url, init) => (url.includes("/v1/ai/bots/") && init.method === "PATCH" ? [200, patch?.(JSON.parse(String(init.body))) ?? bot()] : undefined),
   ]);

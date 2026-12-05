@@ -1,0 +1,135 @@
+package app_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+)
+
+// fakeGroq stands in for Groq on the AI models card: its list holds a writing model, a picture model and a speech
+// model; "text/only" refuses pictures in Groq's words, every other model answers.
+type fakeGroq struct {
+	once sync.Once
+	srv  *httptest.Server
+}
+
+var groqFake = &fakeGroq{}
+
+func (f *fakeGroq) url() string {
+	f.once.Do(func() {
+		f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/models") {
+				_, _ = w.Write([]byte(`{"data":[
+					{"id":"openai/gpt-oss-120b","owned_by":"OpenAI","active":true,"context_window":131072,"created":1754438400},
+					{"id":"qwen/qwen3.8-27b","owned_by":"Alibaba Cloud","active":true,"context_window":131072,"created":1764892800},
+					{"id":"meta/vision-x","owned_by":"Meta","active":true,"context_window":131072,"created":1764892800},
+					{"id":"text/only","owned_by":"Meta","active":true,"context_window":8192,"created":1764892800},
+					{"id":"whisper-large-v3","owned_by":"OpenAI","active":true,"context_window":448,"created":1}]}`))
+				return
+			}
+			var req map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			if req["model"] == "text/only" && strings.Contains(func() string { b, _ := json.Marshal(req["messages"]); return string(b) }(), "image_url") {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":{"message":"This model does not support image input."}}`))
+				return
+			}
+			content := `{"title":"Plain Black Belt","description":"A plain black leather belt, finished by hand for NORAVÉ."}`
+			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": content}}}})
+		}))
+	})
+	return f.srv.URL
+}
+
+// AI models (Phase D, Da): owners see Groq's list (speech models left out) and choose a model per job; a model that
+// cannot do the job is refused in Groq's words and nothing changes; choosing the default or Use the default clears the
+// choice; every change is in the audit log; a viewer sees the choice without Groq's list; an editor cannot change it.
+func TestAIModelsHTTP(t *testing.T) {
+	e := newEnv(t)
+	// Three owners: each person may try six models a minute, and this test makes more calls than that.
+	owner, owner2, owner3 := e.join(auth.RoleOwner), e.join(auth.RoleOwner), e.join(auth.RoleOwner)
+	editor, viewer := e.join(auth.RoleEditor), e.join(auth.RoleViewer)
+	put := func(p *person, job string, body map[string]any) *resp { return p.b.put("/v1/ai/models/"+job, body) }
+	// Start from the defaults, whatever an earlier run left.
+	mustCode(t, "reset writing", put(owner, "writing", map[string]any{"reset": true}), 200, "")
+	mustCode(t, "reset bills", put(owner, "bill_reading", map[string]any{"reset": true}), 200, "")
+	t.Cleanup(func() {
+		put(owner3, "writing", map[string]any{"reset": true})
+		put(owner3, "bill_reading", map[string]any{"reset": true})
+	})
+
+	r := owner.b.get("/v1/ai/models")
+	mustCode(t, "the card", r, 200, "")
+	var card struct {
+		Items []struct {
+			Purpose, Model, Default string
+			Offered                 *bool
+		}
+		Choices []struct{ ID, Maker string }
+		Problem string
+		CanEdit bool `json:"can_edit"`
+	}
+	_ = json.Unmarshal(r.body, &card)
+	if !card.CanEdit || card.Problem != "" || len(card.Items) != 2 || card.Items[0].Purpose != "writing" || card.Items[0].Model != card.Items[0].Default {
+		t.Fatalf("the owner's card: %s", r.body)
+	}
+	if card.Items[0].Offered == nil || !*card.Items[0].Offered {
+		t.Errorf("the default writing model is offered: %s", r.body)
+	}
+	for _, c := range card.Choices {
+		if strings.Contains(c.ID, "whisper") {
+			t.Errorf("a speech model is offered: %s", c.ID)
+		}
+	}
+	if len(card.Choices) != 4 {
+		t.Errorf("choices: %d, want 4", len(card.Choices))
+	}
+
+	// Choose a picture model for bills: tried, saved, shown with who chose it.
+	r = put(owner, "bill_reading", map[string]any{"model": "meta/vision-x"})
+	mustCode(t, "choose a picture model", r, 200, "")
+	if !strings.Contains(string(r.body), `"model":"meta/vision-x"`) {
+		t.Errorf("saved: %s", r.body)
+	}
+	// A model that cannot read pictures: refused in Groq's words, the choice stays.
+	r = put(owner, "bill_reading", map[string]any{"model": "text/only"})
+	if r.code != 400 || !strings.Contains(string(r.body), "could not read a picture") || !strings.Contains(string(r.body), "does not support image input") {
+		t.Errorf("text only for bills: %d %s", r.code, r.body)
+	}
+	// The same model writes fine.
+	mustCode(t, "text only for writing", put(owner, "writing", map[string]any{"model": "text/only"}), 200, "")
+	// Not on Groq's list, or not a model id at all.
+	mustCode(t, "a model Groq does not offer", put(owner2, "writing", map[string]any{"model": "nobody/model"}), 400, "VALIDATION")
+	mustCode(t, "a speech model", put(owner2, "writing", map[string]any{"model": "whisper-large-v3"}), 400, "VALIDATION")
+	mustCode(t, "not a model id", put(owner2, "writing", map[string]any{"model": "<b>x</b>"}), 400, "VALIDATION")
+	mustCode(t, "nothing chosen", put(owner2, "writing", map[string]any{}), 400, "VALIDATION")
+	mustCode(t, "no such job", put(owner2, "dancing", map[string]any{"model": "meta/vision-x"}), 404, "NOT_FOUND")
+
+	if got := e.queryStr(`SELECT string_agg(purpose || '=' || model, ',' ORDER BY purpose) FROM admin.ai_models`); got != "bill_reading=meta/vision-x,writing=text/only" {
+		t.Errorf("saved choices: %s", got)
+	}
+	// Choosing the default model clears the choice, as Use the default does.
+	mustCode(t, "the default chosen", put(owner3, "writing", map[string]any{"model": "openai/gpt-oss-120b"}), 200, "")
+	mustCode(t, "use the default", put(owner3, "bill_reading", map[string]any{"reset": true}), 200, "")
+	if n := e.queryStr(`SELECT count(*)::text FROM admin.ai_models`); n != "0" {
+		t.Errorf("rows left after the defaults: %s", n)
+	}
+
+	// A viewer reads the card without Groq's list (no call to Groq for them), and cannot change it; nor can an editor.
+	r = viewer.b.get("/v1/ai/models")
+	mustCode(t, "viewer card", r, 200, "")
+	if !strings.Contains(string(r.body), `"can_edit":false`) || !strings.Contains(string(r.body), `"choices":[]`) || !strings.Contains(string(r.body), `"offered":null`) {
+		t.Errorf("viewer card: %s", r.body)
+	}
+	mustCode(t, "viewer changes", put(viewer, "writing", map[string]any{"model": "meta/vision-x"}), 403, "")
+	mustCode(t, "editor changes", put(editor, "writing", map[string]any{"model": "meta/vision-x"}), 403, "")
+
+	if n := e.queryStr(`SELECT count(*)::text FROM admin.audit_log WHERE action = 'ai_model.changed' AND request_id = ANY($1::text[])`, e.requestsSoFar()); n != "6" {
+		t.Errorf("audit rows: %s, want 6 (two resets, two choices, the default chosen, use the default)", n)
+	}
+}

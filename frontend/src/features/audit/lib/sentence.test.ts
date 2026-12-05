@@ -158,4 +158,10 @@ describe("People sentences", () => {
     expect(describeAudit({ ...row, action: "people.revealed", after: { phone: true, email: false } })).toBe("Opened a person's full mobile number and email");
     expect(ACTION_OPTIONS.map((o) => o.value)).toContain("people.revealed");
   });
+  it("says which AI model was chosen, or put back", () => {
+    expect(describeAudit(entry("ai_model.changed", { job: "Reading bills", model: "qwen/qwen3.8-27b" }, { job: "Reading bills", model: "meta/vision-x", default: false }))).toBe(
+      "Chose meta/vision-x for reading bills",
+    );
+    expect(describeAudit(entry("ai_model.changed", {}, { job: "Writing", model: "openai/gpt-oss-120b", default: true }))).toBe("Put the writing model back to its default");
+  });
 });
