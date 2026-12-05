@@ -2,6 +2,7 @@
 
 Notes on how Mission Control works: dashboards, data sources, sign in and deploy steps. One file per topic.
 
+- [Default words](DEFAULTS.md): Restore default on every word and setting field, where each part's defaults live, and how a new field gets one.
 - [AI](AI.md): the AI jobs (writing, reading bills), choosing each job's Groq model with its default, and the AI bots.
 - [Expenses and partners](EXPENSES.md): partners and their shares, the split, and who may see what (Phase 9).
 - [Razorpay payouts](RAZORPAY-PAYOUTS.md): Razorpay's payouts matched to orders and refunds, what needs a look, and the sync (Phase 10).

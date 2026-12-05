@@ -7,7 +7,10 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"strings"
 	"testing"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/aiwrite"
 )
 
 func goodInput() Input {
@@ -150,4 +153,28 @@ func FuzzCleanSignature(f *testing.F) {
 			t.Fatalf("bad result %dx%d", w, h)
 		}
 	})
+}
+
+// TestDefaultWordsPass: every default the form offers to put back passes the seller's own checks and the house rules
+// (Phase D, Db), so restoring one can never be refused on Save.
+func TestDefaultWordsPass(t *testing.T) {
+	in := goodInput()
+	in.Terms, in.Footer, in.SignatoryTitle = Defaults.Terms, Defaults.Footer, Defaults.SignatoryTitle
+	out, _, bad := in.Clean()
+	for _, f := range []string{"terms", "footer", "signatory_title"} {
+		if bad[f] != "" {
+			t.Errorf("the default %s is refused: %s", f, bad[f])
+		}
+	}
+	if out.Terms != Defaults.Terms || out.Footer != Defaults.Footer || out.SignatoryTitle != Defaults.SignatoryTitle {
+		t.Errorf("the defaults change on save: %+v", out)
+	}
+	for _, w := range []string{Defaults.Terms, Defaults.Footer, Defaults.SignatoryTitle} {
+		if p := aiwrite.CheckWords(w); len(p) > 0 {
+			t.Errorf("%q breaks a house rule: %v", w, p)
+		}
+		if strings.Contains(strings.ToUpper(strings.ReplaceAll(w, "norave.in", "")), "NORAV") {
+			t.Errorf("%q names the brand: papers take it from Brand and site", w)
+		}
+	}
 }

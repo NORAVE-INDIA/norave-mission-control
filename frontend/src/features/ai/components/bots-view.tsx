@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatDateIst } from "@/lib/format";
+import { LabelRow } from "@/components/shared/restore-default";
 import { cn } from "@/lib/utils";
 
 import { type Bot, useBots, useSaveBot } from "../api/bots";
@@ -93,12 +94,15 @@ const BotCard = memo(function BotCard({ bot }: { bot: Bot }) {
           </label>
         </div>
       </header>
-      <label htmlFor={`${id}-prompt`} className="text-[0.6875rem] tracking-[0.18em] text-muted-foreground uppercase">
-        Instructions
-      </label>
+      <LabelRow
+        htmlFor={`${id}-prompt`}
+        label="Instructions"
+        className="text-[0.6875rem] tracking-[0.18em] text-muted-foreground uppercase"
+        restore={bot.can_edit && bot.builtin ? { value: bot.builtin, current: prompt, onRestore: setPrompt, disabled: off } : undefined}
+      />
       <Textarea id={`${id}-prompt`} value={prompt} rows={4} disabled={off} maxLength={4000} aria-invalid={!!problem} onChange={(e) => setPrompt(e.target.value)} className="text-base sm:text-sm" />
       <p className="text-xs text-muted-foreground">
-        {"{title_max}"} and {"{description_max}"} become the length limits.
+        {bot.key.startsWith("words_") ? <>{"{max}"} becomes the limit of the field being written.</> : <>{"{title_max}"} and {"{description_max}"} become the length limits.</>}
         {bot.updated_by ? ` Changed by ${bot.updated_by} on ${formatDateIst(new Date(bot.updated_at))}.` : ""}
         {!bot.enabled ? " Off, so it uses the built-in words." : bot.edited ? " Uses your own words." : " Uses the built-in words."}
       </p>
@@ -107,11 +111,6 @@ const BotCard = memo(function BotCard({ bot }: { bot: Bot }) {
           <Button type="button" className="h-11 sm:h-9" disabled={!dirty || save.isPending} onClick={() => run({ prompt }, "Saved. The next draft follows these words.")}>
             {save.isPending ? "Saving" : "Save"}
           </Button>
-          {bot.edited ? (
-            <Button type="button" variant="ghost" className="h-11 sm:h-9" disabled={save.isPending} onClick={() => run({ reset: true }, "The built-in words are back.")}>
-              Use the built-in words
-            </Button>
-          ) : null}
           {said || problem ? (
             <p role="status" aria-live="polite" className={cn("text-sm", problem ? "text-danger" : "text-muted-foreground")}>
               {problem || said}

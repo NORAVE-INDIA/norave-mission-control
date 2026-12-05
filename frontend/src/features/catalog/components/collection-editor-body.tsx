@@ -210,7 +210,7 @@ export function CollectionEditorBody({ collection }: { collection: Collection })
               <p className="text-xs break-all text-muted-foreground">{publicUrl(base, "collections", now.slug || "web-address")}</p>
               {collection.first_published_at && now.slug !== collection.slug ? <p className="text-xs text-foreground">Changing this keeps the old link working by redirecting it.</p> : null}
             </div>
-            <TextAreaField<CollectionFormValues> name="description" label="Description" counter={COLLECTION_DESCRIPTION_MAX} rows={4} />
+            <TextAreaField<CollectionFormValues> name="description" label="Description" counter={COLLECTION_DESCRIPTION_MAX} rows={4} aiField="catalog.description" />
           </FieldGroup>
         </Box>
         <Box id="coll-cover" title="Cover" icon={Image} description="The picture that stands for this collection. It saves straight away.">

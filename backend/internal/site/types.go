@@ -67,6 +67,7 @@ type View struct {
 	PublishedAt      *time.Time      `json:"published_at"`
 	HasUnpublished   bool            `json:"has_unpublished_changes"`
 	Readiness        []Item          `json:"readiness"`
+	Defaults         Defaults        `json:"defaults"`
 	CanEdit          bool            `json:"can_edit"`
 	CanPublish       bool            `json:"can_publish"`
 }

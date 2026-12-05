@@ -29,7 +29,7 @@ func IsLongRoute(r *http.Request) bool {
 	p := r.URL.Path
 	switch r.Method {
 	case http.MethodPost:
-		return ((strings.HasPrefix(p, "/v1/products/") || strings.HasPrefix(p, "/v1/collections/")) && strings.HasSuffix(p, "/seo-draft")) ||
+		return p == "/v1/ai/text" || ((strings.HasPrefix(p, "/v1/products/") || strings.HasPrefix(p, "/v1/collections/")) && strings.HasSuffix(p, "/seo-draft")) ||
 			(strings.HasPrefix(p, "/v1/expenses/bills/") && strings.HasSuffix(p, "/read"))
 	case http.MethodPut:
 		return strings.HasPrefix(p, "/v1/ai/models/")
@@ -51,10 +51,13 @@ func Routes(r chi.Router, w Writer, products, collections FactsOf) {
 		}
 		httpapi.JSON(rw, http.StatusOK, map[string]bool{"ready": err == nil && key != ""})
 	})
-	limit := perPerson("That is a lot of drafts in a minute. Please wait a moment.")
-	edit.With(limit).Post("/products/{id}/seo-draft", draft(w, products))
-	edit.With(limit).Post("/collections/{id}/seo-draft", draft(w, collections))
+	edit.With(aiLimit).Post("/products/{id}/seo-draft", draft(w, products))
+	edit.With(aiLimit).Post("/collections/{id}/seo-draft", draft(w, collections))
 }
+
+// aiLimit is one count per person shared by every AI writing route (drafts and word help), so together they stay
+// within perMinute calls a minute.
+var aiLimit = perPerson("That is a lot of AI help in a minute. Please wait a moment.")
 
 // perPerson keeps each person to perMinute calls a minute on the routes it guards, so Groq's free allowance lasts the
 // day; tooMany is what they read when they go over.

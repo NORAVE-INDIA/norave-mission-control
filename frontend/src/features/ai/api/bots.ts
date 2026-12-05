@@ -8,6 +8,8 @@ export const botSchema = z.object({
   name: z.string(),
   description: z.string(),
   prompt: z.string(),
+  /** The built-in words, which Restore default puts back into the box (Phase D). */
+  builtin: z.string().default(""),
   enabled: z.boolean(),
   /** The words differ from the built-in ones. */
   edited: z.boolean(),

@@ -6,6 +6,7 @@ import { AlignCenter, AlignLeft, Hash, LayoutGrid, List } from "lucide-react";
 import { DateField } from "@/components/shared/date-field";
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { useSession } from "@/features/auth/components/session-provider";
 import { LetterCount } from "@/components/shared/letter-count";
 import { MarkdownEditor } from "@/components/shared/markdown-editor";
 import { Button } from "@/components/ui/button";
@@ -25,8 +26,11 @@ type MdProps = { label: string; name: string; kind: MarkdownKind; value: string;
 /** One Markdown text of a section with its letter count. */
 function MdField({ label, name, kind, value, max, error, rows, disabled, onChange }: MdProps) {
   const id = useId();
+  const editor = useSession().can("content.edit");
+  // AI help (Phase D, De) by the kind of words: a line, a paragraph, or a whole page's body.
+  const field = kind === "doc" ? "page.doc" : kind === "line" ? "page.line" : "page.text";
   return (
-    <FormField id={id} label={label} error={error} hint={<LetterCount n={checkMarkdown(value, kind).visible} max={max} />}>
+    <FormField id={id} label={label} error={error} hint={<LetterCount n={checkMarkdown(value, kind).visible} max={max} />} ai={editor ? { field, value, onChange, disabled } : undefined}>
       <MarkdownEditor kind={kind} name={name} field={fieldProps(id, error, true)} value={value} disabled={disabled} rows={rows} onChange={onChange} />
     </FormField>
   );
