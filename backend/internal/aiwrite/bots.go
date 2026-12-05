@@ -38,6 +38,15 @@ var builtins = map[string]builtin{
 		"Make the current title and description shorter and tighter, keeping the key facts. The title has at most {title_max} letters. The description has at most {description_max} letters."},
 	"luxury": {"More luxurious", "Makes the current title and description read more quietly luxurious.",
 		"Rewrite the current title and description so they read more quietly luxurious, never louder. The title has at most {title_max} letters. The description has at most {description_max} letters."},
+	// The AI menu on any text field (Phase D, De). {max} is the field's limit.
+	"words_rephrase": {"Rephrase any words", "Says the words of any field again in fresh words.",
+		"Rephrase these words in fresh words, keeping their meaning and every fact. At most {max} letters."},
+	"words_shorter": {"Shorter words", "Makes the words of any field shorter and tighter.",
+		"Make these words shorter and tighter, keeping the key facts. Cut about a third. At most {max} letters."},
+	"words_brief": {"Brief", "Cuts the words of any field to one short line.",
+		"Cut these words to one short line that keeps only what matters most. At most {max} letters, and never more than about twelve words."},
+	"words_luxury": {"More luxurious words", "Makes the words of any field read more quietly luxurious.",
+		"Rewrite these words so they read more quietly luxurious, never louder: fewer words, calmer and more certain. Keep every fact. At most {max} letters."},
 }
 
 // botKeyOf is the bot an action uses (Write on a collection uses collection_seo).
