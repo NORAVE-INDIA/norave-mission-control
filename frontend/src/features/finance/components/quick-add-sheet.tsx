@@ -172,11 +172,11 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore }: Props) {
             ) : null}
           </div>
           <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-            <FormField id="qa-cat" label="Category" error={fields.category_id}>
+            <FormField id="qa-cat" label="Category" error={fields.category_id} className="col-span-2 sm:col-span-1">
               <PxSelect id="qa-cat" value={category} placeholder="Choose" invalid={Boolean(fields.category_id)} onChange={chooseCategory}
                 items={list.categories.map((c) => ({ value: c.id, label: c.name }))} className="h-11 sm:h-9" />
             </FormField>
-            <FormField id="qa-payer" label="Paid by" error={fields.paid_by_partner}>
+            <FormField id="qa-payer" label="Paid by" error={fields.paid_by_partner} className="col-span-2 sm:col-span-1">
               <PxSelect id="qa-payer" value={payer} onChange={(v) => { touched(); setPayer(v); }} className="h-11 sm:h-9"
                 items={[...list.partners.map((p) => ({ value: p.id, label: p.me ? `${p.name} (you)` : p.name })), { value: COMPANY, label: "The company" }]} />
             </FormField>
