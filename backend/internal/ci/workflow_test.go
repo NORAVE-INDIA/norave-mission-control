@@ -64,15 +64,25 @@ func TestDeployKeepsTwoGiAndLimitsTheGoHeap(t *testing.T) {
 	}
 }
 
-func TestDeployGivesTheAPITheVaultKeysButNotTheWorker(t *testing.T) {
+// The worker reads the Razorpay keys and the order alert email settings from the Vault (owner, 5 Dec 2026), so it gets the
+// Vault master key; it still never gets the key that encrypts the store's secrets, nor the sign in secrets.
+func TestDeployGivesTheAPITheVaultKeysAndTheWorkerOnlyTheVaultMasterKey(t *testing.T) {
 	step := deployAPIStep(t)
 	for _, want := range []string{"VAULT_MASTER_KEY=mc-vault-master-key:latest", "STORE_SECRETS_KEY=store-secrets-key:latest"} {
 		if !strings.Contains(step, want) {
 			t.Errorf("mc-api needs %s", want)
 		}
 	}
-	if !regexp.MustCompile(`grep -vE '\^\([^)]*VAULT_MASTER_KEY[^)]*STORE_SECRETS_KEY[^)]*\)=`).MatchString(step) &&
-		!regexp.MustCompile(`grep -vE '\^\([^)]*STORE_SECRETS_KEY[^)]*VAULT_MASTER_KEY[^)]*\)=`).MatchString(step) {
-		t.Error("the worker job must not get the Vault keys")
+	held := regexp.MustCompile(`WORKER_SECRETS=.*grep -vE '\^\(([^)]*)\)='`).FindStringSubmatch(step)
+	if held == nil {
+		t.Fatal("the worker's secrets are not filtered")
+	}
+	for _, kept := range []string{"STORE_SECRETS_KEY", "SESSION_SECRET", "TOTP_ENCRYPTION_KEY"} {
+		if !strings.Contains(held[1], kept) {
+			t.Errorf("the worker job must not get %s", kept)
+		}
+	}
+	if strings.Contains(held[1], "VAULT_MASTER_KEY") {
+		t.Error("the worker job needs VAULT_MASTER_KEY for the payouts check and order alerts")
 	}
 }
