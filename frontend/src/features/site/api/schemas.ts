@@ -154,6 +154,23 @@ export const pagesSchema = z.object({
 });
 export type PagesDoc = z.infer<typeof pagesSchema>;
 
+/** Site content's default words from the server (Phase D, Dc): what Restore default puts back, and the faint words in
+ * boxes where empty means the store's own words. */
+export const siteDefaultsSchema = z.object({
+  brand: z.object({ name: z.string(), tagline: z.string() }),
+  announcement: z.string(),
+  notice: z.object({ text: z.string(), allow: z.string(), day: z.string() }),
+  notify: z.object({ button: z.string(), line: z.string(), done: z.string() }),
+  checkout: z.object({
+    lede: z.string(), note1_title: z.string(), note1_line: z.string(), note2_title: z.string(), note2_line: z.string(),
+    note3_title: z.string(), note3_line: z.string(), pay_line: z.string(), closing: z.string(),
+  }),
+  home: z.object({ eyebrow: z.string(), headline: z.string(), body: z.string() }),
+  footer: z.object({ note: z.string() }),
+  seo: z.object({ title: z.string(), title_template: z.string(), description: z.string() }),
+});
+export type SiteDefaults = z.infer<typeof siteDefaultsSchema>;
+
 export const siteSchema = z.object({
   home: homeSchema,
   nav: navSchema,
@@ -179,5 +196,6 @@ export const siteSchema = z.object({
   readiness: z.array(readinessItemSchema).default([]),
   can_edit: z.boolean().default(false),
   can_publish: z.boolean().default(false),
+  defaults: siteDefaultsSchema.optional(),
 });
 export type Site = z.infer<typeof siteSchema>;

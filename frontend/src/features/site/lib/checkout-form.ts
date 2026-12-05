@@ -13,23 +13,13 @@ export const CHECKOUT_TITLE_MAX = 40;
 export const CHECKOUT_LINE_MAX = 160;
 export const CHECKOUT_CLOSING_MAX = 120;
 
-export const CHECKOUT_DEFAULTS = {
-  lede: "Three short steps, then your pieces are reserved in your name.",
-  note1_title: "Paid in full, safely",
-  note1_line: "Your card details never touch our site.",
-  note2_title: "Complimentary delivery",
-  note2_line: "Packed by hand and sent to your door. [How delivery works](/pages/shipping)",
-  note3_title: "Full refund",
-  note3_line: "Cancel any time until your order leaves us. [How refunds work](/pages/refunds)",
-  pay_line: "UPI, cards and netbanking, secured by Razorpay.",
-  closing: "Made in small batches. Each piece is numbered.",
-} as const;
+/** The checkout boxes in the order the card shows them. Their default words come from the server (site.defaults). */
+const KEYS = ["lede", "note1_title", "note1_line", "note2_title", "note2_line", "note3_title", "note3_line", "pay_line", "closing"] as const;
 
-export type CheckoutKey = keyof typeof CHECKOUT_DEFAULTS;
+export type CheckoutKey = (typeof KEYS)[number];
 export type CheckoutValues = Record<CheckoutKey, string>;
 export type CheckoutErrors = Record<string, string>;
 
-const KEYS = Object.keys(CHECKOUT_DEFAULTS) as CheckoutKey[];
 /** The parts written as Markdown; the rest are plain text. */
 const MARKDOWN: ReadonlySet<CheckoutKey> = new Set(["lede", "note1_line", "note2_line", "note3_line"]);
 

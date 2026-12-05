@@ -1,0 +1,76 @@
+package site
+
+// The default words of Site content (Phase D, step Dc), sent with GET /site so the editor's Restore default can put
+// them back after asking. Each passes its card's own check and the house rules (TestDefaultsPass). Checkout, Notify me
+// and the visit counting notice are the words the store already shows when a box is empty (the store's
+// lib/checkout-words.ts and its notify and notice fallbacks): change them in both places together. Contact and
+// Redirects are facts, so they have none; emails keep their own defaults (emails.go).
+
+// HomeWords is the home page's words with a default; the photograph and the button's link are chosen, not defaulted.
+type HomeWords struct {
+	Eyebrow  string `json:"eyebrow"`
+	Headline string `json:"headline"`
+	Body     string `json:"body"`
+}
+
+// FooterWords is the footer's line with a default; its links are facts.
+type FooterWords struct {
+	Note string `json:"note"`
+}
+
+// SEOWords is the search result defaults' words; the two switches are choices, not words.
+type SEOWords struct {
+	Title         string `json:"title"`
+	TitleTemplate string `json:"title_template"`
+	Description   string `json:"description"`
+}
+
+// Defaults is every Site content default, by card.
+type Defaults struct {
+	Brand        Brand       `json:"brand"`
+	Announcement string      `json:"announcement"`
+	Notice       Notice      `json:"notice"`
+	Notify       Notify      `json:"notify"`
+	Checkout     Checkout    `json:"checkout"`
+	Home         HomeWords   `json:"home"`
+	Footer       FooterWords `json:"footer"`
+	SEO          SEOWords    `json:"seo"`
+}
+
+// SiteDefaults are the words Restore default puts back.
+var SiteDefaults = Defaults{
+	Brand:        Brand{Name: "NORAVÉ", Tagline: "ESTD 2026"},
+	Announcement: "Made in small batches. Each piece is numbered.",
+	Notice: Notice{
+		Text:  "We count visits to make this store better. Allow us to remember this device, or count today only.",
+		Allow: "Allow",
+		Day:   "Only today",
+	},
+	Notify: Notify{
+		Button: "Tell me when it opens",
+		Line:   "We use this only to tell you when it opens. Nothing else, and we remove it whenever you ask. You must be 18 or older. [How we keep your details](/pages/privacy).",
+		Done:   "You are on the list. We will tell you when it opens.",
+	},
+	Checkout: Checkout{
+		Lede:       "Three short steps, then your pieces are reserved in your name.",
+		Note1Title: "Paid in full, safely",
+		Note1Line:  "Your card details never touch our site.",
+		Note2Title: "Complimentary delivery",
+		Note2Line:  "Packed by hand and sent to your door. [How delivery works](/pages/shipping)",
+		Note3Title: "Full refund",
+		Note3Line:  "Cancel any time until your order leaves us. [How refunds work](/pages/refunds)",
+		PayLine:    "UPI, cards and netbanking, secured by Razorpay.",
+		Closing:    "Made in small batches. Each piece is numbered.",
+	},
+	Home: HomeWords{
+		Eyebrow:  "ESTD 2026",
+		Headline: "Western wear, quietly made.",
+		Body:     "Cowboy hats, leather belts, boots and wallets, made in small numbered batches and finished by hand.",
+	},
+	Footer: FooterWords{Note: "Western wear, made slowly and finished by hand."},
+	SEO: SEOWords{
+		Title:         "NORAVÉ",
+		TitleTemplate: "%s | NORAVÉ",
+		Description:   "Cowboy hats, leather belts, boots and wallets, made in small numbered batches and finished by hand.",
+	},
+}

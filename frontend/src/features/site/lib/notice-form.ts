@@ -11,12 +11,6 @@ import type { Site } from "../api/schemas";
 export const NOTICE_TEXT_MAX = 300;
 export const NOTICE_LABEL_MAX = 30;
 
-export const NOTICE_DEFAULTS = {
-  text: "We count visits to make this store better. Allow us to remember this device, or count today only.",
-  allow: "Allow",
-  day: "Only today",
-} as const;
-
 export type NoticeValues = { text: string; allow: string; day: string };
 export type NoticeErrors = Record<string, string>;
 

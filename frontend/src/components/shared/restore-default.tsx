@@ -75,3 +75,21 @@ export function LabelRow({ htmlFor, label, restore, className }: { htmlFor: stri
     </div>
   );
 }
+
+/**
+ * Restore for each field of a card whose words have defaults: `r("text")` is that field's Restore, or undefined when
+ * the card has no default for it or the person cannot change it. `set` puts one field's new words in the card.
+ */
+export function restoreFor<T extends object>(
+  defaults: Partial<Record<keyof T & string, string>> | undefined,
+  values: T,
+  set: (k: keyof T & string, value: string) => void,
+  { canRestore, disabled }: { canRestore: boolean; disabled: boolean },
+) {
+  return (k: keyof T & string): Restore | undefined => {
+    const value = defaults?.[k];
+    const current = values[k];
+    if (!canRestore || !value || typeof current !== "string") return undefined;
+    return { value, current, onRestore: (v) => set(k, v), disabled };
+  };
+}

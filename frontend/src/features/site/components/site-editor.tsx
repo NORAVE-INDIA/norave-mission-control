@@ -114,6 +114,8 @@ export function SiteEditor({ site }: { site: Site }) {
   const [redirects, setRedirects] = useState<RedirectValues>(serverRedirects);
   const [brand, setBrand] = useState<BrandValues>(serverBrand);
   const canEdit = can("content.edit");
+  // The search card names its pattern "template"; the server's default calls it title_template.
+  const seoDefaults = site.defaults && { title: site.defaults.seo.title, template: site.defaults.seo.title_template, description: site.defaults.seo.description };
   const emails = useEmailsSection(site, canEdit);
   const dirty = canEdit && (!sameForm(values, base.form) || !sameFooter(footer, base.footer) || !sameAnnouncement(ann, base.announcement) || !sameNotice(visitNote, base.notice) || !sameNotify(notifyWords, base.notify) || !sameCheckout(checkoutWords, base.checkout) || !sameMenu(menu, base.menu) || !sameRedirects(redirects, base.redirects) || !sameBrand(brand, base.brand)) || emails.dirty;
   if (!dirty && (!sameForm(server, base.form) || !sameFooter(serverFooter, base.footer) || !sameAnnouncement(serverAnn, base.announcement) || !sameNotice(serverNotice, base.notice) || !sameNotify(serverNotify, base.notify) || !sameCheckout(serverCheckout, base.checkout) || !sameMenu(serverMenu, base.menu) || !sameRedirects(serverRedirects, base.redirects) || !sameBrand(serverBrand, base.brand) || serverRevision !== base.revision)) {
@@ -335,7 +337,7 @@ export function SiteEditor({ site }: { site: Site }) {
               <p className="mt-0.5 text-sm text-muted-foreground">The name in the top bar and footer of every store page, and the small line under it.</p>
             </header>
             <div className="p-4 sm:p-5">
-              <BrandFields values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
+              <BrandFields defaults={site.defaults?.brand} canRestore={canEdit} values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
             </div>
           </section>
           <section id="announcement" aria-labelledby="announcement-title" className="mb-6 border border-border bg-background">
@@ -344,7 +346,7 @@ export function SiteEditor({ site }: { site: Site }) {
               <p className="mt-0.5 text-sm text-muted-foreground">One line above the top bar of every store page.</p>
             </header>
             <div className="p-4 sm:p-5">
-              <AnnouncementFields values={ann} errors={shownAnn} disabled={!canEdit || save.isPending} onChange={changeAnn} />
+              <AnnouncementFields defaults={site.defaults ? { text: site.defaults.announcement } : undefined} canRestore={canEdit} values={ann} errors={shownAnn} disabled={!canEdit || save.isPending} onChange={changeAnn} />
             </div>
           </section>
           <section id="notice" aria-labelledby="notice-title" className="mb-6 scroll-mt-20 border border-border bg-background">
@@ -353,7 +355,7 @@ export function SiteEditor({ site }: { site: Site }) {
               <p className="mt-0.5 text-sm text-muted-foreground">Shown to a new shopper once, asking to count their visit.</p>
             </header>
             <div className="p-4 sm:p-5">
-              <NoticeFields values={visitNote} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeNotice} />
+              <NoticeFields defaults={site.defaults?.notice} canRestore={canEdit} values={visitNote} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeNotice} />
             </div>
           </section>
           <section id="notify" aria-labelledby="notify-title" className="mb-6 scroll-mt-20 border border-border bg-background">
@@ -362,7 +364,7 @@ export function SiteEditor({ site }: { site: Site }) {
               <p className="mt-0.5 text-sm text-muted-foreground">Shown on a product that is not open yet, where shoppers leave their details to hear when it opens.</p>
             </header>
             <div className="p-4 sm:p-5">
-              <NotifyFields values={notifyWords} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeNotify} />
+              <NotifyFields defaults={site.defaults?.notify} canRestore={canEdit} values={notifyWords} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeNotify} />
             </div>
           </section>
           <section id="checkout" aria-labelledby="checkout-title" className="mb-6 scroll-mt-20 border border-border bg-background">
@@ -371,7 +373,7 @@ export function SiteEditor({ site }: { site: Site }) {
               <p className="mt-0.5 text-sm text-muted-foreground">Shown on the checkout page: the line under the title, the three short reassurances beside Pay and the line under the order.</p>
             </header>
             <div className="p-4 sm:p-5">
-              <CheckoutFields values={checkoutWords} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeCheckout} />
+              <CheckoutFields defaults={site.defaults?.checkout} canRestore={canEdit} values={checkoutWords} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeCheckout} />
             </div>
           </section>
           <section id="menu" aria-labelledby="menu-title" className="mb-6 scroll-mt-20 border border-border bg-background">
@@ -392,7 +394,7 @@ export function SiteEditor({ site }: { site: Site }) {
               <p className="mt-0.5 text-sm text-muted-foreground">The words and photograph at the top of the store.</p>
             </header>
             <div className="p-4 sm:p-5">
-              <HomeFields values={values} errors={shown} disabled={!canEdit || save.isPending} onChange={change} />
+              <HomeFields defaults={site.defaults?.home} canRestore={canEdit} values={values} errors={shown} disabled={!canEdit || save.isPending} onChange={change} />
             </div>
           </section>
           <section id="footer" aria-labelledby="footer-title" className="mt-6 border border-border bg-background">
@@ -401,7 +403,7 @@ export function SiteEditor({ site }: { site: Site }) {
               <p className="mt-0.5 text-sm text-muted-foreground">The note, social links and links at the foot of every store page.</p>
             </header>
             <div className="p-4 sm:p-5">
-              <FooterFields values={footer} errors={shownFooter} disabled={!canEdit || save.isPending} onChange={changeFooter} />
+              <FooterFields defaults={site.defaults?.footer} canRestore={canEdit} values={footer} errors={shownFooter} disabled={!canEdit || save.isPending} onChange={changeFooter} />
             </div>
           </section>
           <section id="contact" aria-labelledby="contact-title" className="mt-6 scroll-mt-20 border border-border bg-background">
@@ -457,7 +459,7 @@ export function SiteEditor({ site }: { site: Site }) {
               <p className="mt-0.5 text-sm text-muted-foreground">How the store shows in search engines and when a link is shared.</p>
             </header>
             <div className="p-4 sm:p-5">
-              <SeoFields values={brand.seo} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(seo) => changeBrand({ ...brand, seo })} />
+              <SeoFields defaults={seoDefaults} canRestore={canEdit} values={brand.seo} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(seo) => changeBrand({ ...brand, seo })} />
             </div>
           </section>
           {site.readiness.length > 0 ? (

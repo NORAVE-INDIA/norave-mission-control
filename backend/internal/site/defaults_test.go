@@ -1,0 +1,98 @@
+package site
+
+import (
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/aiwrite"
+)
+
+// TestDefaultsPass: every Site content default passes its card's own check and the house rules (Phase D, Dc), so
+// Restore default can never be refused on Save or Publish.
+func TestDefaultsPass(t *testing.T) {
+	d := SiteDefaults
+	noProblems := func(part string, bad map[string]string) {
+		t.Helper()
+		if len(bad) > 0 {
+			t.Errorf("%s defaults are refused: %v", part, bad)
+		}
+	}
+	_, bad := checkBrand(d.Brand)
+	noProblems("brand", bad)
+	_, bad = checkAnnouncement(Announcement{Text: d.Announcement, On: true})
+	noProblems("announcement", bad)
+	_, bad = checkNotice(d.Notice)
+	noProblems("notice", bad)
+	_, bad = checkNotify(d.Notify)
+	noProblems("notify", bad)
+	_, bad = checkCheckout(d.Checkout)
+	noProblems("checkout", bad)
+	_, bad = checkFooter(Footer{Note: d.Footer.Note})
+	noProblems("footer", bad)
+	_, bad = checkSEO(SEO{Title: d.SEO.Title, TitleTemplate: d.SEO.TitleTemplate, Description: d.SEO.Description})
+	noProblems("seo", bad)
+	_, _, bad, err := checkHome(HomeInput{Eyebrow: d.Home.Eyebrow, Headline: d.Home.Headline, Body: d.Home.Body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	noProblems("home", bad)
+
+	words := []string{d.Brand.Name, d.Brand.Tagline, d.Announcement, d.Notice.Text, d.Notice.Allow, d.Notice.Day, d.Notify.Button, d.Notify.Line,
+		d.Notify.Done, d.Checkout.Lede, d.Checkout.Note1Title, d.Checkout.Note1Line, d.Checkout.Note2Title, d.Checkout.Note2Line,
+		d.Checkout.Note3Title, d.Checkout.Note3Line, d.Checkout.PayLine, d.Checkout.Closing, d.Home.Eyebrow, d.Home.Headline, d.Home.Body,
+		d.Footer.Note, d.SEO.Title, d.SEO.TitleTemplate, d.SEO.Description}
+	for _, w := range words {
+		if strings.TrimSpace(w) == "" {
+			t.Error("a default is empty")
+		}
+		if p := aiwrite.CheckWords(w); len(p) > 0 {
+			t.Errorf("%q breaks a house rule: %v", w, p)
+		}
+	}
+}
+
+// TestDefaultsMatchTheStore: Checkout, Notify me and the visit counting notice defaults are the words the store shows
+// when a box is empty, so a restored box and an empty one read the same. The store keeps its copy in its own repo,
+// beside this one; the test is skipped when it is not there (CI checks out one repo).
+func TestDefaultsMatchTheStore(t *testing.T) {
+	root := "../../../../norave-store/frontend/src/lib/"
+	read := func(file, block string) map[string]string {
+		t.Helper()
+		src, err := os.ReadFile(root + file)
+		if err != nil {
+			t.Skipf("the store's %s is not beside this repo", file)
+		}
+		text := string(src)
+		if block != "" {
+			i := strings.Index(text, block)
+			if i < 0 {
+				t.Fatalf("%s has no %s", file, block)
+			}
+			text = text[i : i+strings.Index(text[i:], "} as const")]
+		}
+		out := map[string]string{}
+		for _, m := range storeWord.FindAllStringSubmatch(text, -1) {
+			out[m[1]] = m[2]
+		}
+		return out
+	}
+	same := func(part string, store, ours map[string]string) {
+		t.Helper()
+		for k, v := range ours {
+			if store[k] != v {
+				t.Errorf("%s.%s: the store says %q, Mission Control %q", part, k, store[k], v)
+			}
+		}
+	}
+	d := SiteDefaults
+	same("checkout", read("checkout-words.ts", "CHECKOUT_WORDS"), map[string]string{"lede": d.Checkout.Lede, "note1_title": d.Checkout.Note1Title,
+		"note1_line": d.Checkout.Note1Line, "note2_title": d.Checkout.Note2Title, "note2_line": d.Checkout.Note2Line, "note3_title": d.Checkout.Note3Title,
+		"note3_line": d.Checkout.Note3Line, "pay_line": d.Checkout.PayLine, "closing": d.Checkout.Closing})
+	same("notify", read("notify-defaults.ts", "NOTIFY_DEFAULTS"), map[string]string{"button": d.Notify.Button, "line": d.Notify.Line, "done": d.Notify.Done})
+	same("notice", read("analytics/notice-defaults.ts", "NOTICE_DEFAULTS"), map[string]string{"text": d.Notice.Text, "allow": d.Notice.Allow, "day": d.Notice.Day})
+}
+
+// storeWord reads one `key: "words",` line of the store's defaults files.
+var storeWord = regexp.MustCompile(`(?m)^\s+(\w+): "(.*)",$`)

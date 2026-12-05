@@ -5,6 +5,7 @@ import { useId } from "react";
 
 import { TitleIcon } from "@/components/shared/title-icon";
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { restoreFor } from "@/components/shared/restore-default";
 import { MarkdownEditor } from "@/components/shared/markdown-editor";
 import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
@@ -47,11 +48,12 @@ function SocialRow({ row, index, error, disabled, onChange, onRemove }: { row: F
   );
 }
 
-type Props = { values: FooterValues; errors: FooterErrors; disabled: boolean; onChange: (next: FooterValues) => void };
+type Props = { values: FooterValues; errors: FooterErrors; disabled: boolean; onChange: (next: FooterValues) => void; defaults?: { note: string }; canRestore?: boolean };
 
 /** The footer: the note line, the social links and the columns of links. */
-export function FooterFields({ values, errors, disabled, onChange }: Props) {
+export function FooterFields({ values, errors, disabled, onChange, defaults, canRestore = false }: Props) {
   const noteId = useId();
+  const r = restoreFor(defaults, values, (k, v) => onChange({ ...values, [k]: v }), { canRestore, disabled });
   const noteLetters = checkMarkdown(values.note, "text").visible;
   const unused = NETWORKS.find((n) => !values.social.some((s) => s.network === n.value));
   const setSocial = (i: number, next: FooterSocialValue) => onChange({ ...values, social: values.social.map((s, j) => (j === i ? next : s)) });
@@ -59,6 +61,7 @@ export function FooterFields({ values, errors, disabled, onChange }: Props) {
     <div className="grid gap-6">
       <FormField
         id={noteId}
+        restore={r("note")}
         label="Note"
         error={errors["footer.note"]}
         hint={
@@ -67,7 +70,7 @@ export function FooterFields({ values, errors, disabled, onChange }: Props) {
           </span>
         }
       >
-        <MarkdownEditor kind="text" name="note" field={fieldProps(noteId, errors["footer.note"], true)} dataField="footer" value={values.note} disabled={disabled} rows={3} placeholder="The House of Western Couture. Made with care." onChange={(note) => onChange({ ...values, note })} />
+        <MarkdownEditor kind="text" name="note" field={fieldProps(noteId, errors["footer.note"], true)} dataField="footer" value={values.note} disabled={disabled} rows={3} placeholder={defaults?.note ?? "Western wear, made slowly and finished by hand."} onChange={(note) => onChange({ ...values, note })} />
       </FormField>
       <div className="grid gap-2">
         <div>

@@ -3,6 +3,7 @@
 import { useId } from "react";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { restoreFor } from "@/components/shared/restore-default";
 import { LetterCount } from "@/components/shared/letter-count";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -13,7 +14,7 @@ import { env } from "@/lib/env";
 import { BRAND_MAX, PAGE_PLACEHOLDER, letters, type BrandErrors, type BrandValues } from "../lib/brand-form";
 
 type Seo = BrandValues["seo"];
-type Props = { values: Seo; errors: BrandErrors; disabled: boolean; onChange: (next: Seo) => void };
+type Props = { values: Seo; errors: BrandErrors; disabled: boolean; onChange: (next: Seo) => void; defaults?: { title: string; template: string; description: string }; canRestore?: boolean };
 
 const INPUT = "h-11 text-base sm:h-9 sm:text-sm";
 
@@ -28,8 +29,9 @@ function Result({ title, description }: { title: string; description: string }) 
 }
 
 /** The store's title in search results, the pattern every page title follows, and the description. */
-export function SeoFields({ values, errors, disabled, onChange }: Props) {
+export function SeoFields({ values, errors, disabled, onChange, defaults, canRestore = false }: Props) {
   const ids = { title: useId(), template: useId(), description: useId(), training: useId(), feed: useId() };
+  const r = restoreFor(defaults, values, (k, v) => onChange({ ...values, [k]: v }), { canRestore, disabled });
   const canAI = useSession().can("ai.manage");
   const title = values.title.trim() || "Store title";
   const template = values.template.trim();
@@ -40,13 +42,13 @@ export function SeoFields({ values, errors, disabled, onChange }: Props) {
     <div className="@container">
       <div className="grid gap-5 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="grid content-start gap-5">
-          <FormField id={ids.title} label="Store title" error={errors["seo.title"]} hint={<>The home page&apos;s title in search results and browser tabs. <LetterCount n={letters(values.title)} max={BRAND_MAX.seoTitle} /></>}>
+          <FormField id={ids.title} restore={r("title")} label="Store title" error={errors["seo.title"]} hint={<>The home page&apos;s title in search results and browser tabs. <LetterCount n={letters(values.title)} max={BRAND_MAX.seoTitle} /></>}>
             <Input {...fieldProps(ids.title, errors["seo.title"], true)} data-site-field="seoTitle" value={values.title} disabled={disabled} placeholder="NORAVÉ" onChange={(e) => onChange({ ...values, title: e.target.value })} autoComplete="off" className={INPUT} />
           </FormField>
-          <FormField id={ids.template} label="Page title pattern" error={errors["seo.title_template"]} hint={<>%s is where each page&apos;s own name goes. <LetterCount n={letters(values.template)} max={BRAND_MAX.seoTemplate} /></>}>
+          <FormField id={ids.template} restore={r("template")} label="Page title pattern" error={errors["seo.title_template"]} hint={<>%s is where each page&apos;s own name goes. <LetterCount n={letters(values.template)} max={BRAND_MAX.seoTemplate} /></>}>
             <Input {...fieldProps(ids.template, errors["seo.title_template"], true)} value={values.template} disabled={disabled} placeholder="%s | NORAVÉ" onChange={(e) => onChange({ ...values, template: e.target.value })} autoComplete="off" className={INPUT} />
           </FormField>
-          <FormField id={ids.description} label="Description" error={errors["seo.description"]} hint={<>Shown under the title in search results and link previews. Plain words, no formatting. <LetterCount n={letters(values.description)} max={BRAND_MAX.seoDescription} /></>}>
+          <FormField id={ids.description} restore={r("description")} label="Description" error={errors["seo.description"]} hint={<>Shown under the title in search results and link previews. Plain words, no formatting. <LetterCount n={letters(values.description)} max={BRAND_MAX.seoDescription} /></>}>
             <Textarea {...fieldProps(ids.description, errors["seo.description"], true)} value={values.description} disabled={disabled} rows={3} placeholder="Cowboy hats, leather belts, boots and wallets, made with care." onChange={(e) => onChange({ ...values, description: e.target.value.replace(/\s*\n\s*/g, " ") })} className="min-h-24 text-base sm:text-sm" />
           </FormField>
           <div className="grid gap-1.5">
