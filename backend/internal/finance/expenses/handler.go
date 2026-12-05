@@ -20,7 +20,7 @@ type deleteBody struct {
 
 // Routes registers expenses: owners, admins, finance and every partner (auth.Allowed through Require); the service
 // checks again, and keeps a partner without money rights to the expenses they added or paid.
-func Routes(r chi.Router, s *Service) {
+func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	view := r.With(auth.Require(auth.PermExpensesView))
 	manage := r.With(auth.Require(auth.PermExpensesManage))
 
@@ -33,6 +33,23 @@ func Routes(r chi.Router, s *Service) {
 		out, err := s.List(ctx, actorOf(r), Filter{Month: q.Get("month"), CategoryID: q.Get("category"), PartnerID: q.Get("partner"),
 			Q: q.Get("q"), Page: page, Size: size})
 		reply(w, r, http.StatusOK, out, err)
+	})
+	// The month as a file (9e3): a fresh code first, streamed behind sign in, never a public link.
+	view.With(stepUp).Get("/expenses/export", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		f, err := s.Export(ctx, actorOf(r), r.URL.Query().Get("month"))
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(f.Name))
+		w.Header().Set("Content-Length", strconv.Itoa(len(f.Bytes)))
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(f.Bytes)
 	})
 	// Balances and settling up (9d). The static path is matched before /expenses/{id}.
 	view.Get("/expenses/balances", func(w http.ResponseWriter, r *http.Request) {

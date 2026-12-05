@@ -307,7 +307,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		} else {
 			expenseSvc.WithReader(billReader(p.Pool, cfg))
 		}
-		expenses.Routes(r, expenseSvc)
+		expenses.Routes(r, expenseSvc, stepUp)
 		// Vendors (Phase 11a): who NORAVÉ buys from or pays, picked on an expense.
 		vendors.Routes(r, vendors.NewService(p.Pool))
 		// Razorpay payouts (Phase 10): its record of money paid into the bank, read with the saved live keys.

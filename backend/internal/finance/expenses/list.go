@@ -112,7 +112,14 @@ func (s *Service) List(ctx context.Context, a Actor, f Filter) (List, error) {
 	if err != nil {
 		return List{}, fmt.Errorf("read the month: %w", err)
 	}
-	out.Month = Month{Month: month, TotalPaise: m.TotalPaise, GSTPaise: m.GstPaise, Expenses: int(m.Expenses)}
+	out.Month = Month{Month: month, TotalPaise: m.TotalPaise, GSTPaise: m.GstPaise, Expenses: int(m.Expenses), ByCategory: []CategoryTotal{}}
+	byCat, err := s.q.ExpenseMonthByCategory(ctx, dbq.ExpenseMonthByCategoryParams{FromDate: day(from), ToDate: day(to)})
+	if err != nil {
+		return List{}, fmt.Errorf("read the month by category: %w", err)
+	}
+	for _, c := range byCat {
+		out.Month.ByCategory = append(out.Month.ByCategory, CategoryTotal{CategoryID: c.CategoryID, Name: c.Name, TotalPaise: c.TotalPaise, Expenses: int(c.Expenses)})
+	}
 	if mine != nil {
 		share := m.SharePaise
 		out.Month.SharePaise = &share

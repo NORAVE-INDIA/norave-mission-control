@@ -235,6 +235,135 @@ func (q *Queries) ExpenseMonth(ctx context.Context, arg ExpenseMonthParams) (Exp
 	return i, err
 }
 
+const expenseMonthByCategory = `-- name: ExpenseMonthByCategory :many
+SELECT c.id::text AS category_id, c.name, sum(e.total_paise)::bigint AS total_paise, count(*)::int AS expenses
+FROM finance.expenses e
+JOIN finance.expense_categories c ON c.id = e.category_id
+WHERE e.status = 'recorded' AND e.expense_date BETWEEN $1::date AND $2::date
+GROUP BY c.id, c.name, c.position
+ORDER BY sum(e.total_paise) DESC, c.position
+`
+
+type ExpenseMonthByCategoryParams struct {
+	FromDate pgtype.Date `json:"from_date"`
+	ToDate   pgtype.Date `json:"to_date"`
+}
+
+type ExpenseMonthByCategoryRow struct {
+	CategoryID string `json:"category_id"`
+	Name       string `json:"name"`
+	TotalPaise int64  `json:"total_paise"`
+	Expenses   int32  `json:"expenses"`
+}
+
+// The month's spend by category for the chart (9e3), largest first; categories with nothing are left out.
+func (q *Queries) ExpenseMonthByCategory(ctx context.Context, arg ExpenseMonthByCategoryParams) ([]ExpenseMonthByCategoryRow, error) {
+	rows, err := q.db.Query(ctx, expenseMonthByCategory, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExpenseMonthByCategoryRow{}
+	for rows.Next() {
+		var i ExpenseMonthByCategoryRow
+		if err := rows.Scan(
+			&i.CategoryID,
+			&i.Name,
+			&i.TotalPaise,
+			&i.Expenses,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const expenseMonthExport = `-- name: ExpenseMonthExport :many
+SELECT e.expense_date, e.vendor_name, COALESCE(e.vendor_gstin, '')::text AS vendor_gstin, COALESCE(e.bill_number, '')::text AS bill_number,
+       e.bill_date, c.name AS category_name, e.description, e.payment_mode, e.paid_by, COALESCE(pp.name, '')::text AS paid_by_name,
+       e.taxable_paise, e.cgst_paise, e.sgst_paise, e.igst_paise, e.cess_paise, e.total_paise, e.input_credit, e.created_by_name,
+       COALESCE((SELECT string_agg(p.name || ' ' || to_char(s.amount_paise / 100.0, 'FM9999999999990.00'), '; ' ORDER BY s.position)
+                 FROM finance.expense_shares s JOIN finance.partners p ON p.id = s.partner_id
+                 WHERE s.expense_id = e.id AND s.amount_paise > 0), '')::text AS split
+FROM finance.expenses e
+JOIN finance.expense_categories c ON c.id = e.category_id
+LEFT JOIN finance.partners pp ON pp.id = e.paid_by_partner
+WHERE e.status = 'recorded' AND e.expense_date BETWEEN $1::date AND $2::date
+ORDER BY e.expense_date, e.created_at
+`
+
+type ExpenseMonthExportParams struct {
+	FromDate pgtype.Date `json:"from_date"`
+	ToDate   pgtype.Date `json:"to_date"`
+}
+
+type ExpenseMonthExportRow struct {
+	ExpenseDate   pgtype.Date `json:"expense_date"`
+	VendorName    string      `json:"vendor_name"`
+	VendorGstin   string      `json:"vendor_gstin"`
+	BillNumber    string      `json:"bill_number"`
+	BillDate      pgtype.Date `json:"bill_date"`
+	CategoryName  string      `json:"category_name"`
+	Description   string      `json:"description"`
+	PaymentMode   string      `json:"payment_mode"`
+	PaidBy        string      `json:"paid_by"`
+	PaidByName    string      `json:"paid_by_name"`
+	TaxablePaise  int64       `json:"taxable_paise"`
+	CgstPaise     int64       `json:"cgst_paise"`
+	SgstPaise     int64       `json:"sgst_paise"`
+	IgstPaise     int64       `json:"igst_paise"`
+	CessPaise     int64       `json:"cess_paise"`
+	TotalPaise    int64       `json:"total_paise"`
+	InputCredit   string      `json:"input_credit"`
+	CreatedByName string      `json:"created_by_name"`
+	Split         string      `json:"split"`
+}
+
+// Every recorded expense of a month for the download (9e3), oldest first, with its split as one line of text.
+func (q *Queries) ExpenseMonthExport(ctx context.Context, arg ExpenseMonthExportParams) ([]ExpenseMonthExportRow, error) {
+	rows, err := q.db.Query(ctx, expenseMonthExport, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExpenseMonthExportRow{}
+	for rows.Next() {
+		var i ExpenseMonthExportRow
+		if err := rows.Scan(
+			&i.ExpenseDate,
+			&i.VendorName,
+			&i.VendorGstin,
+			&i.BillNumber,
+			&i.BillDate,
+			&i.CategoryName,
+			&i.Description,
+			&i.PaymentMode,
+			&i.PaidBy,
+			&i.PaidByName,
+			&i.TaxablePaise,
+			&i.CgstPaise,
+			&i.SgstPaise,
+			&i.IgstPaise,
+			&i.CessPaise,
+			&i.TotalPaise,
+			&i.InputCredit,
+			&i.CreatedByName,
+			&i.Split,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const expensePartner = `-- name: ExpensePartner :one
 SELECT id::text AS id, COALESCE(staff_user_id::text, '')::text AS staff_id, name, active FROM finance.partners WHERE id = $1::uuid
 `

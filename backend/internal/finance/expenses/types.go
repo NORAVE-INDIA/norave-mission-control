@@ -182,6 +182,16 @@ type Month struct {
 	GSTPaise   int64  `json:"gst_paise"`
 	SharePaise *int64 `json:"share_paise"`
 	Expenses   int    `json:"expenses"`
+	// ByCategory is the month's spend per category, largest first, for the chart (9e3).
+	ByCategory []CategoryTotal `json:"by_category"`
+}
+
+// CategoryTotal is one bar of the month's chart.
+type CategoryTotal struct {
+	CategoryID string `json:"category_id"`
+	Name       string `json:"name"`
+	TotalPaise int64  `json:"total_paise"`
+	Expenses   int    `json:"expenses"`
 }
 
 // List is a page of expenses, with what the form and the tiles need.

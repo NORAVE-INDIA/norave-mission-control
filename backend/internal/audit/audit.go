@@ -194,6 +194,8 @@ const (
 	ActionExpenseAdded   = "expense.added"
 	ActionExpenseEdited  = "expense.edited"
 	ActionExpenseDeleted = "expense.deleted"
+	// ActionExpensesExported is a month of expenses downloaded as a file (9e3).
+	ActionExpensesExported = "expenses.exported"
 	// Settling up between partners (Phase 9d).
 	ActionSettlementRecorded = "settlement.recorded"
 	ActionSettlementDeleted  = "settlement.deleted"

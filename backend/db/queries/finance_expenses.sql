@@ -166,3 +166,26 @@ SELECT payment_mode FROM finance.expenses
 WHERE created_by = sqlc.arg(staff_id)::uuid AND status = 'recorded'
 ORDER BY created_at DESC
 LIMIT 1;
+
+-- name: ExpenseMonthByCategory :many
+-- The month's spend by category for the chart (9e3), largest first; categories with nothing are left out.
+SELECT c.id::text AS category_id, c.name, sum(e.total_paise)::bigint AS total_paise, count(*)::int AS expenses
+FROM finance.expenses e
+JOIN finance.expense_categories c ON c.id = e.category_id
+WHERE e.status = 'recorded' AND e.expense_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(to_date)::date
+GROUP BY c.id, c.name, c.position
+ORDER BY sum(e.total_paise) DESC, c.position;
+
+-- name: ExpenseMonthExport :many
+-- Every recorded expense of a month for the download (9e3), oldest first, with its split as one line of text.
+SELECT e.expense_date, e.vendor_name, COALESCE(e.vendor_gstin, '')::text AS vendor_gstin, COALESCE(e.bill_number, '')::text AS bill_number,
+       e.bill_date, c.name AS category_name, e.description, e.payment_mode, e.paid_by, COALESCE(pp.name, '')::text AS paid_by_name,
+       e.taxable_paise, e.cgst_paise, e.sgst_paise, e.igst_paise, e.cess_paise, e.total_paise, e.input_credit, e.created_by_name,
+       COALESCE((SELECT string_agg(p.name || ' ' || to_char(s.amount_paise / 100.0, 'FM9999999999990.00'), '; ' ORDER BY s.position)
+                 FROM finance.expense_shares s JOIN finance.partners p ON p.id = s.partner_id
+                 WHERE s.expense_id = e.id AND s.amount_paise > 0), '')::text AS split
+FROM finance.expenses e
+JOIN finance.expense_categories c ON c.id = e.category_id
+LEFT JOIN finance.partners pp ON pp.id = e.paid_by_partner
+WHERE e.status = 'recorded' AND e.expense_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(to_date)::date
+ORDER BY e.expense_date, e.created_at;
