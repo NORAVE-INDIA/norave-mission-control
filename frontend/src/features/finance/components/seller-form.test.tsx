@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -30,6 +30,23 @@ describe("SellerForm", () => {
     expect(screen.getByLabelText("Legal name")).toHaveValue("Test Legal");
     expect(screen.queryByRole("button", { name: "Save new version" })).not.toBeInTheDocument();
     expect(screen.getByText("Only the owner can change these details.")).toBeInTheDocument();
+  });
+
+  it("puts the default terms back after asking, only for people who may change them (Phase D)", async () => {
+    const user = userEvent.setup();
+    show(true);
+    // The footer and title already hold their defaults in the fixture? The footer is empty, so it offers its default.
+    expect(screen.getByRole("button", { name: "Restore the default footer line" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Restore the default their title" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Restore the default terms" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Restore default" }));
+    expect(screen.getByLabelText("Terms")).toHaveValue("Prices include GST.\nEvery piece is checked by hand before it leaves us.");
+    expect(screen.queryByRole("button", { name: "Restore the default terms" })).toBeNull();
+  });
+
+  it("offers no Restore default to someone without seller.manage", () => {
+    show(false);
+    expect(screen.queryByRole("button", { name: /restore the default/i })).toBeNull();
   });
 
   it("lets the owner edit and save", () => {

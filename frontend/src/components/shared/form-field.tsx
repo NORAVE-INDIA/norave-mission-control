@@ -1,4 +1,4 @@
-import { Label } from "@/components/ui/label";
+import { LabelRow, type Restore } from "@/components/shared/restore-default";
 import { cn } from "@/lib/utils";
 
 /** The id, invalid and described-by attributes a field needs so its label and error are read out. */
@@ -14,15 +14,15 @@ type FormFieldProps = {
   hint?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
+  /** The field's default and how to put it back: shows Restore default by the label (Phase D). */
+  restore?: Restore;
 };
 
 /** Label, control and an in place error. The control gets `fieldProps(id, error)`. */
-export function FormField({ id, label, error, hint, children, className }: FormFieldProps) {
+export function FormField({ id, label, error, hint, children, className, restore }: FormFieldProps) {
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
-      <Label htmlFor={id} className="text-sm">
-        {label}
-      </Label>
+      <LabelRow htmlFor={id} label={label} restore={restore} className="text-sm" />
       {children}
       {hint ? (
         <p id={`${id}-hint`} className="text-xs text-muted-foreground">

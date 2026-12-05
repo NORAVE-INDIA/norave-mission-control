@@ -65,6 +65,8 @@ export function FormModal({
           className="grid gap-4"
           onSubmit={(e) => {
             e.preventDefault();
+            // React passes a submit up through the dialog's portal: a dialog opened inside a form must never submit it.
+            e.stopPropagation();
             if (!pending) onSubmit();
           }}
         >

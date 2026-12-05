@@ -75,15 +75,17 @@ func promptFor(ctx context.Context, db dbq.DBTX, key string) string {
 
 // Bot is one bot as the Settings page shows it.
 type Bot struct {
-	Key         string    `json:"key"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	Prompt      string    `json:"prompt"`
-	Enabled     bool      `json:"enabled"`
-	Edited      bool      `json:"edited"` // differs from the built-in words
-	UpdatedAt   time.Time `json:"updated_at"`
-	UpdatedBy   string    `json:"updated_by"`
-	CanEdit     bool      `json:"can_edit"`
+	Key         string `json:"key"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Prompt      string `json:"prompt"`
+	// Builtin is the words it started with, which Restore default puts back (Phase D).
+	Builtin   string    `json:"builtin"`
+	Enabled   bool      `json:"enabled"`
+	Edited    bool      `json:"edited"` // differs from the built-in words
+	UpdatedAt time.Time `json:"updated_at"`
+	UpdatedBy string    `json:"updated_by"`
+	CanEdit   bool      `json:"can_edit"`
 }
 
 // Bots lists every bot. Everyone who can see the catalog reads them; owners and admins change them.
@@ -109,7 +111,7 @@ func BotRoutes(r chi.Router, b Bots) {
 			if _, known := builtins[row.BotKey]; !known {
 				continue // a bot a later release dropped: nothing uses it any more
 			}
-			out = append(out, Bot{Key: row.BotKey, Name: row.Name, Description: row.Description, Prompt: row.Prompt, Enabled: row.Enabled,
+			out = append(out, Bot{Key: row.BotKey, Name: row.Name, Description: row.Description, Prompt: row.Prompt, Builtin: builtins[row.BotKey].prompt, Enabled: row.Enabled,
 				Edited: row.Prompt != builtins[row.BotKey].prompt, UpdatedAt: row.UpdatedAt.UTC(), UpdatedBy: row.UpdatedByName,
 				CanEdit: p != nil && auth.Can(p.Role, auth.PermAIManage)})
 		}
@@ -172,7 +174,7 @@ func BotRoutes(r chi.Router, b Bots) {
 			httpapi.Fail(w, r, err)
 			return
 		}
-		httpapi.JSON(w, http.StatusOK, Bot{Key: saved.BotKey, Name: saved.Name, Description: saved.Description, Prompt: saved.Prompt, Enabled: saved.Enabled,
+		httpapi.JSON(w, http.StatusOK, Bot{Key: saved.BotKey, Name: saved.Name, Description: saved.Description, Prompt: saved.Prompt, Builtin: built.prompt, Enabled: saved.Enabled,
 			Edited: saved.Prompt != built.prompt, UpdatedAt: saved.UpdatedAt.UTC(), UpdatedBy: p.FullName, CanEdit: true})
 	})
 }

@@ -37,3 +37,20 @@ func TestCheck(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckWords(t *testing.T) {
+	if p := CheckWords("Refunds follow the policy at norave.in/pages/refunds."); len(p) != 0 {
+		t.Fatalf("a store address is fine: %v", p)
+	}
+	for text, want := range map[string]string{
+		"Made by NORAVE.":           "accent",
+		"Made in Punjab.":           "place",
+		"Quiet \u2014 and certain.": "long dash",
+		"The best belts.":           "best",
+		"Write to x@y.com.":         "email",
+	} {
+		if p := CheckWords(text); len(p) == 0 || !strings.Contains(strings.Join(p, " "), want) {
+			t.Errorf("%q: %v, want a problem about %s", text, p, want)
+		}
+	}
+}

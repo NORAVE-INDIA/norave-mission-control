@@ -54,6 +54,8 @@ export const sellerSchema = z.object({
       created_at: z.string(),
     }),
   ),
+  /** The words Restore default puts back (Phase D). Absent from an older server: no Restore then. */
+  defaults: z.object({ terms: z.string(), footer: z.string(), signatory_title: z.string() }).optional(),
 });
 export type Seller = z.infer<typeof sellerSchema>;
 

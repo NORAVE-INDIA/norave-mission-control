@@ -15,6 +15,7 @@ export function sellerPage(over: Partial<NonNullable<Seller["profile"]>> | null 
     fy: "26-27",
     next_number: "NRV/26-27/00007",
     states: [{ code: "27", name: "Maharashtra" }],
+    defaults: { terms: "Prices include GST.\nEvery piece is checked by hand before it leaves us.", footer: "Thank you. Made in small batches and finished by hand.", signatory_title: "Authorised signatory" },
     versions: profile ? [{ version: profile.version, trade_name: profile.trade_name, gstin: profile.gstin, series_prefix: profile.series_prefix, has_signature: false, created_by_name: "Test Person", created_at: "2026-11-12T09:00:00Z" }] : [],
   };
 }
