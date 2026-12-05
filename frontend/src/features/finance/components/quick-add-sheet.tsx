@@ -68,6 +68,7 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore }: Props) {
   const [local, setLocal] = useState<Record<string, string>>({});
   const save = useSaveExpense();
   const sending = useRef(false);
+  const payeeInput = useRef<HTMLInputElement>(null);
   const err = save.error instanceof ApiError ? save.error : null;
   const fields: Record<string, string | undefined> = { ...(err?.fields ?? {}), ...local };
   const shown = ["total_paise", "vendor_name", "vendor_id", "category_id", "expense_date", "paid_by_partner", "payment_mode"];
@@ -89,14 +90,19 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore }: Props) {
     setName(v);
     setVendorId("");
     setGstin("");
-    if (!categoryChosen) setCategory(lastCategoryOf(v, "", list) || guessCategory(v, list.categories));
+    // A guess only replaces the category when there is one: editing a letter never empties it.
+    const guess = lastCategoryOf(v, "", list) || guessCategory(v, list.categories);
+    if (!categoryChosen && guess) setCategory(guess);
   };
   const pick = (p: Payee) => {
     touched();
     setName(p.name);
     setVendorId(p.vendorId);
     setGstin(p.gstin);
-    if (!categoryChosen) setCategory(p.categoryId || lastCategoryOf(p.name, p.vendorId, list) || guessCategory(p.name, list.categories));
+    const guess = p.categoryId || lastCategoryOf(p.name, p.vendorId, list) || guessCategory(p.name, list.categories);
+    if (!categoryChosen && guess) setCategory(guess);
+    // The chip tapped goes away (its name is typed now), so focus returns to the field.
+    payeeInput.current?.focus();
   };
   const start = (): QuickStart => ({
     total, vendor_name: name, vendor_id: vendorId, vendor_gstin: gstin, category_id: category, expense_date: day, payment_mode: payMode,
@@ -160,7 +166,7 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore }: Props) {
           </FormField>
           <div className="grid gap-2">
             <FormField id="qa-payee" label="Who was paid" error={fields.vendor_name ?? fields.vendor_id}>
-              <Input {...fieldProps("qa-payee", fields.vendor_name ?? fields.vendor_id)} value={name} maxLength={120} autoComplete="off"
+              <Input ref={payeeInput} {...fieldProps("qa-payee", fields.vendor_name ?? fields.vendor_id)} value={name} maxLength={120} autoComplete="off"
                 onChange={(e) => typeName(e.target.value)} className="h-11 sm:h-9" />
             </FormField>
             {payees.length ? (

@@ -167,7 +167,7 @@ export function ExpensesView() {
   const [added, setAdded] = useState<Expense | null>(null);
   useEffect(() => {
     if (!added) return;
-    const t = window.setTimeout(() => setAdded(null), 8000);
+    const t = window.setTimeout(() => setAdded(null), 20000);
     return () => window.clearTimeout(t);
   }, [added]);
   const data = list.data;
@@ -209,16 +209,19 @@ export function ExpensesView() {
           )}
         </p>
       ) : null}
-      {added ? (
-        <p role="status" className="mb-4 flex flex-wrap items-center gap-x-3 border border-border bg-surface px-4 py-2 text-sm">
-          <span>
-            Added {formatPaise(added.total_paise)} to {added.vendor_name}.
-          </span>
-          <Button type="button" variant="link" className="h-11 px-0 sm:h-9" onClick={() => { setAdded(null); setOpen(added.id); }}>
-            Change it
-          </Button>
-        </p>
-      ) : null}
+      {/* Always there and filled when an expense is added, so screen readers say it. */}
+      <div role="status" aria-live="polite">
+        {added ? (
+          <p className="mb-4 flex flex-wrap items-center gap-x-3 border border-border bg-surface px-4 py-2 text-sm">
+            <span>
+              Added {formatPaise(added.total_paise)} to {added.vendor_name}.
+            </span>
+            <Button type="button" variant="link" className="h-11 px-0 sm:h-9" onClick={() => { setAdded(null); setOpen(added.id); }}>
+              Change it
+            </Button>
+          </p>
+        ) : null}
+      </div>
       <ChoiceToggle label="Show" options={VIEWS} value={view} onChange={(v) => go({ view: v === "expenses" ? "" : v, page: "" })} className="mb-4 max-w-xs" />
       {view === "balances" ? (
         <BalancesView mayRecord={mayAdd} />

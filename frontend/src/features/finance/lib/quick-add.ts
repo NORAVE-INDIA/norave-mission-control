@@ -13,9 +13,9 @@ const WORDS: [RegExp, string][] = [
   // Food before marketing, so "snacks for the shoot" is food.
   [/\b(lunch|dinner|breakfast|food|tea|chai|coffee|cafe|restaurant|swiggy|zomato|snacks?|samosa|sweets)\b/i, "Food and refreshments"],
   [/\b(ads?|instagram|facebook|meta|marketing|promotion|influencer|creator|shoot|photographer)\b/i, "Marketing"],
-  [/\b(taxi|cab|uber|ola|rapido|train|flight|bus|hotel|travel|fuel|petrol|diesel|toll|parking)\b/i, "Travel"],
+  [/\b(taxi|cab|uber|rapido|train|flight|hotel|travel|fuel|petrol|diesel|toll|parking)\b/i, "Travel"],
   [/\b(stationery|office|printer|paper|ink|chair|desk)\b/i, "Office"],
-  [/\b(ca|accountant|lawyer|legal|consultant|audit)\b/i, "Professional fees"],
+  [/\b(chartered accountant|accountant|lawyer|legal|consultant|audit)\b/i, "Professional fees"],
   [/\b(gst|trademark|filing|registration|government|govt|stamp|udyam|ip india)\b/i, "Government and filings"],
   [/\b(razorpay fee|amazon fee|marketplace|commission)\b/i, "Marketplace fees"],
   [/\b(leather|belts?|boots?|hats?|wallets?|samples?|stock|tannery|maker|karigar)\b/i, "Stock purchase"],
@@ -49,7 +49,8 @@ export function matchPayees(typed: string, list: Pick<ExpenseList, "vendors" | "
     out.push(p);
   };
   for (const v of list.vendors) add({ name: v.name, vendorId: v.id, gstin: v.gstin, categoryId: lastCategory.get(v.id) ?? "" });
-  for (const p of list.recent.payees) add({ name: p.name, vendorId: "", gstin: "", categoryId: p.category_id });
+  const gstinOf = new Map(list.vendors.map((v) => [v.id, v.gstin]));
+  for (const p of list.recent.payees) add({ name: p.name, vendorId: p.vendor_id, gstin: gstinOf.get(p.vendor_id) ?? "", categoryId: p.category_id });
   return out.slice(0, 5);
 }
 

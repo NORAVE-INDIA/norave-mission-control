@@ -644,7 +644,7 @@ SELECT vendor_name, vendor_id, category_id FROM (
          e.category_id::text AS category_id, e.created_at
   FROM finance.expenses e
   WHERE e.status = 'recorded' AND e.created_at > now() - interval '400 days'
-  ORDER BY lower(e.vendor_name), e.created_at DESC) r
+  ORDER BY lower(e.vendor_name), e.created_at DESC, e.id) r
 ORDER BY created_at DESC
 LIMIT 40
 `
