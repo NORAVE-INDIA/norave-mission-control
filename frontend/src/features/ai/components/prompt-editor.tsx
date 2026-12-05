@@ -122,7 +122,7 @@ export function PromptEditor({ id, value, vars, readOnly, invalid, onChange }: P
       ) : (
         <div className="min-h-48 border border-border bg-surface p-4 text-sm">
           {value.trim() ? <Markdown text={withUsual(value, vars)} /> : <p className="text-muted-foreground">No instructions yet.</p>}
-          <p className="mt-3 border-t border-border pt-2 text-xs text-muted-foreground">Variables are shown with their usual values, in bold.</p>
+          <p className="mt-3 border-t border-border pt-2 text-xs text-muted-foreground">Roughly as the bot reads it: variables are shown with their usual values, in bold.</p>
         </div>
       )}
       {strangers.length ? (

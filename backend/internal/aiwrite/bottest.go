@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -18,6 +19,9 @@ import (
 
 // The AI bots workbench (Phase D, Df): each bot's variables, and a test that runs a bot with the words in the box,
 // saved or not, on a real product, collection or field. Nothing is saved and nothing reaches the store.
+
+// digits is a variable's value: a number, as every variable now is a limit.
+var digits = regexp.MustCompile(`^[0-9]{1,5}$`)
 
 // BotVar is a variable a bot's words may hold, as {name}.
 type BotVar struct {
@@ -96,9 +100,17 @@ func BotTestRoutes(r chi.Router, w Writer, products, collections FactsOf) {
 		for _, v := range varsOf(key) {
 			known[v.Name] = true
 		}
+		vars := map[string]string{}
 		for name, v := range in.Vars {
-			if !known[name] || utf8.RuneCountInString(v) > 40 {
-				bad["vars"] = "Give each variable a short value."
+			v = strings.TrimSpace(v)
+			switch {
+			case !known[name]:
+				bad["vars"] = "That is not a variable of this bot."
+			case v == "": // empty: the real value is used
+			case !digits.MatchString(v):
+				bad["vars"] = "Give each variable a number, up to 5 digits."
+			default:
+				vars[name] = v
 			}
 		}
 		words := strings.HasPrefix(key, "words_")
@@ -108,8 +120,8 @@ func BotTestRoutes(r chi.Router, w Writer, products, collections FactsOf) {
 			bad["field"] = "Choose a field to try the words on."
 		case words && (strings.TrimSpace(in.Text) == "" || utf8.RuneCountInString(in.Text) > maxText):
 			bad["text"] = "Write the words to try the bot on."
-		case !words && in.ProductID == "" && in.CollectionID == "":
-			bad["sample"] = "Choose a product or a collection to try the bot on."
+		case !words && (in.ProductID == "") == (in.CollectionID == ""):
+			bad["sample"] = "Choose one product or one collection to try the bot on."
 		case key == "collection_seo" && in.CollectionID == "":
 			bad["sample"] = "Choose a collection: this bot writes for collections."
 		case key == "product_seo" && in.ProductID == "":
@@ -121,7 +133,7 @@ func BotTestRoutes(r chi.Router, w Writer, products, collections FactsOf) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 52*time.Second)
 		defer cancel()
-		trial := Trial{Prompt: prompt, Vars: in.Vars}
+		trial := Trial{Prompt: prompt, Vars: vars}
 		var out TestResult
 		var err error
 		if words {
@@ -146,6 +158,7 @@ func BotTestRoutes(r chi.Router, w Writer, products, collections FactsOf) {
 		}
 		switch {
 		case errors.Is(err, context.Canceled):
+			rw.WriteHeader(499) // the person left before the answer: nothing to send
 		case errors.Is(err, ErrNoKey), errors.Is(err, ErrRefusedKey):
 			httpapi.Error(rw, r, http.StatusConflict, "AI_NOT_READY", sentence(err), nil)
 		case errors.Is(err, ErrBusy), errors.Is(err, context.DeadlineExceeded):

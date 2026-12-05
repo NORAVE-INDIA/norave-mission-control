@@ -254,7 +254,7 @@ func TextRoutes(r chi.Router, w Writer) {
 		d, err := w.Text(ctx, f, in.Action, in.Text)
 		switch {
 		case errors.Is(err, context.Canceled):
-			return // the person left: nothing to answer
+			rw.WriteHeader(499) // the person left before the answer: nothing to send
 		case errors.Is(err, ErrNoKey), errors.Is(err, ErrRefusedKey):
 			httpapi.Error(rw, r, http.StatusConflict, "AI_NOT_READY", sentence(err), nil)
 		case errors.Is(err, ErrBusy), errors.Is(err, context.DeadlineExceeded):

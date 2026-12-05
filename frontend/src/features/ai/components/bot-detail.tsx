@@ -40,8 +40,8 @@ export function BotDetail({ botKey }: { botKey: string }) {
       ) : !bot ? (
         <p className="text-sm text-muted-foreground">There is no such bot. Choose one from AI bots.</p>
       ) : (
-        // Keyed by the saved words, so a save elsewhere starts the editor afresh.
-        <BotWorkbench key={`${bot.key}`} bot={bot} fields={data.fields} />
+        // One workbench per bot; a save elsewhere reaches it when nothing here is unsaved (see BotWorkbench).
+        <BotWorkbench key={bot.key} bot={bot} fields={data.fields} />
       )}
     </>
   );

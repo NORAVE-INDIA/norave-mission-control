@@ -59,7 +59,7 @@ describe("AI bots", () => {
     show(<BotDetail botKey="words_brief" />, [bot()]);
     await user.click(await screen.findByRole("radio", { name: "Preview" }));
     expect(screen.getByText("300")).toBeInTheDocument();
-    expect(screen.getByText("Variables are shown with their usual values, in bold.")).toBeInTheDocument();
+    expect(screen.getByText(/variables are shown with their usual values, in bold/)).toBeInTheDocument();
   });
 
   it("tests the unsaved words on a field's words and shows the answer with the rules check", async () => {
@@ -72,7 +72,7 @@ describe("AI bots", () => {
     expect(await screen.findByText("Made by hand.")).toBeInTheDocument();
     expect(screen.getByText("Keeps every house rule.")).toBeInTheDocument();
     expect(JSON.parse(String(calls.find((c) => c.init.method === "POST")?.init.body))).toEqual({
-      prompt: "Cut these words to {max} letters.", vars: { max: "300" }, field: "site.footer.note", text: "Every piece is made by hand.",
+      prompt: "Cut these words to {max} letters.", vars: {}, field: "site.footer.note", text: "Every piece is made by hand.",
     });
   });
 
