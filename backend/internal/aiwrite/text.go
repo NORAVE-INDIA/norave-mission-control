@@ -117,7 +117,17 @@ func CheckText(f Field, before, after string) []string {
 	if !sameSet(links(before), links(t)) {
 		out = append(out, "It changes the links that were in the words.")
 	}
-	return append(out, CheckWords(t)...)
+	// Only what the answer adds: a rule the person's own words already break (an email they wrote) is theirs to keep.
+	had := map[string]bool{}
+	for _, p := range CheckWords(before) {
+		had[p] = true
+	}
+	for _, p := range CheckWords(t) {
+		if !had[p] {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // links are the addresses in the words: Markdown links and bare web addresses.

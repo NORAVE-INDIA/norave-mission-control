@@ -56,4 +56,8 @@ func TestCheckWords(t *testing.T) {
 			t.Errorf("%q: %v, want a problem about %s", text, p, want)
 		}
 	}
+	// An email's domain is not the brand written plain.
+	if p := strings.Join(CheckWords("Write to hello@norave.in."), " "); strings.Contains(p, "accent") || !strings.Contains(p, "email") {
+		t.Errorf("an email address: %s", p)
+	}
 }
