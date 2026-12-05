@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 import { signatureSrc, useAddSignature, useSaveSeller, type Seller, type SellerInput, type SellerProfile } from "../api/seller";
 import { BUTTON, Field, Section } from "@/components/shared/form-bits";
-import { LabelRow, type Restore } from "@/components/shared/restore-default";
+import { LabelRow, restoreFor } from "@/components/shared/restore-default";
 import { SignaturePad } from "./signature-pad";
 
 function toInput(p: SellerProfile | null): SellerInput {
@@ -88,8 +88,7 @@ export function SellerForm({ seller, canManage, onSaved }: Props) {
   const busy = save.isPending;
   const locked = !canManage || busy;
   // Restore default for the words with a default, only for people who may change them (Phase D).
-  const restoreOf = (k: "terms" | "footer" | "signatory_title"): Restore | undefined =>
-    canManage && seller.defaults?.[k] ? { value: seller.defaults[k], current: v[k], onRestore: set(k), disabled: busy } : undefined;
+  const restoreOf = restoreFor(seller.defaults, v, (k, value) => set(k)(value), { canRestore: canManage, disabled: busy });
 
   const gstState = seller.states.find((s) => s.code === v.gstin.slice(0, 2));
   const prefix = v.series_prefix.trim().toUpperCase();
