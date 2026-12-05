@@ -3,7 +3,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,11 @@ export function AiWordsMenu({ label, ai }: { label: string; ai: AiWords }) {
   const reduce = useReducedMotion();
   const [before, setBefore] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  // The box's words now, read when the answer arrives: words typed while AI was writing are never overwritten.
+  const latest = useRef(ai.value);
+  useEffect(() => {
+    latest.current = ai.value;
+  });
   const ask = useMutation({
     mutationFn: (action: AiAction) => apiSend("POST", "/v1/ai/text", { field: ai.field, action, text: ai.value }, answerSchema, { timeoutMs: 55_000 }),
   });
@@ -46,6 +51,10 @@ export function AiWordsMenu({ label, ai }: { label: string; ai: AiWords }) {
     const was = ai.value;
     ask.mutate(action, {
       onSuccess: (d) => {
+        if (latest.current !== was) {
+          setNote("The words changed while AI was writing, so its answer was set aside.");
+          return;
+        }
         setBefore(was);
         ai.onChange(d.text);
         setNote(d.problems.length ? `Check before saving: ${d.problems.join(" ")}` : "A suggestion. Save keeps it.");

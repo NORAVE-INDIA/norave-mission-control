@@ -51,10 +51,13 @@ func Routes(r chi.Router, w Writer, products, collections FactsOf) {
 		}
 		httpapi.JSON(rw, http.StatusOK, map[string]bool{"ready": err == nil && key != ""})
 	})
-	limit := perPerson("That is a lot of drafts in a minute. Please wait a moment.")
-	edit.With(limit).Post("/products/{id}/seo-draft", draft(w, products))
-	edit.With(limit).Post("/collections/{id}/seo-draft", draft(w, collections))
+	edit.With(aiLimit).Post("/products/{id}/seo-draft", draft(w, products))
+	edit.With(aiLimit).Post("/collections/{id}/seo-draft", draft(w, collections))
 }
+
+// aiLimit is one count per person shared by every AI writing route (drafts and word help), so together they stay
+// within perMinute calls a minute.
+var aiLimit = perPerson("That is a lot of AI help in a minute. Please wait a moment.")
 
 // perPerson keeps each person to perMinute calls a minute on the routes it guards, so Groq's free allowance lasts the
 // day; tooMany is what they read when they go over.

@@ -56,4 +56,16 @@ describe("AI help on a field", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Shorter" }));
     expect(await screen.findByText("The AI button needs the Groq key in Integrations.")).toBeInTheDocument();
   });
+  it("sets the answer aside when the words changed while AI was writing", async () => {
+    const user = userEvent.setup();
+    let answer: (r: [number, unknown]) => void = () => {};
+    stubApi([(url, init) => (url.endsWith("/v1/ai/text") && init.method === "POST" ? new Promise((done) => (answer = done)) : undefined)]);
+    render(<Box start="Made by hand." />);
+    await user.click(screen.getByRole("button", { name: "AI help with Footer note" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Shorter" }));
+    await user.type(screen.getByLabelText("Footer note"), " In small batches.");
+    answer([200, { text: "Handmade." }]);
+    expect(await screen.findByText("The words changed while AI was writing, so its answer was set aside.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Footer note")).toHaveValue("Made by hand. In small batches.");
+  });
 });

@@ -18,7 +18,10 @@ func TestCheckText(t *testing.T) {
 	}{
 		{"fine", "Made in small batches.", "Made in small batches, each one numbered.", ""},
 		{"too long", "x", strings.Repeat("a", 101), "this field takes 100"},
-		{"a new link", "See [refunds](/pages/refunds).", "See [refunds](/pages/refunds) and [more](https://x.example).", "adds a link"},
+		{"a new link", "See [refunds](/pages/refunds).", "See [refunds](/pages/refunds) and [more](https://x.example).", "changes the links"},
+		{"a bare address", "Made by hand.", "Made by hand. See example.com/offer.", "changes the links"},
+		{"a dropped link", "See [refunds](/pages/refunds).", "Refunds are simple.", "changes the links"},
+		{"two lines on a one line field", "Made by hand.", "Made by hand.\nIn small batches.", "more than one line"},
 		{"a kept link", "See [refunds](/pages/refunds).", "Read [how refunds work](/pages/refunds).", ""},
 		{"a place", "Made by hand.", "Made by hand in Punjab.", "names a place"},
 		{"empty", "Words", "  ", "empty"},
@@ -35,6 +38,13 @@ func TestCheckText(t *testing.T) {
 	}
 	if p := CheckText(Fields["seller.footer"], "Thank you.", "Thank you.\nMade by hand."); len(p) == 0 {
 		t.Error("a second line on a one line field passed")
+	}
+	if p := CheckText(Fields["site.footer.note"], "Made by hand.", "Made by hand.\n\nIn small batches."); len(p) != 0 {
+		t.Errorf("a paragraph field refused two lines: %v", p)
+	}
+	// A plain field counts every letter, underscores and stars included.
+	if p := CheckText(Fields["site.notify.button"], "x", strings.Repeat("_", 31)); len(p) == 0 {
+		t.Error("31 underscores passed a 30 letter plain field")
 	}
 }
 

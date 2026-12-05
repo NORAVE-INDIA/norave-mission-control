@@ -35,7 +35,7 @@ type Field struct {
 	Max int
 	// Markdown fields keep their bold, italic and links.
 	Markdown bool
-	// Lines are kept for fields with more than one line (invoice terms).
+	// Lines says the field may have more than one line; every other field is one line.
 	Lines bool
 	Perm  auth.Permission
 }
@@ -44,22 +44,22 @@ type Field struct {
 var Fields = map[string]Field{
 	"site.brand.tagline":    {"the short line under the store's name in its logo", 40, false, false, auth.PermContentEdit},
 	"site.announcement":     {"the one line announcement bar across the top of every store page", 100, true, false, auth.PermContentEdit},
-	"site.notice":           {"the notice asking a new shopper to allow counting their visits", 300, true, false, auth.PermContentEdit},
+	"site.notice":           {"the notice asking a new shopper to allow counting their visits", 300, true, true, auth.PermContentEdit},
 	"site.notice.button":    {"the words on a button of the visit counting notice", 30, false, false, auth.PermContentEdit},
 	"site.notify.button":    {"the button on a product that is not open yet, to be told when it opens", 30, false, false, auth.PermContentEdit},
-	"site.notify.line":      {"the line under that button saying how the shopper's details are used", 300, true, false, auth.PermContentEdit},
+	"site.notify.line":      {"the line under that button saying how the shopper's details are used", 300, true, true, auth.PermContentEdit},
 	"site.notify.done":      {"the thank you line after a shopper joins the list", 120, false, false, auth.PermContentEdit},
-	"site.checkout.lede":    {"the line under the Checkout title", 200, true, false, auth.PermContentEdit},
+	"site.checkout.lede":    {"the line under the Checkout title", 200, true, true, auth.PermContentEdit},
 	"site.checkout.title":   {"the short title of a reassurance beside the Pay button", 40, false, false, auth.PermContentEdit},
-	"site.checkout.line":    {"the line under a reassurance beside the Pay button", 160, true, false, auth.PermContentEdit},
+	"site.checkout.line":    {"the line under a reassurance beside the Pay button", 160, true, true, auth.PermContentEdit},
 	"site.checkout.closing": {"a short closing line at checkout", 120, false, false, auth.PermContentEdit},
 	"site.home.eyebrow":     {"the small line above the home page headline", 40, true, false, auth.PermContentEdit},
 	"site.home.headline":    {"the home page headline", 120, true, false, auth.PermContentEdit},
-	"site.home.body":        {"the paragraph under the home page headline", 600, true, false, auth.PermContentEdit},
-	"site.footer.note":      {"the note in the store's footer", 300, true, false, auth.PermContentEdit},
+	"site.home.body":        {"the paragraph under the home page headline", 600, true, true, auth.PermContentEdit},
+	"site.footer.note":      {"the note in the store's footer", 300, true, true, auth.PermContentEdit},
 	"site.seo.description":  {"the store's description in search results and link previews, plain words only", 160, false, false, auth.PermContentEdit},
 	"site.mode.title":       {"the headline shoppers see while the store is closed", 80, true, false, auth.PermContentEdit},
-	"site.mode.body":        {"the message shoppers see while the store is closed", 300, true, false, auth.PermContentEdit},
+	"site.mode.body":        {"the message shoppers see while the store is closed", 300, true, true, auth.PermContentEdit},
 	"seller.terms":          {"the terms printed on every tax invoice; promise nothing new", 600, false, true, auth.PermSellerManage},
 	"seller.footer":         {"the one line footer printed on every tax invoice", 200, false, false, auth.PermSellerManage},
 	"catalog.description":   {"a product's or collection's description on its store page; never add a material, size or feature that is not in the words", 5000, false, true, auth.PermCatalogManage},
@@ -100,23 +100,44 @@ func CheckText(f Field, before, after string) []string {
 		return []string{"The answer is empty."}
 	}
 	var out []string
-	if n := utf8.RuneCountInString(visible(t)); n > f.Max {
+	letters := t
+	if f.Markdown {
+		letters = visible(t)
+	}
+	if n := utf8.RuneCountInString(letters); n > f.Max {
 		out = append(out, fmt.Sprintf("It has %d letters; this field takes %d.", n, f.Max))
 	}
-	if !f.Lines && !f.Markdown && strings.Contains(t, "\n") {
+	if !f.Lines && strings.Contains(t, "\n") {
 		out = append(out, "It has more than one line.")
 	}
-	had := map[string]bool{}
-	for _, m := range mdLink.FindAllStringSubmatch(before, -1) {
-		had[m[1]] = true
-	}
-	for _, m := range mdLink.FindAllStringSubmatch(t, -1) {
-		if !had[m[1]] {
-			out = append(out, "It adds a link that was not in the words.")
-			break
-		}
+	if !sameSet(links(before), links(t)) {
+		out = append(out, "It changes the links that were in the words.")
 	}
 	return append(out, CheckWords(t)...)
+}
+
+// links are the addresses in the words: Markdown links and bare web addresses.
+func links(s string) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range mdLink.FindAllStringSubmatch(s, -1) {
+		out[m[1]] = true
+	}
+	for _, m := range web.FindAllString(mdLink.ReplaceAllString(s, "]"), -1) {
+		out[strings.ToLower(m)] = true
+	}
+	return out
+}
+
+func sameSet(a, b map[string]bool) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k := range a {
+		if !b[k] {
+			return false
+		}
+	}
+	return true
 }
 
 // visible is the words a shopper reads: a Markdown link's words without its address, without bold and italic marks.
@@ -158,9 +179,12 @@ func (w Writer) Text(ctx context.Context, f Field, action, text string) (TextDra
 		msgs = append(msgs, message{Role: "assistant", Content: string(answer)},
 			message{Role: "user", Content: "That breaks these rules: " + strings.Join(problems, " ") + " Write it again, keeping every rule."})
 		again, err := w.textOnce(ctx, key, model, msgs)
-		if err != nil {
+		switch {
+		case err != nil && !errors.Is(err, ErrBadAnswer):
+			return TextDraft{}, err // busy, gone or out of time: the person keeps their words
+		case err != nil:
 			d.Problems = problems
-		} else {
+		default:
 			d = again
 			d.Problems = CheckText(f, text, d.Text)
 		}
@@ -186,12 +210,13 @@ const maxText = 6000
 
 // TextRoutes registers POST /ai/text for anyone signed in; the field decides who may use it.
 func TextRoutes(r chi.Router, w Writer) {
-	r.With(perPerson("That is a lot of AI help in a minute. Please wait a moment.")).Post("/ai/text", func(rw http.ResponseWriter, r *http.Request) {
+	r.With(aiLimit).Post("/ai/text", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Field  string `json:"field"`
 			Action string `json:"action"`
 			Text   string `json:"text"`
 		}
+		r.Body = http.MaxBytesReader(rw, r.Body, 32<<10)
 		if !httpapi.Decode(rw, r, &in) {
 			return
 		}
@@ -216,6 +241,8 @@ func TextRoutes(r chi.Router, w Writer) {
 		defer cancel()
 		d, err := w.Text(ctx, f, in.Action, in.Text)
 		switch {
+		case errors.Is(err, context.Canceled):
+			return // the person left: nothing to answer
 		case errors.Is(err, ErrNoKey), errors.Is(err, ErrRefusedKey):
 			httpapi.Error(rw, r, http.StatusConflict, "AI_NOT_READY", sentence(err), nil)
 		case errors.Is(err, ErrBusy), errors.Is(err, context.DeadlineExceeded):
