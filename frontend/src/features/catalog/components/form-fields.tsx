@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { Controller, useFormContext, type FieldValues, type Path } from "react-hook-form";
 
+import { useSession } from "@/features/auth/components/session-provider";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { PxSelect, type SelectOption as Option } from "@/components/shared/px-select";
 import { PriceInput } from "@/components/shared/price-input";
@@ -69,14 +70,23 @@ export function TextField<T extends FieldValues>({ name, label, hint, counter, i
   );
 }
 
-export function TextAreaField<T extends FieldValues>({ name, label, hint, counter, disabled, className, rows = 4 }: Base<T> & { counter?: number; rows?: number }) {
+export function TextAreaField<T extends FieldValues>({ name, label, hint, counter, disabled, className, rows = 4, aiField }: Base<T> & { counter?: number; rows?: number; aiField?: string }) {
   const id = useId();
+  // AI help (Phase D, De) for people who edit the catalog, on fields the server knows by aiField.
+  const editor = useSession().can("catalog.manage");
   return (
     <Controller
       control={useControl<T>()}
       name={name}
       render={({ field, fieldState }) => (
-        <FormField id={id} label={label} error={fieldState.error?.message} hint={helpLine(hint, counter, String(field.value ?? "").length)} className={className}>
+        <FormField
+          id={id}
+          label={label}
+          error={fieldState.error?.message}
+          hint={helpLine(hint, counter, String(field.value ?? "").length)}
+          className={className}
+          ai={aiField && editor ? { field: aiField, value: String(field.value ?? ""), onChange: field.onChange, disabled } : undefined}
+        >
           <Textarea {...fieldProps(id, fieldState.error?.message, !!(counter || hint))} ref={field.ref} name={field.name} rows={rows} disabled={disabled} value={String(field.value ?? "")} onBlur={field.onBlur} onChange={field.onChange} className="text-base sm:text-sm" />
         </FormField>
       )}

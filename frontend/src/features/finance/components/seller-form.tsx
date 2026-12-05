@@ -6,7 +6,6 @@ import { useId, useState } from "react";
 import { MediaPicker } from "@/components/shared/media-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useMediaAsset } from "@/features/media/api/hooks";
 import { ApiError, errorMessage } from "@/lib/api/client";
@@ -14,6 +13,8 @@ import { cn } from "@/lib/utils";
 
 import { signatureSrc, useAddSignature, useSaveSeller, type Seller, type SellerInput, type SellerProfile } from "../api/seller";
 import { BUTTON, Field, Section } from "@/components/shared/form-bits";
+import { aiFor } from "@/components/shared/ai-words";
+import { LabelRow, restoreFor } from "@/components/shared/restore-default";
 import { SignaturePad } from "./signature-pad";
 
 function toInput(p: SellerProfile | null): SellerInput {
@@ -87,6 +88,9 @@ export function SellerForm({ seller, canManage, onSaved }: Props) {
   };
   const busy = save.isPending;
   const locked = !canManage || busy;
+  // Restore default for the words with a default, only for people who may change them (Phase D).
+  const restoreOf = restoreFor(seller.defaults, v, (k, value) => set(k)(value), { canRestore: canManage, disabled: busy });
+  const aiOf = aiFor("seller", v, (k, value) => set(k)(value), { canEdit: canManage, disabled: busy });
 
   const gstState = seller.states.find((s) => s.code === v.gstin.slice(0, 2));
   const prefix = v.series_prefix.trim().toUpperCase();
@@ -178,7 +182,7 @@ export function SellerForm({ seller, canManage, onSaved }: Props) {
           </div>
           <div className="grid gap-x-4 md:grid-cols-2">
             <Field id={`${id}-sname`} label="Signed by" value={v.signatory_name} onChange={set("signatory_name")} error={errors.signatory_name} max={80} />
-            <Field id={`${id}-stitle`} label="Their title" value={v.signatory_title} onChange={set("signatory_title")} error={errors.signatory_title} max={60} />
+            <Field id={`${id}-stitle`} label="Their title" value={v.signatory_title} onChange={set("signatory_title")} error={errors.signatory_title} max={60} restore={restoreOf("signatory_title")} />
           </div>
         </Section>
 
@@ -194,11 +198,11 @@ export function SellerForm({ seller, canManage, onSaved }: Props) {
 
         <Section title="Words on the invoice" icon={Type}>
           <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-terms`}>Terms</Label>
+            <LabelRow htmlFor={`${id}-terms`} label="Terms" restore={restoreOf("terms")} ai={aiOf("terms")} />
             <Textarea id={`${id}-terms`} value={v.terms} maxLength={600} rows={4} onChange={(e) => set("terms")(e.target.value)} aria-invalid={!!errors.terms} />
             <p className={cn("text-xs", errors.terms ? "text-danger" : "text-muted-foreground")}>{errors.terms ?? `${v.terms.length} of 600. For example returns and exchange terms.`}</p>
           </div>
-          <Field id={`${id}-footer`} label="Footer line" value={v.footer} onChange={set("footer")} error={errors.footer} max={200} hint="Optional, one line, for example a thank you." />
+          <Field id={`${id}-footer`} label="Footer line" value={v.footer} onChange={set("footer")} error={errors.footer} max={200} hint="Optional, one line, for example a thank you." restore={restoreOf("footer")} ai={aiOf("footer")} />
         </Section>
       </fieldset>
 

@@ -44,7 +44,7 @@ func noRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
 
 // Get reads the page: the current details, the next invoice number and the history.
 func (s *Service) Get(ctx context.Context) (Seller, error) {
-	out := Seller{FY: gst.FinancialYear(s.now()), States: gst.States(), Versions: []Version{}}
+	out := Seller{FY: gst.FinancialYear(s.now()), States: gst.States(), Versions: []Version{}, Defaults: Defaults}
 	prefix := "NRV"
 	row, err := s.q.CurrentSellerProfile(ctx)
 	switch {

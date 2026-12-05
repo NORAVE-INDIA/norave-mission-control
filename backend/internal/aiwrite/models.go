@@ -254,9 +254,9 @@ func (m Models) try(ctx context.Context, job, key, model string) error {
 	case err == nil:
 		return nil
 	case errors.As(err, &refused):
-		if refused.Reason != "" {
-			cant += " Groq said: " + refused.Reason
-		}
+		// Groq's own reason is technical ("messages[0].content must be a string"): the log keeps it, the screen says
+		// what it means.
+		slog.InfoContext(ctx, "Groq refused the model it was asked to try", "model", model, "reason", refused.Reason)
 		return fieldProblem(cant)
 	case errors.Is(err, groq.ErrGone):
 		return fieldProblem("Groq does not offer this model now. Choose another.")
