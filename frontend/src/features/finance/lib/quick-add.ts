@@ -10,8 +10,9 @@ const WORDS: [RegExp, string][] = [
   [/\b(hosting|domain|software|aws|amazon web|google workspace|gsuite|vercel|github|cloudflare|neon|figma|canva|notion|subscription|app|saas)\b/i, "Software and tools"],
   [/\b(courier|shiprocket|delhivery|bluedart|dtdc|shipping|postage|speed post)\b/i, "Shipping"],
   [/\b(box|boxes|packaging|packing|tape|bubble|mailer|tissue|dust ?bag)\b/i, "Packaging"],
+  // Food before marketing, so "snacks for the shoot" is food.
+  [/\b(lunch|dinner|breakfast|food|tea|chai|coffee|cafe|restaurant|swiggy|zomato|snacks?|samosa|sweets)\b/i, "Food and refreshments"],
   [/\b(ads?|instagram|facebook|meta|marketing|promotion|influencer|creator|shoot|photographer)\b/i, "Marketing"],
-  [/\b(lunch|dinner|breakfast|food|tea|coffee|cafe|restaurant|swiggy|zomato|snacks?)\b/i, "Food and refreshments"],
   [/\b(taxi|cab|uber|ola|rapido|train|flight|bus|hotel|travel|fuel|petrol|diesel|toll|parking)\b/i, "Travel"],
   [/\b(stationery|office|printer|paper|ink|chair|desk)\b/i, "Office"],
   [/\b(ca|accountant|lawyer|legal|consultant|audit)\b/i, "Professional fees"],

@@ -86,6 +86,7 @@ describe("QuickAddSheet", () => {
   it("guesses a category from the words", () => {
     expect(guessCategory("Team lunch at the cafe", categories)).toBe("c-food");
     expect(guessCategory("Domain renewal", categories)).toBe("c-soft");
+    expect(guessCategory("Chai and snacks for the shoot", categories)).toBe("c-food");
     expect(guessCategory("Something else", categories)).toBe("");
   });
 });
