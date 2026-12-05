@@ -148,6 +148,7 @@ describe("People sentences", () => {
     expect(describeAudit({ ...row, action: "leads.exported", entity: "lead", after: { leads: 1 } })).toBe("Downloaded 1 lead");
     expect(describeAudit({ ...row, action: "leads.exported", entity: "lead", after: { leads: 40 } })).toBe("Downloaded 40 leads");
     expect(ACTION_OPTIONS.map((o) => o.value)).toContain("leads.exported");
+    expect(describeAudit({ ...row, action: "expenses.exported", entity: "expense", after: { month: "2026-12", expenses: 3 } })).toBe("Downloaded 3 expenses of December 2026");
   });
 
   it("reads an opened contact without showing it", () => {

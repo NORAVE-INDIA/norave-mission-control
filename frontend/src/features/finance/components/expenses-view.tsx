@@ -1,9 +1,10 @@
 "use client";
 
-import { Plus, ReceiptIndianRupee, Scale } from "lucide-react";
+import { Download, Plus, ReceiptIndianRupee, Scale } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { BarList, BarListSkeleton } from "@/components/charts/bar-list";
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { MonthStepper } from "@/components/shared/month-stepper";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
@@ -24,7 +25,7 @@ import { errorMessage } from "@/lib/api/client";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
-import { type Expense, type ExpenseLine, type ExpenseList, useExpense, useExpenses } from "../api/expenses";
+import { type Expense, type ExpenseLine, type ExpenseList, useDownloadExpenses, useExpense, useExpenses } from "../api/expenses";
 import { monthLabel, thisMonth } from "../lib/expense";
 import { BalancesView } from "./balances-view";
 import { ExpenseSheet, type QuickStart } from "./expense-sheet";
@@ -92,6 +93,46 @@ function MonthTiles({ list }: { list: ExpenseList }) {
   );
 }
 
+/**
+ * Where the month's money went (9e3): a bar per category, largest first; a bar shows that category's expenses (tap it
+ * again for every category). Download the month saves it as a spreadsheet file after a fresh code.
+ */
+function MonthSpread({ list, category, onPick }: { list: ExpenseList; category: string; onPick: (id: string) => void }) {
+  const download = useDownloadExpenses();
+  const m = list.month;
+  if (m.by_category.length === 0) return null;
+  return (
+    <section aria-labelledby="exp-where" className="mb-6 grid gap-2 border border-border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="exp-where" className="font-display text-lg">
+          Where it went in {monthLabel(m.month)}
+        </h2>
+        <Button type="button" variant="outline" className="h-11 gap-2 sm:h-9" disabled={download.isPending} onClick={() => download.mutate(m.month)}>
+          <Download aria-hidden strokeWidth={1.5} />
+          {download.isPending ? "Preparing" : "Download the month"}
+        </Button>
+      </div>
+      {download.error ? (
+        <p role="alert" className="text-sm text-danger">
+          {errorMessage(download.error)}
+        </p>
+      ) : null}
+      <BarList
+        label={`Spent by category in ${monthLabel(m.month)}`}
+        items={m.by_category.map((c) => ({
+          key: c.category_id,
+          label: c.name,
+          value: c.total_paise,
+          valueText: formatPaise(c.total_paise),
+          hint: c.expenses === 1 ? "1 expense" : `${c.expenses} expenses`,
+        }))}
+        selected={category || undefined}
+        onSelect={(id) => onPick(id === category ? "" : id)}
+      />
+    </section>
+  );
+}
+
 /** The page while it loads, in the shape it will have. */
 export function ExpensesSkeleton() {
   return (
@@ -100,6 +141,9 @@ export function ExpensesSkeleton() {
         {[0, 1, 2, 3].map((i) => (
           <KpiTileSkeleton key={i} />
         ))}
+      </div>
+      <div className="mb-6 border border-border p-4">
+        <BarListSkeleton />
       </div>
       <div className="border border-border">
         <EntityTableSkeleton columns={COLUMNS.length} />
@@ -242,6 +286,7 @@ export function ExpensesView() {
           ) : (
             <div className={cn("transition-opacity duration-150", list.isPlaceholderData && "opacity-60")}>
               <MonthTiles list={list.data} />
+              <MonthSpread list={list.data} category={category} onPick={(id) => go({ category: id, page: "" })} />
               <div className="mb-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_14rem_12rem] md:items-end">
                 <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search expenses" placeholder="Who was paid, bill or amount" className="min-w-0" />
                 <PxSelect

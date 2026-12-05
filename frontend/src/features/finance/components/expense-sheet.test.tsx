@@ -11,7 +11,7 @@ import { ExpenseSheet } from "./expense-sheet";
 const list: ExpenseList = {
   items: [],
   total: 0,
-  month: { month: "2026-12", total_paise: 0, gst_paise: 0, share_paise: 0, expenses: 0 },
+  month: { month: "2026-12", total_paise: 0, gst_paise: 0, share_paise: 0, expenses: 0, by_category: [] },
   categories: [{ id: "c1", name: "Software and tools", input_credit: "eligible" }],
   partners: [
     { id: "p-a", name: "Simran", share_bp: 5000, me: false },

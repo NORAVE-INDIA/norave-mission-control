@@ -40,7 +40,7 @@ const categories = [
 const list: ExpenseList = {
   items: [],
   total: 0,
-  month: { month: "2026-12", total_paise: 0, gst_paise: 0, share_paise: 0, expenses: 0 },
+  month: { month: "2026-12", total_paise: 0, gst_paise: 0, share_paise: 0, expenses: 0, by_category: [] },
   categories,
   partners: [
     { id: "p-a", name: "Simran", share_bp: 3334, me: true },

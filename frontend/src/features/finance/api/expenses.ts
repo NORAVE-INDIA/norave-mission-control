@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { uploadTicketSchema } from "@/features/media/api/schemas";
 import { putFile } from "@/features/media/lib/put-file";
-import { ApiError, apiGet, apiSend, apiUrl, noContent } from "@/lib/api/client";
+import { ApiError, apiDownload, apiGet, apiSend, apiUrl, noContent, saveDownload } from "@/lib/api/client";
 
 /** Expenses (Phase 9b): the company's costs, each split between the partners when saved and never removed. */
 
@@ -95,7 +95,10 @@ export type VendorPick = z.infer<typeof vendorPickSchema>;
 const listSchema = z.object({
   items: z.array(lineSchema),
   total: z.number(),
-  month: z.object({ month: z.string(), total_paise: z.number(), gst_paise: z.number(), share_paise: z.number().nullable(), expenses: z.number() }),
+  month: z.object({ month: z.string(), total_paise: z.number(), gst_paise: z.number(), share_paise: z.number().nullable(), expenses: z.number(),
+    /** The month's spend per category, largest first (9e3). */
+    by_category: z.array(z.object({ category_id: z.string(), name: z.string(), total_paise: z.number(), expenses: z.number() })),
+  }),
   categories: z.array(categorySchema),
   partners: z.array(partnerNowSchema),
   vendors: z.array(vendorPickSchema),
@@ -152,6 +155,11 @@ export const expenseKeys = {
   details: () => [...expenseKeys.all, "detail"] as const,
   detail: (id: string) => [...expenseKeys.details(), id] as const,
 };
+
+/** Saves a month of expenses as a file on this device (9e3). Asks for a fresh code first (the dialog opens by itself). */
+export function useDownloadExpenses() {
+  return useMutation({ mutationFn: async (month: string) => saveDownload(await apiDownload(`/v1/expenses/export?month=${encodeURIComponent(month)}`)) });
+}
 
 export function useExpenses(f: ExpenseFilters) {
   const qs = new URLSearchParams();
