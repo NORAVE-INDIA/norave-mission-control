@@ -152,7 +152,7 @@ func TestChosenModels(t *testing.T) {
 	if err := chosen("").Try(context.Background(), "k", "text/only"); !errors.As(err, &refused) || refused.Reason != "This model does not support image input." {
 		t.Fatalf("text only: %v", err)
 	}
-	if err := chosen("").Try(context.Background(), "k", "gone/y"); !errors.Is(err, ErrGone) {
+	if err := chosen("").Try(context.Background(), "k", "gone/y"); !errors.Is(err, groq.ErrGone) {
 		t.Fatalf("gone try: %v", err)
 	}
 }

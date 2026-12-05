@@ -258,7 +258,7 @@ func (m Models) try(ctx context.Context, job, key, model string) error {
 			cant += " Groq said: " + refused.Reason
 		}
 		return fieldProblem(cant)
-	case errors.Is(err, ErrGone), errors.Is(err, billread.ErrGone):
+	case errors.Is(err, groq.ErrGone):
 		return fieldProblem("Groq does not offer this model now. Choose another.")
 	case errors.Is(err, ErrBusy), errors.Is(err, billread.ErrBusy), errors.Is(err, context.DeadlineExceeded):
 		return &httpapi.Problem{Status: http.StatusServiceUnavailable, Code: "AI_BUSY", Message: "Groq is busy, so the model could not be tried. Try again in a minute."}

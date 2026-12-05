@@ -9,8 +9,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/groq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 )
 
 // modelGroq answers by the model asked for: gone models get 404, "plain/only" refuses the strict answer shape,
@@ -84,7 +86,7 @@ func TestTryNamesGroqsReasonAndGoneModels(t *testing.T) {
 		t.Fatalf("refused: %v", err)
 	}
 	// Trying a gone model never quietly tries the default instead.
-	if err := g.Try(context.Background(), "k", "gone/x"); !errors.Is(err, ErrGone) {
+	if err := g.Try(context.Background(), "k", "gone/x"); !errors.Is(err, groq.ErrGone) {
 		t.Fatalf("gone: %v", err)
 	}
 }
@@ -104,5 +106,16 @@ func TestNotForWords(t *testing.T) {
 		if notForWords.MatchString(id) != hidden {
 			t.Errorf("%s hidden %v", id, !hidden)
 		}
+	}
+}
+
+func TestASlowGroqReadsAsBusy(t *testing.T) {
+	srv, _ := modelGroq(t)
+	ctx, cancel := context.WithTimeout(context.Background(), -time.Second) // the deadline has passed
+	defer cancel()
+	err := Models{Writer: Groq{URL: srv.URL}}.try(ctx, PurposeWriting, "k", "any/model")
+	var problem *httpapi.Problem
+	if !errors.As(err, &problem) || problem.Status != http.StatusServiceUnavailable || problem.Code != "AI_BUSY" {
+		t.Fatalf("a passed deadline: %v", err)
 	}
 }

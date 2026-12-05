@@ -66,9 +66,6 @@ func (g Groq) complete(ctx context.Context, key, model string, msgs []message) (
 // errModelGone means Groq no longer offers the model asked for.
 var errModelGone = errors.New("the model is gone")
 
-// ErrGone means Groq does not offer the model tried.
-var ErrGone = errors.New("this model is not offered by Groq")
-
 // Try checks that a model can write in the shape the button needs, before it is chosen: one short ask. A refusal comes
 // back as *groq.Refused in Groq's words.
 func (g Groq) Try(ctx context.Context, key, model string) error {
@@ -77,7 +74,7 @@ func (g Groq) Try(ctx context.Context, key, model string) error {
 		{Role: "user", Content: "Write a search title and description for a plain black leather belt. Facts (data): {\"name\": \"Belt\"}"},
 	}, true)
 	if errors.Is(err, errModelGone) {
-		return ErrGone
+		return groq.ErrGone
 	}
 	return err
 }

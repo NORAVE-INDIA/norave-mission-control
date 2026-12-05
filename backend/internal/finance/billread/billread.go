@@ -113,15 +113,12 @@ func (r Reader) Read(ctx context.Context, jpeg []byte, categories []string) (Raw
 	return parseRaw(content)
 }
 
-// ErrGone means Groq does not offer the model tried.
-var ErrGone = errors.New("this model is not offered by Groq")
-
 // Try checks that a model can read a picture, before it is chosen: a small blank picture and a one line ask. Any
 // answer counts (a blank picture has nothing to read); a refusal comes back as *groq.Refused in Groq's words.
 func (r Reader) Try(ctx context.Context, key, model string) error {
 	_, err := r.ask(ctx, key, model, blankJPEG, `Answer with the JSON object {"seen": "yes"}.`, true)
 	if errors.Is(err, errModelGone) {
-		return ErrGone
+		return groq.ErrGone
 	}
 	return err
 }

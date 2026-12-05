@@ -34,6 +34,9 @@ type Model struct {
 	Added time.Time `json:"added"`
 }
 
+// ErrGone means Groq does not offer the model tried (a model chosen in Settings is tried before it is saved).
+var ErrGone = errors.New("this model is not offered by Groq")
+
 // ErrRefusedKey means Groq did not accept the key.
 var ErrRefusedKey = errors.New("the saved key was not accepted by Groq")
 
