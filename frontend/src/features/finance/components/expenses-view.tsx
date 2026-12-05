@@ -24,10 +24,11 @@ import { errorMessage } from "@/lib/api/client";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
-import { type ExpenseLine, type ExpenseList, useExpense, useExpenses } from "../api/expenses";
+import { type Expense, type ExpenseLine, type ExpenseList, useExpense, useExpenses } from "../api/expenses";
 import { monthLabel, thisMonth } from "../lib/expense";
 import { BalancesView } from "./balances-view";
-import { ExpenseSheet } from "./expense-sheet";
+import { ExpenseSheet, type QuickStart } from "./expense-sheet";
+import { QuickAddSheet } from "./quick-add-sheet";
 
 const VIEWS = [
   { value: "expenses", label: "Expenses", icon: ReceiptIndianRupee },
@@ -160,6 +161,15 @@ export function ExpensesView() {
   const view = params.get("view") === "balances" ? "balances" : "expenses";
   const list = useExpenses({ month, category, partner, q, page, size });
   const [making, setMaking] = useState(0);
+  // Quick add first (9e1); More details opens the full form with what was typed.
+  const [quick, setQuick] = useState(false);
+  const [start, setStart] = useState<QuickStart | undefined>(undefined);
+  const [added, setAdded] = useState<Expense | null>(null);
+  useEffect(() => {
+    if (!added) return;
+    const t = window.setTimeout(() => setAdded(null), 8000);
+    return () => window.clearTimeout(t);
+  }, [added]);
   const data = list.data;
   const filtered = Boolean(category || partner || q);
   const setOpen = (id: string | null) => go({ expense: id ?? "" });
@@ -179,7 +189,7 @@ export function ExpensesView() {
           <div className="flex flex-wrap items-center gap-2">
             <MarkAllSeen tab="/expenses" />
             {mayAdd ? (
-              <Button type="button" className="h-11 gap-2 sm:h-9" disabled={!data || noPartners} onClick={() => setMaking((n) => n + 1)}>
+              <Button type="button" className="h-11 gap-2 sm:h-9" disabled={!data || noPartners} onClick={() => { setAdded(null); setQuick(true); }}>
                 <Plus aria-hidden strokeWidth={1.5} />
                 New expense
               </Button>
@@ -197,6 +207,16 @@ export function ExpensesView() {
           ) : (
             "The owner chooses them on Partners."
           )}
+        </p>
+      ) : null}
+      {added ? (
+        <p role="status" className="mb-4 flex flex-wrap items-center gap-x-3 border border-border bg-surface px-4 py-2 text-sm">
+          <span>
+            Added {formatPaise(added.total_paise)} to {added.vendor_name}.
+          </span>
+          <Button type="button" variant="link" className="h-11 px-0 sm:h-9" onClick={() => { setAdded(null); setOpen(added.id); }}>
+            Change it
+          </Button>
         </p>
       ) : null}
       <ChoiceToggle label="Show" options={VIEWS} value={view} onChange={(v) => go({ view: v === "expenses" ? "" : v, page: "" })} className="mb-4 max-w-xs" />
@@ -257,7 +277,17 @@ export function ExpensesView() {
         </>
       )}
       {open && data ? <OpenExpense id={open} list={data} onClose={() => setOpen(null)} onOpen={setOpen} /> : null}
-      {making > 0 && data ? <ExpenseSheet key={`new-${making}`} expense={null} list={data} open onOpenChange={(o) => !o && setMaking(0)} onOpenOther={(id) => { setMaking(0); setOpen(id); }} /> : null}
+      {quick && data ? (
+        <QuickAddSheet
+          list={data}
+          onClose={() => setQuick(false)}
+          onAdded={(x) => { setQuick(false); setAdded(x); }}
+          onMore={(s) => { setQuick(false); setStart(s); setMaking((n) => n + 1); }}
+        />
+      ) : null}
+      {making > 0 && data ? (
+        <ExpenseSheet key={`new-${making}`} expense={null} list={data} start={start} open onOpenChange={(o) => !o && setMaking(0)} onOpenOther={(id) => { setMaking(0); setOpen(id); }} />
+      ) : null}
     </>
   );
 }

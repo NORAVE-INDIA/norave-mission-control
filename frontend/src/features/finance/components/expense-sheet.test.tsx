@@ -18,6 +18,7 @@ const list: ExpenseList = {
     { id: "p-b", name: "Akash", share_bp: 5000, me: true },
   ],
   vendors: [{ id: "v1", name: "Agra Leather Works", gstin: "09AAGCP2846L1ZY" }],
+  recent: { payees: [], payment_mode: "" },
   revision: 7,
   equal: true,
 };

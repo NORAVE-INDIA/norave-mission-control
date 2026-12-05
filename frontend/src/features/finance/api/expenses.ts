@@ -99,6 +99,8 @@ const listSchema = z.object({
   categories: z.array(categorySchema),
   partners: z.array(partnerNowSchema),
   vendors: z.array(vendorPickSchema),
+  /** Quick add (9e1): the last payees with their last category, and how the person asking paid last. */
+  recent: z.object({ payees: z.array(z.object({ name: z.string(), vendor_id: z.string(), category_id: z.string() })), payment_mode: z.string() }),
   revision: z.number(),
   equal: z.boolean(),
 });

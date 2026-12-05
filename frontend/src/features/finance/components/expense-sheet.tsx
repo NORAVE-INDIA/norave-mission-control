@@ -125,14 +125,19 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   /** Opens another expense, the one a bill is already saved as. */
   onOpenOther: (id: string) => void;
+  /** What Quick add (9e1) already has, for a new expense opened with More details. */
+  start?: QuickStart;
 };
+
+/** The fields Quick add fills, carried into the full form. */
+export type QuickStart = Partial<Pick<Draft, "expense_date" | "vendor_name" | "vendor_gstin" | "vendor_id" | "category_id" | "description" | "payment_mode" | "paid_by" | "paid_by_partner" | "total">>;
 
 /**
  * One expense (Phase 9b): when, who was paid, the bill's GST, who paid it and how it splits between the partners, with
  * each part shown as it will be saved. A partner without money rights changes only the expenses they added or paid.
  */
-export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }: Props) {
-  const [draft, setDraft] = useState<Draft>(() => draftOf(expense, list));
+export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther, start }: Props) {
+  const [draft, setDraft] = useState<Draft>(() => ({ ...draftOf(expense, list), ...(expense ? {} : start) }));
   const [deleting, setDeleting] = useState(false);
   const [reason, setReason] = useState("");
   // Bills added for this save (checked and waiting) and saved bills to take off (9c).
