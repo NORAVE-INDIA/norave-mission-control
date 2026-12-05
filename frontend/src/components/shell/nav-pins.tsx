@@ -6,27 +6,26 @@ import { SidebarMenuAction } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 
 /**
- * Pinned pages: the pin beside a menu item. Adapted from chatcn's Pin drop (21st.dev), rebuilt with Motion: pinning drops
- * the pin in point first and tilted, landing with a small squash as it fills; unpinning plucks it out. Unpinned, it waits
- * as an outline that shows on hover or focus on a computer; on a phone (no hover) only the open page and pinned items
- * show it, so a tap at a row's edge never pins by accident.
+ * Pinned pages: the pin beside a menu item. Adapted from chatcn's Pin drop (21st.dev), rebuilt with Motion. Unpinned it
+ * stands straight, an outline that shows on hover or focus on a computer; pinning tips it over into a lean with a small
+ * press as it fills, while the row travels up to Pinned; unpinning stands it back up. On a phone (no hover) only the open
+ * page and pinned items show it, so a tap at a row's edge never pins by accident.
  */
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
-const EASE_IN_OUT = [0.77, 0, 0.175, 1] as const;
-/** The pin leans slightly, as a pin pushed into a board does (owner, 5 Dec 2026). */
+/** A pinned pin leans, as a pin pushed into a board does; an unpinned one stands straight (owner, 5 Dec 2026). */
 const LEAN = 35;
-const REST = { x: 0, y: 0, rotate: LEAN, scaleX: 1, scaleY: 1, opacity: 1 };
-const DROP: TargetAndTransition = {
-  x: [5, 0, 0],
-  y: [-12, 0, 0],
-  rotate: [LEAN + 35, LEAN, LEAN],
-  scaleX: [1, 1.08, 1],
-  scaleY: [1, 0.86, 1],
-  opacity: [0, 1, 1],
-  transition: { duration: 0.38, times: [0, 0.62, 1], ease: EASE_OUT },
+const rest = (pinned: boolean) => ({ x: 0, y: 0, rotate: pinned ? LEAN : 0, scaleX: 1, scaleY: 1, opacity: 1 });
+/** Pinning: the straight pin tips over into its lean with a small press, while the row travels up to Pinned. */
+const TIP: TargetAndTransition = {
+  rotate: [0, LEAN + 10, LEAN],
+  y: [0, 1.5, 0],
+  scaleX: [1, 1.06, 1],
+  scaleY: [1, 0.88, 1],
+  transition: { duration: 0.38, times: [0, 0.6, 1], ease: EASE_OUT },
 };
-const PLUCK: TargetAndTransition = { x: [0, 4], y: [0, -10], rotate: [LEAN, LEAN + 28], opacity: [1, 0], transition: { duration: 0.26, ease: EASE_IN_OUT } };
+/** Unpinning: it stands back up as the row goes home. */
+const STRAIGHTEN: TargetAndTransition = { rotate: [LEAN, -6, 0], transition: { duration: 0.32, times: [0, 0.65, 1], ease: EASE_OUT } };
 
 /** Hidden until the row is hovered or focused, on devices that hover; never in the way of a tap. */
 const UNTIL_HOVER =
@@ -74,7 +73,7 @@ export function PinButton({ title, href, pinned, lit, full, play, onToggle }: Pr
         strokeWidth={1.6}
         strokeLinecap="round"
         strokeLinejoin="round"
-        animate={reduce || !play ? REST : play === "in" ? DROP : PLUCK}
+        animate={reduce || !play ? rest(pinned) : play === "in" ? TIP : STRAIGHTEN}
       >
         <path d="M9 3.5h6l-1 6 3.5 3v2H6.5v-2l3.5-3z" className={cn("transition-[fill] duration-200", pinned ? "fill-current" : "fill-transparent")} />
         <path d="M12 14.5V21" />
