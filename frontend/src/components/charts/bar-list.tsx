@@ -41,7 +41,7 @@ export function BarList({ label, items, selected, onSelect, className }: Props) 
               aria-label={[it.label, it.valueText, it.hint].filter(Boolean).join(", ")}
               onClick={() => onSelect(it.key)}
               className={cn(
-                "grid min-h-11 w-full gap-1.5 py-1.5 text-left text-sm outline-none transition-opacity duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+                "grid min-h-11 w-full gap-1.5 py-1.5 text-left text-sm outline-none transition-opacity duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background",
                 selected && !on && "opacity-45",
               )}
             >
