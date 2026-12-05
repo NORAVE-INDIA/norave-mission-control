@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -157,4 +158,21 @@ func BotTestRoutes(r chi.Router, w Writer, products, collections FactsOf) {
 			httpapi.JSON(rw, http.StatusOK, out)
 		}
 	})
+}
+
+// FieldInfo is a field with word help, for the word bots' Test.
+type FieldInfo struct {
+	Key  string `json:"key"`
+	What string `json:"what"`
+	Max  int    `json:"max"`
+}
+
+// fieldList is every field with word help, by key.
+func fieldList() []FieldInfo {
+	out := make([]FieldInfo, 0, len(Fields))
+	for k, f := range Fields {
+		out = append(out, FieldInfo{Key: k, What: f.What, Max: f.Max})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out
 }

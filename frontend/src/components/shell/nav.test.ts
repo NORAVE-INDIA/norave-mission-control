@@ -17,6 +17,7 @@ describe("activeHref", () => {
 
   it("lights Seller details, not Invoices, on the seller page; Invoices on its own pages", () => {
     expect(activeHref(HREFS, "/invoices/seller", "")).toBe("/invoices/seller");
+    expect(activeHref([...HREFS, "/ai-bots"], "/ai-bots/words_brief", "")).toBe("/ai-bots"); // a bot page lights AI bots
     expect(activeHref(HREFS, "/invoices/gst-returns", "")).toBe("/invoices/gst-returns");
     expect(activeHref(HREFS, "/invoices", "")).toBe("/invoices");
     expect(activeHref(HREFS, "/invoices/123", "")).toBe("/invoices");

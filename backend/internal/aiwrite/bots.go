@@ -126,7 +126,7 @@ func BotRoutes(r chi.Router, b Bots) {
 				Edited: row.Prompt != builtins[row.BotKey].prompt, UpdatedAt: row.UpdatedAt.UTC(), UpdatedBy: row.UpdatedByName,
 				CanEdit: p != nil && auth.Can(p.Role, auth.PermAIManage)})
 		}
-		httpapi.JSON(w, http.StatusOK, map[string]any{"items": out})
+		httpapi.JSON(w, http.StatusOK, map[string]any{"items": out, "fields": fieldList()})
 	})
 	r.With(auth.Require(auth.PermAIManage)).Patch("/ai/bots/{key}", func(w http.ResponseWriter, r *http.Request) {
 		key := chi.URLParam(r, "key")
