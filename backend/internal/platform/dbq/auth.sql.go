@@ -411,7 +411,7 @@ func (q *Queries) GetPasswordResetByHash(ctx context.Context, tokenHash []byte) 
 
 const getSessionByHash = `-- name: GetSessionByHash :one
 SELECT s.id AS session_id, s.created_at, s.last_seen_at, s.expires_at, s.step_up_at, s.revoked_at,
-       u.id AS staff_id, u.full_name, u.email, u.role, u.status, u.avatar_key, u.two_factor_on,
+       u.id AS staff_id, u.full_name, u.email, u.role, u.status, u.avatar_key, u.two_factor_on, u.nav_pins,
        -- A partner (Phase 9) sees and adds expenses whatever their role; read on every request, so never stale.
        EXISTS (SELECT 1 FROM finance.partners p WHERE p.staff_user_id = u.id AND p.active)::bool AS partner
 FROM admin.sessions s
@@ -433,6 +433,7 @@ type GetSessionByHashRow struct {
 	Status      string     `json:"status"`
 	AvatarKey   *string    `json:"avatar_key"`
 	TwoFactorOn bool       `json:"two_factor_on"`
+	NavPins     []string   `json:"nav_pins"`
 	Partner     bool       `json:"partner"`
 }
 
@@ -453,13 +454,14 @@ func (q *Queries) GetSessionByHash(ctx context.Context, tokenHash []byte) (GetSe
 		&i.Status,
 		&i.AvatarKey,
 		&i.TwoFactorOn,
+		&i.NavPins,
 		&i.Partner,
 	)
 	return i, err
 }
 
 const getStaffByEmail = `-- name: GetStaffByEmail :one
-SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at, avatar_key, two_factor_on, order_alerts FROM admin.staff_users WHERE email = $1
+SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at, avatar_key, two_factor_on, order_alerts, nav_pins FROM admin.staff_users WHERE email = $1
 `
 
 func (q *Queries) GetStaffByEmail(ctx context.Context, email string) (AdminStaffUser, error) {
@@ -486,12 +488,13 @@ func (q *Queries) GetStaffByEmail(ctx context.Context, email string) (AdminStaff
 		&i.AvatarKey,
 		&i.TwoFactorOn,
 		&i.OrderAlerts,
+		&i.NavPins,
 	)
 	return i, err
 }
 
 const getStaffByID = `-- name: GetStaffByID :one
-SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at, avatar_key, two_factor_on, order_alerts FROM admin.staff_users WHERE id = $1
+SELECT id, email, full_name, role, status, created_at, updated_at, password_hash, totp_secret_enc, totp_nonce, totp_enabled_at, totp_last_step, failed_logins, locked_until, last_login_at, password_changed_at, disabled_at, avatar_key, two_factor_on, order_alerts, nav_pins FROM admin.staff_users WHERE id = $1
 `
 
 func (q *Queries) GetStaffByID(ctx context.Context, id string) (AdminStaffUser, error) {
@@ -518,6 +521,7 @@ func (q *Queries) GetStaffByID(ctx context.Context, id string) (AdminStaffUser, 
 		&i.AvatarKey,
 		&i.TwoFactorOn,
 		&i.OrderAlerts,
+		&i.NavPins,
 	)
 	return i, err
 }
@@ -887,6 +891,23 @@ func (q *Queries) RevokeSessionsForStaff(ctx context.Context, arg RevokeSessions
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const saveNavPins = `-- name: SaveNavPins :one
+UPDATE admin.staff_users SET nav_pins = $1::text[] WHERE id = $2::uuid RETURNING nav_pins
+`
+
+type SaveNavPinsParams struct {
+	Pins []string `json:"pins"`
+	ID   string   `json:"id"`
+}
+
+// The person's own pinned menu items (Pinned pages), replaced whole.
+func (q *Queries) SaveNavPins(ctx context.Context, arg SaveNavPinsParams) ([]string, error) {
+	row := q.db.QueryRow(ctx, saveNavPins, arg.Pins, arg.ID)
+	var nav_pins []string
+	err := row.Scan(&nav_pins)
+	return nav_pins, err
 }
 
 const setSessionStepUp = `-- name: SetSessionStepUp :exec

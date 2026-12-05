@@ -27,6 +27,8 @@ type Principal struct {
 	// Partner is true while the person is one of the company's partners (Phase 9): read with the session on every
 	// request, it adds the rights to expenses whatever their role (Allowed).
 	Partner bool
+	// Pins are the menu items the person pinned, in order (Pinned pages): how their own menu looks.
+	Pins []string
 }
 
 // May reports whether the person may do perm, by their role or as a partner.

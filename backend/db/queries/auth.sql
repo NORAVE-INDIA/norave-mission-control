@@ -132,7 +132,7 @@ RETURNING id;
 
 -- name: GetSessionByHash :one
 SELECT s.id AS session_id, s.created_at, s.last_seen_at, s.expires_at, s.step_up_at, s.revoked_at,
-       u.id AS staff_id, u.full_name, u.email, u.role, u.status, u.avatar_key, u.two_factor_on,
+       u.id AS staff_id, u.full_name, u.email, u.role, u.status, u.avatar_key, u.two_factor_on, u.nav_pins,
        -- A partner (Phase 9) sees and adds expenses whatever their role; read on every request, so never stale.
        EXISTS (SELECT 1 FROM finance.partners p WHERE p.staff_user_id = u.id AND p.active)::bool AS partner
 FROM admin.sessions s
@@ -274,3 +274,7 @@ WHERE id = sqlc.arg(id) AND failed_logins >= sqlc.arg(max_failures)::int
 UPDATE admin.sign_in_tries SET failed = 0, locked_until = sqlc.arg(lock_until)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
 WHERE staff_id = sqlc.arg(staff_id) AND addr_hash = sqlc.arg(addr_hash) AND failed >= sqlc.arg(max_failures)::int
   AND (locked_until IS NULL OR locked_until <= sqlc.arg(now)::timestamptz);
+
+-- name: SaveNavPins :one
+-- The person's own pinned menu items (Pinned pages), replaced whole.
+UPDATE admin.staff_users SET nav_pins = sqlc.arg(pins)::text[] WHERE id = sqlc.arg(id)::uuid RETURNING nav_pins;

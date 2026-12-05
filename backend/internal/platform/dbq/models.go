@@ -134,6 +134,7 @@ type AdminStaffUser struct {
 	AvatarKey         *string    `json:"avatar_key"`
 	TwoFactorOn       bool       `json:"two_factor_on"`
 	OrderAlerts       *bool      `json:"order_alerts"`
+	NavPins           []string   `json:"nav_pins"`
 }
 
 type AnalyticsDailyRollup struct {
