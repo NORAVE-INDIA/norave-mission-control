@@ -89,7 +89,9 @@ type Bot struct {
 	Description string `json:"description"`
 	Prompt      string `json:"prompt"`
 	// Builtin is the words it started with, which Restore default puts back (Phase D).
-	Builtin   string    `json:"builtin"`
+	Builtin string `json:"builtin"`
+	// Vars are the variables its words may hold (Phase D, Df).
+	Vars      []BotVar  `json:"vars"`
 	Enabled   bool      `json:"enabled"`
 	Edited    bool      `json:"edited"` // differs from the built-in words
 	UpdatedAt time.Time `json:"updated_at"`
@@ -120,11 +122,11 @@ func BotRoutes(r chi.Router, b Bots) {
 			if _, known := builtins[row.BotKey]; !known {
 				continue // a bot a later release dropped: nothing uses it any more
 			}
-			out = append(out, Bot{Key: row.BotKey, Name: row.Name, Description: row.Description, Prompt: row.Prompt, Builtin: builtins[row.BotKey].prompt, Enabled: row.Enabled,
+			out = append(out, Bot{Key: row.BotKey, Name: row.Name, Description: row.Description, Prompt: row.Prompt, Builtin: builtins[row.BotKey].prompt, Vars: varsOf(row.BotKey), Enabled: row.Enabled,
 				Edited: row.Prompt != builtins[row.BotKey].prompt, UpdatedAt: row.UpdatedAt.UTC(), UpdatedBy: row.UpdatedByName,
 				CanEdit: p != nil && auth.Can(p.Role, auth.PermAIManage)})
 		}
-		httpapi.JSON(w, http.StatusOK, map[string]any{"items": out})
+		httpapi.JSON(w, http.StatusOK, map[string]any{"items": out, "fields": fieldList()})
 	})
 	r.With(auth.Require(auth.PermAIManage)).Patch("/ai/bots/{key}", func(w http.ResponseWriter, r *http.Request) {
 		key := chi.URLParam(r, "key")
@@ -183,7 +185,7 @@ func BotRoutes(r chi.Router, b Bots) {
 			httpapi.Fail(w, r, err)
 			return
 		}
-		httpapi.JSON(w, http.StatusOK, Bot{Key: saved.BotKey, Name: saved.Name, Description: saved.Description, Prompt: saved.Prompt, Builtin: built.prompt, Enabled: saved.Enabled,
+		httpapi.JSON(w, http.StatusOK, Bot{Key: saved.BotKey, Name: saved.Name, Description: saved.Description, Prompt: saved.Prompt, Builtin: built.prompt, Vars: varsOf(saved.BotKey), Enabled: saved.Enabled,
 			Edited: saved.Prompt != built.prompt, UpdatedAt: saved.UpdatedAt.UTC(), UpdatedBy: p.FullName, CanEdit: true})
 	})
 }
