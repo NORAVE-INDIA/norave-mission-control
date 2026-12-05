@@ -29,7 +29,7 @@ func IsLongRoute(r *http.Request) bool {
 	p := r.URL.Path
 	switch r.Method {
 	case http.MethodPost:
-		return p == "/v1/ai/text" || ((strings.HasPrefix(p, "/v1/products/") || strings.HasPrefix(p, "/v1/collections/")) && strings.HasSuffix(p, "/seo-draft")) ||
+		return p == "/v1/ai/text" || (strings.HasPrefix(p, "/v1/ai/bots/") && strings.HasSuffix(p, "/test")) || ((strings.HasPrefix(p, "/v1/products/") || strings.HasPrefix(p, "/v1/collections/")) && strings.HasSuffix(p, "/seo-draft")) ||
 			(strings.HasPrefix(p, "/v1/expenses/bills/") && strings.HasSuffix(p, "/read"))
 	case http.MethodPut:
 		return strings.HasPrefix(p, "/v1/ai/models/")

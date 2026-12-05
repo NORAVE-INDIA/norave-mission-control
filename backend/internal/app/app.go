@@ -336,6 +336,20 @@ func Wire(deps *httpapi.Deps, p Params) {
 			words.Groq.URL = p.GroqURL + "/chat/completions"
 		}
 		aiwrite.TextRoutes(r, words)
+		// Testing a bot reads a product or collection as it is, editable or not: nothing is saved.
+		aiwrite.BotTestRoutes(r, words, func(ctx context.Context, id string) (aiwrite.Facts, error) {
+			pr, err := catalogSvc.GetProduct(ctx, id)
+			if err != nil {
+				return aiwrite.Facts{}, err
+			}
+			return productFacts(pr), nil
+		}, func(ctx context.Context, id string) (aiwrite.Facts, error) {
+			c, err := catalogSvc.GetCollection(ctx, id)
+			if err != nil {
+				return aiwrite.Facts{}, err
+			}
+			return collectionFacts(c), nil
+		})
 		models := aiwrite.Models{DB: p.Pool, Key: groqKey(p.Pool, cfg), Reader: billReader(p.Pool, cfg)}
 		if p.GroqURL != "" {
 			models.ListURL, models.Writer.URL, models.Reader.URL = p.GroqURL+"/models", p.GroqURL+"/chat/completions", p.GroqURL+"/chat/completions"
