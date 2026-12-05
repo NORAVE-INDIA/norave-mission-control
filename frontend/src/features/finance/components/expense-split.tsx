@@ -1,5 +1,6 @@
 "use client";
 
+import { IndianRupee, Percent, Users } from "lucide-react";
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { Input } from "@/components/ui/input";
 import { formatPaise, parseRupees } from "@/lib/money";
@@ -8,9 +9,9 @@ import type { SplitMode } from "../api/expenses";
 import { type SplitPerson, splitPreview } from "../lib/expense";
 
 const MODES = [
-  { value: "shares", label: "By shares" },
-  { value: "percent", label: "By percent" },
-  { value: "amount", label: "By amount" },
+  { value: "shares", label: "Shares", icon: Users },
+  { value: "percent", label: "Percent", icon: Percent },
+  { value: "amount", label: "Amount", icon: IndianRupee },
 ] as const;
 
 /** A typed percent ("33.34") in basis points, or null when it is not one. */
@@ -56,7 +57,7 @@ export function ExpenseSplit({ total, mode, onMode, people, sharesNote, typed, o
   return (
     <fieldset className="grid gap-3" disabled={disabled}>
       <legend className="mb-2 text-sm">Split between the partners</legend>
-      <ChoiceToggle label="How to split it" options={MODES} value={mode} onChange={onMode} className="grid-cols-3" itemClassName="px-3" />
+      <ChoiceToggle label="How to split it" options={MODES} value={mode} onChange={onMode} className="flex w-full" itemClassName="grow whitespace-nowrap px-3" />
       {mode === "shares" && people.length > 0 ? <p className="text-xs text-muted-foreground">{sharesNote}</p> : null}
       <ul className="grid gap-1" aria-label="Each partner's part">
         {people.map((p, i) => (

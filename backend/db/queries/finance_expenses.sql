@@ -25,12 +25,12 @@ SELECT id::text AS id FROM finance.partners WHERE staff_user_id = sqlc.arg(staff
 -- name: InsertExpense :one
 INSERT INTO finance.expenses (expense_date, bill_date, vendor_name, vendor_gstin, bill_number, category_id, description, payment_mode,
   paid_by, paid_by_partner, taxable_paise, cgst_paise, sgst_paise, igst_paise, cess_paise, total_paise, place_of_supply, reverse_charge,
-  input_credit, split_mode, partner_revision, notes, created_by, created_by_name, updated_by_name)
+  input_credit, split_mode, partner_revision, notes, created_by, created_by_name, updated_by_name, vendor_id)
 VALUES (sqlc.arg(expense_date), sqlc.narg(bill_date), sqlc.arg(vendor_name), sqlc.narg(vendor_gstin), sqlc.narg(bill_number),
   sqlc.arg(category_id)::uuid, sqlc.arg(description), sqlc.arg(payment_mode), sqlc.arg(paid_by), sqlc.narg(paid_by_partner)::uuid,
   sqlc.arg(taxable_paise), sqlc.arg(cgst_paise), sqlc.arg(sgst_paise), sqlc.arg(igst_paise), sqlc.arg(cess_paise), sqlc.arg(total_paise),
   sqlc.narg(place_of_supply), sqlc.arg(reverse_charge), sqlc.arg(input_credit), sqlc.arg(split_mode), sqlc.arg(partner_revision),
-  sqlc.arg(notes), sqlc.narg(created_by)::uuid, sqlc.arg(by_name), sqlc.arg(by_name))
+  sqlc.arg(notes), sqlc.narg(created_by)::uuid, sqlc.arg(by_name), sqlc.arg(by_name), sqlc.narg(vendor_id)::uuid)
 RETURNING id::text AS id;
 
 -- name: UpdateExpense :one
@@ -43,7 +43,8 @@ SET expense_date = sqlc.arg(expense_date), bill_date = sqlc.narg(bill_date), ven
     sgst_paise = sqlc.arg(sgst_paise), igst_paise = sqlc.arg(igst_paise), cess_paise = sqlc.arg(cess_paise),
     total_paise = sqlc.arg(total_paise), place_of_supply = sqlc.narg(place_of_supply), reverse_charge = sqlc.arg(reverse_charge),
     input_credit = sqlc.arg(input_credit), split_mode = sqlc.arg(split_mode), partner_revision = sqlc.arg(partner_revision),
-    notes = sqlc.arg(notes), updated_by_name = sqlc.arg(by_name), updated_at = now(), version = version + 1
+    notes = sqlc.arg(notes), vendor_id = sqlc.narg(vendor_id)::uuid, updated_by_name = sqlc.arg(by_name), updated_at = now(),
+    version = version + 1
 WHERE id = sqlc.arg(id)::uuid AND version = sqlc.arg(version) AND status = 'recorded'
 RETURNING id::text AS id;
 
@@ -73,7 +74,7 @@ SELECT e.id::text AS id, e.status, e.expense_date, e.bill_date, e.vendor_name, C
        e.total_paise, COALESCE(e.place_of_supply, '')::text AS place_of_supply, e.reverse_charge, e.input_credit, e.split_mode,
        e.partner_revision, e.notes, e.version, COALESCE(e.created_by::text, '')::text AS created_by, e.created_by_name, e.created_at,
        e.updated_by_name, e.updated_at, COALESCE(e.deleted_by_name, '')::text AS deleted_by_name, e.deleted_at,
-       COALESCE(e.delete_reason, '')::text AS delete_reason
+       COALESCE(e.delete_reason, '')::text AS delete_reason, COALESCE(e.vendor_id::text, '')::text AS vendor_id
 FROM finance.expenses e
 JOIN finance.expense_categories c ON c.id = e.category_id
 LEFT JOIN finance.partners pp ON pp.id = e.paid_by_partner
@@ -146,3 +147,55 @@ LIMIT 1;
 -- name: LockBill :exec
 -- Holds one bill (GSTIN and bill number) until the transaction ends, so two saves of it at once cannot both pass SameBill.
 SELECT pg_advisory_xact_lock(hashtext('expense-bill/' || sqlc.arg(bill)::text));
+
+-- name: RecentPayees :many
+-- Quick add (9e1): the last 40 payees, newest first, each with the category it had last time, so typing a name the
+-- partners paid before picks its category.
+SELECT vendor_name, vendor_id, category_id FROM (
+  SELECT DISTINCT ON (lower(e.vendor_name)) e.vendor_name, COALESCE(e.vendor_id::text, '')::text AS vendor_id,
+         e.category_id::text AS category_id, e.created_at
+  FROM finance.expenses e
+  WHERE e.status = 'recorded' AND e.created_at > now() - interval '400 days'
+  ORDER BY lower(e.vendor_name), e.created_at DESC, e.id) r
+ORDER BY created_at DESC
+LIMIT 40;
+
+-- name: MyLastPayMode :one
+-- Quick add (9e1): how this person paid last time.
+SELECT payment_mode FROM finance.expenses
+WHERE created_by = sqlc.arg(staff_id)::uuid AND status = 'recorded'
+ORDER BY created_at DESC
+LIMIT 1;
+
+-- name: ExpenseMonthByCategory :many
+-- The month's spend by category for the chart (9e3), largest first; categories with nothing are left out.
+SELECT c.id::text AS category_id, c.name, sum(e.total_paise)::bigint AS total_paise, count(*)::int AS expenses
+FROM finance.expenses e
+JOIN finance.expense_categories c ON c.id = e.category_id
+WHERE e.status = 'recorded' AND e.expense_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(to_date)::date
+GROUP BY c.id, c.name, c.position
+ORDER BY sum(e.total_paise) DESC, c.position;
+
+-- name: ExpenseMonthExport :many
+-- Every recorded expense of a month for the download (9e3), oldest first, with its split as one line of text.
+SELECT e.expense_date, e.vendor_name, COALESCE(e.vendor_gstin, '')::text AS vendor_gstin, COALESCE(e.bill_number, '')::text AS bill_number,
+       e.bill_date, c.name AS category_name, e.description, e.payment_mode, e.paid_by, COALESCE(pp.name, '')::text AS paid_by_name,
+       e.taxable_paise, e.cgst_paise, e.sgst_paise, e.igst_paise, e.cess_paise, e.total_paise, e.input_credit, e.created_by_name,
+       COALESCE((SELECT string_agg(p.name || ' ' || to_char(s.amount_paise / 100.0, 'FM9999999999990.00'), '; ' ORDER BY s.position)
+                 FROM finance.expense_shares s JOIN finance.partners p ON p.id = s.partner_id
+                 WHERE s.expense_id = e.id AND s.amount_paise > 0), '')::text AS split
+FROM finance.expenses e
+JOIN finance.expense_categories c ON c.id = e.category_id
+LEFT JOIN finance.partners pp ON pp.id = e.paid_by_partner
+WHERE e.status = 'recorded' AND e.expense_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(to_date)::date
+ORDER BY e.expense_date, e.created_at;
+
+-- name: ExpenseMonthShares :many
+-- Each partner's share of a month's expenses for the printed report (9e3), in the partners' order.
+SELECT p.name, sum(s.amount_paise)::bigint AS share_paise
+FROM finance.expense_shares s
+JOIN finance.expenses e ON e.id = s.expense_id
+JOIN finance.partners p ON p.id = s.partner_id
+WHERE e.status = 'recorded' AND e.expense_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(to_date)::date AND s.amount_paise > 0
+GROUP BY p.id, p.name, p.position
+ORDER BY p.position, p.name;

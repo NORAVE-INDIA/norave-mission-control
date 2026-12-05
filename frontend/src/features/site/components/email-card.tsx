@@ -141,7 +141,7 @@ export function EmailCard({ kind, value, errors, disabled, onChange }: Props) {
         open={confirmReset}
         onOpenChange={setConfirmReset}
         title="Go back to the default wording?"
-        description={`This replaces what you wrote in the ${kind.title.toLowerCase()} with the wording NORAVE started with. Discard in the bar before saving brings your saved wording back.`}
+        description={`This replaces what you wrote in the ${kind.title.toLowerCase()} with the wording NORAVÉ started with. Discard in the bar before saving brings your saved wording back.`}
         confirmLabel="Reset"
         onConfirm={() => {
           onChange(defaultsOf(kind));

@@ -271,8 +271,9 @@ jobs:
             --min-instances 0 --max-instances 2 --concurrency 80 --cpu-throttling --timeout 60 \
             --set-env-vars "$ENV_VARS" \
             --set-secrets "$SECRETS"
-          # The worker job gets the same settings without the sign in secrets it never uses.
-          WORKER_SECRETS=$(echo "$SECRETS" | tr ',' '\n' | grep -vE '^(SESSION_SECRET|TOTP_ENCRYPTION_KEY|VAULT_MASTER_KEY|STORE_SECRETS_KEY)=' | paste -sd, -)
+          # The worker job gets the same settings without the sign in secrets it never uses. It keeps the Vault key:
+          # the Razorpay payouts check and the order alerts read their keys and email settings from the Vault.
+          WORKER_SECRETS=$(echo "$SECRETS" | tr ',' '\n' | grep -vE '^(SESSION_SECRET|TOTP_ENCRYPTION_KEY|STORE_SECRETS_KEY)=' | paste -sd, -)
           echo "WORKER_ENV_VARS=$ENV_VARS" >> "$GITHUB_ENV"
           echo "WORKER_SECRETS=$WORKER_SECRETS" >> "$GITHUB_ENV"
 
@@ -463,8 +464,9 @@ jobs:
             --min-instances 0 --max-instances 2 --concurrency 80 --cpu-throttling --timeout 60 \
             --set-env-vars "$ENV_VARS" \
             --set-secrets "$SECRETS"
-          # The worker job gets the same settings without the sign in secrets it never uses.
-          WORKER_SECRETS=$(echo "$SECRETS" | tr ',' '\n' | grep -vE '^(TURNSTILE_SECRET_KEY|SESSION_SECRET|TOTP_ENCRYPTION_KEY|VAULT_MASTER_KEY|STORE_SECRETS_KEY)=' | paste -sd, -)
+          # The worker job gets the same settings without the sign in secrets it never uses. It keeps the Vault key:
+          # the Razorpay payouts check and the order alerts read their keys and email settings from the Vault.
+          WORKER_SECRETS=$(echo "$SECRETS" | tr ',' '\n' | grep -vE '^(TURNSTILE_SECRET_KEY|SESSION_SECRET|TOTP_ENCRYPTION_KEY|STORE_SECRETS_KEY)=' | paste -sd, -)
           echo "WORKER_ENV_VARS=$ENV_VARS" >> "$GITHUB_ENV"
           echo "WORKER_SECRETS=$WORKER_SECRETS" >> "$GITHUB_ENV"
 

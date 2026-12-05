@@ -11,18 +11,21 @@ import { ExpenseSheet } from "./expense-sheet";
 const list: ExpenseList = {
   items: [],
   total: 0,
-  month: { month: "2026-12", total_paise: 0, gst_paise: 0, share_paise: 0, expenses: 0 },
+  month: { month: "2026-12", total_paise: 0, gst_paise: 0, share_paise: 0, expenses: 0, by_category: [] },
   categories: [{ id: "c1", name: "Software and tools", input_credit: "eligible" }],
   partners: [
     { id: "p-a", name: "Simran", share_bp: 5000, me: false },
     { id: "p-b", name: "Akash", share_bp: 5000, me: true },
   ],
+  vendors: [{ id: "v1", name: "Agra Leather Works", gstin: "09AAGCP2846L1ZY" }],
+  recent: { payees: [], payment_mode: "" },
+  scan_ready: false,
   revision: 7,
   equal: true,
 };
 
 const saved = (over: Partial<Expense> = {}): Expense => ({
-  id: "e1", status: "recorded", expense_date: "2026-12-04", bill_date: "", vendor_name: "Amazon Web Services", vendor_gstin: "", bill_number: "",
+  id: "e1", status: "recorded", expense_date: "2026-12-04", bill_date: "", vendor_name: "Amazon Web Services", vendor_gstin: "", vendor_id: "", bill_number: "",
   category_id: "c1", category_name: "Software and tools", description: "Hosting", payment_mode: "card", paid_by: "partner", paid_by_partner: "p-a",
   paid_by_name: "Simran", taxable_paise: 0, cgst_paise: 0, sgst_paise: 0, igst_paise: 0, cess_paise: 0, total_paise: 295000, place_of_supply: "",
   reverse_charge: false, input_credit: "eligible", split_mode: "shares", partner_revision: 7, notes: "", version: 1, created_by_name: "Simran",
@@ -60,7 +63,7 @@ describe("ExpenseSheet", () => {
     const parts = screen.getByRole("list", { name: "Each partner's part" });
     expect(within(parts).getAllByText("₹1,475")).toHaveLength(2);
 
-    await user.click(screen.getByRole("radio", { name: "By percent" }));
+    await user.click(screen.getByRole("radio", { name: "Percent" }));
     await user.type(screen.getByLabelText("Simran's percent"), "60");
     expect(screen.getByText("The percents must add to 100%.")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Akash's percent"), "40");
@@ -79,6 +82,26 @@ describe("ExpenseSheet", () => {
     await user.click(await screen.findByRole("button", { name: "Save it again anyway" }));
     expect(posts()).toHaveLength(2);
     expect(JSON.parse(String(posts()[1].init.body)).confirm_duplicate).toBe(true);
+  });
+
+  // Phase 11a: picking a vendor fills the name and GSTIN and sends the vendor; the name can still be typed over.
+  it("fills the name from a picked vendor and sends it", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([(url, init) => (init.method === "POST" ? [201, saved()] : undefined)]);
+    show(null);
+    await user.click(screen.getByRole("combobox", { name: "Vendor" }));
+    await user.click(await screen.findByRole("option", { name: /Agra Leather Works/ }));
+    expect(screen.getByLabelText("Who was paid")).toHaveValue("Agra Leather Works");
+    await user.type(screen.getByLabelText("Amount paid"), "500");
+    await user.click(screen.getByRole("button", { name: "Add expense" }));
+    const body = JSON.parse(String(calls.find((c) => c.init.method === "POST")!.init.body));
+    expect(body).toMatchObject({ vendor_id: "v1", vendor_name: "Agra Leather Works" });
+  });
+
+  it("keeps a switched off vendor on its own expense", () => {
+    stubApi([]);
+    show(saved({ vendor_id: "v-old", vendor_name: "Old Tannery" }));
+    expect(screen.getByRole("combobox", { name: "Vendor" })).toHaveTextContent("Old Tannery");
   });
 
   it("says why someone else's expense is only for reading", () => {

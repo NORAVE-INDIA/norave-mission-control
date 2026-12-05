@@ -87,6 +87,7 @@ func ProtectedRoutes(r chi.Router, s *Service) {
 	r.With(limitByIP(s.limits().second), RequireStepUp(s.Now)).Post("/auth/login-code/setup", h.loginCodeSetup)
 	r.With(limitByIP(s.limits().second)).Post("/auth/login-code/on", h.loginCodeOn)
 	r.With(limitByIP(s.limits().second)).Post("/auth/password/change", h.changePassword)
+	r.With(limitByIP(pinsLimit)).Put("/auth/pins", h.savePins)
 }
 
 type loginRequest struct {

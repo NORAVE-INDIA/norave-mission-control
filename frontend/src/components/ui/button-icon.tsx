@@ -3,8 +3,8 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import {
-  Archive, ArchiveRestore, ArrowLeftRight, ArrowRight, Ban, Barcode, BellRing, CalendarClock, CalendarDays, CalendarPlus, Check,
-  ChevronDown, ChevronsLeft, CircleMinus, CircleStop, CircleX, Copy, DoorClosed, DoorOpen, Download, Eye, EyeOff, FileCheck, FileX,
+  Archive, ArchiveRestore, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Ban, Barcode, BellRing, CalendarClock, Camera, CalendarDays, CalendarPlus, Check,
+  ChevronDown, ChevronsLeft, CircleMinus, CircleStop, CircleX, Copy, DoorClosed, DoorOpen, Download, Eye, EyeOff, Factory, FileCheck, FileX,
   FilterX, Globe, History, Image, Images, Import, IndianRupee, KeyRound, LayoutList, Link, ListChecks, LogIn, LogOut, PackageCheck, Pencil,
   PlugZap, Plus, Power, PowerOff, Printer, RefreshCw, Replace, RotateCcw, Save, Search, SearchX, Send, SkipForward, SlidersHorizontal,
   Smartphone, StarOff, Tag, Trash2, Truck, Undo2, Upload, UserCheck, UserCog, UserMinus, UserPlus, UserX, WandSparkles, X,
@@ -51,6 +51,11 @@ const ICONS: Record<string, LucideIcon> = {
   "pack the chosen": PackageCheck, "choose all on this page": ListChecks, print: Printer, "labels on": Tag, "choose shiprocket's file": Upload,
   "tracking numbers from shiprocket": Import, match: ListChecks, dispatch: Truck, refund: RotateCcw, "lost by the courier, refund": RotateCcw, "mark dispatched": Truck, "mark as told": BellRing, marking: Check, unstar: StarOff, movements: ArrowLeftRight, history: History,
   pictures: Images, "amazon sku": Barcode, today: CalendarDays,
+  // Money, vendors and going elsewhere (Phases 9 to 11)
+  "record this payment": IndianRupee, "record a payment": IndianRupee, "mark reviewed": Check, "check now": RefreshCw,
+  "more details": SlidersHorizontal, "make a vendor": Factory, "making the vendor": Factory,
+  "scan a bill": Camera, "reading the bill": Camera, "save it again": Save,
+  "open that": ArrowUpRight, "open the one saved": ArrowUpRight, "back to the": ArrowLeft,
 };
 
 const KEYS = Object.keys(ICONS).sort((a, b) => b.length - a.length);

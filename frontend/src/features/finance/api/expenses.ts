@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { uploadTicketSchema } from "@/features/media/api/schemas";
 import { putFile } from "@/features/media/lib/put-file";
-import { ApiError, apiGet, apiSend, apiUrl, noContent } from "@/lib/api/client";
+import { ApiError, apiDownload, apiGet, apiSend, apiUrl, noContent, saveDownload } from "@/lib/api/client";
 
 /** Expenses (Phase 9b): the company's costs, each split between the partners when saved and never removed. */
 
@@ -32,6 +32,7 @@ export const expenseSchema = z.object({
   bill_date: z.string(),
   vendor_name: z.string(),
   vendor_gstin: z.string(),
+  vendor_id: z.string(),
   bill_number: z.string(),
   category_id: z.string(),
   category_name: z.string(),
@@ -87,12 +88,24 @@ export type ExpenseCategory = z.infer<typeof categorySchema>;
 const partnerNowSchema = z.object({ id: z.string(), name: z.string(), share_bp: z.number(), me: z.boolean() });
 export type PartnerNow = z.infer<typeof partnerNowSchema>;
 
+/** An active vendor the form picks from (Phase 11a); picking one fills the name and GSTIN. */
+const vendorPickSchema = z.object({ id: z.string(), name: z.string(), gstin: z.string() });
+export type VendorPick = z.infer<typeof vendorPickSchema>;
+
 const listSchema = z.object({
   items: z.array(lineSchema),
   total: z.number(),
-  month: z.object({ month: z.string(), total_paise: z.number(), gst_paise: z.number(), share_paise: z.number().nullable(), expenses: z.number() }),
+  month: z.object({ month: z.string(), total_paise: z.number(), gst_paise: z.number(), share_paise: z.number().nullable(), expenses: z.number(),
+    /** The month's spend per category, largest first (9e3). */
+    by_category: z.array(z.object({ category_id: z.string(), name: z.string(), total_paise: z.number(), expenses: z.number() })),
+  }),
   categories: z.array(categorySchema),
   partners: z.array(partnerNowSchema),
+  vendors: z.array(vendorPickSchema),
+  /** Scan a bill (9e2) can read a photo now: storage and a Groq key are there. */
+  scan_ready: z.boolean(),
+  /** Quick add (9e1): the last payees with their last category, and how the person asking paid last. */
+  recent: z.object({ payees: z.array(z.object({ name: z.string(), vendor_id: z.string(), category_id: z.string() })), payment_mode: z.string() }),
   revision: z.number(),
   equal: z.boolean(),
 });
@@ -106,6 +119,8 @@ export type ExpenseInput = {
   bill_date: string;
   vendor_name: string;
   vendor_gstin: string;
+  /** One of the vendors, or empty; the name typed is kept as saved either way. */
+  vendor_id: string;
   bill_number: string;
   category_id: string;
   description: string;
@@ -141,6 +156,17 @@ export const expenseKeys = {
   detail: (id: string) => [...expenseKeys.details(), id] as const,
 };
 
+export type MonthFormat = "pdf" | "csv" | "md";
+
+/** Saves a month of expenses as a file on this device (9e3): the printed report, a spreadsheet or Markdown. Asks for a
+ * fresh code first (the dialog opens by itself). */
+export function useDownloadExpenses() {
+  return useMutation({
+    mutationFn: async ({ month, format }: { month: string; format: MonthFormat }) =>
+      saveDownload(await apiDownload(`/v1/expenses/export?month=${encodeURIComponent(month)}&format=${format}`)),
+  });
+}
+
 export function useExpenses(f: ExpenseFilters) {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(f)) if (v !== "" && v !== undefined) qs.set(k, String(v));
@@ -166,8 +192,11 @@ export function useSaveExpense() {
     onError: (e) => (e instanceof ApiError && e.code === "PARTNERS_CHANGED" ? qc.invalidateQueries({ queryKey: expenseKeys.lists() }) : undefined),
     onSuccess: (x) => {
       qc.setQueryData(expenseKeys.detail(x.id), x);
-      void qc.invalidateQueries({ queryKey: expenseKeys.lists() });
       void qc.invalidateQueries({ queryKey: expenseKeys.balances() });
+      // A vendor sheet shows what was spent with it (11a); the raw key, as vendors.ts imports this file.
+      void qc.invalidateQueries({ queryKey: ["finance", "vendors", "detail"] });
+      // Returned, so Save stays on Saving until the list shows the expense: the sheet never closes onto a list without it.
+      return qc.invalidateQueries({ queryKey: expenseKeys.lists() });
     },
   });
 }
@@ -181,6 +210,8 @@ export function useDeleteExpense() {
       void qc.invalidateQueries({ queryKey: expenseKeys.detail(id) });
       void qc.invalidateQueries({ queryKey: expenseKeys.lists() });
       void qc.invalidateQueries({ queryKey: expenseKeys.balances() });
+      // A vendor sheet shows what was spent with it (11a); the raw key, as vendors.ts imports this file.
+      void qc.invalidateQueries({ queryKey: ["finance", "vendors", "detail"] });
     },
   });
 }
@@ -194,6 +225,30 @@ export function useUploadBill() {
       // Reading a photo takes the server a moment longer than the usual call.
       return apiSend("POST", `/v1/expenses/bills/${encodeURIComponent(ticket.id)}/confirm`, { file_name: file.name }, waitingBillSchema, { signal, timeoutMs: 30_000 });
     },
+  });
+}
+
+/** What Scan a bill (9e2) read from a photo; every field was checked on the server and is empty when it failed. */
+export const readingSchema = z.object({
+  vendor_name: z.string(),
+  vendor_gstin: z.string(),
+  bill_number: z.string(),
+  bill_date: z.string(),
+  total_paise: z.number(),
+  taxable_paise: z.number(),
+  cgst_paise: z.number(),
+  sgst_paise: z.number(),
+  igst_paise: z.number(),
+  cess_paise: z.number(),
+  category_id: z.string(),
+});
+export type BillReading = z.infer<typeof readingSchema>;
+
+/** Reads the person's own waiting bill photo; nothing is saved. */
+export function useReadBill() {
+  return useMutation({
+    mutationFn: ({ id, signal }: { id: string; signal: AbortSignal }) =>
+      apiSend("POST", `/v1/expenses/bills/${encodeURIComponent(id)}/read`, {}, readingSchema, { signal, timeoutMs: 40_000 }),
   });
 }
 

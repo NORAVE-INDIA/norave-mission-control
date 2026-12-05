@@ -28,7 +28,7 @@ Mission Control's search bar (Phase 1, built 3 Dec 2026). Ask for it by name: "a
 3. **Icon (optional):** add the kind to `KIND_ICON` in `frontend/src/features/search/lib/icons.ts`. Without it the row shows the search icon; nothing else on the screen changes.
 4. **Test:** a case in `backend/db/search_test.go` that finds the new kind by a misspelt name and never finds a deleted one, and the permission row in the role table test if the permission is new.
 
-Kinds today: products (with their sizes), orders, people, invoices (by number, reference or buyer; `invoices.view`, Phase 3 step 3c1), size charts (by name; `catalog.view`, Phase 4 step 4a), redeem codes (by the code, opening it on Discounts) and creators (by name, close spellings too, opening Creators on them; both `catalog.view`, Phase 7 step 7e1). Expenses: by vendor (close spellings too), bill number or exact amount, recorded ones only, opening Expenses on them; `expenses.view`, which every partner also has (Phase 9 step 9b), so the search checks the partner flag as well as the role.
+Kinds today: products (with their sizes), orders, people, invoices (by number, reference or buyer; `invoices.view`, Phase 3 step 3c1), size charts (by name; `catalog.view`, Phase 4 step 4a), redeem codes (by the code, opening it on Discounts) and creators (by name, close spellings too, opening Creators on them; both `catalog.view`, Phase 7 step 7e1). Expenses: by vendor (close spellings too), bill number or exact amount, recorded ones only, opening Expenses on them; `expenses.view`, which every partner also has (Phase 9 step 9b), so the search checks the partner flag as well as the role. Vendors: by name (close spellings too), GSTIN or what they make, switched off ones last, opening Vendors on them; `vendors.view` (owners, admins, finance, operations, and every partner; Phase 11 step 11a).
 
 Planned kinds, each added in its own phase (`norave-workspace/08-strategy/tech/ROADMAP-REVISED.md`):
 
@@ -37,7 +37,6 @@ Planned kinds, each added in its own phase (`norave-workspace/08-strategy/tech/R
 | 5b | Returns | order number, shopper, piece | orders.view |
 | 8 | Reviews | the product, the reviewer's first name | catalog.view |
 | 9 | Expenses | what it was for, who paid, the amount | money.view |
-| 11 | Vendors | name, what they make | money.view |
 | 12 | Purchase orders | PO number, the maker, the batch | batches.view |
 | 15 | Campaigns and journeys | name | the campaigns permission |
 | 16 | Social posts | caption words | the social permission |

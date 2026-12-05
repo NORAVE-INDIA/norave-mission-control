@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, X } from "lucide-react";
+import { Boxes, Download, IndianRupee, ListChecks, Percent, Ticket, Tickets, X } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
@@ -28,17 +28,17 @@ const BLANK: Draft = {
 };
 
 const MAKES = [
-  { value: "one", label: "One code" },
-  { value: "batch", label: "A batch of codes" },
+  { value: "one", label: "One code", icon: Ticket },
+  { value: "batch", label: "A batch of codes", icon: Tickets },
 ] as const;
 
 const KINDS = [
-  { value: "percent", label: "Percent off" },
-  { value: "flat", label: "Amount off" },
+  { value: "percent", label: "Percent off", icon: Percent },
+  { value: "flat", label: "Amount off", icon: IndianRupee },
 ] as const;
 const COVERS = [
-  { value: "all", label: "Every product" },
-  { value: "chosen", label: "Chosen products" },
+  { value: "all", label: "Every product", icon: Boxes },
+  { value: "chosen", label: "Chosen products", icon: ListChecks },
 ] as const;
 
 /** The example price for the live line: the first chosen size's price, else a typical piece. */
