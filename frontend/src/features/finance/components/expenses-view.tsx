@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, ReceiptIndianRupee } from "lucide-react";
+import { Plus, ReceiptIndianRupee, Scale } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -30,8 +30,8 @@ import { BalancesView } from "./balances-view";
 import { ExpenseSheet } from "./expense-sheet";
 
 const VIEWS = [
-  { value: "expenses", label: "Expenses" },
-  { value: "balances", label: "Balances" },
+  { value: "expenses", label: "Expenses", icon: ReceiptIndianRupee },
+  { value: "balances", label: "Balances", icon: Scale },
 ] as const;
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;

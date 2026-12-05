@@ -61,7 +61,7 @@ describe("ExpenseSheet", () => {
     const parts = screen.getByRole("list", { name: "Each partner's part" });
     expect(within(parts).getAllByText("₹1,475")).toHaveLength(2);
 
-    await user.click(screen.getByRole("radio", { name: "By percent" }));
+    await user.click(screen.getByRole("radio", { name: "Percent" }));
     await user.type(screen.getByLabelText("Simran's percent"), "60");
     expect(screen.getByText("The percents must add to 100%.")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Akash's percent"), "40");

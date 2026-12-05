@@ -1,6 +1,6 @@
 "use client";
 
-import { Handshake, X } from "lucide-react";
+import { Equal, Handshake, SlidersHorizontal, X } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
@@ -17,8 +17,8 @@ import { formatDateIst } from "@/lib/format";
 import { equalShares, type Partner, type PartnerSet, shareWords, usePartners, useSavePartners } from "../api/partners";
 
 const MODES = [
-  { value: "equal", label: "Equal shares" },
-  { value: "set", label: "Set shares" },
+  { value: "equal", label: "Equal shares", icon: Equal },
+  { value: "set", label: "Set shares", icon: SlidersHorizontal },
 ] as const;
 
 const ROLE: Record<string, string> = { owner: "Owner", admin: "Admin", editor: "Editor", operations: "Operations", finance: "Finance", viewer: "Viewer" };

@@ -1,5 +1,6 @@
 "use client";
 
+import { Building2, Circle, Split, User } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
@@ -49,12 +50,12 @@ type Draft = {
 };
 
 const PAID_BY = [
-  { value: "company", label: "The company" },
-  { value: "partner", label: "A partner" },
+  { value: "company", label: "The company", icon: Building2 },
+  { value: "partner", label: "A partner", icon: User },
 ] as const;
 const GST_KINDS = [
-  { value: "within", label: "CGST and SGST" },
-  { value: "other", label: "IGST" },
+  { value: "within", label: "CGST and SGST", icon: Split },
+  { value: "other", label: "IGST", icon: Circle },
 ] as const;
 
 function typedOf(x: Expense): Record<string, string> {

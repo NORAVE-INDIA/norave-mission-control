@@ -1,6 +1,6 @@
 "use client";
 
-import { Factory, Plus } from "lucide-react";
+import { CircleCheck, CircleOff, Factory, List, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
@@ -21,9 +21,9 @@ import { type VendorLine, useVendor, useVendors } from "../api/vendors";
 import { VendorSheet } from "./vendor-sheet";
 
 const SHOW = [
-  { value: "yes", label: "Active" },
-  { value: "no", label: "Switched off" },
-  { value: "all", label: "All" },
+  { value: "yes", label: "Active", icon: CircleCheck },
+  { value: "no", label: "Switched off", icon: CircleOff },
+  { value: "all", label: "All", icon: List },
 ] as const;
 
 function NameCell({ r }: { r: VendorLine }) {
@@ -133,7 +133,7 @@ export function VendorsView() {
           )
         }
       />
-      <ChoiceToggle label="Show" options={SHOW} value={show} onChange={(v) => go({ show: v === "yes" ? "" : v, page: "" })} className="mb-4 max-w-sm grid-cols-3" itemClassName="whitespace-nowrap" />
+      <ChoiceToggle label="Show" options={SHOW} value={show} onChange={(v) => go({ show: v === "yes" ? "" : v, page: "" })} className="mb-4 flex w-full sm:w-fit" itemClassName="grow whitespace-nowrap px-3 sm:px-4" />
       <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search vendors" placeholder="Name, GSTIN or what they make" className="mb-4 min-w-0 md:max-w-md" />
       {list.isPending || pastEnd ? (
         <VendorsSkeleton />
