@@ -186,7 +186,7 @@ export const MAX_PINS = 8;
 
 /**
  * The pinned items this person may see, in the order they pinned them (Pinned pages). A pin for a page they may no
- * longer open, or one that no longer exists, is left out and comes back if it is allowed again.
+ * longer open, or one that no longer exists, is left out, and dropped for good at their next pin (togglePin).
  */
 export function pinnedItems(groups: NavGroup[], pins: string[]): (NavItem & { href: string })[] {
   const byHref = new Map(groups.flatMap((g) => g.items).flatMap((i) => (i.href ? [[i.href, { ...i, href: i.href }] as const] : [])));

@@ -110,4 +110,23 @@ describe("AppSidebar pins", () => {
     expect(within(pinned()!).getByRole("link", { name: "Orders" })).toBeInTheDocument();
     expect(document.querySelectorAll("li[aria-hidden]")).toHaveLength(0);
   });
+
+  it("says when the first of two quick saves fails, and leaves no row squashed or moved", async () => {
+    const user = userEvent.setup();
+    let n = 0;
+    stubApi([
+      async (url, init) => {
+        if (init.method !== "PUT") return undefined;
+        n++;
+        // The first answer comes late, so the second save is waiting when it fails.
+        if (n === 1) await new Promise((r) => setTimeout(r, 150));
+        return n === 1 ? error(409, "PINS_CHANGED", "Your pins changed in another tab. Here they are now.") : [200, { pins: ["/expenses"] }];
+      },
+    ]);
+    show(["/orders"]);
+    await user.click(screen.getByRole("button", { name: "Pin Orders" }));
+    await user.click(screen.getByRole("button", { name: "Pin Expenses" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Your pins changed in another tab."));
+    for (const li of document.querySelectorAll<HTMLElement>("[data-nav]")) expect(li.style.height).toBe("");
+  });
 });

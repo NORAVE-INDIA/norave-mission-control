@@ -122,8 +122,13 @@ export function AppSidebar() {
   const lit =
     picked && picked.from === here ? picked.href : activeHref(groups.flatMap((g) => g.items.flatMap((i) => (i.href ? [i.href] : []))), pathname, hash);
 
+  // What is said after a pin (always in the page, so screen readers hear it); a refusal or a failure is shown too.
+  const [said, setSaid] = useState<{ text: string; shown: boolean } | null>(null);
   // Pinned pages: the latest choice shows at once while it saves; the server's list otherwise.
-  const save = useSavePins();
+  const save = useSavePins((e) => {
+    const changed = e instanceof ApiError && e.code === "PINS_CHANGED";
+    setSaid({ text: changed ? "Your pins changed in another tab. Here they are now." : "The pin was not saved. Try again.", shown: true });
+  });
   const pins = (save.isPending ? save.variables?.pins : undefined) ?? session.pins;
   const fresh = [...news.entries()].filter(([, m]) => m.blinking).map(([tab]) => tab);
   const placed = placeItems(groups, pins, fresh);
@@ -142,8 +147,6 @@ export function AppSidebar() {
     closeOnPhone();
   };
 
-  // What is said after a pin (always in the page, so screen readers hear it); a refusal or a failure is shown too.
-  const [said, setSaid] = useState<{ text: string; shown: boolean } | null>(null);
   useEffect(() => {
     if (!said) return;
     const t = window.setTimeout(() => setSaid(null), 5000);
@@ -161,16 +164,9 @@ export function AppSidebar() {
     const row = rowOf(item.href);
     const toPinned = next.includes(item.href);
     setMoving({ href: item.href, toPinned, from: slide && row && home.current ? { item: row.getBoundingClientRect(), home: home.current.getBoundingClientRect() } : null });
-    setSaid({ text: `${item.title} ${toPinned ? "pinned" : "unpinned"}`, shown: false });
-    save.mutate(
-      { pins: next },
-      {
-        onError: (e) => {
-          const changed = e instanceof ApiError && e.code === "PINS_CHANGED";
-          setSaid({ text: changed ? "Your pins changed in another tab. Here they are now." : "The pin was not saved. Try again.", shown: true });
-        },
-      },
-    );
+    // A quiet confirmation never hides a refusal or failure still on show.
+    setSaid((was) => (was?.shown ? was : { text: `${item.title} ${toPinned ? "pinned" : "unpinned"}`, shown: false }));
+    save.mutate({ pins: next });
   };
 
   // The glide, before the browser paints: the moved item starts where it was and travels to its new place, the rest of
@@ -185,7 +181,7 @@ export function AppSidebar() {
     const from = moving.from;
     if (!from || !row || !home.current) return;
     const homeShift = from.home.top - home.current.getBoundingClientRect().top;
-    const stops: { stop: () => void }[] = [];
+    const stops: { complete: () => void }[] = [];
     if (homeShift) stops.push(animate(home.current, { y: [homeShift, 0] }, MAKE_ROOM));
     const to = row.getBoundingClientRect();
     if (!moving.toPinned) {
@@ -198,11 +194,19 @@ export function AppSidebar() {
       const dy = from.item.top - to.top - (moving.toPinned ? 0 : homeShift);
       stops.push(animate(row, { x: [from.item.left - to.left, 0], y: [dy, 0] }, SLIDE));
     }
-    return () => stops.forEach((s) => s.stop());
+    const homeEl = home.current;
+    // A glide cut short by the next pin leaves nothing behind: no squashed row, no row or menu out of place.
+    return () => {
+      // Jump each glide to its end (a stopped one can still write a frame after this), then drop what it set.
+      stops.forEach((s) => s.complete());
+      row.style.removeProperty("height");
+      row.style.removeProperty("transform");
+      homeEl.style.removeProperty("transform");
+    };
   }, [moving]);
   useEffect(() => {
     if (!moving) return;
-    const t = window.setTimeout(() => setMoving(null), 700);
+    const t = window.setTimeout(() => setMoving(null), 1000);
     return () => window.clearTimeout(t);
   }, [moving]);
 

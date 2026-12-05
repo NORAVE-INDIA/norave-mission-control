@@ -136,7 +136,7 @@ const pinsSchema = z.object({ pins: z.array(z.string()) });
  * clicks land in order; the menu shows the latest choice meanwhile (`variables`). A refused or failed save reads the
  * session again, which puts the menu back to what is saved.
  */
-export function useSavePins() {
+export function useSavePins(onFail?: (e: Error) => void) {
   const qc = useQueryClient();
   return useMutation({
     scope: { id: "nav-pins" },
@@ -150,7 +150,11 @@ export function useSavePins() {
       await qc.cancelQueries({ queryKey: authKeys.session() });
       qc.setQueryData<SessionBody>(authKeys.session(), (old) => (old ? { ...old, pins: out.pins } : old));
     },
-    onError: () => void qc.invalidateQueries({ queryKey: authKeys.session() }),
+    // Here rather than per click, so every failed save is said, not only the last one.
+    onError: (e) => {
+      onFail?.(e);
+      void qc.invalidateQueries({ queryKey: authKeys.session() });
+    },
   });
 }
 
