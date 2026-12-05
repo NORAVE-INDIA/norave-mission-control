@@ -33,6 +33,18 @@ func TestDefaultsPass(t *testing.T) {
 	noProblems("footer", bad)
 	_, bad = checkSEO(SEO{Title: d.SEO.Title, TitleTemplate: d.SEO.TitleTemplate, Description: d.SEO.Description})
 	noProblems("seo", bad)
+	for state, w := range d.Mode {
+		_, bad = checkMode(Mode{State: state, Title: w.Title, Body: w.Body})
+		noProblems("mode "+state, bad)
+		for _, text := range []string{w.Title, w.Body} {
+			if p := aiwrite.CheckWords(text); len(p) > 0 {
+				t.Errorf("%q breaks a house rule: %v", text, p)
+			}
+		}
+	}
+	if len(d.Mode) != 2 {
+		t.Errorf("closed page words for %d modes, want opening soon and back shortly", len(d.Mode))
+	}
 	_, _, bad, err := checkHome(HomeInput{Eyebrow: d.Home.Eyebrow, Headline: d.Home.Headline, Body: d.Home.Body})
 	if err != nil {
 		t.Fatal(err)

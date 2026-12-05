@@ -25,20 +25,32 @@ type SEOWords struct {
 	Description   string `json:"description"`
 }
 
+// ModeWords is the closed page's headline and message for one store mode.
+type ModeWords struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+}
+
 // Defaults is every Site content default, by card.
 type Defaults struct {
-	Brand        Brand       `json:"brand"`
-	Announcement string      `json:"announcement"`
-	Notice       Notice      `json:"notice"`
-	Notify       Notify      `json:"notify"`
-	Checkout     Checkout    `json:"checkout"`
-	Home         HomeWords   `json:"home"`
-	Footer       FooterWords `json:"footer"`
-	SEO          SEOWords    `json:"seo"`
+	// Mode is the closed page's words by mode (opening soon, back shortly), Phase D, Dd.
+	Mode         map[string]ModeWords `json:"mode"`
+	Brand        Brand                `json:"brand"`
+	Announcement string               `json:"announcement"`
+	Notice       Notice               `json:"notice"`
+	Notify       Notify               `json:"notify"`
+	Checkout     Checkout             `json:"checkout"`
+	Home         HomeWords            `json:"home"`
+	Footer       FooterWords          `json:"footer"`
+	SEO          SEOWords             `json:"seo"`
 }
 
 // SiteDefaults are the words Restore default puts back.
 var SiteDefaults = Defaults{
+	Mode: map[string]ModeWords{
+		modeComingSoon:  {Title: "Something is being made.", Body: "Cowboy hats, leather belts, boots and wallets, made in small numbered batches. The store opens soon."},
+		modeMaintenance: {Title: "Back shortly.", Body: "We are making a few quiet changes to the store. Please return in a little while."},
+	},
 	Brand:        Brand{Name: "NORAVÉ", Tagline: "ESTD 2026"},
 	Announcement: "Made in small batches. Each piece is numbered.",
 	Notice: Notice{

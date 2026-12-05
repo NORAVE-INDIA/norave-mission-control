@@ -157,6 +157,8 @@ export type PagesDoc = z.infer<typeof pagesSchema>;
 /** Site content's default words from the server (Phase D, Dc): what Restore default puts back, and the faint words in
  * boxes where empty means the store's own words. */
 export const siteDefaultsSchema = z.object({
+  /** The closed page's words by store mode (coming_soon, maintenance). */
+  mode: z.record(z.string(), z.object({ title: z.string(), body: z.string() })).default({}),
   brand: z.object({ name: z.string(), tagline: z.string() }),
   announcement: z.string(),
   notice: z.object({ text: z.string(), allow: z.string(), day: z.string() }),

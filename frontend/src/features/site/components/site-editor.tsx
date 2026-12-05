@@ -328,7 +328,7 @@ export function SiteEditor({ site }: { site: Site }) {
               <p className="mt-0.5 text-sm text-muted-foreground">Open for shoppers, or one page while the store is getting ready or being worked on.</p>
             </header>
             <div className="p-4 sm:p-5">
-              <ModeFields values={brand.mode} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(mode) => changeBrand({ ...brand, mode })} />
+              <ModeFields defaults={site.defaults?.mode} canRestore={canEdit} values={brand.mode} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(mode) => changeBrand({ ...brand, mode })} />
             </div>
           </section>
           <section id="brand" aria-labelledby="brand-title" className="mb-6 scroll-mt-20 border border-border bg-background">
