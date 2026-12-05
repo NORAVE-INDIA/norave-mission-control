@@ -53,13 +53,13 @@ describe("AI models", () => {
     expect(screen.getByText(/Chosen by Simran Dhindsa/)).toBeInTheDocument();
   });
 
-  it("shows Groq's reason when a model cannot do the job", async () => {
+  it("says in plain words when a model cannot do the job", async () => {
     const user = userEvent.setup();
-    const why = "This model could not read a picture. Choose another. Groq said: This model does not support image input.";
+    const why = "This model could not read a picture. Choose another.";
     show(view(), () => error(400, "VALIDATION", why, { model: why }));
     await user.click(await screen.findByRole("combobox", { name: "Reading bills" }));
     await user.click(await screen.findByRole("option", { name: /text\/only/ }));
-    expect(await screen.findByText(/does not support image input/)).toHaveClass("text-danger");
+    expect(await screen.findByText(why)).toHaveClass("text-danger");
     // The menu goes back to the saved model.
     expect(screen.getByRole("combobox", { name: "Reading bills" })).toHaveTextContent("qwen/qwen3.8-27b");
   });

@@ -234,7 +234,7 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &View{Home: Home{}, Readiness: []Item{}}
+	v := &View{Home: Home{}, Readiness: []Item{}, Defaults: SiteDefaults}
 	shown := document{payload: map[string]any{}, meta: map[string]any{}}
 	switch {
 	case hasDraft:

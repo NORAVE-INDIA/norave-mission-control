@@ -39,7 +39,7 @@ func (f *fakeGroq) url() string {
 				_, _ = w.Write([]byte(`{"error":{"message":"This model does not support image input."}}`))
 				return
 			}
-			content := `{"title":"Plain Black Belt","description":"A plain black leather belt, finished by hand for NORAVÉ."}`
+			content := `{"title":"Plain Black Belt","description":"A plain black leather belt, finished by hand for NORAVÉ.","text":"Made in small batches, each piece numbered."}`
 			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": content}}}})
 		}))
 	})
@@ -47,7 +47,7 @@ func (f *fakeGroq) url() string {
 }
 
 // AI models (Phase D, Da): owners see Groq's list (speech models left out) and choose a model per job; a model that
-// cannot do the job is refused in Groq's words and nothing changes; choosing the default or Use the default clears the
+// cannot do the job is refused in plain words and nothing changes; choosing the default or Use the default clears the
 // choice; every change is in the audit log; a viewer sees the choice without Groq's list; an editor cannot change it.
 func TestAIModelsHTTP(t *testing.T) {
 	e := newEnv(t)
@@ -96,9 +96,9 @@ func TestAIModelsHTTP(t *testing.T) {
 	if !strings.Contains(string(r.body), `"model":"meta/vision-x"`) {
 		t.Errorf("saved: %s", r.body)
 	}
-	// A model that cannot read pictures: refused in Groq's words, the choice stays.
+	// A model that cannot read pictures: refused in plain words (Groq's technical reason stays in the log), the choice stays.
 	r = put(owner, "bill_reading", map[string]any{"model": "text/only"})
-	if r.code != 400 || !strings.Contains(string(r.body), "could not read a picture") || !strings.Contains(string(r.body), "does not support image input") {
+	if r.code != 400 || !strings.Contains(string(r.body), "could not read a picture") || strings.Contains(string(r.body), "Groq said") {
 		t.Errorf("text only for bills: %d %s", r.code, r.body)
 	}
 	// The same model writes fine.
@@ -131,5 +131,32 @@ func TestAIModelsHTTP(t *testing.T) {
 
 	if n := e.queryStr(`SELECT count(*)::text FROM admin.audit_log WHERE action = 'ai_model.changed' AND request_id = ANY($1::text[])`, e.requestsSoFar()); n != "6" {
 		t.Errorf("audit rows: %s, want 6 (two resets, two choices, the default chosen, use the default)", n)
+	}
+}
+
+// The AI menu on any text field (Phase D, De): a person may ask for help only on a field they could save; the answer
+// is the reworked words, checked against the house rules; empty words, unknown fields and actions are refused.
+func TestAITextHTTP(t *testing.T) {
+	e := newEnv(t)
+	owner, editor, viewer, finance := e.join(auth.RoleOwner), e.join(auth.RoleEditor), e.join(auth.RoleViewer), e.join(auth.RoleFinance)
+	ask := func(p *person, field, action, text string) *resp {
+		return p.b.post("/v1/ai/text", map[string]any{"field": field, "action": action, "text": text})
+	}
+	r := ask(editor, "site.announcement", "brief", "Every piece is made in small batches and numbered by hand before it leaves us.")
+	mustCode(t, "an editor on the announcement", r, 200, "")
+	if !strings.Contains(string(r.body), `"text":"Made in small batches, each piece numbered."`) {
+		t.Errorf("the answer: %s", r.body)
+	}
+	mustCode(t, "an editor on invoice terms", ask(editor, "seller.terms", "rephrase", "Prices include GST."), 403, "FORBIDDEN")
+	mustCode(t, "the owner on invoice terms", ask(owner, "seller.terms", "rephrase", "Prices include GST."), 200, "")
+	mustCode(t, "finance on the invoice footer (only owners change seller details)", ask(finance, "seller.footer", "shorter", "Thank you."), 403, "FORBIDDEN")
+	mustCode(t, "a viewer on the announcement", ask(viewer, "site.announcement", "brief", "Words"), 403, "FORBIDDEN")
+	mustCode(t, "an editor on a store page's body", ask(editor, "page.doc", "rephrase", "Orders leave us within two days."), 200, "")
+	mustCode(t, "a viewer on a complaint reply", ask(viewer, "support.reply", "rephrase", "We are sorry."), 403, "FORBIDDEN")
+	mustCode(t, "no words", ask(owner, "site.announcement", "brief", "   "), 400, "VALIDATION")
+	mustCode(t, "an unknown field", ask(owner, "site.secret", "brief", "Words"), 404, "NOT_FOUND")
+	mustCode(t, "an unknown action", ask(owner, "site.announcement", "shout", "Words"), 400, "VALIDATION")
+	if r := e.newBrowser().post("/v1/ai/text", map[string]any{"field": "site.announcement", "action": "brief", "text": "Words"}); r.code != 401 && r.code != 403 {
+		t.Errorf("signed out: %d", r.code)
 	}
 }

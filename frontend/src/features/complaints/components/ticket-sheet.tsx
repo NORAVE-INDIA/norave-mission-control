@@ -7,6 +7,7 @@ import { DetailSheet } from "@/components/shared/detail-sheet";
 import { NewsPart } from "@/features/news/components/news-bits";
 import { FormModal } from "@/components/shared/form-modal";
 import { Button } from "@/components/ui/button";
+import { LabelRow } from "@/components/shared/restore-default";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
@@ -60,12 +61,13 @@ function Answer({ ticket, onDone }: { ticket: TicketDetail; onDone: (m: string) 
   const reply = useTicketAction("reply");
   const note = useTicketAction("note");
   const busy = reply.isPending || note.isPending;
+  const canReply = useSession().can("support.reply");
   const error = fieldError(reply.error) || fieldError(note.error);
   const send = (which: typeof reply, done: string) =>
     which.mutate({ id: ticket.id, text }, { onSuccess: () => { setText(""); onDone(done); } });
   return (
     <div className="grid gap-2 border-t border-border p-4 sm:p-5">
-      <Label htmlFor={id}>Your words</Label>
+      <LabelRow htmlFor={id} label="Your words" ai={canReply ? { field: "support.reply", value: text, onChange: setText, disabled: busy } : undefined} />
       <Textarea id={id} value={text} maxLength={MAX} rows={4} disabled={busy} onChange={(e) => setText(e.target.value)} aria-describedby={`${id}-n`} />
       <p id={`${id}-n`} className="text-xs text-muted-foreground">
         A reply is emailed to the shopper and shows on their order. A note stays with the team, for a phone call or an email reply. {text.length} of {MAX}.

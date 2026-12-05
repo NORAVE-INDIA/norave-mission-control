@@ -331,6 +331,11 @@ func Wire(deps *httpapi.Deps, p Params) {
 		// The search bar (Phase 1): every kind the person may see, close spellings included.
 		search.Routes(r, search.NewService(p.Pool))
 		aiwrite.BotRoutes(r, aiwrite.Bots{DB: p.Pool})
+		words := aiWriter(p.Pool, cfg)
+		if p.GroqURL != "" {
+			words.Groq.URL = p.GroqURL + "/chat/completions"
+		}
+		aiwrite.TextRoutes(r, words)
 		models := aiwrite.Models{DB: p.Pool, Key: groqKey(p.Pool, cfg), Reader: billReader(p.Pool, cfg)}
 		if p.GroqURL != "" {
 			models.ListURL, models.Writer.URL, models.Reader.URL = p.GroqURL+"/models", p.GroqURL+"/chat/completions", p.GroqURL+"/chat/completions"

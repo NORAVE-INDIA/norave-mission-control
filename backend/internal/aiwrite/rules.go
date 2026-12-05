@@ -44,23 +44,42 @@ func Check(title, description string, titleRoom int) []string {
 		add(fmt.Sprintf("The description has %d letters; it may have %d.", n, MaxDescription))
 	}
 	both := t + "\n" + d
-	checks := []struct {
-		re  *regexp.Regexp
-		why string
-	}{
-		{dashes, "It uses a long dash or a double dash."},
-		{plain, "It writes the brand without the accent: it is NORAVÉ."},
-		{places, "It names a place."},
-		{web, "It has a web address."},
-		{email, "It has an email address."},
-		{handle, "It has an @ handle."},
-		{phone, "It has a phone number."},
-		{boasts, `It claims "best" or "cheapest".`},
-		{currency, "It names a price; search results show the live price on their own."},
+	if web.MatchString(both) {
+		add("It has a web address.")
 	}
-	for _, c := range checks {
-		if c.re.MatchString(both) {
-			add(c.why)
+	out = append(out, CheckWords(both)...)
+	if currency.MatchString(both) {
+		add("It names a price; search results show the live price on their own.")
+	}
+	return out
+}
+
+// storeAddress is the store's own address, which may appear in words (a paper pointing to the refunds page).
+var storeAddress = regexp.MustCompile(`(?i)(^|[^@\w.])norave\.in\b(/[a-z0-9]+(?:[/-][a-z0-9]+)*)?`)
+
+// wordRules are the house rules every word a person reads keeps, written or default (Phase D): the search words add
+// no web address and no price on top.
+var wordRules = []struct {
+	re  *regexp.Regexp
+	why string
+}{
+	{dashes, "It uses a long dash or a double dash."},
+	{plain, "It writes the brand without the accent: it is NORAVÉ."},
+	{places, "It names a place."},
+	{email, "It has an email address."},
+	{handle, "It has an @ handle."},
+	{phone, "It has a phone number."},
+	{boasts, `It claims "best" or "cheapest".`},
+}
+
+// CheckWords returns the house rules the words break, in plain words; empty means fine. A store address
+// (norave.in/pages/refunds) is allowed: papers and pages may point to the store.
+func CheckWords(text string) []string {
+	text = storeAddress.ReplaceAllString(text, "$1") // the domain is written plain by law of the web, not a brand slip
+	var out []string
+	for _, c := range wordRules {
+		if c.re.MatchString(text) {
+			out = append(out, c.why)
 		}
 	}
 	return out

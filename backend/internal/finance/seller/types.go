@@ -65,13 +65,32 @@ type Version struct {
 }
 
 // Seller is the Seller and invoices page: the current details (nil before the first save), the next invoice
-// number of the series this financial year, the state list and the history.
+// number of the series this financial year, the state list, the history and the default words.
 type Seller struct {
-	Profile    *Profile    `json:"profile"`
-	FY         string      `json:"fy"`
-	NextNumber string      `json:"next_number"`
-	States     []gst.State `json:"states"`
-	Versions   []Version   `json:"versions"`
+	Profile    *Profile     `json:"profile"`
+	FY         string       `json:"fy"`
+	NextNumber string       `json:"next_number"`
+	States     []gst.State  `json:"states"`
+	Versions   []Version    `json:"versions"`
+	Defaults   DefaultWords `json:"defaults"`
+}
+
+// DefaultWords are the words the form offers to put back (Phase D, Db), each passing Clean's own checks
+// (TestDefaultWordsPass). They say only what is true of every order: no legal promise a CA has not checked, and no
+// brand name (papers take it from Brand and site).
+type DefaultWords struct {
+	Terms          string `json:"terms"`
+	Footer         string `json:"footer"`
+	SignatoryTitle string `json:"signatory_title"`
+}
+
+// Defaults are the seller details' default words.
+var Defaults = DefaultWords{
+	Terms: "Prices include GST.\n" +
+		"Every piece is checked by hand before it leaves us.\n" +
+		"Refunds follow the policy at norave.in/pages/refunds.",
+	Footer:         "Thank you. Made in small batches and finished by hand.",
+	SignatoryTitle: "Authorised signatory",
 }
 
 // Input is what the form saves.
@@ -172,7 +191,7 @@ func (in Input) Clean() (Input, gst.Registration, map[string]string) {
 	out.SignatoryName = opt("signatory_name", in.SignatoryName, 80)
 	out.SignatoryTitle = opt("signatory_title", in.SignatoryTitle, 60)
 	if out.SignatoryTitle == "" {
-		out.SignatoryTitle = "Authorised signatory"
+		out.SignatoryTitle = Defaults.SignatoryTitle
 	}
 	g, err := gst.ParseGSTIN(in.GSTIN)
 	if err != nil {

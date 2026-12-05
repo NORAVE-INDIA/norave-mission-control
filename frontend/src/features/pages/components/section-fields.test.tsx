@@ -9,6 +9,10 @@ import { stubApi } from "@/test/api-mock";
 import { blankSection, type SectionValue } from "../lib/pages-form";
 import { SectionFields } from "./section-fields";
 
+import { sessionFor } from "@/features/catalog/test/fixtures";
+
+vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor("content.edit") }));
+
 const PRODUCTS = { items: [{ id: "x1", name: "Classic belt", slug: "classic-belt", status: "active", variant_count: 1, available_total: 3, stock_state: "ok", updated_at: "2026-11-01T10:00:00Z" }], total: 1, page: 1, size: 100 };
 
 /** Holds the section in state so typing shows, and reports the latest value. */
