@@ -25,7 +25,9 @@ export function BotsView() {
   return (
     <>
       <PageHeader title="AI bots" description="The model and the words each AI job follows. The house rules always apply on top." />
-      <ModelsCard />
+      <div className="mb-4">
+        <ModelsCard />
+      </div>
       {error ? (
         <p role="alert" className="text-sm text-danger">
           The bots could not load. Please try again.
