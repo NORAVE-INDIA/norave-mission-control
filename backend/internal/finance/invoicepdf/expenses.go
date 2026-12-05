@@ -125,7 +125,7 @@ func (p *page) reportTitle(r ExpenseReport) {
 	p.y += 14
 	p.font(serif, 26, 0.2, ink)
 	p.text(margin, p.y, contentW, r.Month, gopdf.Left)
-	p.y += 50
+	p.y += 44
 }
 
 // reportFigures is three figures in the display face between hairlines, the way the tiles read on screen.
@@ -147,9 +147,9 @@ func (p *page) reportFigures(r ExpenseReport) {
 		p.font(serif, 20, 0.2, ink)
 		p.text(x, p.y+14, third-16, f[1], gopdf.Left)
 	}
-	p.y += 58
+	p.y += 54
 	p.rule(p.y, 0.5, true)
-	p.y += 22
+	p.y += 20
 }
 
 // section is a heading in small spaced capitals with a short ink rule under it.
@@ -162,9 +162,12 @@ func (p *page) section(s string) {
 	p.y += 12
 }
 
+// catH is one category's line with its bar.
+const catH = 25.0
+
 // reportCategories is where the money went: each category with its amount, and a fine ink bar on a hairline.
 func (p *page) reportCategories(r ExpenseReport) {
-	p.reportRoom(23+float64(min(len(r.Categories), 3))*30, r.Month)
+	p.reportRoom(23+float64(min(len(r.Categories), 3))*catH, r.Month)
 	p.section("Where it went")
 	top := int64(1)
 	for _, c := range r.Categories {
@@ -172,7 +175,7 @@ func (p *page) reportCategories(r ExpenseReport) {
 	}
 	const nameW = contentW - 200
 	for _, c := range r.Categories {
-		p.reportRoom(30, r.Month)
+		p.reportRoom(catH, r.Month)
 		amount := catalog.FormatRupees(c.TotalPaise)
 		p.font(sans, 8.5, 0, ink)
 		p.text(margin, p.y, nameW, p.fit(c.Name, nameW), gopdf.Left)
@@ -184,16 +187,16 @@ func (p *page) reportCategories(r ExpenseReport) {
 		}
 		p.font(sans, 7, 0, muted)
 		p.text(margin+nameW, p.y+1.5, 200-amountW-10, fmt.Sprintf("%d %s", c.Count, word), gopdf.Right)
-		y := p.y + 15
+		y := p.y + 14
 		p.pdf.SetLineWidth(0.4)
 		p.pdf.SetStrokeColor(0xe0, 0xe0, 0xe0)
 		p.pdf.Line(margin, y, pageW-margin, y)
 		p.pdf.SetLineWidth(1.6)
 		p.pdf.SetStrokeColor(0, 0, 0)
 		p.pdf.Line(margin, y, margin+contentW*float64(c.TotalPaise)/float64(top), y)
-		p.y += 30
+		p.y += catH
 	}
-	p.y += 10
+	p.y += 8
 }
 
 // reportShares is each partner's share of the month, the amount joined to the name by a dotted leader.
@@ -221,7 +224,7 @@ func (p *page) reportShares(r ExpenseReport) {
 	}
 	p.font(sans, 7, 0, muted)
 	p.text(margin, p.y, contentW, "Each partner's part of every expense this month, as split when it was saved.", gopdf.Left)
-	p.y += 26
+	p.y += 24
 }
 
 // cellW is the room for text in ledger column i: the last column runs to the margin, so amounts line up with the total.
@@ -245,18 +248,25 @@ func (p *page) ledgerHead() {
 	p.y += 8
 }
 
+// totalH is the room the ledger's total takes with its double rule.
+const totalH = 32.0
+
 // reportLedger is every expense, oldest first, hairlines between, the total closed by a double rule.
 func (p *page) reportLedger(r ExpenseReport) {
 	p.reportRoom(23+20+3*24, r.Month)
 	p.section("Every expense")
 	p.ledgerHead()
 	var gst int64
-	for _, row := range r.Rows {
+	for k, row := range r.Rows {
 		h := 12.0
 		if row.WhatFor != "" {
 			h = 22
 		}
-		if p.reportRoom(h+9, r.Month) {
+		need := h + 9
+		if k == len(r.Rows)-1 {
+			need += totalH // the last expense goes with the total, so a total never stands alone on a page
+		}
+		if p.reportRoom(need, r.Month) {
 			p.ledgerHead()
 		}
 		cells := []string{row.Day, row.PaidTo, row.Category, row.PaidBy, "", catalog.FormatRupees(row.TotalPaise)}
@@ -284,7 +294,6 @@ func (p *page) reportLedger(r ExpenseReport) {
 		p.pdf.Line(margin, p.y, pageW-margin, p.y)
 		p.y += 6
 	}
-	p.reportRoom(48, r.Month)
 	p.y += 2
 	p.rule(p.y, 0.6, false)
 	p.y += 8
@@ -304,8 +313,11 @@ func (p *page) reportLedger(r ExpenseReport) {
 	p.pdf.SetStrokeColor(0, 0, 0)
 	p.pdf.Line(amountX-24, p.y, pageW-margin, p.y)
 	p.pdf.Line(amountX-24, p.y+2.2, pageW-margin, p.y+2.2)
-	p.y += 34
-	p.diamond(pageW/2, p.y, 2.6)
+	// The closing diamond, where it fits above the page's foot.
+	if p.y+34 < pageH-60 {
+		p.y += 34
+		p.diamond(pageW/2, p.y, 2.6)
+	}
 }
 
 // reportFooters writes the brand and the month on the left and "Page 1 of 2" on the right of every page, under a

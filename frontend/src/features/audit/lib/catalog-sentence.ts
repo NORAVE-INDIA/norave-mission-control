@@ -280,9 +280,10 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       return `Downloaded ${n} ${n === 1 ? "lead" : "leads"}`;
     }
     case "expenses.exported": {
-      const a = item.after as { month?: string; expenses?: number } | null;
+      const a = item.after as { month?: string; expenses?: number; format?: string } | null;
       const n = a?.expenses ?? 0;
-      return `Downloaded ${n} ${n === 1 ? "expense" : "expenses"} of ${a?.month ? monthLabel(a.month) : "a month"}`;
+      const as = { pdf: " as a PDF", md: " as Markdown", csv: " as a spreadsheet" }[a?.format ?? "csv"] ?? "";
+      return `Downloaded ${n} ${n === 1 ? "expense" : "expenses"} of ${a?.month ? monthLabel(a.month) : "a month"}${as}`;
     }
     case "size_chart.created":
       return `Added the size chart ${chartName(item)}`;

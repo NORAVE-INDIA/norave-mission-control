@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Plus, ReceiptIndianRupee, Scale } from "lucide-react";
+import { Download, FileSpreadsheet, FileText, FileType, Plus, ReceiptIndianRupee, Scale } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -17,6 +17,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -25,7 +26,7 @@ import { errorMessage } from "@/lib/api/client";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
-import { type Expense, type ExpenseLine, type ExpenseList, useDownloadExpenses, useExpense, useExpenses } from "../api/expenses";
+import { type Expense, type ExpenseLine, type ExpenseList, type MonthFormat, useDownloadExpenses, useExpense, useExpenses } from "../api/expenses";
 import { monthLabel, thisMonth } from "../lib/expense";
 import { BalancesView } from "./balances-view";
 import { ExpenseSheet, type QuickStart } from "./expense-sheet";
@@ -93,9 +94,15 @@ function MonthTiles({ list }: { list: ExpenseList }) {
   );
 }
 
+const FORMATS: { value: MonthFormat; label: string; hint: string; icon: typeof FileText }[] = [
+  { value: "pdf", label: "PDF", hint: "To read, print or send", icon: FileText },
+  { value: "csv", label: "Spreadsheet", hint: "For the accountant", icon: FileSpreadsheet },
+  { value: "md", label: "Markdown", hint: "Plain text with tables", icon: FileType },
+];
+
 /**
  * Where the month's money went (9e3): a bar per category, largest first; a bar shows that category's expenses (tap it
- * again for every category). Download the month saves it as a spreadsheet file after a fresh code.
+ * again for every category). Download the month saves it as a PDF, a spreadsheet or Markdown after a fresh code.
  */
 function MonthSpread({ list, category, onPick }: { list: ExpenseList; category: string; onPick: (id: string) => void }) {
   const download = useDownloadExpenses();
@@ -107,10 +114,23 @@ function MonthSpread({ list, category, onPick }: { list: ExpenseList; category: 
         <h2 id="exp-where" className="font-display text-lg">
           Where it went in {monthLabel(m.month)}
         </h2>
-        <Button type="button" variant="outline" className="h-11 gap-2 sm:h-9" disabled={download.isPending} onClick={() => download.mutate(m.month)}>
-          <Download aria-hidden strokeWidth={1.5} />
-          {download.isPending ? "Preparing" : "Download the month"}
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button type="button" variant="outline" className="h-11 gap-2 sm:h-9" disabled={download.isPending} />}>
+            <Download aria-hidden strokeWidth={1.5} />
+            {download.isPending ? "Preparing" : "Download the month"}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64">
+            {FORMATS.map((f) => (
+              <DropdownMenuItem key={f.value} className="min-h-11 gap-3 px-2 md:min-h-9" onClick={() => download.mutate({ month: m.month, format: f.value })}>
+                <f.icon aria-hidden strokeWidth={1.5} />
+                <span className="grid">
+                  <span>{f.label}</span>
+                  <span className="text-xs text-muted-foreground">{f.hint}</span>
+                </span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       {download.error ? (
         <p role="alert" className="text-sm text-danger">

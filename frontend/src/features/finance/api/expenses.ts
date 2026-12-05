@@ -156,9 +156,15 @@ export const expenseKeys = {
   detail: (id: string) => [...expenseKeys.details(), id] as const,
 };
 
-/** Saves a month of expenses as a file on this device (9e3). Asks for a fresh code first (the dialog opens by itself). */
+export type MonthFormat = "pdf" | "csv" | "md";
+
+/** Saves a month of expenses as a file on this device (9e3): the printed report, a spreadsheet or Markdown. Asks for a
+ * fresh code first (the dialog opens by itself). */
 export function useDownloadExpenses() {
-  return useMutation({ mutationFn: async (month: string) => saveDownload(await apiDownload(`/v1/expenses/export?month=${encodeURIComponent(month)}`)) });
+  return useMutation({
+    mutationFn: async ({ month, format }: { month: string; format: MonthFormat }) =>
+      saveDownload(await apiDownload(`/v1/expenses/export?month=${encodeURIComponent(month)}&format=${format}`)),
+  });
 }
 
 export function useExpenses(f: ExpenseFilters) {
