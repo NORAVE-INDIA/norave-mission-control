@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/httprate"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
@@ -96,6 +97,23 @@ func Routes(r chi.Router, s *Service) {
 	// A bill streams through Mission Control behind sign in, never as a public link. Its type is the one its bytes
 	// proved (never sniffed again). A photo is sandboxed outright; a PDF is not, because Chrome's viewer shows a blank
 	// page under a sandbox (checked 5 Dec 2026), so it may only not be framed, as the invoice PDFs are served.
+	// Scan a bill (9e2): 30 reads a person an hour. shortcut: counted per server, so two servers allow 60 and a restart
+	// resets it; fine for three partners on a free key, move to a shared count if more people scan.
+	readLimit := httprate.LimitBy(30, time.Hour,
+		func(r *http.Request) (string, error) {
+			p, _ := auth.FromContext(r.Context())
+			return p.StaffID, nil
+		},
+		httprate.WithLimitHandler(func(w http.ResponseWriter, r *http.Request) {
+			httpapi.Error(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "That is a lot of bills read in an hour. Type this one in, or try again later.", nil)
+		}),
+	)
+	manage.With(readLimit).Post("/expenses/bills/{bill}/read", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		out, err := s.ReadBill(ctx, actorOf(r), chi.URLParam(r, "bill"))
+		reply(w, r, http.StatusOK, out, err)
+	})
 	view.Get("/expenses/{id}/bills/{bill}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()

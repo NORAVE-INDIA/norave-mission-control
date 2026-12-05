@@ -28,6 +28,8 @@ type Service struct {
 	// files and bucket keep the bills (9c); nil until storage is set up.
 	files  Files
 	bucket string
+	// reader reads bill photos for Scan a bill (9e2); nil until the app gives it one.
+	reader BillReader
 }
 
 // NewService builds the service.

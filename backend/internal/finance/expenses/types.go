@@ -193,9 +193,11 @@ type List struct {
 	Partners   []PartnerNow `json:"partners"`
 	Vendors    []VendorPick `json:"vendors"`
 	// Recent is what Quick add (9e1) fills from: the last payees with their last category, and how the person asking paid last.
-	Recent   Recent `json:"recent"`
-	Revision int    `json:"revision"`
-	Equal    bool   `json:"equal"`
+	Recent Recent `json:"recent"`
+	// ScanReady says whether Scan a bill (9e2) can read a photo now: file storage and a Groq key.
+	ScanReady bool `json:"scan_ready"`
+	Revision  int  `json:"revision"`
+	Equal     bool `json:"equal"`
 }
 
 // Filter is the list's settings: a month (YYYY-MM), a category, a partner, a search, and the page.

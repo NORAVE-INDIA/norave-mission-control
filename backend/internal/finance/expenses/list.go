@@ -159,5 +159,6 @@ func (s *Service) List(ctx context.Context, a Actor, f Filter) (List, error) {
 		}
 		out.Recent.PaymentMode = mode
 	}
+	out.ScanReady = s.scanReady(ctx)
 	return out, nil
 }

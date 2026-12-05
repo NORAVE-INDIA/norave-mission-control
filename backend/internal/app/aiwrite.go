@@ -6,6 +6,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/aiwrite"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/billread"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
@@ -14,24 +15,34 @@ import (
 // aiWriter reads the Groq key from Integrations on each draft (the local .env key only on a development run), and
 // the title room from the published site's title pattern.
 func aiWriter(db dbq.DBTX, cfg config.Config) aiwrite.Writer {
-	groq, _ := integrations.Find(integrations.GroqKey)
 	return aiwrite.Writer{
-		DB: db,
-		Key: func(ctx context.Context) (string, error) {
-			vals, err := integrations.Values(ctx, db, cfg.VaultMasterKey, groq)
-			if err != nil {
-				return "", err
-			}
-			if k := vals["api_key"]; k != "" {
-				return k, nil
-			}
-			return cfg.DevGroqKey, nil
-		},
+		DB:  db,
+		Key: groqKey(db, cfg),
 		TitleRoom: func(ctx context.Context) int {
 			published, _ := dbq.New(db).GetPublishedSite(ctx)
 			return site.TitleRoom(published.Payload)
 		},
 	}
+}
+
+// groqKey reads the Groq key from Integrations (the local .env key only on a development run).
+func groqKey(db dbq.DBTX, cfg config.Config) func(ctx context.Context) (string, error) {
+	groq, _ := integrations.Find(integrations.GroqKey)
+	return func(ctx context.Context) (string, error) {
+		vals, err := integrations.Values(ctx, db, cfg.VaultMasterKey, groq)
+		if err != nil {
+			return "", err
+		}
+		if k := vals["api_key"]; k != "" {
+			return k, nil
+		}
+		return cfg.DevGroqKey, nil
+	}
+}
+
+// billReader reads bill photos for Scan a bill (9e2) with the same key.
+func billReader(db dbq.DBTX, cfg config.Config) billread.Reader {
+	return billread.Reader{Key: groqKey(db, cfg)}
 }
 
 // productFacts is what the writer may know about a product: its words and facts, never its price.

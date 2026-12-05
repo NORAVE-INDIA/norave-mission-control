@@ -86,8 +86,10 @@ type Params struct {
 	// PayoutsBaseURL and PayoutsKeys point Razorpay payouts at a fake Razorpay with fake keys (tests only), so tests
 	// never read or write the real Razorpay keys.
 	PayoutsBaseURL string
-	PayoutsKeys    payouts.Keys
-	InvoiceMailer  func(context.Context) (invoice.Mailer, error)
+	// BillReader replaces Groq for Scan a bill (tests only).
+	BillReader    expenses.BillReader
+	PayoutsKeys   payouts.Keys
+	InvoiceMailer func(context.Context) (invoice.Mailer, error)
 	// TeamMailer replaces how invite links are emailed (tests only).
 	TeamMailer func(context.Context) (team.Mailer, error)
 	// AuthMailer replaces how forgot password links are emailed (tests only).
@@ -298,6 +300,12 @@ func Wire(deps *httpapi.Deps, p Params) {
 		expenseSvc := expenses.NewService(p.Pool, p.Now)
 		if p.Media != nil {
 			expenseSvc.WithFiles(p.Media.Private())
+		}
+		// Scan a bill (9e2): Groq reads the photo, with the same key as the AI writing button.
+		if p.BillReader != nil {
+			expenseSvc.WithReader(p.BillReader)
+		} else {
+			expenseSvc.WithReader(billReader(p.Pool, cfg))
 		}
 		expenses.Routes(r, expenseSvc)
 		// Vendors (Phase 11a): who NORAVÉ buys from or pays, picked on an expense.
