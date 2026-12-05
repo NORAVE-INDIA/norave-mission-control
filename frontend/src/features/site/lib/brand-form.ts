@@ -100,7 +100,7 @@ export function validateBrand(v: BrandValues): BrandErrors {
   if (!v.seo.title.trim() && !e["seo.title"]) e["seo.title"] = "Give the store a title for search results.";
   line(e, "seo.title_template", v.seo.template, BRAND_MAX.seoTemplate, "pattern");
   const tmpl = v.seo.template.trim();
-  if (!e["seo.title_template"] && tmpl.split(PAGE_PLACEHOLDER).length !== 2) e["seo.title_template"] = "Put %s once where the page's own title goes, like %s | NORAVE.";
+  if (!e["seo.title_template"] && tmpl.split(PAGE_PLACEHOLDER).length !== 2) e["seo.title_template"] = "Put %s once where the page's own title goes, like %s | NORAVÉ.";
   else if (!e["seo.title_template"] && tmpl.split("%").length !== 2) e["seo.title_template"] = "Use the % sign only in %s.";
   line(e, "seo.description", v.seo.description, BRAND_MAX.seoDescription, "description");
   Object.assign(e, validateMode(v.mode));

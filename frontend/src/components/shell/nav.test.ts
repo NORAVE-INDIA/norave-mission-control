@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { activeHref } from "./nav";
+import { NAV, activeHref, pinnedItems, placeItems, togglePin } from "./nav";
 
 const HREFS = ["/", "/products", "/site", "/media", "/site#menu", "/site#brand", "/invoices", "/invoices/seller", "/invoices/gst-returns"];
 
@@ -27,5 +27,34 @@ describe("activeHref", () => {
     expect(activeHref(HREFS, "/products/abc", "")).toBe("/products");
     expect(activeHref(HREFS, "/", "")).toBe("/");
     expect(activeHref(HREFS, "/orders", "")).toBeUndefined();
+  });
+});
+
+describe("pinnedItems", () => {
+  const groups = [
+    { label: "Sales", items: [{ title: "Orders", icon: NAV[0].items[0].icon, href: "/orders" }, { title: "Soon", icon: NAV[0].items[0].icon }] },
+    { label: "Money", items: [{ title: "Expenses", icon: NAV[0].items[0].icon, href: "/expenses" }] },
+  ];
+  it("keeps the pin order and leaves out pages the person cannot see or that do not exist", () => {
+    expect(pinnedItems(groups, ["/expenses", "/vault", "/orders", "/gone"]).map((i) => i.title)).toEqual(["Expenses", "Orders"]);
+    expect(pinnedItems(groups, [])).toEqual([]);
+  });
+});
+
+describe("placeItems and togglePin", () => {
+  const icon = NAV[0].items[0].icon;
+  const groups = [{ label: "All", items: ["/a", "/b", "/c", "/d", "/e", "/f", "/g", "/h", "/i", "/j"].map((href) => ({ title: href, icon, href })) }];
+  it("shows a pinned item with news in Pinned only, and the rest of the news in New", () => {
+    const p = placeItems(groups, ["/b"], ["/c", "/b"]);
+    expect(p.pinned.map((i) => i.href)).toEqual(["/b"]);
+    expect(p.fresh.map((i) => i.href)).toEqual(["/c"]);
+    expect([...p.away]).toEqual(["/b", "/c"]);
+  });
+  it("pins last, unpins, refuses a ninth, and drops pins the person cannot see", () => {
+    expect(togglePin(groups, ["/a"], "/b")).toEqual(["/a", "/b"]);
+    expect(togglePin(groups, ["/a", "/b"], "/a")).toEqual(["/b"]);
+    const eight = ["/a", "/b", "/c", "/d", "/e", "/f", "/g", "/h"];
+    expect(togglePin(groups, eight, "/i")).toBeNull();
+    expect(togglePin(groups, [...eight.slice(0, 7), "/vault"], "/i")).toEqual([...eight.slice(0, 7), "/i"]);
   });
 });

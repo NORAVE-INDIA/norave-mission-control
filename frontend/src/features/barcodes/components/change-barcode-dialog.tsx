@@ -1,6 +1,6 @@
 "use client";
 
-import { ScanBarcode } from "lucide-react";
+import { Ban, Barcode, ScanBarcode } from "lucide-react";
 import { useId, useState } from "react";
 
 import { BarcodeScanner } from "@/components/shared/barcode-scanner";
@@ -18,9 +18,9 @@ import { CHANGE_REASONS, type ChangeReason } from "../api/schemas";
 
 type Next = "inhouse" | "code" | "retire";
 const NEXT = [
-  { value: "inhouse", label: "New in-house" },
-  { value: "code", label: "A GS1 code" },
-  { value: "retire", label: "None" },
+  { value: "inhouse", label: "New in-house", icon: Barcode },
+  { value: "code", label: "A GS1 code", icon: ScanBarcode },
+  { value: "retire", label: "None", icon: Ban },
 ] as const;
 
 type Props = { open: boolean; variantId: string; current: string; onClose: () => void; onDone: (said: string) => void };
@@ -80,7 +80,7 @@ export function ChangeBarcodeDialog({ open, variantId, current, onClose, onDone 
           <Input {...fieldProps(`${id}-note`, errors.note)} value={note} maxLength={200} disabled={change.isPending} onChange={(e) => setNote(e.target.value)} />
         </FormField>
         <FormField id={`${id}-next`} label="New barcode">
-          <ChoiceToggle label="New barcode" options={NEXT} value={next} onChange={setNext} disabled={change.isPending} className="grid-cols-3" />
+          <ChoiceToggle label="New barcode" options={NEXT} value={next} onChange={setNext} disabled={change.isPending} className="grid-cols-1 sm:grid-cols-3" />
         </FormField>
         {next === "code" ? (
           <FormField id={`${id}-code`} label="GS1 code" error={errors.code} hint="Type it, or scan the label.">

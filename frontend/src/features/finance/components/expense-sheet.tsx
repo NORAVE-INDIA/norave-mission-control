@@ -1,5 +1,6 @@
 "use client";
 
+import { Building2, Circle, Split, User } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
@@ -16,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { NewsPart } from "@/features/news/components/news-bits";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatPaise, paiseToInput } from "@/lib/money";
+import { cn } from "@/lib/utils";
 
 import { type Expense, type ExpenseInput, type ExpenseList, type SplitMode, type WaitingBill, useDeleteExpense, useSaveExpense } from "../api/expenses";
 import { shareWords } from "../api/partners";
@@ -28,6 +30,7 @@ type Draft = {
   bill_date: string;
   vendor_name: string;
   vendor_gstin: string;
+  vendor_id: string;
   bill_number: string;
   category_id: string;
   description: string;
@@ -47,12 +50,12 @@ type Draft = {
 };
 
 const PAID_BY = [
-  { value: "company", label: "The company" },
-  { value: "partner", label: "A partner" },
+  { value: "company", label: "The company", icon: Building2 },
+  { value: "partner", label: "A partner", icon: User },
 ] as const;
 const GST_KINDS = [
-  { value: "within", label: "CGST and SGST" },
-  { value: "other", label: "IGST" },
+  { value: "within", label: "CGST and SGST", icon: Split },
+  { value: "other", label: "IGST", icon: Circle },
 ] as const;
 
 function typedOf(x: Expense): Record<string, string> {
@@ -65,13 +68,13 @@ function draftOf(x: Expense | null, list: ExpenseList): Draft {
     // A partner adding a cost most likely paid it themselves.
     const me = list.partners.find((p) => p.me);
     return {
-      expense_date: todayIst(), bill_date: "", vendor_name: "", vendor_gstin: "", bill_number: "", category_id: "", description: "",
+      expense_date: todayIst(), bill_date: "", vendor_name: "", vendor_gstin: "", vendor_id: "", bill_number: "", category_id: "", description: "",
       payment_mode: "upi", paid_by: me ? "partner" : "company", paid_by_partner: me?.id ?? "", total: null, hasGst: false, gstKind: "within",
       taxable: null, cgst: null, sgst: null, igst: null, split_mode: "shares", typed: {}, notes: "",
     };
   }
   return {
-    expense_date: x.expense_date, bill_date: x.bill_date, vendor_name: x.vendor_name, vendor_gstin: x.vendor_gstin, bill_number: x.bill_number,
+    expense_date: x.expense_date, bill_date: x.bill_date, vendor_name: x.vendor_name, vendor_gstin: x.vendor_gstin, vendor_id: x.vendor_id, bill_number: x.bill_number,
     category_id: x.category_id, description: x.description, payment_mode: x.payment_mode, paid_by: x.paid_by, paid_by_partner: x.paid_by_partner,
     total: x.total_paise, hasGst: x.taxable_paise > 0 || Boolean(x.vendor_gstin || x.bill_number || x.bill_date) || gstOf(x) > 0, gstKind: x.igst_paise > 0 ? "other" : "within", taxable: x.taxable_paise || null,
     cgst: x.cgst_paise || null, sgst: x.sgst_paise || null, igst: x.igst_paise || null, split_mode: x.split_mode, typed: typedOf(x), notes: x.notes,
@@ -79,6 +82,13 @@ function draftOf(x: Expense | null, list: ExpenseList): Draft {
 }
 
 /** The categories to pick from; an expense in a category archived since keeps its own. */
+/** The vendors to pick from (Phase 11a): none (the name typed), the active ones, and this expense's own if switched off since. */
+function vendorsFor(x: Expense | null, list: ExpenseList) {
+  const items = [{ value: "", label: "None, type the name" }, ...list.vendors.map((v) => ({ value: v.id, label: v.name, description: v.gstin || undefined }))];
+  if (x?.vendor_id && !list.vendors.some((v) => v.id === x.vendor_id)) items.push({ value: x.vendor_id, label: x.vendor_name, description: "Switched off since" });
+  return items;
+}
+
 function categoriesFor(x: Expense | null, list: ExpenseList) {
   const items = list.categories.map((c) => ({ value: c.id, label: c.name, description: c.input_credit === "blocked" ? "Its GST is not claimed back" : "Its GST may be claimed back" }));
   if (x && !items.some((c) => c.value === x.category_id)) items.push({ value: x.category_id, label: x.category_name, description: "No longer offered for new expenses" });
@@ -115,18 +125,27 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   /** Opens another expense, the one a bill is already saved as. */
   onOpenOther: (id: string) => void;
+  /** What Quick add (9e1) already has, for a new expense opened with More details. */
+  start?: QuickStart;
 };
+
+/** The fields Quick add fills (and Scan a bill reads), carried into the full form with any bill already added. */
+export type QuickStart = Partial<Pick<Draft, "expense_date" | "vendor_name" | "vendor_gstin" | "vendor_id" | "category_id" | "description" | "payment_mode" | "paid_by" | "paid_by_partner" | "total" | "hasGst" | "gstKind" | "taxable" | "cgst" | "sgst" | "igst" | "bill_number" | "bill_date">> & { bills?: WaitingBill[] };
 
 /**
  * One expense (Phase 9b): when, who was paid, the bill's GST, who paid it and how it splits between the partners, with
  * each part shown as it will be saved. A partner without money rights changes only the expenses they added or paid.
  */
-export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }: Props) {
-  const [draft, setDraft] = useState<Draft>(() => draftOf(expense, list));
+export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther, start }: Props) {
+  const [draft, setDraft] = useState<Draft>(() => {
+    const fields: QuickStart = { ...start };
+    delete fields.bills;
+    return { ...draftOf(expense, list), ...(expense ? {} : fields) };
+  });
   const [deleting, setDeleting] = useState(false);
   const [reason, setReason] = useState("");
   // Bills added for this save (checked and waiting) and saved bills to take off (9c).
-  const [addedBills, setAddedBills] = useState<WaitingBill[]>([]);
+  const [addedBills, setAddedBills] = useState<WaitingBill[]>(() => (expense ? [] : (start?.bills ?? [])));
   const [removedBills, setRemovedBills] = useState<string[]>([]);
   // A bill still being added holds the save, so it is never saved without it.
   const [billsBusy, setBillsBusy] = useState(false);
@@ -168,6 +187,7 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
       bill_date: draft.hasGst ? draft.bill_date : "",
       vendor_name: draft.vendor_name,
       vendor_gstin: draft.hasGst ? draft.vendor_gstin.trim().toUpperCase() : "",
+      vendor_id: draft.vendor_id,
       bill_number: draft.hasGst ? draft.bill_number : "",
       category_id: draft.category_id,
       description: draft.description,
@@ -200,7 +220,7 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
   };
 
   // A refusal on a field the form does not show (or no field at all) is said at the top, never lost.
-  const shown = new Set(["expense_date", "category_id", "vendor_name", "description", "total_paise", "payment_mode", "split", "split_mode", "notes", "bills"]);
+  const shown = new Set(["expense_date", "category_id", "vendor_id", "vendor_name", "description", "total_paise", "payment_mode", "split", "split_mode", "notes", "bills"]);
   if (draft.paid_by === "partner") shown.add("paid_by_partner");
   if (draft.hasGst) for (const f of ["vendor_gstin", "bill_number", "bill_date", "taxable_paise", ...(draft.gstKind === "within" ? ["cgst_paise", "sgst_paise"] : ["igst_paise"])]) shown.add(f);
   const general = err && !duplicate && (err.code === "PARTNERS_CHANGED" || err.code === "STALE_VERSION" || !Object.keys(fields).some((f) => shown.has(f)));
@@ -264,9 +284,32 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther }:
             />
           </FormField>
         </div>
-        <FormField id="exp-vendor" label="Who was paid" error={fields.vendor_name}>
-          <Input {...fieldProps("exp-vendor", fields.vendor_name)} value={draft.vendor_name} maxLength={120} autoComplete="off" onChange={(e) => set("vendor_name", e.target.value)} className="h-11 sm:h-9" />
-        </FormField>
+        <div className={cn("grid gap-4", (list.vendors.length > 0 || draft.vendor_id) && "sm:grid-cols-2")}>
+          {list.vendors.length > 0 || draft.vendor_id ? (
+            <FormField id="exp-vendor-pick" label="Vendor" error={fields.vendor_id} hint="Fills the name and GSTIN.">
+              <PxSelect
+                id="exp-vendor-pick"
+                value={draft.vendor_id}
+                onChange={(v) => {
+                  const picked = list.vendors.find((x) => x.id === v);
+                  if (save.error) save.reset();
+                  setDraft((d) => (picked ? { ...d, vendor_id: v, vendor_name: picked.name, vendor_gstin: picked.gstin || d.vendor_gstin } : { ...d, vendor_id: v }));
+                }}
+                invalid={Boolean(fields.vendor_id)}
+                items={vendorsFor(expense, list)}
+                className="h-11 sm:h-9"
+              />
+            </FormField>
+          ) : null}
+          <FormField id="exp-vendor" label="Who was paid" error={fields.vendor_name}>
+            <Input {...fieldProps("exp-vendor", fields.vendor_name)} value={draft.vendor_name} maxLength={120} autoComplete="off" onChange={(e) => {
+              // Another name typed is another payee: the picked vendor no longer applies.
+              if (save.error) save.reset();
+              const name = e.target.value;
+              setDraft((d) => ({ ...d, vendor_name: name, vendor_id: "" }));
+            }} className="h-11 sm:h-9" />
+          </FormField>
+        </div>
         <FormField id="exp-desc" label="What it was for" error={fields.description}>
           <Input {...fieldProps("exp-desc", fields.description)} value={draft.description} maxLength={300} onChange={(e) => set("description", e.target.value)} className="h-11 sm:h-9" />
         </FormField>

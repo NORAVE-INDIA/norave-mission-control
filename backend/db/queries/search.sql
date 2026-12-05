@@ -114,3 +114,12 @@ WHERE e.status = 'recorded'
        OR (sqlc.arg(amount)::bigint > 0 AND e.total_paise = sqlc.arg(amount)::bigint))
 ORDER BY e.expense_date DESC, e.created_at DESC
 LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchVendors :many
+-- Vendors (Phase 11a) by name (close spellings too), GSTIN or what they make, active first.
+SELECT v.id::text AS id, v.name, COALESCE(v.gstin, '')::text AS gstin, v.makes, v.active
+FROM finance.vendors v
+WHERE (v.name || ' ' || COALESCE(v.gstin, '') || ' ' || v.makes) ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+   OR word_similarity(sqlc.arg(q)::text, v.name) >= 0.5
+ORDER BY v.active DESC, lower(v.name)
+LIMIT sqlc.arg(lim)::int;

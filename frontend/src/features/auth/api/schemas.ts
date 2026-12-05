@@ -77,7 +77,10 @@ export type Permission =
   // Expenses and partners (Phase 9): a partner gets the expenses ones whatever their role.
   | "expenses.view"
   | "expenses.manage"
-  | "partners.manage";
+  | "partners.manage"
+  // Vendors (Phase 11a): a partner sees them whatever their role.
+  | "vendors.view"
+  | "vendors.manage";
 
 export const sessionSchema = z.object({
   user: z.object({
@@ -95,6 +98,8 @@ export const sessionSchema = z.object({
   expires_at: z.string(),
   idle_expires_at: z.string(),
   step_up_until: z.string().nullable(),
+  /** The menu items this person pinned, in order (Pinned pages). */
+  pins: z.array(z.string()).default([]),
 });
 export type SessionBody = z.infer<typeof sessionSchema>;
 

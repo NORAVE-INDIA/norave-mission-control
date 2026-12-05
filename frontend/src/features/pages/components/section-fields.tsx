@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { AlignCenter, AlignLeft, LayoutGrid, List } from "lucide-react";
+import { AlignCenter, AlignLeft, Hash, LayoutGrid, List } from "lucide-react";
 
 import { DateField } from "@/components/shared/date-field";
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
@@ -75,7 +75,7 @@ const COUNTS = [4, 8, 12, 24];
 /** The four usual counts, plus the saved one when it is another (set through the agent tools, say). */
 function countOptions(count: number) {
   const all = count > 0 && !COUNTS.includes(count) ? [...COUNTS, count].sort((a, b) => a - b) : COUNTS;
-  return all.map((n) => ({ value: String(n), label: String(n) }));
+  return all.map((n) => ({ value: String(n), label: String(n), icon: Hash }));
 }
 
 /** Plain words on a link or button, like a button's text: never Markdown. Empty leaves the placeholder's words to the store. */

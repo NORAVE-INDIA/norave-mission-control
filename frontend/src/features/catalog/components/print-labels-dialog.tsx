@@ -1,6 +1,6 @@
 "use client";
 
-import { Minus, Plus, Printer, ScanBarcode } from "lucide-react";
+import { Barcode, FileText, Minus, Plus, Printer, ScanBarcode, ScanLine, Tag } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { memo, useId, useState } from "react";
 
@@ -21,14 +21,14 @@ import { StickerPreview } from "./sticker-preview";
 import { variantName } from "./variant-row";
 
 const SHOWS = [
-  { value: "full", label: "Full label", description: "Brand, piece, MRP, barcode and SKU" },
-  { value: "code", label: "Barcode and SKU", description: "For shelves and boxes, no price" },
-  { value: "bars", label: "Barcode only", description: "The bars and their digits" },
+  { value: "full", label: "Full label", icon: Tag, description: "Brand, piece, MRP, barcode and SKU" },
+  { value: "code", label: "Barcode and SKU", icon: Barcode, description: "For shelves and boxes, no price" },
+  { value: "bars", label: "Barcode only", icon: ScanLine, description: "The bars and their digits" },
 ] as const;
 
 const SHEETS = [
-  { value: "a4", label: "A4 sticker sheet", description: "65 stickers a sheet, on any office printer" },
-  { value: "roll", label: "Label printer", description: "One sticker at a time, from a roll" },
+  { value: "a4", label: "A4 sticker sheet", icon: FileText, description: "65 stickers a sheet, on any office printer" },
+  { value: "roll", label: "Label printer", icon: Printer, description: "One sticker at a time, from a roll" },
 ] as const;
 
 type Props = { productId: string; productName: string; variants: Variant[]; open: boolean; onClose: () => void };

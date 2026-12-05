@@ -41,12 +41,14 @@ type Part struct {
 // Input is an expense as typed. Version is the one the editor read (0 for a new one); PartnerRevision is the partners'
 // revision the form split by (a new expense only).
 type Input struct {
-	Version          int    `json:"version" validate:"min=0,max=1000000"`
-	PartnerRevision  int    `json:"partner_revision" validate:"min=0,max=1000000"`
-	ExpenseDate      string `json:"expense_date" validate:"max=10"`
-	BillDate         string `json:"bill_date" validate:"max=10"`
-	VendorName       string `json:"vendor_name" validate:"max=500"`
-	VendorGSTIN      string `json:"vendor_gstin" validate:"max=40"`
+	Version         int    `json:"version" validate:"min=0,max=1000000"`
+	PartnerRevision int    `json:"partner_revision" validate:"min=0,max=1000000"`
+	ExpenseDate     string `json:"expense_date" validate:"max=10"`
+	BillDate        string `json:"bill_date" validate:"max=10"`
+	VendorName      string `json:"vendor_name" validate:"max=500"`
+	VendorGSTIN     string `json:"vendor_gstin" validate:"max=40"`
+	// VendorID names one of the vendors (11a), or is empty; the name typed is kept as saved either way.
+	VendorID         string `json:"vendor_id" validate:"max=40"`
 	BillNumber       string `json:"bill_number" validate:"max=200"`
 	CategoryID       string `json:"category_id" validate:"max=40"`
 	Description      string `json:"description" validate:"max=2000"`
@@ -87,6 +89,7 @@ type Expense struct {
 	BillDate        string     `json:"bill_date"`
 	VendorName      string     `json:"vendor_name"`
 	VendorGSTIN     string     `json:"vendor_gstin"`
+	VendorID        string     `json:"vendor_id"`
 	BillNumber      string     `json:"bill_number"`
 	CategoryID      string     `json:"category_id"`
 	CategoryName    string     `json:"category_name"`
@@ -143,6 +146,26 @@ type Category struct {
 	InputCredit string `json:"input_credit"`
 }
 
+// RecentPayee is someone paid lately and the category they had last time.
+type RecentPayee struct {
+	Name       string `json:"name"`
+	VendorID   string `json:"vendor_id"`
+	CategoryID string `json:"category_id"`
+}
+
+// Recent is the Quick add defaults: recent payees, and the payment mode the person asking used last ("" for none).
+type Recent struct {
+	Payees      []RecentPayee `json:"payees"`
+	PaymentMode string        `json:"payment_mode"`
+}
+
+// VendorPick is an active vendor the form picks from (11a), filling the name and GSTIN.
+type VendorPick struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	GSTIN string `json:"gstin"`
+}
+
 // PartnerNow is an active partner, as a new expense splits between them.
 type PartnerNow struct {
 	ID      string `json:"id"`
@@ -159,6 +182,16 @@ type Month struct {
 	GSTPaise   int64  `json:"gst_paise"`
 	SharePaise *int64 `json:"share_paise"`
 	Expenses   int    `json:"expenses"`
+	// ByCategory is the month's spend per category, largest first, for the chart (9e3).
+	ByCategory []CategoryTotal `json:"by_category"`
+}
+
+// CategoryTotal is one bar of the month's chart.
+type CategoryTotal struct {
+	CategoryID string `json:"category_id"`
+	Name       string `json:"name"`
+	TotalPaise int64  `json:"total_paise"`
+	Expenses   int    `json:"expenses"`
 }
 
 // List is a page of expenses, with what the form and the tiles need.
@@ -168,8 +201,13 @@ type List struct {
 	Month      Month        `json:"month"`
 	Categories []Category   `json:"categories"`
 	Partners   []PartnerNow `json:"partners"`
-	Revision   int          `json:"revision"`
-	Equal      bool         `json:"equal"`
+	Vendors    []VendorPick `json:"vendors"`
+	// Recent is what Quick add (9e1) fills from: the last payees with their last category, and how the person asking paid last.
+	Recent Recent `json:"recent"`
+	// ScanReady says whether Scan a bill (9e2) can read a photo now: file storage and a Groq key.
+	ScanReady bool `json:"scan_ready"`
+	Revision  int  `json:"revision"`
+	Equal     bool `json:"equal"`
 }
 
 // Filter is the list's settings: a month (YYYY-MM), a category, a partner, a search, and the page.
@@ -195,6 +233,7 @@ func clean(in Input, now time.Time) (Input, map[string]string) {
 	bad := map[string]string{}
 	out := in
 	out.VendorName = strings.TrimSpace(in.VendorName)
+	out.VendorID = strings.TrimSpace(in.VendorID)
 	out.BillNumber = strings.TrimSpace(in.BillNumber)
 	out.Description = strings.TrimSpace(in.Description)
 	out.Notes = strings.TrimSpace(in.Notes)
@@ -251,8 +290,11 @@ func clean(in Input, now time.Time) (Input, map[string]string) {
 	default:
 		bad["paid_by"] = "Choose who paid: the company or a partner."
 	}
-	if in.TotalPaise <= 0 || in.TotalPaise > MaxTotalPaise {
+	switch {
+	case in.TotalPaise <= 0:
 		bad["total_paise"] = "Give the amount paid."
+	case in.TotalPaise > MaxTotalPaise:
+		bad["total_paise"] = "That is more than one expense can be. Check the amount for an extra zero."
 	}
 	for f, v := range map[string]int64{"taxable_paise": in.TaxablePaise, "cgst_paise": in.CGSTPaise, "sgst_paise": in.SGSTPaise,
 		"igst_paise": in.IGSTPaise, "cess_paise": in.CessPaise} {

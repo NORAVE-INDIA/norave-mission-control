@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, Equal, Minus, Plus } from "lucide-react";
+import { ArrowRight, Equal, Minus, PackagePlus, Plus, SlidersHorizontal } from "lucide-react";
 import { useId } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 
@@ -26,8 +26,8 @@ const MODES: ChoiceOption<StockMode>[] = [
   { value: "set", label: MODE_LABEL.set, icon: Equal },
 ];
 const REASONS: ChoiceOption<StockReason>[] = [
-  { value: "restock", label: REASON_LABEL.restock },
-  { value: "adjustment", label: REASON_LABEL.adjustment },
+  { value: "restock", label: REASON_LABEL.restock, icon: PackagePlus },
+  { value: "adjustment", label: REASON_LABEL.adjustment, icon: SlidersHorizontal },
 ];
 /** Quick amounts, added to whatever is typed. */
 const STEPS = [5, 10, 25];

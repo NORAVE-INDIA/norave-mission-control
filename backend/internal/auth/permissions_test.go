@@ -240,3 +240,19 @@ func TestExpensePermissions(t *testing.T) {
 		}
 	}
 }
+
+// Phase 11a: vendors are seen by money roles and operations, changed by money roles; a partner of any role sees them
+// (to pick one on an expense) and never changes them.
+func TestVendorPermissions(t *testing.T) {
+	for role, want := range map[string][2]bool{
+		"owner": {true, true}, "admin": {true, true}, "finance": {true, true},
+		"operations": {true, false}, "editor": {false, false}, "viewer": {false, false},
+	} {
+		if got := [2]bool{Can(role, PermVendorsView), Can(role, PermVendorsManage)}; got != want {
+			t.Errorf("%s: vendors view, manage = %v, want %v", role, got, want)
+		}
+		if !Allowed(role, true, PermVendorsView) || Allowed(role, true, PermVendorsManage) != want[1] {
+			t.Errorf("%s partner: vendors view %v, manage %v", role, Allowed(role, true, PermVendorsView), Allowed(role, true, PermVendorsManage))
+		}
+	}
+}
