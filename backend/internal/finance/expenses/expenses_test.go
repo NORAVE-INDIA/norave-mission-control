@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
 var testNow = time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
@@ -118,6 +119,25 @@ func TestMonthMarkdown(t *testing.T) {
 		"| | **Total** | | | | ₹0 | **₹1,180** |"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("missing %q in:\n%s", want, md)
+		}
+	}
+	if got := mdCell("Tom & Co https://x.example www.y.example"); got != `Tom &amp; Co https:\/\/x.example www\.y.example` {
+		t.Errorf("links and entities: %s", got)
+	}
+}
+
+// Cells a spreadsheet would run are made plain; the file starts with a byte order mark for Excel.
+func TestMonthCSV(t *testing.T) {
+	rows := []dbq.ExpenseMonthExportRow{{VendorName: "+cmd", Description: "-2+3", CategoryName: "@SUM(A1)", CreatedByName: "\tTab", PaidBy: "company",
+		PaymentMode: "upi", TotalPaise: 123456, CgstPaise: 900, SgstPaise: 900, InputCredit: "eligible"}}
+	out, err := monthCSV(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	for _, want := range []string{"\ufeffDate,", ",'+cmd,", ",'@SUM(A1),", ",'-2+3,", ",1234.56,Yes,", "'\tTab", ",The company,"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %q in:\n%s", want, s)
 		}
 	}
 }

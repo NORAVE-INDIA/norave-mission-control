@@ -45,3 +45,34 @@ func TestRenderExpenses(t *testing.T) {
 		}
 	}
 }
+
+// Figures are never shortened: a large GST or amount prints in full, smaller if it must.
+func TestRenderExpensesBigFigures(t *testing.T) {
+	r := sampleReport(1)
+	r.Rows[0].GSTPaise, r.Rows[0].TotalPaise = 1234567_89, 99_99_99_999_99
+	r.TotalPaise, r.GSTPaise = r.Rows[0].TotalPaise, r.Rows[0].GSTPaise
+	out, err := RenderExpenses(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dir := os.Getenv("NORAVE_PDF_OUT"); dir != "" {
+		_ = os.WriteFile(dir+"/expenses-big.pdf", out, 0o600)
+	}
+	// The largest figures an expense can hold (₹100 crore, its GST at most 28% of that) fit their columns, 6pt or larger.
+	p, err := reportPage(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		col  int
+		font string
+		size float64
+		s    string
+	}{{4, sans, 8, "₹28,00,00,000.00"}, {5, sans, 8, "₹1,00,00,00,000.00"}, {5, sansBold, 9, "₹1,00,00,00,000.00"}} {
+		s := c.s
+		size := p.figureSize(c.font, c.size, s, cellW(c.col))
+		if w, _ := p.pdf.MeasureTextWidth(s); w > cellW(c.col) || size < 6 {
+			t.Errorf("column %d: %s is %.1f wide at %.1f, room %.1f", c.col, s, w, size, cellW(c.col))
+		}
+	}
+}

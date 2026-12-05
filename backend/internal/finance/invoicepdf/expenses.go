@@ -52,11 +52,11 @@ var ledgerCols = []struct {
 	head  string
 	w     float64
 	align int
-}{{"Day", 44, gopdf.Left}, {"Paid to", 175, gopdf.Left}, {"Category", 110, gopdf.Left}, {"Paid by", 86, gopdf.Left},
-	{"GST", 45, gopdf.Right}, {"Amount", contentW - 44 - 175 - 110 - 86 - 45, gopdf.Right}}
+}{{"Day", 44, gopdf.Left}, {"Paid to", 155, gopdf.Left}, {"Category", 100, gopdf.Left}, {"Paid by", 86, gopdf.Left},
+	{"GST", 60, gopdf.Right}, {"Amount", contentW - 44 - 155 - 100 - 86 - 60, gopdf.Right}}
 
-// RenderExpenses prints the month.
-func RenderExpenses(r ExpenseReport) ([]byte, error) {
+// reportPage starts an A4 page with the brand fonts.
+func reportPage(r ExpenseReport) (*page, error) {
 	pdf := &gopdf.GoPdf{}
 	pdf.Start(gopdf.Config{PageSize: *gopdf.PageSizeA4, Unit: gopdf.UnitPT})
 	pdf.SetInfo(gopdf.PdfInfo{Title: "Expenses, " + r.Month, Subject: "Monthly expenses", Creator: "NORAVE Mission Control",
@@ -70,8 +70,35 @@ func RenderExpenses(r ExpenseReport) ([]byte, error) {
 			return nil, fmt.Errorf("invoicepdf: add font %s: %w", fam, err)
 		}
 	}
-	p := &page{pdf: pdf, d: Doc{Seller: Seller{BrandName: r.Brand}}}
 	pdf.AddPage()
+	return &page{pdf: pdf, d: Doc{Seller: Seller{BrandName: r.Brand}}}, nil
+}
+
+// figureSize is the size an amount prints at in family to fit w: the size asked for, smaller when it must be. A
+// figure is never shortened, since a cut amount reads as a wrong one.
+func (p *page) figureSize(family string, size float64, s string, w float64) float64 {
+	for ; size > 5; size -= 0.5 {
+		p.fail(p.pdf.SetFont(family, "", size))
+		if width, err := p.pdf.MeasureTextWidth(s); err == nil && width <= w {
+			break
+		}
+	}
+	return size
+}
+
+// figure writes an amount in full, right aligned in w.
+func (p *page) figure(family string, size float64, t tone, x, y, w float64, s string) {
+	p.font(family, p.figureSize(family, size, s, w), 0, t)
+	p.text(x, y, w, s, gopdf.Right)
+}
+
+// RenderExpenses prints the month.
+func RenderExpenses(r ExpenseReport) ([]byte, error) {
+	p, err := reportPage(r)
+	if err != nil {
+		return nil, err
+	}
+	pdf := p.pdf
 	p.y = margin
 	p.header()
 	p.reportTitle(r)
@@ -276,9 +303,18 @@ func (p *page) reportLedger(r ExpenseReport) {
 		gst += row.GSTPaise
 		x := margin
 		for i, c := range ledgerCols {
-			if i == 0 || i == 4 {
+			switch i {
+			case 4:
+				p.figure(sans, 8, muted, x, p.y, cellW(i), cells[i])
+				x += c.w
+				continue
+			case 5:
+				p.figure(sans, 8, ink, x, p.y, cellW(i), cells[i])
+				x += c.w
+				continue
+			case 0:
 				p.font(sans, 8, 0, muted)
-			} else {
+			default:
 				p.font(sans, 8, 0, ink)
 			}
 			p.text(x, p.y, cellW(i), p.fit(cells[i], cellW(i)), c.align)
@@ -302,11 +338,9 @@ func (p *page) reportLedger(r ExpenseReport) {
 	amountX := pageW - margin - ledgerCols[5].w
 	gstX := amountX - ledgerCols[4].w
 	if gst > 0 {
-		p.font(sans, 8, 0, muted)
-		p.text(gstX, p.y+1, ledgerCols[4].w-pad, catalog.FormatRupees(gst), gopdf.Right)
+		p.figure(sans, 8, muted, gstX, p.y+1, cellW(4), catalog.FormatRupees(gst))
 	}
-	p.font(sansBold, 9, 0, ink)
-	p.text(amountX, p.y, ledgerCols[5].w, catalog.FormatRupees(r.TotalPaise), gopdf.Right)
+	p.figure(sansBold, 9, ink, amountX, p.y, cellW(5), catalog.FormatRupees(r.TotalPaise))
 	p.y += 17
 	// The accountant's double rule under the total.
 	p.pdf.SetLineWidth(0.5)

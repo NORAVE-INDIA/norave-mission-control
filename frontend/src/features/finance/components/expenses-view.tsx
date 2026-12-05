@@ -146,7 +146,8 @@ function MonthSpread({ list, category, onPick }: { list: ExpenseList; category: 
           valueText: formatPaise(c.total_paise),
           hint: c.expenses === 1 ? "1 expense" : `${c.expenses} expenses`,
         }))}
-        selected={category || undefined}
+        // A category with nothing this month lights no bar and dims none.
+        selected={m.by_category.some((c) => c.category_id === category) ? category : undefined}
         onSelect={(id) => onPick(id === category ? "" : id)}
       />
     </section>

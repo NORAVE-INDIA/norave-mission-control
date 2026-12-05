@@ -74,7 +74,7 @@ func TestExpenseMonthHTTP(t *testing.T) {
 	r := editor.b.get(export)
 	mustCode(t, "download as a partner", r, 200, "")
 	csv := string(r.body)
-	if !strings.HasPrefix(csv, "Date,Paid to,") || !strings.Contains(csv, "10 Mar 2001,"+vendor+",") || !strings.Contains(csv, ",500.00,,") ||
+	if !strings.HasPrefix(csv, "\ufeffDate,Paid to,") || !strings.Contains(csv, "10 Mar 2001,"+vendor+",") || !strings.Contains(csv, ",500.00,,") ||
 		!strings.Contains(csv, "'=HYPERLINK(1) "+vendor) || strings.Count(csv, "\n") != 4 || !strings.Contains(csv, "The company") {
 		t.Errorf("the file:\n%s", csv)
 	}

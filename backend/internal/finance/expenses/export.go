@@ -103,6 +103,8 @@ func gstOf(r dbq.ExpenseMonthExportRow) int64 {
 // monthCSV is the spreadsheet: every field, amounts as plain numbers, every cell safe to open.
 func monthCSV(rows []dbq.ExpenseMonthExportRow) ([]byte, error) {
 	var buf bytes.Buffer
+	// A byte order mark first, so Excel reads "Café" as written rather than guessing an old encoding.
+	buf.WriteString("\ufeff")
 	w := csv.NewWriter(&buf)
 	_ = w.Write([]string{"Date", "Paid to", "Seller GSTIN", "Bill number", "Bill date", "Category", "What for", "Paid with", "Paid by",
 		"Taxable value", "CGST", "SGST", "IGST", "Cess", "Total", "GST can be claimed", "Split", "Added by"})
@@ -158,8 +160,9 @@ func (s *Service) report(ctx context.Context, q *dbq.Queries, a Actor, from, to 
 	return r, nil
 }
 
-// mdCell keeps typed text from breaking a Markdown table or turning into markup.
-var mdCell = strings.NewReplacer(`\`, `\\`, "|", `\|`, "\r", " ", "\n", " ", "<", "&lt;", "*", `\*`, "_", `\_`, "`", "\\`", "[", `\[`).Replace
+// mdCell keeps typed text from breaking a Markdown table or turning into markup or a link.
+var mdCell = strings.NewReplacer(`\`, `\\`, "|", `\|`, "\r", " ", "\n", " ", "&", "&amp;", "<", "&lt;", "*", `\*`, "_", `\_`, "`", "\\`", "[", `\[`,
+	"://", `:\/\/`, "www.", `www\.`).Replace
 
 // monthMarkdown is the printed report as Markdown text: the figures, where it went, the shares and the ledger.
 func monthMarkdown(r invoicepdf.ExpenseReport) []byte {
