@@ -230,7 +230,7 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent className="py-2">
-        <p role="status" aria-live="polite" className={cn("px-4 text-xs text-muted-foreground", said?.shown ? "py-1.5" : "sr-only")}>
+        <p role="status" aria-live="polite" className={cn("px-4 text-xs text-muted-foreground", said?.shown ? "sticky top-0 z-10 bg-sidebar py-2" : "sr-only")}>
           {said?.text ?? ""}
         </p>
         {placed.pinned.length > 0 ? (
@@ -253,7 +253,9 @@ export function AppSidebar() {
               <SidebarMenu>{placed.fresh.map(link)}</SidebarMenu>
             </SidebarGroup>
           ) : null}
-          {groups.map((group) => (
+          {groups.map((group) =>
+            // A group whose items all sit in Pinned or New shows no empty heading (kept while one is still moving out).
+            group.items.every((i) => i.href && placed.away.has(i.href) && i.href !== moving?.href) ? null : (
             <SidebarGroup key={group.label} className="py-1.5">
               <SidebarGroupLabel className="tracking-label text-[0.6rem] uppercase text-muted-foreground">{group.label}</SidebarGroupLabel>
               <SidebarMenu>
@@ -275,7 +277,8 @@ export function AppSidebar() {
                 )}
               </SidebarMenu>
             </SidebarGroup>
-          ))}
+            ),
+          )}
         </div>
       </SidebarContent>
 
