@@ -1,9 +1,10 @@
 "use client";
 
-import { Plus, ReceiptIndianRupee } from "lucide-react";
+import { Download, FileSpreadsheet, FileText, FileType, Plus, ReceiptIndianRupee, Scale } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { BarList, BarListSkeleton } from "@/components/charts/bar-list";
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { MonthStepper } from "@/components/shared/month-stepper";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
@@ -16,6 +17,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -24,14 +26,15 @@ import { errorMessage } from "@/lib/api/client";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
-import { type ExpenseLine, type ExpenseList, useExpense, useExpenses } from "../api/expenses";
+import { type Expense, type ExpenseLine, type ExpenseList, type MonthFormat, useDownloadExpenses, useExpense, useExpenses } from "../api/expenses";
 import { monthLabel, thisMonth } from "../lib/expense";
 import { BalancesView } from "./balances-view";
-import { ExpenseSheet } from "./expense-sheet";
+import { ExpenseSheet, type QuickStart } from "./expense-sheet";
+import { QuickAddSheet } from "./quick-add-sheet";
 
 const VIEWS = [
-  { value: "expenses", label: "Expenses" },
-  { value: "balances", label: "Balances" },
+  { value: "expenses", label: "Expenses", icon: ReceiptIndianRupee },
+  { value: "balances", label: "Balances", icon: Scale },
 ] as const;
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -91,6 +94,66 @@ function MonthTiles({ list }: { list: ExpenseList }) {
   );
 }
 
+const FORMATS: { value: MonthFormat; label: string; hint: string; icon: typeof FileText }[] = [
+  { value: "pdf", label: "PDF", hint: "To read, print or send", icon: FileText },
+  { value: "csv", label: "Spreadsheet", hint: "For the accountant", icon: FileSpreadsheet },
+  { value: "md", label: "Markdown", hint: "Plain text with tables", icon: FileType },
+];
+
+/**
+ * Where the month's money went (9e3): a bar per category, largest first; a bar shows that category's expenses (tap it
+ * again for every category). Download the month saves it as a PDF, a spreadsheet or Markdown after a fresh code.
+ */
+function MonthSpread({ list, category, onPick }: { list: ExpenseList; category: string; onPick: (id: string) => void }) {
+  const download = useDownloadExpenses();
+  const m = list.month;
+  if (m.by_category.length === 0) return null;
+  return (
+    <section aria-labelledby="exp-where" className="mb-6 grid gap-2 border border-border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="exp-where" className="font-display text-lg">
+          Where it went in {monthLabel(m.month)}
+        </h2>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button type="button" variant="outline" className="h-11 gap-2 sm:h-9" disabled={download.isPending} />}>
+            <Download aria-hidden strokeWidth={1.5} />
+            {download.isPending ? "Preparing" : "Download the month"}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64">
+            {FORMATS.map((f) => (
+              <DropdownMenuItem key={f.value} className="min-h-11 gap-3 px-2 md:min-h-9" onClick={() => download.mutate({ month: m.month, format: f.value })}>
+                <f.icon aria-hidden strokeWidth={1.5} />
+                <span className="grid">
+                  <span>{f.label}</span>
+                  <span className="text-xs text-muted-foreground">{f.hint}</span>
+                </span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      {download.error ? (
+        <p role="alert" className="text-sm text-danger">
+          {errorMessage(download.error)}
+        </p>
+      ) : null}
+      <BarList
+        label={`Spent by category in ${monthLabel(m.month)}`}
+        items={m.by_category.map((c) => ({
+          key: c.category_id,
+          label: c.name,
+          value: c.total_paise,
+          valueText: formatPaise(c.total_paise),
+          hint: c.expenses === 1 ? "1 expense" : `${c.expenses} expenses`,
+        }))}
+        // A category with nothing this month lights no bar and dims none.
+        selected={m.by_category.some((c) => c.category_id === category) ? category : undefined}
+        onSelect={(id) => onPick(id === category ? "" : id)}
+      />
+    </section>
+  );
+}
+
 /** The page while it loads, in the shape it will have. */
 export function ExpensesSkeleton() {
   return (
@@ -99,6 +162,9 @@ export function ExpensesSkeleton() {
         {[0, 1, 2, 3].map((i) => (
           <KpiTileSkeleton key={i} />
         ))}
+      </div>
+      <div className="mb-6 border border-border p-4">
+        <BarListSkeleton />
       </div>
       <div className="border border-border">
         <EntityTableSkeleton columns={COLUMNS.length} />
@@ -160,6 +226,15 @@ export function ExpensesView() {
   const view = params.get("view") === "balances" ? "balances" : "expenses";
   const list = useExpenses({ month, category, partner, q, page, size });
   const [making, setMaking] = useState(0);
+  // Quick add first (9e1); More details opens the full form with what was typed.
+  const [quick, setQuick] = useState(false);
+  const [start, setStart] = useState<QuickStart | undefined>(undefined);
+  const [added, setAdded] = useState<Expense | null>(null);
+  useEffect(() => {
+    if (!added) return;
+    const t = window.setTimeout(() => setAdded(null), 20000);
+    return () => window.clearTimeout(t);
+  }, [added]);
   const data = list.data;
   const filtered = Boolean(category || partner || q);
   const setOpen = (id: string | null) => go({ expense: id ?? "" });
@@ -179,7 +254,7 @@ export function ExpensesView() {
           <div className="flex flex-wrap items-center gap-2">
             <MarkAllSeen tab="/expenses" />
             {mayAdd ? (
-              <Button type="button" className="h-11 gap-2 sm:h-9" disabled={!data || noPartners} onClick={() => setMaking((n) => n + 1)}>
+              <Button type="button" className="h-11 gap-2 sm:h-9" disabled={!data || noPartners} onClick={() => { setAdded(null); setQuick(true); }}>
                 <Plus aria-hidden strokeWidth={1.5} />
                 New expense
               </Button>
@@ -199,6 +274,19 @@ export function ExpensesView() {
           )}
         </p>
       ) : null}
+      {/* Always there and filled when an expense is added, so screen readers say it. */}
+      <div role="status" aria-live="polite">
+        {added ? (
+          <p className="mb-4 flex flex-wrap items-center gap-x-3 border border-border bg-surface px-4 py-2 text-sm">
+            <span>
+              Added {formatPaise(added.total_paise)} to {added.vendor_name}.
+            </span>
+            <Button type="button" variant="link" className="h-11 px-0 sm:h-9" onClick={() => { setAdded(null); setOpen(added.id); }}>
+              Change it
+            </Button>
+          </p>
+        ) : null}
+      </div>
       <ChoiceToggle label="Show" options={VIEWS} value={view} onChange={(v) => go({ view: v === "expenses" ? "" : v, page: "" })} className="mb-4 max-w-xs" />
       {view === "balances" ? (
         <BalancesView mayRecord={mayAdd} />
@@ -219,6 +307,7 @@ export function ExpensesView() {
           ) : (
             <div className={cn("transition-opacity duration-150", list.isPlaceholderData && "opacity-60")}>
               <MonthTiles list={list.data} />
+              <MonthSpread list={list.data} category={category} onPick={(id) => go({ category: id, page: "" })} />
               <div className="mb-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_14rem_12rem] md:items-end">
                 <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search expenses" placeholder="Who was paid, bill or amount" className="min-w-0" />
                 <PxSelect
@@ -257,7 +346,18 @@ export function ExpensesView() {
         </>
       )}
       {open && data ? <OpenExpense id={open} list={data} onClose={() => setOpen(null)} onOpen={setOpen} /> : null}
-      {making > 0 && data ? <ExpenseSheet key={`new-${making}`} expense={null} list={data} open onOpenChange={(o) => !o && setMaking(0)} onOpenOther={(id) => { setMaking(0); setOpen(id); }} /> : null}
+      {quick && data ? (
+        <QuickAddSheet
+          list={data}
+          onClose={() => setQuick(false)}
+          onAdded={(x) => { setQuick(false); setAdded(x); }}
+          onMore={(s) => { setQuick(false); setStart(s); setMaking((n) => n + 1); }}
+          onOpenOther={(id) => { setQuick(false); setOpen(id); }}
+        />
+      ) : null}
+      {making > 0 && data ? (
+        <ExpenseSheet key={`new-${making}`} expense={null} list={data} start={start} open onOpenChange={(o) => !o && setMaking(0)} onOpenOther={(id) => { setMaking(0); setOpen(id); }} />
+      ) : null}
     </>
   );
 }

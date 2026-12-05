@@ -51,3 +51,9 @@ LIMIT 200;
 
 -- name: DropWaitingBill :exec
 DELETE FROM finance.expense_bills WHERE id = sqlc.arg(id)::uuid AND expense_id IS NULL;
+
+-- name: WaitingBillFile :one
+-- Scan a bill (9e2): the person's own bill, still waiting for its expense, within the same window as AttachBill.
+SELECT file_key, content_type FROM finance.expense_bills
+WHERE id = sqlc.arg(id)::uuid AND uploaded_by = sqlc.arg(staff_id)::uuid AND expense_id IS NULL
+  AND created_at > now() - interval '23 hours';

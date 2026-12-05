@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { z } from "zod";
 
 import { ApiError, apiGet, apiSend, hardNavigate, noContent, setCsrfToken } from "@/lib/api/client";
 import { env } from "@/lib/env";
@@ -123,6 +124,36 @@ export function useStepUp() {
     onSuccess: (out) => {
       markCodeAccepted();
       qc.setQueryData<SessionBody>(authKeys.session(), (old) => (old ? { ...old, step_up_until: out.step_up_until } : old));
+    },
+  });
+}
+
+const pinsSchema = z.object({ pins: z.array(z.string()) });
+
+/**
+ * Saves the person's pinned menu items (Pinned pages) with the list the menu last had from the server (`was`), so a
+ * save from a tab that read an older list is refused rather than undoing another tab. Saves run one at a time, so fast
+ * clicks land in order; the menu shows the latest choice meanwhile (`variables`). A refused or failed save reads the
+ * session again, which puts the menu back to what is saved.
+ */
+export function useSavePins(onFail?: (e: Error) => void) {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: { id: "nav-pins" },
+    mutationFn: async ({ pins }: { pins: string[] }) => {
+      // A focus refresh landing now would hold the old list; it is fetched again after.
+      await qc.cancelQueries({ queryKey: authKeys.session() });
+      const was = qc.getQueryData<SessionBody>(authKeys.session())?.pins ?? [];
+      return apiSend("PUT", "/v1/auth/pins", { pins, was }, pinsSchema);
+    },
+    onSuccess: async (out) => {
+      await qc.cancelQueries({ queryKey: authKeys.session() });
+      qc.setQueryData<SessionBody>(authKeys.session(), (old) => (old ? { ...old, pins: out.pins } : old));
+    },
+    // Here rather than per click, so every failed save is said, not only the last one.
+    onError: (e) => {
+      onFail?.(e);
+      void qc.invalidateQueries({ queryKey: authKeys.session() });
     },
   });
 }

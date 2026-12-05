@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgePercent, Plus } from "lucide-react";
+import { BadgePercent, Plus, Ticket, Users } from "lucide-react";
 import { useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
@@ -89,8 +89,8 @@ function OpenCode({ id, listed, editable, onClose }: { id: string; listed?: Disc
 }
 
 const VIEWS = [
-  { value: "codes", label: "Codes" },
-  { value: "creators", label: "Creators" },
+  { value: "codes", label: "Codes", icon: Ticket },
+  { value: "creators", label: "Creators", icon: Users },
 ] as const;
 
 /**

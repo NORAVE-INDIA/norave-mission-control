@@ -6,7 +6,8 @@ import { useId } from "react";
 
 import { cn } from "@/lib/utils";
 
-export type ChoiceOption<T extends string> = { value: T; label: string; description?: string; disabled?: boolean; icon?: LucideIcon };
+/** Every choice has an icon (owner rule, 5 Dec 2026: every button carries an icon); the type refuses one without. */
+export type ChoiceOption<T extends string> = { value: T; label: string; description?: string; disabled?: boolean; icon: LucideIcon };
 
 type Props<T extends string> = {
   /** What is being chosen, read out by screen readers. */

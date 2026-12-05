@@ -27,6 +27,7 @@ func Sources() []Source {
 		{Kind: "creators", Label: "Creators", Permission: auth.PermCatalogView, Find: findCreators},
 		// Expenses (Phase 9b): owners, admins, finance and every partner.
 		{Kind: "expenses", Label: "Expenses", Permission: auth.PermExpensesView, Find: findExpenses},
+		{Kind: "vendors", Label: "Vendors", Permission: auth.PermVendorsView, Find: findVendors},
 	}
 }
 
@@ -270,6 +271,29 @@ func findExpenses(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
 		}
 		line := strings.Join([]string{catalog.FormatRupees(r.TotalPaise), when, r.CategoryName}, " · ")
 		out = append(out, Hit{ID: r.ID, Title: r.VendorName, Subtitle: line, Href: "/expenses?expense=" + r.ID, Children: []Hit{}})
+	}
+	return out, nil
+}
+
+// findVendors answers vendors (Phase 11a) by name, GSTIN or what they make, each opening on Vendors.
+func findVendors(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchVendors(ctx, dbq.SearchVendorsParams{Q: a.Q, Pattern: a.Pattern, Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		line := []string{}
+		if r.Makes != "" {
+			line = append(line, r.Makes)
+		}
+		if r.Gstin != "" {
+			line = append(line, r.Gstin)
+		}
+		if !r.Active {
+			line = append(line, "Switched off")
+		}
+		out = append(out, Hit{ID: r.ID, Title: r.Name, Subtitle: strings.Join(line, " · "), Href: "/vendors?vendor=" + r.ID, Children: []Hit{}})
 	}
 	return out, nil
 }

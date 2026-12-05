@@ -235,6 +235,176 @@ func (q *Queries) ExpenseMonth(ctx context.Context, arg ExpenseMonthParams) (Exp
 	return i, err
 }
 
+const expenseMonthByCategory = `-- name: ExpenseMonthByCategory :many
+SELECT c.id::text AS category_id, c.name, sum(e.total_paise)::bigint AS total_paise, count(*)::int AS expenses
+FROM finance.expenses e
+JOIN finance.expense_categories c ON c.id = e.category_id
+WHERE e.status = 'recorded' AND e.expense_date BETWEEN $1::date AND $2::date
+GROUP BY c.id, c.name, c.position
+ORDER BY sum(e.total_paise) DESC, c.position
+`
+
+type ExpenseMonthByCategoryParams struct {
+	FromDate pgtype.Date `json:"from_date"`
+	ToDate   pgtype.Date `json:"to_date"`
+}
+
+type ExpenseMonthByCategoryRow struct {
+	CategoryID string `json:"category_id"`
+	Name       string `json:"name"`
+	TotalPaise int64  `json:"total_paise"`
+	Expenses   int32  `json:"expenses"`
+}
+
+// The month's spend by category for the chart (9e3), largest first; categories with nothing are left out.
+func (q *Queries) ExpenseMonthByCategory(ctx context.Context, arg ExpenseMonthByCategoryParams) ([]ExpenseMonthByCategoryRow, error) {
+	rows, err := q.db.Query(ctx, expenseMonthByCategory, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExpenseMonthByCategoryRow{}
+	for rows.Next() {
+		var i ExpenseMonthByCategoryRow
+		if err := rows.Scan(
+			&i.CategoryID,
+			&i.Name,
+			&i.TotalPaise,
+			&i.Expenses,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const expenseMonthExport = `-- name: ExpenseMonthExport :many
+SELECT e.expense_date, e.vendor_name, COALESCE(e.vendor_gstin, '')::text AS vendor_gstin, COALESCE(e.bill_number, '')::text AS bill_number,
+       e.bill_date, c.name AS category_name, e.description, e.payment_mode, e.paid_by, COALESCE(pp.name, '')::text AS paid_by_name,
+       e.taxable_paise, e.cgst_paise, e.sgst_paise, e.igst_paise, e.cess_paise, e.total_paise, e.input_credit, e.created_by_name,
+       COALESCE((SELECT string_agg(p.name || ' ' || to_char(s.amount_paise / 100.0, 'FM9999999999990.00'), '; ' ORDER BY s.position)
+                 FROM finance.expense_shares s JOIN finance.partners p ON p.id = s.partner_id
+                 WHERE s.expense_id = e.id AND s.amount_paise > 0), '')::text AS split
+FROM finance.expenses e
+JOIN finance.expense_categories c ON c.id = e.category_id
+LEFT JOIN finance.partners pp ON pp.id = e.paid_by_partner
+WHERE e.status = 'recorded' AND e.expense_date BETWEEN $1::date AND $2::date
+ORDER BY e.expense_date, e.created_at
+`
+
+type ExpenseMonthExportParams struct {
+	FromDate pgtype.Date `json:"from_date"`
+	ToDate   pgtype.Date `json:"to_date"`
+}
+
+type ExpenseMonthExportRow struct {
+	ExpenseDate   pgtype.Date `json:"expense_date"`
+	VendorName    string      `json:"vendor_name"`
+	VendorGstin   string      `json:"vendor_gstin"`
+	BillNumber    string      `json:"bill_number"`
+	BillDate      pgtype.Date `json:"bill_date"`
+	CategoryName  string      `json:"category_name"`
+	Description   string      `json:"description"`
+	PaymentMode   string      `json:"payment_mode"`
+	PaidBy        string      `json:"paid_by"`
+	PaidByName    string      `json:"paid_by_name"`
+	TaxablePaise  int64       `json:"taxable_paise"`
+	CgstPaise     int64       `json:"cgst_paise"`
+	SgstPaise     int64       `json:"sgst_paise"`
+	IgstPaise     int64       `json:"igst_paise"`
+	CessPaise     int64       `json:"cess_paise"`
+	TotalPaise    int64       `json:"total_paise"`
+	InputCredit   string      `json:"input_credit"`
+	CreatedByName string      `json:"created_by_name"`
+	Split         string      `json:"split"`
+}
+
+// Every recorded expense of a month for the download (9e3), oldest first, with its split as one line of text.
+func (q *Queries) ExpenseMonthExport(ctx context.Context, arg ExpenseMonthExportParams) ([]ExpenseMonthExportRow, error) {
+	rows, err := q.db.Query(ctx, expenseMonthExport, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExpenseMonthExportRow{}
+	for rows.Next() {
+		var i ExpenseMonthExportRow
+		if err := rows.Scan(
+			&i.ExpenseDate,
+			&i.VendorName,
+			&i.VendorGstin,
+			&i.BillNumber,
+			&i.BillDate,
+			&i.CategoryName,
+			&i.Description,
+			&i.PaymentMode,
+			&i.PaidBy,
+			&i.PaidByName,
+			&i.TaxablePaise,
+			&i.CgstPaise,
+			&i.SgstPaise,
+			&i.IgstPaise,
+			&i.CessPaise,
+			&i.TotalPaise,
+			&i.InputCredit,
+			&i.CreatedByName,
+			&i.Split,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const expenseMonthShares = `-- name: ExpenseMonthShares :many
+SELECT p.name, sum(s.amount_paise)::bigint AS share_paise
+FROM finance.expense_shares s
+JOIN finance.expenses e ON e.id = s.expense_id
+JOIN finance.partners p ON p.id = s.partner_id
+WHERE e.status = 'recorded' AND e.expense_date BETWEEN $1::date AND $2::date AND s.amount_paise > 0
+GROUP BY p.id, p.name, p.position
+ORDER BY p.position, p.name
+`
+
+type ExpenseMonthSharesParams struct {
+	FromDate pgtype.Date `json:"from_date"`
+	ToDate   pgtype.Date `json:"to_date"`
+}
+
+type ExpenseMonthSharesRow struct {
+	Name       string `json:"name"`
+	SharePaise int64  `json:"share_paise"`
+}
+
+// Each partner's share of a month's expenses for the printed report (9e3), in the partners' order.
+func (q *Queries) ExpenseMonthShares(ctx context.Context, arg ExpenseMonthSharesParams) ([]ExpenseMonthSharesRow, error) {
+	rows, err := q.db.Query(ctx, expenseMonthShares, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExpenseMonthSharesRow{}
+	for rows.Next() {
+		var i ExpenseMonthSharesRow
+		if err := rows.Scan(&i.Name, &i.SharePaise); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const expensePartner = `-- name: ExpensePartner :one
 SELECT id::text AS id, COALESCE(staff_user_id::text, '')::text AS staff_id, name, active FROM finance.partners WHERE id = $1::uuid
 `
@@ -310,7 +480,7 @@ SELECT e.id::text AS id, e.status, e.expense_date, e.bill_date, e.vendor_name, C
        e.total_paise, COALESCE(e.place_of_supply, '')::text AS place_of_supply, e.reverse_charge, e.input_credit, e.split_mode,
        e.partner_revision, e.notes, e.version, COALESCE(e.created_by::text, '')::text AS created_by, e.created_by_name, e.created_at,
        e.updated_by_name, e.updated_at, COALESCE(e.deleted_by_name, '')::text AS deleted_by_name, e.deleted_at,
-       COALESCE(e.delete_reason, '')::text AS delete_reason
+       COALESCE(e.delete_reason, '')::text AS delete_reason, COALESCE(e.vendor_id::text, '')::text AS vendor_id
 FROM finance.expenses e
 JOIN finance.expense_categories c ON c.id = e.category_id
 LEFT JOIN finance.partners pp ON pp.id = e.paid_by_partner
@@ -353,6 +523,7 @@ type GetExpenseRow struct {
 	DeletedByName   string      `json:"deleted_by_name"`
 	DeletedAt       *time.Time  `json:"deleted_at"`
 	DeleteReason    string      `json:"delete_reason"`
+	VendorID        string      `json:"vendor_id"`
 }
 
 func (q *Queries) GetExpense(ctx context.Context, id string) (GetExpenseRow, error) {
@@ -394,6 +565,7 @@ func (q *Queries) GetExpense(ctx context.Context, id string) (GetExpenseRow, err
 		&i.DeletedByName,
 		&i.DeletedAt,
 		&i.DeleteReason,
+		&i.VendorID,
 	)
 	return i, err
 }
@@ -401,12 +573,12 @@ func (q *Queries) GetExpense(ctx context.Context, id string) (GetExpenseRow, err
 const insertExpense = `-- name: InsertExpense :one
 INSERT INTO finance.expenses (expense_date, bill_date, vendor_name, vendor_gstin, bill_number, category_id, description, payment_mode,
   paid_by, paid_by_partner, taxable_paise, cgst_paise, sgst_paise, igst_paise, cess_paise, total_paise, place_of_supply, reverse_charge,
-  input_credit, split_mode, partner_revision, notes, created_by, created_by_name, updated_by_name)
+  input_credit, split_mode, partner_revision, notes, created_by, created_by_name, updated_by_name, vendor_id)
 VALUES ($1, $2, $3, $4, $5,
   $6::uuid, $7, $8, $9, $10::uuid,
   $11, $12, $13, $14, $15, $16,
   $17, $18, $19, $20, $21,
-  $22, $23::uuid, $24, $24)
+  $22, $23::uuid, $24, $24, $25::uuid)
 RETURNING id::text AS id
 `
 
@@ -435,6 +607,7 @@ type InsertExpenseParams struct {
 	Notes           string      `json:"notes"`
 	CreatedBy       *string     `json:"created_by"`
 	ByName          string      `json:"by_name"`
+	VendorID        *string     `json:"vendor_id"`
 }
 
 func (q *Queries) InsertExpense(ctx context.Context, arg InsertExpenseParams) (string, error) {
@@ -463,6 +636,7 @@ func (q *Queries) InsertExpense(ctx context.Context, arg InsertExpenseParams) (s
 		arg.Notes,
 		arg.CreatedBy,
 		arg.ByName,
+		arg.VendorID,
 	)
 	var id string
 	err := row.Scan(&id)
@@ -602,6 +776,21 @@ func (q *Queries) LockExpense(ctx context.Context, id string) (LockExpenseRow, e
 	return i, err
 }
 
+const myLastPayMode = `-- name: MyLastPayMode :one
+SELECT payment_mode FROM finance.expenses
+WHERE created_by = $1::uuid AND status = 'recorded'
+ORDER BY created_at DESC
+LIMIT 1
+`
+
+// Quick add (9e1): how this person paid last time.
+func (q *Queries) MyLastPayMode(ctx context.Context, staffID string) (string, error) {
+	row := q.db.QueryRow(ctx, myLastPayMode, staffID)
+	var payment_mode string
+	err := row.Scan(&payment_mode)
+	return payment_mode, err
+}
+
 const partnerSetForSave = `-- name: PartnerSetForSave :one
 SELECT revision, equal FROM finance.partner_set WHERE id = 1 FOR SHARE
 `
@@ -617,6 +806,45 @@ func (q *Queries) PartnerSetForSave(ctx context.Context) (PartnerSetForSaveRow, 
 	var i PartnerSetForSaveRow
 	err := row.Scan(&i.Revision, &i.Equal)
 	return i, err
+}
+
+const recentPayees = `-- name: RecentPayees :many
+SELECT vendor_name, vendor_id, category_id FROM (
+  SELECT DISTINCT ON (lower(e.vendor_name)) e.vendor_name, COALESCE(e.vendor_id::text, '')::text AS vendor_id,
+         e.category_id::text AS category_id, e.created_at
+  FROM finance.expenses e
+  WHERE e.status = 'recorded' AND e.created_at > now() - interval '400 days'
+  ORDER BY lower(e.vendor_name), e.created_at DESC, e.id) r
+ORDER BY created_at DESC
+LIMIT 40
+`
+
+type RecentPayeesRow struct {
+	VendorName string `json:"vendor_name"`
+	VendorID   string `json:"vendor_id"`
+	CategoryID string `json:"category_id"`
+}
+
+// Quick add (9e1): the last 40 payees, newest first, each with the category it had last time, so typing a name the
+// partners paid before picks its category.
+func (q *Queries) RecentPayees(ctx context.Context) ([]RecentPayeesRow, error) {
+	rows, err := q.db.Query(ctx, recentPayees)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecentPayeesRow{}
+	for rows.Next() {
+		var i RecentPayeesRow
+		if err := rows.Scan(&i.VendorName, &i.VendorID, &i.CategoryID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const sameBill = `-- name: SameBill :one
@@ -661,8 +889,9 @@ SET expense_date = $1, bill_date = $2, vendor_name = $3,
     sgst_paise = $13, igst_paise = $14, cess_paise = $15,
     total_paise = $16, place_of_supply = $17, reverse_charge = $18,
     input_credit = $19, split_mode = $20, partner_revision = $21,
-    notes = $22, updated_by_name = $23, updated_at = now(), version = version + 1
-WHERE id = $24::uuid AND version = $25 AND status = 'recorded'
+    notes = $22, vendor_id = $23::uuid, updated_by_name = $24, updated_at = now(),
+    version = version + 1
+WHERE id = $25::uuid AND version = $26 AND status = 'recorded'
 RETURNING id::text AS id
 `
 
@@ -689,6 +918,7 @@ type UpdateExpenseParams struct {
 	SplitMode       string      `json:"split_mode"`
 	PartnerRevision int32       `json:"partner_revision"`
 	Notes           string      `json:"notes"`
+	VendorID        *string     `json:"vendor_id"`
 	ByName          string      `json:"by_name"`
 	ID              string      `json:"id"`
 	Version         int32       `json:"version"`
@@ -719,6 +949,7 @@ func (q *Queries) UpdateExpense(ctx context.Context, arg UpdateExpenseParams) (s
 		arg.SplitMode,
 		arg.PartnerRevision,
 		arg.Notes,
+		arg.VendorID,
 		arg.ByName,
 		arg.ID,
 		arg.Version,

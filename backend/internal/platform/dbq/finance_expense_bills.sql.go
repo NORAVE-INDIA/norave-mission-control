@@ -196,6 +196,30 @@ func (q *Queries) SameFileExpense(ctx context.Context, sha256 string) (SameFileE
 	return i, err
 }
 
+const waitingBillFile = `-- name: WaitingBillFile :one
+SELECT file_key, content_type FROM finance.expense_bills
+WHERE id = $1::uuid AND uploaded_by = $2::uuid AND expense_id IS NULL
+  AND created_at > now() - interval '23 hours'
+`
+
+type WaitingBillFileParams struct {
+	ID      string `json:"id"`
+	StaffID string `json:"staff_id"`
+}
+
+type WaitingBillFileRow struct {
+	FileKey     string `json:"file_key"`
+	ContentType string `json:"content_type"`
+}
+
+// Scan a bill (9e2): the person's own bill, still waiting for its expense, within the same window as AttachBill.
+func (q *Queries) WaitingBillFile(ctx context.Context, arg WaitingBillFileParams) (WaitingBillFileRow, error) {
+	row := q.db.QueryRow(ctx, waitingBillFile, arg.ID, arg.StaffID)
+	var i WaitingBillFileRow
+	err := row.Scan(&i.FileKey, &i.ContentType)
+	return i, err
+}
+
 const waitingBills = `-- name: WaitingBills :many
 SELECT id::text AS id, file_key FROM finance.expense_bills
 WHERE expense_id IS NULL AND created_at < $1::timestamptz

@@ -120,6 +120,8 @@ type SessionBody struct {
 	ExpiresAt     time.Time   `json:"expires_at"`
 	IdleExpiresAt time.Time   `json:"idle_expires_at"`
 	StepUpUntil   *time.Time  `json:"step_up_until"`
+	// Pins are the person's pinned menu items, in order.
+	Pins []string `json:"pins"`
 }
 
 // Body builds the session body for p.
@@ -135,6 +137,7 @@ func (s *Service) Body(p *Principal) SessionBody {
 		ExpiresAt:     second(p.ExpiresAt),
 		IdleExpiresAt: second(idle),
 		StepUpUntil:   secondPtr(p.StepUpUntil(s.now())),
+		Pins:          pinsOrEmpty(p.Pins),
 	}
 }
 
@@ -193,7 +196,7 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Principal, error) 
 	return &Principal{
 		SessionID: row.SessionID, StaffID: row.StaffID, FullName: row.FullName, Email: row.Email, Role: row.Role,
 		AvatarKey: row.AvatarKey, CreatedAt: row.CreatedAt, LastSeenAt: seen, ExpiresAt: row.ExpiresAt, StepUpAt: s.stepUpAt(row.StepUpAt),
-		TwoFactorOn: row.TwoFactorOn, Partner: row.Partner,
+		TwoFactorOn: row.TwoFactorOn, Partner: row.Partner, Pins: row.NavPins,
 	}, nil
 }
 
@@ -213,7 +216,7 @@ func (s *Service) newSession(ctx context.Context, q *dbq.Queries, st dbq.AdminSt
 	}
 	p := &Principal{
 		SessionID: id, StaffID: st.ID, FullName: st.FullName, Email: st.Email, Role: st.Role,
-		AvatarKey: st.AvatarKey, CreatedAt: now, LastSeenAt: now, ExpiresAt: expires, TwoFactorOn: st.TwoFactorOn,
+		AvatarKey: st.AvatarKey, CreatedAt: now, LastSeenAt: now, ExpiresAt: expires, TwoFactorOn: st.TwoFactorOn, Pins: st.NavPins,
 	}
 	return SessionResult{ID: id, Token: token, Body: s.Body(p)}, nil
 }

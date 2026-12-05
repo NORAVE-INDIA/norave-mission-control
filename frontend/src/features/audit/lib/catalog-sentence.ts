@@ -1,4 +1,5 @@
 import { formatPaise } from "@/lib/money";
+import { monthLabel } from "@/lib/month";
 
 import type { AuditItem } from "../api/schemas";
 
@@ -62,6 +63,7 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "lead.updated", label: "Lead changed" },
   { value: "lead.deleted", label: "Lead deleted" },
   { value: "leads.exported", label: "Leads downloaded" },
+  { value: "expenses.exported", label: "Expenses downloaded" },
   { value: "size_chart.created", label: "Size chart added" },
   { value: "size_chart.updated", label: "Size chart changed" },
   { value: "size_chart.deleted", label: "Size chart deleted" },
@@ -276,6 +278,12 @@ export function describeCatalogAudit(item: AuditItem): string | null {
     case "leads.exported": {
       const n = (item.after as { leads?: number } | null)?.leads ?? 0;
       return `Downloaded ${n} ${n === 1 ? "lead" : "leads"}`;
+    }
+    case "expenses.exported": {
+      const a = item.after as { month?: string; expenses?: number; format?: string } | null;
+      const n = a?.expenses ?? 0;
+      const as = { pdf: " as a PDF", md: " as Markdown", csv: " as a spreadsheet" }[a?.format ?? "csv"] ?? "";
+      return `Downloaded ${n} ${n === 1 ? "expense" : "expenses"} of ${a?.month ? monthLabel(a.month) : "a month"}${as}`;
     }
     case "size_chart.created":
       return `Added the size chart ${chartName(item)}`;

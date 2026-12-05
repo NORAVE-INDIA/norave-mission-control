@@ -184,7 +184,7 @@ func newEnvWith(t *testing.T, store media.Store) *env {
 	}
 	app.Wire(&deps, app.Params{Config: cfg, Pool: pool, Pinger: pool, Started: time.Now(), Version: "test", Turnstile: fakeTurnstile{}, Now: clk.Now, Media: ms, Store: client, MediaBaseURL: mediaSettings(cfg, store).PublicBaseURL,
 		TestTurnstileKey: testTurnstile, TestRazorpayKey: testRazorpay, Testers: map[string]integrations.Tester{testTurnstile: fakeTester{}},
-		InvoiceMailer: fm.mailer, PayoutsBaseURL: rzpFake.url(), PayoutsKeys: rzpFake.keys,
+		InvoiceMailer: fm.mailer, PayoutsBaseURL: rzpFake.url(), PayoutsKeys: rzpFake.keys, BillReader: billFake,
 		AuthMailer: func(ctx context.Context) (auth.Mailer, error) {
 			m, err := fm.mailer(ctx)
 			return auth.Mailer{Sender: m.Sender, From: m.From}, err

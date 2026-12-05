@@ -4,7 +4,9 @@ Notes on how Mission Control works: dashboards, data sources, sign in and deploy
 
 - [Expenses and partners](EXPENSES.md): partners and their shares, the split, and who may see what (Phase 9).
 - [Razorpay payouts](RAZORPAY-PAYOUTS.md): Razorpay's payouts matched to orders and refunds, what needs a look, and the sync (Phase 10).
+- [Costs](COSTS.md): vendors (made by hand or from a lead, picked on an expense), and later purchase costs, recurring costs and input credit (Phase 11).
 - [Lookbook](LOOKBOOK.md): looks, pins, the Lookbook section and the Grid or List choice.
+- [Pinned pages](PINNED-PAGES.md): pinning menu pages to the top, saved with each person's account.
 - [People lists](PEOPLE-LISTS.md): who is on Every new batch, why the rule is written four times, and the release order.
 - [Search](SEARCH.md): the search bar, what it finds by itself, and how a new kind of record is added in one source.
 - [Team](TEAM.md): deleting a disabled member for good, with your password.
