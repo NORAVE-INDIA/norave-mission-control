@@ -94,7 +94,7 @@ export function AiWordsMenu({ label, ai }: { label: string; ai: AiWords }) {
         </DropdownMenuContent>
       </DropdownMenu>
       {note ? (
-        <p role="status" className="basis-full text-xs text-pretty text-muted-foreground">
+        <p role="status" className="order-last basis-full text-xs text-pretty text-muted-foreground">
           {note}
         </p>
       ) : null}
