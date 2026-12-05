@@ -99,6 +99,8 @@ const listSchema = z.object({
   categories: z.array(categorySchema),
   partners: z.array(partnerNowSchema),
   vendors: z.array(vendorPickSchema),
+  /** Scan a bill (9e2) can read a photo now: storage and a Groq key are there. */
+  scan_ready: z.boolean(),
   /** Quick add (9e1): the last payees with their last category, and how the person asking paid last. */
   recent: z.object({ payees: z.array(z.object({ name: z.string(), vendor_id: z.string(), category_id: z.string() })), payment_mode: z.string() }),
   revision: z.number(),
@@ -209,6 +211,30 @@ export function useUploadBill() {
       // Reading a photo takes the server a moment longer than the usual call.
       return apiSend("POST", `/v1/expenses/bills/${encodeURIComponent(ticket.id)}/confirm`, { file_name: file.name }, waitingBillSchema, { signal, timeoutMs: 30_000 });
     },
+  });
+}
+
+/** What Scan a bill (9e2) read from a photo; every field was checked on the server and is empty when it failed. */
+export const readingSchema = z.object({
+  vendor_name: z.string(),
+  vendor_gstin: z.string(),
+  bill_number: z.string(),
+  bill_date: z.string(),
+  total_paise: z.number(),
+  taxable_paise: z.number(),
+  cgst_paise: z.number(),
+  sgst_paise: z.number(),
+  igst_paise: z.number(),
+  cess_paise: z.number(),
+  category_id: z.string(),
+});
+export type BillReading = z.infer<typeof readingSchema>;
+
+/** Reads the person's own waiting bill photo; nothing is saved. */
+export function useReadBill() {
+  return useMutation({
+    mutationFn: ({ id, signal }: { id: string; signal: AbortSignal }) =>
+      apiSend("POST", `/v1/expenses/bills/${encodeURIComponent(id)}/read`, {}, readingSchema, { signal, timeoutMs: 40_000 }),
   });
 }
 

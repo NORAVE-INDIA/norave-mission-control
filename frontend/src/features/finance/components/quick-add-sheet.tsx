@@ -11,11 +11,13 @@ import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import { formatPaise } from "@/lib/money";
 
-import { type Expense, type ExpenseInput, type ExpenseList, useSaveExpense } from "../api/expenses";
+import { type BillReading, type Expense, type ExpenseInput, type ExpenseList, type WaitingBill, useSaveExpense } from "../api/expenses";
 import { PAY_MODES } from "../lib/expense";
 import { type Payee, guessCategory, lastCategoryOf, matchPayees, usualCategories } from "../lib/quick-add";
 import type { QuickStart } from "./expense-sheet";
+import { ScanBill } from "./scan-bill";
 
 const COMPANY = "company";
 
@@ -45,7 +47,13 @@ type Props = {
   onAdded: (x: Expense) => void;
   /** The full form, with everything typed so far. */
   onMore: (start: QuickStart) => void;
+  /** Opens a saved expense: the one the same bill is already on. */
+  onOpenOther: (id: string) => void;
 };
+
+/** What a scanned bill showed beyond the quick fields: its GST and bill details, sent with the expense. */
+type BillDetails = { gstin: string; number: string; date: string; taxable: number; cgst: number; sgst: number; igst: number; cess: number };
+const NO_DETAILS: BillDetails = { gstin: "", number: "", date: "", taxable: 0, cgst: 0, sgst: 0, igst: 0, cess: 0 };
 
 /**
  * Quick add (Phase 9e1): an expense in two fields, the amount and who was paid, the way Splitwise and Spliit add one.
@@ -53,7 +61,7 @@ type Props = {
  * the payee's last category or one guessed from the words, the way you paid last, split by the partners' shares.
  * More details opens the full form with all of it.
  */
-export function QuickAddSheet({ list, onClose, onAdded, onMore }: Props) {
+export function QuickAddSheet({ list, onClose, onAdded, onMore, onOpenOther }: Props) {
   const me = list.partners.find((p) => p.me);
   const [total, setTotal] = useState<number | null>(null);
   const [name, setName] = useState("");
@@ -66,6 +74,12 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore }: Props) {
   const [payMode, setPayMode] = useState(list.recent.payment_mode || "upi");
   const [day, setDay] = useState(todayIst());
   const [local, setLocal] = useState<Record<string, string>>({});
+  // Scan a bill (9e2): the bills added, what else the bill showed, and which fields came from it until changed.
+  const [bills, setBills] = useState<WaitingBill[]>([]);
+  const [details, setDetails] = useState<BillDetails>(NO_DETAILS);
+  const [fromBill, setFromBill] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const mine = (field: string) => setFromBill((s) => (s.has(field) ? new Set([...s].filter((f) => f !== field)) : s));
   const save = useSaveExpense();
   const sending = useRef(false);
   const payeeInput = useRef<HTMLInputElement>(null);
@@ -76,12 +90,42 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore }: Props) {
   const payees = matchPayees(name, list);
   const usual = category ? [] : usualCategories(list);
 
+  const hasGst = details.taxable > 0;
+  const fromBillHint = (field: string) => (fromBill.has(field) ? "Read from the bill. Check it." : undefined);
+  const readIn = (r: BillReading) => {
+    touched();
+    const filled = new Set<string>();
+    if (r.total_paise > 0) {
+      setTotal(r.total_paise);
+      filled.add("total");
+    }
+    if (r.vendor_name) {
+      const vendor = list.vendors.find((v) => (r.vendor_gstin && v.gstin === r.vendor_gstin) || v.name.toLowerCase() === r.vendor_name.toLowerCase());
+      setName(vendor?.name ?? r.vendor_name);
+      setVendorId(vendor?.id ?? "");
+      setGstin(vendor?.gstin ?? "");
+      filled.add("name");
+    }
+    const guess = r.category_id || lastCategoryOf(r.vendor_name, "", list) || guessCategory(r.vendor_name, list.categories);
+    if (!categoryChosen && guess) {
+      setCategory(guess);
+      filled.add("category");
+    }
+    if (r.bill_date) {
+      setDay(r.bill_date);
+      filled.add("day");
+    }
+    setDetails({ gstin: r.vendor_gstin, number: r.bill_number, date: r.bill_date, taxable: r.taxable_paise, cgst: r.cgst_paise, sgst: r.sgst_paise, igst: r.igst_paise, cess: r.cess_paise });
+    setFromBill(filled);
+  };
+
   const touched = () => {
     if (save.error) save.reset();
     if (Object.keys(local).length) setLocal({});
   };
   const chooseCategory = (id: string) => {
     touched();
+    mine("category");
     setCategory(id);
     setCategoryChosen(true);
   };
@@ -105,13 +149,15 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore }: Props) {
     payeeInput.current?.focus();
   };
   const start = (): QuickStart => ({
-    total, vendor_name: name, vendor_id: vendorId, vendor_gstin: gstin, category_id: category, expense_date: day, payment_mode: payMode,
-    paid_by: payer === COMPANY ? "company" : "partner", paid_by_partner: payer === COMPANY ? "" : payer,
+    total, vendor_name: name, vendor_id: vendorId, vendor_gstin: details.gstin || gstin, category_id: category, expense_date: day, payment_mode: payMode,
+    paid_by: payer === COMPANY ? "company" : "partner", paid_by_partner: payer === COMPANY ? "" : payer, bills,
+    hasGst: hasGst || Boolean(details.gstin || details.number), gstKind: details.igst > 0 ? "other" : "within", taxable: details.taxable || null,
+    cgst: details.cgst || null, sgst: details.sgst || null, igst: details.igst || null, bill_number: details.number, bill_date: details.date,
   });
 
-  const submit = (e?: React.FormEvent) => {
+  const submit = (e?: React.FormEvent, confirm = false) => {
     e?.preventDefault();
-    if (sending.current) return;
+    if (sending.current || busy) return;
     const bad: Record<string, string> = {};
     if (!total || total <= 0) bad.total_paise = "Write how much was paid.";
     if (!name.trim()) bad.vendor_name = "Write who was paid.";
@@ -122,11 +168,12 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore }: Props) {
     }
     sending.current = true;
     const body: ExpenseInput = {
-      version: 0, partner_revision: list.revision, expense_date: day, bill_date: "", vendor_name: name.trim(), vendor_gstin: "", vendor_id: vendorId,
-      bill_number: "", category_id: category, description: "", payment_mode: payMode, paid_by: payer === COMPANY ? "company" : "partner",
-      paid_by_partner: payer === COMPANY ? "" : payer, taxable_paise: 0, cgst_paise: 0, sgst_paise: 0, igst_paise: 0, cess_paise: 0,
-      total_paise: total ?? 0, place_of_supply: "", reverse_charge: false, input_credit: "", split_mode: "shares", split: [], notes: "",
-      confirm_duplicate: false, add_bills: [], remove_bills: [],
+      version: 0, partner_revision: list.revision, expense_date: day, bill_date: details.date, vendor_name: name.trim(), vendor_gstin: details.gstin,
+      vendor_id: vendorId, bill_number: details.number, category_id: category, description: "", payment_mode: payMode,
+      paid_by: payer === COMPANY ? "company" : "partner", paid_by_partner: payer === COMPANY ? "" : payer, taxable_paise: details.taxable,
+      cgst_paise: details.cgst, sgst_paise: details.sgst, igst_paise: details.igst, cess_paise: details.cess, total_paise: total ?? 0,
+      place_of_supply: "", reverse_charge: false, input_credit: "", split_mode: "shares", split: [], notes: "", confirm_duplicate: confirm,
+      add_bills: bills.map((b) => b.id), remove_bills: [],
     };
     save.mutate(body, {
       onSuccess: (x) => onAdded(x),
@@ -144,7 +191,7 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore }: Props) {
       description={list.partners.length ? splitLine(list) : "Split between the partners when saved."}
       footer={
         <div className="flex w-full flex-wrap items-center gap-2">
-          <Button type="submit" form="quick-add" className="h-11 px-4 sm:h-9" disabled={save.isPending}>
+          <Button type="submit" form="quick-add" className="h-11 px-4 sm:h-9" disabled={save.isPending || busy}>
             {save.isPending ? "Saving" : "Add expense"}
           </Button>
           <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={save.isPending} onClick={() => onMore(start())}>
@@ -160,14 +207,34 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore }: Props) {
               {err?.code === "PARTNERS_CHANGED" ? "The partners' shares changed since this opened. Add it again and it splits by the new shares." : errorMessage(err)}
             </p>
           ) : null}
-          <FormField id="qa-amount" label="How much" error={fields.total_paise}>
-            <PriceInput id="qa-amount" autoFocus value={total} onChange={(v) => { touched(); setTotal(v); }}
+          {err?.code === "DUPLICATE_BILL" ? (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" className="h-11 px-4 sm:h-9" onClick={() => submit(undefined, true)}>
+                Save it again anyway
+              </Button>
+              {err.fields?.other_id ? (
+                <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" onClick={() => onOpenOther(err.fields?.other_id ?? "")}>
+                  Open the one saved
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {list.scan_ready ? (
+            <ScanBill
+              disabled={save.isPending}
+              onBill={(b) => setBills((all) => [...all, b])}
+              onRead={readIn}
+              onBusy={setBusy}
+            />
+          ) : null}
+          <FormField id="qa-amount" label="How much" error={fields.total_paise} hint={fromBillHint("total")}>
+            <PriceInput id="qa-amount" autoFocus value={total} onChange={(v) => { touched(); mine("total"); setTotal(v); }}
               aria-invalid={fields.total_paise ? true : undefined} className="h-14 font-display text-2xl tabular-nums" />
           </FormField>
           <div className="grid gap-2">
-            <FormField id="qa-payee" label="Who was paid" error={fields.vendor_name ?? fields.vendor_id}>
+            <FormField id="qa-payee" label="Who was paid" error={fields.vendor_name ?? fields.vendor_id} hint={fromBillHint("name")}>
               <Input ref={payeeInput} {...fieldProps("qa-payee", fields.vendor_name ?? fields.vendor_id)} value={name} maxLength={120} autoComplete="off"
-                onChange={(e) => typeName(e.target.value)} className="h-11 sm:h-9" />
+                onChange={(e) => { mine("name"); typeName(e.target.value); }} className="h-11 sm:h-9" />
             </FormField>
             {payees.length ? (
               <ul className="flex flex-wrap gap-2" aria-label={name ? "Matching payees" : "Paid lately"}>
@@ -177,8 +244,29 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore }: Props) {
               </ul>
             ) : null}
           </div>
+          {bills.length || hasGst || details.number ? (
+            <div className="grid gap-1 border-l-2 border-border pl-3 text-sm" aria-label="From the bill">
+              {bills.map((b) => (
+                <p key={b.id} className="flex flex-wrap items-center gap-x-3">
+                  <span className="min-w-0 truncate">Bill added: {b.file_name}</span>
+                  <Button type="button" variant="link" className="h-11 px-0 sm:h-8" onClick={() => setBills((all) => all.filter((x) => x.id !== b.id))}>
+                    Take off
+                  </Button>
+                </p>
+              ))}
+              {hasGst ? (
+                <p className="text-muted-foreground">
+                  GST on the bill {formatPaise(details.cgst + details.sgst + details.igst + details.cess)} ({details.igst > 0 ? "IGST" : "CGST and SGST"}) on{" "}
+                  {formatPaise(details.taxable)}
+                  {details.number ? `, bill ${details.number}` : ""}. More details to change it.
+                </p>
+              ) : details.number ? (
+                <p className="text-muted-foreground">Bill {details.number}. More details to change it.</p>
+              ) : null}
+            </div>
+          ) : null}
           <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-            <FormField id="qa-cat" label="Category" error={fields.category_id} className="col-span-2 sm:col-span-1">
+            <FormField id="qa-cat" label="Category" error={fields.category_id} hint={fromBillHint("category")} className="col-span-2 sm:col-span-1">
               <PxSelect id="qa-cat" value={category} placeholder="Choose" invalid={Boolean(fields.category_id)} onChange={chooseCategory}
                 items={list.categories.map((c) => ({ value: c.id, label: c.name }))} className="h-11 sm:h-9" />
             </FormField>
@@ -186,8 +274,8 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore }: Props) {
               <PxSelect id="qa-payer" value={payer} onChange={(v) => { touched(); setPayer(v); }} className="h-11 sm:h-9"
                 items={[...list.partners.map((p) => ({ value: p.id, label: p.me ? `${p.name} (you)` : p.name })), { value: COMPANY, label: "The company" }]} />
             </FormField>
-            <FormField id="qa-day" label="Day" error={fields.expense_date}>
-              <DateField id="qa-day" label="Day" value={day} max={todayIst()} onChange={(v) => { touched(); setDay(v); }} invalid={Boolean(fields.expense_date)} />
+            <FormField id="qa-day" label="Day" error={fields.expense_date} hint={fromBillHint("day")}>
+              <DateField id="qa-day" label="Day" value={day} max={todayIst()} onChange={(v) => { touched(); mine("day"); setDay(v); }} invalid={Boolean(fields.expense_date)} />
             </FormField>
             <FormField id="qa-mode" label="Paid with" error={fields.payment_mode}>
               <PxSelect id="qa-mode" value={payMode} onChange={(v) => { touched(); setPayMode(v); }} items={[...PAY_MODES]} className="h-11 sm:h-9" />

@@ -286,6 +286,7 @@ export function ExpensesView() {
           onClose={() => setQuick(false)}
           onAdded={(x) => { setQuick(false); setAdded(x); }}
           onMore={(s) => { setQuick(false); setStart(s); setMaking((n) => n + 1); }}
+          onOpenOther={(id) => { setQuick(false); setOpen(id); }}
         />
       ) : null}
       {making > 0 && data ? (

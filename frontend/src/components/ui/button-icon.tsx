@@ -3,7 +3,7 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import {
-  Archive, ArchiveRestore, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Ban, Barcode, BellRing, CalendarClock, CalendarDays, CalendarPlus, Check,
+  Archive, ArchiveRestore, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Ban, Barcode, BellRing, CalendarClock, Camera, CalendarDays, CalendarPlus, Check,
   ChevronDown, ChevronsLeft, CircleMinus, CircleStop, CircleX, Copy, DoorClosed, DoorOpen, Download, Eye, EyeOff, Factory, FileCheck, FileX,
   FilterX, Globe, History, Image, Images, Import, IndianRupee, KeyRound, LayoutList, Link, ListChecks, LogIn, LogOut, PackageCheck, Pencil,
   PlugZap, Plus, Power, PowerOff, Printer, RefreshCw, Replace, RotateCcw, Save, Search, SearchX, Send, SkipForward, SlidersHorizontal,
@@ -54,6 +54,7 @@ const ICONS: Record<string, LucideIcon> = {
   // Money, vendors and going elsewhere (Phases 9 to 11)
   "record this payment": IndianRupee, "record a payment": IndianRupee, "mark reviewed": Check, "check now": RefreshCw,
   "more details": SlidersHorizontal, "make a vendor": Factory, "making the vendor": Factory,
+  "scan a bill": Camera, "reading the bill": Camera, "save it again": Save,
   "open that": ArrowUpRight, "open the one saved": ArrowUpRight, "back to the": ArrowLeft,
 };
 

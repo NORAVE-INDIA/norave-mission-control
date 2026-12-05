@@ -9,6 +9,22 @@ import type { ExpenseList } from "../api/expenses";
 import { guessCategory } from "../lib/quick-add";
 import { QuickAddSheet } from "./quick-add-sheet";
 
+// Scan a bill's own sending and reading is the server's (tested there); here a stand-in hands a bill and a reading over.
+vi.mock("./scan-bill", () => ({
+  ScanBill: ({ onBill, onRead }: { onBill: (b: unknown) => void; onRead: (r: unknown) => void }) => (
+    <button
+      type="button"
+      onClick={() => {
+        onBill({ id: "b1", file_name: "aws.jpg", kind: "photo", added_by_name: "Simran", added_at: null });
+        onRead({ vendor_name: "Amazon Web Services", vendor_gstin: "27AAPFU0939F1ZV", bill_number: "INV-7", bill_date: "2026-12-04", total_paise: 118000,
+          taxable_paise: 100000, cgst_paise: 9000, sgst_paise: 9000, igst_paise: 0, cess_paise: 0, category_id: "c-soft" });
+      }}
+    >
+      Scan a bill
+    </button>
+  ),
+}));
+
 const categories = [
   { id: "c-soft", name: "Software and tools", input_credit: "eligible" },
   { id: "c-food", name: "Food and refreshments", input_credit: "blocked" },
@@ -26,6 +42,7 @@ const list: ExpenseList = {
   ],
   vendors: [{ id: "v1", name: "Agra Leather Works", gstin: "09AAGCP2846L1ZY" }],
   recent: { payees: [{ name: "Amazon Web Services", vendor_id: "", category_id: "c-soft" }, { name: "Agra Leather Works", vendor_id: "v1", category_id: "c-stock" }], payment_mode: "card" },
+  scan_ready: true,
   revision: 9,
   equal: true,
 };
@@ -33,7 +50,7 @@ const list: ExpenseList = {
 function show(onMore = vi.fn(), onAdded = vi.fn()) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-      <QuickAddSheet list={list} onClose={() => {}} onAdded={onAdded} onMore={onMore} />
+      <QuickAddSheet list={list} onClose={() => {}} onAdded={onAdded} onMore={onMore} onOpenOther={() => {}} />
     </QueryClientProvider>,
   );
   return { onMore, onAdded };
@@ -81,6 +98,23 @@ describe("QuickAddSheet", () => {
     await user.click(screen.getByRole("button", { name: "More details" }));
     expect(onMore).toHaveBeenCalledWith(expect.objectContaining({ total: 50000, vendor_name: "Agra Leather Works", vendor_id: "v1", vendor_gstin: "09AAGCP2846L1ZY",
       category_id: "c-stock", paid_by: "partner", paid_by_partner: "p-a" }));
+  });
+
+  // Phase 9e2: a scanned bill fills the sheet, each filled field marked until changed, and its GST and bill go with the save.
+  it("fills from a scanned bill and saves its GST and bill", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([(url, init) => (init.method === "POST" ? [201, { id: "e1", total_paise: 118000, vendor_name: "Amazon Web Services" }] : undefined)]);
+    show();
+    await user.click(screen.getByRole("button", { name: "Scan a bill" }));
+    expect(screen.getByLabelText("How much")).toHaveValue("1180");
+    expect(screen.getByLabelText("Who was paid")).toHaveValue("Amazon Web Services");
+    expect(screen.getAllByText("Read from the bill. Check it.").length).toBe(4);
+    expect(screen.getByText(/GST on the bill ₹180 \(CGST and SGST\) on ₹1,000, bill INV-7/)).toBeInTheDocument();
+    expect(screen.getByText("Bill added: aws.jpg")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add expense" }));
+    const body = JSON.parse(String(calls.find((c) => c.init.method === "POST")!.init.body));
+    expect(body).toMatchObject({ total_paise: 118000, vendor_gstin: "27AAPFU0939F1ZV", bill_number: "INV-7", bill_date: "2026-12-04", expense_date: "2026-12-04",
+      taxable_paise: 100000, cgst_paise: 9000, sgst_paise: 9000, category_id: "c-soft", add_bills: ["b1"] });
   });
 
   it("guesses a category from the words", () => {

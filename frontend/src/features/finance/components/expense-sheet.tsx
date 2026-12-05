@@ -129,19 +129,23 @@ type Props = {
   start?: QuickStart;
 };
 
-/** The fields Quick add fills, carried into the full form. */
-export type QuickStart = Partial<Pick<Draft, "expense_date" | "vendor_name" | "vendor_gstin" | "vendor_id" | "category_id" | "description" | "payment_mode" | "paid_by" | "paid_by_partner" | "total">>;
+/** The fields Quick add fills (and Scan a bill reads), carried into the full form with any bill already added. */
+export type QuickStart = Partial<Pick<Draft, "expense_date" | "vendor_name" | "vendor_gstin" | "vendor_id" | "category_id" | "description" | "payment_mode" | "paid_by" | "paid_by_partner" | "total" | "hasGst" | "gstKind" | "taxable" | "cgst" | "sgst" | "igst" | "bill_number" | "bill_date">> & { bills?: WaitingBill[] };
 
 /**
  * One expense (Phase 9b): when, who was paid, the bill's GST, who paid it and how it splits between the partners, with
  * each part shown as it will be saved. A partner without money rights changes only the expenses they added or paid.
  */
 export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther, start }: Props) {
-  const [draft, setDraft] = useState<Draft>(() => ({ ...draftOf(expense, list), ...(expense ? {} : start) }));
+  const [draft, setDraft] = useState<Draft>(() => {
+    const fields: QuickStart = { ...start };
+    delete fields.bills;
+    return { ...draftOf(expense, list), ...(expense ? {} : fields) };
+  });
   const [deleting, setDeleting] = useState(false);
   const [reason, setReason] = useState("");
   // Bills added for this save (checked and waiting) and saved bills to take off (9c).
-  const [addedBills, setAddedBills] = useState<WaitingBill[]>([]);
+  const [addedBills, setAddedBills] = useState<WaitingBill[]>(() => (expense ? [] : (start?.bills ?? [])));
   const [removedBills, setRemovedBills] = useState<string[]>([]);
   // A bill still being added holds the save, so it is never saved without it.
   const [billsBusy, setBillsBusy] = useState(false);
