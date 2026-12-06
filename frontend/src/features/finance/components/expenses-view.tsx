@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarSync, Download, FileSpreadsheet, FileText, FileType, Plus, ReceiptIndianRupee, Scale } from "lucide-react";
+import { CalendarSync, Download, FileSpreadsheet, FileText, FileType, Landmark, Plus, ReceiptIndianRupee, Scale } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { type Expense, type ExpenseLine, type ExpenseList, type MonthFormat, useDownloadExpenses, useExpense, useExpenses } from "../api/expenses";
 import { monthLabel, thisMonth } from "../lib/expense";
 import { BalancesView } from "./balances-view";
+import { CreditView } from "./credit-view";
 import { ExpenseSheet, type QuickStart } from "./expense-sheet";
 import { QuickAddSheet } from "./quick-add-sheet";
 import { RecurringView } from "./recurring-view";
@@ -38,6 +39,8 @@ const VIEWS = [
   { value: "balances", label: "Balances", icon: Scale },
   { value: "recurring", label: "Recurring", icon: CalendarSync },
 ] as const;
+// Input credit (11d): the month's GST credit, for owners, admins and finance only.
+const MONEY_VIEWS = [...VIEWS, { value: "credit", label: "Input credit", icon: Landmark }] as const;
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -228,7 +231,7 @@ export function ExpensesView() {
   const q = params.get("q") ?? "";
   const open = params.get("expense");
   const shownView = params.get("view");
-  const view = shownView === "balances" || shownView === "recurring" ? shownView : "expenses";
+  const view = shownView === "balances" || shownView === "recurring" || (money && shownView === "credit") ? shownView : "expenses";
   const list = useExpenses({ month, category, partner, q, page, size });
   const [making, setMaking] = useState(0);
   // Quick add first (9e1); More details opens the full form with what was typed.
@@ -292,8 +295,16 @@ export function ExpensesView() {
           </p>
         ) : null}
       </div>
-      <ChoiceToggle label="Show" options={VIEWS} value={view} onChange={(v) => go({ view: v === "expenses" ? "" : v, page: "" })} className="mb-4 max-w-md grid-cols-3" />
-      {view === "balances" ? (
+      <ChoiceToggle
+        label="Show"
+        options={money ? MONEY_VIEWS : VIEWS}
+        value={view}
+        onChange={(v) => go({ view: v === "expenses" ? "" : v, page: "" })}
+        className={money ? "mb-4 max-w-2xl grid-cols-2 sm:grid-cols-4" : "mb-4 max-w-md grid-cols-3"}
+      />
+      {view === "credit" ? (
+        <CreditView month={month} onMonth={(m) => go({ month: m })} onOpen={setOpen} />
+      ) : view === "balances" ? (
         <BalancesView mayRecord={mayAdd} />
       ) : view === "recurring" ? (
         data ? (

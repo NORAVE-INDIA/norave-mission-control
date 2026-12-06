@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { type Expense, type ExpenseInput, type ExpenseList, type SplitMode, type WaitingBill, useDeleteExpense, useSaveExpense } from "../api/expenses";
 import { shareWords } from "../api/partners";
 import { PAY_MODES, type SplitPerson, amountWeights, gstOf } from "../lib/expense";
+import { creditWords } from "../lib/credit";
 import { ExpenseBills } from "./expense-bills";
 import { ExpenseSplit, typedValues } from "./expense-split";
 
@@ -44,6 +45,7 @@ type Draft = {
   cgst: number | null;
   sgst: number | null;
   igst: number | null;
+  reverse_charge: boolean;
   split_mode: SplitMode;
   typed: Record<string, string>;
   notes: string;
@@ -70,14 +72,15 @@ function draftOf(x: Expense | null, list: ExpenseList): Draft {
     return {
       expense_date: todayIst(), bill_date: "", vendor_name: "", vendor_gstin: "", vendor_id: "", bill_number: "", category_id: "", description: "",
       payment_mode: "upi", paid_by: me ? "partner" : "company", paid_by_partner: me?.id ?? "", total: null, hasGst: false, gstKind: "within",
-      taxable: null, cgst: null, sgst: null, igst: null, split_mode: "shares", typed: {}, notes: "",
+      taxable: null, cgst: null, sgst: null, igst: null, reverse_charge: false, split_mode: "shares", typed: {}, notes: "",
     };
   }
   return {
     expense_date: x.expense_date, bill_date: x.bill_date, vendor_name: x.vendor_name, vendor_gstin: x.vendor_gstin, vendor_id: x.vendor_id, bill_number: x.bill_number,
     category_id: x.category_id, description: x.description, payment_mode: x.payment_mode, paid_by: x.paid_by, paid_by_partner: x.paid_by_partner,
     total: x.total_paise, hasGst: x.taxable_paise > 0 || Boolean(x.vendor_gstin || x.bill_number || x.bill_date) || gstOf(x) > 0, gstKind: x.igst_paise > 0 ? "other" : "within", taxable: x.taxable_paise || null,
-    cgst: x.cgst_paise || null, sgst: x.sgst_paise || null, igst: x.igst_paise || null, split_mode: x.split_mode, typed: typedOf(x), notes: x.notes,
+    cgst: x.cgst_paise || null, sgst: x.sgst_paise || null, igst: x.igst_paise || null, reverse_charge: x.reverse_charge, split_mode: x.split_mode,
+    typed: typedOf(x), notes: x.notes,
   };
 }
 
@@ -201,7 +204,7 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther, s
       cess_paise: draft.hasGst ? (expense?.cess_paise ?? 0) : 0,
       total_paise: total,
       place_of_supply: expense?.place_of_supply ?? "",
-      reverse_charge: expense?.reverse_charge ?? false,
+      reverse_charge: draft.hasGst && draft.reverse_charge,
       // Empty: the category decides whether its GST may be claimed back.
       input_credit: "",
       split_mode: draft.split_mode,
@@ -379,7 +382,20 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther, s
                   The bill adds to {formatPaise(parts)}{Math.abs(parts - total) > 100 ? `, not the ${formatPaise(total)} paid.` : "."}
                 </p>
               ) : null}
+              <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+                <span className="grid gap-0.5">
+                  Reverse charge
+                  <span className="text-xs text-muted-foreground">We pay this bill&apos;s GST ourselves, not the seller.</span>
+                </span>
+                <Switch checked={draft.reverse_charge} disabled={!editable || save.isPending} onCheckedChange={(v) => set("reverse_charge", v)} />
+              </label>
             </>
+          ) : null}
+          {/* Where its credit stands as saved (11d); owners, admins and finance mark it under Input credit. */}
+          {expense?.credit.state ? (
+            <p className="text-xs text-muted-foreground">
+              <span className="text-foreground">Input credit: {creditWords(expense.credit).label}.</span> {creditWords(expense.credit).hint}
+            </p>
           ) : null}
         </div>
         <NewsPart row={expense?.id ?? ""} part="split" className="border-t border-border pt-4">

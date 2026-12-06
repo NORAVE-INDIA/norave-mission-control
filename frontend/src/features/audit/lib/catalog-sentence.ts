@@ -65,6 +65,7 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "leads.exported", label: "Leads downloaded" },
   { value: "expenses.exported", label: "Expenses downloaded" },
   { value: "cost.set", label: "Purchase cost set" },
+  { value: "expense.credit", label: "Input credit marked" },
   { value: "recurring.added", label: "Recurring cost added" },
   { value: "recurring.changed", label: "Recurring cost changed" },
   { value: "recurring.paused", label: "Recurring cost paused" },
@@ -296,6 +297,11 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const n = a?.sizes?.length ?? 0;
       const sizes = n === 1 ? a?.sizes?.[0] : `${n} sizes`;
       return `Set the purchase cost of ${sizes ?? "a size"}${typeof a?.cost_paise === "number" ? ` to ${formatPaise(a.cost_paise)}` : ""}${a?.vendor ? ` from ${a.vendor}` : ""}`;
+    }
+    case "expense.credit": {
+      const b = item.before as { credit?: string } | null;
+      const a = item.after as { credit?: string; expense?: string } | null;
+      return `Changed the input credit on ${a?.expense ?? "an expense"}${b?.credit ? ` from ${b.credit}` : ""} to ${a?.credit ?? "its own state"}`;
     }
     case "recurring.added":
     case "recurring.changed":

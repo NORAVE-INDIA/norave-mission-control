@@ -25,6 +25,16 @@ export type ExpenseBill = z.infer<typeof billSchema>;
 export const waitingBillSchema = billSchema.extend({ same_as: z.object({ expense_id: z.string(), vendor_name: z.string() }).optional() });
 export type WaitingBill = z.infer<typeof waitingBillSchema>;
 
+/** Where an expense's GST credit stands (11d); state "" when it has no GST. */
+export const creditSchema = z.object({
+  state: z.enum(["", "blocked", "no_gstin", "reverse_charge", "waiting_bill", "waiting", "seen"]),
+  by_hand: z.boolean(),
+  set_by_name: z.string(),
+  /** The GSTR-2B month it was seen in, 2026-11. */
+  month: z.string(),
+});
+export type Credit = z.infer<typeof creditSchema>;
+
 export const expenseSchema = z.object({
   id: z.string(),
   status: z.enum(["recorded", "deleted"]),
@@ -50,6 +60,7 @@ export const expenseSchema = z.object({
   place_of_supply: z.string(),
   reverse_charge: z.boolean(),
   input_credit: z.string(),
+  credit: creditSchema,
   split_mode: z.enum(["shares", "percent", "amount"]),
   partner_revision: z.number(),
   notes: z.string(),
@@ -150,6 +161,7 @@ export type ExpenseFilters = { month: string; category: string; partner: string;
 export const expenseKeys = {
   all: ["finance", "expenses"] as const,
   balances: () => [...expenseKeys.all, "balances"] as const,
+  credits: () => [...expenseKeys.all, "credit"] as const,
   lists: () => [...expenseKeys.all, "list"] as const,
   list: (f: ExpenseFilters) => [...expenseKeys.lists(), f] as const,
   details: () => [...expenseKeys.all, "detail"] as const,
@@ -193,6 +205,7 @@ export function useSaveExpense() {
     onSuccess: (x) => {
       qc.setQueryData(expenseKeys.detail(x.id), x);
       void qc.invalidateQueries({ queryKey: expenseKeys.balances() });
+      void qc.invalidateQueries({ queryKey: expenseKeys.credits() });
       // A vendor sheet shows what was spent with it (11a); the raw key, as vendors.ts imports this file.
       void qc.invalidateQueries({ queryKey: ["finance", "vendors", "detail"] });
       // Returned, so Save stays on Saving until the list shows the expense: the sheet never closes onto a list without it.
@@ -210,6 +223,7 @@ export function useDeleteExpense() {
       void qc.invalidateQueries({ queryKey: expenseKeys.detail(id) });
       void qc.invalidateQueries({ queryKey: expenseKeys.lists() });
       void qc.invalidateQueries({ queryKey: expenseKeys.balances() });
+      void qc.invalidateQueries({ queryKey: expenseKeys.credits() });
       // A vendor sheet shows what was spent with it (11a); the raw key, as vendors.ts imports this file.
       void qc.invalidateQueries({ queryKey: ["finance", "vendors", "detail"] });
     },
