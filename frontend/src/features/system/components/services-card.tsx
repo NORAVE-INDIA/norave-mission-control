@@ -4,7 +4,7 @@ import { ArrowRight, PlugZap, RotateCw } from "lucide-react";
 import Link from "next/link";
 
 import { Panel } from "@/components/shared/panel";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
@@ -82,10 +82,11 @@ export function ServicesCard({ className }: { className?: string }) {
           </dl>
           {fix ? (
             r.can_fix ? (
-              <Button render={<Link href="/integrations" />} nativeButton={false} variant="outline" className="h-11 w-fit gap-2 sm:h-9">
+              // A link that looks like a button, so screen readers still hear a link.
+              <Link href="/integrations" className={cn(buttonVariants({ variant: "outline" }), "h-11 w-fit gap-2 sm:h-9")}>
                 Open Integrations to set up or test them
                 <ArrowRight aria-hidden className="size-4" strokeWidth={1.5} />
-              </Button>
+              </Link>
             ) : (
               <p className="text-xs text-muted-foreground">Owners and admins set up and test these on Integrations.</p>
             )
