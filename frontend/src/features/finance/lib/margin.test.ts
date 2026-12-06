@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { percent, rangeDays } from "./margin";
+import { marginHref, percent, rangeDays } from "./margin";
 
 describe("margin ranges", () => {
   const now = new Date(2026, 11, 6, 15, 0); // 6 Dec 2026
@@ -16,5 +16,10 @@ describe("margin ranges", () => {
     expect(percent(32000, 100000)).toBe("32%");
     expect(percent(-5000, 100000)).toBe("-5%");
     expect(percent(0, 0)).toBe("No sales");
+  });
+
+  it("links to one order, product or batch over 12 months", () => {
+    expect(marginHref({ order: "o1" })).toBe("/margin?range=365&order=o1");
+    expect(marginHref({ product: "p1" }, "sizes")).toBe("/margin?range=365&by=sizes&product=p1");
   });
 });

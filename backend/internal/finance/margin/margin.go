@@ -81,10 +81,24 @@ type Group struct {
 	Totals
 }
 
+// Only narrows the report to one order, product or batch, so their own pages can link straight to their margin.
+type Only struct {
+	Order   string `json:"order,omitempty"`
+	Product string `json:"product,omitempty"`
+	Batch   string `json:"batch,omitempty"`
+	// Label names what the report is narrowed to (the order number, the product, the batch), empty when not.
+	Label string `json:"label"`
+}
+
+func (o Only) keeps(r dbq.MarginLinesRow) bool {
+	return (o.Order == "" || r.OrderID == o.Order) && (o.Product == "" || r.ProductID == o.Product) && (o.Batch == "" || r.BatchID == o.Batch)
+}
+
 // Report is the Margin page.
 type Report struct {
 	From    string  `json:"from"`
 	To      string  `json:"to"`
+	Only    Only    `json:"only"`
 	Totals  Totals  `json:"totals"`
 	Days    []Group `json:"days"`
 	Orders  []Group `json:"orders"`
@@ -134,7 +148,7 @@ func Range(from, to string, now time.Time) (string, string, error) {
 }
 
 // Report is the margin of every line invoiced from one day to another (IST), for people with money and costs rights.
-func (s *Service) Report(ctx context.Context, p *auth.Principal, from, to string) (Report, error) {
+func (s *Service) Report(ctx context.Context, p *auth.Principal, from, to string, only Only) (Report, error) {
 	if !May(p) {
 		return Report{}, errNoRight
 	}
@@ -146,12 +160,33 @@ func (s *Service) Report(ctx context.Context, p *auth.Principal, from, to string
 	if err != nil {
 		return Report{}, fmt.Errorf("read sold lines: %w", err)
 	}
+	if only.Order != "" || only.Product != "" || only.Batch != "" {
+		kept := rows[:0]
+		for _, r := range rows {
+			if only.keeps(r) {
+				kept = append(kept, r)
+			}
+		}
+		rows = kept
+	}
 	in, err := s.facts(ctx, rows)
 	if err != nil {
 		return Report{}, err
 	}
 	out := build(rows, in)
 	out.From, out.To = from, to
+	only.Label = ""
+	if len(rows) > 0 {
+		switch {
+		case only.Order != "":
+			only.Label = rows[0].OrderNumber
+		case only.Product != "":
+			only.Label = rows[0].ProductName
+		case only.Batch != "":
+			only.Label = batchLabel(in.batches[only.Batch])
+		}
+	}
+	out.Only = only
 	return out, nil
 }
 
@@ -242,7 +277,8 @@ func Routes(r chi.Router, s *Service) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
 		p, _ := auth.FromContext(r.Context())
-		out, err := s.Report(ctx, p, r.URL.Query().Get("from"), r.URL.Query().Get("to"))
+		q := r.URL.Query()
+		out, err := s.Report(ctx, p, q.Get("from"), q.Get("to"), Only{Order: q.Get("order"), Product: q.Get("product"), Batch: q.Get("batch")})
 		if err != nil {
 			httpapi.Fail(w, r, err)
 			return

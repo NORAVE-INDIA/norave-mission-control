@@ -99,7 +99,7 @@ const marginLines = `-- name: MarginLines :many
 SELECT i.id::text AS invoice_id, COALESCE(i.number, '')::text AS invoice_number, i.invoice_date::text AS day, i.source,
        i.taxable_paise AS invoice_taxable, i.total_paise AS invoice_total,
        l.id::text AS line_id, COALESCE(l.variant_id::text, '')::text AS variant_id, COALESCE(l.product_id::text, '')::text AS product_id,
-       l.description, l.sku, l.quantity,
+       COALESCE(pr.name, '')::text AS product_name, l.description, l.sku, l.quantity,
        l.taxable_paise,
        COALESCE(o.id::text, '')::text AS order_id, COALESCE(o.number, '')::text AS order_number,
        COALESCE(ol.batch_id::text, '')::text AS batch_id,
@@ -110,6 +110,7 @@ JOIN finance.invoice_lines l ON l.invoice_id = i.id
 LEFT JOIN commerce.orders o ON i.source = 'order' AND o.number = i.reference
 LEFT JOIN commerce.order_lines ol ON ol.order_id = o.id AND ol.variant_id = l.variant_id
 LEFT JOIN finance.credit_notes cn ON cn.invoice_id = i.id
+LEFT JOIN catalog.products pr ON pr.id = l.product_id
 WHERE i.status = 'issued' AND i.invoice_date >= $1::date AND i.invoice_date <= $2::date
   AND ($3::bool OR o.id IS NULL OR NOT o.is_test)
 ORDER BY i.invoice_date, i.number, l.position
@@ -131,6 +132,7 @@ type MarginLinesRow struct {
 	LineID         string `json:"line_id"`
 	VariantID      string `json:"variant_id"`
 	ProductID      string `json:"product_id"`
+	ProductName    string `json:"product_name"`
 	Description    string `json:"description"`
 	Sku            string `json:"sku"`
 	Quantity       int32  `json:"quantity"`
@@ -165,6 +167,7 @@ func (q *Queries) MarginLines(ctx context.Context, arg MarginLinesParams) ([]Mar
 			&i.LineID,
 			&i.VariantID,
 			&i.ProductID,
+			&i.ProductName,
 			&i.Description,
 			&i.Sku,
 			&i.Quantity,

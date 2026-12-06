@@ -139,6 +139,22 @@ func TestMarginHTTP(t *testing.T) {
 			t.Errorf("CM1 adds up: %v", tot)
 		}
 	}
+	// Narrowed to one order (as the order sheet links): only its lines, named by its number.
+	for _, x := range c.owner.b.get(q).arr("orders") {
+		g := x.(map[string]any)
+		key := g["key"].(string)
+		if strings.HasPrefix(key, "invoice:") {
+			continue
+		}
+		one := c.owner.b.get(q + "&order=" + key)
+		mustCode(t, "margin of one order", one, 200, "")
+		tot := one.json["totals"].(map[string]any)
+		only := one.json["only"].(map[string]any)
+		if tot["lines"] != g["lines"] || tot["unknown_cost"] != g["unknown_cost"] || only["label"] != g["label"] || len(one.arr("orders")) != 1 {
+			t.Errorf("one order: totals %v only %v, want the order's %v", tot, only, g)
+		}
+		break
+	}
 	for _, p := range []*person{c.editor, c.ops, c.viewer} {
 		mustCode(t, "no margins without money and costs rights", p.b.get(q), 403, "")
 	}

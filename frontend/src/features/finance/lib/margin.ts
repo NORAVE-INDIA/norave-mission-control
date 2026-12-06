@@ -2,10 +2,10 @@
 
 import type { Totals } from "../api/margin";
 
-export const RANGES = ["month", "last_month", "30", "90"] as const;
+export const RANGES = ["month", "last_month", "30", "90", "365"] as const;
 export type RangeKey = (typeof RANGES)[number];
 
-export const RANGE_WORDS: Record<RangeKey, string> = { month: "This month", last_month: "Last month", "30": "30 days", "90": "90 days" };
+export const RANGE_WORDS: Record<RangeKey, string> = { month: "This month", last_month: "Last month", "30": "30 days", "90": "90 days", "365": "12 months" };
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -28,4 +28,12 @@ export function percent(part: number, of: number): string {
 /** The sales the CM1 share is taken of: sales less credit notes. */
 export function netSales(t: Totals): number {
   return t.sales_paise - t.credit_paise;
+}
+
+/** The address of Margin narrowed to one order, product or batch over 12 months, for their own pages to link to. */
+export function marginHref(only: { order?: string; product?: string; batch?: string }, by: "orders" | "sizes" | "batches" = "orders"): string {
+  const q = new URLSearchParams({ range: "365" });
+  if (by !== "orders") q.set("by", by);
+  for (const [k, v] of Object.entries(only)) if (v) q.set(k, v);
+  return `/margin?${q.toString()}`;
 }

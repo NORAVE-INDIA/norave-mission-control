@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Boxes, CircleHelp, Coins, Layers, Package, ReceiptText, RotateCw, Ruler, TrendingUp } from "lucide-react";
+import { ArrowRight, Banknote, Boxes, CircleHelp, Coins, Layers, Package, ReceiptText, RotateCw, Ruler, TrendingUp, X } from "lucide-react";
 import Link from "next/link";
 import { memo, useMemo, useState } from "react";
 
@@ -214,7 +214,9 @@ export function MarginView() {
   const view: View = VIEWS.some((v) => v.value === params.get("by")) ? (params.get("by") as View) : "orders";
   const [now] = useState(() => new Date());
   const { from, to } = rangeDays(range, now);
-  const margin = useMargin(from, to);
+  const only = { order: params.get("order") ?? "", product: params.get("product") ?? "", batch: params.get("batch") ?? "" };
+  const narrowed = only.order !== "" || only.product !== "" || only.batch !== "";
+  const margin = useMargin(from, to, only);
   const m = margin.data;
 
   return (
@@ -224,6 +226,16 @@ export function MarginView() {
         description="What each sale earned once the piece's cost, then Razorpay's fee and refunds, are taken off. Sales count when invoiced, at packing."
         action={<PillGroup label="Days" options={RANGES.map((r) => ({ value: r, label: RANGE_WORDS[r] }))} value={range} onChange={(v) => go({ range: v === "month" ? "" : v })} />}
       />
+      {narrowed ? (
+        <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Only</span>
+          <span className="text-foreground">{m?.only.label || (only.order ? "this order" : only.product ? "this product" : "this batch")}</span>
+          <Button variant="outline" className="h-11 gap-1.5 px-3 sm:h-8" onClick={() => go({ order: "", product: "", batch: "" })}>
+            <X aria-hidden className="size-3.5" strokeWidth={1.5} />
+            Show everything
+          </Button>
+        </div>
+      ) : null}
       {margin.isPending ? (
         <MarginSkeleton />
       ) : margin.isError && !m ? (
@@ -244,6 +256,12 @@ export function MarginView() {
         <div className={cn("grid gap-6", margin.isFetching && "opacity-80")}>
           {margin.isError ? <p role="status" className="text-xs text-muted-foreground">Could not check again just now, so this is the last answer.</p> : null}
           <Tiles m={m} />
+          {m.totals.fee_unknown > 0 ? (
+            <Link href="/payouts" className="-mt-3 inline-flex min-h-11 w-fit items-center gap-1.5 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline sm:min-h-8">
+              <Banknote aria-hidden className="size-3.5" strokeWidth={1.5} />
+              Fees come in with Razorpay&apos;s payouts, usually within a few days
+            </Link>
+          ) : null}
           <DaysChart days={m.days.filter((d) => d.lines > 0)} />
           <Panel title="Where the margin comes from" icon={TrendingUp} description="Each order, size or batch, the weakest first. Tap one to open it.">
             <div className="grid gap-4">

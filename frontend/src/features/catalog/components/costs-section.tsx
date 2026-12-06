@@ -1,11 +1,14 @@
 "use client";
 
-import { Coins, History, RefreshCw } from "lucide-react";
+import { Coins, History, RefreshCw, TrendingUp } from "lucide-react";
+import Link from "next/link";
 import { memo, useMemo, useState } from "react";
 
 import { dayLabel } from "@/components/shared/date-field";
 import { EntityTable, type Column } from "@/components/shared/entity-table";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { useSession } from "@/features/auth/components/session-provider";
+import { marginHref } from "@/features/finance/lib/margin";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useTransientMessage } from "@/hooks/use-transient-message";
 import { errorMessage } from "@/lib/api/client";
@@ -48,6 +51,7 @@ export function CostsSection({ product }: { product: Product }) {
   const items = costs.data?.items;
   const lines = useMemo<Line[]>(() => variants.map((v) => ({ v, cost: items ? currentCost(items, v.id) : undefined })), [variants, items]);
   const canSet = costs.data?.can_manage === true;
+  const { can } = useSession();
 
   const columns = useMemo<Column<Line>[]>(
     () => [
@@ -82,10 +86,19 @@ export function CostsSection({ product }: { product: Product }) {
       title="Purchase cost"
       description="What one piece of each size costs to buy, before delivery and packing. Only owners, admins and finance see this, and shoppers never do."
       action={
-        <Button type="button" className="h-11 px-3 sm:h-9" disabled={!canSet || variants.length === 0} onClick={() => setSetting(true)}>
-          <Coins aria-hidden strokeWidth={1.5} />
-          Set cost
-        </Button>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {can("money.view") ? (
+            // What the product earned at these costs (13b): Margin, by size, for this product.
+            <Link href={marginHref({ product: product.id }, "sizes")} className={cn(buttonVariants({ variant: "outline" }), "h-11 gap-2 px-3 sm:h-9")}>
+              <TrendingUp aria-hidden className="size-4" strokeWidth={1.5} />
+              See what it earned
+            </Link>
+          ) : null}
+          <Button type="button" className="h-11 px-3 sm:h-9" disabled={!canSet || variants.length === 0} onClick={() => setSetting(true)}>
+            <Coins aria-hidden strokeWidth={1.5} />
+            Set cost
+          </Button>
+        </div>
       }
     >
       <div className="grid gap-3">

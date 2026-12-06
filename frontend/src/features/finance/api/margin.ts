@@ -45,6 +45,7 @@ export type MarginLine = z.infer<typeof marginLineSchema>;
 export const marginSchema = z.object({
   from: z.string(),
   to: z.string(),
+  only: z.object({ order: z.string().optional(), product: z.string().optional(), batch: z.string().optional(), label: z.string() }),
   totals: totalsSchema,
   days: z.array(groupSchema),
   orders: z.array(groupSchema),
@@ -54,11 +55,16 @@ export const marginSchema = z.object({
 });
 export type Margin = z.infer<typeof marginSchema>;
 
+/** Narrowed to one order, product or batch (their own pages link here so). */
+export type MarginOnly = { order?: string; product?: string; batch?: string };
+
 /** Contribution margin for a range of days (Phase 13b). The page keeps the last answer while a new range loads. */
-export function useMargin(from: string, to: string) {
+export function useMargin(from: string, to: string, only: MarginOnly = {}) {
+  const q = new URLSearchParams({ from, to });
+  for (const [k, v] of Object.entries(only)) if (v) q.set(k, v);
   return useQuery({
-    queryKey: ["margin", from, to] as const,
-    queryFn: ({ signal }) => apiGet(`/v1/margin?from=${from}&to=${to}`, marginSchema, signal),
+    queryKey: ["margin", from, to, only.order ?? "", only.product ?? "", only.batch ?? ""] as const,
+    queryFn: ({ signal }) => apiGet(`/v1/margin?${q.toString()}`, marginSchema, signal),
     placeholderData: keepPreviousData,
   });
 }
