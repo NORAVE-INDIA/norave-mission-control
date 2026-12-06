@@ -346,7 +346,7 @@ export function POSheet({ po, onClose, onDone }: Props) {
           error={act.error ? errorMessage(act.error) : null}
           onConfirm={() =>
             act.mutate(
-              { id: po.id, action: "cancel", version, reason: reason.trim() },
+              { id: po.id, action: "cancel", version: po.version, reason: reason.trim() },
               { onSuccess: (x) => { setCancelling(false); onDone(x, `${x.number} is cancelled.`); } },
             )
           }
