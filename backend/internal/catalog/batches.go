@@ -400,12 +400,6 @@ func (s *Service) GoAhead(ctx context.Context, actor Actor, id string, version i
 	if in.CostPaise != nil && actor.Role != "" && !auth.Can(actor.Role, auth.PermCostsManage) {
 		bad["cost_paise"] = "Only owners, admins and finance write what a batch costs."
 	}
-	// A batch with an order takes its cost from the order (12b2), never a second figure typed here.
-	if in.CostPaise != nil {
-		if po, err := s.q.PurchaseOrderOfBatch(ctx, id); err == nil {
-			bad["cost_paise"] = fmt.Sprintf("This batch's cost comes from PO-%04d.", po.Number)
-		}
-	}
 	if len(bad) > 0 {
 		return BatchDetail{}, fieldsProblem(bad)
 	}
@@ -413,6 +407,11 @@ func (s *Service) GoAhead(ctx context.Context, actor Actor, id string, version i
 		po, err := batchPO(ctx, q, id)
 		if err != nil {
 			return 0, nil, nil, err
+		}
+		// A batch with an order takes its cost from the order (12b2), never a second figure typed here; checked under
+		// the batch's lock, so an order attached a moment ago counts.
+		if po != nil && in.CostPaise != nil {
+			return 0, nil, nil, fieldsProblem(map[string]string{"cost_paise": fmt.Sprintf("This batch's cost comes from PO-%04d.", po.Number)})
 		}
 		n, err := q.GoAheadBatch(ctx, dbq.GoAheadBatchParams{ID: id, Version: b.Version, MakerName: &maker, CostPaise: in.CostPaise})
 		if err != nil || n == 0 {

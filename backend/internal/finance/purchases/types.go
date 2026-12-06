@@ -83,8 +83,8 @@ type Paid struct {
 	TotalPaise int64  `json:"total_paise"`
 }
 
-// Money is what was paid against an order (12b2): the goods and the freight and packing (before GST, which is input
-// credit, not cost), with each expense.
+// Money is what was paid against an order (12b2): the goods as paid (with GST), and what freight and packing cost (before
+// GST when that GST is claimed back, else the whole bill), with each expense.
 type Money struct {
 	GoodsPaise  int64  `json:"goods_paise"`
 	ExtrasPaise int64  `json:"extras_paise"`

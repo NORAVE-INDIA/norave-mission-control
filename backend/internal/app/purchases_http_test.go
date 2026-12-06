@@ -320,6 +320,7 @@ func TestPurchaseMoneyHTTP(t *testing.T) {
 	t.Cleanup(func() {
 		bg := context.Background()
 		for _, q := range []string{
+			`DELETE FROM finance.expense_credit WHERE expense_id IN (SELECT id FROM finance.expenses WHERE vendor_name LIKE $1)`,
 			`WITH gone AS (DELETE FROM finance.expense_shares WHERE expense_id IN (SELECT id FROM finance.expenses WHERE vendor_name LIKE $1))
 			 DELETE FROM finance.expenses WHERE vendor_name LIKE $1`,
 			`DELETE FROM finance.purchase_order_receipts WHERE po_id IN (SELECT p.id FROM finance.purchase_orders p JOIN finance.vendors v ON v.id = p.vendor_id WHERE v.name LIKE $1)`,
@@ -372,7 +373,8 @@ func TestPurchaseMoneyHTTP(t *testing.T) {
 		t.Errorf("the expense names its order: %s", goods.body)
 	}
 	// Freight with the seller's GSTIN counts before GST (the GST is claimed back); a box bill with no GSTIN counts whole.
-	mustCode(t, "freight paid", expense(c.finance, "Money Courier", "27AAPFU0939F1ZV", 100000, 18000, 118000, "extra"), 201, "")
+	freight := expense(c.finance, "Money Courier", "27AAPFU0939F1ZV", 100000, 18000, 118000, "extra")
+	mustCode(t, "freight paid", freight, 201, "")
 	mustCode(t, "boxes paid", expense(c.finance, "Money Boxes", "", 10000, 1800, 11800, "extra"), 201, "")
 	if r := expense(c.finance, "Money Bad", "", 0, 0, 100, "maybe"); r.code != 422 || r.field("purchase_part") == "" {
 		t.Errorf("a part that is neither is refused: %d %s", r.code, r.body)
@@ -390,6 +392,24 @@ func TestPurchaseMoneyHTTP(t *testing.T) {
 	}
 	if o := c.ops.b.get("/v1/purchase-orders/" + po); o.json["money"] != nil || o.arr("lines")[0].(map[string]any)["landed_paise"] != nil {
 		t.Errorf("operations see no money: %s", o.body)
+	}
+
+	// Freight whose GST is blocked by hand counts whole: that GST is never claimed back.
+	mustCode(t, "freight blocked", c.finance.b.call("PUT", "/v1/expenses/"+freight.str("id")+"/credit", map[string]any{"state": "blocked"}), 200, "")
+	if m := c.finance.b.get("/v1/purchase-orders/" + po).json["money"].(map[string]any); m["extras_paise"] != 129800.0 {
+		t.Errorf("blocked freight counts with its GST: %v", m["extras_paise"])
+	}
+
+	// A partner who does not see orders, saving an expense of theirs that names one, keeps the link whatever is sent.
+	c.e.exec(`UPDATE finance.expenses SET created_by = $1::uuid WHERE id = $2::uuid`, c.editor.id, goods.str("id"))
+	edit := c.editor.b.get("/v1/expenses/" + goods.str("id")).json
+	edit["notes"], edit["purchase_order_id"], edit["purchase_part"] = "balance", "", ""
+	edit["partner_revision"], edit["split"], edit["confirm_duplicate"], edit["add_bills"], edit["remove_bills"] = rev, []any{}, false, []any{}, []any{}
+	for _, k := range []string{"id", "status", "category_name", "paid_by_name", "credit", "created_by_name", "created_at", "updated_by_name", "updated_at", "shares", "bills", "can_change", "purchase_order_number"} {
+		delete(edit, k)
+	}
+	if r := c.editor.b.call("PUT", "/v1/expenses/"+goods.str("id"), edit); r.code != 200 || r.json["purchase_order_id"] != po || r.json["purchase_part"] != "goods" {
+		t.Errorf("a partner's save keeps the order link: %d %s", r.code, r.body)
 	}
 
 	// A partner who does not see orders cannot link one: the expense saves without it.

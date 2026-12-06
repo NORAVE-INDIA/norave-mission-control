@@ -160,7 +160,7 @@ export function BatchDetailView({ id }: { id: string }) {
               </Fact>
             ) : null}
             {b.cost_paise !== null ? (
-              <Fact label="Batch cost">
+              <Fact label={b.purchase_order ? "Order value before GST" : "Batch cost"}>
                 <span className="text-sm text-foreground tabular-nums">{formatPaise(b.cost_paise)}</span>
               </Fact>
             ) : null}

@@ -309,15 +309,17 @@ func (s *Service) write(ctx context.Context, a Actor, id string, in Input) (stri
 		if before != nil {
 			poID, part = before.PurchaseOrderID, before.PurchasePart
 		}
-		if !auth.Can(a.Role, auth.PermPurchasesView) || in.PurchaseOrderID == nil {
-			// kept as it was
-		} else if poID, part = *in.PurchaseOrderID, *in.PurchasePart; poID != "" && (before == nil || before.PurchaseOrderID != poID) {
-			st, err := q.PurchaseOrderState(ctx, poID)
-			if noRows(err) || (err == nil && st == "cancelled") {
-				return fieldsProblem(map[string]string{"purchase_order_id": "Choose an order from the list, or none."})
-			}
-			if err != nil {
-				return fmt.Errorf("read the purchase order: %w", err)
+		if auth.Can(a.Role, auth.PermPurchasesView) && in.PurchaseOrderID != nil {
+			poID, part = *in.PurchaseOrderID, *in.PurchasePart
+			// A newly named order must be live; one cancelled after it was named stays on the expense.
+			if poID != "" && (before == nil || before.PurchaseOrderID != poID) {
+				st, err := q.PurchaseOrderState(ctx, poID)
+				if noRows(err) || (err == nil && st == "cancelled") {
+					return fieldsProblem(map[string]string{"purchase_order_id": "Choose an order from the list, or none."})
+				}
+				if err != nil {
+					return fmt.Errorf("read the purchase order: %w", err)
+				}
 			}
 		}
 		expDay, _ := parseDay(in.ExpenseDate)
