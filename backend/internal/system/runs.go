@@ -19,7 +19,6 @@ type JobRow struct {
 	Name  string `json:"name"`
 	Title string `json:"title"`
 	Every Every  `json:"every"`
-	Loud  bool   `json:"loud"`
 	// Last run: nil when it never ran here. Outcome is done, failed or skipped.
 	LastAt      *time.Time `json:"last_at"`
 	LastMS      int32      `json:"last_ms"`
@@ -103,7 +102,7 @@ func (r *Runs) Report(ctx context.Context, p *auth.Principal) (JobsReport, error
 	}
 	reasons := p.May(auth.PermAuditView)
 	for _, j := range Jobs {
-		row := JobRow{Name: j.Name, Title: j.Title, Every: j.Every, Loud: j.Loud}
+		row := JobRow{Name: j.Name, Title: j.Title, Every: j.Every}
 		if l, ok := last[j.Name]; ok {
 			at := l.StartedAt
 			row.LastAt, row.LastMS, row.LastOutcome, row.FailedDay = &at, l.Ms, l.Outcome, l.FailedDay

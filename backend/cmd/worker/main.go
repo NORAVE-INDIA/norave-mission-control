@@ -59,15 +59,16 @@ func main() {
 		slog.Error("unknown job", "job_name", name, "jobs", names())
 		os.Exit(2)
 	}
-	// Every run is recorded for System (13a1), the tick's own run included: it is the heartbeat.
-	rec, closeRec := openRecorder()
+	// Runs are recorded for System (13a1) only for the jobs it lists and the tick (the heartbeat); the backup's own
+	// check runs as a read only user, so it opens nothing.
+	rec, closeRec := recordRun, func() {}
+	if name == system.TickJob || slices.ContainsFunc(system.Jobs, func(j system.Job) bool { return j.Name == name }) {
+		rec, closeRec = openRecorder()
+	}
 	recordRun = rec
 	start := time.Now()
 	jobErr := runOne(name, fn)
-	// Only jobs System lists, and the tick (the heartbeat); the backup's own check runs as a read only user.
-	if name == system.TickJob || slices.ContainsFunc(system.Jobs, func(j system.Job) bool { return j.Name == name }) {
-		rec(name, start, time.Since(start), jobErr)
-	}
+	rec(name, start, time.Since(start), jobErr)
 	closeRec()
 	if jobErr != nil {
 		slog.Error("job failed", "job_name", name, "error", jobErr)

@@ -4,7 +4,7 @@ import type { JobRow, JobsReport } from "../api/jobs";
 import { jobsInOrder, lastRunText, nextText, schedulerText, tookText } from "./job-text";
 
 const job = (over: Partial<JobRow>): JobRow => ({
-  name: "recurring_costs", title: "Add recurring costs", every: "tick", loud: true, last_at: "2026-12-06T08:44:00Z", last_ms: 420,
+  name: "recurring_costs", title: "Add recurring costs", every: "tick", last_at: "2026-12-06T08:44:00Z", last_ms: 420,
   last_outcome: "done", last_reason: "", failed_day: 0, next_at: null, ...over,
 });
 

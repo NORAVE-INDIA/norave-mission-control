@@ -11,7 +11,6 @@ export const jobRowSchema = z.object({
   name: z.string(),
   title: z.string(),
   every: z.enum(["tick", "day"]),
-  loud: z.boolean(),
   last_at: z.string().nullish(),
   last_ms: z.number(),
   last_outcome: z.enum(["", "done", "failed", "skipped"]),
