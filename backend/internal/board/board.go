@@ -46,7 +46,7 @@ type Actor struct {
 }
 
 // Input is a card as typed. Version is the one read (0 for a new card). ForID is the team member it is for, or empty
-// for anyone; DueOn an IST day or empty; Link a Mission Control page (a path, or a full address of this site).
+// for anyone; DueOn an IST day or empty; Link a Mission Control page (a path inside it).
 type Input struct {
 	Version int    `json:"version" validate:"min=0,max=1000000"`
 	Title   string `json:"title" validate:"max=500"`
@@ -77,10 +77,11 @@ type Card struct {
 	CanChange     bool      `json:"can_change"`
 }
 
-// Person is someone a card can be for.
+// Person is someone a card can be for, with their role so two people of one name can be told apart.
 type Person struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	Role string `json:"role"`
 }
 
 // Board is every card and who cards can be for. CanAdd says the person asking may add cards.
@@ -146,25 +147,19 @@ func dayText(d pgtype.Date) string {
 	return d.Time.Format(time.DateOnly)
 }
 
-// cleanLink keeps a Mission Control page: a path, or a full address whose path is kept (the person pasted it from the
-// address bar). Anything that leaves Mission Control, and the API itself, is refused.
+// cleanLink keeps a Mission Control page as a path inside it. The screen turns an address of this Mission Control into
+// its path before sending; any full address (another site, or a scheme) is refused, as is the API itself.
 func cleanLink(raw string) (string, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return "", true
 	}
 	u, err := url.Parse(raw)
-	if err != nil {
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil {
 		return "", false
 	}
-	if u.Scheme != "" || u.Host != "" {
-		if u.Scheme != "http" && u.Scheme != "https" {
-			return "", false
-		}
-		u = &url.URL{Path: u.Path, RawQuery: u.RawQuery, Fragment: u.Fragment}
-	}
 	p := u.String()
-	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || len(p) > maxLink || strings.HasPrefix(p, "/v1/") {
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.Contains(raw, "\\") || len(p) > maxLink || strings.HasPrefix(p, "/v1/") {
 		return "", false
 	}
 	return p, true
@@ -251,7 +246,7 @@ func (s *Service) Get(ctx context.Context, a Actor) (Board, error) {
 	}
 	out.People = make([]Person, 0, len(people))
 	for _, p := range people {
-		out.People = append(out.People, Person{ID: p.ID, Name: p.FullName})
+		out.People = append(out.People, Person{ID: p.ID, Name: p.FullName, Role: p.Role})
 	}
 	return out, nil
 }

@@ -15,8 +15,10 @@ func TestCleanLink(t *testing.T) {
 	}{
 		{"", "", true},
 		{"/purchase-orders?po=1", "/purchase-orders?po=1", true},
-		{"https://e1upbb5jjr.norave.in/vendors?vendor=2#licences", "/vendors?vendor=2#licences", true},
-		{"http://localhost:3200/board", "/board", true},
+		{"/vendors?vendor=2#licences", "/vendors?vendor=2#licences", true},
+		{"https://www.example.com/steal", "", false},
+		{"http://localhost:3200/board", "", false},
+		{"/\\evil.example", "", false},
 		{"//evil.example/x", "", false},
 		{"javascript:alert(1)", "", false},
 		{"orders", "", false},

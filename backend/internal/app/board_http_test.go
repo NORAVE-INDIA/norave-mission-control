@@ -26,11 +26,11 @@ func TestBoardHTTP(t *testing.T) {
 		return nil
 	}
 
-	if r := c.editor.b.post("/v1/board/cards", map[string]any{"version": 0, "title": title, "for_id": c.ops.id, "link": "javascript:alert(1)"}); r.code != 422 || r.field("link") == "" {
+	if r := c.editor.b.post("/v1/board/cards", map[string]any{"version": 0, "title": title, "for_id": c.ops.id, "link": "https://www.example.com/steal"}); r.code != 422 || r.field("link") == "" {
 		t.Errorf("a link that leaves Mission Control is refused: %d %s", r.code, r.body)
 	}
 	made := c.editor.b.post("/v1/board/cards", map[string]any{"version": 0, "title": title, "note": "Ask about the 34s", "for_id": c.ops.id,
-		"due_on": c.day(-1), "link": "http://localhost:3200/purchase-orders?view=low"})
+		"due_on": c.day(-1), "link": "/purchase-orders?view=low"})
 	mustCode(t, "an editor adds a card", made, 201, "")
 	k := card(made, title)
 	if k == nil || k["for_name"] == "" || k["lane"] != "todo" || k["late"] != true || k["link"] != "/purchase-orders?view=low" || k["can_change"] != true {

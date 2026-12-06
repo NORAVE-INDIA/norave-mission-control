@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { stubApi } from "@/test/api-mock";
 
+import { pagePath } from "../api/board";
 import { BoardView } from "./board-view";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
@@ -16,7 +17,7 @@ const card = (over: Record<string, unknown> = {}) => ({
 });
 const board = (over: Record<string, unknown> = {}) => ({
   cards: [card(), card({ id: "c2", title: "Old shoot", lane: "done", moved_at: "2026-09-01T06:00:00Z", can_change: false, late: false, due_on: "" })],
-  people: [{ id: "s1", name: "QA Editor" }, { id: "s2", name: "QA Operations" }],
+  people: [{ id: "s1", name: "QA Editor", role: "editor" }, { id: "s2", name: "QA Operations", role: "operations" }],
   can_add: true,
   me: "s1",
   ...over,
@@ -67,5 +68,11 @@ describe("Board", () => {
     expect(await screen.findByText("Viewers read the board; everyone else adds and moves cards.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add a card" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Move or change/ })).toBeNull();
+  });
+
+  it("keeps a pasted address of this Mission Control as its page, and leaves anything else for the server to refuse", () => {
+    expect(pagePath("http://localhost:3200/vendors?vendor=1", "http://localhost:3200")).toBe("/vendors?vendor=1");
+    expect(pagePath(" /board ", "http://localhost:3200")).toBe("/board");
+    expect(pagePath("https://www.example.com/steal", "http://localhost:3200")).toBe("https://www.example.com/steal");
   });
 });

@@ -33,7 +33,7 @@ export type Card = z.infer<typeof cardSchema>;
 
 const boardSchema = z.object({
   cards: z.array(cardSchema),
-  people: z.array(z.object({ id: z.string(), name: z.string() })),
+  people: z.array(z.object({ id: z.string(), name: z.string(), role: z.string() })),
   can_add: z.boolean(),
   me: z.string(),
 });
@@ -73,4 +73,10 @@ export function useRemoveCard() {
   return useBoardChange(({ id, version }: { id: string; version: number }) =>
     apiSend("POST", `/v1/board/cards/${encodeURIComponent(id)}/remove`, { version }, boardSchema),
   );
+}
+
+/** A page of this Mission Control as a path: its own full address (pasted from the address bar) loses the site. */
+export function pagePath(link: string, origin: string): string {
+  const t = link.trim();
+  return origin && t.startsWith(`${origin}/`) ? t.slice(origin.length) : t;
 }

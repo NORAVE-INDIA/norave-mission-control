@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/client";
 
-import { type Board, type Card, type Lane, useSaveCard } from "../api/board";
+import { type Board, type Card, type Lane, pagePath, useSaveCard } from "../api/board";
+
+const ROLE_WORDS: Record<string, string> = { owner: "Owner", admin: "Admin", editor: "Editor", operations: "Operations", finance: "Finance", viewer: "Viewer" };
 
 type Draft = { title: string; note: string; for_id: string; due_on: string; link: string };
 
@@ -33,9 +35,15 @@ export function CardForm({ board, card, lane, onClose }: Props) {
   };
   const own = new Set(["title", "note", "for_id", "due_on", "link"]);
   const general = save.error && !Object.keys(fields).some((k) => own.has(k)) ? errorMessage(save.error) : null;
-  const people = [{ value: "", label: "Anyone" }, ...board.people.map((p) => ({ value: p.id, label: p.id === board.me ? `${p.name} (you)` : p.name }))];
+  const people = [
+    { value: "", label: "Anyone" },
+    ...board.people.map((p) => ({ value: p.id, label: p.id === board.me ? `${p.name} (you)` : p.name, description: ROLE_WORDS[p.role] ?? "" })),
+  ];
   const submit = () =>
-    save.mutate({ id: card?.id, version: card?.version ?? 0, lane: card ? undefined : lane, ...draft }, { onSuccess: onClose });
+    save.mutate(
+      { id: card?.id, version: card?.version ?? 0, lane: card ? undefined : lane, ...draft, link: pagePath(draft.link, window.location.origin) },
+      { onSuccess: onClose },
+    );
   return (
     <FormModal
       open

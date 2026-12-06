@@ -81,12 +81,13 @@ func (q *Queries) BoardCards(ctx context.Context) ([]BoardCardsRow, error) {
 }
 
 const boardPeople = `-- name: BoardPeople :many
-SELECT s.id::text AS id, s.full_name FROM admin.staff_users s WHERE s.status = 'active' ORDER BY lower(s.full_name) LIMIT 200
+SELECT s.id::text AS id, s.full_name, s.role FROM admin.staff_users s WHERE s.status = 'active' ORDER BY lower(s.full_name) LIMIT 200
 `
 
 type BoardPeopleRow struct {
 	ID       string `json:"id"`
 	FullName string `json:"full_name"`
+	Role     string `json:"role"`
 }
 
 // Who a card can be for: everyone signed up and not switched off.
@@ -99,7 +100,7 @@ func (q *Queries) BoardPeople(ctx context.Context) ([]BoardPeopleRow, error) {
 	items := []BoardPeopleRow{}
 	for rows.Next() {
 		var i BoardPeopleRow
-		if err := rows.Scan(&i.ID, &i.FullName); err != nil {
+		if err := rows.Scan(&i.ID, &i.FullName, &i.Role); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
