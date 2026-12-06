@@ -18,6 +18,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/payouts"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/system"
 )
 
 // Window is how far back news reaches; a new member's news starts the day they joined.
@@ -63,6 +64,8 @@ type ask struct {
 	now      time.Time
 	// allExpenses is a money role (owners, admins, finance): every expense is theirs to watch, not only a partner's share.
 	allExpenses bool
+	// scheduled is true where a scheduler starts the worker's tick (staging and production), for scheduler_stopped.
+	scheduled bool
 }
 
 // kinds is the registry: every feature that creates something the team should notice adds its kind here (the
@@ -323,6 +326,51 @@ var kinds = []kind{
 	// Phase 10: something in Razorpay's payouts needs a look (a row the store does not know, an amount that differs, a
 	// payment not paid out, a failed payout, an adjustment, Razorpay not answering). Loud: money may be missing.
 	{name: "settlement_mismatch", perm: auth.PermMoneyView, tab: "/payouts", loud: true, read: settlementMismatch},
+	// Phase 13a1: a worker job failed, one item per job per day, on its row of System's Jobs card. Loud for the jobs
+	// that touch money or the backups, quiet for clean ups (loudness is per kind, hence two). Owners and admins.
+	{name: "job_failed", perm: auth.PermAuditView, tab: "/system", part: "jobs", loud: true, read: jobsFailed("job_failed", true)},
+	{name: "job_failed_quiet", perm: auth.PermAuditView, tab: "/system", part: "jobs", read: jobsFailed("job_failed_quiet", false)},
+	// No tick for over an hour where a scheduler is expected: worked out on read, as a stopped worker cannot say so.
+	{name: "scheduler_stopped", perm: auth.PermAuditView, tab: "/system", part: "jobs", loud: true, read: schedulerStopped},
+}
+
+// jobsFailed reads the failed runs of the loud jobs, or of the others.
+func jobsFailed(name string, loud bool) func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+	return func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsJobsFailed(ctx, dbq.NewsJobsFailedParams{Since: a.since, Jobs: system.LoudJobs(), Loud: loud, StaffID: a.staffID, Kind: name})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			line := "A job did not finish: " + system.TitleOf(r.Job)
+			if r.Times > 1 {
+				line += fmt.Sprintf(", %d times that day", r.Times)
+			}
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
+		}
+		return out, err
+	}
+}
+
+// schedulerStopped is one item per stop: keyed by the last tick, so a new stop after the tick came back is news again.
+func schedulerStopped(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+	if !a.scheduled {
+		return []Item{}, nil
+	}
+	last, err := system.LastTick(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	stopped := system.Stopped(true, last, a.now)
+	at := stopped.Add(system.StoppedAfter)
+	if stopped.IsZero() || at.Before(a.since) {
+		return []Item{}, nil
+	}
+	key := "stopped-" + stopped.UTC().Format("200601021504")
+	seen, err := q.NewsSeenOf(ctx, dbq.NewsSeenOfParams{StaffID: a.staffID, Kind: "scheduler_stopped", ItemKeys: []string{key}})
+	if err != nil || len(seen) > 0 {
+		return []Item{}, err
+	}
+	when := stopped.In(ist).Format("3:04\u00a0PM, 2 Jan") // the time never splits from its PM
+	return []Item{{Key: key, Row: system.TickJob, Line: "The scheduler has not run since " + when, At: at}}, nil
 }
 
 // ist is India's clock, for the days GST returns fall due.
@@ -388,10 +436,14 @@ func dueReturns(now, since time.Time) []Item {
 
 // Service reads and marks news.
 type Service struct {
-	q        *dbq.Queries
-	withTest bool
-	now      func() time.Time
+	q         *dbq.Queries
+	withTest  bool
+	now       func() time.Time
+	scheduled bool
 }
+
+// WithScheduler says a scheduler starts the worker's tick here (staging and production), so a stopped one is news.
+func (s *Service) WithScheduler(on bool) *Service { s.scheduled = on; return s }
 
 // NewService answers news from the database. withTest counts test orders, everywhere but production, so the dots
 // can be checked before a real order exists.
@@ -417,7 +469,7 @@ func (s *Service) Feed(ctx context.Context, p Person) (Feed, error) {
 		return Feed{}, err
 	}
 	out := Feed{Items: []Item{}, Looked: map[string]time.Time{}}
-	a := ask{staffID: p.StaffID, since: since, withTest: s.withTest, now: s.now(), allExpenses: auth.Can(p.Role, auth.PermExpensesManage)}
+	a := ask{staffID: p.StaffID, since: since, withTest: s.withTest, now: s.now(), allExpenses: auth.Can(p.Role, auth.PermExpensesManage), scheduled: s.scheduled}
 	for _, k := range kinds {
 		if !auth.Allowed(p.Role, p.Partner, k.perm) {
 			continue

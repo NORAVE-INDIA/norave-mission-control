@@ -47,6 +47,13 @@ describe("NewsElsewhere", () => {
     expect(opened).toEqual(["p2"]);
   });
 
+  it("keeps to its own rows when the tab holds other lists too", () => {
+    data = { items: [sold(1), { ...sold(2), row: "job_a", line: "A job did not finish: Job A" }], looked: {} };
+    render(<NewsElsewhere tab="/products" shown={[]} within={["job_a"]} onOpen={() => {}} />);
+    expect(screen.getByText("A job did not finish: Job A")).toBeInTheDocument();
+    expect(screen.queryByText("Sold out: belt 1")).toBeNull();
+  });
+
   it("says nothing when every row with news is on this page", () => {
     data = { items: [sold(1)], looked: {} };
     const { container } = render(<NewsElsewhere tab="/products" shown={["p1"]} onOpen={() => {}} />);

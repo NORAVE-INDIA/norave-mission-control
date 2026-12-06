@@ -42,6 +42,8 @@ type Service struct {
 	cutouts func(ctx context.Context, assetID string) error
 	// labels draws barcode stickers as a PDF (S17c); nil until app.go hands the drawing in.
 	labels LabelPrinter
+	// lists prints a list as a PDF or Markdown (a batch's codes); nil until app.go hands it in.
+	lists ListPrinter
 	// withTest counts test orders in a code's uses and sales, everywhere but production (Phase 7e), as the dots do.
 	withTest bool
 }

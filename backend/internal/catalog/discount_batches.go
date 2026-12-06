@@ -6,6 +6,8 @@ import (
 	"crypto/rand"
 	"fmt"
 	"math/big"
+	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
@@ -66,15 +68,41 @@ func makeBatch(ctx context.Context, q *dbq.Queries, offerID, start string, n int
 
 // BatchFile is an offer's codes as a spreadsheet file, one code a line with how often it was used.
 type BatchFile struct {
-	Name  string
-	Bytes []byte
+	Name, Type string
+	Bytes      []byte
 }
+
+// ListFile is a list to print as a PDF or Markdown (catalog cannot draw it itself: the drawing reads the catalog).
+type ListFile struct {
+	Kicker, Title, Note, Empty, By string
+	Heads                          []string
+	Right                          []bool // a figure column, set right
+	Rows                           [][]string
+}
+
+// ListPrinter turns a list into a PDF ("pdf") or Markdown ("md"); app.go hands in the printed reports' one.
+type ListPrinter func(ctx context.Context, format string, l ListFile) ([]byte, error)
+
+// WithListPrinter sets how lists are printed. Without it a PDF or Markdown download is refused as not set up.
+func (s *Service) WithListPrinter(p ListPrinter) *Service {
+	s.lists = p
+	return s
+}
+
+// listTypes are the formats every download comes in (owner, 6 Dec 2026): a spreadsheet, a PDF and Markdown.
+var listTypes = map[string]string{"csv": "text/csv; charset=utf-8", "pdf": "application/pdf", "md": "text/markdown; charset=utf-8"}
 
 // BatchCodesFile hands the codes of a batch to an owner or admin (they are money, so it needs price.change, a fresh
 // code at the route, and is kept in the audit log with who took them).
-func (s *Service) BatchCodesFile(ctx context.Context, actor Actor, id string) (BatchFile, error) {
+func (s *Service) BatchCodesFile(ctx context.Context, actor Actor, id, format string) (BatchFile, error) {
 	if err := canManageCodes(actor); err != nil {
 		return BatchFile{}, err
+	}
+	if format == "" {
+		format = "csv"
+	}
+	if _, ok := listTypes[format]; !ok || (format != "csv" && s.lists == nil) {
+		return BatchFile{}, problem(http.StatusBadRequest, "BAD_FORMAT", "Choose a spreadsheet, a PDF or Markdown.")
 	}
 	if !auth.IsUUID(id) {
 		return BatchFile{}, notFound("code")
@@ -90,15 +118,28 @@ func (s *Service) BatchCodesFile(ctx context.Context, actor Actor, id string) (B
 	if err != nil {
 		return BatchFile{}, fmt.Errorf("read batch codes: %w", err)
 	}
-	var b bytes.Buffer
-	b.WriteString("Code,Used\n")
-	for _, r := range rows {
-		fmt.Fprintf(&b, "%s,%d\n", r.Code, r.Uses) // codes are letters, numbers and dashes, so nothing needs quoting
+	var body []byte
+	if format == "csv" {
+		var b bytes.Buffer
+		b.WriteString("Code,Used\n")
+		for _, r := range rows {
+			fmt.Fprintf(&b, "%s,%d\n", r.Code, r.Uses) // codes are letters, numbers and dashes, so nothing needs quoting
+		}
+		body = b.Bytes()
+	} else {
+		l := ListFile{Kicker: "Redeem codes", Title: offer.Code, By: actor.Name, Empty: "This batch has no codes.", Heads: []string{"Code", "Used"}, Right: []bool{false, true},
+			Note: "Each code works once. Used counts the orders that took it."}
+		for _, r := range rows {
+			l.Rows = append(l.Rows, []string{r.Code, strconv.Itoa(int(r.Uses))})
+		}
+		if body, err = s.lists(ctx, format, l); err != nil {
+			return BatchFile{}, fmt.Errorf("print the batch's codes: %w", err)
+		}
 	}
 	if err := s.inTx(ctx, func(q *dbq.Queries) error {
-		return record(ctx, q, actor, audit.ActionDiscountBatchDownloaded, audit.EntityDiscount, id, nil, map[string]any{"redeem_code": offer.Code, "codes": len(rows)})
+		return record(ctx, q, actor, audit.ActionDiscountBatchDownloaded, audit.EntityDiscount, id, nil, map[string]any{"redeem_code": offer.Code, "codes": len(rows), "format": format})
 	}); err != nil {
 		return BatchFile{}, err
 	}
-	return BatchFile{Name: "NORAVE-codes-" + offer.Code + ".csv", Bytes: b.Bytes()}, nil
+	return BatchFile{Name: "NORAVE-codes-" + offer.Code + "." + format, Type: listTypes[format], Bytes: body}, nil
 }

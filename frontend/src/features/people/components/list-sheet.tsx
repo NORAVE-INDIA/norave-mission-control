@@ -1,13 +1,14 @@
 "use client";
 
 import { NewsPart } from "@/features/news/components/news-bits";
-import { ChartColumn, Download } from "lucide-react";
+import { ChartColumn } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { TitleIcon } from "@/components/shared/title-icon";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DetailSheet } from "@/components/shared/detail-sheet";
+import { DownloadMenu } from "@/components/shared/download-menu";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -84,10 +85,7 @@ export function ListSheet({ list, onClose }: { list: ListRow | null; onClose: ()
           list ? (
             <>
               {manage ? (
-                <Button type="button" className="h-11 gap-2 px-4 sm:h-9" disabled={download.isPending} onClick={() => download.mutate()}>
-                  <Download aria-hidden strokeWidth={1.5} className="size-4" />
-                  {download.isPending ? "Preparing" : "Download the list"}
-                </Button>
+                <DownloadMenu label="Download the list" pending={download.isPending} className="h-11 gap-2 px-4 sm:h-9" onPick={(format) => download.mutate(format)} />
               ) : null}
               {manage && !batch ? (
                 <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={list.untold === 0} onClick={() => { told.reset(); setAsking(true); }}>

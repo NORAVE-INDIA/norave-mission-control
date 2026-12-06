@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Phase 11b: purchase cost per size. Finance sets a cost for two sizes from a week ago with a vendor; a new cost today
@@ -115,4 +116,86 @@ func TestPurchaseCostsHTTP(t *testing.T) {
 			t.Errorf("%s sees batch cost %v, want %v", p.role, got, want)
 		}
 	}
+}
+
+// Phase 13b: the Margin page reads every sold line of the year (the development data has orders, batches, purchase
+// orders and costs), adds them up, and lists the ones with no cost apart; only money and costs roles may open it.
+func TestMarginHTTP(t *testing.T) {
+	c := newCatEnv(t)
+	now := time.Now()
+	q := "/v1/margin?from=" + now.AddDate(-1, 0, 1).Format(time.DateOnly) + "&to=" + now.Format(time.DateOnly)
+	for _, p := range []*person{c.owner, c.finance} {
+		r := p.b.get(q)
+		mustCode(t, "margin", r, 200, "")
+		tot, _ := r.json["totals"].(map[string]any)
+		if tot == nil || r.json["orders"] == nil || r.json["unknown"] == nil {
+			t.Fatalf("the report: %s", r.body)
+		}
+		known, unknown := tot["lines"].(float64), tot["unknown_cost"].(float64)
+		if int(unknown) != len(r.arr("unknown")) {
+			t.Errorf("every line with no cost is listed apart: %v vs %d", unknown, len(r.arr("unknown")))
+		}
+		if known > 0 && tot["cm1_paise"].(float64) != tot["sales_paise"].(float64)-tot["credit_paise"].(float64)-tot["cost_paise"].(float64) {
+			t.Errorf("CM1 adds up: %v", tot)
+		}
+	}
+	// Narrowed to one order (as the order sheet links): only its lines, named by its number.
+	for _, x := range c.owner.b.get(q).arr("orders") {
+		g := x.(map[string]any)
+		key := g["key"].(string)
+		if strings.HasPrefix(key, "invoice:") {
+			continue
+		}
+		one := c.owner.b.get(q + "&order=" + key)
+		mustCode(t, "margin of one order", one, 200, "")
+		tot := one.json["totals"].(map[string]any)
+		only := one.json["only"].(map[string]any)
+		if tot["lines"] != g["lines"] || tot["unknown_cost"] != g["unknown_cost"] || only["label"] != g["label"] || len(one.arr("orders")) != 1 {
+			t.Errorf("one order: totals %v only %v, want the order's %v", tot, only, g)
+		}
+		break
+	}
+	for _, p := range []*person{c.editor, c.ops, c.viewer} {
+		mustCode(t, "no margins without money and costs rights", p.b.get(q), 403, "")
+	}
+	mustCode(t, "a range the wrong way round", c.owner.b.get("/v1/margin?from=2026-12-09&to=2026-12-01"), 422, "VALIDATION")
+}
+
+// Phase 13c: profit and loss for this financial year. Every month adds up (sales less credit notes less the pieces
+// less fees and running costs is profit, and the year is the months added), only money and costs roles read it, and
+// the download for the CA asks for a fresh code and is written in the audit log.
+func TestPnlHTTP(t *testing.T) {
+	c := newCatEnv(t)
+	r := c.finance.b.get("/v1/pnl")
+	mustCode(t, "profit and loss", r, 200, "")
+	var year float64
+	for _, x := range r.arr("months") {
+		m := x.(map[string]any)
+		num := func(k string) float64 { return m[k].(float64) }
+		if num("profit_paise") != num("sales_paise")-num("credit_paise")-num("cost_paise")-num("fees_paise")-num("running_paise") {
+			t.Errorf("%v does not add up: %v", m["month"], m)
+		}
+		year += num("profit_paise")
+	}
+	if tot := r.json["total"].(map[string]any); tot["profit_paise"].(float64) != year {
+		t.Errorf("the year is its months: %v vs %v", tot["profit_paise"], year)
+	}
+	mustCode(t, "a year still to come", c.finance.b.get("/v1/pnl?year=2099"), 422, "VALIDATION")
+	for _, p := range []*person{c.editor, c.ops, c.viewer} {
+		mustCode(t, "no profit and loss without money and costs rights", p.b.get("/v1/pnl"), 403, "")
+	}
+	if d := c.finance.b.get("/v1/pnl/download"); d.code != 403 || d.errCode() != "STEP_UP_REQUIRED" {
+		t.Errorf("the download without a fresh code: %d %s", d.code, d.errCode())
+	}
+	c.e.stepUp(c.finance, c.finance.b)
+	if d := c.finance.b.get("/v1/pnl/download"); d.code != 200 || !strings.Contains(string(d.body), "Cost of pieces sold") {
+		t.Errorf("finance downloads the year: %d %.200s", d.code, d.body)
+	}
+	if d := c.finance.b.get("/v1/pnl/download?format=pdf"); d.code != 200 || !strings.HasPrefix(string(d.body), "%PDF") {
+		t.Errorf("the year as a PDF: %d", d.code)
+	}
+	if d := c.finance.b.get("/v1/pnl/download?format=md"); d.code != 200 || !strings.Contains(string(d.body), "## Month by month") {
+		t.Errorf("the year as Markdown: %d %.200s", d.code, d.body)
+	}
+	mustCode(t, "an unknown format", c.finance.b.get("/v1/pnl/download?format=xls"), 400, "BAD_FORMAT")
 }

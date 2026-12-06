@@ -57,10 +57,15 @@ var ledgerCols = []struct {
 
 // reportPage starts an A4 page with the brand fonts.
 func reportPage(r ExpenseReport) (*page, error) {
+	return newReport(r.Brand, "Expenses, "+r.Month, "Monthly expenses", r.MadeAt)
+}
+
+// newReport starts an A4 report with the brand fonts (Expenses 9e3, profit and loss 13c).
+func newReport(brand, title, subject string, madeAt time.Time) (*page, error) {
 	pdf := &gopdf.GoPdf{}
 	pdf.Start(gopdf.Config{PageSize: *gopdf.PageSizeA4, Unit: gopdf.UnitPT})
-	pdf.SetInfo(gopdf.PdfInfo{Title: "Expenses, " + r.Month, Subject: "Monthly expenses", Creator: "NORAVE Mission Control",
-		Producer: "NORAVE Mission Control", CreationDate: r.MadeAt.In(ist).Truncate(time.Second)})
+	pdf.SetInfo(gopdf.PdfInfo{Title: title, Subject: subject, Creator: "NORAVE Mission Control",
+		Producer: "NORAVE Mission Control", CreationDate: madeAt.In(ist).Truncate(time.Second)})
 	for _, fam := range fontOrder {
 		data, err := fontFiles.ReadFile(fontsByFamily[fam])
 		if err != nil {
@@ -71,7 +76,7 @@ func reportPage(r ExpenseReport) (*page, error) {
 		}
 	}
 	pdf.AddPage()
-	return &page{pdf: pdf, d: Doc{Seller: Seller{BrandName: r.Brand}}}, nil
+	return &page{pdf: pdf, d: Doc{Seller: Seller{BrandName: brand}}}, nil
 }
 
 // figureSize is the size an amount prints at in family to fit w: the size asked for, smaller when it must be. A
@@ -124,7 +129,7 @@ func RenderExpenses(r ExpenseReport) ([]byte, error) {
 
 // reportRoom starts a new page when h more points do not fit: the small lockup and the month on top, so a loose
 // sheet is never anonymous.
-func (p *page) reportRoom(h float64, month string) bool {
+func (p *page) reportRoom(h float64, title string) bool {
 	if p.y+h <= bottomLimit {
 		return false
 	}
@@ -134,7 +139,7 @@ func (p *page) reportRoom(h float64, month string) bool {
 	p.font(serif, 10, 4, ink)
 	p.spaced(margin+12, p.y, contentW/2, p.wordmark(), 4, gopdf.Left)
 	p.font(sans, 7.5, 0, muted)
-	p.text(margin+contentW/2, p.y+2, contentW/2, "Expenses, "+month+", continued", gopdf.Right)
+	p.text(margin+contentW/2, p.y+2, contentW/2, title+", continued", gopdf.Right)
 	p.y += 20
 	p.rule(p.y, 0.5, true)
 	p.y += 14
@@ -194,15 +199,20 @@ const catH = 25.0
 
 // reportCategories is where the money went: each category with its amount, and a fine ink bar on a hairline.
 func (p *page) reportCategories(r ExpenseReport) {
-	p.reportRoom(23+float64(min(len(r.Categories), 3))*catH, r.Month)
-	p.section("Where it went")
+	p.categories(r.Categories, "Where it went", "Expenses, "+r.Month)
+}
+
+// categories is where the money went: each category with its amount, and a fine ink bar on a hairline.
+func (p *page) categories(cats []ReportCategory, heading, title string) {
+	p.reportRoom(23+float64(min(len(cats), 3))*catH, title)
+	p.section(heading)
 	top := int64(1)
-	for _, c := range r.Categories {
+	for _, c := range cats {
 		top = max(top, c.TotalPaise)
 	}
 	const nameW = contentW - 200
-	for _, c := range r.Categories {
-		p.reportRoom(catH, r.Month)
+	for _, c := range cats {
+		p.reportRoom(catH, title)
 		amount := catalog.FormatRupees(c.TotalPaise)
 		p.font(sans, 8.5, 0, ink)
 		p.text(margin, p.y, nameW, p.fit(c.Name, nameW), gopdf.Left)
@@ -231,7 +241,7 @@ func (p *page) reportShares(r ExpenseReport) {
 	if len(r.Shares) == 0 {
 		return
 	}
-	p.reportRoom(23+float64(len(r.Shares))*18+16, r.Month)
+	p.reportRoom(23+float64(len(r.Shares))*18+16, "Expenses, "+r.Month)
 	p.section("Each partner's share")
 	for _, s := range r.Shares {
 		p.font(sans, 8.5, 0, ink)
@@ -280,7 +290,7 @@ const totalH = 32.0
 
 // reportLedger is every expense, oldest first, hairlines between, the total closed by a double rule.
 func (p *page) reportLedger(r ExpenseReport) {
-	p.reportRoom(23+20+3*24, r.Month)
+	p.reportRoom(23+20+3*24, "Expenses, "+r.Month)
 	p.section("Every expense")
 	p.ledgerHead()
 	var gst int64
@@ -293,7 +303,7 @@ func (p *page) reportLedger(r ExpenseReport) {
 		if k == len(r.Rows)-1 {
 			need += totalH // the last expense goes with the total, so a total never stands alone on a page
 		}
-		if p.reportRoom(need, r.Month) {
+		if p.reportRoom(need, "Expenses, "+r.Month) {
 			p.ledgerHead()
 		}
 		cells := []string{row.Day, row.PaidTo, row.Category, row.PaidBy, "", catalog.FormatRupees(row.TotalPaise)}
@@ -356,7 +366,10 @@ func (p *page) reportLedger(r ExpenseReport) {
 
 // reportFooters writes the brand and the month on the left and "Page 1 of 2" on the right of every page, under a
 // hairline.
-func (p *page) reportFooters(r ExpenseReport) {
+func (p *page) reportFooters(r ExpenseReport) { p.footers("Expenses, " + r.Month) }
+
+// footers puts a hairline, the wordmark with what the report is, and the page number at the foot of every page.
+func (p *page) footers(title string) {
 	n := p.pdf.GetNumberOfPages()
 	for i := 1; i <= n && p.err == nil; i++ {
 		p.fail(p.pdf.SetPage(i))
@@ -364,7 +377,7 @@ func (p *page) reportFooters(r ExpenseReport) {
 		p.pdf.SetStrokeColor(0xc8, 0xc8, 0xc8)
 		p.pdf.Line(margin, pageH-52, pageW-margin, pageH-52)
 		p.font(sans, 7, 0, muted)
-		p.text(margin, pageH-44, contentW/2, p.wordmark()+" · Expenses, "+r.Month, gopdf.Left)
+		p.text(margin, pageH-44, contentW/2, p.wordmark()+" · "+title, gopdf.Left)
 		p.text(margin+contentW/2, pageH-44, contentW/2, fmt.Sprintf("Page %d of %d", i, n), gopdf.Right)
 	}
 }

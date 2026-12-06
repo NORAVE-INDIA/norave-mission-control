@@ -45,12 +45,12 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		defer cancel()
 		p, _ := auth.FromContext(r.Context())
 		q := r.URL.Query()
-		f, err := s.Export(ctx, actor(r), p.Role, ExportAsk{From: q.Get("from"), To: q.Get("to"), WithTest: q.Get("test") == "1"})
+		f, err := s.Export(ctx, actor(r), p.Role, ExportAsk{From: q.Get("from"), To: q.Get("to"), WithTest: q.Get("test") == "1", Format: q.Get("format")})
 		if err != nil {
 			httpapi.Fail(w, r, err)
 			return
 		}
-		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Type", f.Type)
 		w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(f.Name))
 		w.Header().Set("Content-Length", strconv.Itoa(len(f.Bytes)))
 		w.Header().Set("Cache-Control", "private, no-store")
