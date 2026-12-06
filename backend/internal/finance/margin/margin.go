@@ -104,6 +104,8 @@ type Report struct {
 	Orders  []Group `json:"orders"`
 	Sizes   []Group `json:"sizes"`
 	Batches []Group `json:"batches"`
+	// Products adds the sizes up by product (the dashboard's sales by product, 13d).
+	Products []Group `json:"products"`
 	// Lines whose piece cost is not known: set a purchase cost and they join the totals.
 	Unknown []Line `json:"unknown"`
 }

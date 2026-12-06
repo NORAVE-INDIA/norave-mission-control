@@ -347,23 +347,31 @@ func (q *Queries) InsertInvoiceLine(ctx context.Context, arg InsertInvoiceLinePa
 }
 
 const invoiceForOrder = `-- name: InvoiceForOrder :one
-SELECT id, number, status FROM finance.invoices
+SELECT id, number, status, total_paise, interstate FROM finance.invoices
 WHERE lower(reference) = lower($1::text) AND status IN ('issued', 'cancelled')
 ORDER BY (status = 'issued') DESC, created_at DESC
 LIMIT 1
 `
 
 type InvoiceForOrderRow struct {
-	ID     string  `json:"id"`
-	Number *string `json:"number"`
-	Status string  `json:"status"`
+	ID         string  `json:"id"`
+	Number     *string `json:"number"`
+	Status     string  `json:"status"`
+	TotalPaise int64   `json:"total_paise"`
+	Interstate bool    `json:"interstate"`
 }
 
 // An order's invoice (13c-1): the issued one, else the one cancelled last. Drafts are not the order's invoice.
 func (q *Queries) InvoiceForOrder(ctx context.Context, reference string) (InvoiceForOrderRow, error) {
 	row := q.db.QueryRow(ctx, invoiceForOrder, reference)
 	var i InvoiceForOrderRow
-	err := row.Scan(&i.ID, &i.Number, &i.Status)
+	err := row.Scan(
+		&i.ID,
+		&i.Number,
+		&i.Status,
+		&i.TotalPaise,
+		&i.Interstate,
+	)
 	return i, err
 }
 
@@ -620,7 +628,7 @@ func (q *Queries) ListInvoiceLines(ctx context.Context, invoiceID string) ([]Fin
 
 const listInvoices = `-- name: ListInvoices :many
 SELECT i.id, i.status, i.source, i.reference, i.number, i.invoice_date, i.buyer_name, i.total_paise,
-       i.created_at, i.updated_at, i.issued_at,
+       i.created_at, i.updated_at, i.issued_at, i.interstate,
        count(*) OVER ()::bigint AS total
 FROM finance.invoices i
 WHERE (($1::text = '' AND i.status <> 'discarded') OR i.status = $1::text)
@@ -662,6 +670,7 @@ type ListInvoicesRow struct {
 	CreatedAt   time.Time   `json:"created_at"`
 	UpdatedAt   time.Time   `json:"updated_at"`
 	IssuedAt    *time.Time  `json:"issued_at"`
+	Interstate  bool        `json:"interstate"`
 	Total       int64       `json:"total"`
 }
 
@@ -699,6 +708,7 @@ func (q *Queries) ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]L
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.IssuedAt,
+			&i.Interstate,
 			&i.Total,
 		); err != nil {
 			return nil, err

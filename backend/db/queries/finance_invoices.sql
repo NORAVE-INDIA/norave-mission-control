@@ -104,7 +104,7 @@ WHERE invoice_id = $1 ORDER BY created_at DESC, id DESC LIMIT 100;
 -- a line, the phone (last 10 digits, worked out by the caller) or the amount (worked out by the caller). Discarded
 -- drafts only show when asked for. pattern is q with %, _ and \ escaped.
 SELECT i.id, i.status, i.source, i.reference, i.number, i.invoice_date, i.buyer_name, i.total_paise,
-       i.created_at, i.updated_at, i.issued_at,
+       i.created_at, i.updated_at, i.issued_at, i.interstate,
        count(*) OVER ()::bigint AS total
 FROM finance.invoices i
 WHERE ((sqlc.arg(status)::text = '' AND i.status <> 'discarded') OR i.status = sqlc.arg(status)::text)
@@ -147,7 +147,7 @@ WHERE invoice_id = sqlc.arg(invoice_id) AND kind = sqlc.arg(kind) AND created_at
 
 -- name: InvoiceForOrder :one
 -- An order's invoice (13c-1): the issued one, else the one cancelled last. Drafts are not the order's invoice.
-SELECT id, number, status FROM finance.invoices
+SELECT id, number, status, total_paise, interstate FROM finance.invoices
 WHERE lower(reference) = lower(sqlc.arg(reference)::text) AND status IN ('issued', 'cancelled')
 ORDER BY (status = 'issued') DESC, created_at DESC
 LIMIT 1;

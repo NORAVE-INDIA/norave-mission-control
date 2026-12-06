@@ -14,6 +14,7 @@ import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import type { OrderDetail } from "../api/schemas";
+import { EwayPart } from "./order-eway";
 
 /** The order's GST papers: the invoice issued when it is packed (13c-1), and the receipt and refund vouchers the store
  * numbers when the money comes in and goes back (13c-4). */
@@ -69,6 +70,7 @@ export function InvoicePart({ order }: { order: OrderDetail }) {
           {inv.status === "cancelled" ? <span className="text-muted-foreground">, cancelled with the order. Its number stays used.</span> : null}
         </p>
         <PrintButtons orderId={order.id} label="Download invoice" />
+        {inv.eway_needed && inv.status === "issued" ? <EwayPart order={order} /> : null}
         {inv.credit_note ? (
           <div className="grid gap-1 border-l-2 border-border pl-3">
             <p className="text-sm text-foreground">

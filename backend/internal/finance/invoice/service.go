@@ -16,6 +16,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/eway"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
@@ -286,6 +287,11 @@ func (s *Service) Get(ctx context.Context, id string) (Invoice, error) {
 	}
 	if row.Status == "issued" {
 		out.EmailReady = s.EmailReady(ctx)
+		limits, err := eway.Limits(ctx, s.q)
+		if err != nil {
+			return Invoice{}, err
+		}
+		out.EwayNeeded = eway.Needed(out.Totals.TotalPaise, out.Interstate, limits)
 	}
 	if row.Status == "draft" {
 		ip, err := s.issuePreview(ctx, out)
@@ -363,6 +369,10 @@ func (s *Service) List(ctx context.Context, f Filter) ([]Row, int, error) {
 	if err != nil {
 		return nil, 0, fmt.Errorf("list invoices: %w", err)
 	}
+	limits, err := eway.Limits(ctx, s.q)
+	if err != nil {
+		return nil, 0, err
+	}
 	out := make([]Row, 0, len(rows))
 	total := 0
 	for _, r := range rows {
@@ -372,7 +382,8 @@ func (s *Service) List(ctx context.Context, f Filter) ([]Row, int, error) {
 			d = &t
 		}
 		out = append(out, Row{ID: r.ID, Status: r.Status, Source: r.Source, Reference: r.Reference, Number: r.Number, InvoiceDate: d,
-			BuyerName: r.BuyerName, TotalPaise: r.TotalPaise, UpdatedAt: r.UpdatedAt.UTC(), IssuedAt: utcp(r.IssuedAt)})
+			BuyerName: r.BuyerName, TotalPaise: r.TotalPaise, UpdatedAt: r.UpdatedAt.UTC(), IssuedAt: utcp(r.IssuedAt),
+			EwayNeeded: r.Status == "issued" && eway.Needed(r.TotalPaise, r.Interstate, limits)})
 	}
 	return out, total, nil
 }

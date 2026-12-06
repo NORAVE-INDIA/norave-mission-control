@@ -66,6 +66,8 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "leads.exported", label: "Leads downloaded" },
   { value: "expenses.exported", label: "Expenses downloaded" },
   { value: "pnl.exported", label: "Profit and loss downloaded" },
+  { value: "eway.limits_saved", label: "E-way bill limits changed" },
+  { value: "order.eway_set", label: "E-way bill number kept" },
   { value: "cost.set", label: "Purchase cost set" },
   { value: "expense.credit", label: "Input credit marked" },
   { value: "board_card.added", label: "Board card added" },
@@ -89,6 +91,9 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "size_chart.created", label: "Size chart added" },
   { value: "size_chart.updated", label: "Size chart changed" },
   { value: "size_chart.deleted", label: "Size chart deleted" },
+  { value: "share_link.created", label: "Share link made" },
+  { value: "share_link.saved", label: "Share link changed" },
+  { value: "share_link.switched", label: "Share link switched on or off" },
   { value: "look.created", label: "Look added" },
   { value: "look.updated", label: "Look changed" },
   { value: "look.reordered", label: "Looks reordered" },
@@ -306,6 +311,16 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const as = { pdf: " as a PDF", md: " as Markdown", csv: " as a spreadsheet" }[a?.format ?? "csv"] ?? "";
       return a?.year ? `Downloaded the profit and loss of April ${a.year} to March ${a.year + 1}${as}` : `Downloaded the profit and loss${as}`;
     }
+    case "eway.limits_saved": {
+      const a = item.after as { between_paise?: number; within_paise?: number } | null;
+      return typeof a?.between_paise === "number" && typeof a?.within_paise === "number"
+        ? `Set the e-way bill limits to ${formatPaise(a.between_paise)} between states and ${formatPaise(a.within_paise)} within the home state`
+        : "Changed the e-way bill limits";
+    }
+    case "order.eway_set": {
+      const n = (item.after as { number?: string } | null)?.number;
+      return n ? `Kept the e-way bill number ${n}` : "Kept an e-way bill number";
+    }
     case "expenses.exported": {
       const a = item.after as { month?: string; expenses?: number; format?: string } | null;
       const n = a?.expenses ?? 0;
@@ -369,6 +384,14 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const a = item.after as { vendor?: string; total_paise?: number } | null;
       const verb = { "recurring.added": "Added", "recurring.changed": "Changed", "recurring.paused": "Paused", "recurring.resumed": "Resumed", "recurring.ended": "Ended" }[item.action];
       return `${verb} the recurring cost to ${a?.vendor ?? "a vendor"}${typeof a?.total_paise === "number" ? `, ${formatPaise(a.total_paise)} a month` : ""}`;
+    }
+    case "share_link.created":
+      return `Made the share link ${shareName(item)}`;
+    case "share_link.saved":
+      return `Changed the share link ${shareName(item)}`;
+    case "share_link.switched": {
+      const a = item.after as { active?: boolean } | null;
+      return `${a?.active ? "Switched on" : "Switched off"} the share link ${shareName(item)}`;
     }
     case "size_chart.created":
       return `Added the size chart ${chartName(item)}`;
@@ -515,6 +538,13 @@ export function describeCatalogAudit(item: AuditItem): string | null {
     default:
       return null;
   }
+}
+
+/** A share link's name from what the audit row kept (Phase 17a); its key is never kept. */
+function shareName(item: AuditItem): string {
+  const a = item.after as { name?: string } | null;
+  const b = item.before as { name?: string } | null;
+  return a?.name ?? b?.name ?? "";
 }
 
 /** A size chart's name from what the audit row kept (Phase 4). */

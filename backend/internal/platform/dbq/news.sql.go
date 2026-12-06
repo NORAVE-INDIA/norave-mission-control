@@ -1199,6 +1199,65 @@ func (q *Queries) NewsSeenOf(ctx context.Context, arg NewsSeenOfParams) ([]strin
 	return items, nil
 }
 
+const newsShareOpened = `-- name: NewsShareOpened :many
+WITH o AS (
+  SELECT v.link_id, (v.opened_at AT TIME ZONE 'Asia/Kolkata')::date AS day, count(*)::int AS openings, max(v.opened_at) AS at
+  FROM commerce.share_views v
+  WHERE v.opened_at >= $2::timestamptz
+  GROUP BY v.link_id, 2
+)
+SELECT (o.link_id::text || '-' || to_char(o.day, 'YYYYMMDD') || '-' || o.openings)::text AS item_key, o.link_id::text AS row_id,
+       l.name, o.openings, o.at::timestamptz AS at
+FROM o
+JOIN catalog.share_links l ON l.id = o.link_id
+WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $1::uuid AND s.kind = 'share_opened'
+                    AND s.item_key = o.link_id::text || '-' || to_char(o.day, 'YYYYMMDD') || '-' || o.openings)
+ORDER BY o.at DESC
+LIMIT 100
+`
+
+type NewsShareOpenedParams struct {
+	StaffID string    `json:"staff_id"`
+	Since   time.Time `json:"since"`
+}
+
+type NewsShareOpenedRow struct {
+	ItemKey  string    `json:"item_key"`
+	RowID    string    `json:"row_id"`
+	Name     string    `json:"name"`
+	Openings int32     `json:"openings"`
+	At       time.Time `json:"at"`
+}
+
+// A share link opened (Phase 17, step 17c): one piece of news per link per IST day; the key holds the count, so more
+// openings later that day light it again.
+func (q *Queries) NewsShareOpened(ctx context.Context, arg NewsShareOpenedParams) ([]NewsShareOpenedRow, error) {
+	rows, err := q.db.Query(ctx, newsShareOpened, arg.StaffID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsShareOpenedRow{}
+	for rows.Next() {
+		var i NewsShareOpenedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Name,
+			&i.Openings,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsShopperWrote = `-- name: NewsShopperWrote :many
 SELECT m.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, m.created_at::timestamptz AS at
 FROM commerce.ticket_messages m

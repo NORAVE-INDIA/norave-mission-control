@@ -59,6 +59,8 @@ export const poSchema = z.object({
   pieces: z.number(),
   received: z.number(),
   value_paise: z.number().nullable(),
+  // The maker has no GSTIN and the goods are over the e-way bill limit, so NORAVÉ makes it for them coming in (13e).
+  eway_incoming: z.boolean().default(false),
   /** What was paid against it (12b2); null without purchase costs. */
   money: z
     .object({

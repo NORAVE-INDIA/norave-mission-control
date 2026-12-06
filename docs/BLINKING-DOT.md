@@ -37,6 +37,7 @@ The registry is `kinds` in `backend/internal/news/news.go`; each kind reads fact
 | `code_nearly_used` | A redeem code with a limit reaches 80 percent of its uses (once per code, while it is on; Phase 7e) | Discounts, `uses` | price.change | |
 | `creator_code_used` | An order is paid with a code that names a creator (one per order; Phase 7e). The plan said owners only; owners and admins both change codes, so both get it | Discounts, `uses` | price.change | |
 | `list_joins` | People joined a Notify me list (one per list per day) | Lists, `joins` | people.view | |
+| `share_opened` | A share link was opened on the store (Phase 17c): one per link per IST day, the key holds the count, so more openings that day light it again | Share links, `openings` (who opened it, in the link's sheet) | catalog.manage (owners, admins and editors: the emails are people's) | |
 | `gst_due` | Last month's GSTR-1 (12th) or GSTR-3B (20th), from 5 days before | GST returns, `return` | invoices.view | Loud |
 | `expense_share` | Another partner paid an expense in which the person (a partner) has a share; not the payer's own, not one the person added (Phase 9d) | Expenses, `split` | expenses.view (partners through `auth.Allowed`) | |
 | `recurring_added` | A recurring cost added its month to Expenses by itself (Phase 11c). Money roles see every one; a partner sees the ones they share in (such an expense is not also an `expense_share`) | Expenses, `split` | expenses.view (partners through `auth.Allowed`) | |

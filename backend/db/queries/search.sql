@@ -76,6 +76,17 @@ WHERE c.name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
 ORDER BY (lower(c.name) = lower(sqlc.arg(q)::text)) DESC, lower(c.name)
 LIMIT sqlc.arg(lim)::int;
 
+-- name: SearchShareLinks :many
+-- Share links by name (Phase 17a), on first, with what each shares.
+SELECT s.id::text AS id, s.name, s.kind, COALESCE(c.name, '')::text AS collection_name, s.active,
+       (s.active AND (s.ends_at IS NULL OR s.ends_at > now()))::bool AS live
+FROM catalog.share_links s
+LEFT JOIN catalog.collections c ON c.id = s.collection_id
+WHERE s.name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+   OR word_similarity(sqlc.arg(q)::text, s.name) >= 0.5
+ORDER BY s.active DESC, (lower(s.name) = lower(sqlc.arg(q)::text)) DESC, s.created_at DESC
+LIMIT sqlc.arg(lim)::int;
+
 -- name: SearchDiscountCodes :many
 -- Redeem codes by the code (Phase 7e), on first, with what each gives and its creator.
 -- A code of a batch (7e2) finds its offer, named by the code that was typed, so "my code does not work" is one search.

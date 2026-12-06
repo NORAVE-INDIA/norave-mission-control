@@ -19,6 +19,8 @@ export type Restore = {
   disabled?: boolean;
   /** An empty box already shows the default (the store's own words), so it needs no Restore. */
   blankIsDefault?: boolean;
+  /** The field holds an amount, not words, so the question says so. */
+  amount?: boolean;
 };
 
 /** True when the box already holds the default (spaces at the ends do not count), or is empty where empty means it. */
@@ -53,7 +55,7 @@ export function RestoreDefault({ label, restore, fieldId }: { label: string; res
         open={asking}
         onOpenChange={setAsking}
         title="Put the default back?"
-        description={`The words in ${label} are replaced by the default below. Nothing changes until you save.`}
+        description={`The ${restore.amount ? "amount" : "words"} in ${label} ${restore.amount ? "is" : "are"} replaced by the default below. Nothing changes until you save.`}
         confirmLabel="Restore default"
         onConfirm={() => {
           restore.onRestore(restore.value);

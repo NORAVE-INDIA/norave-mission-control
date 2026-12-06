@@ -127,6 +127,9 @@ type PO struct {
 	CanReceive bool `json:"can_receive"`
 	// CanManage says the person asking may change, order and cancel it.
 	CanManage bool `json:"can_manage"`
+	// EwayIncoming: the maker has no GSTIN and the goods are over the e-way bill limit, so NORAVÉ, the registered
+	// buyer, makes the e-way bill for them coming in (13e).
+	EwayIncoming bool `json:"eway_incoming"`
 }
 
 // Row is one PO in the list.

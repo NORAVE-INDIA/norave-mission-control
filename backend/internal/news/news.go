@@ -322,6 +322,18 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	{name: "share_opened", perm: auth.PermCatalogManage, tab: "/share-links", part: "openings", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsShareOpened(ctx, dbq.NewsShareOpenedParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			line := "A shared link was opened: " + r.Name
+			if r.Openings > 1 {
+				line = fmt.Sprintf("A shared link was opened %d times: %s", r.Openings, r.Name)
+			}
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
+		}
+		return out, err
+	}},
 	{name: "gst_due", perm: auth.PermInvoicesView, tab: "/invoices/gst-returns", part: "return", loud: true, read: gstDue},
 	// Phase 10: something in Razorpay's payouts needs a look (a row the store does not know, an amount that differs, a
 	// payment not paid out, a failed payout, an adjustment, Razorpay not answering). Loud: money may be missing.

@@ -22,7 +22,7 @@ function draft(over: Partial<Invoice> = {}): Invoice {
     ...blankInvoice(), id: "inv-1", status: "draft", number: null, fy: null, place_of_supply: "", place_of_supply_name: "", interstate: false,
     totals: zero, amount_words: "Rupees Zero Only", saved_lines: [], hsn_summary: [], seller: null, cancel_reason: null, created_by_name: "Test Person",
     created_at: "2026-11-13T00:00:00Z", updated_by_name: "Test Person", updated_at: "2026-11-13T00:00:00Z", issued_by_name: null, issued_at: null,
-    cancelled_by_name: null, cancelled_at: null, events: [], email_ready: false,
+    cancelled_by_name: null, cancelled_at: null, events: [], email_ready: false, eway_needed: false,
     issue: { next_number: "NRV/26-27/00001", today: "2026-11-13", min_date: "2026-04-01", missing: {}, blocker: "", duplicate: null },
     ...over,
   };
