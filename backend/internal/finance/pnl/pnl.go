@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -17,7 +16,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
@@ -250,10 +248,6 @@ func (m *Month) add(x Month) {
 	sort.SliceStable(m.Expenses, func(i, j int) bool { return m.Expenses[i].CostPaise > m.Expenses[j].CostPaise })
 }
 
-// Formats the year downloads in: a spreadsheet, the printed report, or the report as Markdown (owner, 6 Dec 2026:
-// every download offers all three).
-var Formats = map[string]string{"csv": "text/csv; charset=utf-8", "pdf": "application/pdf", "md": "text/markdown; charset=utf-8"}
-
 // File is a download: its name, type and bytes.
 type File struct {
 	Name, Type string
@@ -262,11 +256,9 @@ type File struct {
 
 // Download is the year as a file for the CA in the format asked (csv, pdf, md), recorded in the audit log with its format.
 func (s *Service) Download(ctx context.Context, p *auth.Principal, year int, format string) (File, error) {
-	if format == "" {
-		format = "csv"
-	}
-	if _, ok := Formats[format]; !ok {
-		return File{}, &httpapi.Problem{Status: http.StatusBadRequest, Code: "BAD_FORMAT", Message: "Choose a spreadsheet, a PDF or Markdown."}
+	format, ok := invoicepdf.Format(format)
+	if !ok {
+		return File{}, &httpapi.Problem{Status: invoicepdf.FormatStatus, Code: "BAD_FORMAT", Message: invoicepdf.BadFormat}
 	}
 	r, err := s.Report(ctx, p, year)
 	if err != nil {
@@ -295,20 +287,20 @@ func (s *Service) Download(ctx context.Context, p *auth.Principal, year int, for
 		return File{}, fmt.Errorf("record the download: %w", err)
 	}
 	slog.InfoContext(ctx, "Profit and loss downloaded by "+p.FullName+" as "+strings.ToUpper(format), "year", r.Year)
-	return File{Name: fmt.Sprintf("norave-profit-and-loss-%d-%02d.%s", r.Year, (r.Year+1)%100, format), Type: Formats[format], Bytes: body}, nil
+	return File{Name: fmt.Sprintf("norave-profit-and-loss-%d-%02d.%s", r.Year, (r.Year+1)%100, format), Type: invoicepdf.Formats[format], Bytes: body}, nil
 }
 
 // printed is what the PDF and Markdown show: the brand from Brand and site, each month and the year.
 func (s *Service) printed(ctx context.Context, p *auth.Principal, r Report) (invoicepdf.PnlReport, error) {
-	site, err := s.q.GetPublishedSite(ctx)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return invoicepdf.PnlReport{}, fmt.Errorf("read the brand name: %w", err)
+	brand, err := sitepkg.PublishedBrand(ctx, s.q)
+	if err != nil {
+		return invoicepdf.PnlReport{}, err
 	}
 	line := func(m Month, label string) invoicepdf.PnlLine {
 		return invoicepdf.PnlLine{Month: label, Sales: m.NetPaise, Cost: m.CostPaise, Gross: m.GrossPaise, Fees: m.FeesPaise, Running: m.RunPaise,
 			Profit: m.ProfitPaise, CashIn: m.CashInPaise, CashOut: m.CashOutPaise, Stock: m.StockPaise}
 	}
-	out := invoicepdf.PnlReport{Brand: sitepkg.BrandName(site.Payload), Year: r.Label, MadeAt: s.now(), MadeBy: p.FullName,
+	out := invoicepdf.PnlReport{Brand: brand, Year: r.Label, MadeAt: s.now(), MadeBy: p.FullName,
 		Total: line(r.Total, "Year"), Unknown: r.Total.CostUnknown}
 	for _, m := range r.Months {
 		t, _ := time.Parse("2006-01", m.Month)

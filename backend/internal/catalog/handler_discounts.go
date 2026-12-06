@@ -115,12 +115,12 @@ func (h *handler) downloadBatchCodes(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := deadline(r)
 	defer cancel()
-	f, err := h.s.BatchCodesFile(ctx, actorOf(r), id)
+	f, err := h.s.BatchCodesFile(ctx, actorOf(r), id, r.URL.Query().Get("format"))
 	if err != nil {
 		httpapi.Fail(w, r, err)
 		return
 	}
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Type", f.Type)
 	w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(f.Name))
 	w.Header().Set("Content-Length", strconv.Itoa(len(f.Bytes)))
 	w.Header().Set("Cache-Control", "private, no-store")

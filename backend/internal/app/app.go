@@ -171,6 +171,22 @@ func Wire(deps *httpapi.Deps, p Params) {
 	dispatcher := outbox.NewDispatcher(p.Pool, store).WithAfterSent(indexnow.New(p.Pool, cfg.StorePublicURL, cfg.Env == config.EnvProduction).AfterSent)
 	catalogSvc := catalog.NewService(p.Pool, mediaBase, p.Now).WithOutbox(dispatcher).WithTestOrders(cfg.Env != config.EnvProduction)
 	// Barcode stickers (S17c) are drawn like the invoices, with the brand as the store shows it (NORAVÉ).
+	// A batch's codes as a PDF or Markdown (every download comes three ways): the printed reports' table, the brand
+	// from Brand and site.
+	catalogSvc.WithListPrinter(func(ctx context.Context, format string, l catalog.ListFile) ([]byte, error) {
+		brand, err := site.PublishedBrand(ctx, dbq.New(p.Pool))
+		if err != nil {
+			return nil, err
+		}
+		t := invoicepdf.Table{Brand: brand, Kicker: l.Kicker, Title: l.Title, MadeAt: time.Now(), MadeBy: l.By, Rows: l.Rows, Empty: l.Empty, Note: l.Note}
+		for i, h := range l.Heads {
+			t.Cols = append(t.Cols, invoicepdf.TableCol{Head: h, Share: 1, Right: i < len(l.Right) && l.Right[i]})
+		}
+		if format == "md" {
+			return invoicepdf.TableMarkdown(t), nil
+		}
+		return invoicepdf.RenderTable(t)
+	})
 	catalogSvc.WithLabelPrinter(func(ctx context.Context, labels []catalog.SizeLabel, layout catalog.LabelLayout) ([]byte, error) {
 		published, err := dbq.New(p.Pool).GetPublishedSite(ctx)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {

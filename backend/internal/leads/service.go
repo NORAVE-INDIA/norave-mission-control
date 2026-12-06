@@ -19,10 +19,12 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/csvsafe"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
 )
 
 // Service finds, saves and follows up leads.
@@ -319,17 +321,36 @@ func (s *Service) Summary(ctx context.Context) (Summary, error) {
 	return out, nil
 }
 
-// ExportCSV builds every lead as a CSV for the phone or a sheet. Names, addresses and websites come from outside
-// (Google Places, the scraper, an imported file), so every cell is made safe to open in a spreadsheet. The file is
-// built first and the download written to the audit log next, so nothing is sent unless both worked.
-func (s *Service) ExportCSV(ctx context.Context, actor Actor) ([]byte, error) {
+// File is a download: its name, type and bytes.
+type File struct {
+	Name, Type string
+	Bytes      []byte
+}
+
+var leadHead = []string{"Kind", "Name", "Category", "Phone", "Website", "Address", "City", "Google Maps", "Rating", "Reviews", "Source", "Status", "Notes", "Next follow up", "Added"}
+
+// leadPrinted are the columns of leadHead that fit a page (the PDF and Markdown); the spreadsheet has them all.
+var leadPrinted = []struct {
+	at  int
+	col invoicepdf.TableCol
+}{{1, invoicepdf.TableCol{Head: "Name", Share: 1.8}}, {0, invoicepdf.TableCol{Head: "Kind", Share: 0.9}}, {2, invoicepdf.TableCol{Head: "Category", Share: 1.2}},
+	{3, invoicepdf.TableCol{Head: "Phone", Share: 1.1}}, {6, invoicepdf.TableCol{Head: "City", Share: 0.9}}, {11, invoicepdf.TableCol{Head: "Status", Share: 0.9}},
+	{13, invoicepdf.TableCol{Head: "Next follow up", Share: 1.1}}}
+
+// Export is every lead as a spreadsheet, a PDF or Markdown (format csv, pdf, md). Names, addresses and websites come
+// from outside (Google Places, the scraper, an imported file), so every spreadsheet cell is made safe and every
+// Markdown cell kept inside its table. The file is built first and the download written to the audit log next, so
+// nothing is sent unless both worked.
+func (s *Service) Export(ctx context.Context, actor Actor, format string) (File, error) {
+	format, ok := invoicepdf.Format(format)
+	if !ok {
+		return File{}, problem(invoicepdf.FormatStatus, "BAD_FORMAT", invoicepdf.BadFormat)
+	}
 	rows, err := s.q.ExportLeads(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("export leads: %w", err)
+		return File{}, fmt.Errorf("export leads: %w", err)
 	}
-	var buf bytes.Buffer
-	cw := csv.NewWriter(&buf)
-	_ = cw.Write([]string{"Kind", "Name", "Category", "Phone", "Website", "Address", "City", "Google Maps", "Rating", "Reviews", "Source", "Status", "Notes", "Next follow up", "Added"})
+	cells := make([][]string, 0, len(rows))
 	for _, r := range rows {
 		rating, reviews := "", ""
 		if f := floatOf(r.Rating); f != nil {
@@ -338,18 +359,50 @@ func (s *Service) ExportCSV(ctx context.Context, actor Actor) ([]byte, error) {
 		if n := intOf(r.Reviews); n != nil {
 			reviews = strconv.Itoa(*n)
 		}
-		_ = cw.Write(csvsafe.Row(r.Kind, r.Name, deref(r.Category), deref(r.Phone), deref(r.Website), deref(r.Address), deref(r.City), deref(r.MapsUrl),
-			rating, reviews, r.Source, r.Status, r.Notes, dateOf(r.NextFollowUp), r.CreatedAt.In(ist).Format("2 Jan 2006")))
+		cells = append(cells, []string{r.Kind, r.Name, deref(r.Category), deref(r.Phone), deref(r.Website), deref(r.Address), deref(r.City), deref(r.MapsUrl),
+			rating, reviews, r.Source, r.Status, r.Notes, dateOf(r.NextFollowUp), r.CreatedAt.In(ist).Format("2 Jan 2006")})
 	}
-	cw.Flush()
-	if err := cw.Error(); err != nil {
-		return nil, fmt.Errorf("write leads: %w", err)
+	var body []byte
+	if format == "csv" {
+		var buf bytes.Buffer
+		cw := csv.NewWriter(&buf)
+		_ = cw.Write(leadHead)
+		for _, c := range cells {
+			_ = cw.Write(csvsafe.Row(c...))
+		}
+		cw.Flush()
+		if err := cw.Error(); err != nil {
+			return File{}, fmt.Errorf("write leads: %w", err)
+		}
+		body = buf.Bytes()
+	} else {
+		brand, err := site.PublishedBrand(ctx, s.q)
+		if err != nil {
+			return File{}, err
+		}
+		t := invoicepdf.Table{Brand: brand, Kicker: "Leads", Title: "Every lead", MadeAt: time.Now(), MadeBy: actor.Name,
+			Empty: "No lead yet.", Note: "The spreadsheet also has each lead's website, address, map link, rating, source and notes."}
+		for _, c := range leadPrinted {
+			t.Cols = append(t.Cols, c.col)
+		}
+		for _, row := range cells {
+			out := make([]string, len(leadPrinted))
+			for i, c := range leadPrinted {
+				out[i] = row[c.at]
+			}
+			t.Rows = append(t.Rows, out)
+		}
+		if format == "md" {
+			body = invoicepdf.TableMarkdown(t)
+		} else if body, err = invoicepdf.RenderTable(t); err != nil {
+			return File{}, fmt.Errorf("print leads: %w", err)
+		}
 	}
 	if err := audit.Record(ctx, s.q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionLeadsExport,
-		Entity: audit.EntityLead, After: map[string]any{"leads": len(rows)}}); err != nil {
-		return nil, fmt.Errorf("record the download: %w", err)
+		Entity: audit.EntityLead, After: map[string]any{"leads": len(rows), "format": format}}); err != nil {
+		return File{}, fmt.Errorf("record the download: %w", err)
 	}
-	return buf.Bytes(), nil
+	return File{Name: "norave-leads." + format, Type: invoicepdf.Formats[format], Bytes: body}, nil
 }
 
 var ist = time.FixedZone("IST", 5*3600+1800)
