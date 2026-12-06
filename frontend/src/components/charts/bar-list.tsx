@@ -38,7 +38,6 @@ export function BarList({ label, items, selected, onSelect, className }: Props) 
             <button
               type="button"
               aria-pressed={on}
-              aria-label={[it.label, it.valueText, it.hint].filter(Boolean).join(", ")}
               onClick={() => onSelect(it.key)}
               className={cn(
                 "grid min-h-11 w-full gap-1.5 py-1.5 text-left text-sm outline-none transition-opacity duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background",
@@ -46,10 +45,17 @@ export function BarList({ label, items, selected, onSelect, className }: Props) 
               )}
             >
               <span className="flex items-baseline justify-between gap-3">
+                {/* The visible words are the button's name (said with commas), so voice control can say what it sees (14e). */}
                 <span className="min-w-0 truncate">{it.label}</span>
                 <span className="shrink-0 tabular-nums">
+                  <span className="sr-only">,</span>{" "}
                   {it.valueText}
-                  {it.hint ? <span className="ml-2 text-xs text-muted-foreground">{it.hint}</span> : null}
+                  {it.hint ? (
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      <span className="sr-only">,</span>{" "}
+                      {it.hint}
+                    </span>
+                  ) : null}
                 </span>
               </span>
               <span className="block h-1.5 w-full bg-muted" aria-hidden>
