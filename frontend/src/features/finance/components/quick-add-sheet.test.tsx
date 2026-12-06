@@ -50,6 +50,7 @@ const list: ExpenseList = {
   vendors: [{ id: "v1", name: "Agra Leather Works", gstin: "09AAGCP2846L1ZY" }],
   recent: { payees: [{ name: "Amazon Web Services", vendor_id: "", category_id: "c-soft" }, { name: "Agra Leather Works", vendor_id: "v1", category_id: "c-stock" }], payment_mode: "card" },
   scan_ready: true,
+  purchase_orders: null,
   revision: 9,
   equal: true,
 };

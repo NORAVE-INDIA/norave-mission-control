@@ -102,9 +102,18 @@ function GoAhead({ batch, onClose, onDone }: Props) {
     handleSubmit,
     setError,
     formState: { errors },
-  } = useForm<z.infer<typeof goAheadSchema>>({ resolver: zodResolver(goAheadSchema), defaultValues: { maker_name: batch.maker_name, cost_paise: batch.cost_paise } });
+  } = useForm<z.infer<typeof goAheadSchema>>({ resolver: zodResolver(goAheadSchema), defaultValues: { maker_name: batch.maker_name || (batch.purchase_order?.vendor_name ?? ""), cost_paise: batch.purchase_order ? null : batch.cost_paise } });
+  // Footwear from a maker with no BIS licence in force asks first (12d): the question shows here, and Go ahead anyway
+  // sends the same again with the person's yes.
+  const [bisAsk, setBisAsk] = useState<string | null>(null);
   const submit = handleSubmit((v) =>
-    run.mutate({ action: "go_ahead", body: v }, { onSuccess: () => onDone(`${batch.label} is being made.`), onError: (e) => showApiError(e, setError, ["maker_name", "cost_paise"]) }),
+    run.mutate(
+      { action: "go_ahead", body: { ...v, bis_ok: bisAsk !== null } },
+      {
+        onSuccess: () => onDone(`${batch.label} is being made.`),
+        onError: (e) => (e instanceof ApiError && e.code === "BIS_ASK" ? setBisAsk(e.message) : showApiError(e, setError, ["maker_name", "cost_paise"])),
+      },
+    ),
   );
   return (
     <FormModal
@@ -112,7 +121,7 @@ function GoAhead({ batch, onClose, onDone }: Props) {
       onOpenChange={(o) => !o && onClose()}
       title={`Go ahead with ${batch.label}`}
       description={`${batch.held} of ${batch.pieces} are reserved. Reservations close now if they were still open.`}
-      submitLabel="Go ahead"
+      submitLabel={bisAsk ? "Go ahead anyway" : "Go ahead"}
       savingLabel="Saving"
       pending={run.isPending}
       error={errors.root?.message}
@@ -122,9 +131,18 @@ function GoAhead({ batch, onClose, onDone }: Props) {
         <FormField id={makerId} label="Maker" error={errors.maker_name?.message}>
           <Input {...fieldProps(makerId, errors.maker_name?.message)} {...register("maker_name")} autoComplete="off" autoFocus className="h-11 text-base sm:h-9 sm:text-sm" />
         </FormField>
-        <FormField id={costId} label="What the batch costs (optional)" error={errors.cost_paise?.message}>
-          <Controller control={control} name="cost_paise" render={({ field }) => <PriceInput id={costId} value={field.value} onChange={field.onChange} />} />
-        </FormField>
+        {bisAsk ? (
+          <p role="alert" className="border border-border bg-surface px-3 py-2 text-sm text-foreground">
+            {bisAsk}
+          </p>
+        ) : null}
+        {batch.purchase_order ? (
+          <p className="text-sm text-muted-foreground">The batch costs what {batch.purchase_order.number} does.</p>
+        ) : (
+          <FormField id={costId} label="What the batch costs (optional)" error={errors.cost_paise?.message}>
+            <Controller control={control} name="cost_paise" render={({ field }) => <PriceInput id={costId} value={field.value} onChange={field.onChange} />} />
+          </FormField>
+        )}
       </fieldset>
     </FormModal>
   );

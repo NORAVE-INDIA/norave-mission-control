@@ -98,12 +98,12 @@ func status(err error) int {
 // Each role gets the BD-3 kinds of the screens it may open, and nothing it cannot act on or see.
 func TestEveryRoleGetsItsKinds(t *testing.T) {
 	want := map[string][]string{
-		auth.RoleOperations: {"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "list_joins"},
-		auth.RoleFinance:    {"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "amazon_difference", "gst_due", "settlement_mismatch"},
-		auth.RoleEditor:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference"},
-		auth.RoleViewer:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference"},
+		auth.RoleOperations: {"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "list_joins", "po_late", "task_assigned"},
+		auth.RoleFinance:    {"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "amazon_difference", "gst_due", "settlement_mismatch", "po_late", "bis_expiry", "task_assigned"},
+		auth.RoleEditor:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "task_assigned"},
+		auth.RoleViewer:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "task_assigned"},
 	}
-	bd3 := []string{"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "store_call_failed", "amazon_difference", "list_joins", "gst_due", "sign_in_locked", "people_forgotten", "code_nearly_used", "creator_code_used", "settlement_mismatch"}
+	bd3 := []string{"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "store_call_failed", "amazon_difference", "list_joins", "gst_due", "sign_in_locked", "people_forgotten", "code_nearly_used", "creator_code_used", "settlement_mismatch", "po_late", "bis_expiry", "task_assigned"}
 	for role, kindsWanted := range want {
 		for _, name := range bd3 {
 			_, err := kindFor(name, role, false)
@@ -182,8 +182,11 @@ func TestExpenseShareKind(t *testing.T) {
 		{auth.RoleOwner, false, true}, {auth.RoleFinance, false, true}, {auth.RoleEditor, false, false},
 		{auth.RoleEditor, true, true}, {auth.RoleViewer, false, false}, {auth.RoleViewer, true, true},
 	} {
-		if _, err := kindFor("expense_share", c.role, c.partner); (err == nil) != c.want {
-			t.Errorf("%s partner %v gets expense_share = %v, want %v", c.role, c.partner, err == nil, c.want)
+		// Phase 11c: the recurring kinds go to the same people (the queries then keep a partner to their own).
+		for _, k := range []string{"expense_share", "recurring_added", "recurring_paused"} {
+			if _, err := kindFor(k, c.role, c.partner); (err == nil) != c.want {
+				t.Errorf("%s partner %v gets %s = %v, want %v", c.role, c.partner, k, err == nil, c.want)
+			}
 		}
 		if got := tabFor("/expenses", c.role, c.partner); got != c.want {
 			t.Errorf("%s partner %v sees the Expenses tab's news = %v, want %v", c.role, c.partner, got, c.want)

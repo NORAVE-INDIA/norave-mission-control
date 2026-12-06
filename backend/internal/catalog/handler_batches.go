@@ -230,5 +230,6 @@ func answerBatch(w http.ResponseWriter, r *http.Request, status int, b BatchDeta
 		httpapi.Fail(w, r, err)
 		return
 	}
-	httpapi.JSON(w, status, b)
+	p, _ := auth.FromContext(r.Context())
+	httpapi.JSON(w, status, b.ForViewer(p.Role, p.Partner))
 }

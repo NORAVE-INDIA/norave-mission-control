@@ -67,6 +67,18 @@ export const batchDetailSchema = batchSchema.extend({
   numbers: z.array(batchNumberSchema),
   list_people: z.number().int(),
   list_untold: z.number().int(),
+  /** The purchase order that fills it (Phase 12a); id empty for someone who may not open purchase orders. */
+  purchase_order: z
+    .object({
+      id: z.string(),
+      number: z.string(),
+      state: z.string(),
+      vendor_name: z.string().optional(),
+      // The maker's BIS line (12d), for people who see purchase orders.
+      bis: z.object({ state: z.enum(["none", "valid", "ending", "ended"]), until: z.string() }).nullable().optional(),
+    })
+    .nullable()
+    .optional(),
 });
 export type BatchDetail = z.infer<typeof batchDetailSchema>;
 

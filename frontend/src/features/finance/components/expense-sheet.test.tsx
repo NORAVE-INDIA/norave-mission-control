@@ -20,6 +20,7 @@ const list: ExpenseList = {
   vendors: [{ id: "v1", name: "Agra Leather Works", gstin: "09AAGCP2846L1ZY" }],
   recent: { payees: [], payment_mode: "" },
   scan_ready: false,
+  purchase_orders: null,
   revision: 7,
   equal: true,
 };
@@ -28,7 +29,7 @@ const saved = (over: Partial<Expense> = {}): Expense => ({
   id: "e1", status: "recorded", expense_date: "2026-12-04", bill_date: "", vendor_name: "Amazon Web Services", vendor_gstin: "", vendor_id: "", bill_number: "",
   category_id: "c1", category_name: "Software and tools", description: "Hosting", payment_mode: "card", paid_by: "partner", paid_by_partner: "p-a",
   paid_by_name: "Simran", taxable_paise: 0, cgst_paise: 0, sgst_paise: 0, igst_paise: 0, cess_paise: 0, total_paise: 295000, place_of_supply: "",
-  reverse_charge: false, input_credit: "eligible", split_mode: "shares", partner_revision: 7, notes: "", version: 1, created_by_name: "Simran",
+  reverse_charge: false, input_credit: "eligible", credit: { state: "", by_hand: false, set_by_name: "", month: "" }, purchase_order_id: "", purchase_order_number: "", purchase_part: "", split_mode: "shares", partner_revision: 7, notes: "", version: 1, created_by_name: "Simran",
   created_at: "2026-12-04T10:00:00Z", updated_by_name: "Simran", updated_at: "2026-12-04T10:00:00Z",
   shares: [
     { partner_id: "p-a", name: "Simran", weight: 1, amount_paise: 147500 },

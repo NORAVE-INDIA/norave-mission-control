@@ -96,6 +96,18 @@ const (
 	// expense); added and changed by owners, admins and finance.
 	PermVendorsView   Permission = "vendors.view"
 	PermVendorsManage Permission = "vendors.manage"
+	// Purchase costs (Phase 11b): what a piece of each size and a whole batch cost to buy. Owners, admins and finance
+	// only; partners with another role do not see them.
+	PermCostsView   Permission = "costs.view"
+	PermCostsManage Permission = "costs.manage"
+	// Purchase orders (Phase 12a): owners, admins, finance and operations (who deal with the makers) see them;
+	// owners, admins and finance make, order and cancel. Their amounts also need costs.view.
+	PermPurchasesView   Permission = "purchases.view"
+	PermPurchasesManage Permission = "purchases.manage"
+	// The team board (Phase 12e): every role reads it; every role except viewer adds and moves cards (their own;
+	// owners and admins any, checked in the service).
+	PermBoardView Permission = "board.view"
+	PermBoardUse  Permission = "board.use"
 )
 
 // partnerPermissions is what being a partner adds to any role (Phase 9): their own money, nothing else.
@@ -122,7 +134,8 @@ var allPermissions = []Permission{
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
 	PermOrdersExport, PermSupportView, PermSupportReply, PermExpensesView, PermExpensesManage, PermPartnersManage,
-	PermVendorsView, PermVendorsManage,
+	PermVendorsView, PermVendorsManage, PermCostsView, PermCostsManage, PermPurchasesView, PermPurchasesManage,
+	PermBoardView, PermBoardUse,
 }
 
 // adminPermissions is everything except the Vault, changing integration keys and turning on real payments,
@@ -135,24 +148,26 @@ var adminPermissions = []Permission{
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
-	PermOrdersExport, PermSupportView, PermSupportReply, PermExpensesView, PermExpensesManage, PermVendorsView, PermVendorsManage,
+	PermOrdersExport, PermSupportView, PermSupportReply, PermExpensesView, PermExpensesManage, PermVendorsView, PermVendorsManage, PermCostsView, PermCostsManage,
+	PermPurchasesView, PermPurchasesManage, PermBoardView, PermBoardUse,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the
 // catalog, the site and the Amazon check.
 var staffPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermContentView, PermAmazonView, PermAnalyticsView,
-	PermBatchesView, PermOrdersView}
+	PermBatchesView, PermOrdersView, PermBoardView}
 
 // editorPermissions adds managing media and the catalog to the staff basics, editing and publishing the
 // site and the catalog, and running the Amazon check. Editors never change prices and never restore a version.
 var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermMediaManage, PermCatalogView, PermCatalogManage, PermBarcodesAssign,
-	PermContentView, PermContentEdit, PermPublishRun, PermAmazonView, PermAmazonCheck, PermAnalyticsView, PermBatchesView, PermOrdersView}
+	PermContentView, PermContentEdit, PermPublishRun, PermAmazonView, PermAmazonCheck, PermAnalyticsView, PermBatchesView, PermOrdersView,
+	PermBoardView, PermBoardUse}
 
 // operationsPermissions adds adjusting stock and giving barcodes (they handle the pieces) to the staff basics.
 // Operations cannot edit products.
 var operationsPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermStockAdjust, PermBarcodesAssign, PermContentView, PermAmazonView,
 	PermLeadsView, PermLeadsManage, PermAnalyticsView, PermPeopleView, PermBatchesView, PermOrdersView, PermOrdersViewContact, PermOrdersFulfil,
-	PermSupportView, PermSupportReply, PermVendorsView}
+	PermSupportView, PermSupportReply, PermVendorsView, PermPurchasesView, PermBoardView, PermBoardUse}
 
 var rolePermissions = map[string][]Permission{
 	RoleOwner:      allPermissions,
@@ -160,7 +175,8 @@ var rolePermissions = map[string][]Permission{
 	RoleEditor:     editorPermissions,
 	RoleOperations: operationsPermissions,
 	RoleFinance: append(staffPermissions[:len(staffPermissions):len(staffPermissions)], PermSellerView, PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
-		PermOrdersViewContact, PermMoneyView, PermOrdersExport, PermSupportView, PermExpensesView, PermExpensesManage, PermVendorsView, PermVendorsManage),
+		PermOrdersViewContact, PermMoneyView, PermOrdersExport, PermSupportView, PermExpensesView, PermExpensesManage, PermVendorsView, PermVendorsManage,
+		PermCostsView, PermCostsManage, PermPurchasesView, PermPurchasesManage, PermBoardUse),
 	RoleViewer: staffPermissions,
 }
 

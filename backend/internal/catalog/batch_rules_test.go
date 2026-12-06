@@ -154,3 +154,33 @@ func TestArrivalStock(t *testing.T) {
 		t.Errorf("a negative count should be refused: %v", bad)
 	}
 }
+
+// A BIS licence's state on a day (12d): ending in its last 30 days, ended the day after its last, IST days.
+func TestLicenceState(t *testing.T) {
+	d := func(s string) time.Time {
+		v, _ := time.ParseInLocation(time.DateOnly, s, batchDay)
+		return v
+	}
+	for _, c := range []struct{ from, until, today, want string }{
+		{"2026-01-01", "2027-06-30", "2026-12-06", "valid"},
+		{"2026-01-01", "2027-01-05", "2026-12-06", "ending"}, // 30 days ahead exactly
+		{"2026-01-01", "2027-01-06", "2026-12-06", "valid"},  // 31 days ahead
+		{"2026-01-01", "2026-12-06", "2026-12-06", "ending"}, // its last day
+		{"2026-01-01", "2026-12-05", "2026-12-06", "ended"},
+		{"2026-12-07", "2027-12-06", "2026-12-06", "not_yet"},
+	} {
+		if got := LicenceState(d(c.from), d(c.until), d(c.today)); got != c.want {
+			t.Errorf("%s to %s on %s: %s, want %s", c.from, c.until, c.today, got, c.want)
+		}
+	}
+	if b := BISOf("", true, d("2026-12-06")); b.State != "ended" {
+		t.Errorf("only an ended licence: %v", b)
+	}
+	if b := BISOf("", false, d("2026-12-06")); b.State != "none" {
+		t.Errorf("no licence: %v", b)
+	}
+	// Late in the evening IST is still that day.
+	if got := LicenceState(d("2026-01-01"), d("2026-12-06"), time.Date(2026, 12, 6, 23, 30, 0, 0, batchDay)); got != "ending" {
+		t.Errorf("11:30 PM IST on its last day: %s", got)
+	}
+}

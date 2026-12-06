@@ -162,12 +162,27 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 	if !auth.Allowed(a.Role, a.Partner, auth.PermExpensesManage) {
 		return Expense{}, problem(http.StatusForbidden, "FORBIDDEN", "Your role does not allow this.", nil)
 	}
+	saved, err := s.write(ctx, a, id, in)
+	if err != nil {
+		return Expense{}, err
+	}
+	verb := "added"
+	if id != "" {
+		verb = "changed"
+	}
+	slog.InfoContext(ctx, fmt.Sprintf("Expense %s by %s: %s to %s", verb, a.Name, rupees(in.TotalPaise), in.VendorName), "expense", saved)
+	return s.Get(ctx, a, saved)
+}
+
+// write checks and saves an expense, with its split, bills and audit row, and answers its id. Save checks the
+// permission first; the recurring costs worker (11c) calls it as "Recurring" with the expense's cost and month.
+func (s *Service) write(ctx context.Context, a Actor, id string, in Input) (string, error) {
 	in, bad := clean(in, s.now())
 	if len(bad) > 0 {
-		return Expense{}, fieldsProblem(bad)
+		return "", fieldsProblem(bad)
 	}
 	if id != "" && !auth.IsUUID(id) {
-		return Expense{}, errNotFound
+		return "", errNotFound
 	}
 	saved := id
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
@@ -191,7 +206,8 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 			if set, err = q.PartnerSetForSave(ctx); err != nil {
 				return fmt.Errorf("read the partners: %w", err)
 			}
-			if in.PartnerRevision != int(set.Revision) {
+			// A recurring month splits by the shares of the day it is added (there is no share history).
+			if in.recurring == nil && in.PartnerRevision != int(set.Revision) {
 				return problem(http.StatusConflict, "PARTNERS_CHANGED", "The partners' shares changed, check the split.", nil)
 			}
 			rows, err := q.ActivePartners(ctx)
@@ -288,6 +304,24 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 				return err
 			}
 		}
+		// The order it pays (12b2): set only by people who see purchase orders; anyone else keeps what the expense had.
+		poID, part := "", ""
+		if before != nil {
+			poID, part = before.PurchaseOrderID, before.PurchasePart
+		}
+		if auth.Can(a.Role, auth.PermPurchasesView) && in.PurchaseOrderID != nil {
+			poID, part = *in.PurchaseOrderID, *in.PurchasePart
+			// A newly named order must be live; one cancelled after it was named stays on the expense.
+			if poID != "" && (before == nil || before.PurchaseOrderID != poID) {
+				st, err := q.PurchaseOrderState(ctx, poID)
+				if noRows(err) || (err == nil && st == "cancelled") {
+					return fieldsProblem(map[string]string{"purchase_order_id": "Choose an order from the list, or none."})
+				}
+				if err != nil {
+					return fmt.Errorf("read the purchase order: %w", err)
+				}
+			}
+		}
 		expDay, _ := parseDay(in.ExpenseDate)
 		var billDay pgtype.Date
 		if d, ok := parseDay(in.BillDate); ok {
@@ -303,7 +337,8 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 				PaymentMode: in.PaymentMode, PaidBy: in.PaidBy, PaidByPartner: optional(in.PaidByPartner), TaxablePaise: in.TaxablePaise,
 				CgstPaise: in.CGSTPaise, SgstPaise: in.SGSTPaise, IgstPaise: in.IGSTPaise, CessPaise: in.CessPaise, TotalPaise: in.TotalPaise,
 				PlaceOfSupply: optional(in.PlaceOfSupply), ReverseCharge: in.ReverseCharge, InputCredit: credit, SplitMode: in.SplitMode,
-				PartnerRevision: set.Revision, Notes: in.Notes, CreatedBy: createdBy, ByName: a.Name, VendorID: optional(in.VendorID)})
+				PartnerRevision: set.Revision, Notes: in.Notes, CreatedBy: createdBy, ByName: a.Name, VendorID: optional(in.VendorID),
+				RecurringID: in.recurring.costID(), RecurringMonth: in.recurring.monthDay(), PurchaseOrderID: optional(poID), PurchasePart: optional(part)})
 			if err != nil {
 				return fmt.Errorf("add expense: %w", err)
 			}
@@ -314,7 +349,7 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 				TaxablePaise: in.TaxablePaise, CgstPaise: in.CGSTPaise, SgstPaise: in.SGSTPaise, IgstPaise: in.IGSTPaise, CessPaise: in.CessPaise,
 				TotalPaise: in.TotalPaise, PlaceOfSupply: optional(in.PlaceOfSupply), ReverseCharge: in.ReverseCharge, InputCredit: credit,
 				SplitMode: in.SplitMode, PartnerRevision: int32(before.PartnerRevision), Notes: in.Notes, ByName: a.Name, //nolint:gosec // a revision is small
-				VendorID: optional(in.VendorID)})
+				VendorID: optional(in.VendorID), PurchaseOrderID: optional(poID), PurchasePart: optional(part)})
 			if noRows(err) {
 				return problem(http.StatusConflict, "STALE_VERSION", "Someone changed this expense since you opened it. Close it and open it again to see their changes.", nil)
 			}
@@ -323,6 +358,13 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 			}
 			if err := q.ClearExpenseShares(ctx, id); err != nil {
 				return err
+			}
+			// A mark set by hand (11d) was for the bill as it was: a changed bill goes back to its own state, said in the audit row.
+			if before.Credit.ByHand && creditKey(before.VendorGSTIN, before.BillNumber, before.BillDate, before.ExpenseDate, gstSum(before.Expense), before.InputCredit, before.ReverseCharge) !=
+				creditKey(in.VendorGSTIN, in.BillNumber, in.BillDate, in.ExpenseDate, in.CGSTPaise+in.SGSTPaise+in.IGSTPaise+in.CessPaise, credit, in.ReverseCharge) {
+				if err := q.ClearExpenseCredit(ctx, id); err != nil {
+					return fmt.Errorf("clear the credit mark: %w", err)
+				}
 			}
 		}
 		for i, p := range partners {
@@ -347,15 +389,7 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 		return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: action, Entity: audit.EntityExpense, EntityID: saved,
 			Before: prev, After: auditOf(after)})
 	})
-	if err != nil {
-		return Expense{}, err
-	}
-	verb := "added"
-	if id != "" {
-		verb = "changed"
-	}
-	slog.InfoContext(ctx, fmt.Sprintf("Expense %s by %s: %s to %s", verb, a.Name, rupees(in.TotalPaise), in.VendorName), "expense", saved)
-	return s.Get(ctx, a, saved)
+	return saved, err
 }
 
 // Delete marks an expense deleted with a reason: it leaves the balances and stays in the audit log, never removed.
@@ -435,9 +469,15 @@ func readOne(ctx context.Context, q *dbq.Queries, id string) (withOwner, error) 
 		CGSTPaise: r.CgstPaise, SGSTPaise: r.SgstPaise, IGSTPaise: r.IgstPaise, CessPaise: r.CessPaise, TotalPaise: r.TotalPaise,
 		PlaceOfSupply: r.PlaceOfSupply, ReverseCharge: r.ReverseCharge, InputCredit: r.InputCredit, SplitMode: r.SplitMode,
 		PartnerRevision: int(r.PartnerRevision), Notes: r.Notes, Version: int(r.Version), CreatedByName: r.CreatedByName, CreatedAt: r.CreatedAt,
-		UpdatedByName: r.UpdatedByName, UpdatedAt: r.UpdatedAt, DeletedByName: r.DeletedByName, DeleteReason: r.DeleteReason, Shares: []Share{}}
+		UpdatedByName: r.UpdatedByName, UpdatedAt: r.UpdatedAt, DeletedByName: r.DeletedByName, DeleteReason: r.DeleteReason, Shares: []Share{},
+		PurchaseOrderID: r.PurchaseOrderID, PurchasePart: r.PurchasePart,
+		Credit: creditOf(creditFacts{gst: r.CgstPaise + r.SgstPaise + r.IgstPaise + r.CessPaise, eligible: r.InputCredit == "eligible", gstin: r.VendorGstin,
+			bill: r.BillNumber, reverse: r.ReverseCharge, recurring: r.Recurring, mark: r.CreditState, month: r.Gstr2bMonth, by: r.CreditBy})}
 	if r.DeletedAt != nil {
 		e.DeletedAt = r.DeletedAt
+	}
+	if r.PurchaseOrderNumber > 0 {
+		e.PurchaseOrderNumber = fmt.Sprintf("PO-%04d", r.PurchaseOrderNumber)
 	}
 	shares, err := q.ExpenseShares(ctx, []string{id})
 	if err != nil {
@@ -463,7 +503,7 @@ func auditOf(e withOwner) map[string]any {
 	}
 	return map[string]any{"vendor": e.VendorName, "total": rupees(e.TotalPaise), "category": e.CategoryName, "date": e.ExpenseDate,
 		"paid_by": map[bool]string{true: e.PaidByName, false: "the company"}[e.PaidBy == "partner"], "split": e.SplitMode, "shares": shares,
-		"bills": bills}
+		"bills": bills, "credit": creditWords(e.Credit), "purchase_order": strings.TrimSpace(e.PurchaseOrderNumber + " " + e.PurchasePart)}
 }
 
 // amountWeights turns the amounts an expense was first split by into weights for splitting it again by shares: the

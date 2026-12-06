@@ -14,19 +14,38 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/expenses"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
-// Service reads and changes vendors. It keeps no state.
+// Service reads and changes vendors and their BIS licences (12d). It keeps no state.
 type Service struct {
-	db auth.DB
-	q  *dbq.Queries
+	db     auth.DB
+	q      *dbq.Queries
+	now    func() time.Time
+	files  expenses.Files
+	bucket string
 }
 
 // NewService builds the service.
-func NewService(d auth.DB) *Service { return &Service{db: d, q: dbq.New(d)} }
+func NewService(d auth.DB) *Service { return &Service{db: d, q: dbq.New(d), now: time.Now} }
+
+// WithFiles keeps licence files in bucket (the private one bills live in).
+func (s *Service) WithFiles(f expenses.Files, bucket string) *Service {
+	s.files, s.bucket = f, bucket
+	return s
+}
+
+// WithClock sets the clock licences are judged by (tests).
+func (s *Service) WithClock(now func() time.Time) *Service {
+	if now != nil {
+		s.now = now
+	}
+	return s
+}
 
 func problem(status int, code, msg string, fields map[string]string) *httpapi.Problem {
 	return &httpapi.Problem{Status: status, Code: code, Message: msg, Fields: fields}
@@ -97,14 +116,19 @@ func (s *Service) List(ctx context.Context, a Actor, q, active string, page, siz
 		v := active == "yes"
 		only = &v
 	}
-	rows, err := s.q.ListVendors(ctx, dbq.ListVendorsParams{Active: only, Q: q, Pattern: likeEscape.Replace(q),
+	rows, err := s.q.ListVendors(ctx, dbq.ListVendorsParams{Today: dateOf(s.today()), Active: only, Q: q, Pattern: likeEscape.Replace(q),
 		Lim: int32(size), Off: int32((page - 1) * size)}) //nolint:gosec // a page is small
 	if err != nil {
 		return List{}, fmt.Errorf("list vendors: %w", err)
 	}
 	out := List{Items: make([]Line, 0, len(rows))}
 	for _, r := range rows {
-		out.Items = append(out.Items, Line{ID: r.ID, Name: r.Name, GSTIN: r.Gstin, Makes: r.Makes, Phone: r.Phone, Active: r.Active})
+		l := Line{ID: r.ID, Name: r.Name, GSTIN: r.Gstin, Makes: r.Makes, Phone: r.Phone, Active: r.Active}
+		if mayReadLicences(a) {
+			b := catalog.BISOf(r.BisUntil, r.BisEnded, s.now())
+			l.BIS = &b
+		}
+		out.Items = append(out.Items, l)
 		out.Total = int(r.Total)
 	}
 	return out, nil
@@ -143,6 +167,25 @@ func (s *Service) Get(ctx context.Context, a Actor, id string) (Vendor, error) {
 				CategoryName: e.CategoryName, Description: e.Description})
 		}
 		v.Spend = &sp
+	}
+	if auth.Can(a.Role, auth.PermPurchasesView) {
+		pos, err := s.q.PurchaseOrdersOfVendor(ctx, id)
+		if err != nil {
+			return Vendor{}, fmt.Errorf("read vendor purchase orders: %w", err)
+		}
+		v.PurchaseOrders = make([]VendorPO, 0, len(pos))
+		for _, p := range pos {
+			v.PurchaseOrders = append(v.PurchaseOrders, VendorPO{ID: p.ID, Number: fmt.Sprintf("PO-%04d", p.Number), State: p.State, ExpectedOn: p.ExpectedOn, Pieces: int(p.Pieces)})
+		}
+	}
+	if mayReadLicences(a) {
+		if v.Licences, err = s.licencesOf(ctx, id); err != nil {
+			return Vendor{}, err
+		}
+		if v.BIS, err = s.VendorBIS(ctx, a, id); err != nil {
+			return Vendor{}, err
+		}
+		v.CanChangeLicences = mayChangeLicences(a)
 	}
 	return v, nil
 }

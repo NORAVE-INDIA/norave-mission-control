@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, FileSpreadsheet, FileText, FileType, Plus, ReceiptIndianRupee, Scale } from "lucide-react";
+import { CalendarSync, Download, FileSpreadsheet, FileText, FileType, Landmark, Plus, ReceiptIndianRupee, Scale } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -29,13 +29,18 @@ import { cn } from "@/lib/utils";
 import { type Expense, type ExpenseLine, type ExpenseList, type MonthFormat, useDownloadExpenses, useExpense, useExpenses } from "../api/expenses";
 import { monthLabel, thisMonth } from "../lib/expense";
 import { BalancesView } from "./balances-view";
+import { CreditView } from "./credit-view";
 import { ExpenseSheet, type QuickStart } from "./expense-sheet";
 import { QuickAddSheet } from "./quick-add-sheet";
+import { RecurringView } from "./recurring-view";
 
 const VIEWS = [
   { value: "expenses", label: "Expenses", icon: ReceiptIndianRupee },
   { value: "balances", label: "Balances", icon: Scale },
+  { value: "recurring", label: "Recurring", icon: CalendarSync },
 ] as const;
+// Input credit (11d): the month's GST credit, for owners, admins and finance only.
+const MONEY_VIEWS = [...VIEWS, { value: "credit", label: "Input credit", icon: Landmark }] as const;
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -212,8 +217,10 @@ function OpenExpense({ id, list, onClose, onOpen }: { id: string; list: ExpenseL
  * filters, search, page and the open expense live in the address, so a link or the search bar opens them.
  */
 export function ExpensesView() {
-  const { can } = useSession();
+  const { can, session } = useSession();
   const mayAdd = can("expenses.manage");
+  // Owners, admins and finance by role look after every expense; a partner with another role only their own.
+  const money = ["owner", "admin", "finance"].includes(session.user.role);
   const { params, page, size, go } = useListParams();
   const now = thisMonth();
   const asked = params.get("month") ?? "";
@@ -223,7 +230,8 @@ export function ExpensesView() {
   const partner = params.get("partner") ?? "";
   const q = params.get("q") ?? "";
   const open = params.get("expense");
-  const view = params.get("view") === "balances" ? "balances" : "expenses";
+  const shownView = params.get("view");
+  const view = shownView === "balances" || shownView === "recurring" || (money && shownView === "credit") ? shownView : "expenses";
   const list = useExpenses({ month, category, partner, q, page, size });
   const [making, setMaking] = useState(0);
   // Quick add first (9e1); More details opens the full form with what was typed.
@@ -287,9 +295,32 @@ export function ExpensesView() {
           </p>
         ) : null}
       </div>
-      <ChoiceToggle label="Show" options={VIEWS} value={view} onChange={(v) => go({ view: v === "expenses" ? "" : v, page: "" })} className="mb-4 max-w-xs" />
-      {view === "balances" ? (
+      <ChoiceToggle
+        label="Show"
+        options={money ? MONEY_VIEWS : VIEWS}
+        value={view}
+        onChange={(v) => go({ view: v === "expenses" ? "" : v, page: "" })}
+        className={money ? "mb-4 max-w-2xl grid-cols-2 sm:grid-cols-4" : "mb-4 max-w-md grid-cols-3"}
+      />
+      {view === "credit" ? (
+        <CreditView month={month} onMonth={(m) => go({ month: m })} onOpen={setOpen} />
+      ) : view === "balances" ? (
         <BalancesView mayRecord={mayAdd} />
+      ) : view === "recurring" ? (
+        data ? (
+          <RecurringView list={data} mayAdd={mayAdd} money={money} />
+        ) : list.error ? (
+          <div className="grid gap-3">
+            <p role="alert" className="text-sm text-danger">
+              {errorMessage(list.error)}
+            </p>
+            <Button variant="outline" className="h-11 w-fit sm:h-9" onClick={() => void list.refetch()}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <ExpensesSkeleton />
+        )
       ) : (
         <>
           <MonthStepper month={month} onChange={(m) => go({ month: m, page: "" })} />
@@ -336,7 +367,8 @@ export function ExpensesView() {
                 </div>
               ) : (
                 <>
-                  <NewsElsewhere tab="/expenses" shown={list.data.items.map((r) => r.id)} onOpen={setOpen} />
+                  {/* A recurring cost that paused itself lives under Recurring, not in this list. */}
+                  <NewsElsewhere tab="/expenses" shown={list.data.items.map((r) => r.id)} onOpen={(row) => (row.startsWith("recurring-") ? go({ view: "recurring", page: "" }) : setOpen(row))} />
                   <EntityTable label="Expenses" columns={COLUMNS} rows={list.data.items} rowKey={(r) => r.id} onRowClick={(r) => setOpen(r.id)} renderCard={(r) => <ExpenseCard row={r} onOpen={() => setOpen(r.id)} />} />
                   <Pagination page={page} size={size} total={list.data.total} onPageChange={(p) => go({ page: String(p) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
                 </>

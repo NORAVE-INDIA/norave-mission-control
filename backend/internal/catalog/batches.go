@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -85,6 +86,20 @@ type BatchDetail struct {
 	Numbers      []BatchNumber `json:"numbers"`
 	ListPeople   int           `json:"list_people"`
 	ListUntold   int           `json:"list_untold"`
+	// PurchaseOrder is the PO that fills it (Phase 12a), or nil.
+	PurchaseOrder *BatchPO `json:"purchase_order"`
+}
+
+// BatchPO is the purchase order a batch is filled by. ID is empty for someone who may not open purchase orders: they
+// see its number only.
+type BatchPO struct {
+	ID     string `json:"id"`
+	Number string `json:"number"`
+	State  string `json:"state"`
+	// VendorName fills Go ahead's maker.
+	VendorName string `json:"vendor_name"`
+	// BIS is the maker's BIS line (12d), for people who see purchase orders.
+	BIS *BIS `json:"bis"`
 }
 
 func dayOf(d pgtype.Date) string {
@@ -173,6 +188,20 @@ func (s *Service) BatchTotalsNow(ctx context.Context) (BatchTotals, error) {
 	return t, nil
 }
 
+// ForViewer is the batch as this person may see it: what it cost only for money roles (Phase 11b). Every answer that
+// carries a BatchDetail (the screens now, MCP tools later) passes through it.
+func (d BatchDetail) ForViewer(role string, partner bool) BatchDetail {
+	if !auth.Allowed(role, partner, auth.PermCostsView) {
+		d.CostPaise = nil
+	}
+	if d.PurchaseOrder != nil && !auth.Allowed(role, partner, auth.PermPurchasesView) {
+		po := *d.PurchaseOrder
+		po.ID, po.BIS = "", nil
+		d.PurchaseOrder = &po
+	}
+	return d
+}
+
 // GetBatch is one batch with its sizes, its numbers and its product's Notify me list.
 func (s *Service) GetBatch(ctx context.Context, id string) (BatchDetail, error) {
 	if !auth.IsUUID(id) {
@@ -217,6 +246,19 @@ func (s *Service) GetBatch(ctx context.Context, id string) (BatchDetail, error) 
 		return BatchDetail{}, fmt.Errorf("read the product list: %w", err)
 	}
 	d.ListPeople, d.ListUntold = int(list.People), int(list.Untold)
+	po, err := s.q.PurchaseOrderOfBatch(ctx, id)
+	switch {
+	case err == nil:
+		d.PurchaseOrder = &BatchPO{ID: po.ID, Number: fmt.Sprintf("PO-%04d", po.Number), State: po.State, VendorName: po.VendorName}
+		if d.PurchaseOrder.BIS, err = VendorBIS(ctx, s.q, po.VendorID, s.now()); err != nil {
+			return BatchDetail{}, err
+		}
+		// A batch with an order costs what the order does (12b2); ForViewer hides it as it hides any batch cost.
+		v := po.ValuePaise
+		d.CostPaise = &v
+	case !noRows(err):
+		return BatchDetail{}, fmt.Errorf("read the batch's purchase order: %w", err)
+	}
 	return d, nil
 }
 
@@ -348,6 +390,8 @@ func (s *Service) CloseBatch(ctx context.Context, actor Actor, id string, versio
 type GoAheadInput struct {
 	MakerName string `json:"maker_name"`
 	CostPaise *int64 `json:"cost_paise"`
+	// BISOk confirms ordering footwear from a maker with no BIS licence in force (12d), after being asked.
+	BISOk bool `json:"bis_ok"`
 }
 
 // GoAhead records that the maker starts the batch. Reservations close if they were still open.
@@ -360,12 +404,36 @@ func (s *Service) GoAhead(ctx context.Context, actor Actor, id string, version i
 	if in.CostPaise != nil && (*in.CostPaise < 0 || *in.CostPaise > maxBatchCost) {
 		bad["cost_paise"] = "Use the batch cost in rupees, or leave it empty."
 	}
+	if in.CostPaise != nil && actor.Role != "" && !auth.Can(actor.Role, auth.PermCostsManage) {
+		bad["cost_paise"] = "Only owners, admins and finance write what a batch costs."
+	}
 	if len(bad) > 0 {
 		return BatchDetail{}, fieldsProblem(bad)
 	}
 	return s.runBatch(ctx, actor, id, version, BatchActGoAhead, func(q *dbq.Queries, b dbq.LockBatchRow) (int64, any, any, error) {
+		po, err := batchPO(ctx, q, id)
+		if err != nil {
+			return 0, nil, nil, err
+		}
+		// A batch with an order takes its cost from the order (12b2), never a second figure typed here; checked under
+		// the batch's lock, so an order attached a moment ago counts.
+		if po != nil && in.CostPaise != nil {
+			return 0, nil, nil, fieldsProblem(map[string]string{"cost_paise": fmt.Sprintf("This batch's cost comes from PO-%04d.", po.Number)})
+		}
 		n, err := q.GoAheadBatch(ctx, dbq.GoAheadBatchParams{ID: id, Version: b.Version, MakerName: &maker, CostPaise: in.CostPaise})
-		return n, map[string]any{"state": b.State}, map[string]any{"state": BatchBeingMade, "maker": maker, "cost_paise": in.CostPaise}, err
+		if err != nil || n == 0 {
+			return n, nil, nil, err
+		}
+		// Its purchase order goes to the maker with it (12b1), asking first when it is footwear with no BIS licence (12d).
+		number, withoutBIS, err := orderBatchPO(ctx, q, actor, po, b.DispatchBy, true, s.now(), in.BISOk)
+		after := map[string]any{"state": BatchBeingMade, "maker": maker, "cost_paise": in.CostPaise}
+		if number != "" {
+			after["purchase_order"] = number
+		}
+		if withoutBIS {
+			after["without_bis"] = true
+		}
+		return n, map[string]any{"state": b.State}, after, err
 	})
 }
 
@@ -470,15 +538,39 @@ func (s *Service) ArriveBatch(ctx context.Context, actor Actor, id string, versi
 		if bad != nil {
 			return 0, nil, nil, &httpapi.Problem{Status: http.StatusUnprocessableEntity, Code: "ARRIVAL_COUNTS", Message: "Please check the counts.", Fields: bad}
 		}
+		// Its purchase order is locked now, after the batch and before any size (12b1).
+		po, err := batchPO(ctx, q, id)
+		if err != nil {
+			return 0, nil, nil, err
+		}
 		into := map[string]int{}
-		for vid, qty := range toStock {
+		// Sizes in one order, as Stock in and Receive lock them, so two saves never wait on each other.
+		vids := make([]string, 0, len(toStock))
+		for vid := range toStock {
+			vids = append(vids, vid)
+		}
+		slices.Sort(vids)
+		for _, vid := range vids {
+			qty := toStock[vid]
 			if _, err := q.ReceiveBatchStock(ctx, dbq.ReceiveBatchStockParams{BatchID: id, VariantID: vid, Quantity: int32(qty), Actor: actor.Name}); err != nil { //nolint:gosec // bounded by arrivalStock
 				return 0, nil, nil, stockProblem(err)
 			}
 			into[names[vid]] = qty
 		}
 		n, err := q.ArriveBatch(ctx, dbq.ArriveBatchParams{ID: id, Version: b.Version})
-		return n, map[string]any{"state": b.State}, map[string]any{"state": BatchReady, "into_stock": into}, err
+		if err != nil || n == 0 {
+			return n, nil, nil, err
+		}
+		good := map[string]int{}
+		for _, a := range in {
+			good[a.VariantID] += a.Good // a size listed twice counts twice, as its stock does
+		}
+		number, err := receiveBatchPO(ctx, q, actor, po, good, b.DispatchBy)
+		after := map[string]any{"state": BatchReady, "into_stock": into}
+		if number != "" {
+			after["purchase_order"] = number
+		}
+		return n, map[string]any{"state": b.State}, after, err
 	})
 }
 

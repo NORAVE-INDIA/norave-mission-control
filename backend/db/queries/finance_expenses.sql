@@ -25,12 +25,14 @@ SELECT id::text AS id FROM finance.partners WHERE staff_user_id = sqlc.arg(staff
 -- name: InsertExpense :one
 INSERT INTO finance.expenses (expense_date, bill_date, vendor_name, vendor_gstin, bill_number, category_id, description, payment_mode,
   paid_by, paid_by_partner, taxable_paise, cgst_paise, sgst_paise, igst_paise, cess_paise, total_paise, place_of_supply, reverse_charge,
-  input_credit, split_mode, partner_revision, notes, created_by, created_by_name, updated_by_name, vendor_id)
+  input_credit, split_mode, partner_revision, notes, created_by, created_by_name, updated_by_name, vendor_id, recurring_id, recurring_month,
+  purchase_order_id, purchase_part)
 VALUES (sqlc.arg(expense_date), sqlc.narg(bill_date), sqlc.arg(vendor_name), sqlc.narg(vendor_gstin), sqlc.narg(bill_number),
   sqlc.arg(category_id)::uuid, sqlc.arg(description), sqlc.arg(payment_mode), sqlc.arg(paid_by), sqlc.narg(paid_by_partner)::uuid,
   sqlc.arg(taxable_paise), sqlc.arg(cgst_paise), sqlc.arg(sgst_paise), sqlc.arg(igst_paise), sqlc.arg(cess_paise), sqlc.arg(total_paise),
   sqlc.narg(place_of_supply), sqlc.arg(reverse_charge), sqlc.arg(input_credit), sqlc.arg(split_mode), sqlc.arg(partner_revision),
-  sqlc.arg(notes), sqlc.narg(created_by)::uuid, sqlc.arg(by_name), sqlc.arg(by_name), sqlc.narg(vendor_id)::uuid)
+  sqlc.arg(notes), sqlc.narg(created_by)::uuid, sqlc.arg(by_name), sqlc.arg(by_name), sqlc.narg(vendor_id)::uuid,
+  sqlc.narg(recurring_id)::uuid, sqlc.narg(recurring_month)::date, sqlc.narg(purchase_order_id)::uuid, sqlc.narg(purchase_part)::text)
 RETURNING id::text AS id;
 
 -- name: UpdateExpense :one
@@ -43,7 +45,8 @@ SET expense_date = sqlc.arg(expense_date), bill_date = sqlc.narg(bill_date), ven
     sgst_paise = sqlc.arg(sgst_paise), igst_paise = sqlc.arg(igst_paise), cess_paise = sqlc.arg(cess_paise),
     total_paise = sqlc.arg(total_paise), place_of_supply = sqlc.narg(place_of_supply), reverse_charge = sqlc.arg(reverse_charge),
     input_credit = sqlc.arg(input_credit), split_mode = sqlc.arg(split_mode), partner_revision = sqlc.arg(partner_revision),
-    notes = sqlc.arg(notes), vendor_id = sqlc.narg(vendor_id)::uuid, updated_by_name = sqlc.arg(by_name), updated_at = now(),
+    notes = sqlc.arg(notes), vendor_id = sqlc.narg(vendor_id)::uuid, purchase_order_id = sqlc.narg(purchase_order_id)::uuid,
+    purchase_part = sqlc.narg(purchase_part)::text, updated_by_name = sqlc.arg(by_name), updated_at = now(),
     version = version + 1
 WHERE id = sqlc.arg(id)::uuid AND version = sqlc.arg(version) AND status = 'recorded'
 RETURNING id::text AS id;
@@ -74,10 +77,16 @@ SELECT e.id::text AS id, e.status, e.expense_date, e.bill_date, e.vendor_name, C
        e.total_paise, COALESCE(e.place_of_supply, '')::text AS place_of_supply, e.reverse_charge, e.input_credit, e.split_mode,
        e.partner_revision, e.notes, e.version, COALESCE(e.created_by::text, '')::text AS created_by, e.created_by_name, e.created_at,
        e.updated_by_name, e.updated_at, COALESCE(e.deleted_by_name, '')::text AS deleted_by_name, e.deleted_at,
-       COALESCE(e.delete_reason, '')::text AS delete_reason, COALESCE(e.vendor_id::text, '')::text AS vendor_id
+       COALESCE(e.delete_reason, '')::text AS delete_reason, COALESCE(e.vendor_id::text, '')::text AS vendor_id,
+       (e.recurring_id IS NOT NULL)::boolean AS recurring, COALESCE(cr.state, '')::text AS credit_state, cr.gstr2b_month,
+       COALESCE(cr.set_by_name, '')::text AS credit_by,
+       COALESCE(e.purchase_order_id::text, '')::text AS purchase_order_id, COALESCE(e.purchase_part, '')::text AS purchase_part,
+       COALESCE(po.number, 0)::int AS purchase_order_number
 FROM finance.expenses e
 JOIN finance.expense_categories c ON c.id = e.category_id
 LEFT JOIN finance.partners pp ON pp.id = e.paid_by_partner
+LEFT JOIN finance.expense_credit cr ON cr.expense_id = e.id
+LEFT JOIN finance.purchase_orders po ON po.id = e.purchase_order_id
 WHERE e.id = sqlc.arg(id)::uuid;
 
 -- name: ExpenseShares :many
@@ -181,12 +190,14 @@ ORDER BY sum(e.total_paise) DESC, c.position;
 SELECT e.expense_date, e.vendor_name, COALESCE(e.vendor_gstin, '')::text AS vendor_gstin, COALESCE(e.bill_number, '')::text AS bill_number,
        e.bill_date, c.name AS category_name, e.description, e.payment_mode, e.paid_by, COALESCE(pp.name, '')::text AS paid_by_name,
        e.taxable_paise, e.cgst_paise, e.sgst_paise, e.igst_paise, e.cess_paise, e.total_paise, e.input_credit, e.created_by_name,
+       e.reverse_charge, (e.recurring_id IS NOT NULL)::boolean AS recurring, COALESCE(cr.state, '')::text AS credit_state, cr.gstr2b_month,
        COALESCE((SELECT string_agg(p.name || ' ' || to_char(s.amount_paise / 100.0, 'FM9999999999990.00'), '; ' ORDER BY s.position)
                  FROM finance.expense_shares s JOIN finance.partners p ON p.id = s.partner_id
                  WHERE s.expense_id = e.id AND s.amount_paise > 0), '')::text AS split
 FROM finance.expenses e
 JOIN finance.expense_categories c ON c.id = e.category_id
 LEFT JOIN finance.partners pp ON pp.id = e.paid_by_partner
+LEFT JOIN finance.expense_credit cr ON cr.expense_id = e.id
 WHERE e.status = 'recorded' AND e.expense_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(to_date)::date
 ORDER BY e.expense_date, e.created_at;
 

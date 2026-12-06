@@ -1,11 +1,11 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { BookOpen, Boxes, FileText, Images, IndianRupee, Layers, ListChecks, PackageOpen, Ruler, Scale, Search, ShoppingCart, type LucideIcon } from "lucide-react";
+import { BookOpen, Boxes, Coins, FileText, Images, IndianRupee, Layers, ListChecks, PackageOpen, Ruler, Scale, Search, ShoppingCart, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-import { SECTIONS, sectionAnchor, type SectionId } from "../lib/readiness";
+import { type SECTIONS, sectionAnchor, type SectionId } from "../lib/readiness";
 import { jumpToSection } from "../lib/use-active-section";
 
 /** One icon per editor section, shown in the section list and on each section's heading. */
@@ -15,6 +15,7 @@ export const SECTION_ICONS: Record<SectionId, LucideIcon> = {
   lookbook: BookOpen,
   variants: Layers,
   prices: IndianRupee,
+  costs: Coins,
   stock: Boxes,
   batches: PackageOpen,
   seo: Search,
@@ -29,7 +30,8 @@ function SectionIcon({ id }: { id: SectionId }) {
   return <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />;
 }
 
-type Props = { active: SectionId };
+/** sections: the ones this person sees (sectionsFor). */
+type Props = { active: SectionId; sections: typeof SECTIONS };
 
 function go(e: React.MouseEvent, id: SectionId) {
   e.preventDefault();
@@ -43,12 +45,12 @@ function useSlide() {
 }
 
 /** Phone and tablet: one row of section names that scrolls sideways and stays under the header. */
-export function SectionTabs({ active }: Props) {
+export function SectionTabs({ active, sections }: Props) {
   const slide = useSlide();
   return (
     <nav aria-label="Product sections" className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:hidden">
       <ul className="flex w-max gap-1">
-        {SECTIONS.map((s) => (
+        {sections.map((s) => (
           <li key={s.id}>
             <a
               href={`#${sectionAnchor(s.id)}`}
@@ -68,12 +70,12 @@ export function SectionTabs({ active }: Props) {
 }
 
 /** Desktop: a list down the left that follows the scroll and marks where you are. */
-export function SectionRail({ active }: Props) {
+export function SectionRail({ active, sections }: Props) {
   const slide = useSlide();
   return (
     <nav aria-label="Product sections" className="hidden lg:sticky lg:top-40 lg:block lg:self-start">
       <ul className="flex flex-col">
-        {SECTIONS.map((s) => (
+        {sections.map((s) => (
           <li key={s.id}>
             <a
               href={`#${sectionAnchor(s.id)}`}

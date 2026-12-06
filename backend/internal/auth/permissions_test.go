@@ -52,7 +52,7 @@ func TestPermissionsDefaultDeny(t *testing.T) {
 	if got := PermissionsFor("nobody"); len(got) != 0 {
 		t.Errorf("unknown role must have no permissions, got %v", got)
 	}
-	if got := PermissionsFor("viewer"); len(got) != 9 || got[0] != "dashboard.view" || got[2] != "media.view" || got[3] != "catalog.view" || got[4] != "content.view" || got[5] != "amazon.view" || got[6] != "analytics.view" || got[7] != "batches.view" || got[8] != "orders.view" {
+	if got := PermissionsFor("viewer"); len(got) != 10 || got[0] != "dashboard.view" || got[2] != "media.view" || got[3] != "catalog.view" || got[4] != "content.view" || got[5] != "amazon.view" || got[6] != "analytics.view" || got[7] != "batches.view" || got[8] != "orders.view" || got[9] != "board.view" {
 		t.Errorf("viewer permissions = %v", got)
 	}
 }
@@ -253,6 +253,42 @@ func TestVendorPermissions(t *testing.T) {
 		}
 		if !Allowed(role, true, PermVendorsView) || Allowed(role, true, PermVendorsManage) != want[1] {
 			t.Errorf("%s partner: vendors view %v, manage %v", role, Allowed(role, true, PermVendorsView), Allowed(role, true, PermVendorsManage))
+		}
+	}
+}
+
+// Phase 11b: purchase costs are seen and set by money roles only; being a partner adds nothing. Everyone who plans a
+// batch may write its cost, so a go ahead never drops a cost they cannot see.
+func TestCostPermissions(t *testing.T) {
+	for role, want := range map[string]bool{"owner": true, "admin": true, "finance": true, "operations": false, "editor": false, "viewer": false} {
+		if Can(role, PermCostsView) != want || Can(role, PermCostsManage) != want || Allowed(role, true, PermCostsView) != want {
+			t.Errorf("%s: costs view %v, manage %v, as a partner %v, want %v", role, Can(role, PermCostsView), Can(role, PermCostsManage), Allowed(role, true, PermCostsView), want)
+		}
+		if Can(role, PermBatchesManage) && !Can(role, PermCostsManage) {
+			t.Errorf("%s plans batches but may not write their cost", role)
+		}
+	}
+}
+
+// Purchase orders (12a): operations see them (they deal with the makers) but only money roles make them; no partner
+// right reaches them.
+func TestPurchasePermissions(t *testing.T) {
+	for role, want := range map[string][2]bool{"owner": {true, true}, "admin": {true, true}, "finance": {true, true},
+		"operations": {true, false}, "editor": {false, false}, "viewer": {false, false}} {
+		if Can(role, PermPurchasesView) != want[0] || Can(role, PermPurchasesManage) != want[1] || Allowed(role, true, PermPurchasesView) != want[0] {
+			t.Errorf("%s: purchases view %v, manage %v, want %v", role, Can(role, PermPurchasesView), Can(role, PermPurchasesManage), want)
+		}
+		if Can(role, PermPurchasesManage) && !Can(role, PermCostsManage) {
+			t.Errorf("%s makes purchase orders but may not write their prices", role)
+		}
+	}
+}
+
+// The team board (12e): every role reads it, every role but viewer adds and moves cards.
+func TestBoardPermissions(t *testing.T) {
+	for role, use := range map[string]bool{"owner": true, "admin": true, "finance": true, "operations": true, "editor": true, "viewer": false} {
+		if !Can(role, PermBoardView) || Can(role, PermBoardUse) != use {
+			t.Errorf("%s: board view %v, use %v, want use %v", role, Can(role, PermBoardView), Can(role, PermBoardUse), use)
 		}
 	}
 }

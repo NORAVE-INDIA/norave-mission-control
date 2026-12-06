@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -28,6 +29,9 @@ func Sources() []Source {
 		// Expenses (Phase 9b): owners, admins, finance and every partner.
 		{Kind: "expenses", Label: "Expenses", Permission: auth.PermExpensesView, Find: findExpenses},
 		{Kind: "vendors", Label: "Vendors", Permission: auth.PermVendorsView, Find: findVendors},
+		// Purchase orders (Phase 12a): owners, admins, finance and operations; no amounts in the row.
+		{Kind: "purchase_orders", Label: "Purchase orders", Permission: auth.PermPurchasesView, Find: findPurchaseOrders},
+		{Kind: "board_cards", Label: "Board", Permission: auth.PermBoardView, Find: findBoardCards},
 	}
 }
 
@@ -297,3 +301,41 @@ func findVendors(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
 	}
 	return out, nil
 }
+
+// findPurchaseOrders answers purchase orders (Phase 12a) by number, vendor or the batch's product, opening on the PO.
+func findPurchaseOrders(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchPurchaseOrders(ctx, dbq.SearchPurchaseOrdersParams{Q: a.Q, Pattern: a.Pattern, Digits: a.Digits, Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		line := []string{r.VendorName, purchaseState[r.State], fmt.Sprintf("%d pieces", r.Pieces)}
+		if r.BatchProduct != "" {
+			line = append(line, r.BatchProduct+", "+catalog.BatchLabel(int(r.BatchNumber)))
+		}
+		out = append(out, Hit{ID: r.ID, Title: fmt.Sprintf("PO-%04d", r.Number), Subtitle: strings.Join(line, " · "), Href: "/purchase-orders?po=" + r.ID, Children: []Hit{}})
+	}
+	return out, nil
+}
+
+// findBoardCards finds team board cards (12e) by what or the note, opening the board on the card.
+func findBoardCards(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchBoardCards(ctx, dbq.SearchBoardCardsParams{Q: a.Q, Pattern: a.Pattern, Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		line := []string{boardLane[r.Lane]}
+		if r.ForName != "" {
+			line = append(line, "for "+r.ForName)
+		}
+		out = append(out, Hit{ID: r.ID, Title: r.Title, Subtitle: strings.Join(line, " · "), Href: "/board?card=" + r.ID, Children: []Hit{}})
+	}
+	return out, nil
+}
+
+var boardLane = map[string]string{"todo": "To do", "doing": "Doing", "done": "Done"}
+
+var purchaseState = map[string]string{"draft": "Draft", "ordered": "Ordered", "received": "Received", "closed_short": "Closed short", "cancelled": "Cancelled"}

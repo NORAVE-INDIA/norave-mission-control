@@ -26,6 +26,8 @@ var jobs = map[string]func(ctx context.Context) error{
 	"orphan_check":  orphanCheckJob,
 	"media_cleanup": mediaCleanupJob,
 	"bill_cleanup":  billCleanupJob,
+	// recurring_costs adds the month's expense for each recurring cost whose day has come (11c).
+	"recurring_costs": recurringCostsJob,
 	// razorpay_settlements reads Razorpay's payouts and their rows (Phase 10).
 	"razorpay_settlements": razorpaySettlementsJob,
 	// price_switch moves live prices when a scheduled price starts or a sale ends. outbox_dispatch sends the

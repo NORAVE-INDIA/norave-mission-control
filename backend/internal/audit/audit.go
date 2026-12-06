@@ -198,6 +198,8 @@ const (
 	ActionExpenseAdded   = "expense.added"
 	ActionExpenseEdited  = "expense.edited"
 	ActionExpenseDeleted = "expense.deleted"
+	// ActionExpenseCredit is an expense's input credit marked by hand (11d): seen in GSTR-2B, blocked, or the mark taken off.
+	ActionExpenseCredit = "expense.credit"
 	// ActionExpensesExported is a month of expenses downloaded as a file (9e3).
 	ActionExpensesExported = "expenses.exported"
 	// Settling up between partners (Phase 9d).
@@ -206,6 +208,31 @@ const (
 	// Vendors (Phase 11a): added (by hand or from a lead) and changed; never removed.
 	ActionVendorAdded   = "vendor.added"
 	ActionVendorChanged = "vendor.changed"
+	// Cards on the team board (12e): added, changed, moved between To do, Doing and Done, removed.
+	ActionCardAdded   = "board_card.added"
+	ActionCardChanged = "board_card.changed"
+	ActionCardMoved   = "board_card.moved"
+	ActionCardRemoved = "board_card.removed"
+	// BIS licences on a vendor (12d): added, changed and removed (a removed one stays in the record).
+	ActionLicenceAdded   = "vendor_licence.added"
+	ActionLicenceChanged = "vendor_licence.changed"
+	ActionLicenceRemoved = "vendor_licence.removed"
+	// ActionCostSet is a purchase cost set for one or more sizes of a product (Phase 11b).
+	ActionCostSet = "cost.set"
+	// Purchase orders (Phase 12a): made, changed while a draft, ordered from the maker, cancelled.
+	ActionPurchaseAdded     = "purchase_order.added"
+	ActionPurchaseChanged   = "purchase_order.changed"
+	ActionPurchaseOrdered   = "purchase_order.ordered"
+	ActionPurchaseCancelled = "purchase_order.cancelled"
+	// Pieces received on an order (12b1), and an order closed short with a reason.
+	ActionPurchaseReceived = "purchase_order.received"
+	ActionPurchaseClosed   = "purchase_order.closed_short"
+	// Recurring costs (Phase 11c): added, changed, paused, resumed and ended by a person, or paused by itself.
+	ActionRecurringAdded   = "recurring.added"
+	ActionRecurringChanged = "recurring.changed"
+	ActionRecurringPaused  = "recurring.paused"
+	ActionRecurringResumed = "recurring.resumed"
+	ActionRecurringEnded   = "recurring.ended"
 	// Razorpay payouts (Phase 10): a row that needed a look, looked at.
 	ActionPayoutRowReviewed = "payout.row_reviewed"
 	ActionDeliverySaved     = "delivery.saved"
@@ -267,8 +294,11 @@ const (
 	EntitySeller      = "seller"
 	EntityPartners    = "partners"
 	EntityExpense     = "expense"
+	EntityRecurring   = "recurring_cost"
 	EntitySettlement  = "settlement"
 	EntityVendor      = "vendor"
+	EntityPurchase    = "purchase_order"
+	EntityBoardCard   = "board_card"
 	EntityRazorpayRow = "razorpay_row"
 	EntityDelivery    = "delivery"
 	EntityInvoice     = "invoice"

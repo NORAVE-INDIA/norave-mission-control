@@ -92,7 +92,9 @@ func testAPIPrivileges(t *testing.T, mc *pgx.Conn) {
 	}
 	storeOnly := map[string]bool{}
 	for _, n := range []string{"internal_events", "internal_nonces", "addresses", "auth_attempts", "auth_flows", "bags", "customer_identities",
-		"customer_passwords", "customer_tokens", "email_codes", "shopper_sessions"} {
+		"customer_passwords", "customer_tokens", "email_codes", "shopper_sessions",
+		// A shopper's saved sizes (no screen here yet) and the wrong redeem code counter (store only).
+		"customer_sizes", "code_tries"} {
 		storeOnly["commerce."+n] = true
 	}
 	seen := 0

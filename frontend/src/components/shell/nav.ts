@@ -1,4 +1,5 @@
 import {
+  ClipboardList,
   Activity,
   Aperture,
   BadgePercent,
@@ -18,6 +19,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   ListChecks,
+  SquareKanban,
   MapPinned,
   Megaphone,
   Menu,
@@ -66,7 +68,14 @@ export type NavGroup = { label: string; items: NavItem[] };
 
 /** Every area Mission Control will have, in the order of the build plan. */
 export const NAV: NavGroup[] = [
-  { label: "Overview", items: [{ title: "Dashboard", icon: LayoutDashboard, href: "/", permission: "dashboard.view" }] },
+  {
+    label: "Overview",
+    items: [
+      { title: "Dashboard", icon: LayoutDashboard, href: "/", permission: "dashboard.view" },
+      // The team board (Phase 12e): who is doing what.
+      { title: "Board", icon: SquareKanban, href: "/board", permission: "board.view", keywords: ["tasks", "to do", "team"] },
+    ],
+  },
   {
     label: "Store",
     items: [
@@ -74,6 +83,8 @@ export const NAV: NavGroup[] = [
       { title: "Barcodes", icon: ScanBarcode, href: "/barcodes", permission: "catalog.view", keywords: ["gs1", "ean", "labels", "sku codes"] },
       { title: "Size charts", icon: Ruler, href: "/size-charts", permission: "catalog.view", keywords: ["size guide", "fit", "measurements"] },
       { title: "Batches", icon: Boxes, href: "/batches", permission: "batches.view" },
+      // Purchase orders (Phase 12a): orders to makers; owners, admins, finance and operations.
+      { title: "Purchase orders", icon: ClipboardList, href: "/purchase-orders", permission: "purchases.view", keywords: ["po", "orders to makers", "sourcing", "buy"] },
       { title: "Collections", icon: Layers, href: "/collections", permission: "catalog.view" },
       { title: "Trending", icon: Star, href: "/trending", permission: "catalog.view" },
       { title: "Lookbook", icon: Aperture, href: "/looks", permission: "catalog.view" },

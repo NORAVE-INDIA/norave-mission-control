@@ -31,6 +31,92 @@ Permissions `vendors.view` (partners get it through `partnerPermissions`) and `v
 - Tests: `internal/app/vendors_http_test.go` (roles, duplicates, versions, from a lead, expenses), `internal/auth/permissions_test.go`, `vendors-view.test.tsx`, `expense-sheet.test.tsx`.
 - Blinking Dot: none (a vendor is not news).
 
+## 11b Purchase cost per size (built 6 Dec 2026)
+
+What one piece of each size costs to buy, before delivery and packing (Phase 12 adds those as landed cost), who it is bought from and from which day.
+
+- **Where:** a product, Purchase cost (under Prices; also in the section bar). Shown only to owners, admins and finance. Everyone else sees neither the section nor its menu item, and the address answers 403.
+- **Set cost:** pick the sizes (all by default), the cost of one piece, the vendor (starts on the one in use when it is still active; a switched off one is named in the hint) and the first day (today or earlier, IST), with an optional note.
+- **History, never overwritten:** a new cost ends the one in force on its first day. A cost on the same first day replaces it (a typo fixed) and the old row stays, marked Corrected. A day before the cost in force starts is refused and names the size. The same save twice changes nothing. A database guard lets an end day or a replaced time be set once and nothing else change.
+- **Archived sizes** keep their rows and take no new cost. Their history stays in the database and the answer, but the screen lists active sizes only.
+- **Batch cost** (written on Go ahead) is now hidden from anyone without `costs.view`, on every batch answer (`BatchDetail.ForViewer`).
+- **Never on the store:** the costs live in `finance.variant_costs`, read only through `/v1/products/{id}/costs`, never joined into product reads, the store, search or the audit sentence for other roles (the audit log is owners and admins only).
+- **Phase 13** takes the cost in force on a day as the row with `starts_on <= day`, `ends_on` empty or after it, and `replaced_at` empty.
+
+### Who may do what
+
+| Role | Sees costs | Sets costs | Sees batch cost |
+|---|---|---|---|
+| Owner, admin, finance | yes | yes | yes |
+| Operations, editor, viewer (partners too) | no | no | no |
+
+Permissions `costs.view` and `costs.manage` (not given by being a partner). Everyone who plans batches may write their cost (a test keeps it so).
+
+### Code
+
+- Table `finance.variant_costs` (migration `00072_variant_costs.sql`), queries `db/queries/finance_costs.sql`, service `internal/finance/costs` (Product, Set; audit `cost.set`).
+- Screens `features/catalog/components/costs-section.tsx`, `cost-dialog.tsx`, `cost-history-sheet.tsx`, hooks `features/catalog/api/costs.ts`; the section bar takes `sectionsFor(can)` from `lib/readiness.ts`.
+- Tests: `internal/app/costs_http_test.go` (roles, history, same day, earlier and future days, archived, switched off vendor, repeat save, guard, product read has no cost, batch cost by role), `internal/finance/costs/types_test.go`, `internal/auth/permissions_test.go`, `costs-section.test.tsx`.
+- Blinking Dot: none (a cost is not news for the team). Search: not joined (costs are not records to find).
+
+## 11c Recurring costs (built 6 Dec 2026)
+
+A cost that comes every month (the domain, a tool, a subscription), added to Expenses by itself on its day.
+
+- **Where:** Expenses, Show Recurring (`/expenses?view=recurring`). New recurring cost opens a sheet like the expense one: vendor pick or name, category, amount each month, what for, the day of the month (29 to 31 fall on a shorter month's last day), how it is paid, from and until (optional), who pays (the company or a partner) and the GST on the bill.
+- **On its day (IST):** the worker's `recurring_costs` job (every tick) adds that month's expense, made by "Recurring", dated the due day, split between the partners by their shares that day (there is no share history, so a month caught up after the worker was down also uses today's shares). The expense carries `recurring_id` and `recurring_month`; that pair is unique, so a month is added once, ever, even run twice or from two workers. A cost behind by months is caught up one month at a time, up to today.
+- **A start in the past** begins from the next due day and never adds the months before. A change (amount, day, vendor) applies to the months to come; an expense already added is never changed.
+- **Pause** keeps the next due day; **Resume** starts from the next due day from today, so paused months are never added; **End** stops it for good (it stays in the list as ended, and the months already added stay).
+- **Pauses itself** when a month cannot be added (the partner who pays it left, no partners, its category archived, its vendor switched off), with the reason on its row and a quiet dot, instead of failing every run. Resume once fixed.
+
+### Who may do what
+
+| Role | Sees | Adds, changes, pauses, ends |
+|---|---|---|
+| Owner, admin, finance | every one | every one |
+| A partner with another role | every one | only the ones they pay themselves |
+| Operations, editor, viewer (not partners) | none | none |
+
+Same rights as expenses (`expenses.view`, `expenses.manage`); the server keeps a partner to their own.
+
+### Code
+
+- Table `finance.recurring_costs`, `finance.expenses.recurring_id` and `recurring_month` (migration `00073_recurring_costs.sql`); queries `db/queries/finance_recurring.sql`; news queries `NewsRecurringAdded`, `NewsRecurringPaused`.
+- Service `internal/finance/expenses/recurring.go` (RecurringCosts, SaveRecurring, SetRecurringState, AddDue). The worker adds each month through the expense `write` (the same checks, split, audit row) inside its own transaction. Audit `recurring.added`, `.changed`, `.paused`, `.resumed`, `.ended`; each month added is an `expense.added` by "Recurring".
+- Worker job `cmd/worker/recurring_costs.go`, on every tick.
+- Screens `features/finance/components/recurring-view.tsx`, `recurring-sheet.tsx`, hooks `features/finance/api/recurring.ts`.
+- Tests: `internal/app/recurring_http_test.go` (roles, once per month, a second run, catching up, pause and resume, a partner leaving, the dots, end, versions), `internal/finance/expenses/recurring_test.go` (due days, short months, pause reasons), `internal/news/news_test.go`, `recurring-view.test.tsx`.
+- Blinking Dot: `recurring_added` and `recurring_paused` (see `docs/BLINKING-DOT.md`). Search: not joined (a recurring cost is found under Expenses, Recurring).
+
+## 11d Input credit by hand (built 6 Dec 2026)
+
+Where the GST paid on each bill stands, so the partners and the CA see what may be claimed back.
+
+- **Where:** Expenses, Show Input credit (`/expenses?view=credit`), owners, admins and finance only. A month (by the date on the bill, the day paid when there is none) shows three tiles: Claimable (seen in GSTR-2B), Waiting (not claimable yet) and Blocked, then every bill with GST and its state; a bill opens its expense. Razorpay's fee GST for the month (from its payouts, by the day paid out) is one line, waiting for Razorpay's monthly invoice, linked to Razorpay payouts, and counts in Waiting.
+- **States, worked out from the bill** in this order: Blocked (its category, or blocked by hand), No GSTIN (no credit without the seller's GSTIN), Reverse charge (claimed after we pay its tax), Seen in GSTR-2B (set by hand, with the month), Waiting for the bill (a recurring month with no bill number yet), Waiting. An expense without GST has none. The expense sheet shows the state as one line to everyone who sees the expense.
+- **By hand:** Seen in 2B asks for the GSTR-2B month, from the bill's own month to the newest one out (a month's GSTR-2B comes out on the 14th of the next month, IST). Block (for gifts, free samples, food, cab rides) asks first. Undo takes either mark off. Seen is refused without a GSTIN, on reverse charge, and where the category already blocks it. The same mark twice changes nothing.
+- **A changed bill:** editing a marked bill's GSTIN, bill number, date, GST, category or reverse charge takes the mark off, and the edit's audit row says so (the mark was for the bill as it was).
+- **Reverse charge** is now a switch under the bill's GST on the expense sheet.
+- **The CA's spreadsheet** (Download the month) keeps "GST can be claimed" (Yes or No by category) and adds "Input credit" (the state above).
+- Input credit is shown beside the GST returns, never taken off them: the CA decides what is claimed.
+
+### Who may do what
+
+| Role | Sees | Marks |
+|---|---|---|
+| Owner, admin, finance | the month and every bill's state | seen, blocked, undo |
+| A partner with another role | the state on the expenses they open | refused ("Only owners, admins and finance mark input credit.") |
+| Operations, editor, viewer (not partners) | none | none |
+
+### Code
+
+- Table `finance.expense_credit` (one row per marked expense: seen with its month, or blocked; migration `00074_expense_credit.sql`), queries `db/queries/finance_credit.sql`; GetExpense and the month download read it too.
+- Service `internal/finance/expenses/credit.go`: `creditOf` (the state), `creditAllowed`, `SetCredit` (locks the expense, then reads it, so two marks at once take turns), `CreditMonth`. Audit `expense.credit` with the state before and after; `expense.edited` rows carry `credit` too.
+- Routes `GET /v1/expenses/credit?month=`, `PUT /v1/expenses/{id}/credit` (`{"state": "seen" | "blocked" | "", "month": "2026-10"}`).
+- Screens `features/finance/components/credit-view.tsx`, hooks `features/finance/api/credit.ts`, words and months `features/finance/lib/credit.ts`.
+- Tests: `internal/app/credit_http_test.go` (roles, every state, the sums, months, the same mark twice, undo, an edited bill, a deleted one), `internal/finance/expenses/credit_test.go`, `credit-view.test.tsx`.
+- Blinking Dot: none yet; marks are made by money roles themselves. The 2B dot comes with 11e. Search: not joined.
+
 ## Next
 
-9e Quick add and Scan a bill come before 11b (owner, 5 Dec 2026). Then 11b purchase cost per size, 11c recurring costs, 11d input credit by hand, 11e the GSTR-2B upload once a real file arrives.
+11e the GSTR-2B upload, once a real file arrives from the owner.
