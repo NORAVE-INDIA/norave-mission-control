@@ -67,6 +67,15 @@ Permissions `purchases.view` (owner, admin, finance, operations) and `purchases.
 - **Not added:** licences in the search bar (few, read on the vendor).
 - **Code:** migration `00078_vendor_licences.sql`; queries `finance_vendor_licences.sql`, `NewsBISExpiry`; `internal/finance/vendors/licences.go`; the shared rules `catalog.BISAsk`, `LicenceState`, `BISOf`, `VendorBIS` (`internal/catalog/batch_po.go`, as purchase orders and batches both need them); file checks shared from `expenses` (`ReadyFile`, `DeclaredKind`, `QuarantineKey`); routes `POST /v1/vendors/licence-files`, `POST|PUT /v1/vendors/{id}/licences[/{licence}]`, `POST .../remove`, `GET .../file`; screens `vendor-licences.tsx`, `po-sheet.tsx` (the ask), `batch-action-dialog.tsx` (Go ahead anyway). Tests: `TestLicenceState`, `TestVendorLicencesHTTP`, `vendors-view.test.tsx`, `purchase-orders-view.test.tsx`.
 
+## 12e The team board (built 6 Dec 2026)
+
+- **Board** (`/board`, in Overview under Dashboard): cards in To do, Doing and Done, read by every role. A card says what needs doing, a note, who it is for (one team member or anyone), a due day (late ones marked) and optionally a Mission Control page (pasted from the address bar; another site is refused). Done cards moved more than 30 days ago fold under "Done before".
+- **Built after Velocity's board** (`velocity/frontend/src/components/board`): drag with dnd-kit (a mouse after a small move, a finger after a long press, or the keyboard: Space to pick up, arrows, Space to drop), the card lifted under the pointer and the column lit; a toolbar with the count, search (what or the note), For (everyone, me, each person with their count, anyone), one board or a row per person (folding rows), and the order (due day first, newest moved, A to Z), all kept in the address. Every card's menu also moves, changes and removes it (phones, screen readers).
+- **Who may do what:** `board.view` every role; `board.use` every role but viewer. A card is changed, moved and removed by its maker, the person it is for, owners and admins; the server checks each. A viewer reads only and is told so.
+- **Blinking Dot** `task_assigned` (quiet): a card someone else gave you, naming who gave it; giving it again warns again.
+- **Search:** cards by what or the note, close spellings too, opening the board on the card (a folded Done card opens its fold).
+- **Code:** migration `00079_board.sql` (`admin.board_cards`); queries `admin_board.sql`, `NewsTaskAssigned`, `SearchBoardCards`; `internal/board`; routes `GET /v1/board`, `POST /v1/board/cards`, `PUT /v1/board/cards/{id}`, `POST .../move`, `POST .../remove`; screens `features/board` (`board-view`, `board-column`, `board-card`, `board-toolbar`, `card-form`, `lib/board-filters`). Tests: `TestCleanLink`, `TestClean`, `TestMayChange`, `TestBoardPermissions`, `TestBoardHTTP`, `board-view.test.tsx`, `board-filters.test.ts`.
+
 ## Next
 
-12e the team board.
+Phase 12 is built. Phase 13 next (see `ROADMAP-REVISED.md`).
