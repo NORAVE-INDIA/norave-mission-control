@@ -86,6 +86,35 @@ describe("Purchase orders", () => {
     expect(body.key).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it("asks before taking in more than ordered, then sends the same count again with the yes", async () => {
+    perms = ["purchases.view", "stock.adjust"];
+    const user = userEvent.setup();
+    let tries = 0;
+    const { calls } = stubApi([
+      (url) => {
+        if (!url.includes("/receive")) return undefined;
+        tries += 1;
+        return tries === 1
+          ? [422, { error: { code: "OVER_ORDERED", message: "More pieces than were ordered. Check the counts, or take them in anyway.", fields: { "lines.0": "Only 8 more were ordered. Take in more anyway?" } } }]
+          : [200, { ...ordered, received: 14, lines: [{ ...ordered.lines[0], received: 14 }] }];
+      },
+    ]);
+    show(<POSheet po={ordered as never} onClose={vi.fn()} onDone={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Receive pieces" }));
+    const box = await screen.findByDisplayValue("8");
+    await user.clear(box);
+    await user.type(box, "10");
+    await user.click(screen.getByRole("button", { name: "Bring into stock" }));
+    expect(await screen.findByText("Only 8 more were ordered. Take in more anyway?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Take them in anyway" }));
+    await vi.waitFor(() => expect(tries).toBe(2));
+    const sent = calls.filter((c) => c.url.includes("/receive")).map((c) => JSON.parse(String(c.init.body)));
+    expect(sent[1].key).toBe(sent[0].key);
+    expect(sent[0].over).toBe(false);
+    expect(sent[1].over).toBe(true);
+    expect(sent[1].lines).toEqual([{ variant_id: "s1", quantity: 10 }]);
+  });
+
   it("never saves a size with no price as ₹0 by accident", async () => {
     perms = ["purchases.view", "purchases.manage"];
     const user = userEvent.setup();
