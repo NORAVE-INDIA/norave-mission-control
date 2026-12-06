@@ -117,6 +117,19 @@ Where the GST paid on each bill stands, so the partners and the CA see what may 
 - Tests: `internal/app/credit_http_test.go` (roles, every state, the sums, months, the same mark twice, undo, an edited bill, a deleted one), `internal/finance/expenses/credit_test.go`, `credit-view.test.tsx`.
 - Blinking Dot: none yet; marks are made by money roles themselves. The 2B dot comes with 11e. Search: not joined.
 
+## 13b Margin (built 6 Dec 2026)
+
+The Margin page (Money, Margin, `/margin`) says what each sale earned. Plan: `norave-workspace/08-strategy/tech/PHASE-13-MONEY-PLAN.md`.
+
+- **Sales are invoiced sales,** dated by the invoice: an invoice is issued at packing, so a pre-order shows when it is packed, not when it was paid. Every line of the issued invoices in the range (This month, Last month, 30 days, 90 days), store and Amazon, blank invoices too.
+- **After the pieces (CM1):** the line's price before GST, less its share of a credit note on its invoice (a credit note covers the whole invoice and is shared by value), less what its pieces cost.
+- **The cost of a piece,** in this order: a pre-order line takes its batch's purchase order (`purchases.LandedByVariant`: the price before GST with its share of freight and packing, and the goods' GST too when it may not be claimed back); a ready stock line the last order sent for that size on or before the sale's day; else the purchase cost in force that day (11b); else the batch's cost typed at Go ahead, a piece, when the batch has no purchase order. Nothing known: the line is listed apart under "No piece cost yet" with a link to set its cost, never counted as free.
+- **Credited and back:** a credited order whose parcel came back costs nothing (the piece is back in stock); a lost parcel keeps its cost as a loss.
+- **After fees and refunds (CM2):** less Razorpay's fee before its GST (Razorpay's fee already holds its GST, which is claimed back, so fee less tax; from Razorpay's live rows, shared across the order's lines by value), less a refund after packing with no credit note (part or goodwill), before its GST. Never both a credit note and a refund. A fee Razorpay has not reported yet is "Fee not known yet", never ₹0; Amazon lines too, as Amazon's fees are not read. Shipping joins when Shiprocket's costs come in (5a); marketing (CM3) with campaign spend (Phase 15).
+- **Shown:** four tiles, sales and CM1 by day (Bklit area), then every order, size and batch, the weakest first, each linking to its order, the product at its purchase costs (`/products/<id>#costs` now opens at that part), or the batch.
+- **Who:** money and costs rights both (owners, admins, finance); the route and the service check both; anyone else reads "Your role does not allow this" and does not see it in the menu. Reads only: no audit rows, no Blinking Dot (nothing new to notice).
+- **Tests:** the cost order, credit notes, returns, refunds, fees and Amazon lines (`internal/finance/margin/margin_test.go`), the range rules, and a database test that runs every query on the development data and checks roles.
+
 ## Next
 
 11e the GSTR-2B upload, once a real file arrives from the owner.
