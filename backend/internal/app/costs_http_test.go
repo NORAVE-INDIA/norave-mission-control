@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Phase 11b: purchase cost per size. Finance sets a cost for two sizes from a week ago with a vendor; a new cost today
@@ -115,4 +116,31 @@ func TestPurchaseCostsHTTP(t *testing.T) {
 			t.Errorf("%s sees batch cost %v, want %v", p.role, got, want)
 		}
 	}
+}
+
+// Phase 13b: the Margin page reads every sold line of the year (the development data has orders, batches, purchase
+// orders and costs), adds them up, and lists the ones with no cost apart; only money and costs roles may open it.
+func TestMarginHTTP(t *testing.T) {
+	c := newCatEnv(t)
+	now := time.Now()
+	q := "/v1/margin?from=" + now.AddDate(-1, 0, 1).Format(time.DateOnly) + "&to=" + now.Format(time.DateOnly)
+	for _, p := range []*person{c.owner, c.finance} {
+		r := p.b.get(q)
+		mustCode(t, "margin", r, 200, "")
+		tot, _ := r.json["totals"].(map[string]any)
+		if tot == nil || r.json["orders"] == nil || r.json["unknown"] == nil {
+			t.Fatalf("the report: %s", r.body)
+		}
+		known, unknown := tot["lines"].(float64), tot["unknown_cost"].(float64)
+		if int(unknown) != len(r.arr("unknown")) {
+			t.Errorf("every line with no cost is listed apart: %v vs %d", unknown, len(r.arr("unknown")))
+		}
+		if known > 0 && tot["cm1_paise"].(float64) != tot["sales_paise"].(float64)-tot["credit_paise"].(float64)-tot["cost_paise"].(float64) {
+			t.Errorf("CM1 adds up: %v", tot)
+		}
+	}
+	for _, p := range []*person{c.editor, c.ops, c.viewer} {
+		mustCode(t, "no margins without money and costs rights", p.b.get(q), 403, "")
+	}
+	mustCode(t, "a range the wrong way round", c.owner.b.get("/v1/margin?from=2026-12-09&to=2026-12-01"), 422, "VALIDATION")
 }

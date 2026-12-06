@@ -30,6 +30,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/expenses"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/margin"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/partners"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/payouts"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/purchases"
@@ -327,6 +328,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 		board.Routes(r, board.NewService(p.Pool, p.Now))
 		// Razorpay payouts (Phase 10): its record of money paid into the bank, read with the saved live keys.
 		payouts.Routes(r, payoutsService(p))
+		// Contribution margin (13b): money and costs rights both.
+		margin.Routes(r, margin.NewService(p.Pool, cfg.Env != config.EnvProduction, p.Now))
 		invoice.Routes(r, invoiceSvc)
 		returns.Routes(r, returns.NewService(p.Pool, p.Now), stepUp)
 		delivery.Routes(r, delivery.NewService(p.Pool))
