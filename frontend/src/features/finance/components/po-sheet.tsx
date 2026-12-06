@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { type PO, type POForm, type POInput, usePOAction, usePOForm, useSavePO } from "../api/purchase-orders";
 import { type DraftLine, POLines, piecesOf, sizeName } from "./po-lines";
 import { POReceive } from "./po-receive";
+import { BISNote } from "./vendor-licences";
 
 export const PO_STATE_WORDS: Record<PO["state"], string> = {
   draft: "Draft",
@@ -242,6 +243,8 @@ export function POSheet({ po, start, onClose, onDone }: Props) {
   // Cancel (nothing in yet) or close short (the rest is not coming), each asking for a reason; and Receive (12b1).
   const [ending, setEnding] = useState<"cancel" | "close-short" | null>(null);
   const [receiving, setReceiving] = useState(false);
+  // Footwear from a maker with no BIS licence in force asks first (12d): the saved draft waits for the answer.
+  const [bisAsk, setBisAsk] = useState<{ x: PO; message: string } | null>(null);
   const [reason, setReason] = useState("");
   const sending = useRef(false);
   // Said here before anything is sent: ordering needs the day it will be ready, so a new PO is never saved and left unordered.
@@ -312,6 +315,10 @@ export function POSheet({ po, start, onClose, onDone }: Props) {
         const y = await act.mutateAsync({ id: x.id, action: "order", version: x.version });
         onDone(y, `${y.number} is ordered from ${y.vendor_name}.`);
       } catch (e) {
+        if (e instanceof ApiError && e.code === "BIS_ASK") {
+          setBisAsk({ x, message: e.message });
+          return;
+        }
         // Saved but not sent: the draft opens with the reason, so nothing is saved twice.
         onDone(x, `${x.number} is saved as a draft but not ordered. ${errorMessage(e)}`);
       }
@@ -376,7 +383,12 @@ export function POSheet({ po, start, onClose, onDone }: Props) {
       }
     >
       <div ref={body_}>
-      {general && !ending ? (
+      {po ? (
+        <div className="px-4 pt-4 sm:px-5">
+          <BISNote bis={po.bis} vendorName={po.vendor_name} />
+        </div>
+      ) : null}
+      {general && !ending && !bisAsk ? (
         <p role="alert" className="px-4 pt-4 text-sm text-danger sm:px-5">
           {errorMessage(err)}
         </p>
@@ -429,6 +441,29 @@ export function POSheet({ po, start, onClose, onDone }: Props) {
           </FormField>
         </ConfirmDialog>
       ) : null}
+      <ConfirmDialog
+        open={bisAsk !== null}
+        onOpenChange={(o) => {
+          if (o || act.isPending || !bisAsk) return;
+          const { x } = bisAsk;
+          setBisAsk(null);
+          act.reset();
+          onDone(x, `${x.number} is saved as a draft and not ordered.`);
+        }}
+        title="Order without a BIS licence?"
+        description={bisAsk?.message ?? ""}
+        confirmLabel="Order anyway"
+        pendingLabel="Ordering"
+        pending={act.isPending}
+        error={act.error && !(act.error instanceof ApiError && act.error.code === "BIS_ASK") ? errorMessage(act.error) : null}
+        onConfirm={() =>
+          bisAsk &&
+          act.mutate(
+            { id: bisAsk.x.id, action: "order", version: bisAsk.x.version, bisOk: true },
+            { onSuccess: (y) => { setBisAsk(null); onDone(y, `${y.number} is ordered from ${y.vendor_name}, with no BIS licence on record.`); } },
+          )
+        }
+      />
       {receiving && po ? <POReceive po={po} onClose={() => setReceiving(false)} onDone={(x, said) => { setReceiving(false); onDone(x, said); }} /> : null}
     </DetailSheet>
   );

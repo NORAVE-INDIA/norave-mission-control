@@ -59,7 +59,7 @@ const ACTION_PATH: Record<Exclude<BatchAction, "edit">, string> = {
 export type BatchActionInput =
   | { action: "edit"; body: BatchInput }
   | { action: "open" | "close" | "dispatch"; body?: undefined }
-  | { action: "go_ahead"; body: { maker_name: string; cost_paise: number | null } }
+  | { action: "go_ahead"; body: { maker_name: string; cost_paise: number | null; bis_ok?: boolean } }
   | { action: "extend"; body: { dispatch_by: string } }
   | { action: "call_off"; body: { reason: string } }
   | { action: "arrive"; body: { sizes: { variant_id: string; good: number }[] } };

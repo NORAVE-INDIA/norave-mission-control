@@ -17,6 +17,7 @@ import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { BatchOrders } from "@/features/orders/components/batch-orders";
+import { BISNote } from "@/features/finance/components/vendor-licences";
 
 import { useBatch } from "../api/hooks";
 import type { BatchAction, BatchDetail, BatchNumber, BatchSize } from "../api/schemas";
@@ -165,6 +166,11 @@ export function BatchDetailView({ id }: { id: string }) {
               </Fact>
             ) : null}
           </dl>
+          {b.purchase_order?.bis ? (
+            <div className="mt-4">
+              <BISNote bis={b.purchase_order.bis} vendorName={b.purchase_order.vendor_name ?? "The maker"} />
+            </div>
+          ) : null}
           <p className="mt-5 text-sm text-muted-foreground">
             A piece is reserved, and gets its number, when its payment is confirmed.{" "}
             <Link href={`/products/${b.product_id}`} className="text-foreground underline underline-offset-4">

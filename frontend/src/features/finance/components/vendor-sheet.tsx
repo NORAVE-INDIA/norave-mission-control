@@ -15,6 +15,7 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatPaise } from "@/lib/money";
 
 import { type Vendor, type VendorInput, useSaveVendor } from "../api/vendors";
+import { LicencesPart } from "./vendor-licences";
 
 type Draft = Omit<VendorInput, "version">;
 
@@ -193,6 +194,7 @@ export function VendorSheet({ vendor, open, onOpenChange, onOpenOther }: { vendo
         ) : null}
         {vendor?.spend ? <SpendPart spend={vendor.spend} /> : null}
         {vendor?.purchase_orders ? <OrdersPart orders={vendor.purchase_orders} /> : null}
+        {vendor?.licences ? <LicencesPart vendor={vendor} /> : null}
         {vendor ? (
           <p className="text-xs text-muted-foreground">
             Added by {vendor.created_by_name}

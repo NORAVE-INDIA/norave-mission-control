@@ -3,7 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { stubApi } from "@/test/api-mock";
+import { error, stubApi } from "@/test/api-mock";
 
 import { POSheet } from "./po-sheet";
 import { PurchaseOrdersView } from "./purchase-orders-view";
@@ -28,7 +28,7 @@ function show(ui: React.ReactNode) {
 }
 
 const ordered = {
-  id: "p9", number: "PO-0009", state: "ordered", vendor_id: "v1", vendor_name: "Agra Leather Works", vendor_active: true, batch_id: "", batch_label: "",
+  id: "p9", number: "PO-0009", state: "ordered", vendor_id: "v1", vendor_name: "Agra Leather Works", vendor_active: true, bis: null, batch_id: "", batch_label: "",
   expected_on: "2026-12-24", late: false, note: "", ordered_at: "2026-12-06T06:00:00Z", ordered_by_name: "QA Finance", end_reason: "", ended_at: null,
   ended_by_name: "", version: 2, created_by_name: "QA Finance", created_at: "2026-12-06T06:00:00Z", updated_by_name: "QA Finance",
   updated_at: "2026-12-06T06:00:00Z", pieces: 12, received: 4, value_paise: null, money: null, can_receive: true, can_manage: false,
@@ -173,3 +173,31 @@ describe("Running low", () => {
     expect(screen.queryByRole("button", { name: /Order more/ })).toBeNull();
   });
 });
+
+describe("Ordering footwear with no BIS licence", () => {
+  it("asks first, and orders with the person's yes, or leaves the draft saved", async () => {
+    perms = ["purchases.view", "purchases.manage", "costs.view"];
+    const user = userEvent.setup();
+    const draft = { ...ordered, state: "draft", version: 1, ordered_at: null, ordered_by_name: "", received: 0, can_manage: true, can_receive: false, expected_on: "2026-12-24",
+      lines: [{ ...ordered.lines[0], price_paise: 45000, received: 0 }] };
+    const { calls } = stubApi([
+      (url, init) => {
+        if (!url.includes("/order")) return undefined;
+        const body = JSON.parse(String(init.body)) as { bis_ok: boolean };
+        return body.bis_ok ? [200, { ...ordered, version: 3 }] : error(409, "BIS_ASK", "Agra Leather Works has no BIS licence in force today, and footwear must come from a BIS licensed maker. Order anyway?");
+      },
+      (url, init) => (init.method === "PUT" ? [200, { ...draft, version: 2 }] : undefined),
+      (url) => (url.includes("/purchase-orders/form") ? [200, form] : undefined),
+    ]);
+    const onDone = vi.fn();
+    show(<POSheet po={draft as never} onClose={vi.fn()} onDone={onDone} />);
+    await user.click(await screen.findByRole("button", { name: "Save and order" }));
+    const ask = await screen.findByRole("dialog", { name: "Order without a BIS licence?" });
+    expect(within(ask).getByText(/no BIS licence in force today/)).toBeInTheDocument();
+    await user.click(within(ask).getByRole("button", { name: "Order anyway" }));
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ state: "ordered" }), expect.stringContaining("no BIS licence on record")));
+    const orders = calls.filter((c) => c.url.includes("/order")).map((c) => JSON.parse(String(c.init.body)) as { bis_ok: boolean });
+    expect(orders.map((o) => o.bis_ok)).toEqual([false, true]);
+  });
+});
+

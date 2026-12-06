@@ -1,3 +1,4 @@
+import { formatDay } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { monthLabel } from "@/lib/month";
 
@@ -66,6 +67,9 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "expenses.exported", label: "Expenses downloaded" },
   { value: "cost.set", label: "Purchase cost set" },
   { value: "expense.credit", label: "Input credit marked" },
+  { value: "vendor_licence.added", label: "BIS licence added" },
+  { value: "vendor_licence.changed", label: "BIS licence changed" },
+  { value: "vendor_licence.removed", label: "BIS licence removed" },
   { value: "purchase_order.added", label: "Purchase order made" },
   { value: "purchase_order.changed", label: "Purchase order changed" },
   { value: "purchase_order.ordered", label: "Purchase order sent" },
@@ -316,10 +320,18 @@ export function describeCatalogAudit(item: AuditItem): string | null {
     case "purchase_order.changed":
     case "purchase_order.ordered":
     case "purchase_order.cancelled": {
-      const a = item.after as { po?: string; vendor?: string; pieces?: number; reason?: string } | null;
+      const a = item.after as { po?: string; vendor?: string; pieces?: number; reason?: string; without_bis?: boolean } | null;
       const verb = { "purchase_order.added": "Made", "purchase_order.changed": "Changed", "purchase_order.ordered": "Ordered", "purchase_order.cancelled": "Cancelled" }[item.action];
       const what = `${verb} ${a?.po ?? "a purchase order"}${a?.vendor ? ` to ${a.vendor}` : ""}${typeof a?.pieces === "number" ? `, ${a.pieces} pieces` : ""}`;
+      if (a?.without_bis) return `${what}, with no BIS licence in force`;
       return item.action === "purchase_order.cancelled" && a?.reason ? `${what}: ${a.reason}` : what;
+    }
+    case "vendor_licence.added":
+    case "vendor_licence.changed":
+    case "vendor_licence.removed": {
+      const a = item.after as { vendor?: string; number?: string; valid_until?: string } | null;
+      const verb = { "vendor_licence.added": "Added", "vendor_licence.changed": "Changed", "vendor_licence.removed": "Removed" }[item.action];
+      return `${verb} BIS licence ${a?.number ?? ""} of ${a?.vendor ?? "a vendor"}${item.action !== "vendor_licence.removed" && a?.valid_until ? `, in force until ${formatDay(a.valid_until)}` : ""}`;
     }
     case "expense.credit": {
       const b = item.before as { credit?: string } | null;

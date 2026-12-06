@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { ApiError, apiGet, apiSend } from "@/lib/api/client";
 
-import { vendorKeys } from "./vendors";
+import { bisSchema, vendorKeys } from "./vendors";
 
 /**
  * Purchase orders (Phase 12a): an order to a vendor for pieces of some sizes, at a price a piece before GST, by an
@@ -38,6 +38,8 @@ export const poSchema = z.object({
   vendor_id: z.string(),
   vendor_name: z.string(),
   vendor_active: z.boolean(),
+  /** The maker's BIS line today (12d). */
+  bis: bisSchema.nullable(),
   batch_id: z.string(),
   batch_label: z.string(),
   expected_on: z.string(),
@@ -206,8 +208,9 @@ export function usePOAction() {
   const settle = useSettle();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, action, version, reason }: { id: string; action: "order" | "cancel" | "close-short"; version: number; reason?: string }) =>
-      apiSend("POST", `/v1/purchase-orders/${encodeURIComponent(id)}/${action}`, { version, reason: reason ?? "" }, poSchema),
+    // bisOk is the person's yes to ordering footwear from a maker with no BIS licence in force (12d), after being asked.
+    mutationFn: ({ id, action, version, reason, bisOk }: { id: string; action: "order" | "cancel" | "close-short"; version: number; reason?: string; bisOk?: boolean }) =>
+      apiSend("POST", `/v1/purchase-orders/${encodeURIComponent(id)}/${action}`, { version, reason: reason ?? "", bis_ok: bisOk ?? false }, poSchema),
     onSuccess: settle,
     onError: (_e, { id }) => qc.invalidateQueries({ queryKey: poKeys.detail(id) }),
   });
