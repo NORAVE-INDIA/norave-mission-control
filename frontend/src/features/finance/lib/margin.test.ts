@@ -23,3 +23,12 @@ describe("margin ranges", () => {
     expect(marginHref({ product: "p1" }, "sizes")).toBe("/margin?range=365&by=sizes&product=p1");
   });
 });
+
+describe("profit and loss money", () => {
+  it("puts the sign before the ₹ and never shows -0", async () => {
+    const { signed } = await import("../components/pnl-view");
+    expect(signed(-989800)).toBe("-₹9,898");
+    expect(signed(-0)).toBe("₹0");
+    expect(signed(142875)).toBe("₹1,428.75");
+  });
+});

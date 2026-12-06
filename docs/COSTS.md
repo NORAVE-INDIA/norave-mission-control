@@ -131,6 +131,18 @@ The Margin page (Money, Margin, `/margin`) says what each sale earned. Plan: `no
 - **Who:** money and costs rights both (owners, admins, finance); the route and the service check both; anyone else reads "Your role does not allow this" and does not see it in the menu. Reads only: no audit rows, no Blinking Dot (nothing new to notice).
 - **Tests:** the cost order, credit notes, returns, refunds, fees and Amazon lines (`internal/finance/margin/margin_test.go`), the range rules, and a database test that runs every query on the development data and checks roles.
 
+## 13c Profit and loss (built 6 Dec 2026)
+
+Money, Profit and loss (`/profit`): a financial year (April to March, IST) month by month, with the year so far beside each month.
+
+- **The lines:** sales before GST (issued invoices by their day), credit notes (by the note's day), cost of pieces sold (Margin's rule, a day at a time; lines with no cost are counted apart and the month warns that profit reads high, linking to Margin), gross profit, Razorpay's fees before their GST (every live row, refunded payments too, as Razorpay keeps its fee), running costs by category, profit.
+- **Never twice:** an expense that names a purchase order (goods, freight, packing) and the Stock purchase category are in the cost of pieces, not running costs. A Razorpay bill typed as a Marketplace fees expense in a month with Razorpay's own fees is flagged as maybe counted twice.
+- **Running costs:** before GST when the bill says the GST may be claimed back (the same rule purchase orders use), else the whole bill, in the bill's month (else the day it was paid). Expenses filters by the day paid, so a category's link can show a bill of a neighbouring month.
+- **Cash in and out:** paid in by Razorpay (live payouts marked processed, by the payout's day), paid out for running costs and for stock bought (expenses the company paid, GST included, by the day paid); a partner's own payments are on Balances.
+- **Links:** every line opens where it comes from (Invoices for the month, Margin, Razorpay payouts for the month, Expenses for the month and category, Purchase orders, Balances); Margin and Expenses link here (Expenses for its month).
+- **Download for the CA:** the year as a spreadsheet (a row per line, a column per month and the year, costs negative so columns add up), money and costs rights and a fresh 2FA code, written to the audit log ("Downloaded the profit and loss of April 2026 to March 2027").
+- **Who:** money and costs rights both, on the route and in the service. **Tests:** the year's edges in IST, a month adding up, the year as its months, the sheet (with a guard against formulas), and a database test on development data with roles and the download behind a fresh code.
+
 ## Next
 
 11e the GSTR-2B upload, once a real file arrives from the owner.

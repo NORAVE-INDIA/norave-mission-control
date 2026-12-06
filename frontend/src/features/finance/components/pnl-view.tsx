@@ -38,6 +38,12 @@ function lastDay(month: string): string {
   return `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
 }
 
+/** Money with its sign before the ₹ ("-₹2,999"), and never "-0". */
+export function signed(p: number): string {
+  if (p === 0) return formatPaise(0);
+  return p < 0 ? `-${formatPaise(-p)}` : formatPaise(p);
+}
+
 /** The page while it loads, in its shape. */
 export function PnlSkeleton() {
   return (
@@ -90,9 +96,10 @@ function Chart({ months }: { months: PnlMonth[] }) {
   );
 }
 
-/** One line of the statement: what it is, the month and the year, and where it comes from. */
+/** One line of the statement: what it is, the month and the year, and where it comes from. Red only for a loss: a cost
+ * is not a warning. */
 function Line({ label, month, year, href, strong, cost }: { label: string; month: number; year: number; href?: string; strong?: boolean; cost?: boolean }) {
-  const show = (p: number) => formatPaise(cost ? -p : p);
+  const show = (p: number) => signed(cost ? -p : p);
   return (
     <div className={cn("grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-x-4 border-b border-border py-2 last:border-b-0", strong && "font-medium")}>
       {href ? (
@@ -103,7 +110,7 @@ function Line({ label, month, year, href, strong, cost }: { label: string; month
       ) : (
         <span className="text-sm text-foreground">{label}</span>
       )}
-      <span className={cn("text-right text-sm tabular-nums", (cost ? month > 0 : month < 0) && "text-danger")}>{show(month)}</span>
+      <span className={cn("text-right text-sm tabular-nums", !cost && month < 0 && "text-danger")}>{show(month)}</span>
       <span className="w-28 text-right text-sm text-muted-foreground tabular-nums">{show(year)}</span>
     </div>
   );
@@ -188,10 +195,10 @@ function Tiles({ r }: { r: Pnl }) {
   const cash = t.cash_in_paise - t.cash_out_paise - t.stock_bought_paise;
   return (
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      <KpiTile label="Sales before GST" icon={Coins} value={formatPaise(t.net_sales_paise)} hint="After credit notes, the year so far" />
-      <KpiTile label="Gross profit" icon={TrendingUp} value={formatPaise(t.gross_paise)} hint={`${percent(t.gross_paise, t.net_sales_paise)} of sales, after the pieces`} />
-      <KpiTile label="Profit" icon={Landmark} value={formatPaise(t.profit_paise)} hint={`${percent(t.profit_paise, t.net_sales_paise)} of sales, after fees and running costs`} />
-      <KpiTile label="Cash left over" icon={Wallet} value={formatPaise(cash)} hint="Paid in less paid out, stock included" />
+      <KpiTile label="Sales before GST" icon={Coins} value={signed(t.net_sales_paise)} hint="After credit notes, the year so far" />
+      <KpiTile label="Gross profit" icon={TrendingUp} value={signed(t.gross_paise)} hint={`${percent(t.gross_paise, t.net_sales_paise)} of sales, after the pieces`} />
+      <KpiTile label="Profit" icon={Landmark} value={signed(t.profit_paise)} hint={`${percent(t.profit_paise, t.net_sales_paise)} of sales, after fees and running costs`} />
+      <KpiTile label="Cash left over" icon={Wallet} value={signed(cash)} hint="Paid in less paid out, stock included" />
     </div>
   );
 }
