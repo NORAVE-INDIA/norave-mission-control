@@ -217,6 +217,8 @@ export function useSaveExpense() {
       void qc.invalidateQueries({ queryKey: expenseKeys.credits() });
       // A vendor sheet shows what was spent with it (11a); the raw key, as vendors.ts imports this file.
       void qc.invalidateQueries({ queryKey: ["finance", "vendors", "detail"] });
+      // A purchase order shows what was paid against it (12b2); the raw key, as purchase-orders.ts imports this file.
+      void qc.invalidateQueries({ queryKey: ["finance", "purchase-orders"] });
       // Returned, so Save stays on Saving until the list shows the expense: the sheet never closes onto a list without it.
       return qc.invalidateQueries({ queryKey: expenseKeys.lists() });
     },
@@ -235,6 +237,7 @@ export function useDeleteExpense() {
       void qc.invalidateQueries({ queryKey: expenseKeys.credits() });
       // A vendor sheet shows what was spent with it (11a); the raw key, as vendors.ts imports this file.
       void qc.invalidateQueries({ queryKey: ["finance", "vendors", "detail"] });
+      void qc.invalidateQueries({ queryKey: ["finance", "purchase-orders"] });
     },
   });
 }
