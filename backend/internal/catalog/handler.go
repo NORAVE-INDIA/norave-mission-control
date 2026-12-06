@@ -45,6 +45,14 @@ func Routes(r chi.Router, s *Service) {
 	price.Put("/discounts/{id}", h.updateDiscountCode)
 	price.Post("/discounts/{id}/active", h.setDiscountCodeActive)
 
+	// Share links (Phase 17a): every role that sees the catalogue sees them; owners, admins and editors make them.
+	view.Get("/share-links", h.listShareLinks)
+	manage.Post("/share-links", h.createShareLink)
+	manage.Put("/share-links/{id}", h.updateShareLink)
+	manage.Post("/share-links/{id}/active", h.setShareLinkActive)
+	// Who opened a link (17c): their emails, so only those who make links.
+	manage.Get("/share-links/{id}/openings", h.shareLinkOpenings)
+
 	view.Get("/size-charts", h.listSizeCharts)
 	manage.Post("/size-charts", h.createSizeChart)
 	view.Get("/size-charts/{id}/products", h.sizeChartUsers)

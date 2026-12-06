@@ -7,3 +7,6 @@ updates:
     schedule:
       interval: monthly
     target-branch: dev
+    # A new version waits a week before it is offered, so a hijacked release is usually caught first (14a).
+    cooldown:
+      default-days: 7

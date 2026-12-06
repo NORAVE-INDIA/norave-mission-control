@@ -19,7 +19,7 @@ function issued(over: Partial<Invoice> = {}): Invoice {
     interstate: true, totals: zero, amount_words: "Rupees Zero Only", saved_lines: [], hsn_summary: [], seller: null, cancel_reason: null,
     created_by_name: "Test Person", created_at: "2026-11-13T00:00:00Z", updated_by_name: "Test Person", updated_at: "2026-11-13T00:00:00Z",
     issued_by_name: "Test Person", issued_at: "2026-11-13T00:00:00Z", cancelled_by_name: null, cancelled_at: null, events: [], issue: null,
-    email_ready: true, buyer_email: "buyer@example.com",
+    email_ready: true, eway_needed: false, buyer_email: "buyer@example.com",
     ...over,
   };
 }

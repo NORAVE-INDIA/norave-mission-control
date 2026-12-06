@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, FileText, Image, MoreHorizontal, Search, type LucideIcon } from "lucide-react";
+import { ArrowLeft, FileText, Image, Link2, MoreHorizontal, Search, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -12,8 +12,9 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { TitleIcon } from "@/components/shared/title-icon";
 import { SearchPreview } from "@/components/shared/search-preview";
 import { PublishStatus } from "@/components/shared/publish-status";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useSession } from "@/features/auth/components/session-provider";
+import { cn } from "@/lib/utils";
 import { ArchivedBanner, ChangesBanner } from "@/features/publish/components/changes-banner";
 import { PublishDialogs } from "@/features/publish/components/publish-dialogs";
 import { PublishButton, PublishMenuItems } from "@/features/publish/components/publish-menu";
@@ -175,6 +176,13 @@ export function CollectionEditorBody({ collection }: { collection: Collection })
                 <PublishMenuItems facts={facts} onAsk={setAsk} />
               </DropdownMenuContent>
             </DropdownMenu>
+            {can("catalog.manage") && collection.status === "active" && !collection.deleted_at ? (
+              // A private link to this collection, for a buyer or the press (Phase 17a).
+              <Link href={`/share-links?new=collection&collection=${collection.id}`} className={cn(buttonVariants({ variant: "outline" }), "h-11 gap-2 px-4 sm:h-9")}>
+                <Link2 aria-hidden strokeWidth={1.5} />
+                Share
+              </Link>
+            ) : null}
             {can("catalog.manage") && !collection.deleted_at ? (
               <Button type="button" variant="destructive" className="h-11 px-4 sm:h-9" onClick={() => setDeleting(true)}>
                 Delete

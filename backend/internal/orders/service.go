@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/eway"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
@@ -231,6 +232,8 @@ type Detail struct {
 	States []gst.State `json:"states,omitempty"`
 	// Invoice is the order's invoice, issued at packing (13c-1); only for people who pack or keep the invoices.
 	Invoice *invoice.OrderInvoice `json:"invoice"`
+	// Eway is the e-way bill number typed for an invoice over its limit (13e); nil when none is needed.
+	Eway *eway.OrderBill `json:"eway"`
 	// Vouchers are the receipt for the money and the refund voucher when it went back (13c-4), numbered by the store.
 	Vouchers []Voucher `json:"vouchers"`
 	// Parcel is where the parcel is from the courier's scans (tracking step T4); nil before the first scan.
@@ -505,6 +508,13 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 	if s.inv != nil && !d.IsTest {
 		if d.Invoice, err = s.inv.OfOrder(ctx, d.Number); err != nil {
 			return Detail{}, err
+		}
+		if d.Invoice != nil && d.Invoice.EwayNeeded {
+			bill, err := eway.NewService(s.db, nil).Bill(ctx, id)
+			if err != nil {
+				return Detail{}, err
+			}
+			d.Eway = &bill
 		}
 	}
 	vouchers, err := s.q.OrderVouchers(ctx, id)

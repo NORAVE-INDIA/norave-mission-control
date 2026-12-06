@@ -25,8 +25,10 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/board"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/dashboard"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/delivery"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/costs"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/eway"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/expenses"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
@@ -53,6 +55,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/system"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/team"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/tools"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/vault"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/vault/crypto"
 )
@@ -341,6 +344,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 		vendors.Routes(r, vendorSvc)
 		costs.Routes(r, costs.NewService(p.Pool, p.Now))
 		purchases.Routes(r, purchases.NewService(p.Pool, p.Now))
+		// Tools (Phase 17d): makers that keep nothing, the QR code and the visiting card.
+		tools.Routes(r, cfg.StorePublicURL, dbq.New(p.Pool))
 		// The team board (12e): every role reads it, every role but viewer adds and moves cards.
 		board.Routes(r, board.NewService(p.Pool, p.Now))
 		// Razorpay payouts (Phase 10): its record of money paid into the bank, read with the saved live keys.
@@ -350,6 +355,10 @@ func Wire(deps *httpapi.Deps, p Params) {
 		margin.Routes(r, marginSvc)
 		// Profit and loss (13c): the same rights, the download behind a fresh 2FA code.
 		pnl.Routes(r, pnl.NewService(p.Pool, marginSvc, cfg.Env != config.EnvProduction, p.Now), auth.RequireStepUp(authSvc.Now))
+		// The dashboard's overview (13d): each part for the roles that may see it.
+		dashboard.Routes(r, dashboard.NewService(p.Pool, marginSvc, cfg.Env != config.EnvProduction, p.Now))
+		// E-way bills (13e): the two limits (read with Seller details, saved by the owner) and an order's number.
+		eway.Routes(r, eway.NewService(p.Pool, p.Now))
 		invoice.Routes(r, invoiceSvc)
 		returns.Routes(r, returns.NewService(p.Pool, p.Now), stepUp)
 		delivery.Routes(r, delivery.NewService(p.Pool))

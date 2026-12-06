@@ -11,7 +11,7 @@ export default function SystemPage() {
   return (
     <PermissionGate permission="system.view">
       <PageHeader title="System" description="How the server, the outside services, the publishing queue and the jobs are doing." action={<MarkAllSeen tab="/system" />} />
-      <SystemOverview />
+      <SystemOverview full />
     </PermissionGate>
   );
 }

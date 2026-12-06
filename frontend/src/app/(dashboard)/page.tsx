@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Unfold } from "@/components/brand/unfold";
 import { BarcodesTile } from "@/features/barcodes/components/barcodes-tile";
 import { ComplaintsTile } from "@/features/complaints/components/complaints-tile";
+import { BusinessOverview } from "@/features/dashboard/components/business-overview";
 import { DashboardPlate } from "@/features/dashboard/components/dashboard-plate";
 import { OrderTiles } from "@/features/orders/components/order-tiles";
 import { AccountsCard } from "@/features/people/components/accounts-card";
@@ -16,6 +17,9 @@ export default function DashboardPage() {
     <>
       <DashboardPlate />
       <Unfold>
+        {/* The business for a range of days (13d), then the team's day-to-day tiles. */}
+        <BusinessOverview />
+        <h2 className="mb-3 font-display text-lg text-foreground">Today</h2>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           <OrderTiles />
           <ComplaintsTile />

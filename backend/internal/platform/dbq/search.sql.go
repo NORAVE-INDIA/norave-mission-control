@@ -531,6 +531,60 @@ func (q *Queries) SearchPurchaseOrders(ctx context.Context, arg SearchPurchaseOr
 	return items, nil
 }
 
+const searchShareLinks = `-- name: SearchShareLinks :many
+SELECT s.id::text AS id, s.name, s.kind, COALESCE(c.name, '')::text AS collection_name, s.active,
+       (s.active AND (s.ends_at IS NULL OR s.ends_at > now()))::bool AS live
+FROM catalog.share_links s
+LEFT JOIN catalog.collections c ON c.id = s.collection_id
+WHERE s.name ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR word_similarity($2::text, s.name) >= 0.5
+ORDER BY s.active DESC, (lower(s.name) = lower($2::text)) DESC, s.created_at DESC
+LIMIT $3::int
+`
+
+type SearchShareLinksParams struct {
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchShareLinksRow struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Kind           string `json:"kind"`
+	CollectionName string `json:"collection_name"`
+	Active         bool   `json:"active"`
+	Live           bool   `json:"live"`
+}
+
+// Share links by name (Phase 17a), on first, with what each shares.
+func (q *Queries) SearchShareLinks(ctx context.Context, arg SearchShareLinksParams) ([]SearchShareLinksRow, error) {
+	rows, err := q.db.Query(ctx, searchShareLinks, arg.Pattern, arg.Q, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchShareLinksRow{}
+	for rows.Next() {
+		var i SearchShareLinksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.CollectionName,
+			&i.Active,
+			&i.Live,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchSizeCharts = `-- name: SearchSizeCharts :many
 SELECT c.id::text AS id, c.name, c.kind,
        (SELECT count(*) FROM catalog.products p WHERE p.size_chart_id = c.id AND p.deleted_at IS NULL)::int AS products

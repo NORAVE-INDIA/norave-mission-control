@@ -273,6 +273,25 @@ WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s
 ORDER BY j.at DESC
 LIMIT 100;
 
+-- name: NewsShareOpened :many
+-- A share link opened (Phase 17, step 17c): one piece of news per link per IST day; the key holds the count, so more
+-- openings later that day light it again.
+WITH o AS (
+  SELECT v.link_id, (v.opened_at AT TIME ZONE 'Asia/Kolkata')::date AS day, count(*)::int AS openings, max(v.opened_at) AS at
+  FROM commerce.share_views v
+  WHERE v.opened_at >= sqlc.arg(since)::timestamptz
+  GROUP BY v.link_id, 2
+)
+SELECT (o.link_id::text || '-' || to_char(o.day, 'YYYYMMDD') || '-' || o.openings)::text AS item_key, o.link_id::text AS row_id,
+       l.name, o.openings, o.at::timestamptz AS at
+FROM o
+JOIN catalog.share_links l ON l.id = o.link_id
+WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'share_opened'
+                    AND s.item_key = o.link_id::text || '-' || to_char(o.day, 'YYYYMMDD') || '-' || o.openings)
+ORDER BY o.at DESC
+LIMIT 100;
+
 -- name: NewsSeenOf :many
 -- Which of these items of one kind the person has seen (for news worked out in Go, like a GST return falling due).
 SELECT item_key FROM admin.news_seen

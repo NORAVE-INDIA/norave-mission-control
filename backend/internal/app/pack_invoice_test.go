@@ -183,6 +183,36 @@ func TestPackInvoiceHTTP(t *testing.T) {
 		}
 	})
 
+	// 13e: over the e-way bill limit (lowered to ₹1 here), the order asks for its number, kept by whoever packs.
+	t.Run("an invoice over the e-way bill limit asks for its number", func(t *testing.T) {
+		var between, within int64
+		var by string
+		var at time.Time
+		if err := e.mig.QueryRow(ctx, `SELECT between_paise, within_paise, updated_by_name, updated_at FROM finance.eway_settings`).Scan(&between, &within, &by, &at); err != nil {
+			t.Fatal(err)
+		}
+		defer e.exec(`UPDATE finance.eway_settings SET between_paise = $1, within_paise = $2, updated_by_name = $3, updated_at = $4`, between, within, by, at)
+		if d := c.owner.b.get("/v1/orders/" + real); d.json["invoice"].(map[string]any)["eway_needed"] != false || d.json["eway"] != nil {
+			t.Fatalf("₹3,499 needs no e-way bill: %s", d.body)
+		}
+		e.exec(`UPDATE finance.eway_settings SET between_paise = 100, within_paise = 100`)
+		d := c.owner.b.get("/v1/orders/" + real)
+		if d.json["invoice"].(map[string]any)["eway_needed"] != true || d.str("eway", "number") != "" {
+			t.Fatalf("over the limit, no number yet: %s", d.body)
+		}
+		mustCode(t, "an editor types no number", c.editor.b.put("/v1/orders/"+real+"/eway", map[string]any{"number": "331009876543"}), 403, "")
+		mustCode(t, "ops keeps it", c.wrote("eway number", "order.eway_set", c.ops.b.put("/v1/orders/"+real+"/eway", map[string]any{"number": "331009876543"})), 200, "")
+		if d := c.finance.b.get("/v1/orders/" + real); d.str("eway", "number") != "331009876543" {
+			t.Errorf("finance sees the number: %s", d.body)
+		}
+		if d := c.editor.b.get("/v1/orders/" + real); d.json["eway"] != nil {
+			t.Errorf("an editor does not see it: %s", d.body)
+		}
+		e.exec(`UPDATE finance.eway_settings SET between_paise = $1, within_paise = $2, updated_by_name = $3, updated_at = $4`, between, within, by, at)
+		mustCode(t, "under the limit again, no number", c.ops.b.put("/v1/orders/"+real+"/eway", map[string]any{"number": "331009876544"}), 409, "EWAY_NOT_NEEDED")
+		e.exec(`DELETE FROM ops.order_eway WHERE order_id = $1::uuid`, real)
+	})
+
 	// Batch day (13b-4): a real order's invoice printed with others is its stored original, noted as a download.
 	t.Run("printed with others, a real invoice is its stored original", func(t *testing.T) {
 		pageCount := func(b []byte) int {

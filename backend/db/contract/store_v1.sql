@@ -302,6 +302,16 @@ CREATE TABLE commerce.saved_pieces (
   saved_at timestamp with time zone
 );
 
+CREATE TABLE commerce.share_views (
+  id uuid,
+  link_id uuid,
+  email public.citext,
+  opened_at timestamp with time zone,
+  last_seen_at timestamp with time zone,
+  seconds integer,
+  looks text[]
+);
+
 CREATE TABLE commerce.shopper_sessions (
   id uuid,
   customer_id uuid,

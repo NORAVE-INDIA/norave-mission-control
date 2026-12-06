@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, ReceiptText } from "lucide-react";
+import { Plus, ReceiptText, Truck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { memo, useId, useMemo } from "react";
@@ -46,6 +46,17 @@ export const InvoiceStatus = memo(function InvoiceStatus({ status }: { status: I
   );
 });
 
+/** An issued invoice over its e-way bill limit (13e): the parcel needs an e-way bill before it ships. */
+function EwayMark({ row }: { row: InvoiceRow }) {
+  if (!row.eway_needed || row.status !== "issued") return null;
+  return (
+    <Badge variant="outline" className="gap-1">
+      <Truck aria-hidden className="size-3" strokeWidth={1.5} />
+      E-way bill
+    </Badge>
+  );
+}
+
 function Who({ row }: { row: InvoiceRow }) {
   return (
     <span className="grid min-w-0">
@@ -83,7 +94,16 @@ export function InvoicesView() {
       { id: "date", header: "Date", className: "tabular-nums", cell: (r) => <span className="text-sm">{day(r.invoice_date)}</span> },
       { id: "buyer", header: "Buyer", cell: (r) => <Who row={r} /> },
       { id: "total", header: "Total", className: "text-right tabular-nums", cell: (r) => <span className="text-sm">{formatPaise(r.total_paise)}</span> },
-      { id: "status", header: "Status", cell: (r) => <InvoiceStatus status={r.status} /> },
+      {
+        id: "status",
+        header: "Status",
+        cell: (r) => (
+          <span className="flex flex-wrap items-center gap-1.5">
+            <InvoiceStatus status={r.status} />
+            <EwayMark row={r} />
+          </span>
+        ),
+      },
     ],
     [],
   );
@@ -168,6 +188,7 @@ export function InvoicesView() {
                 <Who row={r} />
                 <span className="flex flex-wrap items-center gap-2">
                   <InvoiceStatus status={r.status} />
+                  <EwayMark row={r} />
                   <span className="text-xs text-muted-foreground tabular-nums">{day(r.invoice_date)}</span>
                 </span>
               </Link>

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/csvsafe"
 )
 
 // The files the GST offline tool imports for GSTR-1, one per table, with its column names in its order.
@@ -28,13 +29,8 @@ var (
 var uqc = map[string]string{"NOS": "NOS-NUMBERS", "PRS": "PRS-PAIRS", "SET": "SET-SETS"}
 
 // text keeps a typed name or description from being read as a spreadsheet formula when the file is opened in Excel
-// or Sheets: a cell starting with =, +, - or @ gets a leading apostrophe, which the spreadsheet does not show.
-func text(s string) string {
-	if s != "" && strings.ContainsRune("=+-@", rune(s[0])) {
-		return "'" + s
-	}
-	return s
-}
+// or Sheets: the shared guard, which also looks past leading spaces and tabs (14a).
+func text(s string) string { return csvsafe.Cell(s) }
 
 // Rupees is paise as the tool takes money: rupees with two decimals, no symbol or commas.
 func Rupees(paise int64) string {
