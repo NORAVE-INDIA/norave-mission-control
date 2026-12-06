@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/eway"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
@@ -28,6 +29,8 @@ type OrderInvoice struct {
 	Status string `json:"status"` // issued or cancelled
 	// CreditNote is set once the order was refunded after it left us (13b-3d).
 	CreditNote *CreditNote `json:"credit_note"`
+	// EwayNeeded: over its e-way bill limit, so the parcel needs one before it ships (13e).
+	EwayNeeded bool `json:"eway_needed"`
 }
 
 // notReady refuses an order's invoice in plain words, with the first thing to fix. The invoice form's field names
@@ -119,7 +122,12 @@ func (s *Service) OfOrder(ctx context.Context, reference string) (*OrderInvoice,
 	if err != nil {
 		return nil, err
 	}
-	return &OrderInvoice{ID: r.ID, Number: deref(r.Number), Status: r.Status, CreditNote: cn}, nil
+	limits, err := eway.Limits(ctx, s.q)
+	if err != nil {
+		return nil, err
+	}
+	return &OrderInvoice{ID: r.ID, Number: deref(r.Number), Status: r.Status, CreditNote: cn,
+		EwayNeeded: r.Status == "issued" && eway.Needed(r.TotalPaise, r.Interstate, limits)}, nil
 }
 
 // Specimen prints what a test order's invoice looks like, marked as a test, outside the series. Nothing is saved

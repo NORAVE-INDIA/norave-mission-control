@@ -13,6 +13,7 @@ import { formatStamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { useSeller, type Seller } from "../api/seller";
+import { EwayLimits } from "./eway-limits";
 import { SellerForm } from "./seller-form";
 
 /** Mirrors the form: four bordered sections of fields. */
@@ -82,6 +83,7 @@ export function SellerView() {
             </p>
           ) : null}
           <SellerForm key={data.profile?.version ?? 0} seller={data} canManage={can("seller.manage")} onSaved={showNotice} />
+          <EwayLimits />
           <History versions={data.versions} />
         </div>
       ) : null}

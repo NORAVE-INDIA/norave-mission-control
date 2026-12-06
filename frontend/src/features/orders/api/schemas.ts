@@ -167,9 +167,12 @@ export const orderDetailSchema = z.object({
       status: z.string(),
       // The credit note of an order refunded after it left us (13b-3d).
       credit_note: z.object({ id: z.string(), number: z.string(), date: z.string(), reason: z.string() }).nullish().transform((v) => v ?? null),
+      eway_needed: z.boolean().default(false),
     })
     .nullish()
     .transform((v) => v ?? null),
+  // The e-way bill number typed at packing, only while the invoice needs one (13e).
+  eway: z.object({ number: z.string(), entered_by_name: z.string(), entered_at: z.string().nullable() }).nullish().transform((v) => v ?? null),
   // The GST receipt for the money and the refund voucher when it went back (13c-4), numbered by the store.
   vouchers: z.array(z.object({ kind: z.enum(["receipt", "refund"]), number: z.string(), amount_paise: z.number(), issued_on: z.string() })).default([]),
   // Where the parcel is from the courier's scans (tracking step T4), and the key of the shopper's own tracking page.

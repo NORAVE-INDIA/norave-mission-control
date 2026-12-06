@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, PackageCheck, Scissors, Send } from "lucide-react";
+import { Ban, PackageCheck, Scissors, Send, Truck } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 
@@ -104,6 +104,12 @@ function POSummary({ po }: { po: PO }) {
           {prices ? `, ${formatPaise(po.value_paise ?? 0)} before GST` : ""}
         </p>
         {!prices ? <p className="text-xs text-muted-foreground">Prices are shown to owners, admins and finance.</p> : null}
+        {po.eway_incoming ? (
+          <p className="flex items-start gap-2 border-l-2 border-foreground pl-3 text-sm text-foreground">
+            <Truck aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
+            The maker has no GSTIN and the goods are over the e-way bill limit, so NORAVÉ makes the e-way bill before they travel.
+          </p>
+        ) : null}
       </div>
       {po.money ? <POMoney po={po} money={po.money} /> : null}
       <p className="text-xs text-muted-foreground">

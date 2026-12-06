@@ -17,6 +17,7 @@ import {
   Landmark,
   Calculator,
   Layers,
+  Link2,
   LayoutDashboard,
   LifeBuoy,
   ListChecks,
@@ -89,6 +90,8 @@ export const NAV: NavGroup[] = [
       { title: "Collections", icon: Layers, href: "/collections", permission: "catalog.view" },
       { title: "Trending", icon: Star, href: "/trending", permission: "catalog.view" },
       { title: "Lookbook", icon: Aperture, href: "/looks", permission: "catalog.view" },
+      // Share links (Phase 17a): the lookbook or a collection at a private address.
+      { title: "Share links", icon: Link2, href: "/share-links", permission: "catalog.view", keywords: ["share", "private link", "buyer", "press", "wholesale"] },
       {
         title: "Site content",
         icon: PanelsTopLeft,
@@ -195,7 +198,7 @@ export const NAV: NavGroup[] = [
         keywords: ["ai", "groq", "prompt", "seo writing"],
         parts: [{ title: "AI models", id: "models", keywords: ["model", "groq", "llm", "bill reading"] }],
       },
-      { title: "Tools", icon: Wrench },
+      { title: "Tools", icon: Wrench, href: "/tools", permission: "catalog.view", keywords: ["qr", "qr code", "visiting card", "business card"] },
       { title: "System", icon: Activity, href: "/system", permission: "system.view" },
       // Local only: the GitHub builds page exists only under `next dev` on the owner's Mac. No permission on
       // purpose: it shows no business data, and every role signed in on that Mac may watch the builds.

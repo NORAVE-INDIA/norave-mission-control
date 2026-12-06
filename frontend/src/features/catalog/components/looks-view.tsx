@@ -1,6 +1,6 @@
 "use client";
 
-import { Aperture, ImagePlus } from "lucide-react";
+import { Aperture, ImagePlus, Link2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { memo, useCallback, useState } from "react";
@@ -10,7 +10,7 @@ import { MediaPicker } from "@/components/shared/media-picker";
 import { PageHeader } from "@/components/shared/page-header";
 import { SortableList } from "@/components/shared/sortable-list";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -173,17 +173,21 @@ export function LooksView() {
         title="Lookbook"
         description="Photos of the pieces worn together: the model cut out on a see-through background, full length, in a tall portrait. Tag each product on the photo and shoppers can tap a pin to open it. Looks show on any page with a Lookbook section and on the page of every tagged product."
         action={
-          canEdit ? (
-            <Button
-              type="button"
-              className={BUTTON}
-              disabled={full || create.isPending}
-              onClick={() => setPicking(true)}
-            >
-              <ImagePlus aria-hidden strokeWidth={1.5} />
-              Add a look
-            </Button>
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-2">
+            {can("catalog.manage") ? (
+              // A private link to the lookbook, for a buyer or the press (Phase 17a).
+              <Link href="/share-links?new=lookbook" className={cn(buttonVariants({ variant: "outline" }), BUTTON, "gap-2")}>
+                <Link2 aria-hidden strokeWidth={1.5} />
+                Share
+              </Link>
+            ) : null}
+            {canEdit ? (
+              <Button type="button" className={BUTTON} disabled={full || create.isPending} onClick={() => setPicking(true)}>
+                <ImagePlus aria-hidden strokeWidth={1.5} />
+                Add a look
+              </Button>
+            ) : null}
+          </div>
         }
       />
       <p

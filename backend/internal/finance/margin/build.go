@@ -173,8 +173,8 @@ func build(rows []dbq.MarginLinesRow, f facts) Report {
 			orderSale[r.OrderID] += r.TaxablePaise
 		}
 	}
-	out := Report{Days: []Group{}, Orders: []Group{}, Sizes: []Group{}, Batches: []Group{}, Unknown: []Line{}}
-	var days, orders, sizes, batches groups
+	out := Report{Days: []Group{}, Orders: []Group{}, Sizes: []Group{}, Batches: []Group{}, Products: []Group{}, Unknown: []Line{}}
+	var days, orders, sizes, batches, products groups
 	for _, r := range rows {
 		l := line(r, f, orderSale)
 		out.Totals.add(l)
@@ -185,6 +185,7 @@ func build(rows []dbq.MarginLinesRow, f facts) Report {
 			orders.add("invoice:"+l.InvoiceID, l.Invoice, "/invoices/"+l.InvoiceID, l)
 		}
 		sizes.add(l.VariantID, l.Description, productLink(l.ProductID), l)
+		products.add(l.ProductID, r.ProductName, productLink(l.ProductID), l)
 		if b, ok := f.batches[l.BatchID]; ok {
 			batches.add(l.BatchID, batchLabel(b), "/batches/"+l.BatchID, l)
 		}
@@ -196,6 +197,7 @@ func build(rows []dbq.MarginLinesRow, f facts) Report {
 	out.Orders = byCM1(orders.list())
 	out.Sizes = byCM1(sizes.list())
 	out.Batches = byCM1(batches.list())
+	out.Products = byCM1(products.list())
 	return out
 }
 

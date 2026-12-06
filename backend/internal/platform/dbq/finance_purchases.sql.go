@@ -177,6 +177,7 @@ func (q *Queries) ExpensePurchasePicks(ctx context.Context) ([]ExpensePurchasePi
 
 const getPurchaseOrder = `-- name: GetPurchaseOrder :one
 SELECT p.id::text AS id, p.number, p.state, p.vendor_id::text AS vendor_id, v.name AS vendor_name, v.active AS vendor_active,
+       (v.gstin IS NOT NULL AND v.gstin <> '')::bool AS vendor_registered,
        COALESCE(p.batch_id::text, '')::text AS batch_id, COALESCE(b.product_id::text, '')::text AS batch_product_id,
        COALESCE(pr.name, '')::text AS batch_product, COALESCE(b.number, 0)::int AS batch_number, COALESCE(b.state, '')::text AS batch_state,
        COALESCE(to_char(p.expected_on, 'YYYY-MM-DD'), '')::text AS expected_on, p.note,
@@ -191,29 +192,30 @@ WHERE p.id = $1::uuid
 `
 
 type GetPurchaseOrderRow struct {
-	ID             string     `json:"id"`
-	Number         int32      `json:"number"`
-	State          string     `json:"state"`
-	VendorID       string     `json:"vendor_id"`
-	VendorName     string     `json:"vendor_name"`
-	VendorActive   bool       `json:"vendor_active"`
-	BatchID        string     `json:"batch_id"`
-	BatchProductID string     `json:"batch_product_id"`
-	BatchProduct   string     `json:"batch_product"`
-	BatchNumber    int32      `json:"batch_number"`
-	BatchState     string     `json:"batch_state"`
-	ExpectedOn     string     `json:"expected_on"`
-	Note           string     `json:"note"`
-	OrderedAt      *time.Time `json:"ordered_at"`
-	OrderedByName  string     `json:"ordered_by_name"`
-	EndReason      string     `json:"end_reason"`
-	EndedAt        *time.Time `json:"ended_at"`
-	EndedByName    string     `json:"ended_by_name"`
-	Version        int32      `json:"version"`
-	CreatedByName  string     `json:"created_by_name"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedByName  string     `json:"updated_by_name"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	ID               string     `json:"id"`
+	Number           int32      `json:"number"`
+	State            string     `json:"state"`
+	VendorID         string     `json:"vendor_id"`
+	VendorName       string     `json:"vendor_name"`
+	VendorActive     bool       `json:"vendor_active"`
+	VendorRegistered bool       `json:"vendor_registered"`
+	BatchID          string     `json:"batch_id"`
+	BatchProductID   string     `json:"batch_product_id"`
+	BatchProduct     string     `json:"batch_product"`
+	BatchNumber      int32      `json:"batch_number"`
+	BatchState       string     `json:"batch_state"`
+	ExpectedOn       string     `json:"expected_on"`
+	Note             string     `json:"note"`
+	OrderedAt        *time.Time `json:"ordered_at"`
+	OrderedByName    string     `json:"ordered_by_name"`
+	EndReason        string     `json:"end_reason"`
+	EndedAt          *time.Time `json:"ended_at"`
+	EndedByName      string     `json:"ended_by_name"`
+	Version          int32      `json:"version"`
+	CreatedByName    string     `json:"created_by_name"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedByName    string     `json:"updated_by_name"`
+	UpdatedAt        time.Time  `json:"updated_at"`
 }
 
 func (q *Queries) GetPurchaseOrder(ctx context.Context, id string) (GetPurchaseOrderRow, error) {
@@ -226,6 +228,7 @@ func (q *Queries) GetPurchaseOrder(ctx context.Context, id string) (GetPurchaseO
 		&i.VendorID,
 		&i.VendorName,
 		&i.VendorActive,
+		&i.VendorRegistered,
 		&i.BatchID,
 		&i.BatchProductID,
 		&i.BatchProduct,

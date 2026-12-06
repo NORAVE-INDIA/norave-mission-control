@@ -36,6 +36,7 @@ WHERE (sqlc.arg(state)::text = '' OR p.state = sqlc.arg(state)::text)
 
 -- name: GetPurchaseOrder :one
 SELECT p.id::text AS id, p.number, p.state, p.vendor_id::text AS vendor_id, v.name AS vendor_name, v.active AS vendor_active,
+       (v.gstin IS NOT NULL AND v.gstin <> '')::bool AS vendor_registered,
        COALESCE(p.batch_id::text, '')::text AS batch_id, COALESCE(b.product_id::text, '')::text AS batch_product_id,
        COALESCE(pr.name, '')::text AS batch_product, COALESCE(b.number, 0)::int AS batch_number, COALESCE(b.state, '')::text AS batch_state,
        COALESCE(to_char(p.expected_on, 'YYYY-MM-DD'), '')::text AS expected_on, p.note,

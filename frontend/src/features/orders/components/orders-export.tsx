@@ -88,7 +88,7 @@ export function OrdersExport() {
           value={format}
           onChange={setFormat}
           disabled={download.isPending}
-          className="grid-cols-3"
+          className="grid-cols-1 sm:grid-cols-3"
         />
         <label htmlFor={`${id}-test`} className="flex min-h-11 items-center gap-3 text-sm text-foreground">
           <Checkbox id={`${id}-test`} checked={withTest} disabled={download.isPending} onCheckedChange={(v) => setWithTest(v === true)} />
