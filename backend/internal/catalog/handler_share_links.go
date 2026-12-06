@@ -68,3 +68,18 @@ func (h *handler) setShareLinkActive(w http.ResponseWriter, r *http.Request) {
 	}
 	httpapi.JSON(w, http.StatusOK, l)
 }
+
+func (h *handler) shareLinkOpenings(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "link")
+	if !ok {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	items, err := h.s.ShareLinkOpenings(ctx, actorOf(r), id)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]any{"items": items})
+}

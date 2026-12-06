@@ -36,3 +36,13 @@ WHERE id = sqlc.arg(id)::uuid AND version = sqlc.arg(version);
 -- name: SetShareLinkActive :exec
 UPDATE catalog.share_links SET active = sqlc.arg(active), updated_by_name = sqlc.arg(by_name), updated_at = now(), version = version + 1
 WHERE id = sqlc.arg(id)::uuid;
+
+-- name: ListShareOpenings :many
+-- Who opened a link (Phase 17, step 17c), newest first, from the store's openings: the checked email (none without a
+-- gate), when, time on the page and the looks seen. The last 200; the store keeps a year.
+SELECT v.id::text AS id, COALESCE(v.email::text, '')::text AS email, v.opened_at::timestamptz AS opened_at,
+       v.last_seen_at::timestamptz AS last_seen_at, v.seconds::int AS seconds, v.looks::text[] AS looks
+FROM commerce.share_views v
+WHERE v.link_id = sqlc.arg(link_id)::uuid
+ORDER BY v.opened_at DESC
+LIMIT 200;

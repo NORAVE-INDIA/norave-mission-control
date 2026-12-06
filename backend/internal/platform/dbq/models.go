@@ -1101,6 +1101,16 @@ type CommerceSavedPiece struct {
 	SavedAt    pgtype.Timestamptz `json:"saved_at"`
 }
 
+type CommerceShareView struct {
+	ID         *string            `json:"id"`
+	LinkID     *string            `json:"link_id"`
+	Email      string             `json:"email"`
+	OpenedAt   pgtype.Timestamptz `json:"opened_at"`
+	LastSeenAt pgtype.Timestamptz `json:"last_seen_at"`
+	Seconds    *int32             `json:"seconds"`
+	Looks      []string           `json:"looks"`
+}
+
 type CommerceShopperSession struct {
 	ID                *string            `json:"id"`
 	CustomerID        *string            `json:"customer_id"`

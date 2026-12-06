@@ -156,6 +156,53 @@ func (q *Queries) ListShareLinks(ctx context.Context) ([]ListShareLinksRow, erro
 	return items, nil
 }
 
+const listShareOpenings = `-- name: ListShareOpenings :many
+SELECT v.id::text AS id, COALESCE(v.email::text, '')::text AS email, v.opened_at::timestamptz AS opened_at,
+       v.last_seen_at::timestamptz AS last_seen_at, v.seconds::int AS seconds, v.looks::text[] AS looks
+FROM commerce.share_views v
+WHERE v.link_id = $1::uuid
+ORDER BY v.opened_at DESC
+LIMIT 200
+`
+
+type ListShareOpeningsRow struct {
+	ID         string    `json:"id"`
+	Email      string    `json:"email"`
+	OpenedAt   time.Time `json:"opened_at"`
+	LastSeenAt time.Time `json:"last_seen_at"`
+	Seconds    int32     `json:"seconds"`
+	Looks      []string  `json:"looks"`
+}
+
+// Who opened a link (Phase 17, step 17c), newest first, from the store's openings: the checked email (none without a
+// gate), when, time on the page and the looks seen. The last 200; the store keeps a year.
+func (q *Queries) ListShareOpenings(ctx context.Context, linkID string) ([]ListShareOpeningsRow, error) {
+	rows, err := q.db.Query(ctx, listShareOpenings, linkID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListShareOpeningsRow{}
+	for rows.Next() {
+		var i ListShareOpeningsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.OpenedAt,
+			&i.LastSeenAt,
+			&i.Seconds,
+			&i.Looks,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockShareLink = `-- name: LockShareLink :one
 SELECT id, name, kind, collection_id, key, key_hash, gate, ends_at, active, version, created_by_name, created_at, updated_by_name, updated_at FROM catalog.share_links WHERE id = $1::uuid FOR UPDATE
 `

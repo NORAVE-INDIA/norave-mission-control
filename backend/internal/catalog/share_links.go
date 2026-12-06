@@ -239,3 +239,34 @@ func (s *Service) SetShareLinkActive(ctx context.Context, actor Actor, id string
 	})
 	return out, err
 }
+
+// ShareOpening is one visit to a link (Phase 17, step 17c), read from the store: the checked email ("" without a
+// gate), when it opened, when it was last in view, seconds on the page and the looks seen.
+type ShareOpening struct {
+	ID         string    `json:"id"`
+	Email      string    `json:"email"`
+	OpenedAt   time.Time `json:"opened_at"`
+	LastSeenAt time.Time `json:"last_seen_at"`
+	Seconds    int       `json:"seconds"`
+	Looks      []string  `json:"looks"`
+}
+
+// ShareLinkOpenings answers who opened a link, newest first. The emails are people's, so only those who make links
+// read them.
+func (s *Service) ShareLinkOpenings(ctx context.Context, actor Actor, id string) ([]ShareOpening, error) {
+	if !auth.Can(actor.Role, auth.PermCatalogManage) {
+		return nil, problem(http.StatusForbidden, "FORBIDDEN", "Only owners, admins and editors see who opened a link.")
+	}
+	if _, err := s.shareByID(ctx, s.q, id); err != nil {
+		return nil, err
+	}
+	rows, err := s.q.ListShareOpenings(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("list share openings: %w", err)
+	}
+	out := make([]ShareOpening, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, ShareOpening{ID: r.ID, Email: r.Email, OpenedAt: r.OpenedAt.UTC(), LastSeenAt: r.LastSeenAt.UTC(), Seconds: int(r.Seconds), Looks: r.Looks})
+	}
+	return out, nil
+}

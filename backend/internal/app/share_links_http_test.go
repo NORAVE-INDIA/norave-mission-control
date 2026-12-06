@@ -98,3 +98,61 @@ func TestShareLinksHTTP(t *testing.T) {
 	mustCode(t, "a link that is not here", c.editor.b.post("/v1/share-links/00000000-0000-4000-8000-000000000000/active", map[string]any{"active": false}), 404, "NOT_FOUND")
 	c.checkAudit(t)
 }
+
+// Phase 17c: who opened a link. Owners, admins and editors read the openings newest first, with the checked email or
+// none; other roles are refused, as the emails are people's. The openings are a quiet Blinking Dot for the same people,
+// one per link per day with the count.
+func TestShareLinkOpeningsHTTP(t *testing.T) {
+	c := newCatEnv(t)
+	store := storeDB(t)
+	if store == nil {
+		t.Skip("the store's .env is needed to note openings")
+	}
+	ctx := context.Background()
+	t.Cleanup(func() { c.e.exec(`DELETE FROM catalog.share_links WHERE name LIKE $1`, c.e.prefix+"%") })
+	made := c.editor.b.post("/v1/share-links", map[string]any{"name": c.name("Press, openings"), "kind": "lookbook", "gate": true})
+	mustCode(t, "make", made, 201, "")
+	id := made.str("id")
+	t.Cleanup(func() { _, _ = store.Exec(context.Background(), `DELETE FROM commerce.share_views WHERE link_id = $1::uuid`, id) })
+	for i, email := range []any{nil, "asha@example.invalid"} {
+		if _, err := store.Exec(ctx, `INSERT INTO commerce.share_views (link_id, token_hash, email, opened_at, seconds, looks)
+		  VALUES ($1::uuid, decode($2, 'hex'), $3, now() - make_interval(mins => $4), 90, '{lookbook}')`, id, randHex(32), email, 10-i); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, p := range []*person{c.owner, c.admin, c.editor} {
+		r := p.b.get("/v1/share-links/" + id + "/openings")
+		mustCode(t, p.role+" reads openings", r, 200, "")
+		items := r.arr("items")
+		if len(items) != 2 || items[0].(map[string]any)["email"] != "asha@example.invalid" || items[1].(map[string]any)["email"] != "" ||
+			items[0].(map[string]any)["seconds"] != float64(90) {
+			t.Fatalf("%s: newest first, with the email or none: %s", p.role, r.body)
+		}
+	}
+	for _, p := range []*person{c.ops, c.finance, c.viewer} {
+		mustCode(t, p.role+" reads openings", p.b.get("/v1/share-links/"+id+"/openings"), 403, "FORBIDDEN")
+	}
+	mustCode(t, "a link that is not here", c.owner.b.get("/v1/share-links/00000000-0000-4000-8000-000000000000/openings"), 404, "NOT_FOUND")
+
+	// News starts from the day a person joined; these test people joined after the openings above.
+	for _, p := range []*person{c.editor, c.viewer} {
+		c.e.exec(`UPDATE admin.staff_users SET created_at = now() - interval '1 day' WHERE id = $1::uuid`, p.id)
+	}
+	news := func(p *person) string {
+		r := p.b.get("/v1/news")
+		mustCode(t, "news", r, 200, "")
+		for _, it := range r.arr("items") {
+			if m := it.(map[string]any); m["kind"] == "share_opened" && m["row"] == id {
+				return m["line"].(string)
+			}
+		}
+		return ""
+	}
+	if got, want := news(c.editor), "A shared link was opened 2 times: "+c.name("Press, openings"); got != want {
+		t.Errorf("editor's share_opened news: %q, want %q", got, want)
+	}
+	if got := news(c.viewer); got != "" {
+		t.Errorf("a viewer, who does not make links, got %q", got)
+	}
+}
