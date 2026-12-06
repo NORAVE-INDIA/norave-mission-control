@@ -43,6 +43,25 @@ type AdminAuditLog struct {
 	CreatedAt  time.Time   `json:"created_at"`
 }
 
+type AdminBoardCard struct {
+	ID            string      `json:"id"`
+	Title         string      `json:"title"`
+	Note          string      `json:"note"`
+	Lane          string      `json:"lane"`
+	ForStaffID    *string     `json:"for_staff_id"`
+	AssignedAt    *time.Time  `json:"assigned_at"`
+	AssignedBy    *string     `json:"assigned_by"`
+	DueOn         pgtype.Date `json:"due_on"`
+	Link          string      `json:"link"`
+	Version       int32       `json:"version"`
+	CreatedBy     *string     `json:"created_by"`
+	CreatedByName string      `json:"created_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedByName string      `json:"updated_by_name"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+	MovedAt       time.Time   `json:"moved_at"`
+}
+
 type AdminInvite struct {
 	ID        string     `json:"id"`
 	StaffID   string     `json:"staff_id"`

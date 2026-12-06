@@ -208,6 +208,11 @@ const (
 	// Vendors (Phase 11a): added (by hand or from a lead) and changed; never removed.
 	ActionVendorAdded   = "vendor.added"
 	ActionVendorChanged = "vendor.changed"
+	// Cards on the team board (12e): added, changed, moved between To do, Doing and Done, removed.
+	ActionCardAdded   = "board_card.added"
+	ActionCardChanged = "board_card.changed"
+	ActionCardMoved   = "board_card.moved"
+	ActionCardRemoved = "board_card.removed"
 	// BIS licences on a vendor (12d): added, changed and removed (a removed one stays in the record).
 	ActionLicenceAdded   = "vendor_licence.added"
 	ActionLicenceChanged = "vendor_licence.changed"
@@ -293,6 +298,7 @@ const (
 	EntitySettlement  = "settlement"
 	EntityVendor      = "vendor"
 	EntityPurchase    = "purchase_order"
+	EntityBoardCard   = "board_card"
 	EntityRazorpayRow = "razorpay_row"
 	EntityDelivery    = "delivery"
 	EntityInvoice     = "invoice"

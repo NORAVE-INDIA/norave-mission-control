@@ -85,7 +85,10 @@ export type Permission =
   | "costs.view"
   | "costs.manage"
   | "purchases.view"
-  | "purchases.manage";
+  | "purchases.manage"
+  // The team board (Phase 12e): every role reads it, every role but viewer adds and moves cards.
+  | "board.view"
+  | "board.use";
 
 export const sessionSchema = z.object({
   user: z.object({

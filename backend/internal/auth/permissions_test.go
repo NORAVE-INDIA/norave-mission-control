@@ -52,7 +52,7 @@ func TestPermissionsDefaultDeny(t *testing.T) {
 	if got := PermissionsFor("nobody"); len(got) != 0 {
 		t.Errorf("unknown role must have no permissions, got %v", got)
 	}
-	if got := PermissionsFor("viewer"); len(got) != 9 || got[0] != "dashboard.view" || got[2] != "media.view" || got[3] != "catalog.view" || got[4] != "content.view" || got[5] != "amazon.view" || got[6] != "analytics.view" || got[7] != "batches.view" || got[8] != "orders.view" {
+	if got := PermissionsFor("viewer"); len(got) != 10 || got[0] != "dashboard.view" || got[2] != "media.view" || got[3] != "catalog.view" || got[4] != "content.view" || got[5] != "amazon.view" || got[6] != "analytics.view" || got[7] != "batches.view" || got[8] != "orders.view" || got[9] != "board.view" {
 		t.Errorf("viewer permissions = %v", got)
 	}
 }
@@ -280,6 +280,15 @@ func TestPurchasePermissions(t *testing.T) {
 		}
 		if Can(role, PermPurchasesManage) && !Can(role, PermCostsManage) {
 			t.Errorf("%s makes purchase orders but may not write their prices", role)
+		}
+	}
+}
+
+// The team board (12e): every role reads it, every role but viewer adds and moves cards.
+func TestBoardPermissions(t *testing.T) {
+	for role, use := range map[string]bool{"owner": true, "admin": true, "finance": true, "operations": true, "editor": true, "viewer": false} {
+		if !Can(role, PermBoardView) || Can(role, PermBoardUse) != use {
+			t.Errorf("%s: board view %v, use %v, want use %v", role, Can(role, PermBoardView), Can(role, PermBoardUse), use)
 		}
 	}
 }

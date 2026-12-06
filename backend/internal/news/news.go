@@ -195,6 +195,15 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// Phase 12e: a board card someone else gave this person. Quiet: it is theirs to pick up, not an alarm.
+	{name: "task_assigned", perm: auth.PermBoardView, tab: "/board", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsTaskAssigned(ctx, dbq.NewsTaskAssignedParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: r.ByName + " gave you a card: " + r.Title, At: r.At})
+		}
+		return out, err
+	}},
 	{name: "refund_made", perm: auth.PermMoneyView, tab: "/orders", part: "refund", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsRefundsMade(ctx, dbq.NewsRefundsMadeParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))

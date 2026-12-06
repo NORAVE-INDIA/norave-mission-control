@@ -422,3 +422,17 @@ WHERE x.at >= sqlc.arg(since)::timestamptz
                   WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'bis_expiry' AND s.item_key = x.item_key)
 ORDER BY x.at DESC
 LIMIT 100;
+
+-- name: NewsTaskAssigned :many
+-- Phase 12e: a board card someone else gave this person (made for them, or changed to them). The key holds the time it
+-- was given, so giving it again warns again.
+SELECT (c.id::text || '-' || floor(extract(epoch FROM c.assigned_at))::bigint::text)::text AS item_key, c.id::text AS row_id,
+       c.title::text AS title, COALESCE(c.updated_by_name, '')::text AS by_name, c.assigned_at::timestamptz AS at
+FROM admin.board_cards c
+WHERE c.for_staff_id = sqlc.arg(staff_id)::uuid AND c.assigned_at >= sqlc.arg(since)::timestamptz
+  AND c.assigned_by IS DISTINCT FROM sqlc.arg(staff_id)::uuid AND c.lane <> 'done'
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'task_assigned'
+                    AND s.item_key = c.id::text || '-' || floor(extract(epoch FROM c.assigned_at))::bigint::text)
+ORDER BY c.assigned_at DESC
+LIMIT 100;

@@ -141,3 +141,14 @@ WHERE (sqlc.arg(digits)::text <> '' AND p.number::text = ltrim(sqlc.arg(digits):
    OR COALESCE(pr.name, '') ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
 ORDER BY p.created_at DESC
 LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchBoardCards :many
+-- Board cards (Phase 12e) by what or the note (close spellings too), To do and Doing first.
+SELECT c.id::text AS id, c.title, c.lane, COALESCE(f.full_name, '')::text AS for_name
+FROM admin.board_cards c
+LEFT JOIN admin.staff_users f ON f.id = c.for_staff_id
+WHERE c.title ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+   OR c.note ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+   OR word_similarity(sqlc.arg(q)::text, c.title) >= 0.45
+ORDER BY (c.lane = 'done'), c.moved_at DESC
+LIMIT sqlc.arg(lim)::int;

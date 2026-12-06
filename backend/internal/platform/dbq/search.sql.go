@@ -11,6 +11,56 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const searchBoardCards = `-- name: SearchBoardCards :many
+SELECT c.id::text AS id, c.title, c.lane, COALESCE(f.full_name, '')::text AS for_name
+FROM admin.board_cards c
+LEFT JOIN admin.staff_users f ON f.id = c.for_staff_id
+WHERE c.title ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR c.note ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR word_similarity($2::text, c.title) >= 0.45
+ORDER BY (c.lane = 'done'), c.moved_at DESC
+LIMIT $3::int
+`
+
+type SearchBoardCardsParams struct {
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchBoardCardsRow struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Lane    string `json:"lane"`
+	ForName string `json:"for_name"`
+}
+
+// Board cards (Phase 12e) by what or the note (close spellings too), To do and Doing first.
+func (q *Queries) SearchBoardCards(ctx context.Context, arg SearchBoardCardsParams) ([]SearchBoardCardsRow, error) {
+	rows, err := q.db.Query(ctx, searchBoardCards, arg.Pattern, arg.Q, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchBoardCardsRow{}
+	for rows.Next() {
+		var i SearchBoardCardsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Lane,
+			&i.ForName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchCreators = `-- name: SearchCreators :many
 SELECT min(c.creator)::text AS name, count(*)::int AS codes
 FROM catalog.discount_codes c

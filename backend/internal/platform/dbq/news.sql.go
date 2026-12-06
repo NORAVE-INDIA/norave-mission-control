@@ -1407,6 +1407,60 @@ func (q *Queries) NewsStoreCallsFailed(ctx context.Context, arg NewsStoreCallsFa
 	return items, nil
 }
 
+const newsTaskAssigned = `-- name: NewsTaskAssigned :many
+SELECT (c.id::text || '-' || floor(extract(epoch FROM c.assigned_at))::bigint::text)::text AS item_key, c.id::text AS row_id,
+       c.title::text AS title, COALESCE(c.updated_by_name, '')::text AS by_name, c.assigned_at::timestamptz AS at
+FROM admin.board_cards c
+WHERE c.for_staff_id = $1::uuid AND c.assigned_at >= $2::timestamptz
+  AND c.assigned_by IS DISTINCT FROM $1::uuid AND c.lane <> 'done'
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $1::uuid AND s.kind = 'task_assigned'
+                    AND s.item_key = c.id::text || '-' || floor(extract(epoch FROM c.assigned_at))::bigint::text)
+ORDER BY c.assigned_at DESC
+LIMIT 100
+`
+
+type NewsTaskAssignedParams struct {
+	StaffID string    `json:"staff_id"`
+	Since   time.Time `json:"since"`
+}
+
+type NewsTaskAssignedRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Title   string    `json:"title"`
+	ByName  string    `json:"by_name"`
+	At      time.Time `json:"at"`
+}
+
+// Phase 12e: a board card someone else gave this person (made for them, or changed to them). The key holds the time it
+// was given, so giving it again warns again.
+func (q *Queries) NewsTaskAssigned(ctx context.Context, arg NewsTaskAssignedParams) ([]NewsTaskAssignedRow, error) {
+	rows, err := q.db.Query(ctx, newsTaskAssigned, arg.StaffID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsTaskAssignedRow{}
+	for rows.Next() {
+		var i NewsTaskAssignedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Title,
+			&i.ByName,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsTicketClock = `-- name: NewsTicketClock :many
 
 SELECT (t.id::text || '-' || w.weeks || 'w')::text AS item_key, t.id::text AS row_id, t.number::text AS number, w.weeks::int AS weeks,
