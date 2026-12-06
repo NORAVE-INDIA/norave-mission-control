@@ -124,8 +124,15 @@ function IssuedView({ invoice }: { invoice: Invoice }) {
       {invoice.status === "issued" && invoice.eway_needed ? (
         <p className="mb-4 flex items-start gap-2 border border-border bg-surface px-4 py-3 text-sm text-foreground">
           <Truck aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
-          Over the e-way bill limit, so the parcel needs an e-way bill before it ships.
-          {invoice.source === "order" ? " Its number is typed on the order when it is packed." : " Make it on the e-way bill portal before the goods move."}
+          <span>
+            Over the e-way bill limit, so the parcel needs an e-way bill before it ships.
+            {invoice.source === "order" ? " Its number is typed on the order when it is packed. " : " Make it on the e-way bill portal before the goods move."}
+            {invoice.source === "order" && invoice.reference ? (
+              <Link href={`/orders?q=${encodeURIComponent(invoice.reference)}`} className="underline underline-offset-4">
+                Open order {invoice.reference}
+              </Link>
+            ) : null}
+          </span>
         </p>
       ) : null}
       {invoice.status === "cancelled" && invoice.cancel_reason ? (

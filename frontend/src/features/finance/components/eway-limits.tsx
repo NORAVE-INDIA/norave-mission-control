@@ -20,7 +20,7 @@ const TEXT = "A parcel worth more than this, GST included, needs an e-way bill b
 /** Restore for a limit: the law's amount, shown and compared as rupees (a legal default, unlike other amounts). */
 function restoreOf(paise: number | null, s: EwaySettings, set: (p: number) => void, disabled: boolean): Restore | undefined {
   if (!s.can_change) return undefined;
-  return { value: formatPaise(s.default_paise), current: paise === null ? "" : formatPaise(paise), onRestore: () => set(s.default_paise), disabled };
+  return { value: formatPaise(s.default_paise), current: paise === null ? "" : formatPaise(paise), onRestore: () => set(s.default_paise), disabled, amount: true };
 }
 
 type Limit = { id: string; key: "between_paise" | "within_paise"; label: string; hint: string; paise: number | null; set: (p: number | null) => void };
@@ -36,7 +36,7 @@ function LimitsForm({ s, save, onStale }: { s: EwaySettings; save: ReturnType<ty
   const changed = between !== s.between_paise || within !== s.within_paise;
   const ready = between !== null && within !== null && between >= 100 && within >= 100;
   const limits: Limit[] = [
-    { id: "eway-between", key: "between_paise", label: "Between states", hint: `The law sets ${formatPaise(s.default_paise)}.`, paise: between, set: setBetween },
+    { id: "eway-between", key: "between_paise", label: "Between states", hint: between === s.default_paise ? "The law's limit." : `The law's limit is ${formatPaise(s.default_paise)}.`, paise: between, set: setBetween },
     { id: "eway-within", key: "within_paise", label: "Within the home state", hint: "Each state notifies its own. Check it with the CA.", paise: within, set: setWithin },
   ];
 

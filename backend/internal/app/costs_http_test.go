@@ -232,11 +232,13 @@ func TestDashboardOverviewHTTP(t *testing.T) {
 func TestEwayLimitsHTTP(t *testing.T) {
 	c := newCatEnv(t)
 	var between, within int64
-	if err := c.e.mig.QueryRow(context.Background(), `SELECT between_paise, within_paise FROM finance.eway_settings`).Scan(&between, &within); err != nil {
+	var by string
+	var at time.Time
+	if err := c.e.mig.QueryRow(context.Background(), `SELECT between_paise, within_paise, updated_by_name, updated_at FROM finance.eway_settings`).Scan(&between, &within, &by, &at); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		c.e.exec(`UPDATE finance.eway_settings SET between_paise = $1, within_paise = $2`, between, within)
+		c.e.exec(`UPDATE finance.eway_settings SET between_paise = $1, within_paise = $2, updated_by_name = $3, updated_at = $4`, between, within, by, at)
 	})
 	got := c.owner.b.get("/v1/finance/eway")
 	mustCode(t, "owner reads", got, 200, "")

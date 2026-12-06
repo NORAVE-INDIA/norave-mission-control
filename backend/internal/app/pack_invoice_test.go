@@ -186,10 +186,12 @@ func TestPackInvoiceHTTP(t *testing.T) {
 	// 13e: over the e-way bill limit (lowered to ₹1 here), the order asks for its number, kept by whoever packs.
 	t.Run("an invoice over the e-way bill limit asks for its number", func(t *testing.T) {
 		var between, within int64
-		if err := e.mig.QueryRow(ctx, `SELECT between_paise, within_paise FROM finance.eway_settings`).Scan(&between, &within); err != nil {
+		var by string
+		var at time.Time
+		if err := e.mig.QueryRow(ctx, `SELECT between_paise, within_paise, updated_by_name, updated_at FROM finance.eway_settings`).Scan(&between, &within, &by, &at); err != nil {
 			t.Fatal(err)
 		}
-		defer e.exec(`UPDATE finance.eway_settings SET between_paise = $1, within_paise = $2`, between, within)
+		defer e.exec(`UPDATE finance.eway_settings SET between_paise = $1, within_paise = $2, updated_by_name = $3, updated_at = $4`, between, within, by, at)
 		if d := c.owner.b.get("/v1/orders/" + real); d.json["invoice"].(map[string]any)["eway_needed"] != false || d.json["eway"] != nil {
 			t.Fatalf("₹3,499 needs no e-way bill: %s", d.body)
 		}
@@ -206,7 +208,7 @@ func TestPackInvoiceHTTP(t *testing.T) {
 		if d := c.editor.b.get("/v1/orders/" + real); d.json["eway"] != nil {
 			t.Errorf("an editor does not see it: %s", d.body)
 		}
-		e.exec(`UPDATE finance.eway_settings SET between_paise = $1, within_paise = $2`, between, within)
+		e.exec(`UPDATE finance.eway_settings SET between_paise = $1, within_paise = $2, updated_by_name = $3, updated_at = $4`, between, within, by, at)
 		mustCode(t, "under the limit again, no number", c.ops.b.put("/v1/orders/"+real+"/eway", map[string]any{"number": "331009876544"}), 409, "EWAY_NOT_NEEDED")
 		e.exec(`DELETE FROM ops.order_eway WHERE order_id = $1::uuid`, real)
 	})

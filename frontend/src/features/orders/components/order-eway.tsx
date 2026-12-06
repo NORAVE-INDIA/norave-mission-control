@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, PenLine, Truck } from "lucide-react";
+import { Check, PenLine, Truck, X } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import type { OrderDetail } from "../api/schemas";
 const BUTTON = "h-11 px-4 sm:h-9";
 
 /** Typing the number, for whoever packs orders. */
-function NumberForm({ orderId, kept, onDone }: { orderId: string; kept: string; onDone: () => void }) {
+function NumberForm({ orderId, kept, onDone, onCancel }: { orderId: string; kept: string; onDone: () => void; onCancel?: () => void }) {
   const [text, setText] = useState(kept);
   const set = useSetOrderEway(orderId);
   // A double tap sends one save.
@@ -58,6 +58,12 @@ function NumberForm({ orderId, kept, onDone }: { orderId: string; kept: string; 
           <Check aria-hidden strokeWidth={1.5} />
           {set.isPending ? "Saving" : "Keep number"}
         </Button>
+        {onCancel ? (
+          <Button type="button" variant="ghost" className={cn(BUTTON, "gap-2")} disabled={set.isPending} onClick={onCancel}>
+            <X aria-hidden strokeWidth={1.5} />
+            Cancel
+          </Button>
+        ) : null}
       </div>
       <p id={`${id}-note`} role={set.error ? "alert" : undefined} className={cn("text-xs", set.error ? "text-danger" : "text-muted-foreground")}>
         {note}
@@ -97,10 +103,12 @@ export function EwayPart({ order }: { order: OrderDetail }) {
               <PenLine aria-hidden strokeWidth={1.5} />
               Change
             </Button>
-          ) : null}
+          ) : (
+            <span className="text-xs text-muted-foreground">Only owners, admins and operations change it.</span>
+          )}
         </div>
       ) : mayType ? (
-        <NumberForm orderId={order.id} kept={kept} onDone={() => setChanging(false)} />
+        <NumberForm orderId={order.id} kept={kept} onDone={() => setChanging(false)} onCancel={kept ? () => setChanging(false) : undefined} />
       ) : (
         <p className="text-xs text-muted-foreground">Its number is not in yet. Whoever packs orders types it here.</p>
       )}
