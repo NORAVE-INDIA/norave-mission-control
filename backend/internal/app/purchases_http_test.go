@@ -456,6 +456,7 @@ func TestRunningLowHTTP(t *testing.T) {
 			}
 		}
 	})
+	c.setPrice(belt, ids, 149900, 199900) // a live product needs a price on every size
 	c.e.exec(`UPDATE catalog.products SET sell_state = 'ready', status = 'active' WHERE id = $1::uuid`, belt)
 	for _, id := range ids {
 		mustCode(t, "line", c.owner.b.patch("/v1/variants/"+id, map[string]any{"low_stock_threshold": 3}), 200, "")
