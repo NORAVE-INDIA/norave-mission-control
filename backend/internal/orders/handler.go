@@ -136,6 +136,7 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		if p, _ := auth.FromContext(r.Context()); !auth.Can(p.Role, auth.PermOrdersFulfil) && !auth.Can(p.Role, auth.PermInvoicesView) {
 			out.ChargePaise = nil
 			out.Invoice = nil
+			out.Eway = nil
 			// The courier's own page and words are for the same people (TRACKING-PAGE-PLAN.md, every role); the
 			// others see our steps and towns.
 			out.TrackURL = ""

@@ -16,6 +16,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/eway"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
@@ -198,6 +199,14 @@ func (s *Service) read(ctx context.Context, q *dbq.Queries, a Actor, id string) 
 		value += int64(l.Quantity) * l.PricePaise
 	}
 	p.ValuePaise = shown(a, value)
+	// The maker's state is not on record, so the lower of the two limits: it flags more, never fewer.
+	if !r.VendorRegistered && r.State != "cancelled" {
+		limits, err := eway.Limits(ctx, q)
+		if err != nil {
+			return PO{}, err
+		}
+		p.EwayIncoming = eway.Needed(value, true, eway.Settings{BetweenPaise: min(limits.BetweenPaise, limits.WithinPaise)})
+	}
 	if !seesPrices(a) {
 		return p, nil
 	}

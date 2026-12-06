@@ -28,6 +28,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/dashboard"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/delivery"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/costs"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/eway"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/expenses"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
@@ -353,6 +354,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 		pnl.Routes(r, pnl.NewService(p.Pool, marginSvc, cfg.Env != config.EnvProduction, p.Now), auth.RequireStepUp(authSvc.Now))
 		// The dashboard's overview (13d): each part for the roles that may see it.
 		dashboard.Routes(r, dashboard.NewService(p.Pool, marginSvc, cfg.Env != config.EnvProduction, p.Now))
+		// E-way bills (13e): the two limits (read with Seller details, saved by the owner) and an order's number.
+		eway.Routes(r, eway.NewService(p.Pool, p.Now))
 		invoice.Routes(r, invoiceSvc)
 		returns.Routes(r, returns.NewService(p.Pool, p.Now), stepUp)
 		delivery.Routes(r, delivery.NewService(p.Pool))

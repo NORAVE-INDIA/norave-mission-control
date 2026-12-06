@@ -152,6 +152,8 @@ type Invoice struct {
 	Events          []Event       `json:"events"`
 	Issue           *IssuePreview `json:"issue"`       // drafts only: what issuing would give, or why not yet
 	EmailReady      bool          `json:"email_ready"` // issued only: invoices can be emailed now
+	// EwayNeeded: the consignment (GST included) is over its e-way bill limit, so it needs one before it ships (13e).
+	EwayNeeded bool `json:"eway_needed"`
 }
 
 // IssuePreview tells a draft's page what issuing it would do now.
@@ -176,6 +178,7 @@ type Row struct {
 	TotalPaise  int64      `json:"total_paise"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 	IssuedAt    *time.Time `json:"issued_at"`
+	EwayNeeded  bool       `json:"eway_needed"` // over its e-way bill limit (13e)
 }
 
 // Filter narrows the list.

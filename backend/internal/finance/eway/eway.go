@@ -68,8 +68,11 @@ func problem(status int, code, msg string, fields map[string]string) *httpapi.Pr
 }
 
 // Load reads the limits for any part that flags invoices or orders (no right needed: the limits are not secret).
-func (s *Service) Load(ctx context.Context) (Settings, error) {
-	r, err := s.q.GetEwaySettings(ctx)
+func (s *Service) Load(ctx context.Context) (Settings, error) { return Limits(ctx, s.q) }
+
+// Limits reads the limits with any queries, for the parts that flag (invoices, orders, purchase orders).
+func Limits(ctx context.Context, q *dbq.Queries) (Settings, error) {
+	r, err := q.GetEwaySettings(ctx)
 	if err != nil {
 		return Settings{}, fmt.Errorf("read the e-way bill limits: %w", err)
 	}
