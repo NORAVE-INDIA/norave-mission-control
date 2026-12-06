@@ -69,7 +69,7 @@ func RenderPnl(r PnlReport) ([]byte, error) {
 	p.pnlFigures(r.Total)
 	if r.Unknown > 0 {
 		p.font(sans, 8, 0, muted)
-		p.y = p.block(margin, p.y, contentW, fmt.Sprintf("%d pieces sold have no cost yet, so the profit reads higher than it is until their cost is set.", r.Unknown), gopdf.Left) + 10
+		p.y += p.block(margin, p.y, contentW, fmt.Sprintf("%d pieces sold have no cost yet, so the profit reads higher than it is until their cost is set.", r.Unknown), gopdf.Left) + 10
 	}
 	cols := []pnlCol{{"Month", 70}, {"Sales", 75}, {"Pieces cost", 75}, {"Gross", 75}, {"Fees", 60}, {"Running", 70}}
 	cols = append(cols, pnlCol{"Profit", contentW - 70 - 75 - 75 - 75 - 60 - 70})
