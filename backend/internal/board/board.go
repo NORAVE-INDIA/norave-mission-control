@@ -215,13 +215,6 @@ func optional(s string) *string {
 	return &s
 }
 
-func dueOf(d pgtype.Date) *pgtype.Date {
-	if !d.Valid {
-		return nil
-	}
-	return &d
-}
-
 // Get answers the whole board for anyone who may read it.
 func (s *Service) Get(ctx context.Context, a Actor) (Board, error) {
 	if !auth.Can(a.Role, auth.PermBoardView) {
@@ -252,7 +245,7 @@ func (s *Service) Get(ctx context.Context, a Actor) (Board, error) {
 }
 
 func cardAudit(in Input, forName string) map[string]any {
-	return map[string]any{"title": in.Title, "lane": in.Lane, "for": forName, "due_on": in.DueOn, "link": in.Link}
+	return map[string]any{"title": in.Title, "note": in.Note, "lane": in.Lane, "for": forName, "due_on": in.DueOn, "link": in.Link}
 }
 
 // Save adds a card (id empty) or saves over the version read, then answers the board as it is now.
@@ -273,18 +266,22 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Board
 	}
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		forName := ""
-		if in.ForID != "" {
+		// Only a newly chosen person must still be on the team; a card kept for someone since switched off still saves.
+		active := func() (string, error) {
+			if in.ForID == "" {
+				return "", nil
+			}
 			name, err := q.BoardPersonActive(ctx, in.ForID)
 			if noRows(err) {
-				return fieldsProblem(map[string]string{"for_id": "That person is no longer on the team. Choose someone else, or anyone."})
+				return "", fieldsProblem(map[string]string{"for_id": "That person is no longer on the team. Choose someone else, or anyone."})
 			}
+			return name, err
+		}
+		if id == "" {
+			forName, err := active()
 			if err != nil {
 				return err
 			}
-			forName = name
-		}
-		if id == "" {
 			newID, err := q.InsertBoardCard(ctx, dbq.InsertBoardCardParams{Title: in.Title, Note: in.Note, Lane: in.Lane, ForStaffID: optional(in.ForID),
 				ByID: by, DueOn: due, Link: in.Link, ByName: a.Name})
 			if err != nil {
@@ -306,6 +303,12 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Board
 		if int(old.Version) != in.Version {
 			return errStale
 		}
+		forName := old.ForName
+		if in.ForID != old.ForID {
+			if forName, err = active(); err != nil {
+				return err
+			}
+		}
 		in.Lane = old.Lane                                                                                                             // a save never moves it; Move does
 		n, err := q.UpdateBoardCard(ctx, dbq.UpdateBoardCardParams{ID: id, Version: int32(in.Version), Title: in.Title, Note: in.Note, //nolint:gosec // a version is small
 			DueOn: due, Link: in.Link, ForStaffID: optional(in.ForID), ByID: by, ByName: a.Name})
@@ -315,7 +318,7 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Board
 		if n == 0 {
 			return errStale
 		}
-		before := cardAudit(Input{Title: old.Title, Lane: old.Lane, DueOn: dayText(old.DueOn), Link: old.Link}, old.ForName)
+		before := cardAudit(Input{Title: old.Title, Note: old.Note, Lane: old.Lane, DueOn: dayText(old.DueOn), Link: old.Link}, old.ForName)
 		return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionCardChanged, Entity: audit.EntityBoardCard,
 			EntityID: id, Before: before, After: cardAudit(in, forName)})
 	})
@@ -399,7 +402,7 @@ func (s *Service) Remove(ctx context.Context, a Actor, id string, version int) (
 			return errStale
 		}
 		return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionCardRemoved, Entity: audit.EntityBoardCard,
-			EntityID: id, Before: cardAudit(Input{Title: old.Title, Lane: old.Lane, DueOn: dayText(old.DueOn), Link: old.Link}, old.ForName),
+			EntityID: id, Before: cardAudit(Input{Title: old.Title, Note: old.Note, Lane: old.Lane, DueOn: dayText(old.DueOn), Link: old.Link}, old.ForName),
 			After: map[string]any{"title": old.Title, "removed": true}})
 	})
 	if err != nil {

@@ -1409,8 +1409,9 @@ func (q *Queries) NewsStoreCallsFailed(ctx context.Context, arg NewsStoreCallsFa
 
 const newsTaskAssigned = `-- name: NewsTaskAssigned :many
 SELECT (c.id::text || '-' || floor(extract(epoch FROM c.assigned_at))::bigint::text)::text AS item_key, c.id::text AS row_id,
-       c.title::text AS title, COALESCE(c.updated_by_name, '')::text AS by_name, c.assigned_at::timestamptz AS at
+       c.title::text AS title, COALESCE(g.full_name, c.updated_by_name)::text AS by_name, c.assigned_at::timestamptz AS at
 FROM admin.board_cards c
+LEFT JOIN admin.staff_users g ON g.id = c.assigned_by
 WHERE c.for_staff_id = $1::uuid AND c.assigned_at >= $2::timestamptz
   AND c.assigned_by IS DISTINCT FROM $1::uuid AND c.lane <> 'done'
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
