@@ -65,6 +65,11 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "leads.exported", label: "Leads downloaded" },
   { value: "expenses.exported", label: "Expenses downloaded" },
   { value: "cost.set", label: "Purchase cost set" },
+  { value: "recurring.added", label: "Recurring cost added" },
+  { value: "recurring.changed", label: "Recurring cost changed" },
+  { value: "recurring.paused", label: "Recurring cost paused" },
+  { value: "recurring.resumed", label: "Recurring cost resumed" },
+  { value: "recurring.ended", label: "Recurring cost ended" },
   { value: "size_chart.created", label: "Size chart added" },
   { value: "size_chart.updated", label: "Size chart changed" },
   { value: "size_chart.deleted", label: "Size chart deleted" },
@@ -291,6 +296,15 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const n = a?.sizes?.length ?? 0;
       const sizes = n === 1 ? a?.sizes?.[0] : `${n} sizes`;
       return `Set the purchase cost of ${sizes ?? "a size"}${typeof a?.cost_paise === "number" ? ` to ${formatPaise(a.cost_paise)}` : ""}${a?.vendor ? ` from ${a.vendor}` : ""}`;
+    }
+    case "recurring.added":
+    case "recurring.changed":
+    case "recurring.paused":
+    case "recurring.resumed":
+    case "recurring.ended": {
+      const a = item.after as { vendor?: string; total_paise?: number } | null;
+      const verb = { "recurring.added": "Added", "recurring.changed": "Changed", "recurring.paused": "Paused", "recurring.resumed": "Resumed", "recurring.ended": "Ended" }[item.action];
+      return `${verb} the recurring cost to ${a?.vendor ?? "a vendor"}${typeof a?.total_paise === "number" ? `, ${formatPaise(a.total_paise)} a month` : ""}`;
     }
     case "size_chart.created":
       return `Added the size chart ${chartName(item)}`;

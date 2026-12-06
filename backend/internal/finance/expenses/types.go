@@ -71,6 +71,8 @@ type Input struct {
 	// AddBills are the person's own waiting bills to put on; RemoveBills are bills to take off (they are kept).
 	AddBills    []string `json:"add_bills" validate:"max=10"`
 	RemoveBills []string `json:"remove_bills" validate:"max=10"`
+	// recurring is set only by the recurring costs worker (11c): the cost and month this expense is for. Never from JSON.
+	recurring *recurringTag
 }
 
 // Share is one partner's part of a saved expense.

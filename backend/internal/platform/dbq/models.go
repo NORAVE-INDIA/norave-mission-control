@@ -1217,6 +1217,8 @@ type FinanceExpense struct {
 	DeletedAt       *time.Time  `json:"deleted_at"`
 	DeleteReason    *string     `json:"delete_reason"`
 	VendorID        *string     `json:"vendor_id"`
+	RecurringID     *string     `json:"recurring_id"`
+	RecurringMonth  pgtype.Date `json:"recurring_month"`
 }
 
 type FinanceExpenseBill struct {
@@ -1411,6 +1413,36 @@ type FinanceRazorpaySync struct {
 	LastTryAt     *time.Time `json:"last_try_at"`
 	LastProblem   string     `json:"last_problem"`
 	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
+type FinanceRecurringCost struct {
+	ID            string      `json:"id"`
+	VendorName    string      `json:"vendor_name"`
+	VendorGstin   *string     `json:"vendor_gstin"`
+	VendorID      *string     `json:"vendor_id"`
+	CategoryID    string      `json:"category_id"`
+	Description   string      `json:"description"`
+	PaymentMode   string      `json:"payment_mode"`
+	PaidBy        string      `json:"paid_by"`
+	PaidByPartner *string     `json:"paid_by_partner"`
+	TaxablePaise  int64       `json:"taxable_paise"`
+	CgstPaise     int64       `json:"cgst_paise"`
+	SgstPaise     int64       `json:"sgst_paise"`
+	IgstPaise     int64       `json:"igst_paise"`
+	CessPaise     int64       `json:"cess_paise"`
+	TotalPaise    int64       `json:"total_paise"`
+	DayOfMonth    int16       `json:"day_of_month"`
+	StartsOn      pgtype.Date `json:"starts_on"`
+	EndsOn        pgtype.Date `json:"ends_on"`
+	NextDue       pgtype.Date `json:"next_due"`
+	PausedAt      *time.Time  `json:"paused_at"`
+	PauseReason   string      `json:"pause_reason"`
+	Version       int32       `json:"version"`
+	CreatedBy     *string     `json:"created_by"`
+	CreatedByName string      `json:"created_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedByName string      `json:"updated_by_name"`
+	UpdatedAt     time.Time   `json:"updated_at"`
 }
 
 type FinanceSellerProfile struct {

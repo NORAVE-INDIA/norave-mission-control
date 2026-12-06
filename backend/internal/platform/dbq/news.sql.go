@@ -421,6 +421,7 @@ JOIN finance.expenses e ON e.id = s.expense_id
 JOIN finance.partners payer ON payer.id = e.paid_by_partner
 WHERE me.staff_user_id = $1::uuid
   AND e.status = 'recorded' AND e.paid_by = 'partner' AND e.paid_by_partner <> s.partner_id AND s.amount_paise > 0
+  AND e.recurring_id IS NULL -- a recurring one is news as recurring_added
   AND e.created_at >= $2::timestamptz
   AND e.created_by IS DISTINCT FROM $1::uuid
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
@@ -816,6 +817,117 @@ func (q *Queries) NewsPeopleForgotten(ctx context.Context, arg NewsPeopleForgott
 			&i.ItemKey,
 			&i.RowID,
 			&i.Outcome,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsRecurringAdded = `-- name: NewsRecurringAdded :many
+SELECT e.id::text AS item_key, e.id::text AS row_id, e.vendor_name, e.total_paise, e.created_at::timestamptz AS at
+FROM finance.expenses e
+WHERE e.recurring_id IS NOT NULL AND e.status = 'recorded' AND e.created_at >= $1::timestamptz
+  AND ($2::boolean OR EXISTS (
+        SELECT 1 FROM finance.expense_shares s JOIN finance.partners me ON me.id = s.partner_id
+        WHERE s.expense_id = e.id AND me.staff_user_id = $3::uuid AND s.amount_paise > 0))
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
+                  WHERE n.staff_id = $3::uuid AND n.kind = 'recurring_added' AND n.item_key = e.id::text)
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsRecurringAddedParams struct {
+	Since       time.Time `json:"since"`
+	AllExpenses bool      `json:"all_expenses"`
+	StaffID     string    `json:"staff_id"`
+}
+
+type NewsRecurringAddedRow struct {
+	ItemKey    string    `json:"item_key"`
+	RowID      string    `json:"row_id"`
+	VendorName string    `json:"vendor_name"`
+	TotalPaise int64     `json:"total_paise"`
+	At         time.Time `json:"at"`
+}
+
+// Phase 11c: an expense a recurring cost added by itself. Money roles (all) see every one; a partner sees the ones they
+// have a share in.
+func (q *Queries) NewsRecurringAdded(ctx context.Context, arg NewsRecurringAddedParams) ([]NewsRecurringAddedRow, error) {
+	rows, err := q.db.Query(ctx, newsRecurringAdded, arg.Since, arg.AllExpenses, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsRecurringAddedRow{}
+	for rows.Next() {
+		var i NewsRecurringAddedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.VendorName,
+			&i.TotalPaise,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsRecurringPaused = `-- name: NewsRecurringPaused :many
+SELECT (r.id::text || '-' || floor(extract(epoch FROM r.paused_at))::bigint::text)::text AS item_key, ('recurring-' || r.id::text)::text AS row_id,
+       r.vendor_name, r.pause_reason, r.paused_at::timestamptz AS at
+FROM finance.recurring_costs r
+LEFT JOIN finance.partners p ON p.id = r.paid_by_partner
+WHERE r.paused_at IS NOT NULL AND r.pause_reason <> '' AND r.paused_at >= $1::timestamptz
+  AND ($2::boolean OR p.staff_user_id = $3::uuid)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
+                  WHERE n.staff_id = $3::uuid AND n.kind = 'recurring_paused'
+                    AND n.item_key = r.id::text || '-' || floor(extract(epoch FROM r.paused_at))::bigint::text)
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsRecurringPausedParams struct {
+	Since       time.Time `json:"since"`
+	AllExpenses bool      `json:"all_expenses"`
+	StaffID     string    `json:"staff_id"`
+}
+
+type NewsRecurringPausedRow struct {
+	ItemKey     string    `json:"item_key"`
+	RowID       string    `json:"row_id"`
+	VendorName  string    `json:"vendor_name"`
+	PauseReason string    `json:"pause_reason"`
+	At          time.Time `json:"at"`
+}
+
+// Phase 11c: a recurring cost that paused itself (its partner left, no partners, its category archived). Money roles see
+// every one; a partner sees the ones they pay. A later pause of the same cost is new news (the key has the time).
+func (q *Queries) NewsRecurringPaused(ctx context.Context, arg NewsRecurringPausedParams) ([]NewsRecurringPausedRow, error) {
+	rows, err := q.db.Query(ctx, newsRecurringPaused, arg.Since, arg.AllExpenses, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsRecurringPausedRow{}
+	for rows.Next() {
+		var i NewsRecurringPausedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.VendorName,
+			&i.PauseReason,
 			&i.At,
 		); err != nil {
 			return nil, err

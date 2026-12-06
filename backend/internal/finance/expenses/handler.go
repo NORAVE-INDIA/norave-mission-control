@@ -51,6 +51,40 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(f.Bytes)
 	})
+	// Recurring costs (11c). Static paths, matched before /expenses/{id}.
+	view.Get("/expenses/recurring", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.RecurringCosts(ctx, actorOf(r))
+		reply(w, r, http.StatusOK, out, err)
+	})
+	saveRecurring := func(w http.ResponseWriter, r *http.Request, id string, status int) {
+		var in RecurringInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.SaveRecurring(ctx, actorOf(r), id, in)
+		reply(w, r, status, out, err)
+	}
+	manage.Post("/expenses/recurring", func(w http.ResponseWriter, r *http.Request) { saveRecurring(w, r, "", http.StatusCreated) })
+	manage.Put("/expenses/recurring/{id}", func(w http.ResponseWriter, r *http.Request) {
+		saveRecurring(w, r, chi.URLParam(r, "id"), http.StatusOK)
+	})
+	manage.Post("/expenses/recurring/{id}/state", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Action  string `json:"action" validate:"max=10"`
+			Version int    `json:"version" validate:"min=0,max=1000000"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.SetRecurringState(ctx, actorOf(r), chi.URLParam(r, "id"), in.Action, in.Version)
+		reply(w, r, http.StatusOK, out, err)
+	})
 	// Balances and settling up (9d). The static path is matched before /expenses/{id}.
 	view.Get("/expenses/balances", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)

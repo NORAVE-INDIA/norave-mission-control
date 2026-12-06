@@ -59,6 +59,35 @@ Permissions `costs.view` and `costs.manage` (not given by being a partner). Ever
 - Tests: `internal/app/costs_http_test.go` (roles, history, same day, earlier and future days, archived, switched off vendor, repeat save, guard, product read has no cost, batch cost by role), `internal/finance/costs/types_test.go`, `internal/auth/permissions_test.go`, `costs-section.test.tsx`.
 - Blinking Dot: none (a cost is not news for the team). Search: not joined (costs are not records to find).
 
+## 11c Recurring costs (built 6 Dec 2026)
+
+A cost that comes every month (the domain, a tool, a subscription), added to Expenses by itself on its day.
+
+- **Where:** Expenses, Show Recurring (`/expenses?view=recurring`). New recurring cost opens a sheet like the expense one: vendor pick or name, category, amount each month, what for, the day of the month (29 to 31 fall on a shorter month's last day), how it is paid, from and until (optional), who pays (the company or a partner) and the GST on the bill.
+- **On its day (IST):** the worker's `recurring_costs` job (every tick) adds that month's expense, made by "Recurring", dated the due day, split between the partners by their shares that day (there is no share history, so a month caught up after the worker was down also uses today's shares). The expense carries `recurring_id` and `recurring_month`; that pair is unique, so a month is added once, ever, even run twice or from two workers. A cost behind by months is caught up one month at a time, up to today.
+- **A start in the past** begins from the next due day and never adds the months before. A change (amount, day, vendor) applies to the months to come; an expense already added is never changed.
+- **Pause** keeps the next due day; **Resume** starts from the next due day from today, so paused months are never added; **End** stops it for good (it stays in the list as ended, and the months already added stay).
+- **Pauses itself** when a month cannot be added (the partner who pays it left, no partners, its category archived, its vendor switched off), with the reason on its row and a quiet dot, instead of failing every run. Resume once fixed.
+
+### Who may do what
+
+| Role | Sees | Adds, changes, pauses, ends |
+|---|---|---|
+| Owner, admin, finance | every one | every one |
+| A partner with another role | every one | only the ones they pay themselves |
+| Operations, editor, viewer (not partners) | none | none |
+
+Same rights as expenses (`expenses.view`, `expenses.manage`); the server keeps a partner to their own.
+
+### Code
+
+- Table `finance.recurring_costs`, `finance.expenses.recurring_id` and `recurring_month` (migration `00073_recurring_costs.sql`); queries `db/queries/finance_recurring.sql`; news queries `NewsRecurringAdded`, `NewsRecurringPaused`.
+- Service `internal/finance/expenses/recurring.go` (RecurringCosts, SaveRecurring, SetRecurringState, AddDue). The worker adds each month through the expense `write` (the same checks, split, audit row) inside its own transaction. Audit `recurring.added`, `.changed`, `.paused`, `.resumed`, `.ended`; each month added is an `expense.added` by "Recurring".
+- Worker job `cmd/worker/recurring_costs.go`, on every tick.
+- Screens `features/finance/components/recurring-view.tsx`, `recurring-sheet.tsx`, hooks `features/finance/api/recurring.ts`.
+- Tests: `internal/app/recurring_http_test.go` (roles, once per month, a second run, catching up, pause and resume, a partner leaving, the dots, end, versions), `internal/finance/expenses/recurring_test.go` (due days, short months, pause reasons), `internal/news/news_test.go`, `recurring-view.test.tsx`.
+- Blinking Dot: `recurring_added` and `recurring_paused` (see `docs/BLINKING-DOT.md`). Search: not joined (a recurring cost is found under Expenses, Recurring).
+
 ## Next
 
-11c recurring costs, 11d input credit by hand, 11e the GSTR-2B upload once a real file arrives.
+11d input credit by hand, 11e the GSTR-2B upload once a real file arrives.

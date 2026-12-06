@@ -208,6 +208,12 @@ const (
 	ActionVendorChanged = "vendor.changed"
 	// ActionCostSet is a purchase cost set for one or more sizes of a product (Phase 11b).
 	ActionCostSet = "cost.set"
+	// Recurring costs (Phase 11c): added, changed, paused, resumed and ended by a person, or paused by itself.
+	ActionRecurringAdded   = "recurring.added"
+	ActionRecurringChanged = "recurring.changed"
+	ActionRecurringPaused  = "recurring.paused"
+	ActionRecurringResumed = "recurring.resumed"
+	ActionRecurringEnded   = "recurring.ended"
 	// Razorpay payouts (Phase 10): a row that needed a look, looked at.
 	ActionPayoutRowReviewed = "payout.row_reviewed"
 	ActionDeliverySaved     = "delivery.saved"
@@ -269,6 +275,7 @@ const (
 	EntitySeller      = "seller"
 	EntityPartners    = "partners"
 	EntityExpense     = "expense"
+	EntityRecurring   = "recurring_cost"
 	EntitySettlement  = "settlement"
 	EntityVendor      = "vendor"
 	EntityRazorpayRow = "razorpay_row"

@@ -61,6 +61,8 @@ type ask struct {
 	since    time.Time
 	withTest bool
 	now      time.Time
+	// allExpenses is a money role (owners, admins, finance): every expense is theirs to watch, not only a partner's share.
+	allExpenses bool
 }
 
 // kinds is the registry: every feature that creates something the team should notice adds its kind here (the
@@ -194,6 +196,24 @@ var kinds = []kind{
 		out := make([]Item, 0, len(rows))
 		for _, r := range rows {
 			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Your share of " + catalog.FormatRupees(r.AmountPaise) + " for " + r.VendorName + ", paid by " + r.PayerName, At: r.At})
+		}
+		return out, err
+	}},
+	// Phase 11c: a month a recurring cost added by itself (money roles: every one; a partner: the ones they share), and a
+	// recurring cost that paused itself (money roles, and the partner who pays it). Both quiet.
+	{name: "recurring_added", perm: auth.PermExpensesView, tab: "/expenses", part: "split", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsRecurringAdded(ctx, dbq.NewsRecurringAddedParams{StaffID: a.staffID, Since: a.since, AllExpenses: a.allExpenses})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Recurring cost added: " + catalog.FormatRupees(r.TotalPaise) + " to " + r.VendorName, At: r.At})
+		}
+		return out, err
+	}},
+	{name: "recurring_paused", perm: auth.PermExpensesView, tab: "/expenses", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsRecurringPaused(ctx, dbq.NewsRecurringPausedParams{StaffID: a.staffID, Since: a.since, AllExpenses: a.allExpenses})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Recurring cost to " + r.VendorName + " paused itself. " + r.PauseReason, At: r.At})
 		}
 		return out, err
 	}},
@@ -365,7 +385,7 @@ func (s *Service) Feed(ctx context.Context, p Person) (Feed, error) {
 		return Feed{}, err
 	}
 	out := Feed{Items: []Item{}, Looked: map[string]time.Time{}}
-	a := ask{staffID: p.StaffID, since: since, withTest: s.withTest, now: s.now()}
+	a := ask{staffID: p.StaffID, since: since, withTest: s.withTest, now: s.now(), allExpenses: auth.Can(p.Role, auth.PermExpensesManage)}
 	for _, k := range kinds {
 		if !auth.Allowed(p.Role, p.Partner, k.perm) {
 			continue

@@ -182,8 +182,11 @@ func TestExpenseShareKind(t *testing.T) {
 		{auth.RoleOwner, false, true}, {auth.RoleFinance, false, true}, {auth.RoleEditor, false, false},
 		{auth.RoleEditor, true, true}, {auth.RoleViewer, false, false}, {auth.RoleViewer, true, true},
 	} {
-		if _, err := kindFor("expense_share", c.role, c.partner); (err == nil) != c.want {
-			t.Errorf("%s partner %v gets expense_share = %v, want %v", c.role, c.partner, err == nil, c.want)
+		// Phase 11c: the recurring kinds go to the same people (the queries then keep a partner to their own).
+		for _, k := range []string{"expense_share", "recurring_added", "recurring_paused"} {
+			if _, err := kindFor(k, c.role, c.partner); (err == nil) != c.want {
+				t.Errorf("%s partner %v gets %s = %v, want %v", c.role, c.partner, k, err == nil, c.want)
+			}
 		}
 		if got := tabFor("/expenses", c.role, c.partner); got != c.want {
 			t.Errorf("%s partner %v sees the Expenses tab's news = %v, want %v", c.role, c.partner, got, c.want)

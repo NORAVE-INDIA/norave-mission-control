@@ -350,9 +350,39 @@ JOIN finance.expenses e ON e.id = s.expense_id
 JOIN finance.partners payer ON payer.id = e.paid_by_partner
 WHERE me.staff_user_id = sqlc.arg(staff_id)::uuid
   AND e.status = 'recorded' AND e.paid_by = 'partner' AND e.paid_by_partner <> s.partner_id AND s.amount_paise > 0
+  AND e.recurring_id IS NULL -- a recurring one is news as recurring_added
   AND e.created_at >= sqlc.arg(since)::timestamptz
   AND e.created_by IS DISTINCT FROM sqlc.arg(staff_id)::uuid
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
                   WHERE n.staff_id = sqlc.arg(staff_id)::uuid AND n.kind = 'expense_share' AND n.item_key = e.id::text)
+ORDER BY at DESC
+LIMIT 100;
+
+-- name: NewsRecurringAdded :many
+-- Phase 11c: an expense a recurring cost added by itself. Money roles (all) see every one; a partner sees the ones they
+-- have a share in.
+SELECT e.id::text AS item_key, e.id::text AS row_id, e.vendor_name, e.total_paise, e.created_at::timestamptz AS at
+FROM finance.expenses e
+WHERE e.recurring_id IS NOT NULL AND e.status = 'recorded' AND e.created_at >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(all_expenses)::boolean OR EXISTS (
+        SELECT 1 FROM finance.expense_shares s JOIN finance.partners me ON me.id = s.partner_id
+        WHERE s.expense_id = e.id AND me.staff_user_id = sqlc.arg(staff_id)::uuid AND s.amount_paise > 0))
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
+                  WHERE n.staff_id = sqlc.arg(staff_id)::uuid AND n.kind = 'recurring_added' AND n.item_key = e.id::text)
+ORDER BY at DESC
+LIMIT 100;
+
+-- name: NewsRecurringPaused :many
+-- Phase 11c: a recurring cost that paused itself (its partner left, no partners, its category archived). Money roles see
+-- every one; a partner sees the ones they pay. A later pause of the same cost is new news (the key has the time).
+SELECT (r.id::text || '-' || floor(extract(epoch FROM r.paused_at))::bigint::text)::text AS item_key, ('recurring-' || r.id::text)::text AS row_id,
+       r.vendor_name, r.pause_reason, r.paused_at::timestamptz AS at
+FROM finance.recurring_costs r
+LEFT JOIN finance.partners p ON p.id = r.paid_by_partner
+WHERE r.paused_at IS NOT NULL AND r.pause_reason <> '' AND r.paused_at >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(all_expenses)::boolean OR p.staff_user_id = sqlc.arg(staff_id)::uuid)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
+                  WHERE n.staff_id = sqlc.arg(staff_id)::uuid AND n.kind = 'recurring_paused'
+                    AND n.item_key = r.id::text || '-' || floor(extract(epoch FROM r.paused_at))::bigint::text)
 ORDER BY at DESC
 LIMIT 100;

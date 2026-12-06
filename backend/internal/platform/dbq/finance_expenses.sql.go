@@ -573,12 +573,13 @@ func (q *Queries) GetExpense(ctx context.Context, id string) (GetExpenseRow, err
 const insertExpense = `-- name: InsertExpense :one
 INSERT INTO finance.expenses (expense_date, bill_date, vendor_name, vendor_gstin, bill_number, category_id, description, payment_mode,
   paid_by, paid_by_partner, taxable_paise, cgst_paise, sgst_paise, igst_paise, cess_paise, total_paise, place_of_supply, reverse_charge,
-  input_credit, split_mode, partner_revision, notes, created_by, created_by_name, updated_by_name, vendor_id)
+  input_credit, split_mode, partner_revision, notes, created_by, created_by_name, updated_by_name, vendor_id, recurring_id, recurring_month)
 VALUES ($1, $2, $3, $4, $5,
   $6::uuid, $7, $8, $9, $10::uuid,
   $11, $12, $13, $14, $15, $16,
   $17, $18, $19, $20, $21,
-  $22, $23::uuid, $24, $24, $25::uuid)
+  $22, $23::uuid, $24, $24, $25::uuid,
+  $26::uuid, $27::date)
 RETURNING id::text AS id
 `
 
@@ -608,6 +609,8 @@ type InsertExpenseParams struct {
 	CreatedBy       *string     `json:"created_by"`
 	ByName          string      `json:"by_name"`
 	VendorID        *string     `json:"vendor_id"`
+	RecurringID     *string     `json:"recurring_id"`
+	RecurringMonth  pgtype.Date `json:"recurring_month"`
 }
 
 func (q *Queries) InsertExpense(ctx context.Context, arg InsertExpenseParams) (string, error) {
@@ -637,6 +640,8 @@ func (q *Queries) InsertExpense(ctx context.Context, arg InsertExpenseParams) (s
 		arg.CreatedBy,
 		arg.ByName,
 		arg.VendorID,
+		arg.RecurringID,
+		arg.RecurringMonth,
 	)
 	var id string
 	err := row.Scan(&id)

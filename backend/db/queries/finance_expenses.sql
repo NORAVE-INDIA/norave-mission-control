@@ -25,12 +25,13 @@ SELECT id::text AS id FROM finance.partners WHERE staff_user_id = sqlc.arg(staff
 -- name: InsertExpense :one
 INSERT INTO finance.expenses (expense_date, bill_date, vendor_name, vendor_gstin, bill_number, category_id, description, payment_mode,
   paid_by, paid_by_partner, taxable_paise, cgst_paise, sgst_paise, igst_paise, cess_paise, total_paise, place_of_supply, reverse_charge,
-  input_credit, split_mode, partner_revision, notes, created_by, created_by_name, updated_by_name, vendor_id)
+  input_credit, split_mode, partner_revision, notes, created_by, created_by_name, updated_by_name, vendor_id, recurring_id, recurring_month)
 VALUES (sqlc.arg(expense_date), sqlc.narg(bill_date), sqlc.arg(vendor_name), sqlc.narg(vendor_gstin), sqlc.narg(bill_number),
   sqlc.arg(category_id)::uuid, sqlc.arg(description), sqlc.arg(payment_mode), sqlc.arg(paid_by), sqlc.narg(paid_by_partner)::uuid,
   sqlc.arg(taxable_paise), sqlc.arg(cgst_paise), sqlc.arg(sgst_paise), sqlc.arg(igst_paise), sqlc.arg(cess_paise), sqlc.arg(total_paise),
   sqlc.narg(place_of_supply), sqlc.arg(reverse_charge), sqlc.arg(input_credit), sqlc.arg(split_mode), sqlc.arg(partner_revision),
-  sqlc.arg(notes), sqlc.narg(created_by)::uuid, sqlc.arg(by_name), sqlc.arg(by_name), sqlc.narg(vendor_id)::uuid)
+  sqlc.arg(notes), sqlc.narg(created_by)::uuid, sqlc.arg(by_name), sqlc.arg(by_name), sqlc.narg(vendor_id)::uuid,
+  sqlc.narg(recurring_id)::uuid, sqlc.narg(recurring_month)::date)
 RETURNING id::text AS id;
 
 -- name: UpdateExpense :one

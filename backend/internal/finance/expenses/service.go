@@ -162,12 +162,27 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 	if !auth.Allowed(a.Role, a.Partner, auth.PermExpensesManage) {
 		return Expense{}, problem(http.StatusForbidden, "FORBIDDEN", "Your role does not allow this.", nil)
 	}
+	saved, err := s.write(ctx, a, id, in)
+	if err != nil {
+		return Expense{}, err
+	}
+	verb := "added"
+	if id != "" {
+		verb = "changed"
+	}
+	slog.InfoContext(ctx, fmt.Sprintf("Expense %s by %s: %s to %s", verb, a.Name, rupees(in.TotalPaise), in.VendorName), "expense", saved)
+	return s.Get(ctx, a, saved)
+}
+
+// write checks and saves an expense, with its split, bills and audit row, and answers its id. Save checks the
+// permission first; the recurring costs worker (11c) calls it as "Recurring" with the expense's cost and month.
+func (s *Service) write(ctx context.Context, a Actor, id string, in Input) (string, error) {
 	in, bad := clean(in, s.now())
 	if len(bad) > 0 {
-		return Expense{}, fieldsProblem(bad)
+		return "", fieldsProblem(bad)
 	}
 	if id != "" && !auth.IsUUID(id) {
-		return Expense{}, errNotFound
+		return "", errNotFound
 	}
 	saved := id
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
@@ -191,7 +206,8 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 			if set, err = q.PartnerSetForSave(ctx); err != nil {
 				return fmt.Errorf("read the partners: %w", err)
 			}
-			if in.PartnerRevision != int(set.Revision) {
+			// A recurring month splits by the shares of the day it is added (there is no share history).
+			if in.recurring == nil && in.PartnerRevision != int(set.Revision) {
 				return problem(http.StatusConflict, "PARTNERS_CHANGED", "The partners' shares changed, check the split.", nil)
 			}
 			rows, err := q.ActivePartners(ctx)
@@ -303,7 +319,8 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 				PaymentMode: in.PaymentMode, PaidBy: in.PaidBy, PaidByPartner: optional(in.PaidByPartner), TaxablePaise: in.TaxablePaise,
 				CgstPaise: in.CGSTPaise, SgstPaise: in.SGSTPaise, IgstPaise: in.IGSTPaise, CessPaise: in.CessPaise, TotalPaise: in.TotalPaise,
 				PlaceOfSupply: optional(in.PlaceOfSupply), ReverseCharge: in.ReverseCharge, InputCredit: credit, SplitMode: in.SplitMode,
-				PartnerRevision: set.Revision, Notes: in.Notes, CreatedBy: createdBy, ByName: a.Name, VendorID: optional(in.VendorID)})
+				PartnerRevision: set.Revision, Notes: in.Notes, CreatedBy: createdBy, ByName: a.Name, VendorID: optional(in.VendorID),
+				RecurringID: in.recurring.costID(), RecurringMonth: in.recurring.monthDay()})
 			if err != nil {
 				return fmt.Errorf("add expense: %w", err)
 			}
@@ -347,15 +364,7 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (Expen
 		return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: action, Entity: audit.EntityExpense, EntityID: saved,
 			Before: prev, After: auditOf(after)})
 	})
-	if err != nil {
-		return Expense{}, err
-	}
-	verb := "added"
-	if id != "" {
-		verb = "changed"
-	}
-	slog.InfoContext(ctx, fmt.Sprintf("Expense %s by %s: %s to %s", verb, a.Name, rupees(in.TotalPaise), in.VendorName), "expense", saved)
-	return s.Get(ctx, a, saved)
+	return saved, err
 }
 
 // Delete marks an expense deleted with a reason: it leaves the balances and stays in the audit log, never removed.
