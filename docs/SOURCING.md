@@ -41,6 +41,14 @@ Permissions `purchases.view` (owner, admin, finance, operations) and `purchases.
 - **Locks:** a batch, then its order, then sizes in one fixed order; Receive takes the order, then sizes in the same fixed order, so two saves never wait on each other.
 - **Code:** migration `00076_purchase_receipts.sql` (`finance.purchase_order_receipts`, append only, tied to the order's line, unique per save key and per batch); `internal/finance/purchases/states.go` (Order, Cancel, CloseShort, Receive); `catalog.ReceiveIn` (`internal/catalog/stock.go`); `internal/catalog/batch_po.go`; routes `POST /v1/purchase-orders/{id}/receive` (key, lines, over) and `/close-short`; screens `po-receive.tsx`, `po-sheet.tsx`. Audit `purchase_order.received`, `.closed_short`. Tests: `TestPurchaseReceivingHTTP`, `purchase-orders-view.test.tsx`.
 
+## 12b2 Money on an order and landed cost (built 6 Dec 2026)
+
+- **An expense names the order it pays** (the expense form, under "Purchase order it pays"): the goods (an advance, the balance, any number of them) or freight and packing (the courier, the boxes). Expenses stay the one record of money paid; nothing is typed twice. Only people who see purchase orders (owners, admins, finance, operations) choose it; a partner without that right reads "Pays PO-0042, freight and packing" and a save from them keeps the stored link. A cancelled order cannot be chosen; one cancelled after it was chosen stays on the expense.
+- **The order shows what was paid** (owners, admins, finance, who see prices): the goods paid with GST against the order's value before GST, and freight and packing before GST, with a link to each expense. A deleted expense leaves at once.
+- **Landed cost a piece** on each line: the price a piece plus freight and packing spread by line value over the pieces in (the pieces ordered until any come in); the last line takes the rounding paise. Freight counts its taxable value when its GST can be claimed back (input credit eligible, the seller's GSTIN on it, not marked blocked), else its whole total. Landed cost stays on the order and never feeds the product's purchase cost (it would count twice).
+- **A batch with an order costs what its order does:** the batch page reads the order's value, and Go ahead refuses a typed cost ("This batch's cost comes from PO-0007.").
+- **Code:** migration `00077_expense_purchase_orders.sql` (`purchase_order_id`, `purchase_part`, both or neither); queries `ExpensePurchasePicks`, `PurchaseOrderState`, `PurchaseOrderExpenses` in `finance_purchases.sql`; `landedCost` in `internal/finance/purchases/types.go`; the link in `internal/finance/expenses/service.go`; screens `expense-purchase.tsx`, `po-sheet.tsx` (`POMoney`), `batch-action-dialog.tsx`. Tests: `TestLandedCost`, `TestPurchaseMoneyHTTP`. `expense-sheet.tsx` is at 504 lines: split at its next change.
+
 ## Next
 
-12b2 money on an order (linked expenses) and landed cost, 12c running low, 12d BIS licences, 12e the team board.
+12c running low, 12d BIS licences, 12e the team board.
