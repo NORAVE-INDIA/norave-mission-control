@@ -432,3 +432,63 @@ func TestPurchaseMoneyHTTP(t *testing.T) {
 		t.Errorf("Go ahead takes no second cost: %d %s", r.code, r.body)
 	}
 }
+
+// TestRunningLowHTTP: ready to ship sizes at or under their low stock line, with what is on order, the maker of the last
+// order and how many more bring each back above the line (12c). Finance sees prices and may order; operations see the
+// list without prices; an editor is refused.
+func TestRunningLowHTTP(t *testing.T) {
+	c := newCatEnv(t)
+	belt := c.newProduct("low belt", c.skuPrefix("LOW"))
+	c.generate(belt, []string{"30", "32"}, nil)
+	ids, _ := c.variantIDs(belt)
+	vendor := c.finance.b.post("/v1/vendors", map[string]any{"name": c.name("Low Tannery")})
+	mustCode(t, "vendor", vendor, 201, "")
+	t.Cleanup(func() {
+		bg := context.Background()
+		for _, q := range []string{
+			`UPDATE finance.purchase_orders SET state = 'draft' WHERE vendor_id IN (SELECT id FROM finance.vendors WHERE name LIKE $1)`,
+			`DELETE FROM finance.purchase_order_lines WHERE po_id IN (SELECT p.id FROM finance.purchase_orders p JOIN finance.vendors v ON v.id = p.vendor_id WHERE v.name LIKE $1)`,
+			`DELETE FROM finance.purchase_orders WHERE vendor_id IN (SELECT id FROM finance.vendors WHERE name LIKE $1)`,
+			`DELETE FROM finance.vendors WHERE name LIKE $1`,
+		} {
+			if _, err := c.e.mig.Exec(bg, q, c.e.prefix+"%"); err != nil {
+				t.Errorf("cleanup: %v", err)
+			}
+		}
+	})
+	c.e.exec(`UPDATE catalog.products SET sell_state = 'ready' WHERE id = $1::uuid`, belt)
+	for _, id := range ids {
+		mustCode(t, "line", c.owner.b.patch("/v1/variants/"+id, map[string]any{"low_stock_threshold": 3}), 200, "")
+	}
+	mustCode(t, "one left", c.adjust(ids[0], "add", 1, "restock", "Opening stock"), 200, "")
+	mustCode(t, "plenty", c.adjust(ids[1], "add", 10, "restock", "Opening stock"), 200, "")
+	made := c.finance.b.post("/v1/purchase-orders", map[string]any{"version": 0, "vendor_id": vendor.str("id"), "expected_on": c.day(10),
+		"lines": []map[string]any{{"variant_id": ids[0], "quantity": 2, "price_paise": 45000}}})
+	mustCode(t, "make", made, 201, "")
+	mustCode(t, "order", c.finance.b.post("/v1/purchase-orders/"+made.str("id")+"/order", map[string]any{"version": 1}), 200, "")
+
+	find := func(r *resp, id string) map[string]any {
+		for _, x := range r.arr("items") {
+			if m := x.(map[string]any); m["variant_id"] == id {
+				return m
+			}
+		}
+		return nil
+	}
+	fin := c.finance.b.get("/v1/purchase-orders/running-low")
+	mustCode(t, "finance reads", fin, 200, "")
+	low := find(fin, ids[0])
+	if low == nil || low["available"] != 1.0 || low["line"] != 3.0 || low["on_order"] != 2.0 || low["suggest"] != 1.0 ||
+		low["vendor_id"] != vendor.str("id") || low["start_price_paise"] != 45000.0 || fin.json["can_order"] != true {
+		t.Errorf("the size running low: %v (can order %v)", low, fin.json["can_order"])
+	}
+	if find(fin, ids[1]) != nil {
+		t.Errorf("a size above its line is not listed")
+	}
+	ops := c.ops.b.get("/v1/purchase-orders/running-low")
+	mustCode(t, "operations read", ops, 200, "")
+	if o := find(ops, ids[0]); o == nil || o["start_price_paise"] != nil || ops.json["can_order"] != false {
+		t.Errorf("operations see no prices and order none: %s", ops.body)
+	}
+	mustCode(t, "an editor is refused", c.editor.b.get("/v1/purchase-orders/running-low"), 403, "")
+}

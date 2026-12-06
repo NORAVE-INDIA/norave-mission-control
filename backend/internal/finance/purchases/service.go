@@ -91,6 +91,29 @@ func day(s string) pgtype.Date {
 
 var likeEscape = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
+// RunningLow answers the ready to ship sizes at or under their low stock line (12c), with what is on order and how many
+// more would bring each back above it. People who see purchase orders read it; prices only with costs.view.
+func (s *Service) RunningLow(ctx context.Context, a Actor) (RunningLow, error) {
+	if !mayView(a) {
+		return RunningLow{}, problem(http.StatusForbidden, "FORBIDDEN", "Your role does not allow this.", nil)
+	}
+	rows, err := s.q.RunningLow(ctx)
+	if err != nil {
+		return RunningLow{}, fmt.Errorf("read the sizes running low: %w", err)
+	}
+	out := RunningLow{Items: make([]LowSize, 0, len(rows)), CanOrder: mayManage(a)}
+	for _, r := range rows {
+		z := LowSize{VariantID: r.VariantID, ProductID: r.ProductID, ProductName: r.ProductName, SKU: r.Sku, Size: r.Size, Colour: r.Colour,
+			Available: int(r.Available), Line: int(r.Line), Sold30: int(r.Sold30), OnOrder: int(r.OnOrder),
+			Suggest: suggest(int(r.Available), int(r.Line), int(r.OnOrder)), VendorID: r.VendorID, VendorName: r.VendorName}
+		if r.StartPrice >= 0 {
+			z.StartPricePaise = shown(a, r.StartPrice)
+		}
+		out.Items = append(out.Items, z)
+	}
+	return out, nil
+}
+
 // List answers a page of POs, newest first. Operations see quantities and days, never prices.
 func (s *Service) List(ctx context.Context, a Actor, f Filter) (List, error) {
 	if !mayView(a) {

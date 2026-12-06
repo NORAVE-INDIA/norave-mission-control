@@ -32,6 +32,13 @@ func Routes(r chi.Router, s *Service) {
 		out, err := s.List(ctx, actorOf(r), Filter{State: q.Get("state"), VendorID: q.Get("vendor"), Q: q.Get("q"), Page: page, Size: size})
 		reply(w, r, http.StatusOK, out, err)
 	})
+	// The sizes running low (12c); a static path, matched before /purchase-orders/{id}.
+	view.Get("/purchase-orders/running-low", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.RunningLow(ctx, actorOf(r))
+		reply(w, r, http.StatusOK, out, err)
+	})
 	// What the sheet picks from; a static path, matched before /purchase-orders/{id}.
 	manage.Get("/purchase-orders/form", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)

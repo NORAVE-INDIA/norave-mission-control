@@ -323,3 +323,36 @@ func landedCost(prices []int64, pieces []int, extras int64) []int64 {
 	}
 	return out
 }
+
+// LowSize is a ready to ship size at or under its low stock line (12c).
+type LowSize struct {
+	VariantID   string `json:"variant_id"`
+	ProductID   string `json:"product_id"`
+	ProductName string `json:"product_name"`
+	SKU         string `json:"sku"`
+	Size        string `json:"size"`
+	Colour      string `json:"colour"`
+	// Available is what is free to sell now; Line is the size's low stock line, the one the store's "few left" uses.
+	Available int `json:"available"`
+	Line      int `json:"line"`
+	Sold30    int `json:"sold_30"`
+	OnOrder   int `json:"on_order"`
+	// Suggest is how many more bring it back above its line once what is on order is in; 0 when that already does.
+	Suggest int `json:"suggest"`
+	// The maker of its last order (else of its purchase cost), when that vendor is on; empty otherwise.
+	VendorID   string `json:"vendor_id"`
+	VendorName string `json:"vendor_name"`
+	// The price a new line starts at, only for people who see prices; nil when none is known.
+	StartPricePaise *int64 `json:"start_price_paise"`
+}
+
+// RunningLow is every size running low, one maker's together, and whether this person may order more.
+type RunningLow struct {
+	Items    []LowSize `json:"items"`
+	CanOrder bool      `json:"can_order"`
+}
+
+// suggest is how many pieces bring a size back above its line once what is on order comes in, never below 0.
+func suggest(available, line, onOrder int) int {
+	return max(line+1-available-onOrder, 0)
+}

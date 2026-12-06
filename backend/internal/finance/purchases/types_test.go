@@ -98,3 +98,17 @@ func TestLandedCost(t *testing.T) {
 		}
 	}
 }
+
+func TestSuggest(t *testing.T) {
+	for _, c := range []struct{ available, line, onOrder, want int }{
+		{0, 0, 0, 1},  // sold out with no line: one brings it back
+		{2, 5, 0, 4},  // two left under a line of five: four more make six
+		{2, 5, 3, 1},  // three on order: one more
+		{2, 5, 10, 0}, // what is on order already covers it
+		{5, 5, 0, 1},  // at the line exactly
+	} {
+		if got := suggest(c.available, c.line, c.onOrder); got != c.want {
+			t.Errorf("suggest(%d, %d, %d) = %d, want %d", c.available, c.line, c.onOrder, got, c.want)
+		}
+	}
+}
