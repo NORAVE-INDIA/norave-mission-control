@@ -20,7 +20,7 @@ const qrPath = (address: string, format: "svg" | "png") => `/v1/tools/qr?address
 export function QrMaker() {
   const storeHost = new URL(env.NEXT_PUBLIC_STORE_URL).host;
   const [address, setAddress] = useState("");
-  const [made, setMade] = useState<{ address: string; url: string } | null>(null);
+  const [made, setMade] = useState<{ address: string; shown: string; url: string } | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<"make" | "png" | "svg" | null>(null);
   const previewId = useId();
@@ -39,7 +39,9 @@ export function QrMaker() {
       const url = URL.createObjectURL(file.blob);
       if (shown.current) URL.revokeObjectURL(shown.current);
       shown.current = url;
-      setMade({ address: address.trim(), url });
+      const typed = address.trim();
+      // Shown as the place the code opens, so a lone "/" reads as the store's home.
+      setMade({ address: typed, shown: typed.startsWith("/") ? storeHost + typed : typed.replace(/^https?:\/\//, ""), url });
     } catch (e) {
       setError(e);
     } finally {
@@ -107,7 +109,7 @@ export function QrMaker() {
           ) : made ? (
             // A made file in memory, shown as it will print: next/image has nothing to resize here.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={made.url} alt={`QR code for ${made.address}`} width={176} height={176} className="size-44 border border-border bg-white" />
+            <img src={made.url} alt={`QR code for ${made.shown}`} width={176} height={176} className="size-44 border border-border bg-white" />
           ) : (
             <div className="grid size-44 place-items-center border border-dashed border-border text-center text-xs text-muted-foreground">
               <span className="px-4">The code shows here</span>
@@ -115,8 +117,8 @@ export function QrMaker() {
           )}
           {made ? (
             <>
-              <figcaption id={previewId} className="max-w-44 truncate text-xs text-muted-foreground" title={made.address}>
-                {made.address}
+              <figcaption id={previewId} className="max-w-44 truncate text-xs text-muted-foreground" title={made.shown}>
+                {made.shown}
               </figcaption>
               <div className="flex gap-2">
                 <Button type="button" variant="outline" className="h-11 gap-2 px-3 sm:h-9" disabled={busy !== null} onClick={() => void save("png")}>

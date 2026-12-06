@@ -18,7 +18,7 @@ describe("the QR code maker", () => {
     render(<QrMaker />);
     await user.type(screen.getByLabelText("Store address"), "/collections/hats");
     await user.click(screen.getByRole("button", { name: "Make code" }));
-    expect(await screen.findByRole("img", { name: "QR code for /collections/hats" })).toHaveAttribute("src", "blob:qr");
+    expect(await screen.findByRole("img", { name: /^QR code for .+\/collections\/hats$/ })).toHaveAttribute("src", "blob:qr");
     expect(calls[0].url).toContain("/v1/tools/qr?address=%2Fcollections%2Fhats&format=svg");
     expect(screen.getByRole("button", { name: "PNG" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "SVG" })).toBeEnabled();
