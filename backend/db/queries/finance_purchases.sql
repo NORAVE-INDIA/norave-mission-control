@@ -19,7 +19,7 @@ WHERE (sqlc.arg(state)::text = '' OR p.state = sqlc.arg(state)::text)
        OR EXISTS (SELECT 1 FROM finance.purchase_order_lines l JOIN catalog.variants vr ON vr.id = l.variant_id
                   JOIN catalog.products lp ON lp.id = vr.product_id
                   WHERE l.po_id = p.id AND lp.name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'))
-ORDER BY p.created_at DESC
+ORDER BY p.created_at DESC, p.id DESC
 LIMIT sqlc.arg(lim)::int OFFSET sqlc.arg(off)::int;
 
 -- name: CountPurchaseOrders :one
@@ -109,7 +109,8 @@ FROM catalog.variants vr
 JOIN catalog.products pr ON pr.id = vr.product_id
 WHERE pr.deleted_at IS NULL
   AND ((vr.status = 'active' AND pr.status <> 'archived') OR vr.id = ANY(sqlc.arg(also)::uuid[]))
--- The sizes asked for come first, so the limit never drops a draft's own line.
+-- The sizes asked for come first, so the limit never drops a draft's own line. shortcut: at most 2000 sizes offered;
+-- a few hundred today, search the sizes instead when the catalogue passes that.
 ORDER BY (vr.id = ANY(sqlc.arg(also)::uuid[])) DESC, pr.name, vr.position, vr.sku
 LIMIT 2000;
 

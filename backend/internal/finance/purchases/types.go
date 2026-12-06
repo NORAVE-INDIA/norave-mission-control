@@ -202,8 +202,9 @@ func late(state, expectedOn string, now time.Time) bool {
 }
 
 // clean checks a typed PO and returns it tidied, with the problem per field. The vendor, the batch and the sizes are
-// checked against the database in the service.
-func clean(in Input, now time.Time) (Input, map[string]string) {
+// checked against the database in the service. kept is the ready day a draft already had: a day gone by is refused only
+// when it is newly typed, so a draft left a while still saves (ordering asks for a day to come).
+func clean(in Input, kept string, now time.Time) (Input, map[string]string) {
 	bad := map[string]string{}
 	out := in
 	out.VendorID = strings.TrimSpace(strings.ToLower(in.VendorID))
@@ -220,7 +221,7 @@ func clean(in Input, now time.Time) (Input, map[string]string) {
 		switch {
 		case err != nil:
 			bad["expected_on"] = "Choose the day the maker said it will be ready."
-		case d.Before(today(now)):
+		case d.Before(today(now)) && in.ExpectedOn != kept:
 			bad["expected_on"] = "That day has gone by. Choose the day the maker says now."
 		}
 	}

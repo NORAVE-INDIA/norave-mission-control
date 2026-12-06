@@ -225,12 +225,18 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (PO, e
 	if !mayManage(a) {
 		return PO{}, errNoManage
 	}
-	in, bad := clean(in, s.now())
-	if len(bad) > 0 {
-		return PO{}, fieldsProblem(bad)
-	}
 	if id != "" && !auth.IsUUID(id) {
 		return PO{}, errNotFound
+	}
+	kept := ""
+	if id != "" {
+		if r, err := s.q.GetPurchaseOrder(ctx, id); err == nil {
+			kept = r.ExpectedOn
+		}
+	}
+	in, bad := clean(in, kept, s.now())
+	if len(bad) > 0 {
+		return PO{}, fieldsProblem(bad)
 	}
 	saved, number := id, ""
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {

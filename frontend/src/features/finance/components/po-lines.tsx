@@ -88,20 +88,21 @@ type Props = {
   errors: Record<string, string>;
   prices: boolean;
   disabled: boolean;
+  /** Adds lines. Changing and taking one off come by index, steady across renders, so typing redraws only its row. */
   onLines: (lines: DraftLine[]) => void;
+  onChangeLine: (index: number, next: DraftLine) => void;
+  onRemoveLine: (index: number) => void;
 };
 
 /**
  * The sizes on a purchase order (12a): add one from the list (or every size of the batch's product), type its pieces
  * and price a piece, take one off. A new line starts at the size's last PO price, else its purchase cost.
  */
-export function POLines({ lines, sizes, product, errors, prices, disabled, onLines }: Props) {
+export function POLines({ lines, sizes, product, errors, prices, disabled, onLines, onChangeLine, onRemoveLine }: Props) {
   const byId = new Map(sizes.map((z) => [z.variant_id, z]));
   const taken = new Set(lines.map((l) => l.variant_id));
   const offered = sizes.filter((z) => z.orderable && !taken.has(z.variant_id) && (!product || z.product_id === product));
   const lineOf = (z: POSize): DraftLine => ({ variant_id: z.variant_id, quantity: "", price: z.start_price_paise });
-  const change = (i: number, next: DraftLine) => onLines(lines.map((l, j) => (j === i ? next : l)));
-  const remove = (i: number) => onLines(lines.filter((_, j) => j !== i));
   const pieces = lines.reduce((n, l) => n + piecesOf(l.quantity), 0);
   const value = lines.reduce((n, l) => n + piecesOf(l.quantity) * (l.price ?? 0), 0);
 
@@ -117,7 +118,7 @@ export function POLines({ lines, sizes, product, errors, prices, disabled, onLin
       {lines.length > 0 ? (
         <ul aria-label="Sizes on the order">
           {lines.map((l, i) => (
-            <LineRow key={l.variant_id} line={l} size={byId.get(l.variant_id)} index={i} error={errors[`lines.${i}`]} prices={prices} disabled={disabled} onChange={change} onRemove={remove} />
+            <LineRow key={l.variant_id} line={l} size={byId.get(l.variant_id)} index={i} error={errors[`lines.${i}`]} prices={prices} disabled={disabled} onChange={onChangeLine} onRemove={onRemoveLine} />
           ))}
         </ul>
       ) : null}

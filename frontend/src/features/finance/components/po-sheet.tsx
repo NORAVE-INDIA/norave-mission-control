@@ -1,7 +1,7 @@
 "use client";
 
 import { Ban, Send } from "lucide-react";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DateField, dayLabel, todayIst } from "@/components/shared/date-field";
@@ -14,6 +14,7 @@ import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useSession } from "@/features/auth/components/session-provider";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import { formatDateIst } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -61,7 +62,7 @@ function POSummary({ po }: { po: PO }) {
             {po.late ? <Badge variant="destructive">Late</Badge> : null}
           </span>
         </Fact>
-        {po.ordered_at ? <Fact label="Ordered">{`${dayLabel(po.ordered_at.slice(0, 10))} by ${po.ordered_by_name}`}</Fact> : null}
+        {po.ordered_at ? <Fact label="Ordered">{`${formatDateIst(new Date(po.ordered_at))} by ${po.ordered_by_name}`}</Fact> : null}
         {po.end_reason ? <Fact label={po.state === "cancelled" ? "Cancelled" : "Closed short"}>{`${po.end_reason} (${po.ended_by_name})`}</Fact> : null}
         {po.note ? <Fact label="Note">{po.note}</Fact> : null}
       </dl>
@@ -95,15 +96,27 @@ function POSummary({ po }: { po: PO }) {
   );
 }
 
-type FieldsProps = { draft: Draft; form: POForm; po: PO | null; fields: Record<string, string>; disabled: boolean; set: <K extends keyof Draft>(k: K, v: Draft[K]) => void };
+type FieldsProps = {
+  draft: Draft;
+  form: POForm;
+  po: PO | null;
+  fields: Record<string, string>;
+  disabled: boolean;
+  set: <K extends keyof Draft>(k: K, v: Draft[K]) => void;
+  onChangeLine: (index: number, next: DraftLine) => void;
+  onRemoveLine: (index: number) => void;
+};
 
 /** A draft's fields: the vendor, the batch it fills, the day it will be ready, the sizes and a note. */
-function DraftFields({ draft, form, po, fields, disabled, set }: FieldsProps) {
+function DraftFields({ draft, form, po, fields, disabled, set, onChangeLine, onRemoveLine }: FieldsProps) {
   const vendors = form.vendors.map((v) => ({ value: v.id, label: v.name }));
   if (po && !vendors.some((v) => v.value === po.vendor_id)) vendors.push({ value: po.vendor_id, label: po.vendor_name, description: "Switched off since" } as (typeof vendors)[number]);
   const batches = [{ value: "", label: "None, stock to sell" }, ...form.batches.map((b) => ({ value: b.id, label: b.label }))];
   if (po?.batch_id && !batches.some((b) => b.value === po.batch_id)) batches.push({ value: po.batch_id, label: po.batch_label });
   const product = form.batches.find((b) => b.id === draft.batch_id)?.product_id ?? "";
+  // Sizes of another product than the batch's, said at once rather than refused line by line on saving.
+  const productOf = new Map(form.sizes.map((z) => [z.variant_id, z.product_id]));
+  const others = product ? draft.lines.filter((l) => productOf.get(l.variant_id) !== product) : [];
   return (
     <fieldset disabled={disabled} className="grid gap-5 p-4 sm:p-5">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -112,13 +125,21 @@ function DraftFields({ draft, form, po, fields, disabled, set }: FieldsProps) {
         </FormField>
         <FormField id="po-batch" label="Batch it fills" error={fields.batch_id} hint="A pre-order batch takes that product's sizes only.">
           <PxSelect id="po-batch" value={draft.batch_id} onChange={(v) => set("batch_id", v)} items={batches} invalid={Boolean(fields.batch_id)} className="h-11 sm:h-9" />
+          {others.length > 0 ? (
+            <span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-danger">
+              {others.length === 1 ? "1 size on the order is" : `${others.length} sizes on the order are`} not this batch&apos;s product.
+              <Button type="button" variant="link" className="h-11 px-0 text-xs sm:h-9" onClick={() => set("lines", draft.lines.filter((l) => productOf.get(l.variant_id) === product))}>
+                Take them off
+              </Button>
+            </span>
+          ) : null}
         </FormField>
       </div>
       <FormField id="po-ready" label="Ready by" error={fields.expected_on} hint="The day the maker said it will be ready. Needed to order.">
         <DateField id="po-ready" label="Ready by" value={draft.expected_on} min={todayIst()} clearable placeholder="Not given yet" onChange={(v) => set("expected_on", v)} invalid={Boolean(fields.expected_on)} />
       </FormField>
       <div className="border-t border-border pt-4">
-        <POLines lines={draft.lines} sizes={form.sizes} product={product} errors={fields} prices disabled={disabled} onLines={(l) => set("lines", l)} />
+        <POLines lines={draft.lines} sizes={form.sizes} product={product} errors={fields} prices disabled={disabled} onLines={(l) => set("lines", l)} onChangeLine={onChangeLine} onRemoveLine={onRemoveLine} />
       </div>
       <FormField id="po-note" label="Note for the team" error={fields.note}>
         <Textarea {...fieldProps("po-note", fields.note)} value={draft.note} maxLength={500} rows={2} onChange={(e) => set("note", e.target.value)} />
@@ -173,12 +194,31 @@ export function POSheet({ po, onClose, onDone }: Props) {
   const busy = save.isPending || act.isPending;
   const err = (save.error ?? act.error) instanceof ApiError ? ((save.error ?? act.error) as ApiError) : null;
   const fields = { ...own, ...(err?.fields ?? {}) };
-  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
+  const { reset: resetSave } = save;
+  const { reset: resetAct } = act;
+  const clear = useCallback(() => {
     setOwn({});
-    if (save.error) save.reset();
-    if (act.error) act.reset();
+    resetSave();
+    resetAct();
+  }, [resetSave, resetAct]);
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
+    clear();
     setDraft((d) => ({ ...d, [k]: v }));
   };
+  const changeLine = useCallback(
+    (i: number, next: DraftLine) => {
+      clear();
+      setDraft((d) => ({ ...d, lines: d.lines.map((l, j) => (j === i ? next : l)) }));
+    },
+    [clear],
+  );
+  const removeLine = useCallback(
+    (i: number) => {
+      clear();
+      setDraft((d) => ({ ...d, lines: d.lines.filter((_, j) => j !== i) }));
+    },
+    [clear],
+  );
 
   const body = (): POInput => ({
     version,
@@ -193,8 +233,14 @@ export function POSheet({ po, onClose, onDone }: Props) {
     window.setTimeout(() => body_.current?.querySelector('[aria-invalid="true"], [role="alert"]')?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
   const submit = async (andOrder: boolean) => {
     if (sending.current) return;
-    if (andOrder && !draft.expected_on) {
-      setOwn({ expected_on: "Give the day the maker said it will be ready before ordering." });
+    // A line with no price is never saved at ₹0 by accident (it would also start the next order of that size at ₹0).
+    const mine: Record<string, string> = {};
+    draft.lines.forEach((l, i) => {
+      if (l.price === null) mine[`lines.${i}`] = "Give the price a piece before GST, or 0.";
+    });
+    if (andOrder && !draft.expected_on) mine.expected_on = "Give the day the maker said it will be ready before ordering.";
+    if (Object.keys(mine).length > 0) {
+      setOwn(mine);
       showProblem();
       return;
     }
@@ -267,7 +313,7 @@ export function POSheet({ po, onClose, onDone }: Props) {
       ) : null}
       {editable ? (
         form.data ? (
-          <DraftFields draft={draft} form={form.data} po={po} fields={fields} disabled={busy} set={set} />
+          <DraftFields draft={draft} form={form.data} po={po} fields={fields} disabled={busy} set={set} onChangeLine={changeLine} onRemoveLine={removeLine} />
         ) : form.error ? (
           <p role="alert" className="p-4 text-sm text-danger sm:p-5">
             {errorMessage(form.error)}

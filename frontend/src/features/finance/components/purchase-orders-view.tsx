@@ -1,7 +1,7 @@
 "use client";
 
 import { ClipboardList, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 
 import { dayLabel } from "@/components/shared/date-field";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
@@ -67,9 +67,9 @@ function columnsFor(amounts: boolean): Column<PORow>[] {
 }
 
 /** A PO on a phone: the whole card opens it. */
-function POCard({ row, onOpen }: { row: PORow; onOpen: () => void }) {
+const POCard = memo(function POCard({ row, onOpen }: { row: PORow; onOpen: (id: string) => void }) {
   return (
-    <button type="button" onClick={onOpen} className="grid w-full gap-1 text-left">
+    <button type="button" onClick={() => onOpen(row.id)} className="grid w-full gap-1 text-left">
       <span className="flex items-baseline justify-between gap-3">
         <span className="inline-flex min-w-0 items-center gap-2 text-sm text-foreground">
           <span className="tabular-nums">{row.number}</span>
@@ -84,7 +84,7 @@ function POCard({ row, onOpen }: { row: PORow; onOpen: () => void }) {
       <StateBadge r={row} />
     </button>
   );
-}
+});
 
 /** The page while it loads, in the shape it will have. */
 export function PurchaseOrdersSkeleton() {
@@ -144,7 +144,7 @@ export function PurchaseOrdersView() {
   const list = usePurchaseOrders({ state, q, page, size });
   const [making, setMaking] = useState(0);
   const [notice, showNotice] = useTransientMessage(6000);
-  const setOpen = (id: string | null) => go({ po: id ?? "" });
+  const setOpen = useCallback((id: string | null) => go({ po: id ?? "" }), [go]);
   const data = list.data;
   const pastEnd = data !== undefined && !list.isPlaceholderData && data.items.length === 0 && data.total > 0 && page > 1;
   useEffect(() => {
@@ -204,7 +204,7 @@ export function PurchaseOrdersView() {
         </div>
       ) : (
         <div className={cn("transition-opacity duration-150", list.isPlaceholderData && "opacity-60")}>
-          <EntityTable label="Purchase orders" columns={columnsFor(list.data.amounts)} rows={list.data.items} rowKey={(r) => r.id} onRowClick={(r) => setOpen(r.id)} renderCard={(r) => <POCard row={r} onOpen={() => setOpen(r.id)} />} />
+          <EntityTable label="Purchase orders" columns={columnsFor(list.data.amounts)} rows={list.data.items} rowKey={(r) => r.id} onRowClick={(r) => setOpen(r.id)} renderCard={(r) => <POCard row={r} onOpen={setOpen} />} />
           <Pagination page={page} size={size} total={list.data.total} onPageChange={(p) => go({ page: String(p) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
         </div>
       )}

@@ -45,7 +45,7 @@ func TestLate(t *testing.T) {
 func TestClean(t *testing.T) {
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, gst.IST)
 	ok := Input{VendorID: vendor, ExpectedOn: "2026-12-20", Note: "  first run  ", Lines: []LineInput{{VariantID: sizeA, Quantity: 24, PricePaise: 45000}}}
-	if out, bad := clean(ok, now); len(bad) > 0 || out.Note != "first run" {
+	if out, bad := clean(ok, "", now); len(bad) > 0 || out.Note != "first run" {
 		t.Fatalf("a good PO: %v %q", bad, out.Note)
 	}
 	for _, c := range []struct {
@@ -61,12 +61,16 @@ func TestClean(t *testing.T) {
 		{"a price below zero", Input{VendorID: vendor, Lines: []LineInput{{VariantID: sizeB, Quantity: 1, PricePaise: -1}}}, "lines.0"},
 		{"a bad batch", Input{VendorID: vendor, BatchID: "batch-3", Lines: ok.Lines}, "batch_id"},
 	} {
-		if _, bad := clean(c.in, now); bad[c.field] == "" {
+		if _, bad := clean(c.in, "", now); bad[c.field] == "" {
 			t.Errorf("%s: no problem on %s (%v)", c.name, c.field, bad)
 		}
 	}
+	// A draft's own day, gone by since, still saves.
+	if _, bad := clean(Input{VendorID: vendor, ExpectedOn: "2026-12-01", Lines: ok.Lines}, "2026-12-01", now); len(bad) > 0 {
+		t.Errorf("a draft's own past day refused: %v", bad)
+	}
 	// Today is fine: the maker may say it is ready today.
-	if _, bad := clean(Input{VendorID: vendor, ExpectedOn: "2026-12-06", Lines: ok.Lines}, now); len(bad) > 0 {
+	if _, bad := clean(Input{VendorID: vendor, ExpectedOn: "2026-12-06", Lines: ok.Lines}, "", now); len(bad) > 0 {
 		t.Errorf("today refused: %v", bad)
 	}
 }

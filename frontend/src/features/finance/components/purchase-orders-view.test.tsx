@@ -59,4 +59,16 @@ describe("Purchase orders", () => {
     expect(await screen.findByText("Give the day the maker said it will be ready before ordering.")).toBeInTheDocument();
     expect(calls.some((c) => c.init.method === "POST")).toBe(false);
   });
+
+  it("never saves a size with no price as ₹0 by accident", async () => {
+    perms = ["purchases.view", "purchases.manage"];
+    const user = userEvent.setup();
+    const { calls } = stubApi([() => [200, { ...form, sizes: [{ ...form.sizes[0], start_price_paise: null }] }]]);
+    show(<POSheet po={null} onClose={vi.fn()} onDone={vi.fn()} />);
+    await user.click(await screen.findByRole("combobox", { name: "Add a size" }));
+    await user.click(await screen.findByRole("option", { name: /Ranch Hat, M/ }));
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByText("Give the price a piece before GST, or 0.")).toBeInTheDocument();
+    expect(calls.some((c) => c.init.method === "POST")).toBe(false);
+  });
 });

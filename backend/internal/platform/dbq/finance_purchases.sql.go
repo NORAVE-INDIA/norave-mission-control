@@ -232,7 +232,7 @@ WHERE ($1::text = '' OR p.state = $1::text)
        OR EXISTS (SELECT 1 FROM finance.purchase_order_lines l JOIN catalog.variants vr ON vr.id = l.variant_id
                   JOIN catalog.products lp ON lp.id = vr.product_id
                   WHERE l.po_id = p.id AND lp.name ILIKE '%' || $5::text || '%' ESCAPE '\'))
-ORDER BY p.created_at DESC
+ORDER BY p.created_at DESC, p.id DESC
 LIMIT $7::int OFFSET $6::int
 `
 
@@ -564,7 +564,8 @@ type PurchaseSizesRow struct {
 // Every size a PO may order (active sizes of products not deleted or archived, plus the ones asked for by id, such as a
 // draft's own lines since archived), with the price a new line starts at: the size's last PO price, else its purchase
 // cost now (11b), else -1; and the vendor of that cost.
-// The sizes asked for come first, so the limit never drops a draft's own line.
+// The sizes asked for come first, so the limit never drops a draft's own line. shortcut: at most 2000 sizes offered;
+// a few hundred today, search the sizes instead when the catalogue passes that.
 func (q *Queries) PurchaseSizes(ctx context.Context, also []string) ([]PurchaseSizesRow, error) {
 	rows, err := q.db.Query(ctx, purchaseSizes, also)
 	if err != nil {
