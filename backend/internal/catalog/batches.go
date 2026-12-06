@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -525,7 +526,14 @@ func (s *Service) ArriveBatch(ctx context.Context, actor Actor, id string, versi
 			return 0, nil, nil, err
 		}
 		into := map[string]int{}
-		for vid, qty := range toStock {
+		// Sizes in one order, as Stock in and Receive lock them, so two saves never wait on each other.
+		vids := make([]string, 0, len(toStock))
+		for vid := range toStock {
+			vids = append(vids, vid)
+		}
+		slices.Sort(vids)
+		for _, vid := range vids {
+			qty := toStock[vid]
 			if _, err := q.ReceiveBatchStock(ctx, dbq.ReceiveBatchStockParams{BatchID: id, VariantID: vid, Quantity: int32(qty), Actor: actor.Name}); err != nil { //nolint:gosec // bounded by arrivalStock
 				return 0, nil, nil, stockProblem(err)
 			}
@@ -539,7 +547,7 @@ func (s *Service) ArriveBatch(ctx context.Context, actor Actor, id string, versi
 		for _, a := range in {
 			good[a.VariantID] = a.Good
 		}
-		number, err := receiveBatchPO(ctx, q, actor, po, good)
+		number, err := receiveBatchPO(ctx, q, actor, po, good, b.DispatchBy)
 		after := map[string]any{"state": BatchReady, "into_stock": into}
 		if number != "" {
 			after["purchase_order"] = number

@@ -203,10 +203,18 @@ func (s *Service) Receive(ctx context.Context, a Actor, id string, in ReceiveInp
 		if lock.BatchID != "" {
 			return problem(http.StatusConflict, "BATCH_PO", "This order fills a batch, so its pieces come in with the batch's Arrived on Batches.", nil)
 		}
-		// The same save again (its answer was lost): nothing more is added.
+		// The same save again (its answer was lost): nothing more is added. Changed counts under the same save are never
+		// guessed at: the person checks what came in and saves the rest as a new count.
 		if prior, err := q.PurchaseReceiptsOfKey(ctx, dbq.PurchaseReceiptsOfKeyParams{PoID: id, RequestKey: key}); err != nil {
 			return fmt.Errorf("read the save's receipts: %w", err)
 		} else if len(prior) > 0 {
+			same := len(prior) == len(want)
+			for _, r := range prior {
+				same = same && want[r.VariantID] == int(r.Quantity)
+			}
+			if !same {
+				return problem(http.StatusConflict, "COUNT_CHANGED", "These pieces were already taken in by this count. Close it, check what came in, and receive only what is left.", nil)
+			}
 			return nil
 		}
 		if lock.State != StateOrdered {
@@ -252,10 +260,16 @@ func (s *Service) Receive(ctx context.Context, a Actor, id string, in ReceiveInp
 		actor := catalog.Actor{ID: a.ID, Name: a.Name, Role: a.Role}
 		came := make([]string, 0, len(ids))
 		for _, v := range ids {
-			if _, err := catalog.ReceiveIn(ctx, q, actor, v, want[v], "Received on "+number, key); err != nil {
+			_, replayed, err := catalog.ReceiveIn(ctx, q, actor, v, want[v], "Received on "+number, key)
+			if err != nil {
 				return err
 			}
-			if _, err := q.InsertPurchaseReceipt(ctx, dbq.InsertPurchaseReceiptParams{PoID: id, VariantID: v, Quantity: int32(want[v]), Source: "stock", //nolint:gosec // at most 10,000
+			// The key already added stock elsewhere (another order, or a Stock in): never a receipt without its pieces.
+			if replayed {
+				return problem(http.StatusConflict, "KEY_USED", "This count was already used. Close it and receive again.", nil)
+			}
+			qty := int32(want[v]) //nolint:gosec // checked to be at most 10,000 above
+			if _, err := q.InsertPurchaseReceipt(ctx, dbq.InsertPurchaseReceiptParams{PoID: id, VariantID: v, Quantity: qty, Source: "stock",
 				RequestKey: &key, ReceivedBy: by, ReceivedByName: a.Name}); err != nil {
 				return fmt.Errorf("record the receipt: %w", err)
 			}

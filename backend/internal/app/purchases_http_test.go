@@ -251,6 +251,7 @@ func TestPurchaseReceivingHTTP(t *testing.T) {
 		t.Errorf("the movement names the PO: %d", n)
 	}
 	mustCode(t, "the same save again", receive(c.ops, k1, false, m(ids[0], 4)), 200, "")
+	mustCode(t, "the same save with another count", receive(c.ops, k1, false, m(ids[0], 5)), 409, "COUNT_CHANGED")
 	if stock(ids[0]) != before+4 {
 		t.Errorf("a retried save adds nothing twice: stock %d", stock(ids[0]))
 	}
@@ -267,6 +268,8 @@ func TestPurchaseReceivingHTTP(t *testing.T) {
 	// Closed short: the rest is not coming.
 	short := ordered([]map[string]any{{"variant_id": ids[1], "quantity": 8, "price_paise": 40000}}, "")
 	sid := short.str("id")
+	// A count's key already used on another order never records pieces that did not come in.
+	mustCode(t, "a key used on another order", c.ops.b.post("/v1/purchase-orders/"+sid+"/receive", map[string]any{"key": k2, "lines": []any{m(ids[1], 6)}}), 409, "KEY_USED")
 	mustCode(t, "2 of 8 in", c.ops.b.post("/v1/purchase-orders/"+sid+"/receive", map[string]any{"key": randUUID(), "lines": []any{m(ids[1], 2)}}), 200, "")
 	ver := int(c.finance.b.get("/v1/purchase-orders/" + sid).num("version"))
 	mustCode(t, "operations close none", c.ops.b.post("/v1/purchase-orders/"+sid+"/close-short", map[string]any{"version": ver, "reason": "x"}), 403, "")

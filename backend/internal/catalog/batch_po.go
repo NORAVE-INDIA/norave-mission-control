@@ -40,14 +40,21 @@ func orderBatchPO(ctx context.Context, q *dbq.Queries, actor Actor, po *dbq.Lock
 	return fmt.Sprintf("PO-%04d", po.Number), nil
 }
 
-// receiveBatchPO records the batch's good pieces against its ordered purchase order, a receipt per size on the order,
-// and marks the order received: the batch's arrival is the order's. An order not sent, or already ended, is left.
-func receiveBatchPO(ctx context.Context, q *dbq.Queries, actor Actor, po *dbq.LockPurchaseOrderOfBatchRow, good map[string]int) (string, error) {
+// receiveBatchPO records the batch's good pieces against its purchase order, a receipt per size on the order, and marks
+// the order received: the batch's arrival is the order's. A draft made after the batch went ahead is sent first (the
+// pieces came, so it was ordered); an order already ended is left.
+func receiveBatchPO(ctx context.Context, q *dbq.Queries, actor Actor, po *dbq.LockPurchaseOrderOfBatchRow, good map[string]int, dispatch pgtype.Date) (string, error) {
 	if po == nil {
 		return "", nil
 	}
 	number := fmt.Sprintf("PO-%04d", po.Number)
-	if po.State != "ordered" {
+	switch po.State {
+	case "draft":
+		if _, err := orderBatchPO(ctx, q, actor, po, dispatch); err != nil {
+			return "", err
+		}
+	case "ordered":
+	default:
 		return number, nil
 	}
 	lines, err := q.PurchaseOrderLines(ctx, po.ID)

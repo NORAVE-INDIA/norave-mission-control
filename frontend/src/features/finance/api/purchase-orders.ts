@@ -182,8 +182,11 @@ export function useReceivePO() {
     mutationFn: ({ id, key, lines, over }: { id: string; key: string; lines: { variant_id: string; quantity: number }[]; over: boolean }) =>
       apiSend("POST", `/v1/purchase-orders/${encodeURIComponent(id)}/receive`, { key, lines, over }, poSchema),
     onSuccess: (x) => {
-      void qc.invalidateQueries({ queryKey: ["catalog", "products"] });
+      // Stock changed: every product and size screen reads again.
+      void qc.invalidateQueries({ queryKey: ["catalog"] });
       return settle(x);
     },
+    // Refused (counted already, or changed by someone): the order shows what came in now.
+    onError: (e, { id }) => (e instanceof ApiError && e.status === 409 ? qc.invalidateQueries({ queryKey: poKeys.detail(id) }) : undefined),
   });
 }
