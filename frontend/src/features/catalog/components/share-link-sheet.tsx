@@ -169,7 +169,7 @@ export function ShareLinkSheet({
               </span>
               <Switch checked={draft.gate} disabled={locked} onCheckedChange={(v) => set("gate", v)} />
             </label>
-            <WhenField label="Ends" value={draft.ends_at} onChange={(v) => set("ends_at", v)} error={fields.ends_at} />
+            <WhenField label="Ends" value={draft.ends_at} onChange={(v) => set("ends_at", v)} error={fields.ends_at} disabled={locked} />
             {save.error && (stale || Object.keys(fields).length === 0) ? (
               <p role="alert" className="text-sm text-danger">
                 {stale ? "Someone changed this link since it opened. Close it and open it again to see theirs." : errorMessage(save.error)}
