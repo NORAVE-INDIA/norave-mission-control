@@ -87,10 +87,12 @@ function GroupBlock({ g, canOrder, onOrderMore }: { g: Group; canOrder: boolean;
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="grid">
           <h2 className="text-xs tracking-[0.2em] text-muted-foreground uppercase">{title}</h2>
-          {!g.vendorName ? <p className="text-xs text-muted-foreground">No earlier order or purchase cost names an active maker. Choose one on the order.</p> : null}
+          {!g.vendorName ? (
+            <p className="text-xs text-muted-foreground">No earlier order or purchase cost names an active maker.{canOrder ? " Choose one on the order." : ""}</p>
+          ) : null}
         </div>
         {canOrder && needs ? (
-          <Button type="button" variant="outline" className="h-11 gap-2 sm:h-9" onClick={() => onOrderMore(orderMoreDraft(g))}>
+          <Button type="button" variant="outline" className="h-11 gap-2 sm:h-9" aria-label={`Order more, ${title}`} onClick={() => onOrderMore(orderMoreDraft(g))}>
             <PackagePlus aria-hidden strokeWidth={1.5} />
             Order more
           </Button>

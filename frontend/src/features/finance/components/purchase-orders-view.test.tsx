@@ -154,7 +154,7 @@ describe("Running low", () => {
     const table = await screen.findByRole("table", { name: "Running low, Agra Leather Works" });
     expect(within(table).getByText("1 more")).toBeInTheDocument();
     expect(within(table).getByText("Covered by what is on order")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Order more" }));
+    await user.click(screen.getByRole("button", { name: "Order more, Agra Leather Works" }));
     const sizes = await screen.findByRole("list", { name: "Sizes on the order" });
     expect(within(sizes).getAllByRole("listitem")).toHaveLength(1);
     expect(within(sizes).getByLabelText("Pieces")).toHaveValue("1");
@@ -170,6 +170,6 @@ describe("Running low", () => {
     show(<PurchaseOrdersView />);
     expect(await screen.findByText("What is on order covers these.")).toBeInTheDocument();
     expect(screen.getByText(/Owners, admins and finance order more\./)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Order more" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Order more/ })).toBeNull();
   });
 });
