@@ -169,6 +169,36 @@ func (s *Service) read(ctx context.Context, q *dbq.Queries, a Actor, id string) 
 		value += int64(l.Quantity) * l.PricePaise
 	}
 	p.ValuePaise = shown(a, value)
+	if !seesPrices(a) {
+		return p, nil
+	}
+	// What was paid against it, and the landed cost a piece with its freight and packing in (12b2).
+	paid, err := q.PurchaseOrderExpenses(ctx, id)
+	if err != nil {
+		return PO{}, fmt.Errorf("read the order's expenses: %w", err)
+	}
+	m := &Money{Expenses: make([]Paid, 0, len(paid))}
+	for _, e := range paid {
+		if e.Part == "goods" {
+			m.GoodsPaise += e.TotalPaise
+		} else {
+			m.ExtrasPaise += e.CostPaise
+		}
+		m.Expenses = append(m.Expenses, Paid{ID: e.ID, Day: e.ExpenseDate.Time.Format(time.DateOnly), VendorName: e.VendorName, Part: e.Part, TotalPaise: e.TotalPaise})
+	}
+	p.Money = m
+	prices := make([]int64, len(lines))
+	pieces := make([]int, len(lines))
+	for i, l := range lines {
+		prices[i] = l.PricePaise
+		pieces[i] = int(l.Quantity)
+		if p.Received > 0 {
+			pieces[i] = int(l.Received)
+		}
+	}
+	for i, c := range landedCost(prices, pieces, m.ExtrasPaise) {
+		p.Lines[i].LandedPaise = &c
+	}
 	return p, nil
 }
 

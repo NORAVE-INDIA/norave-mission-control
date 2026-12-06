@@ -74,3 +74,27 @@ func TestClean(t *testing.T) {
 		t.Errorf("today refused: %v", bad)
 	}
 }
+
+func TestLandedCost(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		prices []int64
+		pieces []int
+		extras int64
+		want   []int64
+	}{
+		{"no freight", []int64{50000, 40000}, []int{10, 5}, 0, []int64{50000, 40000}},
+		// ₹1,000 freight over ₹5,000 and ₹2,000 of goods: ₹714.28 and ₹285.72, a piece ₹71.43 and ₹57.14 more.
+		{"by value", []int64{50000, 40000}, []int{10, 5}, 100000, []int64{57143, 45714}},
+		{"no prices, by pieces", []int64{0, 0}, []int{3, 1}, 4000, []int64{1000, 1000}},
+		{"a size not in yet takes none", []int64{50000, 40000}, []int{10, 0}, 100000, []int64{60000, 40000}},
+	} {
+		got := landedCost(c.prices, c.pieces, c.extras)
+		for i := range got {
+			if got[i] != c.want[i] {
+				t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+				break
+			}
+		}
+	}
+}

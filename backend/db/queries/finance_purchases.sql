@@ -145,7 +145,9 @@ LIMIT 50;
 
 -- name: PurchaseOrderOfBatch :one
 -- The live PO a batch names on its page, with its vendor (Go ahead takes the maker from it).
-SELECT p.id::text AS id, p.number, p.state, v.name AS vendor_name FROM finance.purchase_orders p
+SELECT p.id::text AS id, p.number, p.state, v.name AS vendor_name,
+       (SELECT COALESCE(sum(l.quantity::bigint * l.price_paise), 0) FROM finance.purchase_order_lines l WHERE l.po_id = p.id)::bigint AS value_paise
+FROM finance.purchase_orders p
 JOIN finance.vendors v ON v.id = p.vendor_id
 WHERE p.batch_id = sqlc.arg(batch_id)::uuid AND p.state <> 'cancelled';
 
@@ -188,3 +190,24 @@ UPDATE finance.purchase_orders
 SET state = 'closed_short', end_reason = sqlc.arg(reason)::text, ended_at = now(), ended_by_name = sqlc.arg(by_name)::text,
     updated_by_name = sqlc.arg(by_name)::text, version = version + 1
 WHERE id = sqlc.arg(id)::uuid AND version = sqlc.arg(version)::int AND state = 'ordered';
+
+-- name: ExpensePurchasePicks :many
+-- The orders an expense may name (12b2), newest first: every one but the cancelled.
+SELECT p.id::text AS id, p.number, p.state, v.name AS vendor_name
+FROM finance.purchase_orders p
+JOIN finance.vendors v ON v.id = p.vendor_id
+WHERE p.state <> 'cancelled'
+ORDER BY p.created_at DESC
+LIMIT 200;
+
+-- name: PurchaseOrderState :one
+SELECT state FROM finance.purchase_orders WHERE id = sqlc.arg(id)::uuid;
+
+-- name: PurchaseOrderExpenses :many
+-- The recorded expenses that name an order (12b2): the goods and the freight and packing. Freight and packing count
+-- before GST when the bill shows it (the GST is input credit, not cost).
+SELECT e.id::text AS id, e.expense_date, e.vendor_name, e.purchase_part::text AS part, e.total_paise,
+       (CASE WHEN e.taxable_paise > 0 THEN e.taxable_paise ELSE e.total_paise END)::bigint AS cost_paise
+FROM finance.expenses e
+WHERE e.purchase_order_id = sqlc.arg(po_id)::uuid AND e.status = 'recorded'
+ORDER BY e.expense_date, e.created_at;

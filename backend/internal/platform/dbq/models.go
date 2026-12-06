@@ -1219,6 +1219,8 @@ type FinanceExpense struct {
 	VendorID        *string     `json:"vendor_id"`
 	RecurringID     *string     `json:"recurring_id"`
 	RecurringMonth  pgtype.Date `json:"recurring_month"`
+	PurchaseOrderID *string     `json:"purchase_order_id"`
+	PurchasePart    *string     `json:"purchase_part"`
 }
 
 type FinanceExpenseBill struct {

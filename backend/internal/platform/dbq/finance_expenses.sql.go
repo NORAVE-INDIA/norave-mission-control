@@ -492,55 +492,61 @@ SELECT e.id::text AS id, e.status, e.expense_date, e.bill_date, e.vendor_name, C
        e.updated_by_name, e.updated_at, COALESCE(e.deleted_by_name, '')::text AS deleted_by_name, e.deleted_at,
        COALESCE(e.delete_reason, '')::text AS delete_reason, COALESCE(e.vendor_id::text, '')::text AS vendor_id,
        (e.recurring_id IS NOT NULL)::boolean AS recurring, COALESCE(cr.state, '')::text AS credit_state, cr.gstr2b_month,
-       COALESCE(cr.set_by_name, '')::text AS credit_by
+       COALESCE(cr.set_by_name, '')::text AS credit_by,
+       COALESCE(e.purchase_order_id::text, '')::text AS purchase_order_id, COALESCE(e.purchase_part, '')::text AS purchase_part,
+       COALESCE(po.number, 0)::int AS purchase_order_number
 FROM finance.expenses e
 JOIN finance.expense_categories c ON c.id = e.category_id
 LEFT JOIN finance.partners pp ON pp.id = e.paid_by_partner
 LEFT JOIN finance.expense_credit cr ON cr.expense_id = e.id
+LEFT JOIN finance.purchase_orders po ON po.id = e.purchase_order_id
 WHERE e.id = $1::uuid
 `
 
 type GetExpenseRow struct {
-	ID              string      `json:"id"`
-	Status          string      `json:"status"`
-	ExpenseDate     pgtype.Date `json:"expense_date"`
-	BillDate        pgtype.Date `json:"bill_date"`
-	VendorName      string      `json:"vendor_name"`
-	VendorGstin     string      `json:"vendor_gstin"`
-	BillNumber      string      `json:"bill_number"`
-	CategoryID      string      `json:"category_id"`
-	CategoryName    string      `json:"category_name"`
-	Description     string      `json:"description"`
-	PaymentMode     string      `json:"payment_mode"`
-	PaidBy          string      `json:"paid_by"`
-	PaidByPartner   string      `json:"paid_by_partner"`
-	PaidByName      string      `json:"paid_by_name"`
-	TaxablePaise    int64       `json:"taxable_paise"`
-	CgstPaise       int64       `json:"cgst_paise"`
-	SgstPaise       int64       `json:"sgst_paise"`
-	IgstPaise       int64       `json:"igst_paise"`
-	CessPaise       int64       `json:"cess_paise"`
-	TotalPaise      int64       `json:"total_paise"`
-	PlaceOfSupply   string      `json:"place_of_supply"`
-	ReverseCharge   bool        `json:"reverse_charge"`
-	InputCredit     string      `json:"input_credit"`
-	SplitMode       string      `json:"split_mode"`
-	PartnerRevision int32       `json:"partner_revision"`
-	Notes           string      `json:"notes"`
-	Version         int32       `json:"version"`
-	CreatedBy       string      `json:"created_by"`
-	CreatedByName   string      `json:"created_by_name"`
-	CreatedAt       time.Time   `json:"created_at"`
-	UpdatedByName   string      `json:"updated_by_name"`
-	UpdatedAt       time.Time   `json:"updated_at"`
-	DeletedByName   string      `json:"deleted_by_name"`
-	DeletedAt       *time.Time  `json:"deleted_at"`
-	DeleteReason    string      `json:"delete_reason"`
-	VendorID        string      `json:"vendor_id"`
-	Recurring       bool        `json:"recurring"`
-	CreditState     string      `json:"credit_state"`
-	Gstr2bMonth     pgtype.Date `json:"gstr2b_month"`
-	CreditBy        string      `json:"credit_by"`
+	ID                  string      `json:"id"`
+	Status              string      `json:"status"`
+	ExpenseDate         pgtype.Date `json:"expense_date"`
+	BillDate            pgtype.Date `json:"bill_date"`
+	VendorName          string      `json:"vendor_name"`
+	VendorGstin         string      `json:"vendor_gstin"`
+	BillNumber          string      `json:"bill_number"`
+	CategoryID          string      `json:"category_id"`
+	CategoryName        string      `json:"category_name"`
+	Description         string      `json:"description"`
+	PaymentMode         string      `json:"payment_mode"`
+	PaidBy              string      `json:"paid_by"`
+	PaidByPartner       string      `json:"paid_by_partner"`
+	PaidByName          string      `json:"paid_by_name"`
+	TaxablePaise        int64       `json:"taxable_paise"`
+	CgstPaise           int64       `json:"cgst_paise"`
+	SgstPaise           int64       `json:"sgst_paise"`
+	IgstPaise           int64       `json:"igst_paise"`
+	CessPaise           int64       `json:"cess_paise"`
+	TotalPaise          int64       `json:"total_paise"`
+	PlaceOfSupply       string      `json:"place_of_supply"`
+	ReverseCharge       bool        `json:"reverse_charge"`
+	InputCredit         string      `json:"input_credit"`
+	SplitMode           string      `json:"split_mode"`
+	PartnerRevision     int32       `json:"partner_revision"`
+	Notes               string      `json:"notes"`
+	Version             int32       `json:"version"`
+	CreatedBy           string      `json:"created_by"`
+	CreatedByName       string      `json:"created_by_name"`
+	CreatedAt           time.Time   `json:"created_at"`
+	UpdatedByName       string      `json:"updated_by_name"`
+	UpdatedAt           time.Time   `json:"updated_at"`
+	DeletedByName       string      `json:"deleted_by_name"`
+	DeletedAt           *time.Time  `json:"deleted_at"`
+	DeleteReason        string      `json:"delete_reason"`
+	VendorID            string      `json:"vendor_id"`
+	Recurring           bool        `json:"recurring"`
+	CreditState         string      `json:"credit_state"`
+	Gstr2bMonth         pgtype.Date `json:"gstr2b_month"`
+	CreditBy            string      `json:"credit_by"`
+	PurchaseOrderID     string      `json:"purchase_order_id"`
+	PurchasePart        string      `json:"purchase_part"`
+	PurchaseOrderNumber int32       `json:"purchase_order_number"`
 }
 
 func (q *Queries) GetExpense(ctx context.Context, id string) (GetExpenseRow, error) {
@@ -587,6 +593,9 @@ func (q *Queries) GetExpense(ctx context.Context, id string) (GetExpenseRow, err
 		&i.CreditState,
 		&i.Gstr2bMonth,
 		&i.CreditBy,
+		&i.PurchaseOrderID,
+		&i.PurchasePart,
+		&i.PurchaseOrderNumber,
 	)
 	return i, err
 }
@@ -594,13 +603,14 @@ func (q *Queries) GetExpense(ctx context.Context, id string) (GetExpenseRow, err
 const insertExpense = `-- name: InsertExpense :one
 INSERT INTO finance.expenses (expense_date, bill_date, vendor_name, vendor_gstin, bill_number, category_id, description, payment_mode,
   paid_by, paid_by_partner, taxable_paise, cgst_paise, sgst_paise, igst_paise, cess_paise, total_paise, place_of_supply, reverse_charge,
-  input_credit, split_mode, partner_revision, notes, created_by, created_by_name, updated_by_name, vendor_id, recurring_id, recurring_month)
+  input_credit, split_mode, partner_revision, notes, created_by, created_by_name, updated_by_name, vendor_id, recurring_id, recurring_month,
+  purchase_order_id, purchase_part)
 VALUES ($1, $2, $3, $4, $5,
   $6::uuid, $7, $8, $9, $10::uuid,
   $11, $12, $13, $14, $15, $16,
   $17, $18, $19, $20, $21,
   $22, $23::uuid, $24, $24, $25::uuid,
-  $26::uuid, $27::date)
+  $26::uuid, $27::date, $28::uuid, $29::text)
 RETURNING id::text AS id
 `
 
@@ -632,6 +642,8 @@ type InsertExpenseParams struct {
 	VendorID        *string     `json:"vendor_id"`
 	RecurringID     *string     `json:"recurring_id"`
 	RecurringMonth  pgtype.Date `json:"recurring_month"`
+	PurchaseOrderID *string     `json:"purchase_order_id"`
+	PurchasePart    *string     `json:"purchase_part"`
 }
 
 func (q *Queries) InsertExpense(ctx context.Context, arg InsertExpenseParams) (string, error) {
@@ -663,6 +675,8 @@ func (q *Queries) InsertExpense(ctx context.Context, arg InsertExpenseParams) (s
 		arg.VendorID,
 		arg.RecurringID,
 		arg.RecurringMonth,
+		arg.PurchaseOrderID,
+		arg.PurchasePart,
 	)
 	var id string
 	err := row.Scan(&id)
@@ -915,9 +929,10 @@ SET expense_date = $1, bill_date = $2, vendor_name = $3,
     sgst_paise = $13, igst_paise = $14, cess_paise = $15,
     total_paise = $16, place_of_supply = $17, reverse_charge = $18,
     input_credit = $19, split_mode = $20, partner_revision = $21,
-    notes = $22, vendor_id = $23::uuid, updated_by_name = $24, updated_at = now(),
+    notes = $22, vendor_id = $23::uuid, purchase_order_id = $24::uuid,
+    purchase_part = $25::text, updated_by_name = $26, updated_at = now(),
     version = version + 1
-WHERE id = $25::uuid AND version = $26 AND status = 'recorded'
+WHERE id = $27::uuid AND version = $28 AND status = 'recorded'
 RETURNING id::text AS id
 `
 
@@ -945,6 +960,8 @@ type UpdateExpenseParams struct {
 	PartnerRevision int32       `json:"partner_revision"`
 	Notes           string      `json:"notes"`
 	VendorID        *string     `json:"vendor_id"`
+	PurchaseOrderID *string     `json:"purchase_order_id"`
+	PurchasePart    *string     `json:"purchase_part"`
 	ByName          string      `json:"by_name"`
 	ID              string      `json:"id"`
 	Version         int32       `json:"version"`
@@ -976,6 +993,8 @@ func (q *Queries) UpdateExpense(ctx context.Context, arg UpdateExpenseParams) (s
 		arg.PartnerRevision,
 		arg.Notes,
 		arg.VendorID,
+		arg.PurchaseOrderID,
+		arg.PurchasePart,
 		arg.ByName,
 		arg.ID,
 		arg.Version,

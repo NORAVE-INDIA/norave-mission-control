@@ -69,6 +69,26 @@ type Line struct {
 	PricePaise  *int64 `json:"price_paise"`
 	// Received is how many pieces of it came in (12b1).
 	Received int `json:"received"`
+	// LandedPaise is its price a piece with the order's freight and packing spread in (12b2); nil without costs.view.
+	LandedPaise *int64 `json:"landed_paise"`
+}
+
+// Paid is one expense that names the order (12b2).
+type Paid struct {
+	ID         string `json:"id"`
+	Day        string `json:"day"`
+	VendorName string `json:"vendor_name"`
+	// Part is "goods" or "extra" (freight and packing).
+	Part       string `json:"part"`
+	TotalPaise int64  `json:"total_paise"`
+}
+
+// Money is what was paid against an order (12b2): the goods and the freight and packing (before GST, which is input
+// credit, not cost), with each expense.
+type Money struct {
+	GoodsPaise  int64  `json:"goods_paise"`
+	ExtrasPaise int64  `json:"extras_paise"`
+	Expenses    []Paid `json:"expenses"`
 }
 
 // PO is one purchase order in full.
@@ -98,6 +118,8 @@ type PO struct {
 	Pieces        int        `json:"pieces"`
 	Received      int        `json:"received"`
 	ValuePaise    *int64     `json:"value_paise"`
+	// Money is what was paid against it (12b2); nil without costs.view.
+	Money *Money `json:"money"`
 	// CanReceive says the person asking may bring its pieces into stock (12b1).
 	CanReceive bool `json:"can_receive"`
 	// CanManage says the person asking may change, order and cancel it.
@@ -258,4 +280,46 @@ func clean(in Input, kept string, now time.Time) (Input, map[string]string) {
 		out.Lines = append(out.Lines, LineInput{VariantID: id, Quantity: l.Quantity, PricePaise: l.PricePaise})
 	}
 	return out, bad
+}
+
+// landedCost spreads an order's freight and packing (extras, paise) over its lines by each line's value, and answers each
+// line's price a piece with its share in (12b2). A line's pieces are what came in once anything has, else what was
+// ordered, so the cost lands on the pieces that are really here. Lines with no price share by pieces instead. Shares are
+// whole paise: the last line takes what rounding leaves, so the shares always add up to the extras.
+func landedCost(prices []int64, pieces []int, extras int64) []int64 {
+	out := make([]int64, len(prices))
+	var weight int64
+	for i, p := range prices {
+		weight += p * int64(pieces[i])
+	}
+	byPieces := weight == 0
+	if byPieces {
+		for _, n := range pieces {
+			weight += int64(n)
+		}
+	}
+	var given int64
+	last := -1
+	for i := range prices {
+		if pieces[i] > 0 {
+			last = i
+		}
+	}
+	for i, p := range prices {
+		out[i] = p
+		if extras <= 0 || weight == 0 || pieces[i] == 0 {
+			continue
+		}
+		w := p * int64(pieces[i])
+		if byPieces {
+			w = int64(pieces[i])
+		}
+		share := extras * w / weight
+		if i == last {
+			share = extras - given
+		}
+		given += share
+		out[i] = p + (share+int64(pieces[i])/2)/int64(pieces[i])
+	}
+	return out
 }

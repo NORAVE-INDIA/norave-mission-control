@@ -304,6 +304,22 @@ func (s *Service) write(ctx context.Context, a Actor, id string, in Input) (stri
 				return err
 			}
 		}
+		// The order it pays (12b2): set only by people who see purchase orders; anyone else keeps what the expense had.
+		poID, part := in.PurchaseOrderID, in.PurchasePart
+		if !auth.Can(a.Role, auth.PermPurchasesView) {
+			poID, part = "", ""
+			if before != nil {
+				poID, part = before.PurchaseOrderID, before.PurchasePart
+			}
+		} else if poID != "" && (before == nil || before.PurchaseOrderID != poID) {
+			st, err := q.PurchaseOrderState(ctx, poID)
+			if noRows(err) || (err == nil && st == "cancelled") {
+				return fieldsProblem(map[string]string{"purchase_order_id": "Choose an order from the list, or none."})
+			}
+			if err != nil {
+				return fmt.Errorf("read the purchase order: %w", err)
+			}
+		}
 		expDay, _ := parseDay(in.ExpenseDate)
 		var billDay pgtype.Date
 		if d, ok := parseDay(in.BillDate); ok {
@@ -320,7 +336,7 @@ func (s *Service) write(ctx context.Context, a Actor, id string, in Input) (stri
 				CgstPaise: in.CGSTPaise, SgstPaise: in.SGSTPaise, IgstPaise: in.IGSTPaise, CessPaise: in.CessPaise, TotalPaise: in.TotalPaise,
 				PlaceOfSupply: optional(in.PlaceOfSupply), ReverseCharge: in.ReverseCharge, InputCredit: credit, SplitMode: in.SplitMode,
 				PartnerRevision: set.Revision, Notes: in.Notes, CreatedBy: createdBy, ByName: a.Name, VendorID: optional(in.VendorID),
-				RecurringID: in.recurring.costID(), RecurringMonth: in.recurring.monthDay()})
+				RecurringID: in.recurring.costID(), RecurringMonth: in.recurring.monthDay(), PurchaseOrderID: optional(poID), PurchasePart: optional(part)})
 			if err != nil {
 				return fmt.Errorf("add expense: %w", err)
 			}
@@ -331,7 +347,7 @@ func (s *Service) write(ctx context.Context, a Actor, id string, in Input) (stri
 				TaxablePaise: in.TaxablePaise, CgstPaise: in.CGSTPaise, SgstPaise: in.SGSTPaise, IgstPaise: in.IGSTPaise, CessPaise: in.CessPaise,
 				TotalPaise: in.TotalPaise, PlaceOfSupply: optional(in.PlaceOfSupply), ReverseCharge: in.ReverseCharge, InputCredit: credit,
 				SplitMode: in.SplitMode, PartnerRevision: int32(before.PartnerRevision), Notes: in.Notes, ByName: a.Name, //nolint:gosec // a revision is small
-				VendorID: optional(in.VendorID)})
+				VendorID: optional(in.VendorID), PurchaseOrderID: optional(poID), PurchasePart: optional(part)})
 			if noRows(err) {
 				return problem(http.StatusConflict, "STALE_VERSION", "Someone changed this expense since you opened it. Close it and open it again to see their changes.", nil)
 			}
@@ -452,10 +468,14 @@ func readOne(ctx context.Context, q *dbq.Queries, id string) (withOwner, error) 
 		PlaceOfSupply: r.PlaceOfSupply, ReverseCharge: r.ReverseCharge, InputCredit: r.InputCredit, SplitMode: r.SplitMode,
 		PartnerRevision: int(r.PartnerRevision), Notes: r.Notes, Version: int(r.Version), CreatedByName: r.CreatedByName, CreatedAt: r.CreatedAt,
 		UpdatedByName: r.UpdatedByName, UpdatedAt: r.UpdatedAt, DeletedByName: r.DeletedByName, DeleteReason: r.DeleteReason, Shares: []Share{},
+		PurchaseOrderID: r.PurchaseOrderID, PurchasePart: r.PurchasePart,
 		Credit: creditOf(creditFacts{gst: r.CgstPaise + r.SgstPaise + r.IgstPaise + r.CessPaise, eligible: r.InputCredit == "eligible", gstin: r.VendorGstin,
 			bill: r.BillNumber, reverse: r.ReverseCharge, recurring: r.Recurring, mark: r.CreditState, month: r.Gstr2bMonth, by: r.CreditBy})}
 	if r.DeletedAt != nil {
 		e.DeletedAt = r.DeletedAt
+	}
+	if r.PurchaseOrderNumber > 0 {
+		e.PurchaseOrderNumber = fmt.Sprintf("PO-%04d", r.PurchaseOrderNumber)
 	}
 	shares, err := q.ExpenseShares(ctx, []string{id})
 	if err != nil {
@@ -481,7 +501,7 @@ func auditOf(e withOwner) map[string]any {
 	}
 	return map[string]any{"vendor": e.VendorName, "total": rupees(e.TotalPaise), "category": e.CategoryName, "date": e.ExpenseDate,
 		"paid_by": map[bool]string{true: e.PaidByName, false: "the company"}[e.PaidBy == "partner"], "split": e.SplitMode, "shares": shares,
-		"bills": bills, "credit": creditWords(e.Credit)}
+		"bills": bills, "credit": creditWords(e.Credit), "purchase_order": strings.TrimSpace(e.PurchaseOrderNumber + " " + e.PurchasePart)}
 }
 
 // amountWeights turns the amounts an expense was first split by into weights for splitting it again by shares: the

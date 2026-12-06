@@ -133,6 +133,48 @@ func (q *Queries) CountPurchaseOrders(ctx context.Context, arg CountPurchaseOrde
 	return column_1, err
 }
 
+const expensePurchasePicks = `-- name: ExpensePurchasePicks :many
+SELECT p.id::text AS id, p.number, p.state, v.name AS vendor_name
+FROM finance.purchase_orders p
+JOIN finance.vendors v ON v.id = p.vendor_id
+WHERE p.state <> 'cancelled'
+ORDER BY p.created_at DESC
+LIMIT 200
+`
+
+type ExpensePurchasePicksRow struct {
+	ID         string `json:"id"`
+	Number     int32  `json:"number"`
+	State      string `json:"state"`
+	VendorName string `json:"vendor_name"`
+}
+
+// The orders an expense may name (12b2), newest first: every one but the cancelled.
+func (q *Queries) ExpensePurchasePicks(ctx context.Context) ([]ExpensePurchasePicksRow, error) {
+	rows, err := q.db.Query(ctx, expensePurchasePicks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExpensePurchasePicksRow{}
+	for rows.Next() {
+		var i ExpensePurchasePicksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.State,
+			&i.VendorName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getPurchaseOrder = `-- name: GetPurchaseOrder :one
 SELECT p.id::text AS id, p.number, p.state, p.vendor_id::text AS vendor_id, v.name AS vendor_name, v.active AS vendor_active,
        COALESCE(p.batch_id::text, '')::text AS batch_id, COALESCE(b.product_id::text, '')::text AS batch_product_id,
@@ -540,6 +582,52 @@ func (q *Queries) PurchaseBatches(ctx context.Context, self string) ([]PurchaseB
 	return items, nil
 }
 
+const purchaseOrderExpenses = `-- name: PurchaseOrderExpenses :many
+SELECT e.id::text AS id, e.expense_date, e.vendor_name, e.purchase_part::text AS part, e.total_paise,
+       (CASE WHEN e.taxable_paise > 0 THEN e.taxable_paise ELSE e.total_paise END)::bigint AS cost_paise
+FROM finance.expenses e
+WHERE e.purchase_order_id = $1::uuid AND e.status = 'recorded'
+ORDER BY e.expense_date, e.created_at
+`
+
+type PurchaseOrderExpensesRow struct {
+	ID          string      `json:"id"`
+	ExpenseDate pgtype.Date `json:"expense_date"`
+	VendorName  string      `json:"vendor_name"`
+	Part        string      `json:"part"`
+	TotalPaise  int64       `json:"total_paise"`
+	CostPaise   int64       `json:"cost_paise"`
+}
+
+// The recorded expenses that name an order (12b2): the goods and the freight and packing. Freight and packing count
+// before GST when the bill shows it (the GST is input credit, not cost).
+func (q *Queries) PurchaseOrderExpenses(ctx context.Context, poID string) ([]PurchaseOrderExpensesRow, error) {
+	rows, err := q.db.Query(ctx, purchaseOrderExpenses, poID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PurchaseOrderExpensesRow{}
+	for rows.Next() {
+		var i PurchaseOrderExpensesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ExpenseDate,
+			&i.VendorName,
+			&i.Part,
+			&i.TotalPaise,
+			&i.CostPaise,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const purchaseOrderLines = `-- name: PurchaseOrderLines :many
 SELECT l.variant_id::text AS variant_id, vr.product_id::text AS product_id, pr.name AS product_name, vr.sku, vr.size, vr.colour,
        l.quantity, l.price_paise,
@@ -594,7 +682,9 @@ func (q *Queries) PurchaseOrderLines(ctx context.Context, poID string) ([]Purcha
 }
 
 const purchaseOrderOfBatch = `-- name: PurchaseOrderOfBatch :one
-SELECT p.id::text AS id, p.number, p.state, v.name AS vendor_name FROM finance.purchase_orders p
+SELECT p.id::text AS id, p.number, p.state, v.name AS vendor_name,
+       (SELECT COALESCE(sum(l.quantity::bigint * l.price_paise), 0) FROM finance.purchase_order_lines l WHERE l.po_id = p.id)::bigint AS value_paise
+FROM finance.purchase_orders p
 JOIN finance.vendors v ON v.id = p.vendor_id
 WHERE p.batch_id = $1::uuid AND p.state <> 'cancelled'
 `
@@ -604,6 +694,7 @@ type PurchaseOrderOfBatchRow struct {
 	Number     int32  `json:"number"`
 	State      string `json:"state"`
 	VendorName string `json:"vendor_name"`
+	ValuePaise int64  `json:"value_paise"`
 }
 
 // The live PO a batch names on its page, with its vendor (Go ahead takes the maker from it).
@@ -615,8 +706,20 @@ func (q *Queries) PurchaseOrderOfBatch(ctx context.Context, batchID string) (Pur
 		&i.Number,
 		&i.State,
 		&i.VendorName,
+		&i.ValuePaise,
 	)
 	return i, err
+}
+
+const purchaseOrderState = `-- name: PurchaseOrderState :one
+SELECT state FROM finance.purchase_orders WHERE id = $1::uuid
+`
+
+func (q *Queries) PurchaseOrderState(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, purchaseOrderState, id)
+	var state string
+	err := row.Scan(&state)
+	return state, err
 }
 
 const purchaseOrdersOfVendor = `-- name: PurchaseOrdersOfVendor :many

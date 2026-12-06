@@ -166,6 +166,16 @@ func (s *Service) List(ctx context.Context, a Actor, f Filter) (List, error) {
 		}
 		out.Recent.PaymentMode = mode
 	}
+	if auth.Can(a.Role, auth.PermPurchasesView) {
+		picks, err := s.q.ExpensePurchasePicks(ctx)
+		if err != nil {
+			return List{}, fmt.Errorf("read purchase orders: %w", err)
+		}
+		out.PurchaseOrders = make([]PurchasePick, 0, len(picks))
+		for _, p := range picks {
+			out.PurchaseOrders = append(out.PurchaseOrders, PurchasePick{ID: p.ID, Number: fmt.Sprintf("PO-%04d", p.Number), VendorName: p.VendorName})
+		}
+	}
 	out.ScanReady = s.scanReady(ctx)
 	return out, nil
 }

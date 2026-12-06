@@ -304,3 +304,108 @@ func TestPurchaseReceivingHTTP(t *testing.T) {
 		t.Errorf("the batch's order has its own ordered and received rows in the audit log: %d", n)
 	}
 }
+
+// Phase 12b2: money on an order. Finance links expenses to an order as the goods or as freight and packing; the order
+// shows what was paid and its landed cost a piece (freight before GST, spread by value over the pieces in); operations
+// see none of it. A partner who does not see orders cannot link one. A batch with an order costs what the order does,
+// and Go ahead takes no second cost.
+func TestPurchaseMoneyHTTP(t *testing.T) {
+	c := newCatEnv(t)
+	hat := c.newProduct("money hat", c.skuPrefix("MNY"))
+	c.generate(hat, []string{"M", "L"}, nil)
+	ids, _ := c.variantIDs(hat)
+	vendor := c.finance.b.post("/v1/vendors", map[string]any{"name": c.name("Money Tannery")})
+	mustCode(t, "vendor", vendor, 201, "")
+	vid := vendor.str("id")
+	t.Cleanup(func() {
+		bg := context.Background()
+		for _, q := range []string{
+			`WITH gone AS (DELETE FROM finance.expense_shares WHERE expense_id IN (SELECT id FROM finance.expenses WHERE vendor_name LIKE $1))
+			 DELETE FROM finance.expenses WHERE vendor_name LIKE $1`,
+			`DELETE FROM finance.purchase_order_receipts WHERE po_id IN (SELECT p.id FROM finance.purchase_orders p JOIN finance.vendors v ON v.id = p.vendor_id WHERE v.name LIKE $1)`,
+			`UPDATE finance.purchase_orders SET state = 'draft', end_reason = NULL, ended_at = NULL WHERE vendor_id IN (SELECT id FROM finance.vendors WHERE name LIKE $1)`,
+			`DELETE FROM finance.purchase_order_lines WHERE po_id IN (SELECT p.id FROM finance.purchase_orders p JOIN finance.vendors v ON v.id = p.vendor_id WHERE v.name LIKE $1)`,
+			`DELETE FROM finance.purchase_orders WHERE vendor_id IN (SELECT id FROM finance.vendors WHERE name LIKE $1)`,
+			`DELETE FROM finance.vendors WHERE name LIKE $1`,
+		} {
+			if _, err := c.e.mig.Exec(bg, q, c.e.prefix+"%"); err != nil {
+				t.Errorf("cleanup: %v", err)
+			}
+		}
+		if _, err := c.e.mig.Exec(bg, `DELETE FROM finance.partners WHERE staff_user_id = ANY($1::uuid[])`, []string{c.owner.id, c.editor.id}); err != nil {
+			t.Errorf("remove the test partners: %v", err)
+		}
+	})
+	rev := int(c.owner.b.get("/v1/partners").json["revision"].(float64))
+	c.e.stepUp(c.owner, c.owner.b)
+	mustCode(t, "partners", c.owner.b.call("PUT", "/v1/partners", map[string]any{"revision": rev, "equal": true,
+		"partners": []map[string]any{{"staff_id": c.owner.id}, {"staff_id": c.editor.id}}}), 200, "")
+	list := c.finance.b.get("/v1/expenses")
+	rev = int(list.json["revision"].(float64))
+	cat := ""
+	for _, x := range list.json["categories"].([]any) {
+		if m := x.(map[string]any); m["name"] == "Stock purchase" {
+			cat = m["id"].(string)
+		}
+	}
+
+	made := c.finance.b.post("/v1/purchase-orders", map[string]any{"version": 0, "vendor_id": vid, "expected_on": c.day(10),
+		"lines": []map[string]any{{"variant_id": ids[0], "quantity": 10, "price_paise": 50000}, {"variant_id": ids[1], "quantity": 5, "price_paise": 40000}}})
+	mustCode(t, "make", made, 201, "")
+	po := made.str("id")
+	mustCode(t, "order", c.finance.b.post("/v1/purchase-orders/"+po+"/order", map[string]any{"version": 1}), 200, "")
+	mustCode(t, "all in", c.ops.b.post("/v1/purchase-orders/"+po+"/receive", map[string]any{"key": randUUID(),
+		"lines": []any{map[string]any{"variant_id": ids[0], "quantity": 10}, map[string]any{"variant_id": ids[1], "quantity": 5}}}), 200, "")
+
+	expense := func(p *person, name string, taxable, gst, total int, part string) *resp {
+		t.Helper()
+		half := gst / 2
+		return p.b.post("/v1/expenses", map[string]any{"version": 0, "partner_revision": rev, "expense_date": c.day(0), "bill_date": "",
+			"vendor_name": c.name(name), "vendor_gstin": "", "bill_number": "", "category_id": cat, "description": "", "payment_mode": "bank",
+			"paid_by": "company", "paid_by_partner": "", "taxable_paise": taxable, "cgst_paise": half, "sgst_paise": half, "igst_paise": 0,
+			"cess_paise": 0, "total_paise": total, "place_of_supply": "", "reverse_charge": false, "input_credit": "", "split_mode": "shares",
+			"split": []any{}, "notes": "", "confirm_duplicate": false, "purchase_order_id": po, "purchase_part": part})
+	}
+	goods := expense(c.finance, "Money Tannery", 0, 0, 700000, "goods")
+	mustCode(t, "the goods paid", goods, 201, "")
+	if goods.json["purchase_order_number"] != made.str("number") || goods.json["purchase_part"] != "goods" {
+		t.Errorf("the expense names its order: %s", goods.body)
+	}
+	mustCode(t, "freight paid", expense(c.finance, "Money Courier", 100000, 18000, 118000, "extra"), 201, "")
+	if r := expense(c.finance, "Money Bad", 0, 0, 100, "maybe"); r.code != 422 || r.field("purchase_part") == "" {
+		t.Errorf("a part that is neither is refused: %d %s", r.code, r.body)
+	}
+
+	got := c.finance.b.get("/v1/purchase-orders/" + po)
+	money := got.json["money"].(map[string]any)
+	if money["goods_paise"] != 700000.0 || money["extras_paise"] != 100000.0 || len(money["expenses"].([]any)) != 2 {
+		t.Errorf("paid against the order, freight before GST: %v", money)
+	}
+	landed := []any{got.arr("lines")[0].(map[string]any)["landed_paise"], got.arr("lines")[1].(map[string]any)["landed_paise"]}
+	if landed[0] != 57143.0 || landed[1] != 45714.0 {
+		t.Errorf("landed cost a piece: %v", landed)
+	}
+	if o := c.ops.b.get("/v1/purchase-orders/" + po); o.json["money"] != nil || o.arr("lines")[0].(map[string]any)["landed_paise"] != nil {
+		t.Errorf("operations see no money: %s", o.body)
+	}
+
+	// A partner who does not see orders cannot link one: the expense saves without it.
+	own := expense(c.editor, "Money Partner Own", 0, 0, 5000, "goods")
+	mustCode(t, "a partner's own expense", own, 201, "")
+	if own.json["purchase_order_id"] != "" {
+		t.Errorf("a partner who does not see orders links none: %s", own.body)
+	}
+
+	// A batch with an order costs what the order does; Go ahead takes no second cost.
+	batch := c.planBatch(t, hat, 20).str("id")
+	bpo := c.finance.b.post("/v1/purchase-orders", map[string]any{"version": 0, "vendor_id": vid, "batch_id": batch,
+		"lines": []map[string]any{{"variant_id": ids[0], "quantity": 4, "price_paise": 30000}}})
+	mustCode(t, "a batch's order", bpo, 201, "")
+	if b := c.finance.b.get("/v1/batches/" + batch); b.json["cost_paise"] != 120000.0 {
+		t.Errorf("the batch costs what its order does: %v", b.json["cost_paise"])
+	}
+	c.e.exec(`UPDATE catalog.batches SET state = 'closed', opened_at = now(), closed_at = now() WHERE id = $1::uuid`, batch)
+	if r := c.batchDo(t, batch, "go-ahead", map[string]any{"maker_name": c.name("Money Tannery"), "cost_paise": 99}); r.code != 400 || !strings.Contains(r.field("cost_paise"), bpo.str("number")) {
+		t.Errorf("Go ahead takes no second cost: %d %s", r.code, r.body)
+	}
+}

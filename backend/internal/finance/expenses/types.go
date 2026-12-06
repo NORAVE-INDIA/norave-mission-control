@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
 )
@@ -68,6 +69,10 @@ type Input struct {
 	Split            []Part `json:"split" validate:"max=50"`
 	Notes            string `json:"notes" validate:"max=3000"`
 	ConfirmDuplicate bool   `json:"confirm_duplicate"`
+	// PurchaseOrderID names the order this pays (12b2), and PurchasePart whether it is the goods or freight and packing
+	// ("extra"). Only people who see purchase orders set it; for anyone else the expense keeps what it had.
+	PurchaseOrderID string `json:"purchase_order_id" validate:"max=40"`
+	PurchasePart    string `json:"purchase_part" validate:"max=10"`
 	// AddBills are the person's own waiting bills to put on; RemoveBills are bills to take off (they are kept).
 	AddBills    []string `json:"add_bills" validate:"max=10"`
 	RemoveBills []string `json:"remove_bills" validate:"max=10"`
@@ -109,6 +114,10 @@ type Expense struct {
 	PlaceOfSupply string `json:"place_of_supply"`
 	ReverseCharge bool   `json:"reverse_charge"`
 	InputCredit   string `json:"input_credit"`
+	// The purchase order it pays, as PO-0007, and goods or extra (12b2).
+	PurchaseOrderID     string `json:"purchase_order_id"`
+	PurchaseOrderNumber string `json:"purchase_order_number"`
+	PurchasePart        string `json:"purchase_part"`
 	// Credit is where its GST credit stands (11d).
 	Credit          Credit     `json:"credit"`
 	SplitMode       string     `json:"split_mode"`
@@ -163,6 +172,13 @@ type Recent struct {
 	PaymentMode string        `json:"payment_mode"`
 }
 
+// PurchasePick is an order an expense may name (12b2).
+type PurchasePick struct {
+	ID         string `json:"id"`
+	Number     string `json:"number"`
+	VendorName string `json:"vendor_name"`
+}
+
 // VendorPick is an active vendor the form picks from (11a), filling the name and GSTIN.
 type VendorPick struct {
 	ID    string `json:"id"`
@@ -208,6 +224,8 @@ type List struct {
 	Vendors    []VendorPick `json:"vendors"`
 	// Recent is what Quick add (9e1) fills from: the last payees with their last category, and how the person asking paid last.
 	Recent Recent `json:"recent"`
+	// PurchaseOrders are the orders an expense may name (12b2); nil for someone who does not see purchase orders.
+	PurchaseOrders []PurchasePick `json:"purchase_orders"`
 	// ScanReady says whether Scan a bill (9e2) can read a photo now: file storage and a Groq key.
 	ScanReady bool `json:"scan_ready"`
 	Revision  int  `json:"revision"`
@@ -317,6 +335,15 @@ func clean(in Input, now time.Time) (Input, map[string]string) {
 	}
 	if in.PlaceOfSupply != "" && !gst.KnownState(in.PlaceOfSupply) {
 		bad["place_of_supply"] = "Choose the state from the list."
+	}
+	out.PurchaseOrderID = strings.TrimSpace(strings.ToLower(in.PurchaseOrderID))
+	switch {
+	case out.PurchaseOrderID == "":
+		out.PurchasePart = ""
+	case !auth.IsUUID(out.PurchaseOrderID):
+		bad["purchase_order_id"] = "Choose an order from the list, or none."
+	case in.PurchasePart != "goods" && in.PurchasePart != "extra":
+		bad["purchase_part"] = "Choose whether it pays for the goods, or freight and packing."
 	}
 	if in.InputCredit != "" && in.InputCredit != "eligible" && in.InputCredit != "blocked" {
 		bad["input_credit"] = "Choose whether its GST may be claimed back."

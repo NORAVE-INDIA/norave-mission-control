@@ -248,6 +248,9 @@ func (s *Service) GetBatch(ctx context.Context, id string) (BatchDetail, error) 
 	switch {
 	case err == nil:
 		d.PurchaseOrder = &BatchPO{ID: po.ID, Number: fmt.Sprintf("PO-%04d", po.Number), State: po.State, VendorName: po.VendorName}
+		// A batch with an order costs what the order does (12b2); ForViewer hides it as it hides any batch cost.
+		v := po.ValuePaise
+		d.CostPaise = &v
 	case !noRows(err):
 		return BatchDetail{}, fmt.Errorf("read the batch's purchase order: %w", err)
 	}
@@ -396,6 +399,12 @@ func (s *Service) GoAhead(ctx context.Context, actor Actor, id string, version i
 	}
 	if in.CostPaise != nil && actor.Role != "" && !auth.Can(actor.Role, auth.PermCostsManage) {
 		bad["cost_paise"] = "Only owners, admins and finance write what a batch costs."
+	}
+	// A batch with an order takes its cost from the order (12b2), never a second figure typed here.
+	if in.CostPaise != nil {
+		if po, err := s.q.PurchaseOrderOfBatch(ctx, id); err == nil {
+			bad["cost_paise"] = fmt.Sprintf("This batch's cost comes from PO-%04d.", po.Number)
+		}
 	}
 	if len(bad) > 0 {
 		return BatchDetail{}, fieldsProblem(bad)
