@@ -22,14 +22,17 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/analytics"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/board"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/delivery"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/costs"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/expenses"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/partners"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/payouts"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/purchases"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/returns"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/seller"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/vendors"
@@ -312,7 +315,16 @@ func Wire(deps *httpapi.Deps, p Params) {
 		}
 		expenses.Routes(r, expenseSvc, stepUp)
 		// Vendors (Phase 11a): who NORAVÉ buys from or pays, picked on an expense.
-		vendors.Routes(r, vendors.NewService(p.Pool))
+		// BIS licence files (12d) live beside the bills.
+		vendorSvc := vendors.NewService(p.Pool).WithClock(p.Now)
+		if p.Media != nil {
+			vendorSvc.WithFiles(p.Media.Private())
+		}
+		vendors.Routes(r, vendorSvc)
+		costs.Routes(r, costs.NewService(p.Pool, p.Now))
+		purchases.Routes(r, purchases.NewService(p.Pool, p.Now))
+		// The team board (12e): every role reads it, every role but viewer adds and moves cards.
+		board.Routes(r, board.NewService(p.Pool, p.Now))
 		// Razorpay payouts (Phase 10): its record of money paid into the bank, read with the saved live keys.
 		payouts.Routes(r, payoutsService(p))
 		invoice.Routes(r, invoiceSvc)

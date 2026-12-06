@@ -61,6 +61,8 @@ type ask struct {
 	since    time.Time
 	withTest bool
 	now      time.Time
+	// allExpenses is a money role (owners, admins, finance): every expense is theirs to watch, not only a partner's share.
+	allExpenses bool
 }
 
 // kinds is the registry: every feature that creates something the team should notice adds its kind here (the
@@ -170,6 +172,38 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// Phase 12a: an ordered purchase order past its expected day. Loud: the maker needs a call.
+	{name: "po_late", perm: auth.PermPurchasesView, tab: "/purchase-orders", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsPurchaseOrdersLate(ctx, dbq.NewsPurchaseOrdersLateParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: fmt.Sprintf("PO-%04d from %s is late", r.Number, r.VendorName), At: r.At})
+		}
+		return out, err
+	}},
+	// Phase 12d: a maker's BIS licence in its last 30 days, and again once ended. Loud: footwear cannot be ordered
+	// from that maker without asking once it has ended.
+	{name: "bis_expiry", perm: auth.PermVendorsManage, tab: "/vendors", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsBISExpiry(ctx, dbq.NewsBISExpiryParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			line := "BIS licence " + r.Number + " of " + r.VendorName + " ends within 30 days"
+			if r.Ended {
+				line = "BIS licence " + r.Number + " of " + r.VendorName + " has ended"
+			}
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
+		}
+		return out, err
+	}},
+	// Phase 12e: a board card someone else gave this person. Quiet: it is theirs to pick up, not an alarm.
+	{name: "task_assigned", perm: auth.PermBoardView, tab: "/board", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsTaskAssigned(ctx, dbq.NewsTaskAssignedParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: r.ByName + " gave you a card: " + r.Title, At: r.At})
+		}
+		return out, err
+	}},
 	{name: "refund_made", perm: auth.PermMoneyView, tab: "/orders", part: "refund", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsRefundsMade(ctx, dbq.NewsRefundsMadeParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
@@ -194,6 +228,24 @@ var kinds = []kind{
 		out := make([]Item, 0, len(rows))
 		for _, r := range rows {
 			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Your share of " + catalog.FormatRupees(r.AmountPaise) + " for " + r.VendorName + ", paid by " + r.PayerName, At: r.At})
+		}
+		return out, err
+	}},
+	// Phase 11c: a month a recurring cost added by itself (money roles: every one; a partner: the ones they share), and a
+	// recurring cost that paused itself (money roles, and the partner who pays it). Both quiet.
+	{name: "recurring_added", perm: auth.PermExpensesView, tab: "/expenses", part: "split", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsRecurringAdded(ctx, dbq.NewsRecurringAddedParams{StaffID: a.staffID, Since: a.since, AllExpenses: a.allExpenses})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Recurring cost added: " + catalog.FormatRupees(r.TotalPaise) + " to " + r.VendorName, At: r.At})
+		}
+		return out, err
+	}},
+	{name: "recurring_paused", perm: auth.PermExpensesView, tab: "/expenses", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsRecurringPaused(ctx, dbq.NewsRecurringPausedParams{StaffID: a.staffID, Since: a.since, AllExpenses: a.allExpenses})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Recurring cost to " + r.VendorName + " paused itself. " + r.PauseReason, At: r.At})
 		}
 		return out, err
 	}},
@@ -365,7 +417,7 @@ func (s *Service) Feed(ctx context.Context, p Person) (Feed, error) {
 		return Feed{}, err
 	}
 	out := Feed{Items: []Item{}, Looked: map[string]time.Time{}}
-	a := ask{staffID: p.StaffID, since: since, withTest: s.withTest, now: s.now()}
+	a := ask{staffID: p.StaffID, since: since, withTest: s.withTest, now: s.now(), allExpenses: auth.Can(p.Role, auth.PermExpensesManage)}
 	for _, k := range kinds {
 		if !auth.Allowed(p.Role, p.Partner, k.perm) {
 			continue

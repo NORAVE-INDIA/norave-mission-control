@@ -18,6 +18,7 @@ import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
 import { type VendorLine, useVendor, useVendors } from "../api/vendors";
+import { BISBadge } from "./vendor-licences";
 import { VendorSheet } from "./vendor-sheet";
 
 const SHOW = [
@@ -39,7 +40,17 @@ const COLUMNS: Column<VendorLine>[] = [
   { id: "name", header: "Vendor", cell: (r) => <NameCell r={r} /> },
   { id: "gstin", header: "GSTIN", cell: (r) => <span className="font-mono text-xs tracking-wide">{r.gstin || <span className="font-sans text-muted-foreground">None</span>}</span> },
   { id: "phone", header: "Phone", cell: (r) => <span className="text-sm tabular-nums">{r.phone}</span> },
-  { id: "state", header: "", className: "text-right", cell: (r) => (r.active ? null : <span className="text-xs text-muted-foreground">Switched off</span>) },
+  {
+    id: "state",
+    header: "",
+    className: "text-right",
+    cell: (r) => (
+      <span className="inline-flex flex-wrap justify-end gap-2">
+        <BISBadge bis={r.bis} />
+        {r.active ? null : <span className="text-xs text-muted-foreground">Switched off</span>}
+      </span>
+    ),
+  },
 ];
 
 /** A vendor on a phone: the whole card opens it. */
@@ -48,7 +59,10 @@ function VendorCard({ row, onOpen }: { row: VendorLine; onOpen: () => void }) {
     <button type="button" onClick={onOpen} className="grid w-full gap-1 text-left">
       <span className="flex items-baseline justify-between gap-3">
         <span className="truncate text-sm text-foreground">{row.name}</span>
-        {row.active ? null : <span className="shrink-0 text-xs text-muted-foreground">Switched off</span>}
+        <span className="inline-flex shrink-0 items-center gap-2">
+          <BISBadge bis={row.bis} />
+          {row.active ? null : <span className="text-xs text-muted-foreground">Switched off</span>}
+        </span>
       </span>
       <span className="text-xs text-muted-foreground">{[row.makes, row.gstin, row.phone].filter(Boolean).join(", ") || "No details yet"}</span>
     </button>

@@ -51,6 +51,8 @@ type Line struct {
 	Makes  string `json:"makes"`
 	Phone  string `json:"phone"`
 	Active bool   `json:"active"`
+	// BIS is its BIS line (12d), nil for someone who does not see purchase orders.
+	BIS *BIS `json:"bis"`
 }
 
 // List is a page of vendors.
@@ -75,6 +77,15 @@ type Spend struct {
 	Recent     []SpendLine `json:"recent"`
 }
 
+// VendorPO is one of a vendor's purchase orders, without amounts.
+type VendorPO struct {
+	ID         string `json:"id"`
+	Number     string `json:"number"`
+	State      string `json:"state"`
+	ExpectedOn string `json:"expected_on"`
+	Pieces     int    `json:"pieces"`
+}
+
 // Vendor is one vendor in full.
 type Vendor struct {
 	ID            string    `json:"id"`
@@ -94,8 +105,14 @@ type Vendor struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 	// Spend is nil for someone who does not see expenses (operations).
 	Spend *Spend `json:"spend"`
+	// PurchaseOrders are its POs, newest first (Phase 12a); nil for someone who does not see purchase orders.
+	PurchaseOrders []VendorPO `json:"purchase_orders"`
 	// CanChange says whether the person asking may edit it.
 	CanChange bool `json:"can_change"`
+	// Licences are its BIS licences kept (12d) and BIS its line today; nil for someone who does not see purchase orders.
+	Licences          []Licence `json:"licences"`
+	BIS               *BIS      `json:"bis"`
+	CanChangeLicences bool      `json:"can_change_licences"`
 }
 
 func tooLong(s string, limit int) bool { return len([]rune(s)) > limit }

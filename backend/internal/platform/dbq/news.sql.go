@@ -124,6 +124,70 @@ func (q *Queries) NewsAmazonDifferences(ctx context.Context, arg NewsAmazonDiffe
 	return items, nil
 }
 
+const newsBISExpiry = `-- name: NewsBISExpiry :many
+SELECT x.item_key::text AS item_key, x.vendor_id::text AS row_id, x.number::text AS number, x.vendor_name::text AS vendor_name,
+       x.ended::boolean AS ended, x.at::timestamptz AS at
+FROM (
+  SELECT l.id::text || '-' || CASE WHEN l.valid_until < today.d THEN 'ended' ELSE 'ending' END || '-' || to_char(l.valid_until, 'YYYYMMDD') AS item_key,
+         l.vendor_id, l.number, v.name AS vendor_name, l.valid_until < today.d AS ended,
+         -- An ending licence stays news through its last 30 days, also for someone who joined during them.
+         CASE WHEN l.valid_until < today.d THEN ((l.valid_until + 1)::timestamp AT TIME ZONE 'Asia/Kolkata')
+              ELSE greatest(((l.valid_until - 30)::timestamp AT TIME ZONE 'Asia/Kolkata'), $1::timestamptz) END AS at
+  FROM finance.vendor_licences l
+  JOIN finance.vendors v ON v.id = l.vendor_id
+  CROSS JOIN (SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date AS d) today
+  WHERE l.removed_at IS NULL AND l.valid_until - 30 <= today.d
+) x
+WHERE x.at >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'bis_expiry' AND s.item_key = x.item_key)
+ORDER BY x.at DESC
+LIMIT 100
+`
+
+type NewsBISExpiryParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsBISExpiryRow struct {
+	ItemKey    string    `json:"item_key"`
+	RowID      string    `json:"row_id"`
+	Number     string    `json:"number"`
+	VendorName string    `json:"vendor_name"`
+	Ended      bool      `json:"ended"`
+	At         time.Time `json:"at"`
+}
+
+// Phase 12d: a BIS licence entering its last 30 days (from the day 30 days before its end), and again once it has ended
+// (the day after). The key holds the stage and the end day, so a new end day warns again; a removed one stops.
+func (q *Queries) NewsBISExpiry(ctx context.Context, arg NewsBISExpiryParams) ([]NewsBISExpiryRow, error) {
+	rows, err := q.db.Query(ctx, newsBISExpiry, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsBISExpiryRow{}
+	for rows.Next() {
+		var i NewsBISExpiryRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.VendorName,
+			&i.Ended,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsBatchClock = `-- name: NewsBatchClock :many
 SELECT (b.id::text || '-clock-' || to_char(b.dispatch_by, 'YYYYMMDD'))::text AS item_key, b.id::text AS row_id, p.name::text AS product, b.number::int AS number,
        ((b.dispatch_by - 3)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
@@ -421,6 +485,7 @@ JOIN finance.expenses e ON e.id = s.expense_id
 JOIN finance.partners payer ON payer.id = e.paid_by_partner
 WHERE me.staff_user_id = $1::uuid
   AND e.status = 'recorded' AND e.paid_by = 'partner' AND e.paid_by_partner <> s.partner_id AND s.amount_paise > 0
+  AND e.recurring_id IS NULL -- a recurring one is news as recurring_added
   AND e.created_at >= $2::timestamptz
   AND e.created_by IS DISTINCT FROM $1::uuid
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
@@ -828,6 +893,171 @@ func (q *Queries) NewsPeopleForgotten(ctx context.Context, arg NewsPeopleForgott
 	return items, nil
 }
 
+const newsPurchaseOrdersLate = `-- name: NewsPurchaseOrdersLate :many
+SELECT (p.id::text || '-late-' || to_char(p.expected_on, 'YYYYMMDD'))::text AS item_key, p.id::text AS row_id, p.number::int AS number,
+       v.name::text AS vendor_name, ((p.expected_on + 1)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
+FROM finance.purchase_orders p JOIN finance.vendors v ON v.id = p.vendor_id
+WHERE p.state = 'ordered' AND p.expected_on < (now() AT TIME ZONE 'Asia/Kolkata')::date
+  AND ((p.expected_on + 1)::timestamp AT TIME ZONE 'Asia/Kolkata') >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'po_late'
+                    AND s.item_key = p.id::text || '-late-' || to_char(p.expected_on, 'YYYYMMDD'))
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsPurchaseOrdersLateParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsPurchaseOrdersLateRow struct {
+	ItemKey    string    `json:"item_key"`
+	RowID      string    `json:"row_id"`
+	Number     int32     `json:"number"`
+	VendorName string    `json:"vendor_name"`
+	At         time.Time `json:"at"`
+}
+
+// Phase 12a: an ordered purchase order whose expected day has gone by (IST), from the day after it. The key holds the
+// day, so a PO moved to a new day warns again; it stops once received, closed short or cancelled.
+func (q *Queries) NewsPurchaseOrdersLate(ctx context.Context, arg NewsPurchaseOrdersLateParams) ([]NewsPurchaseOrdersLateRow, error) {
+	rows, err := q.db.Query(ctx, newsPurchaseOrdersLate, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsPurchaseOrdersLateRow{}
+	for rows.Next() {
+		var i NewsPurchaseOrdersLateRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.VendorName,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsRecurringAdded = `-- name: NewsRecurringAdded :many
+SELECT e.id::text AS item_key, e.id::text AS row_id, e.vendor_name, e.total_paise, e.created_at::timestamptz AS at
+FROM finance.expenses e
+WHERE e.recurring_id IS NOT NULL AND e.status = 'recorded' AND e.created_at >= $1::timestamptz
+  AND ($2::boolean OR EXISTS (
+        SELECT 1 FROM finance.expense_shares s JOIN finance.partners me ON me.id = s.partner_id
+        WHERE s.expense_id = e.id AND me.staff_user_id = $3::uuid AND s.amount_paise > 0))
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
+                  WHERE n.staff_id = $3::uuid AND n.kind = 'recurring_added' AND n.item_key = e.id::text)
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsRecurringAddedParams struct {
+	Since       time.Time `json:"since"`
+	AllExpenses bool      `json:"all_expenses"`
+	StaffID     string    `json:"staff_id"`
+}
+
+type NewsRecurringAddedRow struct {
+	ItemKey    string    `json:"item_key"`
+	RowID      string    `json:"row_id"`
+	VendorName string    `json:"vendor_name"`
+	TotalPaise int64     `json:"total_paise"`
+	At         time.Time `json:"at"`
+}
+
+// Phase 11c: an expense a recurring cost added by itself. Money roles (all) see every one; a partner sees the ones they
+// have a share in.
+func (q *Queries) NewsRecurringAdded(ctx context.Context, arg NewsRecurringAddedParams) ([]NewsRecurringAddedRow, error) {
+	rows, err := q.db.Query(ctx, newsRecurringAdded, arg.Since, arg.AllExpenses, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsRecurringAddedRow{}
+	for rows.Next() {
+		var i NewsRecurringAddedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.VendorName,
+			&i.TotalPaise,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsRecurringPaused = `-- name: NewsRecurringPaused :many
+SELECT (r.id::text || '-' || floor(extract(epoch FROM r.paused_at))::bigint::text)::text AS item_key, ('recurring-' || r.id::text)::text AS row_id,
+       r.vendor_name, r.pause_reason, r.paused_at::timestamptz AS at
+FROM finance.recurring_costs r
+LEFT JOIN finance.partners p ON p.id = r.paid_by_partner
+WHERE r.paused_at IS NOT NULL AND r.pause_reason <> '' AND r.paused_at >= $1::timestamptz
+  AND ($2::boolean OR p.staff_user_id = $3::uuid)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
+                  WHERE n.staff_id = $3::uuid AND n.kind = 'recurring_paused'
+                    AND n.item_key = r.id::text || '-' || floor(extract(epoch FROM r.paused_at))::bigint::text)
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsRecurringPausedParams struct {
+	Since       time.Time `json:"since"`
+	AllExpenses bool      `json:"all_expenses"`
+	StaffID     string    `json:"staff_id"`
+}
+
+type NewsRecurringPausedRow struct {
+	ItemKey     string    `json:"item_key"`
+	RowID       string    `json:"row_id"`
+	VendorName  string    `json:"vendor_name"`
+	PauseReason string    `json:"pause_reason"`
+	At          time.Time `json:"at"`
+}
+
+// Phase 11c: a recurring cost that paused itself (its partner left, no partners, its category archived). Money roles see
+// every one; a partner sees the ones they pay. A later pause of the same cost is new news (the key has the time).
+func (q *Queries) NewsRecurringPaused(ctx context.Context, arg NewsRecurringPausedParams) ([]NewsRecurringPausedRow, error) {
+	rows, err := q.db.Query(ctx, newsRecurringPaused, arg.Since, arg.AllExpenses, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsRecurringPausedRow{}
+	for rows.Next() {
+		var i NewsRecurringPausedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.VendorName,
+			&i.PauseReason,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsRefundsFailed = `-- name: NewsRefundsFailed :many
 SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r.amount_paise::bigint AS amount_paise,
        COALESCE(r.updated_at, r.created_at)::timestamptz AS at
@@ -1167,6 +1397,61 @@ func (q *Queries) NewsStoreCallsFailed(ctx context.Context, arg NewsStoreCallsFa
 	for rows.Next() {
 		var i NewsStoreCallsFailedRow
 		if err := rows.Scan(&i.ItemKey, &i.RowID, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsTaskAssigned = `-- name: NewsTaskAssigned :many
+SELECT (c.id::text || '-' || floor(extract(epoch FROM c.assigned_at))::bigint::text)::text AS item_key, c.id::text AS row_id,
+       c.title::text AS title, COALESCE(g.full_name, c.updated_by_name)::text AS by_name, c.assigned_at::timestamptz AS at
+FROM admin.board_cards c
+LEFT JOIN admin.staff_users g ON g.id = c.assigned_by
+WHERE c.for_staff_id = $1::uuid AND c.assigned_at >= $2::timestamptz
+  AND c.assigned_by IS DISTINCT FROM $1::uuid AND c.lane <> 'done'
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $1::uuid AND s.kind = 'task_assigned'
+                    AND s.item_key = c.id::text || '-' || floor(extract(epoch FROM c.assigned_at))::bigint::text)
+ORDER BY c.assigned_at DESC
+LIMIT 100
+`
+
+type NewsTaskAssignedParams struct {
+	StaffID string    `json:"staff_id"`
+	Since   time.Time `json:"since"`
+}
+
+type NewsTaskAssignedRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Title   string    `json:"title"`
+	ByName  string    `json:"by_name"`
+	At      time.Time `json:"at"`
+}
+
+// Phase 12e: a board card someone else gave this person (made for them, or changed to them). The key holds the time it
+// was given, so giving it again warns again.
+func (q *Queries) NewsTaskAssigned(ctx context.Context, arg NewsTaskAssignedParams) ([]NewsTaskAssignedRow, error) {
+	rows, err := q.db.Query(ctx, newsTaskAssigned, arg.StaffID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsTaskAssignedRow{}
+	for rows.Next() {
+		var i NewsTaskAssignedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Title,
+			&i.ByName,
+			&i.At,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

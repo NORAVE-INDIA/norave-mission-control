@@ -350,9 +350,90 @@ JOIN finance.expenses e ON e.id = s.expense_id
 JOIN finance.partners payer ON payer.id = e.paid_by_partner
 WHERE me.staff_user_id = sqlc.arg(staff_id)::uuid
   AND e.status = 'recorded' AND e.paid_by = 'partner' AND e.paid_by_partner <> s.partner_id AND s.amount_paise > 0
+  AND e.recurring_id IS NULL -- a recurring one is news as recurring_added
   AND e.created_at >= sqlc.arg(since)::timestamptz
   AND e.created_by IS DISTINCT FROM sqlc.arg(staff_id)::uuid
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
                   WHERE n.staff_id = sqlc.arg(staff_id)::uuid AND n.kind = 'expense_share' AND n.item_key = e.id::text)
 ORDER BY at DESC
+LIMIT 100;
+
+-- name: NewsRecurringAdded :many
+-- Phase 11c: an expense a recurring cost added by itself. Money roles (all) see every one; a partner sees the ones they
+-- have a share in.
+SELECT e.id::text AS item_key, e.id::text AS row_id, e.vendor_name, e.total_paise, e.created_at::timestamptz AS at
+FROM finance.expenses e
+WHERE e.recurring_id IS NOT NULL AND e.status = 'recorded' AND e.created_at >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(all_expenses)::boolean OR EXISTS (
+        SELECT 1 FROM finance.expense_shares s JOIN finance.partners me ON me.id = s.partner_id
+        WHERE s.expense_id = e.id AND me.staff_user_id = sqlc.arg(staff_id)::uuid AND s.amount_paise > 0))
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
+                  WHERE n.staff_id = sqlc.arg(staff_id)::uuid AND n.kind = 'recurring_added' AND n.item_key = e.id::text)
+ORDER BY at DESC
+LIMIT 100;
+
+-- name: NewsRecurringPaused :many
+-- Phase 11c: a recurring cost that paused itself (its partner left, no partners, its category archived). Money roles see
+-- every one; a partner sees the ones they pay. A later pause of the same cost is new news (the key has the time).
+SELECT (r.id::text || '-' || floor(extract(epoch FROM r.paused_at))::bigint::text)::text AS item_key, ('recurring-' || r.id::text)::text AS row_id,
+       r.vendor_name, r.pause_reason, r.paused_at::timestamptz AS at
+FROM finance.recurring_costs r
+LEFT JOIN finance.partners p ON p.id = r.paid_by_partner
+WHERE r.paused_at IS NOT NULL AND r.pause_reason <> '' AND r.paused_at >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(all_expenses)::boolean OR p.staff_user_id = sqlc.arg(staff_id)::uuid)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen n
+                  WHERE n.staff_id = sqlc.arg(staff_id)::uuid AND n.kind = 'recurring_paused'
+                    AND n.item_key = r.id::text || '-' || floor(extract(epoch FROM r.paused_at))::bigint::text)
+ORDER BY at DESC
+LIMIT 100;
+
+-- name: NewsPurchaseOrdersLate :many
+-- Phase 12a: an ordered purchase order whose expected day has gone by (IST), from the day after it. The key holds the
+-- day, so a PO moved to a new day warns again; it stops once received, closed short or cancelled.
+SELECT (p.id::text || '-late-' || to_char(p.expected_on, 'YYYYMMDD'))::text AS item_key, p.id::text AS row_id, p.number::int AS number,
+       v.name::text AS vendor_name, ((p.expected_on + 1)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
+FROM finance.purchase_orders p JOIN finance.vendors v ON v.id = p.vendor_id
+WHERE p.state = 'ordered' AND p.expected_on < (now() AT TIME ZONE 'Asia/Kolkata')::date
+  AND ((p.expected_on + 1)::timestamp AT TIME ZONE 'Asia/Kolkata') >= sqlc.arg(since)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'po_late'
+                    AND s.item_key = p.id::text || '-late-' || to_char(p.expected_on, 'YYYYMMDD'))
+ORDER BY at DESC
+LIMIT 100;
+
+-- name: NewsBISExpiry :many
+-- Phase 12d: a BIS licence entering its last 30 days (from the day 30 days before its end), and again once it has ended
+-- (the day after). The key holds the stage and the end day, so a new end day warns again; a removed one stops.
+SELECT x.item_key::text AS item_key, x.vendor_id::text AS row_id, x.number::text AS number, x.vendor_name::text AS vendor_name,
+       x.ended::boolean AS ended, x.at::timestamptz AS at
+FROM (
+  SELECT l.id::text || '-' || CASE WHEN l.valid_until < today.d THEN 'ended' ELSE 'ending' END || '-' || to_char(l.valid_until, 'YYYYMMDD') AS item_key,
+         l.vendor_id, l.number, v.name AS vendor_name, l.valid_until < today.d AS ended,
+         -- An ending licence stays news through its last 30 days, also for someone who joined during them.
+         CASE WHEN l.valid_until < today.d THEN ((l.valid_until + 1)::timestamp AT TIME ZONE 'Asia/Kolkata')
+              ELSE greatest(((l.valid_until - 30)::timestamp AT TIME ZONE 'Asia/Kolkata'), sqlc.arg(since)::timestamptz) END AS at
+  FROM finance.vendor_licences l
+  JOIN finance.vendors v ON v.id = l.vendor_id
+  CROSS JOIN (SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date AS d) today
+  WHERE l.removed_at IS NULL AND l.valid_until - 30 <= today.d
+) x
+WHERE x.at >= sqlc.arg(since)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'bis_expiry' AND s.item_key = x.item_key)
+ORDER BY x.at DESC
+LIMIT 100;
+
+-- name: NewsTaskAssigned :many
+-- Phase 12e: a board card someone else gave this person (made for them, or changed to them). The key holds the time it
+-- was given, so giving it again warns again.
+SELECT (c.id::text || '-' || floor(extract(epoch FROM c.assigned_at))::bigint::text)::text AS item_key, c.id::text AS row_id,
+       c.title::text AS title, COALESCE(g.full_name, c.updated_by_name)::text AS by_name, c.assigned_at::timestamptz AS at
+FROM admin.board_cards c
+LEFT JOIN admin.staff_users g ON g.id = c.assigned_by
+WHERE c.for_staff_id = sqlc.arg(staff_id)::uuid AND c.assigned_at >= sqlc.arg(since)::timestamptz
+  AND c.assigned_by IS DISTINCT FROM sqlc.arg(staff_id)::uuid AND c.lane <> 'done'
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'task_assigned'
+                    AND s.item_key = c.id::text || '-' || floor(extract(epoch FROM c.assigned_at))::bigint::text)
+ORDER BY c.assigned_at DESC
 LIMIT 100;

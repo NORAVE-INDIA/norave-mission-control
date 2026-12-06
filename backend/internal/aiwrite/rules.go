@@ -76,9 +76,15 @@ var wordRules = []struct {
 // (norave.in/pages/refunds) is allowed: papers and pages may point to the store.
 func CheckWords(text string) []string {
 	text = storeAddress.ReplaceAllString(text, "$1") // the domain is written plain by law of the web, not a brand slip
+	// An email address is checked whole by its own rule; its parts (care@norave.in) are not a brand or a handle.
+	bare := email.ReplaceAllString(text, " ")
 	var out []string
 	for _, c := range wordRules {
-		if c.re.MatchString(text) {
+		in := bare
+		if c.re == email {
+			in = text
+		}
+		if c.re.MatchString(in) {
 			out = append(out, c.why)
 		}
 	}

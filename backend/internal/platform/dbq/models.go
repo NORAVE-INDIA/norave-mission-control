@@ -43,6 +43,25 @@ type AdminAuditLog struct {
 	CreatedAt  time.Time   `json:"created_at"`
 }
 
+type AdminBoardCard struct {
+	ID            string      `json:"id"`
+	Title         string      `json:"title"`
+	Note          string      `json:"note"`
+	Lane          string      `json:"lane"`
+	ForStaffID    *string     `json:"for_staff_id"`
+	AssignedAt    *time.Time  `json:"assigned_at"`
+	AssignedBy    *string     `json:"assigned_by"`
+	DueOn         pgtype.Date `json:"due_on"`
+	Link          string      `json:"link"`
+	Version       int32       `json:"version"`
+	CreatedBy     *string     `json:"created_by"`
+	CreatedByName string      `json:"created_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedByName string      `json:"updated_by_name"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+	MovedAt       time.Time   `json:"moved_at"`
+}
+
 type AdminInvite struct {
 	ID        string     `json:"id"`
 	StaffID   string     `json:"staff_id"`
@@ -1217,6 +1236,10 @@ type FinanceExpense struct {
 	DeletedAt       *time.Time  `json:"deleted_at"`
 	DeleteReason    *string     `json:"delete_reason"`
 	VendorID        *string     `json:"vendor_id"`
+	RecurringID     *string     `json:"recurring_id"`
+	RecurringMonth  pgtype.Date `json:"recurring_month"`
+	PurchaseOrderID *string     `json:"purchase_order_id"`
+	PurchasePart    *string     `json:"purchase_part"`
 }
 
 type FinanceExpenseBill struct {
@@ -1242,6 +1265,15 @@ type FinanceExpenseCategory struct {
 	InputCredit string     `json:"input_credit"`
 	Position    int32      `json:"position"`
 	ArchivedAt  *time.Time `json:"archived_at"`
+}
+
+type FinanceExpenseCredit struct {
+	ExpenseID   string      `json:"expense_id"`
+	State       string      `json:"state"`
+	Gstr2bMonth pgtype.Date `json:"gstr2b_month"`
+	SetBy       *string     `json:"set_by"`
+	SetByName   string      `json:"set_by_name"`
+	SetAt       time.Time   `json:"set_at"`
 }
 
 type FinanceExpenseShare struct {
@@ -1372,6 +1404,47 @@ type FinancePartnerSet struct {
 	UpdatedAt *time.Time `json:"updated_at"`
 }
 
+type FinancePurchaseOrder struct {
+	ID            string      `json:"id"`
+	Number        int32       `json:"number"`
+	VendorID      string      `json:"vendor_id"`
+	BatchID       *string     `json:"batch_id"`
+	State         string      `json:"state"`
+	ExpectedOn    pgtype.Date `json:"expected_on"`
+	Note          string      `json:"note"`
+	OrderedAt     *time.Time  `json:"ordered_at"`
+	OrderedByName *string     `json:"ordered_by_name"`
+	EndReason     *string     `json:"end_reason"`
+	EndedAt       *time.Time  `json:"ended_at"`
+	EndedByName   *string     `json:"ended_by_name"`
+	Version       int32       `json:"version"`
+	CreatedBy     *string     `json:"created_by"`
+	CreatedByName string      `json:"created_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedByName string      `json:"updated_by_name"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+}
+
+type FinancePurchaseOrderLine struct {
+	PoID       string `json:"po_id"`
+	VariantID  string `json:"variant_id"`
+	Position   int32  `json:"position"`
+	Quantity   int32  `json:"quantity"`
+	PricePaise int64  `json:"price_paise"`
+}
+
+type FinancePurchaseOrderReceipt struct {
+	ID             string    `json:"id"`
+	PoID           string    `json:"po_id"`
+	VariantID      string    `json:"variant_id"`
+	Quantity       int32     `json:"quantity"`
+	Source         string    `json:"source"`
+	RequestKey     *string   `json:"request_key"`
+	ReceivedBy     *string   `json:"received_by"`
+	ReceivedByName string    `json:"received_by_name"`
+	ReceivedAt     time.Time `json:"received_at"`
+}
+
 type FinanceRazorpayPayout struct {
 	ID          string    `json:"id"`
 	Mode        string    `json:"mode"`
@@ -1411,6 +1484,36 @@ type FinanceRazorpaySync struct {
 	LastTryAt     *time.Time `json:"last_try_at"`
 	LastProblem   string     `json:"last_problem"`
 	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
+type FinanceRecurringCost struct {
+	ID            string      `json:"id"`
+	VendorName    string      `json:"vendor_name"`
+	VendorGstin   *string     `json:"vendor_gstin"`
+	VendorID      *string     `json:"vendor_id"`
+	CategoryID    string      `json:"category_id"`
+	Description   string      `json:"description"`
+	PaymentMode   string      `json:"payment_mode"`
+	PaidBy        string      `json:"paid_by"`
+	PaidByPartner *string     `json:"paid_by_partner"`
+	TaxablePaise  int64       `json:"taxable_paise"`
+	CgstPaise     int64       `json:"cgst_paise"`
+	SgstPaise     int64       `json:"sgst_paise"`
+	IgstPaise     int64       `json:"igst_paise"`
+	CessPaise     int64       `json:"cess_paise"`
+	TotalPaise    int64       `json:"total_paise"`
+	DayOfMonth    int16       `json:"day_of_month"`
+	StartsOn      pgtype.Date `json:"starts_on"`
+	EndsOn        pgtype.Date `json:"ends_on"`
+	NextDue       pgtype.Date `json:"next_due"`
+	PausedAt      *time.Time  `json:"paused_at"`
+	PauseReason   string      `json:"pause_reason"`
+	Version       int32       `json:"version"`
+	CreatedBy     *string     `json:"created_by"`
+	CreatedByName string      `json:"created_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedByName string      `json:"updated_by_name"`
+	UpdatedAt     time.Time   `json:"updated_at"`
 }
 
 type FinanceSellerProfile struct {
@@ -1468,6 +1571,20 @@ type FinanceSettlement struct {
 	DeleteReason  *string     `json:"delete_reason"`
 }
 
+type FinanceVariantCost struct {
+	ID            string      `json:"id"`
+	VariantID     string      `json:"variant_id"`
+	CostPaise     int64       `json:"cost_paise"`
+	VendorID      *string     `json:"vendor_id"`
+	StartsOn      pgtype.Date `json:"starts_on"`
+	EndsOn        pgtype.Date `json:"ends_on"`
+	Note          string      `json:"note"`
+	CreatedBy     *string     `json:"created_by"`
+	CreatedByName string      `json:"created_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	ReplacedAt    *time.Time  `json:"replaced_at"`
+}
+
 type FinanceVendor struct {
 	ID            string    `json:"id"`
 	Name          string    `json:"name"`
@@ -1484,6 +1601,27 @@ type FinanceVendor struct {
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedByName string    `json:"updated_by_name"`
 	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+type FinanceVendorLicence struct {
+	ID            string      `json:"id"`
+	VendorID      string      `json:"vendor_id"`
+	Number        string      `json:"number"`
+	Standard      string      `json:"standard"`
+	Covers        string      `json:"covers"`
+	ValidFrom     pgtype.Date `json:"valid_from"`
+	ValidUntil    pgtype.Date `json:"valid_until"`
+	FileKey       *string     `json:"file_key"`
+	FileType      *string     `json:"file_type"`
+	FileName      *string     `json:"file_name"`
+	Version       int32       `json:"version"`
+	CreatedBy     *string     `json:"created_by"`
+	CreatedByName string      `json:"created_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedByName string      `json:"updated_by_name"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+	RemovedAt     *time.Time  `json:"removed_at"`
+	RemovedByName *string     `json:"removed_by_name"`
 }
 
 type OpsCancelRequestAlert struct {

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 import { SectionTabs } from "./section-nav";
-import type { SectionId } from "../lib/readiness";
+import type { SECTIONS, SectionId } from "../lib/readiness";
 
 type Props = {
   name: string;
@@ -23,6 +23,7 @@ type Props = {
   /** Shows the Duplicate and Delete menu. */
   canManage: boolean;
   active: SectionId;
+  sections: typeof SECTIONS;
   onDuplicate: () => void;
   onDelete: () => void;
 };
@@ -31,7 +32,7 @@ type Props = {
  * The top of the editor: back link, name, Draft mark, whether it is saved, and the menu.
  * Sticks under the top bar, with the section tabs on phones.
  */
-export function EditorHeader({ name, inTrash, statusBadge, publishButton, publishItems, star, indicator, canManage, active, onDuplicate, onDelete }: Props) {
+export function EditorHeader({ name, inTrash, statusBadge, publishButton, publishItems, star, indicator, canManage, active, sections, onDuplicate, onDelete }: Props) {
   return (
     <div className="sticky top-14 z-20 -mx-4 border-b border-border bg-background/95 px-4 pt-3 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 lg:pb-3">
       <Link href="/products" className="inline-flex min-h-8 items-center gap-1 text-xs text-muted-foreground hover:text-foreground focus-visible:text-foreground">
@@ -75,7 +76,7 @@ export function EditorHeader({ name, inTrash, statusBadge, publishButton, publis
         ) : null}
         </div>
       </div>
-      <SectionTabs active={active} />
+      <SectionTabs active={active} sections={sections} />
     </div>
   );
 }

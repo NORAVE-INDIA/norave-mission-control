@@ -1,3 +1,4 @@
+import { formatDay } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { monthLabel } from "@/lib/month";
 
@@ -64,6 +65,26 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "lead.deleted", label: "Lead deleted" },
   { value: "leads.exported", label: "Leads downloaded" },
   { value: "expenses.exported", label: "Expenses downloaded" },
+  { value: "cost.set", label: "Purchase cost set" },
+  { value: "expense.credit", label: "Input credit marked" },
+  { value: "board_card.added", label: "Board card added" },
+  { value: "board_card.changed", label: "Board card changed" },
+  { value: "board_card.moved", label: "Board card moved" },
+  { value: "board_card.removed", label: "Board card removed" },
+  { value: "vendor_licence.added", label: "BIS licence added" },
+  { value: "vendor_licence.changed", label: "BIS licence changed" },
+  { value: "vendor_licence.removed", label: "BIS licence removed" },
+  { value: "purchase_order.added", label: "Purchase order made" },
+  { value: "purchase_order.changed", label: "Purchase order changed" },
+  { value: "purchase_order.ordered", label: "Purchase order sent" },
+  { value: "purchase_order.cancelled", label: "Purchase order cancelled" },
+  { value: "purchase_order.received", label: "Purchase order pieces received" },
+  { value: "purchase_order.closed_short", label: "Purchase order closed short" },
+  { value: "recurring.added", label: "Recurring cost added" },
+  { value: "recurring.changed", label: "Recurring cost changed" },
+  { value: "recurring.paused", label: "Recurring cost paused" },
+  { value: "recurring.resumed", label: "Recurring cost resumed" },
+  { value: "recurring.ended", label: "Recurring cost ended" },
   { value: "size_chart.created", label: "Size chart added" },
   { value: "size_chart.updated", label: "Size chart changed" },
   { value: "size_chart.deleted", label: "Size chart deleted" },
@@ -284,6 +305,64 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const n = a?.expenses ?? 0;
       const as = { pdf: " as a PDF", md: " as Markdown", csv: " as a spreadsheet" }[a?.format ?? "csv"] ?? "";
       return `Downloaded ${n} ${n === 1 ? "expense" : "expenses"} of ${a?.month ? monthLabel(a.month) : "a month"}${as}`;
+    }
+    case "cost.set": {
+      const a = item.after as { sizes?: string[]; cost_paise?: number; vendor?: string } | null;
+      const n = a?.sizes?.length ?? 0;
+      const sizes = n === 1 ? a?.sizes?.[0] : `${n} sizes`;
+      return `Set the purchase cost of ${sizes ?? "a size"}${typeof a?.cost_paise === "number" ? ` to ${formatPaise(a.cost_paise)}` : ""}${a?.vendor ? ` from ${a.vendor}` : ""}`;
+    }
+    case "purchase_order.received": {
+      const a = item.after as { po?: string; received?: string[]; all_in?: boolean } | null;
+      return `Received ${a?.received?.join(", ") ?? "pieces"} on ${a?.po ?? "a purchase order"}${a?.all_in ? ", every piece now in" : ""}`;
+    }
+    case "purchase_order.closed_short": {
+      const a = item.after as { po?: string; reason?: string } | null;
+      return `Closed ${a?.po ?? "a purchase order"} short${a?.reason ? `: ${a.reason}` : ""}`;
+    }
+    case "purchase_order.added":
+    case "purchase_order.changed":
+    case "purchase_order.ordered":
+    case "purchase_order.cancelled": {
+      const a = item.after as { po?: string; vendor?: string; pieces?: number; reason?: string; without_bis?: boolean } | null;
+      const verb = { "purchase_order.added": "Made", "purchase_order.changed": "Changed", "purchase_order.ordered": "Ordered", "purchase_order.cancelled": "Cancelled" }[item.action];
+      const what = `${verb} ${a?.po ?? "a purchase order"}${a?.vendor ? ` to ${a.vendor}` : ""}${typeof a?.pieces === "number" ? `, ${a.pieces} pieces` : ""}`;
+      if (a?.without_bis) return `${what}, with no BIS licence in force`;
+      return item.action === "purchase_order.cancelled" && a?.reason ? `${what}: ${a.reason}` : what;
+    }
+    case "board_card.added":
+    case "board_card.changed":
+    case "board_card.removed": {
+      const a = (item.action === "board_card.removed" ? item.before : item.after) as { title?: string; for?: string } | null;
+      const verb = { "board_card.added": "Added", "board_card.changed": "Changed", "board_card.removed": "Removed" }[item.action];
+      return `${verb} the board card "${a?.title ?? ""}"${a?.for ? ` for ${a.for}` : ""}`;
+    }
+    case "board_card.moved": {
+      const b = item.before as { lane?: string } | null;
+      const a = item.after as { title?: string; lane?: string } | null;
+      const words: Record<string, string> = { todo: "To do", doing: "Doing", done: "Done" };
+      return `Moved the board card "${a?.title ?? ""}" from ${words[b?.lane ?? ""] ?? "a column"} to ${words[a?.lane ?? ""] ?? "another"}`;
+    }
+    case "vendor_licence.added":
+    case "vendor_licence.changed":
+    case "vendor_licence.removed": {
+      const a = item.after as { vendor?: string; number?: string; valid_until?: string } | null;
+      const verb = { "vendor_licence.added": "Added", "vendor_licence.changed": "Changed", "vendor_licence.removed": "Removed" }[item.action];
+      return `${verb} BIS licence ${a?.number ?? ""} of ${a?.vendor ?? "a vendor"}${item.action !== "vendor_licence.removed" && a?.valid_until ? `, in force until ${formatDay(a.valid_until)}` : ""}`;
+    }
+    case "expense.credit": {
+      const b = item.before as { credit?: string } | null;
+      const a = item.after as { credit?: string; expense?: string } | null;
+      return `Changed the input credit on ${a?.expense ?? "an expense"}${b?.credit ? ` from ${b.credit}` : ""} to ${a?.credit ?? "its own state"}`;
+    }
+    case "recurring.added":
+    case "recurring.changed":
+    case "recurring.paused":
+    case "recurring.resumed":
+    case "recurring.ended": {
+      const a = item.after as { vendor?: string; total_paise?: number } | null;
+      const verb = { "recurring.added": "Added", "recurring.changed": "Changed", "recurring.paused": "Paused", "recurring.resumed": "Resumed", "recurring.ended": "Ended" }[item.action];
+      return `${verb} the recurring cost to ${a?.vendor ?? "a vendor"}${typeof a?.total_paise === "number" ? `, ${formatPaise(a.total_paise)} a month` : ""}`;
     }
     case "size_chart.created":
       return `Added the size chart ${chartName(item)}`;
