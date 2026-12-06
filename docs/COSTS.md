@@ -31,6 +31,34 @@ Permissions `vendors.view` (partners get it through `partnerPermissions`) and `v
 - Tests: `internal/app/vendors_http_test.go` (roles, duplicates, versions, from a lead, expenses), `internal/auth/permissions_test.go`, `vendors-view.test.tsx`, `expense-sheet.test.tsx`.
 - Blinking Dot: none (a vendor is not news).
 
+## 11b Purchase cost per size (built 6 Dec 2026)
+
+What one piece of each size costs to buy, before delivery and packing (Phase 12 adds those as landed cost), who it is bought from and from which day.
+
+- **Where:** a product, Purchase cost (under Prices; also in the section bar). Shown only to owners, admins and finance. Everyone else sees neither the section nor its menu item, and the address answers 403.
+- **Set cost:** pick the sizes (all by default), the cost of one piece, the vendor (starts on the one in use when it is still active; a switched off one is named in the hint) and the first day (today or earlier, IST), with an optional note.
+- **History, never overwritten:** a new cost ends the one in force on its first day. A cost on the same first day replaces it (a typo fixed) and the old row stays, marked Corrected. A day before the cost in force starts is refused and names the size. The same save twice changes nothing. A database guard lets an end day or a replaced time be set once and nothing else change.
+- **Archived sizes** keep their rows and take no new cost. Their history stays in the database and the answer, but the screen lists active sizes only.
+- **Batch cost** (written on Go ahead) is now hidden from anyone without `costs.view`, on every batch answer (`BatchDetail.ForViewer`).
+- **Never on the store:** the costs live in `finance.variant_costs`, read only through `/v1/products/{id}/costs`, never joined into product reads, the store, search or the audit sentence for other roles (the audit log is owners and admins only).
+- **Phase 13** takes the cost in force on a day as the row with `starts_on <= day`, `ends_on` empty or after it, and `replaced_at` empty.
+
+### Who may do what
+
+| Role | Sees costs | Sets costs | Sees batch cost |
+|---|---|---|---|
+| Owner, admin, finance | yes | yes | yes |
+| Operations, editor, viewer (partners too) | no | no | no |
+
+Permissions `costs.view` and `costs.manage` (not given by being a partner). Everyone who plans batches may write their cost (a test keeps it so).
+
+### Code
+
+- Table `finance.variant_costs` (migration `00072_variant_costs.sql`), queries `db/queries/finance_costs.sql`, service `internal/finance/costs` (Product, Set; audit `cost.set`).
+- Screens `features/catalog/components/costs-section.tsx`, `cost-dialog.tsx`, `cost-history-sheet.tsx`, hooks `features/catalog/api/costs.ts`; the section bar takes `sectionsFor(can)` from `lib/readiness.ts`.
+- Tests: `internal/app/costs_http_test.go` (roles, history, same day, earlier and future days, archived, switched off vendor, repeat save, guard, product read has no cost, batch cost by role), `internal/finance/costs/types_test.go`, `internal/auth/permissions_test.go`, `costs-section.test.tsx`.
+- Blinking Dot: none (a cost is not news for the team). Search: not joined (costs are not records to find).
+
 ## Next
 
-9e Quick add and Scan a bill come before 11b (owner, 5 Dec 2026). Then 11b purchase cost per size, 11c recurring costs, 11d input credit by hand, 11e the GSTR-2B upload once a real file arrives.
+11c recurring costs, 11d input credit by hand, 11e the GSTR-2B upload once a real file arrives.
