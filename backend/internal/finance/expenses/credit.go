@@ -167,7 +167,11 @@ func (s *Service) SetCredit(ctx context.Context, a Actor, id string, in CreditIn
 		if in.State == "" {
 			err = q.ClearExpenseCredit(ctx, id)
 		} else {
-			err = q.SetExpenseCredit(ctx, dbq.SetExpenseCreditParams{ExpenseID: id, State: in.State, Gstr2bMonth: month, SetBy: optional(uuidOrEmpty(a.ID)), SetByName: a.Name})
+			var by *string
+			if auth.IsUUID(a.ID) {
+				by = &a.ID
+			}
+			err = q.SetExpenseCredit(ctx, dbq.SetExpenseCreditParams{ExpenseID: id, State: in.State, Gstr2bMonth: month, SetBy: by, SetByName: a.Name})
 		}
 		if err != nil {
 			return fmt.Errorf("mark credit: %w", err)
@@ -226,13 +230,6 @@ func latest2B(now time.Time) time.Time {
 		back = -1
 	}
 	return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, gst.IST).AddDate(0, back, 0)
-}
-
-func uuidOrEmpty(id string) string {
-	if auth.IsUUID(id) {
-		return id
-	}
-	return ""
 }
 
 // CreditLine is one bill with GST in the month.
