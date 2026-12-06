@@ -41,13 +41,13 @@ export function BoardToolbar({ filters, people, me, total, shown, onChange, onCl
       <p className="text-xs text-muted-foreground tabular-nums" aria-live="polite">
         {filtered ? `${shown} of ${total} ${total === 1 ? "card" : "cards"}` : `${total} ${total === 1 ? "card" : "cards"}`}
       </p>
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_12rem_12rem_11rem_auto] md:items-end">
-        <DebouncedSearch value={filters.q} onCommit={(q) => onChange({ q })} label="Search the board" placeholder="What needs doing, or a word in the note" className="min-w-0" />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-[minmax(0,1fr)_12rem_12rem_11rem_auto] md:items-end">
+        <DebouncedSearch value={filters.q} onCommit={(q) => onChange({ q })} label="Search the board" placeholder="What needs doing, or a word in the note" className="col-span-2 min-w-0 md:col-span-1" />
         <PxSelect label="For" value={filters.forId} onChange={(forId) => onChange({ forId })} items={forItems} className="h-11 sm:h-9" />
         <PxSelect label="Show" value={filters.group} onChange={(g) => onChange({ group: g as GroupBy })} items={GROUPS} className="h-11 sm:h-9" />
         <PxSelect label="Order" value={filters.sort} onChange={(s) => onChange({ sort: s as SortKey })} items={SORTS} className="h-11 sm:h-9" />
         {filtered ? (
-          <Button type="button" variant="ghost" className="h-11 w-fit gap-2 sm:h-9" onClick={onClear}>
+          <Button type="button" variant="ghost" className="col-span-2 h-11 w-fit gap-2 sm:h-9 md:col-span-1" onClick={onClear}>
             <X aria-hidden strokeWidth={1.5} />
             Clear
           </Button>
