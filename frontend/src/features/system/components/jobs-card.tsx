@@ -60,6 +60,7 @@ const JobItem = memo(function JobItem({ job }: { job: JobRow }) {
                   <ChevronDown aria-hidden className={cn("size-3.5 transition-transform motion-reduce:transition-none", open && "rotate-180")} strokeWidth={1.5} />
                 </button>
                 <p id={whyId} hidden={!open} className="text-xs break-words text-muted-foreground">
+                  <span className="text-foreground">Technical note, for whoever fixes it: </span>
                   {job.last_reason}
                 </p>
               </>

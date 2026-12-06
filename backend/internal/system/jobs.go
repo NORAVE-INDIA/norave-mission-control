@@ -20,10 +20,10 @@ type Job struct {
 	Name  string
 	Title string
 	Every Every
-	// Loud jobs touch money or the backups: a failure raises a loud dot (job_failed); the rest a quiet one.
+	// Loud jobs touch money: a failed run raises a loud dot (job_failed); the rest a quiet one. A store call that gave
+	// up (store_call_failed) or Razorpay not answering (settlement_mismatch) does not fail its job, so a job dot always
+	// means the job itself broke, never a second dot for one problem.
 	Loud bool
-	// OwnDot jobs already raise a dot of their own for what goes wrong, so a failed run is not dotted twice.
-	OwnDot bool
 }
 
 // TickJob is the scheduled tick itself; its runs are the heartbeat.
@@ -51,7 +51,7 @@ var Jobs = []Job{
 	{Name: "parcels_delivered", Title: "Mark delivered parcels", Every: EveryTick},
 	// Requests to cancel a packed order nobody settled within a day (S11b); they refund the shopper, so loud.
 	{Name: "cancel_requests", Title: "Settle old cancel requests", Every: EveryTick, Loud: true},
-	{Name: "outbox_dispatch", Title: "Send changes to the store", Every: EveryTick, Loud: true, OwnDot: true}, // store_call_failed
+	{Name: "outbox_dispatch", Title: "Send changes to the store", Every: EveryTick, Loud: true},
 	// New order alerts to the team (S9a-4d), once per paid order.
 	{Name: "order_alerts", Title: "Send new order alerts", Every: EveryTick},
 	{Name: "amazon_purge", Title: "Clear old Amazon checks", Every: EveryDay},
@@ -60,7 +60,7 @@ var Jobs = []Job{
 	{Name: "job_runs_purge", Title: "Clear old job runs", Every: EveryDay},
 	// Razorpay's payouts and their rows, this month and last (Phase 10). Last, so a slow Razorpay never holds up prices
 	// or the calls to the store.
-	{Name: "razorpay_settlements", Title: "Read Razorpay payouts", Every: EveryTick, Loud: true, OwnDot: true}, // settlement_mismatch
+	{Name: "razorpay_settlements", Title: "Read Razorpay payouts", Every: EveryTick, Loud: true},
 	// orphan_check is not listed: the backup runs it with a read only database user, so its runs cannot be recorded
 	// (13a1 review). It joins once the backup reads production and the owner decides on that user writing this one
 	// table.
@@ -68,9 +68,6 @@ var Jobs = []Job{
 
 // LoudJobs are the names of the loud jobs, for the news query.
 func LoudJobs() []string { return names(func(j Job) bool { return j.Loud }) }
-
-// OwnDotJobs are the jobs whose failures are not job news, as they have a dot of their own.
-func OwnDotJobs() []string { return names(func(j Job) bool { return j.OwnDot }) }
 
 // JobNames are every listed job and the tick, for reading their last runs.
 func JobNames() []string { return append(names(func(Job) bool { return true }), TickJob) }

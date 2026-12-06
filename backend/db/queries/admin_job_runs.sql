@@ -20,7 +20,8 @@ SELECT started_at FROM admin.job_runs WHERE job = sqlc.arg(job) ORDER BY started
 
 -- name: NewsJobsFailed :many
 -- Jobs that failed, one item per job per IST day. loud picks the jobs in jobs (true) or the others (false); the tick
--- itself is never news, as the jobs it ran say what failed, nor a job with a dot of its own (own_dot).
+-- itself is never news, as the jobs it ran say what failed. One item per day: a second failure the same day, once
+-- the first was seen, shows on the card's count, not as a new dot.
 SELECT g.item_key::text AS item_key, g.job AS row_id, g.job, g.at::timestamptz AS at, g.times::int AS times
 FROM (
   SELECT replace(r.job, '_', '-') || '-' || to_char(r.started_at AT TIME ZONE 'Asia/Kolkata', 'YYYYMMDD') AS item_key,
@@ -28,7 +29,6 @@ FROM (
   FROM admin.job_runs r
   WHERE r.outcome = 'failed' AND r.started_at >= sqlc.arg(since)::timestamptz AND r.job <> 'tick'
     AND (r.job = ANY(sqlc.arg(jobs)::text[])) = sqlc.arg(loud)::bool
-    AND r.job <> ALL(sqlc.arg(own_dot)::text[])
   GROUP BY 1, 2
 ) g
 WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s

@@ -58,6 +58,8 @@ func NewRuns(d dbq.DBTX, scheduled bool, now func() time.Time) *Runs {
 // Stopped is when the scheduler stopped (the last tick), or zero while it runs, before its first tick, or where no
 // scheduler is expected.
 //
+// shortcut: an environment whose scheduler never ticked at all is not caught (no tick to count from); staging and
+// production already tick, so this only matters for a new environment. A tick run by hand also counts as one.
 // shortcut: the tick's heartbeat row is written when the tick ends, so ticks killed at Cloud Run's 600s limit
 // several times in a row would read as stopped; record a start row too if that ever happens.
 func Stopped(scheduled bool, lastTick, now time.Time) time.Time {

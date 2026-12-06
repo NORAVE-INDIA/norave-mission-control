@@ -5,4 +5,4 @@
 REVOKE UPDATE, TRUNCATE ON admin.job_runs FROM mc_api;
 
 -- +goose Down
-GRANT UPDATE, TRUNCATE ON admin.job_runs TO mc_api;
+GRANT UPDATE ON admin.job_runs TO mc_api;

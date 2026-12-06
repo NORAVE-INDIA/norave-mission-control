@@ -105,11 +105,10 @@ FROM (
   FROM admin.job_runs r
   WHERE r.outcome = 'failed' AND r.started_at >= $1::timestamptz AND r.job <> 'tick'
     AND (r.job = ANY($2::text[])) = $3::bool
-    AND r.job <> ALL($4::text[])
   GROUP BY 1, 2
 ) g
 WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s
-                  WHERE s.staff_id = $5::uuid AND s.kind = $6::text AND s.item_key = g.item_key)
+                  WHERE s.staff_id = $4::uuid AND s.kind = $5::text AND s.item_key = g.item_key)
 ORDER BY g.at DESC
 LIMIT 100
 `
@@ -118,7 +117,6 @@ type NewsJobsFailedParams struct {
 	Since   time.Time `json:"since"`
 	Jobs    []string  `json:"jobs"`
 	Loud    bool      `json:"loud"`
-	OwnDot  []string  `json:"own_dot"`
 	StaffID string    `json:"staff_id"`
 	Kind    string    `json:"kind"`
 }
@@ -132,13 +130,13 @@ type NewsJobsFailedRow struct {
 }
 
 // Jobs that failed, one item per job per IST day. loud picks the jobs in jobs (true) or the others (false); the tick
-// itself is never news, as the jobs it ran say what failed, nor a job with a dot of its own (own_dot).
+// itself is never news, as the jobs it ran say what failed. One item per day: a second failure the same day, once
+// the first was seen, shows on the card's count, not as a new dot.
 func (q *Queries) NewsJobsFailed(ctx context.Context, arg NewsJobsFailedParams) ([]NewsJobsFailedRow, error) {
 	rows, err := q.db.Query(ctx, newsJobsFailed,
 		arg.Since,
 		arg.Jobs,
 		arg.Loud,
-		arg.OwnDot,
 		arg.StaffID,
 		arg.Kind,
 	)
