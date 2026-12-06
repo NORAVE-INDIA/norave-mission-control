@@ -1,6 +1,6 @@
 "use client";
 
-import { Coins, History } from "lucide-react";
+import { Coins, History, RefreshCw } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 
 import { dayLabel } from "@/components/shared/date-field";
@@ -103,6 +103,7 @@ export function CostsSection({ product }: { product: Product }) {
               {errorMessage(costs.error)}
             </p>
             <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" onClick={() => void costs.refetch()}>
+              <RefreshCw aria-hidden strokeWidth={1.5} />
               Try again
             </Button>
           </div>
