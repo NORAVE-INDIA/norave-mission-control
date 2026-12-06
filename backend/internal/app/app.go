@@ -315,7 +315,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		catalog.BarcodeRoutes(r, catalogSvc, stepUp)
 		site.Routes(r, siteSvc)
 		// Blinking Dot (S10a1-4): each person's news, test orders counted everywhere but production.
-		news.Routes(r, news.NewService(p.Pool, cfg.Env != config.EnvProduction, p.Now).WithScheduler(cfg.Env != config.EnvDevelopment), cfg.IsDev())
+		news.Routes(r, news.NewService(p.Pool, cfg.Env != config.EnvProduction, p.Now).WithScheduler(cfg.Env != config.EnvDevelopment).WithBackups(cfg.Env == config.EnvProduction), cfg.IsDev())
 		outbox.Routes(r, queue)
 		amazon.Routes(r, amazonSvc)
 		leads.Routes(r, leadsSvc, stepUp)
@@ -423,7 +423,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 			var runs *system.Runs
 			if p.Pool != nil {
 				// A scheduler starts the tick on staging and production only (Cloud Scheduler).
-				runs = system.NewRuns(p.Pool, cfg.Env != config.EnvDevelopment, p.Now).WithMedia(cfg.MediaConfigured())
+				runs = system.NewRuns(p.Pool, cfg.Env != config.EnvDevelopment, p.Now).WithMedia(cfg.MediaConfigured()).WithBackups(cfg.Env == config.EnvProduction)
 			}
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger, Runs: runs})
 		})
