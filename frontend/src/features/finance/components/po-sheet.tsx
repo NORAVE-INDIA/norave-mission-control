@@ -140,7 +140,7 @@ function POMoney({ po, money }: { po: PO; money: NonNullable<PO["money"]> }) {
           ))}
         </ul>
       )}
-      {money.extras_paise > 0 ? <p className="text-xs text-muted-foreground">Landed is the price a piece with freight and packing spread in by value, over the pieces in.</p> : null}
+      {money.extras_paise > 0 ? <p className="text-xs text-muted-foreground">Landed is the price a piece with freight and packing spread in by value, over the pieces in (the pieces ordered until any come in).</p> : null}
     </section>
   );
 }
