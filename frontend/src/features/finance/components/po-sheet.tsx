@@ -125,7 +125,9 @@ function POMoney({ po, money }: { po: PO; money: NonNullable<PO["money"]> }) {
         {money.extras_paise > 0 ? `, ${formatPaise(money.extras_paise)} freight and packing before GST` : ""}
       </p>
       {money.expenses.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No expense names this order yet. Choose it on an expense under Purchase order it pays.</p>
+        <p className="text-xs text-muted-foreground">
+          {po.state === "cancelled" ? "No expense names this order." : "No expense names this order yet. Choose it on an expense under Purchase order it pays."}
+        </p>
       ) : (
         <ul aria-label="Expenses that pay this order" className="grid">
           {money.expenses.map((e) => (
