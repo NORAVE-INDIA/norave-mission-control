@@ -1,6 +1,7 @@
 "use client";
 
-import { Ban, Send } from "lucide-react";
+import { Ban, PackageCheck, Scissors, Send } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -20,6 +21,7 @@ import { cn } from "@/lib/utils";
 
 import { type PO, type POForm, type POInput, usePOAction, usePOForm, useSavePO } from "../api/purchase-orders";
 import { type DraftLine, POLines, piecesOf, sizeName } from "./po-lines";
+import { POReceive } from "./po-receive";
 
 export const PO_STATE_WORDS: Record<PO["state"], string> = {
   draft: "Draft",
@@ -51,11 +53,20 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 /** A PO that no longer changes (or one this person only reads): who, what, by when, and each size. */
 function POSummary({ po }: { po: PO }) {
   const prices = po.value_paise !== null;
+  // Once ordered, each size says how many came in (12b1).
+  const counting = po.state !== "draft" && po.state !== "cancelled";
   return (
     <div className="grid gap-5 p-4 sm:p-5">
       <dl className="grid gap-4 sm:grid-cols-2">
         <Fact label="Vendor">{po.vendor_name}</Fact>
-        {po.batch_label ? <Fact label="Batch it fills">{po.batch_label}</Fact> : null}
+        {po.batch_label ? (
+          <Fact label="Batch it fills">
+            <Link href={`/batches/${po.batch_id}`} className="underline underline-offset-4">
+              {po.batch_label}
+            </Link>
+            {po.state === "ordered" ? <span className="mt-1 block text-xs text-muted-foreground">Its pieces come in with the batch&apos;s Arrived.</span> : null}
+          </Fact>
+        ) : null}
         <Fact label="Ready by">
           <span className="inline-flex flex-wrap items-center gap-2">
             {po.expected_on ? dayLabel(po.expected_on) : "Not given yet"}
@@ -76,7 +87,7 @@ function POSummary({ po }: { po: PO }) {
                 <span className="font-mono text-xs text-muted-foreground">{l.sku}</span>
               </span>
               <span className="shrink-0 text-right text-sm tabular-nums">
-                {l.quantity} {l.quantity === 1 ? "piece" : "pieces"}
+                {counting ? `${l.received} of ${l.quantity} in` : `${l.quantity} ${l.quantity === 1 ? "piece" : "pieces"}`}
                 {l.price_paise !== null ? <span className="block text-xs text-muted-foreground">{formatPaise(l.price_paise)} a piece</span> : null}
               </span>
             </li>
@@ -186,7 +197,9 @@ export function POSheet({ po, onClose, onDone }: Props) {
   // A new PO once saved: a second tap saves over it, never makes another.
   const [savedId, setSavedId] = useState(po?.id ?? null);
   const body_ = useRef<HTMLDivElement>(null);
-  const [cancelling, setCancelling] = useState(false);
+  // Cancel (nothing in yet) or close short (the rest is not coming), each asking for a reason; and Receive (12b1).
+  const [ending, setEnding] = useState<"cancel" | "close-short" | null>(null);
+  const [receiving, setReceiving] = useState(false);
   const [reason, setReason] = useState("");
   const sending = useRef(false);
   // Said here before anything is sent: ordering needs the day it will be ready, so a new PO is never saved and left unordered.
@@ -269,7 +282,9 @@ export function POSheet({ po, onClose, onDone }: Props) {
 
   const shown = new Set(["vendor_id", "batch_id", "expected_on", "note", "lines", ...draft.lines.map((_, i) => `lines.${i}`)]);
   const general = err && (!editable || !Object.keys(fields).some((f) => shown.has(f)));
-  const mayCancel = po !== null && po.can_manage && (po.state === "draft" || po.state === "ordered");
+  const mayCancel = po !== null && po.can_manage && (po.state === "draft" || po.state === "ordered") && po.received === 0;
+  const mayClose = po !== null && po.can_manage && po.state === "ordered";
+  const mayReceive = po !== null && po.can_receive && po.state === "ordered";
   const title = po ? po.number : "New purchase order";
   const description = po ? `${PO_STATE_WORDS[po.state]}, ${po.vendor_name}` : "An order to a maker for some sizes.";
 
@@ -280,7 +295,7 @@ export function POSheet({ po, onClose, onDone }: Props) {
       title={title}
       description={description}
       footer={
-        editable || mayCancel ? (
+        editable || mayCancel || mayClose || mayReceive ? (
           <div className="flex flex-wrap items-center gap-2">
             {editable ? (
               <>
@@ -293,8 +308,20 @@ export function POSheet({ po, onClose, onDone }: Props) {
                 </Button>
               </>
             ) : null}
+            {mayReceive ? (
+              <Button type="button" className="h-11 gap-2 px-4 sm:h-9" disabled={busy} onClick={() => setReceiving(true)}>
+                <PackageCheck aria-hidden strokeWidth={1.5} />
+                Receive pieces
+              </Button>
+            ) : null}
+            {mayClose && po.received > 0 ? (
+              <Button type="button" variant="outline" className="h-11 gap-2 px-4 sm:h-9" disabled={busy} onClick={() => { act.reset(); setEnding("close-short"); }}>
+                <Scissors aria-hidden strokeWidth={1.5} />
+                Close short
+              </Button>
+            ) : null}
             {mayCancel ? (
-              <Button type="button" variant="outline" className="h-11 gap-2 px-4 sm:h-9" disabled={busy} onClick={() => { act.reset(); setCancelling(true); }}>
+              <Button type="button" variant="outline" className="h-11 gap-2 px-4 sm:h-9" disabled={busy} onClick={() => { act.reset(); setEnding("cancel"); }}>
                 <Ban aria-hidden strokeWidth={1.5} />
                 Cancel order
               </Button>
@@ -306,7 +333,7 @@ export function POSheet({ po, onClose, onDone }: Props) {
       }
     >
       <div ref={body_}>
-      {general && !cancelling ? (
+      {general && !ending ? (
         <p role="alert" className="px-4 pt-4 text-sm text-danger sm:px-5">
           {errorMessage(err)}
         </p>
@@ -327,35 +354,39 @@ export function POSheet({ po, onClose, onDone }: Props) {
       </div>
       {po ? (
         <ConfirmDialog
-          open={cancelling}
+          open={ending !== null}
           onOpenChange={(o) => {
-            if (act.isPending) return;
-            setCancelling(o);
-            if (!o) {
-              act.reset();
-              setReason("");
-            }
+            if (act.isPending || o) return;
+            setEnding(null);
+            act.reset();
+            setReason("");
           }}
-          title={`Cancel ${po.number}?`}
-          description="It keeps its number and stays readable with the reason. Tell the maker as well."
-          confirmLabel="Yes, cancel it"
-          pendingLabel="Cancelling"
+          title={ending === "close-short" ? `Close ${po.number} short?` : `Cancel ${po.number}?`}
+          description={
+            ending === "close-short"
+              ? `The ${po.received} pieces in stay; the rest is no longer expected and it is no longer late.`
+              : "It keeps its number and stays readable with the reason. Tell the maker as well."
+          }
+          confirmLabel={ending === "close-short" ? "Close it short" : "Yes, cancel it"}
+          pendingLabel={ending === "close-short" ? "Closing" : "Cancelling"}
           pending={act.isPending}
           submitDisabled={reason.trim() === ""}
-          destructive
+          destructive={ending === "cancel"}
           error={act.error ? errorMessage(act.error) : null}
           onConfirm={() =>
+            ending &&
             act.mutate(
-              { id: po.id, action: "cancel", version: po.version, reason: reason.trim() },
-              { onSuccess: (x) => { setCancelling(false); onDone(x, `${x.number} is cancelled.`); } },
+              { id: po.id, action: ending, version: po.version, reason: reason.trim() },
+              { onSuccess: (x) => { setEnding(null); setReason(""); onDone(x, ending === "close-short" ? `${x.number} is closed short.` : `${x.number} is cancelled.`); } },
             )
           }
         >
-          <FormField id="po-reason" label="Why it is cancelled" hint="For example: the maker could not make it in time.">
+          <FormField id="po-reason" label={ending === "close-short" ? "Why the rest is not coming" : "Why it is cancelled"} hint={ending === "close-short" ? "For example: the maker ran out of leather." : "For example: the maker could not make it in time."}>
             <Textarea {...fieldProps("po-reason", undefined, true)} value={reason} maxLength={300} rows={2} onChange={(e) => setReason(e.target.value)} />
           </FormField>
         </ConfirmDialog>
       ) : null}
+      {receiving && po ? <POReceive po={po} onClose={() => setReceiving(false)} onDone={(x, said) => { setReceiving(false); onDone(x, said); }} /> : null}
     </DetailSheet>
   );
 }

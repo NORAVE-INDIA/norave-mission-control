@@ -155,7 +155,7 @@ func (s *Service) read(ctx context.Context, q *dbq.Queries, a Actor, id string) 
 		BatchID: r.BatchID, BatchLabel: batchLabel(r.BatchProduct, r.BatchNumber), ExpectedOn: r.ExpectedOn, Late: late(r.State, r.ExpectedOn, s.now()),
 		Note: r.Note, OrderedAt: r.OrderedAt, OrderedByName: r.OrderedByName, EndReason: r.EndReason, EndedAt: r.EndedAt, EndedByName: r.EndedByName,
 		Version: int(r.Version), CreatedByName: r.CreatedByName, CreatedAt: r.CreatedAt, UpdatedByName: r.UpdatedByName, UpdatedAt: r.UpdatedAt,
-		Lines: []Line{}, CanManage: mayManage(a)}
+		Lines: []Line{}, CanManage: mayManage(a), CanReceive: auth.Can(a.Role, auth.PermStockAdjust) && r.BatchID == ""}
 	lines, err := q.PurchaseOrderLines(ctx, id)
 	if err != nil {
 		return PO{}, fmt.Errorf("read purchase order lines: %w", err)
@@ -163,8 +163,9 @@ func (s *Service) read(ctx context.Context, q *dbq.Queries, a Actor, id string) 
 	var value int64
 	for _, l := range lines {
 		p.Lines = append(p.Lines, Line{VariantID: l.VariantID, ProductID: l.ProductID, ProductName: l.ProductName, SKU: l.Sku, Size: l.Size,
-			Colour: l.Colour, Quantity: int(l.Quantity), PricePaise: shown(a, l.PricePaise)})
+			Colour: l.Colour, Quantity: int(l.Quantity), PricePaise: shown(a, l.PricePaise), Received: int(l.Received)})
 		p.Pieces += int(l.Quantity)
+		p.Received += int(l.Received)
 		value += int64(l.Quantity) * l.PricePaise
 	}
 	p.ValuePaise = shown(a, value)
@@ -390,101 +391,6 @@ func batchTaken(err error) error {
 		return fmt.Errorf("save purchase order: %w", err)
 	}
 	return fieldsProblem(map[string]string{"batch_id": "That batch got a purchase order a moment ago. Close this and open it again to see it."})
-}
-
-// Order sends a draft to the maker: its lines are fixed from then on. It needs the day the maker said it will be ready.
-func (s *Service) Order(ctx context.Context, a Actor, id string, version int) (PO, error) {
-	return s.change(ctx, a, id, version, audit.ActionPurchaseOrdered, func(q *dbq.Queries, p PO) error {
-		switch {
-		case p.State != StateDraft:
-			return problem(http.StatusConflict, "NOT_DRAFT", "This purchase order was already sent to the maker.", nil)
-		case p.ExpectedOn == "":
-			return fieldsProblem(map[string]string{"expected_on": "Give the day the maker said it will be ready before ordering."})
-		case day(p.ExpectedOn).Time.Before(today(s.now())):
-			return fieldsProblem(map[string]string{"expected_on": "That day has gone by. Change it to the day the maker says now, then order."})
-		case !p.VendorActive:
-			return fieldsProblem(map[string]string{"vendor_id": p.VendorName + " is switched off on Vendors. Switch it on, or choose another vendor."})
-		case len(p.Lines) == 0:
-			return fieldsProblem(map[string]string{"lines": "Add at least one size."})
-		}
-		// A draft saved days ago is checked again as it is sent: its batch still open, its sizes still sold.
-		in := Input{VendorID: p.VendorID, BatchID: p.BatchID, Lines: make([]LineInput, len(p.Lines))}
-		for i, l := range p.Lines {
-			in.Lines[i] = LineInput{VariantID: l.VariantID, Quantity: l.Quantity}
-		}
-		if err := s.check(ctx, q, in, &PO{ID: p.ID}); err != nil {
-			return err
-		}
-		n, err := q.OrderPurchaseOrder(ctx, dbq.OrderPurchaseOrderParams{ID: id, Version: int32(version), ByName: a.Name}) //nolint:gosec // a version is small
-		if err == nil && n == 0 {
-			return errStale
-		}
-		return err
-	})
-}
-
-// Cancel ends a draft or ordered PO with a reason; it keeps its number and stays readable.
-func (s *Service) Cancel(ctx context.Context, a Actor, id string, version int, reason string) (PO, error) {
-	if !mayManage(a) {
-		return PO{}, errNoManage
-	}
-	reason = strings.TrimSpace(reason)
-	if n := len([]rune(reason)); n == 0 || n > maxReason {
-		return PO{}, fieldsProblem(map[string]string{"reason": "Say in a few words why it is cancelled."})
-	}
-	return s.change(ctx, a, id, version, audit.ActionPurchaseCancelled, func(q *dbq.Queries, p PO) error {
-		if p.State != StateDraft && p.State != StateOrdered {
-			return problem(http.StatusConflict, "ENDED", "This purchase order has already ended.", nil)
-		}
-		n, err := q.CancelPurchaseOrder(ctx, dbq.CancelPurchaseOrderParams{ID: id, Version: int32(version), Reason: reason, ByName: a.Name}) //nolint:gosec // a version is small
-		if err == nil && n == 0 {
-			return errStale
-		}
-		return err
-	})
-}
-
-// change runs one state change on a locked PO at the version the person read, with its audit row.
-func (s *Service) change(ctx context.Context, a Actor, id string, version int, action string, do func(q *dbq.Queries, p PO) error) (PO, error) {
-	if !mayManage(a) {
-		return PO{}, errNoManage
-	}
-	if !auth.IsUUID(id) {
-		return PO{}, errNotFound
-	}
-	var number string
-	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
-		q := dbq.New(tx)
-		lock, err := q.LockPurchaseOrder(ctx, id)
-		if noRows(err) {
-			return errNotFound
-		}
-		if err != nil {
-			return fmt.Errorf("lock purchase order: %w", err)
-		}
-		if int(lock.Version) != version {
-			return errStale
-		}
-		before, err := s.read(ctx, q, a, id)
-		if err != nil {
-			return err
-		}
-		if err := do(q, before); err != nil {
-			return err
-		}
-		after, err := s.read(ctx, q, a, id)
-		if err != nil {
-			return err
-		}
-		number = after.Number
-		return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: action, Entity: audit.EntityPurchase, EntityID: id,
-			Before: map[string]any{"state": before.State}, After: auditOf(after)})
-	})
-	if err != nil {
-		return PO{}, err
-	}
-	slog.InfoContext(ctx, fmt.Sprintf("Purchase order %s %s by %s", number, strings.TrimPrefix(action, "purchase_order."), a.Name), "purchase_order", id)
-	return s.Get(ctx, a, id)
 }
 
 // auditOf is a PO as the audit log keeps it: who and what, in words, with its value.

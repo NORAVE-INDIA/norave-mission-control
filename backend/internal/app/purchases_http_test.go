@@ -190,3 +190,105 @@ func TestPurchaseOrdersHTTP(t *testing.T) {
 		t.Errorf("added, changed, ordered and cancelled are in the audit log: %d rows", n)
 	}
 }
+
+// Phase 12b1: receiving. Operations bring an ordered PO's pieces into stock, part by part: stock grows, a retried save
+// adds nothing twice, more than ordered asks first, and once every piece is in the PO is received. Finance and an editor
+// bring nothing in; a PO with pieces in is closed short, not cancelled. A batch's PO goes to the maker with the batch's
+// Go ahead and is received by its Arrived.
+func TestPurchaseReceivingHTTP(t *testing.T) {
+	c := newCatEnv(t)
+	hat := c.newProduct("rcv hat", c.skuPrefix("RCV"))
+	c.generate(hat, []string{"M", "L"}, nil)
+	ids, _ := c.variantIDs(hat)
+	vendor := c.finance.b.post("/v1/vendors", map[string]any{"name": c.name("Receiving Tannery")})
+	mustCode(t, "vendor", vendor, 201, "")
+	vid := vendor.str("id")
+	t.Cleanup(func() {
+		bg := context.Background()
+		for _, q := range []string{
+			`DELETE FROM finance.purchase_order_receipts WHERE po_id IN (SELECT p.id FROM finance.purchase_orders p JOIN finance.vendors v ON v.id = p.vendor_id WHERE v.name LIKE $1)`,
+			`UPDATE finance.purchase_orders SET state = 'draft', end_reason = NULL, ended_at = NULL WHERE vendor_id IN (SELECT id FROM finance.vendors WHERE name LIKE $1)`,
+			`DELETE FROM finance.purchase_order_lines WHERE po_id IN (SELECT p.id FROM finance.purchase_orders p JOIN finance.vendors v ON v.id = p.vendor_id WHERE v.name LIKE $1)`,
+			`DELETE FROM finance.purchase_orders WHERE vendor_id IN (SELECT id FROM finance.vendors WHERE name LIKE $1)`,
+			`DELETE FROM finance.vendors WHERE name LIKE $1`,
+		} {
+			if _, err := c.e.mig.Exec(bg, q, c.e.prefix+"%"); err != nil {
+				t.Errorf("cleanup: %v", err)
+			}
+		}
+	})
+	ordered := func(lines []map[string]any, batch string) *resp {
+		t.Helper()
+		made := c.finance.b.post("/v1/purchase-orders", map[string]any{"version": 0, "vendor_id": vid, "batch_id": batch, "expected_on": c.day(10), "lines": lines})
+		mustCode(t, "make", made, 201, "")
+		if batch != "" {
+			return made
+		}
+		o := c.finance.b.post("/v1/purchase-orders/"+made.str("id")+"/order", map[string]any{"version": 1})
+		mustCode(t, "order", o, 200, "")
+		return o
+	}
+	stock := func(v string) int {
+		return c.sqlCount(`SELECT stock_on_hand FROM catalog.variants WHERE id = $1::uuid`, v)
+	}
+	po := ordered([]map[string]any{{"variant_id": ids[0], "quantity": 10, "price_paise": 40000}, {"variant_id": ids[1], "quantity": 5, "price_paise": 40000}}, "")
+	id := po.str("id")
+	receive := func(p *person, key string, over bool, lines ...map[string]any) *resp {
+		return p.b.post("/v1/purchase-orders/"+id+"/receive", map[string]any{"key": key, "lines": lines, "over": over})
+	}
+	m := func(v string, n int) map[string]any { return map[string]any{"variant_id": v, "quantity": n} }
+	k1, k2, k3, k4 := randUUID(), randUUID(), randUUID(), randUUID()
+
+	mustCode(t, "finance brings nothing in", receive(c.finance, k1, false, m(ids[0], 4)), 403, "FORBIDDEN")
+	mustCode(t, "an editor brings nothing in", receive(c.editor, k1, false, m(ids[0], 4)), 403, "")
+	before := stock(ids[0])
+	part := receive(c.ops, k1, false, m(ids[0], 4))
+	mustCode(t, "operations bring 4 in", part, 200, "")
+	if stock(ids[0]) != before+4 || part.json["state"] != "ordered" || part.json["received"] != 4.0 {
+		t.Fatalf("4 in, still ordered: stock %d (was %d) %s", stock(ids[0]), before, part.body)
+	}
+	if n := c.sqlCount(`SELECT count(*) FROM catalog.stock_movements WHERE variant_id = $1::uuid AND note = $2`, ids[0], "Received on "+po.str("number")); n != 1 {
+		t.Errorf("the movement names the PO: %d", n)
+	}
+	mustCode(t, "the same save again", receive(c.ops, k1, false, m(ids[0], 4)), 200, "")
+	if stock(ids[0]) != before+4 {
+		t.Errorf("a retried save adds nothing twice: stock %d", stock(ids[0]))
+	}
+	mustCode(t, "more than ordered asks first", receive(c.ops, k2, false, m(ids[1], 6)), 422, "OVER_ORDERED")
+	mustCode(t, "taken in anyway", receive(c.ops, k2, true, m(ids[1], 6)), 200, "")
+	mustCode(t, "a PO with pieces in is not cancelled", c.finance.b.post("/v1/purchase-orders/"+id+"/cancel", map[string]any{"version": int(c.finance.b.get("/v1/purchase-orders/" + id).num("version")), "reason": "no"}), 409, "RECEIVED")
+	last := receive(c.ops, k3, false, m(ids[0], 6))
+	mustCode(t, "the rest in", last, 200, "")
+	if last.json["state"] != "received" {
+		t.Errorf("every piece in, received: %s", last.body)
+	}
+	mustCode(t, "a received PO takes nothing more", receive(c.ops, k4, false, m(ids[0], 1)), 409, "NOT_ORDERED")
+
+	// Closed short: the rest is not coming.
+	short := ordered([]map[string]any{{"variant_id": ids[1], "quantity": 8, "price_paise": 40000}}, "")
+	sid := short.str("id")
+	mustCode(t, "2 of 8 in", c.ops.b.post("/v1/purchase-orders/"+sid+"/receive", map[string]any{"key": randUUID(), "lines": []any{m(ids[1], 2)}}), 200, "")
+	ver := int(c.finance.b.get("/v1/purchase-orders/" + sid).num("version"))
+	mustCode(t, "operations close none", c.ops.b.post("/v1/purchase-orders/"+sid+"/close-short", map[string]any{"version": ver, "reason": "x"}), 403, "")
+	closed := c.finance.b.post("/v1/purchase-orders/"+sid+"/close-short", map[string]any{"version": ver, "reason": "The maker ran out of leather"})
+	mustCode(t, "closed short", closed, 200, "")
+	if closed.json["state"] != "closed_short" || closed.json["received"] != 2.0 {
+		t.Errorf("closed short with 2 in: %s", closed.body)
+	}
+
+	// A batch's PO goes with Go ahead and comes in with Arrived.
+	batch := c.planBatch(t, hat, 20).str("id")
+	bpo := ordered([]map[string]any{{"variant_id": ids[0], "quantity": 6, "price_paise": 40000}, {"variant_id": ids[1], "quantity": 6, "price_paise": 40000}}, batch)
+	bid := bpo.str("id")
+	mustCode(t, "a batch PO is not received by hand", c.ops.b.post("/v1/purchase-orders/"+bid+"/receive", map[string]any{"key": randUUID(), "lines": []any{m(ids[0], 1)}}), 409, "BATCH_PO")
+	c.e.exec(`UPDATE catalog.batches SET state = 'closed', opened_at = now(), closed_at = now() WHERE id = $1::uuid`, batch)
+	mustCode(t, "go ahead", c.batchDo(t, batch, "go-ahead", map[string]any{"maker_name": c.name("Receiving Tannery")}), 200, "")
+	if p := c.finance.b.get("/v1/purchase-orders/" + bid); p.json["state"] != "ordered" {
+		t.Fatalf("the batch's PO went to the maker with it: %s", p.body)
+	}
+	c.e.stepUp(c.owner, c.owner.b)
+	mustCode(t, "arrived", c.batchDo(t, batch, "arrive", map[string]any{"sizes": []map[string]any{{"variant_id": ids[0], "good": 6}, {"variant_id": ids[1], "good": 5}}}), 200, "")
+	if p := c.finance.b.get("/v1/purchase-orders/" + bid); p.json["state"] != "received" || p.json["received"] != 11.0 {
+		t.Errorf("the batch's arrival received its PO, 11 good: %s", p.body)
+	}
+}

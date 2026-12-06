@@ -50,7 +50,8 @@ WHERE p.id = sqlc.arg(id)::uuid;
 
 -- name: PurchaseOrderLines :many
 SELECT l.variant_id::text AS variant_id, vr.product_id::text AS product_id, pr.name AS product_name, vr.sku, vr.size, vr.colour,
-       l.quantity, l.price_paise
+       l.quantity, l.price_paise,
+       (SELECT COALESCE(sum(r.quantity), 0) FROM finance.purchase_order_receipts r WHERE r.po_id = l.po_id AND r.variant_id = l.variant_id)::int AS received
 FROM finance.purchase_order_lines l
 JOIN catalog.variants vr ON vr.id = l.variant_id
 JOIN catalog.products pr ON pr.id = vr.product_id
@@ -143,6 +144,44 @@ ORDER BY p.created_at DESC
 LIMIT 50;
 
 -- name: PurchaseOrderOfBatch :one
--- The live PO a batch names on its page.
-SELECT p.id::text AS id, p.number, p.state FROM finance.purchase_orders p
+-- The live PO a batch names on its page, with its vendor (Go ahead takes the maker from it).
+SELECT p.id::text AS id, p.number, p.state, v.name AS vendor_name FROM finance.purchase_orders p
+JOIN finance.vendors v ON v.id = p.vendor_id
 WHERE p.batch_id = sqlc.arg(batch_id)::uuid AND p.state <> 'cancelled';
+
+-- name: LockPurchaseOrderOfBatch :one
+-- The batch's live PO, locked (after the batch row: the lock order is the batch, then its PO).
+SELECT p.id::text AS id, p.number, p.state FROM finance.purchase_orders p
+WHERE p.batch_id = sqlc.arg(batch_id)::uuid AND p.state <> 'cancelled'
+FOR UPDATE;
+
+-- name: OrderBatchPurchaseOrder :exec
+-- Go ahead on a batch sends its draft PO to the maker, ready by the batch's dispatch day when it had no day of its own.
+UPDATE finance.purchase_orders
+SET state = 'ordered', ordered_at = now(), ordered_by_name = sqlc.arg(by_name)::text, updated_by_name = sqlc.arg(by_name)::text,
+    expected_on = COALESCE(expected_on, sqlc.arg(dispatch_by)::date), version = version + 1
+WHERE id = sqlc.arg(id)::uuid AND state = 'draft';
+
+-- name: InsertPurchaseReceipt :execrows
+-- One size received; a save retried with the same key, or a batch arriving twice, adds nothing.
+INSERT INTO finance.purchase_order_receipts (po_id, variant_id, quantity, source, request_key, received_by, received_by_name)
+VALUES (sqlc.arg(po_id)::uuid, sqlc.arg(variant_id)::uuid, sqlc.arg(quantity)::int, sqlc.arg(source)::text, sqlc.narg(request_key)::uuid,
+        sqlc.narg(received_by)::uuid, sqlc.arg(received_by_name)::text)
+ON CONFLICT DO NOTHING;
+
+-- name: PurchaseReceiptsOfKey :many
+-- What a save with this key already received (a retried save answers the same).
+SELECT variant_id::text AS variant_id, quantity FROM finance.purchase_order_receipts
+WHERE po_id = sqlc.arg(po_id)::uuid AND request_key = sqlc.arg(request_key)::uuid;
+
+-- name: MarkPurchaseReceived :exec
+-- Every piece in (or the batch arrived): the PO is received.
+UPDATE finance.purchase_orders
+SET state = 'received', updated_by_name = sqlc.arg(by_name)::text, version = version + 1
+WHERE id = sqlc.arg(id)::uuid AND state = 'ordered';
+
+-- name: ClosePurchaseOrderShort :execrows
+UPDATE finance.purchase_orders
+SET state = 'closed_short', end_reason = sqlc.arg(reason)::text, ended_at = now(), ended_by_name = sqlc.arg(by_name)::text,
+    updated_by_name = sqlc.arg(by_name)::text, version = version + 1
+WHERE id = sqlc.arg(id)::uuid AND version = sqlc.arg(version)::int AND state = 'ordered';

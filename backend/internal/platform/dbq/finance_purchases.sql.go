@@ -72,6 +72,33 @@ func (q *Queries) ClearPurchaseOrderLines(ctx context.Context, poID string) erro
 	return err
 }
 
+const closePurchaseOrderShort = `-- name: ClosePurchaseOrderShort :execrows
+UPDATE finance.purchase_orders
+SET state = 'closed_short', end_reason = $1::text, ended_at = now(), ended_by_name = $2::text,
+    updated_by_name = $2::text, version = version + 1
+WHERE id = $3::uuid AND version = $4::int AND state = 'ordered'
+`
+
+type ClosePurchaseOrderShortParams struct {
+	Reason  string `json:"reason"`
+	ByName  string `json:"by_name"`
+	ID      string `json:"id"`
+	Version int32  `json:"version"`
+}
+
+func (q *Queries) ClosePurchaseOrderShort(ctx context.Context, arg ClosePurchaseOrderShortParams) (int64, error) {
+	result, err := q.db.Exec(ctx, closePurchaseOrderShort,
+		arg.Reason,
+		arg.ByName,
+		arg.ID,
+		arg.Version,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countPurchaseOrders = `-- name: CountPurchaseOrders :one
 SELECT count(*)::int
 FROM finance.purchase_orders p
@@ -213,6 +240,40 @@ func (q *Queries) InsertPurchaseOrder(ctx context.Context, arg InsertPurchaseOrd
 	return i, err
 }
 
+const insertPurchaseReceipt = `-- name: InsertPurchaseReceipt :execrows
+INSERT INTO finance.purchase_order_receipts (po_id, variant_id, quantity, source, request_key, received_by, received_by_name)
+VALUES ($1::uuid, $2::uuid, $3::int, $4::text, $5::uuid,
+        $6::uuid, $7::text)
+ON CONFLICT DO NOTHING
+`
+
+type InsertPurchaseReceiptParams struct {
+	PoID           string  `json:"po_id"`
+	VariantID      string  `json:"variant_id"`
+	Quantity       int32   `json:"quantity"`
+	Source         string  `json:"source"`
+	RequestKey     *string `json:"request_key"`
+	ReceivedBy     *string `json:"received_by"`
+	ReceivedByName string  `json:"received_by_name"`
+}
+
+// One size received; a save retried with the same key, or a batch arriving twice, adds nothing.
+func (q *Queries) InsertPurchaseReceipt(ctx context.Context, arg InsertPurchaseReceiptParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertPurchaseReceipt,
+		arg.PoID,
+		arg.VariantID,
+		arg.Quantity,
+		arg.Source,
+		arg.RequestKey,
+		arg.ReceivedBy,
+		arg.ReceivedByName,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listPurchaseOrders = `-- name: ListPurchaseOrders :many
 
 SELECT p.id::text AS id, p.number, p.state, v.name AS vendor_name, COALESCE(to_char(p.expected_on, 'YYYY-MM-DD'), '')::text AS expected_on,
@@ -335,6 +396,62 @@ func (q *Queries) LockPurchaseOrder(ctx context.Context, id string) (LockPurchas
 	return i, err
 }
 
+const lockPurchaseOrderOfBatch = `-- name: LockPurchaseOrderOfBatch :one
+SELECT p.id::text AS id, p.number, p.state FROM finance.purchase_orders p
+WHERE p.batch_id = $1::uuid AND p.state <> 'cancelled'
+FOR UPDATE
+`
+
+type LockPurchaseOrderOfBatchRow struct {
+	ID     string `json:"id"`
+	Number int32  `json:"number"`
+	State  string `json:"state"`
+}
+
+// The batch's live PO, locked (after the batch row: the lock order is the batch, then its PO).
+func (q *Queries) LockPurchaseOrderOfBatch(ctx context.Context, batchID string) (LockPurchaseOrderOfBatchRow, error) {
+	row := q.db.QueryRow(ctx, lockPurchaseOrderOfBatch, batchID)
+	var i LockPurchaseOrderOfBatchRow
+	err := row.Scan(&i.ID, &i.Number, &i.State)
+	return i, err
+}
+
+const markPurchaseReceived = `-- name: MarkPurchaseReceived :exec
+UPDATE finance.purchase_orders
+SET state = 'received', updated_by_name = $1::text, version = version + 1
+WHERE id = $2::uuid AND state = 'ordered'
+`
+
+type MarkPurchaseReceivedParams struct {
+	ByName string `json:"by_name"`
+	ID     string `json:"id"`
+}
+
+// Every piece in (or the batch arrived): the PO is received.
+func (q *Queries) MarkPurchaseReceived(ctx context.Context, arg MarkPurchaseReceivedParams) error {
+	_, err := q.db.Exec(ctx, markPurchaseReceived, arg.ByName, arg.ID)
+	return err
+}
+
+const orderBatchPurchaseOrder = `-- name: OrderBatchPurchaseOrder :exec
+UPDATE finance.purchase_orders
+SET state = 'ordered', ordered_at = now(), ordered_by_name = $1::text, updated_by_name = $1::text,
+    expected_on = COALESCE(expected_on, $2::date), version = version + 1
+WHERE id = $3::uuid AND state = 'draft'
+`
+
+type OrderBatchPurchaseOrderParams struct {
+	ByName     string      `json:"by_name"`
+	DispatchBy pgtype.Date `json:"dispatch_by"`
+	ID         string      `json:"id"`
+}
+
+// Go ahead on a batch sends its draft PO to the maker, ready by the batch's dispatch day when it had no day of its own.
+func (q *Queries) OrderBatchPurchaseOrder(ctx context.Context, arg OrderBatchPurchaseOrderParams) error {
+	_, err := q.db.Exec(ctx, orderBatchPurchaseOrder, arg.ByName, arg.DispatchBy, arg.ID)
+	return err
+}
+
 const orderPurchaseOrder = `-- name: OrderPurchaseOrder :execrows
 UPDATE finance.purchase_orders
 SET state = 'ordered', ordered_at = now(), ordered_by_name = $1::text, updated_by_name = $1::text, version = version + 1
@@ -422,7 +539,8 @@ func (q *Queries) PurchaseBatches(ctx context.Context, self string) ([]PurchaseB
 
 const purchaseOrderLines = `-- name: PurchaseOrderLines :many
 SELECT l.variant_id::text AS variant_id, vr.product_id::text AS product_id, pr.name AS product_name, vr.sku, vr.size, vr.colour,
-       l.quantity, l.price_paise
+       l.quantity, l.price_paise,
+       (SELECT COALESCE(sum(r.quantity), 0) FROM finance.purchase_order_receipts r WHERE r.po_id = l.po_id AND r.variant_id = l.variant_id)::int AS received
 FROM finance.purchase_order_lines l
 JOIN catalog.variants vr ON vr.id = l.variant_id
 JOIN catalog.products pr ON pr.id = vr.product_id
@@ -439,6 +557,7 @@ type PurchaseOrderLinesRow struct {
 	Colour      string `json:"colour"`
 	Quantity    int32  `json:"quantity"`
 	PricePaise  int64  `json:"price_paise"`
+	Received    int32  `json:"received"`
 }
 
 func (q *Queries) PurchaseOrderLines(ctx context.Context, poID string) ([]PurchaseOrderLinesRow, error) {
@@ -459,6 +578,7 @@ func (q *Queries) PurchaseOrderLines(ctx context.Context, poID string) ([]Purcha
 			&i.Colour,
 			&i.Quantity,
 			&i.PricePaise,
+			&i.Received,
 		); err != nil {
 			return nil, err
 		}
@@ -471,21 +591,28 @@ func (q *Queries) PurchaseOrderLines(ctx context.Context, poID string) ([]Purcha
 }
 
 const purchaseOrderOfBatch = `-- name: PurchaseOrderOfBatch :one
-SELECT p.id::text AS id, p.number, p.state FROM finance.purchase_orders p
+SELECT p.id::text AS id, p.number, p.state, v.name AS vendor_name FROM finance.purchase_orders p
+JOIN finance.vendors v ON v.id = p.vendor_id
 WHERE p.batch_id = $1::uuid AND p.state <> 'cancelled'
 `
 
 type PurchaseOrderOfBatchRow struct {
-	ID     string `json:"id"`
-	Number int32  `json:"number"`
-	State  string `json:"state"`
+	ID         string `json:"id"`
+	Number     int32  `json:"number"`
+	State      string `json:"state"`
+	VendorName string `json:"vendor_name"`
 }
 
-// The live PO a batch names on its page.
+// The live PO a batch names on its page, with its vendor (Go ahead takes the maker from it).
 func (q *Queries) PurchaseOrderOfBatch(ctx context.Context, batchID string) (PurchaseOrderOfBatchRow, error) {
 	row := q.db.QueryRow(ctx, purchaseOrderOfBatch, batchID)
 	var i PurchaseOrderOfBatchRow
-	err := row.Scan(&i.ID, &i.Number, &i.State)
+	err := row.Scan(
+		&i.ID,
+		&i.Number,
+		&i.State,
+		&i.VendorName,
+	)
 	return i, err
 }
 
@@ -523,6 +650,42 @@ func (q *Queries) PurchaseOrdersOfVendor(ctx context.Context, vendorID string) (
 			&i.ExpectedOn,
 			&i.Pieces,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purchaseReceiptsOfKey = `-- name: PurchaseReceiptsOfKey :many
+SELECT variant_id::text AS variant_id, quantity FROM finance.purchase_order_receipts
+WHERE po_id = $1::uuid AND request_key = $2::uuid
+`
+
+type PurchaseReceiptsOfKeyParams struct {
+	PoID       string `json:"po_id"`
+	RequestKey string `json:"request_key"`
+}
+
+type PurchaseReceiptsOfKeyRow struct {
+	VariantID string `json:"variant_id"`
+	Quantity  int32  `json:"quantity"`
+}
+
+// What a save with this key already received (a retried save answers the same).
+func (q *Queries) PurchaseReceiptsOfKey(ctx context.Context, arg PurchaseReceiptsOfKeyParams) ([]PurchaseReceiptsOfKeyRow, error) {
+	rows, err := q.db.Query(ctx, purchaseReceiptsOfKey, arg.PoID, arg.RequestKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PurchaseReceiptsOfKeyRow{}
+	for rows.Next() {
+		var i PurchaseReceiptsOfKeyRow
+		if err := rows.Scan(&i.VariantID, &i.Quantity); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -67,6 +67,8 @@ type Line struct {
 	Colour      string `json:"colour"`
 	Quantity    int    `json:"quantity"`
 	PricePaise  *int64 `json:"price_paise"`
+	// Received is how many pieces of it came in (12b1).
+	Received int `json:"received"`
 }
 
 // PO is one purchase order in full.
@@ -94,7 +96,10 @@ type PO struct {
 	UpdatedAt     time.Time  `json:"updated_at"`
 	Lines         []Line     `json:"lines"`
 	Pieces        int        `json:"pieces"`
+	Received      int        `json:"received"`
 	ValuePaise    *int64     `json:"value_paise"`
+	// CanReceive says the person asking may bring its pieces into stock (12b1).
+	CanReceive bool `json:"can_receive"`
 	// CanManage says the person asking may change, order and cancel it.
 	CanManage bool `json:"can_manage"`
 }

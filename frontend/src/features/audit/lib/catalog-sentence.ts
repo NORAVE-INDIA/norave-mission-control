@@ -70,6 +70,8 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "purchase_order.changed", label: "Purchase order changed" },
   { value: "purchase_order.ordered", label: "Purchase order sent" },
   { value: "purchase_order.cancelled", label: "Purchase order cancelled" },
+  { value: "purchase_order.received", label: "Purchase order pieces received" },
+  { value: "purchase_order.closed_short", label: "Purchase order closed short" },
   { value: "recurring.added", label: "Recurring cost added" },
   { value: "recurring.changed", label: "Recurring cost changed" },
   { value: "recurring.paused", label: "Recurring cost paused" },
@@ -301,6 +303,14 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const n = a?.sizes?.length ?? 0;
       const sizes = n === 1 ? a?.sizes?.[0] : `${n} sizes`;
       return `Set the purchase cost of ${sizes ?? "a size"}${typeof a?.cost_paise === "number" ? ` to ${formatPaise(a.cost_paise)}` : ""}${a?.vendor ? ` from ${a.vendor}` : ""}`;
+    }
+    case "purchase_order.received": {
+      const a = item.after as { po?: string; received?: string[]; all_in?: boolean } | null;
+      return `Received ${a?.received?.join(", ") ?? "pieces"} on ${a?.po ?? "a purchase order"}${a?.all_in ? ", every piece now in" : ""}`;
+    }
+    case "purchase_order.closed_short": {
+      const a = item.after as { po?: string; reason?: string } | null;
+      return `Closed ${a?.po ?? "a purchase order"} short${a?.reason ? `: ${a.reason}` : ""}`;
     }
     case "purchase_order.added":
     case "purchase_order.changed":

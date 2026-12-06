@@ -27,6 +27,14 @@ function show(ui: React.ReactNode) {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>{ui}</QueryClientProvider>);
 }
 
+const ordered = {
+  id: "p9", number: "PO-0009", state: "ordered", vendor_id: "v1", vendor_name: "Agra Leather Works", vendor_active: true, batch_id: "", batch_label: "",
+  expected_on: "2026-12-24", late: false, note: "", ordered_at: "2026-12-06T06:00:00Z", ordered_by_name: "QA Finance", end_reason: "", ended_at: null,
+  ended_by_name: "", version: 2, created_by_name: "QA Finance", created_at: "2026-12-06T06:00:00Z", updated_by_name: "QA Finance",
+  updated_at: "2026-12-06T06:00:00Z", pieces: 12, received: 4, value_paise: null, can_receive: true, can_manage: false,
+  lines: [{ variant_id: "s1", product_id: "h1", product_name: "Ranch Hat", sku: "HAT-M", size: "M", colour: "", quantity: 12, price_paise: null, received: 4 }],
+};
+
 describe("Purchase orders", () => {
   beforeEach(() => {
     perms = [];
@@ -58,6 +66,24 @@ describe("Purchase orders", () => {
     await user.click(screen.getByRole("button", { name: "Save and order" }));
     expect(await screen.findByText("Give the day the maker said it will be ready before ordering.")).toBeInTheDocument();
     expect(calls.some((c) => c.init.method === "POST")).toBe(false);
+  });
+
+  it("lets operations receive what is still to come, with one key, and shows what came in", async () => {
+    perms = ["purchases.view", "stock.adjust"];
+    const user = userEvent.setup();
+    const { calls } = stubApi([() => [200, { ...ordered, received: 12, state: "received", lines: [{ ...ordered.lines[0], received: 12 }] }]]);
+    const onDone = vi.fn();
+    show(<POSheet po={ordered as never} onClose={vi.fn()} onDone={onDone} />);
+    expect(screen.getByText("4 of 12 in")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel order" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Receive pieces" }));
+    expect(await screen.findByDisplayValue("8")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Bring into stock" }));
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+    const body = JSON.parse(String(calls.find((c) => c.url.includes("/receive"))?.init.body));
+    expect(body.lines).toEqual([{ variant_id: "s1", quantity: 8 }]);
+    expect(body.over).toBe(false);
+    expect(body.key).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("never saves a size with no price as ₹0 by accident", async () => {

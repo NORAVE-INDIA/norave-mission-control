@@ -215,6 +215,9 @@ const (
 	ActionPurchaseChanged   = "purchase_order.changed"
 	ActionPurchaseOrdered   = "purchase_order.ordered"
 	ActionPurchaseCancelled = "purchase_order.cancelled"
+	// Pieces received on an order (12b1), and an order closed short with a reason.
+	ActionPurchaseReceived = "purchase_order.received"
+	ActionPurchaseClosed   = "purchase_order.closed_short"
 	// Recurring costs (Phase 11c): added, changed, paused, resumed and ended by a person, or paused by itself.
 	ActionRecurringAdded   = "recurring.added"
 	ActionRecurringChanged = "recurring.changed"

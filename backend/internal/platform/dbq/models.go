@@ -1412,6 +1412,18 @@ type FinancePurchaseOrderLine struct {
 	PricePaise int64  `json:"price_paise"`
 }
 
+type FinancePurchaseOrderReceipt struct {
+	ID             string    `json:"id"`
+	PoID           string    `json:"po_id"`
+	VariantID      string    `json:"variant_id"`
+	Quantity       int32     `json:"quantity"`
+	Source         string    `json:"source"`
+	RequestKey     *string   `json:"request_key"`
+	ReceivedBy     *string   `json:"received_by"`
+	ReceivedByName string    `json:"received_by_name"`
+	ReceivedAt     time.Time `json:"received_at"`
+}
+
 type FinanceRazorpayPayout struct {
 	ID          string    `json:"id"`
 	Mode        string    `json:"mode"`

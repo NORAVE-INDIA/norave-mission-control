@@ -200,6 +200,25 @@ func (s *Service) ListMovements(ctx context.Context, variantID string, page, siz
 	return out, nil
 }
 
+// ReceiveIn adds pieces of one size to stock inside the caller's transaction (a purchase order's Receive, Phase 12b1):
+// a restock movement with its note and audit sentence, as Stock in. A size not on sale is refused. The same request key
+// for the size adds nothing twice and answers what it added the first time.
+func ReceiveIn(ctx context.Context, q *dbq.Queries, actor Actor, variantID string, qty int, note, key string) (int, error) {
+	v, err := q.LockVariant(ctx, variantID)
+	if noRows(err) || (err == nil && v.ProductDeletedAt != nil) {
+		return 0, notFound("variant")
+	}
+	if err != nil {
+		return 0, err
+	}
+	if v.Status != "active" {
+		return 0, problem(http.StatusConflict, "VARIANT_ARCHIVED", sizeName(v.Size, v.Colour)+" of "+v.ProductName+" is archived, so it takes no stock in.")
+	}
+	k := strings.ToLower(key)
+	res, _, _, err := adjustOne(ctx, q, actor, variantID, AdjustInput{Mode: ModeAdd, Quantity: qty, Reason: ReasonRestock, Note: note}, note, &k)
+	return res.Delta, err
+}
+
 // maxReceivePerSize is the most pieces of one size one Stock in takes.
 const maxReceivePerSize = 1000
 

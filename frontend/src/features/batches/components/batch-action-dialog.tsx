@@ -102,7 +102,7 @@ function GoAhead({ batch, onClose, onDone }: Props) {
     handleSubmit,
     setError,
     formState: { errors },
-  } = useForm<z.infer<typeof goAheadSchema>>({ resolver: zodResolver(goAheadSchema), defaultValues: { maker_name: batch.maker_name, cost_paise: batch.cost_paise } });
+  } = useForm<z.infer<typeof goAheadSchema>>({ resolver: zodResolver(goAheadSchema), defaultValues: { maker_name: batch.maker_name || (batch.purchase_order?.vendor_name ?? ""), cost_paise: batch.cost_paise } });
   const submit = handleSubmit((v) =>
     run.mutate({ action: "go_ahead", body: v }, { onSuccess: () => onDone(`${batch.label} is being made.`), onError: (e) => showApiError(e, setError, ["maker_name", "cost_paise"]) }),
   );

@@ -24,6 +24,8 @@ const lineSchema = z.object({
   colour: z.string(),
   quantity: z.number(),
   price_paise: z.number().nullable(),
+  /** How many came in (12b1). */
+  received: z.number(),
 });
 export type POLine = z.infer<typeof lineSchema>;
 
@@ -51,7 +53,10 @@ export const poSchema = z.object({
   updated_at: z.string(),
   lines: z.array(lineSchema),
   pieces: z.number(),
+  received: z.number(),
   value_paise: z.number().nullable(),
+  /** May bring its pieces into stock: owners, admins and operations, for an order that fills no batch. */
+  can_receive: z.boolean(),
   can_manage: z.boolean(),
 });
 export type PO = z.infer<typeof poSchema>;
@@ -154,14 +159,31 @@ export function useSavePO() {
   });
 }
 
-/** Orders (sends to the maker) or cancels a PO at its version. */
+/** Orders (sends to the maker), cancels or closes short a PO at its version. */
 export function usePOAction() {
   const settle = useSettle();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, action, version, reason }: { id: string; action: "order" | "cancel"; version: number; reason?: string }) =>
+    mutationFn: ({ id, action, version, reason }: { id: string; action: "order" | "cancel" | "close-short"; version: number; reason?: string }) =>
       apiSend("POST", `/v1/purchase-orders/${encodeURIComponent(id)}/${action}`, { version, reason: reason ?? "" }, poSchema),
     onSuccess: settle,
     onError: (_e, { id }) => qc.invalidateQueries({ queryKey: poKeys.detail(id) }),
+  });
+}
+
+/**
+ * Brings pieces of an ordered PO into stock (12b1). The key is the save's own: sent again after a lost answer it adds
+ * nothing twice. over is the person's yes to taking in more than was ordered. Stock changes too, so products refresh.
+ */
+export function useReceivePO() {
+  const settle = useSettle();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, key, lines, over }: { id: string; key: string; lines: { variant_id: string; quantity: number }[]; over: boolean }) =>
+      apiSend("POST", `/v1/purchase-orders/${encodeURIComponent(id)}/receive`, { key, lines, over }, poSchema),
+    onSuccess: (x) => {
+      void qc.invalidateQueries({ queryKey: ["catalog", "products"] });
+      return settle(x);
+    },
   });
 }

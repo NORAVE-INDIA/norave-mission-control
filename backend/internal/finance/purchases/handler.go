@@ -75,6 +75,21 @@ func Routes(r chi.Router, s *Service) {
 	manage.Post("/purchase-orders/{id}/cancel", act(func(ctx context.Context, a Actor, id string, in stateBody) (PO, error) {
 		return s.Cancel(ctx, a, id, in.Version, in.Reason)
 	}))
+	manage.Post("/purchase-orders/{id}/close-short", act(func(ctx context.Context, a Actor, id string, in stateBody) (PO, error) {
+		return s.CloseShort(ctx, a, id, in.Version, in.Reason)
+	}))
+	// Receiving (12b1): operations see orders and bring stock in, so the route asks for purchases.view and the service
+	// for stock.adjust too.
+	view.Post("/purchase-orders/{id}/receive", func(w http.ResponseWriter, r *http.Request) {
+		var in ReceiveInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		out, err := s.Receive(ctx, actorOf(r), chi.URLParam(r, "id"), in)
+		reply(w, r, http.StatusOK, out, err)
+	})
 }
 
 func actorOf(r *http.Request) Actor {

@@ -95,6 +95,8 @@ type BatchPO struct {
 	ID     string `json:"id"`
 	Number string `json:"number"`
 	State  string `json:"state"`
+	// VendorName fills Go ahead's maker.
+	VendorName string `json:"vendor_name"`
 }
 
 func dayOf(d pgtype.Date) string {
@@ -244,7 +246,7 @@ func (s *Service) GetBatch(ctx context.Context, id string) (BatchDetail, error) 
 	po, err := s.q.PurchaseOrderOfBatch(ctx, id)
 	switch {
 	case err == nil:
-		d.PurchaseOrder = &BatchPO{ID: po.ID, Number: fmt.Sprintf("PO-%04d", po.Number), State: po.State}
+		d.PurchaseOrder = &BatchPO{ID: po.ID, Number: fmt.Sprintf("PO-%04d", po.Number), State: po.State, VendorName: po.VendorName}
 	case !noRows(err):
 		return BatchDetail{}, fmt.Errorf("read the batch's purchase order: %w", err)
 	}
@@ -398,8 +400,21 @@ func (s *Service) GoAhead(ctx context.Context, actor Actor, id string, version i
 		return BatchDetail{}, fieldsProblem(bad)
 	}
 	return s.runBatch(ctx, actor, id, version, BatchActGoAhead, func(q *dbq.Queries, b dbq.LockBatchRow) (int64, any, any, error) {
+		po, err := batchPO(ctx, q, id)
+		if err != nil {
+			return 0, nil, nil, err
+		}
 		n, err := q.GoAheadBatch(ctx, dbq.GoAheadBatchParams{ID: id, Version: b.Version, MakerName: &maker, CostPaise: in.CostPaise})
-		return n, map[string]any{"state": b.State}, map[string]any{"state": BatchBeingMade, "maker": maker, "cost_paise": in.CostPaise}, err
+		if err != nil || n == 0 {
+			return n, nil, nil, err
+		}
+		// Its purchase order goes to the maker with it (12b1).
+		number, err := orderBatchPO(ctx, q, actor, po, b.DispatchBy)
+		after := map[string]any{"state": BatchBeingMade, "maker": maker, "cost_paise": in.CostPaise}
+		if number != "" {
+			after["purchase_order"] = number
+		}
+		return n, map[string]any{"state": b.State}, after, err
 	})
 }
 
@@ -504,6 +519,11 @@ func (s *Service) ArriveBatch(ctx context.Context, actor Actor, id string, versi
 		if bad != nil {
 			return 0, nil, nil, &httpapi.Problem{Status: http.StatusUnprocessableEntity, Code: "ARRIVAL_COUNTS", Message: "Please check the counts.", Fields: bad}
 		}
+		// Its purchase order is locked now, after the batch and before any size (12b1).
+		po, err := batchPO(ctx, q, id)
+		if err != nil {
+			return 0, nil, nil, err
+		}
 		into := map[string]int{}
 		for vid, qty := range toStock {
 			if _, err := q.ReceiveBatchStock(ctx, dbq.ReceiveBatchStockParams{BatchID: id, VariantID: vid, Quantity: int32(qty), Actor: actor.Name}); err != nil { //nolint:gosec // bounded by arrivalStock
@@ -512,7 +532,19 @@ func (s *Service) ArriveBatch(ctx context.Context, actor Actor, id string, versi
 			into[names[vid]] = qty
 		}
 		n, err := q.ArriveBatch(ctx, dbq.ArriveBatchParams{ID: id, Version: b.Version})
-		return n, map[string]any{"state": b.State}, map[string]any{"state": BatchReady, "into_stock": into}, err
+		if err != nil || n == 0 {
+			return n, nil, nil, err
+		}
+		good := map[string]int{}
+		for _, a := range in {
+			good[a.VariantID] = a.Good
+		}
+		number, err := receiveBatchPO(ctx, q, actor, po, good)
+		after := map[string]any{"state": BatchReady, "into_stock": into}
+		if number != "" {
+			after["purchase_order"] = number
+		}
+		return n, map[string]any{"state": b.State}, after, err
 	})
 }
 
