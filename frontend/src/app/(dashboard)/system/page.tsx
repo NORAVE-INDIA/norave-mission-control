@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "System" };
 export default function SystemPage() {
   return (
     <PermissionGate permission="system.view">
-      <PageHeader title="System" description="How the server, the database and the publishing queue are doing." action={<MarkAllSeen tab="/system" />} />
+      <PageHeader title="System" description="How the server, the database, the publishing queue and the jobs are doing." action={<MarkAllSeen tab="/system" />} />
       <SystemOverview />
     </PermissionGate>
   );

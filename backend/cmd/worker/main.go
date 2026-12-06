@@ -12,6 +12,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
@@ -56,8 +57,13 @@ func main() {
 		slog.Error("unknown job", "job_name", name, "jobs", names())
 		os.Exit(2)
 	}
-	var jobErr error
-	logging.Job(name, func(ctx context.Context) { jobErr = fn(ctx) })
+	// Every run is recorded for System (13a1), the tick's own run included: it is the heartbeat.
+	rec, closeRec := openRecorder()
+	recordRun = rec
+	start := time.Now()
+	jobErr := runOne(name, fn)
+	rec(name, start, time.Since(start), jobErr)
+	closeRec()
 	if jobErr != nil {
 		slog.Error("job failed", "job_name", name, "error", jobErr)
 		os.Exit(1)

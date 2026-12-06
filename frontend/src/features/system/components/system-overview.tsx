@@ -2,6 +2,7 @@
 
 import { useApiLatency } from "../api/use-api-latency";
 
+import { JobsCard } from "./jobs-card";
 import { PublishingQueueCard } from "./publishing-queue-card";
 import { ApiLatencyChart } from "./api-latency-chart";
 import { SystemStatusCard } from "./system-status-card";
@@ -14,6 +15,7 @@ export function SystemOverview() {
       <ApiLatencyChart latency={latency} className="lg:col-span-2" />
       <SystemStatusCard serverOnline={latency.online} />
       <PublishingQueueCard className="lg:col-span-3" />
+      <JobsCard className="lg:col-span-3" />
     </div>
   );
 }

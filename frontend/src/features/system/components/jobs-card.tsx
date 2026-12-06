@@ -1,0 +1,125 @@
+"use client";
+
+import { CalendarClock, CircleCheck, CircleMinus, CircleX, RotateCw } from "lucide-react";
+import { memo, useState } from "react";
+
+import { Panel } from "@/components/shared/panel";
+import { Button } from "@/components/ui/button";
+import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
+import { NewsPart, RowDot } from "@/features/news/components/news-bits";
+import { errorMessage } from "@/lib/api/client";
+import { formatClock } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+import { type JobRow, useJobs } from "../api/jobs";
+import { EVERY_WORDS, lastRunText, schedulerText } from "../lib/job-text";
+
+const OUTCOME_ICON = { done: CircleCheck, failed: CircleX, skipped: CircleMinus, "": CircleMinus } as const;
+
+/** One job: what it does, how often, its last run and when it runs next. Its news is seen once it is on screen. */
+const JobItem = memo(function JobItem({ job }: { job: JobRow }) {
+  const [open, setOpen] = useState(false);
+  const Icon = OUTCOME_ICON[job.last_outcome];
+  const failed = job.last_outcome === "failed";
+  return (
+    <li className="border-b border-border last:border-b-0">
+      <NewsPart row={job.name} part="jobs" dot={false} className="py-3">
+        <div className="grid gap-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:gap-4">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-sm text-foreground">
+              <span className="truncate">{job.title}</span>
+              <RowDot tab="/system" row={job.name} />
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {EVERY_WORDS[job.every]}
+              {job.next_at ? `, next about ${formatClock(new Date(job.next_at))}` : ""}
+            </p>
+          </div>
+          <div className="min-w-0">
+            <p className={cn("flex items-start gap-1.5 text-xs", failed ? "font-medium text-danger" : "text-muted-foreground")}>
+              <Icon aria-hidden className="mt-px size-3.5 shrink-0" strokeWidth={1.5} />
+              <span>{lastRunText(job)}</span>
+            </p>
+            {job.failed_day > 0 ? (
+              <p className="mt-0.5 text-xs text-danger">{job.failed_day === 1 ? "1 run did not finish in the last day" : `${job.failed_day} runs did not finish in the last day`}</p>
+            ) : null}
+            {job.last_reason ? (
+              <>
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() => setOpen((v) => !v)}
+                  className="-ml-1 inline-flex min-h-11 items-center px-1 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline sm:min-h-8"
+                >
+                  {open ? "Hide why" : "Show why"}
+                </button>
+                {open ? <p className="text-xs break-words text-muted-foreground">{job.last_reason}</p> : null}
+              </>
+            ) : null}
+          </div>
+        </div>
+      </NewsPart>
+    </li>
+  );
+});
+
+function JobsSkeleton() {
+  return (
+    <div aria-busy aria-label="Loading the jobs" className="grid gap-4">
+      <Skeleton className="h-4 w-2/3" />
+      {[0, 1, 2, 3, 4].map((i) => (
+        <div key={i} className="grid gap-2 sm:grid-cols-2">
+          <Skeleton className={cn("h-4", skeletonWidth(i))} />
+          <Skeleton className={cn("h-3", skeletonWidth(i + 2))} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The worker's jobs (Phase 13a1): each one's last run, failures in the last day and next run, and whether the scheduler runs. */
+export function JobsCard({ className }: { className?: string }) {
+  const jobs = useJobs();
+  const r = jobs.data;
+  const scheduler = r ? schedulerText(r) : null;
+  return (
+    <Panel
+      title="Jobs"
+      icon={CalendarClock}
+      description="The work that runs on its own, and how its last run went"
+      className={className}
+      action={
+        <Button variant="ghost" size="icon" aria-label="Check the jobs again" title="Check again" disabled={jobs.isFetching} onClick={() => void jobs.refetch()} className="size-11 sm:size-9">
+          <RotateCw className={cn("size-4", jobs.isFetching && "animate-spin motion-reduce:animate-none")} strokeWidth={1.5} />
+        </Button>
+      }
+    >
+      {jobs.isPending ? (
+        <JobsSkeleton />
+      ) : jobs.isError && !r ? (
+        <div className="flex flex-col gap-3">
+          <p className="text-sm text-foreground">Could not read the jobs.</p>
+          <p className="text-xs text-muted-foreground">{errorMessage(jobs.error)}</p>
+          <Button variant="outline" className="h-11 gap-2 self-start px-4" onClick={() => void jobs.refetch()}>
+            <RotateCw aria-hidden className="size-4" strokeWidth={1.5} />
+            Try again
+          </Button>
+        </div>
+      ) : r && scheduler ? (
+        <div className="grid gap-3">
+          <NewsPart row="tick" part="jobs" dot={false}>
+            <p role={scheduler.bad ? "alert" : undefined} className={cn("flex items-center gap-2 text-sm", scheduler.bad ? "font-medium text-danger" : "text-muted-foreground")}>
+              {scheduler.text}
+              <RowDot tab="/system" row="tick" />
+            </p>
+          </NewsPart>
+          <ul aria-label="Jobs">
+            {r.jobs.map((j) => (
+              <JobItem key={j.name} job={j} />
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </Panel>
+  );
+}

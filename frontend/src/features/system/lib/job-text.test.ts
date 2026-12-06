@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+
+import type { JobRow, JobsReport } from "../api/jobs";
+import { lastRunText, schedulerText, tookText } from "./job-text";
+
+const job = (over: Partial<JobRow>): JobRow => ({
+  name: "recurring_costs", title: "Add recurring costs", every: "tick", loud: true, last_at: "2026-12-06T08:44:00Z", last_ms: 420,
+  last_outcome: "done", last_reason: "", failed_day: 0, next_at: null, ...over,
+});
+
+const report = (over: Partial<JobsReport>): JobsReport => ({ jobs: [], scheduled: true, last_tick_at: "2026-12-06T08:44:00Z", stopped_since: null, ...over });
+
+describe("job text", () => {
+  it("says how long in plain words", () => {
+    expect(tookText(420)).toBe("under a second");
+    expect(tookText(12_400)).toBe("12 seconds");
+    expect(tookText(125_000)).toBe("2 minutes");
+  });
+
+  it("says how the last run went, with no codes", () => {
+    expect(lastRunText(job({}))).toBe("Done 6 Dec 2026, 2:14 PM, took under a second");
+    expect(lastRunText(job({ last_outcome: "failed" }))).toBe("Did not finish, 6 Dec 2026, 2:14 PM");
+    expect(lastRunText(job({ last_outcome: "skipped" }))).toContain("not set up");
+    expect(lastRunText(job({ last_at: null, last_outcome: "" }))).toBe("Not run here yet");
+  });
+
+  it("says when the scheduler stopped, and that jobs run by hand where there is none", () => {
+    expect(schedulerText(report({ stopped_since: "2026-12-06T08:00:00Z" }))).toEqual({ text: "The scheduler has not run since 6 Dec 2026, 1:30 PM.", bad: true });
+    expect(schedulerText(report({})).bad).toBe(false);
+    expect(schedulerText(report({ scheduled: false })).text).toContain("started by hand");
+    expect(schedulerText(report({ last_tick_at: null })).text).toBe("The scheduler has not run yet.");
+  });
+});
