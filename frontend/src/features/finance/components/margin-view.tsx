@@ -30,9 +30,9 @@ import { RANGES, RANGE_WORDS, type RangeKey, netSales, percent, rangeDays } from
 
 type View = "orders" | "sizes" | "batches";
 const VIEWS = [
-  { value: "orders", label: "By order", icon: ReceiptText },
-  { value: "sizes", label: "By size", icon: Ruler },
-  { value: "batches", label: "By batch", icon: Layers },
+  { value: "orders", label: "Orders", icon: ReceiptText },
+  { value: "sizes", label: "Sizes", icon: Ruler },
+  { value: "batches", label: "Batches", icon: Layers },
 ] as const;
 const SIZES = [10, 20, 50] as const;
 
@@ -108,7 +108,7 @@ const GroupRow = memo(function GroupRow({ g }: { g: Group }) {
     <li className="grid gap-1 border-b border-border py-3 last:border-b-0 sm:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))] sm:items-baseline sm:gap-4">
       <div className="min-w-0">
         {g.link ? (
-          <Link href={g.link} className="text-sm text-foreground underline-offset-4 hover:underline">
+          <Link href={g.link} className="inline-flex min-h-11 items-center text-sm text-foreground underline-offset-4 hover:underline sm:min-h-0">
             {g.label}
           </Link>
         ) : (
@@ -121,7 +121,11 @@ const GroupRow = memo(function GroupRow({ g }: { g: Group }) {
       </div>
       <Figure label="Sales before GST" value={known ? formatPaise(net) : "None counted"} />
       <Figure label="After the pieces" value={known ? `${formatPaise(g.cm1_paise)}, ${percent(g.cm1_paise, net)}` : "Not known"} bad={known && g.cm1_paise < 0} />
-      <Figure label="After fees and refunds" value={fee ? `${formatPaise(g.cm2_paise)}, ${percent(g.cm2_paise, g.cm2_sales_paise)}` : "Fee not known yet"} bad={fee && g.cm2_paise < 0} />
+      <Figure
+        label="After fees and refunds"
+        value={!known ? "Not known" : fee ? `${formatPaise(g.cm2_paise)}, ${percent(g.cm2_paise, g.cm2_sales_paise)}` : "Fee not known yet"}
+        bad={fee && g.cm2_paise < 0}
+      />
     </li>
   );
 });
@@ -164,7 +168,7 @@ function Tiles({ m }: { m: Margin }) {
         icon={TrendingUp}
         value={fee ? formatPaise(t.cm2_paise) : null}
         emptyText="Fee not known yet"
-        hint={t.fee_unknown > 0 ? `${t.fee_unknown} ${t.fee_unknown === 1 ? "line waits" : "lines wait"} for its fee` : fee ? `${percent(t.cm2_paise, t.cm2_sales_paise)} of sales` : undefined}
+        hint={t.fee_unknown > 0 ? t.fee_unknown === 1 ? "1 line waits for its fee" : `${t.fee_unknown} lines wait for their fee` : fee ? `${percent(t.cm2_paise, t.cm2_sales_paise)} of sales` : undefined}
       />
       <KpiTile label="No piece cost yet" icon={CircleHelp} value={String(t.unknown_cost)} hint={t.unknown_cost > 0 ? "Left out above. Set their cost below." : "Every line has a cost."} />
     </div>
