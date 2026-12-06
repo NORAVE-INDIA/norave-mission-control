@@ -151,6 +151,17 @@ The dashboard opens with "The business" for a range of days (Today, 7 days, 30 d
 - **Charts:** invoiced sales and margin by day (Bklit area; a line says so until two days have sales), what sold (the six products that sold most, each opening Margin for that product) and where orders went (the states paid orders ship to).
 - **Who sees what,** decided on the server (`GET /v1/dashboard/overview`, `internal/dashboard`): orders and states for orders.view, running low for purchases.view, sales and margin for money and costs rights (Margin's rule, the same numbers). A role with none of these sees no overview. The System overview on the dashboard stays short (status, speed, publishing queue); Jobs and Services stay on System.
 
+## 13e The e-way bill flag (built 7 Dec 2026)
+
+A consignment worth more than its limit, GST included, needs an e-way bill before it moves (Rule 138). Mission Control says when; it does not make the bill (NORAVÉ makes it on the portal, or Shiprocket on NORAVÉ's say-so).
+
+- **The limits** are a card on Seller details: between states (the law's ₹50,000) and within the home state (the state's own notified limit, ₹50,000 until the CA confirms another). They live in their own row (`finance.eway_settings`), not in Seller details, because each Seller details save makes a version that invoices copy. Read by everyone who reads Seller details (owner, admin, finance); changed only by the owner, over the version read, audited (`eway.limits_saved`, before and after). Restore default puts back ₹50,000: the one amount with a default, because it is the law's (see `DEFAULTS.md`).
+- **Invoices:** an issued invoice over its limit carries an "E-way bill" mark on the list and a line on its page; an order's invoice links to the order.
+- **Orders:** the order's invoice part says "Needs an e-way bill before it ships". Whoever packs (owners, admins, operations) types the 12 digit number there (`PUT /v1/orders/{id}/eway`, `ops.order_eway`, audited `order.eway_set` with the number it replaced); finance sees it, editors and viewers see neither. A number is refused for an order whose invoice does not need one. Dispatch is not held back by a missing number: the line stays on the order until it is typed.
+- **Purchase orders:** a maker without a GSTIN whose goods are over the lower of the two limits (the maker's state is not on record) gets a line that NORAVÉ makes the e-way bill for the goods coming in. People who do not see prices still see the line: it tells only that the value is over the limit.
+- **Blinking Dot:** none. The line sits on the order the packer is already packing, and a new order already has its dot.
+- **Code:** `internal/finance/eway` (`Needed`, `Limits`, the service and routes), the flags in `invoice` (Get, List, OfOrder), `orders.Detail.Eway`, `purchases` (Get). Tests: `TestNeeded`, `TestEwayLimitsHTTP`, `TestPackInvoiceHTTP` (an invoice over the limit asks for its number), `order-eway.test.tsx`.
+
 ## Next
 
 11e the GSTR-2B upload, once a real file arrives from the owner.

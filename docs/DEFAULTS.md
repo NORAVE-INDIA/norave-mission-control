@@ -4,6 +4,8 @@ Every word or setting field a person can clear has a default held on the server,
 
 Facts never get a default: prices, GSTIN, PAN, addresses, phone numbers, emails, names, amounts, dates, keys and links.
 
+The one exception is an amount the law sets: the e-way bill limits on Seller details (13e) restore to the law's ₹50,000, and their Restore asks about "the amount", not "the words".
+
 ## Where the defaults live
 
 | Part | Defaults | Test |
