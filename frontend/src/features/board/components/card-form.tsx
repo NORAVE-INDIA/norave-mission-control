@@ -41,7 +41,8 @@ export function CardForm({ board, card, lane, onClose }: Props) {
   ];
   const submit = () =>
     save.mutate(
-      { id: card?.id, version: card?.version ?? 0, lane: card ? undefined : lane, ...draft, link: pagePath(draft.link, window.location.origin) },
+      // The version on the board now, so a retry after someone else's change goes at theirs.
+      { id: card?.id, version: (card && board.cards.find((c) => c.id === card.id)?.version) ?? card?.version ?? 0, lane: card ? undefined : lane, ...draft, link: pagePath(draft.link, window.location.origin) },
       { onSuccess: onClose },
     );
   return (

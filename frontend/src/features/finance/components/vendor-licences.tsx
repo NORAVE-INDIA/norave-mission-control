@@ -59,7 +59,9 @@ function LicenceForm({ vendor, licence, onClose }: FormProps) {
   };
   const kept = licence?.file_kind && !dropFile && !file ? licence.file_name : "";
   const submit = () => {
-    const body: LicenceInput = { version: licence?.version ?? 0, ...draft, remove_file: dropFile && !file };
+    // The version on the vendor now, so a retry after someone else's change goes at theirs.
+    const now = licence && vendor.licences?.find((l) => l.id === licence.id);
+    const body: LicenceInput = { version: now?.version ?? licence?.version ?? 0, ...draft, remove_file: dropFile && !file };
     save.mutate({ vendorId: vendor.id, licenceId: licence?.id, input: body, file }, { onSuccess: onClose });
   };
   const busy = save.isPending;
@@ -221,7 +223,13 @@ export function LicencesPart({ vendor }: { vendor: Vendor }) {
         destructive
         pending={remove.isPending}
         error={remove.error ? errorMessage(remove.error) : null}
-        onConfirm={() => removing && remove.mutate({ vendorId: vendor.id, licenceId: removing.id, version: removing.version }, { onSuccess: () => setRemoving(null) })}
+        onConfirm={() =>
+          removing &&
+          remove.mutate(
+            { vendorId: vendor.id, licenceId: removing.id, version: licences.find((l) => l.id === removing.id)?.version ?? removing.version },
+            { onSuccess: () => setRemoving(null) },
+          )
+        }
       />
     </section>
   );

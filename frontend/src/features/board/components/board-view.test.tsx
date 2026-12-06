@@ -8,7 +8,8 @@ import { stubApi } from "@/test/api-mock";
 import { pagePath } from "../api/board";
 import { BoardView } from "./board-view";
 
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+const params = new URLSearchParams();
+vi.mock("@/features/amazon/lib/use-list-params", () => ({ useListParams: () => ({ params, page: 1, size: 20, go: vi.fn() }) }));
 
 const card = (over: Record<string, unknown> = {}) => ({
   id: "c1", title: "Call the tannery", note: "Ask about the 34s", lane: "todo", for_id: "s2", for_name: "QA Operations", due_on: "2026-12-05",

@@ -1,157 +1,29 @@
 "use client";
 
-import { ArrowRightLeft, ExternalLink, MoreHorizontal, Pencil, Plus, SquareKanban, Trash2 } from "lucide-react";
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { memo, useEffect, useState } from "react";
+import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, closestCorners, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
+import { ChevronRight, Plus, SquareKanban } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { dayLabel } from "@/components/shared/date-field";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
-import { Badge } from "@/components/ui/badge";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
-import { MarkAllSeen, NewsPart, RowDot } from "@/features/news/components/news-bits";
+import { useListParams } from "@/features/amazon/lib/use-list-params";
+import { MarkAllSeen } from "@/features/news/components/news-bits";
 import { useTransientMessage } from "@/hooks/use-transient-message";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
-import { type Board, type Card, LANES, LANE_WORDS, type Lane, useBoard, useMoveCard, useRemoveCard } from "../api/board";
+import { type Card, LANES, LANE_WORDS, type Lane, useBoard, useMoveCard, useRemoveCard } from "../api/board";
+import { ANYONE, type BoardFilters, type GroupBy, type SortKey, filterCards, lanesOf, personOptions } from "../lib/board-filters";
+import { CardFace } from "./board-card";
+import { BoardColumn } from "./board-column";
+import { BoardToolbar } from "./board-toolbar";
 import { CardForm } from "./card-form";
 
-/** Done cards older than this fold under "Done before". */
-const FOLD_DAYS = 30;
-
-type CardProps = {
-  card: Card;
-  lit: boolean;
-  onMove: (card: Card, lane: Lane) => void;
-  onEdit: (card: Card) => void;
-  onRemove: (card: Card) => void;
-};
-
-/**
- * One card. People who may change it drag it to another column on a computer (the browser's own drag, no motion per
- * card) or use its menu anywhere, which is also how a phone, a keyboard and a screen reader move it.
- */
-const BoardCard = memo(function BoardCard({ card, lit, onMove, onEdit, onRemove }: CardProps) {
-  return (
-    <NewsPart row={card.id} part="" dot={false}>
-      <article
-        id={`card-${card.id}`}
-        aria-label={card.title}
-        draggable={card.can_change}
-        onDragStart={(e) => {
-          e.dataTransfer.setData("text/x-board-card", card.id);
-          e.dataTransfer.effectAllowed = "move";
-        }}
-        className={cn(
-          "grid gap-2 border border-border bg-background p-3 transition-shadow duration-150",
-          card.can_change && "cursor-grab active:cursor-grabbing",
-          lit && "ring-2 ring-foreground",
-        )}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <p className="inline-flex min-w-0 items-center gap-2 text-sm text-foreground">
-            <span className="break-words">{card.title}</span>
-            <RowDot tab="/board" row={card.id} />
-          </p>
-          {card.can_change ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`Move or change: ${card.title}`} className="-mt-1 -mr-1 size-11 shrink-0 md:size-8" />}>
-                <MoreHorizontal aria-hidden strokeWidth={1.5} />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
-                {LANES.filter((l) => l !== card.lane).map((l) => (
-                  <DropdownMenuItem key={l} className="min-h-11 px-2 md:min-h-9" onClick={() => onMove(card, l)}>
-                    <ArrowRightLeft aria-hidden strokeWidth={1.5} />
-                    Move to {LANE_WORDS[l]}
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="min-h-11 px-2 md:min-h-9" onClick={() => onEdit(card)}>
-                  <Pencil aria-hidden strokeWidth={1.5} />
-                  Change
-                </DropdownMenuItem>
-                <DropdownMenuItem variant="destructive" className="min-h-11 px-2 md:min-h-9" onClick={() => onRemove(card)}>
-                  <Trash2 aria-hidden strokeWidth={1.5} />
-                  Remove
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
-        </div>
-        {card.note ? <p className="line-clamp-3 text-xs whitespace-pre-line text-muted-foreground">{card.note}</p> : null}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <span>{card.for_name ? `For ${card.for_name}` : "For anyone"}</span>
-          {card.due_on ? (
-            <span className="inline-flex items-center gap-1.5 tabular-nums">
-              Due {dayLabel(card.due_on)}
-              {card.late ? <Badge variant="destructive">Late</Badge> : null}
-            </span>
-          ) : null}
-          {card.link ? (
-            <Link href={card.link} className="inline-flex min-h-11 items-center gap-1 text-foreground underline underline-offset-4 md:min-h-0">
-              <ExternalLink aria-hidden className="size-3" strokeWidth={1.5} />
-              Open the page
-            </Link>
-          ) : null}
-        </div>
-      </article>
-    </NewsPart>
-  );
-});
-
-type LaneProps = {
-  lane: Lane;
-  cards: Card[];
-  older: Card[];
-  litId: string | null;
-  onMove: (card: Card, lane: Lane) => void;
-  onEdit: (card: Card) => void;
-  onRemove: (card: Card) => void;
-  onDropCard: (id: string, lane: Lane) => void;
-};
-
-function LaneColumn({ lane, cards, older, litId, onMove, onEdit, onRemove, onDropCard }: LaneProps) {
-  const [over, setOver] = useState(false);
-  const [showOlder, setShowOlder] = useState(false);
-  const shown = showOlder ? [...cards, ...older] : cards;
-  const count = cards.length + older.length;
-  return (
-    <section
-      aria-label={`${LANE_WORDS[lane]}, ${count === 1 ? "1 card" : `${count} cards`}`}
-      onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes("text/x-board-card")) return;
-        e.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => {
-        setOver(false);
-        const id = e.dataTransfer.getData("text/x-board-card");
-        if (id) onDropCard(id, lane);
-      }}
-      className={cn("grid content-start gap-2 border border-border bg-surface p-3 transition-colors duration-150", over && "border-foreground")}
-    >
-      <h2 aria-hidden className="flex items-baseline justify-between text-xs tracking-[0.2em] text-muted-foreground uppercase">
-        {LANE_WORDS[lane]}
-        <span className="tabular-nums">{count}</span>
-      </h2>
-      {shown.length === 0 ? <p className="py-4 text-center text-xs text-muted-foreground">Nothing here.</p> : null}
-      {shown.map((c) => (
-        <BoardCard key={c.id} card={c} lit={c.id === litId} onMove={onMove} onEdit={onEdit} onRemove={onRemove} />
-      ))}
-      {older.length > 0 ? (
-        <Button type="button" variant="ghost" className="h-11 w-fit text-xs sm:h-9" onClick={() => setShowOlder((s) => !s)}>
-          {showOlder ? "Fold the older ones" : `Done before, ${older.length} more`}
-        </Button>
-      ) : null}
-    </section>
-  );
-}
+const SORTS: SortKey[] = ["due", "newest", "alpha"];
 
 /** The board while it loads, in its shape: three columns of cards. */
 export function BoardSkeleton() {
@@ -172,52 +44,130 @@ export function BoardSkeleton() {
   );
 }
 
-function lanesOf(board: Board, now: number) {
-  const cut = now - FOLD_DAYS * 86_400_000;
-  const by: Record<Lane, { cards: Card[]; older: Card[] }> = { todo: { cards: [], older: [] }, doing: { cards: [], older: [] }, done: { cards: [], older: [] } };
-  const order = (a: Card, b: Card) => (a.due_on || "9999").localeCompare(b.due_on || "9999") || b.moved_at.localeCompare(a.moved_at);
-  for (const c of board.cards) {
-    if (c.lane === "done" && Date.parse(c.moved_at) < cut) by.done.older.push(c);
-    else by[c.lane].cards.push(c);
-  }
-  by.todo.cards.sort(order);
-  by.doing.cards.sort(order);
-  return by;
+type Columns = {
+  cards: Card[];
+  row: string;
+  litId: string | null;
+  sort: SortKey;
+  now: number;
+  onMove: (card: Card, lane: Lane) => void;
+  onEdit: (card: Card) => void;
+  onRemove: (card: Card) => void;
+};
+
+/** The three columns, for the whole board or one person's row. */
+function ColumnStrip({ cards, row, litId, sort, now, onMove, onEdit, onRemove }: Columns) {
+  const lanes = lanesOf(cards, sort, now);
+  return (
+    <div className="grid gap-4 md:grid-cols-3">
+      {LANES.map((l) => (
+        <BoardColumn
+          key={`${row}:${l}`}
+          zone={`${row}:${l}`}
+          lane={l}
+          cards={lanes[l].cards}
+          older={lanes[l].older}
+          litId={litId}
+          onMove={onMove}
+          onEdit={onEdit}
+          onRemove={onRemove}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** A person's row header, after Velocity's swimlane header: open or fold the row. */
+function RowHeader({ name, count, open, onToggle }: { name: string; count: number; open: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" onClick={onToggle} aria-expanded={open} className="flex min-h-11 w-full items-center gap-3 border-b border-border py-2 text-left">
+      <ChevronRight aria-hidden className={cn("size-4 shrink-0 transition-transform duration-150", open && "rotate-90")} strokeWidth={1.5} />
+      <UserAvatar name={name} src={null} className="size-6 text-[0.6rem]" />
+      <span className="text-sm text-foreground">{name}</span>
+      <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+    </button>
+  );
+}
+
+function filtersOf(params: URLSearchParams): BoardFilters {
+  const sort = params.get("sort");
+  return {
+    q: params.get("q") ?? "",
+    forId: params.get("for") ?? "",
+    sort: SORTS.some((s) => s === sort) ? (sort as SortKey) : "due",
+    group: params.get("rows") === "person" ? "person" : "none",
+  };
 }
 
 /**
- * The team board (Phase 12e): who is doing what, in To do, Doing and Done. Everyone reads it; everyone but viewers adds
- * cards and moves their own; owners and admins move any. A card opened from search (?card=) is shown lit.
+ * The team board (Phase 12e), after Velocity's board: who is doing what, in To do, Doing and Done. Everyone reads it;
+ * everyone but viewers adds cards and moves their own; owners and admins move any. Cards drag between columns with a
+ * mouse, a long press or the keyboard, and every card's menu moves it too. The toolbar's choices live in the address.
  */
 export function BoardView() {
   const board = useBoard();
   const move = useMoveCard();
   const remove = useRemoveCard();
-  const params = useSearchParams();
+  const { params, go } = useListParams();
+  const filters = filtersOf(params);
   const litId = params.get("card");
   const [editing, setEditing] = useState<{ card: Card | null; lane: Lane } | null>(null);
   const [removing, setRemoving] = useState<Card | null>(null);
+  const [dragging, setDragging] = useState<Card | null>(null);
+  const [folded, setFolded] = useState<Set<string>>(new Set());
   const [notice, say] = useTransientMessage(6000);
   const [now] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (litId && board.data) document.getElementById(`card-${litId}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [litId, board.data]);
-
-  const onMove = (card: Card, lane: Lane) =>
-    move.mutate({ id: card.id, version: card.version, lane }, { onSuccess: () => say(`Moved to ${LANE_WORDS[lane]}.`), onError: (e) => say(errorMessage(e)) });
-  const onDropCard = (id: string, lane: Lane) => {
-    const card = board.data?.cards.find((c) => c.id === id);
-    if (card && card.lane !== lane && card.can_change) onMove(card, lane);
-  };
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
+    useSensor(KeyboardSensor),
+  );
 
   const data = board.data;
-  const lanes = data ? lanesOf(data, now) : null;
+  useEffect(() => {
+    if (litId && data) document.getElementById(`card-${litId}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [litId, data]);
+
+  // Always from the board as it is now, so a retry after someone else's change goes at the new version.
+  const latest = (id: string) => data?.cards.find((c) => c.id === id);
+  const onMove = (card: Card, lane: Lane) => {
+    const now = latest(card.id) ?? card;
+    // One move at a time: a second tap while the first saves would go at the old version.
+    if (move.isPending || now.lane === lane) return;
+    move.mutate({ id: now.id, version: now.version, lane }, { onSuccess: () => say(`Moved to ${LANE_WORDS[lane]}.`), onError: (e) => say(errorMessage(e)) });
+  };
+  const onDragStart = (e: DragStartEvent) => setDragging(latest(String(e.active.id)) ?? null);
+  const onDragEnd = (e: DragEndEvent) => {
+    setDragging(null);
+    const lane = e.over?.data.current?.lane as Lane | undefined;
+    const card = latest(String(e.active.id));
+    if (lane && card?.can_change) onMove(card, lane);
+  };
+
+  const shownCards = data ? filterCards(data.cards, filters) : [];
+  const people = data ? personOptions(data.cards) : [];
+  const rows = data && filters.group === "person" ? personOptions(shownCards) : [];
+  const onChange = (next: Partial<BoardFilters>) =>
+    go({
+      ...(next.q !== undefined ? { q: next.q } : {}),
+      ...(next.forId !== undefined ? { for: next.forId } : {}),
+      ...(next.sort !== undefined ? { sort: next.sort === "due" ? "" : next.sort } : {}),
+      ...(next.group !== undefined ? { rows: (next.group as GroupBy) === "person" ? "person" : "" } : {}),
+    });
+  const handlers = {
+    litId,
+    sort: filters.sort,
+    now,
+    onMove,
+    onEdit: (card: Card) => setEditing({ card: latest(card.id) ?? card, lane: card.lane }),
+    onRemove: setRemoving,
+  };
+
   return (
     <>
       <PageHeader
         title="Board"
-        description={data && !data.can_add ? "Who is doing what." : "Who is doing what. A card moves from To do to Doing to Done; drag it on a computer, or use its menu."}
+        description={data && !data.can_add ? "Who is doing what." : "Who is doing what. A card moves from To do to Doing to Done; drag it, or use its menu."}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <MarkAllSeen tab="/board" />
@@ -246,31 +196,57 @@ export function BoardView() {
             Try again
           </Button>
         </div>
-      ) : data && lanes ? (
-        data.cards.length === 0 ? (
-          <div className="border border-border">
-            <EmptyState icon={SquareKanban} title="Nothing on the board yet" text={data.can_add ? "Add the first card with Add a card." : "Cards appear here once the team adds them."} />
-          </div>
-        ) : (
-          <>
-            {data.can_add ? <p className="mb-3 text-xs text-muted-foreground">You move the cards you made or that are for you; owners and admins move any.</p> : null}
-            <div className={cn("grid gap-4 md:grid-cols-3", move.isPending && "opacity-80")}>
-              {LANES.map((l) => (
-                <LaneColumn
-                  key={l}
-                  lane={l}
-                  cards={lanes[l].cards}
-                  older={lanes[l].older}
-                  litId={litId}
-                  onMove={onMove}
-                  onEdit={(card) => setEditing({ card, lane: card.lane })}
-                  onRemove={setRemoving}
-                  onDropCard={onDropCard}
-                />
-              ))}
+      ) : data && data.cards.length === 0 ? (
+        <div className="border border-border">
+          <EmptyState icon={SquareKanban} title="Nothing on the board yet" text={data.can_add ? "Add the first card with Add a card." : "Cards appear here once the team adds them."} />
+        </div>
+      ) : data ? (
+        <>
+          <BoardToolbar
+            filters={filters}
+            people={people}
+            me={data.me}
+            total={data.cards.length}
+            shown={shownCards.length}
+            onChange={onChange}
+            onClear={() => go({ q: "", for: "" })}
+          />
+          {data.can_add ? <p className="mb-3 text-xs text-muted-foreground">You move the cards you made or that are for you; owners and admins move any.</p> : null}
+          <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
+            <div className={cn(move.isPending && "opacity-80")}>
+              {shownCards.length === 0 ? (
+                <p className="border border-border p-6 text-center text-sm text-muted-foreground">No card matches. Try other words, or everyone.</p>
+              ) : filters.group === "none" ? (
+                <ColumnStrip cards={shownCards} row="all" {...handlers} />
+              ) : (
+                <div className="grid gap-6">
+                  {rows.map((r) => {
+                    const open = !folded.has(r.id);
+                    return (
+                      <section key={r.id} aria-label={`${r.id === ANYONE ? "For anyone" : r.name}, ${r.count} ${r.count === 1 ? "card" : "cards"}`} className="grid gap-3">
+                        <RowHeader
+                          name={r.id === ANYONE ? "For anyone" : r.name}
+                          count={r.count}
+                          open={open}
+                          onToggle={() =>
+                            setFolded((f) => {
+                              const next = new Set(f);
+                              if (next.has(r.id)) next.delete(r.id);
+                              else next.add(r.id);
+                              return next;
+                            })
+                          }
+                        />
+                        {open ? <ColumnStrip cards={shownCards.filter((c) => (c.for_id || ANYONE) === r.id)} row={r.id} {...handlers} /> : null}
+                      </section>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          </>
-        )
+            <DragOverlay dropAnimation={null}>{dragging ? <CardFace card={dragging} lifted /> : null}</DragOverlay>
+          </DndContext>
+        </>
       ) : null}
       {editing && data ? <CardForm key={editing.card?.id ?? "new"} board={data} card={editing.card} lane={editing.lane} onClose={() => setEditing(null)} /> : null}
       <ConfirmDialog
@@ -288,7 +264,10 @@ export function BoardView() {
         destructive
         pending={remove.isPending}
         error={remove.error ? errorMessage(remove.error) : null}
-        onConfirm={() => removing && remove.mutate({ id: removing.id, version: removing.version }, { onSuccess: () => setRemoving(null) })}
+        onConfirm={() => {
+          const card = removing && (latest(removing.id) ?? removing);
+          if (card) remove.mutate({ id: card.id, version: card.version }, { onSuccess: () => setRemoving(null) });
+        }}
       />
     </>
   );
