@@ -25,6 +25,8 @@ func TestCheckText(t *testing.T) {
 		{"a kept link", "See [refunds](/pages/refunds).", "Read [how refunds work](/pages/refunds).", ""},
 		{"a place", "Made by hand.", "Made by hand in Punjab.", "names a place"},
 		{"empty", "Words", "  ", "empty"},
+		{"an email kept from the words", "Write to hello@norave.in.", "Write to us at hello@norave.in.", ""},
+		{"an email added", "Made by hand.", "Made by hand. Write to hello@norave.in.", "email"},
 	}
 	for _, c := range cases {
 		got := strings.Join(CheckText(line, c.before, c.after), " ")

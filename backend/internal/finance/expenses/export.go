@@ -107,20 +107,22 @@ func monthCSV(rows []dbq.ExpenseMonthExportRow) ([]byte, error) {
 	buf.WriteString("\ufeff")
 	w := csv.NewWriter(&buf)
 	_ = w.Write([]string{"Date", "Paid to", "Seller GSTIN", "Bill number", "Bill date", "Category", "What for", "Paid with", "Paid by",
-		"Taxable value", "CGST", "SGST", "IGST", "Cess", "Total", "GST can be claimed", "Split", "Added by"})
+		"Taxable value", "CGST", "SGST", "IGST", "Cess", "Total", "GST can be claimed", "Input credit", "Split", "Added by"})
 	for _, r := range rows {
 		billDate := ""
 		if r.BillDate.Valid {
 			billDate = r.BillDate.Time.Format("2 Jan 2006")
 		}
-		// Blank when the bill had no GST: there is nothing to claim either way.
-		credit := ""
+		// Blank when the bill had no GST: there is nothing to claim either way. Then where its credit stands (11d).
+		claim, credit := "", ""
 		if gstOf(r) > 0 {
-			credit = map[bool]string{true: "Yes", false: "No"}[r.InputCredit == "eligible"]
+			claim = map[bool]string{true: "Yes", false: "No"}[r.InputCredit == "eligible"]
+			credit = creditWords(creditOf(creditFacts{gst: gstOf(r), eligible: r.InputCredit == "eligible", gstin: r.VendorGstin, bill: r.BillNumber,
+				reverse: r.ReverseCharge, recurring: r.Recurring, mark: r.CreditState, month: r.Gstr2bMonth}))
 		}
 		_ = w.Write(csvsafe.Row(r.ExpenseDate.Time.Format("2 Jan 2006"), r.VendorName, r.VendorGstin, r.BillNumber, billDate, r.CategoryName,
 			r.Description, payModeLabel[r.PaymentMode], paidByOf(r), sheetRupees(r.TaxablePaise), sheetRupees(r.CgstPaise), sheetRupees(r.SgstPaise),
-			sheetRupees(r.IgstPaise), sheetRupees(r.CessPaise), sheetRupees(r.TotalPaise), credit, r.Split, r.CreatedByName))
+			sheetRupees(r.IgstPaise), sheetRupees(r.CessPaise), sheetRupees(r.TotalPaise), claim, credit, r.Split, r.CreatedByName))
 	}
 	w.Flush()
 	if err := w.Error(); err != nil {

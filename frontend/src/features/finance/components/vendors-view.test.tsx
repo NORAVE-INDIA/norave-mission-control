@@ -18,8 +18,8 @@ vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () =
 
 const list = {
   items: [
-    { id: "v1", name: "Agra Leather Works", gstin: "09AAGCP2846L1ZY", makes: "Belts and wallets", phone: "+91 98765 43210", active: true },
-    { id: "v2", name: "Old Tannery", gstin: "", makes: "", phone: "", active: false },
+    { id: "v1", name: "Agra Leather Works", gstin: "09AAGCP2846L1ZY", makes: "Belts and wallets", phone: "+91 98765 43210", active: true, bis: { state: "ending", until: "2026-12-20" } },
+    { id: "v2", name: "Old Tannery", gstin: "", makes: "", phone: "", active: false, bis: null },
   ],
   total: 2,
 };
@@ -27,7 +27,7 @@ const vendor = (over: Record<string, unknown> = {}) => ({
   id: "v1", name: "Agra Leather Works", gstin: "09AAGCP2846L1ZY", makes: "Belts and wallets", phone: "", email: "", notes: "", active: true,
   lead_id: "", lead_name: "", version: 1, created_by_name: "QA Owner", created_at: "2026-12-05T10:00:00Z", updated_by_name: "QA Owner",
   updated_at: "2026-12-05T10:00:00Z", spend: { total_paise: 125000, expenses: 1, recent: [{ id: "e1", expense_date: "2026-12-05", total_paise: 125000, category_name: "Stock", description: "Belts" }] },
-  can_change: true, ...over,
+  purchase_orders: null, can_change: true, licences: null, bis: null, can_change_licences: false, ...over,
 });
 
 function show() {
@@ -84,5 +84,40 @@ describe("VendorsView", () => {
     show();
     expect(await screen.findByText("Spent with them")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Belts/ })).toHaveAttribute("href", "/expenses?expense=e1");
+  });
+
+  it("lists BIS licences with their state and file, and adds one in a form for people who change them", async () => {
+    address.q = "vendor=v1";
+    const user = userEvent.setup();
+    const licence = { id: "l1", number: "CM/L 1234567", standard: "IS 17043", covers: "Leather boots", valid_from: "2026-01-01", valid_until: "2026-12-20",
+      state: "ending", file_kind: "pdf", file_name: "licence.pdf", version: 1, created_by_name: "QA Finance", created_at: "2026-12-06T06:00:00Z",
+      updated_by_name: "QA Finance", updated_at: "2026-12-06T06:00:00Z" };
+    const { calls } = stubApi([
+      (url, init) => (url.includes("/licences") && init.method === "POST" ? error(422, "VALIDATION", "Please check the highlighted fields.", { number: "This licence number is already on Old Tannery." }) : undefined),
+      (url) => (url.includes("/v1/vendors/v1") ? [200, vendor({ licences: [licence], bis: { state: "ending", until: "2026-12-20" }, can_change_licences: true })] : [200, list]),
+    ]);
+    show();
+    const part = await screen.findByRole("region", { name: "BIS licences" });
+    expect(within(part).getByText("CM/L 1234567")).toBeInTheDocument();
+    expect(within(part).getByText("Ending soon")).toBeInTheDocument();
+    expect(within(part).getByRole("link", { name: /Open the licence/ })).toHaveAttribute("href", expect.stringContaining("/v1/vendors/v1/licences/l1/file"));
+    expect(screen.getAllByText("BIS ending").length).toBeGreaterThan(0);
+    await user.click(within(part).getByRole("button", { name: "Add a licence" }));
+    const dialog = await screen.findByRole("dialog", { name: /Add a BIS licence/ });
+    await user.type(within(dialog).getByLabelText("Licence number"), "cm/l 1234567");
+    await user.click(within(dialog).getByRole("button", { name: "Add licence" }));
+    expect(await within(dialog).findByText("This licence number is already on Old Tannery.")).toBeInTheDocument();
+    expect(calls.some((c) => c.url.endsWith("/v1/vendors/v1/licences") && c.init.method === "POST")).toBe(true);
+  });
+
+  it("shows operations the licences without a way to change them", async () => {
+    perms.list = ["vendors.view", "purchases.view"];
+    address.q = "vendor=v1";
+    stubApi([(url) => (url.includes("/v1/vendors/v1") ? [200, vendor({ can_change: false, spend: null, licences: [], bis: { state: "none", until: "" } })] : [200, list])]);
+    show();
+    const part = await screen.findByRole("region", { name: "BIS licences" });
+    expect(within(part).getByText(/No BIS licence on record/)).toBeInTheDocument();
+    expect(within(part).getByText("Owners, admins and finance add and change licences.")).toBeInTheDocument();
+    expect(within(part).queryByRole("button", { name: "Add a licence" })).toBeNull();
   });
 });

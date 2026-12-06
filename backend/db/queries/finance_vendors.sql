@@ -4,7 +4,12 @@
 -- shortcut: the close-spelling match scans the table, fine for a few hundred vendors; add a word_similarity index past that.
 -- Vendors by name, active first, by a search (name, GSTIN, what they make; close spellings too) and active or not.
 SELECT v.id::text AS id, v.name, COALESCE(v.gstin, '')::text AS gstin, v.makes, v.phone, v.active,
-       count(*) OVER ()::int AS total
+       count(*) OVER ()::int AS total,
+       -- BIS (12d): the last day a licence in force today runs to ('' when none), and whether one has ended.
+       COALESCE((SELECT to_char(max(l.valid_until), 'YYYY-MM-DD') FROM finance.vendor_licences l
+                 WHERE l.vendor_id = v.id AND l.removed_at IS NULL AND l.valid_from <= sqlc.arg(today)::date AND l.valid_until >= sqlc.arg(today)::date), '')::text AS bis_until,
+       EXISTS (SELECT 1 FROM finance.vendor_licences l
+               WHERE l.vendor_id = v.id AND l.removed_at IS NULL AND l.valid_until < sqlc.arg(today)::date)::boolean AS bis_ended
 FROM finance.vendors v
 WHERE (sqlc.narg(active)::boolean IS NULL OR v.active = sqlc.narg(active)::boolean)
   AND (sqlc.arg(q)::text = ''

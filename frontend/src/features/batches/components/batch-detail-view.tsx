@@ -17,6 +17,7 @@ import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { BatchOrders } from "@/features/orders/components/batch-orders";
+import { BISNote } from "@/features/finance/components/vendor-licences";
 
 import { useBatch } from "../api/hooks";
 import type { BatchAction, BatchDetail, BatchNumber, BatchSize } from "../api/schemas";
@@ -148,12 +149,28 @@ export function BatchDetailView({ id }: { id: string }) {
                 <span className="text-sm text-foreground">{b.maker_name}</span>
               </Fact>
             ) : null}
+            {b.purchase_order ? (
+              <Fact label="Purchase order">
+                {b.purchase_order.id ? (
+                  <Link href={`/purchase-orders?po=${b.purchase_order.id}`} className="text-sm text-foreground underline underline-offset-4">
+                    {b.purchase_order.number}
+                  </Link>
+                ) : (
+                  <span className="text-sm text-foreground">{b.purchase_order.number}</span>
+                )}
+              </Fact>
+            ) : null}
             {b.cost_paise !== null ? (
-              <Fact label="Batch cost">
+              <Fact label={b.purchase_order ? "Order value before GST" : "Batch cost"}>
                 <span className="text-sm text-foreground tabular-nums">{formatPaise(b.cost_paise)}</span>
               </Fact>
             ) : null}
           </dl>
+          {b.purchase_order?.bis ? (
+            <div className="mt-4">
+              <BISNote bis={b.purchase_order.bis} vendorName={b.purchase_order.vendor_name ?? "The maker"} />
+            </div>
+          ) : null}
           <p className="mt-5 text-sm text-muted-foreground">
             A piece is reserved, and gets its number, when its payment is confirmed.{" "}
             <Link href={`/products/${b.product_id}`} className="text-foreground underline underline-offset-4">

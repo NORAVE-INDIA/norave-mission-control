@@ -446,3 +446,31 @@ func CleanupBills(ctx context.Context, q *dbq.Queries, f Files, bucket string, n
 	}
 	return removed, failed, nil
 }
+
+// Licence files on a vendor (12d) are kept the way bills are. These share the checks, the size limit and the holding
+// place (so the bills cleanup also clears a licence upload that was never saved); the caller words its own errors.
+var (
+	ErrFileTooLarge = errBillTooLarge
+	ErrFileType     = errBillType
+	ErrFileHEIC     = errBillHEIC
+)
+
+// QuarantineKey is where a person's upload waits in the private bucket.
+func QuarantineKey(staffID, token string) string { return billQuarantineKey(staffID, token) }
+
+// DeclaredKind checks the type a browser announces: a photo or a PDF.
+func DeclaredKind(contentType string) (string, error) { return declaredKind(contentType) }
+
+// CleanFileName keeps a person's file name only to tell files apart.
+func CleanFileName(name string) string { return cleanFileName(name) }
+
+// ReadyFile turns an upload into what is stored, as for a bill, two photos at a time at most.
+func ReadyFile(ctx context.Context, data []byte) ([]byte, string, error) {
+	select {
+	case decodeSlots <- struct{}{}:
+	case <-ctx.Done():
+		return nil, "", ctx.Err()
+	}
+	defer func() { <-decodeSlots }()
+	return readyBill(data)
+}

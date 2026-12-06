@@ -25,6 +25,16 @@ export type ExpenseBill = z.infer<typeof billSchema>;
 export const waitingBillSchema = billSchema.extend({ same_as: z.object({ expense_id: z.string(), vendor_name: z.string() }).optional() });
 export type WaitingBill = z.infer<typeof waitingBillSchema>;
 
+/** Where an expense's GST credit stands (11d); state "" when it has no GST. */
+export const creditSchema = z.object({
+  state: z.enum(["", "blocked", "no_gstin", "reverse_charge", "waiting_bill", "waiting", "seen"]),
+  by_hand: z.boolean(),
+  set_by_name: z.string(),
+  /** The GSTR-2B month it was seen in, 2026-11. */
+  month: z.string(),
+});
+export type Credit = z.infer<typeof creditSchema>;
+
 export const expenseSchema = z.object({
   id: z.string(),
   status: z.enum(["recorded", "deleted"]),
@@ -50,6 +60,7 @@ export const expenseSchema = z.object({
   place_of_supply: z.string(),
   reverse_charge: z.boolean(),
   input_credit: z.string(),
+  credit: creditSchema,
   split_mode: z.enum(["shares", "percent", "amount"]),
   partner_revision: z.number(),
   notes: z.string(),
@@ -64,6 +75,10 @@ export const expenseSchema = z.object({
   shares: z.array(shareSchema),
   bills: z.array(billSchema),
   can_change: z.boolean(),
+  /** The purchase order it pays (12b2), PO-0007, and goods or extra (freight and packing); empty when none. */
+  purchase_order_id: z.string(),
+  purchase_order_number: z.string(),
+  purchase_part: z.string(),
 });
 export type Expense = z.infer<typeof expenseSchema>;
 
@@ -104,6 +119,8 @@ const listSchema = z.object({
   vendors: z.array(vendorPickSchema),
   /** Scan a bill (9e2) can read a photo now: storage and a Groq key are there. */
   scan_ready: z.boolean(),
+  /** The orders an expense may name (12b2); null for someone who does not see purchase orders. */
+  purchase_orders: z.array(z.object({ id: z.string(), number: z.string(), vendor_name: z.string() })).nullable(),
   /** Quick add (9e1): the last payees with their last category, and how the person asking paid last. */
   recent: z.object({ payees: z.array(z.object({ name: z.string(), vendor_id: z.string(), category_id: z.string() })), payment_mode: z.string() }),
   revision: z.number(),
@@ -143,6 +160,9 @@ export type ExpenseInput = {
   /** The person's own waiting bills to put on, and saved bills to take off (they are kept). */
   add_bills: string[];
   remove_bills: string[];
+  /** The order it pays and goods or extra (12b2); left out by Quick add. */
+  purchase_order_id?: string;
+  purchase_part?: string;
 };
 
 export type ExpenseFilters = { month: string; category: string; partner: string; q: string; page: number; size: number };
@@ -150,6 +170,7 @@ export type ExpenseFilters = { month: string; category: string; partner: string;
 export const expenseKeys = {
   all: ["finance", "expenses"] as const,
   balances: () => [...expenseKeys.all, "balances"] as const,
+  credits: () => [...expenseKeys.all, "credit"] as const,
   lists: () => [...expenseKeys.all, "list"] as const,
   list: (f: ExpenseFilters) => [...expenseKeys.lists(), f] as const,
   details: () => [...expenseKeys.all, "detail"] as const,
@@ -193,8 +214,11 @@ export function useSaveExpense() {
     onSuccess: (x) => {
       qc.setQueryData(expenseKeys.detail(x.id), x);
       void qc.invalidateQueries({ queryKey: expenseKeys.balances() });
+      void qc.invalidateQueries({ queryKey: expenseKeys.credits() });
       // A vendor sheet shows what was spent with it (11a); the raw key, as vendors.ts imports this file.
       void qc.invalidateQueries({ queryKey: ["finance", "vendors", "detail"] });
+      // A purchase order shows what was paid against it (12b2); the raw key, as purchase-orders.ts imports this file.
+      void qc.invalidateQueries({ queryKey: ["finance", "purchase-orders"] });
       // Returned, so Save stays on Saving until the list shows the expense: the sheet never closes onto a list without it.
       return qc.invalidateQueries({ queryKey: expenseKeys.lists() });
     },
@@ -210,8 +234,10 @@ export function useDeleteExpense() {
       void qc.invalidateQueries({ queryKey: expenseKeys.detail(id) });
       void qc.invalidateQueries({ queryKey: expenseKeys.lists() });
       void qc.invalidateQueries({ queryKey: expenseKeys.balances() });
+      void qc.invalidateQueries({ queryKey: expenseKeys.credits() });
       // A vendor sheet shows what was spent with it (11a); the raw key, as vendors.ts imports this file.
       void qc.invalidateQueries({ queryKey: ["finance", "vendors", "detail"] });
+      void qc.invalidateQueries({ queryKey: ["finance", "purchase-orders"] });
     },
   });
 }
