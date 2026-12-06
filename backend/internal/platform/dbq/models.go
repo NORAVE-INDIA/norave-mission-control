@@ -670,6 +670,15 @@ type CatalogPublicProductsV1 struct {
 	SellState   string    `json:"sell_state"`
 }
 
+type CatalogPublicShareLinksV1 struct {
+	ID           string     `json:"id"`
+	KeyHash      []byte     `json:"key_hash"`
+	Kind         string     `json:"kind"`
+	CollectionID *string    `json:"collection_id"`
+	Gate         bool       `json:"gate"`
+	EndsAt       *time.Time `json:"ends_at"`
+}
+
 type CatalogPublicTrendingV1 struct {
 	ProductID string `json:"product_id"`
 	Position  int32  `json:"position"`
@@ -713,6 +722,23 @@ type CatalogPublishVersion struct {
 	PublishedByName string    `json:"published_by_name"`
 	RequestKey      *string   `json:"request_key"`
 	CreatedAt       time.Time `json:"created_at"`
+}
+
+type CatalogShareLink struct {
+	ID            string     `json:"id"`
+	Name          string     `json:"name"`
+	Kind          string     `json:"kind"`
+	CollectionID  *string    `json:"collection_id"`
+	Key           string     `json:"key"`
+	KeyHash       []byte     `json:"key_hash"`
+	Gate          bool       `json:"gate"`
+	EndsAt        *time.Time `json:"ends_at"`
+	Active        bool       `json:"active"`
+	Version       int32      `json:"version"`
+	CreatedByName string     `json:"created_by_name"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedByName string     `json:"updated_by_name"`
+	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
 type CatalogSizeChart struct {

@@ -144,6 +144,10 @@ const (
 	ActionDiscountCodeSwitched = "discount_code.switched"
 	// ActionDiscountBatchDownloaded is a batch's codes downloaded (7e2): they are money, so who took them is kept.
 	ActionDiscountBatchDownloaded = "discount_code.batch_downloaded"
+	// Share links (Phase 17a): made, saved and switched; never deleted, and their key is never written here.
+	ActionShareLinkCreated  = "share_link.created"
+	ActionShareLinkSaved    = "share_link.saved"
+	ActionShareLinkSwitched = "share_link.switched"
 )
 
 // ActionBarcodeGiven is a size getting its barcode: typed, scanned or made in-house (S17a).
@@ -313,6 +317,7 @@ const (
 	EntityAIModel     = "ai_model"
 	EntitySizeChart   = "size_chart"
 	EntityDiscount    = "discount_code"
+	EntityShareLink   = "share_link"
 )
 
 // Entry is one thing that happened.
