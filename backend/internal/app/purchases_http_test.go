@@ -357,32 +357,35 @@ func TestPurchaseMoneyHTTP(t *testing.T) {
 	mustCode(t, "all in", c.ops.b.post("/v1/purchase-orders/"+po+"/receive", map[string]any{"key": randUUID(),
 		"lines": []any{map[string]any{"variant_id": ids[0], "quantity": 10}, map[string]any{"variant_id": ids[1], "quantity": 5}}}), 200, "")
 
-	expense := func(p *person, name string, taxable, gst, total int, part string) *resp {
+	expense := func(p *person, name, gstin string, taxable, gst, total int, part string) *resp {
 		t.Helper()
 		half := gst / 2
 		return p.b.post("/v1/expenses", map[string]any{"version": 0, "partner_revision": rev, "expense_date": c.day(0), "bill_date": "",
-			"vendor_name": c.name(name), "vendor_gstin": "", "bill_number": "", "category_id": cat, "description": "", "payment_mode": "bank",
+			"vendor_name": c.name(name), "vendor_gstin": gstin, "bill_number": "", "category_id": cat, "description": "", "payment_mode": "bank",
 			"paid_by": "company", "paid_by_partner": "", "taxable_paise": taxable, "cgst_paise": half, "sgst_paise": half, "igst_paise": 0,
 			"cess_paise": 0, "total_paise": total, "place_of_supply": "", "reverse_charge": false, "input_credit": "", "split_mode": "shares",
 			"split": []any{}, "notes": "", "confirm_duplicate": false, "purchase_order_id": po, "purchase_part": part})
 	}
-	goods := expense(c.finance, "Money Tannery", 0, 0, 700000, "goods")
+	goods := expense(c.finance, "Money Tannery", "", 0, 0, 700000, "goods")
 	mustCode(t, "the goods paid", goods, 201, "")
 	if goods.json["purchase_order_number"] != made.str("number") || goods.json["purchase_part"] != "goods" {
 		t.Errorf("the expense names its order: %s", goods.body)
 	}
-	mustCode(t, "freight paid", expense(c.finance, "Money Courier", 100000, 18000, 118000, "extra"), 201, "")
-	if r := expense(c.finance, "Money Bad", 0, 0, 100, "maybe"); r.code != 422 || r.field("purchase_part") == "" {
+	// Freight with the seller's GSTIN counts before GST (the GST is claimed back); a box bill with no GSTIN counts whole.
+	mustCode(t, "freight paid", expense(c.finance, "Money Courier", "27AAPFU0939F1ZV", 100000, 18000, 118000, "extra"), 201, "")
+	mustCode(t, "boxes paid", expense(c.finance, "Money Boxes", "", 10000, 1800, 11800, "extra"), 201, "")
+	if r := expense(c.finance, "Money Bad", "", 0, 0, 100, "maybe"); r.code != 422 || r.field("purchase_part") == "" {
 		t.Errorf("a part that is neither is refused: %d %s", r.code, r.body)
 	}
 
 	got := c.finance.b.get("/v1/purchase-orders/" + po)
 	money := got.json["money"].(map[string]any)
-	if money["goods_paise"] != 700000.0 || money["extras_paise"] != 100000.0 || len(money["expenses"].([]any)) != 2 {
+	if money["goods_paise"] != 700000.0 || money["extras_paise"] != 111800.0 || len(money["expenses"].([]any)) != 3 {
 		t.Errorf("paid against the order, freight before GST: %v", money)
 	}
 	landed := []any{got.arr("lines")[0].(map[string]any)["landed_paise"], got.arr("lines")[1].(map[string]any)["landed_paise"]}
-	if landed[0] != 57143.0 || landed[1] != 45714.0 {
+	// ₹1,118 of freight and boxes over ₹5,000 and ₹2,000 of goods: ₹798.57 and ₹319.43, a piece ₹79.86 and ₹63.89 more.
+	if landed[0] != 57986.0 || landed[1] != 46389.0 {
 		t.Errorf("landed cost a piece: %v", landed)
 	}
 	if o := c.ops.b.get("/v1/purchase-orders/" + po); o.json["money"] != nil || o.arr("lines")[0].(map[string]any)["landed_paise"] != nil {
@@ -390,7 +393,7 @@ func TestPurchaseMoneyHTTP(t *testing.T) {
 	}
 
 	// A partner who does not see orders cannot link one: the expense saves without it.
-	own := expense(c.editor, "Money Partner Own", 0, 0, 5000, "goods")
+	own := expense(c.editor, "Money Partner Own", "", 0, 0, 5000, "goods")
 	mustCode(t, "a partner's own expense", own, 201, "")
 	if own.json["purchase_order_id"] != "" {
 		t.Errorf("a partner who does not see orders links none: %s", own.body)

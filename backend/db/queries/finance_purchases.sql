@@ -205,9 +205,12 @@ SELECT state FROM finance.purchase_orders WHERE id = sqlc.arg(id)::uuid;
 
 -- name: PurchaseOrderExpenses :many
 -- The recorded expenses that name an order (12b2): the goods and the freight and packing. Freight and packing count
--- before GST when the bill shows it (the GST is input credit, not cost).
+-- before GST only when that GST can be claimed back (the bill shows it, the seller's GSTIN, credit not blocked by its
+-- category or by hand); otherwise the GST is a real cost and the whole bill counts.
 SELECT e.id::text AS id, e.expense_date, e.vendor_name, e.purchase_part::text AS part, e.total_paise,
-       (CASE WHEN e.taxable_paise > 0 THEN e.taxable_paise ELSE e.total_paise END)::bigint AS cost_paise
+       (CASE WHEN e.taxable_paise > 0 AND e.input_credit = 'eligible' AND e.vendor_gstin IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM finance.expense_credit cr WHERE cr.expense_id = e.id AND cr.state = 'blocked')
+             THEN e.taxable_paise ELSE e.total_paise END)::bigint AS cost_paise
 FROM finance.expenses e
 WHERE e.purchase_order_id = sqlc.arg(po_id)::uuid AND e.status = 'recorded'
 ORDER BY e.expense_date, e.created_at;

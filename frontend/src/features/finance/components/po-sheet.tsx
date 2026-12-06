@@ -121,7 +121,7 @@ function POMoney({ po, money }: { po: PO; money: NonNullable<PO["money"]> }) {
         Paid
       </h3>
       <p className="text-sm tabular-nums">
-        {formatPaise(money.goods_paise)} for the goods, of {formatPaise(po.value_paise ?? 0)}
+        {formatPaise(money.goods_paise)} paid for the goods with GST, against an order of {formatPaise(po.value_paise ?? 0)} before GST
         {money.extras_paise > 0 ? `, ${formatPaise(money.extras_paise)} freight and packing before GST` : ""}
       </p>
       {money.expenses.length === 0 ? (

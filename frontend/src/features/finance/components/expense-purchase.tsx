@@ -40,7 +40,7 @@ export function ExpensePurchase({ expense, picks, orderId, part, errors, disable
   }
   const items = [{ value: "", label: "None" }, ...picks.map((p) => ({ value: p.id, label: p.number, description: p.vendor_name }))];
   if (expense?.purchase_order_id && !picks.some((p) => p.id === expense.purchase_order_id)) {
-    items.push({ value: expense.purchase_order_id, label: expense.purchase_order_number, description: "Cancelled since" });
+    items.push({ value: expense.purchase_order_id, label: expense.purchase_order_number });
   }
   return (
     <div className="grid gap-3">

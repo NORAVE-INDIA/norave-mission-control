@@ -70,9 +70,10 @@ type Input struct {
 	Notes            string `json:"notes" validate:"max=3000"`
 	ConfirmDuplicate bool   `json:"confirm_duplicate"`
 	// PurchaseOrderID names the order this pays (12b2), and PurchasePart whether it is the goods or freight and packing
-	// ("extra"). Only people who see purchase orders set it; for anyone else the expense keeps what it had.
-	PurchaseOrderID string `json:"purchase_order_id" validate:"max=40"`
-	PurchasePart    string `json:"purchase_part" validate:"max=10"`
+	// ("extra"). Only people who see purchase orders set it; for anyone else the expense keeps what it had. Left out
+	// (nil) also keeps what it had, so a caller that does not know about orders never clears a link.
+	PurchaseOrderID *string `json:"purchase_order_id" validate:"omitempty,max=40"`
+	PurchasePart    *string `json:"purchase_part" validate:"omitempty,max=10"`
 	// AddBills are the person's own waiting bills to put on; RemoveBills are bills to take off (they are kept).
 	AddBills    []string `json:"add_bills" validate:"max=10"`
 	RemoveBills []string `json:"remove_bills" validate:"max=10"`
@@ -336,14 +337,21 @@ func clean(in Input, now time.Time) (Input, map[string]string) {
 	if in.PlaceOfSupply != "" && !gst.KnownState(in.PlaceOfSupply) {
 		bad["place_of_supply"] = "Choose the state from the list."
 	}
-	out.PurchaseOrderID = strings.TrimSpace(strings.ToLower(in.PurchaseOrderID))
-	switch {
-	case out.PurchaseOrderID == "":
-		out.PurchasePart = ""
-	case !auth.IsUUID(out.PurchaseOrderID):
-		bad["purchase_order_id"] = "Choose an order from the list, or none."
-	case in.PurchasePart != "goods" && in.PurchasePart != "extra":
-		bad["purchase_part"] = "Choose whether it pays for the goods, or freight and packing."
+	if in.PurchaseOrderID != nil {
+		id := strings.TrimSpace(strings.ToLower(*in.PurchaseOrderID))
+		part := ""
+		if in.PurchasePart != nil {
+			part = *in.PurchasePart
+		}
+		switch {
+		case id == "":
+			part = ""
+		case !auth.IsUUID(id):
+			bad["purchase_order_id"] = "Choose an order from the list, or none."
+		case part != "goods" && part != "extra":
+			bad["purchase_part"] = "Choose whether it pays for the goods, or freight and packing."
+		}
+		out.PurchaseOrderID, out.PurchasePart = &id, &part
 	}
 	if in.InputCredit != "" && in.InputCredit != "eligible" && in.InputCredit != "blocked" {
 		bad["input_credit"] = "Choose whether its GST may be claimed back."

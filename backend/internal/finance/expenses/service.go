@@ -305,13 +305,13 @@ func (s *Service) write(ctx context.Context, a Actor, id string, in Input) (stri
 			}
 		}
 		// The order it pays (12b2): set only by people who see purchase orders; anyone else keeps what the expense had.
-		poID, part := in.PurchaseOrderID, in.PurchasePart
-		if !auth.Can(a.Role, auth.PermPurchasesView) {
-			poID, part = "", ""
-			if before != nil {
-				poID, part = before.PurchaseOrderID, before.PurchasePart
-			}
-		} else if poID != "" && (before == nil || before.PurchaseOrderID != poID) {
+		poID, part := "", ""
+		if before != nil {
+			poID, part = before.PurchaseOrderID, before.PurchasePart
+		}
+		if !auth.Can(a.Role, auth.PermPurchasesView) || in.PurchaseOrderID == nil {
+			// kept as it was
+		} else if poID, part = *in.PurchaseOrderID, *in.PurchasePart; poID != "" && (before == nil || before.PurchaseOrderID != poID) {
 			st, err := q.PurchaseOrderState(ctx, poID)
 			if noRows(err) || (err == nil && st == "cancelled") {
 				return fieldsProblem(map[string]string{"purchase_order_id": "Choose an order from the list, or none."})
