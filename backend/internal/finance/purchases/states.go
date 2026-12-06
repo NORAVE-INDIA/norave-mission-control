@@ -131,6 +131,9 @@ func (s *Service) CloseShort(ctx context.Context, a Actor, id string, version in
 		if p.State != StateOrdered {
 			return problem(http.StatusConflict, "NOT_ORDERED", "Only an ordered purchase order is closed short.", nil)
 		}
+		if p.BatchID != "" {
+			return problem(http.StatusConflict, "BATCH_PO", "This order fills a batch: it ends with the batch's Arrived, or call the batch off on Batches.", nil)
+		}
 		n, err := q.ClosePurchaseOrderShort(ctx, dbq.ClosePurchaseOrderShortParams{ID: id, Version: int32(version), Reason: reason, ByName: a.Name}) //nolint:gosec // a version is small
 		if err == nil && n == 0 {
 			return errStale
@@ -203,7 +206,8 @@ func (s *Service) Receive(ctx context.Context, a Actor, id string, in ReceiveInp
 		if lock.BatchID != "" {
 			return problem(http.StatusConflict, "BATCH_PO", "This order fills a batch, so its pieces come in with the batch's Arrived on Batches.", nil)
 		}
-		// The same save again (its answer was lost): nothing more is added. Changed counts under the same save are never
+		// The same save again (its answer was lost): nothing more is added (its yes to more than ordered was given the first
+		// time, so it is not asked again). Changed counts under the same save are never
 		// guessed at: the person checks what came in and saves the rest as a new count.
 		if prior, err := q.PurchaseReceiptsOfKey(ctx, dbq.PurchaseReceiptsOfKeyParams{PoID: id, RequestKey: key}); err != nil {
 			return fmt.Errorf("read the save's receipts: %w", err)

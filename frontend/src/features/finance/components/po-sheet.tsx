@@ -283,7 +283,8 @@ export function POSheet({ po, onClose, onDone }: Props) {
   const shown = new Set(["vendor_id", "batch_id", "expected_on", "note", "lines", ...draft.lines.map((_, i) => `lines.${i}`)]);
   const general = err && (!editable || !Object.keys(fields).some((f) => shown.has(f)));
   const mayCancel = po !== null && po.can_manage && (po.state === "draft" || po.state === "ordered") && po.received === 0;
-  const mayClose = po !== null && po.can_manage && po.state === "ordered";
+  // A batch's order ends with the batch (Arrived, or calling it off), never closed short by hand.
+  const mayClose = po !== null && po.can_manage && po.state === "ordered" && po.batch_id === "";
   const mayReceive = po !== null && po.can_receive && po.state === "ordered";
   const title = po ? po.number : "New purchase order";
   const description = po ? `${PO_STATE_WORDS[po.state]}, ${po.vendor_name}` : "An order to a maker for some sizes.";

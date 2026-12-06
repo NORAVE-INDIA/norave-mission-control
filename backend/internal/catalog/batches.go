@@ -410,7 +410,7 @@ func (s *Service) GoAhead(ctx context.Context, actor Actor, id string, version i
 			return n, nil, nil, err
 		}
 		// Its purchase order goes to the maker with it (12b1).
-		number, err := orderBatchPO(ctx, q, actor, po, b.DispatchBy)
+		number, err := orderBatchPO(ctx, q, actor, po, b.DispatchBy, true)
 		after := map[string]any{"state": BatchBeingMade, "maker": maker, "cost_paise": in.CostPaise}
 		if number != "" {
 			after["purchase_order"] = number
@@ -545,7 +545,7 @@ func (s *Service) ArriveBatch(ctx context.Context, actor Actor, id string, versi
 		}
 		good := map[string]int{}
 		for _, a := range in {
-			good[a.VariantID] = a.Good
+			good[a.VariantID] += a.Good // a size listed twice counts twice, as its stock does
 		}
 		number, err := receiveBatchPO(ctx, q, actor, po, good, b.DispatchBy)
 		after := map[string]any{"state": BatchReady, "into_stock": into}

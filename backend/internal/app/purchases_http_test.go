@@ -285,7 +285,13 @@ func TestPurchaseReceivingHTTP(t *testing.T) {
 	bid := bpo.str("id")
 	mustCode(t, "a batch PO is not received by hand", c.ops.b.post("/v1/purchase-orders/"+bid+"/receive", map[string]any{"key": randUUID(), "lines": []any{m(ids[0], 1)}}), 409, "BATCH_PO")
 	c.e.exec(`UPDATE catalog.batches SET state = 'closed', opened_at = now(), closed_at = now() WHERE id = $1::uuid`, batch)
+	// Go ahead checks the order as Order does: a switched off vendor stops it.
+	c.e.exec(`UPDATE finance.vendors SET active = false WHERE id = $1::uuid`, vid)
+	mustCode(t, "go ahead with the order's vendor off", c.batchDo(t, batch, "go-ahead", map[string]any{"maker_name": c.name("Receiving Tannery")}), 409, "PO_NOT_READY")
+	c.e.exec(`UPDATE finance.vendors SET active = true WHERE id = $1::uuid`, vid)
 	mustCode(t, "go ahead", c.batchDo(t, batch, "go-ahead", map[string]any{"maker_name": c.name("Receiving Tannery")}), 200, "")
+	mustCode(t, "a batch's order is not closed short", c.finance.b.post("/v1/purchase-orders/"+bid+"/close-short",
+		map[string]any{"version": int(c.finance.b.get("/v1/purchase-orders/" + bid).num("version")), "reason": "no"}), 409, "BATCH_PO")
 	if p := c.finance.b.get("/v1/purchase-orders/" + bid); p.json["state"] != "ordered" {
 		t.Fatalf("the batch's PO went to the maker with it: %s", p.body)
 	}
@@ -293,5 +299,8 @@ func TestPurchaseReceivingHTTP(t *testing.T) {
 	mustCode(t, "arrived", c.batchDo(t, batch, "arrive", map[string]any{"sizes": []map[string]any{{"variant_id": ids[0], "good": 6}, {"variant_id": ids[1], "good": 5}}}), 200, "")
 	if p := c.finance.b.get("/v1/purchase-orders/" + bid); p.json["state"] != "received" || p.json["received"] != 11.0 {
 		t.Errorf("the batch's arrival received its PO, 11 good: %s", p.body)
+	}
+	if n := c.sqlCount(`SELECT count(*) FROM admin.audit_log WHERE entity = 'purchase_order' AND entity_id = $1 AND action IN ('purchase_order.ordered', 'purchase_order.received')`, bid); n != 2 {
+		t.Errorf("the batch's order has its own ordered and received rows in the audit log: %d", n)
 	}
 }

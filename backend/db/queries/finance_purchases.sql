@@ -156,10 +156,13 @@ WHERE p.batch_id = sqlc.arg(batch_id)::uuid AND p.state <> 'cancelled'
 FOR UPDATE;
 
 -- name: OrderBatchPurchaseOrder :exec
--- Go ahead on a batch sends its draft PO to the maker, ready by the batch's dispatch day when it had no day of its own.
+-- Go ahead on a batch sends its draft PO to the maker, ready by the batch's dispatch day when it had no day of its own
+-- (or one already gone by).
 UPDATE finance.purchase_orders
 SET state = 'ordered', ordered_at = now(), ordered_by_name = sqlc.arg(by_name)::text, updated_by_name = sqlc.arg(by_name)::text,
-    expected_on = COALESCE(expected_on, sqlc.arg(dispatch_by)::date), version = version + 1
+    expected_on = CASE WHEN expected_on IS NULL OR expected_on < (now() AT TIME ZONE 'Asia/Kolkata')::date
+                       THEN sqlc.arg(dispatch_by)::date ELSE expected_on END,
+    version = version + 1
 WHERE id = sqlc.arg(id)::uuid AND state = 'draft';
 
 -- name: InsertPurchaseReceipt :execrows

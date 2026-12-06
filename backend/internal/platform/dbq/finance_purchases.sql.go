@@ -436,7 +436,9 @@ func (q *Queries) MarkPurchaseReceived(ctx context.Context, arg MarkPurchaseRece
 const orderBatchPurchaseOrder = `-- name: OrderBatchPurchaseOrder :exec
 UPDATE finance.purchase_orders
 SET state = 'ordered', ordered_at = now(), ordered_by_name = $1::text, updated_by_name = $1::text,
-    expected_on = COALESCE(expected_on, $2::date), version = version + 1
+    expected_on = CASE WHEN expected_on IS NULL OR expected_on < (now() AT TIME ZONE 'Asia/Kolkata')::date
+                       THEN $2::date ELSE expected_on END,
+    version = version + 1
 WHERE id = $3::uuid AND state = 'draft'
 `
 
@@ -446,7 +448,8 @@ type OrderBatchPurchaseOrderParams struct {
 	ID         string      `json:"id"`
 }
 
-// Go ahead on a batch sends its draft PO to the maker, ready by the batch's dispatch day when it had no day of its own.
+// Go ahead on a batch sends its draft PO to the maker, ready by the batch's dispatch day when it had no day of its own
+// (or one already gone by).
 func (q *Queries) OrderBatchPurchaseOrder(ctx context.Context, arg OrderBatchPurchaseOrderParams) error {
 	_, err := q.db.Exec(ctx, orderBatchPurchaseOrder, arg.ByName, arg.DispatchBy, arg.ID)
 	return err
