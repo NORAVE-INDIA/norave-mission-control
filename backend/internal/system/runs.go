@@ -57,6 +57,9 @@ func NewRuns(d dbq.DBTX, scheduled bool, now func() time.Time) *Runs {
 
 // Stopped is when the scheduler stopped (the last tick), or zero while it runs, before its first tick, or where no
 // scheduler is expected.
+//
+// shortcut: the tick's heartbeat row is written when the tick ends, so ticks killed at Cloud Run's 600s limit
+// several times in a row would read as stopped; record a start row too if that ever happens.
 func Stopped(scheduled bool, lastTick, now time.Time) time.Time {
 	if !scheduled || lastTick.IsZero() || now.Sub(lastTick) <= StoppedAfter {
 		return time.Time{}
@@ -79,7 +82,7 @@ func (r *Runs) Report(ctx context.Context, p *auth.Principal) (JobsReport, error
 		return JobsReport{}, &httpapi.Problem{Status: http.StatusForbidden, Code: "FORBIDDEN", Message: "Your role does not allow this."}
 	}
 	now := r.now()
-	rows, err := r.q.JobRunsLast(ctx, now.Add(-24*time.Hour))
+	rows, err := r.q.JobRunsLast(ctx, dbq.JobRunsLastParams{DayAgo: now.Add(-24 * time.Hour), Jobs: JobNames()})
 	if err != nil {
 		return JobsReport{}, fmt.Errorf("read job runs: %w", err)
 	}
@@ -106,7 +109,8 @@ func (r *Runs) Report(ctx context.Context, p *auth.Principal) (JobsReport, error
 				row.LastReason = l.Reason
 			}
 		}
-		if next := NextRun(j.Every, lastTick, now); r.scheduled && !next.IsZero() {
+		// No next time while the scheduler is stopped: it would be a promise nothing keeps.
+		if next := NextRun(j.Every, lastTick, now); r.scheduled && out.StoppedSince == nil && !next.IsZero() {
 			row.NextAt = &next
 		}
 		out.Jobs = append(out.Jobs, row)

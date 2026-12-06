@@ -1,7 +1,7 @@
 "use client";
 
 import { CalendarClock, ChevronDown, CircleCheck, CircleMinus, CircleX, RotateCw } from "lucide-react";
-import { memo, useState } from "react";
+import { memo, useId, useState } from "react";
 
 import { Pagination } from "@/components/shared/pagination";
 import { Panel } from "@/components/shared/panel";
@@ -9,11 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { NewsElsewhere, NewsPart, RowDot } from "@/features/news/components/news-bits";
 import { errorMessage } from "@/lib/api/client";
-import { formatClock } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { type JobRow, useJobs } from "../api/jobs";
-import { EVERY_WORDS, jobsInOrder, lastRunText, schedulerText } from "../lib/job-text";
+import { EVERY_WORDS, jobsInOrder, lastRunText, nextText, schedulerText } from "../lib/job-text";
 
 const SIZES = [10, 20, 50] as const;
 
@@ -22,6 +21,7 @@ const OUTCOME_ICON = { done: CircleCheck, failed: CircleX, skipped: CircleMinus,
 /** One job: what it does, how often, its last run and when it runs next. Its news is seen once it is on screen. */
 const JobItem = memo(function JobItem({ job }: { job: JobRow }) {
   const [open, setOpen] = useState(false);
+  const whyId = useId();
   const Icon = OUTCOME_ICON[job.last_outcome];
   const failed = job.last_outcome === "failed";
   return (
@@ -35,7 +35,7 @@ const JobItem = memo(function JobItem({ job }: { job: JobRow }) {
             </p>
             <p className="text-xs text-muted-foreground">
               {EVERY_WORDS[job.every]}
-              {job.next_at ? `, next about ${formatClock(new Date(job.next_at))}` : ""}
+              {job.next_at ? `, ${nextText(job)}` : ""}
             </p>
           </div>
           <div className="min-w-0">
@@ -52,13 +52,16 @@ const JobItem = memo(function JobItem({ job }: { job: JobRow }) {
                 <button
                   type="button"
                   aria-expanded={open}
+                  aria-controls={whyId}
                   onClick={() => setOpen((v) => !v)}
                   className="-ml-1 inline-flex min-h-11 items-center gap-1 px-1 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline sm:min-h-8"
                 >
                   {open ? "Hide why" : "Show why"}
                   <ChevronDown aria-hidden className={cn("size-3.5 transition-transform motion-reduce:transition-none", open && "rotate-180")} strokeWidth={1.5} />
                 </button>
-                {open ? <p className="text-xs break-words text-muted-foreground">{job.last_reason}</p> : null}
+                <p id={whyId} hidden={!open} className="text-xs break-words text-muted-foreground">
+                  {job.last_reason}
+                </p>
               </>
             ) : null}
           </div>
@@ -117,6 +120,7 @@ export function JobsCard({ className }: { className?: string }) {
         </div>
       ) : r && scheduler ? (
         <div className="grid gap-3">
+          {jobs.isError ? <p role="status" className="text-xs text-muted-foreground">Could not check again just now, so this is the last answer. Try again with the button above.</p> : null}
           <NewsPart row="tick" part="jobs" dot={false}>
             <p role={scheduler.bad ? "alert" : undefined} className={cn("flex items-center gap-2 text-sm", scheduler.bad ? "font-medium text-danger" : "text-muted-foreground")}>
               {scheduler.text}

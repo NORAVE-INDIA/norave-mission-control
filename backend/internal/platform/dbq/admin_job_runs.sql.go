@@ -35,12 +35,18 @@ func (q *Queries) InsertJobRun(ctx context.Context, arg InsertJobRunParams) erro
 }
 
 const jobRunsLast = `-- name: JobRunsLast :many
-SELECT DISTINCT ON (r.job) r.job, r.started_at, r.ms, r.outcome, r.reason,
+SELECT j.job::text AS job, l.started_at, l.ms, l.outcome, l.reason,
   (SELECT count(*) FROM admin.job_runs f
-   WHERE f.job = r.job AND f.outcome = 'failed' AND f.started_at >= $1::timestamptz)::int AS failed_day
-FROM admin.job_runs r
-ORDER BY r.job, r.started_at DESC
+   WHERE f.job = j.job AND f.outcome = 'failed' AND f.started_at >= $1::timestamptz)::int AS failed_day
+FROM unnest($2::text[]) AS j(job)
+CROSS JOIN LATERAL (SELECT r.started_at, r.ms, r.outcome, r.reason FROM admin.job_runs r
+                    WHERE r.job = j.job ORDER BY r.started_at DESC LIMIT 1) l
 `
+
+type JobRunsLastParams struct {
+	DayAgo time.Time `json:"day_ago"`
+	Jobs   []string  `json:"jobs"`
+}
 
 type JobRunsLastRow struct {
 	Job       string    `json:"job"`
@@ -51,9 +57,9 @@ type JobRunsLastRow struct {
 	FailedDay int32     `json:"failed_day"`
 }
 
-// Each job's last run, with how many of its runs failed since day_ago.
-func (q *Queries) JobRunsLast(ctx context.Context, dayAgo time.Time) ([]JobRunsLastRow, error) {
-	rows, err := q.db.Query(ctx, jobRunsLast, dayAgo)
+// Each named job's last run, with how many of its runs failed since day_ago: one index probe per job.
+func (q *Queries) JobRunsLast(ctx context.Context, arg JobRunsLastParams) ([]JobRunsLastRow, error) {
+	rows, err := q.db.Query(ctx, jobRunsLast, arg.DayAgo, arg.Jobs)
 	if err != nil {
 		return nil, err
 	}
@@ -99,10 +105,11 @@ FROM (
   FROM admin.job_runs r
   WHERE r.outcome = 'failed' AND r.started_at >= $1::timestamptz AND r.job <> 'tick'
     AND (r.job = ANY($2::text[])) = $3::bool
+    AND r.job <> ALL($4::text[])
   GROUP BY 1, 2
 ) g
 WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s
-                  WHERE s.staff_id = $4::uuid AND s.kind = $5::text AND s.item_key = g.item_key)
+                  WHERE s.staff_id = $5::uuid AND s.kind = $6::text AND s.item_key = g.item_key)
 ORDER BY g.at DESC
 LIMIT 100
 `
@@ -111,6 +118,7 @@ type NewsJobsFailedParams struct {
 	Since   time.Time `json:"since"`
 	Jobs    []string  `json:"jobs"`
 	Loud    bool      `json:"loud"`
+	OwnDot  []string  `json:"own_dot"`
 	StaffID string    `json:"staff_id"`
 	Kind    string    `json:"kind"`
 }
@@ -124,12 +132,13 @@ type NewsJobsFailedRow struct {
 }
 
 // Jobs that failed, one item per job per IST day. loud picks the jobs in jobs (true) or the others (false); the tick
-// itself is never news, as the jobs it ran say what failed.
+// itself is never news, as the jobs it ran say what failed, nor a job with a dot of its own (own_dot).
 func (q *Queries) NewsJobsFailed(ctx context.Context, arg NewsJobsFailedParams) ([]NewsJobsFailedRow, error) {
 	rows, err := q.db.Query(ctx, newsJobsFailed,
 		arg.Since,
 		arg.Jobs,
 		arg.Loud,
+		arg.OwnDot,
 		arg.StaffID,
 		arg.Kind,
 	)

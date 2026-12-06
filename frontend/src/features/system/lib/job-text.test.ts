@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { JobRow, JobsReport } from "../api/jobs";
-import { jobsInOrder, lastRunText, schedulerText, tookText } from "./job-text";
+import { jobsInOrder, lastRunText, nextText, schedulerText, tookText } from "./job-text";
 
 const job = (over: Partial<JobRow>): JobRow => ({
   name: "recurring_costs", title: "Add recurring costs", every: "tick", loud: true, last_at: "2026-12-06T08:44:00Z", last_ms: 420,
@@ -34,5 +34,11 @@ describe("job text", () => {
   it("puts the jobs that need a look first, the rest in run order", () => {
     const list = [job({ name: "a" }), job({ name: "b", last_outcome: "failed" }), job({ name: "c" }), job({ name: "d", failed_day: 2 })];
     expect(jobsInOrder(list).map((j) => j.name)).toEqual(["b", "d", "a", "c"]);
+  });
+
+  it("gives the day for a daily job's next run, the time alone for a half hourly one", () => {
+    expect(nextText(job({ next_at: "2026-12-06T09:14:00Z" }))).toBe("next about 2:44 PM");
+    expect(nextText(job({ every: "day", next_at: "2026-12-06T21:30:00Z" }))).toBe("next about 7 Dec 2026, 3:00 AM");
+    expect(nextText(job({ next_at: null }))).toBe("");
   });
 });

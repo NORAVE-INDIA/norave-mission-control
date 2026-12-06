@@ -337,7 +337,7 @@ var kinds = []kind{
 // jobsFailed reads the failed runs of the loud jobs, or of the others.
 func jobsFailed(name string, loud bool) func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 	return func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
-		rows, err := q.NewsJobsFailed(ctx, dbq.NewsJobsFailedParams{Since: a.since, Jobs: system.LoudJobs(), Loud: loud, StaffID: a.staffID, Kind: name})
+		rows, err := q.NewsJobsFailed(ctx, dbq.NewsJobsFailedParams{Since: a.since, Jobs: system.LoudJobs(), Loud: loud, OwnDot: system.OwnDotJobs(), StaffID: a.staffID, Kind: name})
 		out := make([]Item, 0, len(rows))
 		for _, r := range rows {
 			line := "A job did not finish: " + system.TitleOf(r.Job)

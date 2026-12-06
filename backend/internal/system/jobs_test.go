@@ -18,7 +18,6 @@ func TestNextRun(t *testing.T) {
 		"tick, late: the next slot after now": {EveryTick, at(time.December, 6, 7, 0), at(time.December, 6, 9, 0)},
 		"tick, never ran: not known":          {EveryTick, time.Time{}, time.Time{}},
 		"daily, tonight after 3 AM IST":       {EveryDay, time.Time{}, at(time.December, 6, 21, 30)},
-		"backup, the next of its days":        {EveryBackup, time.Time{}, at(time.December, 7, 20, 30)},
 	} {
 		if got := NextRun(c.every, c.lastTick, now); !got.Equal(c.want) {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
@@ -26,9 +25,6 @@ func TestNextRun(t *testing.T) {
 	}
 	if got := NextRun(EveryDay, time.Time{}, at(time.December, 6, 22, 0)); !got.Equal(at(time.December, 7, 21, 30)) {
 		t.Errorf("daily after tonight's: %v", got)
-	}
-	if got := NextRun(EveryBackup, time.Time{}, at(time.December, 28, 21, 0)); !got.Equal(at(time.January, 1, 20, 30).AddDate(1, 0, 0)) {
-		t.Errorf("backup across the year: %v", got)
 	}
 }
 
@@ -54,7 +50,8 @@ func TestJobsList(t *testing.T) {
 	name := regexp.MustCompile(`^[a-z0-9_]{1,60}$`)
 	seen := map[string]bool{}
 	for _, j := range Jobs {
-		if !name.MatchString(j.Name) || seen[j.Name] || j.Title == "" {
+		// The news key is the name with "-YYYYMMDD" after it, and keys are at most 64 letters.
+		if !name.MatchString(j.Name) || len(j.Name)+9 > 64 || seen[j.Name] || j.Title == "" {
 			t.Errorf("job %+v", j)
 		}
 		seen[j.Name] = true

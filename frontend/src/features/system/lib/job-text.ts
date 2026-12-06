@@ -1,13 +1,12 @@
 // Words for the Jobs card on System (Phase 13a1). No React.
 
-import { formatStamp, formatUptime } from "@/lib/format";
+import { formatClock, formatStamp, formatUptime } from "@/lib/format";
 
 import type { JobRow, JobsReport } from "../api/jobs";
 
 export const EVERY_WORDS: Record<JobRow["every"], string> = {
   tick: "Every 30 minutes",
   day: "Once a day, after 3 AM",
-  backup: "With each backup",
 };
 
 /** How long a run took, in plain words. */
@@ -37,4 +36,10 @@ export function schedulerText(r: JobsReport): { text: string; bad: boolean } {
 export function jobsInOrder(jobs: JobRow[]): JobRow[] {
   const bad = (j: JobRow) => j.last_outcome === "failed" || j.failed_day > 0;
   return [...jobs.filter(bad), ...jobs.filter((j) => !bad(j))];
+}
+
+/** When a job runs next: the time for the half hourly ones, the day too for daily ones, as it may be tomorrow. */
+export function nextText(j: JobRow): string {
+  if (!j.next_at) return "";
+  return `next about ${j.every === "tick" ? formatClock(new Date(j.next_at)) : formatStamp(j.next_at)}`;
 }

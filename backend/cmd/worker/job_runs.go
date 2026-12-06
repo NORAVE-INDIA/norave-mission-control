@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -37,7 +38,8 @@ func outcomeOf(err error) (outcome, reason string) {
 	default:
 		outcome = "failed"
 	}
-	reason = logging.Scrub(err.Error())
+	// Postgres refuses a NUL or broken UTF-8, which would lose the very failure we want to see.
+	reason = logging.Scrub(strings.ToValidUTF8(strings.ReplaceAll(err.Error(), "\x00", ""), "?"))
 	if utf8.RuneCountInString(reason) > reasonMax {
 		reason = string([]rune(reason)[:reasonMax-1]) + "…"
 	}
@@ -70,8 +72,8 @@ func poolRecorder(pool *pgxpool.Pool) recorder {
 		outcome, reason := outcomeOf(err)
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		ms := min(took.Milliseconds(), 1<<31-1)
-		if werr := q.InsertJobRun(ctx, dbq.InsertJobRunParams{Job: job, StartedAt: start, Ms: int32(ms), Outcome: outcome, Reason: reason}); werr != nil {
+		ms := int32(min(took.Milliseconds(), 1<<31-1)) //nolint:gosec // capped at MaxInt32 just here
+		if werr := q.InsertJobRun(ctx, dbq.InsertJobRunParams{Job: job, StartedAt: start, Ms: ms, Outcome: outcome, Reason: reason}); werr != nil {
 			slog.Warn("A job run was not recorded", "job_name", job, "error", werr)
 		}
 	}

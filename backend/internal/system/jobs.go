@@ -13,8 +13,6 @@ const (
 	EveryTick Every = "tick"
 	// EveryDay is the first tick after 3 AM IST.
 	EveryDay Every = "day"
-	// EveryBackup is each scheduled backup run (GitHub Actions, about every three days), which runs the job after the dump.
-	EveryBackup Every = "backup"
 )
 
 // Job is one worker job as System shows it (Phase 13a1).
@@ -24,6 +22,8 @@ type Job struct {
 	Every Every
 	// Loud jobs touch money or the backups: a failure raises a loud dot (job_failed); the rest a quiet one.
 	Loud bool
+	// OwnDot jobs already raise a dot of their own for what goes wrong, so a failed run is not dotted twice.
+	OwnDot bool
 }
 
 // TickJob is the scheduled tick itself; its runs are the heartbeat.
@@ -51,7 +51,7 @@ var Jobs = []Job{
 	{Name: "parcels_delivered", Title: "Mark delivered parcels", Every: EveryTick},
 	// Requests to cancel a packed order nobody settled within a day (S11b); they refund the shopper, so loud.
 	{Name: "cancel_requests", Title: "Settle old cancel requests", Every: EveryTick, Loud: true},
-	{Name: "outbox_dispatch", Title: "Send changes to the store", Every: EveryTick, Loud: true},
+	{Name: "outbox_dispatch", Title: "Send changes to the store", Every: EveryTick, Loud: true, OwnDot: true}, // store_call_failed
 	// New order alerts to the team (S9a-4d), once per paid order.
 	{Name: "order_alerts", Title: "Send new order alerts", Every: EveryTick},
 	{Name: "amazon_purge", Title: "Clear old Amazon checks", Every: EveryDay},
@@ -60,16 +60,25 @@ var Jobs = []Job{
 	{Name: "job_runs_purge", Title: "Clear old job runs", Every: EveryDay},
 	// Razorpay's payouts and their rows, this month and last (Phase 10). Last, so a slow Razorpay never holds up prices
 	// or the calls to the store.
-	{Name: "razorpay_settlements", Title: "Read Razorpay payouts", Every: EveryTick, Loud: true},
-	// Not in the tick: every scheduled backup runs it after the dump.
-	{Name: "orphan_check", Title: "Check the backup", Every: EveryBackup, Loud: true},
+	{Name: "razorpay_settlements", Title: "Read Razorpay payouts", Every: EveryTick, Loud: true, OwnDot: true}, // settlement_mismatch
+	// orphan_check is not listed: the backup runs it with a read only database user, so its runs cannot be recorded
+	// (13a1 review). It joins once the backup reads production and the owner decides on that user writing this one
+	// table.
 }
 
 // LoudJobs are the names of the loud jobs, for the news query.
-func LoudJobs() []string {
+func LoudJobs() []string { return names(func(j Job) bool { return j.Loud }) }
+
+// OwnDotJobs are the jobs whose failures are not job news, as they have a dot of their own.
+func OwnDotJobs() []string { return names(func(j Job) bool { return j.OwnDot }) }
+
+// JobNames are every listed job and the tick, for reading their last runs.
+func JobNames() []string { return append(names(func(Job) bool { return true }), TickJob) }
+
+func names(keep func(Job) bool) []string {
 	out := []string{}
 	for _, j := range Jobs {
-		if j.Loud {
+		if keep(j) {
 			out = append(out, j.Name)
 		}
 	}
@@ -90,11 +99,8 @@ func DailyDue(now time.Time) bool {
 	return t.Hour() == 21 && t.Minute() >= 30
 }
 
-// backupDays are the days of the month the backup runs (.github/workflows/backup.yml), at 20:30 UTC.
-var backupDays = []int{1, 4, 7, 10, 13, 16, 19, 22, 25, 28}
-
 // NextRun is when a job should next run: the tick's after the last tick, a daily job at the next 21:30 UTC (it runs
-// on the first tick after), a backup job at the next backup. Zero when not known (a tick job before any tick).
+// on the first tick after). Zero when not known (a tick job before any tick).
 func NextRun(e Every, lastTick, now time.Time) time.Time {
 	switch e {
 	case EveryTick:
@@ -113,14 +119,6 @@ func NextRun(e Every, lastTick, now time.Time) time.Time {
 			next = next.AddDate(0, 0, 1)
 		}
 		return next
-	case EveryBackup:
-		u := now.UTC()
-		for d := 0; d < 40; d++ {
-			day := time.Date(u.Year(), u.Month(), u.Day(), 20, 30, 0, 0, time.UTC).AddDate(0, 0, d)
-			if slices.Contains(backupDays, day.Day()) && day.After(u) {
-				return day
-			}
-		}
 	}
 	return time.Time{}
 }
