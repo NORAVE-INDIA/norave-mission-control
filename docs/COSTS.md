@@ -143,6 +143,14 @@ Money, Profit and loss (`/profit`): a financial year (April to March, IST) month
 - **Download for the CA:** one Download menu (the shared `DownloadMenu`, as on Expenses) with the year as a PDF (`invoicepdf.RenderPnl`: the NORAVÉ lockup, three figures, month by month, running costs as ink bars, cash in and out, each table closed under the year), a spreadsheet (a row per line, a column per month and the year, costs negative so columns add up) or Markdown. Money and costs rights and a fresh 2FA code; the audit log names the year and the format ("Downloaded the profit and loss of April 2026 to March 2027 as a PDF").
 - **Who:** money and costs rights both, on the route and in the service. **Tests:** the year's edges in IST, a month adding up, the year as its months, the sheet (with a guard against formulas), and a database test on development data with roles and the download behind a fresh code.
 
+## 13d The dashboard's overview (built 7 Dec 2026)
+
+The dashboard opens with "The business" for a range of days (Today, 7 days, 30 days, This month, Last month; in the address as `?range=`), then the team's day-to-day tiles under "Today" as before.
+
+- **Six tiles at most,** each opening its page: after the pieces (CM1, with its share of sales and how many lines have no cost; Margin), invoiced sales before GST, counted at packing (Profit and loss), paid orders and pieces sold in the days (Orders), waiting to pack now (Orders, To pack), sizes running low now (Purchase orders, Running low). Three across, two rows, so money never overflows a tile.
+- **Charts:** invoiced sales and margin by day (Bklit area; a line says so until two days have sales), what sold (the six products that sold most, each opening Margin for that product) and where orders went (the states paid orders ship to).
+- **Who sees what,** decided on the server (`GET /v1/dashboard/overview`, `internal/dashboard`): orders and states for orders.view, running low for purchases.view, sales and margin for money and costs rights (Margin's rule, the same numbers). A role with none of these sees no overview. The System overview on the dashboard stays short (status, speed, publishing queue); Jobs and Services stay on System.
+
 ## Next
 
 11e the GSTR-2B upload, once a real file arrives from the owner.

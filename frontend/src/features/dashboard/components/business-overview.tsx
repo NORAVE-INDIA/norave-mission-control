@@ -54,7 +54,7 @@ function TileLink({ href, children }: { href: string; children: React.ReactNode 
 function Tiles({ o }: { o: Overview }) {
   const m = o.money;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
       {m ? (
         <>
           <TileLink href="/margin">
@@ -141,7 +141,7 @@ function Section({ title, children, className }: { title: string; children: Reac
 
 function OverviewSkeleton() {
   return (
-    <div role="status" aria-busy aria-label="Loading the overview" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
+    <div role="status" aria-busy aria-label="Loading the overview" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
       {[0, 1, 2, 3, 4, 5].map((i) => (
         <KpiTileSkeleton key={i} />
       ))}
@@ -182,32 +182,35 @@ export function BusinessOverview() {
         <div className={cn("grid gap-4", overview.isFetching && "opacity-80")}>
           <Tiles o={o} />
           {o.money || (o.orders && o.orders.states.length > 0) ? (
-            <div className="grid gap-4 lg:grid-cols-3">
+            <div className="grid items-start gap-4 lg:grid-cols-3">
               {o.money ? (
                 <Section title="Invoiced sales and margin by day" className="lg:col-span-2">
                   <SalesChart m={o.money} />
                 </Section>
               ) : null}
-              {o.money && o.money.products.length > 0 ? (
-                <Section title="What sold">
-                  <BarList
-                    label="Invoiced sales by product"
-                    className="md:grid-cols-1"
-                    items={o.money.products.map((p) => ({ key: p.id, label: p.name, value: p.sales_paise, valueText: formatPaise(p.sales_paise) }))}
-                    onSelect={(id) => router.push(`/margin?range=365&by=sizes&product=${id}`)}
-                  />
-                </Section>
-              ) : null}
-              {o.orders && o.orders.states.length > 0 ? (
-                <Section title="Where orders went">
-                  <BarList
-                    label="Paid orders by state"
-                    className="md:grid-cols-1"
-                    items={o.orders.states.map((s) => ({ key: s.code || "none", label: s.name, value: s.orders, valueText: countText(s.orders) }))}
-                    onSelect={() => router.push("/orders")}
-                  />
-                </Section>
-              ) : null}
+              {/* What sold and where orders went stack beside the chart. */}
+              <div className="grid content-start gap-4">
+                {o.money && o.money.products.length > 0 ? (
+                  <Section title="What sold">
+                    <BarList
+                      label="Invoiced sales by product"
+                      className="md:grid-cols-1"
+                      items={o.money.products.map((p) => ({ key: p.id, label: p.name, value: p.sales_paise, valueText: formatPaise(p.sales_paise) }))}
+                      onSelect={(id) => router.push(`/margin?range=365&by=sizes&product=${id}`)}
+                    />
+                  </Section>
+                ) : null}
+                {o.orders && o.orders.states.length > 0 ? (
+                  <Section title="Where orders went">
+                    <BarList
+                      label="Paid orders by state"
+                      className="md:grid-cols-1"
+                      items={o.orders.states.map((s) => ({ key: s.code || "none", label: s.name, value: s.orders, valueText: countText(s.orders) }))}
+                      onSelect={() => router.push("/orders")}
+                    />
+                  </Section>
+                ) : null}
+              </div>
             </div>
           ) : null}
         </div>
