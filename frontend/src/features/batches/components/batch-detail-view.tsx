@@ -148,6 +148,17 @@ export function BatchDetailView({ id }: { id: string }) {
                 <span className="text-sm text-foreground">{b.maker_name}</span>
               </Fact>
             ) : null}
+            {b.purchase_order ? (
+              <Fact label="Purchase order">
+                {b.purchase_order.id ? (
+                  <Link href={`/purchase-orders?po=${b.purchase_order.id}`} className="text-sm text-foreground underline underline-offset-4">
+                    {b.purchase_order.number}
+                  </Link>
+                ) : (
+                  <span className="text-sm text-foreground">{b.purchase_order.number}</span>
+                )}
+              </Fact>
+            ) : null}
             {b.cost_paise !== null ? (
               <Fact label="Batch cost">
                 <span className="text-sm text-foreground tabular-nums">{formatPaise(b.cost_paise)}</span>

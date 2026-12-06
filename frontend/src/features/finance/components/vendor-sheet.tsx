@@ -57,6 +57,35 @@ function SpendPart({ spend }: { spend: NonNullable<Vendor["spend"]> }) {
   );
 }
 
+const PO_WORDS: Record<string, string> = { draft: "Draft", ordered: "Ordered", received: "Received", closed_short: "Closed short", cancelled: "Cancelled" };
+
+/** The vendor's purchase orders (Phase 12a), newest first, for people who see purchase orders. */
+function OrdersPart({ orders }: { orders: NonNullable<Vendor["purchase_orders"]> }) {
+  return (
+    <section aria-labelledby="vendor-orders" className="grid gap-2 border-t border-border pt-4">
+      <h3 id="vendor-orders" className="text-xs tracking-[0.2em] text-muted-foreground uppercase">
+        Purchase orders
+      </h3>
+      {orders.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No purchase order to this vendor yet.</p>
+      ) : (
+        <ul className="grid" aria-label="Purchase orders to this vendor">
+          {orders.map((o) => (
+            <li key={o.id} className="border-b border-border last:border-b-0">
+              <Link href={`/purchase-orders?po=${encodeURIComponent(o.id)}`} className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm hover:underline">
+                <span className="min-w-0 truncate tabular-nums">
+                  {o.number}, {o.pieces} pieces{o.expected_on ? `, ready by ${dayLabel(o.expected_on)}` : ""}
+                </span>
+                <span className="shrink-0 text-muted-foreground">{PO_WORDS[o.state] ?? o.state}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /**
  * One vendor (Phase 11a), added or changed by owners, admins and finance. Others who see vendors (operations, partners)
  * read it and are told who changes it. A name or GSTIN already on another vendor offers to open that one.
@@ -163,6 +192,7 @@ export function VendorSheet({ vendor, open, onOpenChange, onOpenOther }: { vendo
           </p>
         ) : null}
         {vendor?.spend ? <SpendPart spend={vendor.spend} /> : null}
+        {vendor?.purchase_orders ? <OrdersPart orders={vendor.purchase_orders} /> : null}
         {vendor ? (
           <p className="text-xs text-muted-foreground">
             Added by {vendor.created_by_name}

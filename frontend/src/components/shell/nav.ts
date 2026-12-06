@@ -1,4 +1,5 @@
 import {
+  ClipboardList,
   Activity,
   Aperture,
   BadgePercent,
@@ -74,6 +75,8 @@ export const NAV: NavGroup[] = [
       { title: "Barcodes", icon: ScanBarcode, href: "/barcodes", permission: "catalog.view", keywords: ["gs1", "ean", "labels", "sku codes"] },
       { title: "Size charts", icon: Ruler, href: "/size-charts", permission: "catalog.view", keywords: ["size guide", "fit", "measurements"] },
       { title: "Batches", icon: Boxes, href: "/batches", permission: "batches.view" },
+      // Purchase orders (Phase 12a): orders to makers; owners, admins, finance and operations.
+      { title: "Purchase orders", icon: ClipboardList, href: "/purchase-orders", permission: "purchases.view", keywords: ["po", "orders to makers", "sourcing", "buy"] },
       { title: "Collections", icon: Layers, href: "/collections", permission: "catalog.view" },
       { title: "Trending", icon: Star, href: "/trending", permission: "catalog.view" },
       { title: "Lookbook", icon: Aperture, href: "/looks", permission: "catalog.view" },

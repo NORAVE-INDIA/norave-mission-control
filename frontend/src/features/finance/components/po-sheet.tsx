@@ -1,0 +1,302 @@
+"use client";
+
+import { Ban, Send } from "lucide-react";
+import { useRef, useState } from "react";
+
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { DateField, dayLabel, todayIst } from "@/components/shared/date-field";
+import { DetailSheet } from "@/components/shared/detail-sheet";
+import { FormField, fieldProps } from "@/components/shared/form-field";
+import { PxSelect } from "@/components/shared/px-select";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { useSession } from "@/features/auth/components/session-provider";
+import { ApiError, errorMessage } from "@/lib/api/client";
+import { formatPaise } from "@/lib/money";
+import { cn } from "@/lib/utils";
+
+import { type PO, type POForm, type POInput, usePOAction, usePOForm, useSavePO } from "../api/purchase-orders";
+import { type DraftLine, POLines, piecesOf, sizeName } from "./po-lines";
+
+export const PO_STATE_WORDS: Record<PO["state"], string> = {
+  draft: "Draft",
+  ordered: "Ordered",
+  received: "Received",
+  closed_short: "Closed short",
+  cancelled: "Cancelled",
+};
+
+type Draft = { vendor_id: string; batch_id: string; expected_on: string; note: string; lines: DraftLine[] };
+
+function draftOf(po: PO | null): Draft {
+  if (!po) return { vendor_id: "", batch_id: "", expected_on: "", note: "", lines: [] };
+  return {
+    vendor_id: po.vendor_id, batch_id: po.batch_id, expected_on: po.expected_on, note: po.note,
+    lines: po.lines.map((l) => ({ variant_id: l.variant_id, quantity: String(l.quantity), price: l.price_paise })),
+  };
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid gap-1">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-sm text-foreground">{children}</dd>
+    </div>
+  );
+}
+
+/** A PO that no longer changes (or one this person only reads): who, what, by when, and each size. */
+function POSummary({ po }: { po: PO }) {
+  const prices = po.value_paise !== null;
+  return (
+    <div className="grid gap-5 p-4 sm:p-5">
+      <dl className="grid gap-4 sm:grid-cols-2">
+        <Fact label="Vendor">{po.vendor_name}</Fact>
+        {po.batch_label ? <Fact label="Batch it fills">{po.batch_label}</Fact> : null}
+        <Fact label="Ready by">
+          <span className="inline-flex flex-wrap items-center gap-2">
+            {po.expected_on ? dayLabel(po.expected_on) : "Not given yet"}
+            {po.late ? <Badge variant="destructive">Late</Badge> : null}
+          </span>
+        </Fact>
+        {po.ordered_at ? <Fact label="Ordered">{`${dayLabel(po.ordered_at.slice(0, 10))} by ${po.ordered_by_name}`}</Fact> : null}
+        {po.end_reason ? <Fact label={po.state === "cancelled" ? "Cancelled" : "Closed short"}>{`${po.end_reason} (${po.ended_by_name})`}</Fact> : null}
+        {po.note ? <Fact label="Note">{po.note}</Fact> : null}
+      </dl>
+      <div className="grid gap-2">
+        <p className="text-sm">Sizes</p>
+        <ul aria-label="Sizes on the order" className="border-t border-border">
+          {po.lines.map((l) => (
+            <li key={l.variant_id} className="flex items-baseline justify-between gap-3 border-b border-border py-2">
+              <span className="grid min-w-0">
+                <span className="truncate text-sm text-foreground">{sizeName(l)}</span>
+                <span className="font-mono text-xs text-muted-foreground">{l.sku}</span>
+              </span>
+              <span className="shrink-0 text-right text-sm tabular-nums">
+                {l.quantity} {l.quantity === 1 ? "piece" : "pieces"}
+                {l.price_paise !== null ? <span className="block text-xs text-muted-foreground">{formatPaise(l.price_paise)} a piece</span> : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="text-sm tabular-nums">
+          {po.pieces} {po.pieces === 1 ? "piece" : "pieces"}
+          {prices ? `, ${formatPaise(po.value_paise ?? 0)} before GST` : ""}
+        </p>
+        {!prices ? <p className="text-xs text-muted-foreground">Prices are shown to owners, admins and finance.</p> : null}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Made by {po.created_by_name}
+        {po.updated_by_name && po.version > 1 ? `, last changed by ${po.updated_by_name}` : ""}.
+      </p>
+    </div>
+  );
+}
+
+type FieldsProps = { draft: Draft; form: POForm; po: PO | null; fields: Record<string, string>; disabled: boolean; set: <K extends keyof Draft>(k: K, v: Draft[K]) => void };
+
+/** A draft's fields: the vendor, the batch it fills, the day it will be ready, the sizes and a note. */
+function DraftFields({ draft, form, po, fields, disabled, set }: FieldsProps) {
+  const vendors = form.vendors.map((v) => ({ value: v.id, label: v.name }));
+  if (po && !vendors.some((v) => v.value === po.vendor_id)) vendors.push({ value: po.vendor_id, label: po.vendor_name, description: "Switched off since" } as (typeof vendors)[number]);
+  const batches = [{ value: "", label: "None, stock to sell" }, ...form.batches.map((b) => ({ value: b.id, label: b.label }))];
+  if (po?.batch_id && !batches.some((b) => b.value === po.batch_id)) batches.push({ value: po.batch_id, label: po.batch_label });
+  const product = form.batches.find((b) => b.id === draft.batch_id)?.product_id ?? "";
+  return (
+    <fieldset disabled={disabled} className="grid gap-5 p-4 sm:p-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField id="po-vendor" label="Vendor" error={fields.vendor_id}>
+          <PxSelect id="po-vendor" value={draft.vendor_id} onChange={(v) => set("vendor_id", v)} items={vendors} placeholder="Choose the vendor" invalid={Boolean(fields.vendor_id)} className="h-11 sm:h-9" />
+        </FormField>
+        <FormField id="po-batch" label="Batch it fills" error={fields.batch_id} hint="A pre-order batch takes that product's sizes only.">
+          <PxSelect id="po-batch" value={draft.batch_id} onChange={(v) => set("batch_id", v)} items={batches} invalid={Boolean(fields.batch_id)} className="h-11 sm:h-9" />
+        </FormField>
+      </div>
+      <FormField id="po-ready" label="Ready by" error={fields.expected_on} hint="The day the maker said it will be ready. Needed to order.">
+        <DateField id="po-ready" label="Ready by" value={draft.expected_on} min={todayIst()} clearable placeholder="Not given yet" onChange={(v) => set("expected_on", v)} invalid={Boolean(fields.expected_on)} />
+      </FormField>
+      <div className="border-t border-border pt-4">
+        <POLines lines={draft.lines} sizes={form.sizes} product={product} errors={fields} prices disabled={disabled} onLines={(l) => set("lines", l)} />
+      </div>
+      <FormField id="po-note" label="Note for the team" error={fields.note}>
+        <Textarea {...fieldProps("po-note", fields.note)} value={draft.note} maxLength={500} rows={2} onChange={(e) => set("note", e.target.value)} />
+      </FormField>
+    </fieldset>
+  );
+}
+
+function SheetSkeleton() {
+  return (
+    <div aria-busy aria-label="Loading the purchase order" className="grid gap-5 p-4 sm:p-5">
+      {[0, 1, 2, 3, 4].map((i) => (
+        <div key={i} className="grid gap-2">
+          <Skeleton className="h-3 w-24" />
+          <Skeleton className={cn("h-9", skeletonWidth(i))} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+type Props = {
+  /** The PO to open, or null for a new one. */
+  po: PO | null;
+  onClose: () => void;
+  /** After a save or an action, with what was said. */
+  onDone: (po: PO, said: string) => void;
+};
+
+/**
+ * One purchase order (12a). A draft changes freely for owners, admins and finance; Save and order sends it to the
+ * maker, after which its sizes are fixed. Cancel asks for a reason. Everyone else reads it; operations see no prices.
+ */
+export function POSheet({ po, onClose, onDone }: Props) {
+  const { can } = useSession();
+  const editable = po ? po.state === "draft" && po.can_manage : can("purchases.manage");
+  const form = usePOForm(po?.id ?? "", editable);
+  const save = useSavePO();
+  const act = usePOAction();
+  const [draft, setDraft] = useState<Draft>(() => draftOf(po));
+  // The version first read: a refresh never lets a save go over someone else's change.
+  const [baseVersion] = useState(po?.version ?? 0);
+  const [cancelling, setCancelling] = useState(false);
+  const [reason, setReason] = useState("");
+  const sending = useRef(false);
+  // Said here before anything is sent: ordering needs the day it will be ready, so a new PO is never saved and left unordered.
+  const [own, setOwn] = useState<Record<string, string>>({});
+  const busy = save.isPending || act.isPending;
+  const err = (save.error ?? act.error) instanceof ApiError ? ((save.error ?? act.error) as ApiError) : null;
+  const fields = { ...own, ...(err?.fields ?? {}) };
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
+    setOwn({});
+    if (save.error) save.reset();
+    if (act.error) act.reset();
+    setDraft((d) => ({ ...d, [k]: v }));
+  };
+
+  const body = (): POInput => ({
+    version: baseVersion,
+    vendor_id: draft.vendor_id,
+    batch_id: draft.batch_id,
+    expected_on: draft.expected_on,
+    note: draft.note,
+    lines: draft.lines.map((l) => ({ variant_id: l.variant_id, quantity: piecesOf(l.quantity), price_paise: l.price ?? 0 })),
+  });
+  const submit = (andOrder: boolean) => {
+    if (sending.current) return;
+    if (andOrder && !draft.expected_on) {
+      setOwn({ expected_on: "Give the day the maker said it will be ready before ordering." });
+      return;
+    }
+    sending.current = true;
+    const done = () => {
+      sending.current = false;
+    };
+    save.mutate(
+      { id: po?.id ?? null, body: body() },
+      {
+        onSuccess: (x) => {
+          if (!andOrder) {
+            done();
+            onDone(x, `${x.number} is saved as a draft.`);
+            return;
+          }
+          act.mutate({ id: x.id, action: "order", version: x.version }, { onSuccess: (y) => onDone(y, `${y.number} is ordered from ${y.vendor_name}.`), onSettled: done });
+        },
+        onError: done,
+      },
+    );
+  };
+
+  const shown = new Set(["vendor_id", "batch_id", "expected_on", "note", "lines", ...draft.lines.map((_, i) => `lines.${i}`)]);
+  const general = err && (!editable || !Object.keys(fields).some((f) => shown.has(f)));
+  const mayCancel = po !== null && po.can_manage && (po.state === "draft" || po.state === "ordered");
+  const title = po ? po.number : "New purchase order";
+  const description = po ? `${PO_STATE_WORDS[po.state]}, ${po.vendor_name}` : "An order to a maker for some sizes.";
+
+  return (
+    <DetailSheet
+      open
+      onOpenChange={(o) => !o && !busy && onClose()}
+      title={title}
+      description={description}
+      footer={
+        editable || mayCancel ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {editable ? (
+              <>
+                <Button type="button" className="h-11 gap-2 px-4 sm:h-9" disabled={busy || !form.data} onClick={() => submit(true)}>
+                  <Send aria-hidden strokeWidth={1.5} />
+                  {act.isPending ? "Ordering" : "Save and order"}
+                </Button>
+                <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={busy || !form.data} onClick={() => submit(false)}>
+                  {save.isPending && !act.isPending ? "Saving" : "Save draft"}
+                </Button>
+              </>
+            ) : null}
+            {mayCancel ? (
+              <Button type="button" variant="outline" className="h-11 gap-2 px-4 sm:h-9" disabled={busy} onClick={() => { act.reset(); setCancelling(true); }}>
+                <Ban aria-hidden strokeWidth={1.5} />
+                Cancel order
+              </Button>
+            ) : null}
+          </div>
+        ) : po && po.state === "draft" ? (
+          <p className="text-sm text-muted-foreground">Owners, admins and finance change and order purchase orders.</p>
+        ) : null
+      }
+    >
+      {general && !cancelling ? (
+        <p role="alert" className="px-4 pt-4 text-sm text-danger sm:px-5">
+          {errorMessage(err)}
+        </p>
+      ) : null}
+      {editable ? (
+        form.data ? (
+          <DraftFields draft={draft} form={form.data} po={po} fields={fields} disabled={busy} set={set} />
+        ) : form.error ? (
+          <p role="alert" className="p-4 text-sm text-danger sm:p-5">
+            {errorMessage(form.error)}
+          </p>
+        ) : (
+          <SheetSkeleton />
+        )
+      ) : po ? (
+        <POSummary po={po} />
+      ) : null}
+      {po ? (
+        <ConfirmDialog
+          open={cancelling}
+          onOpenChange={(o) => {
+            if (act.isPending) return;
+            setCancelling(o);
+            if (!o) {
+              act.reset();
+              setReason("");
+            }
+          }}
+          title={`Cancel ${po.number}?`}
+          description="It keeps its number and stays readable with the reason. Tell the maker as well."
+          confirmLabel="Cancel the order"
+          pendingLabel="Cancelling"
+          pending={act.isPending}
+          submitDisabled={reason.trim() === ""}
+          destructive
+          error={act.error ? errorMessage(act.error) : null}
+          onConfirm={() =>
+            act.mutate(
+              { id: po.id, action: "cancel", version: po.version, reason: reason.trim() },
+              { onSuccess: (x) => { setCancelling(false); onDone(x, `${x.number} is cancelled.`); } },
+            )
+          }
+        >
+          <FormField id="po-reason" label="Why it is cancelled" hint="For example: the maker could not make it in time.">
+            <Textarea {...fieldProps("po-reason", undefined, true)} value={reason} maxLength={300} rows={2} onChange={(e) => setReason(e.target.value)} />
+          </FormField>
+        </ConfirmDialog>
+      ) : null}
+    </DetailSheet>
+  );
+}

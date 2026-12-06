@@ -67,6 +67,8 @@ export const batchDetailSchema = batchSchema.extend({
   numbers: z.array(batchNumberSchema),
   list_people: z.number().int(),
   list_untold: z.number().int(),
+  /** The purchase order that fills it (Phase 12a); id empty for someone who may not open purchase orders. */
+  purchase_order: z.object({ id: z.string(), number: z.string(), state: z.string() }).nullable().optional(),
 });
 export type BatchDetail = z.infer<typeof batchDetailSchema>;
 

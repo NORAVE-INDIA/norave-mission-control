@@ -39,6 +39,8 @@ export const vendorSchema = z.object({
   updated_at: z.string(),
   /** Null for someone who does not see expenses. */
   spend: spendSchema.nullable(),
+  /** Its purchase orders, newest first (Phase 12a); null for someone who does not see purchase orders. */
+  purchase_orders: z.array(z.object({ id: z.string(), number: z.string(), state: z.string(), expected_on: z.string(), pieces: z.number() })).nullable(),
   can_change: z.boolean(),
 });
 export type Vendor = z.infer<typeof vendorSchema>;

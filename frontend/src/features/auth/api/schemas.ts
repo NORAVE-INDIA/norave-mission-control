@@ -83,7 +83,9 @@ export type Permission =
   | "vendors.manage"
   // Purchase costs (Phase 11b): money roles only.
   | "costs.view"
-  | "costs.manage";
+  | "costs.manage"
+  | "purchases.view"
+  | "purchases.manage";
 
 export const sessionSchema = z.object({
   user: z.object({

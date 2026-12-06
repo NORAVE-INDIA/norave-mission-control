@@ -27,7 +27,7 @@ const vendor = (over: Record<string, unknown> = {}) => ({
   id: "v1", name: "Agra Leather Works", gstin: "09AAGCP2846L1ZY", makes: "Belts and wallets", phone: "", email: "", notes: "", active: true,
   lead_id: "", lead_name: "", version: 1, created_by_name: "QA Owner", created_at: "2026-12-05T10:00:00Z", updated_by_name: "QA Owner",
   updated_at: "2026-12-05T10:00:00Z", spend: { total_paise: 125000, expenses: 1, recent: [{ id: "e1", expense_date: "2026-12-05", total_paise: 125000, category_name: "Stock", description: "Belts" }] },
-  can_change: true, ...over,
+  purchase_orders: null, can_change: true, ...over,
 });
 
 function show() {

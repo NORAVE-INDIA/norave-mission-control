@@ -66,6 +66,10 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "expenses.exported", label: "Expenses downloaded" },
   { value: "cost.set", label: "Purchase cost set" },
   { value: "expense.credit", label: "Input credit marked" },
+  { value: "purchase_order.added", label: "Purchase order made" },
+  { value: "purchase_order.changed", label: "Purchase order changed" },
+  { value: "purchase_order.ordered", label: "Purchase order sent" },
+  { value: "purchase_order.cancelled", label: "Purchase order cancelled" },
   { value: "recurring.added", label: "Recurring cost added" },
   { value: "recurring.changed", label: "Recurring cost changed" },
   { value: "recurring.paused", label: "Recurring cost paused" },
@@ -297,6 +301,15 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const n = a?.sizes?.length ?? 0;
       const sizes = n === 1 ? a?.sizes?.[0] : `${n} sizes`;
       return `Set the purchase cost of ${sizes ?? "a size"}${typeof a?.cost_paise === "number" ? ` to ${formatPaise(a.cost_paise)}` : ""}${a?.vendor ? ` from ${a.vendor}` : ""}`;
+    }
+    case "purchase_order.added":
+    case "purchase_order.changed":
+    case "purchase_order.ordered":
+    case "purchase_order.cancelled": {
+      const a = item.after as { po?: string; vendor?: string; pieces?: number; reason?: string } | null;
+      const verb = { "purchase_order.added": "Made", "purchase_order.changed": "Changed", "purchase_order.ordered": "Ordered", "purchase_order.cancelled": "Cancelled" }[item.action];
+      const what = `${verb} ${a?.po ?? "a purchase order"}${a?.vendor ? ` to ${a.vendor}` : ""}${typeof a?.pieces === "number" ? `, ${a.pieces} pieces` : ""}`;
+      return item.action === "purchase_order.cancelled" && a?.reason ? `${what}: ${a.reason}` : what;
     }
     case "expense.credit": {
       const b = item.before as { credit?: string } | null;
