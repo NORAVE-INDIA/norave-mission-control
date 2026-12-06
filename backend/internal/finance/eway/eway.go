@@ -194,11 +194,17 @@ func (s *Service) SetBill(ctx context.Context, p *auth.Principal, orderID, numbe
 		if inv.Status != "issued" || !Needed(inv.TotalPaise, inv.Interstate, limits) {
 			return problem(http.StatusConflict, "EWAY_NOT_NEEDED", "This order's invoice does not need an e-way bill.", nil)
 		}
+		var before map[string]any
+		if was, err := q.GetOrderEway(ctx, orderID); err == nil {
+			before = map[string]any{"number": was.Number}
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("read the order's e-way bill: %w", err)
+		}
 		if err := q.SetOrderEway(ctx, dbq.SetOrderEwayParams{OrderID: orderID, Number: number, EnteredByName: p.FullName}); err != nil {
 			return fmt.Errorf("keep the e-way bill number: %w", err)
 		}
 		return audit.Record(ctx, q, audit.Entry{ActorID: p.StaffID, ActorLabel: p.FullName, Action: audit.ActionOrderEway, Entity: "order", EntityID: orderID,
-			After: map[string]any{"number": number}})
+			Before: before, After: map[string]any{"number": number}})
 	})
 	if err != nil {
 		return OrderBill{}, err

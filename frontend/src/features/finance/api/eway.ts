@@ -49,6 +49,7 @@ export function useSetOrderEway(orderId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (number: string) => apiSend("PUT", `/v1/orders/${encodeURIComponent(orderId)}/eway`, { number }, ewayBillSchema),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["orders"] }),
+    // Waits for the order to come back, so the new number shows at once, never the old one.
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["orders"] }),
   });
 }

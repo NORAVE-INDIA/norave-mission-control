@@ -25,11 +25,9 @@ function restoreOf(paise: number | null, s: EwaySettings, set: (p: number) => vo
 
 type Limit = { id: string; key: "between_paise" | "within_paise"; label: string; hint: string; paise: number | null; set: (p: number | null) => void };
 
-function LimitsForm({ s }: { s: EwaySettings }) {
+function LimitsForm({ s, save, onStale }: { s: EwaySettings; save: ReturnType<typeof useSaveEway>; onStale: () => void }) {
   const [between, setBetween] = useState<number | null>(s.between_paise);
   const [within, setWithin] = useState<number | null>(s.within_paise);
-  const save = useSaveEway();
-  const settings = useEwaySettings();
   // A double tap sends one save.
   const saving = useRef(false);
   const err = save.error instanceof ApiError ? save.error : null;
@@ -50,7 +48,9 @@ function LimitsForm({ s }: { s: EwaySettings }) {
       {
         onSettled: () => (saving.current = false),
         // Someone else saved first: show theirs.
-        onError: (e) => void (e instanceof ApiError && e.code === "STALE_VERSION" && settings.refetch()),
+        onError: (e) => {
+          if (e instanceof ApiError && e.code === "STALE_VERSION") onStale();
+        },
       },
     );
   };
@@ -102,6 +102,8 @@ function LimitsForm({ s }: { s: EwaySettings }) {
 /** E-way bill limits on Seller details (Phase 13e): read by everyone who sees Seller details, changed by the owner. */
 export function EwayLimits() {
   const q = useEwaySettings();
+  // Kept here, above the form drawn afresh for each version, so "someone changed the limits" stays on screen.
+  const save = useSaveEway();
   return (
     <Section title="E-way bills" icon={Truck} text={TEXT}>
       {q.isPending ? (
@@ -110,7 +112,7 @@ export function EwayLimits() {
           <Skeleton className="h-9 w-full" />
         </div>
       ) : q.data ? (
-        <LimitsForm key={q.data.version} s={q.data} />
+        <LimitsForm key={q.data.version} s={q.data} save={save} onStale={() => void q.refetch()} />
       ) : (
         <p role="alert" className="text-sm text-danger">
           The limits did not load. {errorMessage(q.error)}
