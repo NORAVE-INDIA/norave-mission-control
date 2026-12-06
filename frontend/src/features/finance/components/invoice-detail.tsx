@@ -1,6 +1,6 @@
 "use client";
 
-import { ReceiptText } from "lucide-react";
+import { ReceiptText, Truck } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 
@@ -121,6 +121,12 @@ function IssuedView({ invoice }: { invoice: Invoice }) {
         {notice}
       </p>
       <InvoiceActions invoice={invoice} onNotice={setNotice} />
+      {invoice.status === "issued" && invoice.eway_needed ? (
+        <p className="mb-4 flex items-start gap-2 border border-border bg-surface px-4 py-3 text-sm text-foreground">
+          <Truck aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
+          Over the e-way bill limit, so the parcel needs an e-way bill before it ships. Its number is typed on the order when it is packed.
+        </p>
+      ) : null}
       {invoice.status === "cancelled" && invoice.cancel_reason ? (
         <p className="mb-4 border border-border bg-surface px-4 py-3 text-sm text-foreground">Cancelled because: {invoice.cancel_reason}</p>
       ) : null}

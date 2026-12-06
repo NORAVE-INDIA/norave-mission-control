@@ -199,7 +199,9 @@ func (s *Service) read(ctx context.Context, q *dbq.Queries, a Actor, id string) 
 		value += int64(l.Quantity) * l.PricePaise
 	}
 	p.ValuePaise = shown(a, value)
-	// The maker's state is not on record, so the lower of the two limits: it flags more, never fewer.
+	// The maker's state is not on record, so the lower of the two limits: it flags more, never fewer. A maker with no
+	// GSTIN charges no GST, so the value before GST is the whole value. People who do not see prices still see the flag:
+	// they receive the goods, and it tells only that the value is over the limit.
 	if !r.VendorRegistered && r.State != "cancelled" {
 		limits, err := eway.Limits(ctx, q)
 		if err != nil {

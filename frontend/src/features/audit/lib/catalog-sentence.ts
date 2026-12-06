@@ -66,6 +66,8 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "leads.exported", label: "Leads downloaded" },
   { value: "expenses.exported", label: "Expenses downloaded" },
   { value: "pnl.exported", label: "Profit and loss downloaded" },
+  { value: "eway.limits_saved", label: "E-way bill limits changed" },
+  { value: "order.eway_set", label: "E-way bill number kept" },
   { value: "cost.set", label: "Purchase cost set" },
   { value: "expense.credit", label: "Input credit marked" },
   { value: "board_card.added", label: "Board card added" },
@@ -305,6 +307,16 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const a = item.after as { year?: number; format?: string } | null;
       const as = { pdf: " as a PDF", md: " as Markdown", csv: " as a spreadsheet" }[a?.format ?? "csv"] ?? "";
       return a?.year ? `Downloaded the profit and loss of April ${a.year} to March ${a.year + 1}${as}` : `Downloaded the profit and loss${as}`;
+    }
+    case "eway.limits_saved": {
+      const a = item.after as { between_paise?: number; within_paise?: number } | null;
+      return typeof a?.between_paise === "number" && typeof a?.within_paise === "number"
+        ? `Set the e-way bill limits to ${formatPaise(a.between_paise)} between states and ${formatPaise(a.within_paise)} within the home state`
+        : "Changed the e-way bill limits";
+    }
+    case "order.eway_set": {
+      const n = (item.after as { number?: string } | null)?.number;
+      return n ? `Kept the e-way bill number ${n}` : "Kept an e-way bill number";
     }
     case "expenses.exported": {
       const a = item.after as { month?: string; expenses?: number; format?: string } | null;

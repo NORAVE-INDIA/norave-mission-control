@@ -104,6 +104,8 @@ export const invoiceSchema = z.object({
   cancelled_at: z.string().nullable(),
   events: z.array(z.object({ kind: z.string(), detail: z.string(), actor_name: z.string(), at: z.string() })),
   email_ready: z.boolean().default(false),
+  // Over its e-way bill limit, so the parcel needs one before it ships (13e).
+  eway_needed: z.boolean().default(false),
   issue: z
     .object({
       next_number: z.string(),
@@ -128,6 +130,7 @@ const rowSchema = z.object({
   total_paise: z.number(),
   updated_at: z.string(),
   issued_at: z.string().nullable(),
+  eway_needed: z.boolean().default(false),
 });
 export type InvoiceRow = z.infer<typeof rowSchema>;
 const listSchema = z.object({ items: z.array(rowSchema), total: z.number(), page: z.number(), size: z.number() });
