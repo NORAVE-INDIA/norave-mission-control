@@ -137,12 +137,15 @@ func (s *Service) Set(ctx context.Context, a Actor, productID string, raw Input)
 			vendor = &in.VendorID
 		}
 		before := []map[string]any{}
+		wrote := 0
 		for _, id := range in.VariantIDs {
 			cur, err := q.LockCurrentCost(ctx, id)
 			switch {
 			case noRows(err):
 			case err != nil:
 				return err
+			case cur.CostPaise == in.CostPaise && cur.VendorID == in.VendorID && cur.StartsOn == in.StartsOn && cur.Note == in.Note:
+				continue // the same save again (a second tap or a retry): nothing changes
 			case in.StartsOn < cur.StartsOn:
 				return fieldsProblem(map[string]string{"starts_on": fmt.Sprintf("%s already has a cost from %s. Pick that day or a later one.", label[id], dayLabel(cur.StartsOn))})
 			case in.StartsOn == cur.StartsOn:
@@ -161,6 +164,10 @@ func (s *Service) Set(ctx context.Context, a Actor, productID string, raw Input)
 				Note: in.Note, CreatedBy: createdBy, ByName: a.Name}); err != nil {
 				return err
 			}
+			wrote++
+		}
+		if wrote == 0 {
+			return nil
 		}
 		return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionCostSet, Entity: audit.EntityProduct, EntityID: productID,
 			Before: before, After: map[string]any{"sizes": sizes, "cost_paise": in.CostPaise, "vendor": vendorName, "starts_on": in.StartsOn, "note": in.Note}})

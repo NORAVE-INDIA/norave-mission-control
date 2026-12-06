@@ -34,11 +34,14 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 BEGIN
+  -- Only an end day or a replaced time can be added, once: a row is never reopened or rewritten.
   IF (NEW.id, NEW.variant_id, NEW.cost_paise, NEW.vendor_id, NEW.starts_on, NEW.note, NEW.created_by, NEW.created_by_name, NEW.created_at)
      IS DISTINCT FROM
-     (OLD.id, OLD.variant_id, OLD.cost_paise, OLD.vendor_id, OLD.starts_on, OLD.note, OLD.created_by, OLD.created_by_name, OLD.created_at) THEN
-    RAISE EXCEPTION USING ERRCODE = 'NR021', MESSAGE = 'COST_ROW_LOCKED',
-      DETAIL = 'Only ends_on and replaced_at of a purchase cost row can change.';
+     (OLD.id, OLD.variant_id, OLD.cost_paise, OLD.vendor_id, OLD.starts_on, OLD.note, OLD.created_by, OLD.created_by_name, OLD.created_at)
+     OR (OLD.ends_on IS NOT NULL AND NEW.ends_on IS DISTINCT FROM OLD.ends_on)
+     OR (OLD.replaced_at IS NOT NULL AND NEW.replaced_at IS DISTINCT FROM OLD.replaced_at) THEN
+    RAISE EXCEPTION USING ERRCODE = 'NR023', MESSAGE = 'COST_ROW_LOCKED',
+      DETAIL = 'Only ends_on and replaced_at of a purchase cost row can be set, once.';
   END IF;
   RETURN NEW;
 END

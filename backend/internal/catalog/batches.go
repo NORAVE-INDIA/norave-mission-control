@@ -173,6 +173,15 @@ func (s *Service) BatchTotalsNow(ctx context.Context) (BatchTotals, error) {
 	return t, nil
 }
 
+// ForViewer is the batch as this person may see it: what it cost only for money roles (Phase 11b). Every answer that
+// carries a BatchDetail (the screens now, MCP tools later) passes through it.
+func (d BatchDetail) ForViewer(role string, partner bool) BatchDetail {
+	if !auth.Allowed(role, partner, auth.PermCostsView) {
+		d.CostPaise = nil
+	}
+	return d
+}
+
 // GetBatch is one batch with its sizes, its numbers and its product's Notify me list.
 func (s *Service) GetBatch(ctx context.Context, id string) (BatchDetail, error) {
 	if !auth.IsUUID(id) {

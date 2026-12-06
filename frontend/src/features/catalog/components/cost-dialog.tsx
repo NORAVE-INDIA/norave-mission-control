@@ -50,8 +50,10 @@ function Body({ productId, variants, costs, onClose, onDone }: Props) {
   const noteId = useId();
   const set = useSetCost(productId);
   const today = todayIst();
-  // Start on the vendor the sizes are bought from now, when there is one and it is still active.
-  const known = variants.map((v) => currentCost(costs.items, v.id)?.vendor_id).find((x) => x && costs.vendors.some((p) => p.id === x)) ?? "";
+  // Start on the vendor the sizes are bought from now, when there is one and it is still active; say so when it is switched off.
+  const current = variants.map((v) => currentCost(costs.items, v.id)).filter((c) => c?.vendor_id);
+  const known = current.find((c) => costs.vendors.some((p) => p.id === c?.vendor_id))?.vendor_id ?? "";
+  const gone = known ? "" : (current[0]?.vendor_name ?? "");
   const vendorItems = useMemo(() => [{ value: "", label: "None" }, ...costs.vendors.map((v) => ({ value: v.id, label: v.name }))], [costs.vendors]);
   const {
     control,
@@ -98,7 +100,7 @@ function Body({ productId, variants, costs, onClose, onDone }: Props) {
         <FormField id={costId} label="Cost of one piece" error={errors.cost?.message}>
           <Controller control={control} name="cost" render={({ field }) => <PriceInput {...fieldProps(costId, errors.cost?.message)} value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
         </FormField>
-        <FormField id={vendorId} label="Bought from" error={errors.vendorId?.message} hint={costs.vendors.length ? undefined : "Add vendors in Money, Vendors to pick one here."}>
+        <FormField id={vendorId} label="Bought from" error={errors.vendorId?.message} hint={gone ? `${gone} is switched off, so pick another or leave None.` : costs.vendors.length ? undefined : "Add vendors in Money, Vendors to pick one here."}>
           <Controller control={control} name="vendorId" render={({ field }) => <PxSelect id={vendorId} value={field.value} onChange={field.onChange} items={vendorItems} invalid={!!errors.vendorId} describedBy={errors.vendorId ? `${vendorId}-error` : undefined} className="h-11 w-full sm:h-9" />} />
         </FormField>
         <FormField id={dayId} label="From" error={errors.startsOn?.message} hint="Today or an earlier day.">

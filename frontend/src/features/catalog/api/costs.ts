@@ -56,5 +56,7 @@ export function useSetCost(productId: string) {
   return useMutation({
     mutationFn: (body: CostBody) => apiSend("POST", `/v1/products/${encodeURIComponent(productId)}/costs`, body, costsSchema),
     onSuccess: (out) => qc.setQueryData(costKeys.product(productId), out),
+    // A refused save (someone saved at the same moment, a day already taken) reads the costs again, so reopening shows theirs.
+    onError: () => qc.invalidateQueries({ queryKey: costKeys.product(productId) }),
   });
 }

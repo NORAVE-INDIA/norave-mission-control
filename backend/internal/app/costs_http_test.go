@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -63,6 +64,16 @@ func TestPurchaseCostsHTTP(t *testing.T) {
 	}
 	if n := c.sqlCount(`SELECT count(*) FROM finance.variant_costs WHERE variant_id = $1::uuid AND ends_on IS NULL AND replaced_at IS NULL AND cost_paise = 54000`, ids[0]); n != 1 {
 		t.Errorf("the fixed cost is the one in force: %d", n)
+	}
+
+	// The same save again (a second tap) changes nothing.
+	mustCode(t, "the same save again", c.owner.b.post(path, map[string]any{"variant_ids": ids[:1], "cost_paise": 54000, "starts_on": c.day(0)}), 200, "")
+	if n := c.sqlCount(`SELECT count(*) FROM finance.variant_costs WHERE variant_id = $1::uuid`, ids[0]); n != 3 {
+		t.Errorf("a repeated save adds no row: %d rows", n)
+	}
+	// An ended row is never reopened, even by hand.
+	if _, err := c.e.pool.Exec(context.Background(), `UPDATE finance.variant_costs SET ends_on = NULL WHERE variant_id = $1::uuid AND ends_on IS NOT NULL`, ids[0]); err == nil || !strings.Contains(err.Error(), "COST_ROW_LOCKED") {
+		t.Errorf("reopening an ended cost is refused: %v", err)
 	}
 
 	early := c.finance.b.post(path, map[string]any{"variant_ids": ids[:1], "cost_paise": 50000, "starts_on": c.day(-3)})

@@ -102,7 +102,7 @@ func (q *Queries) InsertCost(ctx context.Context, arg InsertCostParams) error {
 }
 
 const lockCurrentCost = `-- name: LockCurrentCost :one
-SELECT id::text AS id, cost_paise, COALESCE(vendor_id::text, '')::text AS vendor_id, to_char(starts_on, 'YYYY-MM-DD')::text AS starts_on
+SELECT id::text AS id, cost_paise, COALESCE(vendor_id::text, '')::text AS vendor_id, to_char(starts_on, 'YYYY-MM-DD')::text AS starts_on, note
 FROM finance.variant_costs
 WHERE variant_id = $1::uuid AND ends_on IS NULL AND replaced_at IS NULL
 FOR UPDATE
@@ -113,6 +113,7 @@ type LockCurrentCostRow struct {
 	CostPaise int64  `json:"cost_paise"`
 	VendorID  string `json:"vendor_id"`
 	StartsOn  string `json:"starts_on"`
+	Note      string `json:"note"`
 }
 
 // The cost in force for a size, locked until the save ends.
@@ -124,6 +125,7 @@ func (q *Queries) LockCurrentCost(ctx context.Context, variantID string) (LockCu
 		&i.CostPaise,
 		&i.VendorID,
 		&i.StartsOn,
+		&i.Note,
 	)
 	return i, err
 }

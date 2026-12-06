@@ -20,7 +20,7 @@ WHERE product_id = sqlc.arg(product_id)::uuid AND id = ANY(sqlc.arg(ids)::uuid[]
 
 -- name: LockCurrentCost :one
 -- The cost in force for a size, locked until the save ends.
-SELECT id::text AS id, cost_paise, COALESCE(vendor_id::text, '')::text AS vendor_id, to_char(starts_on, 'YYYY-MM-DD')::text AS starts_on
+SELECT id::text AS id, cost_paise, COALESCE(vendor_id::text, '')::text AS vendor_id, to_char(starts_on, 'YYYY-MM-DD')::text AS starts_on, note
 FROM finance.variant_costs
 WHERE variant_id = sqlc.arg(variant_id)::uuid AND ends_on IS NULL AND replaced_at IS NULL
 FOR UPDATE;
