@@ -1210,6 +1210,15 @@ type FinanceCreditNote struct {
 	IssuedAt     time.Time   `json:"issued_at"`
 }
 
+type FinanceEwaySetting struct {
+	ID            int32     `json:"id"`
+	BetweenPaise  int64     `json:"between_paise"`
+	WithinPaise   int64     `json:"within_paise"`
+	Version       int32     `json:"version"`
+	UpdatedByName string    `json:"updated_by_name"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
 type FinanceExpense struct {
 	ID              string      `json:"id"`
 	Status          string      `json:"status"`
@@ -1679,6 +1688,13 @@ type OpsOrderAlert struct {
 	OrderID string    `json:"order_id"`
 	SentTo  int32     `json:"sent_to"`
 	SentAt  time.Time `json:"sent_at"`
+}
+
+type OpsOrderEway struct {
+	OrderID       string    `json:"order_id"`
+	Number        string    `json:"number"`
+	EnteredByName string    `json:"entered_by_name"`
+	EnteredAt     time.Time `json:"entered_at"`
 }
 
 type OpsOrderHold struct {

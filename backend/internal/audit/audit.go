@@ -204,6 +204,9 @@ const (
 	ActionExpensesExported = "expenses.exported"
 	// ActionPnlExported is a financial year of profit and loss downloaded as a file (13c).
 	ActionPnlExported = "pnl.exported"
+	// ActionEwayLimits is the e-way bill limits changed (13e); ActionOrderEway an order's e-way bill number typed.
+	ActionEwayLimits = "eway.limits_saved"
+	ActionOrderEway  = "order.eway_set"
 	// Settling up between partners (Phase 9d).
 	ActionSettlementRecorded = "settlement.recorded"
 	ActionSettlementDeleted  = "settlement.deleted"
