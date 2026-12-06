@@ -269,3 +269,17 @@ func TestCostPermissions(t *testing.T) {
 		}
 	}
 }
+
+// Purchase orders (12a): operations see them (they deal with the makers) but only money roles make them; no partner
+// right reaches them.
+func TestPurchasePermissions(t *testing.T) {
+	for role, want := range map[string][2]bool{"owner": {true, true}, "admin": {true, true}, "finance": {true, true},
+		"operations": {true, false}, "editor": {false, false}, "viewer": {false, false}} {
+		if Can(role, PermPurchasesView) != want[0] || Can(role, PermPurchasesManage) != want[1] || Allowed(role, true, PermPurchasesView) != want[0] {
+			t.Errorf("%s: purchases view %v, manage %v, want %v", role, Can(role, PermPurchasesView), Can(role, PermPurchasesManage), want)
+		}
+		if Can(role, PermPurchasesManage) && !Can(role, PermCostsManage) {
+			t.Errorf("%s makes purchase orders but may not write their prices", role)
+		}
+	}
+}

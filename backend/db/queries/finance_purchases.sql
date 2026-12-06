@@ -1,0 +1,146 @@
+-- Purchase orders (Phase 12a): orders to vendors, their lines, and what the form picks from.
+
+-- name: ListPurchaseOrders :many
+-- POs newest first, by state ("" every one), a vendor ("" every one) and a search on the number, the vendor or a product.
+SELECT p.id::text AS id, p.number, p.state, v.name AS vendor_name, COALESCE(to_char(p.expected_on, 'YYYY-MM-DD'), '')::text AS expected_on,
+       COALESCE(pr.name, '')::text AS batch_product, COALESCE(b.number, 0)::int AS batch_number,
+       (SELECT count(*) FROM finance.purchase_order_lines l WHERE l.po_id = p.id)::int AS lines,
+       (SELECT COALESCE(sum(l.quantity), 0) FROM finance.purchase_order_lines l WHERE l.po_id = p.id)::int AS pieces,
+       (SELECT COALESCE(sum(l.quantity::bigint * l.price_paise), 0) FROM finance.purchase_order_lines l WHERE l.po_id = p.id)::bigint AS value_paise,
+       p.created_at
+FROM finance.purchase_orders p
+JOIN finance.vendors v ON v.id = p.vendor_id
+LEFT JOIN catalog.batches b ON b.id = p.batch_id
+LEFT JOIN catalog.products pr ON pr.id = b.product_id
+WHERE (sqlc.arg(state)::text = '' OR p.state = sqlc.arg(state)::text)
+  AND (sqlc.arg(vendor_id)::text = '' OR p.vendor_id::text = sqlc.arg(vendor_id)::text)
+  AND (sqlc.arg(q)::text = '' OR p.number = sqlc.arg(number)::int
+       OR v.name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+       OR EXISTS (SELECT 1 FROM finance.purchase_order_lines l JOIN catalog.variants vr ON vr.id = l.variant_id
+                  JOIN catalog.products lp ON lp.id = vr.product_id
+                  WHERE l.po_id = p.id AND lp.name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'))
+ORDER BY p.created_at DESC
+LIMIT sqlc.arg(lim)::int OFFSET sqlc.arg(off)::int;
+
+-- name: CountPurchaseOrders :one
+SELECT count(*)::int
+FROM finance.purchase_orders p
+JOIN finance.vendors v ON v.id = p.vendor_id
+WHERE (sqlc.arg(state)::text = '' OR p.state = sqlc.arg(state)::text)
+  AND (sqlc.arg(vendor_id)::text = '' OR p.vendor_id::text = sqlc.arg(vendor_id)::text)
+  AND (sqlc.arg(q)::text = '' OR p.number = sqlc.arg(number)::int
+       OR v.name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+       OR EXISTS (SELECT 1 FROM finance.purchase_order_lines l JOIN catalog.variants vr ON vr.id = l.variant_id
+                  JOIN catalog.products lp ON lp.id = vr.product_id
+                  WHERE l.po_id = p.id AND lp.name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'));
+
+-- name: GetPurchaseOrder :one
+SELECT p.id::text AS id, p.number, p.state, p.vendor_id::text AS vendor_id, v.name AS vendor_name, v.active AS vendor_active,
+       COALESCE(p.batch_id::text, '')::text AS batch_id, COALESCE(b.product_id::text, '')::text AS batch_product_id,
+       COALESCE(pr.name, '')::text AS batch_product, COALESCE(b.number, 0)::int AS batch_number, COALESCE(b.state, '')::text AS batch_state,
+       COALESCE(to_char(p.expected_on, 'YYYY-MM-DD'), '')::text AS expected_on, p.note,
+       p.ordered_at, COALESCE(p.ordered_by_name, '')::text AS ordered_by_name, COALESCE(p.end_reason, '')::text AS end_reason,
+       p.ended_at, COALESCE(p.ended_by_name, '')::text AS ended_by_name, p.version, p.created_by_name, p.created_at,
+       p.updated_by_name, p.updated_at
+FROM finance.purchase_orders p
+JOIN finance.vendors v ON v.id = p.vendor_id
+LEFT JOIN catalog.batches b ON b.id = p.batch_id
+LEFT JOIN catalog.products pr ON pr.id = b.product_id
+WHERE p.id = sqlc.arg(id)::uuid;
+
+-- name: PurchaseOrderLines :many
+SELECT l.variant_id::text AS variant_id, vr.product_id::text AS product_id, pr.name AS product_name, vr.sku, vr.size, vr.colour,
+       l.quantity, l.price_paise
+FROM finance.purchase_order_lines l
+JOIN catalog.variants vr ON vr.id = l.variant_id
+JOIN catalog.products pr ON pr.id = vr.product_id
+WHERE l.po_id = sqlc.arg(po_id)::uuid
+ORDER BY l.position;
+
+-- name: LockPurchaseOrder :one
+SELECT id::text AS id, number, state, vendor_id::text AS vendor_id, COALESCE(batch_id::text, '')::text AS batch_id,
+       COALESCE(to_char(expected_on, 'YYYY-MM-DD'), '')::text AS expected_on, version
+FROM finance.purchase_orders
+WHERE id = sqlc.arg(id)::uuid
+FOR UPDATE;
+
+-- name: InsertPurchaseOrder :one
+INSERT INTO finance.purchase_orders (vendor_id, batch_id, expected_on, note, created_by, created_by_name, updated_by_name)
+VALUES (sqlc.arg(vendor_id)::uuid, sqlc.narg(batch_id)::uuid, sqlc.narg(expected_on)::date, sqlc.arg(note)::text,
+        sqlc.narg(created_by)::uuid, sqlc.arg(by_name)::text, sqlc.arg(by_name)::text)
+RETURNING id::text AS id, number;
+
+-- name: UpdatePurchaseOrderDraft :execrows
+UPDATE finance.purchase_orders
+SET vendor_id = sqlc.arg(vendor_id)::uuid, batch_id = sqlc.narg(batch_id)::uuid, expected_on = sqlc.narg(expected_on)::date,
+    note = sqlc.arg(note)::text, updated_by_name = sqlc.arg(by_name)::text, version = version + 1
+WHERE id = sqlc.arg(id)::uuid AND version = sqlc.arg(version)::int AND state = 'draft';
+
+-- name: ClearPurchaseOrderLines :exec
+DELETE FROM finance.purchase_order_lines WHERE po_id = sqlc.arg(po_id)::uuid;
+
+-- name: AddPurchaseOrderLine :exec
+INSERT INTO finance.purchase_order_lines (po_id, variant_id, position, quantity, price_paise)
+VALUES (sqlc.arg(po_id)::uuid, sqlc.arg(variant_id)::uuid, sqlc.arg(position)::int, sqlc.arg(quantity)::int, sqlc.arg(price_paise)::bigint);
+
+-- name: OrderPurchaseOrder :execrows
+UPDATE finance.purchase_orders
+SET state = 'ordered', ordered_at = now(), ordered_by_name = sqlc.arg(by_name)::text, updated_by_name = sqlc.arg(by_name)::text, version = version + 1
+WHERE id = sqlc.arg(id)::uuid AND version = sqlc.arg(version)::int AND state = 'draft';
+
+-- name: CancelPurchaseOrder :execrows
+UPDATE finance.purchase_orders
+SET state = 'cancelled', end_reason = sqlc.arg(reason)::text, ended_at = now(), ended_by_name = sqlc.arg(by_name)::text,
+    updated_by_name = sqlc.arg(by_name)::text, version = version + 1
+WHERE id = sqlc.arg(id)::uuid AND version = sqlc.arg(version)::int AND state IN ('draft', 'ordered');
+
+-- name: PurchaseSizes :many
+-- Every size a PO may order (active sizes of products not deleted or archived, plus the ones asked for by id, such as a
+-- draft's own lines since archived), with the price a new line starts at: the size's last PO price, else its purchase
+-- cost now (11b), else -1; and the vendor of that cost.
+SELECT vr.id::text AS variant_id, vr.product_id::text AS product_id, pr.name AS product_name, vr.sku, vr.size, vr.colour,
+       (vr.status = 'active' AND pr.status <> 'archived')::boolean AS orderable,
+       COALESCE((SELECT l.price_paise FROM finance.purchase_order_lines l JOIN finance.purchase_orders p ON p.id = l.po_id
+                 WHERE l.variant_id = vr.id AND p.state <> 'cancelled' ORDER BY p.created_at DESC LIMIT 1),
+                (SELECT c.cost_paise FROM finance.variant_costs c WHERE c.variant_id = vr.id AND c.ends_on IS NULL AND c.replaced_at IS NULL),
+                -1)::bigint AS start_price,
+       COALESCE((SELECT c.vendor_id::text FROM finance.variant_costs c WHERE c.variant_id = vr.id AND c.ends_on IS NULL AND c.replaced_at IS NULL), '')::text AS cost_vendor_id
+FROM catalog.variants vr
+JOIN catalog.products pr ON pr.id = vr.product_id
+WHERE pr.deleted_at IS NULL
+  AND ((vr.status = 'active' AND pr.status <> 'archived') OR vr.id = ANY(sqlc.arg(also)::uuid[]))
+ORDER BY pr.name, vr.position, vr.sku
+LIMIT 2000;
+
+-- name: PurchaseBatches :many
+-- Batches a PO may fill: not dispatched or called off, with no live PO but this one.
+SELECT b.id::text AS id, b.product_id::text AS product_id, pr.name AS product_name, b.number, b.state
+FROM catalog.batches b
+JOIN catalog.products pr ON pr.id = b.product_id
+WHERE b.state NOT IN ('dispatched', 'called_off')
+  AND NOT EXISTS (SELECT 1 FROM finance.purchase_orders p WHERE p.batch_id = b.id AND p.state <> 'cancelled' AND p.id::text <> sqlc.arg(self)::text)
+ORDER BY pr.name, b.number DESC
+LIMIT 500;
+
+-- name: PurchaseBatch :one
+-- The batch a PO names, read again when saving it.
+SELECT b.id::text AS id, b.product_id::text AS product_id, b.state
+FROM catalog.batches b
+WHERE b.id = sqlc.arg(id)::uuid;
+
+-- name: PurchaseVendor :one
+SELECT id::text AS id, name, active FROM finance.vendors WHERE id = sqlc.arg(id)::uuid;
+
+-- name: PurchaseOrdersOfVendor :many
+-- A vendor's POs for its page, newest first.
+SELECT p.id::text AS id, p.number, p.state, COALESCE(to_char(p.expected_on, 'YYYY-MM-DD'), '')::text AS expected_on,
+       (SELECT COALESCE(sum(l.quantity), 0) FROM finance.purchase_order_lines l WHERE l.po_id = p.id)::int AS pieces
+FROM finance.purchase_orders p
+WHERE p.vendor_id = sqlc.arg(vendor_id)::uuid
+ORDER BY p.created_at DESC
+LIMIT 50;
+
+-- name: PurchaseOrderOfBatch :one
+-- The live PO a batch names on its page.
+SELECT p.id::text AS id, p.number, p.state FROM finance.purchase_orders p
+WHERE p.batch_id = sqlc.arg(batch_id)::uuid AND p.state <> 'cancelled';

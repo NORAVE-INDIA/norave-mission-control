@@ -75,6 +75,15 @@ type Spend struct {
 	Recent     []SpendLine `json:"recent"`
 }
 
+// VendorPO is one of a vendor's purchase orders, without amounts.
+type VendorPO struct {
+	ID         string `json:"id"`
+	Number     string `json:"number"`
+	State      string `json:"state"`
+	ExpectedOn string `json:"expected_on"`
+	Pieces     int    `json:"pieces"`
+}
+
 // Vendor is one vendor in full.
 type Vendor struct {
 	ID            string    `json:"id"`
@@ -94,6 +103,8 @@ type Vendor struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 	// Spend is nil for someone who does not see expenses (operations).
 	Spend *Spend `json:"spend"`
+	// PurchaseOrders are its POs, newest first (Phase 12a); nil for someone who does not see purchase orders.
+	PurchaseOrders []VendorPO `json:"purchase_orders"`
 	// CanChange says whether the person asking may edit it.
 	CanChange bool `json:"can_change"`
 }

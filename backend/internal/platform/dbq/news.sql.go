@@ -829,6 +829,60 @@ func (q *Queries) NewsPeopleForgotten(ctx context.Context, arg NewsPeopleForgott
 	return items, nil
 }
 
+const newsPurchaseOrdersLate = `-- name: NewsPurchaseOrdersLate :many
+SELECT (p.id::text || '-late-' || to_char(p.expected_on, 'YYYYMMDD'))::text AS item_key, p.id::text AS row_id, p.number::int AS number,
+       v.name::text AS vendor_name, ((p.expected_on + 1)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
+FROM finance.purchase_orders p JOIN finance.vendors v ON v.id = p.vendor_id
+WHERE p.state = 'ordered' AND p.expected_on < (now() AT TIME ZONE 'Asia/Kolkata')::date
+  AND ((p.expected_on + 1)::timestamp AT TIME ZONE 'Asia/Kolkata') >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'po_late'
+                    AND s.item_key = p.id::text || '-late-' || to_char(p.expected_on, 'YYYYMMDD'))
+ORDER BY at DESC
+LIMIT 100
+`
+
+type NewsPurchaseOrdersLateParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsPurchaseOrdersLateRow struct {
+	ItemKey    string    `json:"item_key"`
+	RowID      string    `json:"row_id"`
+	Number     int32     `json:"number"`
+	VendorName string    `json:"vendor_name"`
+	At         time.Time `json:"at"`
+}
+
+// Phase 12a: an ordered purchase order whose expected day has gone by (IST), from the day after it. The key holds the
+// day, so a PO moved to a new day warns again; it stops once received, closed short or cancelled.
+func (q *Queries) NewsPurchaseOrdersLate(ctx context.Context, arg NewsPurchaseOrdersLateParams) ([]NewsPurchaseOrdersLateRow, error) {
+	rows, err := q.db.Query(ctx, newsPurchaseOrdersLate, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsPurchaseOrdersLateRow{}
+	for rows.Next() {
+		var i NewsPurchaseOrdersLateRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.VendorName,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsRecurringAdded = `-- name: NewsRecurringAdded :many
 SELECT e.id::text AS item_key, e.id::text AS row_id, e.vendor_name, e.total_paise, e.created_at::timestamptz AS at
 FROM finance.expenses e

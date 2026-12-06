@@ -386,3 +386,17 @@ WHERE r.paused_at IS NOT NULL AND r.pause_reason <> '' AND r.paused_at >= sqlc.a
                     AND n.item_key = r.id::text || '-' || floor(extract(epoch FROM r.paused_at))::bigint::text)
 ORDER BY at DESC
 LIMIT 100;
+
+-- name: NewsPurchaseOrdersLate :many
+-- Phase 12a: an ordered purchase order whose expected day has gone by (IST), from the day after it. The key holds the
+-- day, so a PO moved to a new day warns again; it stops once received, closed short or cancelled.
+SELECT (p.id::text || '-late-' || to_char(p.expected_on, 'YYYYMMDD'))::text AS item_key, p.id::text AS row_id, p.number::int AS number,
+       v.name::text AS vendor_name, ((p.expected_on + 1)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
+FROM finance.purchase_orders p JOIN finance.vendors v ON v.id = p.vendor_id
+WHERE p.state = 'ordered' AND p.expected_on < (now() AT TIME ZONE 'Asia/Kolkata')::date
+  AND ((p.expected_on + 1)::timestamp AT TIME ZONE 'Asia/Kolkata') >= sqlc.arg(since)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'po_late'
+                    AND s.item_key = p.id::text || '-late-' || to_char(p.expected_on, 'YYYYMMDD'))
+ORDER BY at DESC
+LIMIT 100;

@@ -1,0 +1,255 @@
+// Package purchases keeps purchase orders (Phase 12a): an order to a vendor for pieces of some sizes, at a price a piece
+// before GST, by an expected day, optionally filling one pre-order batch. Every action is a service method with its
+// permission and audit inside, so the MCP server (Phase 18) can call it as the screens do.
+// Plan: norave-workspace/08-strategy/tech/PHASE-12-SOURCING-PLAN.md.
+package purchases
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
+)
+
+// States of a purchase order.
+const (
+	StateDraft       = "draft"
+	StateOrdered     = "ordered"
+	StateReceived    = "received"
+	StateClosedShort = "closed_short"
+	StateCancelled   = "cancelled"
+)
+
+// Limits on what is typed.
+const (
+	maxLines    = 200
+	maxQuantity = 10000
+	// MaxPricePaise is ₹10 lakh a piece, far beyond anything NORAVÉ buys.
+	MaxPricePaise = 100_000_000
+	maxNote       = 500
+	maxReason     = 300
+)
+
+// Actor is who is asking.
+type Actor struct {
+	ID      string
+	Name    string
+	Role    string
+	Partner bool
+}
+
+// LineInput is one size on a PO as typed.
+type LineInput struct {
+	VariantID  string `json:"variant_id" validate:"max=40"`
+	Quantity   int    `json:"quantity" validate:"min=0,max=1000000"`
+	PricePaise int64  `json:"price_paise"`
+}
+
+// Input is a PO as typed. Version is the one the editor read (0 for a new one).
+type Input struct {
+	Version    int         `json:"version" validate:"min=0,max=1000000"`
+	VendorID   string      `json:"vendor_id" validate:"max=40"`
+	BatchID    string      `json:"batch_id" validate:"max=40"`
+	ExpectedOn string      `json:"expected_on" validate:"max=10"`
+	Note       string      `json:"note" validate:"max=3000"`
+	Lines      []LineInput `json:"lines" validate:"max=500"`
+}
+
+// Line is one size on a PO. PricePaise is nil for a person who may not see purchase costs.
+type Line struct {
+	VariantID   string `json:"variant_id"`
+	ProductID   string `json:"product_id"`
+	ProductName string `json:"product_name"`
+	SKU         string `json:"sku"`
+	Size        string `json:"size"`
+	Colour      string `json:"colour"`
+	Quantity    int    `json:"quantity"`
+	PricePaise  *int64 `json:"price_paise"`
+}
+
+// PO is one purchase order in full.
+type PO struct {
+	ID            string     `json:"id"`
+	Number        string     `json:"number"`
+	State         string     `json:"state"`
+	VendorID      string     `json:"vendor_id"`
+	VendorName    string     `json:"vendor_name"`
+	VendorActive  bool       `json:"vendor_active"`
+	BatchID       string     `json:"batch_id"`
+	BatchLabel    string     `json:"batch_label"`
+	ExpectedOn    string     `json:"expected_on"`
+	Late          bool       `json:"late"`
+	Note          string     `json:"note"`
+	OrderedAt     *time.Time `json:"ordered_at"`
+	OrderedByName string     `json:"ordered_by_name"`
+	EndReason     string     `json:"end_reason"`
+	EndedAt       *time.Time `json:"ended_at"`
+	EndedByName   string     `json:"ended_by_name"`
+	Version       int        `json:"version"`
+	CreatedByName string     `json:"created_by_name"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedByName string     `json:"updated_by_name"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+	Lines         []Line     `json:"lines"`
+	Pieces        int        `json:"pieces"`
+	ValuePaise    *int64     `json:"value_paise"`
+	// CanManage says the person asking may change, order and cancel it.
+	CanManage bool `json:"can_manage"`
+}
+
+// Row is one PO in the list.
+type Row struct {
+	ID         string `json:"id"`
+	Number     string `json:"number"`
+	State      string `json:"state"`
+	VendorName string `json:"vendor_name"`
+	BatchLabel string `json:"batch_label"`
+	ExpectedOn string `json:"expected_on"`
+	Late       bool   `json:"late"`
+	Lines      int    `json:"lines"`
+	Pieces     int    `json:"pieces"`
+	ValuePaise *int64 `json:"value_paise"`
+}
+
+// List is a page of POs. Amounts says whether prices are shown; CanManage whether New purchase order is offered.
+type List struct {
+	Items     []Row `json:"items"`
+	Total     int   `json:"total"`
+	Amounts   bool  `json:"amounts"`
+	CanManage bool  `json:"can_manage"`
+}
+
+// Filter is the list's settings.
+type Filter struct {
+	State    string
+	VendorID string
+	Q        string
+	Page     int
+	Size     int
+}
+
+// VendorPick is an active vendor the form picks from.
+type VendorPick struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// BatchPick is a batch a PO may fill.
+type BatchPick struct {
+	ID        string `json:"id"`
+	ProductID string `json:"product_id"`
+	Label     string `json:"label"`
+	State     string `json:"state"`
+}
+
+// SizePick is a size a PO may order.
+type SizePick struct {
+	VariantID   string `json:"variant_id"`
+	ProductID   string `json:"product_id"`
+	ProductName string `json:"product_name"`
+	SKU         string `json:"sku"`
+	Size        string `json:"size"`
+	Colour      string `json:"colour"`
+	// Orderable is false for a size archived since a draft named it: it stays on that draft but is offered nowhere else.
+	Orderable bool `json:"orderable"`
+	// StartPricePaise is the price a new line starts at (the size's last PO price, else its purchase cost), nil when none.
+	StartPricePaise *int64 `json:"start_price_paise"`
+	CostVendorID    string `json:"cost_vendor_id"`
+}
+
+// Form is what the PO sheet picks from.
+type Form struct {
+	Vendors []VendorPick `json:"vendors"`
+	Batches []BatchPick  `json:"batches"`
+	Sizes   []SizePick   `json:"sizes"`
+}
+
+// Number is a PO's number as people write it: PO-0007.
+func Number(n int32) string { return fmt.Sprintf("PO-%04d", n) }
+
+// numberOf reads "PO-0007", "po 7" or "7" as 7, or 0 when it is not a PO number.
+func numberOf(q string) int32 {
+	t := strings.TrimSpace(strings.ToUpper(q))
+	t = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(t, "PO"), "-"))
+	if t == "" || len(t) > 7 {
+		return 0
+	}
+	var n int32
+	for _, r := range t {
+		if r < '0' || r > '9' {
+			return 0
+		}
+		n = n*10 + r - '0'
+	}
+	return n
+}
+
+// today is the day in IST.
+func today(now time.Time) time.Time {
+	t := now.In(gst.IST)
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, gst.IST)
+}
+
+// late says an ordered PO's expected day has gone by.
+func late(state, expectedOn string, now time.Time) bool {
+	if state != StateOrdered || expectedOn == "" {
+		return false
+	}
+	d, err := time.ParseInLocation(time.DateOnly, expectedOn, gst.IST)
+	return err == nil && d.Before(today(now))
+}
+
+// clean checks a typed PO and returns it tidied, with the problem per field. The vendor, the batch and the sizes are
+// checked against the database in the service.
+func clean(in Input, now time.Time) (Input, map[string]string) {
+	bad := map[string]string{}
+	out := in
+	out.VendorID = strings.TrimSpace(strings.ToLower(in.VendorID))
+	out.BatchID = strings.TrimSpace(strings.ToLower(in.BatchID))
+	out.Note = strings.TrimSpace(in.Note)
+	if !auth.IsUUID(out.VendorID) {
+		bad["vendor_id"] = "Choose the vendor."
+	}
+	if out.BatchID != "" && !auth.IsUUID(out.BatchID) {
+		bad["batch_id"] = "Choose a batch from the list, or none."
+	}
+	if in.ExpectedOn != "" {
+		d, err := time.ParseInLocation(time.DateOnly, in.ExpectedOn, gst.IST)
+		switch {
+		case err != nil:
+			bad["expected_on"] = "Choose the day the maker said it will be ready."
+		case d.Before(today(now)):
+			bad["expected_on"] = "That day has gone by. Choose the day the maker says now."
+		}
+	}
+	if len([]rune(out.Note)) > maxNote {
+		bad["note"] = fmt.Sprintf("Keep it to %d letters.", maxNote)
+	}
+	switch {
+	case len(in.Lines) == 0:
+		bad["lines"] = "Add at least one size."
+	case len(in.Lines) > maxLines:
+		bad["lines"] = fmt.Sprintf("One purchase order holds up to %d sizes. Split it in two.", maxLines)
+	}
+	seen := map[string]bool{}
+	out.Lines = make([]LineInput, 0, len(in.Lines))
+	for i, l := range in.Lines {
+		id := strings.TrimSpace(strings.ToLower(l.VariantID))
+		key := fmt.Sprintf("lines.%d", i)
+		switch {
+		case !auth.IsUUID(id):
+			bad[key] = "Choose a size from the list."
+		case seen[id]:
+			bad[key] = "This size is on the order twice. Keep one line for it."
+		case l.Quantity < 1 || l.Quantity > maxQuantity:
+			bad[key] = fmt.Sprintf("Order 1 to %d pieces.", maxQuantity)
+		case l.PricePaise < 0 || l.PricePaise > MaxPricePaise:
+			bad[key] = "Give the price a piece before GST, or 0."
+		}
+		seen[id] = true
+		out.Lines = append(out.Lines, LineInput{VariantID: id, Quantity: l.Quantity, PricePaise: l.PricePaise})
+	}
+	return out, bad
+}

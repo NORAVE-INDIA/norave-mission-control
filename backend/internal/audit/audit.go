@@ -210,6 +210,11 @@ const (
 	ActionVendorChanged = "vendor.changed"
 	// ActionCostSet is a purchase cost set for one or more sizes of a product (Phase 11b).
 	ActionCostSet = "cost.set"
+	// Purchase orders (Phase 12a): made, changed while a draft, ordered from the maker, cancelled.
+	ActionPurchaseAdded     = "purchase_order.added"
+	ActionPurchaseChanged   = "purchase_order.changed"
+	ActionPurchaseOrdered   = "purchase_order.ordered"
+	ActionPurchaseCancelled = "purchase_order.cancelled"
 	// Recurring costs (Phase 11c): added, changed, paused, resumed and ended by a person, or paused by itself.
 	ActionRecurringAdded   = "recurring.added"
 	ActionRecurringChanged = "recurring.changed"
@@ -280,6 +285,7 @@ const (
 	EntityRecurring   = "recurring_cost"
 	EntitySettlement  = "settlement"
 	EntityVendor      = "vendor"
+	EntityPurchase    = "purchase_order"
 	EntityRazorpayRow = "razorpay_row"
 	EntityDelivery    = "delivery"
 	EntityInvoice     = "invoice"

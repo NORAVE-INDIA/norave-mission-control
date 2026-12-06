@@ -412,6 +412,75 @@ func (q *Queries) SearchProducts(ctx context.Context, arg SearchProductsParams) 
 	return items, nil
 }
 
+const searchPurchaseOrders = `-- name: SearchPurchaseOrders :many
+SELECT p.id::text AS id, p.number, p.state, v.name AS vendor_name, COALESCE(pr.name, '')::text AS batch_product,
+       COALESCE(b.number, 0)::int AS batch_number,
+       (SELECT COALESCE(sum(l.quantity), 0) FROM finance.purchase_order_lines l WHERE l.po_id = p.id)::int AS pieces
+FROM finance.purchase_orders p
+JOIN finance.vendors v ON v.id = p.vendor_id
+LEFT JOIN catalog.batches b ON b.id = p.batch_id
+LEFT JOIN catalog.products pr ON pr.id = b.product_id
+WHERE ($1::text <> '' AND p.number::text = ltrim($1::text, '0'))
+   OR (upper($2::text) LIKE 'PO%' AND regexp_replace(upper($2::text), '^PO[- ]*0*', '') = p.number::text)
+   OR v.name ILIKE '%' || $3::text || '%' ESCAPE '\'
+   OR word_similarity($2::text, v.name) >= 0.5
+   OR COALESCE(pr.name, '') ILIKE '%' || $3::text || '%' ESCAPE '\'
+ORDER BY p.created_at DESC
+LIMIT $4::int
+`
+
+type SearchPurchaseOrdersParams struct {
+	Digits  string `json:"digits"`
+	Q       string `json:"q"`
+	Pattern string `json:"pattern"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchPurchaseOrdersRow struct {
+	ID           string `json:"id"`
+	Number       int32  `json:"number"`
+	State        string `json:"state"`
+	VendorName   string `json:"vendor_name"`
+	BatchProduct string `json:"batch_product"`
+	BatchNumber  int32  `json:"batch_number"`
+	Pieces       int32  `json:"pieces"`
+}
+
+// Purchase orders (Phase 12a) by number (PO-0007, 7), vendor (close spellings too) or the batch's product, newest first.
+// No amounts: operations find them too.
+func (q *Queries) SearchPurchaseOrders(ctx context.Context, arg SearchPurchaseOrdersParams) ([]SearchPurchaseOrdersRow, error) {
+	rows, err := q.db.Query(ctx, searchPurchaseOrders,
+		arg.Digits,
+		arg.Q,
+		arg.Pattern,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchPurchaseOrdersRow{}
+	for rows.Next() {
+		var i SearchPurchaseOrdersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.State,
+			&i.VendorName,
+			&i.BatchProduct,
+			&i.BatchNumber,
+			&i.Pieces,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchSizeCharts = `-- name: SearchSizeCharts :many
 SELECT c.id::text AS id, c.name, c.kind,
        (SELECT count(*) FROM catalog.products p WHERE p.size_chart_id = c.id AND p.deleted_at IS NULL)::int AS products

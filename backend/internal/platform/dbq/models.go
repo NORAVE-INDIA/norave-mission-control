@@ -1383,6 +1383,35 @@ type FinancePartnerSet struct {
 	UpdatedAt *time.Time `json:"updated_at"`
 }
 
+type FinancePurchaseOrder struct {
+	ID            string      `json:"id"`
+	Number        int32       `json:"number"`
+	VendorID      string      `json:"vendor_id"`
+	BatchID       *string     `json:"batch_id"`
+	State         string      `json:"state"`
+	ExpectedOn    pgtype.Date `json:"expected_on"`
+	Note          string      `json:"note"`
+	OrderedAt     *time.Time  `json:"ordered_at"`
+	OrderedByName *string     `json:"ordered_by_name"`
+	EndReason     *string     `json:"end_reason"`
+	EndedAt       *time.Time  `json:"ended_at"`
+	EndedByName   *string     `json:"ended_by_name"`
+	Version       int32       `json:"version"`
+	CreatedBy     *string     `json:"created_by"`
+	CreatedByName string      `json:"created_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedByName string      `json:"updated_by_name"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+}
+
+type FinancePurchaseOrderLine struct {
+	PoID       string `json:"po_id"`
+	VariantID  string `json:"variant_id"`
+	Position   int32  `json:"position"`
+	Quantity   int32  `json:"quantity"`
+	PricePaise int64  `json:"price_paise"`
+}
+
 type FinanceRazorpayPayout struct {
 	ID          string    `json:"id"`
 	Mode        string    `json:"mode"`

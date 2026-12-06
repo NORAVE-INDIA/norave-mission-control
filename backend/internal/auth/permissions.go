@@ -100,6 +100,10 @@ const (
 	// only; partners with another role do not see them.
 	PermCostsView   Permission = "costs.view"
 	PermCostsManage Permission = "costs.manage"
+	// Purchase orders (Phase 12a): owners, admins, finance and operations (who deal with the makers) see them;
+	// owners, admins and finance make, order and cancel. Their amounts also need costs.view.
+	PermPurchasesView   Permission = "purchases.view"
+	PermPurchasesManage Permission = "purchases.manage"
 )
 
 // partnerPermissions is what being a partner adds to any role (Phase 9): their own money, nothing else.
@@ -126,7 +130,7 @@ var allPermissions = []Permission{
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
 	PermOrdersExport, PermSupportView, PermSupportReply, PermExpensesView, PermExpensesManage, PermPartnersManage,
-	PermVendorsView, PermVendorsManage, PermCostsView, PermCostsManage,
+	PermVendorsView, PermVendorsManage, PermCostsView, PermCostsManage, PermPurchasesView, PermPurchasesManage,
 }
 
 // adminPermissions is everything except the Vault, changing integration keys and turning on real payments,
@@ -140,6 +144,7 @@ var adminPermissions = []Permission{
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
 	PermOrdersExport, PermSupportView, PermSupportReply, PermExpensesView, PermExpensesManage, PermVendorsView, PermVendorsManage, PermCostsView, PermCostsManage,
+	PermPurchasesView, PermPurchasesManage,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the
@@ -156,7 +161,7 @@ var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMedi
 // Operations cannot edit products.
 var operationsPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermCatalogView, PermStockAdjust, PermBarcodesAssign, PermContentView, PermAmazonView,
 	PermLeadsView, PermLeadsManage, PermAnalyticsView, PermPeopleView, PermBatchesView, PermOrdersView, PermOrdersViewContact, PermOrdersFulfil,
-	PermSupportView, PermSupportReply, PermVendorsView}
+	PermSupportView, PermSupportReply, PermVendorsView, PermPurchasesView}
 
 var rolePermissions = map[string][]Permission{
 	RoleOwner:      allPermissions,
@@ -165,7 +170,7 @@ var rolePermissions = map[string][]Permission{
 	RoleOperations: operationsPermissions,
 	RoleFinance: append(staffPermissions[:len(staffPermissions):len(staffPermissions)], PermSellerView, PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
 		PermOrdersViewContact, PermMoneyView, PermOrdersExport, PermSupportView, PermExpensesView, PermExpensesManage, PermVendorsView, PermVendorsManage,
-		PermCostsView, PermCostsManage),
+		PermCostsView, PermCostsManage, PermPurchasesView, PermPurchasesManage),
 	RoleViewer: staffPermissions,
 }
 

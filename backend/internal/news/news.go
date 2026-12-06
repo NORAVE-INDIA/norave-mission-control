@@ -172,6 +172,15 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// Phase 12a: an ordered purchase order past its expected day. Loud: the maker needs a call.
+	{name: "po_late", perm: auth.PermPurchasesView, tab: "/purchase-orders", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsPurchaseOrdersLate(ctx, dbq.NewsPurchaseOrdersLateParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: fmt.Sprintf("PO-%04d from %s is late", r.Number, r.VendorName), At: r.At})
+		}
+		return out, err
+	}},
 	{name: "refund_made", perm: auth.PermMoneyView, tab: "/orders", part: "refund", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsRefundsMade(ctx, dbq.NewsRefundsMadeParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))

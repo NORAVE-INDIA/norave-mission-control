@@ -85,6 +85,16 @@ type BatchDetail struct {
 	Numbers      []BatchNumber `json:"numbers"`
 	ListPeople   int           `json:"list_people"`
 	ListUntold   int           `json:"list_untold"`
+	// PurchaseOrder is the PO that fills it (Phase 12a), or nil.
+	PurchaseOrder *BatchPO `json:"purchase_order"`
+}
+
+// BatchPO is the purchase order a batch is filled by. ID is empty for someone who may not open purchase orders: they
+// see its number only.
+type BatchPO struct {
+	ID     string `json:"id"`
+	Number string `json:"number"`
+	State  string `json:"state"`
 }
 
 func dayOf(d pgtype.Date) string {
@@ -179,6 +189,11 @@ func (d BatchDetail) ForViewer(role string, partner bool) BatchDetail {
 	if !auth.Allowed(role, partner, auth.PermCostsView) {
 		d.CostPaise = nil
 	}
+	if d.PurchaseOrder != nil && !auth.Allowed(role, partner, auth.PermPurchasesView) {
+		po := *d.PurchaseOrder
+		po.ID = ""
+		d.PurchaseOrder = &po
+	}
 	return d
 }
 
@@ -226,6 +241,13 @@ func (s *Service) GetBatch(ctx context.Context, id string) (BatchDetail, error) 
 		return BatchDetail{}, fmt.Errorf("read the product list: %w", err)
 	}
 	d.ListPeople, d.ListUntold = int(list.People), int(list.Untold)
+	po, err := s.q.PurchaseOrderOfBatch(ctx, id)
+	switch {
+	case err == nil:
+		d.PurchaseOrder = &BatchPO{ID: po.ID, Number: fmt.Sprintf("PO-%04d", po.Number), State: po.State}
+	case !noRows(err):
+		return BatchDetail{}, fmt.Errorf("read the batch's purchase order: %w", err)
+	}
 	return d, nil
 }
 

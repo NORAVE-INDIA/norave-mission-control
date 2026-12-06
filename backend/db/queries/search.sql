@@ -123,3 +123,21 @@ WHERE (v.name || ' ' || COALESCE(v.gstin, '') || ' ' || v.makes) ILIKE '%' || sq
    OR word_similarity(sqlc.arg(q)::text, v.name) >= 0.5
 ORDER BY v.active DESC, lower(v.name)
 LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchPurchaseOrders :many
+-- Purchase orders (Phase 12a) by number (PO-0007, 7), vendor (close spellings too) or the batch's product, newest first.
+-- No amounts: operations find them too.
+SELECT p.id::text AS id, p.number, p.state, v.name AS vendor_name, COALESCE(pr.name, '')::text AS batch_product,
+       COALESCE(b.number, 0)::int AS batch_number,
+       (SELECT COALESCE(sum(l.quantity), 0) FROM finance.purchase_order_lines l WHERE l.po_id = p.id)::int AS pieces
+FROM finance.purchase_orders p
+JOIN finance.vendors v ON v.id = p.vendor_id
+LEFT JOIN catalog.batches b ON b.id = p.batch_id
+LEFT JOIN catalog.products pr ON pr.id = b.product_id
+WHERE (sqlc.arg(digits)::text <> '' AND p.number::text = ltrim(sqlc.arg(digits)::text, '0'))
+   OR (upper(sqlc.arg(q)::text) LIKE 'PO%' AND regexp_replace(upper(sqlc.arg(q)::text), '^PO[- ]*0*', '') = p.number::text)
+   OR v.name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+   OR word_similarity(sqlc.arg(q)::text, v.name) >= 0.5
+   OR COALESCE(pr.name, '') ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+ORDER BY p.created_at DESC
+LIMIT sqlc.arg(lim)::int;

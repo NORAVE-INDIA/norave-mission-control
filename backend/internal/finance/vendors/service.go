@@ -144,6 +144,16 @@ func (s *Service) Get(ctx context.Context, a Actor, id string) (Vendor, error) {
 		}
 		v.Spend = &sp
 	}
+	if auth.Can(a.Role, auth.PermPurchasesView) {
+		pos, err := s.q.PurchaseOrdersOfVendor(ctx, id)
+		if err != nil {
+			return Vendor{}, fmt.Errorf("read vendor purchase orders: %w", err)
+		}
+		v.PurchaseOrders = make([]VendorPO, 0, len(pos))
+		for _, p := range pos {
+			v.PurchaseOrders = append(v.PurchaseOrders, VendorPO{ID: p.ID, Number: fmt.Sprintf("PO-%04d", p.Number), State: p.State, ExpectedOn: p.ExpectedOn, Pieces: int(p.Pieces)})
+		}
+	}
 	return v, nil
 }
 
