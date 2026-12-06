@@ -75,6 +75,10 @@ export const expenseSchema = z.object({
   shares: z.array(shareSchema),
   bills: z.array(billSchema),
   can_change: z.boolean(),
+  /** The purchase order it pays (12b2), PO-0007, and goods or extra (freight and packing); empty when none. */
+  purchase_order_id: z.string(),
+  purchase_order_number: z.string(),
+  purchase_part: z.string(),
 });
 export type Expense = z.infer<typeof expenseSchema>;
 
@@ -115,6 +119,8 @@ const listSchema = z.object({
   vendors: z.array(vendorPickSchema),
   /** Scan a bill (9e2) can read a photo now: storage and a Groq key are there. */
   scan_ready: z.boolean(),
+  /** The orders an expense may name (12b2); null for someone who does not see purchase orders. */
+  purchase_orders: z.array(z.object({ id: z.string(), number: z.string(), vendor_name: z.string() })).nullable(),
   /** Quick add (9e1): the last payees with their last category, and how the person asking paid last. */
   recent: z.object({ payees: z.array(z.object({ name: z.string(), vendor_id: z.string(), category_id: z.string() })), payment_mode: z.string() }),
   revision: z.number(),
@@ -154,6 +160,9 @@ export type ExpenseInput = {
   /** The person's own waiting bills to put on, and saved bills to take off (they are kept). */
   add_bills: string[];
   remove_bills: string[];
+  /** The order it pays and goods or extra (12b2); left out by Quick add. */
+  purchase_order_id?: string;
+  purchase_part?: string;
 };
 
 export type ExpenseFilters = { month: string; category: string; partner: string; q: string; page: number; size: number };

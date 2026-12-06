@@ -24,6 +24,7 @@ import { shareWords } from "../api/partners";
 import { PAY_MODES, type SplitPerson, amountWeights, gstOf } from "../lib/expense";
 import { creditWords } from "../lib/credit";
 import { ExpenseBills } from "./expense-bills";
+import { ExpensePurchase } from "./expense-purchase";
 import { ExpenseSplit, typedValues } from "./expense-split";
 
 type Draft = {
@@ -49,6 +50,8 @@ type Draft = {
   split_mode: SplitMode;
   typed: Record<string, string>;
   notes: string;
+  purchase_order_id: string;
+  purchase_part: "goods" | "extra";
 };
 
 const PAID_BY = [
@@ -73,6 +76,7 @@ function draftOf(x: Expense | null, list: ExpenseList): Draft {
       expense_date: todayIst(), bill_date: "", vendor_name: "", vendor_gstin: "", vendor_id: "", bill_number: "", category_id: "", description: "",
       payment_mode: "upi", paid_by: me ? "partner" : "company", paid_by_partner: me?.id ?? "", total: null, hasGst: false, gstKind: "within",
       taxable: null, cgst: null, sgst: null, igst: null, reverse_charge: false, split_mode: "shares", typed: {}, notes: "",
+      purchase_order_id: "", purchase_part: "goods",
     };
   }
   return {
@@ -80,7 +84,7 @@ function draftOf(x: Expense | null, list: ExpenseList): Draft {
     category_id: x.category_id, description: x.description, payment_mode: x.payment_mode, paid_by: x.paid_by, paid_by_partner: x.paid_by_partner,
     total: x.total_paise, hasGst: x.taxable_paise > 0 || Boolean(x.vendor_gstin || x.bill_number || x.bill_date) || gstOf(x) > 0, gstKind: x.igst_paise > 0 ? "other" : "within", taxable: x.taxable_paise || null,
     cgst: x.cgst_paise || null, sgst: x.sgst_paise || null, igst: x.igst_paise || null, reverse_charge: x.reverse_charge, split_mode: x.split_mode,
-    typed: typedOf(x), notes: x.notes,
+    typed: typedOf(x), notes: x.notes, purchase_order_id: x.purchase_order_id, purchase_part: x.purchase_part === "extra" ? "extra" : "goods",
   };
 }
 
@@ -213,6 +217,8 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther, s
       confirm_duplicate: confirm,
       add_bills: addedBills.map((b) => b.id),
       remove_bills: removedBills,
+      // Only people who see purchase orders send the order; for anyone else the expense keeps what it had.
+      ...(list.purchase_orders !== null ? { purchase_order_id: draft.purchase_order_id, purchase_part: draft.purchase_order_id ? draft.purchase_part : "" } : {}),
     };
     save.mutate(body, {
       onSuccess: () => onOpenChange(false),
@@ -223,7 +229,7 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther, s
   };
 
   // A refusal on a field the form does not show (or no field at all) is said at the top, never lost.
-  const shown = new Set(["expense_date", "category_id", "vendor_id", "vendor_name", "description", "total_paise", "payment_mode", "split", "split_mode", "notes", "bills"]);
+  const shown = new Set(["expense_date", "category_id", "vendor_id", "vendor_name", "description", "total_paise", "payment_mode", "split", "split_mode", "notes", "bills", "purchase_order_id", "purchase_part"]);
   if (draft.paid_by === "partner") shown.add("paid_by_partner");
   if (draft.hasGst) for (const f of ["vendor_gstin", "bill_number", "bill_date", "taxable_paise", ...(draft.gstKind === "within" ? ["cgst_paise", "sgst_paise"] : ["igst_paise"])]) shown.add(f);
   const general = err && !duplicate && (err.code === "PARTNERS_CHANGED" || err.code === "STALE_VERSION" || !Object.keys(fields).some((f) => shown.has(f)));
@@ -398,6 +404,20 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther, s
             </p>
           ) : null}
         </div>
+        {list.purchase_orders !== null || expense?.purchase_order_number ? (
+          <div className="border-t border-border pt-4">
+            <ExpensePurchase
+              expense={expense}
+              picks={list.purchase_orders}
+              orderId={draft.purchase_order_id}
+              part={draft.purchase_part}
+              errors={fields}
+              disabled={!editable || save.isPending}
+              onOrder={(v) => set("purchase_order_id", v)}
+              onPart={(v) => set("purchase_part", v)}
+            />
+          </div>
+        ) : null}
         <NewsPart row={expense?.id ?? ""} part="split" className="border-t border-border pt-4">
           <ExpenseSplit
             total={total}

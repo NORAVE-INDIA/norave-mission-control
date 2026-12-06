@@ -31,8 +31,8 @@ const ordered = {
   id: "p9", number: "PO-0009", state: "ordered", vendor_id: "v1", vendor_name: "Agra Leather Works", vendor_active: true, batch_id: "", batch_label: "",
   expected_on: "2026-12-24", late: false, note: "", ordered_at: "2026-12-06T06:00:00Z", ordered_by_name: "QA Finance", end_reason: "", ended_at: null,
   ended_by_name: "", version: 2, created_by_name: "QA Finance", created_at: "2026-12-06T06:00:00Z", updated_by_name: "QA Finance",
-  updated_at: "2026-12-06T06:00:00Z", pieces: 12, received: 4, value_paise: null, can_receive: true, can_manage: false,
-  lines: [{ variant_id: "s1", product_id: "h1", product_name: "Ranch Hat", sku: "HAT-M", size: "M", colour: "", quantity: 12, price_paise: null, received: 4 }],
+  updated_at: "2026-12-06T06:00:00Z", pieces: 12, received: 4, value_paise: null, money: null, can_receive: true, can_manage: false,
+  lines: [{ variant_id: "s1", product_id: "h1", product_name: "Ranch Hat", sku: "HAT-M", size: "M", colour: "", quantity: 12, price_paise: null, received: 4, landed_paise: null }],
 };
 
 describe("Purchase orders", () => {

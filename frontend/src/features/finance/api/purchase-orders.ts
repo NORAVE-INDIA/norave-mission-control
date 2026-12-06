@@ -26,6 +26,8 @@ const lineSchema = z.object({
   price_paise: z.number().nullable(),
   /** How many came in (12b1). */
   received: z.number(),
+  /** Its price a piece with the order's freight and packing in (12b2); null without purchase costs. */
+  landed_paise: z.number().nullable(),
 });
 export type POLine = z.infer<typeof lineSchema>;
 
@@ -55,6 +57,14 @@ export const poSchema = z.object({
   pieces: z.number(),
   received: z.number(),
   value_paise: z.number().nullable(),
+  /** What was paid against it (12b2); null without purchase costs. */
+  money: z
+    .object({
+      goods_paise: z.number(),
+      extras_paise: z.number(),
+      expenses: z.array(z.object({ id: z.string(), day: z.string(), vendor_name: z.string(), part: z.string(), total_paise: z.number() })),
+    })
+    .nullable(),
   /** May bring its pieces into stock: owners, admins and operations, for an order that fills no batch. */
   can_receive: z.boolean(),
   can_manage: z.boolean(),

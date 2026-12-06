@@ -88,7 +88,12 @@ function POSummary({ po }: { po: PO }) {
               </span>
               <span className="shrink-0 text-right text-sm tabular-nums">
                 {counting ? `${l.received} of ${l.quantity} in` : `${l.quantity} ${l.quantity === 1 ? "piece" : "pieces"}`}
-                {l.price_paise !== null ? <span className="block text-xs text-muted-foreground">{formatPaise(l.price_paise)} a piece</span> : null}
+                {l.price_paise !== null ? (
+                  <span className="block text-xs text-muted-foreground">
+                    {formatPaise(l.price_paise)} a piece
+                    {l.landed_paise !== null && l.landed_paise !== l.price_paise ? `, ${formatPaise(l.landed_paise)} landed` : ""}
+                  </span>
+                ) : null}
               </span>
             </li>
           ))}
@@ -99,11 +104,44 @@ function POSummary({ po }: { po: PO }) {
         </p>
         {!prices ? <p className="text-xs text-muted-foreground">Prices are shown to owners, admins and finance.</p> : null}
       </div>
+      {po.money ? <POMoney po={po} money={po.money} /> : null}
       <p className="text-xs text-muted-foreground">
         Made by {po.created_by_name}
         {po.updated_by_name && po.version > 1 ? `, last changed by ${po.updated_by_name}` : ""}.
       </p>
     </div>
+  );
+}
+
+/** What was paid against an order (12b2): the goods against its value, freight and packing, and each expense. */
+function POMoney({ po, money }: { po: PO; money: NonNullable<PO["money"]> }) {
+  return (
+    <section aria-labelledby="po-money" className="grid gap-2 border-t border-border pt-4">
+      <h3 id="po-money" className="text-xs tracking-[0.2em] text-muted-foreground uppercase">
+        Paid
+      </h3>
+      <p className="text-sm tabular-nums">
+        {formatPaise(money.goods_paise)} for the goods, of {formatPaise(po.value_paise ?? 0)}
+        {money.extras_paise > 0 ? `, ${formatPaise(money.extras_paise)} freight and packing before GST` : ""}
+      </p>
+      {money.expenses.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No expense names this order yet. Choose it on an expense under Purchase order it pays.</p>
+      ) : (
+        <ul aria-label="Expenses that pay this order" className="grid">
+          {money.expenses.map((e) => (
+            <li key={e.id} className="border-b border-border last:border-b-0">
+              <Link href={`/expenses?expense=${encodeURIComponent(e.id)}`} className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm hover:underline">
+                <span className="min-w-0 truncate">
+                  {dayLabel(e.day)}, {e.vendor_name}, {e.part === "extra" ? "freight and packing" : "goods"}
+                </span>
+                <span className="shrink-0 tabular-nums">{formatPaise(e.total_paise)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {money.extras_paise > 0 ? <p className="text-xs text-muted-foreground">Landed is the price a piece with freight and packing spread in by value, over the pieces in.</p> : null}
+    </section>
   );
 }
 

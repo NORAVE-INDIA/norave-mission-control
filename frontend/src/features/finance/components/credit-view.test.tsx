@@ -21,7 +21,7 @@ const expense = (credit: Record<string, unknown>) => ({
   paid_by_partner: "", paid_by_name: "", taxable_paise: 100000, cgst_paise: 9000, sgst_paise: 9000, igst_paise: 0, cess_paise: 0, total_paise: 118000,
   place_of_supply: "", reverse_charge: false, input_credit: "eligible", credit, split_mode: "shares", partner_revision: 1, notes: "", version: 1,
   created_by_name: "QA Finance", created_at: "2026-10-20T06:00:00Z", updated_by_name: "QA Finance", updated_at: "2026-10-20T06:00:00Z",
-  shares: [], bills: [], can_change: true,
+  shares: [], bills: [], can_change: true, purchase_order_id: "", purchase_order_number: "", purchase_part: "",
 });
 
 function show(onOpen = vi.fn()) {

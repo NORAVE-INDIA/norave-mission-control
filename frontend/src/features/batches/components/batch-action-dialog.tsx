@@ -102,7 +102,7 @@ function GoAhead({ batch, onClose, onDone }: Props) {
     handleSubmit,
     setError,
     formState: { errors },
-  } = useForm<z.infer<typeof goAheadSchema>>({ resolver: zodResolver(goAheadSchema), defaultValues: { maker_name: batch.maker_name || (batch.purchase_order?.vendor_name ?? ""), cost_paise: batch.cost_paise } });
+  } = useForm<z.infer<typeof goAheadSchema>>({ resolver: zodResolver(goAheadSchema), defaultValues: { maker_name: batch.maker_name || (batch.purchase_order?.vendor_name ?? ""), cost_paise: batch.purchase_order ? null : batch.cost_paise } });
   const submit = handleSubmit((v) =>
     run.mutate({ action: "go_ahead", body: v }, { onSuccess: () => onDone(`${batch.label} is being made.`), onError: (e) => showApiError(e, setError, ["maker_name", "cost_paise"]) }),
   );
@@ -122,9 +122,13 @@ function GoAhead({ batch, onClose, onDone }: Props) {
         <FormField id={makerId} label="Maker" error={errors.maker_name?.message}>
           <Input {...fieldProps(makerId, errors.maker_name?.message)} {...register("maker_name")} autoComplete="off" autoFocus className="h-11 text-base sm:h-9 sm:text-sm" />
         </FormField>
-        <FormField id={costId} label="What the batch costs (optional)" error={errors.cost_paise?.message}>
-          <Controller control={control} name="cost_paise" render={({ field }) => <PriceInput id={costId} value={field.value} onChange={field.onChange} />} />
-        </FormField>
+        {batch.purchase_order ? (
+          <p className="text-sm text-muted-foreground">The batch costs what {batch.purchase_order.number} does.</p>
+        ) : (
+          <FormField id={costId} label="What the batch costs (optional)" error={errors.cost_paise?.message}>
+            <Controller control={control} name="cost_paise" render={({ field }) => <PriceInput id={costId} value={field.value} onChange={field.onChange} />} />
+          </FormField>
+        )}
       </fieldset>
     </FormModal>
   );
