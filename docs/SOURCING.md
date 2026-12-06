@@ -33,6 +33,14 @@ Permissions `purchases.view` (owner, admin, finance, operations) and `purchases.
 - Tests: `internal/app/purchases_http_test.go` (roles, prices hidden, start prices, versions, ordering and the recheck, the trigger, a switched off vendor, batches, the late dot, search, cancel, audit), `internal/finance/purchases/types_test.go`, `internal/auth/permissions_test.go`, `internal/news/news_test.go`, `purchase-orders-view.test.tsx`.
 - Blinking Dot: `po_late` (`docs/BLINKING-DOT.md`). Search: purchase orders (`docs/SEARCH.md`).
 
+## 12b1 Receiving (built 6 Dec 2026)
+
+- **Receive pieces** on an ordered order (owners, admins and operations: whoever brings stock in): count what came in per size (it starts at what is still to come); it goes into stock as ready to ship, a restock movement per size noted "Received on PO-0007", with a receipt row against the order, all in one save. Part or all; each size shows "6 of 10 in". More than ordered asks first ("Take them in anyway"). A save sent again (its answer lost) adds nothing; a changed count under the same save, or a count already used on another order or a Stock in, is refused in plain words. Once every size is in, the order is Received. An archived size takes no stock in (take it off the count).
+- **Close short** (owners, admins, finance), with a reason, when the rest is not coming: what came in stays, the order is no longer late. Cancel is only before any piece is in.
+- **A batch's order** is never received or closed by hand: Go ahead on the batch sends a draft order to the maker (after the same checks as Order: the vendor on, every size still sold; a ready day gone by becomes the batch's dispatch day), and Arrived records the good pieces against it and marks it Received; a draft made after Go ahead is sent and received at arrival. The Go ahead form fills the maker from the order's vendor. The order keeps its own ordered and received rows in the audit log.
+- **Locks:** a batch, then its order, then sizes in one fixed order; Receive takes the order, then sizes in the same fixed order, so two saves never wait on each other.
+- **Code:** migration `00076_purchase_receipts.sql` (`finance.purchase_order_receipts`, append only, tied to the order's line, unique per save key and per batch); `internal/finance/purchases/states.go` (Order, Cancel, CloseShort, Receive); `catalog.ReceiveIn` (`internal/catalog/stock.go`); `internal/catalog/batch_po.go`; routes `POST /v1/purchase-orders/{id}/receive` (key, lines, over) and `/close-short`; screens `po-receive.tsx`, `po-sheet.tsx`. Audit `purchase_order.received`, `.closed_short`. Tests: `TestPurchaseReceivingHTTP`, `purchase-orders-view.test.tsx`.
+
 ## Next
 
-12b receiving and landed cost, 12c running low, 12d BIS licences, 12e the team board.
+12b2 money on an order (linked expenses) and landed cost, 12c running low, 12d BIS licences, 12e the team board.
