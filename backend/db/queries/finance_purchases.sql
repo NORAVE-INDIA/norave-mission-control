@@ -97,12 +97,12 @@ WHERE id = sqlc.arg(id)::uuid AND version = sqlc.arg(version)::int AND state IN 
 
 -- name: PurchaseSizes :many
 -- Every size a PO may order (active sizes of products not deleted or archived, plus the ones asked for by id, such as a
--- draft's own lines since archived), with the price a new line starts at: the size's last PO price, else its purchase
+-- draft's own lines since archived), with the price a new line starts at: the size's last price on an order sent to a maker, else its purchase
 -- cost now (11b), else -1; and the vendor of that cost.
 SELECT vr.id::text AS variant_id, vr.product_id::text AS product_id, pr.name AS product_name, vr.sku, vr.size, vr.colour,
        (vr.status = 'active' AND pr.status <> 'archived')::boolean AS orderable,
        COALESCE((SELECT l.price_paise FROM finance.purchase_order_lines l JOIN finance.purchase_orders p ON p.id = l.po_id
-                 WHERE l.variant_id = vr.id AND p.state <> 'cancelled' ORDER BY p.created_at DESC LIMIT 1),
+                 WHERE l.variant_id = vr.id AND p.state IN ('ordered', 'received', 'closed_short') ORDER BY p.created_at DESC LIMIT 1),
                 (SELECT c.cost_paise FROM finance.variant_costs c WHERE c.variant_id = vr.id AND c.ends_on IS NULL AND c.replaced_at IS NULL),
                 -1)::bigint AS start_price,
        COALESCE((SELECT c.vendor_id::text FROM finance.variant_costs c WHERE c.variant_id = vr.id AND c.ends_on IS NULL AND c.replaced_at IS NULL), '')::text AS cost_vendor_id
@@ -145,7 +145,7 @@ LIMIT 50;
 
 -- name: PurchaseOrderOfBatch :one
 -- The live PO a batch names on its page, with its vendor (Go ahead takes the maker from it).
-SELECT p.id::text AS id, p.number, p.state, v.name AS vendor_name,
+SELECT p.id::text AS id, p.number, p.state, v.name AS vendor_name, v.id::text AS vendor_id,
        (SELECT COALESCE(sum(l.quantity::bigint * l.price_paise), 0) FROM finance.purchase_order_lines l WHERE l.po_id = p.id)::bigint AS value_paise
 FROM finance.purchase_orders p
 JOIN finance.vendors v ON v.id = p.vendor_id
@@ -230,8 +230,8 @@ WITH low AS (
 ), maker AS (
   SELECT low.*,
          -- A draft left lying about never picks the maker; a switched off one falls back to the cost's maker.
-         COALESCE((SELECT o.vendor_id FROM finance.purchase_order_lines l JOIN finance.purchase_orders o ON o.id = l.po_id
-                   JOIN finance.vendors ov ON ov.id = o.vendor_id AND ov.active
+         COALESCE((SELECT CASE WHEN ov.active THEN o.vendor_id END
+                   FROM finance.purchase_order_lines l JOIN finance.purchase_orders o ON o.id = l.po_id JOIN finance.vendors ov ON ov.id = o.vendor_id
                    WHERE l.variant_id = low.id AND o.state IN ('ordered', 'received', 'closed_short') ORDER BY o.created_at DESC LIMIT 1),
                   (SELECT c.vendor_id FROM finance.variant_costs c JOIN finance.vendors cv ON cv.id = c.vendor_id AND cv.active
                    WHERE c.variant_id = low.id AND c.ends_on IS NULL AND c.replaced_at IS NULL)) AS vendor_id
@@ -241,7 +241,10 @@ SELECT m.id::text AS variant_id, m.product_id::text AS product_id, p.name AS pro
        m.line::int AS line, m.available,
        greatest(COALESCE((SELECT -sum(sm.delta) FROM catalog.stock_movements sm
                           WHERE sm.variant_id = m.id AND sm.created_at >= now() - interval '30 days'
-                            AND (sm.reason = 'sale' OR (sm.reason IN ('restock', 'return') AND sm.reservation_id IS NOT NULL))), 0), 0)::int AS sold_30,
+                            AND (sm.reason = 'sale' OR (sm.reason IN ('restock', 'return') AND EXISTS (
+                              -- only what undoes a sale inside the same 30 days
+                              SELECT 1 FROM catalog.stock_movements s2 WHERE s2.reservation_id = sm.reservation_id AND s2.reason = 'sale'
+                                AND s2.created_at >= now() - interval '30 days')))), 0), 0)::int AS sold_30,
        COALESCE((SELECT sum(greatest(l.quantity - COALESCE((SELECT sum(r.quantity) FROM finance.purchase_order_receipts r
                                                             WHERE r.po_id = l.po_id AND r.variant_id = l.variant_id), 0), 0))
                  FROM finance.purchase_order_lines l JOIN finance.purchase_orders o ON o.id = l.po_id
@@ -255,5 +258,5 @@ FROM maker m
 JOIN catalog.products p ON p.id = m.product_id
 LEFT JOIN finance.vendors vd ON vd.id = m.vendor_id AND vd.active
 -- One maker's sizes together, the sizes without one last. shortcut: at most 500 sizes; a few dozen are ever low.
-ORDER BY (vd.id IS NULL), vd.name, p.name, m.position, m.sku
+ORDER BY (vd.id IS NULL), vd.name, vd.id, p.name, m.position, m.sku
 LIMIT 500;

@@ -124,6 +124,68 @@ func (q *Queries) NewsAmazonDifferences(ctx context.Context, arg NewsAmazonDiffe
 	return items, nil
 }
 
+const newsBISExpiry = `-- name: NewsBISExpiry :many
+SELECT x.item_key::text AS item_key, x.vendor_id::text AS row_id, x.number::text AS number, x.vendor_name::text AS vendor_name,
+       x.ended::boolean AS ended, x.at::timestamptz AS at
+FROM (
+  SELECT l.id::text || '-' || CASE WHEN l.valid_until < today.d THEN 'ended' ELSE 'ending' END || '-' || to_char(l.valid_until, 'YYYYMMDD') AS item_key,
+         l.vendor_id, l.number, v.name AS vendor_name, l.valid_until < today.d AS ended,
+         ((CASE WHEN l.valid_until < today.d THEN l.valid_until + 1 ELSE l.valid_until - 30 END)::timestamp AT TIME ZONE 'Asia/Kolkata') AS at
+  FROM finance.vendor_licences l
+  JOIN finance.vendors v ON v.id = l.vendor_id
+  CROSS JOIN (SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date AS d) today
+  WHERE l.removed_at IS NULL AND l.valid_until - 30 <= today.d
+) x
+WHERE x.at >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'bis_expiry' AND s.item_key = x.item_key)
+ORDER BY x.at DESC
+LIMIT 100
+`
+
+type NewsBISExpiryParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsBISExpiryRow struct {
+	ItemKey    string    `json:"item_key"`
+	RowID      string    `json:"row_id"`
+	Number     string    `json:"number"`
+	VendorName string    `json:"vendor_name"`
+	Ended      bool      `json:"ended"`
+	At         time.Time `json:"at"`
+}
+
+// Phase 12d: a BIS licence entering its last 30 days (from the day 30 days before its end), and again once it has ended
+// (the day after). The key holds the stage and the end day, so a new end day warns again; a removed one stops.
+func (q *Queries) NewsBISExpiry(ctx context.Context, arg NewsBISExpiryParams) ([]NewsBISExpiryRow, error) {
+	rows, err := q.db.Query(ctx, newsBISExpiry, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsBISExpiryRow{}
+	for rows.Next() {
+		var i NewsBISExpiryRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.VendorName,
+			&i.Ended,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsBatchClock = `-- name: NewsBatchClock :many
 SELECT (b.id::text || '-clock-' || to_char(b.dispatch_by, 'YYYYMMDD'))::text AS item_key, b.id::text AS row_id, p.name::text AS product, b.number::int AS number,
        ((b.dispatch_by - 3)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at

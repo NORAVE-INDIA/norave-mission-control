@@ -120,32 +120,40 @@ func (q *Queries) InsertVendor(ctx context.Context, arg InsertVendorParams) (str
 const listVendors = `-- name: ListVendors :many
 
 SELECT v.id::text AS id, v.name, COALESCE(v.gstin, '')::text AS gstin, v.makes, v.phone, v.active,
-       count(*) OVER ()::int AS total
+       count(*) OVER ()::int AS total,
+       -- BIS (12d): the last day a licence in force today runs to ('' when none), and whether one has ended.
+       COALESCE((SELECT to_char(max(l.valid_until), 'YYYY-MM-DD') FROM finance.vendor_licences l
+                 WHERE l.vendor_id = v.id AND l.removed_at IS NULL AND l.valid_from <= $1::date AND l.valid_until >= $1::date), '')::text AS bis_until,
+       EXISTS (SELECT 1 FROM finance.vendor_licences l
+               WHERE l.vendor_id = v.id AND l.removed_at IS NULL AND l.valid_until < $1::date)::boolean AS bis_ended
 FROM finance.vendors v
-WHERE ($1::boolean IS NULL OR v.active = $1::boolean)
-  AND ($2::text = ''
-       OR (v.name || ' ' || COALESCE(v.gstin, '') || ' ' || v.makes) ILIKE '%' || $3::text || '%' ESCAPE '\'
-       OR word_similarity($2::text, v.name) >= 0.5)
+WHERE ($2::boolean IS NULL OR v.active = $2::boolean)
+  AND ($3::text = ''
+       OR (v.name || ' ' || COALESCE(v.gstin, '') || ' ' || v.makes) ILIKE '%' || $4::text || '%' ESCAPE '\'
+       OR word_similarity($3::text, v.name) >= 0.5)
 ORDER BY v.active DESC, lower(v.name)
-LIMIT $5::int OFFSET $4::int
+LIMIT $6::int OFFSET $5::int
 `
 
 type ListVendorsParams struct {
-	Active  *bool  `json:"active"`
-	Q       string `json:"q"`
-	Pattern string `json:"pattern"`
-	Off     int32  `json:"off"`
-	Lim     int32  `json:"lim"`
+	Today   pgtype.Date `json:"today"`
+	Active  *bool       `json:"active"`
+	Q       string      `json:"q"`
+	Pattern string      `json:"pattern"`
+	Off     int32       `json:"off"`
+	Lim     int32       `json:"lim"`
 }
 
 type ListVendorsRow struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Gstin  string `json:"gstin"`
-	Makes  string `json:"makes"`
-	Phone  string `json:"phone"`
-	Active bool   `json:"active"`
-	Total  int32  `json:"total"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Gstin    string `json:"gstin"`
+	Makes    string `json:"makes"`
+	Phone    string `json:"phone"`
+	Active   bool   `json:"active"`
+	Total    int32  `json:"total"`
+	BisUntil string `json:"bis_until"`
+	BisEnded bool   `json:"bis_ended"`
 }
 
 // Vendors (Phase 11, step 11a): the people and companies NORAVÉ buys from or pays. Switched off, never removed.
@@ -153,6 +161,7 @@ type ListVendorsRow struct {
 // Vendors by name, active first, by a search (name, GSTIN, what they make; close spellings too) and active or not.
 func (q *Queries) ListVendors(ctx context.Context, arg ListVendorsParams) ([]ListVendorsRow, error) {
 	rows, err := q.db.Query(ctx, listVendors,
+		arg.Today,
 		arg.Active,
 		arg.Q,
 		arg.Pattern,
@@ -174,6 +183,8 @@ func (q *Queries) ListVendors(ctx context.Context, arg ListVendorsParams) ([]Lis
 			&i.Phone,
 			&i.Active,
 			&i.Total,
+			&i.BisUntil,
+			&i.BisEnded,
 		); err != nil {
 			return nil, err
 		}

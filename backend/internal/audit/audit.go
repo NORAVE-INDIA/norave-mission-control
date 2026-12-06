@@ -208,6 +208,10 @@ const (
 	// Vendors (Phase 11a): added (by hand or from a lead) and changed; never removed.
 	ActionVendorAdded   = "vendor.added"
 	ActionVendorChanged = "vendor.changed"
+	// BIS licences on a vendor (12d): added, changed and removed (a removed one stays in the record).
+	ActionLicenceAdded   = "vendor_licence.added"
+	ActionLicenceChanged = "vendor_licence.changed"
+	ActionLicenceRemoved = "vendor_licence.removed"
 	// ActionCostSet is a purchase cost set for one or more sizes of a product (Phase 11b).
 	ActionCostSet = "cost.set"
 	// Purchase orders (Phase 12a): made, changed while a draft, ordered from the maker, cancelled.

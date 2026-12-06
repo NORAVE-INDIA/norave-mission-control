@@ -15,6 +15,8 @@ import (
 type stateBody struct {
 	Version int    `json:"version" validate:"min=0,max=1000000"`
 	Reason  string `json:"reason" validate:"max=2000"`
+	// BISOk confirms ordering footwear from a maker with no BIS licence in force (12d), after being asked.
+	BISOk bool `json:"bis_ok"`
 }
 
 // Routes registers purchase orders: owners, admins, finance and operations see them; owners, admins and finance make,
@@ -77,7 +79,7 @@ func Routes(r chi.Router, s *Service) {
 		}
 	}
 	manage.Post("/purchase-orders/{id}/order", act(func(ctx context.Context, a Actor, id string, in stateBody) (PO, error) {
-		return s.Order(ctx, a, id, in.Version)
+		return s.Order(ctx, a, id, in.Version, in.BISOk)
 	}))
 	manage.Post("/purchase-orders/{id}/cancel", act(func(ctx context.Context, a Actor, id string, in stateBody) (PO, error) {
 		return s.Cancel(ctx, a, id, in.Version, in.Reason)

@@ -98,6 +98,8 @@ type BatchPO struct {
 	State  string `json:"state"`
 	// VendorName fills Go ahead's maker.
 	VendorName string `json:"vendor_name"`
+	// BIS is the maker's BIS line (12d), for people who see purchase orders.
+	BIS *BIS `json:"bis"`
 }
 
 func dayOf(d pgtype.Date) string {
@@ -194,7 +196,7 @@ func (d BatchDetail) ForViewer(role string, partner bool) BatchDetail {
 	}
 	if d.PurchaseOrder != nil && !auth.Allowed(role, partner, auth.PermPurchasesView) {
 		po := *d.PurchaseOrder
-		po.ID = ""
+		po.ID, po.BIS = "", nil
 		d.PurchaseOrder = &po
 	}
 	return d
@@ -248,6 +250,9 @@ func (s *Service) GetBatch(ctx context.Context, id string) (BatchDetail, error) 
 	switch {
 	case err == nil:
 		d.PurchaseOrder = &BatchPO{ID: po.ID, Number: fmt.Sprintf("PO-%04d", po.Number), State: po.State, VendorName: po.VendorName}
+		if d.PurchaseOrder.BIS, err = VendorBIS(ctx, s.q, po.VendorID, s.now()); err != nil {
+			return BatchDetail{}, err
+		}
 		// A batch with an order costs what the order does (12b2); ForViewer hides it as it hides any batch cost.
 		v := po.ValuePaise
 		d.CostPaise = &v
@@ -385,6 +390,8 @@ func (s *Service) CloseBatch(ctx context.Context, actor Actor, id string, versio
 type GoAheadInput struct {
 	MakerName string `json:"maker_name"`
 	CostPaise *int64 `json:"cost_paise"`
+	// BISOk confirms ordering footwear from a maker with no BIS licence in force (12d), after being asked.
+	BISOk bool `json:"bis_ok"`
 }
 
 // GoAhead records that the maker starts the batch. Reservations close if they were still open.
@@ -417,11 +424,20 @@ func (s *Service) GoAhead(ctx context.Context, actor Actor, id string, version i
 		if err != nil || n == 0 {
 			return n, nil, nil, err
 		}
-		// Its purchase order goes to the maker with it (12b1).
-		number, err := orderBatchPO(ctx, q, actor, po, b.DispatchBy, true)
+		// Its purchase order goes to the maker with it (12b1), asking first when it is footwear with no BIS licence (12d).
+		withoutBIS := false
+		if po != nil && po.State == "draft" {
+			if withoutBIS, err = BISAsk(ctx, q, po.ID, s.now(), in.BISOk); err != nil {
+				return 0, nil, nil, err
+			}
+		}
+		number, err := orderBatchPO(ctx, q, actor, po, b.DispatchBy, true, withoutBIS)
 		after := map[string]any{"state": BatchBeingMade, "maker": maker, "cost_paise": in.CostPaise}
 		if number != "" {
 			after["purchase_order"] = number
+		}
+		if withoutBIS {
+			after["without_bis"] = true
 		}
 		return n, map[string]any{"state": b.State}, after, err
 	})

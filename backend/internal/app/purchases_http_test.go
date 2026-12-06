@@ -15,9 +15,11 @@ import (
 func TestPurchaseOrdersHTTP(t *testing.T) {
 	c := newCatEnv(t)
 	hat := c.newProduct("po hat", c.skuPrefix("POH"))
+	c.e.exec(`UPDATE catalog.products SET hsn_code = '6505' WHERE id = $1::uuid`, hat) // not footwear, so ordering never asks about BIS (12d)
 	c.generate(hat, []string{"M", "L"}, nil)
 	ids, _ := c.variantIDs(hat)
 	belt := c.newProduct("po belt", c.skuPrefix("POB"))
+	c.e.exec(`UPDATE catalog.products SET hsn_code = '4203' WHERE id = $1::uuid`, belt) // not footwear, so ordering never asks about BIS (12d)
 	c.generate(belt, []string{"32"}, nil)
 	beltIDs, _ := c.variantIDs(belt)
 
@@ -75,8 +77,8 @@ func TestPurchaseOrdersHTTP(t *testing.T) {
 	if made.json["state"] != "draft" || !strings.HasPrefix(made.str("number"), "PO-") || made.json["value_paise"] != float64(24*50000+12*48000) || made.json["pieces"] != 36.0 || made.json["note"] != "first run" {
 		t.Fatalf("the draft: %s", made.body)
 	}
-	if start(ids[0]) != 50000.0 {
-		t.Errorf("a new line now starts at the last PO price: %v", start(ids[0]))
+	if start(ids[0]) != 52000.0 {
+		t.Errorf("a draft never sets where a new line starts: %v", start(ids[0]))
 	}
 	asOps := c.ops.b.get("/v1/purchase-orders/" + po)
 	mustCode(t, "operations read it", asOps, 200, "")
@@ -109,6 +111,9 @@ func TestPurchaseOrdersHTTP(t *testing.T) {
 	mustCode(t, "order it", ordered, 200, "")
 	if ordered.json["state"] != "ordered" || ordered.json["ordered_by_name"] == "" {
 		t.Errorf("ordered: %s", ordered.body)
+	}
+	if start(ids[0]) != 50000.0 {
+		t.Errorf("a new line starts at the last price sent to a maker: %v", start(ids[0]))
 	}
 	mustCode(t, "an ordered PO does not change", c.finance.b.put("/v1/purchase-orders/"+po, map[string]any{"version": 3, "vendor_id": vid, "lines": lines(1, 1)}), 409, "NOT_DRAFT")
 	if _, err := c.e.pool.Exec(context.Background(), `UPDATE finance.purchase_order_lines SET quantity = 1 WHERE po_id = $1::uuid`, po); err == nil || !strings.Contains(err.Error(), "PO_LINES_FIXED") {
@@ -198,6 +203,7 @@ func TestPurchaseOrdersHTTP(t *testing.T) {
 func TestPurchaseReceivingHTTP(t *testing.T) {
 	c := newCatEnv(t)
 	hat := c.newProduct("rcv hat", c.skuPrefix("RCV"))
+	c.e.exec(`UPDATE catalog.products SET hsn_code = '6505' WHERE id = $1::uuid`, hat) // not footwear, so ordering never asks about BIS (12d)
 	c.generate(hat, []string{"M", "L"}, nil)
 	ids, _ := c.variantIDs(hat)
 	vendor := c.finance.b.post("/v1/vendors", map[string]any{"name": c.name("Receiving Tannery")})
@@ -312,6 +318,7 @@ func TestPurchaseReceivingHTTP(t *testing.T) {
 func TestPurchaseMoneyHTTP(t *testing.T) {
 	c := newCatEnv(t)
 	hat := c.newProduct("money hat", c.skuPrefix("MNY"))
+	c.e.exec(`UPDATE catalog.products SET hsn_code = '6505' WHERE id = $1::uuid`, hat) // not footwear, so ordering never asks about BIS (12d)
 	c.generate(hat, []string{"M", "L"}, nil)
 	ids, _ := c.variantIDs(hat)
 	vendor := c.finance.b.post("/v1/vendors", map[string]any{"name": c.name("Money Tannery")})
@@ -439,6 +446,7 @@ func TestPurchaseMoneyHTTP(t *testing.T) {
 func TestRunningLowHTTP(t *testing.T) {
 	c := newCatEnv(t)
 	belt := c.newProduct("low belt", c.skuPrefix("LOW"))
+	c.e.exec(`UPDATE catalog.products SET hsn_code = '4203' WHERE id = $1::uuid`, belt) // not footwear, so ordering never asks about BIS (12d)
 	c.generate(belt, []string{"30", "32"}, nil)
 	ids, _ := c.variantIDs(belt)
 	vendor := c.finance.b.post("/v1/vendors", map[string]any{"name": c.name("Low Tannery")})

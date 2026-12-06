@@ -20,8 +20,9 @@ import (
 // What happens to a purchase order after it is made: ordered, pieces received, closed short or cancelled (12a, 12b1).
 
 // Order sends a draft to the maker: its lines are fixed from then on. It needs the day the maker said it will be ready.
-func (s *Service) Order(ctx context.Context, a Actor, id string, version int) (PO, error) {
-	return s.change(ctx, a, id, version, audit.ActionPurchaseOrdered, func(q *dbq.Queries, p PO) error {
+// Footwear from a maker with no BIS licence in force today asks first (12d): bisOK confirms it, and the audit row says so.
+func (s *Service) Order(ctx context.Context, a Actor, id string, version int, bisOK bool) (PO, error) {
+	return s.change(ctx, a, id, version, audit.ActionPurchaseOrdered, func(q *dbq.Queries, p PO, note map[string]any) error {
 		switch {
 		case p.State != StateDraft:
 			return problem(http.StatusConflict, "NOT_DRAFT", "This purchase order was already sent to the maker.", nil)
@@ -42,6 +43,13 @@ func (s *Service) Order(ctx context.Context, a Actor, id string, version int) (P
 		if err := s.check(ctx, q, in, &PO{ID: p.ID}); err != nil {
 			return err
 		}
+		without, err := catalog.BISAsk(ctx, q, id, s.now(), bisOK)
+		if err != nil {
+			return err
+		}
+		if without {
+			note["without_bis"] = true
+		}
 		n, err := q.OrderPurchaseOrder(ctx, dbq.OrderPurchaseOrderParams{ID: id, Version: int32(version), ByName: a.Name}) //nolint:gosec // a version is small
 		if err == nil && n == 0 {
 			return errStale
@@ -59,7 +67,7 @@ func (s *Service) Cancel(ctx context.Context, a Actor, id string, version int, r
 	if n := len([]rune(reason)); n == 0 || n > maxReason {
 		return PO{}, fieldsProblem(map[string]string{"reason": "Say in a few words why it is cancelled."})
 	}
-	return s.change(ctx, a, id, version, audit.ActionPurchaseCancelled, func(q *dbq.Queries, p PO) error {
+	return s.change(ctx, a, id, version, audit.ActionPurchaseCancelled, func(q *dbq.Queries, p PO, _ map[string]any) error {
 		if p.State != StateDraft && p.State != StateOrdered {
 			return problem(http.StatusConflict, "ENDED", "This purchase order has already ended.", nil)
 		}
@@ -75,7 +83,7 @@ func (s *Service) Cancel(ctx context.Context, a Actor, id string, version int, r
 }
 
 // change runs one state change on a locked PO at the version the person read, with its audit row.
-func (s *Service) change(ctx context.Context, a Actor, id string, version int, action string, do func(q *dbq.Queries, p PO) error) (PO, error) {
+func (s *Service) change(ctx context.Context, a Actor, id string, version int, action string, do func(q *dbq.Queries, p PO, note map[string]any) error) (PO, error) {
 	if !mayManage(a) {
 		return PO{}, errNoManage
 	}
@@ -99,7 +107,9 @@ func (s *Service) change(ctx context.Context, a Actor, id string, version int, a
 		if err != nil {
 			return err
 		}
-		if err := do(q, before); err != nil {
+		// What the action adds to its audit row, such as ordering without a BIS licence.
+		note := map[string]any{}
+		if err := do(q, before, note); err != nil {
 			return err
 		}
 		after, err := s.read(ctx, q, a, id)
@@ -107,8 +117,12 @@ func (s *Service) change(ctx context.Context, a Actor, id string, version int, a
 			return err
 		}
 		number = after.Number
+		row := auditOf(after)
+		for k, v := range note {
+			row[k] = v
+		}
 		return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: action, Entity: audit.EntityPurchase, EntityID: id,
-			Before: map[string]any{"state": before.State}, After: auditOf(after)})
+			Before: map[string]any{"state": before.State}, After: row})
 	})
 	if err != nil {
 		return PO{}, err
@@ -127,7 +141,7 @@ func (s *Service) CloseShort(ctx context.Context, a Actor, id string, version in
 	if n := len([]rune(reason)); n == 0 || n > maxReason {
 		return PO{}, fieldsProblem(map[string]string{"reason": "Say in a few words why the rest is not coming."})
 	}
-	return s.change(ctx, a, id, version, audit.ActionPurchaseClosed, func(q *dbq.Queries, p PO) error {
+	return s.change(ctx, a, id, version, audit.ActionPurchaseClosed, func(q *dbq.Queries, p PO, _ map[string]any) error {
 		if p.State != StateOrdered {
 			return problem(http.StatusConflict, "NOT_ORDERED", "Only an ordered purchase order is closed short.", nil)
 		}

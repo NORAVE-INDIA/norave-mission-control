@@ -181,6 +181,20 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// Phase 12d: a maker's BIS licence in its last 30 days, and again once ended. Loud: footwear cannot be ordered
+	// from that maker without asking once it has ended.
+	{name: "bis_expiry", perm: auth.PermVendorsManage, tab: "/vendors", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsBISExpiry(ctx, dbq.NewsBISExpiryParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			line := "BIS licence " + r.Number + " of " + r.VendorName + " ends within 30 days"
+			if r.Ended {
+				line = "BIS licence " + r.Number + " of " + r.VendorName + " has ended"
+			}
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
+		}
+		return out, err
+	}},
 	{name: "refund_made", perm: auth.PermMoneyView, tab: "/orders", part: "refund", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsRefundsMade(ctx, dbq.NewsRefundsMadeParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))

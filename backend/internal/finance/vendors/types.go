@@ -51,6 +51,8 @@ type Line struct {
 	Makes  string `json:"makes"`
 	Phone  string `json:"phone"`
 	Active bool   `json:"active"`
+	// BIS is its BIS line (12d), nil for someone who does not see purchase orders.
+	BIS *BIS `json:"bis"`
 }
 
 // List is a page of vendors.
@@ -107,6 +109,10 @@ type Vendor struct {
 	PurchaseOrders []VendorPO `json:"purchase_orders"`
 	// CanChange says whether the person asking may edit it.
 	CanChange bool `json:"can_change"`
+	// Licences are its BIS licences kept (12d) and BIS its line today; nil for someone who does not see purchase orders.
+	Licences          []Licence `json:"licences"`
+	BIS               *BIS      `json:"bis"`
+	CanChangeLicences bool      `json:"can_change_licences"`
 }
 
 func tooLong(s string, limit int) bool { return len([]rune(s)) > limit }

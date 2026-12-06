@@ -179,6 +179,12 @@ func (s *Service) read(ctx context.Context, q *dbq.Queries, a Actor, id string) 
 		Note: r.Note, OrderedAt: r.OrderedAt, OrderedByName: r.OrderedByName, EndReason: r.EndReason, EndedAt: r.EndedAt, EndedByName: r.EndedByName,
 		Version: int(r.Version), CreatedByName: r.CreatedByName, CreatedAt: r.CreatedAt, UpdatedByName: r.UpdatedByName, UpdatedAt: r.UpdatedAt,
 		Lines: []Line{}, CanManage: mayManage(a), CanReceive: auth.Can(a.Role, auth.PermStockAdjust) && r.BatchID == ""}
+	// The maker's BIS line (12d): the sheet says when its licence is ending or has ended.
+	bis, err := catalog.VendorBIS(ctx, q, r.VendorID, s.now())
+	if err != nil {
+		return PO{}, err
+	}
+	p.BIS = bis
 	lines, err := q.PurchaseOrderLines(ctx, id)
 	if err != nil {
 		return PO{}, fmt.Errorf("read purchase order lines: %w", err)

@@ -314,7 +314,12 @@ func Wire(deps *httpapi.Deps, p Params) {
 		}
 		expenses.Routes(r, expenseSvc, stepUp)
 		// Vendors (Phase 11a): who NORAVÉ buys from or pays, picked on an expense.
-		vendors.Routes(r, vendors.NewService(p.Pool))
+		// BIS licence files (12d) live beside the bills.
+		vendorSvc := vendors.NewService(p.Pool).WithClock(p.Now)
+		if p.Media != nil {
+			vendorSvc.WithFiles(p.Media.Private())
+		}
+		vendors.Routes(r, vendorSvc)
 		costs.Routes(r, costs.NewService(p.Pool, p.Now))
 		purchases.Routes(r, purchases.NewService(p.Pool, p.Now))
 		// Razorpay payouts (Phase 10): its record of money paid into the bank, read with the saved live keys.

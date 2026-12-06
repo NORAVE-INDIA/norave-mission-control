@@ -1584,6 +1584,27 @@ type FinanceVendor struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
+type FinanceVendorLicence struct {
+	ID            string      `json:"id"`
+	VendorID      string      `json:"vendor_id"`
+	Number        string      `json:"number"`
+	Standard      string      `json:"standard"`
+	Covers        string      `json:"covers"`
+	ValidFrom     pgtype.Date `json:"valid_from"`
+	ValidUntil    pgtype.Date `json:"valid_until"`
+	FileKey       *string     `json:"file_key"`
+	FileType      *string     `json:"file_type"`
+	FileName      *string     `json:"file_name"`
+	Version       int32       `json:"version"`
+	CreatedBy     *string     `json:"created_by"`
+	CreatedByName string      `json:"created_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedByName string      `json:"updated_by_name"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+	RemovedAt     *time.Time  `json:"removed_at"`
+	RemovedByName *string     `json:"removed_by_name"`
+}
+
 type OpsCancelRequestAlert struct {
 	RequestID string    `json:"request_id"`
 	SentTo    int32     `json:"sent_to"`

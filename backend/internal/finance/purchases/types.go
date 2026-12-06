@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
 )
 
@@ -93,31 +94,33 @@ type Money struct {
 
 // PO is one purchase order in full.
 type PO struct {
-	ID            string     `json:"id"`
-	Number        string     `json:"number"`
-	State         string     `json:"state"`
-	VendorID      string     `json:"vendor_id"`
-	VendorName    string     `json:"vendor_name"`
-	VendorActive  bool       `json:"vendor_active"`
-	BatchID       string     `json:"batch_id"`
-	BatchLabel    string     `json:"batch_label"`
-	ExpectedOn    string     `json:"expected_on"`
-	Late          bool       `json:"late"`
-	Note          string     `json:"note"`
-	OrderedAt     *time.Time `json:"ordered_at"`
-	OrderedByName string     `json:"ordered_by_name"`
-	EndReason     string     `json:"end_reason"`
-	EndedAt       *time.Time `json:"ended_at"`
-	EndedByName   string     `json:"ended_by_name"`
-	Version       int        `json:"version"`
-	CreatedByName string     `json:"created_by_name"`
-	CreatedAt     time.Time  `json:"created_at"`
-	UpdatedByName string     `json:"updated_by_name"`
-	UpdatedAt     time.Time  `json:"updated_at"`
-	Lines         []Line     `json:"lines"`
-	Pieces        int        `json:"pieces"`
-	Received      int        `json:"received"`
-	ValuePaise    *int64     `json:"value_paise"`
+	ID           string `json:"id"`
+	Number       string `json:"number"`
+	State        string `json:"state"`
+	VendorID     string `json:"vendor_id"`
+	VendorName   string `json:"vendor_name"`
+	VendorActive bool   `json:"vendor_active"`
+	// BIS is the maker's BIS line today (12d).
+	BIS           *catalog.BIS `json:"bis"`
+	BatchID       string       `json:"batch_id"`
+	BatchLabel    string       `json:"batch_label"`
+	ExpectedOn    string       `json:"expected_on"`
+	Late          bool         `json:"late"`
+	Note          string       `json:"note"`
+	OrderedAt     *time.Time   `json:"ordered_at"`
+	OrderedByName string       `json:"ordered_by_name"`
+	EndReason     string       `json:"end_reason"`
+	EndedAt       *time.Time   `json:"ended_at"`
+	EndedByName   string       `json:"ended_by_name"`
+	Version       int          `json:"version"`
+	CreatedByName string       `json:"created_by_name"`
+	CreatedAt     time.Time    `json:"created_at"`
+	UpdatedByName string       `json:"updated_by_name"`
+	UpdatedAt     time.Time    `json:"updated_at"`
+	Lines         []Line       `json:"lines"`
+	Pieces        int          `json:"pieces"`
+	Received      int          `json:"received"`
+	ValuePaise    *int64       `json:"value_paise"`
 	// Money is what was paid against it (12b2); nil without costs.view.
 	Money *Money `json:"money"`
 	// CanReceive says the person asking may bring its pieces into stock (12b1).

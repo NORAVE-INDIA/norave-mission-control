@@ -400,3 +400,23 @@ WHERE p.state = 'ordered' AND p.expected_on < (now() AT TIME ZONE 'Asia/Kolkata'
                     AND s.item_key = p.id::text || '-late-' || to_char(p.expected_on, 'YYYYMMDD'))
 ORDER BY at DESC
 LIMIT 100;
+
+-- name: NewsBISExpiry :many
+-- Phase 12d: a BIS licence entering its last 30 days (from the day 30 days before its end), and again once it has ended
+-- (the day after). The key holds the stage and the end day, so a new end day warns again; a removed one stops.
+SELECT x.item_key::text AS item_key, x.vendor_id::text AS row_id, x.number::text AS number, x.vendor_name::text AS vendor_name,
+       x.ended::boolean AS ended, x.at::timestamptz AS at
+FROM (
+  SELECT l.id::text || '-' || CASE WHEN l.valid_until < today.d THEN 'ended' ELSE 'ending' END || '-' || to_char(l.valid_until, 'YYYYMMDD') AS item_key,
+         l.vendor_id, l.number, v.name AS vendor_name, l.valid_until < today.d AS ended,
+         ((CASE WHEN l.valid_until < today.d THEN l.valid_until + 1 ELSE l.valid_until - 30 END)::timestamp AT TIME ZONE 'Asia/Kolkata') AS at
+  FROM finance.vendor_licences l
+  JOIN finance.vendors v ON v.id = l.vendor_id
+  CROSS JOIN (SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date AS d) today
+  WHERE l.removed_at IS NULL AND l.valid_until - 30 <= today.d
+) x
+WHERE x.at >= sqlc.arg(since)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'bis_expiry' AND s.item_key = x.item_key)
+ORDER BY x.at DESC
+LIMIT 100;
