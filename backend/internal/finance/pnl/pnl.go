@@ -7,22 +7,28 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/margin"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/csvsafe"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	sitepkg "github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
 )
 
 var ist = time.FixedZone("IST", 5*3600+30*60)
@@ -244,22 +250,107 @@ func (m *Month) add(x Month) {
 	sort.SliceStable(m.Expenses, func(i, j int) bool { return m.Expenses[i].CostPaise > m.Expenses[j].CostPaise })
 }
 
-// Download is the year as a spreadsheet file for the CA, recorded in the audit log.
-func (s *Service) Download(ctx context.Context, p *auth.Principal, year int) (string, []byte, error) {
+// Formats the year downloads in: a spreadsheet, the printed report, or the report as Markdown (owner, 6 Dec 2026:
+// every download offers all three).
+var Formats = map[string]string{"csv": "text/csv; charset=utf-8", "pdf": "application/pdf", "md": "text/markdown; charset=utf-8"}
+
+// File is a download: its name, type and bytes.
+type File struct {
+	Name, Type string
+	Bytes      []byte
+}
+
+// Download is the year as a file for the CA in the format asked (csv, pdf, md), recorded in the audit log with its format.
+func (s *Service) Download(ctx context.Context, p *auth.Principal, year int, format string) (File, error) {
+	if format == "" {
+		format = "csv"
+	}
+	if _, ok := Formats[format]; !ok {
+		return File{}, &httpapi.Problem{Status: http.StatusBadRequest, Code: "BAD_FORMAT", Message: "Choose a spreadsheet, a PDF or Markdown."}
+	}
 	r, err := s.Report(ctx, p, year)
 	if err != nil {
-		return "", nil, err
+		return File{}, err
 	}
-	body, err := sheet(r)
+	var body []byte
+	switch format {
+	case "csv":
+		body, err = sheet(r)
+	default:
+		var pr invoicepdf.PnlReport
+		if pr, err = s.printed(ctx, p, r); err != nil {
+			return File{}, err
+		}
+		if format == "md" {
+			body = markdown(pr)
+		} else {
+			body, err = invoicepdf.RenderPnl(pr)
+		}
+	}
 	if err != nil {
-		return "", nil, err
+		return File{}, fmt.Errorf("write the profit and loss: %w", err)
 	}
 	if err := audit.Record(ctx, s.q, audit.Entry{ActorID: p.StaffID, ActorLabel: p.FullName, Action: audit.ActionPnlExported, Entity: "pnl",
-		EntityID: strconv.Itoa(r.Year), After: map[string]any{"year": r.Year, "from": r.From, "to": r.To}}); err != nil {
-		return "", nil, fmt.Errorf("record the download: %w", err)
+		EntityID: strconv.Itoa(r.Year), After: map[string]any{"year": r.Year, "from": r.From, "to": r.To, "format": format}}); err != nil {
+		return File{}, fmt.Errorf("record the download: %w", err)
 	}
-	slog.InfoContext(ctx, "Profit and loss downloaded by "+p.FullName, "year", r.Year)
-	return fmt.Sprintf("norave-profit-and-loss-%d-%02d.csv", r.Year, (r.Year+1)%100), body, nil
+	slog.InfoContext(ctx, "Profit and loss downloaded by "+p.FullName+" as "+strings.ToUpper(format), "year", r.Year)
+	return File{Name: fmt.Sprintf("norave-profit-and-loss-%d-%02d.%s", r.Year, (r.Year+1)%100, format), Type: Formats[format], Bytes: body}, nil
+}
+
+// printed is what the PDF and Markdown show: the brand from Brand and site, each month and the year.
+func (s *Service) printed(ctx context.Context, p *auth.Principal, r Report) (invoicepdf.PnlReport, error) {
+	site, err := s.q.GetPublishedSite(ctx)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return invoicepdf.PnlReport{}, fmt.Errorf("read the brand name: %w", err)
+	}
+	line := func(m Month, label string) invoicepdf.PnlLine {
+		return invoicepdf.PnlLine{Month: label, Sales: m.NetPaise, Cost: m.CostPaise, Gross: m.GrossPaise, Fees: m.FeesPaise, Running: m.RunPaise,
+			Profit: m.ProfitPaise, CashIn: m.CashInPaise, CashOut: m.CashOutPaise, Stock: m.StockPaise}
+	}
+	out := invoicepdf.PnlReport{Brand: sitepkg.BrandName(site.Payload), Year: r.Label, MadeAt: s.now(), MadeBy: p.FullName,
+		Total: line(r.Total, "Year"), Unknown: r.Total.CostUnknown}
+	for _, m := range r.Months {
+		t, _ := time.Parse("2006-01", m.Month)
+		out.Months = append(out.Months, line(m, t.Format("Jan 2006")))
+	}
+	for _, c := range r.Total.Expenses {
+		out.Categories = append(out.Categories, invoicepdf.ReportCategory{Name: c.Name, TotalPaise: c.CostPaise, Count: c.Bills})
+	}
+	return out, nil
+}
+
+// markdown is the printed report as Markdown text: the figures, month by month, running costs and cash.
+func markdown(r invoicepdf.PnlReport) []byte {
+	var b strings.Builder
+	cell := func(s string) string { return strings.NewReplacer("|", "\\|", "\n", " ").Replace(s) }
+	m := func(p int64) string { // written like ₹1,500 for reading; the spreadsheet keeps plain numbers to add up
+		if p < 0 {
+			return "-" + catalog.FormatRupees(-p)
+		}
+		return catalog.FormatRupees(p)
+	}
+	fmt.Fprintf(&b, "# %s profit and loss, %s\n\n", cell(r.Brand), r.Year)
+	fmt.Fprintf(&b, "Prepared %s by %s. Before GST; cash includes GST.\n\n", r.MadeAt.In(ist).Format("2 Jan 2006, 3:04 PM"), cell(r.MadeBy))
+	fmt.Fprintf(&b, "| Sales | Gross profit | Profit |\n|---:|---:|---:|\n| %s | %s | %s |\n\n", m(r.Total.Sales), m(r.Total.Gross), m(r.Total.Profit))
+	if r.Unknown > 0 {
+		fmt.Fprintf(&b, "%d pieces sold have no cost yet, so the profit reads higher than it is until their cost is set.\n\n", r.Unknown)
+	}
+	b.WriteString("## Month by month\n\n| Month | Sales | Pieces cost | Gross | Fees | Running | Profit |\n|---|---:|---:|---:|---:|---:|---:|\n")
+	for _, l := range append(r.Months, r.Total) {
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s |\n", l.Month, m(l.Sales), m(-l.Cost), m(l.Gross), m(-l.Fees), m(-l.Running), m(l.Profit))
+	}
+	if len(r.Categories) > 0 {
+		b.WriteString("\n## Running costs over the year\n\n| Category | Bills | Amount |\n|---|---:|---:|\n")
+		for _, c := range r.Categories {
+			fmt.Fprintf(&b, "| %s | %d | %s |\n", cell(c.Name), c.Count, m(c.TotalPaise))
+		}
+	}
+	b.WriteString("\n## Cash in and out\n\n| Month | Paid in | Running costs | Stock bought | Left over |\n|---|---:|---:|---:|---:|\n")
+	for _, l := range append(r.Months, r.Total) {
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", l.Month, m(l.CashIn), m(-l.CashOut), m(-l.Stock), m(l.CashIn-l.CashOut-l.Stock))
+	}
+	return []byte(b.String())
 }
 
 // sheet writes the year: a row per line, a column per month and the year; costs negative so the columns add up.
@@ -335,17 +426,17 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
 		p, _ := auth.FromContext(r.Context())
-		name, body, err := s.Download(ctx, p, year(r))
+		f, err := s.Download(ctx, p, year(r), r.URL.Query().Get("format"))
 		if err != nil {
 			httpapi.Fail(w, r, err)
 			return
 		}
-		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(name))
-		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		w.Header().Set("Content-Type", f.Type)
+		w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(f.Name))
+		w.Header().Set("Content-Length", strconv.Itoa(len(f.Bytes)))
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(body)
+		_, _ = w.Write(f.Bytes)
 	})
 }

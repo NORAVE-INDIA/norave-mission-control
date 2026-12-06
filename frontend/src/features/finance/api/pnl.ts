@@ -3,6 +3,7 @@
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 
+import type { DownloadFormat } from "@/components/shared/download-menu";
 import { apiDownload, apiGet, saveDownload } from "@/lib/api/client";
 
 const categorySchema = z.object({ id: z.string(), name: z.string(), cost_paise: z.number(), bills: z.number() });
@@ -45,7 +46,9 @@ export function usePnl(year: number) {
   });
 }
 
-/** Saves the year as a spreadsheet for the CA. Asks for a fresh code first (the dialog opens by itself). */
+/** Saves the year for the CA as a PDF, a spreadsheet or Markdown. Asks for a fresh code first (the dialog opens by itself). */
 export function useDownloadPnl() {
-  return useMutation({ mutationFn: async (year: number) => saveDownload(await apiDownload(`/v1/pnl/download?year=${year}`)) });
+  return useMutation({
+    mutationFn: async ({ year, format }: { year: number; format: DownloadFormat }) => saveDownload(await apiDownload(`/v1/pnl/download?year=${year}&format=${format}`)),
+  });
 }

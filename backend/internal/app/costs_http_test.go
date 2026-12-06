@@ -191,4 +191,11 @@ func TestPnlHTTP(t *testing.T) {
 	if d := c.finance.b.get("/v1/pnl/download"); d.code != 200 || !strings.Contains(string(d.body), "Cost of pieces sold") {
 		t.Errorf("finance downloads the year: %d %.200s", d.code, d.body)
 	}
+	if d := c.finance.b.get("/v1/pnl/download?format=pdf"); d.code != 200 || !strings.HasPrefix(string(d.body), "%PDF") {
+		t.Errorf("the year as a PDF: %d", d.code)
+	}
+	if d := c.finance.b.get("/v1/pnl/download?format=md"); d.code != 200 || !strings.Contains(string(d.body), "## Month by month") {
+		t.Errorf("the year as Markdown: %d %.200s", d.code, d.body)
+	}
+	mustCode(t, "an unknown format", c.finance.b.get("/v1/pnl/download?format=xls"), 400, "BAD_FORMAT")
 }

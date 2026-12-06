@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
 )
 
 func TestYearAndSpan(t *testing.T) {
@@ -65,5 +67,27 @@ func TestSheet(t *testing.T) {
 	}
 	if rupees(-5) != "-0.05" {
 		t.Errorf("small costs: %s", rupees(-5))
+	}
+}
+
+// The PDF and Markdown show the same year: three figures, month by month with the year under it, running costs and
+// cash; a name with a pipe never breaks a Markdown table.
+func TestPrintedYear(t *testing.T) {
+	r := invoicepdf.PnlReport{Brand: "NORAVÉ", Year: "April 2026 to March 2027", MadeAt: time.Date(2026, 12, 6, 10, 0, 0, 0, ist), MadeBy: "QA Owner",
+		Months:     []invoicepdf.PnlLine{{Month: "Apr 2026", Sales: 150000, Cost: 40000, Gross: 110000, Running: 20000, Profit: 90000, CashIn: 100000, Stock: 120000}},
+		Total:      invoicepdf.PnlLine{Month: "Year", Sales: 150000, Cost: 40000, Gross: 110000, Running: 20000, Profit: 90000, CashIn: 100000, Stock: 120000},
+		Categories: []invoicepdf.ReportCategory{{Name: "Ads | promos", TotalPaise: 20000, Count: 2}}, Unknown: 3}
+	md := string(markdown(r))
+	for _, want := range []string{"# NORAVÉ profit and loss, April 2026 to March 2027", "| Apr 2026 | ₹1,500 | -₹400 |", "| Year |", "Ads \\| promos", "| -₹200 |", "3 pieces sold have no cost yet"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("markdown misses %q:\n%s", want, md)
+		}
+	}
+	for range 30 { // a long year breaks onto a second page without losing the total
+		r.Months = append(r.Months, r.Months[0])
+	}
+	pdf, err := invoicepdf.RenderPnl(r)
+	if err != nil || !strings.HasPrefix(string(pdf), "%PDF") {
+		t.Fatalf("pdf: %v", err)
 	}
 }

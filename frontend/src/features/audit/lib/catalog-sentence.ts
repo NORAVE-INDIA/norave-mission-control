@@ -302,8 +302,9 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       return `Downloaded ${n} ${n === 1 ? "lead" : "leads"}`;
     }
     case "pnl.exported": {
-      const y = (item.after as { year?: number } | null)?.year;
-      return y ? `Downloaded the profit and loss of April ${y} to March ${y + 1}` : "Downloaded the profit and loss";
+      const a = item.after as { year?: number; format?: string } | null;
+      const as = { pdf: " as a PDF", md: " as Markdown", csv: " as a spreadsheet" }[a?.format ?? "csv"] ?? "";
+      return a?.year ? `Downloaded the profit and loss of April ${a.year} to March ${a.year + 1}${as}` : `Downloaded the profit and loss${as}`;
     }
     case "expenses.exported": {
       const a = item.after as { month?: string; expenses?: number; format?: string } | null;

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Banknote, Coins, Download, Landmark, Scale, TrendingUp, TriangleAlert, Wallet } from "lucide-react";
+import { ArrowRight, Banknote, Coins, Landmark, Scale, TrendingUp, TriangleAlert, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 
@@ -8,6 +8,7 @@ import { Area, AreaChart } from "@/components/charts/area-chart";
 import { Grid } from "@/components/charts/grid";
 import { ChartTooltip } from "@/components/charts/tooltip";
 import { XAxis } from "@/components/charts/x-axis";
+import { DownloadMenu } from "@/components/shared/download-menu";
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { MonthStepper } from "@/components/shared/month-stepper";
 import { PageHeader } from "@/components/shared/page-header";
@@ -237,10 +238,7 @@ export function PnlView() {
               value={String(year)}
               onChange={(v) => go({ month: Number(v) === thisYear ? "" : `${Number(v) + 1}-03` })}
             />
-            <Button type="button" variant="outline" className="h-11 gap-2 px-3 sm:h-8" disabled={download.isPending || !r} onClick={() => download.mutate(year)}>
-              <Download aria-hidden className="size-4" strokeWidth={1.5} />
-              {download.isPending ? "Downloading" : "Download for the CA"}
-            </Button>
+            <DownloadMenu label="Download for the CA" pending={download.isPending} disabled={!r} className="h-11 gap-2 px-3 sm:h-8" onPick={(format) => download.mutate({ year, format })} />
           </div>
         }
       />
