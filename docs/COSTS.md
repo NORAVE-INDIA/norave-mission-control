@@ -88,6 +88,35 @@ Same rights as expenses (`expenses.view`, `expenses.manage`); the server keeps a
 - Tests: `internal/app/recurring_http_test.go` (roles, once per month, a second run, catching up, pause and resume, a partner leaving, the dots, end, versions), `internal/finance/expenses/recurring_test.go` (due days, short months, pause reasons), `internal/news/news_test.go`, `recurring-view.test.tsx`.
 - Blinking Dot: `recurring_added` and `recurring_paused` (see `docs/BLINKING-DOT.md`). Search: not joined (a recurring cost is found under Expenses, Recurring).
 
+## 11d Input credit by hand (built 6 Dec 2026)
+
+Where the GST paid on each bill stands, so the partners and the CA see what may be claimed back.
+
+- **Where:** Expenses, Show Input credit (`/expenses?view=credit`), owners, admins and finance only. A month (by the date on the bill, the day paid when there is none) shows three tiles: Claimable (seen in GSTR-2B), Waiting (not claimable yet) and Blocked, then every bill with GST and its state; a bill opens its expense. Razorpay's fee GST for the month (from its payouts, by the day paid out) is one line, waiting for Razorpay's monthly invoice, linked to Razorpay payouts, and counts in Waiting.
+- **States, worked out from the bill** in this order: Blocked (its category, or blocked by hand), No GSTIN (no credit without the seller's GSTIN), Reverse charge (claimed after we pay its tax), Seen in GSTR-2B (set by hand, with the month), Waiting for the bill (a recurring month with no bill number yet), Waiting. An expense without GST has none. The expense sheet shows the state as one line to everyone who sees the expense.
+- **By hand:** Seen in 2B asks for the GSTR-2B month, from the bill's own month to the newest one out (a month's GSTR-2B comes out on the 14th of the next month, IST). Block (for gifts, free samples, food, cab rides) asks first. Undo takes either mark off. Seen is refused without a GSTIN, on reverse charge, and where the category already blocks it. The same mark twice changes nothing.
+- **A changed bill:** editing a marked bill's GSTIN, bill number, date, GST, category or reverse charge takes the mark off, and the edit's audit row says so (the mark was for the bill as it was).
+- **Reverse charge** is now a switch under the bill's GST on the expense sheet.
+- **The CA's spreadsheet** (Download the month) keeps "GST can be claimed" (Yes or No by category) and adds "Input credit" (the state above).
+- Input credit is shown beside the GST returns, never taken off them: the CA decides what is claimed.
+
+### Who may do what
+
+| Role | Sees | Marks |
+|---|---|---|
+| Owner, admin, finance | the month and every bill's state | seen, blocked, undo |
+| A partner with another role | the state on the expenses they open | refused ("Only owners, admins and finance mark input credit.") |
+| Operations, editor, viewer (not partners) | none | none |
+
+### Code
+
+- Table `finance.expense_credit` (one row per marked expense: seen with its month, or blocked; migration `00074_expense_credit.sql`), queries `db/queries/finance_credit.sql`; GetExpense and the month download read it too.
+- Service `internal/finance/expenses/credit.go`: `creditOf` (the state), `creditAllowed`, `SetCredit` (locks the expense, then reads it, so two marks at once take turns), `CreditMonth`. Audit `expense.credit` with the state before and after; `expense.edited` rows carry `credit` too.
+- Routes `GET /v1/expenses/credit?month=`, `PUT /v1/expenses/{id}/credit` (`{"state": "seen" | "blocked" | "", "month": "2026-10"}`).
+- Screens `features/finance/components/credit-view.tsx`, hooks `features/finance/api/credit.ts`, words and months `features/finance/lib/credit.ts`.
+- Tests: `internal/app/credit_http_test.go` (roles, every state, the sums, months, the same mark twice, undo, an edited bill, a deleted one), `internal/finance/expenses/credit_test.go`, `credit-view.test.tsx`.
+- Blinking Dot: none yet; marks are made by money roles themselves. The 2B dot comes with 11e. Search: not joined.
+
 ## Next
 
-11d input credit by hand, 11e the GSTR-2B upload once a real file arrives.
+11e the GSTR-2B upload, once a real file arrives from the owner.
