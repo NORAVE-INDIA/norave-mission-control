@@ -9,8 +9,8 @@ import (
 	"github.com/signintech/gopdf"
 )
 
-// Every download comes three ways (owner, 6 Dec 2026): a spreadsheet, a PDF and Markdown. Formats is their file types;
-// Format checks the one asked for ("" is the spreadsheet).
+// Formats are the file types of the three ways every download comes (owner, 6 Dec 2026): a spreadsheet, a PDF and
+// Markdown. Format checks the one asked for ("" is the spreadsheet).
 var Formats = map[string]string{"csv": "text/csv; charset=utf-8", "pdf": "application/pdf", "md": "text/markdown; charset=utf-8"}
 
 // Format answers the format to use, or false for one nobody offers.
