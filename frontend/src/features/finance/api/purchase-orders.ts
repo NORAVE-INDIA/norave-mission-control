@@ -153,13 +153,14 @@ const lowSchema = z.object({
 export type LowSize = z.infer<typeof lowSchema>["items"][number];
 
 export function useRunningLow(enabled: boolean) {
-  return useQuery({ queryKey: poKeys.low(), queryFn: ({ signal }) => apiGet("/v1/purchase-orders/running-low", lowSchema, signal), enabled });
+  // Read afresh each time it opens: stock moves outside purchase orders too (sales, Arrived, Stock in).
+  return useQuery({ queryKey: poKeys.low(), queryFn: ({ signal }) => apiGet("/v1/purchase-orders/running-low", lowSchema, signal), enabled, staleTime: 0 });
 }
 
-export function usePurchaseOrders(f: POFilters) {
+export function usePurchaseOrders(f: POFilters, enabled = true) {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(f)) if (v !== "" && v !== undefined) qs.set(k, String(v));
-  return useQuery({ queryKey: poKeys.list(f), queryFn: ({ signal }) => apiGet(`/v1/purchase-orders?${qs}`, listSchema, signal), placeholderData: keepPreviousData });
+  return useQuery({ queryKey: poKeys.list(f), queryFn: ({ signal }) => apiGet(`/v1/purchase-orders?${qs}`, listSchema, signal), placeholderData: keepPreviousData, enabled });
 }
 
 export function usePurchaseOrder(id: string) {

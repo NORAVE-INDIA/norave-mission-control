@@ -2,6 +2,7 @@
 
 import { PackageCheck, PackagePlus } from "lucide-react";
 import Link from "next/link";
+import { useId } from "react";
 
 import { EmptyState } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
@@ -82,11 +83,14 @@ function LowCard({ z }: { z: LowSize }) {
 function GroupBlock({ g, canOrder, onOrderMore }: { g: Group; canOrder: boolean; onOrderMore: (d: Draft) => void }) {
   const needs = g.sizes.some((z) => z.suggest > 0);
   const title = g.vendorName || "No maker on record";
+  const headingId = useId();
   return (
-    <section aria-label={title} className="grid gap-2">
+    <section aria-labelledby={headingId} className="grid gap-2">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="grid">
-          <h2 className="text-xs tracking-[0.2em] text-muted-foreground uppercase">{title}</h2>
+          <h2 id={headingId} className="text-xs tracking-[0.2em] text-muted-foreground uppercase">
+            {title}
+          </h2>
           {!g.vendorName ? (
             <p className="text-xs text-muted-foreground">No earlier order or purchase cost names an active maker.{canOrder ? " Choose one on the order." : ""}</p>
           ) : null}
@@ -123,7 +127,8 @@ export function RunningLowSkeleton() {
 export function RunningLowView({ onOrderMore }: { onOrderMore: (d: Draft) => void }) {
   const low = useRunningLow(true);
   if (low.isPending) return <RunningLowSkeleton />;
-  if (low.error) {
+  // A failed refresh keeps what was read; only a list that never loaded says so here.
+  if (low.error && !low.data) {
     return (
       <div className="grid gap-3">
         <p role="alert" className="text-sm text-danger">
@@ -135,6 +140,7 @@ export function RunningLowView({ onOrderMore }: { onOrderMore: (d: Draft) => voi
       </div>
     );
   }
+  if (!low.data) return <RunningLowSkeleton />;
   if (low.data.items.length === 0) {
     return (
       <div className="border border-border">

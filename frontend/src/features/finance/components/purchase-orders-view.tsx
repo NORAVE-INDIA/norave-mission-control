@@ -150,7 +150,7 @@ export function PurchaseOrdersView() {
   const state = PO_STATES.some((s) => s === asked) ? asked : "";
   const open = params.get("po");
   const view = params.get("view") === "low" ? "low" : "orders";
-  const list = usePurchaseOrders({ state, q, page, size });
+  const list = usePurchaseOrders({ state, q, page, size }, view === "orders");
   const [making, setMaking] = useState(0);
   // What a new PO starts with: empty from New purchase order, filled from Order more on Running low.
   const [start, setStart] = useState<Draft | undefined>(undefined);
