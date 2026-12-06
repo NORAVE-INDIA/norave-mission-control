@@ -8,11 +8,13 @@ import (
 	"image/draw"
 	"image/png"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/signintech/gopdf"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/math/fixed"
 	"golang.org/x/image/vector"
 )
@@ -116,6 +118,44 @@ func cardBack(p cardPen, c Card) {
 		write(p, right, y, c.Instagram, val, gopdf.Right)
 		write(p, right-p.width(c.Instagram, val)-4, y, "Instagram", key, gopdf.Right)
 	}
+}
+
+// cardFonts are the two faces the card prints in, read once.
+var cardFonts = sync.OnceValues(func() (map[string]*opentype.Font, error) {
+	out := map[string]*opentype.Font{}
+	for _, fam := range []string{sans, serif} {
+		data, err := fontFiles.ReadFile(fontsByFamily[fam])
+		if err != nil {
+			return nil, fmt.Errorf("invoicepdf: read font %s: %w", fam, err)
+		}
+		if out[fam], err = opentype.Parse(data); err != nil {
+			return nil, fmt.Errorf("invoicepdf: read font %s: %w", fam, err)
+		}
+	}
+	return out, nil
+})
+
+// CardCanPrint says whether every letter of s is in the face its line prints in (the serif for the name, the sans
+// for the rest), so a missing letter, an emoji say, is refused instead of printing as an empty box.
+func CardCanPrint(s string, nameLine bool) bool {
+	fonts, err := cardFonts()
+	if err != nil {
+		return false
+	}
+	f := fonts[sans]
+	if nameLine {
+		f = fonts[serif]
+	}
+	var buf sfnt.Buffer
+	for _, r := range s {
+		if r == ' ' {
+			continue
+		}
+		if i, err := f.GlyphIndex(&buf, r); err != nil || i == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // pdfPen draws onto a gopdf page.
@@ -264,16 +304,11 @@ func RenderCardPNG(c Card, side string) ([]byte, error) {
 	scale := float64(cardDPI) / 72
 	img := image.NewRGBA(image.Rect(0, 0, int(cardW*scale+0.5), int(cardH*scale+0.5)))
 	draw.Draw(img, img.Bounds(), image.White, image.Point{}, draw.Src)
-	p := &pngPen{img: img, scale: scale, fonts: map[string]*opentype.Font{}, faces: map[cardFont]font.Face{}}
-	for _, fam := range []string{sans, serif} {
-		data, err := fontFiles.ReadFile(fontsByFamily[fam])
-		if err != nil {
-			return nil, fmt.Errorf("invoicepdf: read font %s: %w", fam, err)
-		}
-		if p.fonts[fam], err = opentype.Parse(data); err != nil {
-			return nil, fmt.Errorf("invoicepdf: read font %s: %w", fam, err)
-		}
+	fonts, err := cardFonts()
+	if err != nil {
+		return nil, err
 	}
+	p := &pngPen{img: img, scale: scale, fonts: fonts, faces: map[cardFont]font.Face{}}
 	if side == "front" {
 		cardFront(p, c)
 	} else {

@@ -38,6 +38,8 @@ func TestCleanCard(t *testing.T) {
 		{"phone", func(c *CardInput) { c.Phone = "12345" }},
 		{"phone", func(c *CardInput) { c.Phone = "call me" }},
 		{"instagram", func(c *CardInput) { c.Instagram = "norave.india" }},
+		{"name", func(c *CardInput) { c.Name = "Simran 😀" }},
+		{"tagline", func(c *CardInput) { c.Tagline = "西部" }},
 	}
 	for _, tt := range tests {
 		in := good()

@@ -61,6 +61,8 @@ func CleanCard(in CardInput) (CardInput, error) {
 			bad[l.key] = l.label + " is too long for the card. Keep it to " + strconv.Itoa(l.max) + " letters."
 		case strings.ContainsAny(v, "–—<>") || strings.Contains(v, "--"):
 			bad[l.key] = l.label + " has a mark the card does not use. Use a comma or two words instead."
+		case !invoicepdf.CardCanPrint(v, l.key == "name"):
+			bad[l.key] = l.label + " has a letter the card's type cannot print, an emoji perhaps. Please take it out."
 		}
 	}
 	if in.Name == "" {
