@@ -16,6 +16,7 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 
 import { useCollections } from "../api/collection-hooks";
 import { type ShareInput, type ShareLink, shareUrl, useSaveShareLink, useSetShareLinkActive } from "../api/share-links";
+import { ShareOpenings } from "./share-openings";
 
 const KINDS = [
   { value: "lookbook", label: "The lookbook", icon: Aperture },
@@ -177,6 +178,7 @@ export function ShareLinkSheet({
             ) : null}
           </>
         ) : null}
+        {made ? <ShareOpenings linkId={made.id} allowed={editable} /> : null}
       </div>
     </DetailSheet>
   );

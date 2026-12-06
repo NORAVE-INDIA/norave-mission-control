@@ -42,6 +42,27 @@ export function useShareLinks() {
   });
 }
 
+/** One visit to a link (Phase 17c): the checked email ("" without a gate), when, and time on the page. */
+export const shareOpeningSchema = z.object({
+  id: z.string(),
+  email: z.string(),
+  opened_at: z.string(),
+  last_seen_at: z.string(),
+  seconds: z.number(),
+  looks: z.array(z.string()),
+});
+export type ShareOpening = z.infer<typeof shareOpeningSchema>;
+
+/** Who opened a link, newest first; only owners, admins and editors may read it (the emails are people's). */
+export function useShareOpenings(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...shareKeys.all, "openings", id],
+    queryFn: ({ signal }) => apiGet(`/v1/share-links/${encodeURIComponent(id)}/openings`, z.object({ items: z.array(shareOpeningSchema) }), signal),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
 function keep(qc: ReturnType<typeof useQueryClient>, saved: ShareLink) {
   qc.setQueryData<{ items: ShareLink[] }>(shareKeys.list(), (old) =>
     old ? { items: old.items.some((l) => l.id === saved.id) ? old.items.map((l) => (l.id === saved.id ? saved : l)) : [saved, ...old.items] } : old,

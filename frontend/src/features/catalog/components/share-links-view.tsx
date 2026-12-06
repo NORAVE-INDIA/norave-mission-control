@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
+import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
 import { errorMessage } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
 
@@ -26,8 +27,17 @@ function StateCell({ link }: { link: ShareLink }) {
   return <span className={link.live ? "text-sm text-foreground" : "text-sm text-muted-foreground"}>{shareState(link)}</span>;
 }
 
+function NameCell({ link }: { link: ShareLink }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="truncate text-sm text-foreground">{link.name}</span>
+      <RowDot tab="/share-links" row={link.id} />
+    </span>
+  );
+}
+
 const COLUMNS: Column<ShareLink>[] = [
-  { id: "name", header: "Name", cell: (l) => <span className="text-sm text-foreground">{l.name}</span> },
+  { id: "name", header: "Name", cell: (l) => <NameCell link={l} /> },
   { id: "shares", header: "Shares", cell: (l) => <span className="text-sm">{sharesText(l)}</span> },
   { id: "gate", header: "Email first", cell: (l) => <span className="text-sm">{l.gate ? "Yes" : "No"}</span> },
   { id: "ends", header: "Ends", cell: (l) => <span className="text-sm tabular-nums">{endsText(l)}</span> },
@@ -38,7 +48,7 @@ function LinkCard({ link, onOpen }: { link: ShareLink; onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen} className="grid w-full gap-1 text-left">
       <span className="flex items-baseline justify-between gap-3">
-        <span className="text-sm text-foreground">{link.name}</span>
+        <NameCell link={link} />
         <StateCell link={link} />
       </span>
       <span className="text-xs text-muted-foreground">
@@ -70,13 +80,17 @@ export function ShareLinksView() {
         description="The lookbook or a collection at a private address, for a buyer, a stockist or the press. It stops the moment it is switched off or ends."
         action={
           editable ? (
-            <Button type="button" className="h-11 gap-2 sm:h-9" onClick={() => go({ new: "lookbook", link: "" })}>
-              <Plus aria-hidden strokeWidth={1.5} />
-              New link
-            </Button>
+            <span className="flex flex-wrap items-center gap-2">
+              <MarkAllSeen tab="/share-links" />
+              <Button type="button" className="h-11 gap-2 sm:h-9" onClick={() => go({ new: "lookbook", link: "" })}>
+                <Plus aria-hidden strokeWidth={1.5} />
+                New link
+              </Button>
+            </span>
           ) : null
         }
       />
+      {links.data ? <NewsElsewhere tab="/share-links" shown={items.map((l) => l.id)} onOpen={(id) => go({ link: id })} /> : null}
       {!editable ? <p className="mb-4 text-sm text-muted-foreground">Only owners, admins and editors share links.</p> : null}
       {links.isPending ? (
         <div className="border border-border">

@@ -16,8 +16,18 @@ const saved: ShareLink = {
   active: true, live: true, version: 1, updated_by_name: "QA Owner", updated_at: "2026-12-07T00:00:00Z",
 };
 
+const openings = {
+  items: [
+    { id: "v2", email: "asha@example.com", opened_at: "2026-12-07T09:30:00Z", last_seen_at: "2026-12-07T09:35:00Z", seconds: 300, looks: ["lookbook"] },
+    { id: "v1", email: "", opened_at: "2026-12-06T09:30:00Z", last_seen_at: "2026-12-06T09:30:20Z", seconds: 20, looks: [] },
+  ],
+};
+
 function show(ui: React.ReactNode) {
-  const api = stubApi([(url, init) => (url.includes("/v1/share-links") && init.method && init.method !== "GET" ? [201, saved] : undefined)]);
+  const api = stubApi([
+    (url) => (url.includes("/openings") ? [200, openings] : undefined),
+    (url, init) => (url.includes("/v1/share-links") && init.method && init.method !== "GET" ? [201, saved] : undefined),
+  ]);
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>{ui}</QueryClientProvider>);
   return api;
 }
@@ -36,9 +46,22 @@ describe("a share link", () => {
   });
 
   it("tells a role that cannot share why, with nothing to change", () => {
-    show(<ShareLinkSheet link={saved} editable={false} onOpenChange={vi.fn()} />);
+    const { calls } = show(<ShareLinkSheet link={saved} editable={false} onOpenChange={vi.fn()} />);
     expect(screen.getByText("Only owners, admins and editors share links.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Save link|Switch off/ })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toBeDisabled();
+    // Who opened it holds people's emails: not asked for, and the reason said.
+    expect(screen.getByText("Only owners, admins and editors see who opened a link.")).toBeInTheDocument();
+    expect(calls.some((c) => c.url.includes("/openings"))).toBe(false);
+  });
+
+  it("shows who opened the link, newest first, with the email or none and the time on the page", async () => {
+    show(<ShareLinkSheet link={saved} editable onOpenChange={vi.fn()} />);
+    expect(await screen.findByText("Opened 2 times")).toBeInTheDocument();
+    const rows = screen.getAllByRole("listitem").map((li) => li.textContent ?? "");
+    expect(rows[0]).toContain("asha@example.com");
+    expect(rows[0]).toContain("5 minutes on the page");
+    expect(rows[1]).toContain("Without an email");
+    expect(rows[1]).toContain("under a minute on the page");
   });
 });
