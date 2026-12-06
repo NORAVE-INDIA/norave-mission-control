@@ -40,6 +40,7 @@ export function jobsInOrder(jobs: JobRow[]): JobRow[] {
 
 /** When a job runs next: the time for the half hourly ones, the day too for daily ones, as it may be tomorrow. */
 export function nextText(j: JobRow): string {
-  if (!j.next_at) return "";
+  // A time already past (an old answer kept on screen) is no promise.
+  if (!j.next_at || new Date(j.next_at) < new Date()) return "";
   return `next about ${j.every === "tick" ? formatClock(new Date(j.next_at)) : formatStamp(j.next_at)}`;
 }

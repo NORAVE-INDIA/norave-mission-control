@@ -1,7 +1,7 @@
 "use client";
 
 import { CalendarClock, ChevronDown, CircleCheck, CircleMinus, CircleX, RotateCw } from "lucide-react";
-import { memo, useId, useState } from "react";
+import { memo, useId, useRef, useState } from "react";
 
 import { Pagination } from "@/components/shared/pagination";
 import { Panel } from "@/components/shared/panel";
@@ -35,7 +35,7 @@ const JobItem = memo(function JobItem({ job }: { job: JobRow }) {
             </p>
             <p className="text-xs text-muted-foreground">
               {EVERY_WORDS[job.every]}
-              {job.next_at ? `, ${nextText(job)}` : ""}
+              {nextText(job) ? `, ${nextText(job)}` : ""}
             </p>
           </div>
           <div className="min-w-0">
@@ -64,6 +64,8 @@ const JobItem = memo(function JobItem({ job }: { job: JobRow }) {
                   {job.last_reason}
                 </p>
               </>
+            ) : failed ? (
+              <p className="text-xs text-muted-foreground">Owners and admins can see why.</p>
             ) : null}
           </div>
         </div>
@@ -74,7 +76,7 @@ const JobItem = memo(function JobItem({ job }: { job: JobRow }) {
 
 function JobsSkeleton() {
   return (
-    <div aria-busy aria-label="Loading the jobs" className="grid gap-4">
+    <div role="status" aria-busy aria-label="Loading the jobs" className="grid gap-4">
       <Skeleton className="h-4 w-2/3" />
       {[0, 1, 2, 3, 4].map((i) => (
         <div key={i} className="grid gap-2 sm:grid-cols-2">
@@ -96,6 +98,7 @@ export function JobsCard({ className }: { className?: string }) {
   const all = r ? jobsInOrder(r.jobs) : [];
   const page = Math.min(wanted, Math.max(1, Math.ceil(all.length / size)));
   const shown = all.slice((page - 1) * size, page * size);
+  const list = useRef<HTMLUListElement>(null);
   return (
     <Panel
       title="Jobs"
@@ -104,7 +107,7 @@ export function JobsCard({ className }: { className?: string }) {
       className={className}
       action={
         <Button variant="ghost" size="icon" aria-label="Check the jobs again" title="Check again" disabled={jobs.isFetching} onClick={() => void jobs.refetch()} className="size-11 sm:size-9">
-          <RotateCw className={cn("size-4", jobs.isFetching && "animate-spin motion-reduce:animate-none")} strokeWidth={1.5} />
+          <RotateCw aria-hidden className={cn("size-4", jobs.isFetching && "animate-spin motion-reduce:animate-none")} strokeWidth={1.5} />
         </Button>
       }
     >
@@ -123,7 +126,7 @@ export function JobsCard({ className }: { className?: string }) {
         <div className="grid gap-3">
           {jobs.isError ? <p role="status" className="text-xs text-muted-foreground">Could not check again just now, so this is the last answer. Try again with the button above.</p> : null}
           <NewsPart row="tick" part="jobs" dot={false}>
-            <p role={scheduler.bad ? "alert" : undefined} className={cn("flex items-center gap-2 text-sm", scheduler.bad ? "font-medium text-danger" : "text-muted-foreground")}>
+            <p className={cn("flex items-center gap-2 text-sm", scheduler.bad ? "font-medium text-danger" : "text-muted-foreground")}>
               {scheduler.text}
               <RowDot tab="/system" row="tick" />
             </p>
@@ -133,9 +136,13 @@ export function JobsCard({ className }: { className?: string }) {
             within={all.map((j) => j.name)}
             shown={shown.map((j) => j.name)}
             title="Jobs on other pages"
-            onOpen={(name) => setPage(Math.floor(all.findIndex((j) => j.name === name) / size) + 1)}
+            onOpen={(name) => {
+              setPage(Math.floor(all.findIndex((j) => j.name === name) / size) + 1);
+              // The button that was tapped leaves with its page: keep the keyboard on the list.
+              requestAnimationFrame(() => list.current?.focus());
+            }}
           />
-          <ul aria-label="Jobs">
+          <ul ref={list} tabIndex={-1} aria-label="Jobs" className="outline-none">
             {shown.map((j) => (
               <JobItem key={j.name} job={j} />
             ))}

@@ -82,12 +82,12 @@ func names(keep func(Job) bool) []string {
 	return out
 }
 
-// TitleOf is a job's name for people, or its own name for a job no longer listed.
+// TitleOf is a job's name for people; a job no longer listed (its news can outlive it) never shows its code name.
 func TitleOf(name string) string {
 	if i := slices.IndexFunc(Jobs, func(j Job) bool { return j.Name == name }); i >= 0 {
 		return Jobs[i].Title
 	}
-	return name
+	return "a job no longer used"
 }
 
 // DailyDue is the first tick after 3 AM IST (21:30 UTC), so daily clean ups run once a day.

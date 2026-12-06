@@ -56,7 +56,7 @@ func TestJobsList(t *testing.T) {
 		}
 		seen[j.Name] = true
 	}
-	if TitleOf("recurring_costs") != "Add recurring costs" || TitleOf("gone") != "gone" {
+	if TitleOf("recurring_costs") != "Add recurring costs" || TitleOf("gone") != "a job no longer used" {
 		t.Error("TitleOf")
 	}
 	if len(LoudJobs()) == 0 || seen[TickJob] {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { JobRow, JobsReport } from "../api/jobs";
 import { jobsInOrder, lastRunText, nextText, schedulerText, tookText } from "./job-text";
@@ -36,9 +36,12 @@ describe("job text", () => {
     expect(jobsInOrder(list).map((j) => j.name)).toEqual(["b", "d", "a", "c"]);
   });
 
-  it("gives the day for a daily job's next run, the time alone for a half hourly one", () => {
+  it("gives the day for a daily job's next run, the time alone for a half hourly one, nothing once it is past", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-06T09:00:00Z") });
     expect(nextText(job({ next_at: "2026-12-06T09:14:00Z" }))).toBe("next about 2:44 PM");
     expect(nextText(job({ every: "day", next_at: "2026-12-06T21:30:00Z" }))).toBe("next about 7 Dec 2026, 3:00 AM");
     expect(nextText(job({ next_at: null }))).toBe("");
+    expect(nextText(job({ next_at: "2026-12-06T08:44:00Z" }))).toBe("");
+    vi.useRealTimers();
   });
 });
