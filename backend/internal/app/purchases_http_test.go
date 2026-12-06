@@ -146,7 +146,7 @@ func TestPurchaseOrdersHTTP(t *testing.T) {
 		}
 		return false
 	}
-	if !late() || c.ops.b.get("/v1/purchase-orders/"+po).json["late"] != true {
+	if !late() || c.ops.b.get("/v1/purchase-orders/" + po).json["late"] != true {
 		t.Errorf("an ordered PO past its day is late, with a dot")
 	}
 
