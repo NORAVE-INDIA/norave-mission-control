@@ -17,7 +17,8 @@ WHERE s.id = sqlc.arg(id)::uuid;
 SELECT * FROM catalog.share_links WHERE id = sqlc.arg(id)::uuid FOR UPDATE;
 
 -- name: ShareCollectionExists :one
-SELECT EXISTS (SELECT 1 FROM catalog.collections WHERE id = sqlc.arg(id)::uuid)::bool AS found;
+-- Only a collection live on the store can be shared: a draft would show the visitor nothing.
+SELECT EXISTS (SELECT 1 FROM catalog.collections WHERE id = sqlc.arg(id)::uuid AND status = 'active' AND deleted_at IS NULL)::bool AS found;
 
 -- name: CreateShareLink :one
 INSERT INTO catalog.share_links (name, kind, collection_id, key, key_hash, gate, ends_at, created_by_name, updated_by_name)

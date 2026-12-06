@@ -199,9 +199,10 @@ func (q *Queries) SetShareLinkActive(ctx context.Context, arg SetShareLinkActive
 }
 
 const shareCollectionExists = `-- name: ShareCollectionExists :one
-SELECT EXISTS (SELECT 1 FROM catalog.collections WHERE id = $1::uuid)::bool AS found
+SELECT EXISTS (SELECT 1 FROM catalog.collections WHERE id = $1::uuid AND status = 'active' AND deleted_at IS NULL)::bool AS found
 `
 
+// Only a collection live on the store can be shared: a draft would show the visitor nothing.
 func (q *Queries) ShareCollectionExists(ctx context.Context, id string) (bool, error) {
 	row := q.db.QueryRow(ctx, shareCollectionExists, id)
 	var found bool

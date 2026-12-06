@@ -106,7 +106,7 @@ func (s *Service) cleanShare(ctx context.Context, q *dbq.Queries, in ShareInput,
 			} else if found, err := q.ShareCollectionExists(ctx, in.CollectionID); err != nil {
 				return in, err
 			} else if !found {
-				fields["collection_id"] = "That collection is not here any more."
+				fields["collection_id"] = "Only a collection live on the store can be shared."
 			}
 		default:
 			fields["kind"] = "Choose the lookbook or a collection."

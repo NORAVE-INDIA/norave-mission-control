@@ -152,8 +152,8 @@ export function ShareLinkSheet({
                       id="share-collection"
                       value={draft.collection_id}
                       onChange={(v) => set("collection_id", v)}
-                      items={(collections.data?.items ?? []).map((c) => ({ value: c.id, label: c.name }))}
-                      placeholder={collections.isPending ? "Loading collections" : "Choose a collection"}
+                      items={(collections.data?.items ?? []).filter((c) => c.status === "active").map((c) => ({ value: c.id, label: c.name }))}
+                      placeholder={collections.isPending ? "Loading collections" : collections.data?.items.some((c) => c.status === "active") ? "Choose a collection" : "No collection is live on the store yet"}
                       disabled={locked}
                       invalid={Boolean(fields.collection_id)}
                       className="h-11 sm:h-9"

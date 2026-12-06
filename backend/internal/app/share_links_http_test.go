@@ -40,6 +40,13 @@ func TestShareLinksHTTP(t *testing.T) {
 		}
 	}
 
+	draft := c.editor.b.post("/v1/share-links", map[string]any{"name": c.name("Draft"), "kind": "collection", "collection_id": coll.str("id")})
+	mustCode(t, "a draft collection is not shared", draft, 400, "VALIDATION")
+	if !strings.Contains(string(draft.body), "live on the store") {
+		t.Errorf("says why: %s", draft.body)
+	}
+	c.e.exec(`UPDATE catalog.collections SET status = 'active' WHERE id = $1`, coll.str("id"))
+
 	ends := time.Now().Add(7 * 24 * time.Hour).UTC().Truncate(time.Second)
 	made := c.editor.b.post("/v1/share-links", map[string]any{"name": "  " + c.name("Buyer   Asha") + " ", "kind": "collection",
 		"collection_id": coll.str("id"), "gate": true, "ends_at": ends})
