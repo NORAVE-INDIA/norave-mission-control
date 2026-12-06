@@ -3,7 +3,7 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import {
-  Archive, ArchiveRestore, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Ban, Barcode, BellRing, CalendarClock, Camera, CalendarDays, CalendarPlus, Check,
+  Archive, ArchiveRestore, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Ban, Barcode, BellRing, CalendarClock, Camera, CalendarDays, CalendarPlus, Check, CircleCheck,
   ChevronDown, ChevronsLeft, CircleMinus, CircleStop, CircleX, Copy, DoorClosed, DoorOpen, Download, Eye, EyeOff, Factory, FileCheck, FileX,
   FilterX, Globe, History, Image, Images, Import, IndianRupee, KeyRound, LayoutList, Link, ListChecks, LogIn, LogOut, PackageCheck, Pencil,
   PlugZap, Plus, Power, PowerOff, Printer, RefreshCw, Replace, RotateCcw, Save, Search, SearchX, Send, SkipForward, SlidersHorizontal,
@@ -58,6 +58,8 @@ const ICONS: Record<string, LucideIcon> = {
   // Defaults (Phase D)
   "use the default": RotateCcw, "restore default": RotateCcw, "put the default back": RotateCcw,
   "open that": ArrowUpRight, "open the one saved": ArrowUpRight, "back to the": ArrowLeft,
+  // Recurring costs (11c) and input credit (11d)
+  "end it": CircleStop, "mark seen": CircleCheck, "block it": Ban,
 };
 
 const KEYS = Object.keys(ICONS).sort((a, b) => b.length - a.length);
