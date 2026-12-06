@@ -14,7 +14,7 @@ describe("button icons", () => {
     expect(iconFor("Save 3 leads")).toBe(iconFor("Save"));
     expect(iconFor("Something new")).toBeUndefined();
     // The confirm buttons of the recurring and input credit dialogs.
-    for (const words of ["End it", "Mark seen", "Block it"]) expect(iconFor(words)).toBeDefined();
+    for (const words of ["End it", "Mark seen", "Block it", "Yes, cancel it"]) expect(iconFor(words)).toBeDefined();
     expect(isWorking("Signing in")).toBe(true);
     expect(isWorking("Sign in")).toBe(false);
   });

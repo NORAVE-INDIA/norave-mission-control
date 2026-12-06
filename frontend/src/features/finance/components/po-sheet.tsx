@@ -292,7 +292,7 @@ export function POSheet({ po, onClose, onDone }: Props) {
           }}
           title={`Cancel ${po.number}?`}
           description="It keeps its number and stays readable with the reason. Tell the maker as well."
-          confirmLabel="Cancel the order"
+          confirmLabel="Yes, cancel it"
           pendingLabel="Cancelling"
           pending={act.isPending}
           submitDisabled={reason.trim() === ""}
