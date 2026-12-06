@@ -65,5 +65,8 @@
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.0"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.2"
   }
 }
