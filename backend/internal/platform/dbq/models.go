@@ -73,6 +73,15 @@ type AdminInvite struct {
 	CreatedAt time.Time  `json:"created_at"`
 }
 
+type AdminJobRun struct {
+	ID        int64     `json:"id"`
+	Job       string    `json:"job"`
+	StartedAt time.Time `json:"started_at"`
+	Ms        int32     `json:"ms"`
+	Outcome   string    `json:"outcome"`
+	Reason    string    `json:"reason"`
+}
+
 type AdminMfaChallenge struct {
 	ID                  string     `json:"id"`
 	StaffID             string     `json:"staff_id"`

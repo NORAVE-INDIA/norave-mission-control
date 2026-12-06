@@ -104,11 +104,13 @@ const ELSEWHERE_MAX = 3;
  * News whose rows are not on the page of the list being shown (an old order refunded, a product further down): one
  * line each, the newest first, with its dot, and a tap opens it. Nothing when every row with news is on this page.
  */
-export function NewsElsewhere({ tab, shown, onOpen, title = "New on other pages" }: { tab: string; shown: string[]; onOpen: (row: string) => void; title?: string }) {
+export function NewsElsewhere({ tab, shown, onOpen, within, title = "New on other pages" }: { tab: string; shown: string[]; onOpen: (row: string) => void; within?: string[]; title?: string }) {
   const { data } = useNews();
   const here = new Set(shown);
+  // within keeps a list to its own rows when its tab holds other lists too (System's jobs beside its queue).
+  const mine = within ? new Set(within) : null;
   const rows = new Map<string, NewsItem>();
-  for (const i of data?.items ?? []) if (i.tab === tab && !here.has(i.row) && !rows.has(i.row)) rows.set(i.row, i);
+  for (const i of data?.items ?? []) if (i.tab === tab && !here.has(i.row) && (!mine || mine.has(i.row)) && !rows.has(i.row)) rows.set(i.row, i);
   if (rows.size === 0) return null;
   const first = [...rows.values()].slice(0, ELSEWHERE_MAX);
   return (

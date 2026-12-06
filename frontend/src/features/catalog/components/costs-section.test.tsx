@@ -8,6 +8,9 @@ import { CostsSection } from "./costs-section";
 
 afterEach(() => vi.unstubAllGlobals());
 
+// Finance: sees costs and money, so the section links to what the product earned (13b).
+vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => ({ can: () => true }) }));
+
 const row = (over: Record<string, unknown>) => ({
   id: "c1", variant_id: "v1", cost_paise: 85000, vendor_id: "ven1", vendor_name: "Agra Tannery", starts_on: "2026-12-01", ends_on: "", note: "",
   created_by_name: "Simran", created_at: "2026-12-01T06:00:00Z", replaced_at: null, ...over,
@@ -44,6 +47,7 @@ describe("CostsSection", () => {
     expect(within(table).getByText("Agra Tannery")).toBeInTheDocument();
     expect(within(table).getByText("1 Dec 2026")).toBeInTheDocument();
     expect(within(table).getByText("Not set")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See what it earned" }).getAttribute("href")).toBe("/margin?range=365&by=sizes&product=p1");
   });
 
   it("History lists every cost of the size, the corrected one marked", async () => {

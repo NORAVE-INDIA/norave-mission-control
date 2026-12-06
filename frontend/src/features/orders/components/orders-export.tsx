@@ -5,6 +5,8 @@ import { Download } from "lucide-react";
 
 import { DateField } from "@/components/shared/date-field";
 import { FormModal } from "@/components/shared/form-modal";
+import { ChoiceToggle } from "@/components/shared/choice-toggle";
+import { DOWNLOAD_FORMATS, type DownloadFormat } from "@/components/shared/download-menu";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -33,6 +35,7 @@ export function OrdersExport() {
   const [from, setFrom] = useState(() => monthStart(today));
   const [to, setTo] = useState(today);
   const [withTest, setWithTest] = useState(false);
+  const [format, setFormat] = useState<DownloadFormat>("csv");
   const download = useDownloadOrders();
 
   if (!can("orders.export")) {
@@ -60,12 +63,12 @@ export function OrdersExport() {
         open={open}
         onOpenChange={setOpen}
         title="Download orders"
-        description="Every order paid in these days, with its invoice number, as a spreadsheet. You will be asked for a fresh code."
+        description="Every order paid in these days, with its invoice number, as a spreadsheet, a PDF or Markdown. You will be asked for a fresh code."
         submitLabel="Download"
         savingLabel="Preparing"
         pending={download.isPending}
         error={error}
-        onSubmit={() => download.mutate({ from, to, withTest }, { onSuccess: () => setOpen(false) })}
+        onSubmit={() => download.mutate({ from, to, withTest, format }, { onSuccess: () => setOpen(false) })}
       >
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
@@ -79,6 +82,14 @@ export function OrdersExport() {
             {fields.to ? <p className="text-xs text-danger">{fields.to}</p> : null}
           </div>
         </div>
+        <ChoiceToggle
+          label="As"
+          options={DOWNLOAD_FORMATS.map((f) => ({ value: f.value, label: f.label, icon: f.icon }))}
+          value={format}
+          onChange={setFormat}
+          disabled={download.isPending}
+          className="grid-cols-3"
+        />
         <label htmlFor={`${id}-test`} className="flex min-h-11 items-center gap-3 text-sm text-foreground">
           <Checkbox id={`${id}-test`} checked={withTest} disabled={download.isPending} onCheckedChange={(v) => setWithTest(v === true)} />
           Include test orders

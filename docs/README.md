@@ -11,4 +11,5 @@ Notes on how Mission Control works: dashboards, data sources, sign in and deploy
 - [Pinned pages](PINNED-PAGES.md): pinning menu pages to the top, saved with each person's account.
 - [People lists](PEOPLE-LISTS.md): who is on Every new batch, why the rule is written four times, and the release order.
 - [Search](SEARCH.md): the search bar, what it finds by itself, and how a new kind of record is added in one source.
+- [System](SYSTEM.md): the System page, the worker's jobs and their runs, and the dots when a job fails or the scheduler stops (Phase 13a).
 - [Team](TEAM.md): deleting a disabled member for good, with your password.

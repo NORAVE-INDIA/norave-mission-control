@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 )
 
@@ -31,9 +32,11 @@ type Info struct {
 	Env     string
 	Started time.Time
 	DB      httpapi.Pinger // nil when DATABASE_URL is empty
+	// Runs answers the Jobs card (Phase 13a1); nil when there is no database.
+	Runs *Runs
 }
 
-// Routes registers GET /system/status. It checks the database, so the
+// Routes registers GET /system/status, GET /system/jobs and GET /system/services. It checks the database, so the
 // dashboard calls it once per visit, never on a timer (Neon must be able to sleep).
 func Routes(r chi.Router, in Info) {
 	r.Get("/system/status", func(w http.ResponseWriter, r *http.Request) {
@@ -54,5 +57,30 @@ func Routes(r chi.Router, in Info) {
 			st.DatabaseMS = time.Since(start).Milliseconds()
 		}
 		httpapi.JSON(w, http.StatusOK, st)
+	})
+	if in.Runs == nil {
+		return
+	}
+	r.Get("/system/jobs", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		p, _ := auth.FromContext(r.Context())
+		out, err := in.Runs.Report(ctx, p)
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		httpapi.JSON(w, http.StatusOK, out)
+	})
+	r.Get("/system/services", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		p, _ := auth.FromContext(r.Context())
+		out, err := in.Runs.Services(ctx, p)
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		httpapi.JSON(w, http.StatusOK, out)
 	})
 }

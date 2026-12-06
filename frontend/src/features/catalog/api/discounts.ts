@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
+import type { DownloadFormat } from "@/components/shared/download-menu";
 import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
 /** Redeem codes (Phase 7, step 7a): live when saved, switched off at once, never deleted. Value is whole percent or rupees. */
@@ -117,9 +118,10 @@ export function useSetDiscountCodeActive() {
   });
 }
 
-/** Saves a batch's codes as a spreadsheet (7e2). Asks for a fresh code first (the dialog opens by itself). */
+/** Saves a batch's codes as a spreadsheet, a PDF or Markdown (7e2). Asks for a fresh code first (the dialog opens by itself). */
 export function useDownloadBatchCodes() {
   return useMutation({
-    mutationFn: async (id: string) => saveDownload(await apiDownload(`/v1/discounts/${encodeURIComponent(id)}/codes`)),
+    mutationFn: async ({ id, format }: { id: string; format: DownloadFormat }) =>
+      saveDownload(await apiDownload(`/v1/discounts/${encodeURIComponent(id)}/codes?format=${format}`)),
   });
 }

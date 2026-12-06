@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { DownloadFormat } from "@/components/shared/download-menu";
 import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
 import { cancelledSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, trackingMatchSchema } from "./schemas";
@@ -171,13 +172,13 @@ export function usePieceLabels(orderId: string) {
   });
 }
 
-export type OrdersExportAsk = { from: string; to: string; withTest: boolean };
+export type OrdersExportAsk = { from: string; to: string; withTest: boolean; format: DownloadFormat };
 
-/** Saves the orders paid in the days as a spreadsheet for the CA (S9a-4e). Asks for a fresh code first (the dialog opens by itself). */
+/** Saves the orders paid in the days for the CA (S9a-4e) as a spreadsheet, a PDF or Markdown. Asks for a fresh code first (the dialog opens by itself). */
 export function useDownloadOrders() {
   return useMutation({
-    mutationFn: async ({ from, to, withTest }: OrdersExportAsk) => {
-      const q = new URLSearchParams({ from, to, ...(withTest ? { test: "1" } : {}) });
+    mutationFn: async ({ from, to, withTest, format }: OrdersExportAsk) => {
+      const q = new URLSearchParams({ from, to, format, ...(withTest ? { test: "1" } : {}) });
       return saveDownload(await apiDownload(`/v1/orders/export?${q}`));
     },
   });

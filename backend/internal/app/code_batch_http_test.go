@@ -106,4 +106,14 @@ func TestCodeBatchHTTP(t *testing.T) {
 	if n := e.queryInt(`SELECT count(*)::int FROM admin.audit_log WHERE action = 'discount_code.batch_downloaded' AND entity_id = $1`, id); n != 1 {
 		t.Errorf("%d audit rows for the download, want 1", n)
 	}
+	// The same codes as a PDF and as Markdown (every download comes three ways), each kept in the audit log too.
+	if pdf := owner.b.get(file + "?format=pdf"); pdf.code != 200 || !strings.HasPrefix(string(pdf.body), "%PDF") {
+		t.Errorf("codes as a PDF: %d", pdf.code)
+	}
+	if md := owner.b.get(file + "?format=md"); md.code != 200 || !strings.Contains(string(md.body), "| "+made[0]+" |") {
+		t.Errorf("codes as Markdown: %d %.300s", md.code, md.body)
+	}
+	if n := e.queryInt(`SELECT count(*)::int FROM admin.audit_log WHERE action = 'discount_code.batch_downloaded' AND entity_id = $1 AND after->>'format' IN ('pdf', 'md')`, id); n != 2 {
+		t.Errorf("%d audit rows for the PDF and Markdown downloads, want 2", n)
+	}
 }

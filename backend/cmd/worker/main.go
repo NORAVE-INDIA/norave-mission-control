@@ -10,11 +10,14 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/system"
 )
 
 // jobs maps a job name to its function. Every job is safe to run twice.
@@ -56,8 +59,17 @@ func main() {
 		slog.Error("unknown job", "job_name", name, "jobs", names())
 		os.Exit(2)
 	}
-	var jobErr error
-	logging.Job(name, func(ctx context.Context) { jobErr = fn(ctx) })
+	// Runs are recorded for System (13a1) only for the jobs it lists and the tick (the heartbeat); the backup's own
+	// check runs as a read only user, so it opens nothing.
+	rec, closeRec := recordRun, func() {}
+	if name == system.TickJob || slices.ContainsFunc(system.Jobs, func(j system.Job) bool { return j.Name == name }) {
+		rec, closeRec = openRecorder()
+	}
+	recordRun = rec
+	start := time.Now()
+	jobErr := runOne(name, fn)
+	rec(name, start, time.Since(start), jobErr)
+	closeRec()
 	if jobErr != nil {
 		slog.Error("job failed", "job_name", name, "error", jobErr)
 		os.Exit(1)

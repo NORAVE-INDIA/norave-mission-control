@@ -216,19 +216,65 @@ func (s *Service) read(ctx context.Context, q *dbq.Queries, a Actor, id string) 
 		m.Expenses = append(m.Expenses, Paid{ID: e.ID, Day: e.ExpenseDate.Time.Format(time.DateOnly), VendorName: e.VendorName, Part: e.Part, TotalPaise: e.TotalPaise})
 	}
 	p.Money = m
+	prices, pieces := linePieces(lines)
+	for i, c := range landedCost(prices, pieces, m.ExtrasPaise) {
+		p.Lines[i].LandedPaise = &c
+	}
+	return p, nil
+}
+
+// linePieces is each line's price and the pieces its share of freight and packing falls on: what came in once anything
+// has, else what was ordered (12b2).
+func linePieces(lines []dbq.PurchaseOrderLinesRow) ([]int64, []int) {
+	received := 0
+	for _, l := range lines {
+		received += int(l.Received)
+	}
 	prices := make([]int64, len(lines))
 	pieces := make([]int, len(lines))
 	for i, l := range lines {
 		prices[i] = l.PricePaise
 		pieces[i] = int(l.Quantity)
-		if p.Received > 0 {
+		if received > 0 {
 			pieces[i] = int(l.Received)
 		}
 	}
-	for i, c := range landedCost(prices, pieces, m.ExtrasPaise) {
-		p.Lines[i].LandedPaise = &c
+	return prices, pieces
+}
+
+// LandedByVariant is the landed cost a piece of each size on a purchase order (13b): its price before GST with its share
+// of freight and packing (12b2), and the goods' GST on top when that may not be claimed back (a maker without a GSTIN),
+// read from the goods expenses the same way as freight. For margins; the PO sheet shows the 12b2 figure.
+func LandedByVariant(ctx context.Context, q *dbq.Queries, poID string) (map[string]int64, error) {
+	lines, err := q.PurchaseOrderLines(ctx, poID)
+	if err != nil {
+		return nil, fmt.Errorf("read purchase order lines: %w", err)
 	}
-	return p, nil
+	paid, err := q.PurchaseOrderExpenses(ctx, poID)
+	if err != nil {
+		return nil, fmt.Errorf("read the order's expenses: %w", err)
+	}
+	var goods, extras, value int64
+	for _, e := range paid {
+		if e.Part == "goods" {
+			goods += e.CostPaise
+		} else {
+			extras += e.CostPaise
+		}
+	}
+	prices, pieces := linePieces(lines)
+	for i, p := range prices {
+		value += p * int64(pieces[i])
+	}
+	out := make(map[string]int64, len(lines))
+	for i, c := range landedCost(prices, pieces, extras) {
+		// Goods that cost more than their price before GST: the GST could not be claimed, so each piece carries its share.
+		if value > 0 && goods > value {
+			c += prices[i] * (goods - value) / value
+		}
+		out[lines[i].VariantID] = c
+	}
+	return out, nil
 }
 
 // FormFor answers what the PO sheet picks from: active vendors, the batches a PO may fill and the sizes it may order,

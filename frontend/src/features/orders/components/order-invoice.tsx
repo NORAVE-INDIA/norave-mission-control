@@ -7,6 +7,7 @@ import { PRESS } from "@/components/shared/press";
 import { TitleIcon } from "@/components/shared/title-icon";
 import { buttonVariants } from "@/components/ui/button";
 import { useSession } from "@/features/auth/components/session-provider";
+import { marginHref } from "@/features/finance/lib/margin";
 import { apiUrl } from "@/lib/api/client";
 import { formatDay } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
@@ -83,6 +84,12 @@ export function InvoicePart({ order }: { order: OrderDetail }) {
         {can("invoices.view") ? (
           <Link href={`/invoices/${inv.id}`} className="w-fit text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
             See it in Invoices
+          </Link>
+        ) : null}
+        {can("money.view") && can("costs.view") && inv.status === "issued" ? (
+          // What the order earned after its pieces, Razorpay's fee and any refund (13b).
+          <Link href={marginHref({ order: order.id })} className="w-fit text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            See what it earned
           </Link>
         ) : null}
       </>

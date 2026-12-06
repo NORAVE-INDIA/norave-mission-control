@@ -1,12 +1,13 @@
 "use client";
 
-import { Boxes, Download, IndianRupee, ListChecks, Percent, Ticket, Tickets, X } from "lucide-react";
+import { Boxes, IndianRupee, ListChecks, Percent, Ticket, Tickets, X } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { DateTimeField } from "@/components/shared/date-time-field";
 import { DetailSheet } from "@/components/shared/detail-sheet";
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { DownloadMenu } from "@/components/shared/download-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -156,11 +157,8 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
             </p>
             {madeBatch && editable ? (
               <div className="grid gap-1">
-                <Button type="button" variant="outline" className="h-11 w-fit gap-2 px-4 sm:h-9" disabled={download.isPending} onClick={() => download.mutate(code.id)}>
-                  <Download aria-hidden strokeWidth={1.5} />
-                  {download.isPending ? "Preparing" : "Download the codes"}
-                </Button>
-                <p className="text-xs text-muted-foreground">A spreadsheet of every code and how often it was used. It asks for a fresh code first, as every download does.</p>
+                <DownloadMenu label="Download the codes" pending={download.isPending} className="h-11 w-fit gap-2 px-4 sm:h-9" onPick={(format) => download.mutate({ id: code.id, format })} />
+                <p className="text-xs text-muted-foreground">Every code and how often it was used, as a PDF, a spreadsheet or Markdown. It asks for a fresh code first, as every download does.</p>
                 {download.error ? <p role="alert" className="text-xs text-danger">{errorMessage(download.error)}</p> : null}
               </div>
             ) : null}
