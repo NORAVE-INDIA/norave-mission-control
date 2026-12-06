@@ -123,6 +123,22 @@ func TestVendorLicencesHTTP(t *testing.T) {
 		t.Errorf("the PO shows its maker's licence ending: %v", b)
 	}
 
+	// A batch's Go ahead asks the same, after its other checks, and changes nothing until the person says yes.
+	batch := c.planBatch(t, boot, 10).str("id")
+	mustCode(t, "a batch's order", c.finance.b.post("/v1/purchase-orders", map[string]any{"version": 0, "vendor_id": bare.str("id"), "batch_id": batch,
+		"lines": []map[string]any{{"variant_id": ids[0], "quantity": 4, "price_paise": 90000}}}), 201, "")
+	c.e.exec(`UPDATE catalog.batches SET state = 'closed', opened_at = now(), closed_at = now() WHERE id = $1::uuid`, batch)
+	if r := c.batchDo(t, batch, "go-ahead", map[string]any{"maker_name": c.name("Bis Unlicensed")}); r.code != 409 || r.str("error", "code") != "BIS_ASK" {
+		t.Errorf("Go ahead on footwear from a maker with no licence asks first: %d %s", r.code, r.body)
+	}
+	if st := c.owner.b.get("/v1/batches/" + batch).json["state"]; st != "closed" {
+		t.Errorf("the batch is unchanged until the yes: %v", st)
+	}
+	mustCode(t, "Go ahead anyway", c.batchDo(t, batch, "go-ahead", map[string]any{"maker_name": c.name("Bis Unlicensed"), "bis_ok": true}), 200, "")
+	if n := c.e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'batch.went_ahead' AND entity_id = $1 AND after->>'without_bis' = 'true'`, batch); n != 1 {
+		t.Errorf("the batch's audit row says it went with no licence: %d", n)
+	}
+
 	// Removing it keeps it in the record; the vendor then has none.
 	mustCode(t, "an old version", c.finance.b.post("/v1/vendors/"+vid+"/licences/"+lid+"/remove", map[string]any{"version": 0}), 409, "STALE_VERSION")
 	gone := c.finance.b.post("/v1/vendors/"+vid+"/licences/"+lid+"/remove", map[string]any{"version": 1})

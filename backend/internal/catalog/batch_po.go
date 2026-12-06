@@ -33,27 +33,36 @@ func batchPO(ctx context.Context, q *dbq.Queries, batchID string) (*dbq.LockPurc
 // it had no day of its own (or one gone by). As Order on the order itself, a switched off vendor or a size no longer
 // sold stops it (checked when going ahead; at arrival the pieces came, so it is sent as it is). An order already sent
 // is left as it is. Answers the order's number for the batch's audit row; the order gets its own.
-func orderBatchPO(ctx context.Context, q *dbq.Queries, actor Actor, po *dbq.LockPurchaseOrderOfBatchRow, dispatch pgtype.Date, check, withoutBIS bool) (string, error) {
+//
+// When checked (Go ahead), footwear from a maker with no BIS licence in force asks first (12d), after the other checks,
+// so nobody is asked about a licence for an order that could not go anyway; bisOK is the person's yes. It answers whether
+// it went with no licence, for the batch's audit row too.
+func orderBatchPO(ctx context.Context, q *dbq.Queries, actor Actor, po *dbq.LockPurchaseOrderOfBatchRow, dispatch pgtype.Date, check bool, now time.Time, bisOK bool) (string, bool, error) {
 	if po == nil {
-		return "", nil
+		return "", false, nil
 	}
 	number := fmt.Sprintf("PO-%04d", po.Number)
 	if po.State != "draft" {
-		return number, nil
+		return number, false, nil
 	}
+	withoutBIS := false
 	if check {
 		if err := batchPOReady(ctx, q, po.ID, number); err != nil {
-			return "", err
+			return "", false, err
+		}
+		var err error
+		if withoutBIS, err = BISAsk(ctx, q, po.ID, now, bisOK); err != nil {
+			return "", false, err
 		}
 	}
 	if err := q.OrderBatchPurchaseOrder(ctx, dbq.OrderBatchPurchaseOrderParams{ID: po.ID, ByName: actor.Name, DispatchBy: dispatch}); err != nil {
-		return "", fmt.Errorf("order the batch's purchase order: %w", err)
+		return "", false, fmt.Errorf("order the batch's purchase order: %w", err)
 	}
 	after := map[string]any{"po": number, "state": "ordered", "by": "the batch going ahead"}
 	if withoutBIS {
 		after["without_bis"] = true
 	}
-	return number, record(ctx, q, actor, audit.ActionPurchaseOrdered, audit.EntityPurchase, po.ID, map[string]any{"state": "draft"}, after)
+	return number, withoutBIS, record(ctx, q, actor, audit.ActionPurchaseOrdered, audit.EntityPurchase, po.ID, map[string]any{"state": "draft"}, after)
 }
 
 // BISAsk asks first before footwear is ordered from a maker with no BIS licence in force today (12d): a 409 BIS_ASK in
@@ -112,7 +121,7 @@ func receiveBatchPO(ctx context.Context, q *dbq.Queries, actor Actor, po *dbq.Lo
 	number := fmt.Sprintf("PO-%04d", po.Number)
 	switch po.State {
 	case "draft":
-		if _, err := orderBatchPO(ctx, q, actor, po, dispatch, false, false); err != nil {
+		if _, _, err := orderBatchPO(ctx, q, actor, po, dispatch, false, time.Time{}, false); err != nil {
 			return "", err
 		}
 	case "ordered":

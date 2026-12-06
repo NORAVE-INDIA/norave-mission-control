@@ -425,13 +425,7 @@ func (s *Service) GoAhead(ctx context.Context, actor Actor, id string, version i
 			return n, nil, nil, err
 		}
 		// Its purchase order goes to the maker with it (12b1), asking first when it is footwear with no BIS licence (12d).
-		withoutBIS := false
-		if po != nil && po.State == "draft" {
-			if withoutBIS, err = BISAsk(ctx, q, po.ID, s.now(), in.BISOk); err != nil {
-				return 0, nil, nil, err
-			}
-		}
-		number, err := orderBatchPO(ctx, q, actor, po, b.DispatchBy, true, withoutBIS)
+		number, withoutBIS, err := orderBatchPO(ctx, q, actor, po, b.DispatchBy, true, s.now(), in.BISOk)
 		after := map[string]any{"state": BatchBeingMade, "maker": maker, "cost_paise": in.CostPaise}
 		if number != "" {
 			after["purchase_order"] = number

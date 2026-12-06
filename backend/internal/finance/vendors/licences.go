@@ -305,6 +305,9 @@ func (s *Service) SaveLicence(ctx context.Context, a Actor, vendorID, licenceID 
 			return Vendor{}, err
 		}
 		key, contentType = k, t
+		if strings.TrimSpace(in.FileName) == "" {
+			in.FileName = "Licence"
+		}
 		in.FileName = expenses.CleanFileName(in.FileName)
 	}
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
@@ -344,6 +347,7 @@ func (s *Service) SaveLicence(ctx context.Context, a Actor, vendorID, licenceID 
 			}
 			before = licenceAudit(vendor.Name, LicenceInput{Number: old.Number, Standard: old.Standard, Covers: old.Covers,
 				ValidFrom: dayText(old.ValidFrom), ValidUntil: dayText(old.ValidUntil), FileName: old.FileName})
+			before["file_key"] = old.FileKey // a replaced file stays in storage; the audit row is how to find it
 			// The file kept stays unless a new one is sent or it is taken off (the old file stays in storage: a record).
 			fk, ft, fn := old.FileKey, old.FileType, old.FileName
 			switch {
@@ -417,9 +421,11 @@ func (s *Service) RemoveLicence(ctx context.Context, a Actor, vendorID, licenceI
 		if n == 0 {
 			return errLicenceStale
 		}
+		before := licenceAudit(vendor.Name, LicenceInput{Number: old.Number, Standard: old.Standard, Covers: old.Covers,
+			ValidFrom: dayText(old.ValidFrom), ValidUntil: dayText(old.ValidUntil), FileName: old.FileName})
+		before["file_key"] = old.FileKey
 		return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionLicenceRemoved, Entity: audit.EntityVendor,
-			EntityID: vendorID, Before: licenceAudit(vendor.Name, LicenceInput{Number: old.Number, Standard: old.Standard, Covers: old.Covers,
-				ValidFrom: dayText(old.ValidFrom), ValidUntil: dayText(old.ValidUntil), FileName: old.FileName}),
+			EntityID: vendorID, Before: before,
 			After: map[string]any{"vendor": vendor.Name, "number": old.Number, "removed": true}})
 	})
 	if err != nil {

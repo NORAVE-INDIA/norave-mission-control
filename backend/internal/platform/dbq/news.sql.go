@@ -130,7 +130,9 @@ SELECT x.item_key::text AS item_key, x.vendor_id::text AS row_id, x.number::text
 FROM (
   SELECT l.id::text || '-' || CASE WHEN l.valid_until < today.d THEN 'ended' ELSE 'ending' END || '-' || to_char(l.valid_until, 'YYYYMMDD') AS item_key,
          l.vendor_id, l.number, v.name AS vendor_name, l.valid_until < today.d AS ended,
-         ((CASE WHEN l.valid_until < today.d THEN l.valid_until + 1 ELSE l.valid_until - 30 END)::timestamp AT TIME ZONE 'Asia/Kolkata') AS at
+         -- An ending licence stays news through its last 30 days, also for someone who joined during them.
+         CASE WHEN l.valid_until < today.d THEN ((l.valid_until + 1)::timestamp AT TIME ZONE 'Asia/Kolkata')
+              ELSE greatest(((l.valid_until - 30)::timestamp AT TIME ZONE 'Asia/Kolkata'), $1::timestamptz) END AS at
   FROM finance.vendor_licences l
   JOIN finance.vendors v ON v.id = l.vendor_id
   CROSS JOIN (SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date AS d) today
