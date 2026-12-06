@@ -65,7 +65,7 @@ func unitCost(r dbq.MarginLinesRow, f facts) (int64, string) {
 // which the order's fee and refund are shared over.
 func line(r dbq.MarginLinesRow, f facts, orderSale map[string]int64) Line {
 	l := Line{InvoiceID: r.InvoiceID, Invoice: r.InvoiceNumber, Day: r.Day, Source: r.Source, OrderID: r.OrderID, OrderNumber: r.OrderNumber,
-		BatchID: r.BatchID, VariantID: r.VariantID, Description: r.Description, SKU: r.Sku, Pieces: int(r.Quantity), SalePaise: r.TaxablePaise}
+		BatchID: r.BatchID, VariantID: r.VariantID, ProductID: r.ProductID, Description: r.Description, SKU: r.Sku, Pieces: int(r.Quantity), SalePaise: r.TaxablePaise}
 	// A credit note credits the whole invoice: each line takes its share by value.
 	l.CreditPaise = share(r.CreditTaxable, r.TaxablePaise, r.InvoiceTaxable)
 	if unit, from := unitCost(r, f); from != "" {
@@ -130,7 +130,7 @@ type groups struct {
 	by    map[string]*Group
 }
 
-func (g *groups) add(key, label string, l Line) {
+func (g *groups) add(key, label, link string, l Line) {
 	if key == "" {
 		return
 	}
@@ -139,7 +139,7 @@ func (g *groups) add(key, label string, l Line) {
 	}
 	x, ok := g.by[key]
 	if !ok {
-		x = &Group{Key: key, Label: label}
+		x = &Group{Key: key, Label: label, Link: link}
 		g.by[key] = x
 		g.order = append(g.order, key)
 	}
@@ -178,15 +178,15 @@ func build(rows []dbq.MarginLinesRow, f facts) Report {
 	for _, r := range rows {
 		l := line(r, f, orderSale)
 		out.Totals.add(l)
-		days.add(l.Day, l.Day, l)
+		days.add(l.Day, l.Day, "", l)
 		if l.OrderID != "" {
-			orders.add(l.OrderID, l.OrderNumber, l)
+			orders.add(l.OrderID, l.OrderNumber, "/orders?open="+l.OrderID, l)
 		} else {
-			orders.add("invoice:"+l.InvoiceID, l.Invoice, l)
+			orders.add("invoice:"+l.InvoiceID, l.Invoice, "/invoices/"+l.InvoiceID, l)
 		}
-		sizes.add(l.VariantID, l.Description, l)
+		sizes.add(l.VariantID, l.Description, productLink(l.ProductID), l)
 		if b, ok := f.batches[l.BatchID]; ok {
-			batches.add(l.BatchID, batchLabel(b), l)
+			batches.add(l.BatchID, batchLabel(b), "/batches/"+l.BatchID, l)
 		}
 		if l.CM1Paise == nil {
 			out.Unknown = append(out.Unknown, l)
@@ -197,4 +197,12 @@ func build(rows []dbq.MarginLinesRow, f facts) Report {
 	out.Sizes = byCM1(sizes.list())
 	out.Batches = byCM1(batches.list())
 	return out
+}
+
+// productLink opens the product at its purchase costs, where a missing cost is set.
+func productLink(id string) string {
+	if id == "" {
+		return ""
+	}
+	return "/products/" + id + "#costs"
 }

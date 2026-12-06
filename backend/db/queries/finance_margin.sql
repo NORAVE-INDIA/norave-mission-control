@@ -6,7 +6,8 @@
 -- invoice's credit note (one per invoice, for the whole of it) and whether its parcel came back (a refunded return).
 SELECT i.id::text AS invoice_id, COALESCE(i.number, '')::text AS invoice_number, i.invoice_date::text AS day, i.source,
        i.taxable_paise AS invoice_taxable, i.total_paise AS invoice_total,
-       l.id::text AS line_id, COALESCE(l.variant_id::text, '')::text AS variant_id, l.description, l.sku, l.quantity,
+       l.id::text AS line_id, COALESCE(l.variant_id::text, '')::text AS variant_id, COALESCE(l.product_id::text, '')::text AS product_id,
+       l.description, l.sku, l.quantity,
        l.taxable_paise,
        COALESCE(o.id::text, '')::text AS order_id, COALESCE(o.number, '')::text AS order_number,
        COALESCE(ol.batch_id::text, '')::text AS batch_id,

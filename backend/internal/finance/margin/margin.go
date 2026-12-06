@@ -36,6 +36,7 @@ type Line struct {
 	OrderNumber string `json:"order_number"`
 	BatchID     string `json:"batch_id"`
 	VariantID   string `json:"variant_id"`
+	ProductID   string `json:"product_id"`
 	Description string `json:"description"`
 	SKU         string `json:"sku"`
 	Pieces      int    `json:"pieces"`
@@ -72,10 +73,11 @@ type Totals struct {
 	FeeUnknown  int   `json:"fee_unknown"`
 }
 
-// Group is the lines of one order, size, batch or day, added up like Totals.
+// Group is the lines of one order, size, batch or day, added up like Totals, and the page that shows it.
 type Group struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
+	Link  string `json:"link"`
 	Totals
 }
 

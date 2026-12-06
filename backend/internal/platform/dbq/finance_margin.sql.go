@@ -98,7 +98,8 @@ const marginLines = `-- name: MarginLines :many
 
 SELECT i.id::text AS invoice_id, COALESCE(i.number, '')::text AS invoice_number, i.invoice_date::text AS day, i.source,
        i.taxable_paise AS invoice_taxable, i.total_paise AS invoice_total,
-       l.id::text AS line_id, COALESCE(l.variant_id::text, '')::text AS variant_id, l.description, l.sku, l.quantity,
+       l.id::text AS line_id, COALESCE(l.variant_id::text, '')::text AS variant_id, COALESCE(l.product_id::text, '')::text AS product_id,
+       l.description, l.sku, l.quantity,
        l.taxable_paise,
        COALESCE(o.id::text, '')::text AS order_id, COALESCE(o.number, '')::text AS order_number,
        COALESCE(ol.batch_id::text, '')::text AS batch_id,
@@ -129,6 +130,7 @@ type MarginLinesRow struct {
 	InvoiceTotal   int64  `json:"invoice_total"`
 	LineID         string `json:"line_id"`
 	VariantID      string `json:"variant_id"`
+	ProductID      string `json:"product_id"`
 	Description    string `json:"description"`
 	Sku            string `json:"sku"`
 	Quantity       int32  `json:"quantity"`
@@ -162,6 +164,7 @@ func (q *Queries) MarginLines(ctx context.Context, arg MarginLinesParams) ([]Mar
 			&i.InvoiceTotal,
 			&i.LineID,
 			&i.VariantID,
+			&i.ProductID,
 			&i.Description,
 			&i.Sku,
 			&i.Quantity,

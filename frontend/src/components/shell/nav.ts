@@ -165,6 +165,8 @@ export const NAV: NavGroup[] = [
       { title: "GST returns", icon: Landmark, href: "/invoices/gst-returns", permission: "invoices.view" },
       // Razorpay payouts (Phase 10): the money Razorpay pays into the bank, matched to orders.
       { title: "Razorpay payouts", icon: Banknote, href: "/payouts", permission: "money.view", keywords: ["settlements", "razorpay", "payouts", "bank", "fees"] },
+      // Margin (Phase 13b): what each sale earned after the piece's cost, Razorpay's fee and refunds; money and costs roles.
+      { title: "Margin", icon: TrendingUp, href: "/margin", permission: "costs.view", keywords: ["profit", "contribution", "cm1", "cm2", "earned"] },
     ],
   },
   {
