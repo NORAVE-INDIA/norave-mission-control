@@ -113,7 +113,8 @@ function OpeningSheet({ onClose }: { onClose: () => void }) {
 /** A PO opened from the list, a link, the search bar or a batch, read in full. */
 function OpenPO({ id, onClose, onDone }: { id: string; onClose: () => void; onDone: (po: PO, said: string) => void }) {
   const p = usePurchaseOrder(id);
-  if (p.error) {
+  // A failed refresh of an open PO keeps the sheet (and what is typed); only a PO that never loaded says so here.
+  if (p.error && !p.data) {
     return (
       <p role="alert" className="mt-4 flex flex-wrap items-center gap-x-3 text-sm text-danger">
         {errorMessage(p.error)}
@@ -124,7 +125,7 @@ function OpenPO({ id, onClose, onDone }: { id: string; onClose: () => void; onDo
     );
   }
   if (!p.data) return <OpeningSheet onClose={onClose} />;
-  return <POSheet key={`${p.data.id}-${p.data.version}`} po={p.data} onClose={onClose} onDone={onDone} />;
+  return <POSheet key={p.data.id} po={p.data} onClose={onClose} onDone={onDone} />;
 }
 
 /**

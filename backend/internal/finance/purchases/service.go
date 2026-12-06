@@ -182,7 +182,7 @@ func (s *Service) FormFor(ctx context.Context, a Actor, self string) (Form, erro
 	if auth.IsUUID(self) {
 		lines, err := s.q.PurchaseOrderLines(ctx, self)
 		if err != nil {
-			return Form{}, err
+			return Form{}, fmt.Errorf("read draft lines: %w", err)
 		}
 		for _, l := range lines {
 			also = append(also, l.VariantID)
@@ -193,21 +193,21 @@ func (s *Service) FormFor(ctx context.Context, a Actor, self string) (Form, erro
 	out := Form{Vendors: []VendorPick{}, Batches: []BatchPick{}, Sizes: []SizePick{}}
 	vs, err := s.q.VendorPicks(ctx, nil)
 	if err != nil {
-		return Form{}, err
+		return Form{}, fmt.Errorf("read vendors: %w", err)
 	}
 	for _, v := range vs {
 		out.Vendors = append(out.Vendors, VendorPick{ID: v.ID, Name: v.Name})
 	}
 	bs, err := s.q.PurchaseBatches(ctx, self)
 	if err != nil {
-		return Form{}, err
+		return Form{}, fmt.Errorf("read batches: %w", err)
 	}
 	for _, b := range bs {
 		out.Batches = append(out.Batches, BatchPick{ID: b.ID, ProductID: b.ProductID, Label: batchLabel(b.ProductName, b.Number), State: b.State})
 	}
 	sizes, err := s.q.PurchaseSizes(ctx, also)
 	if err != nil {
-		return Form{}, err
+		return Form{}, fmt.Errorf("read sizes: %w", err)
 	}
 	for _, z := range sizes {
 		var start *int64
@@ -242,7 +242,7 @@ func (s *Service) Save(ctx context.Context, a Actor, id string, in Input) (PO, e
 				return errNotFound
 			}
 			if err != nil {
-				return err
+				return fmt.Errorf("lock purchase order: %w", err)
 			}
 			if lock.State != StateDraft {
 				return problem(http.StatusConflict, "NOT_DRAFT", "This purchase order was sent to the maker, so it no longer changes. Cancel it and make a new one.", nil)
@@ -318,7 +318,7 @@ func (s *Service) check(ctx context.Context, q *dbq.Queries, in Input, before *P
 	case noRows(err):
 		bad["vendor_id"] = "Choose the vendor."
 	case err != nil:
-		return err
+		return fmt.Errorf("read vendor: %w", err)
 	case !v.Active && (before == nil || before.VendorID != in.VendorID):
 		bad["vendor_id"] = v.Name + " is switched off on Vendors. Choose another, or switch it on first."
 	}
@@ -329,7 +329,7 @@ func (s *Service) check(ctx context.Context, q *dbq.Queries, in Input, before *P
 		case noRows(err):
 			bad["batch_id"] = "Choose a batch from the list, or none."
 		case err != nil:
-			return err
+			return fmt.Errorf("read batch: %w", err)
 		case (b.State == "dispatched" || b.State == "called_off") && (before == nil || before.BatchID != in.BatchID):
 			bad["batch_id"] = "That batch is " + map[string]string{"dispatched": "dispatched", "called_off": "called off"}[b.State] + ", so it needs no order."
 		default:
@@ -340,7 +340,7 @@ func (s *Service) check(ctx context.Context, q *dbq.Queries, in Input, before *P
 			case err == nil && (before == nil || other.ID != before.ID):
 				bad["batch_id"] = "That batch already has " + Number(other.Number) + ". Change that one, or cancel it first."
 			case err != nil && !noRows(err):
-				return err
+				return fmt.Errorf("read the batch's purchase order: %w", err)
 			}
 		}
 	}
@@ -356,7 +356,7 @@ func (s *Service) check(ctx context.Context, q *dbq.Queries, in Input, before *P
 	}
 	sizes, err := q.PurchaseSizes(ctx, ids)
 	if err != nil {
-		return err
+		return fmt.Errorf("read sizes: %w", err)
 	}
 	known := map[string]dbq.PurchaseSizesRow{}
 	for _, z := range sizes {
@@ -400,6 +400,14 @@ func (s *Service) Order(ctx context.Context, a Actor, id string, version int) (P
 			return fieldsProblem(map[string]string{"vendor_id": p.VendorName + " is switched off on Vendors. Switch it on, or choose another vendor."})
 		case len(p.Lines) == 0:
 			return fieldsProblem(map[string]string{"lines": "Add at least one size."})
+		}
+		// A draft saved days ago is checked again as it is sent: its batch still open, its sizes still sold.
+		in := Input{VendorID: p.VendorID, BatchID: p.BatchID, Lines: make([]LineInput, len(p.Lines))}
+		for i, l := range p.Lines {
+			in.Lines[i] = LineInput{VariantID: l.VariantID, Quantity: l.Quantity}
+		}
+		if err := s.check(ctx, q, in, &PO{ID: p.ID}); err != nil {
+			return err
 		}
 		n, err := q.OrderPurchaseOrder(ctx, dbq.OrderPurchaseOrderParams{ID: id, Version: int32(version), ByName: a.Name}) //nolint:gosec // a version is small
 		if err == nil && n == 0 {
@@ -446,7 +454,7 @@ func (s *Service) change(ctx context.Context, a Actor, id string, version int, a
 			return errNotFound
 		}
 		if err != nil {
-			return err
+			return fmt.Errorf("lock purchase order: %w", err)
 		}
 		if int(lock.Version) != version {
 			return errStale

@@ -159,8 +159,12 @@ export function POSheet({ po, onClose, onDone }: Props) {
   const save = useSavePO();
   const act = usePOAction();
   const [draft, setDraft] = useState<Draft>(() => draftOf(po));
-  // The version first read: a refresh never lets a save go over someone else's change.
-  const [baseVersion] = useState(po?.version ?? 0);
+  // The version this sheet last read or saved: a refresh never lets a save go over someone else's change. The sheet stays
+  // mounted across its own saves (keyed by the PO, not its version), so what is typed is never wiped by a refresh.
+  const [version, setVersion] = useState(po?.version ?? 0);
+  // A new PO once saved: a second tap saves over it, never makes another.
+  const [savedId, setSavedId] = useState(po?.id ?? null);
+  const body_ = useRef<HTMLDivElement>(null);
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
   const sending = useRef(false);
@@ -177,37 +181,44 @@ export function POSheet({ po, onClose, onDone }: Props) {
   };
 
   const body = (): POInput => ({
-    version: baseVersion,
+    version,
     vendor_id: draft.vendor_id,
     batch_id: draft.batch_id,
     expected_on: draft.expected_on,
     note: draft.note,
     lines: draft.lines.map((l) => ({ variant_id: l.variant_id, quantity: piecesOf(l.quantity), price_paise: l.price ?? 0 })),
   });
-  const submit = (andOrder: boolean) => {
+  // After a refusal the first problem is brought into view, as the form is long on a phone.
+  const showProblem = () =>
+    window.setTimeout(() => body_.current?.querySelector('[aria-invalid="true"], [role="alert"]')?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
+  const submit = async (andOrder: boolean) => {
     if (sending.current) return;
     if (andOrder && !draft.expected_on) {
       setOwn({ expected_on: "Give the day the maker said it will be ready before ordering." });
+      showProblem();
       return;
     }
     sending.current = true;
-    const done = () => {
+    try {
+      const x = await save.mutateAsync({ id: savedId, body: body() });
+      setSavedId(x.id);
+      setVersion(x.version);
+      if (!andOrder) {
+        onDone(x, `${x.number} is saved as a draft.`);
+        return;
+      }
+      try {
+        const y = await act.mutateAsync({ id: x.id, action: "order", version: x.version });
+        onDone(y, `${y.number} is ordered from ${y.vendor_name}.`);
+      } catch (e) {
+        // Saved but not sent: the draft opens with the reason, so nothing is saved twice.
+        onDone(x, `${x.number} is saved as a draft but not ordered. ${errorMessage(e)}`);
+      }
+    } catch {
+      showProblem(); // said on the fields or above them
+    } finally {
       sending.current = false;
-    };
-    save.mutate(
-      { id: po?.id ?? null, body: body() },
-      {
-        onSuccess: (x) => {
-          if (!andOrder) {
-            done();
-            onDone(x, `${x.number} is saved as a draft.`);
-            return;
-          }
-          act.mutate({ id: x.id, action: "order", version: x.version }, { onSuccess: (y) => onDone(y, `${y.number} is ordered from ${y.vendor_name}.`), onSettled: done });
-        },
-        onError: done,
-      },
-    );
+    }
   };
 
   const shown = new Set(["vendor_id", "batch_id", "expected_on", "note", "lines", ...draft.lines.map((_, i) => `lines.${i}`)]);
@@ -227,11 +238,11 @@ export function POSheet({ po, onClose, onDone }: Props) {
           <div className="flex flex-wrap items-center gap-2">
             {editable ? (
               <>
-                <Button type="button" className="h-11 gap-2 px-4 sm:h-9" disabled={busy || !form.data} onClick={() => submit(true)}>
+                <Button type="button" className="h-11 gap-2 px-4 sm:h-9" disabled={busy || !form.data} onClick={() => void submit(true)}>
                   <Send aria-hidden strokeWidth={1.5} />
                   {act.isPending ? "Ordering" : "Save and order"}
                 </Button>
-                <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={busy || !form.data} onClick={() => submit(false)}>
+                <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={busy || !form.data} onClick={() => void submit(false)}>
                   {save.isPending && !act.isPending ? "Saving" : "Save draft"}
                 </Button>
               </>
@@ -248,6 +259,7 @@ export function POSheet({ po, onClose, onDone }: Props) {
         ) : null
       }
     >
+      <div ref={body_}>
       {general && !cancelling ? (
         <p role="alert" className="px-4 pt-4 text-sm text-danger sm:px-5">
           {errorMessage(err)}
@@ -266,6 +278,7 @@ export function POSheet({ po, onClose, onDone }: Props) {
       ) : po ? (
         <POSummary po={po} />
       ) : null}
+      </div>
       {po ? (
         <ConfirmDialog
           open={cancelling}
@@ -287,7 +300,7 @@ export function POSheet({ po, onClose, onDone }: Props) {
           error={act.error ? errorMessage(act.error) : null}
           onConfirm={() =>
             act.mutate(
-              { id: po.id, action: "cancel", version: po.version, reason: reason.trim() },
+              { id: po.id, action: "cancel", version, reason: reason.trim() },
               { onSuccess: (x) => { setCancelling(false); onDone(x, `${x.number} is cancelled.`); } },
             )
           }

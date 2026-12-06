@@ -109,7 +109,8 @@ FROM catalog.variants vr
 JOIN catalog.products pr ON pr.id = vr.product_id
 WHERE pr.deleted_at IS NULL
   AND ((vr.status = 'active' AND pr.status <> 'archived') OR vr.id = ANY(sqlc.arg(also)::uuid[]))
-ORDER BY pr.name, vr.position, vr.sku
+-- The sizes asked for come first, so the limit never drops a draft's own line.
+ORDER BY (vr.id = ANY(sqlc.arg(also)::uuid[])) DESC, pr.name, vr.position, vr.sku
 LIMIT 2000;
 
 -- name: PurchaseBatches :many

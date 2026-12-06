@@ -98,6 +98,13 @@ func TestPurchaseOrdersHTTP(t *testing.T) {
 	if r := c.finance.b.post("/v1/purchase-orders/"+noDay.str("id")+"/order", map[string]any{"version": 1}); r.code != 422 || r.field("expected_on") == "" {
 		t.Errorf("ordering with no day is refused on the day: %d %s", r.code, r.body)
 	}
+	// A draft is checked again as it is sent: a size archived since it was saved is refused.
+	c.e.exec(`UPDATE finance.purchase_orders SET expected_on = (now() AT TIME ZONE 'Asia/Kolkata')::date + 5 WHERE id = $1::uuid`, noDay.str("id"))
+	c.e.exec(`UPDATE catalog.variants SET status = 'archived' WHERE id = $1::uuid`, ids[0])
+	if r := c.finance.b.post("/v1/purchase-orders/"+noDay.str("id")+"/order", map[string]any{"version": 1}); r.code != 422 || r.field("lines.0") == "" {
+		t.Errorf("ordering a draft whose size was archived is refused on that size: %d %s", r.code, r.body)
+	}
+	c.e.exec(`UPDATE catalog.variants SET status = 'active' WHERE id = $1::uuid`, ids[0])
 	ordered := c.finance.b.post("/v1/purchase-orders/"+po+"/order", map[string]any{"version": 2})
 	mustCode(t, "order it", ordered, 200, "")
 	if ordered.json["state"] != "ordered" || ordered.json["ordered_by_name"] == "" {

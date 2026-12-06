@@ -15,7 +15,8 @@ import type { POSize } from "../api/purchase-orders";
 export type DraftLine = { variant_id: string; quantity: string; price: number | null };
 
 export function sizeName(z: { product_name: string; size: string; colour: string }): string {
-  return `${z.product_name}, ${[z.size, z.colour].filter(Boolean).join(" ")}`;
+  const size = [z.size, z.colour].filter(Boolean).join(" ");
+  return size ? `${z.product_name}, ${size}` : z.product_name;
 }
 
 /** Pieces typed as a whole number from 1, or 0 when it is not one. */
@@ -49,7 +50,7 @@ const LineRow = memo(function LineRow({ line, size, index, error, prices, disabl
         </Button>
       </div>
       <div className={prices ? "grid grid-cols-2 gap-3" : "grid gap-3"}>
-        <label className="grid gap-1 text-xs text-muted-foreground" htmlFor={`${id}-qty`}>
+        <label className="grid content-start gap-1 text-xs text-muted-foreground" htmlFor={`${id}-qty`}>
           Pieces
           <Input
             id={`${id}-qty`}
@@ -64,7 +65,7 @@ const LineRow = memo(function LineRow({ line, size, index, error, prices, disabl
           />
         </label>
         {prices ? (
-          <label className="grid gap-1 text-xs text-muted-foreground" htmlFor={`${id}-price`}>
+          <label className="grid content-start gap-1 text-xs text-muted-foreground" htmlFor={`${id}-price`}>
             Price a piece, before GST
             <PriceInput id={`${id}-price`} value={line.price} disabled={disabled} onChange={(v) => onChange(index, { ...line, price: v })} className="h-11 sm:h-9" />
           </label>
@@ -120,7 +121,11 @@ export function POLines({ lines, sizes, product, errors, prices, disabled, onLin
           ))}
         </ul>
       ) : null}
-      {errors.lines ? <p className="text-xs text-danger">{errors.lines}</p> : null}
+      {errors.lines ? (
+        <p role="alert" className="text-xs text-danger">
+          {errors.lines}
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-end gap-2">
         <PxSelect
           label="Add a size"

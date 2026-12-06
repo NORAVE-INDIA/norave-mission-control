@@ -545,7 +545,7 @@ FROM catalog.variants vr
 JOIN catalog.products pr ON pr.id = vr.product_id
 WHERE pr.deleted_at IS NULL
   AND ((vr.status = 'active' AND pr.status <> 'archived') OR vr.id = ANY($1::uuid[]))
-ORDER BY pr.name, vr.position, vr.sku
+ORDER BY (vr.id = ANY($1::uuid[])) DESC, pr.name, vr.position, vr.sku
 LIMIT 2000
 `
 
@@ -564,6 +564,7 @@ type PurchaseSizesRow struct {
 // Every size a PO may order (active sizes of products not deleted or archived, plus the ones asked for by id, such as a
 // draft's own lines since archived), with the price a new line starts at: the size's last PO price, else its purchase
 // cost now (11b), else -1; and the vendor of that cost.
+// The sizes asked for come first, so the limit never drops a draft's own line.
 func (q *Queries) PurchaseSizes(ctx context.Context, also []string) ([]PurchaseSizesRow, error) {
 	rows, err := q.db.Query(ctx, purchaseSizes, also)
 	if err != nil {
