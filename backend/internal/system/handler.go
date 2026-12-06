@@ -36,7 +36,7 @@ type Info struct {
 	Runs *Runs
 }
 
-// Routes registers GET /system/status and GET /system/jobs. It checks the database, so the
+// Routes registers GET /system/status, GET /system/jobs and GET /system/services. It checks the database, so the
 // dashboard calls it once per visit, never on a timer (Neon must be able to sleep).
 func Routes(r chi.Router, in Info) {
 	r.Get("/system/status", func(w http.ResponseWriter, r *http.Request) {
@@ -66,6 +66,17 @@ func Routes(r chi.Router, in Info) {
 		defer cancel()
 		p, _ := auth.FromContext(r.Context())
 		out, err := in.Runs.Report(ctx, p)
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		httpapi.JSON(w, http.StatusOK, out)
+	})
+	r.Get("/system/services", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		p, _ := auth.FromContext(r.Context())
+		out, err := in.Runs.Services(ctx, p)
 		if err != nil {
 			httpapi.Fail(w, r, err)
 			return

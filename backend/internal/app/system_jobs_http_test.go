@@ -69,3 +69,26 @@ func TestSystemJobsHTTP(t *testing.T) {
 		}
 	}
 }
+
+// Phase 13a2: every role reads the six services, each with a known state; only those who may open Integrations get
+// the way there.
+func TestSystemServicesHTTP(t *testing.T) {
+	c := newCatEnv(t)
+	states := map[string]bool{"ok": true, "problem": true, "not_set_up": true, "unknown": true}
+	for _, p := range []*person{c.owner, c.viewer} {
+		r := p.b.get("/v1/system/services")
+		mustCode(t, "the services card", r, 200, "")
+		list := r.arr("services")
+		if len(list) != 6 {
+			t.Fatalf("six services, got %d", len(list))
+		}
+		for _, x := range list {
+			if m := x.(map[string]any); !states[m["state"].(string)] || m["name"] == "" || m["what"] == "" {
+				t.Errorf("a service without a known state: %v", m)
+			}
+		}
+		if want := p == c.owner; r.json["can_fix"] != want {
+			t.Errorf("can_fix %v, want %v", r.json["can_fix"], want)
+		}
+	}
+}

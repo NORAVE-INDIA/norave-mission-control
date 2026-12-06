@@ -391,7 +391,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 			var runs *system.Runs
 			if p.Pool != nil {
 				// A scheduler starts the tick on staging and production only (Cloud Scheduler).
-				runs = system.NewRuns(p.Pool, cfg.Env != config.EnvDevelopment, p.Now)
+				runs = system.NewRuns(p.Pool, cfg.Env != config.EnvDevelopment, p.Now).WithMedia(cfg.MediaConfigured())
 			}
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger, Runs: runs})
 		})

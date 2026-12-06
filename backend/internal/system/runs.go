@@ -44,7 +44,11 @@ type Runs struct {
 	q         *dbq.Queries
 	scheduled bool
 	now       func() time.Time
+	media     bool
 }
+
+// WithMedia says file storage is set up in the server's settings, for the Services card (13a2).
+func (r *Runs) WithMedia(on bool) *Runs { r.media = on; return r }
 
 // NewRuns answers the Jobs card. scheduled is true where a scheduler starts the tick (staging and production).
 func NewRuns(d dbq.DBTX, scheduled bool, now func() time.Time) *Runs {
