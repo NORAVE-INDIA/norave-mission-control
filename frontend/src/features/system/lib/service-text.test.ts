@@ -12,6 +12,8 @@ describe("service text", () => {
     expect(serviceText(row({ what: "retrying", count: 3 }))).toContain("3 changes are");
     expect(serviceText(row({ what: "not_answering" }))).toBe("Razorpay did not answer when last tried, 6 Dec 2026, 2:14 PM.");
     expect(serviceText(row({ what: "tested_failed" }))).toBe("The last test failed, 6 Dec 2026, 2:14 PM.");
+    expect(serviceText(row({ what: "tested_long_ago" }))).toContain("Test it again");
+    expect(serviceText(row({ what: "job_failed" }))).toBe("Reading payouts did not finish, 6 Dec 2026, 2:14 PM. See Jobs below.");
   });
 
   it("never shows a code for a fact it does not know", () => {

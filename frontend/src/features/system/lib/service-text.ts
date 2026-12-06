@@ -31,8 +31,12 @@ export function serviceText(s: ServiceRow): string {
       return `Razorpay did not answer when last tried, ${when}.`;
     case "not_read":
       return "Keys saved. Payouts not read yet.";
+    case "job_failed":
+      return `Reading payouts did not finish, ${when}. See Jobs below.`;
     case "tested_ok":
       return `The last test passed, ${when}.`;
+    case "tested_long_ago":
+      return `The last test passed ${when}. Test it again to be sure it still works.`;
     case "tested_failed":
       return `The last test failed, ${when}.`;
     case "untested":

@@ -26,7 +26,7 @@ const (
 
 // ServiceRow is one outside service on System's Services card (Phase 13a2): its state and the fact behind it. What
 // names the fact (the screen words it): sent, retrying, none_sent; uploaded, no_uploads; read, not_answering,
-// not_read; tested_ok, tested_failed, untested; not_set_up.
+// not_read, job_failed; tested_ok, tested_long_ago, tested_failed, untested; not_set_up.
 type ServiceRow struct {
 	Key   string     `json:"key"`
 	Name  string     `json:"name"`
@@ -72,19 +72,30 @@ func (r *Runs) Services(ctx context.Context, p *auth.Principal) (ServicesReport,
 	if err != nil {
 		return ServicesReport{}, fmt.Errorf("read integration tests: %w", err)
 	}
+	// The job that reads Razorpay (13a1): a run that did not finish says more than an old good read.
+	var payoutsJob *dbq.JobRunsLastRow
+	if runs, err := r.q.JobRunsLast(ctx, dbq.JobRunsLastParams{DayAgo: r.now(), Jobs: []string{"razorpay_settlements"}}); err != nil {
+		return ServicesReport{}, fmt.Errorf("read the payouts job: %w", err)
+	} else if len(runs) > 0 {
+		payoutsJob = &runs[0]
+	}
 	out := ServicesReport{CanFix: p.May(auth.PermIntegrationsView), Services: []ServiceRow{
 		storeRow(f.StoreSentAt, f.StoreRetrying),
 		storageRow(r.media, upload),
-		razorpayRow(slices.Contains(saved, integrations.RazorpayKey), f.RazorpayOkAt, f.RazorpayTryAt, f.RazorpayProblem),
+		razorpayRow(slices.Contains(saved, integrations.RazorpayKey), f.RazorpayOkAt, f.RazorpayTryAt, f.RazorpayProblem, payoutsJob),
 	}}
 	for _, t := range tested {
-		out.Services = append(out.Services, testedRow(t.key, t.name, slices.Contains(saved, t.key), tests))
+		out.Services = append(out.Services, testedRow(t.key, t.name, slices.Contains(saved, t.key), tests, r.now()))
 	}
 	return out, nil
 }
 
+// TestFresh is how long a passed connection test counts as working; older, it may have changed since (a key that
+// expired, settings saved from another copy of Mission Control), so the card asks for a new test.
+const TestFresh = 7 * 24 * time.Hour
+
 // testedRow: a service known by its last connection test (Integrations' Test button).
-func testedRow(key, name string, saved bool, tests []dbq.VaultIntegrationTest) ServiceRow {
+func testedRow(key, name string, saved bool, tests []dbq.VaultIntegrationTest, now time.Time) ServiceRow {
 	row := ServiceRow{Key: key, Name: name}
 	i := slices.IndexFunc(tests, func(x dbq.VaultIntegrationTest) bool { return x.IntegrationKey == key })
 	switch {
@@ -92,6 +103,9 @@ func testedRow(key, name string, saved bool, tests []dbq.VaultIntegrationTest) S
 		row.State, row.What = StateNotSetUp, "not_set_up"
 	case i < 0:
 		row.State, row.What = StateUnknown, "untested"
+	case tests[i].Ok && now.Sub(tests[i].TestedAt) > TestFresh:
+		at := tests[i].TestedAt
+		row.State, row.What, row.At = StateUnknown, "tested_long_ago", &at
 	case tests[i].Ok:
 		at := tests[i].TestedAt
 		row.State, row.What, row.At = StateOK, "tested_ok", &at
@@ -130,12 +144,16 @@ func storageRow(configured bool, upload *time.Time) ServiceRow {
 	return row
 }
 
-// razorpayRow: Razorpay is a problem when its last try came after its last good read and left a problem.
-func razorpayRow(saved bool, ok, try *time.Time, problem string) ServiceRow {
+// razorpayRow: Razorpay is a problem when its last try came after its last good read and left a problem, or when the
+// job that reads it last did not finish after that read.
+func razorpayRow(saved bool, ok, try *time.Time, problem string, job *dbq.JobRunsLastRow) ServiceRow {
 	row := ServiceRow{Key: integrations.RazorpayKey, Name: "Payments (Razorpay)"}
 	switch {
 	case !saved:
 		row.State, row.What = StateNotSetUp, "not_set_up"
+	case job != nil && job.Outcome == "failed" && (ok == nil || job.StartedAt.After(*ok)):
+		at := job.StartedAt
+		row.State, row.What, row.At = StateProblem, "job_failed", &at
 	case problem != "" && try != nil && (ok == nil || try.After(*ok)):
 		row.State, row.What, row.At = StateProblem, "not_answering", try
 	case ok != nil:
