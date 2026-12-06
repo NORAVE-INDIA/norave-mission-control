@@ -199,3 +199,30 @@ func TestPnlHTTP(t *testing.T) {
 	}
 	mustCode(t, "an unknown format", c.finance.b.get("/v1/pnl/download?format=xls"), 400, "BAD_FORMAT")
 }
+
+// Phase 13d: the dashboard's overview. Each part is there only for the roles that may see it: sales and margin for
+// money and costs roles, and every role that reads the dashboard gets an answer; the sales match Margin's.
+func TestDashboardOverviewHTTP(t *testing.T) {
+	c := newCatEnv(t)
+	q := "?from=" + time.Now().AddDate(0, 0, -89).Format(time.DateOnly) + "&to=" + time.Now().Format(time.DateOnly)
+	owner := c.owner.b.get("/v1/dashboard/overview" + q)
+	mustCode(t, "overview", owner, 200, "")
+	if owner.json["orders"] == nil || owner.json["low"] == nil || owner.json["money"] == nil {
+		t.Fatalf("the owner sees every part: %s", owner.body)
+	}
+	mg := c.owner.b.get("/v1/margin" + q)
+	tot := mg.json["totals"].(map[string]any)
+	if m := owner.json["money"].(map[string]any); m["sales_paise"].(float64) != tot["sales_paise"].(float64)-tot["credit_paise"].(float64) {
+		t.Errorf("the overview's sales are Margin's: %v vs %v", m["sales_paise"], tot)
+	}
+	for _, p := range []*person{c.editor, c.ops, c.viewer} {
+		r := p.b.get("/v1/dashboard/overview" + q)
+		mustCode(t, "overview for a role without money", r, 200, "")
+		if r.json["money"] != nil {
+			t.Errorf("%s sees sales and margin: %s", p.role, r.body)
+		}
+	}
+	if f := c.finance.b.get("/v1/dashboard/overview" + q); f.json["money"] == nil {
+		t.Errorf("finance sees sales and margin: %s", f.body)
+	}
+}

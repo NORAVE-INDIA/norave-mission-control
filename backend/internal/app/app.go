@@ -25,6 +25,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/board"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/dashboard"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/delivery"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/costs"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/expenses"
@@ -350,6 +351,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 		margin.Routes(r, marginSvc)
 		// Profit and loss (13c): the same rights, the download behind a fresh 2FA code.
 		pnl.Routes(r, pnl.NewService(p.Pool, marginSvc, cfg.Env != config.EnvProduction, p.Now), auth.RequireStepUp(authSvc.Now))
+		// The dashboard's overview (13d): each part for the roles that may see it.
+		dashboard.Routes(r, dashboard.NewService(p.Pool, marginSvc, cfg.Env != config.EnvProduction, p.Now))
 		invoice.Routes(r, invoiceSvc)
 		returns.Routes(r, returns.NewService(p.Pool, p.Now), stepUp)
 		delivery.Routes(r, delivery.NewService(p.Pool))
