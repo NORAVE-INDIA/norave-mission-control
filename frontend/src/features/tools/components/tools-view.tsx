@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { TitleIcon } from "@/components/shared/title-icon";
 import { useSession } from "@/features/auth/components/session-provider";
 
+import { CardMaker } from "./card-maker";
 import { QrMaker } from "./qr-maker";
 
 // The workspace portal on the owner's Mac (npm run workspace). Its two tools cannot run on a server: the Instagram
@@ -37,8 +38,8 @@ function MacTool({ tool }: { tool: (typeof MAC_TOOLS)[number] }) {
 }
 
 /**
- * Tools (Phase 17d): small makers every role may use, that keep nothing. The QR code maker now, the visiting card in
- * 17d2. On the owner's Mac (next dev) the owner also finds the workspace portal's two tools that stay on that Mac.
+ * Tools (Phase 17d): small makers every role may use, that keep nothing: the QR code and the visiting card. On the
+ * owner's Mac (next dev) the owner also finds the workspace portal's two tools that stay on that Mac.
  */
 export function ToolsView() {
   const { session } = useSession();
@@ -48,6 +49,7 @@ export function ToolsView() {
       <PageHeader title="Tools" description="Small makers for the team. Nothing made here is kept, so make it again whenever you need it." />
       <div className="grid gap-6">
         <QrMaker />
+        <CardMaker />
         {onMac ? (
           <section aria-labelledby="mac-tools" className="grid gap-3">
             <h2 id="mac-tools" className="text-xs tracking-label text-muted-foreground uppercase">
