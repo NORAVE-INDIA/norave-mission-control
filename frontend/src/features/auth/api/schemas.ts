@@ -80,7 +80,10 @@ export type Permission =
   | "partners.manage"
   // Vendors (Phase 11a): a partner sees them whatever their role.
   | "vendors.view"
-  | "vendors.manage";
+  | "vendors.manage"
+  // Purchase costs (Phase 11b): money roles only.
+  | "costs.view"
+  | "costs.manage";
 
 export const sessionSchema = z.object({
   user: z.object({

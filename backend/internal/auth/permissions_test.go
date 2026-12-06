@@ -256,3 +256,16 @@ func TestVendorPermissions(t *testing.T) {
 		}
 	}
 }
+
+// Phase 11b: purchase costs are seen and set by money roles only; being a partner adds nothing. Everyone who plans a
+// batch may write its cost, so a go ahead never drops a cost they cannot see.
+func TestCostPermissions(t *testing.T) {
+	for role, want := range map[string]bool{"owner": true, "admin": true, "finance": true, "operations": false, "editor": false, "viewer": false} {
+		if Can(role, PermCostsView) != want || Can(role, PermCostsManage) != want || Allowed(role, true, PermCostsView) != want {
+			t.Errorf("%s: costs view %v, manage %v, as a partner %v, want %v", role, Can(role, PermCostsView), Can(role, PermCostsManage), Allowed(role, true, PermCostsView), want)
+		}
+		if Can(role, PermBatchesManage) && !Can(role, PermCostsManage) {
+			t.Errorf("%s plans batches but may not write their cost", role)
+		}
+	}
+}

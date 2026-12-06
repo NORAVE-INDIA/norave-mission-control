@@ -1,12 +1,16 @@
 import type { ReadinessItem } from "../api/schemas";
 
-/** The editor sections in page order. The one list the section bar, the scroll links and the readiness links all use. */
-export const SECTIONS = [
+/**
+ * The editor sections in page order. The one list the section bar, the scroll links and the readiness links all use.
+ * A section with a permission is shown only to people who have it.
+ */
+export const SECTIONS: readonly { id: SectionId; label: string; permission?: "costs.view" }[] = [
   { id: "basics", label: "Basics" },
   { id: "images", label: "Images" },
   { id: "lookbook", label: "Lookbook" },
   { id: "variants", label: "Variants" },
   { id: "prices", label: "Prices" },
+  { id: "costs", label: "Purchase cost", permission: "costs.view" },
   { id: "stock", label: "Stock" },
   { id: "batches", label: "Batches" },
   { id: "seo", label: "SEO" },
@@ -14,9 +18,14 @@ export const SECTIONS = [
   { id: "fit", label: "Size and fit" },
   { id: "legal", label: "Tax and legal" },
   { id: "amazon", label: "Amazon" },
-] as const;
+];
 
-export type SectionId = (typeof SECTIONS)[number]["id"];
+export type SectionId = "basics" | "images" | "lookbook" | "variants" | "prices" | "costs" | "stock" | "batches" | "seo" | "story" | "fit" | "legal" | "amazon";
+
+/** The sections a person sees: those without a permission, and those whose permission they have. */
+export function sectionsFor(can: (p: "costs.view") => boolean) {
+  return SECTIONS.filter((s) => !s.permission || can(s.permission));
+}
 
 /** Where each readiness code is fixed. The server also sends a section, which is used for any code not listed here. */
 const CODE_SECTION: Record<string, SectionId> = {

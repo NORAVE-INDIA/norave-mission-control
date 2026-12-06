@@ -28,13 +28,14 @@ import { FIELD_KEYS, formKeyOf, isDirty, toFormValues, toPatch, type FieldKey, t
 import { productFormSchema } from "../lib/product-form-schema";
 import { useUnsavedGuard } from "../lib/unsaved-guard";
 import { jumpToSection, useActiveSection } from "../lib/use-active-section";
-import { sectionFor } from "../lib/readiness";
+import { sectionFor, sectionsFor } from "../lib/readiness";
 import { AmazonSection } from "./amazon-section";
 import { BasicsSection } from "./basics-section";
 import { EditorHeader } from "./editor-header";
 import { ImagesSection } from "./images-section";
 import { LegalSection } from "./legal-section";
 import { ProductLooksSection } from "./product-looks-section";
+import { CostsSection } from "./costs-section";
 import { PricesSection } from "./prices-section";
 import { ProductGlance } from "./product-glance";
 import { DeleteProductDialog } from "./product-actions";
@@ -85,6 +86,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
     form.reset(toFormValues(product));
   }, [changedUnderneath, dirty, product, form]);
   const active = useActiveSection();
+  const sections = useMemo(() => sectionsFor(can), [can]);
   const update = useUpdateProduct(product.id);
   const duplicate = useDuplicateProduct();
   const restore = useRestoreProduct();
@@ -163,6 +165,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
         indicator={editable ? indicator : ""}
         canManage={can("catalog.manage")}
         active={active}
+        sections={sections}
         onDuplicate={() => (dirty ? setCopying(true) : copy())}
         onDelete={() => setDeleting(true)}
       />
@@ -192,7 +195,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
       </div>
       {/* The page arrives softly in place of its skeleton. Opacity only, so the sticky list and the anchors stay put. */}
       <motion.div initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: duration.base, ease }} className="mt-6 lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-8">
-        <SectionRail active={active} />
+        <SectionRail active={active} sections={sections} />
         <div className="grid min-w-0 gap-6 pb-6">
           <BasicsSection product={product} disabled={sectionsOff} />
           <ImagesSection product={product} disabled={!editable} />
@@ -201,6 +204,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
             <VariantsSection product={product} disabled={!editable} />
           </NewsPart>
           <PricesSection product={product} canPrice={can("price.change")} editable={editable} />
+          {can("costs.view") ? <CostsSection product={product} /> : null}
           <StockSection product={product} canAdjust={can("stock.adjust")} />
           <ProductBatchesSection productId={product.id} productName={product.name} live={product.status === "active"} deleted={!!product.deleted_at} />
           <SeoSection productId={product.id} disabled={sectionsOff} />

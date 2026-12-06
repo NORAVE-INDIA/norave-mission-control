@@ -24,6 +24,7 @@ func (e *env) catalogCleanup() {
 		`DELETE FROM catalog.batches WHERE product_id IN (SELECT id FROM catalog.products WHERE name LIKE $1)`,
 		`DELETE FROM catalog.stock_reservations WHERE variant_id IN (SELECT v.id FROM catalog.variants v JOIN catalog.products p ON p.id = v.product_id WHERE p.name LIKE $1)`,
 		`DELETE FROM catalog.variant_prices WHERE variant_id IN (SELECT v.id FROM catalog.variants v JOIN catalog.products p ON p.id = v.product_id WHERE p.name LIKE $1)`,
+		`DELETE FROM finance.variant_costs WHERE variant_id IN (SELECT v.id FROM catalog.variants v JOIN catalog.products p ON p.id = v.product_id WHERE p.name LIKE $1)`,
 		`DELETE FROM catalog.product_images WHERE product_id IN (SELECT id FROM catalog.products WHERE name LIKE $1)`,
 		`DELETE FROM catalog.product_looks WHERE product_id IN (SELECT id FROM catalog.products WHERE name LIKE $1)`,
 		`DELETE FROM catalog.product_options WHERE product_id IN (SELECT id FROM catalog.products WHERE name LIKE $1)`,

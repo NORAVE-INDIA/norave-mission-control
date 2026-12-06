@@ -64,6 +64,7 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "lead.deleted", label: "Lead deleted" },
   { value: "leads.exported", label: "Leads downloaded" },
   { value: "expenses.exported", label: "Expenses downloaded" },
+  { value: "cost.set", label: "Purchase cost set" },
   { value: "size_chart.created", label: "Size chart added" },
   { value: "size_chart.updated", label: "Size chart changed" },
   { value: "size_chart.deleted", label: "Size chart deleted" },
@@ -284,6 +285,12 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const n = a?.expenses ?? 0;
       const as = { pdf: " as a PDF", md: " as Markdown", csv: " as a spreadsheet" }[a?.format ?? "csv"] ?? "";
       return `Downloaded ${n} ${n === 1 ? "expense" : "expenses"} of ${a?.month ? monthLabel(a.month) : "a month"}${as}`;
+    }
+    case "cost.set": {
+      const a = item.after as { sizes?: string[]; cost_paise?: number; vendor?: string } | null;
+      const n = a?.sizes?.length ?? 0;
+      const sizes = n === 1 ? a?.sizes?.[0] : `${n} sizes`;
+      return `Set the purchase cost of ${sizes ?? "a size"}${typeof a?.cost_paise === "number" ? ` to ${formatPaise(a.cost_paise)}` : ""}${a?.vendor ? ` from ${a.vendor}` : ""}`;
     }
     case "size_chart.created":
       return `Added the size chart ${chartName(item)}`;

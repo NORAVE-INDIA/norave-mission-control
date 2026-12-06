@@ -1,0 +1,107 @@
+package app_test
+
+import (
+	"strings"
+	"testing"
+)
+
+// Phase 11b: purchase cost per size. Finance sets a cost for two sizes from a week ago with a vendor; a new cost today
+// ends it today, a second cost on the same day replaces the first (kept, marked), an earlier day than the cost in force
+// is refused on the day and names the size, a future day too; an archived size takes no new cost; a switched off vendor
+// is refused; a size of another product is not found. An editor, operations and a viewer neither see nor set costs; the
+// product read carries no cost for anyone. Batch cost is shown to money roles only.
+func TestPurchaseCostsHTTP(t *testing.T) {
+	c := newCatEnv(t)
+	id := c.newProduct("cost hat", c.skuPrefix("COST"))
+	c.generate(id, []string{"M", "L", "XL"}, nil)
+	ids, skus := c.variantIDs(id)
+	path := "/v1/products/" + id + "/costs"
+
+	// Who may.
+	for _, p := range []*person{c.editor, c.ops, c.viewer} {
+		mustCode(t, "read as "+p.role, p.b.get(path), 403, "FORBIDDEN")
+		mustCode(t, "set as "+p.role, p.b.post(path, map[string]any{"variant_ids": ids[:1], "cost_paise": 50000}), 403, "FORBIDDEN")
+	}
+	empty := c.finance.b.get(path)
+	mustCode(t, "finance reads", empty, 200, "")
+	if len(empty.arr("items")) != 0 || empty.json["can_manage"] != true {
+		t.Fatalf("no costs yet, finance may set: %s", empty.body)
+	}
+
+	// A vendor to buy from, and one switched off.
+	vendor := c.finance.b.post("/v1/vendors", map[string]any{"name": c.name("Cost Tannery"), "makes": "Hats"})
+	mustCode(t, "vendor", vendor, 201, "")
+	off := c.finance.b.post("/v1/vendors", map[string]any{"name": c.name("Cost Closed")})
+	mustCode(t, "vendor", off, 201, "")
+	mustCode(t, "switch it off", c.finance.b.put("/v1/vendors/"+off.str("id"), map[string]any{"version": int(off.num("version")), "name": c.name("Cost Closed"), "active": false}), 200, "")
+	// Registered after the catalog cleanup, so it runs first: the costs go, then the vendors they name.
+	t.Cleanup(func() {
+		c.e.exec(`DELETE FROM finance.variant_costs WHERE variant_id = ANY($1::uuid[])`, ids)
+		c.e.exec(`DELETE FROM finance.vendors WHERE name LIKE $1`, c.e.prefix+"%")
+	})
+
+	week := c.day(-7)
+	first := c.finance.b.post(path, map[string]any{"variant_ids": ids[:2], "cost_paise": 52000, "vendor_id": vendor.str("id"), "starts_on": week, "note": "  First quote "})
+	mustCode(t, "set from a week ago", c.wrote("set cost", "cost.set", first), 200, "")
+	if n := len(first.arr("items")); n != 2 {
+		t.Fatalf("two rows: %d %s", n, first.body)
+	}
+	row := first.arr("items")[0].(map[string]any)
+	if row["vendor_name"] != c.name("Cost Tannery") || row["starts_on"] != week || row["ends_on"] != "" || row["note"] != "First quote" {
+		t.Errorf("row as set: %v", row)
+	}
+
+	today := c.finance.b.post(path, map[string]any{"variant_ids": ids[:1], "cost_paise": 55000})
+	mustCode(t, "new cost today", c.wrote("set cost", "cost.set", today), 200, "")
+	if n := c.sqlCount(`SELECT count(*) FROM finance.variant_costs WHERE variant_id = $1::uuid AND ends_on = $2::date AND replaced_at IS NULL`, ids[0], c.day(0)); n != 1 {
+		t.Errorf("the week old cost ends today: %d", n)
+	}
+	fix := c.owner.b.post(path, map[string]any{"variant_ids": ids[:1], "cost_paise": 54000, "starts_on": c.day(0)})
+	mustCode(t, "fixed the same day", c.wrote("set cost", "cost.set", fix), 200, "")
+	if n := c.sqlCount(`SELECT count(*) FROM finance.variant_costs WHERE variant_id = $1::uuid AND replaced_at IS NOT NULL AND cost_paise = 55000`, ids[0]); n != 1 {
+		t.Errorf("the same day cost is kept, marked replaced: %d", n)
+	}
+	if n := c.sqlCount(`SELECT count(*) FROM finance.variant_costs WHERE variant_id = $1::uuid AND ends_on IS NULL AND replaced_at IS NULL AND cost_paise = 54000`, ids[0]); n != 1 {
+		t.Errorf("the fixed cost is the one in force: %d", n)
+	}
+
+	early := c.finance.b.post(path, map[string]any{"variant_ids": ids[:1], "cost_paise": 50000, "starts_on": c.day(-3)})
+	mustCode(t, "an earlier day", early, 422, "VALIDATION")
+	if !strings.Contains(early.field("starts_on"), skus[0]) {
+		t.Errorf("the refusal names the size: %s", early.body)
+	}
+	mustCode(t, "a future day", c.finance.b.post(path, map[string]any{"variant_ids": ids[:1], "cost_paise": 50000, "starts_on": c.day(2)}), 422, "VALIDATION")
+	mustCode(t, "no cost", c.finance.b.post(path, map[string]any{"variant_ids": ids[:1], "cost_paise": 0}), 422, "VALIDATION")
+	if r := c.finance.b.post(path, map[string]any{"variant_ids": ids[2:], "cost_paise": 50000, "vendor_id": off.str("id")}); r.code != 422 || r.field("vendor_id") == "" {
+		t.Errorf("a switched off vendor is refused on the vendor: %d %s", r.code, r.body)
+	}
+	other := c.newProduct("cost other", c.skuPrefix("COSTO"))
+	mustCode(t, "a size of another product", c.finance.b.post("/v1/products/"+other+"/costs", map[string]any{"variant_ids": ids[:1], "cost_paise": 50000}), 404, "NOT_FOUND")
+
+	c.e.exec(`UPDATE catalog.variants SET status = 'archived' WHERE id = $1::uuid`, ids[2])
+	if r := c.finance.b.post(path, map[string]any{"variant_ids": ids[2:], "cost_paise": 50000}); r.code != 422 || !strings.Contains(r.field("variant_ids"), "archived") {
+		t.Errorf("an archived size takes no new cost: %d %s", r.code, r.body)
+	}
+	if all := c.finance.b.get(path); len(all.arr("items")) != 4 {
+		t.Errorf("every row, the replaced one too: %s", all.body)
+	}
+
+	// The product read never carries a cost, for anyone.
+	for _, p := range []*person{c.owner, c.viewer} {
+		if r := p.b.get("/v1/products/" + id); strings.Contains(string(r.body), "cost_paise") || strings.Contains(string(r.body), "52000") {
+			t.Errorf("%s product read has a cost: %s", p.role, r.body)
+		}
+	}
+
+	// Batch cost: money roles only.
+	pid, _ := c.readyProduct("cb")
+	b := c.planBatch(t, pid, 4)
+	c.e.exec(`UPDATE catalog.batches SET cost_paise = 400000 WHERE id = $1::uuid`, b.str("id"))
+	for p, want := range map[*person]bool{c.owner: true, c.finance: true, c.viewer: false, c.ops: false, c.editor: false} {
+		r := p.b.get("/v1/batches/" + b.str("id"))
+		mustCode(t, "batch as "+p.role, r, 200, "")
+		if got := r.json["cost_paise"] != nil; got != want {
+			t.Errorf("%s sees batch cost %v, want %v", p.role, got, want)
+		}
+	}
+}

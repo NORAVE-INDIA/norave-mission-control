@@ -230,5 +230,9 @@ func answerBatch(w http.ResponseWriter, r *http.Request, status int, b BatchDeta
 		httpapi.Fail(w, r, err)
 		return
 	}
+	// What a batch costs is for money roles only (Phase 11b).
+	if p, _ := auth.FromContext(r.Context()); !auth.Allowed(p.Role, p.Partner, auth.PermCostsView) {
+		b.CostPaise = nil
+	}
 	httpapi.JSON(w, status, b)
 }

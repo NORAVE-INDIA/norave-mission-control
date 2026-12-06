@@ -206,6 +206,8 @@ const (
 	// Vendors (Phase 11a): added (by hand or from a lead) and changed; never removed.
 	ActionVendorAdded   = "vendor.added"
 	ActionVendorChanged = "vendor.changed"
+	// ActionCostSet is a purchase cost set for one or more sizes of a product (Phase 11b).
+	ActionCostSet = "cost.set"
 	// Razorpay payouts (Phase 10): a row that needed a look, looked at.
 	ActionPayoutRowReviewed = "payout.row_reviewed"
 	ActionDeliverySaved     = "delivery.saved"

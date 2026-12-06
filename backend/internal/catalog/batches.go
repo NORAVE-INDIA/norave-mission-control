@@ -360,6 +360,9 @@ func (s *Service) GoAhead(ctx context.Context, actor Actor, id string, version i
 	if in.CostPaise != nil && (*in.CostPaise < 0 || *in.CostPaise > maxBatchCost) {
 		bad["cost_paise"] = "Use the batch cost in rupees, or leave it empty."
 	}
+	if in.CostPaise != nil && actor.Role != "" && !auth.Can(actor.Role, auth.PermCostsManage) {
+		bad["cost_paise"] = "Only owners, admins and finance write what a batch costs."
+	}
 	if len(bad) > 0 {
 		return BatchDetail{}, fieldsProblem(bad)
 	}

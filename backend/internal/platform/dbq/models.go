@@ -1468,6 +1468,20 @@ type FinanceSettlement struct {
 	DeleteReason  *string     `json:"delete_reason"`
 }
 
+type FinanceVariantCost struct {
+	ID            string      `json:"id"`
+	VariantID     string      `json:"variant_id"`
+	CostPaise     int64       `json:"cost_paise"`
+	VendorID      *string     `json:"vendor_id"`
+	StartsOn      pgtype.Date `json:"starts_on"`
+	EndsOn        pgtype.Date `json:"ends_on"`
+	Note          string      `json:"note"`
+	CreatedBy     *string     `json:"created_by"`
+	CreatedByName string      `json:"created_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	ReplacedAt    *time.Time  `json:"replaced_at"`
+}
+
 type FinanceVendor struct {
 	ID            string    `json:"id"`
 	Name          string    `json:"name"`
