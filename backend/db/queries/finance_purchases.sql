@@ -216,34 +216,39 @@ WHERE e.purchase_order_id = sqlc.arg(po_id)::uuid AND e.status = 'recorded'
 ORDER BY e.expense_date, e.created_at;
 
 -- name: RunningLow :many
--- Ready to ship sizes at or under their low stock line (12c): what is free to sell now (on hand less live holds), the
--- line, pieces sold in the last 30 days, pieces still to come on ordered POs, the maker of the size's last PO (else of
--- its purchase cost, 11b) when that vendor is on, and the price a new line starts at (as PurchaseSizes, -1 when none).
+-- Ready to ship sizes of live products at or under their low stock line (12c): what is free to sell now (on hand less live holds), the
+-- line, pieces sold in the last 30 days (less those put back by a cancelled or returned order), pieces still to come on
+-- ordered POs, the maker of the size's last PO sent to a maker (else of its purchase cost, 11b), each only when that
+-- vendor is on, and the price of that last sent order, else the purchase cost (-1 when none).
 WITH low AS (
   SELECT v.id, v.product_id, v.sku, v.size, v.colour, v.position, v.low_stock_threshold AS line,
          greatest(v.stock_on_hand - COALESCE((SELECT sum(sr.quantity) FROM catalog.stock_reservations sr
                                               WHERE sr.variant_id = v.id AND sr.status = 'active' AND sr.expires_at > now()), 0), 0)::int AS available
   FROM catalog.variants v
   JOIN catalog.products p ON p.id = v.product_id
-  WHERE v.status = 'active' AND p.deleted_at IS NULL AND p.status <> 'archived' AND p.sell_state = 'ready'
+  WHERE v.status = 'active' AND p.deleted_at IS NULL AND p.status = 'active' AND p.sell_state = 'ready'
 ), maker AS (
   SELECT low.*,
+         -- A draft left lying about never picks the maker; a switched off one falls back to the cost's maker.
          COALESCE((SELECT o.vendor_id FROM finance.purchase_order_lines l JOIN finance.purchase_orders o ON o.id = l.po_id
-                   WHERE l.variant_id = low.id AND o.state <> 'cancelled' ORDER BY o.created_at DESC LIMIT 1),
-                  (SELECT c.vendor_id FROM finance.variant_costs c WHERE c.variant_id = low.id AND c.ends_on IS NULL AND c.replaced_at IS NULL)) AS vendor_id
+                   JOIN finance.vendors ov ON ov.id = o.vendor_id AND ov.active
+                   WHERE l.variant_id = low.id AND o.state IN ('ordered', 'received', 'closed_short') ORDER BY o.created_at DESC LIMIT 1),
+                  (SELECT c.vendor_id FROM finance.variant_costs c JOIN finance.vendors cv ON cv.id = c.vendor_id AND cv.active
+                   WHERE c.variant_id = low.id AND c.ends_on IS NULL AND c.replaced_at IS NULL)) AS vendor_id
   FROM low WHERE low.available <= low.line
 )
 SELECT m.id::text AS variant_id, m.product_id::text AS product_id, p.name AS product_name, m.sku, m.size, m.colour,
        m.line::int AS line, m.available,
-       COALESCE((SELECT -sum(sm.delta) FROM catalog.stock_movements sm
-                 WHERE sm.variant_id = m.id AND sm.reason = 'sale' AND sm.created_at >= now() - interval '30 days'), 0)::int AS sold_30,
+       greatest(COALESCE((SELECT -sum(sm.delta) FROM catalog.stock_movements sm
+                          WHERE sm.variant_id = m.id AND sm.created_at >= now() - interval '30 days'
+                            AND (sm.reason = 'sale' OR (sm.reason IN ('restock', 'return') AND sm.reservation_id IS NOT NULL))), 0), 0)::int AS sold_30,
        COALESCE((SELECT sum(greatest(l.quantity - COALESCE((SELECT sum(r.quantity) FROM finance.purchase_order_receipts r
                                                             WHERE r.po_id = l.po_id AND r.variant_id = l.variant_id), 0), 0))
                  FROM finance.purchase_order_lines l JOIN finance.purchase_orders o ON o.id = l.po_id
                  WHERE l.variant_id = m.id AND o.state = 'ordered'), 0)::int AS on_order,
        COALESCE(vd.id::text, '')::text AS vendor_id, COALESCE(vd.name, '')::text AS vendor_name,
        COALESCE((SELECT l.price_paise FROM finance.purchase_order_lines l JOIN finance.purchase_orders o ON o.id = l.po_id
-                 WHERE l.variant_id = m.id AND o.state <> 'cancelled' ORDER BY o.created_at DESC LIMIT 1),
+                 WHERE l.variant_id = m.id AND o.state IN ('ordered', 'received', 'closed_short') ORDER BY o.created_at DESC LIMIT 1),
                 (SELECT c.cost_paise FROM finance.variant_costs c WHERE c.variant_id = m.id AND c.ends_on IS NULL AND c.replaced_at IS NULL),
                 -1)::bigint AS start_price
 FROM maker m

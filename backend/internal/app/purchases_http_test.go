@@ -456,7 +456,7 @@ func TestRunningLowHTTP(t *testing.T) {
 			}
 		}
 	})
-	c.e.exec(`UPDATE catalog.products SET sell_state = 'ready' WHERE id = $1::uuid`, belt)
+	c.e.exec(`UPDATE catalog.products SET sell_state = 'ready', status = 'active' WHERE id = $1::uuid`, belt)
 	for _, id := range ids {
 		mustCode(t, "line", c.owner.b.patch("/v1/variants/"+id, map[string]any{"low_stock_threshold": 3}), 200, "")
 	}
@@ -466,6 +466,11 @@ func TestRunningLowHTTP(t *testing.T) {
 		"lines": []map[string]any{{"variant_id": ids[0], "quantity": 2, "price_paise": 45000}}})
 	mustCode(t, "make", made, 201, "")
 	mustCode(t, "order", c.finance.b.post("/v1/purchase-orders/"+made.str("id")+"/order", map[string]any{"version": 1}), 200, "")
+	// A draft to another maker, left unsent, neither picks the maker nor counts as on order.
+	other := c.finance.b.post("/v1/vendors", map[string]any{"name": c.name("Low Other")})
+	mustCode(t, "other vendor", other, 201, "")
+	mustCode(t, "a draft left lying", c.finance.b.post("/v1/purchase-orders", map[string]any{"version": 0, "vendor_id": other.str("id"),
+		"lines": []map[string]any{{"variant_id": ids[0], "quantity": 9, "price_paise": 40000}}}), 201, "")
 
 	find := func(r *resp, id string) map[string]any {
 		for _, x := range r.arr("items") {

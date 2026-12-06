@@ -49,6 +49,15 @@ Permissions `purchases.view` (owner, admin, finance, operations) and `purchases.
 - **A batch with an order costs what its order does:** the batch page reads the order's value, and Go ahead refuses a typed cost ("This batch's cost comes from PO-0007.").
 - **Code:** migration `00077_expense_purchase_orders.sql` (`purchase_order_id`, `purchase_part`, both or neither); queries `ExpensePurchasePicks`, `PurchaseOrderState`, `PurchaseOrderExpenses` in `finance_purchases.sql`; `landedCost` in `internal/finance/purchases/types.go`; the link in `internal/finance/expenses/service.go`; screens `expense-purchase.tsx`, `po-sheet.tsx` (`POMoney`), `batch-action-dialog.tsx`. Tests: `TestLandedCost`, `TestPurchaseMoneyHTTP`. `expense-sheet.tsx` is at 504 lines: split at its next change.
 
+## 12c Running low (built 6 Dec 2026)
+
+- **Purchase orders, Show: Running low** (`?view=low`), for everyone who sees purchase orders: the ready to ship sizes of live products whose stock free to sell (on hand less live holds) is at or under the size's low stock line, the same line the store uses for "only a few left". No second level; the line is still set on the product's size.
+- **Each size shows** what is left, its line, pieces sold in the last 30 days (less those put back by a cancelled or returned order), pieces still to come on ordered POs, and how many more bring it back above its line once those come in ("Covered by what is on order" when they already do).
+- **Grouped by maker:** the vendor of the size's last order sent to a maker, else of its purchase cost, only while that vendor is on; a draft never picks the maker. Sizes with neither sit under "No maker on record".
+- **Order more** (owners, admins, finance) opens a new draft to that maker with each size that still needs pieces, at that count and at the last sent order's price (else the purchase cost); nothing is saved until the person saves it, and every check of a new order applies. Operations see the list without prices or Order more.
+- **Not touched:** the low stock line, the `stock_low` Blinking Dot (still the news for a size falling to its line), the store.
+- **Code:** query `RunningLow` in `finance_purchases.sql` (shortcut: at most 500 sizes); `Service.RunningLow` and `suggest` in `internal/finance/purchases`; route `GET /v1/purchase-orders/running-low`; screens `running-low-view.tsx`, `purchase-orders-view.tsx`, `po-sheet.tsx` (`start`). Tests: `TestSuggest`, `TestRunningLowHTTP`, `purchase-orders-view.test.tsx`.
+
 ## Next
 
-12c running low, 12d BIS licences, 12e the team board.
+12d BIS licences, 12e the team board.
