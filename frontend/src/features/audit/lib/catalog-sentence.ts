@@ -67,6 +67,10 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "expenses.exported", label: "Expenses downloaded" },
   { value: "cost.set", label: "Purchase cost set" },
   { value: "expense.credit", label: "Input credit marked" },
+  { value: "board_card.added", label: "Board card added" },
+  { value: "board_card.changed", label: "Board card changed" },
+  { value: "board_card.moved", label: "Board card moved" },
+  { value: "board_card.removed", label: "Board card removed" },
   { value: "vendor_licence.added", label: "BIS licence added" },
   { value: "vendor_licence.changed", label: "BIS licence changed" },
   { value: "vendor_licence.removed", label: "BIS licence removed" },
@@ -325,6 +329,19 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const what = `${verb} ${a?.po ?? "a purchase order"}${a?.vendor ? ` to ${a.vendor}` : ""}${typeof a?.pieces === "number" ? `, ${a.pieces} pieces` : ""}`;
       if (a?.without_bis) return `${what}, with no BIS licence in force`;
       return item.action === "purchase_order.cancelled" && a?.reason ? `${what}: ${a.reason}` : what;
+    }
+    case "board_card.added":
+    case "board_card.changed":
+    case "board_card.removed": {
+      const a = (item.action === "board_card.removed" ? item.before : item.after) as { title?: string; for?: string } | null;
+      const verb = { "board_card.added": "Added", "board_card.changed": "Changed", "board_card.removed": "Removed" }[item.action];
+      return `${verb} the board card "${a?.title ?? ""}"${a?.for ? ` for ${a.for}` : ""}`;
+    }
+    case "board_card.moved": {
+      const b = item.before as { lane?: string } | null;
+      const a = item.after as { title?: string; lane?: string } | null;
+      const words: Record<string, string> = { todo: "To do", doing: "Doing", done: "Done" };
+      return `Moved the board card "${a?.title ?? ""}" from ${words[b?.lane ?? ""] ?? "a column"} to ${words[a?.lane ?? ""] ?? "another"}`;
     }
     case "vendor_licence.added":
     case "vendor_licence.changed":

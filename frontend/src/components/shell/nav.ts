@@ -19,6 +19,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   ListChecks,
+  SquareKanban,
   MapPinned,
   Megaphone,
   Menu,
@@ -67,7 +68,14 @@ export type NavGroup = { label: string; items: NavItem[] };
 
 /** Every area Mission Control will have, in the order of the build plan. */
 export const NAV: NavGroup[] = [
-  { label: "Overview", items: [{ title: "Dashboard", icon: LayoutDashboard, href: "/", permission: "dashboard.view" }] },
+  {
+    label: "Overview",
+    items: [
+      { title: "Dashboard", icon: LayoutDashboard, href: "/", permission: "dashboard.view" },
+      // The team board (Phase 12e): who is doing what.
+      { title: "Board", icon: SquareKanban, href: "/board", permission: "board.view", keywords: ["tasks", "to do", "team"] },
+    ],
+  },
   {
     label: "Store",
     items: [
