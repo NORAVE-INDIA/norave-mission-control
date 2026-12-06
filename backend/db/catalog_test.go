@@ -87,6 +87,12 @@ var publicColumns = []string{
 	"collections_v1.position integer", "collections_v1.seo_title text", "collections_v1.seo_description text",
 	"collections_v1.cover_asset_id uuid", "collections_v1.cover_alt text", "collections_v1.cover_width integer",
 	"collections_v1.cover_height integer", "collections_v1.cover_variants jsonb",
+	// The store's redeem codes (7a): live codes and what each covers.
+	"discount_code_targets_v1.code_id uuid", "discount_code_targets_v1.product_id uuid", "discount_code_targets_v1.variant_id uuid",
+	"discount_codes_v1.id uuid", "discount_codes_v1.code text", "discount_codes_v1.kind text", "discount_codes_v1.value integer",
+	"discount_codes_v1.applies_to text", "discount_codes_v1.min_order_paise bigint", "discount_codes_v1.max_uses integer",
+	"discount_codes_v1.max_per_person integer", "discount_codes_v1.starts_at timestamp with time zone",
+	"discount_codes_v1.ends_at timestamp with time zone", "discount_codes_v1.first_order_only boolean",
 	// 00027: the runway lookbook's looks, with their pinned pieces.
 	"looks_v1.id uuid", "looks_v1.position integer", "looks_v1.title text", "looks_v1.asset_id uuid", "looks_v1.alt_text text",
 	"looks_v1.width integer", "looks_v1.height integer", "looks_v1.variants jsonb", "looks_v1.pieces jsonb",
