@@ -25,6 +25,7 @@ func Sources() []Source {
 		{Kind: "size_charts", Label: "Size charts", Permission: auth.PermCatalogView, Find: findSizeCharts},
 		// Redeem codes and creators (Phase 7e): Discounts opens for every role, read only for those that cannot change codes.
 		{Kind: "codes", Label: "Redeem codes", Permission: auth.PermCatalogView, Find: findCodes},
+		{Kind: "share_links", Label: "Share links", Permission: auth.PermCatalogView, Find: findShareLinks},
 		{Kind: "creators", Label: "Creators", Permission: auth.PermCatalogView, Find: findCreators},
 		// Expenses (Phase 9b): owners, admins, finance and every partner.
 		{Kind: "expenses", Label: "Expenses", Permission: auth.PermExpensesView, Find: findExpenses},
@@ -210,6 +211,30 @@ func val(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// findShareLinks answers share links by name (Phase 17a), each opening on Share links.
+func findShareLinks(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchShareLinks(ctx, dbq.SearchShareLinksParams{Q: a.Q, Pattern: a.Pattern, Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		shares := "The lookbook"
+		if r.Kind == "collection" {
+			shares = r.CollectionName
+		}
+		state := "Live"
+		switch {
+		case !r.Active:
+			state = "Switched off"
+		case !r.Live:
+			state = "Ended"
+		}
+		out = append(out, Hit{ID: r.ID, Title: r.Name, Subtitle: shares + " · " + state, Href: "/share-links?link=" + r.ID, Children: []Hit{}})
+	}
+	return out, nil
 }
 
 // findCodes answers redeem codes by the code, each opening on Discounts.
