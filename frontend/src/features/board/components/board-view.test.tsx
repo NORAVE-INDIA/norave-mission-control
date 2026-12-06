@@ -40,12 +40,12 @@ describe("Board", () => {
       () => [200, board()],
     ]);
     show();
-    const todo = await screen.findByRole("region", { name: /To do/ });
+    const todo = await screen.findByRole("region", { name: "To do, 1 card" });
     const c = within(todo).getByRole("article", { name: "Call the tannery" });
     expect(within(c).getByText("For QA Operations")).toBeInTheDocument();
     expect(within(c).getByText("Late")).toBeInTheDocument();
     expect(within(c).getByRole("link", { name: /Open the page/ })).toHaveAttribute("href", "/purchase-orders?view=low");
-    const done = screen.getByRole("region", { name: /Done/ });
+    const done = screen.getByRole("region", { name: "Done, 1 card" });
     expect(within(done).queryByText("Old shoot")).toBeNull();
     await user.click(within(done).getByRole("button", { name: "Done before, 1 more" }));
     expect(within(done).getByText("Old shoot")).toBeInTheDocument();
@@ -56,7 +56,7 @@ describe("Board", () => {
     expect(await screen.findByText("Moved to Doing.")).toBeInTheDocument();
     const sent = calls.find((x) => x.url.endsWith("/v1/board/cards/c1/move"));
     expect(JSON.parse(String(sent?.init.body))).toEqual({ version: 1, lane: "doing" });
-    expect(within(screen.getByRole("region", { name: /Doing/ })).getByText("Call the tannery")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: /^Doing/ })).getByText("Call the tannery")).toBeInTheDocument();
   });
 
   it("tells a viewer the board is read only", async () => {

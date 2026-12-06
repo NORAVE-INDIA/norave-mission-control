@@ -119,9 +119,10 @@ function LaneColumn({ lane, cards, older, litId, onMove, onEdit, onRemove, onDro
   const [over, setOver] = useState(false);
   const [showOlder, setShowOlder] = useState(false);
   const shown = showOlder ? [...cards, ...older] : cards;
+  const count = cards.length + older.length;
   return (
     <section
-      aria-labelledby={`lane-${lane}`}
+      aria-label={`${LANE_WORDS[lane]}, ${count === 1 ? "1 card" : `${count} cards`}`}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes("text/x-board-card")) return;
         e.preventDefault();
@@ -135,9 +136,9 @@ function LaneColumn({ lane, cards, older, litId, onMove, onEdit, onRemove, onDro
       }}
       className={cn("grid content-start gap-2 border border-border bg-surface p-3 transition-colors duration-150", over && "border-foreground")}
     >
-      <h2 id={`lane-${lane}`} className="flex items-baseline justify-between text-xs tracking-[0.2em] text-muted-foreground uppercase">
+      <h2 aria-hidden className="flex items-baseline justify-between text-xs tracking-[0.2em] text-muted-foreground uppercase">
         {LANE_WORDS[lane]}
-        <span className="tabular-nums">{cards.length + older.length}</span>
+        <span className="tabular-nums">{count}</span>
       </h2>
       {shown.length === 0 ? <p className="py-4 text-center text-xs text-muted-foreground">Nothing here.</p> : null}
       {shown.map((c) => (
@@ -216,7 +217,7 @@ export function BoardView() {
     <>
       <PageHeader
         title="Board"
-        description="Who is doing what. A card moves from To do to Doing to Done; drag it on a computer, or use its menu."
+        description={data && !data.can_add ? "Who is doing what." : "Who is doing what. A card moves from To do to Doing to Done; drag it on a computer, or use its menu."}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <MarkAllSeen tab="/board" />
