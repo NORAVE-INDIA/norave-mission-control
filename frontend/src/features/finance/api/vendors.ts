@@ -133,6 +133,7 @@ export type LicenceInput = { version: number; number: string; standard: string; 
  */
 export function useSaveLicence() {
   const saved = useSaved();
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ vendorId, licenceId, input, file }: { vendorId: string; licenceId?: string; input: LicenceInput; file?: File | null }) => {
       const body: LicenceInput & { file_token?: string; file_name?: string } = { ...input };
@@ -149,16 +150,20 @@ export function useSaveLicence() {
         : apiSend("POST", base, body, vendorSchema, { timeoutMs: 30_000 });
     },
     onSuccess: saved,
+    // A refusal (someone changed it since) reads the vendor again, so the next try starts from what is there now.
+    onError: (_e, { vendorId }) => qc.invalidateQueries({ queryKey: vendorKeys.detail(vendorId) }),
   });
 }
 
 /** Marks a licence removed at the version read; it stays in the record. */
 export function useRemoveLicence() {
   const saved = useSaved();
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ vendorId, licenceId, version }: { vendorId: string; licenceId: string; version: number }) =>
       apiSend("POST", `/v1/vendors/${encodeURIComponent(vendorId)}/licences/${encodeURIComponent(licenceId)}/remove`, { version }, vendorSchema),
     onSuccess: saved,
+    onError: (_e, { vendorId }) => qc.invalidateQueries({ queryKey: vendorKeys.detail(vendorId) }),
   });
 }
 

@@ -119,10 +119,8 @@ function LicenceForm({ vendor, licence, onClose }: FormProps) {
                 variant="ghost"
                 className="size-11 shrink-0 p-0 sm:size-9"
                 aria-label="Take the file off"
-                onClick={() => {
-                  setFile(null);
-                  setDropFile(true);
-                }}
+                // Taking off a new pick goes back to the kept file; taking off the kept file removes it on save.
+                onClick={() => (file ? setFile(null) : setDropFile(true))}
               >
                 <X aria-hidden strokeWidth={1.5} />
               </Button>
