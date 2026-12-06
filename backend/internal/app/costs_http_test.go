@@ -160,3 +160,35 @@ func TestMarginHTTP(t *testing.T) {
 	}
 	mustCode(t, "a range the wrong way round", c.owner.b.get("/v1/margin?from=2026-12-09&to=2026-12-01"), 422, "VALIDATION")
 }
+
+// Phase 13c: profit and loss for this financial year. Every month adds up (sales less credit notes less the pieces
+// less fees and running costs is profit, and the year is the months added), only money and costs roles read it, and
+// the download for the CA asks for a fresh code and is written in the audit log.
+func TestPnlHTTP(t *testing.T) {
+	c := newCatEnv(t)
+	r := c.finance.b.get("/v1/pnl")
+	mustCode(t, "profit and loss", r, 200, "")
+	var year float64
+	for _, x := range r.arr("months") {
+		m := x.(map[string]any)
+		num := func(k string) float64 { return m[k].(float64) }
+		if num("profit_paise") != num("sales_paise")-num("credit_paise")-num("cost_paise")-num("fees_paise")-num("running_paise") {
+			t.Errorf("%v does not add up: %v", m["month"], m)
+		}
+		year += num("profit_paise")
+	}
+	if tot := r.json["total"].(map[string]any); tot["profit_paise"].(float64) != year {
+		t.Errorf("the year is its months: %v vs %v", tot["profit_paise"], year)
+	}
+	mustCode(t, "a year still to come", c.finance.b.get("/v1/pnl?year=2099"), 422, "VALIDATION")
+	for _, p := range []*person{c.editor, c.ops, c.viewer} {
+		mustCode(t, "no profit and loss without money and costs rights", p.b.get("/v1/pnl"), 403, "")
+	}
+	if d := c.finance.b.get("/v1/pnl/download"); d.code != 403 || d.errCode() != "STEP_UP_REQUIRED" {
+		t.Errorf("the download without a fresh code: %d %s", d.code, d.errCode())
+	}
+	c.e.stepUp(c.finance, c.finance.b)
+	if d := c.finance.b.get("/v1/pnl/download"); d.code != 200 || !strings.Contains(string(d.body), "Cost of pieces sold") {
+		t.Errorf("finance downloads the year: %d %.200s", d.code, d.body)
+	}
+}

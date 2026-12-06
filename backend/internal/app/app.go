@@ -33,6 +33,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/margin"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/partners"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/payouts"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/pnl"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/purchases"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/returns"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/seller"
@@ -329,7 +330,10 @@ func Wire(deps *httpapi.Deps, p Params) {
 		// Razorpay payouts (Phase 10): its record of money paid into the bank, read with the saved live keys.
 		payouts.Routes(r, payoutsService(p))
 		// Contribution margin (13b): money and costs rights both.
-		margin.Routes(r, margin.NewService(p.Pool, cfg.Env != config.EnvProduction, p.Now))
+		marginSvc := margin.NewService(p.Pool, cfg.Env != config.EnvProduction, p.Now)
+		margin.Routes(r, marginSvc)
+		// Profit and loss (13c): the same rights, the download behind a fresh 2FA code.
+		pnl.Routes(r, pnl.NewService(p.Pool, marginSvc, cfg.Env != config.EnvProduction, p.Now), auth.RequireStepUp(authSvc.Now))
 		invoice.Routes(r, invoiceSvc)
 		returns.Routes(r, returns.NewService(p.Pool, p.Now), stepUp)
 		delivery.Routes(r, delivery.NewService(p.Pool))

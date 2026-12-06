@@ -202,6 +202,8 @@ const (
 	ActionExpenseCredit = "expense.credit"
 	// ActionExpensesExported is a month of expenses downloaded as a file (9e3).
 	ActionExpensesExported = "expenses.exported"
+	// ActionPnlExported is a financial year of profit and loss downloaded as a file (13c).
+	ActionPnlExported = "pnl.exported"
 	// Settling up between partners (Phase 9d).
 	ActionSettlementRecorded = "settlement.recorded"
 	ActionSettlementDeleted  = "settlement.deleted"
