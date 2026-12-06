@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Banknote, Boxes, CircleHelp, Coins, Layers, Package, ReceiptText, RotateCw, Ruler, TrendingUp, X } from "lucide-react";
+import { ArrowRight, Banknote, Boxes, Calculator, CircleHelp, Coins, Layers, Package, ReceiptText, RotateCw, Ruler, TrendingUp, X } from "lucide-react";
 import Link from "next/link";
 import { memo, useMemo, useState } from "react";
 
@@ -15,7 +15,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { Panel } from "@/components/shared/panel";
 import { PillGroup } from "@/components/shared/pill-group";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { dayDate, dayLabel } from "@/features/visits/lib/charts";
@@ -224,7 +224,16 @@ export function MarginView() {
       <PageHeader
         title="Margin"
         description="What each sale earned once the piece's cost, then Razorpay's fee and refunds, are taken off. Sales count when invoiced, at packing."
-        action={<PillGroup label="Days" options={RANGES.map((r) => ({ value: r, label: RANGE_WORDS[r] }))} value={range} onChange={(v) => go({ range: v === "month" ? "" : v })} />}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <PillGroup label="Days" options={RANGES.map((r) => ({ value: r, label: RANGE_WORDS[r] }))} value={range} onChange={(v) => go({ range: v === "month" ? "" : v })} />
+            {/* After the pieces, fees and running costs: the month's profit (13c). */}
+            <Link href="/profit" className={cn(buttonVariants({ variant: "outline" }), "h-11 gap-2 px-3 sm:h-8")}>
+              <Calculator aria-hidden className="size-4" strokeWidth={1.5} />
+              Profit and loss
+            </Link>
+          </div>
+        }
       />
       {narrowed ? (
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">

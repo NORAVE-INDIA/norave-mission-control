@@ -65,6 +65,7 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "lead.deleted", label: "Lead deleted" },
   { value: "leads.exported", label: "Leads downloaded" },
   { value: "expenses.exported", label: "Expenses downloaded" },
+  { value: "pnl.exported", label: "Profit and loss downloaded" },
   { value: "cost.set", label: "Purchase cost set" },
   { value: "expense.credit", label: "Input credit marked" },
   { value: "board_card.added", label: "Board card added" },
@@ -299,6 +300,10 @@ export function describeCatalogAudit(item: AuditItem): string | null {
     case "leads.exported": {
       const n = (item.after as { leads?: number } | null)?.leads ?? 0;
       return `Downloaded ${n} ${n === 1 ? "lead" : "leads"}`;
+    }
+    case "pnl.exported": {
+      const y = (item.after as { year?: number } | null)?.year;
+      return y ? `Downloaded the profit and loss of April ${y} to March ${y + 1}` : "Downloaded the profit and loss";
     }
     case "expenses.exported": {
       const a = item.after as { month?: string; expenses?: number; format?: string } | null;

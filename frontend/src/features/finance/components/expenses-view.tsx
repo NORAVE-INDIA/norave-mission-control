@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarSync, Download, FileSpreadsheet, FileText, FileType, Landmark, Plus, ReceiptIndianRupee, Scale } from "lucide-react";
+import { Calculator, CalendarSync, Download, FileSpreadsheet, FileText, FileType, Landmark, Plus, ReceiptIndianRupee, Scale } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -16,7 +16,7 @@ import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { PxSelect } from "@/components/shared/px-select";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
@@ -261,6 +261,13 @@ export function ExpensesView() {
         action={
           <div className="flex flex-wrap items-center gap-2">
             <MarkAllSeen tab="/expenses" />
+            {can("money.view") && can("costs.view") ? (
+              // Where these running costs land: the month's profit and loss (13c).
+              <Link href={`/profit?month=${month}`} className={cn(buttonVariants({ variant: "outline" }), "h-11 gap-2 px-3 sm:h-9")}>
+                <Calculator aria-hidden className="size-4" strokeWidth={1.5} />
+                Profit and loss
+              </Link>
+            ) : null}
             {mayAdd ? (
               <Button type="button" className="h-11 gap-2 sm:h-9" disabled={!data || noPartners} onClick={() => { setAdded(null); setQuick(true); }}>
                 <Plus aria-hidden strokeWidth={1.5} />
