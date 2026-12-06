@@ -135,7 +135,7 @@ func TestMonthCSV(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(out)
-	for _, want := range []string{"\ufeffDate,", ",'+cmd,", ",'@SUM(A1),", ",'-2+3,", ",1234.56,No GSTIN,", "'\tTab", ",The company,"} {
+	for _, want := range []string{"\ufeffDate,", ",'+cmd,", ",'@SUM(A1),", ",'-2+3,", ",1234.56,Yes,No GSTIN,", "'\tTab", ",The company,"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %q in:\n%s", want, s)
 		}

@@ -341,6 +341,13 @@ func (s *Service) write(ctx context.Context, a Actor, id string, in Input) (stri
 			if err := q.ClearExpenseShares(ctx, id); err != nil {
 				return err
 			}
+			// A mark set by hand (11d) was for the bill as it was: a changed bill goes back to its own state, said in the audit row.
+			if before.Credit.ByHand && creditKey(before.VendorGSTIN, before.BillNumber, before.BillDate, before.ExpenseDate, gstSum(before.Expense), before.InputCredit, before.ReverseCharge) !=
+				creditKey(in.VendorGSTIN, in.BillNumber, in.BillDate, in.ExpenseDate, in.CGSTPaise+in.SGSTPaise+in.IGSTPaise+in.CessPaise, credit, in.ReverseCharge) {
+				if err := q.ClearExpenseCredit(ctx, id); err != nil {
+					return fmt.Errorf("clear the credit mark: %w", err)
+				}
+			}
 		}
 		for i, p := range partners {
 			if err := q.AddExpenseShare(ctx, dbq.AddExpenseShareParams{ExpenseID: saved, PartnerID: p.id, Position: int32(i), //nolint:gosec // a few partners
@@ -474,7 +481,7 @@ func auditOf(e withOwner) map[string]any {
 	}
 	return map[string]any{"vendor": e.VendorName, "total": rupees(e.TotalPaise), "category": e.CategoryName, "date": e.ExpenseDate,
 		"paid_by": map[bool]string{true: e.PaidByName, false: "the company"}[e.PaidBy == "partner"], "split": e.SplitMode, "shares": shares,
-		"bills": bills}
+		"bills": bills, "credit": creditWords(e.Credit)}
 }
 
 // amountWeights turns the amounts an expense was first split by into weights for splitting it again by shares: the

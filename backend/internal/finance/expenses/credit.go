@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -74,6 +75,16 @@ func creditOf(f creditFacts) Credit {
 	}
 }
 
+func gstSum(e Expense) int64 { return e.CGSTPaise + e.SGSTPaise + e.IGSTPaise + e.CessPaise }
+
+// creditKey is what a mark set by hand was checked against: the bill, its day, its GST and whether it may be claimed.
+func creditKey(gstin, bill, billDate, expenseDate string, gst int64, inputCredit string, reverse bool) string {
+	if billDate == "" {
+		billDate = expenseDate
+	}
+	return fmt.Sprintf("%s|%s|%s|%d|%s|%t", gstin, strings.ToUpper(bill), billDate, gst, inputCredit, reverse)
+}
+
 // creditWords is a state as the audit log says it.
 func creditWords(c Credit) string {
 	switch c.State {
@@ -129,10 +140,14 @@ func (s *Service) SetCredit(ctx context.Context, a Actor, id string, in CreditIn
 	var label string
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		r, err := q.LockExpenseCredit(ctx, id)
-		if noRows(err) {
+		// Two marks at once are taken one after the other: the row is locked first, then read in a statement of its own,
+		// so the second sees the first's mark (a single locking read would see the mark as it was before the wait).
+		if _, err := q.LockExpense(ctx, id); noRows(err) {
 			return errNotFound
+		} else if err != nil {
+			return err
 		}
+		r, err := q.ExpenseCreditFacts(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -193,16 +208,24 @@ func creditAllowed(f creditFacts, state string, month, billDay pgtype.Date, now 
 	case base.State == CreditReverse:
 		return problem(http.StatusUnprocessableEntity, "REVERSE_CHARGE", "A reverse charge bill is claimed after paying its tax, not from GSTR-2B.", nil)
 	}
-	t := now.In(gst.IST)
-	latest := time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, gst.IST).AddDate(0, -1, 0)
 	first := time.Date(billDay.Time.Year(), billDay.Time.Month(), 1, 0, 0, 0, 0, gst.IST)
 	switch {
-	case month.Time.After(latest):
-		return fieldsProblem(map[string]string{"month": "That month's GSTR-2B is not out yet. It comes after the month ends."})
+	case month.Time.After(latest2B(now)):
+		return fieldsProblem(map[string]string{"month": "That month's GSTR-2B is not out yet. It comes out on the 14th of the next month."})
 	case month.Time.Before(first):
 		return fieldsProblem(map[string]string{"month": "A bill shows up in the GSTR-2B of its own month or a later one."})
 	}
 	return nil
+}
+
+// latest2B is the first day of the newest GSTR-2B out: a month's comes out on the 14th of the next month (IST).
+func latest2B(now time.Time) time.Time {
+	t := now.In(gst.IST)
+	back := -2
+	if t.Day() >= 14 {
+		back = -1
+	}
+	return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, gst.IST).AddDate(0, back, 0)
 }
 
 func uuidOrEmpty(id string) string {
@@ -232,12 +255,7 @@ type CreditMonth struct {
 	BlockedPaise   int64        `json:"blocked_paise"`
 	RazorpayPaise  int64        `json:"razorpay_paise"`
 	Lines          []CreditLine `json:"lines"`
-	// More says the month has more bills than are listed.
-	More bool `json:"more"`
 }
-
-// maxCreditLines is what the month query answers at most.
-const maxCreditLines = 500
 
 // CreditMonth answers a month (2026-11, this month when empty) by the bill's date. Owners, admins and finance only:
 // a partner with another role sees the state on their own expenses.
@@ -250,7 +268,7 @@ func (s *Service) CreditMonth(ctx context.Context, a Actor, month string) (Credi
 	if err != nil {
 		return CreditMonth{}, fmt.Errorf("read the month's credit: %w", err)
 	}
-	out := CreditMonth{Month: m, Lines: make([]CreditLine, 0, len(rows)), More: len(rows) == maxCreditLines}
+	out := CreditMonth{Month: m, Lines: make([]CreditLine, 0, len(rows))}
 	for _, r := range rows {
 		c := creditOf(creditFacts{gst: r.GstPaise, eligible: r.InputCredit == "eligible", gstin: r.VendorGstin, bill: r.BillNumber,
 			reverse: r.ReverseCharge, recurring: r.Recurring, mark: r.CreditState, month: r.Gstr2bMonth, by: r.CreditBy})

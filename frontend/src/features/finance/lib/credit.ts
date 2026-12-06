@@ -24,13 +24,19 @@ export function creditWords(c: Credit): { label: string; hint: string } {
   }
 }
 
+/** The newest GSTR-2B out: a month's comes out on the 14th of the next month, in IST as the server decides. */
+export function latest2B(now = new Date()): string {
+  const istDay = new Date(now.getTime() + 330 * 60_000).getUTCDate();
+  return shiftMonth(thisMonth(now), istDay >= 14 ? -1 : -2);
+}
+
 /**
- * The GSTR-2B months a bill of `day` (2026-10-20) can be seen in: from its own month to last month (a month's 2B comes
- * out after it ends), newest first, at most two years.
+ * The GSTR-2B months a bill of `day` (2026-10-20) can be seen in: from its own month to the newest one out, newest first,
+ * at most two years.
  */
 export function seenMonths(day: string, now = new Date()): string[] {
   const first = day.slice(0, 7);
   const out: string[] = [];
-  for (let m = shiftMonth(thisMonth(now), -1); m >= first && out.length < 24; m = shiftMonth(m, -1)) out.push(m);
+  for (let m = latest2B(now); m >= first && out.length < 24; m = shiftMonth(m, -1)) out.push(m);
   return out;
 }

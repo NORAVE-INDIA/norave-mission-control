@@ -128,6 +128,22 @@ func TestInputCreditHTTP(t *testing.T) {
 	mustCode(t, "a cab blocked by hand", mark(noGSTIN, map[string]any{"state": "blocked"}), 200, "")
 	read("after marking", 1800, 1200, 500+900, map[string]string{hosting: "seen", noGSTIN: "blocked", food: "blocked", reverse: "reverse_charge"})
 
+	// A marked bill edited (its bill number) goes back to its own state, and the edit's audit row says so.
+	got := finance.b.get("/v1/expenses/" + hosting).json
+	got["bill_number"] = "B-CHANGED"
+	got["partner_revision"], got["split"], got["confirm_duplicate"], got["add_bills"], got["remove_bills"] = rev, []any{}, false, []any{}, []any{}
+	for _, k := range []string{"id", "status", "category_name", "paid_by_name", "credit", "created_by_name", "created_at", "updated_by_name", "updated_at", "shares", "bills", "can_change"} {
+		delete(got, k)
+	}
+	if r := finance.b.call("PUT", "/v1/expenses/"+hosting, got); r.code != 200 || r.json["credit"].(map[string]any)["state"] != "waiting" {
+		t.Fatalf("an edited bill drops its mark: %d %s", r.code, r.body)
+	}
+	if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'expense.edited' AND entity_id = $1
+		AND before->>'credit' LIKE 'Seen in GSTR-2B%' AND after->>'credit' = 'Waiting'`, hosting); n != 1 {
+		t.Errorf("the edit's audit row names the mark taken off: %d", n)
+	}
+	mustCode(t, "seen again", mark(hosting, map[string]any{"state": "seen", "month": "2001-04"}), 200, "")
+
 	// A partner reads the state on the expense.
 	if c := editor.b.get("/v1/expenses/" + hosting).json["credit"].(map[string]any); c["state"] != "seen" {
 		t.Errorf("a partner sees it seen: %v", c)
@@ -135,7 +151,7 @@ func TestInputCreditHTTP(t *testing.T) {
 	// Taken off: back to waiting, and said in the audit log.
 	off := mark(hosting, map[string]any{"state": ""})
 	mustCode(t, "the mark taken off", off, 200, "")
-	if off.json["credit"].(map[string]any)["state"] != "waiting" || credits(hosting) != 2 {
+	if off.json["credit"].(map[string]any)["state"] != "waiting" || credits(hosting) != 3 {
 		t.Errorf("back to waiting with a second audit row: %v, %d rows", off.json["credit"], credits(hosting))
 	}
 	// A deleted expense has nothing to mark.

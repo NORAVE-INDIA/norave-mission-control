@@ -2,7 +2,7 @@
 
 import { Ban, CircleCheck, Landmark, RefreshCw, Undo2 } from "lucide-react";
 import Link from "next/link";
-import { memo, useState } from "react";
+import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { dayLabel } from "@/components/shared/date-field";
@@ -36,13 +36,13 @@ function State({ c }: { c: Credit }) {
 type ActionsProps = { line: CreditLine; busy: boolean; onSeen: (l: CreditLine) => void; onBlock: (l: CreditLine) => void; onUndo: (l: CreditLine) => void };
 
 /** What may be done with a bill's credit: seen and block while it waits, undo a mark; nothing where the bill decides. */
-const Actions = memo(function Actions({ line, busy, onSeen, onBlock, onUndo }: ActionsProps) {
+function Actions({ line, busy, onSeen, onBlock, onUndo }: ActionsProps) {
   const c = line.credit;
   const waits = c.state === "waiting" || c.state === "waiting_bill";
   const months = waits ? seenMonths(line.day) : [];
   if (c.by_hand) {
     return (
-      <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={busy} onClick={() => onUndo(line)}>
+      <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" aria-label={`Undo the mark on ${line.vendor_name}`} disabled={busy} onClick={() => onUndo(line)}>
         <Undo2 aria-hidden strokeWidth={1.5} />
         Undo
       </Button>
@@ -52,19 +52,19 @@ const Actions = memo(function Actions({ line, busy, onSeen, onBlock, onUndo }: A
   return (
     <span className="grid gap-1">
       <span className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={busy || months.length === 0} onClick={() => onSeen(line)}>
+        <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" aria-label={`${line.vendor_name} seen in GSTR-2B`} disabled={busy || months.length === 0} onClick={() => onSeen(line)}>
           <CircleCheck aria-hidden strokeWidth={1.5} />
           Seen in 2B
         </Button>
-        <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={busy} onClick={() => onBlock(line)}>
+        <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" aria-label={`Block the credit on ${line.vendor_name}`} disabled={busy} onClick={() => onBlock(line)}>
           <Ban aria-hidden strokeWidth={1.5} />
           Block
         </Button>
       </span>
-      {months.length === 0 ? <span className="text-xs text-muted-foreground">This month&apos;s GSTR-2B comes out after the month ends.</span> : null}
+      {months.length === 0 ? <span className="text-xs text-muted-foreground">Its GSTR-2B is not out yet. A month&apos;s comes out on the 14th of the next.</span> : null}
     </span>
   );
-});
+}
 
 function Who({ l }: { l: CreditLine }) {
   return (
@@ -79,7 +79,7 @@ function Tiles({ m }: { m: CreditMonth }) {
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
       <KpiTile label="Claimable" value={formatPaise(m.claimable_paise)} hint="Seen in GSTR-2B" />
-      <KpiTile label="Waiting" value={formatPaise(m.waiting_paise)} hint={m.razorpay_paise > 0 ? "Not seen yet, Razorpay's fees too" : "Not seen in GSTR-2B yet"} />
+      <KpiTile label="Waiting" value={formatPaise(m.waiting_paise)} hint={m.razorpay_paise > 0 ? "Not claimable yet, Razorpay's fees too" : "Not claimable yet"} />
       <KpiTile label="Blocked" value={formatPaise(m.blocked_paise)} hint="Not claimed" className="col-span-2 lg:col-span-1" />
     </div>
   );
@@ -123,6 +123,11 @@ export function CreditView({ month, onMonth, onOpen }: Props) {
   const close = () => {
     setSeeingId(null);
     setBlockingId(null);
+  };
+  // Cancelled: a refusal from the dialog is not left on the page behind it.
+  const dismiss = () => {
+    set.reset();
+    close();
   };
   const mark = (l: CreditLine, state: "seen" | "blocked" | "", m = "") =>
     set.mutate(
@@ -221,12 +226,11 @@ export function CreditView({ month, onMonth, onOpen }: Props) {
           ) : (
             <EntityTable label="Bills with GST" columns={columns} rows={credit.data.lines} rowKey={(l) => l.id} onRowClick={(l) => onOpen(l.id)} renderCard={card} />
           )}
-          {credit.data.more ? <p className="text-xs text-muted-foreground">Showing the first 500 bills of the month.</p> : null}
         </div>
       )}
       <ConfirmDialog
         open={seeing !== null}
-        onOpenChange={(o) => !o && !set.isPending && close()}
+        onOpenChange={(o) => !o && !set.isPending && dismiss()}
         title={`Seen in GSTR-2B: ${seeing?.vendor_name ?? "this bill"}`}
         description="Choose the GSTR-2B month that lists this bill. Its GST then counts as claimable."
         confirmLabel="Mark seen"
@@ -246,7 +250,7 @@ export function CreditView({ month, onMonth, onOpen }: Props) {
       </ConfirmDialog>
       <ConfirmDialog
         open={blocking !== null}
-        onOpenChange={(o) => !o && !set.isPending && close()}
+        onOpenChange={(o) => !o && !set.isPending && dismiss()}
         title={`Block the credit on ${blocking?.vendor_name ?? "this bill"}?`}
         description="Its GST is then not counted as claimable. GST on gifts, free samples, food and cab rides usually cannot be claimed back."
         confirmLabel="Block it"

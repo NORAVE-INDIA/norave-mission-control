@@ -31,7 +31,6 @@ const monthSchema = z.object({
   /** The GST on Razorpay's fees that month, waiting for its monthly invoice. */
   razorpay_paise: z.number(),
   lines: z.array(lineSchema),
-  more: z.boolean(),
 });
 export type CreditMonth = z.infer<typeof monthSchema>;
 

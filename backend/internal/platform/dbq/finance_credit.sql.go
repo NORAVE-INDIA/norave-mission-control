@@ -34,7 +34,6 @@ WHERE e.status = 'recorded'
   AND COALESCE(e.bill_date, e.expense_date) BETWEEN $1::date AND $2::date
   AND e.cgst_paise + e.sgst_paise + e.igst_paise + e.cess_paise > 0
 ORDER BY 2, e.created_at
-LIMIT 500
 `
 
 type CreditMonthLinesParams struct {
@@ -59,8 +58,8 @@ type CreditMonthLinesRow struct {
 }
 
 // Input credit by hand (11d): the month's bills with GST and their credit facts, and the marks people set.
-// The month's recorded expenses with GST, by the bill's date (the day paid when there is none), oldest first.
-// shortcut: no index on the bill date and at most 500 lines; a few dozen bills a month today, add both when that grows.
+// The month's recorded expenses with GST, by the bill's date (the day paid when there is none), oldest first. Every one:
+// the month's sums are worked out from them. shortcut: no index on the bill date; a few dozen bills a month today.
 func (q *Queries) CreditMonthLines(ctx context.Context, arg CreditMonthLinesParams) ([]CreditMonthLinesRow, error) {
 	rows, err := q.db.Query(ctx, creditMonthLines, arg.FromDate, arg.ToDate)
 	if err != nil {
@@ -95,7 +94,7 @@ func (q *Queries) CreditMonthLines(ctx context.Context, arg CreditMonthLinesPara
 	return items, nil
 }
 
-const lockExpenseCredit = `-- name: LockExpenseCredit :one
+const expenseCreditFacts = `-- name: ExpenseCreditFacts :one
 SELECT e.status, COALESCE(e.bill_date, e.expense_date)::date AS day, e.vendor_name, COALESCE(e.vendor_gstin, '')::text AS vendor_gstin,
        COALESCE(e.bill_number, '')::text AS bill_number, (e.cgst_paise + e.sgst_paise + e.igst_paise + e.cess_paise)::bigint AS gst_paise,
        e.input_credit, e.reverse_charge, (e.recurring_id IS NOT NULL)::boolean AS recurring,
@@ -103,10 +102,9 @@ SELECT e.status, COALESCE(e.bill_date, e.expense_date)::date AS day, e.vendor_na
 FROM finance.expenses e
 LEFT JOIN finance.expense_credit cr ON cr.expense_id = e.id
 WHERE e.id = $1::uuid
-FOR UPDATE OF e
 `
 
-type LockExpenseCreditRow struct {
+type ExpenseCreditFactsRow struct {
 	Status        string      `json:"status"`
 	Day           pgtype.Date `json:"day"`
 	VendorName    string      `json:"vendor_name"`
@@ -121,10 +119,10 @@ type LockExpenseCreditRow struct {
 	CreditBy      string      `json:"credit_by"`
 }
 
-// One expense's credit facts, locked, so two marks at once are taken one after the other.
-func (q *Queries) LockExpenseCredit(ctx context.Context, id string) (LockExpenseCreditRow, error) {
-	row := q.db.QueryRow(ctx, lockExpenseCredit, id)
-	var i LockExpenseCreditRow
+// One expense's credit facts, read after its row is locked (LockExpense), so this statement sees a mark set meanwhile.
+func (q *Queries) ExpenseCreditFacts(ctx context.Context, id string) (ExpenseCreditFactsRow, error) {
+	row := q.db.QueryRow(ctx, expenseCreditFacts, id)
+	var i ExpenseCreditFactsRow
 	err := row.Scan(
 		&i.Status,
 		&i.Day,

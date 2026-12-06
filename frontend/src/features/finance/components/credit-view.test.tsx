@@ -13,7 +13,7 @@ const line = (over: Record<string, unknown> = {}) => ({
   credit: { ...none, state: "waiting" }, ...over,
 });
 const month = (lines: unknown[]) => ({
-  month: "2026-10", claimable_paise: 9000, waiting_paise: 18000 + 4500, blocked_paise: 500, razorpay_paise: 4500, lines, more: false,
+  month: "2026-10", claimable_paise: 9000, waiting_paise: 18000 + 4500, blocked_paise: 500, razorpay_paise: 4500, lines,
 });
 const expense = (credit: Record<string, unknown>) => ({
   id: "e1", status: "recorded", expense_date: "2026-10-20", bill_date: "2026-10-20", vendor_name: "Hosting Co", vendor_gstin: "27AAPFU0939F1ZV",
@@ -36,7 +36,7 @@ function show(onOpen = vi.fn()) {
 describe("CreditView", () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-06T06:00:00Z"));
+    vi.setSystemTime(new Date("2026-12-16T06:00:00Z"));
   });
   afterEach(() => vi.useRealTimers());
 
@@ -53,12 +53,12 @@ describe("CreditView", () => {
     expect(screen.getByText(/Razorpay's fees, ₹45 GST/)).toBeInTheDocument();
     const table = screen.getByRole("table", { name: "Bills with GST" });
     const rows = within(table).getAllByRole("row");
-    expect(within(rows[1]).getByRole("button", { name: "Seen in 2B" })).toBeEnabled();
-    expect(within(rows[1]).getByRole("button", { name: "Block" })).toBeInTheDocument();
+    expect(within(rows[1]).getByRole("button", { name: /seen in GSTR-2B$/ })).toBeEnabled();
+    expect(within(rows[1]).getByRole("button", { name: /^Block the credit/ })).toBeInTheDocument();
     expect(within(rows[2]).getByText("No GSTIN")).toBeInTheDocument();
     expect(within(rows[2]).queryByRole("button")).toBeNull();
     expect(within(rows[3]).getByText("In November 2026, marked by QA Finance.")).toBeInTheDocument();
-    expect(within(rows[3]).getByRole("button", { name: "Undo" })).toBeInTheDocument();
+    expect(within(rows[3]).getByRole("button", { name: /^Undo the mark/ })).toBeInTheDocument();
   });
 
   it("marks a bill seen in the GSTR-2B month chosen, its own month first", async () => {
@@ -69,7 +69,7 @@ describe("CreditView", () => {
     ]);
     show();
     const table = await screen.findByRole("table", { name: "Bills with GST" });
-    await user.click(within(table).getByRole("button", { name: "Seen in 2B" }));
+    await user.click(within(table).getByRole("button", { name: /seen in GSTR-2B$/ }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("October 2026")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Mark seen" }));
@@ -83,7 +83,7 @@ describe("CreditView", () => {
     stubApi([() => [200, month([line({ day: "2026-12-02" })])]]);
     show();
     const table = await screen.findByRole("table", { name: "Bills with GST" });
-    expect(within(table).getByRole("button", { name: "Seen in 2B" })).toBeDisabled();
-    expect(within(table).getByText("This month's GSTR-2B comes out after the month ends.")).toBeInTheDocument();
+    expect(within(table).getByRole("button", { name: /seen in GSTR-2B$/ })).toBeDisabled();
+    expect(within(table).getByText("Its GSTR-2B is not out yet. A month's comes out on the 14th of the next.")).toBeInTheDocument();
   });
 });

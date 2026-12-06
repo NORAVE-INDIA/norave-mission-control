@@ -40,7 +40,7 @@ func TestCreditOf(t *testing.T) {
 }
 
 func TestCreditAllowed(t *testing.T) {
-	now := d(2026, time.December, 6)
+	now := d(2026, time.December, 20)
 	ok := creditFacts{gst: 1800, eligible: true, gstin: "03ABCDE1234F1Z5", bill: "INV-1"}
 	month := func(m time.Month) pgtype.Date { return pgtype.Date{Time: d(2026, m, 1), Valid: true} }
 	billOct := pgtype.Date{Time: d(2026, time.October, 20), Valid: true}
@@ -53,7 +53,7 @@ func TestCreditAllowed(t *testing.T) {
 		code  string // "" allowed; else the problem code
 	}{
 		{"seen in the bill's own month", ok, CreditSeen, month(time.October), ""},
-		{"seen in last month", ok, CreditSeen, month(time.November), ""},
+		{"seen in last month after the 14th", ok, CreditSeen, month(time.November), ""},
 		{"this month's GSTR-2B is not out", ok, CreditSeen, month(time.December), "VALIDATION"},
 		{"before the bill's month", ok, CreditSeen, month(time.September), "VALIDATION"},
 		{"no GST", with(func(c *creditFacts) { c.gst = 0 }), CreditBlocked, pgtype.Date{}, "NO_GST"},
@@ -66,6 +66,12 @@ func TestCreditAllowed(t *testing.T) {
 		{"taking a mark off always works", with(func(c *creditFacts) { c.gst = 0 }), "", pgtype.Date{}, ""},
 	} {
 		err := creditAllowed(c.f, c.state, c.month, billOct, now)
+		if c.name == "seen in last month after the 14th" {
+			var p *httpapi.Problem
+			if err := creditAllowed(c.f, c.state, c.month, billOct, d(2026, time.December, 13)); !errors.As(err, &p) || p.Fields["month"] == "" {
+				t.Errorf("before the 14th last month's GSTR-2B is not out: %v", err)
+			}
+		}
 		var p *httpapi.Problem
 		switch {
 		case c.code == "" && err != nil:
