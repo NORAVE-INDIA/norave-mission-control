@@ -87,6 +87,17 @@ export function ProductEditorBody({ product }: { product: Product }) {
   }, [changedUnderneath, dirty, product, form]);
   const active = useActiveSection();
   const sections = useMemo(() => sectionsFor(can), [can]);
+  // A link to a part of the product (/products/x#costs from Margin, #variants from Barcodes) opens at that part once
+  // the sections are drawn; the browser cannot, as they are drawn after it looks.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    const part = sections.find((s) => s.id === id);
+    if (!part) return;
+    const frame = requestAnimationFrame(() => jumpToSection(part.id));
+    return () => cancelAnimationFrame(frame);
+    // Once, when the product first opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const update = useUpdateProduct(product.id);
   const duplicate = useDuplicateProduct();
   const restore = useRestoreProduct();

@@ -3,12 +3,12 @@
 import { NewsPart } from "@/features/news/components/news-bits";
 import Link from "next/link";
 import { Suspense, useState } from "react";
-import { BellRing, Bookmark, Hash, History, Ruler } from "lucide-react";
+import { BellRing, Bookmark, Hash, History, Ruler, TrendingUp } from "lucide-react";
 
 import { type Column, EntityTable } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Panel } from "@/components/shared/panel";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useTransientMessage } from "@/hooks/use-transient-message";
@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 
 import { BatchOrders } from "@/features/orders/components/batch-orders";
 import { BISNote } from "@/features/finance/components/vendor-licences";
+import { marginHref } from "@/features/finance/lib/margin";
 
 import { useBatch } from "../api/hooks";
 import type { BatchAction, BatchDetail, BatchNumber, BatchSize } from "../api/schemas";
@@ -109,6 +110,13 @@ export function BatchDetailView({ id }: { id: string }) {
             </Button>
           ))
         : null}
+      {can("money.view") && can("costs.view") ? (
+        // What the batch's pieces earned once invoiced at packing (13b).
+        <Link href={marginHref({ batch: b.id }, "batches")} className={cn(buttonVariants({ variant: "outline" }), "h-11 gap-2 px-3 sm:h-9")}>
+          <TrendingUp aria-hidden className="size-4" strokeWidth={1.5} />
+          See what it earned
+        </Link>
+      ) : null}
     </div>
   );
 

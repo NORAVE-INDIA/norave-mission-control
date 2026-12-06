@@ -39,20 +39,20 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.Summary(ctx)
 		reply(w, r, out, err)
 	})
-	view.With(stepUp).Get("/leads/export.csv", func(w http.ResponseWriter, r *http.Request) {
+	view.With(stepUp).Get("/leads/export", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
-		file, err := s.ExportCSV(ctx, actorOf(r))
+		f, err := s.Export(ctx, actorOf(r), r.URL.Query().Get("format"))
 		if err != nil {
 			httpapi.Fail(w, r, err) // a plain error, never a half file saved as the download
 			return
 		}
-		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", `attachment; filename="norave-leads.csv"`)
-		w.Header().Set("Content-Length", strconv.Itoa(len(file)))
+		w.Header().Set("Content-Type", f.Type)
+		w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(f.Name))
+		w.Header().Set("Content-Length", strconv.Itoa(len(f.Bytes)))
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(file)
+		_, _ = w.Write(f.Bytes)
 	})
 	view.Get("/leads/{id}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)

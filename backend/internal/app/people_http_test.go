@@ -248,6 +248,13 @@ func TestPeopleHTTP(t *testing.T) {
 		if !strings.Contains(string(r.body), "+91 90000 00001") || !strings.Contains(string(r.body), "-c@example.invalid") || strings.Contains(string(r.body), "90000 00002") {
 			t.Errorf("the download must hold only people who agreed:\n%s", r.body)
 		}
+		md := owner.b.get("/v1/lists/product/" + p.product + "/export?format=md")
+		if md.code != 200 || !strings.Contains(string(md.body), "+91 90000 00001") || strings.Contains(string(md.body), "90000 00002") {
+			t.Errorf("the list as Markdown holds the same people: %d %.300s", md.code, md.body)
+		}
+		if pdf := owner.b.get("/v1/lists/product/" + p.product + "/export?format=pdf"); pdf.code != 200 || !strings.HasPrefix(string(pdf.body), "%PDF") {
+			t.Errorf("the list as a PDF: %d", pdf.code)
+		}
 		after := p.auditAfter("people.list_exported")
 		if !strings.Contains(after, "Test People Hat") || !strings.Contains(after, `"people": 2`) || strings.Contains(after, "9000000") || strings.Contains(after, "@") {
 			t.Errorf("audit row: %s", after)

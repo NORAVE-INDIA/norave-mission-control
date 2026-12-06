@@ -1,6 +1,6 @@
 "use client";
 
-import { Landmark, RefreshCw } from "lucide-react";
+import { Landmark, RefreshCw, TrendingUp } from "lucide-react";
 import Link from "next/link";
 
 import { EmptyState } from "@/components/shared/empty-state";
@@ -8,7 +8,7 @@ import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shar
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { MonthStepper } from "@/components/shared/month-stepper";
 import { PageHeader } from "@/components/shared/page-header";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
 import { MarkAllSeen, RowDot } from "@/features/news/components/news-bits";
@@ -124,6 +124,7 @@ export function PayoutsSkeleton() {
 export function PayoutsView() {
   const { can } = useSession();
   const canKeys = can("integrations.manage");
+  const canMargin = can("costs.view");
   const { params, go } = useListParams();
   const asked = params.get("month") ?? "";
   const month = MONTH.test(asked) && asked <= thisMonth() ? asked : thisMonth();
@@ -140,6 +141,13 @@ export function PayoutsView() {
         action={
           <div className="flex flex-wrap items-center gap-2">
             <MarkAllSeen tab="/payouts" />
+            {canMargin ? (
+              // Razorpay's fees count in each order's margin (13b).
+              <Link href="/margin" className={cn(buttonVariants({ variant: "outline" }), "h-11 gap-2 px-3 sm:h-9")}>
+                <TrendingUp aria-hidden className="size-4" strokeWidth={1.5} />
+                See margins
+              </Link>
+            ) : null}
             <Button type="button" variant="outline" className="h-11 gap-2 px-3 sm:h-9" disabled={check.isPending || !live} onClick={() => check.mutate()}>
               <RefreshCw aria-hidden strokeWidth={1.5} className="size-4" />
               {check.isPending ? "Checking" : "Check now"}

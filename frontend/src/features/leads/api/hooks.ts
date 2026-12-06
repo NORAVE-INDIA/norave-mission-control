@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { DownloadFormat } from "@/components/shared/download-menu";
 import { apiDownload, apiGet, apiSend, noContent, saveDownload } from "@/lib/api/client";
 
 import { leadListSchema, leadSchema, saveResultSchema, scrapeJobSchema, searchResultSchema, summarySchema, type LeadPatch, type Place } from "./schemas";
@@ -63,7 +64,7 @@ export function useStopScrape() {
 
 /** Saves every lead as a file on this device. Asks for a fresh code or password first (the dialog opens by itself). */
 export function useDownloadLeads() {
-  return useMutation({ mutationFn: async () => saveDownload(await apiDownload("/v1/leads/export.csv")) });
+  return useMutation({ mutationFn: async (format: DownloadFormat) => saveDownload(await apiDownload(`/v1/leads/export?format=${format}`)) });
 }
 
 export function useSaveLeads() {

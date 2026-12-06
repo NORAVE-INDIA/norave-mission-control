@@ -1,0 +1,18 @@
+# System health
+
+The System page (`/system`, `system.view`, every role) shows how Mission Control itself is doing: the server and database, the API speed, the publishing queue and, from Phase 13a1, the worker's jobs. Plan: `norave-workspace/08-strategy/tech/PHASE-13-MONEY-PLAN.md`.
+
+## Jobs (13a1)
+
+- **One list.** `internal/system/jobs.go` (`system.Jobs`) lists every job with its words, how often it runs and whether it is loud. The worker builds its tick from this list, so a job added there is both run and shown. Order matters: prices before the store calls, Razorpay last.
+- **Every run is recorded** in `admin.job_runs` (job, when, how long, done, failed or skipped as not set up, a reason scrubbed like the logs and cut to 300 letters). The tick records each job it runs, and `worker <job>` records a listed job run by hand. The tick's own row is the heartbeat. A job that panics is recorded as failed (`logging.Job` swallows the panic, so `runOne` checks the job finished). A failed write is logged and never stops a job. Kept 60 days by the daily `job_runs_purge`. The table is a log: `mc_api` may add, read and purge, never change rows (migration 81).
+- **The card** (`GET /v1/system/jobs`): each job's last run, failures in the last day and next run, in pages (10, 20 or 50), jobs with a problem first. The line above says whether the scheduler runs: on localhost jobs run only by hand; on staging and production "The scheduler has not run since …" in red once no tick came for over an hour, and no next times are shown then. The reason behind "Show why" is a technical note for owners and admins only (`audit.view`); other roles see that a run did not finish, not why.
+- **Dots:** `job_failed` (loud: money jobs), `job_failed_quiet` (clean ups) and `scheduler_stopped` (loud, worked out on read). See [Blinking Dot](BLINKING-DOT.md).
+- **Not listed yet:** the backup's orphan check. The backup runs it with a read only database user, so its runs cannot be written; it joins once the backup reads production and the owner decides whether that user may write this one table.
+- **Known limits** (marked `shortcut:` in `runs.go`): an environment whose scheduler never ticked at all is not caught, a tick run by hand counts as a heartbeat, and the heartbeat is written when the tick ends. The daily jobs run on the first tick between 3 and 3:30 AM IST; a tick missed in that half hour skips them for a day (as before 13a1).
+
+## Services (13a2)
+
+- **What it shows** (`GET /v1/system/services`, every role): the store, file storage, payments (Razorpay), email (Gmail), couriers (Shiprocket) and AI writing (Groq), each Working, Needs a look, Not set up or Not known yet, with the fact behind it in a sentence. The database is not repeated here: the System card above already checks it.
+- **Facts already kept, no calls:** a visit calls none of these services. The store from the publishing queue (a change the store did not answer and being tried again is a problem; else the last change it took). File storage from the server's settings and the last finished upload. Razorpay from its payouts sync (a try after the last good read that left a problem) and from the last run of the job that reads it (13a1). Email, couriers and AI from the last connection test on Integrations: a pass older than 7 days reads "Not known yet, test it again", as a key may have expired since.
+- **Who:** every role reads it; owners and admins (`integrations.view`) get a link to Integrations when something is not working, the rest read "Owners and admins set up and test these on Integrations". Only whether keys are saved is read, never their values.

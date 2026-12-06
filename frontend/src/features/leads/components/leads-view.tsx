@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Map as MapIcon, MapPinned, Search, Upload } from "lucide-react";
+import { Map as MapIcon, MapPinned, Search, Upload } from "lucide-react";
 import Link from "next/link";
 import { memo, useMemo, useState } from "react";
 
@@ -10,6 +10,7 @@ import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shar
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { Badge } from "@/components/ui/badge";
+import { DownloadMenu } from "@/components/shared/download-menu";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -98,9 +99,7 @@ export function LeadsView() {
                 </Button>
               </>
             ) : null}
-            <Button variant="outline" className={BUTTON} disabled={download.isPending} onClick={() => download.mutate()}>
-              <Download aria-hidden /> {download.isPending ? "Preparing" : "Export CSV"}
-            </Button>
+            <DownloadMenu label="Download leads" pending={download.isPending} className={BUTTON} onPick={(format) => download.mutate(format)} />
           </div>
         }
       />

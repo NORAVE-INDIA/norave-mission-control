@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { DownloadFormat } from "@/components/shared/download-menu";
 import { apiDownload, apiGet, apiSend, noContent, saveDownload } from "@/lib/api/client";
 
 import { accountCountsSchema, daysSchema, listsSchema, mergedSchema, ofVisitSchema, personDetailSchema, personListSchema, signedOutSchema, toldSchema } from "./schemas";
@@ -76,7 +77,7 @@ export function useMarkTold(kind: string, id: string) {
 export function useDownloadList(kind: string, id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async () => saveDownload(await apiDownload(`/v1/lists/${kind}/${encodeURIComponent(id)}/export`)),
+    mutationFn: async (format: DownloadFormat) => saveDownload(await apiDownload(`/v1/lists/${kind}/${encodeURIComponent(id)}/export?format=${format}`)),
     onSuccess: () => qc.invalidateQueries({ queryKey: peopleKeys.all }),
   });
 }

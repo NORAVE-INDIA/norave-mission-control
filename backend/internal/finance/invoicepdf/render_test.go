@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -326,5 +327,36 @@ func TestRenderHandover(t *testing.T) {
 	}
 	if _, err := RenderHandover(Handover{}); !errors.Is(err, ErrNoParcels) {
 		t.Fatalf("an empty list: %v", err)
+	}
+}
+
+// Every list downloads three ways (owner, 6 Dec 2026): the table prints across pages with its heading each time, and as
+// Markdown a cell with a pipe or a line break stays in its cell; an empty list says so.
+func TestTableReport(t *testing.T) {
+	if f, ok := Format(""); f != "csv" || !ok {
+		t.Error("no format is the spreadsheet")
+	}
+	if _, ok := Format("xls"); ok {
+		t.Error("a format nobody offers is refused")
+	}
+	tb := Table{Brand: "NORAVÉ", Kicker: "Leads", Title: "Every lead", MadeAt: time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC), MadeBy: "QA Owner",
+		Cols: []TableCol{{Head: "Name", Share: 2}, {Head: "Rating", Share: 1, Right: true}}, Empty: "No lead yet."}
+	for range 120 {
+		tb.Rows = append(tb.Rows, []string{"Agra | Tannery\nrow two", "4.5"})
+	}
+	md := string(TableMarkdown(tb))
+	if !strings.Contains(md, "# NORAVÉ leads, Every lead") || !strings.Contains(md, "| Agra \\| Tannery row two | 4.5 |") || !strings.Contains(md, "|---|---:|") {
+		t.Errorf("markdown: %.400s", md)
+	}
+	pdf, err := RenderTable(tb)
+	if err != nil || !strings.HasPrefix(string(pdf), "%PDF") {
+		t.Fatalf("pdf: %v", err)
+	}
+	tb.Rows = nil
+	if md := string(TableMarkdown(tb)); !strings.Contains(md, "No lead yet.") {
+		t.Errorf("an empty list says so: %s", md)
+	}
+	if _, err := RenderTable(tb); err != nil {
+		t.Errorf("an empty list prints: %v", err)
 	}
 }

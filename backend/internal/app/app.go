@@ -30,8 +30,10 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/expenses"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoice"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/invoicepdf"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/margin"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/partners"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/payouts"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/pnl"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/purchases"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/returns"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/seller"
@@ -169,6 +171,22 @@ func Wire(deps *httpapi.Deps, p Params) {
 	dispatcher := outbox.NewDispatcher(p.Pool, store).WithAfterSent(indexnow.New(p.Pool, cfg.StorePublicURL, cfg.Env == config.EnvProduction).AfterSent)
 	catalogSvc := catalog.NewService(p.Pool, mediaBase, p.Now).WithOutbox(dispatcher).WithTestOrders(cfg.Env != config.EnvProduction)
 	// Barcode stickers (S17c) are drawn like the invoices, with the brand as the store shows it (NORAVÉ).
+	// A batch's codes as a PDF or Markdown (every download comes three ways): the printed reports' table, the brand
+	// from Brand and site.
+	catalogSvc.WithListPrinter(func(ctx context.Context, format string, l catalog.ListFile) ([]byte, error) {
+		brand, err := site.PublishedBrand(ctx, dbq.New(p.Pool))
+		if err != nil {
+			return nil, err
+		}
+		t := invoicepdf.Table{Brand: brand, Kicker: l.Kicker, Title: l.Title, MadeAt: time.Now(), MadeBy: l.By, Rows: l.Rows, Empty: l.Empty, Note: l.Note}
+		for i, h := range l.Heads {
+			t.Cols = append(t.Cols, invoicepdf.TableCol{Head: h, Share: 1, Right: i < len(l.Right) && l.Right[i]})
+		}
+		if format == "md" {
+			return invoicepdf.TableMarkdown(t), nil
+		}
+		return invoicepdf.RenderTable(t)
+	})
 	catalogSvc.WithLabelPrinter(func(ctx context.Context, labels []catalog.SizeLabel, layout catalog.LabelLayout) ([]byte, error) {
 		published, err := dbq.New(p.Pool).GetPublishedSite(ctx)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -294,7 +312,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		catalog.BarcodeRoutes(r, catalogSvc, stepUp)
 		site.Routes(r, siteSvc)
 		// Blinking Dot (S10a1-4): each person's news, test orders counted everywhere but production.
-		news.Routes(r, news.NewService(p.Pool, cfg.Env != config.EnvProduction, p.Now), cfg.IsDev())
+		news.Routes(r, news.NewService(p.Pool, cfg.Env != config.EnvProduction, p.Now).WithScheduler(cfg.Env != config.EnvDevelopment), cfg.IsDev())
 		outbox.Routes(r, queue)
 		amazon.Routes(r, amazonSvc)
 		leads.Routes(r, leadsSvc, stepUp)
@@ -327,6 +345,11 @@ func Wire(deps *httpapi.Deps, p Params) {
 		board.Routes(r, board.NewService(p.Pool, p.Now))
 		// Razorpay payouts (Phase 10): its record of money paid into the bank, read with the saved live keys.
 		payouts.Routes(r, payoutsService(p))
+		// Contribution margin (13b): money and costs rights both.
+		marginSvc := margin.NewService(p.Pool, cfg.Env != config.EnvProduction, p.Now)
+		margin.Routes(r, marginSvc)
+		// Profit and loss (13c): the same rights, the download behind a fresh 2FA code.
+		pnl.Routes(r, pnl.NewService(p.Pool, marginSvc, cfg.Env != config.EnvProduction, p.Now), auth.RequireStepUp(authSvc.Now))
 		invoice.Routes(r, invoiceSvc)
 		returns.Routes(r, returns.NewService(p.Pool, p.Now), stepUp)
 		delivery.Routes(r, delivery.NewService(p.Pool))
@@ -388,7 +411,12 @@ func Wire(deps *httpapi.Deps, p Params) {
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Require(auth.PermSystemView))
-			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger})
+			var runs *system.Runs
+			if p.Pool != nil {
+				// A scheduler starts the tick on staging and production only (Cloud Scheduler).
+				runs = system.NewRuns(p.Pool, cfg.Env != config.EnvDevelopment, p.Now).WithMedia(cfg.MediaConfigured())
+			}
+			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger, Runs: runs})
 		})
 	}
 }

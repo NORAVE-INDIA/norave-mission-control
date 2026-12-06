@@ -10,6 +10,7 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/system"
 )
 
 // errNotSetUp marks a job whose feature has no settings yet (for example media
@@ -40,47 +41,31 @@ type tickEntry struct {
 // everyTick is due on every run (Cloud Scheduler starts the tick every 30 minutes).
 func everyTick(time.Time) bool { return true }
 
-// tickJobs are the periodic jobs. Later steps add theirs here, so one scheduler
-// job covers them all. orphan_check is not here: every scheduled backup run (every three days) runs it.
-var tickJobs = []tickEntry{
-	{name: "media_cleanup", due: everyTick},
-	// Bills uploaded for an expense that was never saved, after a day (9c).
-	{name: "bill_cleanup", due: everyTick},
-	// Every tick: a cost and month are added once, ever, so the next run after its day (IST) adds it.
-	{name: "recurring_costs", due: everyTick},
-	// Prices first, so the calls they queue go out in the same run.
-	{name: "price_switch", due: everyTick},
-	// Queued before the dispatch, so it goes out in the same run; the hour is its dedupe key, so twice an hour is once.
-	{name: "store_hourly", due: everyTick},
-	// Before the dispatch too, so the Delivered email of an order the courier delivered goes out in the same run.
-	{name: "parcels_delivered", due: everyTick},
-	// Requests to cancel a packed order nobody settled within a day (S11b); the store's own refund call is direct.
-	{name: "cancel_requests", due: everyTick},
-	{name: "outbox_dispatch", due: everyTick},
-	// New order alerts to the team (S9a-4d), once per paid order.
-	{name: "order_alerts", due: everyTick},
-	{name: "amazon_purge", due: oncePerDay},
-	{name: "news_purge", due: oncePerDay},
-	{name: "sign_in_prune", due: oncePerDay},
-	// Razorpay's payouts and their rows, this month and last (Phase 10). Last, so a slow Razorpay never holds up prices
-	// or the calls to the store.
-	{name: "razorpay_settlements", due: everyTick},
-}
+// tickJobs are the periodic jobs, in system.Jobs's order (Phase 13a1: one list runs them and shows them on System).
+// orphan_check is not here: every scheduled backup run (every three days) runs it.
+var tickJobs = tickEntries(system.Jobs)
 
-// oncePerDay is due on the first tick after 3 AM IST (21:30 UTC), so daily clean ups run once a day.
-func oncePerDay(now time.Time) bool {
-	t := now.UTC()
-	return t.Hour() == 21 && t.Minute() >= 30
+func tickEntries(list []system.Job) []tickEntry {
+	out := []tickEntry{}
+	for _, j := range list {
+		switch j.Every {
+		case system.EveryTick:
+			out = append(out, tickEntry{name: j.Name, due: everyTick})
+		case system.EveryDay:
+			out = append(out, tickEntry{name: j.Name, due: system.DailyDue})
+		}
+	}
+	return out
 }
 
 func init() {
 	// Registered here rather than in the jobs map literal, which would refer to itself.
-	jobs["tick"] = func(ctx context.Context) error { return runTick(ctx, time.Now(), tickJobs, jobs) }
+	jobs["tick"] = func(ctx context.Context) error { return runTick(ctx, time.Now(), tickJobs, jobs, recordRun) }
 }
 
-// runTick runs every due job in order. One failing job does not stop the
-// others; the tick fails at the end so the run shows up as a problem.
-func runTick(ctx context.Context, now time.Time, entries []tickEntry, registry map[string]func(context.Context) error) error {
+// runTick runs every due job in order and records each run. One failing job does not stop the others; the tick
+// fails at the end so the run shows up as a problem.
+func runTick(ctx context.Context, now time.Time, entries []tickEntry, registry map[string]func(context.Context) error, rec recorder) error {
 	var failed []string
 	for _, e := range entries {
 		if !e.due(now) {
@@ -92,8 +77,9 @@ func runTick(ctx context.Context, now time.Time, entries []tickEntry, registry m
 			slog.ErrorContext(ctx, "tick lists an unknown job", "job_name", e.name)
 			continue
 		}
-		var err error
-		logging.Job(e.name, func(ctx context.Context) { err = fn(ctx) })
+		start := time.Now()
+		err := runOne(e.name, fn)
+		rec(e.name, start, time.Since(start), err)
 		switch {
 		case err == nil:
 		case errors.Is(err, errNotSetUp):
@@ -107,4 +93,18 @@ func runTick(ctx context.Context, now time.Time, entries []tickEntry, registry m
 		return fmt.Errorf("%d due jobs failed: %s", len(failed), strings.Join(failed, ", "))
 	}
 	return nil
+}
+
+// errPanicked is a job that panicked: logging.Job logs and swallows the panic, so it would otherwise read as done.
+var errPanicked = errors.New("the job stopped part way (a panic, see the logs)")
+
+// runOne runs a job through the logging helper and returns its error, or errPanicked.
+func runOne(name string, fn func(context.Context) error) error {
+	var err error
+	finished := false
+	logging.Job(name, func(ctx context.Context) { err = fn(ctx); finished = true })
+	if !finished {
+		return errPanicked
+	}
+	return err
 }

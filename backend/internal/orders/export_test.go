@@ -51,11 +51,12 @@ func TestExportCSV(t *testing.T) {
 	n := func(i int64) *int64 { return &i }
 	yes := true
 	paid := pgtype.Timestamptz{Time: time.Date(2026, 12, 2, 9, 30, 0, 0, time.UTC), Valid: true}
-	body, err := exportCSV([]dbq.OrdersExportRow{{
+	cells := exportCells(dbq.OrdersExportRow{
 		Number: p("NRV-1001"), PaidAt: paid, Status: p("shipped"), IsTest: &yes, ShipName: "=HYPERLINK(\"x\")", StateCode: "07",
 		Pieces: 2, SubtotalPaise: n(299800), ShippingPaise: n(0), DiscountPaise: n(10000), TotalPaise: n(289800), PayMethod: "upi",
 		InvoiceNumber: "INV/26-27/1", InvoiceStatus: "issued", RefundedPaise: 0,
-	}})
+	})
+	body, err := exportCSV([][]string{cells})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,6 +75,15 @@ func TestExportCSV(t *testing.T) {
 	}
 	if strings.Contains(row, ",=HYPERLINK") {
 		t.Errorf("a name must never be read as a formula: %s", row)
+	}
+
+	// The PDF and Markdown keep the columns a CA reads first, from the same cells.
+	tbl := exportTable([][]string{cells}, "NORAVÉ", ExportAsk{From: "2026-12-01", To: "2026-12-06", WithTest: true}, "QA Owner")
+	if tbl.Title != "1 Dec 2026 to 6 Dec 2026" || len(tbl.Cols) != 8 || tbl.Rows[0][0] != "NRV-1001" || tbl.Rows[0][5] != "2898.00" {
+		t.Errorf("printed table: %+v", tbl)
+	}
+	if !strings.Contains(tbl.Note, "Test orders are included") {
+		t.Errorf("a download with test orders says so: %q", tbl.Note)
 	}
 }
 

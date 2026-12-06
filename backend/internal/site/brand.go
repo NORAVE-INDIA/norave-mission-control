@@ -1,12 +1,17 @@
 package site
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
 // Brand and contact details (S6f): the store's name and the small line under its wordmark, how shoppers reach
@@ -103,6 +108,16 @@ func checkContact(in Contact) (map[string]any, map[string]string) {
 		"email": email, "phone": phone, "hours": hours,
 		"grievance": map[string]any{"name": gName, "designation": gRole, "email": gEmail, "phone": gPhone},
 	}, bad
+}
+
+// PublishedBrand is the brand name on the published site (Brand and site), for printed papers and downloads; the
+// starter's before anything is published.
+func PublishedBrand(ctx context.Context, q *dbq.Queries) (string, error) {
+	s, err := q.GetPublishedSite(ctx)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("read the brand name: %w", err)
+	}
+	return BrandName(s.Payload), nil
 }
 
 // BrandName is the brand as the store shows it (NORAVÉ), from a published site payload; the starter's name when
