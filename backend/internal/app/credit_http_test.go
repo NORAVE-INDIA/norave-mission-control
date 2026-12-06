@@ -132,7 +132,7 @@ func TestInputCreditHTTP(t *testing.T) {
 	got := finance.b.get("/v1/expenses/" + hosting).json
 	got["bill_number"] = "B-CHANGED"
 	got["partner_revision"], got["split"], got["confirm_duplicate"], got["add_bills"], got["remove_bills"] = rev, []any{}, false, []any{}, []any{}
-	for _, k := range []string{"id", "status", "category_name", "paid_by_name", "credit", "created_by_name", "created_at", "updated_by_name", "updated_at", "shares", "bills", "can_change"} {
+	for _, k := range []string{"id", "status", "category_name", "paid_by_name", "credit", "created_by_name", "created_at", "updated_by_name", "updated_at", "shares", "bills", "can_change", "purchase_order_number"} {
 		delete(got, k)
 	}
 	if r := finance.b.call("PUT", "/v1/expenses/"+hosting, got); r.code != 200 || r.json["credit"].(map[string]any)["state"] != "waiting" {
