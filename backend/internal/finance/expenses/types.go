@@ -85,30 +85,32 @@ type Share struct {
 
 // Expense is one expense in full.
 type Expense struct {
-	ID              string     `json:"id"`
-	Status          string     `json:"status"`
-	ExpenseDate     string     `json:"expense_date"`
-	BillDate        string     `json:"bill_date"`
-	VendorName      string     `json:"vendor_name"`
-	VendorGSTIN     string     `json:"vendor_gstin"`
-	VendorID        string     `json:"vendor_id"`
-	BillNumber      string     `json:"bill_number"`
-	CategoryID      string     `json:"category_id"`
-	CategoryName    string     `json:"category_name"`
-	Description     string     `json:"description"`
-	PaymentMode     string     `json:"payment_mode"`
-	PaidBy          string     `json:"paid_by"`
-	PaidByPartner   string     `json:"paid_by_partner"`
-	PaidByName      string     `json:"paid_by_name"`
-	TaxablePaise    int64      `json:"taxable_paise"`
-	CGSTPaise       int64      `json:"cgst_paise"`
-	SGSTPaise       int64      `json:"sgst_paise"`
-	IGSTPaise       int64      `json:"igst_paise"`
-	CessPaise       int64      `json:"cess_paise"`
-	TotalPaise      int64      `json:"total_paise"`
-	PlaceOfSupply   string     `json:"place_of_supply"`
-	ReverseCharge   bool       `json:"reverse_charge"`
-	InputCredit     string     `json:"input_credit"`
+	ID            string `json:"id"`
+	Status        string `json:"status"`
+	ExpenseDate   string `json:"expense_date"`
+	BillDate      string `json:"bill_date"`
+	VendorName    string `json:"vendor_name"`
+	VendorGSTIN   string `json:"vendor_gstin"`
+	VendorID      string `json:"vendor_id"`
+	BillNumber    string `json:"bill_number"`
+	CategoryID    string `json:"category_id"`
+	CategoryName  string `json:"category_name"`
+	Description   string `json:"description"`
+	PaymentMode   string `json:"payment_mode"`
+	PaidBy        string `json:"paid_by"`
+	PaidByPartner string `json:"paid_by_partner"`
+	PaidByName    string `json:"paid_by_name"`
+	TaxablePaise  int64  `json:"taxable_paise"`
+	CGSTPaise     int64  `json:"cgst_paise"`
+	SGSTPaise     int64  `json:"sgst_paise"`
+	IGSTPaise     int64  `json:"igst_paise"`
+	CessPaise     int64  `json:"cess_paise"`
+	TotalPaise    int64  `json:"total_paise"`
+	PlaceOfSupply string `json:"place_of_supply"`
+	ReverseCharge bool   `json:"reverse_charge"`
+	InputCredit   string `json:"input_credit"`
+	// Credit is where its GST credit stands (11d).
+	Credit          Credit     `json:"credit"`
 	SplitMode       string     `json:"split_mode"`
 	PartnerRevision int        `json:"partner_revision"`
 	Notes           string     `json:"notes"`

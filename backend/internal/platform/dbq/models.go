@@ -1246,6 +1246,15 @@ type FinanceExpenseCategory struct {
 	ArchivedAt  *time.Time `json:"archived_at"`
 }
 
+type FinanceExpenseCredit struct {
+	ExpenseID   string      `json:"expense_id"`
+	State       string      `json:"state"`
+	Gstr2bMonth pgtype.Date `json:"gstr2b_month"`
+	SetBy       *string     `json:"set_by"`
+	SetByName   string      `json:"set_by_name"`
+	SetAt       time.Time   `json:"set_at"`
+}
+
 type FinanceExpenseShare struct {
 	ExpenseID   string `json:"expense_id"`
 	PartnerID   string `json:"partner_id"`

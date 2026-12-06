@@ -198,6 +198,8 @@ const (
 	ActionExpenseAdded   = "expense.added"
 	ActionExpenseEdited  = "expense.edited"
 	ActionExpenseDeleted = "expense.deleted"
+	// ActionExpenseCredit is an expense's input credit marked by hand (11d): seen in GSTR-2B, blocked, or the mark taken off.
+	ActionExpenseCredit = "expense.credit"
 	// ActionExpensesExported is a month of expenses downloaded as a file (9e3).
 	ActionExpensesExported = "expenses.exported"
 	// Settling up between partners (Phase 9d).

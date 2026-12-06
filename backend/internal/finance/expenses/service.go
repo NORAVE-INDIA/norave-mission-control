@@ -444,7 +444,9 @@ func readOne(ctx context.Context, q *dbq.Queries, id string) (withOwner, error) 
 		CGSTPaise: r.CgstPaise, SGSTPaise: r.SgstPaise, IGSTPaise: r.IgstPaise, CessPaise: r.CessPaise, TotalPaise: r.TotalPaise,
 		PlaceOfSupply: r.PlaceOfSupply, ReverseCharge: r.ReverseCharge, InputCredit: r.InputCredit, SplitMode: r.SplitMode,
 		PartnerRevision: int(r.PartnerRevision), Notes: r.Notes, Version: int(r.Version), CreatedByName: r.CreatedByName, CreatedAt: r.CreatedAt,
-		UpdatedByName: r.UpdatedByName, UpdatedAt: r.UpdatedAt, DeletedByName: r.DeletedByName, DeleteReason: r.DeleteReason, Shares: []Share{}}
+		UpdatedByName: r.UpdatedByName, UpdatedAt: r.UpdatedAt, DeletedByName: r.DeletedByName, DeleteReason: r.DeleteReason, Shares: []Share{},
+		Credit: creditOf(creditFacts{gst: r.CgstPaise + r.SgstPaise + r.IgstPaise + r.CessPaise, eligible: r.InputCredit == "eligible", gstin: r.VendorGstin,
+			bill: r.BillNumber, reverse: r.ReverseCharge, recurring: r.Recurring, mark: r.CreditState, month: r.Gstr2bMonth, by: r.CreditBy})}
 	if r.DeletedAt != nil {
 		e.DeletedAt = r.DeletedAt
 	}

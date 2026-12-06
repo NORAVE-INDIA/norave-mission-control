@@ -75,10 +75,13 @@ SELECT e.id::text AS id, e.status, e.expense_date, e.bill_date, e.vendor_name, C
        e.total_paise, COALESCE(e.place_of_supply, '')::text AS place_of_supply, e.reverse_charge, e.input_credit, e.split_mode,
        e.partner_revision, e.notes, e.version, COALESCE(e.created_by::text, '')::text AS created_by, e.created_by_name, e.created_at,
        e.updated_by_name, e.updated_at, COALESCE(e.deleted_by_name, '')::text AS deleted_by_name, e.deleted_at,
-       COALESCE(e.delete_reason, '')::text AS delete_reason, COALESCE(e.vendor_id::text, '')::text AS vendor_id
+       COALESCE(e.delete_reason, '')::text AS delete_reason, COALESCE(e.vendor_id::text, '')::text AS vendor_id,
+       (e.recurring_id IS NOT NULL)::boolean AS recurring, COALESCE(cr.state, '')::text AS credit_state, cr.gstr2b_month,
+       COALESCE(cr.set_by_name, '')::text AS credit_by
 FROM finance.expenses e
 JOIN finance.expense_categories c ON c.id = e.category_id
 LEFT JOIN finance.partners pp ON pp.id = e.paid_by_partner
+LEFT JOIN finance.expense_credit cr ON cr.expense_id = e.id
 WHERE e.id = sqlc.arg(id)::uuid;
 
 -- name: ExpenseShares :many
@@ -182,12 +185,14 @@ ORDER BY sum(e.total_paise) DESC, c.position;
 SELECT e.expense_date, e.vendor_name, COALESCE(e.vendor_gstin, '')::text AS vendor_gstin, COALESCE(e.bill_number, '')::text AS bill_number,
        e.bill_date, c.name AS category_name, e.description, e.payment_mode, e.paid_by, COALESCE(pp.name, '')::text AS paid_by_name,
        e.taxable_paise, e.cgst_paise, e.sgst_paise, e.igst_paise, e.cess_paise, e.total_paise, e.input_credit, e.created_by_name,
+       e.reverse_charge, (e.recurring_id IS NOT NULL)::boolean AS recurring, COALESCE(cr.state, '')::text AS credit_state, cr.gstr2b_month,
        COALESCE((SELECT string_agg(p.name || ' ' || to_char(s.amount_paise / 100.0, 'FM9999999999990.00'), '; ' ORDER BY s.position)
                  FROM finance.expense_shares s JOIN finance.partners p ON p.id = s.partner_id
                  WHERE s.expense_id = e.id AND s.amount_paise > 0), '')::text AS split
 FROM finance.expenses e
 JOIN finance.expense_categories c ON c.id = e.category_id
 LEFT JOIN finance.partners pp ON pp.id = e.paid_by_partner
+LEFT JOIN finance.expense_credit cr ON cr.expense_id = e.id
 WHERE e.status = 'recorded' AND e.expense_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(to_date)::date
 ORDER BY e.expense_date, e.created_at;
 

@@ -85,6 +85,23 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.SetRecurringState(ctx, actorOf(r), chi.URLParam(r, "id"), in.Action, in.Version)
 		reply(w, r, http.StatusOK, out, err)
 	})
+	// Input credit (11d): the month's bills with GST and their state; owners, admins and finance mark one by hand.
+	view.Get("/expenses/credit", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.CreditMonth(ctx, actorOf(r), r.URL.Query().Get("month"))
+		reply(w, r, http.StatusOK, out, err)
+	})
+	manage.Put("/expenses/{id}/credit", func(w http.ResponseWriter, r *http.Request) {
+		var in CreditInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.SetCredit(ctx, actorOf(r), chi.URLParam(r, "id"), in)
+		reply(w, r, http.StatusOK, out, err)
+	})
 	// Balances and settling up (9d). The static path is matched before /expenses/{id}.
 	view.Get("/expenses/balances", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
