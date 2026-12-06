@@ -58,6 +58,15 @@ Permissions `purchases.view` (owner, admin, finance, operations) and `purchases.
 - **Not touched:** the low stock line, the `stock_low` Blinking Dot (still the news for a size falling to its line), the store.
 - **Code:** query `RunningLow` in `finance_purchases.sql` (shortcut: at most 500 sizes); `Service.RunningLow` and `suggest` in `internal/finance/purchases`; route `GET /v1/purchase-orders/running-low`; screens `running-low-view.tsx`, `purchase-orders-view.tsx`, `po-sheet.tsx` (`start`). Tests: `TestSuggest`, `TestRunningLowHTTP`, `purchase-orders-view.test.tsx`.
 
+## 12d BIS licences (built 6 Dec 2026)
+
+- **On a vendor** (Vendors, the vendor sheet, BIS licences): the licence number (kept once among licences not removed), the Indian Standard, what it covers, the first and last day in force (IST days) and one optional file, a photo or the PDF, kept like expense bills (checked from its bytes, a photo re-encoded so no location survives, the private bucket, opened only through Mission Control; an upload never saved is cleared by the bills cleanup). Read by everyone who sees purchase orders; added, changed and removed by owners, admins and finance. Removing marks it and keeps it in the record; the database refuses deleting one.
+- **State, a day at a time:** not yet in force, in force, ending soon (its last 30 days), ended. A vendor's BIS line is its best licence in force today, else ended, else none. The vendor list shows a "BIS ending" or "BIS ended" badge; purchase orders and the batch a PO fills say so in a line.
+- **Footwear asks first:** Order on a purchase order (Save and order too) and Go ahead on a batch with an order, when any size's product has an HSN starting 64 or no HSN and the maker has no licence in force today: a 409 `BIS_ASK` the person answers with "Order anyway" or "Go ahead anyway" (`bis_ok`); the order's audit row says it went with no licence in force. Saying no leaves the draft saved, not ordered.
+- **Blinking Dot** `bis_expiry` (loud, `vendors.manage`): a licence entering its last 30 days, and again once ended.
+- **Not added:** licences in the search bar (few, read on the vendor).
+- **Code:** migration `00078_vendor_licences.sql`; queries `finance_vendor_licences.sql`, `NewsBISExpiry`; `internal/finance/vendors/licences.go`; the shared rules `catalog.BISAsk`, `LicenceState`, `BISOf`, `VendorBIS` (`internal/catalog/batch_po.go`, as purchase orders and batches both need them); file checks shared from `expenses` (`ReadyFile`, `DeclaredKind`, `QuarantineKey`); routes `POST /v1/vendors/licence-files`, `POST|PUT /v1/vendors/{id}/licences[/{licence}]`, `POST .../remove`, `GET .../file`; screens `vendor-licences.tsx`, `po-sheet.tsx` (the ask), `batch-action-dialog.tsx` (Go ahead anyway). Tests: `TestLicenceState`, `TestVendorLicencesHTTP`, `vendors-view.test.tsx`, `purchase-orders-view.test.tsx`.
+
 ## Next
 
-12d BIS licences, 12e the team board.
+12e the team board.
