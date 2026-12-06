@@ -137,8 +137,13 @@ func PNG(addr string) ([]byte, error) {
 // fileName names the download after the address's path, so a folder of codes reads at a glance.
 func fileName(addr, ext string) string {
 	u, _ := url.Parse(addr)
+	return "norave-qr-" + slug(u.Path, "home") + "." + ext
+}
+
+// slug is s in lower case letters and digits joined by dashes, at most 60; empty stands in when nothing is left.
+func slug(s, empty string) string {
 	var b strings.Builder
-	for _, r := range strings.ToLower(strings.Trim(u.Path, "/")) {
+	for _, r := range strings.ToLower(s) {
 		switch {
 		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
 			b.WriteRune(r)
@@ -151,9 +156,9 @@ func fileName(addr, ext string) string {
 		name = strings.Trim(name[:60], "-")
 	}
 	if name == "" {
-		name = "home"
+		name = empty
 	}
-	return "norave-qr-" + name + "." + ext
+	return name
 }
 
 // QRFile makes the code for an address on the store as an SVG or a PNG.
