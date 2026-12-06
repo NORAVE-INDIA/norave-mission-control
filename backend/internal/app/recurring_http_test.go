@@ -148,6 +148,7 @@ func TestRecurringCostsHTTP(t *testing.T) {
 	if find(paused, vendor+" Domain")["state"] != "paused" {
 		t.Errorf("paused: %s", paused.body)
 	}
+	mustCode(t, "a second pause is no error", editor.b.post("/v1/expenses/recurring/"+did+"/state", map[string]any{"action": "pause", "version": v}), 200, "")
 	mustCode(t, "an old version", editor.b.post("/v1/expenses/recurring/"+did+"/state", map[string]any{"action": "resume", "version": v}), 409, "STALE_VERSION")
 	run()
 	e.exec(`UPDATE finance.recurring_costs SET next_due = $2::date WHERE id = $1::uuid`, did, today)
@@ -177,6 +178,9 @@ func TestRecurringCostsHTTP(t *testing.T) {
 		}
 		return got
 	}
+	if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'recurring.paused' AND entity_id = $1 AND actor_label = 'Recurring'`, did); n != 1 {
+		t.Errorf("pausing itself writes an audit row by Recurring: %d", n)
+	}
 	if !kinds(owner, "recurring-"+did)["recurring_paused"] {
 		t.Errorf("the owner has a dot for the cost that paused itself")
 	}
@@ -184,8 +188,18 @@ func TestRecurringCostsHTTP(t *testing.T) {
 		t.Errorf("finance has a dot for a month added")
 	}
 
-	// End stops it for good.
+	// An edit keeps a month that is due and not yet added (the worker runs every half hour).
+	pending := now.AddDate(0, 0, -3)
+	e.exec(`UPDATE finance.recurring_costs SET next_due = $2::date WHERE id = $1::uuid`, id, pending.Format(time.DateOnly))
 	cur := find(finance.b.get("/v1/expenses/recurring"), vendor+" Hosting")
+	edited := finance.b.put("/v1/expenses/recurring/"+id, body(map[string]any{"version": int(cur["version"].(float64)), "total_paise": 160000, "day_of_month": pending.Day()}))
+	mustCode(t, "edit with a month due", edited, 200, "")
+	if h := find(edited, vendor+" Hosting"); h["next_due"] != pending.Format(time.DateOnly) {
+		t.Errorf("the month due is kept: next %v, want %s", h["next_due"], pending.Format(time.DateOnly))
+	}
+
+	// End stops it for good.
+	cur = find(finance.b.get("/v1/expenses/recurring"), vendor+" Hosting")
 	ended := finance.b.post("/v1/expenses/recurring/"+id+"/state", map[string]any{"action": "end", "version": int(cur["version"].(float64))})
 	mustCode(t, "end", ended, 200, "")
 	if h := find(ended, vendor+" Hosting"); h["state"] != "ended" || h["can_change"] != false || h["next_due"] != "" {

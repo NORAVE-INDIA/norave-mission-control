@@ -89,14 +89,22 @@ export function RecurringView({ list, mayAdd, money }: Props) {
   const costs = useRecurring();
   const state = useRecurringState();
   const [editing, setEditing] = useState<Recurring | "new" | null>(null);
-  const [ending, setEnding] = useState<Recurring | null>(null);
+  // The id only: confirming reads the row as it is now, so a retry after someone else's change sends its new version.
+  const [endingId, setEndingId] = useState<string | null>(null);
+  const ending = costs.data?.items.find((r) => r.id === endingId) ?? null;
   const [notice, showNotice] = useTransientMessage(6000);
   const noPartners = list.partners.length === 0;
 
   const run = (r: Recurring, action: "pause" | "resume" | "end", done: string) =>
-    state.mutate({ id: r.id, action, version: r.version }, { onSuccess: () => { showNotice(done); setEnding(null); } });
-  const onState = (r: Recurring, action: "pause" | "resume") =>
+    state.mutate({ id: r.id, action, version: r.version }, { onSuccess: () => { showNotice(done); setEndingId(null); } });
+  const onEnd = (r: Recurring) => {
+    state.reset(); // an earlier action's problem is not this one's
+    setEndingId(r.id);
+  };
+  const onState = (r: Recurring, action: "pause" | "resume") => {
+    state.reset();
     run(r, action, action === "pause" ? `${r.vendor_name} is paused. Nothing is added until you resume it.` : `${r.vendor_name} is on again from its next day.`);
+  };
 
   const columns: Column<Recurring>[] = [
     { id: "who", header: "Who is paid", cell: (r) => <Who r={r} /> },
@@ -104,7 +112,7 @@ export function RecurringView({ list, mayAdd, money }: Props) {
     { id: "day", header: "When", cell: (r) => <span className="grid text-sm"><span>{dayText(r.day_of_month)}</span><span className="text-xs text-muted-foreground tabular-nums">{nextText(r)}</span></span> },
     { id: "paid", header: "Paid by", cell: (r) => <span className="text-sm text-muted-foreground">{r.paid_by === "partner" ? r.paid_by_name : "The company"}</span> },
     { id: "state", header: "State", cell: (r) => <Badge variant={r.state === "active" ? "default" : "outline"}>{STATE[r.state]}</Badge> },
-    { id: "actions", header: "Actions", cell: (r) => <RowActions r={r} busy={state.isPending} onEdit={setEditing} onState={onState} onEnd={setEnding} /> },
+    { id: "actions", header: "Actions", cell: (r) => <RowActions r={r} busy={state.isPending} onEdit={setEditing} onState={onState} onEnd={onEnd} /> },
   ];
   const card = (r: Recurring) => (
     <div className="grid gap-2">
@@ -116,7 +124,7 @@ export function RecurringView({ list, mayAdd, money }: Props) {
         {dayText(r.day_of_month)}. {nextText(r)}. {r.paid_by === "partner" ? `Paid by ${r.paid_by_name}` : "Paid by the company"}.
         {r.last_month ? ` Last added for ${monthLabel(r.last_month)}.` : ""}
       </p>
-      <RowActions r={r} busy={state.isPending} onEdit={setEditing} onState={onState} onEnd={setEnding} />
+      <RowActions r={r} busy={state.isPending} onEdit={setEditing} onState={onState} onEnd={onEnd} />
     </div>
   );
 
@@ -161,7 +169,7 @@ export function RecurringView({ list, mayAdd, money }: Props) {
       {editing ? <RecurringSheet cost={editing === "new" ? null : editing} list={list} money={money} onClose={() => setEditing(null)} onSaved={showNotice} /> : null}
       <ConfirmDialog
         open={ending !== null}
-        onOpenChange={(o) => !o && !state.isPending && setEnding(null)}
+        onOpenChange={(o) => !o && !state.isPending && setEndingId(null)}
         title={`End ${ending?.vendor_name ?? "this recurring cost"}?`}
         description="No more months are added. The ones already in Expenses stay, and it stays in this list as ended."
         confirmLabel="End it"

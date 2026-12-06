@@ -265,7 +265,6 @@ func (s *Service) SaveRecurring(ctx context.Context, a Actor, id string, raw Rec
 				return err
 			}
 		}
-		due := nextDue(s.today(), starts, ends, in.DayOfMonth)
 		dom := int16(in.DayOfMonth) //nolint:gosec // 1 to 31, checked above
 		after := map[string]any{"vendor": in.VendorName, "total_paise": in.TotalPaise, "day_of_month": in.DayOfMonth, "starts_on": in.StartsOn, "ends_on": in.EndsOn}
 		if id == "" {
@@ -273,6 +272,7 @@ func (s *Service) SaveRecurring(ctx context.Context, a Actor, id string, raw Rec
 			if auth.IsUUID(a.ID) {
 				createdBy = &a.ID
 			}
+			due := nextDue(s.today(), starts, ends, in.DayOfMonth)
 			newID, err := q.InsertRecurring(ctx, dbq.InsertRecurringParams{VendorName: in.VendorName, VendorGstin: optional(in.VendorGSTIN),
 				VendorID: optional(in.VendorID), CategoryID: in.CategoryID, Description: in.Description, PaymentMode: in.PaymentMode, PaidBy: in.PaidBy,
 				PaidByPartner: optional(in.PaidByPartner), TaxablePaise: in.TaxablePaise, CgstPaise: in.CGSTPaise, SgstPaise: in.SGSTPaise,
@@ -297,6 +297,12 @@ func (s *Service) SaveRecurring(ctx context.Context, a Actor, id string, raw Rec
 		if old.NextDue == "" {
 			return problem(http.StatusConflict, "ENDED", "This recurring cost has ended. Add a new one instead.", nil)
 		}
+		// A month already due and not yet added (the worker runs every half hour) is kept, never skipped by the edit.
+		from := s.today()
+		if d, ok := parseDay(old.NextDue); ok && d.Before(from) {
+			from = d
+		}
+		due := nextDue(from, starts, ends, in.DayOfMonth)
 		if _, err := q.UpdateRecurring(ctx, dbq.UpdateRecurringParams{ID: id, Version: int32(in.Version), VendorName: in.VendorName, //nolint:gosec // a version is small
 			VendorGstin: optional(in.VendorGSTIN), VendorID: optional(in.VendorID), CategoryID: in.CategoryID, Description: in.Description,
 			PaymentMode: in.PaymentMode, PaidBy: in.PaidBy, PaidByPartner: optional(in.PaidByPartner), TaxablePaise: in.TaxablePaise,
@@ -344,6 +350,10 @@ func (s *Service) SetRecurringState(ctx context.Context, a Actor, id, action str
 		if old.NextDue == "" {
 			return problem(http.StatusConflict, "ENDED", "This recurring cost has ended.", nil)
 		}
+		// Already as asked (a second tap, or two people at once): nothing changes, and it is not an error.
+		if (action == "pause" && old.PausedAt != nil) || (action == "resume" && old.PausedAt == nil) {
+			return nil
+		}
 		if int(old.Version) != version {
 			return problem(http.StatusConflict, "STALE_VERSION", "Someone changed this recurring cost since you opened it. Look again and try once more.", nil)
 		}
@@ -356,15 +366,9 @@ func (s *Service) SetRecurringState(ctx context.Context, a Actor, id, action str
 		act := audit.ActionRecurringPaused
 		switch action {
 		case "pause":
-			if old.PausedAt != nil {
-				return nil // a second tap changes nothing
-			}
 			now := s.now()
 			params.PausedAt = &now
 		case "resume":
-			if old.PausedAt == nil {
-				return nil
-			}
 			params.NextDue, act = dateOf(nextDue(s.today(), starts, ends, int(old.DayOfMonth))), audit.ActionRecurringResumed
 		case "end":
 			end := s.today()
@@ -457,11 +461,16 @@ func (s *Service) addOneMonth(ctx context.Context, id string, today time.Time) (
 		switch {
 		case werr == nil:
 			res.added, label = 1, fmt.Sprintf("%s to %s for %s", rupees(r.TotalPaise), r.VendorName, month.Format("Jan 2006"))
-		case errors.As(werr, &pg) && pg.Code == "23505":
+		case errors.As(werr, &pg) && pg.Code == "23505" && pg.ConstraintName == "expenses_recurring_month_key":
 			// That month is there already (added before the worker stopped, or by a run at the same moment).
 		case errors.As(werr, &p):
 			res.paused, label = 1, r.VendorName
-			return q.PauseRecurringItself(ctx, dbq.PauseRecurringItselfParams{ID: id, Reason: pauseReason(p)})
+			reason := pauseReason(p)
+			if err := q.PauseRecurringItself(ctx, dbq.PauseRecurringItselfParams{ID: id, Reason: reason}); err != nil {
+				return err
+			}
+			return audit.Record(ctx, q, audit.Entry{ActorLabel: recurringActor.Name, Action: audit.ActionRecurringPaused, Entity: audit.EntityRecurring,
+				EntityID: id, After: map[string]any{"vendor": r.VendorName, "total_paise": r.TotalPaise, "reason": reason}})
 		default:
 			return werr
 		}
