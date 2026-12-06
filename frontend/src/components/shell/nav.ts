@@ -198,7 +198,7 @@ export const NAV: NavGroup[] = [
         keywords: ["ai", "groq", "prompt", "seo writing"],
         parts: [{ title: "AI models", id: "models", keywords: ["model", "groq", "llm", "bill reading"] }],
       },
-      { title: "Tools", icon: Wrench },
+      { title: "Tools", icon: Wrench, href: "/tools", permission: "catalog.view", keywords: ["qr", "qr code", "visiting card", "business card"] },
       { title: "System", icon: Activity, href: "/system", permission: "system.view" },
       // Local only: the GitHub builds page exists only under `next dev` on the owner's Mac. No permission on
       // purpose: it shows no business data, and every role signed in on that Mac may watch the builds.
