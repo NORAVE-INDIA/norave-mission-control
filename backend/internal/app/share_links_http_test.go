@@ -113,7 +113,9 @@ func TestShareLinkOpeningsHTTP(t *testing.T) {
 	made := c.editor.b.post("/v1/share-links", map[string]any{"name": c.name("Press, openings"), "kind": "lookbook", "gate": true})
 	mustCode(t, "make", made, 201, "")
 	id := made.str("id")
-	t.Cleanup(func() { _, _ = store.Exec(context.Background(), `DELETE FROM commerce.share_views WHERE link_id = $1::uuid`, id) })
+	t.Cleanup(func() {
+		_, _ = store.Exec(context.Background(), `DELETE FROM commerce.share_views WHERE link_id = $1::uuid`, id)
+	})
 	for i, email := range []any{nil, "asha@example.invalid"} {
 		if _, err := store.Exec(ctx, `INSERT INTO commerce.share_views (link_id, token_hash, email, opened_at, seconds, looks)
 		  VALUES ($1::uuid, decode($2, 'hex'), $3, now() - make_interval(mins => $4), 90, '{lookbook}')`, id, randHex(32), email, 10-i); err != nil {
