@@ -42,7 +42,7 @@ export function serviceText(s: ServiceRow): string {
     case "untested":
       return "Saved, not tested yet.";
     case "not_set_up":
-      return "Not set up yet.";
+      return "Its keys are not saved yet.";
     default:
       return "No details yet.";
   }

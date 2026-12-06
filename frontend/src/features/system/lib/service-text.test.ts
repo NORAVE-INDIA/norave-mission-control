@@ -17,7 +17,7 @@ describe("service text", () => {
   });
 
   it("never shows a code for a fact it does not know", () => {
-    expect(serviceText(row({ what: "not_set_up", at: null }))).toBe("Not set up yet.");
+    expect(serviceText(row({ what: "not_set_up", at: null }))).toBe("Its keys are not saved yet.");
     expect(serviceText(row({ what: "something_new", at: null }))).toBe("No details yet.");
   });
 });
