@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { stubApi } from "@/test/api-mock";
 
@@ -125,5 +125,51 @@ describe("Purchase orders", () => {
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     expect(await screen.findByText("Give the price a piece before GST, or 0.")).toBeInTheDocument();
     expect(calls.some((c) => c.init.method === "POST")).toBe(false);
+  });
+});
+
+const low = (over: Record<string, unknown> = {}) => ({
+  variant_id: "s1", product_id: "h1", product_name: "Ranch Hat", sku: "HAT-M", size: "M", colour: "", available: 1, line: 3, sold_30: 4,
+  on_order: 2, suggest: 1, vendor_id: "v1", vendor_name: "Agra Leather Works", start_price_paise: 45000, ...over,
+});
+
+describe("Running low", () => {
+  beforeEach(() => {
+    params.set("view", "low");
+  });
+  afterEach(() => {
+    params.delete("view");
+  });
+
+  it("lets finance order more from the maker, starting a draft with how many bring each size back above its line", async () => {
+    perms = ["purchases.view", "purchases.manage"];
+    const user = userEvent.setup();
+    stubApi([
+      (url) => (url.includes("/v1/news") ? [200, { items: [], looked: {} }] : undefined),
+      (url) => (url.includes("/running-low") ? [200, { items: [low(), low({ variant_id: "s2", sku: "HAT-L", size: "L", on_order: 5, suggest: 0 })], can_order: true }] : undefined),
+      (url) => (url.includes("/purchase-orders/form") ? [200, form] : undefined),
+      () => [200, { items: [], total: 0, amounts: true, can_manage: true }],
+    ]);
+    show(<PurchaseOrdersView />);
+    const table = await screen.findByRole("table", { name: "Running low, Agra Leather Works" });
+    expect(within(table).getByText("1 more")).toBeInTheDocument();
+    expect(within(table).getByText("Covered by what is on order")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Order more" }));
+    const sizes = await screen.findByRole("list", { name: "Sizes on the order" });
+    expect(within(sizes).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(sizes).getByLabelText("Pieces")).toHaveValue("1");
+  });
+
+  it("shows operations the sizes without Order more, and says when what is on order covers a maker's sizes", async () => {
+    perms = ["purchases.view"];
+    stubApi([
+      (url) => (url.includes("/v1/news") ? [200, { items: [], looked: {} }] : undefined),
+      (url) => (url.includes("/running-low") ? [200, { items: [low({ suggest: 0, start_price_paise: null })], can_order: false }] : undefined),
+      () => [200, { items: [], total: 0, amounts: false, can_manage: false }],
+    ]);
+    show(<PurchaseOrdersView />);
+    expect(await screen.findByText("What is on order covers these.")).toBeInTheDocument();
+    expect(screen.getByText(/Owners, admins and finance order more\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Order more" })).toBeNull();
   });
 });

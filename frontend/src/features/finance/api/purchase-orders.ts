@@ -124,7 +124,37 @@ export const poKeys = {
   form: (self: string) => [...poKeys.all, "form", self] as const,
   details: () => [...poKeys.all, "detail"] as const,
   detail: (id: string) => [...poKeys.details(), id] as const,
+  low: () => [...poKeys.all, "running-low"] as const,
 };
+
+// The sizes running low (12c): free to sell now at or under the low stock line, with what is on order and how many more
+// bring each back above it. The price a new line starts at is null for people who do not see prices.
+const lowSchema = z.object({
+  items: z.array(
+    z.object({
+      variant_id: z.string(),
+      product_id: z.string(),
+      product_name: z.string(),
+      sku: z.string(),
+      size: z.string(),
+      colour: z.string(),
+      available: z.number(),
+      line: z.number(),
+      sold_30: z.number(),
+      on_order: z.number(),
+      suggest: z.number(),
+      vendor_id: z.string(),
+      vendor_name: z.string(),
+      start_price_paise: z.number().nullable(),
+    }),
+  ),
+  can_order: z.boolean(),
+});
+export type LowSize = z.infer<typeof lowSchema>["items"][number];
+
+export function useRunningLow(enabled: boolean) {
+  return useQuery({ queryKey: poKeys.low(), queryFn: ({ signal }) => apiGet("/v1/purchase-orders/running-low", lowSchema, signal), enabled });
+}
 
 export function usePurchaseOrders(f: POFilters) {
   const qs = new URLSearchParams();
@@ -153,6 +183,7 @@ function useSettle() {
     void qc.invalidateQueries({ queryKey: [...poKeys.all, "form"] });
     void qc.invalidateQueries({ queryKey: vendorKeys.details() });
     void qc.invalidateQueries({ queryKey: ["batches"] });
+    void qc.invalidateQueries({ queryKey: poKeys.low() });
     return qc.invalidateQueries({ queryKey: poKeys.lists() });
   };
 }

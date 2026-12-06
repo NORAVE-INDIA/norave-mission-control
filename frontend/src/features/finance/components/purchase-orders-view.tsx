@@ -1,8 +1,9 @@
 "use client";
 
-import { ClipboardList, Plus } from "lucide-react";
+import { ClipboardList, PackageMinus, Plus } from "lucide-react";
 import { memo, useCallback, useEffect, useState } from "react";
 
+import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { dayLabel } from "@/components/shared/date-field";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { DetailSheet } from "@/components/shared/detail-sheet";
@@ -23,7 +24,14 @@ import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { PO_STATES, type PO, type PORow, usePurchaseOrder, usePurchaseOrders } from "../api/purchase-orders";
-import { PO_STATE_WORDS, POSheet } from "./po-sheet";
+import { type Draft, PO_STATE_WORDS, POSheet } from "./po-sheet";
+import { RunningLowView } from "./running-low-view";
+
+// Running low (12c) sits beside the orders, for everyone who sees purchase orders.
+const VIEWS = [
+  { value: "orders", label: "Orders", icon: ClipboardList },
+  { value: "low", label: "Running low", icon: PackageMinus },
+] as const;
 
 const STATE_ITEMS = [{ value: "", label: "Every state" }, ...PO_STATES.map((s) => ({ value: s, label: PO_STATE_WORDS[s] }))];
 
@@ -141,8 +149,11 @@ export function PurchaseOrdersView() {
   const asked = params.get("state") ?? "";
   const state = PO_STATES.some((s) => s === asked) ? asked : "";
   const open = params.get("po");
+  const view = params.get("view") === "low" ? "low" : "orders";
   const list = usePurchaseOrders({ state, q, page, size });
   const [making, setMaking] = useState(0);
+  // What a new PO starts with: empty from New purchase order, filled from Order more on Running low.
+  const [start, setStart] = useState<Draft | undefined>(undefined);
   const [notice, showNotice] = useTransientMessage(6000);
   const setOpen = useCallback((id: string | null) => go({ po: id ?? "" }), [go]);
   const data = list.data;
@@ -166,7 +177,7 @@ export function PurchaseOrdersView() {
           <div className="flex flex-wrap items-center gap-2">
             <MarkAllSeen tab="/purchase-orders" />
             {mayMake ? (
-              <Button type="button" className="h-11 gap-2 sm:h-9" onClick={() => { setOpen(null); setMaking((n) => n + 1); }}>
+              <Button type="button" className="h-11 gap-2 sm:h-9" onClick={() => { setOpen(null); setStart(undefined); setMaking((n) => n + 1); }}>
                 <Plus aria-hidden strokeWidth={1.5} />
                 New purchase order
               </Button>
@@ -179,37 +190,50 @@ export function PurchaseOrdersView() {
       <p role="status" aria-live="polite" className={notice ? "mb-4 border border-border bg-surface px-4 py-2 text-sm" : "sr-only"}>
         {notice}
       </p>
-      <div className="mb-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_14rem] md:items-end">
-        <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search purchase orders" placeholder="PO number, vendor or product" className="min-w-0" />
-        <PxSelect label="State" value={state} onChange={(v) => go({ state: v, page: "" })} items={STATE_ITEMS} className="h-11 sm:h-9" />
-      </div>
-      {list.isPending || pastEnd ? (
-        <PurchaseOrdersSkeleton />
-      ) : list.error ? (
-        <div className="grid gap-3">
-          <p role="alert" className="text-sm text-danger">
-            {errorMessage(list.error)}
-          </p>
-          <Button variant="outline" className="h-11 w-fit sm:h-9" onClick={() => void list.refetch()}>
-            Try again
-          </Button>
-        </div>
-      ) : list.data.items.length === 0 ? (
-        <div className="border border-border">
-          <EmptyState
-            icon={ClipboardList}
-            title={filtered ? "No purchase order matches" : "No purchase orders yet"}
-            text={filtered ? "Try other words, or every state." : mayMake ? "Make the first with New purchase order." : "Purchase orders appear here once an owner, admin or finance makes one."}
-          />
-        </div>
+      <ChoiceToggle label="Show" options={VIEWS} value={view} onChange={(v) => go({ view: v === "orders" ? "" : v, page: "" })} className="mb-4 max-w-md" />
+      {view === "low" ? (
+        <RunningLowView
+          onOrderMore={(d) => {
+            setOpen(null);
+            setStart(d);
+            setMaking((n) => n + 1);
+          }}
+        />
       ) : (
-        <div className={cn("transition-opacity duration-150", list.isPlaceholderData && "opacity-60")}>
-          <EntityTable label="Purchase orders" columns={columnsFor(list.data.amounts)} rows={list.data.items} rowKey={(r) => r.id} onRowClick={(r) => setOpen(r.id)} renderCard={(r) => <POCard row={r} onOpen={setOpen} />} />
-          <Pagination page={page} size={size} total={list.data.total} onPageChange={(p) => go({ page: String(p) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
-        </div>
+        <>
+          <div className="mb-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_14rem] md:items-end">
+            <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search purchase orders" placeholder="PO number, vendor or product" className="min-w-0" />
+            <PxSelect label="State" value={state} onChange={(v) => go({ state: v, page: "" })} items={STATE_ITEMS} className="h-11 sm:h-9" />
+          </div>
+          {list.isPending || pastEnd ? (
+            <PurchaseOrdersSkeleton />
+          ) : list.error ? (
+            <div className="grid gap-3">
+              <p role="alert" className="text-sm text-danger">
+                {errorMessage(list.error)}
+              </p>
+              <Button variant="outline" className="h-11 w-fit sm:h-9" onClick={() => void list.refetch()}>
+                Try again
+              </Button>
+            </div>
+          ) : list.data.items.length === 0 ? (
+            <div className="border border-border">
+              <EmptyState
+                icon={ClipboardList}
+                title={filtered ? "No purchase order matches" : "No purchase orders yet"}
+                text={filtered ? "Try other words, or every state." : mayMake ? "Make the first with New purchase order." : "Purchase orders appear here once an owner, admin or finance makes one."}
+              />
+            </div>
+          ) : (
+            <div className={cn("transition-opacity duration-150", list.isPlaceholderData && "opacity-60")}>
+              <EntityTable label="Purchase orders" columns={columnsFor(list.data.amounts)} rows={list.data.items} rowKey={(r) => r.id} onRowClick={(r) => setOpen(r.id)} renderCard={(r) => <POCard row={r} onOpen={setOpen} />} />
+              <Pagination page={page} size={size} total={list.data.total} onPageChange={(p) => go({ page: String(p) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />
+            </div>
+          )}
+        </>
       )}
       {open ? <OpenPO id={open} onClose={() => setOpen(null)} onDone={done} /> : null}
-      {making > 0 && !open ? <POSheet key={`new-${making}`} po={null} onClose={() => setMaking(0)} onDone={done} /> : null}
+      {making > 0 && !open ? <POSheet key={`new-${making}`} po={null} start={start} onClose={() => setMaking(0)} onDone={done} /> : null}
     </>
   );
 }

@@ -31,7 +31,7 @@ export const PO_STATE_WORDS: Record<PO["state"], string> = {
   cancelled: "Cancelled",
 };
 
-type Draft = { vendor_id: string; batch_id: string; expected_on: string; note: string; lines: DraftLine[] };
+export type Draft = { vendor_id: string; batch_id: string; expected_on: string; note: string; lines: DraftLine[] };
 
 function draftOf(po: PO | null): Draft {
   if (!po) return { vendor_id: "", batch_id: "", expected_on: "", note: "", lines: [] };
@@ -215,6 +215,8 @@ function SheetSkeleton() {
 type Props = {
   /** The PO to open, or null for a new one. */
   po: PO | null;
+  /** What a new one starts with, such as Order more on the sizes running low (12c). */
+  start?: Draft;
   onClose: () => void;
   /** After a save or an action, with what was said. */
   onDone: (po: PO, said: string) => void;
@@ -224,13 +226,13 @@ type Props = {
  * One purchase order (12a). A draft changes freely for owners, admins and finance; Save and order sends it to the
  * maker, after which its sizes are fixed. Cancel asks for a reason. Everyone else reads it; operations see no prices.
  */
-export function POSheet({ po, onClose, onDone }: Props) {
+export function POSheet({ po, start, onClose, onDone }: Props) {
   const { can } = useSession();
   const editable = po ? po.state === "draft" && po.can_manage : can("purchases.manage");
   const form = usePOForm(po?.id ?? "", editable);
   const save = useSavePO();
   const act = usePOAction();
-  const [draft, setDraft] = useState<Draft>(() => draftOf(po));
+  const [draft, setDraft] = useState<Draft>(() => (po ? draftOf(po) : (start ?? draftOf(null))));
   // The version this sheet last read or saved: a refresh never lets a save go over someone else's change. The sheet stays
   // mounted across its own saves (keyed by the PO, not its version), so what is typed is never wiped by a refresh.
   const [version, setVersion] = useState(po?.version ?? 0);
