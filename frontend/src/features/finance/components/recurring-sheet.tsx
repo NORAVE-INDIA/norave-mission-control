@@ -182,7 +182,7 @@ export function RecurringSheet({ cost, list, money, onClose, onSaved }: Props) {
           ) : null}
         </div>
         <div className="grid gap-3 border-t border-border pt-4">
-          <ChoiceToggle label="GST on the bill" options={GST_KINDS} value={draft.gst} onChange={(v) => set("gst", v)} />
+          <ChoiceToggle label="GST on the bill" options={GST_KINDS} value={draft.gst} onChange={(v) => set("gst", v)} className="grid-cols-3" itemClassName="px-3" />
           {draft.gst !== "none" ? (
             <div className="grid gap-4 sm:grid-cols-2">
               <FormField id="rec-gstin" label="Vendor's GSTIN" error={fields.vendor_gstin}>

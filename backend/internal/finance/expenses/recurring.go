@@ -403,12 +403,18 @@ func (s *Service) AddDue(ctx context.Context) (added, paused int, err error) {
 	if err != nil {
 		return 0, 0, fmt.Errorf("read due recurring costs: %w", err)
 	}
+	var first error
 	for _, id := range ids {
 		// A cost behind by several months (the worker was down) is caught up one month at a time; 24 at most a run.
 		for range 24 {
 			res, err := s.addOneMonth(ctx, id, today)
 			if err != nil {
-				return added, paused, err
+				// One cost failing never holds back the others; the run still reports it.
+				slog.ErrorContext(ctx, "A recurring cost could not be added", "recurring", id, "error", err)
+				if first == nil {
+					first = err
+				}
+				break
 			}
 			added += res.added
 			paused += res.paused
@@ -417,7 +423,7 @@ func (s *Service) AddDue(ctx context.Context) (added, paused int, err error) {
 			}
 		}
 	}
-	return added, paused, nil
+	return added, paused, first
 }
 
 type monthResult struct {

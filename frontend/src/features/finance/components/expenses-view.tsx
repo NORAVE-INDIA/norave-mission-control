@@ -292,11 +292,24 @@ export function ExpensesView() {
           </p>
         ) : null}
       </div>
-      <ChoiceToggle label="Show" options={VIEWS} value={view} onChange={(v) => go({ view: v === "expenses" ? "" : v, page: "" })} className="mb-4 max-w-xs" />
+      <ChoiceToggle label="Show" options={VIEWS} value={view} onChange={(v) => go({ view: v === "expenses" ? "" : v, page: "" })} className="mb-4 max-w-md grid-cols-3" />
       {view === "balances" ? (
         <BalancesView mayRecord={mayAdd} />
       ) : view === "recurring" ? (
-        data ? <RecurringView list={data} mayAdd={mayAdd} money={money} /> : <ExpensesSkeleton />
+        data ? (
+          <RecurringView list={data} mayAdd={mayAdd} money={money} />
+        ) : list.error ? (
+          <div className="grid gap-3">
+            <p role="alert" className="text-sm text-danger">
+              {errorMessage(list.error)}
+            </p>
+            <Button variant="outline" className="h-11 w-fit sm:h-9" onClick={() => void list.refetch()}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <ExpensesSkeleton />
+        )
       ) : (
         <>
           <MonthStepper month={month} onChange={(m) => go({ month: m, page: "" })} />
