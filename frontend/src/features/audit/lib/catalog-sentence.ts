@@ -91,6 +91,9 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "size_chart.created", label: "Size chart added" },
   { value: "size_chart.updated", label: "Size chart changed" },
   { value: "size_chart.deleted", label: "Size chart deleted" },
+  { value: "share_link.created", label: "Share link made" },
+  { value: "share_link.saved", label: "Share link changed" },
+  { value: "share_link.switched", label: "Share link switched on or off" },
   { value: "look.created", label: "Look added" },
   { value: "look.updated", label: "Look changed" },
   { value: "look.reordered", label: "Looks reordered" },
@@ -382,6 +385,14 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const verb = { "recurring.added": "Added", "recurring.changed": "Changed", "recurring.paused": "Paused", "recurring.resumed": "Resumed", "recurring.ended": "Ended" }[item.action];
       return `${verb} the recurring cost to ${a?.vendor ?? "a vendor"}${typeof a?.total_paise === "number" ? `, ${formatPaise(a.total_paise)} a month` : ""}`;
     }
+    case "share_link.created":
+      return `Made the share link ${shareName(item)}`;
+    case "share_link.saved":
+      return `Changed the share link ${shareName(item)}`;
+    case "share_link.switched": {
+      const a = item.after as { active?: boolean } | null;
+      return `${a?.active ? "Switched on" : "Switched off"} the share link ${shareName(item)}`;
+    }
     case "size_chart.created":
       return `Added the size chart ${chartName(item)}`;
     case "size_chart.updated":
@@ -527,6 +538,13 @@ export function describeCatalogAudit(item: AuditItem): string | null {
     default:
       return null;
   }
+}
+
+/** A share link's name from what the audit row kept (Phase 17a); its key is never kept. */
+function shareName(item: AuditItem): string {
+  const a = item.after as { name?: string } | null;
+  const b = item.before as { name?: string } | null;
+  return a?.name ?? b?.name ?? "";
 }
 
 /** A size chart's name from what the audit row kept (Phase 4). */
