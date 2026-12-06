@@ -32,3 +32,9 @@ export function schedulerText(r: JobsReport): { text: string; bad: boolean } {
   if (!r.last_tick_at) return { text: "The scheduler has not run yet.", bad: false };
   return { text: `The scheduler last ran ${formatStamp(r.last_tick_at)}.`, bad: false };
 }
+
+/** The jobs with something wrong first (the last run did not finish, or one did in the last day), then in run order. */
+export function jobsInOrder(jobs: JobRow[]): JobRow[] {
+  const bad = (j: JobRow) => j.last_outcome === "failed" || j.failed_day > 0;
+  return [...jobs.filter(bad), ...jobs.filter((j) => !bad(j))];
+}

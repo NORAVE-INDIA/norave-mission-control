@@ -49,7 +49,11 @@ func outcomeOf(err error) (outcome, reason string) {
 func openRecorder() (recorder, func()) {
 	none := func() {}
 	cfg, err := config.LoadForJobs(os.Getenv)
-	if err != nil || cfg.DatabaseURL == "" {
+	if err != nil {
+		slog.Warn("Job runs will not be recorded, the settings did not load", "error", err)
+		return recordRun, none
+	}
+	if cfg.DatabaseURL == "" {
 		return recordRun, none
 	}
 	pool, err := db.Open(cfg.DatabaseURL, "norave-mc-job-runs")

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { JobRow, JobsReport } from "../api/jobs";
-import { lastRunText, schedulerText, tookText } from "./job-text";
+import { jobsInOrder, lastRunText, schedulerText, tookText } from "./job-text";
 
 const job = (over: Partial<JobRow>): JobRow => ({
   name: "recurring_costs", title: "Add recurring costs", every: "tick", loud: true, last_at: "2026-12-06T08:44:00Z", last_ms: 420,
@@ -29,5 +29,10 @@ describe("job text", () => {
     expect(schedulerText(report({})).bad).toBe(false);
     expect(schedulerText(report({ scheduled: false })).text).toContain("started by hand");
     expect(schedulerText(report({ last_tick_at: null })).text).toBe("The scheduler has not run yet.");
+  });
+
+  it("puts the jobs that need a look first, the rest in run order", () => {
+    const list = [job({ name: "a" }), job({ name: "b", last_outcome: "failed" }), job({ name: "c" }), job({ name: "d", failed_day: 2 })];
+    expect(jobsInOrder(list).map((j) => j.name)).toEqual(["b", "d", "a", "c"]);
   });
 });
