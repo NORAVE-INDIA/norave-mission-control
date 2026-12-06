@@ -172,6 +172,28 @@ func (s *Service) SetBill(ctx context.Context, p *auth.Principal, orderID, numbe
 	}
 	err := db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
+		// Only an order whose issued invoice is over its limit takes a number.
+		o, err := q.OrderGet(ctx, orderID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return problem(http.StatusNotFound, "NOT_FOUND", "That order is not here.", nil)
+		}
+		if err != nil {
+			return fmt.Errorf("read the order: %w", err)
+		}
+		if o.Number == nil {
+			return problem(http.StatusConflict, "EWAY_NOT_NEEDED", "This order's invoice does not need an e-way bill.", nil)
+		}
+		inv, err := q.InvoiceForOrder(ctx, *o.Number)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("read the order's invoice: %w", err)
+		}
+		limits, err := Limits(ctx, q)
+		if err != nil {
+			return err
+		}
+		if inv.Status != "issued" || !Needed(inv.TotalPaise, inv.Interstate, limits) {
+			return problem(http.StatusConflict, "EWAY_NOT_NEEDED", "This order's invoice does not need an e-way bill.", nil)
+		}
 		if err := q.SetOrderEway(ctx, dbq.SetOrderEwayParams{OrderID: orderID, Number: number, EnteredByName: p.FullName}); err != nil {
 			return fmt.Errorf("keep the e-way bill number: %w", err)
 		}

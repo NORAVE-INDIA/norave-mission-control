@@ -226,3 +226,49 @@ func TestDashboardOverviewHTTP(t *testing.T) {
 		t.Errorf("finance sees sales and margin: %s", f.body)
 	}
 }
+
+// Phase 13e: the e-way bill limits. Owners, admins and finance read them, only the owner changes them (over the version
+// read, audited), a limit under ₹1 is refused on its field, and an order's number needs an order that needs one.
+func TestEwayLimitsHTTP(t *testing.T) {
+	c := newCatEnv(t)
+	var between, within int64
+	if err := c.e.mig.QueryRow(context.Background(), `SELECT between_paise, within_paise FROM finance.eway_settings`).Scan(&between, &within); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		c.e.exec(`UPDATE finance.eway_settings SET between_paise = $1, within_paise = $2`, between, within)
+	})
+	got := c.owner.b.get("/v1/finance/eway")
+	mustCode(t, "owner reads", got, 200, "")
+	if got.json["can_change"] != true || got.num("default_paise") != 5000000 {
+		t.Fatalf("the owner may change, the law's default: %s", got.body)
+	}
+	for _, p := range []*person{c.admin, c.finance} {
+		r := p.b.get("/v1/finance/eway")
+		mustCode(t, p.role+" reads", r, 200, "")
+		if r.json["can_change"] != false {
+			t.Errorf("%s may not change: %s", p.role, r.body)
+		}
+		mustCode(t, p.role+" saves", p.b.put("/v1/finance/eway", map[string]any{"between_paise": 5000000, "within_paise": 5000000, "version": int(r.num("version"))}), 403, "FORBIDDEN")
+	}
+	for _, p := range []*person{c.editor, c.ops, c.viewer} {
+		mustCode(t, p.role+" reads", p.b.get("/v1/finance/eway"), 403, "")
+	}
+	v := int(got.num("version"))
+	bad := c.owner.b.put("/v1/finance/eway", map[string]any{"between_paise": 50, "within_paise": 5000000, "version": v})
+	mustCode(t, "under ₹1", bad, 422, "VALIDATION")
+	if !strings.Contains(string(bad.body), "between_paise") {
+		t.Errorf("the refusal names the field: %s", bad.body)
+	}
+	saved := c.owner.b.put("/v1/finance/eway", map[string]any{"between_paise": 5000000, "within_paise": 10000000, "version": v})
+	mustCode(t, "owner saves", c.wrote("save limits", "eway.limits_saved", saved), 200, "")
+	if saved.num("within_paise") != 10000000 || int(saved.num("version")) != v+1 {
+		t.Errorf("saved: %s", saved.body)
+	}
+	mustCode(t, "over an old version", c.owner.b.put("/v1/finance/eway", map[string]any{"between_paise": 5000000, "within_paise": 5000000, "version": v}), 409, "STALE_VERSION")
+
+	none := "/v1/orders/00000000-0000-4000-8000-000000000000/eway"
+	mustCode(t, "a 12 digit number only", c.ops.b.put(none, map[string]any{"number": "12345"}), 422, "VALIDATION")
+	mustCode(t, "an order that is not here", c.ops.b.put(none, map[string]any{"number": "123456789012"}), 404, "NOT_FOUND")
+	mustCode(t, "a viewer types no number", c.viewer.b.put(none, map[string]any{"number": "123456789012"}), 403, "")
+}
