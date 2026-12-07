@@ -104,17 +104,20 @@ const BatchRow = memo(function BatchRow({ batch: b }: { batch: Batch }) {
     <li>
       <Link
         href={`/batches/${b.id}`}
-        className="-mx-1 grid gap-2 px-1 py-3 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)_auto] sm:items-center sm:gap-4"
+        className="-mx-1 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2.5 px-1 py-3 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         <span className="grid min-w-0 gap-1">
           <span className="truncate text-sm text-foreground">{b.product_name}</span>
-          <span className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground">
             {b.label}
             <BatchStateBadge state={b.state} />
           </span>
         </span>
-        <ReservedBar batch={b} />
-        <DispatchClock batch={b} />
+        <span className="text-right">
+          <DispatchClock batch={b} />
+        </span>
+        {/* The bar takes the whole width under the name, so it never crowds the dates in a half width card. */}
+        <ReservedBar batch={b} className="col-span-2" />
       </Link>
     </li>
   );
@@ -124,13 +127,13 @@ function BatchRowsSkeleton() {
   return (
     <div role="status" aria-label="Loading batches" className="grid divide-y divide-border">
       {Array.from({ length: 3 }, (_, i) => (
-        <div key={i} className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)_auto] sm:items-center sm:gap-4">
+        <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2.5 py-3">
           <span className="grid gap-1.5">
             <Skeleton className={cn("h-4", skeletonWidth(i))} />
             <Skeleton className="h-3 w-24" />
           </span>
-          <Skeleton className="h-2 w-full" />
           <Skeleton className="h-4 w-20" />
+          <Skeleton className="col-span-2 h-1 w-full" />
         </div>
       ))}
     </div>

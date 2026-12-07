@@ -71,9 +71,9 @@ export function SystemLine() {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 sm:px-5">
         <span className="text-[0.65rem] tracking-label text-muted-foreground uppercase">System</span>
         {loading ? (
-          <Skeleton className="h-4 w-40" />
+          <Skeleton className="order-last h-4 w-40 sm:order-none" />
         ) : (
-          <p role="status" className={cn("flex min-w-0 flex-1 items-center gap-2 text-sm", fine ? "text-foreground" : "text-danger")}>
+          <p role="status" className={cn("order-last flex min-w-0 basis-full items-center gap-2 text-sm sm:order-none sm:basis-0 sm:flex-1", fine ? "text-foreground" : "text-danger")}>
             <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", fine ? "bg-success" : "bg-danger")} />
             {fine ? "All fine" : `${look.length === 1 ? "1 needs" : `${look.length} need`} a look: ${look.join(", ")}`}
           </p>
