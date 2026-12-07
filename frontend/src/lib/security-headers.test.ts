@@ -24,6 +24,15 @@ describe("securityHeaders", () => {
     }
   });
 
+  it("keeps other sites out of Mission Control's tabs and files", () => {
+    for (const dev of [true, false]) {
+      const h = byName(dev);
+      expect(h["Cross-Origin-Opener-Policy"]).toBe("same-origin");
+      expect(h["Cross-Origin-Resource-Policy"]).toBe("same-origin");
+      expect(h["Cross-Origin-Embedder-Policy"]).toBeUndefined();
+    }
+  });
+
   it("asks for https only outside a local run", () => {
     expect(byName(false)["Strict-Transport-Security"]).toBe("max-age=63072000; includeSubDomains");
     expect(byName(true)["Strict-Transport-Security"]).toBeUndefined();
