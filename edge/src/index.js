@@ -7,11 +7,14 @@
 
 export const ORIGIN_HEADER = "x-norave-origin";
 export const CLIENT_IP_HEADER = "x-norave-client-ip";
-const API_PREFIXES = ["/v1", "/health", "/ready"];
+// /mcp, /oauth and the two OAuth metadata files are Mission Control by MCP (Phase 18): apps connect with their own
+// tokens, which the API checks.
+const API_PREFIXES = ["/v1", "/health", "/ready", "/mcp", "/oauth"];
+const API_FILES = ["/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource"];
 
 /** True when a path belongs to the API service. */
 export function isApiPath(pathname) {
-  return API_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  return API_PREFIXES.concat(API_FILES).some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
 export const LIVE_GATE_HEADER = "x-norave-live-gate";

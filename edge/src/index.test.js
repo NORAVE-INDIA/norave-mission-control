@@ -32,6 +32,13 @@ describe("isApiPath", () => {
     ["/v1x", false],
     ["/api/warm", false],
     ["/healthy", false],
+    ["/mcp", true],
+    ["/oauth/token", true],
+    ["/.well-known/oauth-authorization-server", true],
+    ["/.well-known/oauth-protected-resource/mcp", true],
+    ["/mcpx", false],
+    ["/connect", false],
+    ["/.well-known/security.txt", false],
   ]) {
     it(`${path} -> ${want}`, () => assert.equal(isApiPath(path), want));
   }
