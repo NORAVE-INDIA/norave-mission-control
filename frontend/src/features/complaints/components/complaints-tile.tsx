@@ -34,7 +34,6 @@ export function ComplaintsTile() {
       value={counts.data ? countText(counts.data.open) : null}
       hint={counts.data ? complaintsHint(counts.data) : undefined}
       emptyText="Could not load"
-      className="h-full"
     />
   );
 }

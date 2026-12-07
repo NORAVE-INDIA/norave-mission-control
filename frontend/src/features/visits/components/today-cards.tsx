@@ -17,10 +17,10 @@ export function TodayCards() {
   if (!today.data) {
     return today.error ? (
       <>
-        <KpiTile label="Live now" icon={Radio} value={null} emptyText="Could not load" />
-        <KpiTile label="Visitors today" icon={Users} value={null} emptyText="Could not load" />
-        <KpiTile label="List joins today" icon={BellPlus} value={null} emptyText="Could not load" />
-        <KpiTile label="Top product today" icon={TrendingUp} value={null} emptyText="Could not load" />
+        <KpiTile href="/live" label="Live now" icon={Radio} value={null} emptyText="Could not load" />
+        <KpiTile href="/visitors" label="Visitors today" icon={Users} value={null} emptyText="Could not load" />
+        <KpiTile href={can("people.view") ? "/lists" : "/demand"} label="List joins today" icon={BellPlus} value={null} emptyText="Could not load" />
+        <KpiTile href="/demand" label="Top product today" icon={TrendingUp} value={null} emptyText="Could not load" />
       </>
     ) : (
       <>
