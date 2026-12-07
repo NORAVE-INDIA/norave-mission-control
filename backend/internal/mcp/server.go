@@ -37,6 +37,8 @@ type Options struct {
 	TitleRoom func(ctx context.Context) int
 	// Fetch fetches the apps' client files; nil builds one with the plan's limits.
 	Fetch *http.Client
+	// Notify sends a note to a live room (norave-live); nil sends nothing.
+	Notify func(ctx context.Context, room, topic, ref string)
 }
 
 // Server is Mission Control's MCP server and its OAuth sign in.
@@ -73,6 +75,7 @@ func (s *Server) PublicRoutes(r chi.Router) {
 	r.Post("/oauth/token", s.token)
 	h := sdk.NewStreamableHTTPHandler(s.serverFor, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 	r.Handle("/mcp", s.sameOrigin(s.bearer(h)))
+	r.Get("/mcp/listen-check", s.sameOrigin(s.bearer(http.HandlerFunc(s.listenCheck))).ServeHTTP)
 }
 
 // SessionRoutes are the screens' own routes under /v1: the Connect page and Connected apps.
@@ -105,6 +108,7 @@ type connection struct {
 	App         string
 	CanChange   bool
 	Fingerprint string
+	Expires     time.Time // when the access token stops
 }
 
 func connFrom(ctx context.Context) (connection, bool) {
@@ -137,7 +141,7 @@ func (s *Server) bearer(next http.Handler) http.Handler {
 		}
 		p := &auth.Principal{StaffID: row.StaffID, FullName: row.FullName, Email: row.Email, Role: row.Role, TwoFactorOn: row.TwoFactorOn, Partner: row.Partner}
 		ctx := auth.WithPrincipal(r.Context(), p)
-		ctx = context.WithValue(ctx, connKey{}, connection{ID: row.ConnectionID, ClientID: row.ClientID, App: row.AppName, CanChange: row.CanChange, Fingerprint: row.ToolsFingerprint})
+		ctx = context.WithValue(ctx, connKey{}, connection{ID: row.ConnectionID, ClientID: row.ClientID, App: row.AppName, CanChange: row.CanChange, Fingerprint: row.ToolsFingerprint, Expires: row.ExpiresAt})
 		ctx = audit.WithVia(audit.WithIP(ctx, logging.ClientIP(r)), row.AppName)
 		logging.SetUser(ctx, p.StaffID)
 		logging.AddField(ctx, "user_name", p.FullName)
@@ -158,20 +162,34 @@ func (s *Server) serverFor(r *http.Request) *sdk.Server {
 	c, _ := connFrom(outer)
 	srv := sdk.NewServer(&sdk.Implementation{Name: "norave-mission-control", Title: "NORAVÉ Mission Control", Version: s.Version}, &sdk.ServerOptions{
 		Instructions: instructions,
-		Capabilities: &sdk.ServerCapabilities{Tools: &sdk.ToolCapabilities{}},
+		// listChanged: Claude Code holds an update stream (answered at the edge) and refreshes on a "tools" note.
+		Capabilities: &sdk.ServerCapabilities{Tools: &sdk.ToolCapabilities{ListChanged: true}},
 	})
 	if p == nil {
 		return srv
 	}
+	var tools []*sdk.Tool
 	for _, card := range s.cards {
 		if card.allowedFor(p, c.CanChange) {
-			srv.AddTool(card.tool(), s.handler(card, outer))
+			t := card.tool()
+			tools = append(tools, t)
+			srv.AddTool(t, s.handler(card, outer))
 		}
 	}
+	fp := fingerprint(tools)
 	srv.AddReceivingMiddleware(func(next sdk.MethodHandler) sdk.MethodHandler {
 		return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
 			logging.AddField(outer, "mcp_method", method)
 			res, err := next(ctx, method, req)
+			switch {
+			case method == "tools/list" && err == nil && c.Fingerprint != fp:
+				// This app now holds the current list (plan section 4, layer 4).
+				if err := s.Q.SetMCPToolsFingerprint(ctx, dbq.SetMCPToolsFingerprintParams{ID: c.ID, Fingerprint: fp}); err != nil {
+					slog.WarnContext(ctx, "could not note which tools an app loaded", "error", err)
+				}
+			case method == "tools/call" && c.Fingerprint != "" && c.Fingerprint != fp:
+				res, err = withToolsUpdatedNote(res, err)
+			}
 			// The list differs per person, so no shared cache may keep it; apps ask again after 10 minutes.
 			switch v := res.(type) {
 			case *sdk.ListToolsResult:
@@ -209,6 +227,14 @@ func (s *Server) handler(card Card, outer context.Context) sdk.ToolHandler {
 			if err := json.Unmarshal(raw, &args); err != nil {
 				return failed("The arguments are not valid JSON."), nil
 			}
+		}
+		if card.Kind == Confirm {
+			res, err := s.confirmed(ctx, card, req, args)
+			s.recordCall(ctx, card, err)
+			if err != nil {
+				return failed(s.refusalWords(ctx, card, err)), nil
+			}
+			return res, nil
 		}
 		out, err := card.Run(ctx, s, args)
 		s.recordCall(ctx, card, err)
@@ -327,14 +353,49 @@ func (s *Server) call(ctx context.Context, method, path string, q url.Values, bo
 	rec := &recorder{header: http.Header{}, code: http.StatusOK}
 	s.inner.ServeHTTP(rec, req)
 	if rec.code >= 400 {
-		var env httpapi.ErrorBody
-		if json.Unmarshal(rec.body.Bytes(), &env) == nil && env.Error.Message != "" {
-			return nil, &refusal{Status: rec.code, Code: env.Error.Code, Message: env.Error.Message, Fields: env.Error.Fields}
+		if rf := readRefusal(rec.code, rec.body.Bytes()); rf != nil {
+			return nil, rf
 		}
 		slog.WarnContext(ctx, "a tool's call into Mission Control failed without words", "path", path, "status", rec.code)
 		return nil, &refusal{Status: rec.code, Message: "Mission Control could not do this just now."}
 	}
 	return json.RawMessage(rec.body.Bytes()), nil
+}
+
+// readRefusal reads a route's error envelope: its words, its fields, and a list in fields.items (the site's "finish
+// these before publishing") written out line by line.
+func readRefusal(status int, body []byte) *refusal {
+	var env struct {
+		Error struct {
+			Code    string                     `json:"code"`
+			Message string                     `json:"message"`
+			Fields  map[string]json.RawMessage `json:"fields"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &env) != nil || env.Error.Message == "" {
+		return nil
+	}
+	rf := &refusal{Status: status, Code: env.Error.Code, Message: env.Error.Message, Fields: map[string]string{}}
+	for k, raw := range env.Error.Fields {
+		var words string
+		if json.Unmarshal(raw, &words) == nil {
+			rf.Fields[k] = words
+			continue
+		}
+		var items []struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(raw, &items) == nil {
+			lines := make([]string, 0, len(items))
+			for _, it := range items {
+				if it.Message != "" {
+					lines = append(lines, it.Message)
+				}
+			}
+			rf.Fields[k] = strings.Join(lines, " ")
+		}
+	}
+	return rf
 }
 
 // recorder keeps a route's answer in memory.

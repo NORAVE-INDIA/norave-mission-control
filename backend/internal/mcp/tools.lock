@@ -1,0 +1,18 @@
+# Released MCP tools and their required inputs. Only ever add lines (see lock_test.go).
+check_words: text
+discard_site_draft: 
+get_site: part
+how_to_in_mission_control: task
+list_site_versions: 
+mark_news_seen: tab
+preview_email: body,kind,subject
+publish_site: 
+restore_version: kind,version
+save_page: slug
+search: query
+send_test_email: body,kind,subject
+site_changes: 
+site_preview_link: 
+update_site: part,value
+whats_new: 
+whoami: 

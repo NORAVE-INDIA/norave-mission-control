@@ -27,8 +27,11 @@ describe("notes", () => {
   });
 
   it("knows its rooms", () => {
-    assert.ok(isRoom("mc") && isRoom(ORDER));
-    assert.ok(!isRoom("mc2") && !isRoom("") && !isRoom(undefined));
+    assert.ok(isRoom("mc") && isRoom("mcp") && isRoom(ORDER));
+    assert.ok(!isRoom("mc2") && !isRoom("mcpx") && !isRoom("") && !isRoom(undefined));
+  });
+  it("tells app update streams that the tools changed", () => {
+    assert.deepEqual(readNote({ room: "mcp", topic: "tools" }), { room: "mcp", note: { topic: "tools", ref: "" } });
   });
 });
 

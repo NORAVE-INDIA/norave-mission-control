@@ -456,3 +456,25 @@ WHERE c.for_staff_id = sqlc.arg(staff_id)::uuid AND c.assigned_at >= sqlc.arg(si
                     AND s.item_key = c.id::text || '-' || floor(extract(epoch FROM c.assigned_at))::bigint::text)
 ORDER BY c.assigned_at DESC
 LIMIT 100;
+
+-- name: NewsAppConnected :many
+-- An app connected to a member's account by MCP (Phase 18): news to the people who see the team, on the member's row.
+SELECT c.id::text AS item_key, c.staff_id::text AS row_id, u.full_name::text AS full_name, c.app_name, c.can_change,
+       c.created_at::timestamptz AS at
+FROM admin.mcp_connections c JOIN admin.staff_users u ON u.id = c.staff_id
+WHERE c.created_at >= sqlc.arg(since)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'app_connected' AND s.item_key = c.id::text)
+ORDER BY c.created_at DESC
+LIMIT 100;
+
+-- name: NewsAppBlocked :many
+-- An app disconnected because its sign in came back after it was used (a copied refresh token, Phase 18). Loud.
+SELECT c.id::text AS item_key, c.staff_id::text AS row_id, u.full_name::text AS full_name, c.app_name,
+       c.ended_at::timestamptz AS at
+FROM admin.mcp_connections c JOIN admin.staff_users u ON u.id = c.staff_id
+WHERE c.end_reason = 'refresh_reused' AND c.ended_at >= sqlc.arg(since)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'app_blocked' AND s.item_key = c.id::text)
+ORDER BY c.ended_at DESC
+LIMIT 100;

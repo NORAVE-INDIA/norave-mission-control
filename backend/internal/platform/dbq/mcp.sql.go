@@ -10,6 +10,26 @@ import (
 	"time"
 )
 
+const announceMCPTools = `-- name: AnnounceMCPTools :execrows
+INSERT INTO admin.mcp_announced (one, fingerprint, at) VALUES (true, $1, $2::timestamptz)
+ON CONFLICT (one) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, at = EXCLUDED.at
+WHERE admin.mcp_announced.fingerprint <> EXCLUDED.fingerprint
+`
+
+type AnnounceMCPToolsParams struct {
+	Fingerprint string    `json:"fingerprint"`
+	Now         time.Time `json:"now"`
+}
+
+// Records the tool list once per change; zero rows means it was announced already.
+func (q *Queries) AnnounceMCPTools(ctx context.Context, arg AnnounceMCPToolsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, announceMCPTools, arg.Fingerprint, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countMCPClientsRegisteredSince = `-- name: CountMCPClientsRegisteredSince :one
 SELECT count(*) FROM admin.mcp_clients WHERE kind = 'registered' AND fetched_at > $1::timestamptz
 `
@@ -49,6 +69,35 @@ func (q *Queries) CreateMCPCode(ctx context.Context, arg CreateMCPCodeParams) er
 		arg.CodeChallenge,
 		arg.Resource,
 		arg.CanChange,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
+const createMCPConfirm = `-- name: CreateMCPConfirm :exec
+INSERT INTO admin.mcp_confirms (key_hash, connection_id, tool, args_digest, preview, created_at, expires_at)
+VALUES ($1, $2, $3, $4, $5,
+        $6::timestamptz, $7)
+`
+
+type CreateMCPConfirmParams struct {
+	KeyHash      []byte    `json:"key_hash"`
+	ConnectionID string    `json:"connection_id"`
+	Tool         string    `json:"tool"`
+	ArgsDigest   []byte    `json:"args_digest"`
+	Preview      string    `json:"preview"`
+	Now          time.Time `json:"now"`
+	ExpiresAt    time.Time `json:"expires_at"`
+}
+
+func (q *Queries) CreateMCPConfirm(ctx context.Context, arg CreateMCPConfirmParams) error {
+	_, err := q.db.Exec(ctx, createMCPConfirm,
+		arg.KeyHash,
+		arg.ConnectionID,
+		arg.Tool,
+		arg.ArgsDigest,
+		arg.Preview,
+		arg.Now,
 		arg.ExpiresAt,
 	)
 	return err
@@ -110,8 +159,10 @@ WITH codes AS (
   DELETE FROM admin.mcp_codes WHERE expires_at < $1::timestamptz RETURNING 1
 ), tokens AS (
   DELETE FROM admin.mcp_tokens WHERE expires_at < $1::timestamptz RETURNING 1
+), confirms AS (
+  DELETE FROM admin.mcp_confirms WHERE expires_at < $1::timestamptz RETURNING 1
 )
-SELECT ((SELECT count(*) FROM codes) + (SELECT count(*) FROM tokens))::bigint AS removed
+SELECT ((SELECT count(*) FROM codes) + (SELECT count(*) FROM tokens) + (SELECT count(*) FROM confirms))::bigint AS removed
 `
 
 // The daily clean up: codes and tokens a day past their end. Connections stay for the audit trail.
@@ -161,7 +212,7 @@ func (q *Queries) EndMCPConnectionsOfStaff(ctx context.Context, arg EndMCPConnec
 }
 
 const getMCPAccess = `-- name: GetMCPAccess :one
-SELECT c.id AS connection_id, c.client_id, c.app_name, c.can_change, c.tools_fingerprint, c.last_used_at,
+SELECT c.id AS connection_id, c.client_id, c.app_name, c.can_change, c.tools_fingerprint, c.last_used_at, t.expires_at,
        u.id AS staff_id, u.full_name, u.email, u.role, u.status, u.two_factor_on,
        EXISTS (SELECT 1 FROM finance.partners p WHERE p.staff_user_id = u.id AND p.active)::bool AS partner
 FROM admin.mcp_tokens t
@@ -183,6 +234,7 @@ type GetMCPAccessRow struct {
 	CanChange        bool       `json:"can_change"`
 	ToolsFingerprint string     `json:"tools_fingerprint"`
 	LastUsedAt       *time.Time `json:"last_used_at"`
+	ExpiresAt        time.Time  `json:"expires_at"`
 	StaffID          string     `json:"staff_id"`
 	FullName         string     `json:"full_name"`
 	Email            string     `json:"email"`
@@ -203,6 +255,7 @@ func (q *Queries) GetMCPAccess(ctx context.Context, arg GetMCPAccessParams) (Get
 		&i.CanChange,
 		&i.ToolsFingerprint,
 		&i.LastUsedAt,
+		&i.ExpiresAt,
 		&i.StaffID,
 		&i.FullName,
 		&i.Email,
@@ -229,6 +282,32 @@ func (q *Queries) GetMCPClient(ctx context.Context, clientID string) (AdminMcpCl
 		&i.FetchedAt,
 	)
 	return i, err
+}
+
+const getMCPConfirmResult = `-- name: GetMCPConfirmResult :one
+SELECT result FROM admin.mcp_confirms
+WHERE key_hash = $1 AND connection_id = $2 AND tool = $3
+  AND args_digest = $4 AND used_at IS NOT NULL AND result IS NOT NULL
+`
+
+type GetMCPConfirmResultParams struct {
+	KeyHash      []byte `json:"key_hash"`
+	ConnectionID string `json:"connection_id"`
+	Tool         string `json:"tool"`
+	ArgsDigest   []byte `json:"args_digest"`
+}
+
+// A key already used for this same call: its first result, so a retried confirm never acts twice.
+func (q *Queries) GetMCPConfirmResult(ctx context.Context, arg GetMCPConfirmResultParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getMCPConfirmResult,
+		arg.KeyHash,
+		arg.ConnectionID,
+		arg.Tool,
+		arg.ArgsDigest,
+	)
+	var result []byte
+	err := row.Scan(&result)
+	return result, err
 }
 
 const getMCPConnection = `-- name: GetMCPConnection :one
@@ -314,6 +393,20 @@ func (q *Queries) ListMCPConnections(ctx context.Context, staffID *string) ([]Li
 		return nil, err
 	}
 	return items, nil
+}
+
+const setMCPConfirmResult = `-- name: SetMCPConfirmResult :exec
+UPDATE admin.mcp_confirms SET result = $1 WHERE key_hash = $2
+`
+
+type SetMCPConfirmResultParams struct {
+	Result  []byte `json:"result"`
+	KeyHash []byte `json:"key_hash"`
+}
+
+func (q *Queries) SetMCPConfirmResult(ctx context.Context, arg SetMCPConfirmResultParams) error {
+	_, err := q.db.Exec(ctx, setMCPConfirmResult, arg.Result, arg.KeyHash)
+	return err
 }
 
 const setMCPToolsFingerprint = `-- name: SetMCPToolsFingerprint :exec
@@ -410,6 +503,35 @@ func (q *Queries) UseMCPCode(ctx context.Context, arg UseMCPCodeParams) (UseMCPC
 		&i.CanChange,
 	)
 	return i, err
+}
+
+const useMCPConfirm = `-- name: UseMCPConfirm :execrows
+UPDATE admin.mcp_confirms SET used_at = $1::timestamptz
+WHERE key_hash = $2 AND connection_id = $3 AND tool = $4
+  AND args_digest = $5 AND used_at IS NULL AND expires_at > $1::timestamptz
+`
+
+type UseMCPConfirmParams struct {
+	Now          time.Time `json:"now"`
+	KeyHash      []byte    `json:"key_hash"`
+	ConnectionID string    `json:"connection_id"`
+	Tool         string    `json:"tool"`
+	ArgsDigest   []byte    `json:"args_digest"`
+}
+
+// The key works once, within its 10 minutes, for the same connection, tool and inputs.
+func (q *Queries) UseMCPConfirm(ctx context.Context, arg UseMCPConfirmParams) (int64, error) {
+	result, err := q.db.Exec(ctx, useMCPConfirm,
+		arg.Now,
+		arg.KeyHash,
+		arg.ConnectionID,
+		arg.Tool,
+		arg.ArgsDigest,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const useMCPRefresh = `-- name: UseMCPRefresh :one
