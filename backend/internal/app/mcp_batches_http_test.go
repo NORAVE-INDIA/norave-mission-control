@@ -111,6 +111,9 @@ func TestMCPBatchesHTTP(t *testing.T) {
 	if out := call("get_batches", map[string]any{"product": product}); !strings.Contains(out, batch) {
 		t.Fatalf("get_batches: %s", out)
 	}
+	if out := call("get_batches", map[string]any{"id": batch, "orders": true, "size": 10}); !strings.Contains(out, `"items"`) {
+		t.Fatalf("get_batches orders: %s", out)
+	}
 
 	// Delivery: read, and a save of the same settings asks first and changes nothing.
 	if out := call("get_delivery", map[string]any{}); !strings.Contains(out, "couriers") {

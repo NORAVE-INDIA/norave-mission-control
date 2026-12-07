@@ -90,36 +90,40 @@ func withBatch(more map[string]any) map[string]any {
 var getBatchesCard = Card{
 	Name: "get_batches", Title: "Read batches", Part: "Stock", Kind: Read, Perm: auth.PermBatchesView,
 	Does:    "Reads pre-order batches: the list with what each holds, or one batch in full with its sizes and the piece numbers orders hold.",
-	When:    "Read a batch before any batch step and send back its version. product narrows the list to one product.",
-	Returns: "a page of batches and the totals now, or one batch with its days, state, the steps open for it (actions), its sizes and its numbers with their order ids.",
+	When:    "Read a batch before any batch step and send back its version. product narrows the list to one product; id with orders lists the orders waiting on that batch.",
+	Returns: "a page of batches and the totals now, or one batch with its days, state, the steps open for it (actions), its sizes and its numbers with their order ids, or with orders a page of its orders.",
 	Screen:  "Batches.",
 	Input: object(nil, map[string]any{
 		"id":      text("One batch's id, to read it in full.", 36),
+		"orders":  map[string]any{"type": "boolean", "description": "With id: the batch's orders instead, a page at a time."},
 		"product": text("Only this product's batches, by its id.", 36),
 		"page":    map[string]any{"type": "integer", "minimum": 1, "description": "Which page, from 1."},
 		"size":    map[string]any{"type": "integer", "enum": []int{10, 20, 50, 100}, "description": "Batches per page."},
 	}),
-	Covers: []string{"GET /batches", "GET /batches/{id}"},
+	Covers: []string{"GET /batches", "GET /batches/{id}", "GET /batches/{id}/orders"},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
+		q := url.Values{}
+		for _, k := range []string{"page", "size"} {
+			if n, ok := intArg(args, k); ok {
+				q.Set(k, strconv.Itoa(n))
+			}
+		}
 		if argString(args, "id") != "" {
 			id, err := idArg(args, "id", "batch")
 			if err != nil {
 				return nil, err
 			}
+			if b, _ := args["orders"].(bool); b {
+				return s.get(ctx, "/batches/"+id+"/orders", q)
+			}
 			return s.get(ctx, "/batches/"+id, nil)
 		}
-		q := url.Values{}
 		if argString(args, "product") != "" {
 			id, err := idArg(args, "product", "product")
 			if err != nil {
 				return nil, err
 			}
 			q.Set("product", id)
-		}
-		for _, k := range []string{"page", "size"} {
-			if n, ok := intArg(args, k); ok {
-				q.Set(k, strconv.Itoa(n))
-			}
 		}
 		return s.get(ctx, "/batches", q)
 	},

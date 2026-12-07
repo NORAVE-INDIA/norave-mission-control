@@ -47,6 +47,8 @@ func allCards() []Card {
 		saveRecurringExpenseCard, setRecurringStateCard, saveSettlementCard, deleteExpenseCard,
 		getVendorsCard, saveVendorCard, vendorFromLeadCard, uploadLicenceFileCard, saveLicenceCard, removeLicenceCard,
 		getPurchaseOrdersCard, savePurchaseOrderCard, setPurchaseOrderStateCard, receivePurchaseOrderCard,
+		getBoardCard, saveBoardCardCard, moveBoardCardCard, removeBoardCardCard, qrLinkCard, getAISettingsCard, setAIBotCard, setAIModelCard,
+		getSystemCard, getOutboxCard, outboxActionCard, getIntegrationsCard, getAuditCard,
 		publishCard, unpublishCard, archiveCard, unarchiveCard, discardChangesCard, deleteCard, restoreDeletedCard,
 	}
 }
