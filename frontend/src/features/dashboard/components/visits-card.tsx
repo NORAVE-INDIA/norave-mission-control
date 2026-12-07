@@ -60,7 +60,7 @@ function Hours({ from, to }: { from: string; to: string }) {
     <div className="grid gap-3">
       <p className="text-sm text-muted-foreground">
         {peak
-          ? `Most visits on ${DAY_NAMES[peak.day]} ${DAYPARTS[peak.part].name.toLowerCase()}s, ${DAYPARTS[peak.part].hours}: ${countOf(peak.visits, "visit", "visits")}.`
+          ? `Most visits on ${DAY_NAMES[peak.day]} ${DAYPARTS[peak.part].name.toLowerCase()}s, ${keepTimes(DAYPARTS[peak.part].hours)}: ${countOf(peak.visits, "visit", "visits")}.`
           : parts
             ? "No visits in these days."
             : " "}
@@ -69,6 +69,9 @@ function Hours({ from, to }: { from: string; to: string }) {
     </div>
   );
 }
+
+/** "8 AM" never breaks across two lines on a phone. */
+const keepTimes = (hours: string) => hours.replace(/ (AM|PM)/g, "\u00a0$1");
 
 function Sources({ from, to }: { from: string; to: string }) {
   const sources = useAudience(from, to, "source");
