@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/delivery"
 )
 
 // Pre-order batches and delivery (Phase 18, F3c). Opening a batch, moving its dispatch day and recording what
@@ -81,9 +83,7 @@ func withBatch(more map[string]any) map[string]any {
 		"id":      text("The batch's id from get_batches.", 36),
 		"version": map[string]any{"type": "integer", "description": "The batch's version from get_batches."},
 	}
-	for k, v := range more {
-		out[k] = v
-	}
+	maps.Copy(out, more)
 	return out
 }
 
@@ -159,19 +159,19 @@ func planProblems(s *Server, body map[string]any) error {
 	str := func(k string) string { v, _ := body[k].(string); return v }
 	bad := catalog.BatchPlanProblems(catalog.BatchInput{Pieces: n("pieces"), GoAhead: n("go_ahead"), OpensOn: str("opens_on"),
 		ClosesOn: str("closes_on"), DispatchBy: str("dispatch_by"), Notes: str("notes")}, s.Now())
+	return refused("This plan would be refused.", bad)
+}
+
+// refused turns the fields a save would refuse into one plain error, or nil when there are none.
+func refused(lead string, bad map[string]string) error {
 	if len(bad) == 0 {
 		return nil
 	}
-	keys := make([]string, 0, len(bad))
-	for k := range bad {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	lines := make([]string, 0, len(keys))
-	for _, k := range keys {
+	lines := []string{lead}
+	for _, k := range slices.Sorted(maps.Keys(bad)) {
 		lines = append(lines, k+": "+bad[k])
 	}
-	return plainError("This plan would be refused. " + strings.Join(lines, " "))
+	return plainError(strings.Join(lines, " "))
 }
 
 // planWords writes a batch plan for a preview.
@@ -183,9 +183,7 @@ func planWords(p map[string]any) string {
 // withProduct adds product_id to inputs.
 func withProduct(more map[string]any) map[string]any {
 	out := map[string]any{"product_id": productIDInput}
-	for k, v := range more {
-		out[k] = v
-	}
+	maps.Copy(out, more)
 	return out
 }
 
@@ -573,6 +571,17 @@ func deliveryBody(ctx context.Context, s *Server, args map[string]any) (map[stri
 			out = append(out, map[string]any{"name": argString(m, "name"), "track_url": trackURL})
 		}
 		body["couriers"] = out
+	}
+	// The save's own check, so nothing the person says yes to is refused after.
+	if raw, err = json.Marshal(body); err != nil {
+		return nil, err
+	}
+	var in delivery.Input
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return nil, err
+	}
+	if _, bad := in.Clean(); len(bad) > 0 {
+		return nil, refused("These settings would be refused.", bad)
 	}
 	return body, nil
 }

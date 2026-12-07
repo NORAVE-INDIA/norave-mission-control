@@ -1,9 +1,11 @@
 package mcp
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -361,5 +363,37 @@ func TestTimeArgDates(t *testing.T) {
 	}
 	if _, err := timeArg(map[string]any{"d": "12/01/2027"}, "d", false); err == nil {
 		t.Error("an unclear date is refused")
+	}
+}
+
+// A delivery change keeps a courier's saved tracking address unless one is sent, and is refused before the person is
+// asked when the save would refuse it.
+func TestDeliveryBodyKeepsTrackingAndChecks(t *testing.T) {
+	s := &Server{}
+	s.SetInner(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"ready_min_days":2,"ready_max_days":4,"road_days":5,"couriers":[{"name":"Fast Post","track_url":"https://fast.example/t/{number}"}]}`))
+	}))
+	ctx := context.Background()
+	track := func(args map[string]any) string {
+		t.Helper()
+		body, err := deliveryBody(ctx, s, args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return body["couriers"].([]any)[0].(map[string]any)["track_url"].(string)
+	}
+	if got := track(map[string]any{"couriers": []any{map[string]any{"name": "fast post"}}}); got != "https://fast.example/t/{number}" {
+		t.Fatalf("a courier sent by name lost its tracking address: %q", got)
+	}
+	if got := track(map[string]any{"couriers": []any{map[string]any{"name": "Fast Post", "track_url": ""}}}); got != "" {
+		t.Fatalf("an empty tracking address sent was not kept empty: %q", got)
+	}
+	for _, args := range []map[string]any{
+		{"ready_min_days": 10.0, "ready_max_days": 5.0}, // numbers arrive from JSON as float64
+		{"couriers": []any{map[string]any{"name": "Slow Post", "track_url": "http://slow.example/{number}"}}},
+	} {
+		if _, err := deliveryBody(ctx, s, args); err == nil || !strings.Contains(err.Error(), "would be refused") {
+			t.Fatalf("%v should be refused before asking: %v", args, err)
+		}
 	}
 }

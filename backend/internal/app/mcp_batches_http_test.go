@@ -122,6 +122,7 @@ func TestMCPBatchesHTTP(t *testing.T) {
 		t.Fatal("saving the same delivery settings made a new version")
 	}
 	refused("update_delivery", map[string]any{"couriers": []any{}}, "Keep at least one courier")
+	refused("update_delivery", map[string]any{"ready_min_days": 10, "ready_max_days": 5}, "ready_max_days")
 
 	// Operations reads batches but plans and opens none.
 	ops := newMCPApp(e)
