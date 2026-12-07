@@ -168,7 +168,7 @@ var updateClothingRailCard = Card{
 	Does:    "Changes the clothing rail: add pieces, take one off, set a piece's pictures (how it hangs, its front, back and side cut-outs) or whether the store shows its pictures or its 3D model.",
 	When:    "Read get_rails first. action add takes product_ids, remove product_id, pictures product_id with any of hang, front, back and side (the rest stay), show product_id and show. reorder puts it in order.",
 	Returns: "that it is done, or the piece as it now stands.",
-	Rules:   "Pictures are photo ids from the media library; an empty one takes that picture away.",
+	Rules:   "Pictures are cut-outs with a see-through background (PNG), by photo id from the media library; an empty one takes that picture away.",
 	Screen:  "Trending, Clothing rail.",
 	Input: object([]string{"action"}, map[string]any{
 		"action":      map[string]any{"type": "string", "enum": []string{"add", "remove", "pictures", "show"}, "description": "What to change."},
@@ -306,7 +306,7 @@ var getLooksCard = Card{
 var saveLookCard = Card{
 	Name: "save_look", Title: "Add or change a look", Part: "Catalog", Kind: Confirm, Perm: auth.PermContentEdit,
 	Does:    "Adds a look to the lookbook from a photo in the media library, or changes a look's title or whether shoppers see it.",
-	When:    "New: send asset_id (and a title). A change: send id with title, visible or both. A look shows only once a product is tagged on it with set_look_pins.",
+	When:    "New: send asset_id (and a title): the photo must be the model cut out on a see-through background (PNG), a tall portrait two wide by three tall. A change: send id with title, visible or both. A look shows only once a product is tagged on it with set_look_pins.",
 	Returns: "the look as it now stands, with why the store may hide it.",
 	Rules:   "Run check_words on the title first.",
 	Screen:  "Lookbook, Add a look, or open the look.",
