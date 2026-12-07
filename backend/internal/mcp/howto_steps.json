@@ -1,0 +1,152 @@
+[
+  {
+    "id": "refund_order",
+    "title": "Cancel and refund an order, or refund one that came back",
+    "keywords": ["refund", "cancel order", "cancel an order", "money back", "return the money", "refund after"],
+    "why": "Money moves only on the screen, with a fresh code.",
+    "perms": ["orders.refund"],
+    "fresh_code": true,
+    "page": "/orders",
+    "steps": ["Open Orders and open the order.", "In \"Cancel and refund\" (or \"Refund\" once it came back), pick the \"Reason\".", "Confirm with your code. The shopper is told and the money goes back to how they paid."]
+  },
+  {
+    "id": "call_off_batch",
+    "title": "Call off a batch and refund its orders",
+    "keywords": ["call off", "cancel batch", "cancel the batch", "refund batch", "stop the batch"],
+    "why": "It refunds every order in the batch, so it stays on the screen.",
+    "perms": ["batches.manage"],
+    "fresh_code": true,
+    "page": "/batches",
+    "steps": ["Open Batches and open the batch.", "Choose \"Call off\" (or \"Call off and refund\" when it holds orders).", "Write why, then confirm with your code."]
+  },
+  {
+    "id": "partners",
+    "title": "Add a partner or change how the partners share",
+    "keywords": ["partner", "partners", "share", "shares", "ownership"],
+    "why": "Who owns what is changed only by the owner on the screen.",
+    "perms": ["partners.manage"],
+    "fresh_code": true,
+    "page": "/partners",
+    "steps": ["Open Partners.", "Use \"Add a partner\" or \"How the partners share\".", "Save and confirm with your code."]
+  },
+  {
+    "id": "cancel_invoice",
+    "title": "Cancel an invoice",
+    "keywords": ["cancel invoice", "cancel an invoice", "void invoice", "credit note"],
+    "why": "Invoices are legal papers; credit notes come only from a refund.",
+    "perms": ["invoices.cancel"],
+    "fresh_code": false,
+    "page": "/invoices",
+    "steps": ["Open Invoices and open the invoice.", "Choose \"Mark as cancelled\" and give the reason."]
+  },
+  {
+    "id": "seller_papers",
+    "title": "Change the signature, logo or e-way bill limits on invoices",
+    "keywords": ["signature", "logo on invoice", "e-way", "eway", "seller logo"],
+    "why": "These print on legal papers.",
+    "perms": ["seller.manage"],
+    "fresh_code": true,
+    "page": "/invoices/seller",
+    "steps": ["Open Seller details.", "Change \"Logo and signature\" (asks your code) or the e-way bill part, then save."]
+  },
+  {
+    "id": "vault",
+    "title": "See or change something in the Vault",
+    "keywords": ["vault", "password of", "secret", "saved key", "reveal"],
+    "why": "Secrets never pass through an app.",
+    "perms": ["vault.manage"],
+    "fresh_code": true,
+    "page": "/vault",
+    "steps": ["Open the Vault.", "Find the entry by name, then reveal or change it with your code."]
+  },
+  {
+    "id": "integrations",
+    "title": "Change an integration's key, test it, or switch payments",
+    "keywords": ["api key", "integration", "razorpay key", "groq key", "payments switch", "real payments", "live payments", "test mode"],
+    "why": "Keys and the payments switch stay on the screen.",
+    "perms": ["integrations.manage", "payments.switch"],
+    "fresh_code": true,
+    "page": "/integrations",
+    "steps": ["Open Integrations and open the service.", "Save its key or test it (owner). For payments, use the payments switch; only the owner chooses \"Turn on real payments\"."]
+  },
+  {
+    "id": "team",
+    "title": "Invite someone, change a role, reset a password or remove someone",
+    "keywords": ["invite", "the team", "new member", "role", "admin", "member", "reset password", "remove member", "delete member"],
+    "why": "Who can sign in is never changed by an app.",
+    "perms": ["team.manage"],
+    "fresh_code": true,
+    "page": "/team",
+    "steps": ["Open Team.", "To add someone, use \"Invite someone to the team\" and \"Create invite\".", "To change a member, open them and use \"Change role\", \"Send link\" (a new password) or \"Delete for good\".", "Confirm with your code."]
+  },
+  {
+    "id": "own_account",
+    "title": "Change your password, login code, recovery codes or signed in devices",
+    "keywords": ["my password", "change password", "login code", "2fa", "two factor", "recovery codes", "sign out devices", "signed in"],
+    "why": "Sign in settings never pass through an app.",
+    "perms": [],
+    "fresh_code": true,
+    "page": "/account",
+    "steps": ["Open Account.", "Use \"Change your password\", the login code switch, \"Make new recovery codes?\" or \"Where you are signed in\"."]
+  },
+  {
+    "id": "connected_apps",
+    "title": "See or disconnect connected apps",
+    "keywords": ["disconnect", "connected apps", "remove app", "revoke", "connected app"],
+    "why": "An app never changes its own access.",
+    "perms": [],
+    "fresh_code": false,
+    "page": "/account",
+    "steps": ["Open Account, Connected apps.", "Disconnect the app. Owners also see everyone's apps there."]
+  },
+  {
+    "id": "team_device",
+    "title": "Stop counting this device in visits",
+    "keywords": ["team device", "do not count", "my visits", "count my device"],
+    "why": "Device keys stay on the screen.",
+    "perms": ["analytics.manage"],
+    "fresh_code": false,
+    "page": "/visitors",
+    "steps": ["Open Visitors.", "In \"Do not count this device\", use \"Copy link\" on the device, or \"Change the key\"."]
+  },
+  {
+    "id": "downloads",
+    "title": "Download orders, leads, lists, GST files, profit and loss, expenses, discount codes or the Shiprocket file",
+    "keywords": ["download", "export", "csv", "spreadsheet", "for the ca", "gstr", "shiprocket file", "the codes"],
+    "why": "Personal and tax data in bulk never goes into a chat.",
+    "perms": ["orders.export", "leads.manage", "people.manage", "invoices.view", "costs.view", "expenses.view", "price.change", "orders.fulfil"],
+    "fresh_code": true,
+    "page": "/orders",
+    "steps": ["Open the page and use its download button: Orders \"Download orders\", Leads \"Download leads\", Lists \"Download the list\", GST returns \"Download GSTR-1 files\", Profit \"Download for the CA\", Expenses \"Download the month\", a discount's \"Download the codes\", Orders \"Download for Shiprocket\".", "Most ask your code first."]
+  },
+  {
+    "id": "people_merge_remove",
+    "title": "Merge a person into an account, or remove a person and their data",
+    "keywords": ["merge", "remove person", "delete person", "delete shopper", "forget me", "erase"],
+    "why": "It cannot be undone.",
+    "perms": ["people.manage"],
+    "fresh_code": true,
+    "page": "/people",
+    "steps": ["Open People and open the person.", "Choose \"Merge into an account\" or \"Remove this person?\".", "Confirm with your code."]
+  },
+  {
+    "id": "files_and_camera",
+    "title": "Import barcodes from a file, match tracking from a Shiprocket file, or add a box photo",
+    "keywords": ["import barcodes", "barcode file", "tracking file", "box photo", "packing photo"],
+    "why": "Files and the phone's camera belong on the screen.",
+    "perms": ["barcodes.assign", "orders.fulfil"],
+    "fresh_code": false,
+    "page": "/barcodes",
+    "steps": ["Barcodes: open Barcodes and import the maker's file.", "Tracking: on Orders, match tracking from the Shiprocket file.", "Box photo: open the order and take the photo."]
+  },
+  {
+    "id": "visiting_card",
+    "title": "Make a visiting card",
+    "keywords": ["visiting card", "business card"],
+    "why": "It is visual work on a canvas.",
+    "perms": [],
+    "fresh_code": false,
+    "page": "/tools",
+    "steps": ["Open Tools, Visiting card.", "Fill in the card and download it."]
+  }
+]

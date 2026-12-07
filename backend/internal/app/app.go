@@ -45,6 +45,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/integrations"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/leads"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/live"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/mcp"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/news"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/orders"
@@ -111,6 +112,8 @@ type Params struct {
 	// TestRazorpayKey, set only by tests, gives the payments switch its own copy of Razorpay and its own
 	// switch row, so tests never touch the real keys or move the store's real switch.
 	TestRazorpayKey string
+	// MCPFetch replaces how the MCP sign in fetches apps' client files (tests only), so tests never reach claude.ai.
+	MCPFetch *http.Client
 }
 
 // Wire connects sign in, the team, the audit log and the system card to deps.
@@ -300,10 +303,16 @@ func Wire(deps *httpapi.Deps, p Params) {
 	}
 	// Live updates (S12g): after any successful change, open Mission Control screens are told to reload that part.
 	liveNotes := live.New(cfg.LiveNotifyURL, cfg.LiveSecret)
+	// Mission Control by MCP (Phase 18): apps sign in with OAuth and their tools call the routes below as the person.
+	mcpSrv := mcp.New(mcp.Options{
+		Q: dbq.New(p.Pool), Issuer: cfg.PublicBaseURL, Env: cfg.Env, Version: p.Version, Now: p.Now,
+		TitleRoom: aiWriter(p.Pool, cfg).TitleRoom, Fetch: p.MCPFetch,
+	})
 	deps.Mount = func(r chi.Router) {
 		r.Use(liveNotes.After)
 		stepUp := auth.RequireStepUp(authSvc.Now)
 		auth.ProtectedRoutes(r, authSvc)
+		mcpSrv.SessionRoutes(r, stepUp)
 		vault.Routes(r, vaultSvc, stepUp)
 		integrations.Routes(r, intSvc, stepUp)
 		team.Routes(r, teamSvc, stepUp)
@@ -428,4 +437,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 			system.Routes(r, system.Info{Version: p.Version, Env: cfg.Env, Started: p.Started, DB: p.Pinger, Runs: runs})
 		})
 	}
+	inner := chi.NewRouter()
+	inner.Route("/v1", deps.Mount)
+	mcpSrv.SetInner(inner)
+	deps.MountRoot = mcpSrv.PublicRoutes
 }

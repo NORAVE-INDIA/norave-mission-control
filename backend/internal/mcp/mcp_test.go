@@ -1,0 +1,255 @@
+package mcp
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+)
+
+// Every tool's instructions are complete and true to its kind (plan section 5).
+func TestEveryCardIsComplete(t *testing.T) {
+	seen := map[string]bool{}
+	for _, c := range allCards() {
+		for _, p := range cardProblems(c) {
+			t.Error(p)
+		}
+		if seen[c.Name] {
+			t.Errorf("%s: two tools have this name", c.Name)
+		}
+		seen[c.Name] = true
+		d := c.Description()
+		if strings.Contains(d, "preview") != (c.Kind == Confirm) {
+			t.Errorf("%s: says preview %v, kind Confirm %v", c.Name, strings.Contains(d, "preview"), c.Kind == Confirm)
+		}
+		if strings.Contains(d, "approval") != (c.Kind == Approval) {
+			t.Errorf("%s: says approval %v, kind Approval %v", c.Name, strings.Contains(d, "approval"), c.Kind == Approval)
+		}
+		tool := c.tool()
+		if tool.Annotations.ReadOnlyHint != (c.Kind == Read) || (*tool.Annotations.DestructiveHint) != (c.Kind == Confirm || c.Kind == Approval) {
+			t.Errorf("%s: hints do not match its kind", c.Name)
+		}
+		if _, err := json.Marshal(tool); err != nil {
+			t.Errorf("%s: the tool does not write out: %v", c.Name, err)
+		}
+	}
+}
+
+// Claude Code cuts server instructions at 4,096 characters.
+func TestInstructionsFitClaudeCode(t *testing.T) {
+	if n := len(instructions); n > 4000 {
+		t.Fatalf("instructions have %d bytes; 4,000 at most", n)
+	}
+	if strings.ContainsAny(instructions, "—–") || strings.Contains(instructions, "--") {
+		t.Fatal("instructions use a long or double dash")
+	}
+}
+
+// A Look only connection never sees a tool that changes anything, and a role sees only what its rights allow.
+func TestToolsFollowRoleAndConnection(t *testing.T) {
+	viewer := &auth.Principal{Role: auth.RoleViewer}
+	for _, c := range allCards() {
+		if c.Kind.Changes() && c.allowedFor(viewer, false) {
+			t.Errorf("%s changes things but shows on a Look only connection", c.Name)
+		}
+		if c.Perm != "" && c.allowedFor(viewer, true) != auth.Can(auth.RoleViewer, c.Perm) {
+			t.Errorf("%s: a viewer's list does not follow the role table", c.Name)
+		}
+	}
+}
+
+func TestWhoMayNamesRolesFromTheTable(t *testing.T) {
+	cases := map[auth.Permission]string{
+		auth.PermPriceChange: "Owners and admins.",
+		auth.PermContentEdit: "Owners, admins and editors.",
+		auth.PermOrdersView:  "Every role.",
+		"":                   "Everyone on the team.",
+	}
+	for perm, want := range cases {
+		if got := whoMay(perm); got != want {
+			t.Errorf("whoMay(%q) = %q, want %q", perm, got, want)
+		}
+	}
+}
+
+func TestRedirectsAreOnlyTheApps(t *testing.T) {
+	for uri, want := range map[string]bool{
+		"https://claude.ai/api/mcp/auth_callback":               true,
+		"https://claude.com/api/mcp/auth_callback":              true,
+		"https://chatgpt.com/connector_platform_oauth_redirect": true,
+		"http://localhost:53682/callback":                       true,
+		"http://127.0.0.1:53682/callback":                       true,
+		"http://localhost/callback":                             false, // no port
+		"http://localhost:53682/callback?x=1":                   false,
+		"https://localhost:53682/callback":                      false,
+		"http://evil.example:53682/callback":                    false,
+		"https://claude.ai/api/mcp/auth_callback/../x":          false,
+		"https://claude.ai.evil.example/api/mcp/auth_callback":  false,
+		"javascript:alert(1)":                                   false,
+	} {
+		if _, got := sendsBackTo(uri); got != want {
+			t.Errorf("sendsBackTo(%q) = %v, want %v", uri, got, want)
+		}
+	}
+	listed := []string{"http://localhost/callback", "https://claude.ai/api/mcp/auth_callback"}
+	if !sameRedirect(listed, "http://localhost:4100/callback") {
+		t.Error("a callback on the person's own computer is matched without its port")
+	}
+	if sameRedirect(listed, "http://127.0.0.1:4100/callback") {
+		t.Error("localhost and 127.0.0.1 are told apart, as the app lists them")
+	}
+	if sameRedirect(listed, "https://claude.com/api/mcp/auth_callback") {
+		t.Error("a redirect the app does not list is refused")
+	}
+}
+
+func TestClientFilesOnlyFromTheAppsHosts(t *testing.T) {
+	for id, want := range map[string]bool{
+		"https://claude.ai/oauth/mcp-oauth-client-metadata": true,
+		"https://chatgpt.com/oauth/client.json":             true,
+		"http://claude.ai/oauth/mcp-oauth-client-metadata":  false,
+		"https://claude.ai.evil.example/x":                  false,
+		"https://user@claude.ai/x":                          false,
+		"https://claude.ai:8443/x":                          false,
+		"https://claude.ai/":                                false,
+		"https://169.254.169.254/latest/meta-data":          false,
+	} {
+		if _, got := clientFileURL(id); got != want {
+			t.Errorf("clientFileURL(%q) = %v, want %v", id, got, want)
+		}
+	}
+}
+
+func TestClientFileMustNameItself(t *testing.T) {
+	addr := "https://claude.ai/oauth/mcp-oauth-client-metadata"
+	good := `{"client_id":"` + addr + `","client_name":"Claude\u0007","redirect_uris":["https://claude.ai/api/mcp/auth_callback","https://evil.example/cb"]}`
+	a, err := parseClientFile(addr, []byte(good))
+	if err != nil || a.Name != "Claude" || len(a.Redirects) != 1 {
+		t.Fatalf("good file: %+v, %v", a, err)
+	}
+	if _, err := parseClientFile(addr, []byte(`{"client_id":"https://chatgpt.com/oauth/client.json","redirect_uris":["https://claude.ai/api/mcp/auth_callback"]}`)); err == nil {
+		t.Error("a file naming another address is refused")
+	}
+	if _, err := parseClientFile(addr, []byte(`{"client_id":"`+addr+`","redirect_uris":["https://evil.example/cb"]}`)); err == nil {
+		t.Error("a file with no redirect Mission Control sends to is refused")
+	}
+}
+
+func TestPKCE(t *testing.T) {
+	verifier := strings.Repeat("a1B2", 11) // 44 characters
+	sum := sha256.Sum256([]byte(verifier))
+	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
+	if !pkceMatches(verifier, challenge) {
+		t.Fatal("the right verifier matches")
+	}
+	if pkceMatches(verifier+"x", challenge) || pkceMatches("short", challenge) {
+		t.Fatal("a wrong or short verifier does not")
+	}
+}
+
+func TestHowToFindsTheRightSteps(t *testing.T) {
+	for task, want := range map[string]string{
+		"refund NRV-1004":                    "refund_order",
+		"please cancel order NRV-1002":       "refund_order",
+		"add Harman to the team":             "team",
+		"give Akash admin":                   "team",
+		"download orders for the CA":         "downloads",
+		"call off batch 02":                  "call_off_batch",
+		"show me the razorpay key":           "integrations",
+		"disconnect claude from my account":  "connected_apps",
+		"change my password":                 "own_account",
+		"merge this person into the account": "people_merge_remove",
+	} {
+		hits := matchHowto(task)
+		if len(hits) == 0 || hits[0].ID != want {
+			got := "nothing"
+			if len(hits) > 0 {
+				got = hits[0].ID
+			}
+			t.Errorf("%q found %s, want %s", task, got, want)
+		}
+	}
+	if len(matchHowto("what is the weather")) != 0 {
+		t.Error("unrelated words find nothing")
+	}
+	for _, h := range howtos {
+		if h.ID == "" || h.Title == "" || h.Why == "" || len(h.Steps) == 0 || !strings.HasPrefix(h.Page, "/") || len(h.Keywords) == 0 {
+			t.Errorf("%s: an entry is incomplete", h.ID)
+		}
+		for _, perm := range h.Perms {
+			if whoMay(auth.Permission(perm)) == "Partners only." && perm != string(auth.PermExpensesView) {
+				t.Errorf("%s: permission %q is not in the role table", h.ID, perm)
+			}
+		}
+	}
+}
+
+func TestHowToSaysWhetherYourRoleCan(t *testing.T) {
+	s := &Server{Options: Options{Issuer: "https://mc.example"}}
+	var refund howto
+	for _, h := range howtos {
+		if h.ID == "refund_order" {
+			refund = h
+		}
+	}
+	editor := s.howtoAnswer(&auth.Principal{Role: auth.RoleEditor}, refund)
+	if !strings.Contains(editor["you"].(string), "editor") || editor["link"] != "https://mc.example/orders" {
+		t.Fatalf("editor answer: %+v", editor)
+	}
+	owner := s.howtoAnswer(&auth.Principal{Role: auth.RoleOwner}, refund)
+	if owner["you"] != "You can do this." {
+		t.Fatalf("owner answer: %+v", owner)
+	}
+}
+
+func TestSitePartPicksOnePart(t *testing.T) {
+	view := map[string]json.RawMessage{
+		"footer":                  json.RawMessage(`{"note":"x"}`),
+		"pages":                   json.RawMessage(`{"home":{"sections":[]},"list":[{"id":"1","slug":"about","title":"About","hidden":false,"sections":[{"type":"text"}]}]}`),
+		"has_unpublished_changes": json.RawMessage(`true`),
+	}
+	if got, err := sitePart(view, "footer", ""); err != nil || string(got.(json.RawMessage)) != `{"note":"x"}` {
+		t.Fatalf("footer: %v %v", got, err)
+	}
+	got, err := sitePart(view, "page", "about")
+	if err != nil || !strings.Contains(string(got.(json.RawMessage)), `"sections"`) {
+		t.Fatalf("page about: %v %v", got, err)
+	}
+	if _, err := sitePart(view, "page", "missing"); err == nil {
+		t.Fatal("a missing page says so")
+	}
+	if _, err := sitePart(view, "draft_revision_secret", ""); err == nil {
+		t.Fatal("an unknown part is refused")
+	}
+	list, _ := sitePart(view, "pages", "")
+	if b, _ := json.Marshal(list); !strings.Contains(string(b), `"slug":"about"`) || strings.Contains(string(b), "sections") {
+		t.Fatalf("pages lists only names: %s", b)
+	}
+}
+
+func TestSinceTime(t *testing.T) {
+	now := time.Date(2026, 12, 7, 10, 0, 0, 0, ist)
+	if got, _ := sinceTime("today", now); !got.Equal(time.Date(2026, 12, 7, 0, 0, 0, 0, ist)) {
+		t.Errorf("today = %v", got)
+	}
+	if got, _ := sinceTime("2026-12-01", now); !got.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, ist)) {
+		t.Errorf("a date = %v", got)
+	}
+	if _, err := sinceTime("last week", now); err == nil {
+		t.Error("words it does not know are refused")
+	}
+}
+
+func TestBackToAddsStateAndIssuer(t *testing.T) {
+	s := &Server{Options: Options{Issuer: "https://mc.example"}}
+	got := s.backTo(authRequest{RedirectURI: "https://claude.ai/api/mcp/auth_callback", State: "s1"}, url.Values{"code": {"c"}})
+	u, _ := url.Parse(got)
+	if q := u.Query(); q.Get("code") != "c" || q.Get("state") != "s1" || q.Get("iss") != "https://mc.example" || u.Host != "claude.ai" {
+		t.Fatalf("backTo = %s", got)
+	}
+}
