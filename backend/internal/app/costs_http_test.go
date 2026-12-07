@@ -207,7 +207,7 @@ func TestDashboardOverviewHTTP(t *testing.T) {
 	q := "?from=" + time.Now().AddDate(0, 0, -89).Format(time.DateOnly) + "&to=" + time.Now().Format(time.DateOnly)
 	owner := c.owner.b.get("/v1/dashboard/overview" + q)
 	mustCode(t, "overview", owner, 200, "")
-	if owner.json["orders"] == nil || owner.json["low"] == nil || owner.json["money"] == nil {
+	if owner.json["orders"] == nil || owner.json["money"] == nil {
 		t.Fatalf("the owner sees every part: %s", owner.body)
 	}
 	mg := c.owner.b.get("/v1/margin" + q)
@@ -224,6 +224,21 @@ func TestDashboardOverviewHTTP(t *testing.T) {
 	}
 	if f := c.finance.b.get("/v1/dashboard/overview" + q); f.json["money"] == nil {
 		t.Errorf("finance sees sales and margin: %s", f.body)
+	}
+	// D3: what shoppers paid only for money.view (owners, admins, finance), the counts for everyone who sees orders.
+	for _, p := range []*person{c.owner, c.admin, c.editor, c.ops, c.finance, c.viewer} {
+		o, _ := p.b.get("/v1/dashboard/overview" + q).json["orders"].(map[string]any)
+		money := p.role == "owner" || p.role == "admin" || p.role == "finance"
+		if o == nil || (o["paid_paise"] != nil) != money {
+			t.Errorf("%s: orders %v, paid by shoppers shown %v, may see money %v", p.role, o != nil, o != nil && o["paid_paise"] != nil, money)
+		}
+	}
+	// D1: the money tiles open Margin and Profit and loss, so whoever sees them may open both, and nobody else.
+	for _, p := range []*person{c.owner, c.admin, c.editor, c.ops, c.finance, c.viewer} {
+		sees := p.b.get("/v1/dashboard/overview" + q).json["money"] != nil
+		if mg, pl := p.b.get("/v1/margin"+q).code == 200, p.b.get("/v1/pnl").code == 200; sees != mg || sees != pl {
+			t.Errorf("%s: money tiles %v, Margin opens %v, Profit and loss opens %v", p.role, sees, mg, pl)
+		}
 	}
 }
 

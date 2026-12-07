@@ -283,15 +283,16 @@ var discardDraftCard = Card{
 var restoreVersionCard = Card{
 	Name: "restore_version", Title: "Bring back an old version", Part: "Store content", Kind: Confirm, Perm: auth.PermPublishRestore,
 	Does:    "Brings back an old published version of the site, or of one product or collection, as the new draft, ready to publish.",
-	When:    "Find the version with list_site_versions, or get_product or get_collection include versions (send its id). A site draft that already exists is replaced only with replace_draft true.",
+	When:    "Find the version with list_site_versions, or get_product or get_collection include versions (send its id and current_version, the record's version now). A site draft that already exists is replaced only with replace_draft true.",
 	Returns: "the new draft, and any photograph that no longer exists and was left out.",
 	Next:    "Offer publish_site, or publish for a product, to make it live.",
 	Screen:  "Site content, Versions, or the product's or collection's Versions, open the version, Restore.",
 	Input: object([]string{"kind", "version"}, map[string]any{
-		"kind":          map[string]any{"type": "string", "enum": []string{"site", "product", "collection"}, "description": "What to bring back: site, product or collection."},
-		"version":       map[string]any{"type": "integer", "minimum": 1, "description": "The version number to bring back."},
-		"id":            text("product or collection: its id.", 36),
-		"replace_draft": map[string]any{"type": "boolean", "description": "site: true to replace a draft that already exists."},
+		"kind":            map[string]any{"type": "string", "enum": []string{"site", "product", "collection"}, "description": "What to bring back: site, product or collection."},
+		"version":         map[string]any{"type": "integer", "minimum": 1, "description": "The version number to bring back."},
+		"id":              text("product or collection: its id.", 36),
+		"current_version": map[string]any{"type": "integer", "minimum": 1, "description": "product or collection: its version now, from get_product or get_collection, so a change saved since is refused, never overwritten."},
+		"replace_draft":   map[string]any{"type": "boolean", "description": "site: true to replace a draft that already exists."},
 	}),
 	Covers: []string{"POST /site/versions/{n}/restore", "GET /products/{id}", "POST /products/{id}/versions/{n}/restore", "GET /collections/{id}", "POST /collections/{id}/versions/{n}/restore"},
 	Preview: func(ctx context.Context, s *Server, args map[string]any) (string, error) {
@@ -300,7 +301,7 @@ var restoreVersionCard = Card{
 			return "", plainError("version must be a version number.")
 		}
 		if k := argString(args, "kind"); k == "product" || k == "collection" {
-			_, name, _, err := versioned(ctx, s, args)
+			name, err := versionedName(ctx, s, args)
 			if err != nil {
 				return "", err
 			}

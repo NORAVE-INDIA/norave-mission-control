@@ -1,5 +1,5 @@
 // Package dashboard is the dashboard's overview (Phase 13, step 13d): the business in a range of days, each part only
-// for the roles that may see it. Orders and pieces for orders.view, sizes running low for purchases.view, sales and
+// for the roles that may see it. Orders and pieces for orders.view (what shoppers paid with money.view), sales and
 // margin for money and costs rights (Margin's own rule). Every tile links to the page it comes from.
 package dashboard
 
@@ -28,12 +28,14 @@ type State struct {
 	Orders int    `json:"orders"`
 }
 
-// Orders is the range's paid orders and pieces, where they went, and what waits to be packed now.
+// Orders is the range's paid orders and pieces, what shoppers paid for them (money.view only, nil for the others),
+// where they went, and what waits to be packed now.
 type Orders struct {
-	Paid   int     `json:"paid"`
-	Pieces int     `json:"pieces"`
-	ToPack int     `json:"to_pack"`
-	States []State `json:"states"`
+	Paid      int     `json:"paid"`
+	Pieces    int     `json:"pieces"`
+	PaidPaise *int64  `json:"paid_paise"` // at checkout, before refunds, real orders only: the order tiles' Money in
+	ToPack    int     `json:"to_pack"`
+	States    []State `json:"states"`
 }
 
 // Day is one day's sales and what was left after the pieces.
@@ -69,7 +71,6 @@ type Overview struct {
 	From   string  `json:"from"`
 	To     string  `json:"to"`
 	Orders *Orders `json:"orders"`
-	Low    *int    `json:"low"`
 	Money  *Money  `json:"money"`
 }
 
@@ -114,6 +115,9 @@ func (s *Service) Overview(ctx context.Context, p *auth.Principal, from, to stri
 			return Overview{}, fmt.Errorf("read where the orders went: %w", err)
 		}
 		out.Orders = &Orders{Paid: int(o.Paid), Pieces: int(o.Pieces), ToPack: int(o.ToPack), States: make([]State, 0, len(states))}
+		if p.May(auth.PermMoneyView) {
+			out.Orders.PaidPaise = &o.PaidPaise
+		}
 		for _, st := range states {
 			name := gst.StateName(st.StateCode)
 			if name == "" {
@@ -121,14 +125,6 @@ func (s *Service) Overview(ctx context.Context, p *auth.Principal, from, to stri
 			}
 			out.Orders.States = append(out.Orders.States, State{Code: st.StateCode, Name: name, Orders: int(st.Orders)})
 		}
-	}
-	if p.May(auth.PermPurchasesView) {
-		rows, err := s.q.RunningLow(ctx)
-		if err != nil {
-			return Overview{}, fmt.Errorf("read the sizes running low: %w", err)
-		}
-		n := len(rows)
-		out.Low = &n
 	}
 	if margin.May(p) {
 		r, err := s.margin.Report(ctx, p, from, to, margin.Only{})

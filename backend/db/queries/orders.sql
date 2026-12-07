@@ -39,6 +39,9 @@ LEFT JOIN LATERAL (
 WHERE (sqlc.narg(status)::text IS NULL
        OR (sqlc.narg(status)::text = 'held' AND h.order_id IS NOT NULL AND cr.order_id IS NULL)
        OR (sqlc.narg(status)::text = 'cancel_requested' AND cr.order_id IS NOT NULL)
+       -- Refunded lately (D1): the dashboard's Refunds tile, so the same rule as OrdersToday's refunded count.
+       OR (sqlc.narg(status)::text = 'refunds' AND NOT o.is_test AND EXISTS (
+           SELECT 1 FROM commerce.refunds r WHERE r.order_id = o.id AND r.status = 'processed' AND r.created_at >= now() - interval '7 days'))
        OR (o.status = sqlc.narg(status)::text AND (h.order_id IS NULL OR sqlc.narg(status)::text NOT IN ('paid', 'packed'))
            AND (cr.order_id IS NULL OR sqlc.narg(status)::text <> 'paid')))
   AND (sqlc.narg(q)::text IS NULL OR o.number ILIKE '%' || sqlc.narg(q)::text || '%'

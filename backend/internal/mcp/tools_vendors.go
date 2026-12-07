@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"maps"
 	"net/http"
@@ -237,15 +236,9 @@ var uploadLicenceFileCard = Card{
 			}
 			return s.call(ctx, http.MethodPost, "/vendors/licence-files", nil, map[string]any{"content_type": kind, "size_bytes": size})
 		}
-		if _, after, ok := strings.Cut(inline, ";base64,"); ok { // a data: address as some apps write it
-			inline = after
-		}
-		data, err := base64.StdEncoding.DecodeString(inline)
+		data, err := inlineBytes(inline, "file")
 		if err != nil {
-			return nil, plainError("data_base64 is not valid base64.")
-		}
-		if len(data) > maxInlinePhoto {
-			return nil, plainError("This file is too large to send inline. Leave out data_base64 to get an upload address for it.")
+			return nil, err
 		}
 		raw, err := s.call(ctx, http.MethodPost, "/vendors/licence-files", nil, map[string]any{"content_type": kind, "size_bytes": len(data)})
 		if err != nil {

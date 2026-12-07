@@ -296,6 +296,22 @@ func TestMCPConnectAndToolsHTTP(t *testing.T) {
 		t.Fatal("a viewer does not see the team's apps")
 	}
 
+	// A copy replayed within seconds looks like a lost answer, but the pair it withdrew is kept: when that pair comes
+	// back, the refresh was copied, and the app is ended, the copy's new pair with it.
+	ca := newMCPApp(e)
+	ca.connect(owner, true)
+	real := e.form("/oauth/token", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {ca.refresh}, "client_id": {ca.clientID}})
+	mustCode(t, "the real app refreshes", real, 200, "")
+	copied := e.form("/oauth/token", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {ca.refresh}, "client_id": {ca.clientID}})
+	mustCode(t, "a copy replays the refresh at once", copied, 200, "")
+	if r := ca.rpc(real.str("access_token"), "tools/list", "", nil); r.code != 401 {
+		t.Fatalf("a withdrawn access token still works: %d", r.code)
+	}
+	mustCode(t, "the withdrawn refresh comes back", e.form("/oauth/token", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {real.str("refresh_token")}, "client_id": {ca.clientID}}), 400, "")
+	if r := ca.rpc(copied.str("access_token"), "tools/list", "", nil); r.code != 401 {
+		t.Fatalf("the copy's pair outlives a withdrawn pair coming back: %d", r.code)
+	}
+
 	// A member without a login code confirms with their password instead (owner, 7 Dec 2026).
 	finance := e.join("finance")
 	e.exec(`UPDATE admin.staff_users SET two_factor_on = false WHERE id = $1`, finance.id)

@@ -249,30 +249,39 @@ func listedName(ctx context.Context, s *Server, list, id string) (string, error)
 	return "", plainError("Nothing in the list has this id; read the list again.")
 }
 
-// versioned reads a product's or collection's name and lock version, for restore_version.
-func versioned(ctx context.Context, s *Server, args map[string]any) (path, name string, version int, err error) {
+// versionedName reads a product's or collection's name for restore_version's preview, and refuses when the
+// current_version sent is not the one now.
+func versionedName(ctx context.Context, s *Server, args map[string]any) (string, error) {
 	kind := argString(args, "kind")
 	id, err := idArg(args, "id", kind)
 	if err != nil {
-		return "", "", 0, err
+		return "", err
 	}
-	path = "/" + kind + "s/" + id
-	raw, err := s.get(ctx, path, nil)
+	raw, err := s.get(ctx, "/"+kind+"s/"+id, nil)
 	if err != nil {
-		return "", "", 0, err
+		return "", err
 	}
 	var r struct {
 		Name    string `json:"name"`
 		Version int    `json:"version"`
 	}
-	return path, r.Name, r.Version, json.Unmarshal(raw, &r)
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return "", err
+	}
+	if v, ok := intArg(args, "current_version"); !ok || v != r.Version {
+		return "", plainError(fmt.Sprintf("%s changed since it was read, or current_version is missing: read it again and send current_version %d.", r.Name, r.Version))
+	}
+	return r.Name, nil
 }
 
-// restoreRecordVersion brings back an old version of a product or collection as its draft (restore_version).
+// restoreRecordVersion brings back an old version of a product or collection as its draft (restore_version), with the
+// lock version the person read, so a change saved since the preview is refused, never overwritten.
 func restoreRecordVersion(ctx context.Context, s *Server, args map[string]any, n int) (any, error) {
-	path, _, v, err := versioned(ctx, s, args)
+	kind := argString(args, "kind")
+	id, err := idArg(args, "id", kind)
 	if err != nil {
 		return nil, err
 	}
-	return s.call(ctx, http.MethodPost, path+"/versions/"+strconv.Itoa(n)+"/restore", nil, map[string]any{"version": v})
+	v, _ := intArg(args, "current_version")
+	return s.call(ctx, http.MethodPost, "/"+kind+"s/"+id+"/versions/"+strconv.Itoa(n)+"/restore", nil, map[string]any{"version": v})
 }

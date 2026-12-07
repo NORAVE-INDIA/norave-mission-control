@@ -262,7 +262,7 @@ FROM admin.mcp_tokens t
 JOIN admin.mcp_connections c ON c.id = t.connection_id
 JOIN admin.staff_users u ON u.id = c.staff_id
 WHERE t.token_hash = $1 AND t.kind = 'access' AND t.expires_at > $2::timestamptz
-  AND c.ended_at IS NULL
+  AND t.withdrawn_at IS NULL AND c.ended_at IS NULL
 `
 
 type GetMCPAccessParams struct {
@@ -416,10 +416,10 @@ func (q *Queries) GetMCPConnection(ctx context.Context, id string) (GetMCPConnec
 }
 
 const getMCPUsedRefresh = `-- name: GetMCPUsedRefresh :one
-SELECT connection_id FROM admin.mcp_tokens WHERE token_hash = $1 AND kind = 'refresh' AND used_at IS NOT NULL
+SELECT connection_id FROM admin.mcp_tokens WHERE token_hash = $1 AND kind = 'refresh' AND (used_at IS NOT NULL OR withdrawn_at IS NOT NULL)
 `
 
-// A refresh token that was already used: coming back means it was copied, so its app is ended.
+// A refresh token that was already used or withdrawn: coming back means it was copied, so its app is ended.
 func (q *Queries) GetMCPUsedRefresh(ctx context.Context, tokenHash []byte) (string, error) {
 	row := q.db.QueryRow(ctx, getMCPUsedRefresh, tokenHash)
 	var connection_id string
@@ -521,37 +521,51 @@ func (q *Queries) MarkMCPAccessUsed(ctx context.Context, arg MarkMCPAccessUsedPa
 	return err
 }
 
+const releaseMCPConfirm = `-- name: ReleaseMCPConfirm :exec
+UPDATE admin.mcp_confirms SET used_at = NULL WHERE key_hash = $1 AND result IS NULL
+`
+
+// A confirmed change the route refused before anything changed gives its key back, so the same yes works once the
+// cause is fixed. A key whose change ran keeps its result and stays used.
+func (q *Queries) ReleaseMCPConfirm(ctx context.Context, keyHash []byte) error {
+	_, err := q.db.Exec(ctx, releaseMCPConfirm, keyHash)
+	return err
+}
+
 const replayMCPRefresh = `-- name: ReplayMCPRefresh :one
 WITH old AS (
   SELECT t.connection_id, t.used_at FROM admin.mcp_tokens t JOIN admin.mcp_connections c ON c.id = t.connection_id
-  WHERE t.token_hash = $1 AND t.kind = 'refresh' AND t.used_at > $2::timestamptz AND c.ended_at IS NULL
+  WHERE t.token_hash = $1 AND t.kind = 'refresh' AND t.used_at > $2::timestamptz
+    AND c.ended_at IS NULL AND c.client_id = $3
     AND NOT EXISTS (SELECT 1 FROM admin.mcp_tokens n WHERE n.connection_id = t.connection_id AND n.created_at >= t.used_at AND n.used_at IS NOT NULL)
 ), gone AS (
-  DELETE FROM admin.mcp_tokens n USING old
-  WHERE n.connection_id = old.connection_id AND n.created_at >= old.used_at AND n.used_at IS NULL
+  UPDATE admin.mcp_tokens n SET withdrawn_at = $4::timestamptz FROM old
+  WHERE n.connection_id = old.connection_id AND n.created_at >= old.used_at AND n.used_at IS NULL AND n.withdrawn_at IS NULL
   RETURNING n.kind
 )
-SELECT c.id AS connection_id, c.client_id FROM old JOIN admin.mcp_connections c ON c.id = old.connection_id
-WHERE (SELECT count(*) FROM gone WHERE kind = 'refresh') = 1
+SELECT old.connection_id FROM old WHERE (SELECT count(*) FROM gone WHERE kind = 'refresh') = 1
 `
 
 type ReplayMCPRefreshParams struct {
 	TokenHash []byte    `json:"token_hash"`
 	Since     time.Time `json:"since"`
+	ClientID  string    `json:"client_id"`
+	Now       time.Time `json:"now"`
 }
 
-type ReplayMCPRefreshRow struct {
-	ConnectionID string `json:"connection_id"`
-	ClientID     string `json:"client_id"`
-}
-
-// A refresh token sent again within seconds of its first use, when that answer was lost on the way: the pair it gave,
-// never used, is withdrawn and the caller gives a new one. Later, or once that pair was used, it counts as copied.
-func (q *Queries) ReplayMCPRefresh(ctx context.Context, arg ReplayMCPRefreshParams) (ReplayMCPRefreshRow, error) {
-	row := q.db.QueryRow(ctx, replayMCPRefresh, arg.TokenHash, arg.Since)
-	var i ReplayMCPRefreshRow
-	err := row.Scan(&i.ConnectionID, &i.ClientID)
-	return i, err
+// A refresh token sent again within seconds of its first use by the same app, when that answer was lost on the way:
+// the pair it gave, never used, is withdrawn and the caller gives a new one. Later, or once that pair was used, it
+// counts as copied. The withdrawn pair is kept: if it comes back, the refresh was replayed by a copy (GetMCPUsedRefresh).
+func (q *Queries) ReplayMCPRefresh(ctx context.Context, arg ReplayMCPRefreshParams) (string, error) {
+	row := q.db.QueryRow(ctx, replayMCPRefresh,
+		arg.TokenHash,
+		arg.Since,
+		arg.ClientID,
+		arg.Now,
+	)
+	var connection_id string
+	err := row.Scan(&connection_id)
+	return connection_id, err
 }
 
 const setMCPConfirmResult = `-- name: SetMCPConfirmResult :exec
@@ -730,7 +744,7 @@ func (q *Queries) UseMCPConfirm(ctx context.Context, arg UseMCPConfirmParams) (i
 const useMCPRefresh = `-- name: UseMCPRefresh :one
 UPDATE admin.mcp_tokens t SET used_at = $1::timestamptz
 FROM admin.mcp_connections c
-WHERE t.token_hash = $2 AND t.kind = 'refresh' AND t.used_at IS NULL
+WHERE t.token_hash = $2 AND t.kind = 'refresh' AND t.used_at IS NULL AND t.withdrawn_at IS NULL
   AND t.expires_at > $1::timestamptz AND c.id = t.connection_id AND c.ended_at IS NULL
 RETURNING c.id AS connection_id, c.client_id, c.staff_id
 `

@@ -281,6 +281,10 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, p Patch) (
 			return fmt.Errorf("update lead: %w", err)
 		}
 		if n == 0 {
+			// Deleted since it was read, or the added note would pass the limit: say which.
+			if _, err := q.GetLead(ctx, id); errors.Is(err, pgx.ErrNoRows) {
+				return notFound()
+			}
 			return &httpapi.Problem{Status: http.StatusUnprocessableEntity, Code: "VALIDATION", Message: "Please check the notes.",
 				Fields: map[string]string{"notes": "With this note the notes would pass 2,000 letters. Shorten them first."}}
 		}

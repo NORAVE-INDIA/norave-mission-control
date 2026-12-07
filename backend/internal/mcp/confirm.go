@@ -100,8 +100,10 @@ func (s *Server) confirmed(ctx context.Context, card Card, req *sdk.CallToolRequ
 		}
 		return nil, errKeySpent
 	}
-	out, err := card.Run(ctx, s, args)
+	run, changed := watchChanges(ctx)
+	out, err := card.Run(run, s, args)
 	if err != nil {
+		s.giveBack(ctx, card, hash, changed, err)
 		return nil, err
 	}
 	if b, err := json.Marshal(out); err == nil {

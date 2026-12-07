@@ -76,7 +76,7 @@ describe("LiveUpdates", () => {
     expect(ws.url).toBe("wss://mc.example/live");
     act(() => ws.open());
     act(() => ws.onmessage?.({ data: '{"topic":"orders","ref":"NRV-1002"}' }));
-    expect(invalidated).toEqual(["orders", "news", "batches", "people", "finance/invoices", "delivery"]);
+    expect(invalidated).toEqual(["orders", "news", "batches", "people", "finance/invoices", "delivery", "dashboard"]);
     invalidated = [];
     act(() => void vi.advanceTimersByTime(10 * 60_000));
     expect(invalidated).toEqual([]);

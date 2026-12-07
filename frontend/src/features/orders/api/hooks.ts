@@ -23,7 +23,7 @@ export function useOrderCounts() {
   return useQuery({ queryKey: orderKeys.counts(), queryFn: ({ signal }) => apiGet("/v1/orders/counts", countsSchema, signal) });
 }
 
-/** The dashboard's order tiles: today's orders and money, the queue, late, long on the road and refunds. */
+/** Today's orders and money, the queue, late, long on the road and refunds: Needs you and the Sales card's refunds line. */
 export function useOrdersToday(enabled: boolean) {
   return useQuery({ queryKey: orderKeys.today(), queryFn: ({ signal }) => apiGet("/v1/orders/today", todaySchema, signal), enabled });
 }
