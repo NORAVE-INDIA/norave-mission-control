@@ -126,7 +126,9 @@ func TestMCPPurchasesHTTP(t *testing.T) {
 	refused(fa, "remove_licence", map[string]any{"vendor_id": vid, "id": lic, "version": ver("vendor_licences", lic) - 1}, "Someone saved this since")
 
 	// A draft order, changed, sent, part received, more than ordered only when said, then closed short.
-	line := func(v string, n, paise int) map[string]any { return map[string]any{"variant_id": v, "quantity": n, "price_paise": paise} }
+	line := func(v string, n, paise int) map[string]any {
+		return map[string]any{"variant_id": v, "quantity": n, "price_paise": paise}
+	}
 	draft := yes(fa, "save_purchase_order", map[string]any{"fields": map[string]any{"vendor_id": vid, "expected_on": c.day(10),
 		"lines": []any{line(ids[0], 10, 40000), line(ids[1], 5, 40000)}}}, "2 sizes, 15 pieces, ₹6,000 before GST")
 	po := between(draft, `"id":"`, `"`)
@@ -139,7 +141,9 @@ func TestMCPPurchasesHTTP(t *testing.T) {
 	refused(fa, "set_purchase_order_state", map[string]any{"id": po, "version": ver("purchase_orders", po), "action": "order"}, "already sent")
 	refused(fa, "save_purchase_order", map[string]any{"id": po, "version": ver("purchase_orders", po), "fields": map[string]any{"note": "x"}}, "no longer changes")
 	refused(fa, "receive_purchase_order", map[string]any{"id": po, "lines": []any{map[string]any{"variant_id": ids[0], "quantity": 4}}}, "Only owners, admins and operations")
-	stock := func(v string) int { return e.queryInt(`SELECT stock_on_hand FROM catalog.variants WHERE id = $1::uuid`, v) }
+	stock := func(v string) int {
+		return e.queryInt(`SELECT stock_on_hand FROM catalog.variants WHERE id = $1::uuid`, v)
+	}
 	before := stock(ids[0])
 	yes(opa, "receive_purchase_order", map[string]any{"id": po, "lines": []any{map[string]any{"variant_id": ids[0], "quantity": 4}}}, "Bring into stock on PO-")
 	if stock(ids[0]) != before+4 {
