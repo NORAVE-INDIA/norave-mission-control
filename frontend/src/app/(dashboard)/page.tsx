@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import { Unfold } from "@/components/brand/unfold";
-import { BarcodesTile } from "@/features/barcodes/components/barcodes-tile";
 import { BusinessOverview } from "@/features/dashboard/components/business-overview";
 import { DashboardPlate } from "@/features/dashboard/components/dashboard-plate";
 import { NeedsYou } from "@/features/dashboard/components/needs-you";
-import { RunningLowTile } from "@/features/finance/components/running-low-tile";
-import { AccountsCard } from "@/features/people/components/accounts-card";
-import { SystemOverview } from "@/features/system/components/system-overview";
+import { StockCard } from "@/features/dashboard/components/stock-card";
+import { TeamActivity } from "@/features/dashboard/components/team-activity";
+import { SystemLine } from "@/features/system/components/system-line";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -17,17 +16,19 @@ export default function DashboardPage() {
       {/* Now: what waits on this person (D2). Its counts are not repeated below. */}
       <NeedsYou />
       <Unfold>
-        {/* These days: one range for every number under it (D3). */}
+        {/* These days: one range for every number under it (D3, D4). */}
         <BusinessOverview />
-        <h2 className="mb-3 font-display text-lg text-foreground">Stock and people</h2>
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
-          <AccountsCard />
-          <RunningLowTile />
-          <BarcodesTile />
-        </div>
       </Unfold>
       <Unfold>
-        <SystemOverview />
+        {/* Right now: supply, the team and the system, whatever days are picked above (D5). */}
+        <h2 className="mb-3 font-display text-lg text-foreground">Right now</h2>
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <StockCard />
+          <TeamActivity />
+        </div>
+        <div className="mt-4">
+          <SystemLine />
+        </div>
       </Unfold>
     </>
   );
