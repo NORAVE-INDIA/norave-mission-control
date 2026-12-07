@@ -7,6 +7,7 @@ import type { JobRow, JobsReport } from "../api/jobs";
 export const EVERY_WORDS: Record<JobRow["every"], string> = {
   tick: "Every 30 minutes",
   day: "Once a day, after 3 AM",
+  backup: "Every three days at 2 AM, on the live database",
 };
 
 /** How long a run took, in plain words. */

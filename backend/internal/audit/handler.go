@@ -45,6 +45,8 @@ type Item struct {
 	Before     json.RawMessage `json:"before"`
 	After      json.RawMessage `json:"after"`
 	IP         string          `json:"ip"`
+	// Via is the app a change came through, for example "Claude Code"; empty for the screens.
+	Via string `json:"via"`
 }
 
 // ListResponse is the body of GET /v1/audit.
@@ -172,7 +174,7 @@ func list(q Lister) http.HandlerFunc {
 		for _, row := range rows {
 			items = append(items, Item{
 				ID: row.ID, CreatedAt: row.CreatedAt.UTC(), ActorLabel: row.ActorLabel, Action: row.Action,
-				Entity: row.Entity, EntityID: row.EntityID, Before: rawOrNull(row.Before), After: rawOrNull(row.After), IP: row.Ip,
+				Entity: row.Entity, EntityID: row.EntityID, Before: rawOrNull(row.Before), After: rawOrNull(row.After), IP: row.Ip, Via: row.Via,
 			})
 		}
 		httpapi.JSON(w, http.StatusOK, ListResponse{Items: items, Total: total, Page: lq.Page, Size: lq.Size})

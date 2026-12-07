@@ -62,11 +62,11 @@ func (q *Queries) CountAuditLog(ctx context.Context, arg CountAuditLogParams) (i
 }
 
 const insertAuditLog = `-- name: InsertAuditLog :exec
-INSERT INTO admin.audit_log (actor_id, actor_label, action, entity, entity_id, before, after, ip, request_id)
+INSERT INTO admin.audit_log (actor_id, actor_label, action, entity, entity_id, before, after, ip, request_id, via)
 VALUES (
   $1, $2, $3, $4,
   NULLIF($5::text, ''), $6, $7,
-  NULLIF($8::text, '')::inet, NULLIF($9::text, '')
+  NULLIF($8::text, '')::inet, NULLIF($9::text, ''), NULLIF($10::text, '')
 )
 `
 
@@ -80,6 +80,7 @@ type InsertAuditLogParams struct {
 	After      []byte  `json:"after"`
 	Ip         string  `json:"ip"`
 	RequestID  string  `json:"request_id"`
+	Via        string  `json:"via"`
 }
 
 func (q *Queries) InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error {
@@ -93,13 +94,14 @@ func (q *Queries) InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) 
 		arg.After,
 		arg.Ip,
 		arg.RequestID,
+		arg.Via,
 	)
 	return err
 }
 
 const listAuditLog = `-- name: ListAuditLog :many
 SELECT id, created_at, actor_label, action, entity, COALESCE(entity_id, '')::text AS entity_id,
-       before, after, COALESCE(host(ip), '')::text AS ip
+       before, after, COALESCE(host(ip), '')::text AS ip, COALESCE(via, '')::text AS via
 FROM admin.audit_log
 WHERE ($1::uuid IS NULL OR actor_id = $1::uuid)
   AND ($2::text IS NULL OR actor_label ILIKE '%' || $2::text || '%')
@@ -132,6 +134,7 @@ type ListAuditLogRow struct {
 	Before     []byte    `json:"before"`
 	After      []byte    `json:"after"`
 	Ip         string    `json:"ip"`
+	Via        string    `json:"via"`
 }
 
 func (q *Queries) ListAuditLog(ctx context.Context, arg ListAuditLogParams) ([]ListAuditLogRow, error) {
@@ -162,6 +165,7 @@ func (q *Queries) ListAuditLog(ctx context.Context, arg ListAuditLogParams) ([]L
 			&i.Before,
 			&i.After,
 			&i.Ip,
+			&i.Via,
 		); err != nil {
 			return nil, err
 		}

@@ -66,6 +66,8 @@ type ask struct {
 	allExpenses bool
 	// scheduled is true where a scheduler starts the worker's tick (staging and production), for scheduler_stopped.
 	scheduled bool
+	// backups is true where the database backup runs (production), for a backup gone missing (14d).
+	backups bool
 }
 
 // kinds is the registry: every feature that creates something the team should notice adds its kind here (the
@@ -340,7 +342,7 @@ var kinds = []kind{
 	{name: "settlement_mismatch", perm: auth.PermMoneyView, tab: "/payouts", loud: true, read: settlementMismatch},
 	// Phase 13a1: a worker job failed, one item per job per day, on its row of System's Jobs card. Loud for the jobs
 	// that touch money or the backups, quiet for clean ups (loudness is per kind, hence two). Owners and admins.
-	{name: "job_failed", perm: auth.PermAuditView, tab: "/system", part: "jobs", loud: true, read: jobsFailed("job_failed", true)},
+	{name: "job_failed", perm: auth.PermAuditView, tab: "/system", part: "jobs", loud: true, read: withBackupMissing(jobsFailed("job_failed", true))},
 	{name: "job_failed_quiet", perm: auth.PermAuditView, tab: "/system", part: "jobs", read: jobsFailed("job_failed_quiet", false)},
 	// No tick for over an hour where a scheduler is expected: worked out on read, as a stopped worker cannot say so.
 	{name: "scheduler_stopped", perm: auth.PermAuditView, tab: "/system", part: "jobs", loud: true, read: schedulerStopped},
@@ -359,6 +361,34 @@ func jobsFailed(name string, loud bool) func(ctx context.Context, q *dbq.Queries
 			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
 		}
 		return out, err
+	}
+}
+
+// withBackupMissing adds to the loud failed jobs a backup that has not run for four days (14d): a run that died
+// before it could write its row cannot say so, so it is worked out on read, like a stopped scheduler. One item per
+// stop, keyed by the last run, so a new stop after backups came back is news again.
+func withBackupMissing(read func(context.Context, *dbq.Queries, ask) ([]Item, error)) func(context.Context, *dbq.Queries, ask) ([]Item, error) {
+	return func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		out, err := read(ctx, q, a)
+		if err != nil || !a.backups {
+			return out, err
+		}
+		last, err := system.LastBackup(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		missing := system.BackupMissing(true, last, a.now)
+		at := missing.Add(system.BackupMissingAfter)
+		if missing.IsZero() || at.Before(a.since) {
+			return out, nil
+		}
+		key := "backup-missing-" + missing.UTC().Format("200601021504")
+		seen, err := q.NewsSeenOf(ctx, dbq.NewsSeenOfParams{StaffID: a.staffID, Kind: "job_failed", ItemKeys: []string{key}})
+		if err != nil || len(seen) > 0 {
+			return out, err
+		}
+		when := missing.In(ist).Format("2 Jan")
+		return append(out, Item{Key: key, Row: system.BackupJob, Line: "No backup has run since " + when, At: at}), nil
 	}
 }
 
@@ -452,10 +482,14 @@ type Service struct {
 	withTest  bool
 	now       func() time.Time
 	scheduled bool
+	backups   bool
 }
 
 // WithScheduler says a scheduler starts the worker's tick here (staging and production), so a stopped one is news.
 func (s *Service) WithScheduler(on bool) *Service { s.scheduled = on; return s }
+
+// WithBackups says the database backup runs against this database (production), for a backup gone missing (14d).
+func (s *Service) WithBackups(on bool) *Service { s.backups = on; return s }
 
 // NewService answers news from the database. withTest counts test orders, everywhere but production, so the dots
 // can be checked before a real order exists.
@@ -481,7 +515,7 @@ func (s *Service) Feed(ctx context.Context, p Person) (Feed, error) {
 		return Feed{}, err
 	}
 	out := Feed{Items: []Item{}, Looked: map[string]time.Time{}}
-	a := ask{staffID: p.StaffID, since: since, withTest: s.withTest, now: s.now(), allExpenses: auth.Can(p.Role, auth.PermExpensesManage), scheduled: s.scheduled}
+	a := ask{staffID: p.StaffID, since: since, withTest: s.withTest, now: s.now(), allExpenses: auth.Can(p.Role, auth.PermExpensesManage), scheduled: s.scheduled, backups: s.backups}
 	for _, k := range kinds {
 		if !auth.Allowed(p.Role, p.Partner, k.perm) {
 			continue

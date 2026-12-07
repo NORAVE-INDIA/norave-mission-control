@@ -344,6 +344,20 @@ func WithIP(ctx context.Context, ip string) context.Context {
 	return context.WithValue(ctx, ctxKey{}, ip)
 }
 
+type viaKey struct{}
+
+// WithVia names the app a change came through (an MCP connection such as "Claude Code"), so every audit row written
+// for that call says so. The screens leave it empty.
+func WithVia(ctx context.Context, app string) context.Context {
+	return context.WithValue(ctx, viaKey{}, app)
+}
+
+// ViaFrom is the app a change came through, or "" for the screens.
+func ViaFrom(ctx context.Context) string {
+	app, _ := ctx.Value(viaKey{}).(string)
+	return app
+}
+
 // ipFrom returns the address on ctx, or "" (stored as NULL) when there is none
 // or it is not an IP address, so the audit insert can never fail on it.
 func ipFrom(ctx context.Context) string {
@@ -383,7 +397,7 @@ func Record(ctx context.Context, q Recorder, e Entry) error {
 	}
 	p := dbq.InsertAuditLogParams{
 		ActorLabel: cleanText(e.ActorLabel), Action: e.Action, Entity: e.Entity, EntityID: cleanText(e.EntityID),
-		Before: before, After: after, Ip: ipFrom(ctx), RequestID: logging.RequestID(ctx),
+		Before: before, After: after, Ip: ipFrom(ctx), RequestID: logging.RequestID(ctx), Via: cleanText(ViaFrom(ctx)),
 	}
 	if e.ActorID != "" {
 		id := e.ActorID

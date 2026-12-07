@@ -37,7 +37,10 @@ export const AuditRow = memo(function AuditRow({ item }: { item: AuditItem }) {
           {Number.isNaN(when.getTime()) ? "Unknown time" : formatDateTime(when)}
         </time>
         <p className="truncate text-sm font-medium text-foreground">{item.actor_label}</p>
-        <p className="min-w-0 text-sm text-foreground">{describeAudit(item)}</p>
+        <p className="min-w-0 text-sm text-foreground">
+          {describeAudit(item)}
+          {item.via ? <span className="text-muted-foreground"> through {item.via}</span> : null}
+        </p>
         {expandable ? (
           <button
             type="button"

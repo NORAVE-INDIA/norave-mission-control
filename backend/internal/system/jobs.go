@@ -13,7 +13,29 @@ const (
 	EveryTick Every = "tick"
 	// EveryDay is the first tick after 3 AM IST.
 	EveryDay Every = "day"
+	// EveryBackup is the database backup's own schedule on GitHub (14d): 2 AM IST on the 2nd, 5th, 8th and every third
+	// day to the 29th (20:30 UTC the day before). The worker never runs it; the backup writes its own row.
+	EveryBackup Every = "backup"
 )
+
+// BackupJob is the database backup's name in the job runs log, and BackupMissingAfter how long without any backup
+// run (a run that died before it could write) before it counts as missing: one missed run and a day.
+const (
+	BackupJob          = "backup"
+	BackupMissingAfter = 4 * 24 * time.Hour
+)
+
+// BackupMissing is when the last backup ran, when that is longer ago than BackupMissingAfter where backups are
+// expected (production); zero otherwise.
+//
+// shortcut: a production with no backup row at all is not counted (nothing to count from), as before the first
+// backup after 14d's release; once one has run, a stop is caught.
+func BackupMissing(expected bool, last, now time.Time) time.Time {
+	if !expected || last.IsZero() || now.Sub(last) <= BackupMissingAfter {
+		return time.Time{}
+	}
+	return last
+}
 
 // Job is one worker job as System shows it (Phase 13a1).
 type Job struct {
@@ -61,9 +83,10 @@ var Jobs = []Job{
 	// Razorpay's payouts and their rows, this month and last (Phase 10). Last, so a slow Razorpay never holds up prices
 	// or the calls to the store.
 	{Name: "razorpay_settlements", Title: "Read Razorpay payouts", Every: EveryTick, Loud: true},
-	// orphan_check is not listed: the backup runs it with a read only database user, so its runs cannot be recorded
-	// (13a1 review). It joins once the backup reads production and the owner decides on that user writing this one
-	// table.
+	// The database backup (14d) runs on GitHub, not in the tick; its read only login may add only its own row, through
+	// admin.note_backup (00085, owner's choice 7 Dec 2026). Loud: a lost backup is lost data.
+	{Name: BackupJob, Title: "Back up the database", Every: EveryBackup, Loud: true},
+	// orphan_check is not listed: the backup runs it with that read only login, which may write nothing else.
 }
 
 // LoudJobs are the names of the loud jobs, for the news query.
@@ -116,6 +139,15 @@ func NextRun(e Every, lastTick, now time.Time) time.Time {
 			next = next.AddDate(0, 0, 1)
 		}
 		return next
+	case EveryBackup:
+		// The backup workflow's cron: 20:30 UTC on the 1st, 4th, 7th and every third day to the 28th.
+		u := now.UTC()
+		for d := 0; d < 40; d++ {
+			day := time.Date(u.Year(), u.Month(), u.Day(), 20, 30, 0, 0, time.UTC).AddDate(0, 0, d)
+			if day.After(u) && day.Day() <= 28 && (day.Day()-1)%3 == 0 {
+				return day
+			}
+		}
 	}
 	return time.Time{}
 }
