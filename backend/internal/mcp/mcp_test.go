@@ -321,7 +321,7 @@ func TestMayLinesAreShort(t *testing.T) {
 	s := &Server{cards: allCards()}
 	owner := &auth.Principal{Role: auth.RoleOwner}
 	got := strings.Join(s.mayLines(owner, true), " | ")
-	if got != "Edits: Store content, Catalog, Photos, Stock | Reads: Search, Store content, Catalog, Amazon, Photos, Stock, Orders" {
+	if got != "Edits: Store content, Catalog, Photos, Stock, Orders | Reads: Search, Store content, Catalog, Amazon, Photos, Stock, Orders" {
 		t.Errorf("owner, look and change: %q", got)
 	}
 	if got := strings.Join(s.mayLines(owner, false), " | "); got != "Reads: Search, Store content, Catalog, Amazon, Photos, Stock, Orders" {
@@ -420,4 +420,14 @@ func TestShopperWordsAreOutsideWords(t *testing.T) {
 		t.Fatal("an empty note was quoted")
 	}
 	shopperWords(map[string]any{"address": nil}) // an order without contact has no address
+}
+
+// A parcel delivered today is today in IST: at 1:30 AM IST the server's UTC clock is still on the day before.
+func TestPastOrTodayIsIST(t *testing.T) {
+	now := time.Date(2026, 12, 7, 20, 0, 0, 0, time.UTC) // 8 Dec 2026, 1:30 AM IST
+	for day, want := range map[string]bool{"2026-12-08": true, "2026-12-07": true, "2026-12-09": false, "8 Dec": false} {
+		if got := pastOrToday(day, now); got != want {
+			t.Errorf("pastOrToday(%q) = %v, want %v", day, got, want)
+		}
+	}
 }

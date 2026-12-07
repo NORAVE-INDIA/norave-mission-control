@@ -46,8 +46,8 @@ type BoxInfo struct {
 	PhotoAt  *time.Time `json:"photo_at"`
 }
 
-// check answers the fields to fix, or nil.
-func (p Box) check() error {
+// Check answers the fields to fix, or nil; the chat tools check a box with it before the person is asked.
+func (p Box) Check() error {
 	bad := map[string]string{}
 	if p.WeightG < 1 || p.WeightG > maxWeightG {
 		bad["box.weight_g"] = "Weigh the packed box, 1 to " + strconv.Itoa(maxWeightG) + " grams."
@@ -119,7 +119,7 @@ var boxSteps = map[string]bool{"packed": true, "shipped": true, "delivered": tru
 
 // SetBox corrects the box of an order already packed, audited.
 func (s *Service) SetBox(ctx context.Context, a Actor, id string, p Box) error {
-	if err := p.check(); err != nil {
+	if err := p.Check(); err != nil {
 		return err
 	}
 	if !uuidRe.MatchString(id) {
