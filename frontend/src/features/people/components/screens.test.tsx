@@ -45,6 +45,7 @@ beforeEach(() => {
   role = "owner";
   query = "";
   replace.mockReset();
+  window.history.replaceState(null, "", "/people");
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -121,7 +122,7 @@ describe("People", () => {
     query = "page=3";
     stubApi([listsRoute, (url) => (url.includes("/v1/people?") ? [200, { people: url.includes("page=3") ? [] : [masked()], total: 25 }] : undefined)]);
     show(<PeopleView />);
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/people?page=2", { scroll: false }));
+    await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/people?page=2"));
     expect(screen.queryByText("Nobody is here yet")).not.toBeInTheDocument();
   });
 

@@ -74,9 +74,9 @@ export function BarList({ label, items, selected, onSelect, className }: Props) 
 }
 
 /** The bars while they load, in the same shape. */
-export function BarListSkeleton({ rows = 4 }: { rows?: number }) {
+export function BarListSkeleton({ rows = 4, className }: { rows?: number; className?: string }) {
   return (
-    <ul aria-hidden className="grid gap-x-8 gap-y-1 md:grid-cols-2">
+    <ul aria-hidden className={cn("grid gap-x-8 gap-y-1 md:grid-cols-2", className)}>
       {Array.from({ length: rows }, (_, i) => (
         <li key={i} className="grid min-h-11 gap-1.5 py-1.5">
           <Skeleton className={cn("h-4", skeletonWidth(i))} />

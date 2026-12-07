@@ -25,10 +25,10 @@ var rangeInput = map[string]any{
 
 var dashboardCard = Card{
 	Name: "dashboard", Title: "Read the dashboard", Part: "Dashboard", Kind: Read, Perm: auth.PermDashboardView,
-	Does:    "Reads the dashboard: the business for a range of days and today's tiles.",
-	When:    "For how the business is doing: paid orders, pieces, where they went, sizes running low, sales and margin, and today's orders, open complaints, accounts, visitors and sizes without a barcode. Left out, the range is this month, like the screen. analytics goes deeper into visits.",
-	Returns: "overview for the range and today's tiles; each part only for roles that may see it on the screen (money only with money rights).",
-	Next:    "analytics, list_orders, get_complaints.",
+	Does:    "Reads the dashboard: the business for a range of days, and what stands right now.",
+	When:    "For how the business is doing: for the range, paid orders, pieces, where they went, sales and margin; right now, orders waiting, open complaints, accounts, who is on the store, sizes running low and sizes without a barcode. Left out, the range is this month, like the screen. analytics goes deeper into visits, get_batches into the batches and get_audit into the team's changes the screen lists.",
+	Returns: "overview for the range, and today with what stands right now; each part only for roles that may see it on the screen (money only with money rights).",
+	Next:    "analytics, get_batches, get_audit, get_system, list_orders, get_complaints.",
 	Screen:  "Dashboard.",
 	Input:   object(nil, rangeInput),
 	Covers:  []string{"GET /dashboard/overview", "GET /orders/today", "GET /complaints/counts", "GET /people/accounts", "GET /analytics/today", "GET /barcodes", "GET /purchase-orders/running-low"},

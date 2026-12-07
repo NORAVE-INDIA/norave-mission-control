@@ -46,10 +46,13 @@ export function TopBar() {
           href={env.NEXT_PUBLIC_STORE_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center gap-1.5 px-2 text-sm text-muted-foreground hover:text-foreground md:min-h-9"
+          aria-label="View store"
+          className="inline-flex min-h-11 items-center gap-1.5 px-2 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground md:min-h-9"
         >
-          View store
-          <ArrowUpRight aria-hidden className="size-4" strokeWidth={1.5} />
+          {/* The narrowest phones have room for one word. */}
+          <span className="min-[380px]:hidden">Store</span>
+          <span className="hidden min-[380px]:inline">View store</span>
+          <ArrowUpRight aria-hidden className="hidden size-4 sm:block" strokeWidth={1.5} />
         </a>
         <ThemeSwitch className="hidden sm:inline-flex" />
         <UserMenu />
