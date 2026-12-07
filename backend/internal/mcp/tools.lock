@@ -52,12 +52,14 @@ get_order_alerts:
 get_partners: 
 get_people: 
 get_product: id
+get_purchase_orders: 
 get_rails: 
 get_seller: 
 get_share_links: 
 get_site: part
 get_size_charts: 
 get_sub_brands: 
+get_vendors: 
 get_visit: id
 gst_returns: 
 hold_order: id,reason
@@ -88,8 +90,10 @@ preview_invoice: fields
 publish: id,kind,version
 publish_site: 
 read_bill: bill_id
+receive_purchase_order: id,lines
 receive_stock: items,product_id
 release_order: id
+remove_licence: id,vendor_id,version
 reorder: ids,kind
 restore_deleted: id,kind
 restore_version: kind,version
@@ -99,13 +103,16 @@ save_discount: discount
 save_expense: fields
 save_invoice_draft: fields
 save_lead: 
+save_licence: fields,vendor_id
 save_look: 
 save_page: slug
+save_purchase_order: fields
 save_recurring_expense: fields
 save_settlement: amount_paise,from_id,paid_on,payment_mode,to_id
 save_share_link: 
 save_size_chart: chart
 save_sub_brand: name
+save_vendor: fields
 schedule_price: kind,price_rupees,product_id,size_ids
 scrape_leads: action
 search: query
@@ -118,6 +125,7 @@ set_cost: cost_paise,product_id
 set_discount_active: active,id
 set_look_pins: id,pins
 set_order_alerts: on
+set_purchase_order_state: action,id,version
 set_recurring_state: action,id,version
 set_share_link_active: active,id
 set_size_selling: id,sell,size_id
@@ -136,6 +144,8 @@ update_site: part,value
 update_sizes: action,id
 update_trending: action
 upload_bill: content_type
+upload_licence_file: content_type
 upload_photo: 
+vendor_from_lead: lead_id
 whats_new: 
 whoami: 

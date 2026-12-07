@@ -196,14 +196,9 @@ func expenseForm(ctx context.Context, s *Server, args map[string]any) (string, e
 			return "", expenses.Input{}, head, err
 		}
 		maps.Copy(merged, fields)
-		v, ok := intArg(args, "version")
-		if !ok {
-			return "", expenses.Input{}, head, plainError("Send version, the one get_expenses one gave, so a change made since is not overwritten.")
+		if merged["version"], err = versionOf(args, head.Version, "get_expenses one"); err != nil {
+			return "", expenses.Input{}, head, err
 		}
-		if v != head.Version {
-			return "", expenses.Input{}, head, errChangedSince
-		}
-		merged["version"] = v
 	}
 	merged["confirm_duplicate"] = args["same_bill_again"] == true
 	in, err := strictForm[expenses.Input](merged, "expense form")
