@@ -197,7 +197,6 @@ function ConnectCard({ info, request, here }: { info: ConnectCheck; request: Rec
           </motion.ul>
         </AnimatePresence>
         <p className="text-muted-foreground">{info.never}</p>
-        <p className="text-muted-foreground">Sends you back to {info.sends_back_to}.</p>
       </Part>
 
       <Part>
