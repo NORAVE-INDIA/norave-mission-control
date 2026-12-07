@@ -39,6 +39,11 @@ export function securityHeaders(dev: boolean, apiURL?: string): { key: string; v
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
     // The camera only for Mission Control itself, to scan barcodes (S17b). Microphone and location stay off.
     { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
+    // Site isolation (Phase 18 close, ZAP): a tab another site opens cannot reach back into Mission Control, and no
+    // other site may load its files. The embedder policy is left off: it would block the robot check's frame and the
+    // photo store's pictures.
+    { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+    { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
   ];
   if (!dev) headers.push({ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" });
   return headers;
