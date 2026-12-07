@@ -96,6 +96,10 @@ func whoMay(perms ...auth.Permission) string {
 	case 0:
 		return "Partners only."
 	}
+	// A partner's own rights (adding expenses, seeing vendors) count whatever their role.
+	if slices.ContainsFunc(perms, func(p auth.Permission) bool { return auth.Allowed("", true, p) }) {
+		who = append(who, "every partner")
+	}
 	s := who[0]
 	if len(who) > 1 {
 		s = strings.Join(who[:len(who)-1], ", ") + " and " + who[len(who)-1]
@@ -134,7 +138,7 @@ func (c Card) tool() *sdk.Tool {
 	if input == nil {
 		input = map[string]any{"type": "object", "properties": map[string]any{}}
 	}
-	if c.Kind == Confirm {
+	if c.Kind == Confirm || c.Kind == Approval { // an approved step is sent again with its confirm_key
 		input = withConfirmKey(input)
 	}
 	return &sdk.Tool{Name: c.Name, Title: c.Title, Description: c.Description(), InputSchema: input, Annotations: ann}
@@ -152,7 +156,7 @@ func withConfirmKey(in map[string]any) map[string]any {
 			props[k] = v
 		}
 	}
-	props[confirmKeyArg] = map[string]any{"type": "string", "maxLength": 128, "description": "Leave out the first time. After the person says yes to the preview, send back the confirm_key the preview gave, with the same other inputs."}
+	props[confirmKeyArg] = map[string]any{"type": "string", "maxLength": 128, "description": "Leave out the first time. Once the person said yes to the preview, or approved on the page, send back the confirm_key the first answer gave, with the same other inputs."}
 	out["properties"] = props
 	return out
 }

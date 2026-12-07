@@ -34,7 +34,7 @@ VALUES (sqlc.arg(token_hash), sqlc.arg(connection_id), sqlc.arg(kind), sqlc.arg(
 
 -- name: GetMCPAccess :one
 -- The person and connection behind a live access token, read fresh on every call: role and partner never stale.
-SELECT c.id AS connection_id, c.client_id, c.app_name, c.can_change, c.tools_fingerprint, c.last_used_at, t.expires_at,
+SELECT c.id AS connection_id, c.client_id, c.app_name, c.can_change, c.tools_fingerprint, c.last_used_at, t.expires_at, t.used_at AS token_used_at,
        u.id AS staff_id, u.full_name, u.email, u.role, u.status, u.two_factor_on,
        EXISTS (SELECT 1 FROM finance.partners p WHERE p.staff_user_id = u.id AND p.active)::bool AS partner
 FROM admin.mcp_tokens t
@@ -42,6 +42,10 @@ JOIN admin.mcp_connections c ON c.id = t.connection_id
 JOIN admin.staff_users u ON u.id = c.staff_id
 WHERE t.token_hash = sqlc.arg(token_hash) AND t.kind = 'access' AND t.expires_at > sqlc.arg(now)::timestamptz
   AND c.ended_at IS NULL;
+
+-- name: MarkMCPAccessUsed :exec
+-- An access token's first use, once: a refresh sent again after it is a copy, never a lost answer (ReplayMCPRefresh).
+UPDATE admin.mcp_tokens SET used_at = sqlc.arg(now)::timestamptz WHERE token_hash = sqlc.arg(token_hash) AND used_at IS NULL;
 
 -- name: UseMCPRefresh :one
 -- A refresh token works once; the caller gives the app a new pair.
@@ -51,6 +55,21 @@ WHERE t.token_hash = sqlc.arg(token_hash) AND t.kind = 'refresh' AND t.used_at I
   AND t.expires_at > sqlc.arg(now)::timestamptz AND c.id = t.connection_id AND c.ended_at IS NULL
 RETURNING c.id AS connection_id, c.client_id, c.staff_id;
 
+-- name: ReplayMCPRefresh :one
+-- A refresh token sent again within seconds of its first use, when that answer was lost on the way: the pair it gave,
+-- never used, is withdrawn and the caller gives a new one. Later, or once that pair was used, it counts as copied.
+WITH old AS (
+  SELECT t.connection_id, t.used_at FROM admin.mcp_tokens t JOIN admin.mcp_connections c ON c.id = t.connection_id
+  WHERE t.token_hash = sqlc.arg(token_hash) AND t.kind = 'refresh' AND t.used_at > sqlc.arg(since)::timestamptz AND c.ended_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM admin.mcp_tokens n WHERE n.connection_id = t.connection_id AND n.created_at >= t.used_at AND n.used_at IS NOT NULL)
+), gone AS (
+  DELETE FROM admin.mcp_tokens n USING old
+  WHERE n.connection_id = old.connection_id AND n.created_at >= old.used_at AND n.used_at IS NULL
+  RETURNING n.kind
+)
+SELECT c.id AS connection_id, c.client_id FROM old JOIN admin.mcp_connections c ON c.id = old.connection_id
+WHERE (SELECT count(*) FROM gone WHERE kind = 'refresh') = 1;
+
 -- name: GetMCPUsedRefresh :one
 -- A refresh token that was already used: coming back means it was copied, so its app is ended.
 SELECT connection_id FROM admin.mcp_tokens WHERE token_hash = $1 AND kind = 'refresh' AND used_at IS NOT NULL;
@@ -58,10 +77,6 @@ SELECT connection_id FROM admin.mcp_tokens WHERE token_hash = $1 AND kind = 'ref
 -- name: EndMCPConnection :execrows
 UPDATE admin.mcp_connections SET ended_at = sqlc.arg(now)::timestamptz, end_reason = sqlc.arg(reason)::text
 WHERE id = sqlc.arg(id) AND ended_at IS NULL;
-
--- name: EndMCPConnectionsOfStaff :execrows
-UPDATE admin.mcp_connections SET ended_at = sqlc.arg(now)::timestamptz, end_reason = sqlc.arg(reason)::text
-WHERE staff_id = sqlc.arg(staff_id) AND ended_at IS NULL;
 
 -- name: TouchMCPConnection :exec
 -- Writes at most once a minute per connection.
@@ -82,6 +97,12 @@ LIMIT 200;
 
 -- name: GetMCPConnection :one
 SELECT id, staff_id, app_name, can_change, ended_at FROM admin.mcp_connections WHERE id = $1;
+
+-- name: ExpireLapsedMCPConnections :execrows
+-- The daily clean up: a connection whose last refresh token has run out is over, so Connected apps stops listing it.
+UPDATE admin.mcp_connections c SET ended_at = sqlc.arg(now)::timestamptz, end_reason = 'expired'
+WHERE c.ended_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM admin.mcp_tokens t WHERE t.connection_id = c.id AND t.expires_at > sqlc.arg(now)::timestamptz);
 
 -- name: DeleteOldMCPCodesAndTokens :one
 -- The daily clean up: codes and tokens a day past their end. Connections stay for the audit trail.

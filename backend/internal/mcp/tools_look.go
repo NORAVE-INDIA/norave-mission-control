@@ -24,7 +24,7 @@ func allCards() []Card {
 		whoamiCard, howtoCard, searchCard, whatsNewCard, markNewsSeenCard, checkWordsCard,
 		getSiteCard, siteChangesCard, siteVersionsCard, savePageCard, updateSiteCard, previewLinkCard, previewEmailCard, testEmailCard,
 		publishSiteCard, discardDraftCard, restoreVersionCard,
-		listProductsCard, getProductCard, createProductCard, updateProductCard, duplicateProductCard, updateSizesCard,
+		listProductsCard, getProductCard, createProductCard, updateProductCard, duplicateProductCard, updateSizesCard, setSizeSellingCard,
 		schedulePriceCard, endPriceCard, getDiscountsCard, saveDiscountCard, setDiscountActiveCard,
 		getSizeChartsCard, saveSizeChartCard, getSubBrandsCard, saveSubBrandCard,
 		amazonCheckCard, runAmazonCheckCard, setAmazonSKUCard,
@@ -43,6 +43,8 @@ func allCards() []Card {
 		getInvoicesCard, saveInvoiceDraftCard, previewInvoiceCard, issueInvoiceCard, emailInvoiceCard, discardInvoiceDraftCard,
 		gstReturnsCard, getSellerCard, changeSellerDetailsCard,
 		moneyReportCard, checkPayoutsCard, markPayoutReviewedCard, getCostsCard, setCostCard,
+		getExpensesCard, saveExpenseCard, markInputCreditCard, uploadBillCard, finishBillCard, readBillCard, getPartnersCard,
+		saveRecurringExpenseCard, setRecurringStateCard, saveSettlementCard, deleteExpenseCard,
 		publishCard, unpublishCard, archiveCard, unarchiveCard, discardChangesCard, deleteCard, restoreDeletedCard,
 	}
 }

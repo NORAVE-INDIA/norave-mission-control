@@ -34,6 +34,29 @@ var moneyViews = map[string]moneyView{
 	"payout":  {"/payouts/", []string{"id"}, "Payouts, open the payout"},
 }
 
+// viewQuery reads a view's arguments into its query, refusing any the view does not take, so an answer is never for
+// something other than what was asked.
+func viewQuery(args map[string]any, what string, takes []string) (url.Values, error) {
+	q := url.Values{}
+	for _, k := range slices.Sorted(maps.Keys(args)) {
+		if k == "view" || args[k] == nil || args[k] == "" {
+			continue
+		}
+		if !slices.Contains(takes, k) {
+			return nil, plainError(k + " does not apply to the " + what + ", so its numbers would not be what you asked for.")
+		}
+		switch n, isInt := intArg(args, k); {
+		case isInt:
+			q.Set(k, strconv.Itoa(n))
+		case trimmed(args, k) != "":
+			q.Set(k, trimmed(args, k))
+		default:
+			return nil, plainError(k + " is not a value the " + what + " reads; send it as this tool describes.")
+		}
+	}
+	return q, nil
+}
+
 var moneyReportCard = Card{
 	Name: "money_report", Title: "Read a money report", Part: "Money", Kind: Read, Perm: auth.PermMoneyView,
 	Does:    "Reads a money report: profit and loss for a financial year, the margin of a range of days, the month's Razorpay payouts, or one payout.",
@@ -60,22 +83,9 @@ var moneyReportCard = Card{
 		if !ok {
 			return nil, plainError("view is " + strings.Join(slices.Sorted(maps.Keys(moneyViews)), ", ") + ".")
 		}
-		q := url.Values{}
-		for _, k := range slices.Sorted(maps.Keys(args)) {
-			if k == "view" || args[k] == nil || args[k] == "" {
-				continue
-			}
-			if !slices.Contains(v.args, k) {
-				return nil, plainError(k + " does not apply to the " + name + " report, so its numbers would not be what you asked for.")
-			}
-			switch n, isInt := intArg(args, k); {
-			case isInt:
-				q.Set(k, strconv.Itoa(n))
-			case trimmed(args, k) != "":
-				q.Set(k, trimmed(args, k))
-			default:
-				return nil, plainError(k + " is not a value the " + name + " report reads; send it as this tool describes.")
-			}
+		q, err := viewQuery(args, name+" report", v.args)
+		if err != nil {
+			return nil, err
 		}
 		path := v.path
 		if name == "payout" {
@@ -173,7 +183,7 @@ func costArgs(ctx context.Context, s *Server, args map[string]any) (string, prod
 		return "", productHead{}, nil, plainError("vendor_id is a vendor's id from get_costs.")
 	}
 	if day != "" {
-		if _, err := time.Parse(time.DateOnly, day); err != nil || day > time.Now().In(gst.IST).Format(time.DateOnly) {
+		if _, err := time.Parse(time.DateOnly, day); err != nil || day > s.Now().In(gst.IST).Format(time.DateOnly) {
 			return "", productHead{}, nil, plainError("starts_on is today or an earlier day, like 2026-12-01.")
 		}
 	}

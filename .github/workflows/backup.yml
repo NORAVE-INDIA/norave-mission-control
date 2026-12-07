@@ -63,7 +63,7 @@ jobs:
 
       # Phase 14d: the run goes into Mission Control's job runs log, so System shows it and a failed one raises "A job
       # failed". The read only login may only call admin.note_backup (migration 00085). A run that dies before this
-      # step (psql not installed) writes nothing; Mission Control raises the same dot after four days without a run.
+      # step (psql not installed) writes nothing; Mission Control raises the same dot after five days without a run.
       - name: Note the run on System
         if: always() && steps.backup.outcome != 'skipped'
         env:

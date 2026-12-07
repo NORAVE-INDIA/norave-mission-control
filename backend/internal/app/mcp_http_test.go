@@ -266,7 +266,17 @@ func TestMCPConnectAndToolsHTTP(t *testing.T) {
 		t.Fatalf("a disconnected app stops at once: %d", r.code)
 	}
 
-	// Refresh: a new pair each time; the old refresh token coming back ends the app.
+	// A lost answer: the same refresh sent again at once, its new pair never used, gets a fresh pair instead.
+	lost := e.form("/oauth/token", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {a.refresh}, "client_id": {a.clientID}})
+	mustCode(t, "refresh", lost, 200, "")
+	retry := e.form("/oauth/token", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {a.refresh}, "client_id": {a.clientID}})
+	mustCode(t, "refresh sent again after a lost answer", retry, 200, "")
+	if r := a.rpc(lost.str("access_token"), "tools/list", "", nil); r.code != 401 {
+		t.Fatalf("the lost pair is cleared: %d", r.code)
+	}
+	a.refresh = retry.str("refresh_token")
+
+	// Refresh: a new pair each time; the old refresh token coming back once the new pair was used ends the app.
 	old := a.refresh
 	ref := e.form("/oauth/token", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {old}, "client_id": {a.clientID}})
 	mustCode(t, "refresh", ref, 200, "")

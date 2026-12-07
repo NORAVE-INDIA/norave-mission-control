@@ -81,6 +81,7 @@ var Jobs = []Job{
 	{Name: "news_purge", Title: "Clear old seen news", Every: EveryDay},
 	{Name: "sign_in_prune", Title: "Clear old sign in tries", Every: EveryDay},
 	{Name: "job_runs_purge", Title: "Clear old job runs", Every: EveryDay},
+	{Name: "mcp_purge", Title: "Clear old app sign ins", Every: EveryDay},
 	// Razorpay's payouts and their rows, this month and last (Phase 10). Last, so a slow Razorpay never holds up prices
 	// or the calls to the store.
 	{Name: "razorpay_settlements", Title: "Read Razorpay payouts", Every: EveryTick, Loud: true},

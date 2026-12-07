@@ -275,8 +275,14 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, p Patch) (
 	}
 	err = db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		if err := q.UpdateLead(ctx, dbq.UpdateLeadParams{ID: id, Kind: p.Kind, Status: p.Status, Notes: strings.TrimSpace(p.Notes), NextFollowUp: follow}); err != nil {
+		n, err := q.UpdateLead(ctx, dbq.UpdateLeadParams{ID: id, Kind: p.Kind, Status: p.Status, Notes: strings.TrimSpace(p.Notes),
+			AddNote: strings.TrimSpace(p.AddNote), NextFollowUp: follow})
+		if err != nil {
 			return fmt.Errorf("update lead: %w", err)
+		}
+		if n == 0 {
+			return &httpapi.Problem{Status: http.StatusUnprocessableEntity, Code: "VALIDATION", Message: "Please check the notes.",
+				Fields: map[string]string{"notes": "With this note the notes would pass 2,000 letters. Shorten them first."}}
 		}
 		return audit.Record(ctx, q, audit.Entry{ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionLeadUpdated, Entity: audit.EntityLead, EntityID: id,
 			Before: map[string]any{"name": before.Name, "status": before.Status, "kind": before.Kind},

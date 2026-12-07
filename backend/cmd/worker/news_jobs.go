@@ -12,6 +12,32 @@ import (
 func init() {
 	jobs["news_purge"] = newsPurgeJob
 	jobs["sign_in_prune"] = signInPruneJob
+	jobs["mcp_purge"] = mcpPurgeJob
+}
+
+// mcpPurgeJob ends connected apps whose 30 day sign in ran out, and removes sign in codes, tokens and confirm keys a
+// day past their end (Phase 18). Connections themselves stay, for the audit trail.
+func mcpPurgeJob(ctx context.Context) error {
+	_, pool, _, err := publishJobSetup("mcp-purge", false)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	q, now := dbq.New(pool), time.Now()
+	ended, err := q.ExpireLapsedMCPConnections(ctx, now)
+	if err != nil {
+		return err
+	}
+	removed, err := q.DeleteOldMCPCodesAndTokens(ctx, now.Add(-24*time.Hour))
+	if err != nil {
+		return err
+	}
+	if ended+removed > 0 {
+		slog.InfoContext(ctx, "Old app sign ins cleared", "apps_ended", ended, "removed", removed)
+	}
+	return nil
 }
 
 // signInPruneJob clears the wrong sign in tries of addresses not tried for a day and no longer locked out

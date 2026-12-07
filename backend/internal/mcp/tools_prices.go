@@ -12,6 +12,7 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
 )
 
 // Prices, discount codes, size charts, sub-brands and the Amazon check (Phase 18, F2a). Prices and codes are seen by
@@ -133,25 +134,21 @@ var endPriceCard = Card{
 	Returns: "the price as it now stands.",
 	Next:    "Say which price shoppers see now.",
 	Screen:  "Products, open the product, Prices, End sale or Remove.",
-	Input: object([]string{"price_id", "how"}, map[string]any{
-		"price_id": text("The price's id from get_product include prices.", 36),
-		"how":      map[string]any{"type": "string", "enum": []string{"end_sale_now", "remove_not_started"}, "description": "end_sale_now for a running sale, remove_not_started for a price that has not started."},
+	Input: object([]string{"product_id", "size_id", "price_id", "how"}, map[string]any{
+		"product_id": productIDInput,
+		"size_id":    text("The size the price is for, as get_product include prices keys it.", 36),
+		"price_id":   text("The price's id from get_product include prices.", 36),
+		"how":        map[string]any{"type": "string", "enum": []string{"end_sale_now", "remove_not_started"}, "description": "end_sale_now for a running sale, remove_not_started for a price that has not started."},
 	}),
-	Covers: []string{"POST /prices/{id}/end", "DELETE /prices/{id}"},
-	Preview: func(_ context.Context, _ *Server, args map[string]any) (string, error) {
-		if _, err := idArg(args, "price_id", "price"); err != nil {
-			return "", err
-		}
-		if argString(args, "how") == "end_sale_now" {
-			return "End this sale now: shoppers see the regular price again.", nil
-		}
-		return "Remove this price before it starts.", nil
+	Covers: []string{"GET /products/{id}", "GET /variants/{id}/prices", "POST /prices/{id}/end", "DELETE /prices/{id}"},
+	Preview: func(ctx context.Context, s *Server, args map[string]any) (string, error) {
+		return priceToEnd(ctx, s, args)
 	},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
-		id, err := idArg(args, "price_id", "price")
-		if err != nil {
+		if _, err := priceToEnd(ctx, s, args); err != nil {
 			return nil, err
 		}
+		id := argString(args, "price_id")
 		switch argString(args, "how") {
 		case "end_sale_now":
 			return s.call(ctx, http.MethodPost, "/prices/"+id+"/end", nil, nil)
@@ -163,6 +160,58 @@ var endPriceCard = Card{
 		}
 		return nil, plainError("how must be end_sale_now or remove_not_started.")
 	},
+}
+
+// priceToEnd reads the price end_price would end or remove, checks it is one that can be, and says what happens.
+func priceToEnd(ctx context.Context, s *Server, args map[string]any) (string, error) {
+	pid, err := idArg(args, "product_id", "product")
+	if err != nil {
+		return "", err
+	}
+	sid, err := idArg(args, "size_id", "size")
+	if err != nil {
+		return "", err
+	}
+	id, err := idArg(args, "price_id", "price")
+	if err != nil {
+		return "", err
+	}
+	how := argString(args, "how")
+	if how != "end_sale_now" && how != "remove_not_started" {
+		return "", plainError("how must be end_sale_now or remove_not_started.")
+	}
+	p, _, err := readProduct(ctx, s, pid)
+	if err != nil {
+		return "", err
+	}
+	raw, err := s.get(ctx, "/variants/"+sid+"/prices", url.Values{"size": {"50"}})
+	if err != nil {
+		return "", err
+	}
+	var h catalog.PriceHistory
+	if err := json.Unmarshal(raw, &h); err != nil {
+		return "", err
+	}
+	what := p.Name + ", " + p.sizeWords([]string{sid})
+	now := s.Now()
+	for _, it := range h.Items {
+		if it.ID != id {
+			continue
+		}
+		running := it.Kind == catalog.KindSale && !it.StartsAt.After(now) && it.EndsAt != nil && it.EndsAt.After(now)
+		switch {
+		case it.CancelledAt != nil:
+			return "", plainError("This price was already removed.")
+		case how == "end_sale_now" && !running:
+			return "", plainError("Only a sale running now can be ended; this price is not one.")
+		case how == "end_sale_now":
+			return "End the sale of " + what + " at " + rupees(it.PricePaise) + " now: shoppers see the regular price again.", nil
+		case it.StartsAt.Before(now):
+			return "", plainError("This price has started, so it stays in the history; schedule_price sets a new one.")
+		}
+		return "Remove the price of " + rupees(it.PricePaise) + " for " + what + " that would start " + dayWords(it.StartsAt.In(gst.IST).Format(time.DateOnly)) + ".", nil
+	}
+	return "", plainError("This price is not one of that size's; get_product include prices lists them.")
 }
 
 var getDiscountsCard = Card{
