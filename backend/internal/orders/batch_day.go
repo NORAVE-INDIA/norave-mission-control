@@ -46,7 +46,7 @@ func (s *Service) PackMany(ctx context.Context, a Actor, items []PackItem, box B
 		return nil, problem(http.StatusBadRequest, "VALIDATION", "Choose between 1 and 50 orders.")
 	}
 	// The box is the same for all: a wrong one is said once, before any order is touched.
-	if err := box.check(); err != nil {
+	if err := box.Check(); err != nil {
 		return nil, err
 	}
 	seen := map[string]bool{}

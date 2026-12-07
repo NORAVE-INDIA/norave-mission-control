@@ -8,6 +8,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -78,14 +79,14 @@ var roleNames = []struct{ role, plural string }{
 	{auth.RoleOperations, "operations"}, {auth.RoleFinance, "finance"}, {auth.RoleViewer, "viewers"},
 }
 
-// whoMay names the roles that have perm, from the live role table, never typed: "Owners, admins and editors."
-func whoMay(perm auth.Permission) string {
-	if perm == "" {
+// whoMay names the roles that have any of perms, from the live role table, never typed: "Owners, admins and editors."
+func whoMay(perms ...auth.Permission) string {
+	if len(perms) == 0 || perms[0] == "" {
 		return "Everyone on the team."
 	}
 	var who []string
 	for _, r := range roleNames {
-		if auth.Can(r.role, perm) {
+		if slices.ContainsFunc(perms, func(p auth.Permission) bool { return auth.Can(r.role, p) }) {
 			who = append(who, r.plural)
 		}
 	}
@@ -184,8 +185,8 @@ func cardProblems(c Card) []string {
 	if c.Run == nil {
 		add("it has no Run")
 	}
-	if (c.Kind == Confirm) != (c.Preview != nil) {
-		add("a Confirm tool has a preview, and only a Confirm tool")
+	if (c.Kind == Confirm || c.Kind == Approval) != (c.Preview != nil) {
+		add("a Confirm or Approval tool has a preview (the words the person checks), and only those")
 	}
 	if c.Input != nil {
 		props, _ := c.Input["properties"].(map[string]any)

@@ -9,12 +9,12 @@ describe("auth gate", () => {
     }
   });
   it("lets apps reach MCP and its sign in addresses, which check their own tokens", () => {
-    for (const p of ["/mcp", "/oauth/token", "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/mcp"]) {
+    for (const p of ["/mcp", "/oauth/token", "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/mcp", "/approve"]) {
       expect(isPublicPath(p), p).toBe(true);
     }
   });
   it("keeps every other page behind sign in", () => {
-    for (const p of ["/", "/team", "/audit", "/account", "/loginx", "/invites", "/products/12", "/connect", "/mcpx", "/oauth/other"]) {
+    for (const p of ["/", "/team", "/audit", "/account", "/loginx", "/invites", "/products/12", "/connect", "/mcpx", "/oauth/other", "/approvex", "/approve/x"]) {
       expect(isPublicPath(p), p).toBe(false);
     }
   });

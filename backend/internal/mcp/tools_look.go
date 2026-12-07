@@ -28,6 +28,16 @@ func allCards() []Card {
 		schedulePriceCard, endPriceCard, getDiscountsCard, saveDiscountCard, setDiscountActiveCard,
 		getSizeChartsCard, saveSizeChartCard, getSubBrandsCard, saveSubBrandCard,
 		amazonCheckCard, runAmazonCheckCard, setAmazonSKUCard,
+		listCollectionsCard, getCollectionCard, saveCollectionCard, setCollectionProductsCard,
+		getRailsCard, updateTrendingCard, updateClothingRailCard, getLooksCard, saveLookCard, setLookPinsCard, reorderCard,
+		getShareLinksCard, saveShareLinkCard, setShareLinkActiveCard,
+		getMediaCard, uploadPhotoCard, finishUploadCard, updateMediaCard, lookFitCard,
+		findBarcodeCard, getBarcodesCard, assignBarcodeCard, changeBarcodeCard, adjustStockCard, receiveStockCard, countStockCard, getBatchesCard, planBatchCard, updateBatchCard, openBatchCard, closeBatchCard, goAheadCard, batchNewDateCard, batchArrivedCard, dispatchBatchCard, getDeliveryCard, updateDeliveryCard,
+		listOrdersCard, ordersTodayCard, getOrderCard, paperLinkCard, getOrderAlertsCard, setOrderAlertsCard,
+		packOrdersCard, shipOrdersCard, holdOrderCard, releaseOrderCard, changeAddressCard, correctTrackingCard, markDeliveredCard,
+		markCameBackCard, undoCameBackCard, sendAgainCard, keepOrderCard, addOrderNoteCard, setBoxCard,
+		getComplaintsCard, answerComplaintCard, addComplaintNoteCard,
+		dashboardCard, analyticsCard, getVisitCard,
 		publishCard, unpublishCard, archiveCard, unarchiveCard, discardChangesCard, deleteCard, restoreDeletedCard,
 	}
 }

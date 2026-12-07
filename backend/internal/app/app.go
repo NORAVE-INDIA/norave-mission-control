@@ -115,6 +115,8 @@ type Params struct {
 	TestRazorpayKey string
 	// MCPFetch replaces how the MCP sign in fetches apps' client files (tests only), so tests never reach claude.ai.
 	MCPFetch *http.Client
+	// MCPUpload replaces how upload_photo sends an inline photo to storage (tests only, for the in-memory store).
+	MCPUpload *http.Client
 }
 
 // Wire connects sign in, the team, the audit log and the system card to deps.
@@ -293,7 +295,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 	chain := auth.NewChain(authSvc, cfg.SessionSecret, cfg.PublicBaseURL)
 	deps.LongTimeout = media.LongTimeout
 	deps.LongRoute = func(r *http.Request) bool {
-		return media.IsLongRoute(r) || orders.IsLongRoute(r) || aiwrite.IsLongRoute(r)
+		return media.IsLongRoute(r) || orders.IsLongRoute(r) || aiwrite.IsLongRoute(r) || mcp.IsLongRoute(r)
 	}
 
 	deps.V1Chain = append([]func(http.Handler) http.Handler{audit.Middleware}, chain.Middlewares()...)
@@ -307,7 +309,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 	// Mission Control by MCP (Phase 18): apps sign in with OAuth and their tools call the routes below as the person.
 	mcpSrv := mcp.New(mcp.Options{
 		Q: dbq.New(p.Pool), Issuer: cfg.PublicBaseURL, Env: cfg.Env, Version: p.Version, Now: p.Now,
-		TitleRoom: aiWriter(p.Pool, cfg).TitleRoom, Fetch: p.MCPFetch, Notify: liveNotes.Send,
+		TitleRoom: aiWriter(p.Pool, cfg).TitleRoom, Fetch: p.MCPFetch, Upload: p.MCPUpload, Notify: liveNotes.Send,
 	})
 	deps.Mount = func(r chi.Router) {
 		r.Use(liveNotes.After)

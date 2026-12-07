@@ -78,7 +78,7 @@ func (s *Server) Announce(ctx context.Context) {
 	for _, c := range s.cards {
 		all = append(all, c.tool())
 	}
-	n, err := s.Q.AnnounceMCPTools(ctx, dbq.AnnounceMCPToolsParams{Fingerprint: fingerprint(all), Now: s.Now()})
+	n, err := s.Q.AnnounceMCPTools(ctx, dbq.AnnounceMCPToolsParams{Env: s.Env, Fingerprint: fingerprint(all), Now: s.Now()})
 	if err != nil {
 		slog.WarnContext(ctx, "could not check whether the MCP tools changed", "error", err)
 		return

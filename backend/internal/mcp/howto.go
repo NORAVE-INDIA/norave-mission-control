@@ -161,7 +161,7 @@ func (s *Server) blockedAnswer(p *auth.Principal, canChange bool, c Card) map[st
 		"who_can":               whoMay(c.Perm),
 		"you":                   why,
 		"steps":                 []string{"1. In Mission Control: " + c.Screen},
-		"asks_for_a_fresh_code": false,
+		"asks_for_a_fresh_code": c.Kind == Approval,
 		"link":                  s.Issuer,
 	}
 }

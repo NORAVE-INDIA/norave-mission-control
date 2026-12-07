@@ -162,6 +162,22 @@ func checkBatch(in BatchInput, now time.Time) (batchPlan, map[string]string) {
 	}, nil
 }
 
+// BatchPlanProblems is the plan check for a preview made elsewhere (the MCP tools): the fields a plan is refused for, or nil.
+func BatchPlanProblems(in BatchInput, now time.Time) map[string]string {
+	_, bad := checkBatch(in, now)
+	return bad
+}
+
+// ExtendProblem is the new dispatch day check for a preview made elsewhere: why the day is refused, or "".
+func ExtendProblem(promised, newDay string, now time.Time) string {
+	p, ok := parseBatchDay(promised)
+	if !ok {
+		return "The batch has no dispatch date to move."
+	}
+	_, bad := checkExtend(p, newDay, now)
+	return bad["dispatch_by"]
+}
+
 // checkExtend checks a new dispatch date: later than the one promised, within two years.
 func checkExtend(current time.Time, newDay string, now time.Time) (time.Time, map[string]string) {
 	d, ok := parseBatchDay(newDay)

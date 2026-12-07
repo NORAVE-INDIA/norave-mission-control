@@ -386,7 +386,7 @@ func jobsFailed(name string, loud bool) func(ctx context.Context, q *dbq.Queries
 	}
 }
 
-// withBackupMissing adds to the loud failed jobs a backup that has not run for four days (14d): a run that died
+// withBackupMissing adds to the loud failed jobs a backup that has not run for five days (14d): a run that died
 // before it could write its row cannot say so, so it is worked out on read, like a stopped scheduler. One item per
 // stop, keyed by the last run, so a new stop after backups came back is news again.
 func withBackupMissing(read func(context.Context, *dbq.Queries, ask) ([]Item, error)) func(context.Context, *dbq.Queries, ask) ([]Item, error) {

@@ -26,6 +26,8 @@ export const ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "mcp.app_connected", label: "App connected" },
   { value: "mcp.app_disconnected", label: "App disconnected" },
   { value: "mcp.tool_used", label: "App used a tool" },
+  { value: "mcp.approval_approved", label: "App step approved" },
+  { value: "mcp.approval_cancelled", label: "App step not approved" },
   { value: "team.invited", label: "Invited" },
   { value: "team.invite_renewed", label: "New invite link" },
   { value: "team.invite_emailed", label: "Invite link emailed" },
@@ -119,6 +121,11 @@ export function describeAudit(item: AuditItem): string {
     case "mcp.app_disconnected": {
       const app = text(field(item.before, "app"));
       return `Disconnected ${app || "an app"}`;
+    }
+    case "mcp.approval_approved":
+    case "mcp.approval_cancelled": {
+      const app = text(field(item.after, "app")) || "an app";
+      return item.action === "mcp.approval_approved" ? `Approved a step for ${app}` : `Did not approve a step for ${app}`;
     }
     case "mcp.tool_used":
       return `Used ${item.entity_id || "a tool"}${field(item.after, "outcome") === "refused" ? ", refused" : ""}`;
