@@ -19,12 +19,14 @@ count_stock: items
 create_product: name,sku_prefix
 dashboard: 
 delete: id,kind
+delete_lead: id
 discard_changes: id,kind
 discard_site_draft: 
 dispatch_batch: id,version
 duplicate_product: id
 end_price: how,price_id
 find_barcode: code
+find_leads: query
 finish_upload: id
 get_barcodes: 
 get_batches: 
@@ -32,10 +34,13 @@ get_collection: id
 get_complaints: 
 get_delivery: 
 get_discounts: 
+get_leads: 
+get_lists: 
 get_looks: 
 get_media: 
 get_order: id
 get_order_alerts: 
+get_people: 
 get_product: id
 get_rails: 
 get_share_links: 
@@ -45,6 +50,7 @@ get_sub_brands:
 get_visit: id
 hold_order: id,reason
 how_to_in_mission_control: task
+import_leads: kind,rows
 keep_order: id
 list_collections: 
 list_orders: 
@@ -53,11 +59,13 @@ list_site_versions:
 look_fit: id
 mark_came_back: id,reason
 mark_delivered: delivered_on,id,version
+mark_list_told: list
 mark_news_seen: tab
 open_batch: id,version
 orders_today: 
 pack_orders: box,orders
 paper_link: paper
+person_action: action,id
 plan_batch: closes_on,dispatch_by,go_ahead,opens_on,pieces,product_id
 preview_email: body,kind,subject
 publish: id,kind,version
@@ -70,12 +78,14 @@ restore_version: kind,version
 run_amazon_check: 
 save_collection: 
 save_discount: discount
+save_lead: 
 save_look: 
 save_page: slug
 save_share_link: 
 save_size_chart: chart
 save_sub_brand: name
 schedule_price: kind,price_rupees,product_id,size_ids
+scrape_leads: action
 search: query
 send_again: courier,id,tracking,version
 send_test_email: body,kind,subject

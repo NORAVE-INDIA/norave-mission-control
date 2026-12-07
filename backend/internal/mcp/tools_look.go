@@ -38,6 +38,8 @@ func allCards() []Card {
 		markCameBackCard, undoCameBackCard, sendAgainCard, keepOrderCard, addOrderNoteCard, setBoxCard,
 		getComplaintsCard, answerComplaintCard, addComplaintNoteCard,
 		dashboardCard, analyticsCard, getVisitCard,
+		getPeopleCard, personActionCard, getListsCard, markListToldCard,
+		getLeadsCard, findLeadsCard, scrapeLeadsCard, saveLeadCard, importLeadsCard, deleteLeadCard,
 		publishCard, unpublishCard, archiveCard, unarchiveCard, discardChangesCard, deleteCard, restoreDeletedCard,
 	}
 }
