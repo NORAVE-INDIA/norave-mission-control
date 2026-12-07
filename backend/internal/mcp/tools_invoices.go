@@ -173,15 +173,20 @@ var invoiceFields = map[string]any{"type": "object", "description": "The invoice
 
 // invoiceInput reads fields into the form strictly, so a misspelt field is refused instead of dropped.
 func invoiceInput(fields map[string]any) (invoice.Input, error) {
+	return strictForm[invoice.Input](fields, "invoice form")
+}
+
+// strictForm reads fields into a screen's form strictly, so a misspelt field is refused instead of dropped.
+func strictForm[T any](fields map[string]any, form string) (T, error) {
+	var in T
 	b, err := json.Marshal(fields)
 	if err != nil {
-		return invoice.Input{}, err
+		return in, err
 	}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
-	var in invoice.Input
 	if err := dec.Decode(&in); err != nil {
-		return invoice.Input{}, plainError("fields holds something the invoice form does not have or the wrong kind of value (" + err.Error() + "); use the names this tool lists.")
+		return in, plainError("fields holds something the " + form + " does not have or the wrong kind of value (" + err.Error() + "); use the names this tool lists.")
 	}
 	return in, nil
 }

@@ -307,10 +307,12 @@ var adjustStockCard = Card{
 			return "", err
 		}
 		// The route's own rules, checked before the person is asked, so a confirmed change is never refused after.
-		qty, _ := intArg(args, "quantity")
+		qty, hasQty := intArg(args, "quantity")
 		mode, reason, note := argString(args, "mode"), argString(args, "reason"), strings.TrimSpace(argString(args, "note"))
 		why := stockReasons[reason]
 		switch {
+		case !hasQty || qty < 0:
+			return "", plainError("quantity is a whole number of pieces, 0 or more.")
 		case mode != catalog.ModeAdd && mode != catalog.ModeRemove && mode != catalog.ModeSet:
 			return "", plainError("mode must be add, remove or set.")
 		case why == "":
@@ -341,7 +343,10 @@ var adjustStockCard = Card{
 		if err != nil {
 			return nil, err
 		}
-		qty, _ := intArg(args, "quantity")
+		qty, ok := intArg(args, "quantity")
+		if !ok || qty < 0 {
+			return nil, plainError("quantity is a whole number of pieces, 0 or more.")
+		}
 		return s.call(ctx, http.MethodPost, "/variants/"+size+"/stock/adjust", nil, map[string]any{
 			"mode": argString(args, "mode"), "quantity": qty, "reason": argString(args, "reason"), "note": argString(args, "note"),
 		})

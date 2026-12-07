@@ -87,6 +87,15 @@ func TestMCPEveryCatalogToolHTTP(t *testing.T) {
 	if n := e.queryInt(`SELECT low_stock_threshold FROM catalog.variants WHERE id = $1`, vids[0]); n != 3 {
 		t.Fatalf("low stock line: %d", n)
 	}
+	// Selling a size asks first, and a size already sold is said plainly.
+	yes("set_size_selling", map[string]any{"id": p, "size_id": vids[1], "sell": false}, "Stop selling")
+	if st := e.queryStr(`SELECT status FROM catalog.variants WHERE id = $1`, vids[1]); st != "archived" {
+		t.Fatalf("the size is still sold: %s", st)
+	}
+	yes("set_size_selling", map[string]any{"id": p, "size_id": vids[1], "sell": true}, "Sell")
+	if out, isErr := oa.call(oa.access, "set_size_selling", map[string]any{"id": p, "size_id": vids[1], "sell": true}); !isErr || !strings.Contains(out, "already is sold") {
+		t.Fatalf("selling a size already sold: %s", out)
+	}
 
 	// A sale, then ended at once.
 	yes("schedule_price", map[string]any{"product_id": p, "size_ids": []any{vids[0]}, "kind": "sale", "price_rupees": 999, "ends_at": "2027-01-15"}, "₹999")
@@ -100,7 +109,7 @@ func TestMCPEveryCatalogToolHTTP(t *testing.T) {
 	if saleID == "" {
 		t.Fatal("the sale is in the price history")
 	}
-	yes("end_price", map[string]any{"price_id": saleID, "how": "end_sale_now"}, "End this sale now")
+	yes("end_price", map[string]any{"product_id": p, "size_id": vids[0], "price_id": saleID, "how": "end_sale_now"}, "at ₹999 now")
 
 	// Status moves and versions on a product.
 	yes("publish", map[string]any{"kind": "product", "id": p, "version": productVersion(p), "note": "From the chat"}, "go live")

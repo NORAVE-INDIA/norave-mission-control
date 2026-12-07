@@ -50,10 +50,14 @@ export function ApproveFlow() {
   }, [signedOut]);
 
   const check = useApprovalCheck(key ?? "", session.isSuccess && !!key);
+  const gone = check.error instanceof ApiError && check.error.status === 404;
+  useEffect(() => {
+    if (gone) sessionStorage.removeItem(KEY_STORE);
+  }, [gone]);
   if (key === null || session.isPending || signedOut || (session.isSuccess && !!key && check.isPending)) return <AuthCardSkeleton />;
   if (!key) return <Closed title="This page needs the app's link" message="Open the link the app gave you, or ask the app again for a new one." />;
   if (session.isError || check.isError || !check.data) {
-    const msg = check.error instanceof ApiError && check.error.status === 404 ? check.error.message : "Mission Control could not read this approval just now. Open the link again.";
+    const msg = gone && check.error instanceof ApiError ? check.error.message : "Mission Control could not read this approval just now. Open the link again.";
     return <Closed title="Nothing to approve here" message={msg} />;
   }
   return <ApproveCard approvalKey={key} info={check.data} />;
@@ -104,14 +108,11 @@ function ApproveCard({ approvalKey, info }: { approvalKey: string; info: Approva
     cancel.mutate(approvalKey, { onSuccess: () => setOutcome("cancelled") });
   };
 
+  // A decided step is over: the tab forgets its key, so a later bare visit asks for the app's link again. Saying no is
+  // only ever the button, never a stray key press.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // Not while typing: Esc there closes the keyboard's suggestions.
-      if (e.key === "Escape" && !(e.target instanceof HTMLInputElement)) sayNo();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
+    if (settled) sessionStorage.removeItem(KEY_STORE);
+  }, [settled]);
 
   const failure = stepUp.error ?? approve.error ?? cancel.error;
   const error = failure ? signInMessage(failure) : null;

@@ -30,6 +30,8 @@ const (
 	codeLife    = 60 * time.Second
 	accessLife  = time.Hour
 	refreshLife = 30 * 24 * time.Hour
+	// refreshGrace is how soon an app may send a refresh again after losing the answer, before it counts as copied.
+	refreshGrace = 10 * time.Second
 	// clientFileLife is how long an app's client file is kept before it is fetched again.
 	clientFileLife = 24 * time.Hour
 	clientFileMax  = 64 << 10
@@ -365,7 +367,14 @@ func (s *Server) tokenFromRefresh(w http.ResponseWriter, r *http.Request) {
 	hash := auth.HashToken(raw)
 	row, err := s.Q.UseMCPRefresh(ctx, dbq.UseMCPRefreshParams{TokenHash: hash, Now: now})
 	if errors.Is(err, errNoRows) {
-		// A refresh token used before coming back means it was copied: the app is ended at once.
+		// The same refresh sent again within seconds is an app retrying an answer it lost: it gets a new pair, and the
+		// lost one is withdrawn.
+		if again, err := s.Q.ReplayMCPRefresh(ctx, dbq.ReplayMCPRefreshParams{TokenHash: hash, Since: now.Add(-refreshGrace)}); err == nil && again.ClientID == f.Get("client_id") {
+			slog.InfoContext(ctx, "An app asked for its sign in again after a lost answer", "connection", again.ConnectionID)
+			s.issue(w, r, again.ConnectionID)
+			return
+		}
+		// A refresh token used before coming back later means it was copied: the app is ended at once.
 		if connID, err := s.Q.GetMCPUsedRefresh(ctx, hash); err == nil {
 			if n, err := s.Q.EndMCPConnection(ctx, dbq.EndMCPConnectionParams{ID: connID, Reason: "refresh_reused", Now: now}); err == nil && n > 0 {
 				slog.WarnContext(ctx, "An app was disconnected because its sign in was used twice", "connection", connID)

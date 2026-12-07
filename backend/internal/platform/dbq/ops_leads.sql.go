@@ -351,26 +351,34 @@ func (q *Queries) ListLeads(ctx context.Context, arg ListLeadsParams) ([]ListLea
 	return items, nil
 }
 
-const updateLead = `-- name: UpdateLead :exec
-UPDATE ops.leads SET kind = $1, status = $2, notes = $3, next_follow_up = $4::date
-WHERE id = $5
+const updateLead = `-- name: UpdateLead :execrows
+UPDATE ops.leads SET kind = $1, status = $2, next_follow_up = $3::date,
+  notes = CASE WHEN $4::text = '' THEN $5::text ELSE btrim(notes || E'\n' || $4::text) END
+WHERE id = $6 AND ($4::text = '' OR length(btrim(notes || E'\n' || $4::text)) <= 2000)
 `
 
 type UpdateLeadParams struct {
 	Kind         string      `json:"kind"`
 	Status       string      `json:"status"`
-	Notes        string      `json:"notes"`
 	NextFollowUp pgtype.Date `json:"next_follow_up"`
+	AddNote      string      `json:"add_note"`
+	Notes        string      `json:"notes"`
 	ID           string      `json:"id"`
 }
 
-func (q *Queries) UpdateLead(ctx context.Context, arg UpdateLeadParams) error {
-	_, err := q.db.Exec(ctx, updateLead,
+// add_note, when given, is added under the notes as they are in the row, so two notes saved at once both stay; no row
+// changes when that would pass the notes' limit.
+func (q *Queries) UpdateLead(ctx context.Context, arg UpdateLeadParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateLead,
 		arg.Kind,
 		arg.Status,
-		arg.Notes,
 		arg.NextFollowUp,
+		arg.AddNote,
+		arg.Notes,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

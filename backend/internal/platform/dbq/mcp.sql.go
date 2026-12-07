@@ -239,19 +239,15 @@ func (q *Queries) EndMCPConnection(ctx context.Context, arg EndMCPConnectionPara
 	return result.RowsAffected(), nil
 }
 
-const endMCPConnectionsOfStaff = `-- name: EndMCPConnectionsOfStaff :execrows
-UPDATE admin.mcp_connections SET ended_at = $1::timestamptz, end_reason = $2::text
-WHERE staff_id = $3 AND ended_at IS NULL
+const expireLapsedMCPConnections = `-- name: ExpireLapsedMCPConnections :execrows
+UPDATE admin.mcp_connections c SET ended_at = $1::timestamptz, end_reason = 'expired'
+WHERE c.ended_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM admin.mcp_tokens t WHERE t.connection_id = c.id AND t.expires_at > $1::timestamptz)
 `
 
-type EndMCPConnectionsOfStaffParams struct {
-	Now     time.Time `json:"now"`
-	Reason  string    `json:"reason"`
-	StaffID string    `json:"staff_id"`
-}
-
-func (q *Queries) EndMCPConnectionsOfStaff(ctx context.Context, arg EndMCPConnectionsOfStaffParams) (int64, error) {
-	result, err := q.db.Exec(ctx, endMCPConnectionsOfStaff, arg.Now, arg.Reason, arg.StaffID)
+// The daily clean up: a connection whose last refresh token has run out is over, so Connected apps stops listing it.
+func (q *Queries) ExpireLapsedMCPConnections(ctx context.Context, now time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, expireLapsedMCPConnections, now)
 	if err != nil {
 		return 0, err
 	}
@@ -259,7 +255,7 @@ func (q *Queries) EndMCPConnectionsOfStaff(ctx context.Context, arg EndMCPConnec
 }
 
 const getMCPAccess = `-- name: GetMCPAccess :one
-SELECT c.id AS connection_id, c.client_id, c.app_name, c.can_change, c.tools_fingerprint, c.last_used_at, t.expires_at,
+SELECT c.id AS connection_id, c.client_id, c.app_name, c.can_change, c.tools_fingerprint, c.last_used_at, t.expires_at, t.used_at AS token_used_at,
        u.id AS staff_id, u.full_name, u.email, u.role, u.status, u.two_factor_on,
        EXISTS (SELECT 1 FROM finance.partners p WHERE p.staff_user_id = u.id AND p.active)::bool AS partner
 FROM admin.mcp_tokens t
@@ -282,6 +278,7 @@ type GetMCPAccessRow struct {
 	ToolsFingerprint string     `json:"tools_fingerprint"`
 	LastUsedAt       *time.Time `json:"last_used_at"`
 	ExpiresAt        time.Time  `json:"expires_at"`
+	TokenUsedAt      *time.Time `json:"token_used_at"`
 	StaffID          string     `json:"staff_id"`
 	FullName         string     `json:"full_name"`
 	Email            string     `json:"email"`
@@ -303,6 +300,7 @@ func (q *Queries) GetMCPAccess(ctx context.Context, arg GetMCPAccessParams) (Get
 		&i.ToolsFingerprint,
 		&i.LastUsedAt,
 		&i.ExpiresAt,
+		&i.TokenUsedAt,
 		&i.StaffID,
 		&i.FullName,
 		&i.Email,
@@ -506,6 +504,54 @@ func (q *Queries) MCPApprovalWaiting(ctx context.Context, arg MCPApprovalWaiting
 	var waiting bool
 	err := row.Scan(&waiting)
 	return waiting, err
+}
+
+const markMCPAccessUsed = `-- name: MarkMCPAccessUsed :exec
+UPDATE admin.mcp_tokens SET used_at = $1::timestamptz WHERE token_hash = $2 AND used_at IS NULL
+`
+
+type MarkMCPAccessUsedParams struct {
+	Now       time.Time `json:"now"`
+	TokenHash []byte    `json:"token_hash"`
+}
+
+// An access token's first use, once: a refresh sent again after it is a copy, never a lost answer (ReplayMCPRefresh).
+func (q *Queries) MarkMCPAccessUsed(ctx context.Context, arg MarkMCPAccessUsedParams) error {
+	_, err := q.db.Exec(ctx, markMCPAccessUsed, arg.Now, arg.TokenHash)
+	return err
+}
+
+const replayMCPRefresh = `-- name: ReplayMCPRefresh :one
+WITH old AS (
+  SELECT t.connection_id, t.used_at FROM admin.mcp_tokens t JOIN admin.mcp_connections c ON c.id = t.connection_id
+  WHERE t.token_hash = $1 AND t.kind = 'refresh' AND t.used_at > $2::timestamptz AND c.ended_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM admin.mcp_tokens n WHERE n.connection_id = t.connection_id AND n.created_at >= t.used_at AND n.used_at IS NOT NULL)
+), gone AS (
+  DELETE FROM admin.mcp_tokens n USING old
+  WHERE n.connection_id = old.connection_id AND n.created_at >= old.used_at AND n.used_at IS NULL
+  RETURNING n.kind
+)
+SELECT c.id AS connection_id, c.client_id FROM old JOIN admin.mcp_connections c ON c.id = old.connection_id
+WHERE (SELECT count(*) FROM gone WHERE kind = 'refresh') = 1
+`
+
+type ReplayMCPRefreshParams struct {
+	TokenHash []byte    `json:"token_hash"`
+	Since     time.Time `json:"since"`
+}
+
+type ReplayMCPRefreshRow struct {
+	ConnectionID string `json:"connection_id"`
+	ClientID     string `json:"client_id"`
+}
+
+// A refresh token sent again within seconds of its first use, when that answer was lost on the way: the pair it gave,
+// never used, is withdrawn and the caller gives a new one. Later, or once that pair was used, it counts as copied.
+func (q *Queries) ReplayMCPRefresh(ctx context.Context, arg ReplayMCPRefreshParams) (ReplayMCPRefreshRow, error) {
+	row := q.db.QueryRow(ctx, replayMCPRefresh, arg.TokenHash, arg.Since)
+	var i ReplayMCPRefreshRow
+	err := row.Scan(&i.ConnectionID, &i.ClientID)
+	return i, err
 }
 
 const setMCPConfirmResult = `-- name: SetMCPConfirmResult :exec
