@@ -70,7 +70,7 @@ export const connectedAppSchema = z.object({
 });
 export type ConnectedApp = z.infer<typeof connectedAppSchema>;
 
-const appsSchema = z.object({ items: z.array(connectedAppSchema), can_see_everyone: z.boolean() });
+const appsSchema = z.object({ items: z.array(connectedAppSchema), can_see_everyone: z.boolean(), address: z.string() });
 
 export function useConnectedApps(everyone: boolean) {
   return useQuery({

@@ -5,10 +5,12 @@ import { memo, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Panel } from "@/components/shared/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/client";
 import { formatDateTime } from "@/lib/format";
@@ -40,6 +42,30 @@ const AppRow = memo(function AppRow({ app, showPerson, onDisconnect }: { app: Co
   );
 });
 
+/** One line to copy: the address, or the Claude Code command that adds it. */
+function CopyLine({ label, value, copyLabel }: { label: string; value: string; copyLabel: string }) {
+  return (
+    <div className="grid gap-1.5">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input readOnly aria-label={label} value={value} onFocus={(e) => e.currentTarget.select()} className="h-11 min-w-0 flex-1 font-mono text-xs sm:h-9" />
+        <CopyButton value={value} label={copyLabel} />
+      </div>
+    </div>
+  );
+}
+
+/** Where an app connects: paste the address into Claude or ChatGPT, or run the command in Claude Code. */
+function AppAddress({ address }: { address: string }) {
+  return (
+    <div className="grid gap-3 border-b border-border p-4 sm:px-5">
+      <CopyLine label="Address for Claude or ChatGPT (add it as a custom connector)" value={address} copyLabel="Copy address" />
+      <CopyLine label="Command for Claude Code (run it in the terminal)" value={`claude mcp add --transport http norave ${address}`} copyLabel="Copy command" />
+      <p className="text-xs text-muted-foreground">The app then opens a NORAVÉ page where you sign in and approve it.</p>
+    </div>
+  );
+}
+
 /**
  * Apps such as Claude Code connected to this account (Phase 18), each with what it may do and a way to end it. Owners
  * also see every member's apps. A new password, the login code switched, a role change or leaving ends them by itself.
@@ -58,6 +84,7 @@ export function ConnectedApps() {
       description="Apps such as Claude Code that act for you with your role. They stop the moment you disconnect them, change your password or switch your login code."
       className="[&>div]:p-0"
     >
+      {apps.data ? <AppAddress address={apps.data.address} /> : null}
       {apps.data?.can_see_everyone ? (
         <div className="border-b border-border p-4 sm:px-5">
           <ChoiceToggle<Whose>
@@ -93,7 +120,7 @@ export function ConnectedApps() {
           }
         />
       ) : items.length === 0 ? (
-        <EmptyState icon={Bot} title="No apps connected" text="Connect Claude Code, Claude or ChatGPT from the app itself; it brings you to a NORAVÉ page to approve it." />
+        <EmptyState icon={Bot} title="No apps connected" text="Copy the address or command above into Claude Code, Claude or ChatGPT to connect one." />
       ) : (
         <ul aria-label="Connected apps" className="divide-y divide-border">
           {items.map((a) => (
