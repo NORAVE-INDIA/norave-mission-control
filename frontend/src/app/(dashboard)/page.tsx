@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Unfold } from "@/components/brand/unfold";
 import { BusinessOverview } from "@/features/dashboard/components/business-overview";
 import { DashboardPlate } from "@/features/dashboard/components/dashboard-plate";
+import { LandOnCard } from "@/features/dashboard/components/land-on-card";
 import { NeedsYou } from "@/features/dashboard/components/needs-you";
 import { StockCard } from "@/features/dashboard/components/stock-card";
 import { TeamActivity } from "@/features/dashboard/components/team-activity";
@@ -12,6 +13,8 @@ export const metadata: Metadata = { title: "Dashboard" };
 export default function DashboardPage() {
   return (
     <>
+      {/* A card opened from search stays in view once the cards above it have loaded (D6). */}
+      <LandOnCard />
       <DashboardPlate />
       {/* Now: what waits on this person (D2). Its counts are not repeated below. */}
       <NeedsYou />
