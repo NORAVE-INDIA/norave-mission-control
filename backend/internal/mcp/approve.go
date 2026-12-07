@@ -96,8 +96,10 @@ func (s *Server) approved(ctx context.Context, card Card, req *sdk.CallToolReque
 	}
 	fresh := *p
 	fresh.StepUpAt = &at
-	out, err := card.Run(auth.WithPrincipal(ctx, &fresh), s, args)
+	run, changed := watchChanges(auth.WithPrincipal(ctx, &fresh))
+	out, err := card.Run(run, s, args)
 	if err != nil {
+		s.giveBack(ctx, card, hash, changed, err)
 		return nil, err
 	}
 	if b, err := json.Marshal(out); err == nil {

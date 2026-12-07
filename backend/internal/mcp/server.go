@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -341,6 +342,29 @@ type plainError string
 
 func (e plainError) Error() string { return string(e) }
 
+// changesKey holds, for one confirmed call, whether a change went through, so a refused call gives its key back only
+// when it changed nothing.
+type changesKey struct{}
+
+func watchChanges(ctx context.Context) (context.Context, *atomic.Bool) {
+	changed := new(atomic.Bool)
+	return context.WithValue(ctx, changesKey{}, changed), changed
+}
+
+// giveBack frees a confirm key or approval whose change was refused before anything changed (a route's refusal or the
+// tool's own), so the same yes works once the cause is fixed. A failure after a change, or one we cannot read, keeps
+// it used, so nothing ever runs twice.
+func (s *Server) giveBack(ctx context.Context, card Card, hash []byte, changed *atomic.Bool, err error) {
+	var rf *refusal
+	var plain plainError
+	if changed.Load() || !(errors.As(err, &rf) && rf.Status < http.StatusInternalServerError || errors.As(err, &plain)) {
+		return
+	}
+	if err := s.Q.ReleaseMCPConfirm(ctx, hash); err != nil {
+		slog.WarnContext(ctx, "could not give back a refused change's key", "tool", card.Name, "error", err)
+	}
+}
+
 // get calls one of Mission Control's own read routes as the person on ctx.
 func (s *Server) get(ctx context.Context, path string, q url.Values) (json.RawMessage, error) {
 	return s.call(ctx, http.MethodGet, path, q, nil)
@@ -399,6 +423,9 @@ func (s *Server) send(ctx context.Context, method, path string, q url.Values, bo
 		}
 		slog.WarnContext(ctx, "a tool's call into Mission Control failed without words", "path", path, "status", rec.code)
 		return nil, &refusal{Status: rec.code, Message: "Mission Control could not do this just now."}
+	}
+	if changed, ok := ctx.Value(changesKey{}).(*atomic.Bool); ok && method != http.MethodGet {
+		changed.Store(true)
 	}
 	return json.RawMessage(rec.body.Bytes()), nil
 }

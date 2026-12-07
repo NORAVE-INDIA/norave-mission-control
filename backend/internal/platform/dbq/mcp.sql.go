@@ -521,6 +521,17 @@ func (q *Queries) MarkMCPAccessUsed(ctx context.Context, arg MarkMCPAccessUsedPa
 	return err
 }
 
+const releaseMCPConfirm = `-- name: ReleaseMCPConfirm :exec
+UPDATE admin.mcp_confirms SET used_at = NULL WHERE key_hash = $1 AND result IS NULL
+`
+
+// A confirmed change the route refused before anything changed gives its key back, so the same yes works once the
+// cause is fixed. A key whose change ran keeps its result and stays used.
+func (q *Queries) ReleaseMCPConfirm(ctx context.Context, keyHash []byte) error {
+	_, err := q.db.Exec(ctx, releaseMCPConfirm, keyHash)
+	return err
+}
+
 const replayMCPRefresh = `-- name: ReplayMCPRefresh :one
 WITH old AS (
   SELECT t.connection_id, t.used_at FROM admin.mcp_tokens t JOIN admin.mcp_connections c ON c.id = t.connection_id

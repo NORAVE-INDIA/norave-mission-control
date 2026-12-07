@@ -171,6 +171,11 @@ SELECT result FROM admin.mcp_confirms
 WHERE key_hash = sqlc.arg(key_hash) AND connection_id = sqlc.arg(connection_id) AND tool = sqlc.arg(tool)
   AND args_digest = sqlc.arg(args_digest) AND used_at IS NOT NULL AND result IS NOT NULL;
 
+-- name: ReleaseMCPConfirm :exec
+-- A confirmed change the route refused before anything changed gives its key back, so the same yes works once the
+-- cause is fixed. A key whose change ran keeps its result and stays used.
+UPDATE admin.mcp_confirms SET used_at = NULL WHERE key_hash = sqlc.arg(key_hash) AND result IS NULL;
+
 -- name: SetMCPConfirmResult :exec
 UPDATE admin.mcp_confirms SET result = sqlc.arg(result) WHERE key_hash = sqlc.arg(key_hash);
 
