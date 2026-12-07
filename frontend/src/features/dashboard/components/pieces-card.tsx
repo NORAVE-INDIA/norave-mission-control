@@ -11,6 +11,8 @@ import { useDemand } from "@/features/visits/api/hooks";
 import { countText, rankProducts } from "@/features/visits/lib/demand";
 import { formatPaise } from "@/lib/money";
 
+import { marginRange, type RangeKey } from "../lib/range";
+
 import { Section } from "./section";
 
 type Sold = { id: string; name: string; sales_paise: number }[];
@@ -29,7 +31,7 @@ const WANTED_LIMIT = 8;
  * joined the list of, for everyone who may look at visits. Each bar opens what it counts. `sold` is undefined while the
  * overview loads, so the card waits instead of showing Wanted first, and null when the person sees no money.
  */
-export function PiecesCard({ sold, from, to }: { sold: Sold | null | undefined; from: string; to: string }) {
+export function PiecesCard({ sold, range, from, to }: { sold: Sold | null | undefined; range: RangeKey; from: string; to: string }) {
   const { can } = useSession();
   const router = useRouter();
   const wantedAllowed = can("analytics.view");
@@ -58,7 +60,7 @@ export function PiecesCard({ sold, from, to }: { sold: Sold | null | undefined; 
           label="Invoiced sales by product"
           className="md:grid-cols-1"
           items={sold.map((p) => ({ key: p.id, label: p.name, value: p.sales_paise, valueText: formatPaise(p.sales_paise) }))}
-          onSelect={(id) => router.push(`/margin?range=365&by=sizes&product=${id}`)}
+          onSelect={(id) => router.push(`/margin?range=${marginRange(range)}&by=sizes&product=${id}`)}
         />
       ) : (
         <Wanted from={from} to={to} open={(id) => router.push(can("catalog.view") ? `/products/${id}` : "/demand")} />

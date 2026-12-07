@@ -26,6 +26,9 @@ export function overviewDays(key: RangeKey, now: Date): { from: string; to: stri
   return { from: iso(new Date(y, m, now.getDate() - Number(key) + 1)), to: iso(now) };
 }
 
+/** The Margin page's range for a dashboard range: the same days, or Margin's shortest (30 days) for Today and 7 days. */
+export const marginRange = (r: RangeKey) => (r === "today" || r === "7" ? "30" : r);
+
 /** The range in the address (This month when none), its days, and how to change it. */
 export function useDashboardRange() {
   const { params, go } = useListParams();

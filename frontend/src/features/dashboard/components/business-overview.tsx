@@ -25,7 +25,7 @@ import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { type Overview, useOverview } from "../api/overview";
-import { RANGES, useDashboardRange } from "../lib/range";
+import { marginRange, RANGES, type RangeKey, useDashboardRange } from "../lib/range";
 import { PiecesCard } from "./pieces-card";
 import { MorePanel } from "./more-panel";
 import { Section, STAT_LABEL, STAT_NUMBER } from "./section";
@@ -141,7 +141,7 @@ function SalesChart({ m }: { m: NonNullable<Overview["money"]> }) {
 }
 
 /** Sales' More (D6), for money roles: the average order, pieces per order and what each product left after its pieces. */
-function SalesMore({ o }: { o: Overview }) {
+function SalesMore({ o, range }: { o: Overview; range: RangeKey }) {
   const router = useRouter();
   const { can } = useSession();
   const paid = o.orders?.paid ?? 0;
@@ -170,7 +170,7 @@ function SalesMore({ o }: { o: Overview }) {
             label="What each product left after its pieces"
             className="md:grid-cols-1"
             items={m.products.map((p) => ({ key: p.id, label: p.name, value: Math.max(0, p.cm1_paise), valueText: `${formatPaise(p.cm1_paise)}, ${percent(p.cm1_paise, p.sales_paise)}` }))}
-            onSelect={(id) => router.push(`/margin?range=365&by=sizes&product=${id}`)}
+            onSelect={(id) => router.push(`/margin?range=${marginRange(range)}&by=sizes&product=${id}`)}
           />
           {m.unknown_cost > 0 ? <p className="text-xs text-muted-foreground">{countText(m.unknown_cost)} sold without a cost {m.unknown_cost === 1 ? "is" : "are"} left out until one is set.</p> : null}
         </div>
@@ -220,7 +220,7 @@ export function BusinessOverview() {
         action={
           o && (o.money || o.orders?.paid_paise != null) ? (
             <MorePanel title="Sales" href="/margin" openLabel="Open Margin">
-              <SalesMore o={o} />
+              <SalesMore o={o} range={range} />
             </MorePanel>
           ) : null
         }
@@ -249,7 +249,7 @@ export function BusinessOverview() {
         {can("orders.view") ? <Refunds /> : null}
       </Section>
       <div className={cn("grid items-start gap-4 lg:grid-cols-2", (overview.isFetching || overview.isPlaceholderData || wantedLoading) && "opacity-80")}>
-        <PiecesCard sold={o ? (o.money?.products ?? null) : overview.isError ? null : undefined} from={from} to={to} />
+        <PiecesCard sold={o ? (o.money?.products ?? null) : overview.isError ? null : undefined} range={range} from={from} to={to} />
         {o?.orders && o.orders.states.length > 0 ? (
           <Section title="Where orders went">
             <BarList

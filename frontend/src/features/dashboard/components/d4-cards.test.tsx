@@ -51,8 +51,11 @@ describe("Pieces (D4)", () => {
   it("lets money roles switch from Sold to Wanted, most wanted first, nothing at zero", async () => {
     granted = ["analytics.view", "catalog.view"];
     stubApi([(u) => (u.includes("/v1/analytics/demand?") ? [200, demand] : undefined)]);
-    show(<PiecesCard sold={[{ id: "p1", name: "Ranch Hat", sales_paise: 149900 }]} from="2026-12-01" to="2026-12-08" />);
+    show(<PiecesCard sold={[{ id: "p1", name: "Ranch Hat", sales_paise: 149900 }]} range="7" from="2026-12-01" to="2026-12-08" />);
     expect(screen.getByText("₹1,499")).toBeInTheDocument();
+    // 7 days has no Margin pill, so the bar opens Margin's shortest range that holds those days.
+    await userEvent.click(screen.getByText("Ranch Hat"));
+    expect(push).toHaveBeenCalledWith("/margin?range=30&by=sizes&product=p1");
     await userEvent.click(screen.getByRole("radio", { name: "Wanted" }));
     expect(await screen.findByText("5 wanted it")).toBeInTheDocument();
     const order = screen.getAllByText(/wanted it$/).map((n) => n.textContent?.replace(/^\W+/, ""));
@@ -65,7 +68,7 @@ describe("Pieces (D4)", () => {
   it("waits for the overview instead of showing Wanted first and then jumping to Sold", () => {
     granted = ["analytics.view", "catalog.view"];
     const { calls } = stubApi([(u) => (u.includes("/v1/analytics/demand?") ? [200, demand] : undefined)]);
-    show(<PiecesCard sold={undefined} from="2026-12-01" to="2026-12-08" />);
+    show(<PiecesCard sold={undefined} range="7" from="2026-12-01" to="2026-12-08" />);
     expect(screen.getByText("Products")).toBeInTheDocument();
     expect(screen.queryByRole("radio")).toBeNull();
     expect(calls).toHaveLength(0);
@@ -74,7 +77,7 @@ describe("Pieces (D4)", () => {
   it("shows only Wanted, with no switch, to people without money", async () => {
     granted = ["analytics.view"];
     stubApi([(u) => (u.includes("/v1/analytics/demand?") ? [200, demand] : undefined)]);
-    show(<PiecesCard sold={null} from="2026-12-01" to="2026-12-08" />);
+    show(<PiecesCard sold={null} range="7" from="2026-12-01" to="2026-12-08" />);
     expect(await screen.findByText("5 wanted it")).toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: "Sold" })).toBeNull();
     await userEvent.click(screen.getByText("Belt"));
@@ -116,7 +119,7 @@ describe("Visits (D4)", () => {
       (u) => (u.includes("/v1/analytics/days?") ? [200, { days: [] }] : undefined),
       (u) => (u.includes("/v1/analytics/heat?") ? [200, { max: 7, cells: [{ weekday: 5, hour: 21, visits: 7 }, { weekday: 1, hour: 10, visits: 1 }] }] : undefined),
     ]);
-    show(<VisitsCard from="2026-12-01" to="2026-12-08" />);
+    show(<VisitsCard range="7" from="2026-12-01" to="2026-12-08" />);
     await userEvent.click(screen.getByRole("radio", { name: "Hours" }));
     expect(await screen.findByText("Most visits on Friday evenings, 4 PM to 12 AM: 7 visits.")).toBeInTheDocument();
     expect(screen.getByRole("gridcell", { name: "Friday, 4 PM to 12 AM: 7 visits" })).toBeInTheDocument();
