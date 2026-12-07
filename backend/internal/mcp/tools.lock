@@ -26,6 +26,8 @@ get_delivery:
 get_discounts: 
 get_looks: 
 get_media: 
+get_order: id
+get_order_alerts: 
 get_product: id
 get_rails: 
 get_share_links: 
@@ -34,11 +36,14 @@ get_size_charts:
 get_sub_brands: 
 how_to_in_mission_control: task
 list_collections: 
+list_orders: 
 list_products: 
 list_site_versions: 
 look_fit: id
 mark_news_seen: tab
 open_batch: id,version
+orders_today: 
+paper_link: paper
 plan_batch: closes_on,dispatch_by,go_ahead,opens_on,pieces,product_id
 preview_email: body,kind,subject
 publish: id,kind,version
@@ -62,6 +67,7 @@ set_amazon_sku: amazon_sku,size_id
 set_collection_products: id,product_ids
 set_discount_active: active,id
 set_look_pins: id,pins
+set_order_alerts: on
 set_share_link_active: active,id
 site_changes: 
 site_preview_link: 

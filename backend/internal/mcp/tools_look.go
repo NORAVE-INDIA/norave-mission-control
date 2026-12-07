@@ -33,6 +33,7 @@ func allCards() []Card {
 		getShareLinksCard, saveShareLinkCard, setShareLinkActiveCard,
 		getMediaCard, uploadPhotoCard, finishUploadCard, updateMediaCard, lookFitCard,
 		findBarcodeCard, getBarcodesCard, assignBarcodeCard, changeBarcodeCard, adjustStockCard, receiveStockCard, countStockCard, getBatchesCard, planBatchCard, updateBatchCard, openBatchCard, closeBatchCard, goAheadCard, batchNewDateCard, batchArrivedCard, dispatchBatchCard, getDeliveryCard, updateDeliveryCard,
+		listOrdersCard, ordersTodayCard, getOrderCard, paperLinkCard, getOrderAlertsCard, setOrderAlertsCard,
 		publishCard, unpublishCard, archiveCard, unarchiveCard, discardChangesCard, deleteCard, restoreDeletedCard,
 	}
 }
