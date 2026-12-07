@@ -17,6 +17,9 @@ function insetOf(pop: DOMRect, trigger: DOMRect): string {
   return `inset(${t}px ${r}px ${b}px ${l}px)`;
 }
 
+/** The positioner's side offset that lays the popup over its button, so it grows out of the button and folds back in. */
+export const overButton = ({ anchor }: { anchor: { height: number } }) => -anchor.height;
+
 type ExpandingPopupProps = {
   /** The button the popup lies over. Place the positioner on top of it (negative side offset). */
   triggerRef: RefObject<HTMLElement | null>;

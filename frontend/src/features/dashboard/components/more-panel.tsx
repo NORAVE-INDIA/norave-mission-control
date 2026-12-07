@@ -6,7 +6,7 @@ import { AnimatePresence, domAnimation, LazyMotion } from "motion/react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 
-import { ExpandingPopup } from "@/components/shared/dropdown/expanding-popup";
+import { ExpandingPopup, overButton } from "@/components/shared/dropdown/expanding-popup";
 import { dropdownSurface } from "@/components/shared/dropdown/surface";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +19,8 @@ type MorePanelProps = {
   href: string;
   /** "Open Orders". */
   openLabel: string;
+  /** While the card loads: the button keeps its place but waits. */
+  disabled?: boolean;
   children: React.ReactNode;
 };
 
@@ -27,15 +29,16 @@ type MorePanelProps = {
  * page it comes from as the main way forward. It closes with Esc, the close button or a tap outside. Built on the
  * house expanding popup, as every button that grows into a panel is.
  */
-export function MorePanel({ title, href, openLabel, children }: MorePanelProps) {
+export function MorePanel({ title, href, openLabel, disabled, children }: MorePanelProps) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
         ref={trigger}
+        disabled={disabled}
         aria-label={`More on ${title}`}
-        className="inline-flex min-h-11 items-center gap-1.5 px-1 text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 data-popup-open:text-foreground"
+        className="inline-flex min-h-11 items-center gap-1.5 px-1 text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 sm:min-h-9 data-popup-open:text-foreground"
       >
         <Maximize2 aria-hidden className="size-3.5" strokeWidth={1.5} />
         More
@@ -44,7 +47,7 @@ export function MorePanel({ title, href, openLabel, children }: MorePanelProps) 
         <AnimatePresence>
           {open ? (
             <Popover.Portal keepMounted key={title}>
-              <Popover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={16} className="z-50">
+              <Popover.Positioner side="bottom" align="end" sideOffset={overButton} collisionPadding={16} className="z-50">
                 <ExpandingPopup triggerRef={trigger} className={cn(dropdownSurface, "w-[min(40rem,calc(100vw-2rem))] overflow-hidden p-0")}>
                   <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
                     <Popover.Title className={STAT_LABEL}>{title}</Popover.Title>

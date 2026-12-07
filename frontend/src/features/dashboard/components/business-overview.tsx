@@ -218,9 +218,10 @@ export function BusinessOverview() {
       <Section
         title="Sales"
         action={
-          o && (o.money || o.orders?.paid_paise != null) ? (
-            <MorePanel title="Sales" href="/margin" openLabel="Open Margin">
-              <SalesMore o={o} range={range} />
+          // Decided by the role, as the server decides the money, so the button holds its place while the card loads.
+          can("money.view") && (can("orders.view") || can("costs.view")) ? (
+            <MorePanel title="Sales" href="/margin" openLabel="Open Margin" disabled={!o}>
+              {o ? <SalesMore o={o} range={range} /> : null}
             </MorePanel>
           ) : null
         }

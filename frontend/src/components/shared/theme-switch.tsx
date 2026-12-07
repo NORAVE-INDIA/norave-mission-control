@@ -5,7 +5,7 @@ import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 import { AnimatePresence, domAnimation, LazyMotion, m } from "motion/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { ExpandingPopup } from "@/components/shared/dropdown/expanding-popup";
+import { ExpandingPopup, overButton } from "@/components/shared/dropdown/expanding-popup";
 import { dropdownSurface } from "@/components/shared/dropdown/surface";
 import { GlowRocker, prewarmRocker } from "@/components/shared/glow-rocker/glow-rocker";
 import { duration, ease } from "@/lib/motion";
@@ -21,9 +21,6 @@ const LABELS: Record<ThemePreference, { label: string; Icon: LucideIcon }> = {
 
 /** How long the rocker takes to tip. The page changes theme as it lands. */
 const ROCK_MS = 620;
-
-/** The switch lies over its button, so it grows out of the button and folds back into it. */
-const overButton = ({ anchor }: { anchor: { height: number } }) => -anchor.height;
 
 type ThemeSwitchProps = {
   /** Show the word "Theme" and the current choice next to the icon (used in menus). */

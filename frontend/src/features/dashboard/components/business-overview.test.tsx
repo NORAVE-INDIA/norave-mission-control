@@ -89,7 +89,11 @@ describe("Sales More (D6)", () => {
         <BusinessOverview />
       </QueryClientProvider>,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "More on Sales" }));
+    // The button holds its place from the first frame and waits for the numbers, so the header never shifts.
+    const more = screen.getByRole("button", { name: "More on Sales" });
+    expect(more).toBeDisabled();
+    await waitFor(() => expect(more).toBeEnabled());
+    await userEvent.click(more);
     expect(await screen.findByText("Average order")).toBeInTheDocument();
     expect(screen.getByText("₹1,500")).toBeInTheDocument(); // ₹6,000 over 4 orders
     expect(screen.getByText("1.5")).toBeInTheDocument(); // 6 pieces over 4 orders
