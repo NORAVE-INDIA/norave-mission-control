@@ -3,7 +3,7 @@
 import { Coins, IndianRupee, Package, RotateCcw, ShoppingBag, TrendingUp, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { Area, AreaChart } from "@/components/charts/area-chart";
 import { BarList } from "@/components/charts/bar-list";
@@ -13,7 +13,6 @@ import { XAxis } from "@/components/charts/x-axis";
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PillGroup } from "@/components/shared/pill-group";
-import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
 import { percent } from "@/features/finance/lib/margin";
 import { useOrdersToday } from "@/features/orders/api/hooks";
@@ -24,27 +23,12 @@ import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { type Overview, useOverview } from "../api/overview";
+import { RANGES, useDashboardRange } from "../lib/range";
+import { PiecesCard } from "./pieces-card";
+import { Section } from "./section";
+import { StoreCard } from "./store-card";
+import { VisitsCard } from "./visits-card";
 
-const RANGES = [
-  { value: "today", label: "Today" },
-  { value: "7", label: "7 days" },
-  { value: "30", label: "30 days" },
-  { value: "month", label: "This month" },
-  { value: "last_month", label: "Last month" },
-] as const;
-type RangeKey = (typeof RANGES)[number]["value"];
-
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
-/** The days a dashboard range covers, today included. */
-export function overviewDays(key: RangeKey, now: Date): { from: string; to: string } {
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  if (key === "today") return { from: iso(now), to: iso(now) };
-  if (key === "month") return { from: iso(new Date(y, m, 1)), to: iso(now) };
-  if (key === "last_month") return { from: iso(new Date(y, m - 1, 1)), to: iso(new Date(y, m, 0)) };
-  return { from: iso(new Date(y, m, now.getDate() - Number(key) + 1)), to: iso(now) };
-}
 
 // A rupee amount in lakhs is wider than half the Sales card, or a third of it below 1280, so money tiles take the full row until then.
 const WIDE = "col-span-2 grid grid-cols-1 xl:col-span-1";
@@ -153,15 +137,6 @@ function SalesChart({ m }: { m: NonNullable<Overview["money"]> }) {
   );
 }
 
-function Section({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
-  return (
-    <section className={cn("grid content-start gap-3 border border-border p-4 sm:p-5", className)}>
-      <h3 className="text-[0.65rem] tracking-label text-muted-foreground uppercase">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
 function OverviewSkeleton({ tiles }: { tiles: number }) {
   return (
     <div role="status" aria-busy aria-label="Loading sales" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
@@ -182,11 +157,7 @@ function OverviewSkeleton({ tiles }: { tiles: number }) {
 export function BusinessOverview() {
   const router = useRouter();
   const { can } = useSession();
-  const { params, go } = useListParams();
-  const raw = params.get("range");
-  const range: RangeKey = RANGES.some((r) => r.value === raw) ? (raw as RangeKey) : "month";
-  const [now] = useState(() => new Date());
-  const { from, to } = overviewDays(range, now);
+  const { range, from, to, setRange } = useDashboardRange();
   const overview = useOverview(from, to);
   const o = overview.data;
   if (o && !o.orders && !o.money) return null;
@@ -196,7 +167,7 @@ export function BusinessOverview() {
         <h2 id="these-days" className="font-display text-lg text-foreground">
           These days
         </h2>
-        <PillGroup label="Days" options={RANGES} value={range} onChange={(v) => go({ range: v === "month" ? "" : v })} />
+        <PillGroup label="Days" options={RANGES} value={range} onChange={setRange} />
       </div>
       <Section title="Sales">
         {overview.isPending ? (
@@ -222,30 +193,21 @@ export function BusinessOverview() {
         ) : null}
         {can("orders.view") ? <Refunds /> : null}
       </Section>
-      {o && ((o.money && o.money.products.length > 0) || (o.orders && o.orders.states.length > 0)) ? (
-        <div className={cn("grid items-start gap-4 lg:grid-cols-2", (overview.isFetching || overview.isPlaceholderData) && "opacity-80")}>
-          {o.money && o.money.products.length > 0 ? (
-            <Section title="What sold">
-              <BarList
-                label="Invoiced sales by product"
-                className="md:grid-cols-1"
-                items={o.money.products.map((p) => ({ key: p.id, label: p.name, value: p.sales_paise, valueText: formatPaise(p.sales_paise) }))}
-                onSelect={(id) => router.push(`/margin?range=365&by=sizes&product=${id}`)}
-              />
-            </Section>
-          ) : null}
-          {o.orders && o.orders.states.length > 0 ? (
-            <Section title="Where orders went">
-              <BarList
-                label="Paid orders by state"
-                className="md:grid-cols-1"
-                items={o.orders.states.map((s) => ({ key: s.code || "none", label: s.name, value: s.orders, valueText: countText(s.orders) }))}
-                onSelect={() => router.push("/orders")}
-              />
-            </Section>
-          ) : null}
-        </div>
-      ) : null}
+      <div className={cn("grid items-start gap-4 lg:grid-cols-2", (overview.isFetching || overview.isPlaceholderData) && "opacity-80")}>
+        <PiecesCard sold={o?.money ? o.money.products : null} from={from} to={to} />
+        {o?.orders && o.orders.states.length > 0 ? (
+          <Section title="Where orders went">
+            <BarList
+              label="Paid orders by state"
+              className="md:grid-cols-1"
+              items={o.orders.states.map((s) => ({ key: s.code || "none", label: s.name, value: s.orders, valueText: countText(s.orders) }))}
+              onSelect={() => router.push("/orders")}
+            />
+          </Section>
+        ) : null}
+      </div>
+      <StoreCard from={from} to={to} />
+      <VisitsCard from={from} to={to} />
     </section>
   );
 }

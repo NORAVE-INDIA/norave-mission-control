@@ -8,10 +8,8 @@ import { error, stubApi } from "@/test/api-mock";
 import { DemandView } from "./demand-view";
 import { FunnelView } from "./funnel-view";
 import { LiveView } from "./live-view";
-import { TodayCards } from "./today-cards";
 import { VisitSheet } from "./visit-sheet";
 import { VisitorsView } from "./visitors-view";
-import { WeekChart } from "./week-chart";
 
 let role = "owner";
 let query = "";
@@ -329,24 +327,6 @@ describe("Demand", () => {
   });
 });
 
-describe("Dashboard today cards", () => {
-  it("shows the four store cards from today", async () => {
-    stubApi([(url) => (url.includes("/v1/analytics/today") ? [200, { live: 3, visitors: 40, joins: 2, top_product: { slug: "ranch-hat", name: "Ranch Hat", visits: 12 } }] : undefined)]);
-    show(<TodayCards />);
-    expect(await screen.findByText("Ranch Hat")).toBeInTheDocument();
-    expect(screen.getByText("12 visits")).toBeInTheDocument();
-    expect(screen.getByText("Live now")).toBeInTheDocument();
-    expect(screen.getByText("40")).toBeInTheDocument();
-    expect(screen.getByText("List joins today")).toBeInTheDocument();
-  });
-
-  it("says plainly when no product was opened", async () => {
-    stubApi([(url) => (url.includes("/v1/analytics/today") ? [200, { live: 0, visitors: 0, joins: 0, top_product: null }] : undefined)]);
-    show(<TodayCards />);
-    expect(await screen.findByText("No product opened yet")).toBeInTheDocument();
-  });
-});
-
 const minutes = (busy: number[]) => ({
   minutes: Array.from({ length: 60 }, (_, i) => ({ at: new Date(Date.UTC(2026, 10, 15, 13, i)).toISOString(), visits: busy.includes(i) ? 2 : 0 })),
 });
@@ -407,17 +387,5 @@ describe("Charts", () => {
     ]);
     show(<VisitorsView />);
     expect(await screen.findAllByText("No visits in these days.")).toHaveLength(2);
-  });
-
-  it("draws the last 7 days on the dashboard with visits and list joins", async () => {
-    const { calls } = stubApi([(url) => (url.includes("/v1/analytics/days?") ? [200, days(7)] : undefined)]);
-    show(<WeekChart />);
-    const chart = await screen.findByRole("figure", { name: "Visits and list joins over the last 7 days" });
-    expect(within(chart).getByText("Joined a list")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open Demand" })).toHaveAttribute("href", "/demand");
-    const asked = calls.find((c) => c.url.includes("/v1/analytics/days?"));
-    const params = new URL(asked!.url, "http://x").searchParams;
-    const span = (Date.parse(params.get("to")!) - Date.parse(params.get("from")!)) / 86_400_000;
-    expect(span).toBe(6);
   });
 });

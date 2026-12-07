@@ -87,3 +87,52 @@ export function HourHeatmapSkeleton({ className }: { className?: string }) {
     </div>
   );
 }
+
+type DaypartHeatmapProps = {
+  /** One row per part of the day, each of 7 counts, Monday first. */
+  rows: number[][] | undefined;
+  /** Each part's short name and its hours, in the rows' order. */
+  parts: readonly { name: string; hours: string }[];
+  unit: string;
+  label: string;
+  className?: string;
+};
+
+/**
+ * When people come, folded into a few parts of the day: days across, parts down, so it reads on a phone. The idea is
+ * Corbel's "Visits by time" (21st.dev, codeandchill), rebuilt on the house shades with square cells and no motion per cell.
+ */
+export function DaypartHeatmap({ rows, parts, unit, label, className }: DaypartHeatmapProps) {
+  if (!rows) return <HourHeatmapSkeleton className={className} />;
+  const max = rows.reduce((m, r) => r.reduce((n, v) => Math.max(n, v), m), 0);
+  return (
+    <div className={cn("grid gap-3", className)}>
+      <div role="grid" aria-label={label} className="grid grid-cols-[auto_repeat(7,minmax(0,1fr))] items-center gap-1 sm:gap-1.5">
+        <span aria-hidden />
+        {DAYS.map((d) => (
+          <span key={d} aria-hidden className="text-center text-[0.65rem] leading-none text-muted-foreground">
+            {d}
+          </span>
+        ))}
+        {rows.map((values, p) => (
+          <div key={parts[p].name} role="row" className="contents">
+            <span role="rowheader" title={parts[p].hours} className="pr-2 text-[0.65rem] leading-none text-muted-foreground">
+              {parts[p].name}
+            </span>
+            {values.map((v, d) => {
+              const text = `${DAY_NAMES[d]}, ${parts[p].hours}: ${v.toLocaleString("en-IN")} ${unit}`;
+              return <span key={d} role="gridcell" aria-label={text} title={text} className={cn("h-7 min-w-0 sm:h-8", SHADE[shadeOf(v, max)])} />;
+            })}
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center gap-2 text-[0.65rem] text-muted-foreground" aria-hidden>
+        <span>0</span>
+        {SHADE.map((s) => (
+          <span key={s} className={cn("size-3", s)} />
+        ))}
+        <span>{max.toLocaleString("en-IN")}</span>
+      </div>
+    </div>
+  );
+}

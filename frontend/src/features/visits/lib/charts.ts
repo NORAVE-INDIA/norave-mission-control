@@ -65,3 +65,22 @@ export function busiest(rows: number[][]): Busiest | null {
   }
   return best;
 }
+
+/** The day in four parts, as the dashboard's Visits by time shows it: hours from (inclusive) to (exclusive), IST. */
+export const DAYPARTS = [
+  { name: "Night", hours: "12 AM to 8 AM", from: 0, to: 8 },
+  { name: "Morning", hours: "8 AM to 12 PM", from: 8, to: 12 },
+  { name: "Afternoon", hours: "12 PM to 4 PM", from: 12, to: 16 },
+  { name: "Evening", hours: "4 PM to 12 AM", from: 16, to: 24 },
+] as const;
+
+/** The week's hours (7 rows, Monday first, of 24) folded into the four parts of the day: 4 rows of 7 days. */
+export function daypartRows(rows: number[][]): number[][] {
+  return DAYPARTS.map((p) => rows.map((hours) => hours.slice(p.from, p.to).reduce((a, b) => a + b, 0)));
+}
+
+/** The busiest part of the week (part 0 to 3, day 0 to 6, Monday first), or null when nobody came. */
+export function busiestPart(parts: number[][]): { part: number; day: number; visits: number } | null {
+  const best = busiest(parts);
+  return best ? { part: best.weekday, day: best.hour, visits: best.visits } : null;
+}
