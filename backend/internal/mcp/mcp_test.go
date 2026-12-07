@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 )
 
@@ -258,5 +261,39 @@ func TestSearchMasksEmails(t *testing.T) {
 	got := string(maskEmails([]byte(`{"title":"Asha","subtitle":"asha.k@gmail.com"},{"subtitle":"x@y.in"}`)))
 	if strings.Contains(got, "asha.k@") || !strings.Contains(got, "a•••@gmail.com") || !strings.Contains(got, "x•••@y.in") {
 		t.Fatalf("masked: %s", got)
+	}
+}
+
+func TestToolsUpdatedNoteRidesAnswersAndErrors(t *testing.T) {
+	res, _ := withToolsUpdatedNote(answered("done"), nil)
+	r := res.(*sdk.CallToolResult)
+	if len(r.Content) != 2 || r.Content[1].(*sdk.TextContent).Text != toolsUpdatedNote {
+		t.Fatalf("answer: %+v", r.Content)
+	}
+	_, err := withToolsUpdatedNote(nil, &jsonrpc.Error{Code: -32602, Message: "unknown tool"})
+	if !strings.Contains(err.Error(), "/mcp, pick norave-mc, then Reconnect") {
+		t.Fatalf("a removed tool's error carries the steps: %v", err)
+	}
+	if strings.ContainsAny(toolsUpdatedNote, "—–") {
+		t.Fatal("no long dashes")
+	}
+}
+
+func TestInputDigestTiesAKeyToItsInputs(t *testing.T) {
+	a := inputDigest(map[string]any{"note": "x", "confirm_key": "k1"})
+	b := inputDigest(map[string]any{"note": "x"})
+	c := inputDigest(map[string]any{"note": "y"})
+	if string(a) != string(b) || string(a) == string(c) {
+		t.Fatal("the key is left out of the digest, and other inputs change it")
+	}
+}
+
+func TestRefusalWordsReadAReadinessList(t *testing.T) {
+	rf := readRefusal(422, []byte(`{"error":{"code":"NOT_READY","message":"Finish the items below before publishing.","fields":{"items":[{"message":"Add a section."},{"message":"Add a search description."}],"name":"Too long."}}}`))
+	if rf == nil || rf.Fields["items"] != "Add a section. Add a search description." || rf.Fields["name"] != "Too long." {
+		t.Fatalf("refusal: %+v", rf)
+	}
+	if readRefusal(500, []byte("Internal Server Error")) != nil {
+		t.Fatal("a body that is not the envelope gives nothing")
 	}
 }

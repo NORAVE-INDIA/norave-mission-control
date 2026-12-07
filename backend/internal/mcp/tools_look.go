@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -19,7 +20,11 @@ var uuidShape = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4
 
 // allCards is every tool, in the fixed order tools/list sends them (an unchanged list costs an app nothing to reload).
 func allCards() []Card {
-	return []Card{whoamiCard, howtoCard, searchCard, whatsNewCard, checkWordsCard, getSiteCard, siteChangesCard, siteVersionsCard}
+	return []Card{
+		whoamiCard, howtoCard, searchCard, whatsNewCard, markNewsSeenCard, checkWordsCard,
+		getSiteCard, siteChangesCard, siteVersionsCard, savePageCard, updateSiteCard, previewLinkCard, previewEmailCard, testEmailCard,
+		publishSiteCard, discardDraftCard, restoreVersionCard,
+	}
 }
 
 func object(required []string, props map[string]any) map[string]any {
@@ -140,15 +145,29 @@ var whatsNewCard = Card{
 			At   string `json:"at"`
 			Loud bool   `json:"waiting_on_us"`
 			Page string `json:"page"`
+			Tab  string `json:"tab"`
 		}
 		out := []item{}
 		for _, it := range feed.Items {
 			if !since.IsZero() && it.At.Before(since) {
 				continue
 			}
-			out = append(out, item{Line: it.Line, At: it.At.In(ist).Format("2 Jan 2006, 3:04 PM"), Loud: it.Loud, Page: s.Issuer + it.Tab})
+			out = append(out, item{Line: it.Line, At: it.At.In(ist).Format("2 Jan 2006, 3:04 PM"), Loud: it.Loud, Page: s.Issuer + it.Tab, Tab: it.Tab})
 		}
 		return map[string]any{"items": out, "count": len(out)}, nil
+	},
+}
+
+var markNewsSeenCard = Card{
+	Name: "mark_news_seen", Title: "Mark news as seen", Part: "Search", Kind: Direct,
+	Does:    "Marks everything new on one page of Mission Control as seen for the person, so its Blinking Dot goes out.",
+	When:    "Use it after telling the person about the news of a page, when they ask to clear it.",
+	Returns: "how many items were marked as seen.",
+	Screen:  "Mark all seen, on the page the news belongs to.",
+	Input:   object([]string{"tab"}, map[string]any{"tab": text("The page, as whats_new gives it in tab, for example \"/orders\".", 60)}),
+	Covers:  []string{"POST /news/seen-all"},
+	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
+		return s.call(ctx, http.MethodPost, "/news/seen-all", nil, map[string]string{"tab": argString(args, "tab")})
 	},
 }
 

@@ -52,6 +52,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/outbox"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/people"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/search"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/system"
@@ -306,7 +307,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 	// Mission Control by MCP (Phase 18): apps sign in with OAuth and their tools call the routes below as the person.
 	mcpSrv := mcp.New(mcp.Options{
 		Q: dbq.New(p.Pool), Issuer: cfg.PublicBaseURL, Env: cfg.Env, Version: p.Version, Now: p.Now,
-		TitleRoom: aiWriter(p.Pool, cfg).TitleRoom, Fetch: p.MCPFetch,
+		TitleRoom: aiWriter(p.Pool, cfg).TitleRoom, Fetch: p.MCPFetch, Notify: liveNotes.Send,
 	})
 	deps.Mount = func(r chi.Router) {
 		r.Use(liveNotes.After)
@@ -441,4 +442,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 	inner.Route("/v1", deps.Mount)
 	mcpSrv.SetInner(inner)
 	deps.MountRoot = mcpSrv.PublicRoutes
+	if p.Pool != nil {
+		logging.Go(context.Background(), "announce MCP tools", func() { mcpSrv.Announce(context.Background()) })
+	}
 }

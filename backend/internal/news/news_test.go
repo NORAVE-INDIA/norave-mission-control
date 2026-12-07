@@ -103,7 +103,7 @@ func TestEveryRoleGetsItsKinds(t *testing.T) {
 		auth.RoleEditor:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "task_assigned", "share_opened"},
 		auth.RoleViewer:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "task_assigned"},
 	}
-	bd3 := []string{"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "store_call_failed", "amazon_difference", "list_joins", "gst_due", "sign_in_locked", "people_forgotten", "code_nearly_used", "creator_code_used", "settlement_mismatch", "po_late", "bis_expiry", "task_assigned", "job_failed", "job_failed_quiet", "scheduler_stopped", "share_opened"}
+	bd3 := []string{"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "store_call_failed", "amazon_difference", "list_joins", "gst_due", "sign_in_locked", "people_forgotten", "code_nearly_used", "creator_code_used", "settlement_mismatch", "po_late", "bis_expiry", "task_assigned", "job_failed", "job_failed_quiet", "scheduler_stopped", "share_opened", "app_connected", "app_blocked"}
 	for role, kindsWanted := range want {
 		for _, name := range bd3 {
 			_, err := kindFor(name, role, false)
@@ -120,6 +120,12 @@ func TestEveryRoleGetsItsKinds(t *testing.T) {
 	// A locked sign in is for the people who manage the team (opening check 2, S14b).
 	if _, err := kindFor("sign_in_locked", auth.RoleAdmin, false); err != nil {
 		t.Errorf("admin cannot get sign_in_locked: %v", err)
+	}
+	// Apps connected by MCP, and one cut off for a copied sign in, are for the people who see the team (Phase 18).
+	for _, k := range []string{"app_connected", "app_blocked"} {
+		if _, err := kindFor(k, auth.RoleAdmin, false); err != nil {
+			t.Errorf("admin cannot get %s: %v", k, err)
+		}
 	}
 	// Codes nearly used up and creators' codes used are for the people who change codes (Phase 7e).
 	for _, k := range []string{"code_nearly_used", "creator_code_used"} {

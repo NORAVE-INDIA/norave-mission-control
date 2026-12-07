@@ -83,6 +83,12 @@ type AdminJobRun struct {
 	Reason    string    `json:"reason"`
 }
 
+type AdminMcpAnnounced struct {
+	One         bool      `json:"one"`
+	Fingerprint string    `json:"fingerprint"`
+	At          time.Time `json:"at"`
+}
+
 type AdminMcpClient struct {
 	ClientID     string    `json:"client_id"`
 	Name         string    `json:"name"`
@@ -102,6 +108,18 @@ type AdminMcpCode struct {
 	CanChange     bool       `json:"can_change"`
 	ExpiresAt     time.Time  `json:"expires_at"`
 	UsedAt        *time.Time `json:"used_at"`
+}
+
+type AdminMcpConfirm struct {
+	KeyHash      []byte     `json:"key_hash"`
+	ConnectionID string     `json:"connection_id"`
+	Tool         string     `json:"tool"`
+	ArgsDigest   []byte     `json:"args_digest"`
+	Preview      string     `json:"preview"`
+	CreatedAt    time.Time  `json:"created_at"`
+	ExpiresAt    time.Time  `json:"expires_at"`
+	UsedAt       *time.Time `json:"used_at"`
+	Result       []byte     `json:"result"`
 }
 
 type AdminMcpConnection struct {

@@ -32,6 +32,7 @@ type mcpApp struct {
 	verifier string
 	access   string
 	refresh  string
+	caps     map[string]any // the app's capabilities; rpcCaps adds a confirm box
 }
 
 func newMCPApp(e *env) *mcpApp {
@@ -96,7 +97,7 @@ func (a *mcpApp) rpc(token, method, name string, params map[string]any) *resp {
 		params = map[string]any{}
 	}
 	params["_meta"] = map[string]any{"io.modelcontextprotocol/protocolVersion": "2026-07-28",
-		"io.modelcontextprotocol/clientInfo": map[string]string{"name": "test", "version": "1"}, "io.modelcontextprotocol/clientCapabilities": map[string]any{}}
+		"io.modelcontextprotocol/clientInfo": map[string]string{"name": "test", "version": "1"}, "io.modelcontextprotocol/clientCapabilities": a.capsOrNone()}
 	raw, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 	req := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
@@ -115,6 +116,26 @@ func (a *mcpApp) rpc(token, method, name string, params map[string]any) *resp {
 	out := &resp{code: rec.Code, body: rec.Body.Bytes(), header: rec.Header()}
 	_ = json.Unmarshal(out.body, &out.json)
 	return out
+}
+
+func (a *mcpApp) capsOrNone() map[string]any {
+	if a.caps == nil {
+		return map[string]any{}
+	}
+	return a.caps
+}
+
+// rpcCaps calls a tool as an app that can show the person a confirm box (form elicitation), with extra params.
+func (a *mcpApp) rpcCaps(token, tool string, extra map[string]any) *resp {
+	a.e.t.Helper()
+	a.caps = map[string]any{"elicitation": map[string]any{"form": map[string]any{}}}
+	defer func() { a.caps = nil }()
+	params := map[string]any{"name": tool, "arguments": map[string]any{}}
+	for k, v := range extra {
+		params[k] = v
+	}
+	r := a.rpc(token, "tools/call", tool, params)
+	return r
 }
 
 func (a *mcpApp) call(token, tool string, args map[string]any) (text string, isError bool) {
@@ -253,6 +274,13 @@ func TestMCPConnectAndToolsHTTP(t *testing.T) {
 	mustCode(t, "refresh used twice", e.form("/oauth/token", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {old}, "client_id": {a.clientID}}), 400, "")
 	if r := a.rpc(fresh, "tools/list", "", nil); r.code != 401 {
 		t.Fatalf("a copied refresh token ends the app: %d", r.code)
+	}
+	news := owner.b.get("/v1/news")
+	if !strings.Contains(string(news.body), "Claude Test was connected to "+owner.name) || !strings.Contains(string(news.body), "its sign in was used twice") {
+		t.Fatalf("owners hear of a connected app and of one cut off: %s", news.body)
+	}
+	if strings.Contains(string(viewer.b.get("/v1/news").body), "was connected to") {
+		t.Fatal("a viewer does not see the team's apps")
 	}
 
 	// A member without a login code confirms with their password instead (owner, 7 Dec 2026).
