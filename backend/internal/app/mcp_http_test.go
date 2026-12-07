@@ -253,6 +253,9 @@ func TestMCPConnectAndToolsHTTP(t *testing.T) {
 	if len(items) != 1 {
 		t.Fatalf("the viewer sees their own app only: %s", mine.body)
 	}
+	if mine.str("address") != e.baseURL+"/mcp" {
+		t.Fatalf("the list carries the address apps connect to: %s", mine.body)
+	}
 	mustCode(t, "viewer sees everyone", viewer.b.get("/v1/mcp/connections?everyone=1"), 403, "FORBIDDEN")
 	ownerApps := owner.b.get("/v1/mcp/connections")
 	ownerID := ownerApps.json["items"].([]any)[0].(map[string]any)["id"].(string)

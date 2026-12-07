@@ -182,7 +182,7 @@ func (s *Server) listConnections(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		out = append(out, appItem{ID: row.ID, App: row.AppName, CanChange: row.CanChange, Connected: row.CreatedAt, LastUsed: row.LastUsedAt, PersonName: row.FullName, Yours: row.StaffID == p.StaffID})
 	}
-	httpapi.JSON(w, http.StatusOK, map[string]any{"items": out, "can_see_everyone": p.Role == auth.RoleOwner})
+	httpapi.JSON(w, http.StatusOK, map[string]any{"items": out, "can_see_everyone": p.Role == auth.RoleOwner, "address": s.resource()})
 }
 
 // disconnect ends an app: the person's own, or anyone's for an owner. Its tokens stop at once.
