@@ -95,15 +95,54 @@ WITH codes AS (
 SELECT ((SELECT count(*) FROM codes) + (SELECT count(*) FROM tokens) + (SELECT count(*) FROM confirms))::bigint AS removed;
 
 -- name: CreateMCPConfirm :exec
-INSERT INTO admin.mcp_confirms (key_hash, connection_id, tool, args_digest, preview, created_at, expires_at)
+INSERT INTO admin.mcp_confirms (key_hash, connection_id, tool, args_digest, preview, created_at, expires_at, approval)
 VALUES (sqlc.arg(key_hash), sqlc.arg(connection_id), sqlc.arg(tool), sqlc.arg(args_digest), sqlc.arg(preview),
-        sqlc.arg(now)::timestamptz, sqlc.arg(expires_at));
+        sqlc.arg(now)::timestamptz, sqlc.arg(expires_at), sqlc.arg(approval));
 
 -- name: UseMCPConfirm :execrows
--- The key works once, within its 10 minutes, for the same connection, tool and inputs.
+-- The key works once, within its 10 minutes, for the same connection, tool and inputs. An approval's key never works
+-- here: only UseMCPApproval, once the person approved it on the Approve page.
 UPDATE admin.mcp_confirms SET used_at = sqlc.arg(now)::timestamptz
 WHERE key_hash = sqlc.arg(key_hash) AND connection_id = sqlc.arg(connection_id) AND tool = sqlc.arg(tool)
-  AND args_digest = sqlc.arg(args_digest) AND used_at IS NULL AND expires_at > sqlc.arg(now)::timestamptz;
+  AND args_digest = sqlc.arg(args_digest) AND used_at IS NULL AND expires_at > sqlc.arg(now)::timestamptz AND NOT approval;
+
+-- name: UseMCPApproval :one
+-- An approved approval works once, within its 10 minutes, for the same connection, tool and inputs; it answers when
+-- the person approved, the fresh code the change runs with.
+UPDATE admin.mcp_confirms SET used_at = sqlc.arg(now)::timestamptz
+WHERE key_hash = sqlc.arg(key_hash) AND connection_id = sqlc.arg(connection_id) AND tool = sqlc.arg(tool)
+  AND args_digest = sqlc.arg(args_digest) AND used_at IS NULL AND expires_at > sqlc.arg(now)::timestamptz
+  AND approval AND approved_at > sqlc.arg(fresh_since)::timestamptz
+RETURNING approved_at::timestamptz;
+
+-- name: MCPApprovalWaiting :one
+-- Whether an approval for this very call is still waiting for the person (not approved, not used, not run out).
+SELECT EXISTS (
+  SELECT 1 FROM admin.mcp_confirms
+  WHERE key_hash = sqlc.arg(key_hash) AND connection_id = sqlc.arg(connection_id) AND tool = sqlc.arg(tool)
+    AND args_digest = sqlc.arg(args_digest) AND approval AND approved_at IS NULL AND used_at IS NULL
+    AND expires_at > sqlc.arg(now)::timestamptz
+)::boolean AS waiting;
+
+-- name: GetMCPApproval :one
+-- The Approve page: an approval of the signed in member's own live connection, with the app that asked.
+SELECT c.preview, c.created_at, c.expires_at, c.approved_at, c.used_at, n.app_name
+FROM admin.mcp_confirms c JOIN admin.mcp_connections n ON n.id = c.connection_id
+WHERE c.key_hash = sqlc.arg(key_hash) AND c.approval AND n.staff_id = sqlc.arg(staff_id) AND n.ended_at IS NULL;
+
+-- name: ApproveMCPApproval :execrows
+-- The member approves with their fresh code: only their own, once, while it is waiting.
+UPDATE admin.mcp_confirms c SET approved_at = sqlc.arg(now)::timestamptz
+FROM admin.mcp_connections n
+WHERE n.id = c.connection_id AND c.key_hash = sqlc.arg(key_hash) AND c.approval AND n.staff_id = sqlc.arg(staff_id)
+  AND n.ended_at IS NULL AND c.approved_at IS NULL AND c.used_at IS NULL AND c.expires_at > sqlc.arg(now)::timestamptz;
+
+-- name: CancelMCPApproval :execrows
+-- The member says no on the Approve page: the approval stops working at once.
+UPDATE admin.mcp_confirms c SET expires_at = sqlc.arg(now)::timestamptz
+FROM admin.mcp_connections n
+WHERE n.id = c.connection_id AND c.key_hash = sqlc.arg(key_hash) AND c.approval AND n.staff_id = sqlc.arg(staff_id)
+  AND c.approved_at IS NULL AND c.used_at IS NULL AND c.expires_at > sqlc.arg(now)::timestamptz;
 
 -- name: GetMCPConfirmResult :one
 -- A key already used for this same call: its first result, so a retried confirm never acts twice.
@@ -115,7 +154,7 @@ WHERE key_hash = sqlc.arg(key_hash) AND connection_id = sqlc.arg(connection_id) 
 UPDATE admin.mcp_confirms SET result = sqlc.arg(result) WHERE key_hash = sqlc.arg(key_hash);
 
 -- name: AnnounceMCPTools :execrows
--- Records the tool list once per change; zero rows means it was announced already.
-INSERT INTO admin.mcp_announced (one, fingerprint, at) VALUES (true, sqlc.arg(fingerprint), sqlc.arg(now)::timestamptz)
-ON CONFLICT (one) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, at = EXCLUDED.at
+-- Records the tool list once per change in each environment; zero rows means it was announced already.
+INSERT INTO admin.mcp_announced (env, fingerprint, at) VALUES (sqlc.arg(env), sqlc.arg(fingerprint), sqlc.arg(now)::timestamptz)
+ON CONFLICT (env) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, at = EXCLUDED.at
 WHERE admin.mcp_announced.fingerprint <> EXCLUDED.fingerprint;

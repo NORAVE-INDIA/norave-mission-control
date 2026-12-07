@@ -24,6 +24,11 @@ describe("audit sentences", () => {
       "Printed 1 barcode label for Ranch Hat, M Tan on the label printer",
     );
   });
+  it("says which app a step was approved or refused for (Phase 18, F3a)", () => {
+    expect(describeAudit(entry("mcp.approval_approved", null, { app: "Claude Code", step: "Change the barcode" }))).toBe("Approved a step for Claude Code");
+    expect(describeAudit(entry("mcp.approval_cancelled", null, { app: "Claude Code" }))).toBe("Did not approve a step for Claude Code");
+    expect(describeAudit(entry("mcp.approval_cancelled"))).toBe("Did not approve a step for an app");
+  });
   it("falls back kindly when nobody is named", () => {
     expect(describeAudit(entry("team.disabled"))).toBe("Disabled a team member");
   });

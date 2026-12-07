@@ -19,10 +19,11 @@ const (
 )
 
 // BackupJob is the database backup's name in the job runs log, and BackupMissingAfter how long without any backup
-// run (a run that died before it could write) before it counts as missing: one missed run and a day.
+// run (a run that died before it could write) before it counts as missing: the longest normal gap (the 28th to the
+// 1st, four days) and a day, so GitHub starting a run late never counts, and one missed run is caught.
 const (
 	BackupJob          = "backup"
-	BackupMissingAfter = 4 * 24 * time.Hour
+	BackupMissingAfter = 5 * 24 * time.Hour
 )
 
 // BackupMissing is when the last backup ran, when that is longer ago than BackupMissingAfter where backups are

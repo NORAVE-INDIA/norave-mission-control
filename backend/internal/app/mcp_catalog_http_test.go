@@ -5,7 +5,37 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
+
+// The tool list is announced once per change in each environment: local runs and staging share the development
+// database, so a local reload must not use up staging's announcement.
+func TestMCPAnnouncePerEnvironment(t *testing.T) {
+	e := newEnv(t)
+	q, ctx := dbq.New(e.pool), context.Background()
+	envs := []string{"test-" + e.run + "-local", "test-" + e.run + "-staging"}
+	t.Cleanup(func() {
+		_, _ = e.mig.Exec(context.Background(), `DELETE FROM admin.mcp_announced WHERE env = ANY($1)`, envs)
+	})
+	announce := func(env, fp string) int64 {
+		n, err := q.AnnounceMCPTools(ctx, dbq.AnnounceMCPToolsParams{Env: env, Fingerprint: fp, Now: time.Now()})
+		if err != nil {
+			t.Fatalf("announce in %s: %v", env, err)
+		}
+		return n
+	}
+	if announce(envs[0], "a") != 1 || announce(envs[1], "a") != 1 {
+		t.Fatal("each environment announces a new list once")
+	}
+	if announce(envs[1], "a") != 0 {
+		t.Fatal("the same list is not announced twice in one environment")
+	}
+	if announce(envs[0], "b") != 1 || announce(envs[1], "b") != 1 {
+		t.Fatal("a changed list is announced again in each environment")
+	}
+}
 
 // Phase 18, F2a: an editor's app makes a product, drafts its SEO and sizes, and never sees a price tool; asking how to
 // change a price gets the steps. The owner's app previews a price (nothing changes), sets it with the key, and the

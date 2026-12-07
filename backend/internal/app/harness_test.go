@@ -196,7 +196,7 @@ func newEnvWith(t *testing.T, store media.Store) *env {
 			m, err := fm.mailer(ctx)
 			return team.Mailer{Sender: m.Sender, From: m.From}, err
 		},
-		MCPFetch: mcpClientFiles, AmazonLister: func(amazon.Credentials) amazon.Lister { return amz },
+		MCPFetch: mcpClientFiles, MCPUpload: uploadClient(store), AmazonLister: func(amazon.Credentials) amazon.Lister { return amz },
 		AmazonCreds: func(context.Context) (amazon.Credentials, error) {
 			return amazon.Credentials{ClientID: "test", ClientSecret: "test", RefreshToken: "test", SellerID: "test"}, nil
 		}})

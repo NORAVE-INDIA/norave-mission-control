@@ -3,13 +3,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { apiGet, apiSend } from "@/lib/api/client";
+import { ApiError, apiGet, apiSend } from "@/lib/api/client";
 
 /** Mission Control by MCP (Phase 18): the Connect page and Connected apps. */
 export const mcpKeys = {
   all: ["mcp"] as const,
   connect: (query: string) => [...mcpKeys.all, "connect", query] as const,
   apps: (everyone: boolean) => [...mcpKeys.all, "apps", everyone] as const,
+  approval: (key: string) => [...mcpKeys.all, "approval", key] as const,
 };
 
 export const connectCheckSchema = z.object({
@@ -96,4 +97,39 @@ export function isAppAddress(to: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** The Approve page (F3a): a step an app asked for that needs the person's fresh code. The key goes in the body only. */
+export const approvalSchema = z.object({
+  action: z.string(),
+  app: z.string(),
+  asked_at: z.string(),
+  expires_at: z.string(),
+  state: z.enum(["waiting", "approved", "done", "expired"]),
+  environment: z.string(),
+  two_factor_on: z.boolean(),
+});
+export type Approval = z.infer<typeof approvalSchema>;
+
+export function useApprovalCheck(key: string, enabled: boolean) {
+  return useQuery({
+    queryKey: mcpKeys.approval(key),
+    queryFn: () => apiSend("POST", "/v1/mcp/approvals/check", { key }, approvalSchema, { redirectOn401: false }),
+    enabled,
+    retry: false,
+    staleTime: Infinity,
+  });
+}
+
+const decidedSchema = z.object({ app: z.string(), approved: z.boolean() });
+
+export function useDecideApproval(yes: boolean) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (key: string) => apiSend("POST", `/v1/mcp/approvals/${yes ? "approve" : "cancel"}`, { key }, decidedSchema, { redirectOn401: false }),
+    // It closed meanwhile (another tab, or its time ran out): read it again, so the page shows it closed.
+    onError: (e, key) => {
+      if (e instanceof ApiError && e.status === 404) void qc.invalidateQueries({ queryKey: mcpKeys.approval(key) });
+    },
+  });
 }
