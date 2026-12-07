@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -15,18 +16,8 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
-// partLines are the plain lines the Connect page shows for what an app may do, per part, looking and changing.
-var partLines = map[string][2]string{
-	"Help":          {"Answer how to do anything in Mission Control", "Answer how to do anything in Mission Control"},
-	"Search":        {"Search Mission Control and read your news", "Mark your news as seen"},
-	"Store content": {"Read pages and site words", "Edit pages and site words"},
-}
-
-// partOrder keeps the Connect page's lines in a steady order.
-var partOrder = []string{"Help", "Search", "Store content"}
-
 // never is what no connection can ever do, shown on the Connect page.
-const never = "Refunds, the Vault, the team, keys and sign in settings stay in Mission Control."
+const never = "Never refunds, the Vault, the team or keys."
 
 // environment names where this Mission Control runs, as the Connect page and whoami say it.
 func (s *Server) environment() string {
@@ -39,28 +30,28 @@ func (s *Server) environment() string {
 	return "Development"
 }
 
-// mayLines are the lines for what a person's app may do, looking or changing, built from the tool cards.
+// mayLines are at most two short lines for what a person's app may do, built from the tool cards in their order:
+// "Edits: store content" and "Reads: search, store content". Help is left out: every app has it.
 func (s *Server) mayLines(p *auth.Principal, canChange bool) []string {
-	look, change := map[string]bool{}, map[string]bool{}
+	var edits, reads []string
 	for _, c := range s.cards {
-		if !c.allowedFor(p, canChange) {
+		if c.Part == "Help" || !c.allowedFor(p, canChange) {
 			continue
 		}
-		if c.Kind.Changes() {
-			change[c.Part] = true
-		} else {
-			look[c.Part] = true
+		part := strings.ToLower(c.Part)
+		if c.Kind.Changes() && c.Kind != Direct && !contains(edits, part) { // a Direct tool (news seen, a test email) edits nothing shoppers see
+			edits = append(edits, part)
+		}
+		if !c.Kind.Changes() && !contains(reads, part) {
+			reads = append(reads, part)
 		}
 	}
 	var out []string
-	for _, part := range partOrder {
-		l := partLines[part]
-		if change[part] && l[1] != l[0] {
-			out = append(out, l[1])
-		}
-		if look[part] {
-			out = append(out, l[0])
-		}
+	if len(edits) > 0 {
+		out = append(out, "Edits: "+strings.Join(edits, ", "))
+	}
+	if len(reads) > 0 {
+		out = append(out, "Reads: "+strings.Join(reads, ", "))
 	}
 	return out
 }

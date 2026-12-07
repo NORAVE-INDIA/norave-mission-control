@@ -313,3 +313,16 @@ func TestRefusalWordsReadAReadinessList(t *testing.T) {
 		t.Fatal("a body that is not the envelope gives nothing")
 	}
 }
+
+// The Connect page says what an app may do in at most two short lines, Help left out.
+func TestMayLinesAreShort(t *testing.T) {
+	s := &Server{cards: allCards()}
+	owner := &auth.Principal{Role: auth.RoleOwner}
+	got := strings.Join(s.mayLines(owner, true), " | ")
+	if got != "Edits: store content | Reads: search, store content" {
+		t.Errorf("owner, look and change: %q", got)
+	}
+	if got := strings.Join(s.mayLines(owner, false), " | "); got != "Reads: search, store content" {
+		t.Errorf("owner, look only: %q", got)
+	}
+}
