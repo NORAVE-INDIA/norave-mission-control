@@ -4,6 +4,7 @@ import { BarcodesTile } from "@/features/barcodes/components/barcodes-tile";
 import { ComplaintsTile } from "@/features/complaints/components/complaints-tile";
 import { BusinessOverview } from "@/features/dashboard/components/business-overview";
 import { DashboardPlate } from "@/features/dashboard/components/dashboard-plate";
+import { NeedsYou } from "@/features/dashboard/components/needs-you";
 import { OrderTiles } from "@/features/orders/components/order-tiles";
 import { AccountsCard } from "@/features/people/components/accounts-card";
 import { TodayCards } from "@/features/visits/components/today-cards";
@@ -16,6 +17,8 @@ export default function DashboardPage() {
   return (
     <>
       <DashboardPlate />
+      {/* What waits on this person now (D2), before the business for a range of days. */}
+      <NeedsYou />
       <Unfold>
         {/* The business for a range of days (13d), then the team's day-to-day tiles. */}
         <BusinessOverview />
