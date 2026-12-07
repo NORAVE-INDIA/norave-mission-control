@@ -53,6 +53,7 @@ type productHead struct {
 		SKU    string `json:"sku"`
 		Size   string `json:"size"`
 		Colour string `json:"colour"`
+		Status string `json:"status"` // active or archived
 		// Stock and barcode, for the stock tools' previews (F3b).
 		StockOnHand int `json:"stock_on_hand"`
 		Reserved    int `json:"reserved"`
