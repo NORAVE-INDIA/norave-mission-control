@@ -32,7 +32,7 @@ func allCards() []Card {
 		getRailsCard, updateTrendingCard, updateClothingRailCard, getLooksCard, saveLookCard, setLookPinsCard, reorderCard,
 		getShareLinksCard, saveShareLinkCard, setShareLinkActiveCard,
 		getMediaCard, uploadPhotoCard, finishUploadCard, updateMediaCard, lookFitCard,
-		changeBarcodeCard,
+		findBarcodeCard, getBarcodesCard, assignBarcodeCard, changeBarcodeCard, adjustStockCard, receiveStockCard, countStockCard,
 		publishCard, unpublishCard, archiveCard, unarchiveCard, discardChangesCard, deleteCard, restoreDeletedCard,
 	}
 }

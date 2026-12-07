@@ -3,6 +3,7 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -343,6 +344,22 @@ func (s *Server) get(ctx context.Context, path string, q url.Values) (json.RawMe
 // call runs a Mission Control route in process with the person on ctx: the same permission check, validators, audit
 // row and live update as the screens, without the session cookie or CSRF (the bearer token stands for both).
 func (s *Server) call(ctx context.Context, method, path string, q url.Values, body any) (json.RawMessage, error) {
+	return s.send(ctx, method, path, q, body, "")
+}
+
+// callOnce is call for the routes that take an Idempotency-Key (stock in, stock count), as the screens send it. A
+// fresh key is right: the confirm key already lets each confirmed change run once.
+func (s *Server) callOnce(ctx context.Context, method, path string, body any) (json.RawMessage, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return nil, err
+	}
+	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
+	key := fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+	return s.send(ctx, method, path, nil, body, key)
+}
+
+func (s *Server) send(ctx context.Context, method, path string, q url.Values, body any, key string) (json.RawMessage, error) {
 	if s.inner == nil {
 		return nil, errors.New("mcp: the routes are not set up")
 	}
@@ -366,6 +383,9 @@ func (s *Server) call(ctx context.Context, method, path string, q url.Values, bo
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
 	rec := &recorder{header: http.Header{}, code: http.StatusOK}
 	s.inner.ServeHTTP(rec, req)
 	if rec.code >= 400 {

@@ -53,6 +53,12 @@ type productHead struct {
 		SKU    string `json:"sku"`
 		Size   string `json:"size"`
 		Colour string `json:"colour"`
+		// Stock and barcode, for the stock tools' previews (F3b).
+		StockOnHand int `json:"stock_on_hand"`
+		Reserved    int `json:"reserved"`
+		Barcode     *struct {
+			Code string `json:"code"`
+		} `json:"barcode"`
 	} `json:"variants"`
 }
 

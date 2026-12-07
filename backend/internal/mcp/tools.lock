@@ -1,15 +1,20 @@
 # Released MCP tools and their required inputs. Only ever add lines (see lock_test.go).
+adjust_stock: mode,product_id,quantity,reason,variant_id
 amazon_check: part
 archive: id,kind,version
+assign_barcode: product_id
 change_barcode: last4,reason,variant_id
 check_words: text
+count_stock: items
 create_product: name,sku_prefix
 delete: id,kind
 discard_changes: id,kind
 discard_site_draft: 
 duplicate_product: id
 end_price: how,price_id
+find_barcode: code
 finish_upload: id
+get_barcodes: 
 get_collection: id
 get_discounts: 
 get_looks: 
@@ -29,6 +34,7 @@ mark_news_seen: tab
 preview_email: body,kind,subject
 publish: id,kind,version
 publish_site: 
+receive_stock: items,product_id
 reorder: ids,kind
 restore_deleted: id,kind
 restore_version: kind,version

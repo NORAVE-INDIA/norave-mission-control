@@ -91,11 +91,6 @@ function ApproveCard({ approvalKey, info }: { approvalKey: string; info: Approva
   const settled = outcomeWords(info, outcome);
   const production = info.environment === "Production";
 
-  // Once nothing is left to decide, the kept key goes, so a later visit does not reopen it.
-  useEffect(() => {
-    if (settled) sessionStorage.removeItem(KEY_STORE);
-  }, [settled]);
-
   const confirm = (proof: Proof) => {
     if (busy || settled) return;
     stepUp.mutate(proof, {
