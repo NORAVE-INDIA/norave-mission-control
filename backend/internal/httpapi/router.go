@@ -40,6 +40,9 @@ type Deps struct {
 	MountPublic func(r chi.Router)
 	// Mount adds the domain routes under /v1. All of them need a session.
 	Mount func(r chi.Router)
+	// MountRoot adds the few routes outside /v1 that carry their own credentials instead of the session cookie: MCP
+	// (a bearer token) and its OAuth token endpoint and metadata (Phase 18).
+	MountRoot func(r chi.Router)
 }
 
 // NewRouter builds the chain in the order from CLAUDE.md: request ID, logger
@@ -69,6 +72,9 @@ func NewRouter(d Deps) http.Handler {
 
 	r.Group(func(r chi.Router) {
 		r.Use(rateLimit(d.RateLimitPerMin))
+		if d.MountRoot != nil {
+			d.MountRoot(r)
+		}
 		r.Route("/v1", func(r chi.Router) {
 			for _, mw := range d.V1Chain {
 				r.Use(mw)

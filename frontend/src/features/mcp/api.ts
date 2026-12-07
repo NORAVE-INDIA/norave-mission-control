@@ -1,0 +1,99 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
+
+import { apiGet, apiSend } from "@/lib/api/client";
+
+/** Mission Control by MCP (Phase 18): the Connect page and Connected apps. */
+export const mcpKeys = {
+  all: ["mcp"] as const,
+  connect: (query: string) => [...mcpKeys.all, "connect", query] as const,
+  apps: (everyone: boolean) => [...mcpKeys.all, "apps", everyone] as const,
+};
+
+export const connectCheckSchema = z.object({
+  app: z.string(),
+  sends_back_to: z.string(),
+  environment: z.string(),
+  name: z.string(),
+  role: z.string(),
+  two_factor_on: z.boolean(),
+  look_only: z.array(z.string()),
+  look_and_change: z.array(z.string()),
+  can_change: z.boolean(),
+  never: z.string(),
+});
+export type ConnectCheck = z.infer<typeof connectCheckSchema>;
+
+const redirectSchema = z.object({ redirect: z.string() });
+
+/** The app's request, exactly as it came in the address, passed on to the server to check. */
+export const requestFields = ["response_type", "client_id", "redirect_uri", "code_challenge", "code_challenge_method", "state", "resource", "scope"] as const;
+
+export function requestFrom(params: URLSearchParams): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of requestFields) out[k] = params.get(k) ?? "";
+  return out;
+}
+
+export function useConnectCheck(query: string, enabled: boolean) {
+  return useQuery({
+    queryKey: mcpKeys.connect(query),
+    queryFn: ({ signal }) => apiGet(`/v1/mcp/connect?${query}`, connectCheckSchema, signal, { redirectOn401: false }),
+    enabled,
+    retry: false,
+    staleTime: Infinity,
+  });
+}
+
+export function useApproveConnect() {
+  return useMutation({
+    mutationFn: (v: Record<string, string | boolean>) => apiSend("POST", "/v1/mcp/connect", v, redirectSchema, { redirectOn401: false }),
+  });
+}
+
+export function useDenyConnect() {
+  return useMutation({
+    mutationFn: (v: Record<string, string>) => apiSend("POST", "/v1/mcp/connect/deny", v, redirectSchema, { redirectOn401: false }),
+  });
+}
+
+export const connectedAppSchema = z.object({
+  id: z.string(),
+  app: z.string(),
+  look_and_change: z.boolean(),
+  connected_at: z.string(),
+  last_used_at: z.string().nullable(),
+  person: z.string(),
+  yours: z.boolean(),
+});
+export type ConnectedApp = z.infer<typeof connectedAppSchema>;
+
+const appsSchema = z.object({ items: z.array(connectedAppSchema), can_see_everyone: z.boolean() });
+
+export function useConnectedApps(everyone: boolean) {
+  return useQuery({
+    queryKey: mcpKeys.apps(everyone),
+    queryFn: ({ signal }) => apiGet(`/v1/mcp/connections${everyone ? "?everyone=1" : ""}`, appsSchema, signal),
+  });
+}
+
+export function useDisconnectApp() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiSend("DELETE", `/v1/mcp/connections/${encodeURIComponent(id)}`, undefined, z.object({ ok: z.boolean() })),
+    onSettled: () => qc.invalidateQueries({ queryKey: [...mcpKeys.all, "apps"] }),
+  });
+}
+
+/** Only an app's own address, or a callback on the person's own computer, is ever navigated to. */
+export function isAppAddress(to: string): boolean {
+  try {
+    const u = new URL(to);
+    if (u.protocol === "https:") return ["claude.ai", "claude.com", "chatgpt.com"].includes(u.hostname);
+    return u.protocol === "http:" && (u.hostname === "localhost" || u.hostname === "127.0.0.1");
+  } catch {
+    return false;
+  }
+}

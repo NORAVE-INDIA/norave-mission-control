@@ -34,6 +34,12 @@ const nextConfig: NextConfig = {
       { source: "/v1/:path*", destination: `${api}/v1/:path*` },
       { source: "/health", destination: `${api}/health` },
       { source: "/ready", destination: `${api}/ready` },
+      // Mission Control by MCP (Phase 18): apps call /mcp and the OAuth token endpoint, and read the two metadata files.
+      { source: "/mcp", destination: `${api}/mcp` },
+      { source: "/oauth/:path*", destination: `${api}/oauth/:path*` },
+      { source: "/.well-known/oauth-authorization-server", destination: `${api}/.well-known/oauth-authorization-server` },
+      { source: "/.well-known/oauth-protected-resource/:path*", destination: `${api}/.well-known/oauth-protected-resource/:path*` },
+      { source: "/.well-known/oauth-protected-resource", destination: `${api}/.well-known/oauth-protected-resource` },
     ];
   },
   turbopack: {

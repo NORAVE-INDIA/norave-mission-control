@@ -45,10 +45,14 @@ type Runs struct {
 	scheduled bool
 	now       func() time.Time
 	media     bool
+	backups   bool
 }
 
 // WithMedia says file storage is set up in the server's settings, for the Services card (13a2).
 func (r *Runs) WithMedia(on bool) *Runs { r.media = on; return r }
+
+// WithBackups says the database backup runs against this database (production only), for the backup's next run (14d).
+func (r *Runs) WithBackups(on bool) *Runs { r.backups = on; return r }
 
 // NewRuns answers the Jobs card. scheduled is true where a scheduler starts the tick (staging and production).
 func NewRuns(d dbq.DBTX, scheduled bool, now func() time.Time) *Runs {
@@ -75,6 +79,15 @@ func Stopped(scheduled bool, lastTick, now time.Time) time.Time {
 // LastTick is when the tick last ran, zero when never.
 func LastTick(ctx context.Context, q *dbq.Queries) (time.Time, error) {
 	t, err := q.LastJobRun(ctx, TickJob)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	return t, err
+}
+
+// LastBackup is when the database backup last ran, zero when never (14d).
+func LastBackup(ctx context.Context, q *dbq.Queries) (time.Time, error) {
+	t, err := q.LastJobRun(ctx, BackupJob)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return time.Time{}, nil
 	}
@@ -114,8 +127,14 @@ func (r *Runs) Report(ctx context.Context, p *auth.Principal) (JobsReport, error
 				row.LastReason = l.Reason
 			}
 		}
-		// No next time while the scheduler is stopped: it would be a promise nothing keeps.
-		if next := NextRun(j.Every, lastTick, now); r.scheduled && out.StoppedSince == nil && !next.IsZero() {
+		// No next time while the scheduler is stopped: it would be a promise nothing keeps. The backup runs on GitHub,
+		// against production only, so its next time shows there, whatever the scheduler does.
+		next := NextRun(j.Every, lastTick, now)
+		if j.Every == EveryBackup {
+			if r.backups && !next.IsZero() {
+				row.NextAt = &next
+			}
+		} else if r.scheduled && out.StoppedSince == nil && !next.IsZero() {
 			row.NextAt = &next
 		}
 		out.Jobs = append(out.Jobs, row)
