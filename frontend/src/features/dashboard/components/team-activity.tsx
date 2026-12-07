@@ -116,7 +116,14 @@ const ChangeRow = memo(function ChangeRow({ item }: { item: AuditItem }) {
   const when = new Date(item.created_at);
   const still = useReducedMotion();
   return (
-    <motion.li initial={still ? { opacity: 0 } : { opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: still ? 0 : duration.base, ease }}>
+    // The rows below slide down to make room, and the oldest fades out as it leaves the eight.
+    <motion.li
+      layout={still ? false : "position"}
+      initial={still ? { opacity: 0 } : { opacity: 0, y: -8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: still ? 0 : duration.base, ease }}
+    >
       <Link
         href={changeHref(item)}
         className="-mx-1 grid gap-0.5 px-1 py-2.5 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
