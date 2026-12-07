@@ -4,10 +4,13 @@
  */
 
 /** The kinds of change a screen may be told about. */
-export const TOPICS = ["orders", "complaints", "stock", "batches", "news"];
+export const TOPICS = ["orders", "complaints", "stock", "batches", "news", "tools"];
 
-/** Rooms: "mc" for every Mission Control tab, "order-<id>" for one shopper's open order page. */
-const ROOM = /^(mc|order-[0-9a-f-]{36})$/;
+/**
+ * Rooms: "mc" for every Mission Control tab, "order-<id>" for one shopper's open order page, and "mcp" for the update
+ * streams of apps connected by MCP (Phase 18), told "tools" when a release changes the tool list.
+ */
+const ROOM = /^(mc|mcp|order-[0-9a-f-]{36})$/;
 const REF = /^[A-Za-z0-9-]{0,40}$/;
 
 /** A note as it will be sent to the tabs, or null when it is not one we send. */

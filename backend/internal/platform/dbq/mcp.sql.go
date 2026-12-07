@@ -10,6 +10,26 @@ import (
 	"time"
 )
 
+const announceMCPTools = `-- name: AnnounceMCPTools :execrows
+INSERT INTO admin.mcp_announced (one, fingerprint, at) VALUES (true, $1, $2::timestamptz)
+ON CONFLICT (one) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, at = EXCLUDED.at
+WHERE admin.mcp_announced.fingerprint <> EXCLUDED.fingerprint
+`
+
+type AnnounceMCPToolsParams struct {
+	Fingerprint string    `json:"fingerprint"`
+	Now         time.Time `json:"now"`
+}
+
+// Records the tool list once per change; zero rows means it was announced already.
+func (q *Queries) AnnounceMCPTools(ctx context.Context, arg AnnounceMCPToolsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, announceMCPTools, arg.Fingerprint, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countMCPClientsRegisteredSince = `-- name: CountMCPClientsRegisteredSince :one
 SELECT count(*) FROM admin.mcp_clients WHERE kind = 'registered' AND fetched_at > $1::timestamptz
 `
@@ -192,7 +212,7 @@ func (q *Queries) EndMCPConnectionsOfStaff(ctx context.Context, arg EndMCPConnec
 }
 
 const getMCPAccess = `-- name: GetMCPAccess :one
-SELECT c.id AS connection_id, c.client_id, c.app_name, c.can_change, c.tools_fingerprint, c.last_used_at,
+SELECT c.id AS connection_id, c.client_id, c.app_name, c.can_change, c.tools_fingerprint, c.last_used_at, t.expires_at,
        u.id AS staff_id, u.full_name, u.email, u.role, u.status, u.two_factor_on,
        EXISTS (SELECT 1 FROM finance.partners p WHERE p.staff_user_id = u.id AND p.active)::bool AS partner
 FROM admin.mcp_tokens t
@@ -214,6 +234,7 @@ type GetMCPAccessRow struct {
 	CanChange        bool       `json:"can_change"`
 	ToolsFingerprint string     `json:"tools_fingerprint"`
 	LastUsedAt       *time.Time `json:"last_used_at"`
+	ExpiresAt        time.Time  `json:"expires_at"`
 	StaffID          string     `json:"staff_id"`
 	FullName         string     `json:"full_name"`
 	Email            string     `json:"email"`
@@ -234,6 +255,7 @@ func (q *Queries) GetMCPAccess(ctx context.Context, arg GetMCPAccessParams) (Get
 		&i.CanChange,
 		&i.ToolsFingerprint,
 		&i.LastUsedAt,
+		&i.ExpiresAt,
 		&i.StaffID,
 		&i.FullName,
 		&i.Email,

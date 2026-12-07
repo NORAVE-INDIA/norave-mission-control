@@ -37,6 +37,8 @@ type Options struct {
 	TitleRoom func(ctx context.Context) int
 	// Fetch fetches the apps' client files; nil builds one with the plan's limits.
 	Fetch *http.Client
+	// Notify sends a note to a live room (norave-live); nil sends nothing.
+	Notify func(ctx context.Context, room, topic, ref string)
 }
 
 // Server is Mission Control's MCP server and its OAuth sign in.
@@ -73,6 +75,7 @@ func (s *Server) PublicRoutes(r chi.Router) {
 	r.Post("/oauth/token", s.token)
 	h := sdk.NewStreamableHTTPHandler(s.serverFor, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 	r.Handle("/mcp", s.sameOrigin(s.bearer(h)))
+	r.Get("/mcp/listen-check", s.sameOrigin(s.bearer(http.HandlerFunc(s.listenCheck))).ServeHTTP)
 }
 
 // SessionRoutes are the screens' own routes under /v1: the Connect page and Connected apps.
@@ -105,6 +108,7 @@ type connection struct {
 	App         string
 	CanChange   bool
 	Fingerprint string
+	Expires     time.Time // when the access token stops
 }
 
 func connFrom(ctx context.Context) (connection, bool) {
@@ -137,7 +141,7 @@ func (s *Server) bearer(next http.Handler) http.Handler {
 		}
 		p := &auth.Principal{StaffID: row.StaffID, FullName: row.FullName, Email: row.Email, Role: row.Role, TwoFactorOn: row.TwoFactorOn, Partner: row.Partner}
 		ctx := auth.WithPrincipal(r.Context(), p)
-		ctx = context.WithValue(ctx, connKey{}, connection{ID: row.ConnectionID, ClientID: row.ClientID, App: row.AppName, CanChange: row.CanChange, Fingerprint: row.ToolsFingerprint})
+		ctx = context.WithValue(ctx, connKey{}, connection{ID: row.ConnectionID, ClientID: row.ClientID, App: row.AppName, CanChange: row.CanChange, Fingerprint: row.ToolsFingerprint, Expires: row.ExpiresAt})
 		ctx = audit.WithVia(audit.WithIP(ctx, logging.ClientIP(r)), row.AppName)
 		logging.SetUser(ctx, p.StaffID)
 		logging.AddField(ctx, "user_name", p.FullName)
@@ -158,7 +162,8 @@ func (s *Server) serverFor(r *http.Request) *sdk.Server {
 	c, _ := connFrom(outer)
 	srv := sdk.NewServer(&sdk.Implementation{Name: "norave-mission-control", Title: "NORAVÉ Mission Control", Version: s.Version}, &sdk.ServerOptions{
 		Instructions: instructions,
-		Capabilities: &sdk.ServerCapabilities{Tools: &sdk.ToolCapabilities{}},
+		// listChanged: Claude Code holds an update stream (answered at the edge) and refreshes on a "tools" note.
+		Capabilities: &sdk.ServerCapabilities{Tools: &sdk.ToolCapabilities{ListChanged: true}},
 	})
 	if p == nil {
 		return srv

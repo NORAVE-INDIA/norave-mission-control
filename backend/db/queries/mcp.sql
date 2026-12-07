@@ -34,7 +34,7 @@ VALUES (sqlc.arg(token_hash), sqlc.arg(connection_id), sqlc.arg(kind), sqlc.arg(
 
 -- name: GetMCPAccess :one
 -- The person and connection behind a live access token, read fresh on every call: role and partner never stale.
-SELECT c.id AS connection_id, c.client_id, c.app_name, c.can_change, c.tools_fingerprint, c.last_used_at,
+SELECT c.id AS connection_id, c.client_id, c.app_name, c.can_change, c.tools_fingerprint, c.last_used_at, t.expires_at,
        u.id AS staff_id, u.full_name, u.email, u.role, u.status, u.two_factor_on,
        EXISTS (SELECT 1 FROM finance.partners p WHERE p.staff_user_id = u.id AND p.active)::bool AS partner
 FROM admin.mcp_tokens t
@@ -113,3 +113,9 @@ WHERE key_hash = sqlc.arg(key_hash) AND connection_id = sqlc.arg(connection_id) 
 
 -- name: SetMCPConfirmResult :exec
 UPDATE admin.mcp_confirms SET result = sqlc.arg(result) WHERE key_hash = sqlc.arg(key_hash);
+
+-- name: AnnounceMCPTools :execrows
+-- Records the tool list once per change; zero rows means it was announced already.
+INSERT INTO admin.mcp_announced (one, fingerprint, at) VALUES (true, sqlc.arg(fingerprint), sqlc.arg(now)::timestamptz)
+ON CONFLICT (one) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, at = EXCLUDED.at
+WHERE admin.mcp_announced.fingerprint <> EXCLUDED.fingerprint;

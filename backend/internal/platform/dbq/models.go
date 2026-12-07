@@ -83,6 +83,12 @@ type AdminJobRun struct {
 	Reason    string    `json:"reason"`
 }
 
+type AdminMcpAnnounced struct {
+	One         bool      `json:"one"`
+	Fingerprint string    `json:"fingerprint"`
+	At          time.Time `json:"at"`
+}
+
 type AdminMcpClient struct {
 	ClientID     string    `json:"client_id"`
 	Name         string    `json:"name"`
