@@ -51,6 +51,7 @@ beforeEach(() => {
   role = "owner";
   query = "";
   replace.mockReset();
+  window.history.replaceState(null, "", "/visitors");
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -123,7 +124,7 @@ describe("Visitors", () => {
     ]);
     show(<VisitorsView />);
     await user.click(await screen.findByRole("button", { name: "Google" }));
-    expect(replace).toHaveBeenCalledWith(expect.stringContaining("source=google"), { scroll: false });
+    expect(window.location.search).toContain("source=google");
     await user.click(within(await screen.findByRole("table", { name: "Visits" })).getByText("Mumbai, Maharashtra"));
     const rail = await screen.findByRole("list", { name: "What this visit did" });
     expect(within(rail).getAllByRole("listitem")).toHaveLength(2);
@@ -245,7 +246,7 @@ describe("Demand", () => {
     expect(within(pager).getByText("Showing 1 to 8 of 11")).toBeInTheDocument();
     expect(within(pager).queryByRole("combobox")).not.toBeInTheDocument();
     await userEvent.click(within(pager).getByRole("button", { name: "Next page" }));
-    expect(replace).toHaveBeenCalledWith(expect.stringContaining("ppage=2"), { scroll: false });
+    expect(window.location.search).toContain("ppage=2");
   });
 
   it("shows totals, never zeros for a collection with no pieces, and every product", async () => {
@@ -290,7 +291,7 @@ describe("Demand", () => {
     stubApi(demandRoutes);
     show(<DemandView />);
     await userEvent.click(await screen.findByRole("button", { name: "6 months" }));
-    expect(replace).toHaveBeenCalledWith(expect.stringMatching(/^\/visitors\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/), { scroll: false });
+    expect(window.location.pathname + window.location.search).toMatch(/^\/visitors\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/);
   });
 
   it("starts every ranked list on its first page when the days change", async () => {
@@ -298,8 +299,7 @@ describe("Demand", () => {
     stubApi(demandRoutes);
     show(<DemandView />);
     await userEvent.click(await screen.findByRole("button", { name: "Month" }));
-    expect(replace).toHaveBeenLastCalledWith(expect.stringMatching(/^\/visitors\?from=[^&]+&to=[^&]+$/), { scroll: false });
-    window.history.replaceState(null, "", "/visitors");
+    expect(window.location.pathname + window.location.search).toMatch(/^\/visitors\?from=[^&]+&to=[^&]+$/);
   });
 
   it("shows the server's message for a range over 6 months", async () => {

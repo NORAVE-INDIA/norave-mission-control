@@ -207,7 +207,14 @@ export function BusinessOverview() {
             Sales could not load just now. The rest of the page still works.
           </p>
         ) : o ? (
-          <div className={cn("grid gap-4", overview.isFetching && "opacity-80")}>
+          <div className={cn("grid gap-4", (overview.isFetching || overview.isPlaceholderData) && "opacity-80")}>
+            {/* Offline the new range waits (paused, not failed), so the last range's numbers would sit under the new pill. */}
+            {overview.isPlaceholderData && !overview.isFetching ? (
+              <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground">
+                <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
+                These days could not load yet, so the numbers below are from the days before. They update once the connection is back.
+              </p>
+            ) : null}
             <Tiles o={o} />
             {o.money ? <SalesChart m={o.money} /> : null}
             {!o.money && o.orders?.paid_paise == null ? <p className="text-sm text-muted-foreground">Only owners, admins and finance see money.</p> : null}
@@ -216,7 +223,7 @@ export function BusinessOverview() {
         {can("orders.view") ? <Refunds /> : null}
       </Section>
       {o && ((o.money && o.money.products.length > 0) || (o.orders && o.orders.states.length > 0)) ? (
-        <div className={cn("grid items-start gap-4 lg:grid-cols-2", overview.isFetching && "opacity-80")}>
+        <div className={cn("grid items-start gap-4 lg:grid-cols-2", (overview.isFetching || overview.isPlaceholderData) && "opacity-80")}>
           {o.money && o.money.products.length > 0 ? (
             <Section title="What sold">
               <BarList
