@@ -193,7 +193,7 @@ var deleteCard = makeVerb(Card{
 }, false, false, map[string]verbKind{
 	"product":    {path: "/products/", what: "the product", method: http.MethodDelete, effect: "it goes to the bin and leaves the store."},
 	"size_chart": {path: "/size-charts/", list: "/size-charts", what: "the size chart", method: http.MethodDelete, effect: "it is gone for good."},
-	"sub_brand":  {path: "/sub-brands/", list: "/sub-brands", what: "the sub-brand", method: http.MethodDelete, effect: "it is gone for good."},
+	"sub_brand":  {path: "/sub-brands/", list: "/sub-brands", what: "the sub-brand", method: http.MethodDelete, effect: "it leaves the list and cannot be picked again."},
 })
 
 var restoreDeletedCard = makeVerb(Card{

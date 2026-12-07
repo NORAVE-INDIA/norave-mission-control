@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -112,5 +113,40 @@ func TestMCPCatalogHTTP(t *testing.T) {
 	}
 	if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE via = 'Claude Test' AND entity_id = $1`, p.ID); n < 4 {
 		t.Fatalf("every change is audited through the app: %d", n)
+	}
+
+	// A discount code and a size chart, each made only after a yes; the chart is then deleted the same way.
+	code := "MCP" + strings.ToUpper(e.run)
+	t.Cleanup(func() {
+		_, _ = e.mig.Exec(context.Background(), `DELETE FROM catalog.discount_codes WHERE code = $1`, code)
+		_, _ = e.mig.Exec(context.Background(), `DELETE FROM catalog.size_charts WHERE name = $1`, e.prefix+"MCP belts")
+	})
+	disc := map[string]any{"discount": map[string]any{"code": code, "kind": "percent", "value": 10, "applies_to": "all", "max_per_person": 1}}
+	cprev, _ := oa.call(oa.access, "save_discount", disc)
+	if !strings.Contains(cprev, code+", 10% off every product") {
+		t.Fatalf("discount preview: %s", cprev)
+	}
+	disc["confirm_key"] = between(cprev, `"confirm_key":"`, `"`)
+	if out, isErr := oa.call(oa.access, "save_discount", disc); isErr || e.queryInt(`SELECT count(*) FROM catalog.discount_codes WHERE code = $1`, code) != 1 {
+		t.Fatalf("save_discount: %s", out)
+	}
+	chart := map[string]any{"chart": map[string]any{"name": e.prefix + "MCP belts", "kind": "belts", "columns": []any{"Size", "Waist"}, "rows": []any{[]any{"32", "81 cm"}}, "version": 0}}
+	sprev, _ := oa.call(oa.access, "save_size_chart", chart)
+	chart["confirm_key"] = between(sprev, `"confirm_key":"`, `"`)
+	saved, isErr = oa.call(oa.access, "save_size_chart", chart)
+	var c struct {
+		ID string `json:"id"`
+	}
+	if isErr || json.Unmarshal([]byte(saved), &c) != nil || c.ID == "" {
+		t.Fatalf("save_size_chart: %s", saved)
+	}
+	gone := map[string]any{"kind": "size_chart", "id": c.ID}
+	gprev, _ := oa.call(oa.access, "delete", gone)
+	if !strings.Contains(gprev, "MCP belts") {
+		t.Fatalf("a size chart's delete preview names it from its list: %s", gprev)
+	}
+	gone["confirm_key"] = between(gprev, `"confirm_key":"`, `"`)
+	if out, isErr := oa.call(oa.access, "delete", gone); isErr {
+		t.Fatalf("delete size chart: %s", out)
 	}
 }
