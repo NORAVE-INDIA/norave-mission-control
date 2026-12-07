@@ -4,24 +4,24 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { LandOnCard } from "./land-on-card";
 
+// The test setup's stand-in can be swapped but not redefined, so it is swapped and put back.
+const original = globalThis.ResizeObserver;
 afterEach(() => {
-  vi.unstubAllGlobals();
+  globalThis.ResizeObserver = original;
   window.history.replaceState(null, "", "/");
   document.body.innerHTML = "";
 });
 
 it("keeps the card from the address in view as the page fills, and lets go once the person scrolls", () => {
   let grew = () => {};
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      constructor(cb: () => void) {
-        grew = cb;
-      }
-      observe() {}
-      disconnect() {}
-    },
-  );
+  globalThis.ResizeObserver = class {
+    constructor(cb: () => void) {
+      grew = cb;
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
   const card = document.createElement("section");
   card.id = "stock-and-batches";
   card.scrollIntoView = vi.fn();
