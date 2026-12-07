@@ -9,6 +9,7 @@ import { countOf, countText } from "@/features/visits/lib/demand";
 import { formatPaise } from "@/lib/money";
 
 import { useOrdersToday } from "../api/hooks";
+import { REFUNDS_LIST } from "../lib/orders";
 
 const NO_MONEY = "Only owners, admins and finance see money";
 
@@ -20,7 +21,7 @@ const TILES: { label: string; icon: LucideIcon; href: string }[] = [
   { label: "To pack", icon: Package, href: "/orders?status=paid" },
   { label: "Late", icon: AlarmClock, href: "/orders?status=paid" },
   { label: "Long on the road", icon: Truck, href: "/orders?status=shipped" },
-  { label: "Refunds", icon: RotateCcw, href: "/orders" },
+  { label: "Refunds", icon: RotateCcw, href: `/orders?status=${REFUNDS_LIST}` },
 ];
 
 /** The dashboard's seven order tiles (S9a-4). Everyone who sees orders sees the counts; the amounts come only for
@@ -48,7 +49,7 @@ export function OrderTiles() {
       <KpiTile {...moneyIn} value={money(d.money_paise)} emptyText={NO_MONEY} hint={d.money_paise === null ? undefined : "Before refunds"} />
       <KpiTile {...month} value={money(d.month_paise)} emptyText={NO_MONEY} hint={d.month_paise === null ? undefined : "Before refunds"} />
       <KpiTile {...toPack} value={countText(d.to_pack)} hint={d.to_pack === 0 ? "Nothing waiting" : `The oldest paid ${waited(d.oldest_wait_days)}`} />
-      <KpiTile {...late} value={countText(d.late)} hint="Past their leave-by day" />
+      <KpiTile {...late} value={countText(d.late)} hint="Past their leave-by day, first in To pack" />
       <KpiTile {...onRoad} value={countText(d.on_road_long)} hint={`Dispatched over ${d.road_days} days ago, not delivered`} />
       <KpiTile
         {...refunds}

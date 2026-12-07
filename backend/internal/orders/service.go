@@ -33,6 +33,8 @@ var Statuses = map[string]bool{
 	"held": true, // On hold: paid or packed orders with a hold (13b-2a), a list of its own
 	// The shopper asked to cancel (S10a1-2): a list of its own, left out of To pack until it is settled.
 	"cancel_requested": true,
+	// Refunded in the last 7 days, real orders only (D1): the list behind the dashboard's Refunds tile.
+	"refunds": true,
 }
 
 // Service reads the store's orders.

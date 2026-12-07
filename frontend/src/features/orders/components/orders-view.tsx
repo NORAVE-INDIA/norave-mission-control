@@ -19,7 +19,7 @@ import { formatPaise } from "@/lib/money";
 
 import { useOrderCounts, useOrders } from "../api/hooks";
 import type { OrderRow, PackManyResult } from "../api/schemas";
-import { TABS, isLate, ordersQuery, paymentText } from "../lib/orders";
+import { REFUNDS_LIST, TABS, isLate, ordersQuery, paymentText } from "../lib/orders";
 import { OrderSheet } from "./order-sheet";
 import { OrderStatus, ShopperText, TestMark } from "./order-parts";
 import { OrdersExport } from "./orders-export";
@@ -173,6 +173,7 @@ export function OrdersView() {
       </div>
       {orders.data ? <NewsElsewhere tab="/orders" shown={orders.data.items.map((o) => o.id)} onOpen={setOpen} /> : null}
       {outcome ? <PackOutcome results={outcome.results} orders={outcome.orders} onOpen={setOpen} onClose={() => setOutcome(null)} /> : null}
+      {status === REFUNDS_LIST ? <p className="mb-3 text-sm text-muted-foreground">Orders refunded in the last 7 days, test orders left out. Choose All to see every order.</p> : null}
       {(status === "paid" || status === "packed") && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations pack and dispatch orders.</p> : null}
       {status === "shipped" && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations print the courier handover list.</p> : null}
       {status === "packed" && choosing ? <TrackingBack /> : null}

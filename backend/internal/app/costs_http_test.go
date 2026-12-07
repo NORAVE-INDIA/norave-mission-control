@@ -225,6 +225,13 @@ func TestDashboardOverviewHTTP(t *testing.T) {
 	if f := c.finance.b.get("/v1/dashboard/overview" + q); f.json["money"] == nil {
 		t.Errorf("finance sees sales and margin: %s", f.body)
 	}
+	// D1: the money tiles open Margin and Profit and loss, so whoever sees them may open both, and nobody else.
+	for _, p := range []*person{c.owner, c.admin, c.editor, c.ops, c.finance, c.viewer} {
+		sees := p.b.get("/v1/dashboard/overview" + q).json["money"] != nil
+		if mg, pl := p.b.get("/v1/margin"+q).code == 200, p.b.get("/v1/pnl").code == 200; sees != mg || sees != pl {
+			t.Errorf("%s: money tiles %v, Margin opens %v, Profit and loss opens %v", p.role, sees, mg, pl)
+		}
+	}
 }
 
 // Phase 13e: the e-way bill limits. Owners, admins and finance read them, only the owner changes them (over the version
