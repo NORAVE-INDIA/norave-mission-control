@@ -113,12 +113,21 @@ func TestMCPEveryCatalogToolHTTP(t *testing.T) {
 
 	// Status moves and versions on a product.
 	yes("publish", map[string]any{"kind": "product", "id": p, "version": productVersion(p), "note": "From the chat"}, "go live")
+	// A restore previewed before someone saves never overwrites that save.
+	stale := map[string]any{"kind": "product", "id": p, "version": 1, "current_version": productVersion(p)}
+	stale["confirm_key"] = between(call("restore_version", stale), `"confirm_key":"`, `"`)
 	call("update_product", map[string]any{"id": p, "version": productVersion(p), "changes": map[string]any{"fit_note": "Runs a little small."}})
+	if out, isErr := oa.call(oa.access, "restore_version", stale); !isErr || productText(p, "fit_note") != "Runs a little small." {
+		t.Fatalf("a restore previewed before a save overwrote it: %s", out)
+	}
 	yes("discard_changes", map[string]any{"kind": "product", "id": p}, "lost")
 	if productText(p, "fit_note") == "Runs a little small." {
 		t.Fatal("discard_changes threw away the draft")
 	}
-	yes("restore_version", map[string]any{"kind": "product", "id": p, "version": 1}, "version 1")
+	if out, isErr := oa.call(oa.access, "restore_version", map[string]any{"kind": "product", "id": p, "version": 1, "current_version": productVersion(p) - 1}); !isErr || !strings.Contains(out, "changed since it was read") {
+		t.Fatalf("restoring over a version read before a change: %s", out)
+	}
+	yes("restore_version", map[string]any{"kind": "product", "id": p, "version": 1, "current_version": productVersion(p)}, "version 1")
 	yes("discard_changes", map[string]any{"kind": "product", "id": p}, "lost")
 	yes("unpublish", map[string]any{"kind": "product", "id": p, "version": productVersion(p)}, "stop seeing")
 	yes("archive", map[string]any{"kind": "product", "id": p, "version": productVersion(p)}, "everyday lists")
@@ -200,7 +209,7 @@ func TestMCPEveryCatalogToolHTTP(t *testing.T) {
 	if out := call("get_collection", map[string]any{"id": col, "include": []any{"versions"}}); !strings.Contains(out, "Second") {
 		t.Fatalf("collection versions: %s", out)
 	}
-	yes("restore_version", map[string]any{"kind": "collection", "id": col, "version": 1}, "version 1 of "+e.prefix+"MCP more")
+	yes("restore_version", map[string]any{"kind": "collection", "id": col, "version": 1, "current_version": colVersion()}, "version 1 of "+e.prefix+"MCP more")
 	if out := call("get_collection", map[string]any{"id": col}); !strings.Contains(out, "First words.") {
 		t.Fatalf("version 1 is the draft: %s", out)
 	}
