@@ -8,6 +8,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { OrRule, PasskeyButton } from "@/components/shared/passkey-button";
 import { PasswordInput } from "@/components/shared/password-input";
 import { Turnstile } from "@/components/shared/turnstile";
 import { Button } from "@/components/ui/button";
@@ -15,8 +16,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { ApiError, hardNavigate, safeNext } from "@/lib/api/client";
 
-import { useLogin, useTurnstileSiteKey } from "../api/hooks";
+import { useLogin, usePasskeySignIn, useTurnstileSiteKey } from "../api/hooks";
 import { signInMessage } from "../lib/messages";
+import { usePasskeyDevice } from "../lib/passkey";
 
 const schema = z.object({
   email: z.string().trim().min(1, "Enter your email.").pipe(z.email("That does not look like an email address.")),
@@ -24,11 +26,13 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 
-/** Step one of signing in: email, password and the Cloudflare check. Step two is the code page. */
+/** Step one of signing in: email, password and the Cloudflare check. Step two is the code page. Face ID signs in at once. */
 export function LoginForm() {
   const router = useRouter();
   const next = safeNext(useSearchParams().get("next"));
   const login = useLogin();
+  const withPasskey = usePasskeySignIn();
+  const device = usePasskeyDevice();
   const { siteKey, ready } = useTurnstileSiteKey();
   const emailId = useId();
   const passwordId = useId();
@@ -43,10 +47,12 @@ export function LoginForm() {
     formState: { errors },
   } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: "", password: "" } });
 
-  const pending = login.isPending || login.isSuccess;
+  const passkeyBusy = withPasskey.isPending || withPasskey.isSuccess;
+  const pending = login.isPending || login.isSuccess || passkeyBusy;
 
   const onSubmit = (values: Values) => {
     setFormError(null);
+    withPasskey.reset();
     if (!token) {
       setFormError("Please complete the check and try again.");
       return;
@@ -128,9 +134,29 @@ export function LoginForm() {
           </p>
         ) : null}
         <Button type="submit" className="h-11 w-full text-sm" disabled={pending}>
-          {pending ? "Signing in" : "Sign in"}
+          {login.isPending || login.isSuccess ? "Signing in" : "Sign in"}
         </Button>
       </form>
+      {device?.supported ? (
+        <div className="flex flex-col gap-4">
+          <OrRule />
+          <PasskeyButton
+            word={device.word}
+            action="Sign in with"
+            busy={passkeyBusy}
+            disabled={pending}
+            onClick={() => {
+              setFormError(null);
+              withPasskey.mutate(undefined, { onSuccess: () => hardNavigate(next) });
+            }}
+          />
+          {withPasskey.isError ? (
+            <p role="alert" className="text-center text-sm text-danger">
+              {signInMessage(withPasskey.error)}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

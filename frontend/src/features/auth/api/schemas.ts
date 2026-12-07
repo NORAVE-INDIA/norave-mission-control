@@ -152,6 +152,15 @@ export type DeviceSession = z.infer<typeof deviceSessionsSchema>["items"][number
 
 export const revokedSchema = z.object({ revoked: z.number() });
 
+/** Your passkeys (Face ID, Touch ID or a security key), in the order they were added. */
+export const passkeySchema = z.object({ id: z.string(), name: z.string(), created_at: z.string(), last_used_at: z.string().nullable().default(null) });
+export type Passkey = z.infer<typeof passkeySchema>;
+export const passkeysSchema = z.object({ items: z.array(passkeySchema) });
+/** The server's WebAuthn question; the passkey helpers read the fields they need. */
+export const passkeyOptionsSchema = z.object({ publicKey: z.record(z.string(), z.unknown()) });
+/** A passkey signs in fully: it is both the password and the code. */
+export const passkeySignInSchema = signedInSchema;
+
 /** A changed password and how many other devices it signed out. */
 export const passwordChangedSchema = z.object({ sessions_ended: z.number() });
 

@@ -8,9 +8,10 @@ import { Input } from "@/components/ui/input";
 import { CodeInput } from "./code-input";
 import { FormField, fieldProps } from "./form-field";
 import { FormModal } from "./form-modal";
+import { OrRule, PasskeyButton } from "./passkey-button";
 import { PasswordInput } from "./password-input";
 
-export type StepUpPayload = { code: string } | { recovery_code: string } | { password: string };
+export type StepUpPayload = { code: string } | { recovery_code: string } | { password: string } | { passkey: true };
 
 type StepUpDialogProps = {
   open: boolean;
@@ -20,12 +21,24 @@ type StepUpDialogProps = {
   failures: number;
   /** The person's login code is off, so their password confirms it is them. */
   withPassword?: boolean;
+  /** What this device calls the person's passkey ("Face ID") when they can confirm with it, else null. */
+  passkey?: string | null;
   onSubmit: (payload: StepUpPayload) => void;
   onCancel: () => void;
 };
 
+/** "Use Face ID", then a rule, above the code or password. */
+function PasskeyFirst({ word, pending, onSubmit }: { word: string; pending: boolean; onSubmit: (payload: StepUpPayload) => void }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <PasskeyButton word={word} action="Use" busy={pending} disabled={pending} onClick={() => onSubmit({ passkey: true })} />
+      <OrRule />
+    </div>
+  );
+}
+
 /** Asks for a fresh 2FA code before a sensitive change. Mount it with a new `key` each time it opens. */
-export function StepUpDialog({ open, pending, error, failures, withPassword = false, onSubmit, onCancel }: StepUpDialogProps) {
+export function StepUpDialog({ open, pending, error, failures, withPassword = false, passkey = null, onSubmit, onCancel }: StepUpDialogProps) {
   const [useRecovery, setUseRecovery] = useState(false);
   const [recovery, setRecovery] = useState("");
   const [password, setPassword] = useState("");
@@ -41,7 +54,7 @@ export function StepUpDialog({ open, pending, error, failures, withPassword = fa
           if (!next) onCancel();
         }}
         title="Confirm it is you"
-        description="Your login code is off, so enter your password to go on."
+        description={passkey ? `Use ${passkey}, or enter your password to go on.` : "Your login code is off, so enter your password to go on."}
         submitLabel="Confirm"
         savingLabel="Checking"
         pending={pending}
@@ -50,6 +63,7 @@ export function StepUpDialog({ open, pending, error, failures, withPassword = fa
           if (password !== "") onSubmit({ password });
         }}
       >
+        {passkey ? <PasskeyFirst word={passkey} pending={pending} onSubmit={onSubmit} /> : null}
         <FormField id={passwordId} label="Password" error={error ?? undefined}>
           <PasswordInput
             {...fieldProps(passwordId, error ?? undefined)}
@@ -58,7 +72,8 @@ export function StepUpDialog({ open, pending, error, failures, withPassword = fa
             disabled={pending}
             autoComplete="current-password"
             className="h-11"
-            autoFocus
+            // With Face ID on offer the phone keyboard stays down until the person picks the password.
+            autoFocus={!passkey}
           />
         </FormField>
       </FormModal>
@@ -72,7 +87,13 @@ export function StepUpDialog({ open, pending, error, failures, withPassword = fa
         if (!next) onCancel();
       }}
       title="Confirm it is you"
-      description={useRecovery ? "Enter one of your recovery codes. It can only be used once." : "Enter the 6 digit code from your authenticator app."}
+      description={
+        useRecovery
+          ? "Enter one of your recovery codes. It can only be used once."
+          : passkey
+            ? `Use ${passkey}, or enter the 6 digit code from your authenticator app.`
+            : "Enter the 6 digit code from your authenticator app."
+      }
       submitLabel="Confirm"
       savingLabel="Checking"
       pending={pending}
@@ -81,6 +102,7 @@ export function StepUpDialog({ open, pending, error, failures, withPassword = fa
         if (useRecovery && recovery.trim() !== "") onSubmit({ recovery_code: recovery.trim() });
       }}
     >
+      {passkey && !useRecovery ? <PasskeyFirst word={passkey} pending={pending} onSubmit={onSubmit} /> : null}
       {useRecovery ? (
         <FormField id={recoveryId} label="Recovery code" error={error ?? undefined}>
           <Input
@@ -104,7 +126,7 @@ export function StepUpDialog({ open, pending, error, failures, withPassword = fa
             disabled={pending}
             invalid={!!error}
             describedBy={error ? errorId : undefined}
-            autoFocus
+            autoFocus={!passkey}
             onComplete={(code) => onSubmit({ code })}
           />
           {error ? (

@@ -11,6 +11,9 @@ import (
 const (
 	SessionCookie = "__Host-mc_session"
 	MFACookie     = "__Host-mc_mfa"
+	// PasskeyCookie, with the purpose after it, pairs a passkey answer with its question (docs/PASSKEYS.md). One per
+	// purpose, so signing in in one tab and confirming in another never take each other's question.
+	PasskeyCookie = "__Host-mc_passkey_" //nolint:gosec // a cookie name, not a secret
 )
 
 // Lifetimes.
@@ -45,3 +48,13 @@ func ClearSessionCookie(w http.ResponseWriter) { setCookie(w, SessionCookie, "",
 
 // ClearMFACookie expires the challenge cookie.
 func ClearMFACookie(w http.ResponseWriter) { setCookie(w, MFACookie, "", -1) }
+
+// setPasskeyCookie stores the raw token of a passkey question for its five minutes.
+func setPasskeyCookie(w http.ResponseWriter, purpose, token string) {
+	setCookie(w, PasskeyCookie+purpose, token, int(passkeyLife.Seconds()))
+}
+
+// clearPasskeyCookie expires the passkey question cookie once its answer came back.
+func clearPasskeyCookie(w http.ResponseWriter, purpose string) {
+	setCookie(w, PasskeyCookie+purpose, "", -1)
+}

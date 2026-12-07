@@ -5,15 +5,17 @@ import { motion, useAnimationControls, useReducedMotion } from "motion/react";
 import { useEffect, useId, useState } from "react";
 
 import { CodeInput } from "@/components/shared/code-input";
+import { OrRule, PasskeyButton } from "@/components/shared/passkey-button";
 import { PasswordInput } from "@/components/shared/password-input";
 import { Button } from "@/components/ui/button";
+import { usePasskeyChoice } from "@/features/auth/api/hooks";
 
-export type Proof = { code: string } | { password: string };
+export type Proof = { code: string } | { password: string } | { passkey: true };
 
 /**
- * The person proves it is them right now (the Connect and Approve pages): the code from their authenticator app, or
- * their password when they have no login code. A wrong try shakes the field (from the OTP card on 21st.dev), never on
- * reduced motion, and clears the code for the next one.
+ * The person proves it is them right now (the Connect and Approve pages): Face ID when they have a passkey, the code
+ * from their authenticator app, or their password when they have no login code. A wrong try shakes the field (from the
+ * OTP card on 21st.dev), never on reduced motion, and clears the code for the next one.
  */
 export function FreshProof({
   twoFactorOn,
@@ -42,6 +44,7 @@ export function FreshProof({
   const errorId = useId();
   const shake = useAnimationControls();
   const reduce = useReducedMotion();
+  const passkey = usePasskeyChoice();
 
   useEffect(() => {
     if (failures > 0 && !reduce) void shake.start({ x: [0, -8, 8, -6, 6, -3, 3, 0], transition: { duration: 0.42, ease: "easeInOut" } });
@@ -49,6 +52,13 @@ export function FreshProof({
 
   return (
     <div className="flex flex-col gap-3">
+      {passkey ? (
+        <div className="flex flex-col gap-4 pb-1">
+          {/* The line below says what is happening while busy. */}
+          <PasskeyButton word={passkey} action="Use" busy={false} disabled={busy} onClick={() => onProof({ passkey: true })} />
+          <OrRule />
+        </div>
+      ) : null}
       <motion.div animate={shake}>
         {twoFactorOn ? (
           <CodeInput key={failures} label={label} disabled={busy} invalid={!!error} describedBy={error ? errorId : undefined} onComplete={(code) => onProof({ code })} />
@@ -82,7 +92,13 @@ export function FreshProof({
         )}
       </motion.div>
       <p aria-live="polite" className="min-h-5 text-center text-sm text-muted-foreground">
-        {busy ? busyWord : twoFactorOn ? `Enter the code from your authenticator app to ${action.toLowerCase()}.` : "You have no login code, so your password confirms it is you."}
+        {busy
+          ? busyWord
+          : twoFactorOn
+            ? `${passkey ? `Use ${passkey}, or enter` : "Enter"} the code from your authenticator app to ${action.toLowerCase()}.`
+            : passkey
+              ? `Use ${passkey}, or your password, to confirm it is you.`
+              : "You have no login code, so your password confirms it is you."}
       </p>
       {error ? (
         <p id={errorId} role="alert" className="text-center text-sm text-danger">

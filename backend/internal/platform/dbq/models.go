@@ -174,6 +174,26 @@ type AdminNewsSeen struct {
 	SeenAt  time.Time `json:"seen_at"`
 }
 
+type AdminPasskey struct {
+	ID           string     `json:"id"`
+	StaffID      string     `json:"staff_id"`
+	CredentialID []byte     `json:"credential_id"`
+	Credential   []byte     `json:"credential"`
+	Name         string     `json:"name"`
+	CreatedAt    time.Time  `json:"created_at"`
+	LastUsedAt   *time.Time `json:"last_used_at"`
+}
+
+type AdminPasskeyChallenge struct {
+	ID        string    `json:"id"`
+	TokenHash []byte    `json:"token_hash"`
+	Purpose   string    `json:"purpose"`
+	StaffID   *string   `json:"staff_id"`
+	Data      []byte    `json:"data"`
+	ExpiresAt time.Time `json:"expires_at"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type AdminPasswordReset struct {
 	ID        string     `json:"id"`
 	StaffID   string     `json:"staff_id"`

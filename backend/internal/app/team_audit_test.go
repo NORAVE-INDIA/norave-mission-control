@@ -392,6 +392,7 @@ func TestResetTwoFactorFromTheCommandLine(t *testing.T) {
 	p := e.join(auth.RoleViewer)
 	b := e.signIn(p)
 	oldRecovery := p.recovery[0]
+	lostPhone := e.addPasskey(p, b, "Safari on iPhone")
 
 	link, err := e.team.Reset2FA(context.Background(), e.cmdActor(), p.id)
 	if err != nil {
@@ -405,6 +406,9 @@ func TestResetTwoFactorFromTheCommandLine(t *testing.T) {
 	}
 	if e.queryInt(`SELECT count(*) FROM admin.recovery_codes WHERE staff_id = $1::uuid`, p.id) != 0 {
 		t.Fatal("a reset removes the recovery codes")
+	}
+	if e.queryInt(`SELECT count(*) FROM admin.passkeys WHERE staff_id = $1::uuid`, p.id) != 0 {
+		t.Fatal("a reset removes the passkeys")
 	}
 	nb := e.newBrowser()
 	if r := nb.post("/v1/auth/login", loginBody(p.email, testPassword, goodTurnstile)); r.code != 401 {
@@ -420,6 +424,10 @@ func TestResetTwoFactorFromTheCommandLine(t *testing.T) {
 	p.secret = acc.str("secret")
 	if r := nb.post("/v1/auth/invites/"+token+"/2fa", map[string]string{"code": e.codeNow(p)}); r.code != 200 {
 		t.Fatalf("finish re-enrol: %d %s", r.code, r.body)
+	}
+	// Back in the team, the lost phone's Face ID still cannot sign in.
+	if r, _ := e.passkeySignIn(lostPhone, faceID); r.code != 401 || r.errCode() != "PASSKEY_UNKNOWN" {
+		t.Fatalf("a passkey from before the reset must not sign in: %d %s", r.code, r.body)
 	}
 	if e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'auth.2fa_reset' AND entity_id = $1 AND actor_label LIKE 'command line (%'`, p.id) != 1 {
 		t.Fatal("the reset should be audited as the command line")
