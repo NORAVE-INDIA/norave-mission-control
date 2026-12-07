@@ -14,7 +14,7 @@ Loud news (it waits on us, often with a clock) is the danger colour with a ring,
 
 ## The kinds
 
-The registry is `kinds` in `backend/internal/news/news.go`; each kind reads facts that already exist (no event writers) through one query in `db/queries/news.sql`, newest first, 100 at most, within the person's window (the later of 30 days ago and the day they joined).
+The registry is `kinds` in `backend/internal/news/news.go` (the kinds worked out on read, such as failed jobs, GST due and payouts, have their readers in `readers.go`); each kind reads facts that already exist (no event writers) through one query in `db/queries/news.sql`, newest first, 100 at most, within the person's window (the later of 30 days ago and the day they joined).
 
 | Kind | When | Tab, part | Permission | Loud |
 |---|---|---|---|---|
