@@ -36,6 +36,7 @@ func allCards() []Card {
 		listOrdersCard, ordersTodayCard, getOrderCard, paperLinkCard, getOrderAlertsCard, setOrderAlertsCard,
 		packOrdersCard, shipOrdersCard, holdOrderCard, releaseOrderCard, changeAddressCard, correctTrackingCard, markDeliveredCard,
 		markCameBackCard, undoCameBackCard, sendAgainCard, keepOrderCard, addOrderNoteCard, setBoxCard,
+		getComplaintsCard, answerComplaintCard, addComplaintNoteCard,
 		publishCard, unpublishCard, archiveCard, unarchiveCard, discardChangesCard, deleteCard, restoreDeletedCard,
 	}
 }

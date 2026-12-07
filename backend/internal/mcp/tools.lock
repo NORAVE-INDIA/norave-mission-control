@@ -1,7 +1,9 @@
 # Released MCP tools and their required inputs. Only ever add lines (see lock_test.go).
+add_complaint_note: id,text
 add_order_note: body,id
 adjust_stock: mode,product_id,quantity,reason,variant_id
 amazon_check: part
+answer_complaint: action,id,text
 archive: id,kind,version
 assign_barcode: product_id
 batch_arrived: id,sizes,version
@@ -25,6 +27,7 @@ finish_upload: id
 get_barcodes: 
 get_batches: 
 get_collection: id
+get_complaints: 
 get_delivery: 
 get_discounts: 
 get_looks: 

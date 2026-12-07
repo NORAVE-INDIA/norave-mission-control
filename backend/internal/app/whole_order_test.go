@@ -153,7 +153,7 @@ func TestWholeOrderEveryRole(t *testing.T) {
 			return p.b.post("/v1/complaints/"+ticket+"/reply", map[string]any{"text": "We are looking into it."})
 		}
 		refused(t, order, "reply to a complaint", []string{"finance", "editor", "viewer"}, reply)
-		// The test store only takes published changes, so an allowed reply reaches it and is refused there, never 403.
+		// An allowed reply goes past the permission check to the store.
 		if r := reply(c.ops); r.code == 403 || r.code == 401 {
 			t.Errorf("operations replies: %d, want past the permission check", r.code)
 		}

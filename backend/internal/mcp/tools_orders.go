@@ -47,6 +47,25 @@ func contactShown(ctx context.Context, s *Server, entity, id string, more map[st
 	})
 }
 
+// listShown records which records' shopper details went to an app in one page of a list: the page's ids under the
+// entity's name, with what the list was asked for.
+func listShown(ctx context.Context, s *Server, entity string, raw []byte, asked map[string]any) error {
+	var page struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &page); err != nil {
+		return err
+	}
+	ids := make([]string, 0, len(page.Items))
+	for _, it := range page.Items {
+		ids = append(ids, it.ID)
+	}
+	asked[entity] = ids
+	return contactShown(ctx, s, entity, "list", asked)
+}
+
 var statusInput = map[string]any{"type": "string", "enum": slices.Sorted(maps.Keys(orders.Statuses)),
 	"description": "One tab: paid is To pack, held On hold, cancel_requested Cancellation requests."}
 
@@ -85,19 +104,7 @@ var listOrdersCard = Card{
 			return nil, err
 		}
 		if shown {
-			var page struct {
-				Items []struct {
-					ID string `json:"id"`
-				} `json:"items"`
-			}
-			if err := json.Unmarshal(raw, &page); err != nil {
-				return nil, err
-			}
-			ids := make([]string, 0, len(page.Items))
-			for _, it := range page.Items {
-				ids = append(ids, it.ID)
-			}
-			if err := contactShown(ctx, s, "orders", "list", map[string]any{"orders": ids, "status": q.Get("status"), "q": string(maskEmails([]byte(q.Get("q"))))}); err != nil {
+			if err := listShown(ctx, s, "orders", raw, map[string]any{"status": q.Get("status"), "q": string(maskEmails([]byte(q.Get("q"))))}); err != nil {
 				return nil, err
 			}
 		}
