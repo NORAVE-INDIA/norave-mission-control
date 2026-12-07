@@ -67,9 +67,11 @@ export function SystemLine() {
   });
   const fine = look.length === 0;
   return (
-    <section aria-label="System" className="border border-border">
+    <section id="system" aria-labelledby="system-title" className="scroll-mt-20 border border-border">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 sm:px-5">
-        <span className="text-[0.65rem] tracking-label text-muted-foreground uppercase">System</span>
+        <h3 id="system-title" className="text-[0.65rem] tracking-label text-muted-foreground uppercase">
+          System
+        </h3>
         {loading ? (
           <Skeleton className="order-last h-4 w-40 sm:order-none" />
         ) : (

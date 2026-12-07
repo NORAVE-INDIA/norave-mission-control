@@ -7,12 +7,21 @@ import { cn } from "@/lib/utils";
 export const STAT_LABEL = "text-[0.65rem] tracking-label text-muted-foreground uppercase";
 export const STAT_NUMBER = "font-display text-3xl leading-none text-foreground tabular-nums";
 
-/** One dashboard card: a small spaced label, then what it holds. An action (a switch, a link) sits beside the label. */
+/** "Stock and batches" as "stock-and-batches": the card's place on the page, for links and the search bar. */
+export const cardId = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+/**
+ * One dashboard card: a small spaced label, then what it holds. An action (a switch, a link) sits beside the label.
+ * Its id and labelled heading let the search bar find it as a card of the Dashboard (D6).
+ */
 export function Section({ title, action, children, className }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  const id = cardId(title);
   return (
-    <section className={cn("grid content-start gap-3 border border-border p-4 sm:p-5", className)}>
+    <section id={id} aria-labelledby={`${id}-title`} className={cn("grid scroll-mt-20 content-start gap-3 border border-border p-4 sm:p-5", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className={STAT_LABEL}>{title}</h3>
+        <h3 id={`${id}-title`} className={STAT_LABEL}>
+          {title}
+        </h3>
         {action}
       </div>
       {children}

@@ -73,7 +73,21 @@ export const NAV: NavGroup[] = [
   {
     label: "Overview",
     items: [
-      { title: "Dashboard", icon: LayoutDashboard, href: "/", permission: "dashboard.view" },
+      {
+        title: "Dashboard",
+        icon: LayoutDashboard,
+        href: "/",
+        permission: "dashboard.view",
+        // The cards every role sees (D6); the rest are found from the page itself while it is open.
+        parts: [
+          { title: "Needs you", id: "needs-you", keywords: ["to do", "waiting", "late"] },
+          { title: "Sales", id: "sales", keywords: ["money", "orders", "margin", "average order"] },
+          { title: "Store", id: "store", keywords: ["live", "visits", "funnel", "list joins", "accounts"] },
+          { title: "Visits", id: "visits", keywords: ["hours", "sources", "busiest"] },
+          { title: "Stock and batches", id: "stock-and-batches", keywords: ["batches", "running low", "purchase orders", "barcodes"] },
+          { title: "System", id: "system", keywords: ["health", "jobs", "backups", "services"] },
+        ],
+      },
       // The team board (Phase 12e): who is doing what.
       { title: "Board", icon: SquareKanban, href: "/board", permission: "board.view", keywords: ["tasks", "to do", "team"] },
     ],
