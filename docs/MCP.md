@@ -17,8 +17,10 @@ fresh code from the authenticator app (or the password, for a member without a l
 An app stops at once when the member disconnects it, changes their password, switches or resets the login code,
 changes role, becomes or stops being a partner, or leaves (a database trigger, `admin.end_mcp_connections`), and when
 a used refresh token comes back after its new pair was used (it was copied). The same refresh token sent again within
-10 seconds while its new pair is still unused is a lost answer, not a copy: the unused pair is cleared and a fresh one
-given (`ReplayMCPRefresh`; an access token notes its first use for this). The worker's daily `mcp_purge` job ends
+10 seconds by the same app while its new pair is still unused is a lost answer, not a copy: the unused pair is
+withdrawn and a fresh one given (`ReplayMCPRefresh`; an access token notes its first use for this). A withdrawn pair is
+kept, not deleted (`mcp_tokens.withdrawn_at`): it never works, and if its refresh token ever comes back the first
+refresh was replayed by a copy, so the app is ended. The worker's daily `mcp_purge` job ends
 connections with no live token left and clears codes and tokens a day past their end.
 
 ## How it is built (`backend/internal/mcp`)

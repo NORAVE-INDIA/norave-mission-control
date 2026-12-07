@@ -369,9 +369,9 @@ func (s *Server) tokenFromRefresh(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, errNoRows) {
 		// The same refresh sent again within seconds is an app retrying an answer it lost: it gets a new pair, and the
 		// lost one is withdrawn.
-		if again, err := s.Q.ReplayMCPRefresh(ctx, dbq.ReplayMCPRefreshParams{TokenHash: hash, Since: now.Add(-refreshGrace)}); err == nil && again.ClientID == f.Get("client_id") {
-			slog.InfoContext(ctx, "An app asked for its sign in again after a lost answer", "connection", again.ConnectionID)
-			s.issue(w, r, again.ConnectionID)
+		if again, err := s.Q.ReplayMCPRefresh(ctx, dbq.ReplayMCPRefreshParams{TokenHash: hash, Since: now.Add(-refreshGrace), ClientID: f.Get("client_id"), Now: now}); err == nil {
+			slog.InfoContext(ctx, "An app asked for its sign in again after a lost answer", "connection", again)
+			s.issue(w, r, again)
 			return
 		}
 		// A refresh token used before coming back later means it was copied: the app is ended at once.

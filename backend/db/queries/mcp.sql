@@ -41,7 +41,7 @@ FROM admin.mcp_tokens t
 JOIN admin.mcp_connections c ON c.id = t.connection_id
 JOIN admin.staff_users u ON u.id = c.staff_id
 WHERE t.token_hash = sqlc.arg(token_hash) AND t.kind = 'access' AND t.expires_at > sqlc.arg(now)::timestamptz
-  AND c.ended_at IS NULL;
+  AND t.withdrawn_at IS NULL AND c.ended_at IS NULL;
 
 -- name: MarkMCPAccessUsed :exec
 -- An access token's first use, once: a refresh sent again after it is a copy, never a lost answer (ReplayMCPRefresh).
@@ -51,28 +51,29 @@ UPDATE admin.mcp_tokens SET used_at = sqlc.arg(now)::timestamptz WHERE token_has
 -- A refresh token works once; the caller gives the app a new pair.
 UPDATE admin.mcp_tokens t SET used_at = sqlc.arg(now)::timestamptz
 FROM admin.mcp_connections c
-WHERE t.token_hash = sqlc.arg(token_hash) AND t.kind = 'refresh' AND t.used_at IS NULL
+WHERE t.token_hash = sqlc.arg(token_hash) AND t.kind = 'refresh' AND t.used_at IS NULL AND t.withdrawn_at IS NULL
   AND t.expires_at > sqlc.arg(now)::timestamptz AND c.id = t.connection_id AND c.ended_at IS NULL
 RETURNING c.id AS connection_id, c.client_id, c.staff_id;
 
 -- name: ReplayMCPRefresh :one
--- A refresh token sent again within seconds of its first use, when that answer was lost on the way: the pair it gave,
--- never used, is withdrawn and the caller gives a new one. Later, or once that pair was used, it counts as copied.
+-- A refresh token sent again within seconds of its first use by the same app, when that answer was lost on the way:
+-- the pair it gave, never used, is withdrawn and the caller gives a new one. Later, or once that pair was used, it
+-- counts as copied. The withdrawn pair is kept: if it comes back, the refresh was replayed by a copy (GetMCPUsedRefresh).
 WITH old AS (
   SELECT t.connection_id, t.used_at FROM admin.mcp_tokens t JOIN admin.mcp_connections c ON c.id = t.connection_id
-  WHERE t.token_hash = sqlc.arg(token_hash) AND t.kind = 'refresh' AND t.used_at > sqlc.arg(since)::timestamptz AND c.ended_at IS NULL
+  WHERE t.token_hash = sqlc.arg(token_hash) AND t.kind = 'refresh' AND t.used_at > sqlc.arg(since)::timestamptz
+    AND c.ended_at IS NULL AND c.client_id = sqlc.arg(client_id)
     AND NOT EXISTS (SELECT 1 FROM admin.mcp_tokens n WHERE n.connection_id = t.connection_id AND n.created_at >= t.used_at AND n.used_at IS NOT NULL)
 ), gone AS (
-  DELETE FROM admin.mcp_tokens n USING old
-  WHERE n.connection_id = old.connection_id AND n.created_at >= old.used_at AND n.used_at IS NULL
+  UPDATE admin.mcp_tokens n SET withdrawn_at = sqlc.arg(now)::timestamptz FROM old
+  WHERE n.connection_id = old.connection_id AND n.created_at >= old.used_at AND n.used_at IS NULL AND n.withdrawn_at IS NULL
   RETURNING n.kind
 )
-SELECT c.id AS connection_id, c.client_id FROM old JOIN admin.mcp_connections c ON c.id = old.connection_id
-WHERE (SELECT count(*) FROM gone WHERE kind = 'refresh') = 1;
+SELECT old.connection_id FROM old WHERE (SELECT count(*) FROM gone WHERE kind = 'refresh') = 1;
 
 -- name: GetMCPUsedRefresh :one
--- A refresh token that was already used: coming back means it was copied, so its app is ended.
-SELECT connection_id FROM admin.mcp_tokens WHERE token_hash = $1 AND kind = 'refresh' AND used_at IS NOT NULL;
+-- A refresh token that was already used or withdrawn: coming back means it was copied, so its app is ended.
+SELECT connection_id FROM admin.mcp_tokens WHERE token_hash = $1 AND kind = 'refresh' AND (used_at IS NOT NULL OR withdrawn_at IS NOT NULL);
 
 -- name: EndMCPConnection :execrows
 UPDATE admin.mcp_connections SET ended_at = sqlc.arg(now)::timestamptz, end_reason = sqlc.arg(reason)::text
