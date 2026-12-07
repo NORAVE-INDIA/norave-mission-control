@@ -84,7 +84,7 @@ type AdminJobRun struct {
 }
 
 type AdminMcpAnnounced struct {
-	One         bool      `json:"one"`
+	Env         string    `json:"env"`
 	Fingerprint string    `json:"fingerprint"`
 	At          time.Time `json:"at"`
 }

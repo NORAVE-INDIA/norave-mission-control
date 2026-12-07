@@ -11,19 +11,20 @@ import (
 )
 
 const announceMCPTools = `-- name: AnnounceMCPTools :execrows
-INSERT INTO admin.mcp_announced (one, fingerprint, at) VALUES (true, $1, $2::timestamptz)
-ON CONFLICT (one) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, at = EXCLUDED.at
+INSERT INTO admin.mcp_announced (env, fingerprint, at) VALUES ($1, $2, $3::timestamptz)
+ON CONFLICT (env) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, at = EXCLUDED.at
 WHERE admin.mcp_announced.fingerprint <> EXCLUDED.fingerprint
 `
 
 type AnnounceMCPToolsParams struct {
+	Env         string    `json:"env"`
 	Fingerprint string    `json:"fingerprint"`
 	Now         time.Time `json:"now"`
 }
 
-// Records the tool list once per change; zero rows means it was announced already.
+// Records the tool list once per change in each environment; zero rows means it was announced already.
 func (q *Queries) AnnounceMCPTools(ctx context.Context, arg AnnounceMCPToolsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, announceMCPTools, arg.Fingerprint, arg.Now)
+	result, err := q.db.Exec(ctx, announceMCPTools, arg.Env, arg.Fingerprint, arg.Now)
 	if err != nil {
 		return 0, err
 	}

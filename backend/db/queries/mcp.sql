@@ -115,7 +115,7 @@ WHERE key_hash = sqlc.arg(key_hash) AND connection_id = sqlc.arg(connection_id) 
 UPDATE admin.mcp_confirms SET result = sqlc.arg(result) WHERE key_hash = sqlc.arg(key_hash);
 
 -- name: AnnounceMCPTools :execrows
--- Records the tool list once per change; zero rows means it was announced already.
-INSERT INTO admin.mcp_announced (one, fingerprint, at) VALUES (true, sqlc.arg(fingerprint), sqlc.arg(now)::timestamptz)
-ON CONFLICT (one) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, at = EXCLUDED.at
+-- Records the tool list once per change in each environment; zero rows means it was announced already.
+INSERT INTO admin.mcp_announced (env, fingerprint, at) VALUES (sqlc.arg(env), sqlc.arg(fingerprint), sqlc.arg(now)::timestamptz)
+ON CONFLICT (env) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, at = EXCLUDED.at
 WHERE admin.mcp_announced.fingerprint <> EXCLUDED.fingerprint;
