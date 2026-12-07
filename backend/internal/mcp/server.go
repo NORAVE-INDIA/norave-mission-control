@@ -357,7 +357,8 @@ func watchChanges(ctx context.Context) (context.Context, *atomic.Bool) {
 func (s *Server) giveBack(ctx context.Context, card Card, hash []byte, changed *atomic.Bool, err error) {
 	var rf *refusal
 	var plain plainError
-	if changed.Load() || !(errors.As(err, &rf) && rf.Status < http.StatusInternalServerError || errors.As(err, &plain)) {
+	refusedEarly := errors.As(err, &rf) && rf.Status < http.StatusInternalServerError || errors.As(err, &plain)
+	if changed.Load() || !refusedEarly {
 		return
 	}
 	if err := s.Q.ReleaseMCPConfirm(ctx, hash); err != nil {
