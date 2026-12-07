@@ -48,7 +48,8 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		ctx, cancel := ctx10(r)
 		defer cancel()
 		p, _ := auth.FromContext(r.Context())
-		out, err := s.Get(ctx, actorOf(r), Sees{Contact: auth.Can(p.Role, auth.PermPeopleManage), Money: auth.Can(p.Role, auth.PermMoneyView),
+		// ?contact=0 keeps the contact masked even for a manager (connected apps never take it), and records no reveal.
+		out, err := s.Get(ctx, actorOf(r), Sees{Contact: auth.Can(p.Role, auth.PermPeopleManage) && r.URL.Query().Get("contact") != "0", Money: auth.Can(p.Role, auth.PermMoneyView),
 			Complaints: auth.Can(p.Role, auth.PermSupportView)}, chi.URLParam(r, "id"))
 		reply(w, r, out, err)
 	})

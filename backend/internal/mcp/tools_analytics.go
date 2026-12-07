@@ -172,7 +172,7 @@ var analyticsCard = Card{
 		if name == "audience" && !slices.Contains([]string{"", "source", "campaign", "city"}, q.Get("by")) {
 			quote = nil // device, hour and weekday splits are the store's own words
 		}
-		numbers, err := visitorWords(raw, quote)
+		numbers, err := outsideWords(raw, quote)
 		if err != nil {
 			return nil, err
 		}
@@ -203,8 +203,8 @@ func dayWords(day string) string {
 	return day
 }
 
-// visitorWords quotes, anywhere in the answer, the fields a visitor's link or browser decided.
-func visitorWords(raw json.RawMessage, keys []string) (any, error) {
+// outsideWords quotes, anywhere in the answer, the fields someone outside the team decided (a visitor's link, a website).
+func outsideWords(raw json.RawMessage, keys []string) (any, error) {
 	if len(keys) == 0 {
 		return raw, nil
 	}
@@ -251,6 +251,6 @@ var getVisitCard = Card{
 		if err != nil {
 			return nil, err
 		}
-		return visitorWords(raw, visitFields)
+		return outsideWords(raw, visitFields)
 	},
 }
