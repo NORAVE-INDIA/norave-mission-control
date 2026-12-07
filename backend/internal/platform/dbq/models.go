@@ -104,6 +104,18 @@ type AdminMcpCode struct {
 	UsedAt        *time.Time `json:"used_at"`
 }
 
+type AdminMcpConfirm struct {
+	KeyHash      []byte     `json:"key_hash"`
+	ConnectionID string     `json:"connection_id"`
+	Tool         string     `json:"tool"`
+	ArgsDigest   []byte     `json:"args_digest"`
+	Preview      string     `json:"preview"`
+	CreatedAt    time.Time  `json:"created_at"`
+	ExpiresAt    time.Time  `json:"expires_at"`
+	UsedAt       *time.Time `json:"used_at"`
+	Result       []byte     `json:"result"`
+}
+
 type AdminMcpConnection struct {
 	ID               string     `json:"id"`
 	StaffID          string     `json:"staff_id"`

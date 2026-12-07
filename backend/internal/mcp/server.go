@@ -210,6 +210,14 @@ func (s *Server) handler(card Card, outer context.Context) sdk.ToolHandler {
 				return failed("The arguments are not valid JSON."), nil
 			}
 		}
+		if card.Kind == Confirm {
+			res, err := s.confirmed(ctx, card, req, args)
+			s.recordCall(ctx, card, err)
+			if err != nil {
+				return failed(s.refusalWords(ctx, card, err)), nil
+			}
+			return res, nil
+		}
 		out, err := card.Run(ctx, s, args)
 		s.recordCall(ctx, card, err)
 		if err != nil {
@@ -327,14 +335,49 @@ func (s *Server) call(ctx context.Context, method, path string, q url.Values, bo
 	rec := &recorder{header: http.Header{}, code: http.StatusOK}
 	s.inner.ServeHTTP(rec, req)
 	if rec.code >= 400 {
-		var env httpapi.ErrorBody
-		if json.Unmarshal(rec.body.Bytes(), &env) == nil && env.Error.Message != "" {
-			return nil, &refusal{Status: rec.code, Code: env.Error.Code, Message: env.Error.Message, Fields: env.Error.Fields}
+		if rf := readRefusal(rec.code, rec.body.Bytes()); rf != nil {
+			return nil, rf
 		}
 		slog.WarnContext(ctx, "a tool's call into Mission Control failed without words", "path", path, "status", rec.code)
 		return nil, &refusal{Status: rec.code, Message: "Mission Control could not do this just now."}
 	}
 	return json.RawMessage(rec.body.Bytes()), nil
+}
+
+// readRefusal reads a route's error envelope: its words, its fields, and a list in fields.items (the site's "finish
+// these before publishing") written out line by line.
+func readRefusal(status int, body []byte) *refusal {
+	var env struct {
+		Error struct {
+			Code    string                     `json:"code"`
+			Message string                     `json:"message"`
+			Fields  map[string]json.RawMessage `json:"fields"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &env) != nil || env.Error.Message == "" {
+		return nil
+	}
+	rf := &refusal{Status: status, Code: env.Error.Code, Message: env.Error.Message, Fields: map[string]string{}}
+	for k, raw := range env.Error.Fields {
+		var words string
+		if json.Unmarshal(raw, &words) == nil {
+			rf.Fields[k] = words
+			continue
+		}
+		var items []struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(raw, &items) == nil {
+			lines := make([]string, 0, len(items))
+			for _, it := range items {
+				if it.Message != "" {
+					lines = append(lines, it.Message)
+				}
+			}
+			rf.Fields[k] = strings.Join(lines, " ")
+		}
+	}
+	return rf
 }
 
 // recorder keeps a route's answer in memory.

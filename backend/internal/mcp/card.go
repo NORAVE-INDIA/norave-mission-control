@@ -61,6 +61,8 @@ type Card struct {
 	Covers []string
 	// Run does the work as the person on ctx and returns what to send back.
 	Run func(ctx context.Context, s *Server, args map[string]any) (any, error)
+	// Preview, for a Confirm tool, says in plain words what the call would change, without changing anything.
+	Preview func(ctx context.Context, s *Server, args map[string]any) (string, error)
 }
 
 // allowedFor reports whether a person may see and use this tool on this connection.
@@ -131,7 +133,27 @@ func (c Card) tool() *sdk.Tool {
 	if input == nil {
 		input = map[string]any{"type": "object", "properties": map[string]any{}}
 	}
+	if c.Kind == Confirm {
+		input = withConfirmKey(input)
+	}
 	return &sdk.Tool{Name: c.Name, Title: c.Title, Description: c.Description(), InputSchema: input, Annotations: ann}
+}
+
+// withConfirmKey adds the confirm_key input to a Confirm tool's schema, without changing the card's own map.
+func withConfirmKey(in map[string]any) map[string]any {
+	out := make(map[string]any, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	props := map[string]any{}
+	if p, ok := in["properties"].(map[string]any); ok {
+		for k, v := range p {
+			props[k] = v
+		}
+	}
+	props[confirmKeyArg] = map[string]any{"type": "string", "maxLength": 128, "description": "Leave out the first time. After the person says yes to the preview, send back the confirm_key the preview gave, with the same other inputs."}
+	out["properties"] = props
+	return out
 }
 
 // cardProblems lists what is missing or wrong on a card, in plain words; the tests run it on every card.
@@ -161,6 +183,9 @@ func cardProblems(c Card) []string {
 	}
 	if c.Run == nil {
 		add("it has no Run")
+	}
+	if (c.Kind == Confirm) != (c.Preview != nil) {
+		add("a Confirm tool has a preview, and only a Confirm tool")
 	}
 	if c.Input != nil {
 		props, _ := c.Input["properties"].(map[string]any)

@@ -89,5 +89,27 @@ WITH codes AS (
   DELETE FROM admin.mcp_codes WHERE expires_at < sqlc.arg(before)::timestamptz RETURNING 1
 ), tokens AS (
   DELETE FROM admin.mcp_tokens WHERE expires_at < sqlc.arg(before)::timestamptz RETURNING 1
+), confirms AS (
+  DELETE FROM admin.mcp_confirms WHERE expires_at < sqlc.arg(before)::timestamptz RETURNING 1
 )
-SELECT ((SELECT count(*) FROM codes) + (SELECT count(*) FROM tokens))::bigint AS removed;
+SELECT ((SELECT count(*) FROM codes) + (SELECT count(*) FROM tokens) + (SELECT count(*) FROM confirms))::bigint AS removed;
+
+-- name: CreateMCPConfirm :exec
+INSERT INTO admin.mcp_confirms (key_hash, connection_id, tool, args_digest, preview, created_at, expires_at)
+VALUES (sqlc.arg(key_hash), sqlc.arg(connection_id), sqlc.arg(tool), sqlc.arg(args_digest), sqlc.arg(preview),
+        sqlc.arg(now)::timestamptz, sqlc.arg(expires_at));
+
+-- name: UseMCPConfirm :execrows
+-- The key works once, within its 10 minutes, for the same connection, tool and inputs.
+UPDATE admin.mcp_confirms SET used_at = sqlc.arg(now)::timestamptz
+WHERE key_hash = sqlc.arg(key_hash) AND connection_id = sqlc.arg(connection_id) AND tool = sqlc.arg(tool)
+  AND args_digest = sqlc.arg(args_digest) AND used_at IS NULL AND expires_at > sqlc.arg(now)::timestamptz;
+
+-- name: GetMCPConfirmResult :one
+-- A key already used for this same call: its first result, so a retried confirm never acts twice.
+SELECT result FROM admin.mcp_confirms
+WHERE key_hash = sqlc.arg(key_hash) AND connection_id = sqlc.arg(connection_id) AND tool = sqlc.arg(tool)
+  AND args_digest = sqlc.arg(args_digest) AND used_at IS NOT NULL AND result IS NOT NULL;
+
+-- name: SetMCPConfirmResult :exec
+UPDATE admin.mcp_confirms SET result = sqlc.arg(result) WHERE key_hash = sqlc.arg(key_hash);
