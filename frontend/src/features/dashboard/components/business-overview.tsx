@@ -1,7 +1,6 @@
 "use client";
 
 import { AlarmClock, Coins, Package, PackageOpen, ShoppingBag, TrendingUp, TriangleAlert } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -42,53 +41,32 @@ export function overviewDays(key: RangeKey, now: Date): { from: string; to: stri
   return { from: iso(new Date(y, m, now.getDate() - Number(key) + 1)), to: iso(now) };
 }
 
-/** A tile that opens the page its number comes from. */
-function TileLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link href={href} className="block transition-colors hover:[&>div]:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-      {children}
-    </Link>
-  );
-}
-
 function Tiles({ o }: { o: Overview }) {
   const m = o.money;
   return (
     <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
       {m ? (
         <>
-          <TileLink href="/margin">
-            <KpiTile
-              label="After the pieces"
-              icon={TrendingUp}
-              value={m.lines > 0 ? formatPaise(m.cm1_paise) : null}
-              emptyText="Nothing invoiced"
-              hint={m.lines > 0 ? `${percent(m.cm1_paise, m.sales_paise)} of sales${m.unknown_cost > 0 ? `, ${m.unknown_cost} without a cost` : ""}` : undefined}
-              className="h-full"
-            />
-          </TileLink>
-          <TileLink href="/profit">
-            <KpiTile label="Invoiced sales" icon={Coins} value={m.lines > 0 ? formatPaise(m.sales_paise) : null} emptyText="Nothing invoiced" hint="Before GST, counted at packing" className="h-full" />
-          </TileLink>
+          <KpiTile
+            href="/margin"
+            label="After the pieces"
+            icon={TrendingUp}
+            value={m.lines > 0 ? formatPaise(m.cm1_paise) : null}
+            emptyText="Nothing invoiced"
+            hint={m.lines > 0 ? `${percent(m.cm1_paise, m.sales_paise)} of sales${m.unknown_cost > 0 ? `, ${m.unknown_cost} without a cost` : ""}` : undefined}
+          />
+          <KpiTile href="/profit" label="Invoiced sales" icon={Coins} value={m.lines > 0 ? formatPaise(m.sales_paise) : null} emptyText="Nothing invoiced" hint="Before GST, counted at packing" />
         </>
       ) : null}
       {o.orders ? (
         <>
-          <TileLink href="/orders">
-            <KpiTile label="Paid orders" icon={ShoppingBag} value={countText(o.orders.paid)} hint="Paid in these days" className="h-full" />
-          </TileLink>
-          <TileLink href="/orders">
-            <KpiTile label="Pieces sold" icon={Package} value={countText(o.orders.pieces)} hint="In those orders" className="h-full" />
-          </TileLink>
-          <TileLink href="/orders?status=paid">
-            <KpiTile label="Waiting to pack" icon={AlarmClock} value={countText(o.orders.to_pack)} hint="Now, whatever the days" className="h-full" />
-          </TileLink>
+          <KpiTile href="/orders" label="Paid orders" icon={ShoppingBag} value={countText(o.orders.paid)} hint="Paid in these days" />
+          <KpiTile href="/orders" label="Pieces sold" icon={Package} value={countText(o.orders.pieces)} hint="In those orders" />
+          <KpiTile href="/orders?status=paid" label="Waiting to pack" icon={AlarmClock} value={countText(o.orders.to_pack)} hint="Now, whatever the days" />
         </>
       ) : null}
       {o.low !== null ? (
-        <TileLink href="/purchase-orders?view=low">
-          <KpiTile label="Sizes running low" icon={PackageOpen} value={countText(o.low)} hint="At or under their line, now" className="h-full" />
-        </TileLink>
+        <KpiTile href="/purchase-orders?view=low" label="Sizes running low" icon={PackageOpen} value={countText(o.low)} hint="At or under their line, now" />
       ) : null}
     </div>
   );

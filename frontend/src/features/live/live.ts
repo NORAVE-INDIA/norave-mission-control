@@ -5,12 +5,13 @@
 
 export type Note = { topic: string; ref?: string };
 
-/** The cached data each kind of change makes old: an order changes its list, the dashboard, the news dots and batches. */
+/** The cached data each kind of change makes old: an order changes its list, the dashboard, the news dots and batches.
+ * ["dashboard"] is the dashboard's overview (13d), which reads orders, stock and batches. */
 export const TOPIC_KEYS: Record<string, readonly (readonly string[])[]> = {
-  orders: [["orders"], ["news"], ["batches"], ["people"], ["finance", "invoices"], ["delivery"]],
+  orders: [["orders"], ["news"], ["batches"], ["people"], ["finance", "invoices"], ["delivery"], ["dashboard"]],
   complaints: [["complaints"], ["news"]],
-  stock: [["catalog"], ["news"]],
-  batches: [["batches"], ["catalog"], ["people"], ["news"]],
+  stock: [["catalog"], ["news"], ["dashboard"]],
+  batches: [["batches"], ["catalog"], ["people"], ["news"], ["dashboard"]],
   news: [["news"]],
 };
 

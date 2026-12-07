@@ -1,7 +1,6 @@
 "use client";
 
 import { LifeBuoy } from "lucide-react";
-import Link from "next/link";
 
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -27,14 +26,15 @@ export function ComplaintsTile() {
   const counts = useTicketCounts(can("orders.view"));
   if (!can("orders.view")) return null;
   if (counts.isPending) return <KpiTileSkeleton />;
-  const tile = (
-    <KpiTile label="Open complaints" icon={LifeBuoy} value={counts.data ? countText(counts.data.open) : null} hint={counts.data ? complaintsHint(counts.data) : undefined} emptyText="Could not load" className="h-full" />
-  );
-  return can("support.view") ? (
-    <Link href="/complaints" className="block transition-colors hover:[&>div]:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-      {tile}
-    </Link>
-  ) : (
-    tile
+  return (
+    <KpiTile
+      href={can("support.view") ? "/complaints" : undefined}
+      label="Open complaints"
+      icon={LifeBuoy}
+      value={counts.data ? countText(counts.data.open) : null}
+      hint={counts.data ? complaintsHint(counts.data) : undefined}
+      emptyText="Could not load"
+      className="h-full"
+    />
   );
 }

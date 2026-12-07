@@ -12,14 +12,15 @@ import { useOrdersToday } from "../api/hooks";
 
 const NO_MONEY = "Only owners, admins and finance see money";
 
-const TILES: { label: string; icon: LucideIcon }[] = [
-  { label: "Orders today", icon: ShoppingBag },
-  { label: "Money in today", icon: IndianRupee },
-  { label: "Money this month", icon: CalendarRange },
-  { label: "To pack", icon: Package },
-  { label: "Late", icon: AlarmClock },
-  { label: "Long on the road", icon: Truck },
-  { label: "Refunds", icon: RotateCcw },
+/** Each tile and the Orders tab its number comes from. */
+const TILES: { label: string; icon: LucideIcon; href: string }[] = [
+  { label: "Orders today", icon: ShoppingBag, href: "/orders" },
+  { label: "Money in today", icon: IndianRupee, href: "/orders" },
+  { label: "Money this month", icon: CalendarRange, href: "/orders" },
+  { label: "To pack", icon: Package, href: "/orders?status=paid" },
+  { label: "Late", icon: AlarmClock, href: "/orders?status=paid" },
+  { label: "Long on the road", icon: Truck, href: "/orders?status=shipped" },
+  { label: "Refunds", icon: RotateCcw, href: "/orders" },
 ];
 
 /** The dashboard's seven order tiles (S9a-4). Everyone who sees orders sees the counts; the amounts come only for
@@ -33,7 +34,7 @@ export function OrderTiles() {
     return (
       <>
         {TILES.map((t) =>
-          today.error ? <KpiTile key={t.label} label={t.label} icon={t.icon} value={null} emptyText="Could not load" /> : <KpiTileSkeleton key={t.label} />,
+          today.error ? <KpiTile key={t.label} href={t.href} label={t.label} icon={t.icon} value={null} emptyText="Could not load" /> : <KpiTileSkeleton key={t.label} />,
         )}
       </>
     );

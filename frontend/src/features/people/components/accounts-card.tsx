@@ -18,6 +18,7 @@ export function AccountsCard() {
   const { total, today } = counts.data;
   return (
     <KpiTile
+      href="/people"
       label="Accounts" icon={UserRound}
       value={total === 0 ? null : total.toLocaleString("en-IN")}
       emptyText="No accounts yet"
