@@ -54,7 +54,12 @@ a used refresh token comes back (it was copied).
 | Help | `whoami`, `how_to_in_mission_control`, `check_words` |
 | Search | `search` (emails masked), `whats_new` |
 | Search | `mark_news_seen` |
-| Store content | `get_site`, `site_changes`, `list_site_versions`, `save_page` and `update_site` (drafts), `site_preview_link`, `preview_email`, `send_test_email`, `publish_site`, `discard_site_draft` and `restore_version` (ask first) |
+| Store content | `get_site`, `site_changes`, `list_site_versions`, `save_page` and `update_site` (drafts), `site_preview_link`, `preview_email`, `send_test_email`, `publish_site`, `discard_site_draft` and `restore_version` (ask first; site or product) |
+| Catalog (F2a) | `list_products`, `get_product` (with prices, versions, changes, looks), `get_discounts`, `get_size_charts`, `get_sub_brands`; drafts: `create_product`, `update_product`, `duplicate_product`, `update_sizes`; ask first: `schedule_price`, `end_price`, `save_discount`, `set_discount_active` (owners and admins), `save_size_chart`, `save_sub_brand` |
+| Amazon (F2a) | `amazon_check`; `run_amazon_check`, `set_amazon_sku` (audited, no shopper effect). The listings report file is uploaded on the screen |
+| Shared verbs | `publish`, `unpublish`, `archive`, `unarchive`, `discard_changes`, `delete`, `restore_deleted`, each with a `kind` and an `id`, all ask first. Kinds today: product (all), size chart and sub-brand (delete). Collections and looks join in F2b |
+
+`how_to_in_mission_control` also answers for a tool the person's role or Look only connection cannot use: its "On the screen" steps, who can, and why not (an editor asking to change a price gets the Prices steps and "Owners and admins").
 
 ## Asking first
 

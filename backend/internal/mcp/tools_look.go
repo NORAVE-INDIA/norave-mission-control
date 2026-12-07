@@ -24,6 +24,11 @@ func allCards() []Card {
 		whoamiCard, howtoCard, searchCard, whatsNewCard, markNewsSeenCard, checkWordsCard,
 		getSiteCard, siteChangesCard, siteVersionsCard, savePageCard, updateSiteCard, previewLinkCard, previewEmailCard, testEmailCard,
 		publishSiteCard, discardDraftCard, restoreVersionCard,
+		listProductsCard, getProductCard, createProductCard, updateProductCard, duplicateProductCard, updateSizesCard,
+		schedulePriceCard, endPriceCard, getDiscountsCard, saveDiscountCard, setDiscountActiveCard,
+		getSizeChartsCard, saveSizeChartCard, getSubBrandsCard, saveSubBrandCard,
+		amazonCheckCard, runAmazonCheckCard, setAmazonSKUCard,
+		publishCard, unpublishCard, archiveCard, unarchiveCard, discardChangesCard, deleteCard, restoreDeletedCard,
 	}
 }
 
@@ -72,6 +77,10 @@ var howtoCard = Card{
 		p, _ := auth.FromContext(ctx)
 		hits := matchHowto(argString(args, "task"))
 		if len(hits) == 0 {
+			c, _ := connFrom(ctx)
+			if card, ok := s.blockedTool(p, c.CanChange, argString(args, "task")); ok {
+				return map[string]any{"found": true, "best": s.blockedAnswer(p, c.CanChange, card)}, nil
+			}
 			titles := make([]string, len(howtos))
 			for i, h := range howtos {
 				titles[i] = h.Title
