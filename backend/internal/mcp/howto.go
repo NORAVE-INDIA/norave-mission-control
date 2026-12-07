@@ -26,6 +26,8 @@ type howto struct {
 	FreshCode bool     `json:"fresh_code"`
 	Page      string   `json:"page"`
 	Steps     []string `json:"steps"`
+	// Routes are the Mission Control routes this entry answers for instead of a tool (the coverage test).
+	Routes []string `json:"routes"`
 }
 
 var howtos = func() []howto {
