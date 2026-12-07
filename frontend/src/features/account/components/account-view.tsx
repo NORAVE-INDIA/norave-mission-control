@@ -19,6 +19,7 @@ import { DeviceSessions } from "./device-sessions";
 import { LoginCodeSwitch } from "./login-code-switch";
 import { NewCodesDialog } from "./new-codes-dialog";
 import { OrderAlertsSwitch } from "./order-alerts-switch";
+import { Passkeys } from "./passkeys";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -75,6 +76,10 @@ export function AccountView() {
             ) : null}
           </div>
         </Panel>
+      </div>
+
+      <div className="mt-4">
+        <Passkeys />
       </div>
 
       {can("orders.view") ? (

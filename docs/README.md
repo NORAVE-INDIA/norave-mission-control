@@ -10,6 +10,7 @@ Notes on how Mission Control works: dashboards, data sources, sign in and deploy
 - [Costs](COSTS.md): vendors (made by hand or from a lead, picked on an expense), and later purchase costs, recurring costs and input credit (Phase 11).
 - [Lookbook](LOOKBOOK.md): looks, pins, the Lookbook section and the Grid or List choice.
 - [Pinned pages](PINNED-PAGES.md): pinning menu pages to the top, saved with each person's account.
+- [Face ID and passkeys](PASSKEYS.md): signing in and confirming steps with Face ID, Touch ID or another passkey.
 - [People lists](PEOPLE-LISTS.md): who is on Every new batch, why the rule is written four times, and the release order.
 - [Search](SEARCH.md): the search bar, what it finds by itself, and how a new kind of record is added in one source.
 - [System](SYSTEM.md): the System page, the worker's jobs and their runs, and the dots when a job fails or the scheduler stops (Phase 13a).

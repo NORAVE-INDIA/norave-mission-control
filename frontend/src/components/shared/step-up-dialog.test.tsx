@@ -50,4 +50,20 @@ describe("StepUpDialog", () => {
     await user.click(confirm);
     expect(onSubmit).toHaveBeenCalledWith({ password: "a long password" });
   });
+  it("offers Face ID only to someone who has a passkey, and sends that choice", async () => {
+    const onSubmit = vi.fn();
+    const { rerender } = render(<StepUpDialog open pending={false} error={null} failures={0} onSubmit={onSubmit} onCancel={() => undefined} />);
+    expect(screen.queryByRole("button", { name: "Use Face ID" })).toBeNull();
+    rerender(<StepUpDialog open pending={false} error={null} failures={0} passkey="Face ID" onSubmit={onSubmit} onCancel={() => undefined} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Use Face ID" }));
+    expect(onSubmit).toHaveBeenCalledWith({ passkey: true });
+    await user.click(screen.getByRole("button", { name: "Use a recovery code instead" }));
+    expect(screen.queryByRole("button", { name: "Use Face ID" })).toBeNull();
+  });
+  it("offers Face ID beside the password and says so while waiting", () => {
+    render(<StepUpDialog open pending error={null} failures={0} withPassword passkey="Touch ID" onSubmit={() => undefined} onCancel={() => undefined} />);
+    expect(screen.getByRole("button", { name: "Waiting for Touch ID" })).toBeDisabled();
+    expect(screen.getByText("Use Touch ID, or enter your password to go on.")).toBeInTheDocument();
+  });
 });

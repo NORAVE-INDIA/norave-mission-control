@@ -4,10 +4,12 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { useEffect, useState } from "react";
 import { z } from "zod";
 
+import type { StepUpPayload } from "@/components/shared/step-up-dialog";
 import { ApiError, apiGet, apiSend, hardNavigate, noContent, setCsrfToken } from "@/lib/api/client";
 import { env } from "@/lib/env";
 
 import { markCodeAccepted } from "../lib/code-clock";
+import { createPasskey, getPasskey, usePasskeyDevice } from "../lib/passkey";
 import { authKeys } from "./keys";
 import {
   resetInfoSchema,
@@ -20,6 +22,10 @@ import {
   inviteInfoSchema,
   inviteSkippedSchema,
   loginResponseSchema,
+  passkeyOptionsSchema,
+  passkeySchema,
+  passkeySignInSchema,
+  passkeysSchema,
   passwordChangedSchema,
   recoveryCodesSchema,
   revokedSchema,
@@ -116,15 +122,76 @@ export function useSkipInviteCode(token: string) {
   });
 }
 
-/** Asks for a fresh 2FA code. Used by the step up dialog. */
+/**
+ * Gets a fresh question from `path`/options and answers it with a passkey on this device. The device is asked after a
+ * request, not in the tap itself: Safari dropped its need for a tap with iOS 17.4 and macOS 14.4, and Chrome never had it.
+ */
+async function answerWithPasskey(path: string) {
+  const options = await apiSend("POST", `${path}/options`, undefined, passkeyOptionsSchema, { redirectOn401: false });
+  return { credential: await getPasskey(options) };
+}
+
+/** Signs in with a passkey alone: Face ID stands in for the password and the code. */
+export function usePasskeySignIn() {
+  return useMutation({
+    mutationFn: async () =>
+      apiSend("POST", "/v1/auth/passkey/sign-in", await answerWithPasskey("/v1/auth/passkey/sign-in"), passkeySignInSchema, { redirectOn401: false }),
+  });
+}
+
+/** Confirms it is you with a fresh 2FA code, a recovery code, your password, or a passkey. Used by the step up dialog. */
 export function useStepUp() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { code: string } | { recovery_code: string } | { password: string }) => apiSend("POST", "/v1/auth/step-up", v, stepUpSchema, { redirectOn401: false }),
-    onSuccess: (out) => {
-      markCodeAccepted();
+    mutationFn: async (v: StepUpPayload) =>
+      "passkey" in v
+        ? apiSend("POST", "/v1/auth/step-up/passkey", await answerWithPasskey("/v1/auth/step-up/passkey"), stepUpSchema, { redirectOn401: false })
+        : apiSend("POST", "/v1/auth/step-up", v, stepUpSchema, { redirectOn401: false }),
+    onSuccess: (out, v) => {
+      if (!("passkey" in v)) markCodeAccepted();
       qc.setQueryData<SessionBody>(authKeys.session(), (old) => (old ? { ...old, step_up_until: out.step_up_until } : old));
     },
+  });
+}
+
+export function usePasskeys(enabled = true) {
+  return useQuery({
+    queryKey: authKeys.passkeys(),
+    queryFn: ({ signal }) => apiGet("/v1/auth/passkeys", passkeysSchema, signal),
+    enabled,
+  });
+}
+
+/**
+ * What to call the passkey button here ("Face ID") when this browser can use passkeys and the person has added one;
+ * otherwise null. Signed in pages only. The list is read up front, so the confirm dialog opens with the button already
+ * in place rather than moving the code boxes under the person's thumb.
+ */
+export function usePasskeyChoice(): string | null {
+  const device = usePasskeyDevice();
+  const keys = usePasskeys(!!device?.supported);
+  return device?.supported && (keys.data?.items.length ?? 0) > 0 ? device.word : null;
+}
+
+/** Adds a passkey on this device. The server asks for a fresh code first (the step up dialog), then the device asks for Face ID. */
+export function useAddPasskey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (name: string) => {
+      const options = await apiSend("POST", "/v1/auth/passkeys/options", undefined, passkeyOptionsSchema);
+      const credential = await createPasskey(options);
+      return apiSend("POST", "/v1/auth/passkeys", { name, credential }, passkeySchema);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: authKeys.passkeys() }),
+  });
+}
+
+export function useRemovePasskey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiSend("DELETE", `/v1/auth/passkeys/${encodeURIComponent(id)}`, undefined, noContent),
+    // Also after a refusal: a passkey already removed in another tab leaves the list.
+    onSettled: () => qc.invalidateQueries({ queryKey: authKeys.passkeys() }),
   });
 }
 

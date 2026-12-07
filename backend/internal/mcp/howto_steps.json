@@ -89,14 +89,14 @@
   },
   {
     "id": "own_account",
-    "title": "Change your password, login code, recovery codes or signed in devices",
-    "keywords": ["my password", "change password", "login code", "2fa", "two factor", "recovery codes", "sign out devices", "signed in"],
+    "title": "Change your password, login code, Face ID, recovery codes or signed in devices",
+    "keywords": ["my password", "change password", "login code", "2fa", "two factor", "face id", "touch id", "passkey", "recovery codes", "sign out devices", "signed in"],
     "why": "Sign in settings never pass through an app.",
     "perms": [],
     "fresh_code": true,
     "page": "/account",
-    "steps": ["Open Account.", "Use \"Change your password\", the login code switch, \"Make new recovery codes?\" or \"Where you are signed in\"."],
-    "routes": ["GET /auth/sessions", "DELETE /auth/sessions/{id}", "POST /auth/sessions/revoke-others", "POST /auth/logout", "POST /auth/step-up", "POST /auth/password/change", "POST /auth/recovery-codes", "POST /auth/login-code/setup", "POST /auth/login-code/on", "POST /auth/login-code/off", "PUT /auth/pins", "GET /account/avatar/image", "POST /account/avatar/uploads", "PUT /account/avatar", "DELETE /account/avatar"]
+    "steps": ["Open Account.", "Use \"Change your password\", the login code switch, \"Face ID and passkeys\", \"Make new recovery codes?\" or \"Where you are signed in\"."],
+    "routes": ["GET /auth/sessions", "DELETE /auth/sessions/{id}", "POST /auth/sessions/revoke-others", "POST /auth/logout", "POST /auth/step-up", "POST /auth/step-up/passkey/options", "POST /auth/step-up/passkey", "GET /auth/passkeys", "POST /auth/passkeys/options", "POST /auth/passkeys", "DELETE /auth/passkeys/{id}", "POST /auth/password/change", "POST /auth/recovery-codes", "POST /auth/login-code/setup", "POST /auth/login-code/on", "POST /auth/login-code/off", "PUT /auth/pins", "GET /account/avatar/image", "POST /account/avatar/uploads", "PUT /account/avatar", "DELETE /account/avatar"]
   },
   {
     "id": "connected_apps",
