@@ -120,6 +120,8 @@ type AdminMcpConfirm struct {
 	ExpiresAt    time.Time  `json:"expires_at"`
 	UsedAt       *time.Time `json:"used_at"`
 	Result       []byte     `json:"result"`
+	Approval     bool       `json:"approval"`
+	ApprovedAt   *time.Time `json:"approved_at"`
 }
 
 type AdminMcpConnection struct {

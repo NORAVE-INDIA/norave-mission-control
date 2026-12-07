@@ -31,6 +31,50 @@ func (q *Queries) AnnounceMCPTools(ctx context.Context, arg AnnounceMCPToolsPara
 	return result.RowsAffected(), nil
 }
 
+const approveMCPApproval = `-- name: ApproveMCPApproval :execrows
+UPDATE admin.mcp_confirms c SET approved_at = $1::timestamptz
+FROM admin.mcp_connections n
+WHERE n.id = c.connection_id AND c.key_hash = $2 AND c.approval AND n.staff_id = $3
+  AND n.ended_at IS NULL AND c.approved_at IS NULL AND c.used_at IS NULL AND c.expires_at > $1::timestamptz
+`
+
+type ApproveMCPApprovalParams struct {
+	Now     time.Time `json:"now"`
+	KeyHash []byte    `json:"key_hash"`
+	StaffID string    `json:"staff_id"`
+}
+
+// The member approves with their fresh code: only their own, once, while it is waiting.
+func (q *Queries) ApproveMCPApproval(ctx context.Context, arg ApproveMCPApprovalParams) (int64, error) {
+	result, err := q.db.Exec(ctx, approveMCPApproval, arg.Now, arg.KeyHash, arg.StaffID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const cancelMCPApproval = `-- name: CancelMCPApproval :execrows
+UPDATE admin.mcp_confirms c SET expires_at = $1::timestamptz
+FROM admin.mcp_connections n
+WHERE n.id = c.connection_id AND c.key_hash = $2 AND c.approval AND n.staff_id = $3
+  AND c.approved_at IS NULL AND c.used_at IS NULL AND c.expires_at > $1::timestamptz
+`
+
+type CancelMCPApprovalParams struct {
+	Now     time.Time `json:"now"`
+	KeyHash []byte    `json:"key_hash"`
+	StaffID string    `json:"staff_id"`
+}
+
+// The member says no on the Approve page: the approval stops working at once.
+func (q *Queries) CancelMCPApproval(ctx context.Context, arg CancelMCPApprovalParams) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelMCPApproval, arg.Now, arg.KeyHash, arg.StaffID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countMCPClientsRegisteredSince = `-- name: CountMCPClientsRegisteredSince :one
 SELECT count(*) FROM admin.mcp_clients WHERE kind = 'registered' AND fetched_at > $1::timestamptz
 `
@@ -76,9 +120,9 @@ func (q *Queries) CreateMCPCode(ctx context.Context, arg CreateMCPCodeParams) er
 }
 
 const createMCPConfirm = `-- name: CreateMCPConfirm :exec
-INSERT INTO admin.mcp_confirms (key_hash, connection_id, tool, args_digest, preview, created_at, expires_at)
+INSERT INTO admin.mcp_confirms (key_hash, connection_id, tool, args_digest, preview, created_at, expires_at, approval)
 VALUES ($1, $2, $3, $4, $5,
-        $6::timestamptz, $7)
+        $6::timestamptz, $7, $8)
 `
 
 type CreateMCPConfirmParams struct {
@@ -89,6 +133,7 @@ type CreateMCPConfirmParams struct {
 	Preview      string    `json:"preview"`
 	Now          time.Time `json:"now"`
 	ExpiresAt    time.Time `json:"expires_at"`
+	Approval     bool      `json:"approval"`
 }
 
 func (q *Queries) CreateMCPConfirm(ctx context.Context, arg CreateMCPConfirmParams) error {
@@ -100,6 +145,7 @@ func (q *Queries) CreateMCPConfirm(ctx context.Context, arg CreateMCPConfirmPara
 		arg.Preview,
 		arg.Now,
 		arg.ExpiresAt,
+		arg.Approval,
 	)
 	return err
 }
@@ -268,6 +314,41 @@ func (q *Queries) GetMCPAccess(ctx context.Context, arg GetMCPAccessParams) (Get
 	return i, err
 }
 
+const getMCPApproval = `-- name: GetMCPApproval :one
+SELECT c.preview, c.created_at, c.expires_at, c.approved_at, c.used_at, n.app_name
+FROM admin.mcp_confirms c JOIN admin.mcp_connections n ON n.id = c.connection_id
+WHERE c.key_hash = $1 AND c.approval AND n.staff_id = $2 AND n.ended_at IS NULL
+`
+
+type GetMCPApprovalParams struct {
+	KeyHash []byte `json:"key_hash"`
+	StaffID string `json:"staff_id"`
+}
+
+type GetMCPApprovalRow struct {
+	Preview    string     `json:"preview"`
+	CreatedAt  time.Time  `json:"created_at"`
+	ExpiresAt  time.Time  `json:"expires_at"`
+	ApprovedAt *time.Time `json:"approved_at"`
+	UsedAt     *time.Time `json:"used_at"`
+	AppName    string     `json:"app_name"`
+}
+
+// The Approve page: an approval of the signed in member's own live connection, with the app that asked.
+func (q *Queries) GetMCPApproval(ctx context.Context, arg GetMCPApprovalParams) (GetMCPApprovalRow, error) {
+	row := q.db.QueryRow(ctx, getMCPApproval, arg.KeyHash, arg.StaffID)
+	var i GetMCPApprovalRow
+	err := row.Scan(
+		&i.Preview,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.ApprovedAt,
+		&i.UsedAt,
+		&i.AppName,
+	)
+	return i, err
+}
+
 const getMCPClient = `-- name: GetMCPClient :one
 SELECT client_id, name, redirect_uris, kind, fetched_at FROM admin.mcp_clients WHERE client_id = $1
 `
@@ -396,6 +477,37 @@ func (q *Queries) ListMCPConnections(ctx context.Context, staffID *string) ([]Li
 	return items, nil
 }
 
+const mCPApprovalWaiting = `-- name: MCPApprovalWaiting :one
+SELECT EXISTS (
+  SELECT 1 FROM admin.mcp_confirms
+  WHERE key_hash = $1 AND connection_id = $2 AND tool = $3
+    AND args_digest = $4 AND approval AND approved_at IS NULL AND used_at IS NULL
+    AND expires_at > $5::timestamptz
+)::boolean AS waiting
+`
+
+type MCPApprovalWaitingParams struct {
+	KeyHash      []byte    `json:"key_hash"`
+	ConnectionID string    `json:"connection_id"`
+	Tool         string    `json:"tool"`
+	ArgsDigest   []byte    `json:"args_digest"`
+	Now          time.Time `json:"now"`
+}
+
+// Whether an approval for this very call is still waiting for the person (not approved, not used, not run out).
+func (q *Queries) MCPApprovalWaiting(ctx context.Context, arg MCPApprovalWaitingParams) (bool, error) {
+	row := q.db.QueryRow(ctx, mCPApprovalWaiting,
+		arg.KeyHash,
+		arg.ConnectionID,
+		arg.Tool,
+		arg.ArgsDigest,
+		arg.Now,
+	)
+	var waiting bool
+	err := row.Scan(&waiting)
+	return waiting, err
+}
+
 const setMCPConfirmResult = `-- name: SetMCPConfirmResult :exec
 UPDATE admin.mcp_confirms SET result = $1 WHERE key_hash = $2
 `
@@ -469,6 +581,39 @@ func (q *Queries) UpsertMCPClient(ctx context.Context, arg UpsertMCPClientParams
 	return err
 }
 
+const useMCPApproval = `-- name: UseMCPApproval :one
+UPDATE admin.mcp_confirms SET used_at = $1::timestamptz
+WHERE key_hash = $2 AND connection_id = $3 AND tool = $4
+  AND args_digest = $5 AND used_at IS NULL AND expires_at > $1::timestamptz
+  AND approval AND approved_at > $6::timestamptz
+RETURNING approved_at::timestamptz
+`
+
+type UseMCPApprovalParams struct {
+	Now          time.Time `json:"now"`
+	KeyHash      []byte    `json:"key_hash"`
+	ConnectionID string    `json:"connection_id"`
+	Tool         string    `json:"tool"`
+	ArgsDigest   []byte    `json:"args_digest"`
+	FreshSince   time.Time `json:"fresh_since"`
+}
+
+// An approved approval works once, within its 10 minutes, for the same connection, tool and inputs; it answers when
+// the person approved, the fresh code the change runs with.
+func (q *Queries) UseMCPApproval(ctx context.Context, arg UseMCPApprovalParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, useMCPApproval,
+		arg.Now,
+		arg.KeyHash,
+		arg.ConnectionID,
+		arg.Tool,
+		arg.ArgsDigest,
+		arg.FreshSince,
+	)
+	var approved_at time.Time
+	err := row.Scan(&approved_at)
+	return approved_at, err
+}
+
 const useMCPCode = `-- name: UseMCPCode :one
 UPDATE admin.mcp_codes SET used_at = $1::timestamptz
 WHERE code_hash = $2 AND used_at IS NULL AND expires_at > $1::timestamptz
@@ -509,7 +654,7 @@ func (q *Queries) UseMCPCode(ctx context.Context, arg UseMCPCodeParams) (UseMCPC
 const useMCPConfirm = `-- name: UseMCPConfirm :execrows
 UPDATE admin.mcp_confirms SET used_at = $1::timestamptz
 WHERE key_hash = $2 AND connection_id = $3 AND tool = $4
-  AND args_digest = $5 AND used_at IS NULL AND expires_at > $1::timestamptz
+  AND args_digest = $5 AND used_at IS NULL AND expires_at > $1::timestamptz AND NOT approval
 `
 
 type UseMCPConfirmParams struct {
@@ -520,7 +665,8 @@ type UseMCPConfirmParams struct {
 	ArgsDigest   []byte    `json:"args_digest"`
 }
 
-// The key works once, within its 10 minutes, for the same connection, tool and inputs.
+// The key works once, within its 10 minutes, for the same connection, tool and inputs. An approval's key never works
+// here: only UseMCPApproval, once the person approved it on the Approve page.
 func (q *Queries) UseMCPConfirm(ctx context.Context, arg UseMCPConfirmParams) (int64, error) {
 	result, err := q.db.Exec(ctx, useMCPConfirm,
 		arg.Now,

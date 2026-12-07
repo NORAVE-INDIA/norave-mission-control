@@ -87,13 +87,16 @@ func (s *Server) PublicRoutes(r chi.Router) {
 	r.Get("/mcp/listen-check", s.sameOrigin(s.bearer(http.HandlerFunc(s.listenCheck))).ServeHTTP)
 }
 
-// SessionRoutes are the screens' own routes under /v1: the Connect page and Connected apps.
+// SessionRoutes are the screens' own routes under /v1: the Connect page, the Approve page and Connected apps.
 func (s *Server) SessionRoutes(r chi.Router, stepUp func(http.Handler) http.Handler) {
 	r.Get("/mcp/connect", s.connectCheck)
 	r.With(stepUp).Post("/mcp/connect", s.connectApprove)
 	r.Post("/mcp/connect/deny", s.connectDeny)
 	r.Get("/mcp/connections", s.listConnections)
 	r.Delete("/mcp/connections/{id}", s.disconnect)
+	r.Post("/mcp/approvals/check", s.approvalCheck)
+	r.With(stepUp).Post("/mcp/approvals/approve", s.approvalApprove)
+	r.Post("/mcp/approvals/cancel", s.approvalCancel)
 }
 
 // sameOrigin refuses a browser page on another site calling /mcp (DNS rebinding and cross site calls). Apps send no
@@ -237,8 +240,12 @@ func (s *Server) handler(card Card, outer context.Context) sdk.ToolHandler {
 				return failed("The arguments are not valid JSON."), nil
 			}
 		}
-		if card.Kind == Confirm {
-			res, err := s.confirmed(ctx, card, req, args)
+		if card.Kind == Confirm || card.Kind == Approval {
+			confirm := s.confirmed
+			if card.Kind == Approval {
+				confirm = s.approved
+			}
+			res, err := confirm(ctx, card, req, args)
 			s.recordCall(ctx, card, err)
 			if err != nil {
 				return failed(s.refusalWords(ctx, card, err)), nil

@@ -59,6 +59,7 @@ a used refresh token comes back (it was copied).
 | Amazon (F2a) | `amazon_check`; `run_amazon_check`, `set_amazon_sku` (audited, no shopper effect). The listings report file is uploaded on the screen |
 | Collections and rails (F2b) | `list_collections`, `get_collection` (with versions, changes), `get_rails`, `get_looks`, `get_share_links` (openings with emails masked); drafts: `save_collection`, `set_collection_products`; ask first, live at once: `update_trending`, `update_clothing_rail`, `save_look`, `set_look_pins`, `reorder` (collections, looks, both rails), `save_share_link`, `set_share_link_active`; `update_clothing_rail` action model sets or takes away a piece's 3D model (F2c) |
 | Photos (F2c) | `get_media` (list, bin, one photo with where it is used); `upload_photo` and `finish_upload` (Direct): the Media screen's signed upload address, the app PUTs the file itself (Claude Code with `curl -T`), then finish with alt text; an app that cannot send a file may send a photo under 700 KB as base64, which the server sends on and finishes at once (the 1 MB request limit decides the size); `rail_model_product_id` starts a 3D model the same way; ask first: `update_media` (alt text, crops), `look_fit` (a new 2:3 look photo, the original stays). A tool call gets the media routes' longer time limit (`mcp.IsLongRoute`), since finishing a large photo takes longer than the usual 15 seconds |
+| Stock (F3a) | `change_barcode` (Approval; owners and admins): a new code, NORAVÉ's own code or none for a size whose barcode is set, with `last4` of the code it has now |
 | Shared verbs | `publish`, `unpublish`, `archive`, `unarchive`, `discard_changes`, `delete`, `restore_deleted`, each with a `kind` and an `id`, all ask first. Kinds: product and collection (all), look, size chart and sub-brand (delete), photo (delete and restore_deleted; a photo still in use is refused, forcing it stays on the screen) |
 
 `how_to_in_mission_control` also answers for a tool the person's role or Look only connection cannot use: its "On the screen" steps, who can, and why not (an editor asking to change a price gets the Prices steps and "Owners and admins").
@@ -69,6 +70,22 @@ A Confirm tool's first call changes nothing. An app that can show a confirm box 
 Claude Code) gets an "input required" answer and the person's Accept runs it; any other app gets the preview and a
 one time `confirm_key` (`admin.mcp_confirms`: bound to the connection, the tool and a digest of the exact inputs,
 10 minutes, once; a repeat answers the first result).
+
+## Approvals (F3a)
+
+A step the screens guard with a fresh code (changing a barcode once set) is an Approval tool. Its first call stores
+the step in `admin.mcp_confirms` with `approval` true and answers with the Approve page, `<Mission Control>/approve#<key>`:
+an app that can open a page (MCP URL elicitation) gets it as an "input required" answer, any other app gets
+`approve_url` and `confirm_key`. The key sits after #, so it never reaches a server log; the page keeps it for that tab
+only, takes it out of the address at once, and is open without sign in (`auth-gate.ts`) so it can keep the key before
+it sends a signed out member to sign in.
+
+On the page the same member (only theirs, only while the app is connected) reads the step, the app, the environment
+and when it closes, and approves with their fresh code (the screens' step up, its limits and lockout) or says no. Both
+are audited (`mcp.approval_approved`, `mcp.approval_cancelled`). The app then calls again with the key: the change runs
+once, as the person, with the moment they approved as its fresh code, so the route's own step up check decides, and
+only within 5 minutes of approving (`auth.StepUpWindow`). Other inputs, a used or cancelled key, or another
+connection never run.
 
 ## Tools that update by themselves
 

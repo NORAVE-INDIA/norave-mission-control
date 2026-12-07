@@ -2,13 +2,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Eye, PencilLine, PlugZap, X } from "lucide-react";
-import { AnimatePresence, motion, useAnimationControls, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
-import { CodeInput } from "@/components/shared/code-input";
-import { PasswordInput } from "@/components/shared/password-input";
 import { Button } from "@/components/ui/button";
 import { ApiError, apiSend, hardNavigate, loginUrl, noContent, setCsrfToken } from "@/lib/api/client";
 import { duration, ease } from "@/lib/motion";
@@ -18,7 +16,9 @@ import { authKeys } from "../../auth/api/keys";
 import { AuthCardSkeleton } from "../../auth/components/auth-card-skeleton";
 import { signInMessage } from "../../auth/lib/messages";
 import { type ConnectCheck, isAppAddress, requestFrom, useApproveConnect, useConnectCheck, useDenyConnect } from "../api";
+import { Part, STAGGER } from "./card-part";
 import { ConnectLink, type LinkState } from "./connect-link";
+import { FreshProof, type Proof } from "./fresh-proof";
 
 type Kind = "look" | "change";
 
@@ -64,40 +64,17 @@ function NotReal({ message }: { message: string }) {
   );
 }
 
-/** The card's parts arrive one after another (Motion, 50ms apart); reduced motion fades only. */
-const STAGGER = { show: { transition: { staggerChildren: 0.05, delayChildren: 0.15 } } };
-
-function Part({ children, className }: { children: React.ReactNode; className?: string }) {
-  const reduce = useReducedMotion();
-  return (
-    <motion.div
-      variants={{ hidden: reduce ? { opacity: 0 } : { opacity: 0, y: 8 }, show: { opacity: 1, y: 0, transition: { duration: duration.base, ease } } }}
-      className={className}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
 function ConnectCard({ info, request, here }: { info: ConnectCheck; request: Record<string, string>; here: string }) {
   const [kind, setKind] = useState<Kind>("look");
   const [failures, setFailures] = useState(0);
-  const [password, setPassword] = useState("");
   const [connected, setConnected] = useState(false);
   const stepUp = useStepUp();
   const approve = useApproveConnect();
   const deny = useDenyConnect();
-  const errorId = useId();
-  const shake = useAnimationControls();
   const reduce = useReducedMotion();
   const busy = stepUp.isPending || approve.isPending || approve.isSuccess || deny.isPending || deny.isSuccess;
   const production = info.environment === "Production";
   const link: LinkState = connected ? "done" : busy && !deny.isPending && !deny.isSuccess ? "connecting" : "idle";
-
-  // A wrong code or password: a calm shake of the field (from the OTP card on 21st.dev), never on reduced motion.
-  useEffect(() => {
-    if (failures > 0 && !reduce) void shake.start({ x: [0, -8, 8, -6, 6, -3, 3, 0], transition: { duration: 0.42, ease: "easeInOut" } });
-  }, [failures, reduce, shake]);
 
   const cancel = () => {
     if (busy) return;
@@ -106,14 +83,15 @@ function ConnectCard({ info, request, here }: { info: ConnectCheck; request: Rec
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") cancel();
+      // Not while typing: Esc there closes the keyboard's suggestions.
+      if (e.key === "Escape" && !(e.target instanceof HTMLInputElement)) cancel();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
   // The person confirms themselves with a fresh code, or with their password when they have no login code.
-  const confirm = (proof: { code: string } | { password: string }) => {
+  const confirm = (proof: Proof) => {
     if (busy) return;
     stepUp.mutate(proof, {
       onSuccess: () =>
@@ -213,47 +191,18 @@ function ConnectCard({ info, request, here }: { info: ConnectCheck; request: Rec
               Connected. Sending you back to {info.sends_back_to}.
             </motion.p>
           ) : (
-            <motion.div key="ask" exit={{ opacity: 0 }} transition={{ duration: duration.fast }} className="flex flex-col gap-3">
-              <motion.div animate={shake}>
-                {info.two_factor_on ? (
-                  <CodeInput key={failures} label="Your code to connect" disabled={busy} invalid={!!error} describedBy={error ? errorId : undefined} onComplete={(code) => confirm({ code })} />
-                ) : (
-                  <form
-                    noValidate
-                    className="flex flex-col gap-3"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (password) confirm({ password });
-                    }}
-                  >
-                    <label className="text-sm text-foreground" htmlFor={`${errorId}-pw`}>
-                      Your password
-                    </label>
-                    <PasswordInput
-                      id={`${errorId}-pw`}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      disabled={busy}
-                      autoComplete="current-password"
-                      aria-invalid={!!error}
-                      aria-describedby={error ? errorId : undefined}
-                      className="h-11"
-                    />
-                    <Button type="submit" className="h-11 w-full" disabled={busy || !password}>
-                      <PlugZap aria-hidden strokeWidth={1.5} />
-                      {busy ? "Connecting" : "Connect"}
-                    </Button>
-                  </form>
-                )}
-              </motion.div>
-              <p aria-live="polite" className="min-h-5 text-center text-sm text-muted-foreground">
-                {busy ? "Connecting" : info.two_factor_on ? "Enter the code from your authenticator app to connect." : "You have no login code, so your password confirms it is you."}
-              </p>
-              {error ? (
-                <p id={errorId} role="alert" className="text-center text-sm text-danger">
-                  {error}
-                </p>
-              ) : null}
+            <motion.div key="ask" exit={{ opacity: 0 }} transition={{ duration: duration.fast }}>
+              <FreshProof
+                twoFactorOn={info.two_factor_on}
+                busy={busy}
+                failures={failures}
+                error={error}
+                label="Your code to connect"
+                action="Connect"
+                busyWord="Connecting"
+                icon={PlugZap}
+                onProof={confirm}
+              />
             </motion.div>
           )}
         </AnimatePresence>

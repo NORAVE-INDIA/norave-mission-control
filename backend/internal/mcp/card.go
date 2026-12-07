@@ -184,8 +184,8 @@ func cardProblems(c Card) []string {
 	if c.Run == nil {
 		add("it has no Run")
 	}
-	if (c.Kind == Confirm) != (c.Preview != nil) {
-		add("a Confirm tool has a preview, and only a Confirm tool")
+	if (c.Kind == Confirm || c.Kind == Approval) != (c.Preview != nil) {
+		add("a Confirm or Approval tool has a preview (the words the person checks), and only those")
 	}
 	if c.Input != nil {
 		props, _ := c.Input["properties"].(map[string]any)

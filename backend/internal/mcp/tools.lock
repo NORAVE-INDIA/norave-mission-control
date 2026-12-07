@@ -1,6 +1,7 @@
 # Released MCP tools and their required inputs. Only ever add lines (see lock_test.go).
 amazon_check: part
 archive: id,kind,version
+change_barcode: last4,reason,variant_id
 check_words: text
 create_product: name,sku_prefix
 delete: id,kind

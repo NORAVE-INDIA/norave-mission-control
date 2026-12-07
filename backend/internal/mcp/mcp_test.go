@@ -319,7 +319,7 @@ func TestMayLinesAreShort(t *testing.T) {
 	s := &Server{cards: allCards()}
 	owner := &auth.Principal{Role: auth.RoleOwner}
 	got := strings.Join(s.mayLines(owner, true), " | ")
-	if got != "Edits: Store content, Catalog, Photos | Reads: Search, Store content, Catalog, Amazon, Photos" {
+	if got != "Edits: Store content, Catalog, Photos, Stock | Reads: Search, Store content, Catalog, Amazon, Photos" {
 		t.Errorf("owner, look and change: %q", got)
 	}
 	if got := strings.Join(s.mayLines(owner, false), " | "); got != "Reads: Search, Store content, Catalog, Amazon, Photos" {
@@ -341,8 +341,13 @@ func TestBlockedToolSteps(t *testing.T) {
 		t.Error("an owner on Look and change is blocked from nothing")
 	}
 	a := s.blockedAnswer(editor, false, saveDiscountCard)
-	if !strings.Contains(a["you"].(string), "(editor) cannot") {
-		t.Errorf("a role refusal wins over Look only: %v", a["you"])
+	if !strings.Contains(a["you"].(string), "(editor) cannot") || a["asks_for_a_fresh_code"] != false {
+		t.Errorf("a role refusal wins over Look only: %v", a)
+	}
+	// An editor asking to change a barcode gets the Barcodes steps, owners and admins, and the fresh code it asks for.
+	c, ok := s.blockedTool(editor, true, "change the barcode of the M size")
+	if a := s.blockedAnswer(editor, true, c); !ok || c.Name != "change_barcode" || a["asks_for_a_fresh_code"] != true || !strings.Contains(a["who_can"].(string), "admins") {
+		t.Errorf("an editor asking to change a barcode: %q %v", c.Name, a)
 	}
 }
 
