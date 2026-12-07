@@ -275,6 +275,13 @@ func TestMCPConnectAndToolsHTTP(t *testing.T) {
 	if r := a.rpc(fresh, "tools/list", "", nil); r.code != 401 {
 		t.Fatalf("a copied refresh token ends the app: %d", r.code)
 	}
+	news := owner.b.get("/v1/news")
+	if !strings.Contains(string(news.body), "Claude Test was connected to "+owner.name) || !strings.Contains(string(news.body), "its sign in was used twice") {
+		t.Fatalf("owners hear of a connected app and of one cut off: %s", news.body)
+	}
+	if strings.Contains(string(viewer.b.get("/v1/news").body), "was connected to") {
+		t.Fatal("a viewer does not see the team's apps")
+	}
 
 	// A member without a login code confirms with their password instead (owner, 7 Dec 2026).
 	finance := e.join("finance")

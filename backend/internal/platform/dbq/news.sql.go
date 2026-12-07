@@ -124,6 +124,110 @@ func (q *Queries) NewsAmazonDifferences(ctx context.Context, arg NewsAmazonDiffe
 	return items, nil
 }
 
+const newsAppBlocked = `-- name: NewsAppBlocked :many
+SELECT c.id::text AS item_key, c.staff_id::text AS row_id, u.full_name::text AS full_name, c.app_name,
+       c.ended_at::timestamptz AS at
+FROM admin.mcp_connections c JOIN admin.staff_users u ON u.id = c.staff_id
+WHERE c.end_reason = 'refresh_reused' AND c.ended_at >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'app_blocked' AND s.item_key = c.id::text)
+ORDER BY c.ended_at DESC
+LIMIT 100
+`
+
+type NewsAppBlockedParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsAppBlockedRow struct {
+	ItemKey  string    `json:"item_key"`
+	RowID    string    `json:"row_id"`
+	FullName string    `json:"full_name"`
+	AppName  string    `json:"app_name"`
+	At       time.Time `json:"at"`
+}
+
+// An app disconnected because its sign in came back after it was used (a copied refresh token, Phase 18). Loud.
+func (q *Queries) NewsAppBlocked(ctx context.Context, arg NewsAppBlockedParams) ([]NewsAppBlockedRow, error) {
+	rows, err := q.db.Query(ctx, newsAppBlocked, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsAppBlockedRow{}
+	for rows.Next() {
+		var i NewsAppBlockedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.FullName,
+			&i.AppName,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsAppConnected = `-- name: NewsAppConnected :many
+SELECT c.id::text AS item_key, c.staff_id::text AS row_id, u.full_name::text AS full_name, c.app_name, c.can_change,
+       c.created_at::timestamptz AS at
+FROM admin.mcp_connections c JOIN admin.staff_users u ON u.id = c.staff_id
+WHERE c.created_at >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'app_connected' AND s.item_key = c.id::text)
+ORDER BY c.created_at DESC
+LIMIT 100
+`
+
+type NewsAppConnectedParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsAppConnectedRow struct {
+	ItemKey   string    `json:"item_key"`
+	RowID     string    `json:"row_id"`
+	FullName  string    `json:"full_name"`
+	AppName   string    `json:"app_name"`
+	CanChange bool      `json:"can_change"`
+	At        time.Time `json:"at"`
+}
+
+// An app connected to a member's account by MCP (Phase 18): news to the people who see the team, on the member's row.
+func (q *Queries) NewsAppConnected(ctx context.Context, arg NewsAppConnectedParams) ([]NewsAppConnectedRow, error) {
+	rows, err := q.db.Query(ctx, newsAppConnected, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsAppConnectedRow{}
+	for rows.Next() {
+		var i NewsAppConnectedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.FullName,
+			&i.AppName,
+			&i.CanChange,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsBISExpiry = `-- name: NewsBISExpiry :many
 SELECT x.item_key::text AS item_key, x.vendor_id::text AS row_id, x.number::text AS number, x.vendor_name::text AS vendor_name,
        x.ended::boolean AS ended, x.at::timestamptz AS at

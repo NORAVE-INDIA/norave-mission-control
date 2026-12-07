@@ -336,6 +336,28 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// Phase 18: an app connected to a member's account by MCP, and one disconnected because its sign in was copied.
+	// Owners and admins, on the member's row in Team.
+	{name: "app_connected", perm: auth.PermTeamView, tab: "/team", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsAppConnected(ctx, dbq.NewsAppConnectedParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			kind := "Look only"
+			if r.CanChange {
+				kind = "Look and change"
+			}
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: fmt.Sprintf("%s was connected to %s's account, %s", r.AppName, r.FullName, kind), At: r.At})
+		}
+		return out, err
+	}},
+	{name: "app_blocked", perm: auth.PermTeamView, tab: "/team", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsAppBlocked(ctx, dbq.NewsAppBlockedParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: fmt.Sprintf("%s on %s's account was disconnected: its sign in was used twice", r.AppName, r.FullName), At: r.At})
+		}
+		return out, err
+	}},
 	{name: "gst_due", perm: auth.PermInvoicesView, tab: "/invoices/gst-returns", part: "return", loud: true, read: gstDue},
 	// Phase 10: something in Razorpay's payouts needs a look (a row the store does not know, an amount that differs, a
 	// payment not paid out, a failed payout, an adjustment, Razorpay not answering). Loud: money may be missing.

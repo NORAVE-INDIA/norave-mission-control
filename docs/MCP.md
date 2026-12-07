@@ -53,4 +53,23 @@ a used refresh token comes back (it was copied).
 |---|---|
 | Help | `whoami`, `how_to_in_mission_control`, `check_words` |
 | Search | `search` (emails masked), `whats_new` |
-| Store content | `get_site`, `site_changes`, `list_site_versions` |
+| Search | `mark_news_seen` |
+| Store content | `get_site`, `site_changes`, `list_site_versions`, `save_page` and `update_site` (drafts), `site_preview_link`, `preview_email`, `send_test_email`, `publish_site`, `discard_site_draft` and `restore_version` (ask first) |
+
+## Asking first
+
+A Confirm tool's first call changes nothing. An app that can show a confirm box (MCP 2026-07-28 form elicitation,
+Claude Code) gets an "input required" answer and the person's Accept runs it; any other app gets the preview and a
+one time `confirm_key` (`admin.mcp_confirms`: bound to the connection, the tool and a digest of the exact inputs,
+10 minutes, once; a repeat answers the first result).
+
+## Tools that update by themselves
+
+1. `tools.lock`: a released tool is never renamed or removed and never gains a required input (`lock_test.go`).
+2. Claude Code's update stream (`subscriptions/listen`) is held by the edge Worker (`edge/src/listen.js`) on the live
+   room `mcp`; the API sends one `tools` note on its first start after a release whose tools changed
+   (`admin.mcp_announced`), and the stream turns it into `notifications/tools/list_changed`. Deploy the edge and live
+   Workers when they change (`npm run deploy:staging` in `edge/` and `live/`).
+3. Every list carries `ttlMs` 10 minutes, `cacheScope` private.
+4. An app still on an older list gets one note per answer telling the person how to refresh, in Claude Code, Claude
+   and ChatGPT.
