@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -105,9 +106,11 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		if !httpapi.Decode(w, r, &body) {
 			return
 		}
-		source := "places"
-		if len(body.Places) == 1 && body.Places[0].PlaceID == "" {
-			source = "manual"
+		// From Google when the places carry a Maps id or link (search and scraper results); typed rows, one or many from
+		// an app, are by hand.
+		source := "manual"
+		if slices.ContainsFunc(body.Places, func(p Place) bool { return p.PlaceID != "" || p.MapsURL != "" }) {
+			source = "places"
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
