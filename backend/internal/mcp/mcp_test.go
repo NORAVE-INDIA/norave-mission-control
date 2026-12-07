@@ -545,3 +545,20 @@ func TestSellerChange(t *testing.T) {
 		}
 	}
 }
+
+// An inline file at the limit is read, a data: address included; one over it is refused, a huge one before decoding.
+func TestInlineBytes(t *testing.T) {
+	full := make([]byte, maxInlinePhoto)
+	if got, err := inlineBytes("data:image/png;base64,"+base64.StdEncoding.EncodeToString(full), "photo"); err != nil || len(got) != maxInlinePhoto {
+		t.Fatalf("a file at the limit: %d %v", len(got), err)
+	}
+	if _, err := inlineBytes(base64.StdEncoding.EncodeToString(append(full, 0)), "bill"); err == nil || !strings.Contains(err.Error(), "This bill is too large") {
+		t.Fatalf("one byte over: %v", err)
+	}
+	if _, err := inlineBytes(strings.Repeat("!", 8<<20), "photo"); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatalf("a huge string is refused before decoding: %v", err)
+	}
+	if _, err := inlineBytes("not base64!", "file"); err == nil || !strings.Contains(err.Error(), "not valid base64") {
+		t.Fatalf("bad base64: %v", err)
+	}
+}

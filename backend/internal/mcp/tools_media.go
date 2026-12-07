@@ -23,6 +23,27 @@ import (
 // schema allows a little more text for a data: address prefix).
 const maxInlinePhoto = 700 << 10
 
+// inlineBytes reads data_base64 (or a data: address, as some apps write it) as the file's bytes. One too large is
+// refused before it is decoded; what names it in the refusal ("photo", "bill").
+func inlineBytes(inline, what string) ([]byte, error) {
+	if _, after, ok := strings.Cut(inline, ";base64,"); ok {
+		inline = after
+	}
+	tooLarge := plainError("This " + what + " is too large to send inline. Leave out data_base64 to get an upload address for it.")
+	// DecodedLen is at most 2 bytes over the real size, so this never refuses a file within the limit.
+	if base64.StdEncoding.DecodedLen(len(inline)) > maxInlinePhoto+2 {
+		return nil, tooLarge
+	}
+	data, err := base64.StdEncoding.DecodeString(inline)
+	if err != nil {
+		return nil, plainError("data_base64 is not valid base64.")
+	}
+	if len(data) > maxInlinePhoto {
+		return nil, tooLarge
+	}
+	return data, nil
+}
+
 var mediaIDInput = text("The photo's id, from get_media.", 36)
 
 var getMediaCard = Card{
@@ -109,15 +130,9 @@ func uploadPhoto(ctx context.Context, s *Server, args map[string]any) (any, erro
 		}
 		return s.call(ctx, http.MethodPost, "/media/uploads", nil, announce)
 	}
-	if _, after, ok := strings.Cut(inline, ";base64,"); ok { // a data: address as some apps write it
-		inline = after
-	}
-	data, err := base64.StdEncoding.DecodeString(inline)
+	data, err := inlineBytes(inline, "photo")
 	if err != nil {
-		return nil, plainError("data_base64 is not valid base64.")
-	}
-	if len(data) > maxInlinePhoto {
-		return nil, plainError("This photo is too large to send inline. Leave out data_base64 to get an upload address for it.")
+		return nil, err
 	}
 	if strings.TrimSpace(argString(args, "alt_text")) == "" {
 		return nil, plainError("Send alt_text with an inline photo: what is in it, for someone who cannot see it.")
