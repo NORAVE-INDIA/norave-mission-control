@@ -345,3 +345,16 @@ func TestBlockedToolSteps(t *testing.T) {
 		t.Errorf("a role refusal wins over Look only: %v", a["you"])
 	}
 }
+
+// A bare date starts a price at the start of the day and ends a sale at its end, in IST.
+func TestTimeArgDates(t *testing.T) {
+	a := map[string]any{"d": "2027-01-12"}
+	start, _ := timeArg(a, "d", false)
+	end, _ := timeArg(a, "d", true)
+	if whenWords(start, "") != "12 Jan 2027, 12:00 AM IST" || whenWords(end, "") != "12 Jan 2027, 11:59 PM IST" {
+		t.Errorf("start %s, end %s", whenWords(start, ""), whenWords(end, ""))
+	}
+	if _, err := timeArg(map[string]any{"d": "12/01/2027"}, "d", false); err == nil {
+		t.Error("an unclear date is refused")
+	}
+}

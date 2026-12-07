@@ -86,7 +86,7 @@ func (v verb) run(ctx context.Context, s *Server, args map[string]any) (any, err
 			body["note"] = argString(args, "note")
 		}
 	}
-	if slug := argString(args, "slug"); slug != "" {
+	if slug := argString(args, "slug"); slug != "" && k.tail == "/restore" {
 		body = map[string]any{"slug": slug}
 	}
 	raw, err := s.call(ctx, k.method, k.path+id+k.tail, nil, body)

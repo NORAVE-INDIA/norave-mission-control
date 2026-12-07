@@ -17,8 +17,9 @@ import (
 // Prices, discount codes, size charts, sub-brands and the Amazon check (Phase 18, F2a). Prices and codes are seen by
 // shoppers the moment they start, so every change asks the person first; only owners and admins have price.change.
 
-// timeArg reads an optional time: 2027-01-12T10:00:00+05:30, or a date 2027-01-12 meaning its start in IST.
-func timeArg(args map[string]any, key string) (*time.Time, error) {
+// timeArg reads an optional time: 2027-01-12T10:00:00+05:30, or a date 2027-01-12 meaning its start in IST, or its
+// end (11:59 PM) for an end date, as a person means "the sale ends on the 12th".
+func timeArg(args map[string]any, key string, endOfDay bool) (*time.Time, error) {
 	v := argString(args, key)
 	if v == "" {
 		return nil, nil
@@ -27,6 +28,9 @@ func timeArg(args map[string]any, key string) (*time.Time, error) {
 		return &t, nil
 	}
 	if t, err := time.ParseInLocation("2006-01-02", v, ist); err == nil {
+		if endOfDay {
+			t = t.Add(24*time.Hour - time.Minute)
+		}
 		return &t, nil
 	}
 	return nil, plainError(key + " must be a date like 2027-01-12 or a time like 2027-01-12T10:00:00+05:30.")
@@ -60,11 +64,11 @@ func priceBody(args map[string]any) (string, map[string]any, error) {
 	if !ok || price < 100 {
 		return "", nil, plainError("price_rupees must be the price in rupees, for example 1499.")
 	}
-	starts, err := timeArg(args, "starts_at")
+	starts, err := timeArg(args, "starts_at", false)
 	if err != nil {
 		return "", nil, err
 	}
-	ends, err := timeArg(args, "ends_at")
+	ends, err := timeArg(args, "ends_at", true)
 	if err != nil {
 		return "", nil, err
 	}
@@ -90,7 +94,7 @@ var schedulePriceCard = Card{
 		"price_rupees": map[string]any{"type": "number", "minimum": 1, "description": "The price in rupees, for example 1499."},
 		"mrp_rupees":   map[string]any{"type": "number", "minimum": 1, "description": "regular only: the MRP in rupees."},
 		"starts_at":    text("When it starts: a date like 2027-01-12 (its start in IST) or a time with its zone; left out means now.", 40),
-		"ends_at":      text("sale only: when the sale ends, the same way.", 40),
+		"ends_at":      text("sale only: when the sale ends: a date like 2027-01-12 means the end of that day in IST, or a time with its zone.", 40),
 		"note":         text("A short note for the price history.", 200),
 	}),
 	Covers: []string{"GET /products/{id}", "POST /products/{id}/prices"},
