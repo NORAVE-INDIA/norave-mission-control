@@ -74,7 +74,7 @@ describe("Pieces (D4)", () => {
 });
 
 describe("Store (D4)", () => {
-  it("adds up the range's visits and joins, and shows the funnel opening Funnel", async () => {
+  it("adds up the range's visits and joins, and draws the Funnel page's shape opening Funnel", async () => {
     granted = ["analytics.view", "people.view"];
     stubApi([
       (u) => (u.includes("/v1/analytics/today") ? [200, { live: 3, visitors: 4, joins: 0, top_product: null }] : undefined),
@@ -85,14 +85,12 @@ describe("Store (D4)", () => {
           : undefined,
     ]);
     show(<StoreCard from="2026-12-07" to="2026-12-08" />);
-    expect(await screen.findByText("15")).toBeInTheDocument(); // once: the strip starts after Visits
+    expect(await screen.findByRole("figure", { name: /^Funnel: Visits 15, Opened a product 6, Paid 3$/ })).toBeInTheDocument();
     expect(screen.getByText("List joins").closest("a")).toHaveAttribute("href", "/lists");
     expect(screen.getByText("Visits").closest("a")).toHaveAttribute("href", "/visitors");
-    expect(await screen.findByText("Opened a product")).toBeInTheDocument();
-    expect(screen.getByText("40% carried on")).toBeInTheDocument();
     const strip = screen.getByRole("link", { name: "From visit to paid, open Funnel" });
     expect(strip).toHaveAttribute("href", "/funnel");
-    expect(within(strip).getByText("Paid")).toBeInTheDocument();
+    expect(within(strip).getByRole("figure")).toBeInTheDocument();
   });
 
   it("shows nothing to someone who may not look at visits", () => {
