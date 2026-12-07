@@ -15,9 +15,10 @@ import (
 
 // Limits, the same as the table's.
 const (
-	maxCost  = 100_000_000 // ₹10,00,000 for one piece
-	maxNote  = 200
-	maxSizes = 200
+	// MaxCostPaise is the most one piece may cost to buy: ₹10,00,000.
+	MaxCostPaise = 100_000_000
+	maxNote      = 200
+	maxSizes     = 200
 )
 
 // Actor is who is asking, with their role and whether they are a partner.
@@ -88,7 +89,7 @@ func clean(in Input, now time.Time) (Input, map[string]string) {
 		bad["variant_ids"] = "Pick at least one size."
 	}
 	slices.Sort(out.VariantIDs) // the same order every time, so two saves lock rows in the same order
-	if in.CostPaise < 1 || in.CostPaise > maxCost {
+	if in.CostPaise < 1 || in.CostPaise > MaxCostPaise {
 		bad["cost_paise"] = "Write what one piece costs to buy, up to ₹10,00,000."
 	}
 	if out.VendorID != "" && !auth.IsUUID(out.VendorID) {
