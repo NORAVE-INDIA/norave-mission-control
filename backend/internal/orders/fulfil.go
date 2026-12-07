@@ -86,6 +86,14 @@ func pickCourier(couriers []delivery.Courier, name, tracking string) (delivery.C
 	return picked, bad
 }
 
+// CourierProblem is the dispatch form's courier and tracking check, for a preview made elsewhere (the chat tools).
+func CourierProblem(couriers []delivery.Courier, name, tracking string) error {
+	if _, bad := pickCourier(couriers, name, cleanTracking(tracking)); len(bad) > 0 {
+		return fieldProblem(bad)
+	}
+	return nil
+}
+
 // moveErr turns the store's order function errors into plain answers.
 func moveErr(err error) error {
 	var pg *pgconn.PgError
@@ -202,7 +210,7 @@ func (s *Service) Pack(ctx context.Context, a Actor, id string, version int, box
 			return problem(http.StatusConflict, "BATCH_NOT_ARRIVED", "A piece in this order waits for its batch to arrive, so it cannot be packed yet.")
 		}
 		// The box is asked after the order's own reasons, so a held or waiting order says why first.
-		if err := box.check(); err != nil {
+		if err := box.Check(); err != nil {
 			return err
 		}
 		if s.inv == nil || v(o.IsTest) {

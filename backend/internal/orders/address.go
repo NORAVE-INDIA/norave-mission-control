@@ -60,6 +60,14 @@ func mobileOf(s string) (string, bool) {
 	return "+91" + d, true
 }
 
+// Check is the form's check, for a preview made elsewhere (the chat tools).
+func (in AddressInput) Check() error {
+	if _, bad := in.clean(); len(bad) > 0 {
+		return fieldProblem(bad)
+	}
+	return nil
+}
+
 // clean tidies the form and says what to fix per field, in the words checkout uses.
 func (in AddressInput) clean() (AddressInput, map[string]string) {
 	t := func(s string) string { return strings.Join(strings.Fields(s), " ") }

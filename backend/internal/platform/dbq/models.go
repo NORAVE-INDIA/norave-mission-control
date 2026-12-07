@@ -41,6 +41,7 @@ type AdminAuditLog struct {
 	Ip         *netip.Addr `json:"ip"`
 	RequestID  *string     `json:"request_id"`
 	CreatedAt  time.Time   `json:"created_at"`
+	Via        *string     `json:"via"`
 }
 
 type AdminBoardCard struct {
@@ -80,6 +81,70 @@ type AdminJobRun struct {
 	Ms        int32     `json:"ms"`
 	Outcome   string    `json:"outcome"`
 	Reason    string    `json:"reason"`
+}
+
+type AdminMcpAnnounced struct {
+	Env         string    `json:"env"`
+	Fingerprint string    `json:"fingerprint"`
+	At          time.Time `json:"at"`
+}
+
+type AdminMcpClient struct {
+	ClientID     string    `json:"client_id"`
+	Name         string    `json:"name"`
+	RedirectUris []string  `json:"redirect_uris"`
+	Kind         string    `json:"kind"`
+	FetchedAt    time.Time `json:"fetched_at"`
+}
+
+type AdminMcpCode struct {
+	CodeHash      []byte     `json:"code_hash"`
+	StaffID       string     `json:"staff_id"`
+	ClientID      string     `json:"client_id"`
+	AppName       string     `json:"app_name"`
+	RedirectUri   string     `json:"redirect_uri"`
+	CodeChallenge string     `json:"code_challenge"`
+	Resource      string     `json:"resource"`
+	CanChange     bool       `json:"can_change"`
+	ExpiresAt     time.Time  `json:"expires_at"`
+	UsedAt        *time.Time `json:"used_at"`
+}
+
+type AdminMcpConfirm struct {
+	KeyHash      []byte     `json:"key_hash"`
+	ConnectionID string     `json:"connection_id"`
+	Tool         string     `json:"tool"`
+	ArgsDigest   []byte     `json:"args_digest"`
+	Preview      string     `json:"preview"`
+	CreatedAt    time.Time  `json:"created_at"`
+	ExpiresAt    time.Time  `json:"expires_at"`
+	UsedAt       *time.Time `json:"used_at"`
+	Result       []byte     `json:"result"`
+	Approval     bool       `json:"approval"`
+	ApprovedAt   *time.Time `json:"approved_at"`
+}
+
+type AdminMcpConnection struct {
+	ID               string     `json:"id"`
+	StaffID          string     `json:"staff_id"`
+	ClientID         string     `json:"client_id"`
+	AppName          string     `json:"app_name"`
+	CanChange        bool       `json:"can_change"`
+	CreatedAt        time.Time  `json:"created_at"`
+	LastUsedAt       *time.Time `json:"last_used_at"`
+	EndedAt          *time.Time `json:"ended_at"`
+	EndReason        *string    `json:"end_reason"`
+	ToolsFingerprint string     `json:"tools_fingerprint"`
+}
+
+type AdminMcpToken struct {
+	TokenHash    []byte     `json:"token_hash"`
+	ConnectionID string     `json:"connection_id"`
+	Kind         string     `json:"kind"`
+	ExpiresAt    time.Time  `json:"expires_at"`
+	UsedAt       *time.Time `json:"used_at"`
+	CreatedAt    time.Time  `json:"created_at"`
+	WithdrawnAt  *time.Time `json:"withdrawn_at"`
 }
 
 type AdminMfaChallenge struct {

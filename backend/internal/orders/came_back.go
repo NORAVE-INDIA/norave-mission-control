@@ -22,8 +22,8 @@ import (
 // Came back to us (13b-3c): a parcel on its way that returned to us. The people who pack mark it with the reason;
 // the order then waits for Send again (a new tracking number, the shopper emailed it) or, in 13b-3d, a refund.
 
-// cameBackReasons are the reasons a parcel comes back, in plain words for the screen and the audit log.
-var cameBackReasons = map[string]string{
+// CameBackReasons are the reasons a parcel comes back, in plain words for the screen and the audit log.
+var CameBackReasons = map[string]string{
 	"refused":       "Refused by the shopper",
 	"not_at_home":   "Nobody at home",
 	"wrong_address": "A wrong address",
@@ -45,10 +45,16 @@ type CameBack struct {
 	At     time.Time `json:"at"`
 }
 
+// Check is the form's check, for a preview made elsewhere (the chat tools).
+func (in CameBackInput) Check() error {
+	_, err := in.clean()
+	return err
+}
+
 func (in CameBackInput) clean() (CameBackInput, error) {
 	out := CameBackInput{Reason: strings.TrimSpace(in.Reason), Note: strings.TrimSpace(in.Note)}
 	bad := map[string]string{}
-	if _, ok := cameBackReasons[out.Reason]; !ok {
+	if _, ok := CameBackReasons[out.Reason]; !ok {
 		bad["reason"] = "Choose why it came back."
 	}
 	switch n := utf8.RuneCountInString(out.Note); {
@@ -101,7 +107,7 @@ func (s *Service) MarkCameBack(ctx context.Context, a Actor, id string, in CameB
 			return err
 		}
 		return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionParcelCameBack, Entity: "order", EntityID: id,
-			After: map[string]any{"number": number, "reason": cameBackReasons[in.Reason], "note": in.Note}})
+			After: map[string]any{"number": number, "reason": CameBackReasons[in.Reason], "note": in.Note}})
 	})
 	if err != nil {
 		return err
@@ -195,6 +201,6 @@ func (s *Service) cameBackOf(ctx context.Context, d *Detail) error {
 	if err != nil {
 		return fmt.Errorf("open parcel return: %w", err)
 	}
-	d.CameBack = &CameBack{Reason: r.Reason, Words: cameBackReasons[r.Reason], Note: r.Note, By: r.CreatedByName, At: r.CreatedAt.UTC()}
+	d.CameBack = &CameBack{Reason: r.Reason, Words: CameBackReasons[r.Reason], Note: r.Note, By: r.CreatedByName, At: r.CreatedAt.UTC()}
 	return nil
 }

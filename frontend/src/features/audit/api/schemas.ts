@@ -10,6 +10,8 @@ export const auditItemSchema = z.object({
   before: z.unknown(),
   after: z.unknown(),
   ip: z.string().nullish(),
+  // The app a change came through (Phase 18), for example "Claude Code"; empty for the screens.
+  via: z.string().nullish(),
 });
 export type AuditItem = z.infer<typeof auditItemSchema>;
 

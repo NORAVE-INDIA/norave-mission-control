@@ -2,6 +2,7 @@ package system
 
 import (
 	"regexp"
+	"slices"
 	"testing"
 	"time"
 )
@@ -62,4 +63,53 @@ func TestJobsList(t *testing.T) {
 	if len(LoudJobs()) == 0 || seen[TickJob] {
 		t.Error("loud jobs exist, and the tick itself is not a listed job")
 	}
+	if !slices.Contains(LoudJobs(), BackupJob) {
+		t.Error("a failed backup is loud")
+	}
+}
+
+// The backup's next run follows its GitHub schedule (20:30 UTC on the 1st, 4th, ... 28th); the four day rule counts
+// only where backups run, and only once one has.
+func TestBackupSchedule(t *testing.T) {
+	at := func(m time.Month, d, h, min int) time.Time { return time.Date(2026, m, d, h, min, 0, 0, time.UTC) }
+	tests := []struct{ now, want time.Time }{
+		{at(time.December, 7, 3, 0), at(time.December, 7, 20, 30)},
+		{at(time.December, 7, 20, 30), at(time.December, 10, 20, 30)},
+		{at(time.December, 28, 21, 0), at(time.January, 1, 20, 30).AddDate(1, 0, 0)},
+		{at(time.February, 26, 0, 0), at(time.February, 28, 20, 30)},
+	}
+	for _, c := range tests {
+		if got := NextRun(EveryBackup, time.Time{}, c.now); !got.Equal(c.want) {
+			t.Errorf("NextRun(backup, %v) = %v, want %v", c.now, got, c.want)
+		}
+	}
+	now := at(time.December, 10, 12, 0)
+	if !BackupMissing(true, now.Add(-BackupMissingAfter-time.Minute), now).Equal(now.Add(-BackupMissingAfter - time.Minute)) {
+		t.Error("over five days without a run is missing")
+	}
+	for name, got := range map[string]time.Time{
+		"recent": BackupMissing(true, now.Add(-72*time.Hour), now),
+		// The 28th to the 1st in a 31 day month is four days, and GitHub often starts a scheduled run late.
+		"month end, late start": BackupMissing(true, time.Date(2026, time.December, 28, 20, 30, 0, 0, time.UTC), time.Date(2027, time.January, 1, 21, 15, 0, 0, time.UTC)),
+		"never ran":             BackupMissing(true, time.Time{}, now),
+		"not expected":          BackupMissing(false, now.Add(-30*24*time.Hour), now),
+	} {
+		if !got.IsZero() {
+			t.Errorf("%s: not missing, got %v", name, got)
+		}
+	}
+	if slices.ContainsFunc(tickEntriesFor(Jobs), func(n string) bool { return n == BackupJob }) {
+		t.Error("the worker's tick never runs the backup")
+	}
+}
+
+// tickEntriesFor mirrors the worker's tick list (cmd/worker/tick.go): only tick and daily jobs run in it.
+func tickEntriesFor(list []Job) []string {
+	out := []string{}
+	for _, j := range list {
+		if j.Every == EveryTick || j.Every == EveryDay {
+			out = append(out, j.Name)
+		}
+	}
+	return out
 }

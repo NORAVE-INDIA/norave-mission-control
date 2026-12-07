@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -38,6 +39,7 @@ type fakeStore struct {
 	attempts int
 	badSig   int
 	nonces   map[string]bool
+	tickets  []string // the team's ticket steps, path then body
 }
 
 func newFakeStore(t *testing.T) *fakeStore {
@@ -59,7 +61,8 @@ func (f *fakeStore) serve(w http.ResponseWriter, r *http.Request) {
 	gotMAC, _ := hex.DecodeString(strings.TrimPrefix(got, "v1="))
 	wantMAC, _ := hex.DecodeString(strings.TrimPrefix(want, "v1="))
 	nonce := r.Header.Get("X-Norave-Nonce")
-	if r.Method != http.MethodPost || r.URL.Path != outbox.EventsPath || !hmac.Equal(gotMAC, wantMAC) || f.nonces[nonce] {
+	ticket := strings.HasPrefix(r.URL.Path, "/internal/v1/tickets/")
+	if r.Method != http.MethodPost || (r.URL.Path != outbox.EventsPath && !ticket) || !hmac.Equal(gotMAC, wantMAC) || f.nonces[nonce] {
 		f.badSig++
 		w.WriteHeader(http.StatusUnauthorized)
 		return
@@ -67,6 +70,11 @@ func (f *fakeStore) serve(w http.ResponseWriter, r *http.Request) {
 	f.nonces[nonce] = true
 	if f.status != 0 && f.status != http.StatusOK {
 		w.WriteHeader(f.status)
+		return
+	}
+	if ticket { // the store writes the step down and emails the shopper; here it is only kept
+		f.tickets = append(f.tickets, r.URL.Path+" "+string(body))
+		_, _ = w.Write([]byte(`{"done":true}`))
 		return
 	}
 	var c storeCall
@@ -96,6 +104,13 @@ func (f *fakeStore) told(entityID string) []storeCall {
 		}
 	}
 	return out
+}
+
+// ticketSteps returns the team's ticket steps the store took, each its path then its body.
+func (f *fakeStore) ticketSteps() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.tickets)
 }
 
 func (f *fakeStore) badSignatures() int {

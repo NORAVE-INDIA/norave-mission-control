@@ -1,5 +1,14 @@
 /** Words for orders on screen. */
 
+import { countText } from "@/features/visits/lib/demand";
+
+/** "today", "yesterday" or "4 days ago", counted in IST days. */
+export function waited(days: number): string {
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  return `${countText(days)} days ago`;
+}
+
 export const STATUS_LABELS: Record<string, string> = {
   pending_payment: "Waiting for payment",
   paid: "Paid",
@@ -50,8 +59,8 @@ export function piecesText(nos: number[]): string {
 export function ordersQuery(f: { q: string; status: string; page: number; size: number }): string {
   const q = new URLSearchParams({ page: String(f.page), size: String(f.size) });
   if (f.q.trim()) q.set("q", f.q.trim());
-  // A status, or a list of its own (On hold, Asked to cancel) from the tabs.
-  if (STATUS_LABELS[f.status] || TABS.some((t) => t.value && t.value === f.status)) q.set("status", f.status);
+  // A status, a list of its own (On hold, Asked to cancel) from the tabs, or the dashboard's Refunds tile list.
+  if (STATUS_LABELS[f.status] || f.status === REFUNDS_LIST || TABS.some((t) => t.value && t.value === f.status)) q.set("status", f.status);
   return q.toString();
 }
 
@@ -69,6 +78,9 @@ const EMAIL_KINDS: Record<string, string> = {
   came_back: "Came back to us email",
   lost: "Lost on the way email",
 };
+
+/** Real orders refunded in the last 7 days (D1): no tab, the dashboard's Refunds tile opens it. */
+export const REFUNDS_LIST = "refunds";
 
 /** The tabs of the orders list, in the order the work flows. "" is every order. */
 export const TABS = [

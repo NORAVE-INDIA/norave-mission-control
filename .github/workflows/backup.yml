@@ -36,6 +36,9 @@ jobs:
     env:
       KIND: ${{ github.event_name == 'workflow_dispatch' && inputs.kind || (github.event.schedule == '30 20 1 * *' && 'weekly' || 'nightly') }}
     steps:
+      - name: Note the start
+        run: echo "BACKUP_STARTED=$(date -u +%s)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install PostgreSQL 18 client and age
@@ -46,6 +49,7 @@ jobs:
           sudo apt-get install -y postgresql-client-18 age jq
 
       - name: Run the backup
+        id: backup
         env:
           PG_BIN: /usr/lib/postgresql/18/bin
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
@@ -56,6 +60,20 @@ jobs:
           BACKUP_PREFIX: ${{ vars.BACKUP_PREFIX }}
           R2_BACKUP_BUCKET: ${{ vars.R2_BACKUP_BUCKET }}
         run: bash ops/backup/backup.sh "$KIND"
+
+      # Phase 14d: the run goes into Mission Control's job runs log, so System shows it and a failed one raises "A job
+      # failed". The read only login may only call admin.note_backup (migration 00085). A run that dies before this
+      # step (psql not installed) writes nothing; Mission Control raises the same dot after five days without a run.
+      - name: Note the run on System
+        if: always() && steps.backup.outcome != 'skipped'
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          DONE: ${{ steps.backup.outcome == 'success' }}
+        run: |
+          ms=$(( ($(date -u +%s) - BACKUP_STARTED) * 1000 ))
+          echo "SELECT admin.note_backup(:'kind', to_timestamp(:'started'::bigint), :'ms'::int, :'done'::boolean);" |
+            /usr/lib/postgresql/18/bin/psql "$BACKUP_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 \
+              -v kind="$KIND" -v started="$BACKUP_STARTED" -v ms="$ms" -v done="$DONE"
 
   orphan-check:
     # Runs with every scheduled backup and with manual nightly runs.

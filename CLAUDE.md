@@ -28,7 +28,7 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 
 ## Layout
 
-- `backend/cmd/{api,worker,migrate}`, `backend/internal/{config,httpapi,<domain>,platform,mcp}`, `backend/db/{migrations,queries}`. One domain per folder: `handler.go`, `service.go`, `repo.go` (sqlc), `types.go`, tests beside them. MCP: one file per tool in `internal/mcp/tools/`.
+- `backend/cmd/{api,worker,migrate}`, `backend/internal/{config,httpapi,<domain>,platform,mcp}`, `backend/db/{migrations,queries}`. One domain per folder: `handler.go`, `service.go`, `repo.go` (sqlc), `types.go`, tests beside them. MCP: every tool is a card in `internal/mcp/` (docs/MCP.md).
 - This repo owns DB schemas `catalog`, `content`, `admin`, `ops`, `finance`, `vault`, the DB roles and their grants. It reads `commerce` and `analytics` and may update only order status and fulfilment columns. Never write a migration that touches a store schema.
 - `frontend/src/app/(auth)` and `src/app/(dashboard)/<area>`, `src/components/ui` (primitives), `src/components/shared` (shell, entity table, form modal, confirm dialog, pagination, KPI tile, charts), `src/features/<domain>/{api/{schemas,keys,hooks}.ts, components/}`, `src/lib/{api,env,format}`, `src/styles/tokens.css`.
 
@@ -41,7 +41,7 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 - **Audit:** every write records actor, action, target, before and after JSON, through the audit helper. A write without an audit row is a bug.
 - **Publishing:** content and catalog changes save as drafts; publish creates a version and an outbox row in the same transaction. The worker calls the store with HMAC signed requests and retries until done.
 - **Uploads:** presigned R2 uploads only, type and size checked on the server, server generated keys, never trust the file name.
-- **MCP:** personal access tokens only (hashed, scoped, expiring, revocable), a token can never exceed its owner's role, destructive tools need a confirm call, refunds and Vault are never exposed over MCP, every call audited and rate limited.
+- **MCP (Phase 18, docs/MCP.md):** apps connect by OAuth on the NORAVÉ Connect page with the member's own sign in and a fresh 2FA code (their password when they have no login code, owner 7 Dec 2026); tokens hashed, one hour access and rotating 30 day refresh, ended by the database the moment the member's password, 2FA, role, partner flag or status changes. A tool calls the screens' own routes as the person, so it can never exceed their role; Look only apps never see a change tool; changes ask the person first; refunds, the Vault, keys, the team and bulk downloads are never exposed (`how_to_in_mission_control` gives the steps instead); every call audited "through" the app. Every new route gets its tool card or a how to entry in the same step.
 
 ## Backend rules
 
@@ -69,6 +69,7 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 - **Themes:** only light and dark, from CSS variables in `styles/tokens.css`. Never hex or Tailwind palette colours in components, never `style={{}}` for colour or layout. Chart colours read from tokens through one chart theme hook.
 - **Look:** calm, black and white, same brand family as the store, dense where data needs it but never cramped. Components from shadcn and Bklit are restyled to tokens.
 - **Analytics are shown visually (owner rule, 2026-11-15):** every screen with analytical data (Live, Visitors, Funnel, Demand, the dashboard, and later money, orders and stock) leads with charts and dashboard cards; tables are the detail underneath, never the only view. Charts come from Bklit (`npx shadcn@latest add @bklit/<chart>`: bar, area, line, funnel, pie, ring, radar); anything Bklit lacks (an hour by day heatmap) is built on the same chart tokens in `components/charts/`.
+- **Every number opens where it comes from (owner rule, 2026-12-02):** every analytics card, number, chart bar and row links to the screen and list its number is counted from (`KpiTile` takes `href`; leave it out only when the person may not open that page). If no list matches the count, add a filter so it does (the Refunds tile opens `/orders?status=refunds`). Fewer, useful boxes; no dead ones. Reason: the owner found dashboard boxes that went nowhere on click.
 - **Lists:** the URL query string is the source of truth for page, size, search, filters and sort. Shared entity table, pagination (10, 20, 50, 100), keep previous data while paging.
 - **Dialogs:** every form in the shared form modal, every delete in the shared confirm dialog. While saving, buttons say "Saving", inputs are disabled and the dialog cannot be dismissed.
 - **Data:** TanStack Query with the key hierarchy `all, lists, list(filters), details, detail(id)`. Every response parsed with Zod. One API client in `lib/api`; 401 sends to login, other errors map to friendly messages.

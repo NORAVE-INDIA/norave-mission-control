@@ -188,21 +188,33 @@ func ticketNotFound() error {
 // ticketActions are what the team can do on a ticket, with the longest text each takes.
 var ticketActions = map[string]int{"reply": 2000, "note": 2000, "close": 500}
 
+// CheckTicketText refuses a reply, note or close the store would not take: an unknown step, no words, or more than
+// the step takes.
+func CheckTicketText(action, text string) error {
+	limit, known := ticketActions[action]
+	if !known {
+		return ticketNotFound()
+	}
+	if text = strings.TrimSpace(text); text == "" || utf8.RuneCountInString(text) > limit {
+		field := map[string]string{"reply": "body", "note": "body", "close": "outcome"}[action]
+		return invalid(field, fmt.Sprintf("Write up to %d letters.", limit))
+	}
+	return nil
+}
+
 // TicketAct is the team's reply, note or close on a ticket, through the store, which writes it down and emails the
 // shopper (never for a note). text is the reply, the note or the outcome. Who may: support.reply.
 func (s *Service) TicketAct(ctx context.Context, a Actor, role, id, action, text string) error {
 	if !auth.Can(role, auth.PermSupportReply) {
 		return problem(http.StatusForbidden, "FORBIDDEN", "Only owners, admins and operations answer complaints.")
 	}
-	limit, known := ticketActions[action]
-	if !known || !uuidRe.MatchString(id) {
+	if !uuidRe.MatchString(id) {
 		return ticketNotFound()
 	}
-	text = strings.TrimSpace(text)
-	if text == "" || utf8.RuneCountInString(text) > limit {
-		field := map[string]string{"reply": "body", "note": "body", "close": "outcome"}[action]
-		return invalid(field, fmt.Sprintf("Write up to %d letters.", limit))
+	if err := CheckTicketText(action, text); err != nil {
+		return err
 	}
+	text = strings.TrimSpace(text)
 	if s.post == nil {
 		return problem(http.StatusServiceUnavailable, "STORE_NOT_SET_UP", "Mission Control cannot reach the store yet, so complaints cannot be answered here.")
 	}

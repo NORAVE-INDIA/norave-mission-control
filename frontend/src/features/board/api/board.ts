@@ -43,8 +43,8 @@ export type CardInput = { version: number; title: string; note: string; lane?: L
 
 export const boardKeys = { all: ["board"] as const };
 
-export function useBoard() {
-  return useQuery({ queryKey: boardKeys.all, queryFn: ({ signal }) => apiGet("/v1/board", boardSchema, signal) });
+export function useBoard(enabled = true) {
+  return useQuery({ queryKey: boardKeys.all, queryFn: ({ signal }) => apiGet("/v1/board", boardSchema, signal), enabled });
 }
 
 /** Every change answers the whole board as it is now; a refusal (someone changed it first) reads it again. */

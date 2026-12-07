@@ -329,8 +329,8 @@ export type Standing = z.infer<typeof standingSchema>;
 
 export type SettleInput = { from_id: string; to_id: string; amount_paise: number; paid_on: string; payment_mode: string; note: string };
 
-export function useBalances() {
-  return useQuery({ queryKey: expenseKeys.balances(), queryFn: ({ signal }) => apiGet("/v1/expenses/balances", standingSchema, signal) });
+export function useBalances(enabled = true) {
+  return useQuery({ queryKey: expenseKeys.balances(), queryFn: ({ signal }) => apiGet("/v1/expenses/balances", standingSchema, signal), enabled });
 }
 
 /** Records a payment between partners; the balances are read again. */

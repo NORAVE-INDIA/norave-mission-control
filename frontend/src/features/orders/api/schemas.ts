@@ -241,7 +241,7 @@ export const dispatchManySchema = z.object({ orders: z.array(z.object({ id: z.st
 /** How many orders are in each state, for the tabs. */
 export const countsSchema = z.record(z.string(), z.number());
 
-/** The dashboard's order tiles (S9a-4). The amounts are null for a person who may not see money. */
+/** Today's order figures (S9a-4), for the dashboard and MCP. The amounts are null for a person who may not see money. */
 export const todaySchema = z.object({
   orders: z.number(),
   money_paise: z.number().nullable(),

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { countText } from "@/features/visits/lib/demand";
+
 /** Complaints, Help with this order (S10a1-3), as the API sends them. */
 
 const text = z.string().nullish().transform((v) => v ?? "");
@@ -28,6 +30,14 @@ export const ticketPageSchema = z.object({ items: z.array(ticketRowSchema), tota
 
 export const ticketCountsSchema = z.object({ open: z.number(), amber: z.number(), red: z.number(), closed: z.number() });
 export type TicketCounts = z.infer<typeof ticketCountsSchema>;
+
+/** How many open complaints are late on the month's clock, or that nothing is (Needs you). */
+export function complaintsHint(c: TicketCounts): string {
+  if (c.open === 0) return "Nothing waiting";
+  if (c.red > 0) return `${countText(c.red)} past four weeks`;
+  if (c.amber > 0) return `${countText(c.amber)} past three weeks`;
+  return "All within three weeks";
+}
 
 export const ticketDetailSchema = ticketRowSchema.extend({
   outcome: text,

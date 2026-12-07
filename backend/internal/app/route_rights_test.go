@@ -78,13 +78,23 @@ var signedInOnly = map[string]string{
 	"POST /account/avatar/uploads":      "a person's own picture",
 	"PUT /account/avatar":               "a person's own picture",
 	"DELETE /account/avatar":            "a person's own picture",
-	"GET /news":                         "a person's own Blinking Dots, each kind filtered by its right on the server",
-	"POST /news/seen":                   "a person's own Blinking Dots",
-	"POST /news/seen-all":               "a person's own Blinking Dots",
-	"POST /news/looked":                 "a person's own Blinking Dots",
-	"POST /news/forget":                 "a person's own Blinking Dots",
-	"GET /search":                       "every kind of result checks its own right (internal/search/sources.go)",
-	"POST /ai/text":                     "each field names its right and the handler checks it; a per person limit",
+	// Mission Control by MCP (Phase 18): a person connects apps to their own account and sees or ends their own; an
+	// owner sees and ends anyone's, checked in the handler.
+	"GET /mcp/connect":             "a person connects an app to their own account",
+	"POST /mcp/connect":            "a person connects an app to their own account, with a fresh code",
+	"POST /mcp/connect/deny":       "a person turns down an app asking for their own account",
+	"GET /mcp/connections":         "a person's own connected apps; everyone's for owners, checked in the handler",
+	"DELETE /mcp/connections/{id}": "a person's own connected app; anyone's for owners, checked in the handler",
+	"POST /mcp/approvals/check":    "a person reads a step their own app asked them to approve, found by its key",
+	"POST /mcp/approvals/approve":  "a person approves their own app's step, with a fresh code",
+	"POST /mcp/approvals/cancel":   "a person turns down their own app's step",
+	"GET /news":                    "a person's own Blinking Dots, each kind filtered by its right on the server",
+	"POST /news/seen":              "a person's own Blinking Dots",
+	"POST /news/seen-all":          "a person's own Blinking Dots",
+	"POST /news/looked":            "a person's own Blinking Dots",
+	"POST /news/forget":            "a person's own Blinking Dots",
+	"GET /search":                  "every kind of result checks its own right (internal/search/sources.go)",
+	"POST /ai/text":                "each field names its right and the handler checks it; a per person limit",
 }
 
 func TestEveryRouteNamesItsRight(t *testing.T) {

@@ -196,7 +196,7 @@ func newEnvWith(t *testing.T, store media.Store) *env {
 			m, err := fm.mailer(ctx)
 			return team.Mailer{Sender: m.Sender, From: m.From}, err
 		},
-		AmazonLister: func(amazon.Credentials) amazon.Lister { return amz },
+		MCPFetch: mcpClientFiles, MCPUpload: uploadClient(store), AmazonLister: func(amazon.Credentials) amazon.Lister { return amz },
 		AmazonCreds: func(context.Context) (amazon.Credentials, error) {
 			return amazon.Credentials{ClientID: "test", ClientSecret: "test", RefreshToken: "test", SellerID: "test"}, nil
 		}})
@@ -260,6 +260,7 @@ func (e *env) cleanup() {
 		`DELETE FROM admin.sessions WHERE staff_id = ANY($1::uuid[])`,
 		`DELETE FROM admin.invites WHERE staff_id = ANY($1::uuid[])`,
 		`DELETE FROM admin.staff_users WHERE id = ANY($1::uuid[])`,
+		`DELETE FROM admin.mcp_clients WHERE client_id LIKE 'https://claude.ai/oauth/test-%' AND cardinality($1::uuid[]) >= 0`,
 	}
 	for _, s := range steps {
 		args := []any{ids}

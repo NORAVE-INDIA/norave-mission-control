@@ -517,10 +517,11 @@ func actor(r *http.Request) Actor {
 	return Actor{ID: p.StaffID, Name: p.FullName}
 }
 
-// contact says whether the person may see the shopper's name, email, address and phone.
+// contact reports whether the shopper's details are shown: the role may see them, and the caller did not leave them out
+// with ?contact=0 (an app connected by MCP shows them only when the person asks, Phase 18).
 func contact(r *http.Request) bool {
 	p, _ := auth.FromContext(r.Context())
-	return auth.Can(p.Role, auth.PermOrdersViewContact)
+	return auth.Can(p.Role, auth.PermOrdersViewContact) && r.URL.Query().Get("contact") != "0"
 }
 
 func reply(w http.ResponseWriter, r *http.Request, v any, err error) {

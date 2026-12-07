@@ -1,7 +1,6 @@
 "use client";
 
 import { ScanBarcode } from "lucide-react";
-import Link from "next/link";
 
 import { KpiTile } from "@/components/shared/kpi-tile";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -21,8 +20,6 @@ export function BarcodesTile() {
   const none = list.data?.counts.none ?? 0;
   if (!allowed || !list.data || none === 0) return null;
   return (
-    <Link href="/barcodes?tab=none" className="block transition-colors hover:[&>div]:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-      <KpiTile label="Sizes without a barcode" icon={ScanBarcode} value={countText(none)} hint="Labels and scanning need one" className="h-full" />
-    </Link>
+    <KpiTile href="/barcodes?tab=none" label="Sizes without a barcode" icon={ScanBarcode} value={countText(none)} hint="Labels and scanning need one" />
   );
 }

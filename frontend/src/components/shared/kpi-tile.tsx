@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import Link from "next/link";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { TitleIcon } from "@/components/shared/title-icon";
@@ -12,11 +13,23 @@ type KpiTileProps = {
   value: string | null;
   hint?: string;
   emptyText?: string;
+  /** The page this number comes from (owner rule, 2 Dec 2026: every number opens where it lives). Leave out only when
+   * the person may not open that page. */
+  href?: string;
   className?: string;
 };
 
 /** One headline number. Without data it says so plainly instead of showing 0. */
-export function KpiTile({ label, icon: Icon, value, hint, emptyText = "No data yet", className }: KpiTileProps) {
+export function KpiTile({ href, ...tile }: KpiTileProps) {
+  if (!href) return <TileBody {...tile} />;
+  return (
+    <Link href={href} className="block transition-colors hover:[&>div]:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+      <TileBody {...tile} className={cn("h-full", tile.className)} />
+    </Link>
+  );
+}
+
+function TileBody({ label, icon: Icon, value, hint, emptyText = "No data yet", className }: Omit<KpiTileProps, "href">) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-3 border border-border bg-background p-4 sm:p-5", className)}>
       <div className="flex items-center justify-between gap-2">

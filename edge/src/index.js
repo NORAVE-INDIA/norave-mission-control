@@ -5,13 +5,18 @@
  * 403) and the visitor's real address, and drops any copies a visitor sent.
  */
 
+import { isListen, listen } from "./listen.js";
+
 export const ORIGIN_HEADER = "x-norave-origin";
 export const CLIENT_IP_HEADER = "x-norave-client-ip";
-const API_PREFIXES = ["/v1", "/health", "/ready"];
+// /mcp, /oauth and the two OAuth metadata files are Mission Control by MCP (Phase 18): apps connect with their own
+// tokens, which the API checks.
+const API_PREFIXES = ["/v1", "/health", "/ready", "/mcp", "/oauth"];
+const API_FILES = ["/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource"];
 
 /** True when a path belongs to the API service. */
 export function isApiPath(pathname) {
-  return API_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  return API_PREFIXES.concat(API_FILES).some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
 export const LIVE_GATE_HEADER = "x-norave-live-gate";
@@ -52,6 +57,10 @@ export default {
     }
     const url = new URL(request.url);
     if (url.pathname === "/live" && request.headers.get("upgrade") === "websocket") return joinLive(request, env, url);
+    // An app's MCP update stream is held here, on the live rooms (Phase 18).
+    if (isListen(request)) {
+      return listen(request, env, { [ORIGIN_HEADER]: env.ORIGIN_SECRET, [CLIENT_IP_HEADER]: request.headers.get("cf-connecting-ip") ?? "" });
+    }
     const upstreamBase = isApiPath(url.pathname) ? env.API_ORIGIN : env.WEB_ORIGIN;
     const upstream = new URL(url.pathname + url.search, upstreamBase);
 

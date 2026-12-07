@@ -1,14 +1,14 @@
 -- name: InsertAuditLog :exec
-INSERT INTO admin.audit_log (actor_id, actor_label, action, entity, entity_id, before, after, ip, request_id)
+INSERT INTO admin.audit_log (actor_id, actor_label, action, entity, entity_id, before, after, ip, request_id, via)
 VALUES (
   sqlc.narg(actor_id), sqlc.arg(actor_label), sqlc.arg(action), sqlc.arg(entity),
   NULLIF(sqlc.arg(entity_id)::text, ''), sqlc.narg(before), sqlc.narg(after),
-  NULLIF(sqlc.arg(ip)::text, '')::inet, NULLIF(sqlc.arg(request_id)::text, '')
+  NULLIF(sqlc.arg(ip)::text, '')::inet, NULLIF(sqlc.arg(request_id)::text, ''), NULLIF(sqlc.arg(via)::text, '')
 );
 
 -- name: ListAuditLog :many
 SELECT id, created_at, actor_label, action, entity, COALESCE(entity_id, '')::text AS entity_id,
-       before, after, COALESCE(host(ip), '')::text AS ip
+       before, after, COALESCE(host(ip), '')::text AS ip, COALESCE(via, '')::text AS via
 FROM admin.audit_log
 WHERE (sqlc.narg(actor_id)::uuid IS NULL OR actor_id = sqlc.narg(actor_id)::uuid)
   AND (sqlc.narg(actor_label)::text IS NULL OR actor_label ILIKE '%' || sqlc.narg(actor_label)::text || '%')
