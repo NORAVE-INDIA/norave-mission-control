@@ -1,18 +1,43 @@
 # Released MCP tools and their required inputs. Only ever add lines (see lock_test.go).
+amazon_check: part
+archive: id,kind,version
 check_words: text
+create_product: name,sku_prefix
+delete: id,kind
+discard_changes: id,kind
 discard_site_draft: 
+duplicate_product: id
+end_price: how,price_id
+get_discounts: 
+get_product: id
 get_site: part
+get_size_charts: 
+get_sub_brands: 
 how_to_in_mission_control: task
+list_products: 
 list_site_versions: 
 mark_news_seen: tab
 preview_email: body,kind,subject
+publish: id,kind,version
 publish_site: 
+restore_deleted: id,kind
 restore_version: kind,version
+run_amazon_check: 
+save_discount: discount
 save_page: slug
+save_size_chart: chart
+save_sub_brand: name
+schedule_price: kind,price_rupees,product_id,size_ids
 search: query
 send_test_email: body,kind,subject
+set_amazon_sku: amazon_sku,size_id
+set_discount_active: active,id
 site_changes: 
 site_preview_link: 
+unarchive: id,kind,version
+unpublish: id,kind,version
+update_product: changes,id,version
 update_site: part,value
+update_sizes: action,id
 whats_new: 
 whoami: 
