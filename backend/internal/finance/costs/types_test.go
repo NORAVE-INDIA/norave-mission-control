@@ -22,7 +22,7 @@ func TestClean(t *testing.T) {
 		{"no sizes", Input{CostPaise: 85000}, "variant_ids", ""},
 		{"a bad size", Input{VariantIDs: []string{"x"}, CostPaise: 85000}, "variant_ids", ""},
 		{"zero", Input{VariantIDs: []string{a}}, "cost_paise", ""},
-		{"too much", Input{VariantIDs: []string{a}, CostPaise: maxCost + 1}, "cost_paise", ""},
+		{"too much", Input{VariantIDs: []string{a}, CostPaise: MaxCostPaise + 1}, "cost_paise", ""},
 		{"a bad vendor", Input{VariantIDs: []string{a}, CostPaise: 85000, VendorID: "nope"}, "vendor_id", ""},
 		{"a long note", Input{VariantIDs: []string{a}, CostPaise: 85000, Note: string(make([]rune, 201))}, "note", ""},
 	} {

@@ -42,6 +42,7 @@ func allCards() []Card {
 		getLeadsCard, findLeadsCard, scrapeLeadsCard, saveLeadCard, importLeadsCard, deleteLeadCard,
 		getInvoicesCard, saveInvoiceDraftCard, previewInvoiceCard, issueInvoiceCard, emailInvoiceCard, discardInvoiceDraftCard,
 		gstReturnsCard, getSellerCard, changeSellerDetailsCard,
+		moneyReportCard, checkPayoutsCard, markPayoutReviewedCard, getCostsCard, setCostCard,
 		publishCard, unpublishCard, archiveCard, unarchiveCard, discardChangesCard, deleteCard, restoreDeletedCard,
 	}
 }
