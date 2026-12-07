@@ -319,10 +319,42 @@ func TestMayLinesAreShort(t *testing.T) {
 	s := &Server{cards: allCards()}
 	owner := &auth.Principal{Role: auth.RoleOwner}
 	got := strings.Join(s.mayLines(owner, true), " | ")
-	if got != "Edits: store content | Reads: search, store content" {
+	if got != "Edits: Store content, Catalog | Reads: Search, Store content, Catalog, Amazon" {
 		t.Errorf("owner, look and change: %q", got)
 	}
-	if got := strings.Join(s.mayLines(owner, false), " | "); got != "Reads: search, store content" {
+	if got := strings.Join(s.mayLines(owner, false), " | "); got != "Reads: Search, Store content, Catalog, Amazon" {
 		t.Errorf("owner, look only: %q", got)
+	}
+}
+
+// how_to lands on the screen steps of a tool the person cannot use, by the words of their ask.
+func TestBlockedToolSteps(t *testing.T) {
+	s := &Server{cards: allCards(), Options: Options{Issuer: "https://mc.example"}}
+	editor := &auth.Principal{Role: auth.RoleEditor}
+	if c, ok := s.blockedTool(editor, true, "change the belt's price to 1499"); !ok || c.Name != "schedule_price" {
+		t.Errorf("an editor asking for a price: %q %v", c.Name, ok)
+	}
+	if c, ok := s.blockedTool(editor, false, "save the about page"); !ok || c.Name != "save_page" {
+		t.Errorf("a Look only app asked to save a page: %q %v", c.Name, ok)
+	}
+	if _, ok := s.blockedTool(&auth.Principal{Role: auth.RoleOwner}, true, "change the belt's price"); ok {
+		t.Error("an owner on Look and change is blocked from nothing")
+	}
+	a := s.blockedAnswer(editor, false, saveDiscountCard)
+	if !strings.Contains(a["you"].(string), "(editor) cannot") {
+		t.Errorf("a role refusal wins over Look only: %v", a["you"])
+	}
+}
+
+// A bare date starts a price at the start of the day and ends a sale at its end, in IST.
+func TestTimeArgDates(t *testing.T) {
+	a := map[string]any{"d": "2027-01-12"}
+	start, _ := timeArg(a, "d", false)
+	end, _ := timeArg(a, "d", true)
+	if whenWords(start, "") != "12 Jan 2027, 12:00 AM IST" || whenWords(end, "") != "12 Jan 2027, 11:59 PM IST" {
+		t.Errorf("start %s, end %s", whenWords(start, ""), whenWords(end, ""))
+	}
+	if _, err := timeArg(map[string]any{"d": "12/01/2027"}, "d", false); err == nil {
+		t.Error("an unclear date is refused")
 	}
 }

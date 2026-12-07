@@ -31,14 +31,14 @@ func (s *Server) environment() string {
 }
 
 // mayLines are at most two short lines for what a person's app may do, built from the tool cards in their order:
-// "Edits: store content" and "Reads: search, store content". Help is left out: every app has it.
+// "Edits: Store content" and "Reads: Search, Store content". Help is left out: every app has it.
 func (s *Server) mayLines(p *auth.Principal, canChange bool) []string {
 	var edits, reads []string
 	for _, c := range s.cards {
 		if c.Part == "Help" || !c.allowedFor(p, canChange) {
 			continue
 		}
-		part := strings.ToLower(c.Part)
+		part := c.Part
 		if c.Kind.Changes() && c.Kind != Direct && !contains(edits, part) { // a Direct tool (news seen, a test email) edits nothing shoppers see
 			edits = append(edits, part)
 		}
