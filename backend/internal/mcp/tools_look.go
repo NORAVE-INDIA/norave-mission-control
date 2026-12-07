@@ -85,7 +85,7 @@ var searchCard = Card{
 	Name: "search", Title: "Search Mission Control", Part: "Search", Kind: Read,
 	Does:    "Searches Mission Control like the search bar: products, collections, orders, people, pages and more, close spellings included, only what the person's role may see.",
 	When:    "Use it to find something by name, number or word before reading it with its own tool.",
-	Returns: "the matches by kind, each with its name and where it lives in Mission Control.",
+	Returns: "the matches by kind, each with its name and where it lives in Mission Control; emails are masked.",
 	Screen:  "The search bar at the top of every page.",
 	Input:   object([]string{"query"}, map[string]any{"query": text("The words or number to look for, for example \"chelsea\" or \"NRV-1004\".", 100)}),
 	Covers:  []string{"GET /search"},
@@ -94,9 +94,18 @@ var searchCard = Card{
 		if q == "" {
 			return nil, plainError("Say what to look for.")
 		}
-		return s.get(ctx, "/search", url.Values{"q": {q}})
+		raw, err := s.get(ctx, "/search", url.Values{"q": {q}})
+		if err != nil {
+			return nil, err
+		}
+		return json.RawMessage(maskEmails(raw)), nil
 	},
 }
+
+var emailShape = regexp.MustCompile(`([A-Za-z0-9])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})`)
+
+// maskEmails hides shoppers' emails in an answer (plan section 8, rule 3): a•••@gmail.com.
+func maskEmails(b []byte) []byte { return emailShape.ReplaceAll(b, []byte("$1•••@$2")) }
 
 var whatsNewCard = Card{
 	Name: "whats_new", Title: "What is new", Part: "Search", Kind: Read,
@@ -242,11 +251,9 @@ func sitePart(view map[string]json.RawMessage, part, slug string) (any, error) {
 		var pages struct {
 			Home json.RawMessage `json:"home"`
 			List []struct {
-				ID     string          `json:"id"`
-				Slug   string          `json:"slug"`
-				Title  string          `json:"title"`
-				Hidden bool            `json:"hidden"`
-				Raw    json.RawMessage `json:"-"`
+				Slug   string `json:"slug"`
+				Title  string `json:"title"`
+				Hidden bool   `json:"hidden"`
 			} `json:"list"`
 		}
 		var list struct {

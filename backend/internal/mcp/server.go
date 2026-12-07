@@ -192,7 +192,12 @@ type callCtx struct {
 	values context.Context
 }
 
-func (c callCtx) Value(k any) any { return c.values.Value(k) }
+func (c callCtx) Value(k any) any {
+	if v := c.values.Value(k); v != nil {
+		return v
+	}
+	return c.Context.Value(k)
+}
 
 // handler runs one tool and records the call in the audit log.
 func (s *Server) handler(card Card, outer context.Context) sdk.ToolHandler {

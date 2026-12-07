@@ -28,7 +28,7 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 
 ## Layout
 
-- `backend/cmd/{api,worker,migrate}`, `backend/internal/{config,httpapi,<domain>,platform,mcp}`, `backend/db/{migrations,queries}`. One domain per folder: `handler.go`, `service.go`, `repo.go` (sqlc), `types.go`, tests beside them. MCP: one file per tool in `internal/mcp/tools/`.
+- `backend/cmd/{api,worker,migrate}`, `backend/internal/{config,httpapi,<domain>,platform,mcp}`, `backend/db/{migrations,queries}`. One domain per folder: `handler.go`, `service.go`, `repo.go` (sqlc), `types.go`, tests beside them. MCP: every tool is a card in `internal/mcp/` (docs/MCP.md).
 - This repo owns DB schemas `catalog`, `content`, `admin`, `ops`, `finance`, `vault`, the DB roles and their grants. It reads `commerce` and `analytics` and may update only order status and fulfilment columns. Never write a migration that touches a store schema.
 - `frontend/src/app/(auth)` and `src/app/(dashboard)/<area>`, `src/components/ui` (primitives), `src/components/shared` (shell, entity table, form modal, confirm dialog, pagination, KPI tile, charts), `src/features/<domain>/{api/{schemas,keys,hooks}.ts, components/}`, `src/lib/{api,env,format}`, `src/styles/tokens.css`.
 
@@ -41,7 +41,7 @@ If the store shows it, Mission Control edits it: products, prices, images, every
 - **Audit:** every write records actor, action, target, before and after JSON, through the audit helper. A write without an audit row is a bug.
 - **Publishing:** content and catalog changes save as drafts; publish creates a version and an outbox row in the same transaction. The worker calls the store with HMAC signed requests and retries until done.
 - **Uploads:** presigned R2 uploads only, type and size checked on the server, server generated keys, never trust the file name.
-- **MCP:** personal access tokens only (hashed, scoped, expiring, revocable), a token can never exceed its owner's role, destructive tools need a confirm call, refunds and Vault are never exposed over MCP, every call audited and rate limited.
+- **MCP (Phase 18, docs/MCP.md):** apps connect by OAuth on the NORAVÉ Connect page with the member's own sign in and a fresh 2FA code; tokens hashed, one hour access and rotating 30 day refresh, ended by the database the moment the member's password, 2FA, role, partner flag or status changes. A tool calls the screens' own routes as the person, so it can never exceed their role; Look only apps never see a change tool; changes ask the person first; refunds, the Vault, keys, the team and bulk downloads are never exposed (`how_to_in_mission_control` gives the steps instead); every call audited "through" the app. Every new route gets its tool card or a how to entry in the same step.
 
 ## Backend rules
 

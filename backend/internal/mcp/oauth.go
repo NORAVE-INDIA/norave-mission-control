@@ -337,6 +337,8 @@ func (s *Server) tokenFromCode(w http.ResponseWriter, r *http.Request) {
 		tokenError(w, "invalid_grant", "The sign in code does not match this app.")
 		return
 	}
+	// shortcut: the connection and its two tokens are three writes without one transaction; a failure between them
+	// leaves an unused connection on Connected apps that the person can disconnect. Use a transaction if that is ever seen.
 	connID, err := s.Q.CreateMCPConnection(ctx, dbq.CreateMCPConnectionParams{StaffID: row.StaffID, ClientID: row.ClientID, AppName: row.AppName, CanChange: row.CanChange, Now: now})
 	if err != nil {
 		httpapi.Internal(w, r, err)

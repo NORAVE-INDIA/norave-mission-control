@@ -253,3 +253,10 @@ func TestBackToAddsStateAndIssuer(t *testing.T) {
 		t.Fatalf("backTo = %s", got)
 	}
 }
+
+func TestSearchMasksEmails(t *testing.T) {
+	got := string(maskEmails([]byte(`{"title":"Asha","subtitle":"asha.k@gmail.com"},{"subtitle":"x@y.in"}`)))
+	if strings.Contains(got, "asha.k@") || !strings.Contains(got, "a•••@gmail.com") || !strings.Contains(got, "x•••@y.in") {
+		t.Fatalf("masked: %s", got)
+	}
+}
