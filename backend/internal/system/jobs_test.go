@@ -85,12 +85,14 @@ func TestBackupSchedule(t *testing.T) {
 	}
 	now := at(time.December, 10, 12, 0)
 	if !BackupMissing(true, now.Add(-BackupMissingAfter-time.Minute), now).Equal(now.Add(-BackupMissingAfter - time.Minute)) {
-		t.Error("over four days without a run is missing")
+		t.Error("over five days without a run is missing")
 	}
 	for name, got := range map[string]time.Time{
-		"recent":       BackupMissing(true, now.Add(-72*time.Hour), now),
-		"never ran":    BackupMissing(true, time.Time{}, now),
-		"not expected": BackupMissing(false, now.Add(-30*24*time.Hour), now),
+		"recent": BackupMissing(true, now.Add(-72*time.Hour), now),
+		// The 28th to the 1st in a 31 day month is four days, and GitHub often starts a scheduled run late.
+		"month end, late start": BackupMissing(true, time.Date(2026, time.December, 28, 20, 30, 0, 0, time.UTC), time.Date(2027, time.January, 1, 21, 15, 0, 0, time.UTC)),
+		"never ran":             BackupMissing(true, time.Time{}, now),
+		"not expected":          BackupMissing(false, now.Add(-30*24*time.Hour), now),
 	} {
 		if !got.IsZero() {
 			t.Errorf("%s: not missing, got %v", name, got)
