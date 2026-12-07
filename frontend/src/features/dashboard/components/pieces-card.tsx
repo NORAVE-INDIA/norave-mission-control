@@ -10,7 +10,6 @@ import { useSession } from "@/features/auth/components/session-provider";
 import { useDemand } from "@/features/visits/api/hooks";
 import { countText, rankProducts } from "@/features/visits/lib/demand";
 import { formatPaise } from "@/lib/money";
-import { cn } from "@/lib/utils";
 
 import { Section } from "./section";
 
@@ -35,7 +34,8 @@ export function PiecesCard({ sold, from, to }: { sold: Sold | null | undefined; 
   const router = useRouter();
   const wantedAllowed = can("analytics.view");
   const [picked, setPicked] = useState<View>("sold");
-  const view: View = sold && sold.length > 0 ? (wantedAllowed ? picked : "sold") : "wanted";
+  const hasSold = !!sold?.length;
+  const view: View = hasSold ? (wantedAllowed ? picked : "sold") : "wanted";
   if (sold === undefined) {
     return (
       <Section title="Products">
@@ -48,7 +48,7 @@ export function PiecesCard({ sold, from, to }: { sold: Sold | null | undefined; 
     <Section
       title="Products"
       action={
-        sold && sold.length > 0 && wantedAllowed ? (
+        hasSold && wantedAllowed ? (
           <ChoiceToggle label="Products to show" options={VIEWS} value={view} onChange={setPicked} itemClassName="min-h-9 px-3 py-1.5" />
         ) : null
       }
@@ -76,12 +76,11 @@ function Wanted({ from, to, open }: { from: string; to: string; open: (id: strin
   if (!rows) {
     return demand.error ? <p className="text-sm text-danger">Wanted could not load just now.</p> : <BarListSkeleton className="md:grid-cols-1" />;
   }
-  const dim = demand.isPlaceholderData && "opacity-80 transition-opacity";
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">Nobody put a piece in the bag or joined its list in these days.</p>;
   return (
     <BarList
       label="Products put in a bag or on a list"
-      className={cn("md:grid-cols-1", dim)}
+      className="md:grid-cols-1"
       items={rows.map((p) => ({ key: p.id, label: p.name, value: p.wanted, valueText: `${countText(p.wanted)} wanted it` }))}
       onSelect={open}
     />

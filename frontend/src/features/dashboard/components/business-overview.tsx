@@ -1,5 +1,6 @@
 "use client";
 
+import { useIsFetching } from "@tanstack/react-query";
 import { Coins, IndianRupee, Package, RotateCcw, ShoppingBag, TrendingUp, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,6 +18,7 @@ import { useSession } from "@/features/auth/components/session-provider";
 import { percent } from "@/features/finance/lib/margin";
 import { useOrdersToday } from "@/features/orders/api/hooks";
 import { REFUNDS_LIST } from "@/features/orders/lib/orders";
+import { visitKeys } from "@/features/visits/api/hooks";
 import { countText } from "@/features/visits/lib/demand";
 import { dayDate, dayLabel } from "@/features/visits/lib/charts";
 import { formatPaise } from "@/lib/money";
@@ -159,6 +161,8 @@ export function BusinessOverview() {
   const { can } = useSession();
   const { range, from, to, setRange } = useDashboardRange();
   const overview = useOverview(from, to);
+  // Wanted keeps the days before on screen while it loads, so the row fades then too; this only watches, it asks nothing.
+  const wantedLoading = useIsFetching({ queryKey: visitKeys.demand(from, to) }) > 0;
   const o = overview.data;
   if (o && !o.orders && !o.money) return null;
   return (
@@ -193,7 +197,7 @@ export function BusinessOverview() {
         ) : null}
         {can("orders.view") ? <Refunds /> : null}
       </Section>
-      <div className={cn("grid items-start gap-4 lg:grid-cols-2", (overview.isFetching || overview.isPlaceholderData) && "opacity-80")}>
+      <div className={cn("grid items-start gap-4 lg:grid-cols-2", (overview.isFetching || overview.isPlaceholderData || wantedLoading) && "opacity-80")}>
         <PiecesCard sold={o ? (o.money?.products ?? null) : overview.isError ? null : undefined} from={from} to={to} />
         {o?.orders && o.orders.states.length > 0 ? (
           <Section title="Where orders went">
