@@ -1,0 +1,73 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { sessionFor } from "@/features/catalog/test/fixtures";
+import { stubApi, type Reply } from "@/test/api-mock";
+
+import { NeedsYou } from "./needs-you";
+
+let granted: string[] = [];
+vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
+
+const quiet = { orders: 0, money_paise: null, month_paise: null, to_pack: 0, oldest_wait_days: 0, late: 0, on_road_long: 0, road_days: 7, refunds: 0, refunds_paise: null };
+const card = { id: "c1", title: "Call the maker", note: "", lane: "todo", for_id: "me", for_name: "Test", due_on: "", late: true, link: "", version: 1, created_by_name: "A", created_at: "", updated_by_name: "A", updated_at: "", moved_at: "", can_change: true };
+const assigned = { kind: "task_assigned", key: "c1", tab: "/board", row: "c1", part: "", line: "A card for you", loud: false, at: "2026-12-07T10:00:00Z" };
+
+/** The API as Needs you reads it; news answers when newsReply settles (or never, to stay loading). */
+function api(newsReply: Promise<Reply>, over: { today?: object; cards?: object[] } = {}) {
+  stubApi([
+    (u) => (u.includes("/v1/news") ? newsReply : undefined),
+    (u) => (u.includes("/v1/orders/today") ? [200, { ...quiet, ...over.today }] : undefined),
+    (u) => (u.includes("/v1/complaints/counts") ? [200, { open: 0, amber: 0, red: 0, closed: 0 }] : undefined),
+    (u) => (u.includes("/v1/board") ? [200, { cards: over.cards ?? [], people: [], can_add: true, me: "me" }] : undefined),
+  ]);
+}
+
+function show() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <NeedsYou />
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("NeedsYou", () => {
+  it("shows the quick lines while the news is still loading, never All clear", async () => {
+    granted = ["orders.view", "board.view"];
+    api(new Promise(() => {}), { today: { to_pack: 3, oldest_wait_days: 2 } });
+    show();
+    expect(await screen.findByText(/3, the oldest paid 2 days ago/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Loading your news")).toBeInTheDocument();
+    expect(screen.queryByText(/All clear/)).toBeNull();
+  });
+
+  it("says All clear when nothing waits", async () => {
+    granted = ["orders.view", "board.view"];
+    api(Promise.resolve([200, { items: [], looked: {} }]));
+    show();
+    expect(await screen.findByText("All clear. Nothing waits on you right now.")).toBeInTheDocument();
+  });
+
+  it("says so when the news cannot load, and keeps the other lines", async () => {
+    granted = ["orders.view", "board.view"];
+    api(Promise.resolve([500, { error: { code: "X", message: "x" } }]), { today: { late: 2 } });
+    show();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your news could not load.");
+    expect(screen.getByText(/2 past their leave-by day/)).toBeInTheDocument();
+    expect(screen.queryByText(/All clear/)).toBeNull();
+  });
+
+  it("shows a card given to this person once, as Your cards with the news dot", async () => {
+    granted = ["orders.view", "board.view"];
+    api(Promise.resolve([200, { items: [assigned], looked: {} }]), { cards: [card] });
+    show();
+    const line = await screen.findByRole("link", { name: /Your cards/ });
+    expect(line).toHaveTextContent("1 open, 1 late");
+    expect(line.querySelector("[data-dot]")).not.toBeNull();
+    expect(screen.getAllByRole("link", { name: /Board|Your cards/ })).toHaveLength(1);
+  });
+});

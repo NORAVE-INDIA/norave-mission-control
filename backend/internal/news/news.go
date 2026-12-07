@@ -8,17 +8,13 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
-	"slices"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
-	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/payouts"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
-	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/system"
 )
 
 // Window is how far back news reaches; a new member's news starts the day they joined.
@@ -370,134 +366,6 @@ var kinds = []kind{
 	{name: "scheduler_stopped", perm: auth.PermAuditView, tab: "/system", part: "jobs", loud: true, read: schedulerStopped},
 }
 
-// jobsFailed reads the failed runs of the loud jobs, or of the others.
-func jobsFailed(name string, loud bool) func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
-	return func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
-		rows, err := q.NewsJobsFailed(ctx, dbq.NewsJobsFailedParams{Since: a.since, Jobs: system.LoudJobs(), Loud: loud, StaffID: a.staffID, Kind: name})
-		out := make([]Item, 0, len(rows))
-		for _, r := range rows {
-			line := "A job did not finish: " + system.TitleOf(r.Job)
-			if r.Times > 1 {
-				line += fmt.Sprintf(", %d times that day", r.Times)
-			}
-			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
-		}
-		return out, err
-	}
-}
-
-// withBackupMissing adds to the loud failed jobs a backup that has not run for five days (14d): a run that died
-// before it could write its row cannot say so, so it is worked out on read, like a stopped scheduler. One item per
-// stop, keyed by the last run, so a new stop after backups came back is news again.
-func withBackupMissing(read func(context.Context, *dbq.Queries, ask) ([]Item, error)) func(context.Context, *dbq.Queries, ask) ([]Item, error) {
-	return func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
-		out, err := read(ctx, q, a)
-		if err != nil || !a.backups {
-			return out, err
-		}
-		last, err := system.LastBackup(ctx, q)
-		if err != nil {
-			return nil, err
-		}
-		missing := system.BackupMissing(true, last, a.now)
-		at := missing.Add(system.BackupMissingAfter)
-		if missing.IsZero() || at.Before(a.since) {
-			return out, nil
-		}
-		key := "backup-missing-" + missing.UTC().Format("200601021504")
-		seen, err := q.NewsSeenOf(ctx, dbq.NewsSeenOfParams{StaffID: a.staffID, Kind: "job_failed", ItemKeys: []string{key}})
-		if err != nil || len(seen) > 0 {
-			return out, err
-		}
-		when := missing.In(ist).Format("2 Jan")
-		return append(out, Item{Key: key, Row: system.BackupJob, Line: "No backup has run since " + when, At: at}), nil
-	}
-}
-
-// schedulerStopped is one item per stop: keyed by the last tick, so a new stop after the tick came back is news again.
-func schedulerStopped(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
-	if !a.scheduled {
-		return []Item{}, nil
-	}
-	last, err := system.LastTick(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	stopped := system.Stopped(true, last, a.now)
-	at := stopped.Add(system.StoppedAfter)
-	if stopped.IsZero() || at.Before(a.since) {
-		return []Item{}, nil
-	}
-	key := "stopped-" + stopped.UTC().Format("200601021504")
-	seen, err := q.NewsSeenOf(ctx, dbq.NewsSeenOfParams{StaffID: a.staffID, Kind: "scheduler_stopped", ItemKeys: []string{key}})
-	if err != nil || len(seen) > 0 {
-		return []Item{}, err
-	}
-	when := stopped.In(ist).Format("3:04\u00a0PM, 2 Jan") // the time never splits from its PM
-	return []Item{{Key: key, Row: system.TickJob, Line: "The scheduler has not run since " + when, At: at}}, nil
-}
-
-// ist is India's clock, for the days GST returns fall due.
-var ist = time.FixedZone("IST", 5*3600+30*60)
-
-// gstReturns are the monthly returns and the day of the next month each is due (GSTR-1 on the 12th, owner
-// 2 Dec 2026, and GSTR-3B on the 20th, for a monthly filer).
-var gstReturns = []struct {
-	name string
-	day  int
-}{{"GSTR-1", 12}, {"GSTR-3B", 20}}
-
-// gstDueDays is how many days before its due day a return becomes news.
-const gstDueDays = 5
-
-// gstDue is last month's returns from five days before each is due until its due day. Worked out from the calendar,
-// not a table, so seen is looked up for them.
-func gstDue(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
-	items := dueReturns(a.now, a.since)
-	if len(items) == 0 {
-		return items, nil
-	}
-	keys := make([]string, len(items))
-	for i, it := range items {
-		keys[i] = it.Key
-	}
-	seen, err := q.NewsSeenOf(ctx, dbq.NewsSeenOfParams{StaffID: a.staffID, Kind: "gst_due", ItemKeys: keys})
-	if err != nil {
-		return nil, err
-	}
-	out := items[:0]
-	for _, it := range items {
-		if !slices.Contains(seen, it.Key) {
-			out = append(out, it)
-		}
-	}
-	return out, nil
-}
-
-// dueReturns is the returns falling due around now: last month's, from gstDueDays before the due day to the day.
-func dueReturns(now, since time.Time) []Item {
-	today := now.In(ist)
-	y, m, d := today.Date()
-	last := time.Date(y, m-1, 1, 0, 0, 0, 0, ist)
-	out := []Item{}
-	for _, r := range gstReturns {
-		if d < r.day-gstDueDays || d > r.day {
-			continue
-		}
-		from := time.Date(y, m, r.day-gstDueDays, 0, 0, 0, 0, ist)
-		if due := time.Date(y, m, r.day+1, 0, 0, 0, 0, ist); !due.After(since) {
-			continue // the person's news starts after this return was due
-		}
-		if from.Before(since) {
-			from = since // joined inside the window: still news, from the day they joined
-		}
-		key := strings.ToLower(strings.ReplaceAll(r.name, "-", "")) + "-" + last.Format("2006-01")
-		out = append(out, Item{Key: key, Row: last.Format("2006-01"), At: from,
-			Line: fmt.Sprintf("%s for %s is due by %d %s", r.name, last.Format("January"), r.day, today.Format("Jan"))})
-	}
-	return out
-}
-
 // Service reads and marks news.
 type Service struct {
 	q         *dbq.Queries
@@ -686,38 +554,4 @@ func tabFor(tab, role string, partner bool) bool {
 
 func field(name, msg string) error {
 	return &httpapi.Problem{Status: http.StatusUnprocessableEntity, Code: "VALIDATION", Message: "Please check the request.", Fields: map[string]string{name: msg}}
-}
-
-// settlementMismatch is everything in Razorpay's payouts that needs a look (payouts.NeedsLook), worked out on read
-// like gst_due, so seen is looked up for it. Each item's row is its own key: the dot sits on its line in Needs a look.
-func settlementMismatch(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
-	all, err := payouts.NeedsLook(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	var items []Item
-	for _, it := range all {
-		if it.At.Before(a.since) {
-			continue
-		}
-		items = append(items, Item{Key: it.Key, Row: it.Key, Line: it.Line, At: it.At})
-	}
-	if len(items) == 0 {
-		return []Item{}, nil
-	}
-	keys := make([]string, len(items))
-	for i, it := range items {
-		keys[i] = it.Key
-	}
-	seen, err := q.NewsSeenOf(ctx, dbq.NewsSeenOfParams{StaffID: a.staffID, Kind: "settlement_mismatch", ItemKeys: keys})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Item, 0, len(items))
-	for _, it := range items {
-		if !slices.Contains(seen, it.Key) {
-			out = append(out, it)
-		}
-	}
-	return out, nil
 }

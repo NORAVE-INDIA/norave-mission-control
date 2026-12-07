@@ -48,6 +48,20 @@ func TestMCPStoreContentHTTP(t *testing.T) {
 	if isErr || again != done {
 		t.Fatalf("a repeated confirm answers the first result: %s / %s", again, done)
 	}
+	// A change refused before anything changed gives its key back: once there is something to publish, the same yes
+	// runs, without a new preview.
+	nothing, _ := a.call(a.access, "publish_site", map[string]any{"note": "Second"})
+	key2 := between(nothing, `"confirm_key":"`, `"`)
+	if out, isErr := a.call(a.access, "publish_site", map[string]any{"note": "Second", "confirm_key": key2}); !isErr || !strings.Contains(out, "no draft to publish") {
+		t.Fatalf("publishing with nothing to publish: %v %s", isErr, out)
+	}
+	if out, isErr := a.call(a.access, "save_page", map[string]any{"slug": slug, "title": "MCP test page, again"}); isErr {
+		t.Fatalf("save_page again: %s", out)
+	}
+	if out, isErr := a.call(a.access, "publish_site", map[string]any{"note": "Second", "confirm_key": key2}); isErr || !strings.Contains(out, "live_version") {
+		t.Fatalf("the refused key did not come back: %v %s", isErr, out)
+	}
+
 	if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE via = 'Claude Test' AND actor_id = $1 AND action <> 'mcp.tool_used'`, editor.id); n < 2 {
 		t.Fatalf("the route's own audit rows say which app: %d", n)
 	}

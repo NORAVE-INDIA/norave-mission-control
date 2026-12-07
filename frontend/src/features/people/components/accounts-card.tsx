@@ -14,10 +14,11 @@ export function AccountsCard() {
   const allowed = can("people.view");
   const counts = useAccountCounts(allowed);
   if (!allowed) return null;
-  if (!counts.data) return counts.error ? <KpiTile label="Accounts" icon={UserRound} value={null} emptyText="Could not load" /> : <KpiTileSkeleton />;
+  if (!counts.data) return counts.error ? <KpiTile href="/people" label="Accounts" icon={UserRound} value={null} emptyText="Could not load" /> : <KpiTileSkeleton />;
   const { total, today } = counts.data;
   return (
     <KpiTile
+      href="/people"
       label="Accounts" icon={UserRound}
       value={total === 0 ? null : total.toLocaleString("en-IN")}
       emptyText="No accounts yet"

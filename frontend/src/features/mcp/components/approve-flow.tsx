@@ -24,7 +24,8 @@ const keyNow = () => window.location.hash.slice(1) || sessionStorage.getItem(KEY
 
 /**
  * The key the app's link carries after #. It is kept for this tab only and taken out of the address at once, so it
- * never sits in the history, a screenshot or the sign in page's address (which reaches a server log).
+ * never sits in the history, a screenshot or the sign in page's address (which reaches a server log). It stays once
+ * the step is decided, so the answer stays on screen while the person goes back to the app; a new link replaces it.
  */
 export function useApprovalKey(): string | null {
   const key = useSyncExternalStore(noChange, keyNow, () => null);
@@ -103,16 +104,11 @@ function ApproveCard({ approvalKey, info }: { approvalKey: string; info: Approva
     });
   };
 
+  // Saying no is only ever the button, never a stray key press.
   const sayNo = () => {
     if (busy || settled) return;
     cancel.mutate(approvalKey, { onSuccess: () => setOutcome("cancelled") });
   };
-
-  // A decided step is over: the tab forgets its key, so a later bare visit asks for the app's link again. Saying no is
-  // only ever the button, never a stray key press.
-  useEffect(() => {
-    if (settled) sessionStorage.removeItem(KEY_STORE);
-  }, [settled]);
 
   const failure = stepUp.error ?? approve.error ?? cancel.error;
   const error = failure ? signInMessage(failure) : null;

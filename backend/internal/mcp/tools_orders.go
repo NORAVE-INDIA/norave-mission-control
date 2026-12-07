@@ -67,7 +67,7 @@ func listShown(ctx context.Context, s *Server, entity string, raw []byte, asked 
 }
 
 var statusInput = map[string]any{"type": "string", "enum": slices.Sorted(maps.Keys(orders.Statuses)),
-	"description": "One tab: paid is To pack, held On hold, cancel_requested Cancellation requests."}
+	"description": "One tab: paid is To pack, held On hold, cancel_requested Cancellation requests, refunds refunded in the last 7 days."}
 
 var listOrdersCard = Card{
 	Name: "list_orders", Title: "List orders", Part: "Orders", Kind: Read, Perm: auth.PermOrdersView,

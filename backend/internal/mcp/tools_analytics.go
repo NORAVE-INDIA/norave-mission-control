@@ -31,7 +31,7 @@ var dashboardCard = Card{
 	Next:    "analytics, list_orders, get_complaints.",
 	Screen:  "Dashboard.",
 	Input:   object(nil, rangeInput),
-	Covers:  []string{"GET /dashboard/overview", "GET /orders/today", "GET /complaints/counts", "GET /people/accounts", "GET /analytics/today", "GET /barcodes"},
+	Covers:  []string{"GET /dashboard/overview", "GET /orders/today", "GET /complaints/counts", "GET /people/accounts", "GET /analytics/today", "GET /barcodes", "GET /purchase-orders/running-low"},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
 		q := url.Values{}
 		for _, k := range []string{"from", "to"} {
@@ -57,6 +57,7 @@ var dashboardCard = Card{
 			{"accounts", auth.PermPeopleView, "/people/accounts", nil},
 			{"visits", auth.PermAnalyticsView, "/analytics/today", nil},
 			{"barcodes", auth.PermCatalogView, "/barcodes", url.Values{"tab": {"none"}, "size": {"10"}}},
+			{"running_low", auth.PermPurchasesView, "/purchase-orders/running-low", nil},
 		} {
 			if p == nil || !p.May(t.perm) {
 				continue

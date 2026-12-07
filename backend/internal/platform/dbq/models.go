@@ -144,6 +144,7 @@ type AdminMcpToken struct {
 	ExpiresAt    time.Time  `json:"expires_at"`
 	UsedAt       *time.Time `json:"used_at"`
 	CreatedAt    time.Time  `json:"created_at"`
+	WithdrawnAt  *time.Time `json:"withdrawn_at"`
 }
 
 type AdminMfaChallenge struct {
