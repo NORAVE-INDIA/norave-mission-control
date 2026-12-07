@@ -39,6 +39,8 @@ type Options struct {
 	Fetch *http.Client
 	// Notify sends a note to a live room (norave-live); nil sends nothing.
 	Notify func(ctx context.Context, room, topic, ref string)
+	// Upload sends an inline photo to its signed upload address; nil builds one with a 30 second limit.
+	Upload *http.Client
 }
 
 // Server is Mission Control's MCP server and its OAuth sign in.
@@ -56,9 +58,16 @@ func New(o Options) *Server {
 	if o.Fetch == nil {
 		o.Fetch = clientFileHTTP()
 	}
+	if o.Upload == nil {
+		o.Upload = &http.Client{Timeout: 30 * time.Second}
+	}
 	o.Issuer = strings.TrimRight(o.Issuer, "/")
 	return &Server{Options: o, cards: allCards()}
 }
+
+// IsLongRoute reports a tool call, which may run a route that processes a photo (finish_upload, look_fit), so the
+// router gives POST /mcp the media routes' longer deadline.
+func IsLongRoute(r *http.Request) bool { return r.Method == http.MethodPost && r.URL.Path == "/mcp" }
 
 // SetInner gives the server Mission Control's own /v1 routes, which the tools call as the signed in person.
 func (s *Server) SetInner(h http.Handler) { s.inner = h }

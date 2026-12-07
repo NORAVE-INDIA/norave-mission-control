@@ -50,6 +50,32 @@ func fakeOf(store media.Store) (*memStore, bool) {
 	return f.mem(), true
 }
 
+// memUpload stands in for storage's signed upload addresses when the in-memory store is used: an app's PUT (curl in
+// real life, upload_photo's inline send on the server) lands in the store, as e.send does for the browser.
+type memUpload struct{ store media.Store }
+
+func (m memUpload) RoundTrip(r *http.Request) (*http.Response, error) {
+	ms, ok := fakeOf(m.store)
+	if !ok || r.Method != http.MethodPut {
+		return nil, fmt.Errorf("memUpload: only a PUT into the in-memory store, got %s", r.Method)
+	}
+	data, err := io.ReadAll(r.Body)
+	if err != nil {
+		return nil, err
+	}
+	bucket, key, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	_ = ms.Put(r.Context(), bucket, key, data, "", "")
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+}
+
+// uploadClient sends PUTs to signed addresses: into the in-memory store, or for real to R2.
+func uploadClient(store media.Store) *http.Client {
+	if _, ok := fakeOf(store); ok {
+		return &http.Client{Transport: memUpload{store}}
+	}
+	return http.DefaultClient
+}
+
 const (
 	memPublic  = "test-public"
 	memPrivate = "test-private"

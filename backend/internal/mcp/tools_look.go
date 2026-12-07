@@ -31,6 +31,7 @@ func allCards() []Card {
 		listCollectionsCard, getCollectionCard, saveCollectionCard, setCollectionProductsCard,
 		getRailsCard, updateTrendingCard, updateClothingRailCard, getLooksCard, saveLookCard, setLookPinsCard, reorderCard,
 		getShareLinksCard, saveShareLinkCard, setShareLinkActiveCard,
+		getMediaCard, uploadPhotoCard, finishUploadCard, updateMediaCard, lookFitCard,
 		publishCard, unpublishCard, archiveCard, unarchiveCard, discardChangesCard, deleteCard, restoreDeletedCard,
 	}
 }

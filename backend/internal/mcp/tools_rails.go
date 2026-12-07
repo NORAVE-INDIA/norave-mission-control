@@ -167,13 +167,13 @@ func trendingStep(ctx context.Context, s *Server, args map[string]any, do bool) 
 
 var updateClothingRailCard = Card{
 	Name: "update_clothing_rail", Title: "Change the clothing rail", Part: "Catalog", Kind: Confirm, Perm: auth.PermCatalogManage,
-	Does:    "Changes the clothing rail: add pieces, take one off, set a piece's pictures (how it hangs, its front, back and side cut-outs) or whether the store shows its pictures or its 3D model.",
-	When:    "Read get_rails first. action add takes product_ids, remove product_id, pictures product_id with any of hang, front, back and side (the rest stay), show product_id and show. reorder puts it in order.",
+	Does:    "Changes the clothing rail: add pieces, take one off, set a piece's pictures (how it hangs, its front, back and side cut-outs), its 3D model, or whether the store shows its pictures or its 3D model.",
+	When:    "Read get_rails first. action add takes product_ids, remove product_id, pictures product_id with any of hang, front, back and side (the rest stay), model product_id with the upload_id from upload_photo rail_model_product_id (empty takes the model away), show product_id and show. reorder puts it in order.",
 	Returns: "that it is done, or the piece as it now stands.",
 	Rules:   "Pictures are cut-outs with a see-through background (PNG), by photo id from the media library; an empty one takes that picture away.",
 	Screen:  "Trending, Clothing rail.",
 	Input: object([]string{"action"}, map[string]any{
-		"action":      map[string]any{"type": "string", "enum": []string{"add", "remove", "pictures", "show"}, "description": "What to change."},
+		"action":      map[string]any{"type": "string", "enum": []string{"add", "remove", "pictures", "model", "show"}, "description": "What to change."},
 		"product_ids": map[string]any{"type": "array", "maxItems": 50, "items": map[string]any{"type": "string"}, "description": "add: the pieces to put on the rail."},
 		"product_id":  text("remove, pictures or show: the piece.", 36),
 		"hang":        map[string]any{"type": "string", "enum": []string{"hanger", "strap", "photo"}, "description": "pictures: a hanger, a leather strap, or the hanger in the photo."},
@@ -181,8 +181,11 @@ var updateClothingRailCard = Card{
 		"back":        text("pictures: the back cut-out's photo id.", 40),
 		"side":        text("pictures: the side cut-out's photo id.", 40),
 		"show":        map[string]any{"type": "string", "enum": []string{"pictures", "model"}, "description": "show: its pictures or its 3D model."},
+		"upload_id":   text("model: the 3D model's upload_id from upload_photo; empty takes the model away.", 40),
+		"filename":    text("model: the 3D model file's name, shown in Mission Control.", 255),
 	}),
-	Covers: []string{"GET /trending", "GET /products/{id}", "PUT /clothing-rail/products", "DELETE /clothing-rail/products/{id}", "PUT /clothing-rail/products/{id}/pictures", "PUT /clothing-rail/products/{id}/show"},
+	Covers: []string{"GET /trending", "GET /products/{id}", "PUT /clothing-rail/products", "DELETE /clothing-rail/products/{id}", "PUT /clothing-rail/products/{id}/pictures",
+		"PUT /clothing-rail/products/{id}/model", "DELETE /clothing-rail/products/{id}/model", "PUT /clothing-rail/products/{id}/show"},
 	Preview: func(ctx context.Context, s *Server, args map[string]any) (string, error) {
 		return words(clothingStep(ctx, s, args, false))
 	},
@@ -229,6 +232,18 @@ func clothingStep(ctx context.Context, s *Server, args map[string]any, do bool) 
 			return done(s.call(ctx, http.MethodPut, path+"/pictures", nil, body))
 		}
 		return "Change the pictures of " + name + " on the clothing rail. Shoppers see them at once.", nil
+	case "model":
+		up := argString(args, "upload_id")
+		if do && up == "" {
+			return done(s.call(ctx, http.MethodDelete, path+"/model", nil, nil))
+		}
+		if do {
+			return done(s.call(ctx, http.MethodPut, path+"/model", nil, map[string]any{"upload_id": up, "filename": argString(args, "filename")}))
+		}
+		if up == "" {
+			return "Take the 3D model of " + name + " off the clothing rail. Shoppers see its pictures at once.", nil
+		}
+		return "Give " + name + " on the clothing rail the 3D model just uploaded. Shoppers see it at once where the piece shows its model.", nil
 	case "show":
 		show := argString(args, "show")
 		words := map[string]string{"pictures": "its pictures", "model": "its 3D model"}[show]
@@ -240,7 +255,7 @@ func clothingStep(ctx context.Context, s *Server, args map[string]any, do bool) 
 		}
 		return "Show " + name + " on the clothing rail with " + words + ". Shoppers see it at once.", nil
 	}
-	return "", plainError("action must be add, remove, pictures or show.")
+	return "", plainError("action must be add, remove, pictures, model or show.")
 }
 
 // railPictures keeps a piece's pictures that the call does not change.

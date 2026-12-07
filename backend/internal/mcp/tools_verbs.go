@@ -42,11 +42,15 @@ func recordName(ctx context.Context, s *Server, k verbKind, id string) (string, 
 	}
 	var r struct {
 		Name  string `json:"name"`
-		Title string `json:"title"` // a look has a title
+		Title string `json:"title"`             // a look has a title
+		File  string `json:"original_filename"` // a photo has its file name
 	}
 	err = json.Unmarshal(raw, &r)
 	if r.Name == "" {
 		r.Name = r.Title
+	}
+	if r.Name == "" {
+		r.Name = r.File
 	}
 	return r.Name, err
 }
@@ -118,7 +122,7 @@ func verbInput(kinds []string, withVersion, withNote bool) map[string]any {
 
 func makeVerb(c Card, withVersion, withNote bool, kinds map[string]verbKind) Card {
 	names := make([]string, 0, len(kinds))
-	for _, n := range []string{"product", "collection", "look", "size_chart", "sub_brand"} { // a steady order for the schema
+	for _, n := range []string{"product", "collection", "look", "size_chart", "sub_brand", "photo"} { // a steady order for the schema
 		if _, ok := kinds[n]; ok {
 			names = append(names, n)
 		}
@@ -187,28 +191,35 @@ var discardChangesCard = makeVerb(Card{
 
 var deleteCard = makeVerb(Card{
 	Name: "delete", Title: "Delete", Part: "Catalog", Perm: auth.PermCatalogManage,
-	Does:    "Deletes a product or a collection (to the bin, restore_deleted brings it back), a look, a size chart or a sub-brand.",
-	When:    "A live collection is unpublished first. A size chart or sub-brand still in use is refused with which products use it.",
+	Does:    "Deletes a product, a collection or a photo (to the bin, restore_deleted brings it back), a look, a size chart or a sub-brand.",
+	When:    "A live collection is unpublished first. A size chart or sub-brand still in use is refused with which products use it; a photo still in use is refused with how many places use it.",
 	Returns: "that it is deleted.",
-	Screen:  "Products, Collections, Lookbook, Size charts or Sub-brands, Delete.",
+	Screen:  "Products, Collections, Lookbook, Size charts, Sub-brands or Media, Delete.",
 	Covers: []string{"GET /products/{id}", "DELETE /products/{id}", "GET /collections/{id}", "DELETE /collections/{id}", "GET /looks/{id}", "DELETE /looks/{id}",
-		"GET /size-charts", "DELETE /size-charts/{id}", "GET /sub-brands", "DELETE /sub-brands/{id}"},
+		"GET /size-charts", "DELETE /size-charts/{id}", "GET /sub-brands", "DELETE /sub-brands/{id}", "GET /media/{id}", "DELETE /media/{id}"},
 }, false, false, map[string]verbKind{
 	"product":    {path: "/products/", what: "the product", method: http.MethodDelete, effect: "it goes to the bin and leaves the store."},
 	"collection": {path: "/collections/", what: "the collection", method: http.MethodDelete, effect: "it goes to the bin."},
 	"look":       {path: "/looks/", what: "the look", method: http.MethodDelete, effect: "it leaves the lookbook; only adding its photo again brings it back."},
 	"size_chart": {path: "/size-charts/", list: "/size-charts", what: "the size chart", method: http.MethodDelete, effect: "it is gone for good."},
 	"sub_brand":  {path: "/sub-brands/", list: "/sub-brands", what: "the sub-brand", method: http.MethodDelete, effect: "it leaves the list and cannot be picked again."},
+	"photo":      {path: "/media/", what: "the photo", method: http.MethodDelete, effect: "it goes to the deleted photos."},
 })
 
 var restoreDeletedCard = makeVerb(Card{
 	Name: "restore_deleted", Title: "Bring back from the bin", Part: "Catalog", Perm: auth.PermCatalogManage,
-	Does:    "Brings a deleted product or collection back from the bin as a draft.",
-	When:    "list_products or list_collections with trash true lists the bin. If its address was taken meanwhile, send a new slug.",
+	Does:    "Brings a deleted product or collection back from the bin as a draft, or a deleted photo back to the media library.",
+	When:    "list_products, list_collections or get_media with trash true lists the bin. If a product's or collection's address was taken meanwhile, send a new slug.",
 	Returns: "the record as it now stands.",
-	Screen:  "Products or Collections, Bin, Restore.",
-	Covers:  []string{"GET /products/{id}", "POST /products/{id}/restore", "GET /collections/{id}", "POST /collections/{id}/restore"},
-}, false, false, moves("/restore", "it comes back as a draft.", false, false))
+	Screen:  "Products or Collections, Bin, Restore; Media, Deleted, Restore.",
+	Covers:  []string{"GET /products/{id}", "POST /products/{id}/restore", "GET /collections/{id}", "POST /collections/{id}/restore", "GET /media/{id}", "POST /media/{id}/restore"},
+}, false, false, withPhoto(moves("/restore", "it comes back as a draft.", false, false)))
+
+// withPhoto adds photos to restore_deleted's kinds.
+func withPhoto(k map[string]verbKind) map[string]verbKind {
+	k["photo"] = verbKind{path: "/media/", what: "the photo", tail: "/restore", method: http.MethodPost, effect: "it comes back to the media library."}
+	return k
+}
 
 func init() {
 	// restore_deleted may take a new address when the old one was taken meanwhile.

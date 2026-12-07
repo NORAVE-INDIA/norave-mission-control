@@ -319,10 +319,10 @@ func TestMayLinesAreShort(t *testing.T) {
 	s := &Server{cards: allCards()}
 	owner := &auth.Principal{Role: auth.RoleOwner}
 	got := strings.Join(s.mayLines(owner, true), " | ")
-	if got != "Edits: Store content, Catalog | Reads: Search, Store content, Catalog, Amazon" {
+	if got != "Edits: Store content, Catalog, Photos | Reads: Search, Store content, Catalog, Amazon, Photos" {
 		t.Errorf("owner, look and change: %q", got)
 	}
-	if got := strings.Join(s.mayLines(owner, false), " | "); got != "Reads: Search, Store content, Catalog, Amazon" {
+	if got := strings.Join(s.mayLines(owner, false), " | "); got != "Reads: Search, Store content, Catalog, Amazon, Photos" {
 		t.Errorf("owner, look only: %q", got)
 	}
 }
