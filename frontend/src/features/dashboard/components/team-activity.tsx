@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { memo, useMemo } from "react";
 
@@ -10,6 +11,7 @@ import { DEFAULT_FILTERS } from "@/features/audit/lib/filters";
 import { describeAudit } from "@/features/audit/lib/sentence";
 import { useSession } from "@/features/auth/components/session-provider";
 import { formatDateTime } from "@/lib/format";
+import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 import { Section } from "./section";
@@ -92,10 +94,13 @@ export function TeamActivity() {
         changes.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing done by the team yet.</p>
         ) : (
+          // New changes slide in at the top as they arrive (D6); never more than 8 rows, and not on the first show.
           <ul className="grid divide-y divide-border">
-            {changes.map((i) => (
-              <ChangeRow key={i.id} item={i} />
-            ))}
+            <AnimatePresence initial={false}>
+              {changes.map((i) => (
+                <ChangeRow key={i.id} item={i} />
+              ))}
+            </AnimatePresence>
           </ul>
         )
       ) : log.error ? (
@@ -109,8 +114,9 @@ export function TeamActivity() {
 
 const ChangeRow = memo(function ChangeRow({ item }: { item: AuditItem }) {
   const when = new Date(item.created_at);
+  const still = useReducedMotion();
   return (
-    <li>
+    <motion.li initial={still ? { opacity: 0 } : { opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: still ? 0 : duration.base, ease }}>
       <Link
         href={changeHref(item)}
         className="-mx-1 grid gap-0.5 px-1 py-2.5 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -124,7 +130,7 @@ const ChangeRow = memo(function ChangeRow({ item }: { item: AuditItem }) {
           </time>
         </span>
       </Link>
-    </li>
+    </motion.li>
   );
 });
 

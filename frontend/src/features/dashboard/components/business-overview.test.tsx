@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { sessionFor } from "@/features/catalog/test/fixtures";
@@ -69,5 +70,40 @@ describe("Sales (D3)", () => {
     expect(await screen.findByText("₹7,497")).toBeInTheDocument();
     expect(screen.queryByText("Only owners, admins and finance see money.")).toBeNull();
     expect(await screen.findByText("· Could not load")).toBeInTheDocument();
+  });
+});
+
+describe("Sales More (D6)", () => {
+  it("opens the average order and each product's margin, and closes with Esc", async () => {
+    granted = ["orders.view", "money.view", "costs.view"];
+    stubApi([
+      (u) =>
+        u.includes("/v1/dashboard/overview")
+          ? [200, { from: "2026-12-01", to: "2026-12-08", orders: { ...orders, paid_paise: 600000 }, money: { ...money, unknown_cost: 1, products: [{ id: "p1", name: "Ranch Hat", sales_paise: 300000, cm1_paise: 120000 }] } }]
+          : undefined,
+      (u) => (u.includes("/v1/orders/today") ? [200, { ...today, refunds_paise: 0 }] : undefined),
+    ]);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <BusinessOverview />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "More on Sales" }));
+    expect(await screen.findByText("Average order")).toBeInTheDocument();
+    expect(screen.getByText("₹1,500")).toBeInTheDocument(); // ₹6,000 over 4 orders
+    expect(screen.getByText("1.5")).toBeInTheDocument(); // 6 pieces over 4 orders
+    expect(screen.getByText(/₹1,200, 40%/)).toBeInTheDocument();
+    expect(screen.getByText("1 sold without a cost is left out until one is set.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Margin" })).toHaveAttribute("href", "/margin");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByText("Average order")).toBeNull());
+  });
+
+  it("is not offered to people who see no money", async () => {
+    granted = ["orders.view"];
+    show(false);
+    expect(await screen.findByText("Only owners, admins and finance see money.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "More on Sales" })).toBeNull();
   });
 });

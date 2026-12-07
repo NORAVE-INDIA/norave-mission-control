@@ -1,17 +1,19 @@
 "use client";
 
+import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useMemo } from "react";
 
-import { RollingNumber } from "@/components/shared/rolling-number";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useAccountCounts } from "@/features/people/api/hooks";
 import { useDays, useFunnel, useToday } from "@/features/visits/api/hooks";
 import { FunnelShape, FunnelShapeSkeleton } from "@/features/visits/components/charts/funnel-shape";
+import { LiveMinutes } from "@/features/visits/components/live-minutes";
 import { countText } from "@/features/visits/lib/demand";
 import { cn } from "@/lib/utils";
 
-import { Section, Stat, STAT_LABEL, STAT_NUMBER } from "./section";
+import { MorePanel } from "./more-panel";
+import { Section, Stat, STAT_LABEL } from "./section";
 
 /**
  * Store (D4): who is on the store now, the range's visits and list joins, every shopper account (D5), and the funnel
@@ -32,27 +34,34 @@ export function StoreCard({ from, to }: { from: string; to: string }) {
   if (!allowed) return null;
   return (
     // Older days' numbers stay on screen while new ones load, so they dim like the Sales card's.
-    <Section title="Store" className={cn("transition-opacity", (days.isPlaceholderData || funnel.isPlaceholderData) && "opacity-80")}>
+    <Section
+      title="Store"
+      action={
+        <MorePanel title="Store" href="/live" openLabel="Open Live">
+          <LiveMinutes />
+        </MorePanel>
+      }
+      className={cn("transition-opacity", (days.isPlaceholderData || funnel.isPlaceholderData) && "opacity-80")}>
       <div className={cn("grid gap-4", people ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")}>
         <Stat
           href="/live"
           label={
             <span className="flex items-center gap-1.5">
-              <span aria-hidden className={cn("size-1.5 rounded-full", today.data && today.data.live > 0 ? "bg-success" : "bg-muted-foreground")} />
+              <LiveDot live={!!today.data && today.data.live > 0} />
               Live now
             </span>
           }
-          value={today.data ? <RollingNumber value={today.data.live} className={STAT_NUMBER} /> : null}
+          value={today.data ? today.data.live : null}
           failed={!!today.error}
         />
-        <Stat href="/visitors" label="Visits" value={totals ? countText(totals.visits) : null} failed={!!days.error} />
-        <Stat href={people ? "/lists" : "/demand"} label="List joins" value={totals ? countText(totals.joins) : null} failed={!!days.error} />
+        <Stat href="/visitors" label="Visits" value={totals ? totals.visits : null} failed={!!days.error} />
+        <Stat href={people ? "/lists" : "/demand"} label="List joins" value={totals ? totals.joins : null} failed={!!days.error} />
         {people ? (
           // Every account so far, not only these days: a shopper account is kept, so its count only grows.
           <Stat
             href="/people"
             label="Accounts"
-            value={accounts.data ? countText(accounts.data.total) : null}
+            value={accounts.data ? accounts.data.total : null}
             failed={!!accounts.error}
             hint={accounts.data ? (accounts.data.today === 0 ? "None new today" : `${countText(accounts.data.today)} new today`) : undefined}
           />
@@ -77,5 +86,18 @@ export function StoreCard({ from, to }: { from: string; to: string }) {
         )}
       </Link>
     </Section>
+  );
+}
+
+/** The Live now dot: it breathes only while someone is on the store (D6), and keeps still when motion is turned down. */
+function LiveDot({ live }: { live: boolean }) {
+  const still = useReducedMotion();
+  return (
+    <motion.span
+      aria-hidden
+      className={cn("size-1.5 rounded-full", live ? "bg-success" : "bg-muted-foreground")}
+      animate={live && !still ? { opacity: [1, 0.35, 1] } : { opacity: 1 }}
+      transition={live && !still ? { duration: 2.4, ease: "easeInOut", repeat: Infinity } : { duration: 0 }}
+    />
   );
 }

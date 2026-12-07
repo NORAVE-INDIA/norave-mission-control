@@ -27,7 +27,8 @@ import { cn } from "@/lib/utils";
 import { type Overview, useOverview } from "../api/overview";
 import { RANGES, useDashboardRange } from "../lib/range";
 import { PiecesCard } from "./pieces-card";
-import { Section } from "./section";
+import { MorePanel } from "./more-panel";
+import { Section, STAT_LABEL, STAT_NUMBER } from "./section";
 import { StoreCard } from "./store-card";
 import { VisitsCard } from "./visits-card";
 
@@ -139,6 +140,47 @@ function SalesChart({ m }: { m: NonNullable<Overview["money"]> }) {
   );
 }
 
+/** Sales' More (D6), for money roles: the average order, pieces per order and what each product left after its pieces. */
+function SalesMore({ o }: { o: Overview }) {
+  const router = useRouter();
+  const { can } = useSession();
+  const paid = o.orders?.paid ?? 0;
+  const m = o.money;
+  const costs = can("costs.view") && m && m.products.length > 0;
+  return (
+    <>
+      <dl className="grid grid-cols-2 gap-4">
+        {o.orders?.paid_paise != null && paid > 0 ? (
+          <div className="grid gap-1.5">
+            <dt className={STAT_LABEL}>Average order</dt>
+            <dd className={STAT_NUMBER}>{formatPaise(Math.round(o.orders.paid_paise / paid))}</dd>
+          </div>
+        ) : null}
+        {paid > 0 && o.orders ? (
+          <div className="grid gap-1.5">
+            <dt className={STAT_LABEL}>Pieces per order</dt>
+            <dd className={STAT_NUMBER}>{(o.orders.pieces / paid).toLocaleString("en-IN", { maximumFractionDigits: 1 })}</dd>
+          </div>
+        ) : null}
+      </dl>
+      {costs ? (
+        <div className="grid gap-2">
+          <p className={STAT_LABEL}>After the pieces, by product</p>
+          <BarList
+            label="What each product left after its pieces"
+            className="md:grid-cols-1"
+            items={m.products.map((p) => ({ key: p.id, label: p.name, value: Math.max(0, p.cm1_paise), valueText: `${formatPaise(p.cm1_paise)}, ${percent(p.cm1_paise, p.sales_paise)}` }))}
+            onSelect={(id) => router.push(`/margin?range=365&by=sizes&product=${id}`)}
+          />
+          {m.unknown_cost > 0 ? <p className="text-xs text-muted-foreground">{countText(m.unknown_cost)} sold without a cost {m.unknown_cost === 1 ? "is" : "are"} left out until one is set.</p> : null}
+        </div>
+      ) : paid === 0 ? (
+        <p className="text-sm text-muted-foreground">No paid orders in these days.</p>
+      ) : null}
+    </>
+  );
+}
+
 function OverviewSkeleton({ tiles }: { tiles: number }) {
   return (
     <div role="status" aria-busy aria-label="Loading sales" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
@@ -173,7 +215,16 @@ export function BusinessOverview() {
         </h2>
         <PillGroup label="Days" options={RANGES} value={range} onChange={setRange} />
       </div>
-      <Section title="Sales">
+      <Section
+        title="Sales"
+        action={
+          o && (o.money || o.orders?.paid_paise != null) ? (
+            <MorePanel title="Sales" href="/margin" openLabel="Open Margin">
+              <SalesMore o={o} />
+            </MorePanel>
+          ) : null
+        }
+      >
         {overview.isPending ? (
           <OverviewSkeleton tiles={(can("orders.view") ? 2 : 0) + (can("orders.view") && can("money.view") ? 1 : 0) + (can("money.view") && can("costs.view") ? 2 : 0)} />
         ) : overview.isError && !o ? (

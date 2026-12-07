@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { RollingNumber } from "@/components/shared/rolling-number";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -20,10 +21,10 @@ export function Section({ title, action, children, className }: { title: string;
 }
 
 /**
- * One figure inside a card: a spaced label over a large number, opening the page it is counted on. `value` is null
- * while it loads; `failed` says it could not.
+ * One figure inside a card: a spaced label over a large number, opening the page it is counted on. A plain number rolls
+ * when it changes (D6), never on first show. `value` is null while it loads; `failed` says it could not.
  */
-export function Stat({ href, label, value, failed, hint }: { href: string; label: React.ReactNode; value: React.ReactNode | null; failed?: boolean; hint?: string }) {
+export function Stat({ href, label, value, failed, hint }: { href: string; label: React.ReactNode; value: number | React.ReactNode | null; failed?: boolean; hint?: string }) {
   return (
     <Link
       href={href}
@@ -31,7 +32,7 @@ export function Stat({ href, label, value, failed, hint }: { href: string; label
     >
       <span className={STAT_LABEL}>{label}</span>
       {value !== null ? (
-        typeof value === "string" ? <span className={STAT_NUMBER}>{value}</span> : value
+        typeof value === "number" ? <RollingNumber value={value} className={STAT_NUMBER} /> : value
       ) : failed ? (
         <span className="text-sm text-danger">Could not load</span>
       ) : (

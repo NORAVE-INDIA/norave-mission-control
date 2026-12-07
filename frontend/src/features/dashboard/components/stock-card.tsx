@@ -13,6 +13,7 @@ import { usePurchaseOrders, useRunningLow } from "@/features/finance/api/purchas
 import { countText } from "@/features/visits/lib/demand";
 import { cn } from "@/lib/utils";
 
+import { MorePanel } from "./more-panel";
 import { Section, Stat } from "./section";
 
 /** Batches someone is waiting on: taking pre-orders, closed, being made or ready to send. */
@@ -45,9 +46,20 @@ export function StockCard() {
       title="Stock and batches"
       className="lg:only:col-span-2"
       action={
-        <Link href="/batches" className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-          Open Batches
-        </Link>
+        <span className="flex items-center gap-3">
+          {moving && moving.length > SHOWN ? (
+            <MorePanel title="Stock and batches" href="/batches" openLabel="Open Batches">
+              <ul className="grid divide-y divide-border">
+                {moving.map((b) => (
+                  <BatchRow key={b.id} batch={b} />
+                ))}
+              </ul>
+            </MorePanel>
+          ) : null}
+          <Link href="/batches" className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+            Open Batches
+          </Link>
+        </span>
       }
     >
       {t ? (
@@ -72,23 +84,21 @@ export function StockCard() {
         <BatchRowsSkeleton />
       )}
       {moving && moving.length > SHOWN ? (
-        <Link href="/batches" className="justify-self-start text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-          {countText(moving.length - SHOWN)} more on Batches
-        </Link>
+        <p className="text-xs text-muted-foreground">{countText(moving.length - SHOWN)} more under More.</p>
       ) : null}
       {purchases || catalog ? (
         <div className="mt-1 grid grid-cols-2 gap-4 border-t border-border pt-4 sm:grid-cols-3">
           {purchases ? (
             <>
-              <Stat href="/purchase-orders?view=low" label="Sizes running low" value={low.data ? countText(low.data.items.length) : null} failed={!!low.error} hint="At or under their line" />
-              <Stat href="/purchase-orders?state=ordered" label="Orders on the way" value={ordered.data ? countText(ordered.data.total) : null} failed={!!ordered.error} hint="Ordered from makers" />
+              <Stat href="/purchase-orders?view=low" label="Sizes running low" value={low.data ? low.data.items.length : null} failed={!!low.error} hint="At or under their line" />
+              <Stat href="/purchase-orders?state=ordered" label="Orders on the way" value={ordered.data ? ordered.data.total : null} failed={!!ordered.error} hint="Ordered from makers" />
             </>
           ) : null}
           {catalog ? (
             <Stat
               href="/barcodes?tab=none"
               label="Without a barcode"
-              value={barcodes.data ? countText(barcodes.data.counts.none) : null}
+              value={barcodes.data ? barcodes.data.counts.none : null}
               failed={!!barcodes.error}
               hint={barcodes.data?.counts.none ? "Labels and scanning need one" : "Every size has one"}
             />
