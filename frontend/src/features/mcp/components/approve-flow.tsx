@@ -108,11 +108,11 @@ function ApproveCard({ approvalKey, info }: { approvalKey: string; info: Approva
     cancel.mutate(approvalKey, { onSuccess: () => setOutcome("cancelled") });
   };
 
-  // A decided step is over: the tab forgets its key, so a later bare visit asks for the app's link again. Saying no is
-  // only ever the button, never a stray key press.
-  useEffect(() => {
-    if (settled) sessionStorage.removeItem(KEY_STORE);
-  }, [settled]);
+  // A decided step is over: the tab forgets its key when the page closes, so a later bare visit asks for the app's link
+  // again. Not at once: the page reads its key from storage on every render, and the answer must stay on screen while
+  // the person goes back to the app. Saying no is only ever the button, never a stray key press.
+  const over = settled !== null;
+  useEffect(() => (over ? () => sessionStorage.removeItem(KEY_STORE) : undefined), [over]);
 
   const failure = stepUp.error ?? approve.error ?? cancel.error;
   const error = failure ? signInMessage(failure) : null;
