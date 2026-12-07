@@ -259,7 +259,8 @@ var paperLinkCard = Card{
 		"order_ids": map[string]any{"type": "array", "minItems": 1, "maxItems": orders.MaxTogether, "items": text("An order's id.", 36), "description": "The orders, in print order, for a together paper."},
 		"sheet":     map[string]any{"type": "string", "enum": []string{"a4", "4x6"}, "description": "Labels on A4 paper or a 4x6 label printer; A4 when left out."},
 	}),
-	Covers: []string{"GET /orders/{id}"},
+	Covers: []string{"GET /orders/{id}", "GET /orders/{id}/invoice", "GET /orders/{id}/credit-note", "GET /orders/{id}/piece-labels", "GET /orders/{id}/box/photo",
+		"GET /orders/invoices-together", "GET /orders/labels-together", "GET /orders/handover"},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
 		name := argString(args, "paper")
 		pp, ok := papers[name]

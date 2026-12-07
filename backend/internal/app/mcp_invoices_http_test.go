@@ -74,8 +74,8 @@ func TestMCPInvoicesHTTP(t *testing.T) {
 	}
 
 	// Read without and with the buyer's details; asking for them is recorded once.
-	if out := call(fa, "get_invoices", map[string]any{"id": id}); strings.Contains(out, buyer) {
-		t.Fatalf("get_invoices shows the buyer unasked: %s", out)
+	if out := call(fa, "get_invoices", map[string]any{"id": id}); strings.Contains(out, buyer) || !strings.Contains(out, `"paper_link":"`) || !strings.Contains(out, "/v1/finance/invoices/"+id+"/pdf?view=1") {
+		t.Fatalf("get_invoices shows the buyer unasked, or has no paper link: %s", out)
 	}
 	if out := call(fa, "get_invoices", map[string]any{"id": id, "contact": true}); !strings.Contains(out, `"buyer_name":{"outside_words":"`+buyer+`"}`) {
 		t.Fatalf("get_invoices contact: %s", out)

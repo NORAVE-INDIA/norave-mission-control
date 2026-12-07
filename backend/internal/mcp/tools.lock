@@ -34,14 +34,18 @@ find_barcode: code
 find_leads: query
 finish_bill: id
 finish_upload: id
+get_ai_settings: view
+get_audit: 
 get_barcodes: 
 get_batches: 
+get_board: 
 get_collection: id
 get_complaints: 
 get_costs: product_id
 get_delivery: 
 get_discounts: 
 get_expenses: 
+get_integrations: 
 get_invoices: 
 get_leads: 
 get_lists: 
@@ -49,6 +53,7 @@ get_looks:
 get_media: 
 get_order: id
 get_order_alerts: 
+get_outbox: 
 get_partners: 
 get_people: 
 get_product: id
@@ -59,6 +64,7 @@ get_share_links:
 get_site: part
 get_size_charts: 
 get_sub_brands: 
+get_system: view
 get_vendors: 
 get_visit: id
 gst_returns: 
@@ -79,8 +85,10 @@ mark_list_told: list
 mark_news_seen: tab
 mark_payout_reviewed: entity_id,type
 money_report: view
+move_board_card: id,lane,version
 open_batch: id,version
 orders_today: 
+outbox_action: action
 pack_orders: box,orders
 paper_link: paper
 person_action: action,id
@@ -89,15 +97,18 @@ preview_email: body,kind,subject
 preview_invoice: fields
 publish: id,kind,version
 publish_site: 
+qr_link: address
 read_bill: bill_id
 receive_purchase_order: id,lines
 receive_stock: items,product_id
 release_order: id
+remove_board_card: id,version
 remove_licence: id,vendor_id,version
 reorder: ids,kind
 restore_deleted: id,kind
 restore_version: kind,version
 run_amazon_check: 
+save_board_card: fields
 save_collection: 
 save_discount: discount
 save_expense: fields
@@ -118,6 +129,8 @@ scrape_leads: action
 search: query
 send_again: courier,id,tracking,version
 send_test_email: body,kind,subject
+set_ai_bot: key
+set_ai_model: purpose
 set_amazon_sku: amazon_sku,size_id
 set_box: id
 set_collection_products: id,product_ids
