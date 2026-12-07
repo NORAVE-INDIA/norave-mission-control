@@ -1,9 +1,10 @@
 "use client";
 
+import { useIsFetching } from "@tanstack/react-query";
 import { Coins, IndianRupee, Package, RotateCcw, ShoppingBag, TrendingUp, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { Area, AreaChart } from "@/components/charts/area-chart";
 import { BarList } from "@/components/charts/bar-list";
@@ -13,38 +14,27 @@ import { XAxis } from "@/components/charts/x-axis";
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PillGroup } from "@/components/shared/pill-group";
-import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
 import { percent } from "@/features/finance/lib/margin";
 import { useOrdersToday } from "@/features/orders/api/hooks";
 import { REFUNDS_LIST } from "@/features/orders/lib/orders";
+import { visitKeys } from "@/features/visits/api/hooks";
 import { countText } from "@/features/visits/lib/demand";
 import { dayDate, dayLabel } from "@/features/visits/lib/charts";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { type Overview, useOverview } from "../api/overview";
+import { marginRange, RANGES, type RangeKey, useDashboardRange } from "../lib/range";
+import { PiecesCard } from "./pieces-card";
+import { MorePanel } from "./more-panel";
+import { Section, STAT_LABEL, STAT_NUMBER } from "./section";
+import { StoreCard } from "./store-card";
+import { VisitsCard } from "./visits-card";
 
-const RANGES = [
-  { value: "today", label: "Today" },
-  { value: "7", label: "7 days" },
-  { value: "30", label: "30 days" },
-  { value: "month", label: "This month" },
-  { value: "last_month", label: "Last month" },
-] as const;
-type RangeKey = (typeof RANGES)[number]["value"];
 
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
-/** The days a dashboard range covers, today included. */
-export function overviewDays(key: RangeKey, now: Date): { from: string; to: string } {
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  if (key === "today") return { from: iso(now), to: iso(now) };
-  if (key === "month") return { from: iso(new Date(y, m, 1)), to: iso(now) };
-  if (key === "last_month") return { from: iso(new Date(y, m - 1, 1)), to: iso(new Date(y, m, 0)) };
-  return { from: iso(new Date(y, m, now.getDate() - Number(key) + 1)), to: iso(now) };
-}
+// A rupee amount in lakhs is wider than half the Sales card, or a third of it below 1280, so money tiles take the full row until then.
+const WIDE = "col-span-2 grid grid-cols-1 xl:col-span-1";
 
 /** The Sales card's numbers: the counts for everyone who sees orders, and for money roles what shoppers paid, what was
  * invoiced and what was left after the pieces, each saying how it is counted. */
@@ -52,25 +42,33 @@ function Tiles({ o }: { o: Overview }) {
   const m = o.money;
   const paid = o.orders?.paid_paise ?? null;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
       {o.orders ? (
         <>
           <KpiTile href="/orders" label="Paid orders" icon={ShoppingBag} value={countText(o.orders.paid)} hint="Paid in these days" />
           <KpiTile href="/orders" label="Pieces sold" icon={Package} value={countText(o.orders.pieces)} hint="In those orders" />
         </>
       ) : null}
-      {paid !== null ? <KpiTile href="/payouts" label="Paid by shoppers" icon={IndianRupee} value={formatPaise(paid)} hint="At checkout, before refunds, real orders only" /> : null}
+      {paid !== null ? (
+        <div className={WIDE}>
+          <KpiTile href="/payouts" label="Paid by shoppers" icon={IndianRupee} value={formatPaise(paid)} hint="At checkout, before refunds, real orders only" />
+        </div>
+      ) : null}
       {m ? (
         <>
-          <KpiTile href="/profit" label="Invoiced sales" icon={Coins} value={m.lines > 0 ? formatPaise(m.sales_paise) : null} emptyText="Nothing invoiced" hint="Before GST, counted when packed" />
-          <KpiTile
-            href="/margin"
-            label="After the pieces"
-            icon={TrendingUp}
-            value={m.lines > 0 ? formatPaise(m.cm1_paise) : null}
-            emptyText="Nothing invoiced"
-            hint={m.lines > 0 ? `${percent(m.cm1_paise, m.sales_paise)} of invoiced sales${m.unknown_cost > 0 ? `, ${m.unknown_cost} without a cost` : ""}` : undefined}
-          />
+          <div className={WIDE}>
+            <KpiTile href="/profit" label="Invoiced sales" icon={Coins} value={m.lines > 0 ? formatPaise(m.sales_paise) : null} emptyText="Nothing invoiced" hint="Before GST, counted when packed" />
+          </div>
+          <div className={WIDE}>
+            <KpiTile
+              href="/margin"
+              label="After the pieces"
+              icon={TrendingUp}
+              value={m.lines > 0 ? formatPaise(m.cm1_paise) : null}
+              emptyText="Nothing invoiced"
+              hint={m.lines > 0 ? `${percent(m.cm1_paise, m.sales_paise)} of invoiced sales${m.unknown_cost > 0 ? `, ${m.unknown_cost} without a cost` : ""}` : undefined}
+            />
+          </div>
         </>
       ) : null}
     </div>
@@ -142,20 +140,55 @@ function SalesChart({ m }: { m: NonNullable<Overview["money"]> }) {
   );
 }
 
-function Section({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
+/** Sales' More (D6), for money roles: the average order, pieces per order and what each product left after its pieces. */
+function SalesMore({ o, range }: { o: Overview; range: RangeKey }) {
+  const router = useRouter();
+  const paid = o.orders?.paid ?? 0;
+  // The server sends money only to people who may see costs too, so it decides the margin list.
+  const m = o.money;
+  const costs = m && m.products.length > 0;
   return (
-    <section className={cn("grid content-start gap-3 border border-border p-4 sm:p-5", className)}>
-      <h3 className="text-[0.65rem] tracking-label text-muted-foreground uppercase">{title}</h3>
-      {children}
-    </section>
+    <>
+      <dl className="grid grid-cols-2 gap-4">
+        {/* Real money over real orders: where test orders are counted, they are in paid but never in the money. */}
+        {o.orders?.paid_paise != null && o.orders.money_orders ? (
+          <div className="grid gap-1.5">
+            <dt className={STAT_LABEL}>Average order</dt>
+            <dd className={STAT_NUMBER}>{formatPaise(Math.round(o.orders.paid_paise / o.orders.money_orders))}</dd>
+          </div>
+        ) : null}
+        {paid > 0 && o.orders ? (
+          <div className="grid gap-1.5">
+            <dt className={STAT_LABEL}>Pieces per order</dt>
+            <dd className={STAT_NUMBER}>{(o.orders.pieces / paid).toLocaleString("en-IN", { maximumFractionDigits: 1 })}</dd>
+          </div>
+        ) : null}
+      </dl>
+      {costs ? (
+        <div className="grid gap-2">
+          <p className={STAT_LABEL}>After the pieces, by product</p>
+          <BarList
+            label="What each product left after its pieces"
+            className="md:grid-cols-1"
+            items={m.products.map((p) => ({ key: p.id, label: p.name, value: Math.max(0, p.cm1_paise), valueText: `${formatPaise(p.cm1_paise)}, ${percent(p.cm1_paise, p.sales_paise)}` }))}
+            onSelect={(id) => router.push(`/margin?range=${marginRange(range)}&by=sizes&product=${id}`)}
+          />
+          {m.unknown_cost > 0 ? <p className="text-xs text-muted-foreground">{countText(m.unknown_cost)} sold without a cost {m.unknown_cost === 1 ? "is" : "are"} left out until one is set.</p> : null}
+        </div>
+      ) : paid === 0 ? (
+        <p className="text-sm text-muted-foreground">No paid orders in these days.</p>
+      ) : null}
+    </>
   );
 }
 
 function OverviewSkeleton({ tiles }: { tiles: number }) {
   return (
-    <div role="status" aria-busy aria-label="Loading sales" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+    <div role="status" aria-busy aria-label="Loading sales" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
       {Array.from({ length: tiles }, (_, i) => (
-        <KpiTileSkeleton key={i} />
+        <div key={i} className={i >= 2 ? WIDE : undefined}>
+          <KpiTileSkeleton />
+        </div>
       ))}
     </div>
   );
@@ -169,12 +202,10 @@ function OverviewSkeleton({ tiles }: { tiles: number }) {
 export function BusinessOverview() {
   const router = useRouter();
   const { can } = useSession();
-  const { params, go } = useListParams();
-  const raw = params.get("range");
-  const range: RangeKey = RANGES.some((r) => r.value === raw) ? (raw as RangeKey) : "month";
-  const [now] = useState(() => new Date());
-  const { from, to } = overviewDays(range, now);
+  const { range, from, to, setRange } = useDashboardRange();
   const overview = useOverview(from, to);
+  // Wanted keeps the days before on screen while it loads, so the row fades then too; this only watches, it asks nothing.
+  const wantedLoading = useIsFetching({ queryKey: visitKeys.demand(from, to) }) > 0;
   const o = overview.data;
   if (o && !o.orders && !o.money) return null;
   return (
@@ -183,9 +214,19 @@ export function BusinessOverview() {
         <h2 id="these-days" className="font-display text-lg text-foreground">
           These days
         </h2>
-        <PillGroup label="Days" options={RANGES} value={range} onChange={(v) => go({ range: v === "month" ? "" : v })} />
+        <PillGroup label="Days" options={RANGES} value={range} onChange={setRange} />
       </div>
-      <Section title="Sales">
+      <Section
+        title="Sales"
+        action={
+          // Decided by the role, as the server decides the money, so the button holds its place while the card loads.
+          can("money.view") && (can("orders.view") || can("costs.view")) ? (
+            <MorePanel title="Sales" href="/margin" openLabel="Open Margin" disabled={!o}>
+              {o ? <SalesMore o={o} range={range} /> : null}
+            </MorePanel>
+          ) : null
+        }
+      >
         {overview.isPending ? (
           <OverviewSkeleton tiles={(can("orders.view") ? 2 : 0) + (can("orders.view") && can("money.view") ? 1 : 0) + (can("money.view") && can("costs.view") ? 2 : 0)} />
         ) : overview.isError && !o ? (
@@ -194,7 +235,14 @@ export function BusinessOverview() {
             Sales could not load just now. The rest of the page still works.
           </p>
         ) : o ? (
-          <div className={cn("grid gap-4", overview.isFetching && "opacity-80")}>
+          <div className={cn("grid gap-4", (overview.isFetching || overview.isPlaceholderData) && "opacity-80")}>
+            {/* Offline the new range waits (paused, not failed), so the last range's numbers would sit under the new pill. */}
+            {overview.isPlaceholderData && !overview.isFetching ? (
+              <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground">
+                <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
+                These days could not load yet, so the numbers below are from the days before. They update once the connection is back.
+              </p>
+            ) : null}
             <Tiles o={o} />
             {o.money ? <SalesChart m={o.money} /> : null}
             {!o.money && o.orders?.paid_paise == null ? <p className="text-sm text-muted-foreground">Only owners, admins and finance see money.</p> : null}
@@ -202,30 +250,21 @@ export function BusinessOverview() {
         ) : null}
         {can("orders.view") ? <Refunds /> : null}
       </Section>
-      {o && ((o.money && o.money.products.length > 0) || (o.orders && o.orders.states.length > 0)) ? (
-        <div className={cn("grid items-start gap-4 lg:grid-cols-2", overview.isFetching && "opacity-80")}>
-          {o.money && o.money.products.length > 0 ? (
-            <Section title="What sold">
-              <BarList
-                label="Invoiced sales by product"
-                className="md:grid-cols-1"
-                items={o.money.products.map((p) => ({ key: p.id, label: p.name, value: p.sales_paise, valueText: formatPaise(p.sales_paise) }))}
-                onSelect={(id) => router.push(`/margin?range=365&by=sizes&product=${id}`)}
-              />
-            </Section>
-          ) : null}
-          {o.orders && o.orders.states.length > 0 ? (
-            <Section title="Where orders went">
-              <BarList
-                label="Paid orders by state"
-                className="md:grid-cols-1"
-                items={o.orders.states.map((s) => ({ key: s.code || "none", label: s.name, value: s.orders, valueText: countText(s.orders) }))}
-                onSelect={() => router.push("/orders")}
-              />
-            </Section>
-          ) : null}
-        </div>
-      ) : null}
+      <div className={cn("grid items-start gap-4 lg:grid-cols-2", (overview.isFetching || overview.isPlaceholderData || wantedLoading) && "opacity-80")}>
+        <PiecesCard sold={o ? (o.money?.products ?? null) : overview.isError ? null : undefined} range={range} from={from} to={to} />
+        {o?.orders && o.orders.states.length > 0 ? (
+          <Section title="Where orders went">
+            <BarList
+              label="Paid orders by state"
+              className="md:grid-cols-1"
+              items={o.orders.states.map((s) => ({ key: s.code || "none", label: s.name, value: s.orders, valueText: countText(s.orders) }))}
+              onSelect={() => router.push("/orders")}
+            />
+          </Section>
+        ) : null}
+      </div>
+      <StoreCard from={from} to={to} />
+      <VisitsCard from={from} to={to} />
     </section>
   );
 }

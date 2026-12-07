@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { overviewDays } from "./business-overview";
+import { overviewDays } from "../lib/range";
 
 describe("the dashboard's days", () => {
   const now = new Date(2026, 11, 7, 10, 0); // 7 Dec 2026

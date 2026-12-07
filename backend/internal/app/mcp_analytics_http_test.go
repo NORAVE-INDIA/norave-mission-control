@@ -96,7 +96,8 @@ func TestMCPAnalyticsHTTP(t *testing.T) {
 			tiles = append(tiles, k)
 		}
 		for k, p := range map[string]auth.Permission{"orders": auth.PermOrdersView, "complaints": auth.PermOrdersView,
-			"accounts": auth.PermPeopleView, "visits": auth.PermAnalyticsView, "barcodes": auth.PermCatalogView} {
+			"accounts": auth.PermPeopleView, "visits": auth.PermAnalyticsView, "barcodes": auth.PermCatalogView,
+			"running_low": auth.PermPurchasesView} {
 			if auth.Can(who.role, p) {
 				want = append(want, k)
 			}

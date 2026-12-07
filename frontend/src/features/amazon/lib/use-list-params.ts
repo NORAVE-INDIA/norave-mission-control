@@ -1,13 +1,12 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 
 import { PAGE_SIZES, type PageSize } from "@/components/shared/pagination";
 
 /** Page, size and any other list setting kept in the address, so a list survives reload and back. */
 export function useListParams() {
-  const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const n = Number(params.get("size"));
@@ -20,9 +19,10 @@ export function useListParams() {
         if (v) q.set(k, v);
         else q.delete(k);
       }
-      router.replace(q.toString() ? `${pathname}?${q}` : pathname, { scroll: false });
+      // The browser's own history, which Next follows: no trip to the server, so a lost connection keeps the page.
+      window.history.replaceState(null, "", q.toString() ? `${pathname}?${q}` : pathname);
     },
-    [router, pathname],
+    [pathname],
   );
   return { params, page, size, go };
 }

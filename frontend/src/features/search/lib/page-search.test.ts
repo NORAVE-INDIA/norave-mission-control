@@ -30,6 +30,18 @@ describe("searchPages", () => {
     expect(titles(searchPages("invoces", NAV, all))).toContain("Invoices");
   });
 
+  it("finds the dashboard's cards, so a batch question lands on Stock and batches (D6)", () => {
+    const dash = searchPages("running low", NAV, all).find((r) => r.title === "Dashboard");
+    expect(dash?.children.map((c) => [c.title, c.href])).toContainEqual(["Stock and batches", "/#stock-and-batches"]);
+  });
+
+  it("leaves out a dashboard card the person cannot see, so no result points at nothing", () => {
+    const noVisits = (p: string) => p !== "analytics.view";
+    const dash = searchPages("funnel", NAV, noVisits).find((r) => r.title === "Dashboard");
+    expect(dash?.children.map((c) => c.title) ?? []).not.toContain("Store");
+    expect(searchPages("funnel", NAV, all).find((r) => r.title === "Dashboard")?.children.map((c) => c.title)).toContain("Store");
+  });
+
   it("finds a card inside a page, nested under its page", () => {
     const site = searchPages("announcement", NAV, all).find((r) => r.title === "Site content");
     expect(site?.children.map((c) => c.href)).toEqual(["/site#announcement"]);

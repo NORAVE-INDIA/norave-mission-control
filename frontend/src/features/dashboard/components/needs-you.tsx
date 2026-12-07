@@ -103,7 +103,7 @@ export function NeedsYou() {
 
   return (
     <section aria-labelledby="needs-you" className="mb-6 grid gap-3">
-      <h2 id="needs-you" className="font-display text-lg text-foreground">
+      <h2 id="needs-you" className="scroll-mt-20 font-display text-lg text-foreground">
         Needs you
       </h2>
       <div className="border border-border">

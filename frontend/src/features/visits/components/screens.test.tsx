@@ -8,10 +8,8 @@ import { error, stubApi } from "@/test/api-mock";
 import { DemandView } from "./demand-view";
 import { FunnelView } from "./funnel-view";
 import { LiveView } from "./live-view";
-import { TodayCards } from "./today-cards";
 import { VisitSheet } from "./visit-sheet";
 import { VisitorsView } from "./visitors-view";
-import { WeekChart } from "./week-chart";
 
 let role = "owner";
 let query = "";
@@ -51,6 +49,7 @@ beforeEach(() => {
   role = "owner";
   query = "";
   replace.mockReset();
+  window.history.replaceState(null, "", "/visitors");
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -123,7 +122,7 @@ describe("Visitors", () => {
     ]);
     show(<VisitorsView />);
     await user.click(await screen.findByRole("button", { name: "Google" }));
-    expect(replace).toHaveBeenCalledWith(expect.stringContaining("source=google"), { scroll: false });
+    expect(window.location.search).toContain("source=google");
     await user.click(within(await screen.findByRole("table", { name: "Visits" })).getByText("Mumbai, Maharashtra"));
     const rail = await screen.findByRole("list", { name: "What this visit did" });
     expect(within(rail).getAllByRole("listitem")).toHaveLength(2);
@@ -245,7 +244,7 @@ describe("Demand", () => {
     expect(within(pager).getByText("Showing 1 to 8 of 11")).toBeInTheDocument();
     expect(within(pager).queryByRole("combobox")).not.toBeInTheDocument();
     await userEvent.click(within(pager).getByRole("button", { name: "Next page" }));
-    expect(replace).toHaveBeenCalledWith(expect.stringContaining("ppage=2"), { scroll: false });
+    expect(window.location.search).toContain("ppage=2");
   });
 
   it("shows totals, never zeros for a collection with no pieces, and every product", async () => {
@@ -290,7 +289,7 @@ describe("Demand", () => {
     stubApi(demandRoutes);
     show(<DemandView />);
     await userEvent.click(await screen.findByRole("button", { name: "6 months" }));
-    expect(replace).toHaveBeenCalledWith(expect.stringMatching(/^\/visitors\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/), { scroll: false });
+    expect(window.location.pathname + window.location.search).toMatch(/^\/visitors\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/);
   });
 
   it("starts every ranked list on its first page when the days change", async () => {
@@ -298,8 +297,7 @@ describe("Demand", () => {
     stubApi(demandRoutes);
     show(<DemandView />);
     await userEvent.click(await screen.findByRole("button", { name: "Month" }));
-    expect(replace).toHaveBeenLastCalledWith(expect.stringMatching(/^\/visitors\?from=[^&]+&to=[^&]+$/), { scroll: false });
-    window.history.replaceState(null, "", "/visitors");
+    expect(window.location.pathname + window.location.search).toMatch(/^\/visitors\?from=[^&]+&to=[^&]+$/);
   });
 
   it("shows the server's message for a range over 6 months", async () => {
@@ -326,24 +324,6 @@ describe("Demand", () => {
     const table = await screen.findByRole("table", { name: "Audience by hour" });
     expect(within(table).getByText("7 PM")).toBeInTheDocument();
     expect(within(table).getByText("Ranch Hat")).toBeInTheDocument();
-  });
-});
-
-describe("Dashboard today cards", () => {
-  it("shows the four store cards from today", async () => {
-    stubApi([(url) => (url.includes("/v1/analytics/today") ? [200, { live: 3, visitors: 40, joins: 2, top_product: { slug: "ranch-hat", name: "Ranch Hat", visits: 12 } }] : undefined)]);
-    show(<TodayCards />);
-    expect(await screen.findByText("Ranch Hat")).toBeInTheDocument();
-    expect(screen.getByText("12 visits")).toBeInTheDocument();
-    expect(screen.getByText("Live now")).toBeInTheDocument();
-    expect(screen.getByText("40")).toBeInTheDocument();
-    expect(screen.getByText("List joins today")).toBeInTheDocument();
-  });
-
-  it("says plainly when no product was opened", async () => {
-    stubApi([(url) => (url.includes("/v1/analytics/today") ? [200, { live: 0, visitors: 0, joins: 0, top_product: null }] : undefined)]);
-    show(<TodayCards />);
-    expect(await screen.findByText("No product opened yet")).toBeInTheDocument();
   });
 });
 
@@ -407,17 +387,5 @@ describe("Charts", () => {
     ]);
     show(<VisitorsView />);
     expect(await screen.findAllByText("No visits in these days.")).toHaveLength(2);
-  });
-
-  it("draws the last 7 days on the dashboard with visits and list joins", async () => {
-    const { calls } = stubApi([(url) => (url.includes("/v1/analytics/days?") ? [200, days(7)] : undefined)]);
-    show(<WeekChart />);
-    const chart = await screen.findByRole("figure", { name: "Visits and list joins over the last 7 days" });
-    expect(within(chart).getByText("Joined a list")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open Demand" })).toHaveAttribute("href", "/demand");
-    const asked = calls.find((c) => c.url.includes("/v1/analytics/days?"));
-    const params = new URL(asked!.url, "http://x").searchParams;
-    const span = (Date.parse(params.get("to")!) - Date.parse(params.get("from")!)) / 86_400_000;
-    expect(span).toBe(6);
   });
 });

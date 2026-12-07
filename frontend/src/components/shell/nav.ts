@@ -63,8 +63,8 @@ export type NavItem = {
   parts?: NavPart[];
 };
 
-/** One card inside a page: its heading and the id of its section (the page scrolls to #id). */
-export type NavPart = { title: string; id: string; keywords?: string[] };
+/** One card inside a page: its heading and the id of its section (the page scrolls to #id), and the permission its card needs. */
+export type NavPart = { title: string; id: string; keywords?: string[]; permission?: Permission };
 
 export type NavGroup = { label: string; items: NavItem[] };
 
@@ -73,7 +73,21 @@ export const NAV: NavGroup[] = [
   {
     label: "Overview",
     items: [
-      { title: "Dashboard", icon: LayoutDashboard, href: "/", permission: "dashboard.view" },
+      {
+        title: "Dashboard",
+        icon: LayoutDashboard,
+        href: "/",
+        permission: "dashboard.view",
+        // The page's cards (D6), each with the permission its card needs; Team activity is found from the page itself.
+        parts: [
+          { title: "Needs you", id: "needs-you", keywords: ["to do", "waiting", "late"] },
+          { title: "Sales", id: "sales", keywords: ["money", "orders", "margin", "average order"], permission: "orders.view" },
+          { title: "Store", id: "store", keywords: ["live", "visits", "funnel", "list joins", "accounts"], permission: "analytics.view" },
+          { title: "Visits", id: "visits", keywords: ["hours", "sources", "busiest"], permission: "analytics.view" },
+          { title: "Stock and batches", id: "stock-and-batches", keywords: ["batches", "running low", "purchase orders", "barcodes"], permission: "batches.view" },
+          { title: "System", id: "system", keywords: ["health", "jobs", "backups", "services"] },
+        ],
+      },
       // The team board (Phase 12e): who is doing what.
       { title: "Board", icon: SquareKanban, href: "/board", permission: "board.view", keywords: ["tasks", "to do", "team"] },
     ],
