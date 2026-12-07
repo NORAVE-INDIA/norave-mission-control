@@ -28,12 +28,14 @@ type State struct {
 	Orders int    `json:"orders"`
 }
 
-// Orders is the range's paid orders and pieces, where they went, and what waits to be packed now.
+// Orders is the range's paid orders and pieces, what shoppers paid for them (money.view only, nil for the others),
+// where they went, and what waits to be packed now.
 type Orders struct {
-	Paid   int     `json:"paid"`
-	Pieces int     `json:"pieces"`
-	ToPack int     `json:"to_pack"`
-	States []State `json:"states"`
+	Paid      int     `json:"paid"`
+	Pieces    int     `json:"pieces"`
+	PaidPaise *int64  `json:"paid_paise"` // at checkout, before refunds, real orders only: the order tiles' Money in
+	ToPack    int     `json:"to_pack"`
+	States    []State `json:"states"`
 }
 
 // Day is one day's sales and what was left after the pieces.
@@ -114,6 +116,9 @@ func (s *Service) Overview(ctx context.Context, p *auth.Principal, from, to stri
 			return Overview{}, fmt.Errorf("read where the orders went: %w", err)
 		}
 		out.Orders = &Orders{Paid: int(o.Paid), Pieces: int(o.Pieces), ToPack: int(o.ToPack), States: make([]State, 0, len(states))}
+		if p.May(auth.PermMoneyView) {
+			out.Orders.PaidPaise = &o.PaidPaise
+		}
 		for _, st := range states {
 			name := gst.StateName(st.StateCode)
 			if name == "" {
