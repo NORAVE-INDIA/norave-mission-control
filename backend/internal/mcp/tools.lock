@@ -3,6 +3,7 @@ add_complaint_note: id,text
 add_order_note: body,id
 adjust_stock: mode,product_id,quantity,reason,variant_id
 amazon_check: part
+analytics: view
 answer_complaint: action,id,text
 archive: id,kind,version
 assign_barcode: product_id
@@ -16,6 +17,7 @@ close_batch: id,version
 correct_tracking: courier,id,reason,tracking,version
 count_stock: items
 create_product: name,sku_prefix
+dashboard: 
 delete: id,kind
 discard_changes: id,kind
 discard_site_draft: 
@@ -40,6 +42,7 @@ get_share_links:
 get_site: part
 get_size_charts: 
 get_sub_brands: 
+get_visit: id
 hold_order: id,reason
 how_to_in_mission_control: task
 keep_order: id
