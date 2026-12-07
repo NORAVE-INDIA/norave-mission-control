@@ -92,8 +92,10 @@ var updateTrendingCard = Card{
 		"heading":     text("rail: the rail's heading.", 400),
 		"style":       map[string]any{"type": "string", "enum": []string{"hanging", "clothing"}, "description": "style: the hanging rail or the clothing rail."},
 	}),
-	Covers:  []string{"GET /trending", "GET /products/{id}", "PUT /trending/products", "DELETE /trending/products/{id}", "PUT /trending/rail", "PUT /trending/style"},
-	Preview: func(ctx context.Context, s *Server, args map[string]any) (string, error) { return words(trendingStep(ctx, s, args, false)) },
+	Covers: []string{"GET /trending", "GET /products/{id}", "PUT /trending/products", "DELETE /trending/products/{id}", "PUT /trending/rail", "PUT /trending/style"},
+	Preview: func(ctx context.Context, s *Server, args map[string]any) (string, error) {
+		return words(trendingStep(ctx, s, args, false))
+	},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
 		return trendingStep(ctx, s, args, true)
 	},
@@ -180,8 +182,10 @@ var updateClothingRailCard = Card{
 		"side":        text("pictures: the side cut-out's photo id.", 40),
 		"show":        map[string]any{"type": "string", "enum": []string{"pictures", "model"}, "description": "show: its pictures or its 3D model."},
 	}),
-	Covers:  []string{"GET /trending", "GET /products/{id}", "PUT /clothing-rail/products", "DELETE /clothing-rail/products/{id}", "PUT /clothing-rail/products/{id}/pictures", "PUT /clothing-rail/products/{id}/show"},
-	Preview: func(ctx context.Context, s *Server, args map[string]any) (string, error) { return words(clothingStep(ctx, s, args, false)) },
+	Covers: []string{"GET /trending", "GET /products/{id}", "PUT /clothing-rail/products", "DELETE /clothing-rail/products/{id}", "PUT /clothing-rail/products/{id}/pictures", "PUT /clothing-rail/products/{id}/show"},
+	Preview: func(ctx context.Context, s *Server, args map[string]any) (string, error) {
+		return words(clothingStep(ctx, s, args, false))
+	},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
 		return clothingStep(ctx, s, args, true)
 	},
