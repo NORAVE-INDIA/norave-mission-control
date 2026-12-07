@@ -28,8 +28,9 @@ export function BatchStateBadge({ state, className }: { state: BatchState; class
 }
 
 /** How many are reserved, on a thin bar with the go ahead mark, and in words. */
-export function ReservedBar({ batch: b, className }: { batch: Pick<Batch, "held" | "pieces" | "go_ahead">; className?: string }) {
-  const still = useReducedMotion();
+/** `still` draws the bar at once, for long lists where every bar growing together is noise. */
+export function ReservedBar({ batch: b, className, still: quiet }: { batch: Pick<Batch, "held" | "pieces" | "go_ahead">; className?: string; still?: boolean }) {
+  const still = useReducedMotion() || quiet;
   const filled = b.pieces > 0 ? Math.min(1, b.held / b.pieces) : 0;
   return (
     <div className={cn("flex min-w-32 flex-col gap-1.5", className)}>

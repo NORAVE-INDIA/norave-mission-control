@@ -50,8 +50,9 @@ export function StockCard() {
           {moving && moving.length > SHOWN ? (
             <MorePanel title="Stock and batches" href="/batches" openLabel="Open Batches">
               <ul className="grid divide-y divide-border">
+                {/* Every moving batch can be a long list, so these bars draw at once instead of all growing together. */}
                 {moving.map((b) => (
-                  <BatchRow key={b.id} batch={b} />
+                  <BatchRow key={b.id} batch={b} still />
                 ))}
               </ul>
             </MorePanel>
@@ -84,7 +85,9 @@ export function StockCard() {
         <BatchRowsSkeleton />
       )}
       {moving && moving.length > SHOWN ? (
-        <p className="text-xs text-muted-foreground">{countText(moving.length - SHOWN)} more under More.</p>
+        <p className="text-xs text-muted-foreground">
+          {SHOWN} of {moving.length} shown. More, at the top of this card, lists every one.
+        </p>
       ) : null}
       {purchases || catalog ? (
         <div className="mt-1 grid grid-cols-2 gap-4 border-t border-border pt-4 sm:grid-cols-3">
@@ -109,7 +112,7 @@ export function StockCard() {
   );
 }
 
-const BatchRow = memo(function BatchRow({ batch: b }: { batch: Batch }) {
+const BatchRow = memo(function BatchRow({ batch: b, still }: { batch: Batch; still?: boolean }) {
   return (
     <li>
       <Link
@@ -127,7 +130,7 @@ const BatchRow = memo(function BatchRow({ batch: b }: { batch: Batch }) {
           <DispatchClock batch={b} />
         </span>
         {/* The bar takes the whole width under the name, so it never crowds the dates in a half width card. */}
-        <ReservedBar batch={b} className="col-span-2" />
+        <ReservedBar batch={b} still={still} className="col-span-2" />
       </Link>
     </li>
   );
