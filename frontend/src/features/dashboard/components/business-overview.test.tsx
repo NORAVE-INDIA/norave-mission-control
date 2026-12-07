@@ -11,7 +11,7 @@ let granted: string[] = [];
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 
-const orders = { paid: 4, pieces: 6, to_pack: 2, states: [] };
+const orders = { paid: 4, pieces: 6, states: [] };
 const money = { sales_paise: 500000, cm1_paise: 200000, cm2_paise: 0, cm2_sales_paise: 0, fee_unknown: 0, unknown_cost: 0, lines: 3, days: [], products: [] };
 const today = { orders: 1, money_paise: null, month_paise: null, to_pack: 2, oldest_wait_days: 0, late: 0, on_road_long: 0, road_days: 7, refunds: 2, refunds_paise: null };
 
