@@ -46,31 +46,42 @@ export function overviewDays(key: RangeKey, now: Date): { from: string; to: stri
   return { from: iso(new Date(y, m, now.getDate() - Number(key) + 1)), to: iso(now) };
 }
 
+// A rupee amount in lakhs is wider than half the Sales card, or a third of it below 1280, so money tiles take the full row until then.
+const WIDE = "col-span-2 grid grid-cols-1 xl:col-span-1";
+
 /** The Sales card's numbers: the counts for everyone who sees orders, and for money roles what shoppers paid, what was
  * invoiced and what was left after the pieces, each saying how it is counted. */
 function Tiles({ o }: { o: Overview }) {
   const m = o.money;
   const paid = o.orders?.paid_paise ?? null;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
       {o.orders ? (
         <>
           <KpiTile href="/orders" label="Paid orders" icon={ShoppingBag} value={countText(o.orders.paid)} hint="Paid in these days" />
           <KpiTile href="/orders" label="Pieces sold" icon={Package} value={countText(o.orders.pieces)} hint="In those orders" />
         </>
       ) : null}
-      {paid !== null ? <KpiTile href="/payouts" label="Paid by shoppers" icon={IndianRupee} value={formatPaise(paid)} hint="At checkout, before refunds, real orders only" /> : null}
+      {paid !== null ? (
+        <div className={WIDE}>
+          <KpiTile href="/payouts" label="Paid by shoppers" icon={IndianRupee} value={formatPaise(paid)} hint="At checkout, before refunds, real orders only" />
+        </div>
+      ) : null}
       {m ? (
         <>
-          <KpiTile href="/profit" label="Invoiced sales" icon={Coins} value={m.lines > 0 ? formatPaise(m.sales_paise) : null} emptyText="Nothing invoiced" hint="Before GST, counted when packed" />
-          <KpiTile
-            href="/margin"
-            label="After the pieces"
-            icon={TrendingUp}
-            value={m.lines > 0 ? formatPaise(m.cm1_paise) : null}
-            emptyText="Nothing invoiced"
-            hint={m.lines > 0 ? `${percent(m.cm1_paise, m.sales_paise)} of invoiced sales${m.unknown_cost > 0 ? `, ${m.unknown_cost} without a cost` : ""}` : undefined}
-          />
+          <div className={WIDE}>
+            <KpiTile href="/profit" label="Invoiced sales" icon={Coins} value={m.lines > 0 ? formatPaise(m.sales_paise) : null} emptyText="Nothing invoiced" hint="Before GST, counted when packed" />
+          </div>
+          <div className={WIDE}>
+            <KpiTile
+              href="/margin"
+              label="After the pieces"
+              icon={TrendingUp}
+              value={m.lines > 0 ? formatPaise(m.cm1_paise) : null}
+              emptyText="Nothing invoiced"
+              hint={m.lines > 0 ? `${percent(m.cm1_paise, m.sales_paise)} of invoiced sales${m.unknown_cost > 0 ? `, ${m.unknown_cost} without a cost` : ""}` : undefined}
+            />
+          </div>
         </>
       ) : null}
     </div>
@@ -153,9 +164,11 @@ function Section({ title, children, className }: { title: string; children: Reac
 
 function OverviewSkeleton({ tiles }: { tiles: number }) {
   return (
-    <div role="status" aria-busy aria-label="Loading sales" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+    <div role="status" aria-busy aria-label="Loading sales" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
       {Array.from({ length: tiles }, (_, i) => (
-        <KpiTileSkeleton key={i} />
+        <div key={i} className={i >= 2 ? WIDE : undefined}>
+          <KpiTileSkeleton />
+        </div>
       ))}
     </div>
   );
