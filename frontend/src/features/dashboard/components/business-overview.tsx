@@ -143,10 +143,10 @@ function SalesChart({ m }: { m: NonNullable<Overview["money"]> }) {
 /** Sales' More (D6), for money roles: the average order, pieces per order and what each product left after its pieces. */
 function SalesMore({ o, range }: { o: Overview; range: RangeKey }) {
   const router = useRouter();
-  const { can } = useSession();
   const paid = o.orders?.paid ?? 0;
+  // The server sends money only to people who may see costs too, so it decides the margin list.
   const m = o.money;
-  const costs = can("costs.view") && m && m.products.length > 0;
+  const costs = m && m.products.length > 0;
   return (
     <>
       <dl className="grid grid-cols-2 gap-4">
