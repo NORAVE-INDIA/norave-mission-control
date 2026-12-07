@@ -194,7 +194,7 @@ export function BusinessOverview() {
         {can("orders.view") ? <Refunds /> : null}
       </Section>
       <div className={cn("grid items-start gap-4 lg:grid-cols-2", (overview.isFetching || overview.isPlaceholderData) && "opacity-80")}>
-        <PiecesCard sold={o?.money ? o.money.products : null} from={from} to={to} />
+        <PiecesCard sold={o ? (o.money?.products ?? null) : overview.isError ? null : undefined} from={from} to={to} />
         {o?.orders && o.orders.states.length > 0 ? (
           <Section title="Where orders went">
             <BarList

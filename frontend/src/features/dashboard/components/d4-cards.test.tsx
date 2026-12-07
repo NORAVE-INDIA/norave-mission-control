@@ -62,6 +62,15 @@ describe("Pieces (D4)", () => {
     expect(push).toHaveBeenCalledWith("/products/p2");
   });
 
+  it("waits for the overview instead of showing Wanted first and then jumping to Sold", () => {
+    granted = ["analytics.view", "catalog.view"];
+    const { calls } = stubApi([(u) => (u.includes("/v1/analytics/demand?") ? [200, demand] : undefined)]);
+    show(<PiecesCard sold={undefined} from="2026-12-01" to="2026-12-08" />);
+    expect(screen.getByText("Products")).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
   it("shows only Wanted, with no switch, to people without money", async () => {
     granted = ["analytics.view"];
     stubApi([(u) => (u.includes("/v1/analytics/demand?") ? [200, demand] : undefined)]);

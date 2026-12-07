@@ -103,7 +103,7 @@ type DaypartHeatmapProps = {
  * Corbel's "Visits by time" (21st.dev, codeandchill), rebuilt on the house shades with square cells and no motion per cell.
  */
 export function DaypartHeatmap({ rows, parts, unit, label, className }: DaypartHeatmapProps) {
-  if (!rows) return <HourHeatmapSkeleton className={className} />;
+  if (!rows) return <DaypartHeatmapSkeleton parts={parts.length} className={className} />;
   const max = rows.reduce((m, r) => r.reduce((n, v) => Math.max(n, v), m), 0);
   return (
     <div className={cn("grid gap-3", className)}>
@@ -133,6 +133,25 @@ export function DaypartHeatmap({ rows, parts, unit, label, className }: DaypartH
         ))}
         <span>{max.toLocaleString("en-IN")}</span>
       </div>
+    </div>
+  );
+}
+
+/** The part names' widths while they load: fixed, as the name column sizes to its content. */
+const PART_W = ["w-9", "w-14", "w-16", "w-12"] as const;
+
+/** The parts of the day grid while it loads: one row per part of 7 cells, the size of the real ones. */
+export function DaypartHeatmapSkeleton({ parts, className }: { parts: number; className?: string }) {
+  return (
+    <div aria-busy aria-label="Loading" className={cn("grid grid-cols-[auto_repeat(7,minmax(0,1fr))] items-center gap-1 sm:gap-1.5", className)}>
+      {Array.from({ length: parts }, (_, p) => (
+        <div key={p} className="contents">
+          <Skeleton className={cn("mr-2 h-3", PART_W[p % PART_W.length])} />
+          {DAYS.map((d) => (
+            <Skeleton key={d} className="h-7 min-w-0 sm:h-8" />
+          ))}
+        </div>
+      ))}
     </div>
   );
 }

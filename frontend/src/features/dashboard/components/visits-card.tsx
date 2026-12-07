@@ -13,10 +13,14 @@ import { ShareDonut } from "@/features/visits/components/charts/share-donut";
 import { busiestPart, DAYPARTS, daypartRows, heatRows } from "@/features/visits/lib/charts";
 import { countOf } from "@/features/visits/lib/demand";
 import { sourceLabel } from "@/features/visits/lib/visits";
+import { cn } from "@/lib/utils";
 
 import { Section } from "./section";
 
 type View = "days" | "hours" | "sources";
+
+/** The earlier days' numbers stay while new ones load, so they dim like the Sales card's. */
+const DIM = "opacity-80 transition-opacity";
 
 const VIEWS = [
   { value: "days", label: "Days", icon: ChartColumn },
@@ -48,7 +52,7 @@ export function VisitsCard({ from, to }: { from: string; to: string }) {
 function Days({ from, to }: { from: string; to: string }) {
   const days = useDays(from, to);
   if (days.error && !days.data) return <p className="text-sm text-danger">Visits could not load just now.</p>;
-  return <DaysChart days={days.data?.days} series={["visits", "joins"]} label="Visits and list joins per day" />;
+  return <DaysChart days={days.data?.days} series={["visits", "joins"]} label="Visits and list joins per day" className={cn(days.isPlaceholderData && DIM)} />;
 }
 
 function Hours({ from, to }: { from: string; to: string }) {
@@ -57,7 +61,7 @@ function Hours({ from, to }: { from: string; to: string }) {
   const peak = parts ? busiestPart(parts) : null;
   if (heat.error && !heat.data) return <p className="text-sm text-danger">Visits could not load just now.</p>;
   return (
-    <div className="grid gap-3">
+    <div className={cn("grid gap-3", heat.isPlaceholderData && DIM)}>
       <p className="text-sm text-muted-foreground">
         {peak
           ? `Most visits on ${DAY_NAMES[peak.day]} ${DAYPARTS[peak.part].name.toLowerCase()}s, ${keepTimes(DAYPARTS[peak.part].hours)}: ${countOf(peak.visits, "visit", "visits")}.`
@@ -77,5 +81,5 @@ function Sources({ from, to }: { from: string; to: string }) {
   const sources = useAudience(from, to, "source");
   const rows = useMemo(() => sources.data?.rows.map((r) => ({ key: r.key, label: r.label || sourceLabel(r.key), value: r.visits })), [sources.data]);
   if (sources.error && !sources.data) return <p className="text-sm text-danger">Visits could not load just now.</p>;
-  return <ShareDonut rows={rows} total="Visits" label="Visits by source" empty="No visits in these days." />;
+  return <ShareDonut rows={rows} total="Visits" label="Visits by source" empty="No visits in these days." className={cn(sources.isPlaceholderData && DIM)} />;
 }

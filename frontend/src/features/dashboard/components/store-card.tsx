@@ -26,14 +26,15 @@ export function StoreCard({ from, to }: { from: string; to: string }) {
   const allowed = can("analytics.view");
   const today = useToday(allowed);
   const days = useDays(from, to, allowed);
-  const funnel = useFunnel(from, to);
+  const funnel = useFunnel(from, to, allowed);
   const totals = useMemo(
     () => days.data?.days.reduce((t, d) => ({ visits: t.visits + d.visits, joins: t.joins + d.joins }), { visits: 0, joins: 0 }),
     [days.data],
   );
   if (!allowed) return null;
   return (
-    <Section title="Store">
+    // Older days' numbers stay on screen while new ones load, so they dim like the Sales card's.
+    <Section title="Store" className={cn("transition-opacity", (days.isPlaceholderData || funnel.isPlaceholderData) && "opacity-80")}>
       <div className="grid grid-cols-3 gap-4">
         <Link href="/live" className={STAT}>
           <span className={cn(LABEL, "flex items-center gap-1.5")}>

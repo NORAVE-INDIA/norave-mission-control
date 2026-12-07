@@ -10,6 +10,7 @@ import { useSession } from "@/features/auth/components/session-provider";
 import { useDemand } from "@/features/visits/api/hooks";
 import { countText, rankProducts } from "@/features/visits/lib/demand";
 import { formatPaise } from "@/lib/money";
+import { cn } from "@/lib/utils";
 
 import { Section } from "./section";
 
@@ -25,22 +26,30 @@ const VIEWS = [
 const WANTED_LIMIT = 8;
 
 /**
- * Pieces (D4): Sold, invoiced sales by product for money roles, and Wanted, the products shoppers put in a bag or
- * joined the list of, for everyone who may look at visits. Each bar opens what it counts.
+ * Products (D4): Sold, invoiced sales by product for money roles, and Wanted, the products shoppers put in a bag or
+ * joined the list of, for everyone who may look at visits. Each bar opens what it counts. `sold` is undefined while the
+ * overview loads, so the card waits instead of showing Wanted first, and null when the person sees no money.
  */
-export function PiecesCard({ sold, from, to }: { sold: Sold | null; from: string; to: string }) {
+export function PiecesCard({ sold, from, to }: { sold: Sold | null | undefined; from: string; to: string }) {
   const { can } = useSession();
   const router = useRouter();
   const wantedAllowed = can("analytics.view");
   const [picked, setPicked] = useState<View>("sold");
   const view: View = sold && sold.length > 0 ? (wantedAllowed ? picked : "sold") : "wanted";
+  if (sold === undefined) {
+    return (
+      <Section title="Products">
+        <BarListSkeleton className="md:grid-cols-1" />
+      </Section>
+    );
+  }
   if (view === "wanted" && !wantedAllowed) return null;
   return (
     <Section
-      title="Pieces"
+      title="Products"
       action={
         sold && sold.length > 0 && wantedAllowed ? (
-          <ChoiceToggle label="Pieces to show" options={VIEWS} value={view} onChange={setPicked} itemClassName="min-h-9 px-3 py-1.5" />
+          <ChoiceToggle label="Products to show" options={VIEWS} value={view} onChange={setPicked} itemClassName="min-h-9 px-3 py-1.5" />
         ) : null
       }
     >
@@ -65,13 +74,14 @@ function Wanted({ from, to, open }: { from: string; to: string; open: (id: strin
     [demand.data],
   );
   if (!rows) {
-    return demand.error ? <p className="text-sm text-danger">Wanted could not load just now.</p> : <BarListSkeleton />;
+    return demand.error ? <p className="text-sm text-danger">Wanted could not load just now.</p> : <BarListSkeleton className="md:grid-cols-1" />;
   }
+  const dim = demand.isPlaceholderData && "opacity-80 transition-opacity";
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">Nobody put a piece in the bag or joined its list in these days.</p>;
   return (
     <BarList
       label="Products put in a bag or on a list"
-      className="md:grid-cols-1"
+      className={cn("md:grid-cols-1", dim)}
       items={rows.map((p) => ({ key: p.id, label: p.name, value: p.wanted, valueText: `${countText(p.wanted)} wanted it` }))}
       onSelect={open}
     />
