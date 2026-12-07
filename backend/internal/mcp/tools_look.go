@@ -45,6 +45,8 @@ func allCards() []Card {
 		moneyReportCard, checkPayoutsCard, markPayoutReviewedCard, getCostsCard, setCostCard,
 		getExpensesCard, saveExpenseCard, markInputCreditCard, uploadBillCard, finishBillCard, readBillCard, getPartnersCard,
 		saveRecurringExpenseCard, setRecurringStateCard, saveSettlementCard, deleteExpenseCard,
+		getVendorsCard, saveVendorCard, vendorFromLeadCard, uploadLicenceFileCard, saveLicenceCard, removeLicenceCard,
+		getPurchaseOrdersCard, savePurchaseOrderCard, setPurchaseOrderStateCard, receivePurchaseOrderCard,
 		publishCard, unpublishCard, archiveCard, unarchiveCard, discardChangesCard, deleteCard, restoreDeletedCard,
 	}
 }

@@ -19,6 +19,18 @@ import (
 // errChangedSince refuses a change to a record someone saved after the person read it.
 var errChangedSince = plainError("Someone saved this since it was read; read it again and ask the person about the change as it now stands.")
 
+// versionOf reads the version the person read, refused when missing or when someone saved since.
+func versionOf(args map[string]any, now int, read string) (int, error) {
+	v, ok := intArg(args, "version")
+	if !ok {
+		return 0, plainError("Send version, the one " + read + " gave, so a change made since is not overwritten.")
+	}
+	if v != now {
+		return 0, errChangedSince
+	}
+	return v, nil
+}
+
 // recurringNow is one recurring cost as the list shows it, kept whole to lay a change over.
 type recurringNow struct {
 	raw        json.RawMessage
@@ -95,14 +107,9 @@ func recurringForm(ctx context.Context, s *Server, args map[string]any) (string,
 			return "", now, expenses.RecurringInput{}, err
 		}
 		maps.Copy(merged, fields)
-		v, ok := intArg(args, "version")
-		if !ok {
-			return "", now, expenses.RecurringInput{}, plainError("Send version, the one get_expenses recurring gave, so a change made since is not overwritten.")
+		if merged["version"], err = versionOf(args, now.Version, "get_expenses recurring"); err != nil {
+			return "", now, expenses.RecurringInput{}, err
 		}
-		if v != now.Version {
-			return "", now, expenses.RecurringInput{}, errChangedSince
-		}
-		merged["version"] = v
 	}
 	in, err := strictForm[expenses.RecurringInput](merged, "recurring cost form")
 	return id, now, in, err
@@ -176,8 +183,8 @@ var setRecurringStateCard = Card{
 		if err != nil {
 			return "", err
 		}
-		if v, _ := intArg(args, "version"); v != now.Version {
-			return "", errChangedSince
+		if _, err := versionOf(args, now.Version, "get_expenses recurring"); err != nil {
+			return "", err
 		}
 		return strings.ToUpper(action[:1]) + action[1:] + " " + now.what() + ": " + effect, nil
 	},
