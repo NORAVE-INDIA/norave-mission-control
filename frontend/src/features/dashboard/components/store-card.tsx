@@ -33,7 +33,7 @@ export function StoreCard({ from, to }: { from: string; to: string }) {
   return (
     // Older days' numbers stay on screen while new ones load, so they dim like the Sales card's.
     <Section title="Store" className={cn("transition-opacity", (days.isPlaceholderData || funnel.isPlaceholderData) && "opacity-80")}>
-      <div className={cn("grid grid-cols-2 gap-4", people ? "sm:grid-cols-4" : "sm:grid-cols-3")}>
+      <div className={cn("grid gap-4", people ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")}>
         <Stat
           href="/live"
           label={

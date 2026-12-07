@@ -19,19 +19,26 @@ type Parts = {
   status?: SystemStatus;
   statusFailed: boolean;
   services?: ServicesReport;
+  servicesFailed?: boolean;
   jobs?: JobsReport;
+  jobsFailed?: boolean;
   outbox?: { dead: number; needs_attention: boolean };
+  outboxFailed?: boolean;
 };
 
-/** What needs a look, by name, from the server, the database, outside services, the worker's jobs and store updates. */
-export function needsLook({ status, statusFailed, services, jobs, outbox }: Parts): string[] {
+/**
+ * What needs a look, by name, from the server, the database, outside services, the worker's jobs and store updates. A
+ * check that could not be read needs a look too: a missing answer is never "All fine".
+ */
+export function needsLook({ status, statusFailed, services, servicesFailed, jobs, jobsFailed, outbox, outboxFailed }: Parts): string[] {
   const out: string[] = [];
   if (statusFailed) out.push("The server");
   else if (status?.database === "unreachable") out.push("The database");
+  if (servicesFailed) out.push("Outside services");
   for (const s of services?.services ?? []) if (s.state === "problem") out.push(s.name);
-  if (jobs?.stopped_since) out.push("Scheduled jobs");
+  if (jobsFailed || jobs?.stopped_since) out.push("Scheduled jobs");
   for (const j of jobs?.jobs ?? []) if (j.last_outcome === "failed") out.push(j.title);
-  if (outbox && (outbox.needs_attention || outbox.dead > 0)) out.push("Store updates");
+  if (outboxFailed || (outbox && (outbox.needs_attention || outbox.dead > 0))) out.push("Store updates");
   return out;
 }
 
@@ -42,12 +49,22 @@ export function needsLook({ status, statusFailed, services, jobs, outbox }: Part
 export function SystemLine() {
   const [open, setOpen] = useState(false);
   const panel = useId();
-  const status = useSystemStatus();
+  // The other checks are asked again every five minutes, so the database is too; the page keeps Neon awake anyway.
+  const status = useSystemStatus(5 * 60_000);
   const services = useServices();
   const jobs = useJobs();
   const outbox = useOutboxSummary();
   const loading = status.isPending || services.isPending || jobs.isPending || outbox.isPending;
-  const look = needsLook({ status: status.data, statusFailed: !!status.error, services: services.data, jobs: jobs.data, outbox: outbox.data });
+  const look = needsLook({
+    status: status.data,
+    statusFailed: !!status.error,
+    services: services.data,
+    servicesFailed: !!services.error,
+    jobs: jobs.data,
+    jobsFailed: !!jobs.error,
+    outbox: outbox.data,
+    outboxFailed: !!outbox.error,
+  });
   const fine = look.length === 0;
   return (
     <section aria-label="System" className="border border-border">

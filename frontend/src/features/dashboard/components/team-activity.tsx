@@ -16,11 +16,14 @@ import { Section } from "./section";
 
 /** The most changes the card lists. */
 const SHOWN = 8;
-// shortcut: reads the newest 100 entries and keeps the changes, so a run of over 92 sign-ins in a row shows fewer
-// than 8; add a "changes only" filter to the audit route if that ever happens.
+// shortcut: reads the newest 100 entries and keeps the team's doings, so over 92 sign-ins and tool reads in a row show
+// fewer than 8; add a "changes only" filter to the audit route if that ever happens.
 const LATEST = { ...DEFAULT_FILTERS, size: 100 } as const;
-/** Entries that are not a change to anything: signing in and out, and an app reading through a tool. */
-const NOT_CHANGES = new Set(["session", "mcp_tool"]);
+/**
+ * Entries that are not the team doing something: signing in and out, an app reading through a tool, and the yes to an
+ * app's step (the step itself is logged as its own change). Downloads stay: an owner wants to see who took what.
+ */
+const NOT_CHANGES = new Set(["session", "mcp_tool", "mcp_approval"]);
 
 /** The page each kind of record is changed on; one record opens itself where its page can. Anything else opens the log. */
 const RECORD: Record<string, (id: string) => string> = {
@@ -87,7 +90,7 @@ export function TeamActivity() {
     >
       {changes ? (
         changes.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No changes yet.</p>
+          <p className="text-sm text-muted-foreground">Nothing done by the team yet.</p>
         ) : (
           <ul className="grid divide-y divide-border">
             {changes.map((i) => (

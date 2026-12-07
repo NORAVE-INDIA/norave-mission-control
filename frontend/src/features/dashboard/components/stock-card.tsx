@@ -20,6 +20,9 @@ const MOVING: readonly BatchState[] = ["open", "closed", "being_made", "ready"];
 /** The most batches the card draws; the rest are one tap away on Batches. */
 const SHOWN = 4;
 const ON_THE_WAY = { state: "ordered", q: "", page: 1, size: 10 } as const;
+// shortcut: the newest 100 batches, moving ones first (planned among them), so past 100 planned or moving batches
+// some moving ones go unlisted; add a moving only filter to the batches route if NORAVÉ ever runs that many.
+const BATCH_PAGE = 100;
 
 /**
  * Stock and batches (D5): what is happening to supply right now, whatever days are picked above. The moving batches
@@ -30,7 +33,7 @@ export function StockCard() {
   const { can } = useSession();
   const purchases = can("purchases.view");
   const catalog = can("catalog.view");
-  const batches = useBatches();
+  const batches = useBatches("", 1, BATCH_PAGE);
   const low = useRunningLow(purchases);
   const ordered = usePurchaseOrders(ON_THE_WAY, purchases);
   const barcodes = useBarcodes("tab=none&size=10", catalog);
@@ -50,7 +53,7 @@ export function StockCard() {
       {t ? (
         <p className="text-sm text-muted-foreground">
           {countText(t.open)} taking pre-orders, {countText(t.reserved)} {t.reserved === 1 ? "piece" : "pieces"} reserved
-          {t.due > 0 ? <span className="text-danger">, {countText(t.due)} due within 3 days</span> : null}
+          {t.due > 0 ? <span className="text-danger">, {countText(t.due)} due soon or late</span> : null}
         </p>
       ) : null}
       {moving ? (

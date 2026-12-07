@@ -70,7 +70,7 @@ describe("Team activity (D5)", () => {
     stubApi([
       (u) =>
         u.includes("/v1/audit?")
-          ? [200, { items: [entry("1", "session", "auth.signed_in"), entry("2", "order", "order.held", "Claude Code"), entry("3", "mcp_tool", "mcp.tool_used")], total: 3, page: 1, size: 100 }]
+          ? [200, { items: [entry("1", "session", "auth.signed_in"), entry("2", "order", "order.held", "Claude Code"), entry("3", "mcp_tool", "mcp.tool_used"), entry("4", "mcp_approval", "mcp.approval_approved")], total: 3, page: 1, size: 100 }]
           : undefined,
     ]);
     show(<TeamActivity />);
@@ -97,6 +97,8 @@ describe("System line (D5)", () => {
   it("names what needs a look, and nothing when all is fine", () => {
     expect(needsLook({ statusFailed: false })).toEqual([]);
     expect(needsLook({ statusFailed: true })).toEqual(["The server"]);
+    // A check that could not be read is never "All fine".
+    expect(needsLook({ statusFailed: false, servicesFailed: true, jobsFailed: true, outboxFailed: true })).toEqual(["Outside services", "Scheduled jobs", "Store updates"]);
     expect(
       needsLook({
         statusFailed: false,
