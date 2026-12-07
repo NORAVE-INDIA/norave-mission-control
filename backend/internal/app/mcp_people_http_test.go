@@ -144,6 +144,10 @@ func TestMCPPeopleLeadsHTTP(t *testing.T) {
 	if !strings.Contains(changed, `"status":"contacted"`) || !strings.Contains(changed, `"kind":"supplier"`) || !strings.Contains(changed, `Called, sends samples.\nSamples came.`) {
 		t.Fatalf("save_lead change keeps the kind and the notes: %s", changed)
 	}
+	for range 3 { // notes near their 2,000 letter limit, so the next long note is refused in words
+		call(pa, "save_lead", map[string]any{"id": lead, "add_note": strings.Repeat("a", 490)})
+	}
+	refused(pa, "save_lead", map[string]any{"id": lead, "add_note": strings.Repeat("b", 490)}, "pass 2,000 letters")
 	refused(pa, "save_lead", map[string]any{"id": lead, "phone": "123"}, "is not changed once it is added")
 	refused(pa, "save_lead", map[string]any{"id": lead}, "Send what to change")
 	yes(pa, "delete_lead", map[string]any{"id": lead}, "gone for good")

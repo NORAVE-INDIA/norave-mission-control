@@ -149,6 +149,11 @@ func (s *Server) bearer(next http.Handler) http.Handler {
 			httpapi.Internal(w, r, err)
 			return
 		}
+		if row.TokenUsedAt == nil {
+			if err := s.Q.MarkMCPAccessUsed(r.Context(), dbq.MarkMCPAccessUsedParams{TokenHash: auth.HashToken(raw), Now: now}); err != nil {
+				slog.WarnContext(r.Context(), "could not note an app's first use of its sign in", "error", err)
+			}
+		}
 		if err := s.Q.TouchMCPConnection(r.Context(), dbq.TouchMCPConnectionParams{ID: row.ConnectionID, Now: now, Cutoff: now.Add(-time.Minute)}); err != nil {
 			slog.WarnContext(r.Context(), "could not note when an app was last used", "error", err)
 		}

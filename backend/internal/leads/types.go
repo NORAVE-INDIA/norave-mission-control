@@ -71,6 +71,8 @@ type Patch struct {
 	Status       string `json:"status" validate:"required,oneof=new contacted replied visiting partner not_interested"`
 	Notes        string `json:"notes" validate:"max=2000"`
 	NextFollowUp string `json:"next_follow_up" validate:"omitempty,datetime=2006-01-02"`
+	// AddNote, when given, is added under the saved notes instead of Notes replacing them (the MCP's add_note).
+	AddNote string `json:"add_note" validate:"max=2000"`
 }
 
 // Summary is the count of leads in each state.

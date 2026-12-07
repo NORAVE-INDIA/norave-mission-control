@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 )
@@ -245,6 +244,7 @@ var saveLeadCard = Card{
 			Status       string `json:"status"`
 			Notes        string `json:"notes"`
 			NextFollowUp string `json:"next_follow_up"`
+			AddNote      string `json:"add_note"` // added under the notes in the row itself, so a note saved meanwhile stays
 		}
 		if err := json.Unmarshal(raw, &patch); err != nil {
 			return nil, err
@@ -256,7 +256,7 @@ var saveLeadCard = Card{
 			}
 		}
 		if note := trimmed(args, "add_note"); note != "" {
-			patch.Notes, changed = strings.TrimSpace(patch.Notes+"\n"+note), true
+			patch.AddNote, changed = note, true
 		}
 		if !changed {
 			return nil, plainError("Send what to change: kind, status, add_note or next_follow_up.")

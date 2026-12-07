@@ -31,9 +31,12 @@ SELECT id, place_id FROM ops.leads WHERE place_id = ANY(sqlc.arg(place_ids)::tex
 -- name: LeadByPhoneDigits :one
 SELECT id, name FROM ops.leads WHERE phone_digits = sqlc.arg(digits)::text LIMIT 1;
 
--- name: UpdateLead :exec
-UPDATE ops.leads SET kind = sqlc.arg(kind), status = sqlc.arg(status), notes = sqlc.arg(notes), next_follow_up = sqlc.narg(next_follow_up)::date
-WHERE id = sqlc.arg(id);
+-- name: UpdateLead :execrows
+-- add_note, when given, is added under the notes as they are in the row, so two notes saved at once both stay; no row
+-- changes when that would pass the notes' limit.
+UPDATE ops.leads SET kind = sqlc.arg(kind), status = sqlc.arg(status), next_follow_up = sqlc.narg(next_follow_up)::date,
+  notes = CASE WHEN sqlc.arg(add_note)::text = '' THEN sqlc.arg(notes)::text ELSE btrim(notes || E'\n' || sqlc.arg(add_note)::text) END
+WHERE id = sqlc.arg(id) AND (sqlc.arg(add_note)::text = '' OR length(btrim(notes || E'\n' || sqlc.arg(add_note)::text)) <= 2000);
 
 -- name: DeleteLead :exec
 DELETE FROM ops.leads WHERE id = $1;

@@ -264,10 +264,10 @@ var duplicateProductCard = Card{
 
 var updateSizesCard = Card{
 	Name: "update_sizes", Title: "Change a product's sizes", Part: "Catalog", Kind: Draft, Perm: auth.PermCatalogManage,
-	Does:    "Changes a product's sizes: make sizes and colours with their SKUs and first price, put the sizes in order, or change one size's low stock line or whether it is sold.",
+	Does:    "Changes a product's sizes: make sizes and colours with their SKUs and first price, put the sizes in order, or change one size's low stock line.",
 	When:    "Read the product with get_product first for the size ids. Later prices use schedule_price.",
 	Returns: "the sizes as saved.",
-	Rules:   "action make takes sizes (and colours); order takes ids; set takes size_id with low_stock_threshold or status.",
+	Rules:   "action make takes sizes (and colours); order takes ids; set takes size_id with low_stock_threshold. Whether a size is sold is set_size_selling, which asks first.",
 	Next:    "Offer publish once the product is ready.",
 	Screen:  "Products, open the product, Sizes.",
 	Input: object([]string{"id", "action"}, map[string]any{
@@ -281,7 +281,6 @@ var updateSizesCard = Card{
 		"ids":                 map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": 100, "description": "order: every size id in the new order."},
 		"size_id":             text("set: the size's id from get_product.", 36),
 		"low_stock_threshold": map[string]any{"type": "integer", "minimum": 0, "description": "make or set: stock at or under this shows as low."},
-		"status":              map[string]any{"type": "string", "enum": []string{"active", "archived"}, "description": "set: active sells the size, archived stops it."},
 	}),
 	Covers: []string{"POST /products/{id}/variants/generate", "PUT /products/{id}/variants/order", "PATCH /variants/{id}"},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
@@ -310,15 +309,69 @@ var updateSizesCard = Card{
 			if err != nil {
 				return nil, err
 			}
-			body := map[string]any{}
-			if hasThreshold {
-				body["low_stock_threshold"] = threshold
+			if !hasThreshold {
+				return nil, plainError("set takes low_stock_threshold; set_size_selling starts or stops selling a size.")
 			}
-			if st := argString(args, "status"); st != "" {
-				body["status"] = st
-			}
-			return s.call(ctx, http.MethodPatch, "/variants/"+sid, nil, body)
+			return s.call(ctx, http.MethodPatch, "/variants/"+sid, nil, map[string]any{"low_stock_threshold": threshold})
 		}
 		return nil, plainError("action must be make, order or set.")
+	},
+}
+
+// sizeSelling reads the product and the size whose selling changes, for set_size_selling's preview and run.
+func sizeSelling(ctx context.Context, s *Server, args map[string]any) (string, string, error) {
+	id, err := idArg(args, "id", "product")
+	if err != nil {
+		return "", "", err
+	}
+	sid, err := idArg(args, "size_id", "size")
+	if err != nil {
+		return "", "", err
+	}
+	sell, ok := args["sell"].(bool)
+	if !ok {
+		return "", "", plainError("Send sell: true to sell the size, false to stop.")
+	}
+	p, _, err := readProduct(ctx, s, id)
+	if err != nil {
+		return "", "", err
+	}
+	for _, v := range p.Variants {
+		if v.ID != sid {
+			continue
+		}
+		if sell == (v.Status == "active") {
+			return "", "", plainError("Size " + p.sizeWords([]string{sid}) + " of " + p.Name + " already is " + map[bool]string{true: "sold", false: "not sold"}[sell] + ".")
+		}
+		if sell {
+			return sid, "Sell " + p.sizeWords([]string{sid}) + " of " + p.Name + " again: shoppers can buy it as soon as the product is live.", nil
+		}
+		return sid, "Stop selling " + p.sizeWords([]string{sid}) + " of " + p.Name + ": if the product is live, shoppers can no longer buy this size, at once.", nil
+	}
+	return "", "", plainError("This size is not one of " + p.Name + "'s; get_product lists its sizes.")
+}
+
+var setSizeSellingCard = Card{
+	Name: "set_size_selling", Title: "Start or stop selling a size", Part: "Catalog", Kind: Confirm, Perm: auth.PermCatalogManage,
+	Does:    "Starts or stops selling one size of a product. On a live product it changes what shoppers can buy at once.",
+	When:    "get_product gives the size ids and whether each is sold.",
+	Returns: "the size as saved.",
+	Screen:  "Products, open the product, Sizes, the size's Sold switch.",
+	Input: object([]string{"id", "size_id", "sell"}, map[string]any{
+		"id":      productIDInput,
+		"size_id": text("The size's id from get_product.", 36),
+		"sell":    map[string]any{"type": "boolean", "description": "true sells the size, false stops it."},
+	}),
+	Covers: []string{"GET /products/{id}", "PATCH /variants/{id}"},
+	Preview: func(ctx context.Context, s *Server, args map[string]any) (string, error) {
+		_, words, err := sizeSelling(ctx, s, args)
+		return words, err
+	},
+	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
+		sid, _, err := sizeSelling(ctx, s, args)
+		if err != nil {
+			return nil, err
+		}
+		return s.call(ctx, http.MethodPatch, "/variants/"+sid, nil, map[string]any{"status": map[bool]string{true: "active", false: "archived"}[args["sell"] == true]})
 	},
 }
