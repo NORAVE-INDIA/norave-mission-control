@@ -54,10 +54,11 @@ a used refresh token comes back (it was copied).
 | Help | `whoami`, `how_to_in_mission_control`, `check_words` |
 | Search | `search` (emails masked), `whats_new` |
 | Search | `mark_news_seen` |
-| Store content | `get_site`, `site_changes`, `list_site_versions`, `save_page` and `update_site` (drafts), `site_preview_link`, `preview_email`, `send_test_email`, `publish_site`, `discard_site_draft` and `restore_version` (ask first; site or product) |
+| Store content | `get_site`, `site_changes`, `list_site_versions`, `save_page` and `update_site` (drafts), `site_preview_link`, `preview_email`, `send_test_email`, `publish_site`, `discard_site_draft` and `restore_version` (ask first; site, product or collection) |
 | Catalog (F2a) | `list_products`, `get_product` (with prices, versions, changes, looks), `get_discounts`, `get_size_charts`, `get_sub_brands`; drafts: `create_product`, `update_product`, `duplicate_product`, `update_sizes`; ask first: `schedule_price`, `end_price`, `save_discount`, `set_discount_active` (owners and admins), `save_size_chart`, `save_sub_brand` |
 | Amazon (F2a) | `amazon_check`; `run_amazon_check`, `set_amazon_sku` (audited, no shopper effect). The listings report file is uploaded on the screen |
-| Shared verbs | `publish`, `unpublish`, `archive`, `unarchive`, `discard_changes`, `delete`, `restore_deleted`, each with a `kind` and an `id`, all ask first. Kinds today: product (all), size chart and sub-brand (delete). Collections and looks join in F2b |
+| Collections and rails (F2b) | `list_collections`, `get_collection` (with versions, changes), `get_rails`, `get_looks`, `get_share_links` (openings with emails masked); drafts: `save_collection`, `set_collection_products`; ask first, live at once: `update_trending`, `update_clothing_rail`, `save_look`, `set_look_pins`, `reorder` (collections, looks, both rails), `save_share_link`, `set_share_link_active`. The clothing rail's 3D model joins with the photo tools (F2c) |
+| Shared verbs | `publish`, `unpublish`, `archive`, `unarchive`, `discard_changes`, `delete`, `restore_deleted`, each with a `kind` and an `id`, all ask first. Kinds: product and collection (all), look, size chart and sub-brand (delete) |
 
 `how_to_in_mission_control` also answers for a tool the person's role or Look only connection cannot use: its "On the screen" steps, who can, and why not (an editor asking to change a price gets the Prices steps and "Owners and admins").
 
@@ -73,7 +74,7 @@ one time `confirm_key` (`admin.mcp_confirms`: bound to the connection, the tool 
 1. `tools.lock`: a released tool is never renamed or removed and never gains a required input (`lock_test.go`).
 2. Claude Code's update stream (`subscriptions/listen`) is held by the edge Worker (`edge/src/listen.js`) on the live
    room `mcp`; the API sends one `tools` note on its first start after a release whose tools changed
-   (`admin.mcp_announced`), and the stream turns it into `notifications/tools/list_changed`. Deploy the edge and live
+   (`admin.mcp_announced`, one row per environment, since local runs and staging share the development database), and the stream turns it into `notifications/tools/list_changed`. Deploy the edge and live
    Workers when they change (`npm run deploy:staging` in `edge/` and `live/`).
 3. Every list carries `ttlMs` 10 minutes, `cacheScope` private.
 4. An app still on an older list gets one note per answer telling the person how to refresh, in Claude Code, Claude

@@ -8,36 +8,50 @@ discard_changes: id,kind
 discard_site_draft: 
 duplicate_product: id
 end_price: how,price_id
+get_collection: id
 get_discounts: 
+get_looks: 
 get_product: id
+get_rails: 
+get_share_links: 
 get_site: part
 get_size_charts: 
 get_sub_brands: 
 how_to_in_mission_control: task
+list_collections: 
 list_products: 
 list_site_versions: 
 mark_news_seen: tab
 preview_email: body,kind,subject
 publish: id,kind,version
 publish_site: 
+reorder: ids,kind
 restore_deleted: id,kind
 restore_version: kind,version
 run_amazon_check: 
+save_collection: 
 save_discount: discount
+save_look: 
 save_page: slug
+save_share_link: name
 save_size_chart: chart
 save_sub_brand: name
 schedule_price: kind,price_rupees,product_id,size_ids
 search: query
 send_test_email: body,kind,subject
 set_amazon_sku: amazon_sku,size_id
+set_collection_products: id,product_ids
 set_discount_active: active,id
+set_look_pins: id,pins
+set_share_link_active: active,id
 site_changes: 
 site_preview_link: 
 unarchive: id,kind,version
 unpublish: id,kind,version
+update_clothing_rail: action
 update_product: changes,id,version
 update_site: part,value
 update_sizes: action,id
+update_trending: action
 whats_new: 
 whoami: 

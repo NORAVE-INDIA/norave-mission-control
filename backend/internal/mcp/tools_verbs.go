@@ -41,9 +41,14 @@ func recordName(ctx context.Context, s *Server, k verbKind, id string) (string, 
 		return "", err
 	}
 	var r struct {
-		Name string `json:"name"`
+		Name  string `json:"name"`
+		Title string `json:"title"` // a look has a title
 	}
-	return r.Name, json.Unmarshal(raw, &r)
+	err = json.Unmarshal(raw, &r)
+	if r.Name == "" {
+		r.Name = r.Title
+	}
+	return r.Name, err
 }
 
 func (v verb) kindOf(args map[string]any) (verbKind, string, error) {
@@ -89,14 +94,7 @@ func (v verb) run(ctx context.Context, s *Server, args map[string]any) (any, err
 	if slug := argString(args, "slug"); slug != "" && k.tail == "/restore" {
 		body = map[string]any{"slug": slug}
 	}
-	raw, err := s.call(ctx, k.method, k.path+id+k.tail, nil, body)
-	if err != nil {
-		return nil, err
-	}
-	if len(raw) == 0 {
-		return "Done.", nil
-	}
-	return raw, nil
+	return done(s.call(ctx, k.method, k.path+id+k.tail, nil, body))
 }
 
 // verbInput is a verb's inputs; withVersion adds the version (and note) its routes need.
@@ -120,7 +118,7 @@ func verbInput(kinds []string, withVersion, withNote bool) map[string]any {
 
 func makeVerb(c Card, withVersion, withNote bool, kinds map[string]verbKind) Card {
 	names := make([]string, 0, len(kinds))
-	for _, n := range []string{"product", "size_chart", "sub_brand"} { // a steady order for the schema
+	for _, n := range []string{"product", "collection", "look", "size_chart", "sub_brand"} { // a steady order for the schema
 		if _, ok := kinds[n]; ok {
 			names = append(names, n)
 		}
@@ -133,77 +131,84 @@ func makeVerb(c Card, withVersion, withNote bool, kinds map[string]verbKind) Car
 	return c
 }
 
-func productMove(tail, effect string, version, note bool) map[string]verbKind {
-	return map[string]verbKind{"product": {path: "/products/", what: "the product", tail: tail, method: http.MethodPost, version: version, note: note, effect: effect}}
+// moves is a status move both products and collections make, through their own routes.
+func moves(tail, effect string, version, note bool) map[string]verbKind {
+	return map[string]verbKind{
+		"product":    {path: "/products/", what: "the product", tail: tail, method: http.MethodPost, version: version, note: note, effect: effect},
+		"collection": {path: "/collections/", what: "the collection", tail: tail, method: http.MethodPost, version: version, note: note, effect: effect},
+	}
 }
 
 var publishCard = makeVerb(Card{
 	Name: "publish", Title: "Publish", Part: "Catalog", Perm: auth.PermPublishRun,
-	Does:    "Publishes a product: its saved draft changes go live on the store, and a draft product appears for shoppers.",
-	When:    "Read it with get_product include changes first to see what goes live, and send its version.",
-	Returns: "the product as published, with its live version. If someone saved in between, it says so; read it again.",
+	Does:    "Publishes a product or a collection: its saved draft changes go live on the store, and a draft appears for shoppers.",
+	When:    "Read it with get_product or get_collection include changes first to see what goes live, and send its version.",
+	Returns: "the record as published, with its live version. If someone saved in between, it says so; read it again.",
 	Next:    "Say what went live.",
-	Screen:  "Products, open the product, Publish.",
-	Covers:  []string{"GET /products/{id}", "POST /products/{id}/publish"},
-}, true, true, productMove("/publish", "its saved changes go live for shoppers.", true, true))
+	Screen:  "Products or Collections, open it, Publish.",
+	Covers:  []string{"GET /products/{id}", "POST /products/{id}/publish", "GET /collections/{id}", "POST /collections/{id}/publish"},
+}, true, true, moves("/publish", "its saved changes go live for shoppers.", true, true))
 
 var unpublishCard = makeVerb(Card{
 	Name: "unpublish", Title: "Unpublish", Part: "Catalog", Perm: auth.PermPublishRun,
-	Does:    "Takes a product off the store: shoppers no longer see it, and it stays in Mission Control as a draft.",
-	When:    "Use archive instead for a product that is finished for good.",
-	Returns: "the product as it now stands.",
-	Screen:  "Products, open the product, Unpublish.",
-	Covers:  []string{"GET /products/{id}", "POST /products/{id}/unpublish"},
-}, true, false, productMove("/unpublish", "shoppers stop seeing it.", true, false))
+	Does:    "Takes a product or a collection off the store: shoppers no longer see it, and it stays in Mission Control as a draft.",
+	When:    "Use archive instead for one that is finished for good.",
+	Returns: "the record as it now stands.",
+	Screen:  "Products or Collections, open it, Unpublish.",
+	Covers:  []string{"GET /products/{id}", "POST /products/{id}/unpublish", "GET /collections/{id}", "POST /collections/{id}/unpublish"},
+}, true, false, moves("/unpublish", "shoppers stop seeing it.", true, false))
 
 var archiveCard = makeVerb(Card{
 	Name: "archive", Title: "Archive", Part: "Catalog", Perm: auth.PermPublishRun,
-	Does:    "Archives a product that is finished: it leaves the store and the everyday lists, and its history stays.",
+	Does:    "Archives a product or a collection that is finished: it leaves the store and the everyday lists, and its history stays.",
 	When:    "unarchive brings it back; unpublish only hides it for a while.",
-	Returns: "the product as it now stands.",
-	Screen:  "Products, open the product, Archive.",
-	Covers:  []string{"GET /products/{id}", "POST /products/{id}/archive"},
-}, true, false, productMove("/archive", "it leaves the store and the everyday lists.", true, false))
+	Returns: "the record as it now stands.",
+	Screen:  "Products or Collections, open it, Archive.",
+	Covers:  []string{"GET /products/{id}", "POST /products/{id}/archive", "GET /collections/{id}", "POST /collections/{id}/archive"},
+}, true, false, moves("/archive", "it leaves the store and the everyday lists.", true, false))
 
 var unarchiveCard = makeVerb(Card{
 	Name: "unarchive", Title: "Unarchive", Part: "Catalog", Perm: auth.PermPublishRun,
-	Does:    "Brings an archived product back as a draft, ready to publish again.",
+	Does:    "Brings an archived product or collection back as a draft, ready to publish again.",
 	When:    "Use publish afterwards to show it to shoppers.",
-	Returns: "the product as it now stands.",
-	Screen:  "Products, Archived, open the product, Unarchive.",
-	Covers:  []string{"GET /products/{id}", "POST /products/{id}/unarchive"},
-}, true, false, productMove("/unarchive", "it comes back as a draft.", true, false))
+	Returns: "the record as it now stands.",
+	Screen:  "Products or Collections, Archived, open it, Unarchive.",
+	Covers:  []string{"GET /products/{id}", "POST /products/{id}/unarchive", "GET /collections/{id}", "POST /collections/{id}/unarchive"},
+}, true, false, moves("/unarchive", "it comes back as a draft.", true, false))
 
 var discardChangesCard = makeVerb(Card{
 	Name: "discard_changes", Title: "Throw away changes", Part: "Catalog", Perm: auth.PermPublishRun,
-	Does:    "Throws away a product's unpublished changes, so it matches what shoppers see again.",
-	When:    "Read get_product include changes first: those changes are lost.",
-	Returns: "the product as it now stands.",
-	Screen:  "Products, open the product, Discard changes.",
-	Covers:  []string{"GET /products/{id}", "POST /products/{id}/discard-changes"},
-}, false, false, productMove("/discard-changes", "its unpublished changes are lost.", false, false))
+	Does:    "Throws away a product's or collection's unpublished changes, so it matches what shoppers see again.",
+	When:    "Read get_product or get_collection include changes first: those changes are lost.",
+	Returns: "the record as it now stands.",
+	Screen:  "Products or Collections, open it, Discard changes.",
+	Covers:  []string{"GET /products/{id}", "POST /products/{id}/discard-changes", "GET /collections/{id}", "POST /collections/{id}/discard-changes"},
+}, false, false, moves("/discard-changes", "its unpublished changes are lost.", false, false))
 
 var deleteCard = makeVerb(Card{
 	Name: "delete", Title: "Delete", Part: "Catalog", Perm: auth.PermCatalogManage,
-	Does:    "Deletes a product (to the bin, restore_deleted brings it back), a size chart or a sub-brand.",
-	When:    "A size chart or sub-brand still in use is refused with which products use it.",
+	Does:    "Deletes a product or a collection (to the bin, restore_deleted brings it back), a look, a size chart or a sub-brand.",
+	When:    "A live collection is unpublished first. A size chart or sub-brand still in use is refused with which products use it.",
 	Returns: "that it is deleted.",
-	Screen:  "Products, Size charts or Sub-brands, Delete.",
-	Covers:  []string{"GET /products/{id}", "DELETE /products/{id}", "GET /size-charts", "DELETE /size-charts/{id}", "GET /sub-brands", "DELETE /sub-brands/{id}"},
+	Screen:  "Products, Collections, Lookbook, Size charts or Sub-brands, Delete.",
+	Covers: []string{"GET /products/{id}", "DELETE /products/{id}", "GET /collections/{id}", "DELETE /collections/{id}", "GET /looks/{id}", "DELETE /looks/{id}",
+		"GET /size-charts", "DELETE /size-charts/{id}", "GET /sub-brands", "DELETE /sub-brands/{id}"},
 }, false, false, map[string]verbKind{
 	"product":    {path: "/products/", what: "the product", method: http.MethodDelete, effect: "it goes to the bin and leaves the store."},
+	"collection": {path: "/collections/", what: "the collection", method: http.MethodDelete, effect: "it goes to the bin."},
+	"look":       {path: "/looks/", what: "the look", method: http.MethodDelete, effect: "it leaves the lookbook; only adding its photo again brings it back."},
 	"size_chart": {path: "/size-charts/", list: "/size-charts", what: "the size chart", method: http.MethodDelete, effect: "it is gone for good."},
 	"sub_brand":  {path: "/sub-brands/", list: "/sub-brands", what: "the sub-brand", method: http.MethodDelete, effect: "it leaves the list and cannot be picked again."},
 })
 
 var restoreDeletedCard = makeVerb(Card{
 	Name: "restore_deleted", Title: "Bring back from the bin", Part: "Catalog", Perm: auth.PermCatalogManage,
-	Does:    "Brings a deleted product back from the bin as a draft.",
-	When:    "list_products trash true lists the bin. If its address was taken meanwhile, send a new slug.",
-	Returns: "the product as it now stands.",
-	Screen:  "Products, Bin, Restore.",
-	Covers:  []string{"GET /products/{id}", "POST /products/{id}/restore"},
-}, false, false, productMove("/restore", "it comes back as a draft.", false, false))
+	Does:    "Brings a deleted product or collection back from the bin as a draft.",
+	When:    "list_products or list_collections with trash true lists the bin. If its address was taken meanwhile, send a new slug.",
+	Returns: "the record as it now stands.",
+	Screen:  "Products or Collections, Bin, Restore.",
+	Covers:  []string{"GET /products/{id}", "POST /products/{id}/restore", "GET /collections/{id}", "POST /collections/{id}/restore"},
+}, false, false, moves("/restore", "it comes back as a draft.", false, false))
 
 func init() {
 	// restore_deleted may take a new address when the old one was taken meanwhile.
@@ -233,15 +238,30 @@ func listedName(ctx context.Context, s *Server, list, id string) (string, error)
 	return "", plainError("Nothing in the list has this id; read the list again.")
 }
 
-// restoreProductVersion brings back an old version of a product as its draft (restore_version, kind product).
-func restoreProductVersion(ctx context.Context, s *Server, args map[string]any, n int) (any, error) {
-	id, err := idArg(args, "id", "product")
+// versioned reads a product's or collection's name and lock version, for restore_version.
+func versioned(ctx context.Context, s *Server, args map[string]any) (path, name string, version int, err error) {
+	kind := argString(args, "kind")
+	id, err := idArg(args, "id", kind)
+	if err != nil {
+		return "", "", 0, err
+	}
+	path = "/" + kind + "s/" + id
+	raw, err := s.get(ctx, path, nil)
+	if err != nil {
+		return "", "", 0, err
+	}
+	var r struct {
+		Name    string `json:"name"`
+		Version int    `json:"version"`
+	}
+	return path, r.Name, r.Version, json.Unmarshal(raw, &r)
+}
+
+// restoreRecordVersion brings back an old version of a product or collection as its draft (restore_version).
+func restoreRecordVersion(ctx context.Context, s *Server, args map[string]any, n int) (any, error) {
+	path, _, v, err := versioned(ctx, s, args)
 	if err != nil {
 		return nil, err
 	}
-	head, _, err := readProduct(ctx, s, id)
-	if err != nil {
-		return nil, err
-	}
-	return s.call(ctx, http.MethodPost, "/products/"+id+"/versions/"+strconv.Itoa(n)+"/restore", nil, map[string]any{"version": head.Version})
+	return s.call(ctx, http.MethodPost, path+"/versions/"+strconv.Itoa(n)+"/restore", nil, map[string]any{"version": v})
 }
