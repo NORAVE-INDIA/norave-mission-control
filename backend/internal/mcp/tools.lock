@@ -3,19 +3,26 @@ adjust_stock: mode,product_id,quantity,reason,variant_id
 amazon_check: part
 archive: id,kind,version
 assign_barcode: product_id
+batch_arrived: id,sizes,version
+batch_go_ahead: id,maker_name,version
+batch_new_date: dispatch_by,id,version
 change_barcode: last4,reason,variant_id
 check_words: text
+close_batch: id,version
 count_stock: items
 create_product: name,sku_prefix
 delete: id,kind
 discard_changes: id,kind
 discard_site_draft: 
+dispatch_batch: id,version
 duplicate_product: id
 end_price: how,price_id
 find_barcode: code
 finish_upload: id
 get_barcodes: 
+get_batches: 
 get_collection: id
+get_delivery: 
 get_discounts: 
 get_looks: 
 get_media: 
@@ -31,6 +38,8 @@ list_products:
 list_site_versions: 
 look_fit: id
 mark_news_seen: tab
+open_batch: id,version
+plan_batch: closes_on,dispatch_by,go_ahead,opens_on,pieces,product_id
 preview_email: body,kind,subject
 publish: id,kind,version
 publish_site: 
@@ -58,7 +67,9 @@ site_changes:
 site_preview_link: 
 unarchive: id,kind,version
 unpublish: id,kind,version
+update_batch: id,version
 update_clothing_rail: action
+update_delivery: 
 update_media: id
 update_product: changes,id,version
 update_site: part,value
