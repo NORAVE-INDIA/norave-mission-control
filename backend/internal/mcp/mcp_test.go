@@ -143,6 +143,22 @@ func TestClientFileMustNameItself(t *testing.T) {
 	}
 }
 
+// Claude Code's real client file (7 Dec 2026) lists its callbacks without a port; it picks a free one each time.
+func TestClaudeCodeClientFile(t *testing.T) {
+	addr := "https://claude.ai/oauth/claude-code-client-metadata"
+	file := `{"client_id":"` + addr + `","client_name":"Claude Code","redirect_uris":["http://localhost/callback","http://127.0.0.1/callback","http://localhost/other","https://localhost/callback"]}`
+	a, err := parseClientFile(addr, []byte(file))
+	if err != nil || a.Name != "Claude Code" || len(a.Redirects) != 2 {
+		t.Fatalf("Claude Code's file: %+v, %v", a, err)
+	}
+	if !sameRedirect(a.Redirects, "http://localhost:59021/callback") || !sameRedirect(a.Redirects, "http://127.0.0.1:4100/callback") {
+		t.Error("a callback on any port of this computer matches the listed one")
+	}
+	if _, ok := sendsBackTo("http://localhost/callback"); ok || sameRedirect(a.Redirects, "http://localhost:59021/other") {
+		t.Error("the sign in itself still needs a port and the /callback path")
+	}
+}
+
 func TestPKCE(t *testing.T) {
 	verifier := strings.Repeat("a1B2", 11) // 44 characters
 	sum := sha256.Sum256([]byte(verifier))

@@ -78,8 +78,14 @@ var appHosts = map[string]bool{"claude.ai": true, "claude.com": true, "chatgpt.c
 
 // loopback reports an app's callback on the person's own computer: http, localhost or 127.0.0.1, a port, /callback.
 func loopback(u *url.URL) bool {
+	return listedLoopback(u) && u.Port() != ""
+}
+
+// listedLoopback is a callback on the person's own computer as a client file lists it, port or not: Claude Code
+// lists http://localhost/callback and picks a free port each time (RFC 8252).
+func listedLoopback(u *url.URL) bool {
 	h := u.Hostname()
-	return u.Scheme == "http" && (h == "localhost" || h == "127.0.0.1") && u.Port() != "" && u.Path == "/callback" &&
+	return u.Scheme == "http" && (h == "localhost" || h == "127.0.0.1") && u.Path == "/callback" &&
 		u.User == nil && u.RawQuery == "" && u.Fragment == ""
 }
 
@@ -199,7 +205,8 @@ func parseClientFile(addr string, b []byte) (app, error) {
 	}
 	var keep []string
 	for _, r := range doc.RedirectURIs {
-		if _, ok := sendsBackTo(r); ok && len(keep) < 10 {
+		u, err := url.Parse(r)
+		if _, ok := sendsBackTo(r); (ok || (err == nil && listedLoopback(u))) && len(keep) < 10 {
 			keep = append(keep, r)
 		}
 	}
