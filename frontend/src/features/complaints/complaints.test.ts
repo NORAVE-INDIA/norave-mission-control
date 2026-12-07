@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clockText, ticketStateText } from "./api/schemas";
-import { complaintsHint } from "./components/complaints-tile";
+import { clockText, complaintsHint, ticketStateText } from "./api/schemas";
 import { complaintsQuery } from "./components/complaints-view";
 
 describe("Complaints", () => {

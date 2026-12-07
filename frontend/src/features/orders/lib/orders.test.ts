@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { emailText, engineText, ordersQuery, paymentText, piecesText, refundToSend, statusText } from "./orders";
+import { emailText, engineText, ordersQuery, paymentText, piecesText, refundToSend, statusText, waited } from "./orders";
 
 describe("order words", () => {
   it("says how the payment went", () => {
@@ -55,5 +55,11 @@ describe("refund to send", () => {
     expect(refundToSend({ payments: paid, refunds: [{ status: "pending", provider_refund_id: "rfnd_1" }] })).toBe(false);
     expect(refundToSend({ payments: paid, refunds: [{ status: "processed", provider_refund_id: "rfnd_1" }] })).toBe(false);
     expect(refundToSend({ payments: [{ status: "failed" }], refunds: [] })).toBe(false);
+  });
+});
+
+describe("waited", () => {
+  it("counts the wait in days", () => {
+    expect([0, 1, 12].map(waited)).toEqual(["today", "yesterday", "12 days ago"]);
   });
 });

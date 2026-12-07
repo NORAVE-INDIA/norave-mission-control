@@ -1,5 +1,14 @@
 /** Words for orders on screen. */
 
+import { countText } from "@/features/visits/lib/demand";
+
+/** "today", "yesterday" or "4 days ago", counted in IST days. */
+export function waited(days: number): string {
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  return `${countText(days)} days ago`;
+}
+
 export const STATUS_LABELS: Record<string, string> = {
   pending_payment: "Waiting for payment",
   paid: "Paid",

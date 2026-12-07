@@ -8,12 +8,12 @@ import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useBoard } from "@/features/board/api/board";
 import { useTicketCounts } from "@/features/complaints/api/hooks";
-import { complaintsHint } from "@/features/complaints/components/complaints-tile";
+import { complaintsHint } from "@/features/complaints/api/schemas";
 import { useBalances } from "@/features/finance/api/expenses";
 import { useNews } from "@/features/news/api/hooks";
 import { dotLabel, type Mark } from "@/features/news/lib/news";
 import { useOrdersToday } from "@/features/orders/api/hooks";
-import { waited } from "@/features/orders/components/order-tiles";
+import { waited } from "@/features/orders/lib/orders";
 import { countText } from "@/features/visits/lib/demand";
 
 import { cardsText, navItemFor, newsLines, partnerLines } from "../lib/needs-you";

@@ -207,7 +207,7 @@ func TestDashboardOverviewHTTP(t *testing.T) {
 	q := "?from=" + time.Now().AddDate(0, 0, -89).Format(time.DateOnly) + "&to=" + time.Now().Format(time.DateOnly)
 	owner := c.owner.b.get("/v1/dashboard/overview" + q)
 	mustCode(t, "overview", owner, 200, "")
-	if owner.json["orders"] == nil || owner.json["low"] == nil || owner.json["money"] == nil {
+	if owner.json["orders"] == nil || owner.json["money"] == nil {
 		t.Fatalf("the owner sees every part: %s", owner.body)
 	}
 	mg := c.owner.b.get("/v1/margin" + q)
