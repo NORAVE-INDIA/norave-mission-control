@@ -411,6 +411,11 @@ func (s *Service) Reset2FA(ctx context.Context, actor Actor, id string) (InviteL
 		if err := q.DeleteRecoveryCodes(ctx, id); err != nil {
 			return fmt.Errorf("clear recovery codes: %w", err)
 		}
+		// A reset is for a lost or stolen phone, so its Face ID must not sign in once they join again.
+		passkeys, err := q.DeleteStaffPasskeys(ctx, id)
+		if err != nil {
+			return fmt.Errorf("clear passkeys: %w", err)
+		}
 		if err := s.endSessions(ctx, q, actor, st, "2fa reset", now); err != nil {
 			return err
 		}
@@ -421,8 +426,8 @@ func (s *Service) Reset2FA(ctx context.Context, actor Actor, id string) (InviteL
 		name, email = st.FullName, st.Email
 		return audit.Record(ctx, q, audit.Entry{
 			ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionTwoFactorReset, Entity: audit.EntityStaffUser, EntityID: id,
-			Before: map[string]any{"status": st.Status, "two_factor": st.TotpEnabledAt != nil, "full_name": st.FullName},
-			After:  map[string]any{"status": "invited", "two_factor": false, "full_name": st.FullName},
+			Before: map[string]any{"status": st.Status, "two_factor": st.TotpEnabledAt != nil, "full_name": st.FullName, "passkeys": passkeys},
+			After:  map[string]any{"status": "invited", "two_factor": false, "full_name": st.FullName, "passkeys": 0},
 		})
 	})
 	if err != nil {

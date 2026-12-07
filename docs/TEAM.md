@@ -8,7 +8,7 @@ Disabling a member signs them out everywhere and stops them signing in, but keep
 2. Open the menu again and choose **Delete for good**. Only owners see it, only on disabled members, and never on themselves.
 3. Type your own password and confirm. Mission Control also asks for a fresh 2FA code, like every team change. The password is checked on every delete.
 
-What is removed, for good: the account, name, email, password, authenticator secret, recovery codes, sign in sessions and challenges, invites, password resets and the profile photo file. The email can be invited again as a new person.
+What is removed, for good: the account, name, email, password, authenticator secret, recovery codes, passkeys (Face ID), sign in sessions and challenges, invites, password resets and the profile photo file. The email can be invited again as a new person.
 
 What stays: the activity log keeps every entry under the name it was written with, and records the delete (who deleted whom, their name and role, never the email or password). Places that show who did something by id (price history, media "uploaded by", Vault "changed by" and "last revealed by") show **Former team member**. Orders, invoices and everything on the store are not touched.
 

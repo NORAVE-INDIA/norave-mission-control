@@ -294,7 +294,7 @@ export function POSheet({ po, start, onClose, onDone }: Props) {
   });
   // After a refusal the first problem is brought into view, as the form is long on a phone.
   const showProblem = () =>
-    window.setTimeout(() => body_.current?.querySelector('[aria-invalid="true"], [role="alert"]')?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
+    window.setTimeout(() => body_.current?.querySelector('[aria-invalid="true"], [role="alert"]')?.scrollIntoView?.({ block: "center", behavior: "smooth" }), 50);
   const submit = async (andOrder: boolean) => {
     if (sending.current) return;
     // A line with no price is never saved at ₹0 by accident (it would also start the next order of that size at ₹0).
