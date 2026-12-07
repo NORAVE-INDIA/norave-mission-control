@@ -124,7 +124,7 @@ func (s *Server) bearer(next http.Handler) http.Handler {
 		}
 		now := s.Now()
 		row, err := s.Q.GetMCPAccess(r.Context(), dbq.GetMCPAccessParams{TokenHash: auth.HashToken(raw), Now: now})
-		if errors.Is(err, errNoRows) || (err == nil && (row.Status != "active" || !row.TwoFactorOn)) {
+		if errors.Is(err, errNoRows) || (err == nil && row.Status != "active") {
 			s.unauthorized(w, r)
 			return
 		}

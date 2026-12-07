@@ -97,7 +97,8 @@ func connectFail(w http.ResponseWriter, r *http.Request, err error) {
 	httpapi.Internal(w, r, err)
 }
 
-// connectApprove makes the one time sign in code after the person's fresh code (stepUp) and sends them back.
+// connectApprove makes the one time sign in code after the person confirmed themselves (stepUp: a fresh code, or the
+// password for a member without a login code, owner 7 Dec 2026) and sends them back.
 func (s *Server) connectApprove(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		authRequest
@@ -108,10 +109,6 @@ func (s *Server) connectApprove(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	p, _ := auth.FromContext(ctx)
-	if !p.TwoFactorOn {
-		httpapi.Error(w, r, http.StatusForbidden, "LOGIN_CODE_OFF", "Turn on your login code in Account to connect an app.", nil)
-		return
-	}
 	ap, _, err := s.checkRequest(ctx, in.authRequest)
 	if err != nil {
 		connectFail(w, r, err)

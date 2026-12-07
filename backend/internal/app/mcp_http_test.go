@@ -255,6 +255,27 @@ func TestMCPConnectAndToolsHTTP(t *testing.T) {
 		t.Fatalf("a copied refresh token ends the app: %d", r.code)
 	}
 
+	// A member without a login code confirms with their password instead (owner, 7 Dec 2026).
+	finance := e.join("finance")
+	e.exec(`UPDATE admin.staff_users SET two_factor_on = false WHERE id = $1`, finance.id)
+	fb := e.newBrowser()
+	if r := fb.post("/v1/auth/login", map[string]string{"email": finance.email, "password": testPassword, "turnstile_token": goodTurnstile}); r.code != 200 {
+		t.Fatalf("password only sign in: %d %s", r.code, r.body)
+	}
+	if r := fb.post("/v1/auth/step-up", map[string]string{"password": testPassword}); r.code != 200 {
+		t.Fatalf("password step up: %d %s", r.code, r.body)
+	}
+	fa := newMCPApp(e)
+	ok := fb.post("/v1/mcp/connect", fa.body(true))
+	mustCode(t, "connect with the password", ok, 200, "")
+	fback, _ := url.Parse(ok.str("redirect"))
+	ftok := e.form("/oauth/token", url.Values{"grant_type": {"authorization_code"}, "code": {fback.Query().Get("code")}, "client_id": {fa.clientID},
+		"redirect_uri": {"https://claude.ai/api/mcp/auth_callback"}, "code_verifier": {fa.verifier}})
+	mustCode(t, "token without a login code", ftok, 200, "")
+	if w, _ := fa.call(ftok.str("access_token"), "whoami", nil); !strings.Contains(w, "Look and change") {
+		t.Fatalf("a member without a login code connects: %s", w)
+	}
+
 	// A role change ends every app of that member, in the database.
 	b := newMCPApp(e)
 	b.connect(owner, false)
