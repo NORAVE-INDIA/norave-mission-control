@@ -33,7 +33,7 @@ export function Section({ title, action, children, className }: { title: string;
  * One figure inside a card: a spaced label over a large number, opening the page it is counted on. A plain number rolls
  * when it changes (D6), never on first show. `value` is null while it loads; `failed` says it could not.
  */
-export function Stat({ href, label, value, failed, hint }: { href: string; label: React.ReactNode; value: number | React.ReactNode | null; failed?: boolean; hint?: string }) {
+export function Stat({ href, label, value, failed, hint }: { href: string; label: React.ReactNode; value: number | React.ReactElement | null; failed?: boolean; hint?: string }) {
   return (
     <Link
       href={href}
