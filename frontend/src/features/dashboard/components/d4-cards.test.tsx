@@ -119,7 +119,7 @@ describe("Visits (D4)", () => {
       (u) => (u.includes("/v1/analytics/days?") ? [200, { days: [] }] : undefined),
       (u) => (u.includes("/v1/analytics/heat?") ? [200, { max: 7, cells: [{ weekday: 5, hour: 21, visits: 7 }, { weekday: 1, hour: 10, visits: 1 }] }] : undefined),
     ]);
-    show(<VisitsCard range="7" from="2026-12-01" to="2026-12-08" />);
+    show(<VisitsCard from="2026-12-01" to="2026-12-08" />);
     await userEvent.click(screen.getByRole("radio", { name: "Hours" }));
     expect(await screen.findByText("Most visits on Friday evenings, 4 PM to 12 AM: 7 visits.")).toBeInTheDocument();
     expect(screen.getByRole("gridcell", { name: "Friday, 4 PM to 12 AM: 7 visits" })).toBeInTheDocument();
