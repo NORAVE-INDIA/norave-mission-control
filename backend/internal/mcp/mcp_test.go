@@ -321,10 +321,10 @@ func TestMayLinesAreShort(t *testing.T) {
 	s := &Server{cards: allCards()}
 	owner := &auth.Principal{Role: auth.RoleOwner}
 	got := strings.Join(s.mayLines(owner, true), " | ")
-	if got != "Edits: Store content, Catalog, Photos, Stock, Orders, Complaints, People, Leads | Reads: Search, Store content, Catalog, Amazon, Photos, Stock, Orders, Complaints, Dashboard, Analytics, People, Leads" {
+	if got != "Edits: Store content, Catalog, Photos, Stock, Orders, Complaints, People, Leads, Invoices | Reads: Search, Store content, Catalog, Amazon, Photos, Stock, Orders, Complaints, Dashboard, Analytics, People, Leads, Invoices" {
 		t.Errorf("owner, look and change: %q", got)
 	}
-	if got := strings.Join(s.mayLines(owner, false), " | "); got != "Reads: Search, Store content, Catalog, Amazon, Photos, Stock, Orders, Complaints, Dashboard, Analytics, People, Leads" {
+	if got := strings.Join(s.mayLines(owner, false), " | "); got != "Reads: Search, Store content, Catalog, Amazon, Photos, Stock, Orders, Complaints, Dashboard, Analytics, People, Leads, Invoices" {
 		t.Errorf("owner, look only: %q", got)
 	}
 }
@@ -513,5 +513,35 @@ func TestImportRows(t *testing.T) {
 	}
 	if _, _, err := importRows(map[string]any{"kind": "shop", "rows": []any{map[string]any{"phone": "1"}}}); err == nil {
 		t.Error("no row with a name")
+	}
+}
+
+func TestBuyerShown(t *testing.T) {
+	raw := json.RawMessage(`{"items":[{"id":"a","buyer_name":"Asha","bill_city":"X","buyer_email":"","seller":{"email":"s@x.in"}}]}`)
+	hidden, _ := buyerShown(raw, false)
+	b, _ := json.Marshal(hidden)
+	if strings.Contains(string(b), "Asha") || strings.Contains(string(b), "buyer_email") || !strings.Contains(string(b), `"bill_city":{"outside_words":"X"}`) || !strings.Contains(string(b), "s@x.in") {
+		t.Fatalf("hidden: %s", b)
+	}
+	shown, _ := buyerShown(raw, true)
+	b, _ = json.Marshal(shown)
+	if !strings.Contains(string(b), `"buyer_name":{"outside_words":"Asha"}`) || !strings.Contains(string(b), `"buyer_email":""`) {
+		t.Fatalf("shown: %s", b)
+	}
+}
+
+func TestSellerChange(t *testing.T) {
+	for _, tc := range []struct {
+		changes map[string]any
+		ok      bool
+	}{
+		{map[string]any{"footer": "Thank you."}, true},
+		{nil, false},
+		{map[string]any{"logo_asset_id": "x"}, false},
+		{map[string]any{"footer": 3}, false},
+	} {
+		if _, err := sellerChange(map[string]any{"changes": tc.changes}); (err == nil) != tc.ok {
+			t.Errorf("%v: %v", tc.changes, err)
+		}
 	}
 }

@@ -12,6 +12,7 @@ batch_go_ahead: id,maker_name,version
 batch_new_date: dispatch_by,id,version
 change_barcode: last4,reason,variant_id
 change_order_address: city,id,line1,name,phone,pincode,reason,state_code,version
+change_seller_details: changes
 check_words: text
 close_batch: id,version
 correct_tracking: courier,id,reason,tracking,version
@@ -21,9 +22,11 @@ dashboard:
 delete: id,kind
 delete_lead: id
 discard_changes: id,kind
+discard_invoice_draft: id
 discard_site_draft: 
 dispatch_batch: id,version
 duplicate_product: id
+email_invoice: id
 end_price: how,price_id
 find_barcode: code
 find_leads: query
@@ -34,6 +37,7 @@ get_collection: id
 get_complaints: 
 get_delivery: 
 get_discounts: 
+get_invoices: 
 get_leads: 
 get_lists: 
 get_looks: 
@@ -43,14 +47,17 @@ get_order_alerts:
 get_people: 
 get_product: id
 get_rails: 
+get_seller: 
 get_share_links: 
 get_site: part
 get_size_charts: 
 get_sub_brands: 
 get_visit: id
+gst_returns: 
 hold_order: id,reason
 how_to_in_mission_control: task
 import_leads: kind,rows
+issue_invoice: id
 keep_order: id
 list_collections: 
 list_orders: 
@@ -68,6 +75,7 @@ paper_link: paper
 person_action: action,id
 plan_batch: closes_on,dispatch_by,go_ahead,opens_on,pieces,product_id
 preview_email: body,kind,subject
+preview_invoice: fields
 publish: id,kind,version
 publish_site: 
 receive_stock: items,product_id
@@ -78,6 +86,7 @@ restore_version: kind,version
 run_amazon_check: 
 save_collection: 
 save_discount: discount
+save_invoice_draft: fields
 save_lead: 
 save_look: 
 save_page: slug
