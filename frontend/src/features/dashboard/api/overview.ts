@@ -14,6 +14,8 @@ export const overviewSchema = z.object({
       pieces: z.number(),
       /** What shoppers paid at checkout in the range, before refunds (D3); null for people who may not see money. */
       paid_paise: z.number().nullable().default(null),
+      // How many real orders paid_paise came from (money roles only), for the average order.
+      money_orders: z.number().nullable().default(null),
       states: z.array(z.object({ code: z.string(), name: z.string(), orders: z.number() })),
     })
     .nullable(),

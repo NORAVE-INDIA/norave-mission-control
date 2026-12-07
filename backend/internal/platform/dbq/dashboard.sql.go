@@ -20,7 +20,9 @@ SELECT
    WHERE o.paid_at >= $1::timestamptz AND o.paid_at < $2::timestamptz
      AND ($3::bool OR NOT o.is_test))::int AS pieces,
   (SELECT COALESCE(sum(o.total_paise), 0) FROM commerce.orders o
-   WHERE o.paid_at >= $1::timestamptz AND o.paid_at < $2::timestamptz AND NOT o.is_test)::bigint AS paid_paise
+   WHERE o.paid_at >= $1::timestamptz AND o.paid_at < $2::timestamptz AND NOT o.is_test)::bigint AS paid_paise,
+  (SELECT count(*) FROM commerce.orders o
+   WHERE o.paid_at >= $1::timestamptz AND o.paid_at < $2::timestamptz AND NOT o.is_test)::int AS money_orders
 `
 
 type DashboardOrdersParams struct {
@@ -30,18 +32,24 @@ type DashboardOrdersParams struct {
 }
 
 type DashboardOrdersRow struct {
-	Paid      int32 `json:"paid"`
-	Pieces    int32 `json:"pieces"`
-	PaidPaise int64 `json:"paid_paise"`
+	Paid        int32 `json:"paid"`
+	Pieces      int32 `json:"pieces"`
+	PaidPaise   int64 `json:"paid_paise"`
+	MoneyOrders int32 `json:"money_orders"`
 }
 
 // The dashboard's overview (Phase 13, step 13d): orders paid in a range of IST days, and the queue to pack now.
-// Orders paid in the range and their pieces (test orders only where they count), and what shoppers paid for them (a
-// test order is never money, as on the order tiles).
+// Orders paid in the range and their pieces (test orders only where they count), and what shoppers paid for them with
+// how many real orders that was (a test order is never money, as on the order tiles), so an average divides like by like.
 func (q *Queries) DashboardOrders(ctx context.Context, arg DashboardOrdersParams) (DashboardOrdersRow, error) {
 	row := q.db.QueryRow(ctx, dashboardOrders, arg.FromAt, arg.ToAt, arg.WithTest)
 	var i DashboardOrdersRow
-	err := row.Scan(&i.Paid, &i.Pieces, &i.PaidPaise)
+	err := row.Scan(
+		&i.Paid,
+		&i.Pieces,
+		&i.PaidPaise,
+		&i.MoneyOrders,
+	)
 	return i, err
 }
 

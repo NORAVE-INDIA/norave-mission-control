@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -79,7 +79,7 @@ describe("Sales More (D6)", () => {
     stubApi([
       (u) =>
         u.includes("/v1/dashboard/overview")
-          ? [200, { from: "2026-12-01", to: "2026-12-08", orders: { ...orders, paid_paise: 600000 }, money: { ...money, unknown_cost: 1, products: [{ id: "p1", name: "Ranch Hat", sales_paise: 300000, cm1_paise: 120000 }] } }]
+          ? [200, { from: "2026-12-01", to: "2026-12-08", orders: { ...orders, paid_paise: 600000, money_orders: 3 }, money: { ...money, unknown_cost: 1, products: [{ id: "p1", name: "Ranch Hat", sales_paise: 300000, cm1_paise: 120000 }] } }]
           : undefined,
       (u) => (u.includes("/v1/orders/today") ? [200, { ...today, refunds_paise: 0 }] : undefined),
     ]);
@@ -95,7 +95,8 @@ describe("Sales More (D6)", () => {
     await waitFor(() => expect(more).toBeEnabled());
     await userEvent.click(more);
     expect(await screen.findByText("Average order")).toBeInTheDocument();
-    expect(screen.getByText("₹1,500")).toBeInTheDocument(); // ₹6,000 over 4 orders
+    // 4 paid, one of them a test order that is never money: ₹6,000 over the 3 real orders.
+    expect(within(screen.getByRole("dialog", { name: "Sales" })).getByText("₹2,000")).toBeInTheDocument();
     expect(screen.getByText("1.5")).toBeInTheDocument(); // 6 pieces over 4 orders
     expect(screen.getByText(/₹1,200, 40%/)).toBeInTheDocument();
     expect(screen.getByText("1 sold without a cost is left out until one is set.")).toBeInTheDocument();

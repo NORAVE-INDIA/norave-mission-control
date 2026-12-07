@@ -150,10 +150,11 @@ function SalesMore({ o, range }: { o: Overview; range: RangeKey }) {
   return (
     <>
       <dl className="grid grid-cols-2 gap-4">
-        {o.orders?.paid_paise != null && paid > 0 ? (
+        {/* Real money over real orders: where test orders are counted, they are in paid but never in the money. */}
+        {o.orders?.paid_paise != null && o.orders.money_orders ? (
           <div className="grid gap-1.5">
             <dt className={STAT_LABEL}>Average order</dt>
-            <dd className={STAT_NUMBER}>{formatPaise(Math.round(o.orders.paid_paise / paid))}</dd>
+            <dd className={STAT_NUMBER}>{formatPaise(Math.round(o.orders.paid_paise / o.orders.money_orders))}</dd>
           </div>
         ) : null}
         {paid > 0 && o.orders ? (
