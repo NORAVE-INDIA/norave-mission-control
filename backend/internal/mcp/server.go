@@ -163,15 +163,28 @@ func (s *Server) serverFor(r *http.Request) *sdk.Server {
 	if p == nil {
 		return srv
 	}
+	var tools []*sdk.Tool
 	for _, card := range s.cards {
 		if card.allowedFor(p, c.CanChange) {
-			srv.AddTool(card.tool(), s.handler(card, outer))
+			t := card.tool()
+			tools = append(tools, t)
+			srv.AddTool(t, s.handler(card, outer))
 		}
 	}
+	fp := fingerprint(tools)
 	srv.AddReceivingMiddleware(func(next sdk.MethodHandler) sdk.MethodHandler {
 		return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
 			logging.AddField(outer, "mcp_method", method)
 			res, err := next(ctx, method, req)
+			switch {
+			case method == "tools/list" && err == nil && c.Fingerprint != fp:
+				// This app now holds the current list (plan section 4, layer 4).
+				if err := s.Q.SetMCPToolsFingerprint(ctx, dbq.SetMCPToolsFingerprintParams{ID: c.ID, Fingerprint: fp}); err != nil {
+					slog.WarnContext(ctx, "could not note which tools an app loaded", "error", err)
+				}
+			case method == "tools/call" && c.Fingerprint != "" && c.Fingerprint != fp:
+				res, err = withToolsUpdatedNote(res, err)
+			}
 			// The list differs per person, so no shared cache may keep it; apps ask again after 10 minutes.
 			switch v := res.(type) {
 			case *sdk.ListToolsResult:

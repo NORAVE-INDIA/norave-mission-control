@@ -307,7 +307,7 @@ var restoreVersionCard = Card{
 		if err != nil {
 			return nil, err
 		}
-		return json.RawMessage(raw), nil
+		return raw, nil
 	},
 }
 
@@ -323,7 +323,7 @@ var previewLinkCard = Card{
 		if err != nil {
 			return nil, err
 		}
-		return json.RawMessage(raw), nil
+		return raw, nil
 	},
 }
 
@@ -350,7 +350,7 @@ var previewEmailCard = Card{
 		if err != nil {
 			return nil, err
 		}
-		return json.RawMessage(raw), nil
+		return raw, nil
 	},
 }
 
@@ -367,6 +367,6 @@ var testEmailCard = Card{
 		if err != nil {
 			return nil, err
 		}
-		return json.RawMessage(raw), nil
+		return raw, nil
 	},
 }
