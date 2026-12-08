@@ -110,7 +110,7 @@ export function CampaignThumb({ assetId, savedUrl, disabled, error, onChange }: 
         <DialogContent className="max-h-[92dvh] w-full max-w-[calc(100%-1rem)] gap-0 overflow-y-auto p-0 sm:max-w-2xl">
           <header className="px-4 pt-4 sm:px-5">
             <DialogTitle className="font-display text-lg leading-snug">Crop the picture to 16:9</DialogTitle>
-            <DialogDescription>The campaign shows this part of the photo. The photo itself stays whole in the media library.</DialogDescription>
+            <DialogDescription>The campaign shows this part of the photo. The photo stays whole, and this wide crop is used wherever the photo shows wide.</DialogDescription>
           </header>
           {data ? (
             <CropSection

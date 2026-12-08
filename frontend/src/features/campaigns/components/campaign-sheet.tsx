@@ -45,6 +45,11 @@ function Group({ id, label, hint, children }: { id: string; label: string; hint?
   );
 }
 
+/** "From 8 Dec 2026" reads "from 8 Dec 2026" after a comma; month names keep their capital. */
+function lowerFirst(s: string): string {
+  return s.charAt(0).toLowerCase() + s.slice(1);
+}
+
 function draftOf(c: Campaign | null): Draft {
   return c
     ? { title: c.title, offer: c.offer, code: c.code, starts_on: c.starts_on ?? "", ends_on: c.ends_on ?? "", thumb_asset_id: c.thumb_asset_id ?? "", pieces: c.pieces }
@@ -110,7 +115,7 @@ export function CampaignSheet({ campaign, editable, onOpenChange, onMade }: { ca
       open
       onOpenChange={(o) => !save.isPending && !remove.isPending && onOpenChange(o)}
       title={campaign ? campaign.title : "New campaign"}
-      description={campaign ? `${STATE_LABEL[campaign.state]}, ${datesText(campaign).toLowerCase()}` : "A title, what it offers, its days and the pieces it is about."}
+      description={campaign ? `${STATE_LABEL[campaign.state]}, ${lowerFirst(datesText(campaign))}` : "A title, what it offers, its days and the pieces it is about."}
       footer={
         editable ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -147,7 +152,7 @@ export function CampaignSheet({ campaign, editable, onOpenChange, onMade }: { ca
             {...fieldProps("campaign-code", fields.code, true)}
             value={draft.code}
             maxLength={60}
-            placeholder={codeFrom(draft.title)}
+            placeholder={draft.title.trim() ? codeFrom(draft.title) : "Made from the title"}
             disabled={locked}
             onChange={(e) => set("code", e.target.value.toLowerCase())}
             className="h-11 font-mono sm:h-9"
