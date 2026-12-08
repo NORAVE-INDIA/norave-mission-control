@@ -81,7 +81,8 @@ func runStoreMessages(ctx context.Context, post func(context.Context, string, []
 			return fmt.Errorf("store send run answer: %w", err)
 		}
 		total.Sent, total.Skipped, total.Held = total.Sent+r.Sent, total.Skipped+r.Skipped, r.Held
-		if !r.More {
+		// No progress (another run holds what is due) also ends it: the next tick tries again.
+		if !r.More || r.Sent+r.Skipped == 0 {
 			break
 		}
 	}

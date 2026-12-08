@@ -75,8 +75,6 @@ var Jobs = []Job{
 	// Requests to cancel a packed order nobody settled within a day (S11b); they refund the shopper, so loud.
 	{Name: "cancel_requests", Title: "Settle old cancel requests", Every: EveryTick, Loud: true},
 	{Name: "outbox_dispatch", Title: "Send changes to the store", Every: EveryTick, Loud: true},
-	// Campaign emails (Phase 15): the store sends what is due, a few per call, while this gives it up to 3 minutes.
-	{Name: "store_messages", Title: "Send campaign emails", Every: EveryTick},
 	// New order alerts to the team (S9a-4d), once per paid order.
 	{Name: "order_alerts", Title: "Send new order alerts", Every: EveryTick},
 	{Name: "amazon_purge", Title: "Clear old Amazon checks", Every: EveryDay},
@@ -84,6 +82,9 @@ var Jobs = []Job{
 	{Name: "sign_in_prune", Title: "Clear old sign in tries", Every: EveryDay},
 	{Name: "job_runs_purge", Title: "Clear old job runs", Every: EveryDay},
 	{Name: "mcp_purge", Title: "Clear old app sign ins", Every: EveryDay},
+	// Campaign emails (Phase 15): the store sends what is due, a few per call, while this gives it up to 3 minutes
+	// (the day's share is about a minute of calls). After everything but Razorpay, so it holds up nothing else.
+	{Name: "store_messages", Title: "Send campaign emails", Every: EveryTick},
 	// Razorpay's payouts and their rows, this month and last (Phase 10). Last, so a slow Razorpay never holds up prices
 	// or the calls to the store.
 	{Name: "razorpay_settlements", Title: "Read Razorpay payouts", Every: EveryTick, Loud: true},

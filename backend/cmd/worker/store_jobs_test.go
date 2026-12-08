@@ -56,6 +56,15 @@ func TestRunStoreMessages(t *testing.T) {
 	if err := runStoreMessages(ctx, slow); err != nil {
 		t.Fatalf("time up gave %v", err)
 	}
+	// More due but nothing moved (another run holds it): one call, not three minutes of them.
+	calls = 0
+	stuck := func(context.Context, string, []byte) (int, []byte, error) {
+		calls++
+		return 200, []byte(`{"sent":0,"skipped":0,"more":true}`), nil
+	}
+	if err := runStoreMessages(context.Background(), stuck); err != nil || calls != 1 {
+		t.Fatalf("no progress: calls %d, %v", calls, err)
+	}
 	if _, ok := jobs["store_messages"]; !ok {
 		t.Fatal("store_messages is not a registered job, so the tick cannot run it")
 	}
