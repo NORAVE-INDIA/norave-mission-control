@@ -75,6 +75,8 @@ var Jobs = []Job{
 	// Requests to cancel a packed order nobody settled within a day (S11b); they refund the shopper, so loud.
 	{Name: "cancel_requests", Title: "Settle old cancel requests", Every: EveryTick, Loud: true},
 	{Name: "outbox_dispatch", Title: "Send changes to the store", Every: EveryTick, Loud: true},
+	// Campaign emails (Phase 15): the store sends what is due, a few per call, while this gives it up to 3 minutes.
+	{Name: "store_messages", Title: "Send campaign emails", Every: EveryTick},
 	// New order alerts to the team (S9a-4d), once per paid order.
 	{Name: "order_alerts", Title: "Send new order alerts", Every: EveryTick},
 	{Name: "amazon_purge", Title: "Clear old Amazon checks", Every: EveryDay},
