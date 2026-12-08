@@ -74,7 +74,7 @@ func TestThemeAccent(t *testing.T) {
 	for _, tt := range []struct {
 		in, want string
 		bad      bool
-	}{{"", accentRed, false}, {"ink", accentInk, false}, {"red", accentRed, false}, {"gold", "gold", true}} {
+	}{{"ink", accentInk, false}, {"red", accentRed, false}, {"gold", "gold", true}} {
 		v, bad := checkTheme(Theme{Accent: tt.in})
 		if v["accent"] != tt.want {
 			t.Errorf("accent %q = %v, want %s", tt.in, v["accent"], tt.want)
@@ -93,5 +93,27 @@ func TestThemeAccent(t *testing.T) {
 	themeFlat(themeOf(map[string]any{"theme": map[string]any{"accent": "ink"}}), out)
 	if out["theme_accent"] != "Ink" {
 		t.Errorf("flat = %v", out)
+	}
+}
+
+// A theme saved without its highlight (an older open page, or a tool) keeps the draft's, never a quiet red.
+func TestKeepAccent(t *testing.T) {
+	v, _ := checkTheme(Theme{Greys: "warm"})
+	parts := map[string]any{"theme": v}
+	keepAccent(map[string]any{"theme": map[string]any{"accent": "ink"}}, parts)
+	if got := parts["theme"].(map[string]any)["accent"]; got != accentInk {
+		t.Errorf("accent = %v, want the draft's ink", got)
+	}
+	v, _ = checkTheme(Theme{Greys: "warm"})
+	parts = map[string]any{"theme": v}
+	keepAccent(map[string]any{}, parts)
+	if got := parts["theme"].(map[string]any)["accent"]; got != accentRed {
+		t.Errorf("first accent = %v, want red", got)
+	}
+	v, _ = checkTheme(Theme{Accent: "red"})
+	parts = map[string]any{"theme": v}
+	keepAccent(map[string]any{"theme": map[string]any{"accent": "ink"}}, parts)
+	if got := parts["theme"].(map[string]any)["accent"]; got != accentRed {
+		t.Errorf("a chosen red = %v", got)
 	}
 }

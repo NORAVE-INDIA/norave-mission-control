@@ -119,15 +119,17 @@ export function validateBrand(v: BrandValues): BrandErrors {
 }
 
 /** The site settings parts of the draft save: brand, fonts, greys and highlight, search results, store mode, store design, the new store's words and contact. */
-export function toBrandBody(v: BrandValues) {
+export function toBrandBody(v: BrandValues, loadedDesign?: Design) {
   const t = trimmed(v);
+  // The store design goes only when someone moved it, so an older open page never sends a stale switch.
+  const design = loadedDesign === undefined || t.design !== loadedDesign ? { design: t.design } : {};
   return {
     brand: { name: t.name, tagline: t.tagline },
     fonts: t.fonts,
     theme: t.theme,
     seo: { title: t.seo.title, title_template: t.seo.template, description: t.seo.description, ai_training_off: t.seo.aiTrainingOff, feed_off: t.seo.feedOff },
     mode: t.mode,
-    design: t.design,
+    ...design,
     frame: t.frame,
     contact: { email: t.email, phone: t.phone.replace(/\s+/g, " "), hours: t.hours, grievance: t.officer },
   };

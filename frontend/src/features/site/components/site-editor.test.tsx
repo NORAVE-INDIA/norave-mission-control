@@ -98,8 +98,7 @@ describe("site editor fields", () => {
       theme: { greys: "neutral", accent: "red" },
       seo: { title: "NORAVE", title_template: "%s | NORAVE", description: "", ai_training_off: false, feed_off: false },
       mode: { state: "open", title: "", body: "" },
-      // The store design and the new store's words travel with every save, unchanged here.
-      design: "current",
+      // The new store's words travel with every save, unchanged here; the store design only when moved.
       frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "" },
       redirects: [],
       contact: { email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } },

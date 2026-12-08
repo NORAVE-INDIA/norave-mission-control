@@ -548,6 +548,7 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 		if err := designAllowed(actor, base, parts); err != nil {
 			return err
 		}
+		keepAccent(base, parts)
 		payload := withHome(base, home)
 		for k, v := range parts {
 			if patch, ok := v.(map[string]any); ok && k == "emails" {

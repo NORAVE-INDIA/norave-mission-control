@@ -239,7 +239,7 @@ export function SiteEditor({ site }: { site: Site }) {
       return;
     }
     save.mutate(
-      { ...toDraftBody(values, base.revision), footer: toFooterBody(footer), announcement: toAnnouncementBody(ann), notice: toNoticeBody(visitNote), notify: toNotifyBody(notifyWords), checkout: toCheckoutBody(checkoutWords), nav: toMenuBody(menu), redirects: toRedirectBody(redirects), ...toBrandBody(brand), ...emails.body() },
+      { ...toDraftBody(values, base.revision), footer: toFooterBody(footer), announcement: toAnnouncementBody(ann), notice: toNoticeBody(visitNote), notify: toNotifyBody(notifyWords), checkout: toCheckoutBody(checkoutWords), nav: toMenuBody(menu), redirects: toRedirectBody(redirects), ...toBrandBody(brand, base.brand.design), ...emails.body() },
       {
         onSuccess: (s) => {
           reset(s);

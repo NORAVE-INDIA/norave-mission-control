@@ -50,7 +50,7 @@ describe("store design (Phase 19a)", () => {
     expect(saved(calls).design).toBe("team");
   });
 
-  it("shows an editor the switch, why it is shut, and keeps it as it is when they save other words", async () => {
+  it("shows an editor the switch, why it is shut, and leaves it out when they save other words", async () => {
     granted = ["content.view", "content.edit", "publish.run"];
     const user = userEvent.setup();
     const { calls } = stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? [200, site({ design: "everyone" })] : undefined)]);
@@ -62,7 +62,8 @@ describe("store design (Phase 19a)", () => {
     await user.type(within(screen.getByRole("region", { name: "New store words" })).getByRole("textbox", { name: /Bag button/ }), "Basket");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(true));
-    expect(saved(calls).design).toBe("everyone");
+    expect(saved(calls)).not.toHaveProperty("design");
+    expect(saved(calls).frame.dock_bag).toBe("Basket");
   });
 
   it("shows the server's refusal under the switch", async () => {

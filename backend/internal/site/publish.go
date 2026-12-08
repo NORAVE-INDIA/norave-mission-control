@@ -77,6 +77,15 @@ func (s *Service) Publish(ctx context.Context, actor Actor, in PublishInput) (*V
 		if err != nil {
 			return err
 		}
+		// Publishing a moved store design switch is for owners and admins too, so a draft left at the new store is
+		// never put live by someone else's typo fix.
+		live := map[string]any{}
+		if hasPub {
+			live = pub.payload
+		}
+		if err := designAllowed(actor, live, map[string]any{"design": designOf(draft.payload)}); err != nil {
+			return err
+		}
 		if hasPub {
 			flatPub, err := tx.flat(ctx, pub)
 			if err != nil {

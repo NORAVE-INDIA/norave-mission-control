@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/publish"
 )
 
 func TestCheckDesign(t *testing.T) {
@@ -103,5 +104,27 @@ func TestCheckPartsDesign(t *testing.T) {
 	}
 	if (DraftInput{Design: &d}).empty() {
 		t.Error("a save with only the design is not empty")
+	}
+}
+
+// The switch, the highlight and the frame words show in the publish diff and the history, so turning on the new
+// store is never an invisible change.
+func TestNewStoreInEveryList(t *testing.T) {
+	keys := publish.FieldKeys(publish.SiteFields)
+	for _, k := range append([]string{"design", "theme_accent"}, frameKeys...) {
+		if !contains(keys, k) {
+			t.Errorf("SiteFields misses %s", k)
+		}
+	}
+	a, b := map[string]any{}, map[string]any{}
+	designFlat(designCurrent, a)
+	designFlat(designEveryone, b)
+	themeFlat(themeOf(map[string]any{}), a)
+	themeFlat(themeOf(map[string]any{"theme": map[string]any{"accent": "ink"}}), b)
+	if got := changedFields(a, b); !contains(got, "design") || !contains(got, "theme_accent") {
+		t.Errorf("changedFields %v", got)
+	}
+	if res := publish.Diff(publish.SiteFields, a, b); len(res.Changes) != 2 {
+		t.Errorf("diff = %+v", res.Changes)
 	}
 }

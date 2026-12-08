@@ -51,14 +51,15 @@ func checkTheme(in Theme) (map[string]any, map[string]string) {
 	if greysName(greys) == "" {
 		bad["theme.greys"] = "Pick one of the grey sets in the list."
 	}
-	accent := in.Accent
-	if accent == "" {
-		accent = accentRed
+	out := map[string]any{"greys": greys}
+	// Left out (an older open page or tool), it keeps what the draft has (keepAccent); never quietly red.
+	if in.Accent != "" {
+		out["accent"] = in.Accent
+		if accentNames[in.Accent] == "" {
+			bad["theme.accent"] = "Pick red or ink."
+		}
 	}
-	if accentNames[accent] == "" {
-		bad["theme.accent"] = "Pick red or ink."
-	}
-	return map[string]any{"greys": greys, "accent": accent}, bad
+	return out, bad
 }
 
 // themeOf reads the theme of a payload. A payload without one, or with a set no longer in the list, shows the
@@ -79,4 +80,11 @@ func themeOf(payload map[string]any) Theme {
 func themeFlat(t Theme, out map[string]any) {
 	out["theme_greys"] = greysName(t.Greys)
 	out["theme_accent"] = accentNames[t.Accent]
+}
+
+// keepAccent gives a theme saved without its highlight the one the draft already has.
+func keepAccent(base, parts map[string]any) {
+	if t, ok := parts["theme"].(map[string]any); ok && t["accent"] == nil {
+		t["accent"] = themeOf(base).Accent
+	}
 }
