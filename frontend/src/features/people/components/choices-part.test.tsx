@@ -31,6 +31,13 @@ describe("Message choices on a person", () => {
     expect(screen.getByText("We use this only to tell you.")).toBeInTheDocument();
   });
 
+  it("shows a no given by the unsubscribe link in an email", () => {
+    const choices = choicesSchema.parse({ history: [line(1, { yes: false, place: "email", words: "Unsubscribed from news and offers by the link in an email." })] });
+    render(<ChoicesPart choices={choices} />);
+    expect(screen.getByText("No to offers")).toBeInTheDocument();
+    expect(screen.getByText(/^by the link in an email,/)).toBeInTheDocument();
+  });
+
   it("shows the newest three, then all on asking", async () => {
     render(<ChoicesPart choices={choicesSchema.parse({ history: [0, 1, 2, 3, 4].map((i) => line(i)) })} />);
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
