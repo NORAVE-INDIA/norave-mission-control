@@ -6,4 +6,5 @@ export const authKeys = {
   reset: (token: string) => [...authKeys.all, "reset", token] as const,
   config: () => [...authKeys.all, "config"] as const,
   devices: () => [...authKeys.all, "sessions"] as const,
+  passkeys: () => [...authKeys.all, "passkeys"] as const,
 };

@@ -31,6 +31,8 @@ const (
 	ActionTwoFactorReset           = "auth.2fa_reset"
 	ActionLoginCodeOff             = "auth.login_code_off"
 	ActionLoginCodeOn              = "auth.login_code_on"
+	ActionPasskeyAdded             = "auth.passkey_added"   //nolint:gosec // an action name, not a secret
+	ActionPasskeyRemoved           = "auth.passkey_removed" //nolint:gosec // an action name, not a secret
 	ActionPasswordResetAsked       = "auth.password_reset_asked"
 	ActionPasswordReset            = "auth.password_reset"
 	ActionPasswordResetSent        = "team.password_reset_sent"

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { StepUpDialog, type StepUpPayload } from "@/components/shared/step-up-dialog";
 import { setStepUpHandler } from "@/lib/api/client";
 
-import { useStepUp } from "../api/hooks";
+import { usePasskeyChoice, useStepUp } from "../api/hooks";
 import { authKeys } from "../api/keys";
 import type { SessionBody } from "../api/schemas";
 import { stepUpMessage } from "../lib/messages";
@@ -14,7 +14,7 @@ import { stepUpMessage } from "../lib/messages";
 type Waiting = { promise: Promise<boolean>; settle: (ok: boolean) => void };
 
 /**
- * Lets the API client ask for a fresh 2FA code. When a request answers
+ * Lets the API client ask for a fresh 2FA code (or Face ID, for someone with a passkey). When a request answers
  * STEP_UP_REQUIRED the dialog opens, and the request is retried once the
  * code is accepted. Cancelling lets the original error reach the screen.
  */
@@ -25,6 +25,7 @@ export function StepUpProvider({ children }: { children: React.ReactNode }) {
   const [usedCode, setUsedCode] = useState(true);
   const [withPassword, setWithPassword] = useState(false);
   const verify = useStepUp();
+  const passkey = usePasskeyChoice();
   const qc = useQueryClient();
 
   useEffect(() => {
@@ -72,6 +73,7 @@ export function StepUpProvider({ children }: { children: React.ReactNode }) {
           error={verify.isError ? stepUpMessage(verify.error, usedCode) : null}
           failures={failures}
           withPassword={withPassword}
+          passkey={passkey}
           onSubmit={submit}
           onCancel={() => finish(false)}
         />

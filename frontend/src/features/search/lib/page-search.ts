@@ -22,7 +22,7 @@ export function searchPages(q: string, nav: readonly NavGroup[], can: (p: Permis
     for (const item of group.items) {
       if (!item.href || (item.permission && !can(item.permission))) continue;
       const path = item.href.split("#")[0];
-      const listed = (item.parts ?? []).map((p) => ({ ...p, keywords: p.keywords ?? [] }));
+      const listed = (item.parts ?? []).filter((p) => !p.permission || can(p.permission)).map((p) => ({ ...p, keywords: p.keywords ?? [] }));
       const live = here && here.path === path ? here.parts.filter((p) => !listed.some((l) => l.id === p.id)).map((p) => ({ ...p, keywords: [] as string[] })) : [];
       const children = [...listed, ...live]
         .map((p) => ({ p, score: fuzzyScore(q, [p.title, ...p.keywords]) }))

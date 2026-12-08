@@ -19,6 +19,8 @@ export const ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "auth.password_reset_asked", label: "Password reset link asked for" },
   { value: "auth.password_reset", label: "Password reset" },
   { value: "auth.password_changed", label: "Password changed" },
+  { value: "auth.passkey_added", label: "Passkey added" },
+  { value: "auth.passkey_removed", label: "Passkey removed" },
   { value: "session.revoked", label: "Device signed out" },
   { value: "account.avatar_changed", label: "Profile picture changed" },
   { value: "account.avatar_removed", label: "Profile picture removed" },
@@ -88,6 +90,13 @@ function vaultName(item: AuditItem, fallback: string): string {
   return fallback;
 }
 
+/** ", Safari on iPhone" for the passkey an entry names, else nothing. Sign ins record the name as "passkey"; adds and
+ * removals record it as "name", with the passkey's id under "passkey", so "name" is read first. */
+function passkeyName(side: unknown): string {
+  const n = text(field(side, "name")) ?? text(field(side, "passkey"));
+  return n ? `, ${n}` : "";
+}
+
 function roleWord(item: AuditItem): string {
   const r = text(field(item.after, "role"));
   const parsed = roleSchema.safeParse(r);
@@ -107,7 +116,7 @@ export function describeAudit(item: AuditItem): string {
   const who = target(item);
   switch (item.action) {
     case "auth.signed_in":
-      return "Signed in";
+      return field(item.after, "method") === "passkey" ? `Signed in with a passkey${passkeyName(item.after)}` : "Signed in";
     case "auth.sign_in_failed": {
       const email = text(field(item.after, "email"));
       return email ? `Failed sign in for ${email}` : "Failed sign in";
@@ -137,7 +146,11 @@ export function describeAudit(item: AuditItem): string {
     case "auth.enrolled":
       return "Finished setting up their account";
     case "auth.step_up":
-      return "Confirmed with a fresh code";
+      return field(item.after, "method") === "passkey" ? `Confirmed with a passkey${passkeyName(item.after)}` : "Confirmed with a fresh code";
+    case "auth.passkey_added":
+      return `Added a passkey${passkeyName(item.after)}`;
+    case "auth.passkey_removed":
+      return `Removed a passkey${passkeyName(item.before)}`;
     case "auth.recovery_codes_renewed":
       return "Made new recovery codes";
     case "auth.2fa_reset":

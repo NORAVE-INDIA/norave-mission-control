@@ -31,6 +31,9 @@ func PublicRoutes(r chi.Router, s *Service) {
 	invites := limitByIP(lim.second) // one shared counter for the three invite endpoints
 	r.With(limitByIP(lim.login)).Post("/auth/login", h.login)
 	r.With(limitByIP(lim.second)).Post("/auth/login/2fa", h.login2FA)
+	// Face ID sign in (docs/PASSKEYS.md): no Turnstile, a passkey cannot be stuffed or guessed; limited per address.
+	r.With(limitByIP(lim.login)).Post("/auth/passkey/sign-in/options", h.passkeySignInOptions)
+	r.With(limitByIP(lim.second)).Post("/auth/passkey/sign-in", h.passkeySignIn)
 	r.Get("/auth/session", h.session)
 	r.With(invites).Get("/auth/invites/{token}", h.inviteInfo)
 	r.With(invites).Post("/auth/invites/{token}/accept", h.inviteAccept)
@@ -78,6 +81,14 @@ func ProtectedRoutes(r chi.Router, s *Service) {
 	h := &handler{s: s}
 	r.Post("/auth/logout", h.logout)
 	r.With(limitByIP(s.limits().second)).Post("/auth/step-up", h.stepUp)
+	r.With(limitByIP(s.limits().second)).Post("/auth/step-up/passkey/options", h.passkeyStepUpOptions)
+	r.With(limitByIP(s.limits().second)).Post("/auth/step-up/passkey", h.passkeyStepUp)
+	// Adding a passkey adds a way in, so it needs a fresh confirmation first, like scanning a new authenticator.
+	r.Get("/auth/passkeys", h.passkeys)
+	r.With(limitByIP(s.limits().second), RequireStepUp(s.Now)).Post("/auth/passkeys/options", h.passkeyAddOptions)
+	r.With(limitByIP(s.limits().second)).Post("/auth/passkeys", h.passkeyAdd)
+	// Removing one takes a way in away from the person, so a borrowed session cannot do it unasked.
+	r.With(RequireStepUp(s.Now)).Delete("/auth/passkeys/{id}", h.passkeyRemove)
 	r.Get("/auth/sessions", h.sessions)
 	r.Delete("/auth/sessions/{id}", h.revokeSession)
 	r.Post("/auth/sessions/revoke-others", h.revokeOthers)

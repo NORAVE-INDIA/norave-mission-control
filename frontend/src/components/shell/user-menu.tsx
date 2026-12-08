@@ -36,7 +36,8 @@ export function UserMenu() {
         className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 px-1 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-9"
       >
         <UserAvatar name={full_name} src={avatar_url} />
-        <span className="hidden max-w-32 truncate sm:inline">{full_name}</span>
+        {/* Hidden while the sidebar takes room from the top bar (md), the menu inside still names the person. */}
+        <span className="hidden max-w-32 truncate sm:inline md:hidden lg:inline">{full_name}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-1rem)]">
         <DropdownMenuGroup>

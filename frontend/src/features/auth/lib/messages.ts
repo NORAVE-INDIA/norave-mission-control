@@ -2,6 +2,7 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatClock } from "@/lib/format";
 
 import { codeAcceptedRecently } from "./code-clock";
+import { passkeyProblem } from "./passkey";
 
 /** "Try again at 3:45 PM" from a number of seconds to wait. */
 export function tryAgainAt(seconds: number | undefined, now: Date = new Date()): string {
@@ -11,6 +12,8 @@ export function tryAgainAt(seconds: number | undefined, now: Date = new Date()):
 
 /** Plain words for a sign in problem. Locked and rate limited answers say when to come back. */
 export function signInMessage(e: unknown, now: Date = new Date()): string {
+  const device = passkeyProblem(e);
+  if (device) return device;
   if (e instanceof ApiError) {
     if (e.code === "ACCOUNT_LOCKED") return `Too many wrong tries, so this account is locked for a while. ${tryAgainAt(e.retryAfter, now)}`;
     if (e.code === "RATE_LIMITED") return `Too many tries from this device. ${tryAgainAt(e.retryAfter, now)}`;
@@ -23,5 +26,5 @@ export const CODE_ONCE_MESSAGE = "Codes work once. Wait for the next code in you
 /** Plain words for a refused step up. A used code right after sign in needs the next code. */
 export function stepUpMessage(e: unknown, usedAuthenticatorCode: boolean, now: number = Date.now()): string {
   if (usedAuthenticatorCode && e instanceof ApiError && e.status === 401 && e.code === "INVALID_CODE" && codeAcceptedRecently(now)) return CODE_ONCE_MESSAGE;
-  return errorMessage(e);
+  return passkeyProblem(e) ?? errorMessage(e);
 }

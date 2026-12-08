@@ -95,6 +95,16 @@ describe("audit sentences", () => {
   it("has no em dashes or double dashes", () => {
     expect(describeAudit(entry("anything.at_all"))).not.toMatch(/—|--/);
   });
+  it("names the passkey used, added or removed", () => {
+    const passkey = { method: "passkey", passkey: "Safari on iPhone" };
+    expect(describeAudit(entry("auth.signed_in", null, passkey))).toBe("Signed in with a passkey, Safari on iPhone");
+    expect(describeAudit(entry("auth.signed_in", null, { method: "password and code" }))).toBe("Signed in");
+    expect(describeAudit(entry("auth.step_up", null, passkey))).toBe("Confirmed with a passkey, Safari on iPhone");
+    expect(describeAudit(entry("auth.step_up", null, { method: "code" }))).toBe("Confirmed with a fresh code");
+    expect(describeAudit(entry("auth.passkey_added", null, { passkey: "01a252f5-8097-78ee-bc68-5ab994229633", name: "Chrome on Mac" }))).toBe("Added a passkey, Chrome on Mac");
+    expect(describeAudit(entry("auth.passkey_removed", { passkey: "01a252f5-8097-78ee-bc68-5ab994229633", name: "Chrome on Mac" }, null))).toBe("Removed a passkey, Chrome on Mac");
+    expect(describeAudit(entry("auth.passkey_removed"))).toBe("Removed a passkey");
+  });
   it("knows when there is nothing to expand", () => {
     expect(hasDetails(entry("auth.signed_in"))).toBe(false);
     expect(hasDetails(entry("team.role_changed", { role: "viewer" }, null))).toBe(true);

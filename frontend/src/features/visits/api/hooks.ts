@@ -51,10 +51,11 @@ export function useVisit(id: string | null) {
   });
 }
 
-export function useFunnel(from: string, to: string) {
+export function useFunnel(from: string, to: string, enabled = true) {
   return useQuery({
     queryKey: visitKeys.funnel(from, to),
     queryFn: ({ signal }) => apiGet(`/v1/analytics/funnel?${new URLSearchParams({ from, to })}`, funnelSchema, signal),
+    enabled,
     placeholderData: (previous) => previous,
   });
 }
@@ -77,7 +78,7 @@ export function useAudience(from: string, to: string, by: string) {
   });
 }
 
-/** The four dashboard cards. Asked again every 30 seconds while the page is on screen; `enabled` is false without the right to look. */
+/** Who is on the store now, with today's visits, joins and top piece for the MCP dashboard tool. Asked again every 30 seconds while the page is on screen; `enabled` is false without the right to look. */
 export function useToday(enabled = true) {
   return useQuery({
     queryKey: visitKeys.today(),

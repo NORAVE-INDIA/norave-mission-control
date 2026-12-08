@@ -232,6 +232,10 @@ func TestDashboardOverviewHTTP(t *testing.T) {
 		if o == nil || (o["paid_paise"] != nil) != money {
 			t.Errorf("%s: orders %v, paid by shoppers shown %v, may see money %v", p.role, o != nil, o != nil && o["paid_paise"] != nil, money)
 		}
+		// D6: the real orders behind that money go with it, for the average order, and to nobody else.
+		if o != nil && (o["money_orders"] != nil) != money {
+			t.Errorf("%s: real orders behind the money shown %v, may see money %v", p.role, o["money_orders"] != nil, money)
+		}
 	}
 	// D1: the money tiles open Margin and Profit and loss, so whoever sees them may open both, and nobody else.
 	for _, p := range []*person{c.owner, c.admin, c.editor, c.ops, c.finance, c.viewer} {
