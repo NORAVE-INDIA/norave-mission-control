@@ -59,11 +59,11 @@ const CampaignChip = memo(function CampaignChip({ c }: { c: CalendarCampaign }) 
     <Link
       href={page(c.id)}
       className={cn(
-        "block truncate px-1.5 py-0.5 text-xs outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50",
+        "flex min-w-0 items-center px-1.5 py-0.5 text-xs outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50",
         live ? "bg-foreground text-background" : "bg-surface-strong text-foreground ring-1 ring-border ring-inset",
       )}
     >
-      {c.title}
+      <span className="truncate">{c.title}</span>
       <span className="sr-only">, {STATE_LABEL[c.state].toLowerCase()}</span>
     </Link>
   );
@@ -149,7 +149,8 @@ function MonthAgenda({ month, days, today }: { month: string; days: Day[]; today
             {shortDay.format(utcDate(d.day))}
             {d.day === today ? <span className="sr-only">, today</span> : null}
           </span>
-          <div className="min-w-0 [&_a]:min-h-6 [&_a]:py-1">
+          {/* A finger needs the full 44 px a link here. */}
+          <div className="min-w-0 [&_a]:min-h-11">
             <DayItems d={d} />
           </div>
         </li>
