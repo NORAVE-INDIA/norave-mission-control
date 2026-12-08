@@ -193,9 +193,6 @@ func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Cam
 		return Campaign{}, forbidden(noEdit)
 	}
 	c, bad := check(in)
-	if c.code == "" && bad["code"] == "" {
-		bad["code"] = "Give the campaign a code."
-	}
 	if len(bad) > 0 {
 		return Campaign{}, invalid(bad)
 	}
@@ -206,6 +203,11 @@ func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Cam
 		cur, err := lock(ctx, q, id, in.Version)
 		if err != nil {
 			return err
+		}
+		if c.code == "" { // cleared on the sheet: made from the title again, as on create
+			if c.code, err = freeCode(ctx, q, CodeFrom(c.title), &id); err != nil {
+				return err
+			}
 		}
 		oldPieces, err := q.ListCampaignProducts(ctx, id)
 		if err != nil {

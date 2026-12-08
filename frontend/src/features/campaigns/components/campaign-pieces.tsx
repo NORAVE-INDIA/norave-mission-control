@@ -9,7 +9,7 @@ import { ProductThumb } from "@/features/catalog/components/product-row-parts";
 
 import type { Piece } from "../api/campaigns";
 
-export const MAX_PIECES = 12;
+const MAX_PIECES = 12;
 
 const PieceRow = memo(function PieceRow({ piece, disabled, onRemove }: { piece: Piece; disabled: boolean; onRemove: (id: string) => void }) {
   return (

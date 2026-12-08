@@ -12,7 +12,7 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 
 import { type Campaign, useSavePrompt, useWritePrompt } from "../api/campaigns";
 
-export const MAX_PROMPT = 4000;
+const MAX_PROMPT = 4000;
 
 type Props = {
   campaign: Campaign;

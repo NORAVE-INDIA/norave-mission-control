@@ -28,6 +28,23 @@ export function codeFrom(title: string): string {
   return cut || "campaign";
 }
 
+/** A labelled part that is not one input (the picture, the pieces): a group named by its label, read out with its hint. */
+function Group({ id, label, hint, children }: { id: string; label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div role="group" aria-labelledby={`${id}-label`} aria-describedby={hint ? `${id}-hint` : undefined} className="flex flex-col gap-1.5">
+      <p id={`${id}-label`} className="text-sm leading-none font-medium">
+        {label}
+      </p>
+      {children}
+      {hint ? (
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function draftOf(c: Campaign | null): Draft {
   return c
     ? { title: c.title, offer: c.offer, code: c.code, starts_on: c.starts_on ?? "", ends_on: c.ends_on ?? "", thumb_asset_id: c.thumb_asset_id ?? "", pieces: c.pieces }
@@ -144,12 +161,12 @@ export function CampaignSheet({ campaign, editable, onOpenChange, onMade }: { ca
             <DateField id="campaign-ends" label="Last day" value={draft.ends_on} min={draft.starts_on || undefined} onChange={(v) => set("ends_on", v)} clearable disabled={locked} invalid={Boolean(fields.ends_on)} placeholder="Not set" />
           </FormField>
         </div>
-        <FormField id="campaign-picture" label="Picture" hint={editable ? "Shown wide, like a video. Choose from the media library or upload there." : undefined}>
+        <Group id="campaign-picture" label="Picture" hint={editable ? "Shown wide, like a video. Choose from the media library or upload there." : undefined}>
           <CampaignThumb assetId={draft.thumb_asset_id} savedUrl={campaign?.thumb_url ?? null} disabled={locked} error={fields.thumb_asset_id} onChange={(v) => set("thumb_asset_id", v)} />
-        </FormField>
-        <FormField id="campaign-pieces" label="Pieces">
+        </Group>
+        <Group id="campaign-pieces" label="Pieces">
           <CampaignPieces pieces={draft.pieces} disabled={locked} error={fields.product_ids} onChange={(v) => set("pieces", v)} />
-        </FormField>
+        </Group>
         {campaign ? (
           <FormField id="campaign-prompt" label="Photo prompt">
             <CampaignPrompt campaign={campaign} version={base.version} editable={editable} dirty={dirty} onSaved={(c) => setBase((b) => ({ ...b, version: c.version }))} />

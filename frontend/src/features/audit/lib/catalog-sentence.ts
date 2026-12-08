@@ -405,7 +405,7 @@ export function describeCatalogAudit(item: AuditItem): string | null {
     case "campaign.deleted":
       return `Deleted the campaign ${campaignName(item)}`;
     case "campaign.prompt_written":
-      return `Had the photo prompt of ${campaignName(item)} written`;
+      return `Wrote the photo prompt of ${campaignName(item)} with the Campaign image bot`;
     case "campaign.prompt_edited":
       return `Changed the photo prompt of ${campaignName(item)}`;
     case "size_chart.created":

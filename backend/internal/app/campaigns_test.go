@@ -66,6 +66,14 @@ func (c *catEnv) testCampaigns(t *testing.T) {
 		t.Errorf("the code field was not named: %s", r.body)
 	}
 
+	// A code cleared on the sheet is made from the title again (its own code is free to it), never refused.
+	r = c.editor.b.put("/v1/campaigns/"+twin, map[string]any{"version": 1, "title": title, "code": c.e.prefix + "twin-own"})
+	mustCode(t, "own code", r, 200, "")
+	r = c.editor.b.put("/v1/campaigns/"+twin, map[string]any{"version": 2, "title": title, "code": ""})
+	if mustCode(t, "clear code", r, 200, ""); r.str("code") != code+"-2" {
+		t.Errorf("cleared code became %q, want %q", r.str("code"), code+"-2")
+	}
+
 	// Search by title or code; a viewer sees the card but not the right to change it.
 	r = c.viewer.b.get("/v1/campaigns?q=" + code)
 	if items := r.arr("items"); len(items) != 2 {
