@@ -46,7 +46,7 @@ describe("a campaign on its own page", () => {
     expect(screen.queryByRole("button", { name: /Save campaign|Delete|Add pieces|Write it again|Save prompt/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Remove Tan belt/ })).not.toBeInTheDocument();
     // The prompt can still be read and copied.
-    expect(screen.getByLabelText("Photo prompt")).toHaveValue("A tan belt on a barn door.");
+    expect(screen.getByLabelText("Prompt")).toHaveValue("A tan belt on a barn door.");
     expect(screen.getByRole("button", { name: /Copy prompt/ })).toBeInTheDocument();
   });
 
@@ -92,7 +92,7 @@ describe("a campaign on its own page", () => {
     expect(await screen.findByText("Write the prompt again?")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(calls.some((c) => c.url.includes("/prompt"))).toBe(false);
-    expect(screen.getByLabelText("Photo prompt")).toHaveValue("Mine.");
+    expect(screen.getByLabelText("Prompt")).toHaveValue("Mine.");
   });
 
   it("deletes over the version it read, after asking, and goes back to the campaigns", async () => {
@@ -110,7 +110,7 @@ describe("a campaign on its own page", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Winter Barn" })).toBeInTheDocument();
     expect(screen.getByText("Scheduled, 10 Dec 2026 to 20 Dec 2026")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to the campaigns" })).toHaveAttribute("href", "/campaigns");
-    for (const part of ["Details", "Photo", "People", "Emails"]) expect(screen.getByRole("heading", { level: 2, name: part })).toBeInTheDocument();
+    for (const part of ["Details", "Photo prompt", "People", "Emails"]) expect(screen.getByRole("heading", { level: 2, name: part })).toBeInTheDocument();
   });
 
   it("says plainly when the campaign is gone, with one way back", async () => {

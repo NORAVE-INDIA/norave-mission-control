@@ -7,7 +7,6 @@ import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
-import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
 import { TitleIcon } from "@/components/shared/title-icon";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -117,10 +116,8 @@ export function CampaignEditor({ campaign }: { campaign: Campaign }) {
           <Part id="campaign-details" icon={PenLine} title="Details" hint="Its thumbnail, words, days and pieces, ready for emails and posts.">
             <CampaignFields form={form} savedThumbUrl={campaign.thumb_url ?? null} locked={locked} editable={editable} />
           </Part>
-          <Part id="campaign-photo" icon={Camera} title="Photo" hint="A prompt for an image tool, written from this campaign.">
-            <FormField id="campaign-prompt" label="Photo prompt">
-              <CampaignPrompt campaign={campaign} version={form.version} editable={editable} dirty={dirty} onSaved={(c) => form.moveVersion(c.version)} />
-            </FormField>
+          <Part id="campaign-photo" icon={Camera} title="Photo prompt" hint="A prompt for an image tool, written from this campaign.">
+            <CampaignPrompt campaign={campaign} version={form.version} editable={editable} dirty={dirty} onSaved={(c) => form.moveVersion(c.version)} />
           </Part>
         </div>
         <div className="flex flex-col gap-10">
