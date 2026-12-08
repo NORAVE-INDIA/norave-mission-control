@@ -74,6 +74,9 @@ var Fields = map[string]Field{
 	"site.frame.dock_bag":           {"the spoken name of the shopping bag button in the new store's dock on phones", 40, false, false, auth.PermContentEdit},
 	"site.frame.search_label":       {"the spoken name of the new store's search button", 40, false, false, auth.PermContentEdit},
 	"site.frame.search_placeholder": {"the faint words inside the new store's search bar before a shopper types", 40, false, false, auth.PermContentEdit},
+	"site.frame.promise_1":          {"the first of three short promises under the new store's opening, about delivery", 40, false, false, auth.PermContentEdit},
+	"site.frame.promise_2":          {"the second of three short promises under the new store's opening, about the size exchange", 40, false, false, auth.PermContentEdit},
+	"site.frame.promise_3":          {"the third of three short promises under the new store's opening, about refunds before dispatch", 40, false, false, auth.PermContentEdit},
 }
 
 // TextDraft is the reworked words, and any house rule they still break after one retry.

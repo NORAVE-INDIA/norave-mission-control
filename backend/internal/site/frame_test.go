@@ -15,8 +15,16 @@ func TestCheckFrame(t *testing.T) {
 	if v, bad := checkFrame(Frame{}); v != nil || len(bad) != 0 {
 		t.Errorf("empty frame = %v, bad %v", v, bad)
 	}
-	_, bad = checkFrame(Frame{DockHome: strings.Repeat("a", maxFrameWord+1), SearchLabel: "Find\x00"})
-	if bad["frame.dock_home"] == "" || bad["frame.search_label"] == "" {
+	// The promise row (19d) is kept, read back and listed like the rest.
+	v, _ = checkFrame(Frame{Promise2: " Two free size exchanges "})
+	if got, _ := v.(map[string]any); got["promise_2"] != "Two free size exchanges" {
+		t.Errorf("promise = %v", v)
+	}
+	if f := frameOf(map[string]any{"frame": v}); f.Promise2 != "Two free size exchanges" {
+		t.Errorf("promise read back = %+v", f)
+	}
+	_, bad = checkFrame(Frame{DockHome: strings.Repeat("a", maxFrameWord+1), SearchLabel: "Find\x00", Promise3: strings.Repeat("b", maxFrameWord+1)})
+	if bad["frame.dock_home"] == "" || bad["frame.search_label"] == "" || bad["frame.promise_3"] == "" {
 		t.Errorf("refusals = %v", bad)
 	}
 }

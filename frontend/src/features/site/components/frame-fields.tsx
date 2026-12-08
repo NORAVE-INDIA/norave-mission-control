@@ -18,11 +18,14 @@ const LABELS: Record<Key, { label: string; hint: string }> = {
   dock_bag: { label: "Bag button", hint: "Read aloud for the bag icon, followed by how many pieces are in it." },
   search_label: { label: "Search button", hint: "Read aloud for the search icon, in the dock and the top bar." },
   search_placeholder: { label: "Search bar", hint: "The faint words inside the search bar before a shopper types." },
+  promise_1: { label: "First promise", hint: "The first line of the promise row under the home page's opening." },
+  promise_2: { label: "Second promise", hint: "The second line of the promise row." },
+  promise_3: { label: "Third promise", hint: "The third line of the promise row." },
 };
 
 type Props = { values: Frame; errors: BrandErrors; disabled: boolean; onChange: (next: Frame) => void; defaults?: Frame; canRestore?: boolean };
 
-/** The new store's dock and search words (Phase 19c): the buttons' spoken names and the search bar's faint words. */
+/** The new store's dock and search words (Phase 19c), the buttons' spoken names and the search bar's faint words, and the promise row under its opening (19d). */
 export function FrameFields({ values, errors, disabled, onChange, defaults, canRestore = false }: Props) {
   const base = useId();
   const set = (k: string, v: string) => onChange({ ...values, [k]: v });

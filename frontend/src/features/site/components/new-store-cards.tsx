@@ -34,13 +34,13 @@ export function StoreDesignCard({ values, errors, disabled, onChange }: Omit<Pro
   );
 }
 
-/** The new store's dock and search words card (Phase 19c). */
+/** The new store's dock, search and promise words card (Phases 19c and 19d). */
 export function FrameCard({ values, errors, disabled, canRestore, defaults, onChange }: Props) {
   return (
     <section id="frame" aria-labelledby="frame-title" className="mb-6 scroll-mt-20 border border-border bg-background">
       <header className="border-b border-border px-4 py-3 sm:px-5">
         <h2 id="frame-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={PanelsTopBottom} />New store words</h2>
-        <p className="mt-0.5 text-sm text-muted-foreground">The dock and search words of the new store, on phones and computers.</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">The dock and search words of the new store, and the three promises under its home page opening.</p>
       </header>
       <div className="p-4 sm:p-5">
         <FrameFields defaults={defaults} canRestore={canRestore} values={values.frame} errors={errors} disabled={disabled} onChange={(frame) => onChange({ ...values, frame })} />

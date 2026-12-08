@@ -89,6 +89,9 @@ export const frameSchema = z.object({
   dock_bag: z.string().default(""),
   search_label: z.string().default(""),
   search_placeholder: z.string().default(""),
+  promise_1: z.string().default(""),
+  promise_2: z.string().default(""),
+  promise_3: z.string().default(""),
 });
 export type Frame = z.infer<typeof frameSchema>;
 
