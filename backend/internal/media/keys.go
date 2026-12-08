@@ -52,14 +52,17 @@ func PublicURL(base, key string) string {
 }
 
 // PickOrigKey returns the key of the uncropped picture whose width is closest to want, or "" when there is none.
-func PickOrigKey(raw []byte, want int) string {
+func PickOrigKey(raw []byte, want int) string { return PickKey(raw, process.RatioOrig, want) }
+
+// PickKey returns the key of the picture of that shape (process.Ratios) whose width is closest to want, or "".
+func PickKey(raw []byte, ratio string, want int) string {
 	var vs []VariantInfo
 	if len(raw) > 0 {
 		_ = json.Unmarshal(raw, &vs)
 	}
 	best, bestGap := "", 1<<30
 	for _, v := range vs {
-		if v.Ratio != process.RatioOrig {
+		if v.Ratio != ratio {
 			continue
 		}
 		gap := v.Width - want

@@ -1248,6 +1248,29 @@ type CommerceVoucherCounter struct {
 	Last *int32  `json:"last"`
 }
 
+type ContentCampaign struct {
+	ID            string      `json:"id"`
+	Title         string      `json:"title"`
+	Offer         string      `json:"offer"`
+	Code          string      `json:"code"`
+	StartsOn      pgtype.Date `json:"starts_on"`
+	EndsOn        pgtype.Date `json:"ends_on"`
+	ThumbAssetID  *string     `json:"thumb_asset_id"`
+	ImagePrompt   string      `json:"image_prompt"`
+	Version       int32       `json:"version"`
+	CreatedByName string      `json:"created_by_name"`
+	UpdatedByName string      `json:"updated_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+	DeletedAt     *time.Time  `json:"deleted_at"`
+}
+
+type ContentCampaignProduct struct {
+	CampaignID string `json:"campaign_id"`
+	ProductID  string `json:"product_id"`
+	Position   int32  `json:"position"`
+}
+
 type ContentPublicDeliveryV1 struct {
 	Version      int32 `json:"version"`
 	ReadyMinDays int32 `json:"ready_min_days"`

@@ -23,6 +23,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/board"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/campaigns"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/dashboard"
@@ -392,6 +393,14 @@ func Wire(deps *httpapi.Deps, p Params) {
 			words.Groq.URL = p.GroqURL + "/chat/completions"
 		}
 		aiwrite.TextRoutes(r, words)
+		// Campaigns (Phase 15b): the Campaign image bot reads each piece as the SEO bots do.
+		campaigns.Routes(r, campaigns.NewService(p.Pool, mediaBase, p.Now, words, func(ctx context.Context, id string) (aiwrite.Facts, error) {
+			pr, err := catalogSvc.GetProduct(ctx, id)
+			if err != nil {
+				return aiwrite.Facts{}, err
+			}
+			return productFacts(pr), nil
+		}))
 		// Testing a bot reads a product or collection as it is, editable or not: nothing is saved.
 		aiwrite.BotTestRoutes(r, words, func(ctx context.Context, id string) (aiwrite.Facts, error) {
 			pr, err := catalogSvc.GetProduct(ctx, id)
