@@ -144,8 +144,8 @@ function MonthAgenda({ month, days, today }: { month: string; days: Day[]; today
   return (
     <ol aria-label={monthLabel(month)} className="grid border-t border-border sm:hidden">
       {busy.map((d) => (
-        <li key={d.day} className="grid grid-cols-[5.5rem_1fr] gap-3 border-b border-border py-3">
-          <span className={cn("text-xs tracking-label uppercase", d.day === today ? "font-semibold text-foreground" : "text-muted-foreground")}>
+        <li key={d.day} className="grid grid-cols-[7rem_1fr] gap-3 border-b border-border py-3">
+          <span className={cn("text-xs whitespace-nowrap tracking-label uppercase", d.day === today ? "font-semibold text-foreground" : "text-muted-foreground")}>
             {shortDay.format(utcDate(d.day))}
             {d.day === today ? <span className="sr-only">, today</span> : null}
           </span>
@@ -173,7 +173,7 @@ export function CalendarSkeleton() {
       </div>
       <div className="grid gap-3 sm:hidden">
         {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="grid grid-cols-[5.5rem_1fr] gap-3">
+          <div key={i} className="grid grid-cols-[7rem_1fr] gap-3">
             <Skeleton className="h-3 w-16" />
             <Skeleton className={cn("h-4", skeletonWidth(i))} />
           </div>
@@ -205,9 +205,10 @@ export function CampaignCalendar({ month, onMonth }: { month: string; onMonth: (
           <CalendarSkeleton />
         ) : (
           <>
-            {empty ? <p className="text-sm text-muted-foreground">No campaign days or emails in {monthLabel(month)}.</p> : null}
             <MonthGrid month={month} days={days} today={today} />
             <MonthAgenda month={month} days={days} today={today} />
+            {/* Under the grid, so stepping to an empty month moves nothing. */}
+            {empty ? <p className="text-sm text-muted-foreground">No campaign days or emails in {monthLabel(month)}.</p> : null}
             <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5">
                 <span aria-hidden className="size-3 bg-foreground" />
