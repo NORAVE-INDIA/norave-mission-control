@@ -200,6 +200,8 @@ func (s *Service) flat(ctx context.Context, d document) (map[string]any, error) 
 	emailsFlat(emailsOf(d.payload), out)
 	seoFlat(seoOf(d.payload), out)
 	modeFlat(modeOf(d.payload), out)
+	designFlat(designOf(d.payload), out)
+	frameFlat(frameOf(d.payload), out)
 	redirectsFlat(redirectsOf(d.payload), out)
 	pagesFlat(pagesOf(d.payload), out)
 	return out, nil
@@ -270,6 +272,8 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 	v.Emails, v.EmailKinds = emailsOf(shown.payload), emailKindInfos()
 	v.SEO = seoOf(shown.payload)
 	v.Mode = modeOf(shown.payload)
+	v.Design = designOf(shown.payload)
+	v.Frame = frameOf(shown.payload)
 	v.Redirects = redirectsOf(shown.payload)
 	v.Pages = pagesOf(shown.payload)
 	if hasDraft {
@@ -311,6 +315,7 @@ func (s *Service) readinessOf(ctx context.Context, d document, flat map[string]a
 	}
 	out = append(out, contactReadiness(c)...)
 	out = append(out, modeReadiness(modeOf(d.payload))...)
+	out = append(out, designReadiness(designOf(d.payload))...)
 	for _, part := range []func() ([]Item, error){
 		func() ([]Item, error) {
 			return textLinkReadiness(ctx, p, legacyBody, "the text under the headline", "text")
@@ -540,6 +545,9 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 		if err := guardedSwitchesAllowed(actor, base, parts); err != nil {
 			return err
 		}
+		if err := designAllowed(actor, base, parts); err != nil {
+			return err
+		}
 		payload := withHome(base, home)
 		for k, v := range parts {
 			if patch, ok := v.(map[string]any); ok && k == "emails" {
@@ -624,8 +632,9 @@ func withHome(base map[string]any, home map[string]any) map[string]any {
 }
 
 func changedFields(a, b map[string]any) []string {
-	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "notice_text", "notice_allow", "notice_day", "notify_button", "notify_line", "notify_done", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "grievance", "font_heading", "font_body", "theme_greys", "seo_title", "seo_template", "seo_description", "mode_state", "mode_title", "mode_body", "redirects", "pages_home", "pages_media", "pages_list"}
+	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "notice_text", "notice_allow", "notice_day", "notify_button", "notify_line", "notify_done", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "grievance", "font_heading", "font_body", "theme_greys", "theme_accent", "seo_title", "seo_template", "seo_description", "mode_state", "mode_title", "mode_body", "design", "redirects", "pages_home", "pages_media", "pages_list"}
 	keys = append(keys, checkoutKeys...)
+	keys = append(keys, frameKeys...)
 	keys = append(keys, emailKeys()...)
 	keys = append(keys, pageKeys(a, b)...)
 	out := []string{}

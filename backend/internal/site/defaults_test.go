@@ -29,6 +29,8 @@ func TestDefaultsPass(t *testing.T) {
 	noProblems("notify", bad)
 	_, bad = checkCheckout(d.Checkout)
 	noProblems("checkout", bad)
+	_, bad = checkFrame(d.Frame)
+	noProblems("frame", bad)
 	_, bad = checkFooter(Footer{Note: d.Footer.Note})
 	noProblems("footer", bad)
 	_, bad = checkSEO(SEO{Title: d.SEO.Title, TitleTemplate: d.SEO.TitleTemplate, Description: d.SEO.Description})
@@ -53,7 +55,7 @@ func TestDefaultsPass(t *testing.T) {
 
 	words := []string{d.Brand.Name, d.Brand.Tagline, d.Announcement, d.Notice.Text, d.Notice.Allow, d.Notice.Day, d.Notify.Button, d.Notify.Line,
 		d.Notify.Done, d.Checkout.Lede, d.Checkout.Note1Title, d.Checkout.Note1Line, d.Checkout.Note2Title, d.Checkout.Note2Line,
-		d.Checkout.Note3Title, d.Checkout.Note3Line, d.Checkout.PayLine, d.Checkout.Closing, d.Home.Eyebrow, d.Home.Headline, d.Home.Body,
+		d.Checkout.Note3Title, d.Checkout.Note3Line, d.Checkout.PayLine, d.Checkout.Closing, d.Frame.DockHome, d.Frame.DockOffers, d.Frame.DockBag, d.Frame.SearchLabel, d.Frame.SearchPlaceholder, d.Home.Eyebrow, d.Home.Headline, d.Home.Body,
 		d.Footer.Note, d.SEO.Title, d.SEO.TitleTemplate, d.SEO.Description}
 	for _, w := range words {
 		if strings.TrimSpace(w) == "" {

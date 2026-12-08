@@ -75,8 +75,22 @@ export const contactSchema = z.object({
 /** The store's heading and body fonts (S6f), by key from the bundled set (lib/fonts.ts). */
 export const fontsSchema = z.object({ heading: z.string().default("house"), body: z.string().default("inter") });
 
-/** The store's greys (S6f), by key from the fixed set (lib/greys.ts). */
-export const themeSchema = z.object({ greys: z.string().default("neutral") });
+/** The store's greys (S6f), by key from the fixed set (lib/greys.ts), and the new store's highlight (Phase 19b). */
+export const themeSchema = z.object({ greys: z.string().default("neutral"), accent: z.enum(["red", "ink"]).catch("red") });
+
+/** Which store people see (Phase 19a): today's, the new one on team devices, or the new one for everyone. */
+export const designSchema = z.enum(["current", "team", "everyone"]).catch("current");
+export type Design = z.infer<typeof designSchema>;
+
+/** The new store's frame words (Phase 19c). Empty words mean the store's own defaults. */
+export const frameSchema = z.object({
+  dock_home: z.string().default(""),
+  dock_offers: z.string().default(""),
+  dock_bag: z.string().default(""),
+  search_label: z.string().default(""),
+  search_placeholder: z.string().default(""),
+});
+export type Frame = z.infer<typeof frameSchema>;
 
 /** The words of every customer email (S6f), as a customer would get them, and the list of emails with their details. */
 export const emailTemplateSchema = z.object({ subject: z.string(), body: z.string() });
@@ -168,6 +182,7 @@ export const siteDefaultsSchema = z.object({
     note3_title: z.string(), note3_line: z.string(), pay_line: z.string(), closing: z.string(),
   }),
   home: z.object({ eyebrow: z.string(), headline: z.string(), body: z.string() }),
+  frame: frameSchema.optional(),
   footer: z.object({ note: z.string() }),
   seo: z.object({ title: z.string(), title_template: z.string(), description: z.string() }),
 });
@@ -186,7 +201,9 @@ export const siteSchema = z.object({
   mode: modeSchema.default({ state: "open", title: "", body: "" }),
   seo: seoSchema.default({ title: "", title_template: "", description: "", ai_training_off: false, feed_off: false }),
   fonts: fontsSchema.default({ heading: "house", body: "inter" }),
-  theme: themeSchema.default({ greys: "neutral" }),
+  theme: themeSchema.default({ greys: "neutral", accent: "red" }),
+  design: designSchema.default("current"),
+  frame: frameSchema.default(frameSchema.parse({})),
   emails: z.record(z.string(), emailTemplateSchema).default({}),
   email_kinds: z.array(emailKindSchema).default([]),
   pages: pagesSchema.default({ home: { sections: [] }, list: [] }),

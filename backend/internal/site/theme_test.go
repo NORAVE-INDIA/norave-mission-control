@@ -69,3 +69,29 @@ func TestCheckPartsTheme(t *testing.T) {
 		t.Error("a save with only the theme is not empty")
 	}
 }
+
+func TestThemeAccent(t *testing.T) {
+	for _, tt := range []struct {
+		in, want string
+		bad      bool
+	}{{"", accentRed, false}, {"ink", accentInk, false}, {"red", accentRed, false}, {"gold", "gold", true}} {
+		v, bad := checkTheme(Theme{Accent: tt.in})
+		if v["accent"] != tt.want {
+			t.Errorf("accent %q = %v, want %s", tt.in, v["accent"], tt.want)
+		}
+		if _, got := bad["theme.accent"]; got != tt.bad {
+			t.Errorf("accent %q refused = %v, want %v", tt.in, got, tt.bad)
+		}
+	}
+	// A site from before the accent, or a colour no longer offered, reads as red, as the store does.
+	for _, p := range []map[string]any{{}, {"theme": map[string]any{"accent": "gold"}}} {
+		if got := themeOf(p); got.Accent != accentRed {
+			t.Errorf("themeOf(%v) accent = %s", p, got.Accent)
+		}
+	}
+	out := map[string]any{}
+	themeFlat(themeOf(map[string]any{"theme": map[string]any{"accent": "ink"}}), out)
+	if out["theme_accent"] != "Ink" {
+		t.Errorf("flat = %v", out)
+	}
+}

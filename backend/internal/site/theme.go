@@ -17,9 +17,19 @@ var greySets = []greySet{
 // The greys the store uses until the owner picks others.
 const defaultGreys = "neutral"
 
-// Theme is the store's greys, by key.
+// The new store's highlight (Phase 19b): red (the owner's choice, 8 Dec 2026) or the ink. Today's store ignores it;
+// the store reads anything but ink as red.
+const (
+	accentRed = "red"
+	accentInk = "ink"
+)
+
+var accentNames = map[string]string{accentRed: "Red", accentInk: "Ink"}
+
+// Theme is the store's greys, by key, and the new store's highlight.
 type Theme struct {
-	Greys string `json:"greys"`
+	Greys  string `json:"greys"`
+	Accent string `json:"accent"`
 }
 
 func greysName(key string) string {
@@ -41,16 +51,26 @@ func checkTheme(in Theme) (map[string]any, map[string]string) {
 	if greysName(greys) == "" {
 		bad["theme.greys"] = "Pick one of the grey sets in the list."
 	}
-	return map[string]any{"greys": greys}, bad
+	accent := in.Accent
+	if accent == "" {
+		accent = accentRed
+	}
+	if accentNames[accent] == "" {
+		bad["theme.accent"] = "Pick red or ink."
+	}
+	return map[string]any{"greys": greys, "accent": accent}, bad
 }
 
 // themeOf reads the theme of a payload. A payload without one, or with a set no longer in the list, shows the
 // default, as the store does.
 func themeOf(payload map[string]any) Theme {
 	t, _ := payload["theme"].(map[string]any)
-	out := Theme{Greys: str(t["greys"])}
+	out := Theme{Greys: str(t["greys"]), Accent: str(t["accent"])}
 	if greysName(out.Greys) == "" {
 		out.Greys = defaultGreys
+	}
+	if accentNames[out.Accent] == "" {
+		out.Accent = accentRed
 	}
 	return out
 }
@@ -58,4 +78,5 @@ func themeOf(payload map[string]any) Theme {
 // themeFlat adds the greys by name for the history and the diff.
 func themeFlat(t Theme, out map[string]any) {
 	out["theme_greys"] = greysName(t.Greys)
+	out["theme_accent"] = accentNames[t.Accent]
 }

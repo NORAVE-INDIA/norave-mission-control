@@ -11,6 +11,8 @@ import { SiteEditor } from "./site-editor";
 
 let granted: string[] = [];
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
+// The Blinking Dot on the design card reads the news feed; these tests count calls to the server, so it stays quiet.
+vi.mock("@/features/news/api/hooks", () => ({ useNews: () => ({ data: undefined }), useMarkSeen: () => ({ mutate: vi.fn() }) }));
 const replace = vi.fn();
 let search = "";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace }), usePathname: () => "/site", useSearchParams: () => new URLSearchParams(search) }));
@@ -93,9 +95,12 @@ describe("site editor fields", () => {
       nav: [],
       brand: { name: "NORAVE", tagline: "" },
       fonts: { heading: "house", body: "inter" },
-      theme: { greys: "neutral" },
+      theme: { greys: "neutral", accent: "red" },
       seo: { title: "NORAVE", title_template: "%s | NORAVE", description: "", ai_training_off: false, feed_off: false },
       mode: { state: "open", title: "", body: "" },
+      // The store design and the new store's words travel with every save, unchanged here.
+      design: "current",
+      frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "" },
       redirects: [],
       contact: { email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } },
     });

@@ -262,11 +262,11 @@ var checkWordsCard = Card{
 }
 
 // siteParts are the parts of the site get_site reads one at a time, so an answer stays small.
-var siteParts = []string{"status", "pages", "page", "home", "footer", "announcement", "notice", "notify", "checkout", "nav", "brand", "contact", "fonts", "theme", "emails", "seo", "mode", "redirects", "readiness"}
+var siteParts = []string{"status", "pages", "page", "home", "footer", "announcement", "notice", "notify", "checkout", "nav", "brand", "contact", "fonts", "theme", "emails", "seo", "mode", "design", "frame", "redirects", "readiness"}
 
 var getSiteCard = Card{
 	Name: "get_site", Title: "Read the site", Part: "Store content", Kind: Read, Perm: auth.PermContentView,
-	Does:    "Reads one part of the store's site as Mission Control shows it: the draft when there is one, else what is live. Parts: status, pages (the list), page (one, by its address), home, footer, announcement, notice, notify, checkout, nav (the menu), brand, contact, fonts, theme, emails, seo, mode, redirects, readiness.",
+	Does:    "Reads one part of the store's site as Mission Control shows it: the draft when there is one, else what is live. Parts: status, pages (the list), page (one, by its address), home, footer, announcement, notice, notify, checkout, nav (the menu), brand, contact, fonts, theme, emails, seo, mode, design (which store people see), frame (the new store's dock and search words), redirects, readiness.",
 	When:    "Use it before changing any words, and to answer what a page says. Use site_changes to see what differs from the live site.",
 	Returns: "that part as JSON; status tells whether there are unpublished changes, the live version and when it was published.",
 	Screen:  "Site content and Pages in the menu.",

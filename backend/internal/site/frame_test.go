@@ -1,0 +1,51 @@
+package site
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestCheckFrame(t *testing.T) {
+	v, bad := checkFrame(Frame{DockBag: " Basket ", SearchPlaceholder: "Find a piece"})
+	got, _ := v.(map[string]any)
+	if len(bad) != 0 || got["dock_bag"] != "Basket" || got["search_placeholder"] != "Find a piece" || len(got) != 2 {
+		t.Errorf("frame = %v, bad %v", v, bad)
+	}
+	// Nothing written: nil, so the store uses its own words.
+	if v, bad := checkFrame(Frame{}); v != nil || len(bad) != 0 {
+		t.Errorf("empty frame = %v, bad %v", v, bad)
+	}
+	_, bad = checkFrame(Frame{DockHome: strings.Repeat("a", maxFrameWord+1), SearchLabel: "Find\x00"})
+	if bad["frame.dock_home"] == "" || bad["frame.search_label"] == "" {
+		t.Errorf("refusals = %v", bad)
+	}
+}
+
+func TestFrameOfAndFlat(t *testing.T) {
+	if got := frameOf(map[string]any{}); got != (Frame{}) {
+		t.Errorf("no frame = %+v", got)
+	}
+	f := frameOf(map[string]any{"frame": map[string]any{"dock_offers": "Sale", "search_label": "Find"}})
+	if f != (Frame{DockOffers: "Sale", SearchLabel: "Find"}) {
+		t.Errorf("frame = %+v", f)
+	}
+	out := map[string]any{}
+	frameFlat(f, out)
+	if out["frame_dock_offers"] != "Sale" || out["frame_search_label"] != "Find" || len(out) != len(frameKeys) {
+		t.Errorf("flat = %v", out)
+	}
+}
+
+func TestRestoreKeepsFrameAndCheckParts(t *testing.T) {
+	old := map[string]any{"frame": map[string]any{"dock_bag": "Basket"}}
+	if got := frameOf(restoredPayload(map[string]any{}, nil, old)); got.DockBag != "Basket" {
+		t.Errorf("restore frame = %+v", got)
+	}
+	parts, bad := checkParts(DraftInput{Frame: &Frame{DockBag: "Basket"}})
+	if len(bad) != 0 || parts["frame"] == nil {
+		t.Errorf("parts = %v, bad %v", parts, bad)
+	}
+	if (DraftInput{Frame: &Frame{}}).empty() {
+		t.Error("a save with only the frame words is not empty")
+	}
+}

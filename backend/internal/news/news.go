@@ -354,6 +354,15 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// Phase 19a: the store design switch moved in a published site. Every role, on the switch in Site content.
+	{name: "store_design", perm: auth.PermContentView, tab: "/site", part: "design", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsStoreDesign(ctx, dbq.NewsStoreDesignParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: "design", Line: storeDesignLine(r.Design, r.FullName), At: r.At})
+		}
+		return out, err
+	}},
 	{name: "gst_due", perm: auth.PermInvoicesView, tab: "/invoices/gst-returns", part: "return", loud: true, read: gstDue},
 	// Phase 10: something in Razorpay's payouts needs a look (a row the store does not know, an amount that differs, a
 	// payment not paid out, a failed payout, an adjustment, Razorpay not answering). Loud: money may be missing.
@@ -554,4 +563,16 @@ func tabFor(tab, role string, partner bool) bool {
 
 func field(name, msg string) error {
 	return &httpapi.Problem{Status: http.StatusUnprocessableEntity, Code: "VALIDATION", Message: "Please check the request.", Fields: map[string]string{name: msg}}
+}
+
+// storeDesignLine says which store people now see and who published it.
+func storeDesignLine(design, who string) string {
+	what := map[string]string{"team": "Team devices now see the new store", "everyone": "Everyone now sees the new store"}[design]
+	if what == "" {
+		what = "Everyone sees today's store again"
+	}
+	if who == "" {
+		return what
+	}
+	return what + ", published by " + who
 }
