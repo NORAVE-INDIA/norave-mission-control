@@ -301,6 +301,10 @@ func (s *Service) Remove(ctx context.Context, actor Actor, id string) error {
 		for _, j := range joins {
 			names = append(names, nameOrFallback(j.Name, j.ListKind))
 		}
+		// Off every campaign too (15c); undone with the rest if the person has orders.
+		if err := q.RemoveCustomerFromCampaigns(ctx, &id); err != nil {
+			return fmt.Errorf("remove the person from campaigns: %w", err)
+		}
 		removed, err := q.PeopleRemove(ctx, id)
 		if err != nil {
 			if blockedByOrders(err) {

@@ -41,6 +41,9 @@ var (
 
 // varsOf are a bot's variables.
 func varsOf(key string) []BotVar {
+	if key == CampaignBot {
+		return []BotVar{}
+	}
 	if strings.HasPrefix(key, "words_") {
 		return wordVars
 	}
@@ -77,6 +80,10 @@ func BotTestRoutes(r chi.Router, w Writer, products, collections FactsOf) {
 		key := chi.URLParam(r, "key")
 		if _, ok := builtins[key]; !ok {
 			httpapi.Error(rw, r, http.StatusNotFound, "NOT_FOUND", "There is no such bot.", nil)
+			return
+		}
+		if key == CampaignBot {
+			httpapi.Error(rw, r, http.StatusBadRequest, "TRY_FROM_CAMPAIGN", "Try this bot from a campaign: open Campaigns and press Write the image prompt.", nil)
 			return
 		}
 		var in struct {

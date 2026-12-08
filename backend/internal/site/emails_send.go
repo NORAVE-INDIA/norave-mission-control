@@ -181,7 +181,7 @@ func (s *Service) SendEmailTest(ctx context.Context, actor Actor, to string, in 
 	}
 	out := k.render(t, k.samples(), s.storeBase, "NORAVÉ", "")
 	if _, err := m.Sender.Send(ctx, mail.Message{From: m.From, To: to, Subject: "Test: " + out.Subject, Text: out.Text, HTML: out.HTML}); err != nil {
-		return nil, testSendProblem(ctx, err)
+		return nil, SendProblem(ctx, err)
 	}
 	masked := mail.MaskEmail(to)
 	if err := s.logTest(ctx, actor, k.Key, masked); err != nil {
@@ -191,8 +191,8 @@ func (s *Service) SendEmailTest(ctx context.Context, actor Actor, to string, in 
 	return &EmailTestResult{SentTo: masked}, nil
 }
 
-// testSendProblem turns a failed send into a message the person can act on.
-func testSendProblem(ctx context.Context, err error) error {
+// SendProblem turns a failed test send into a message the person can act on (the campaign emails' test uses it too).
+func SendProblem(ctx context.Context, err error) error {
 	slog.WarnContext(ctx, "Test email could not be sent", "error", err)
 	var rej *mail.RejectedError
 	switch {

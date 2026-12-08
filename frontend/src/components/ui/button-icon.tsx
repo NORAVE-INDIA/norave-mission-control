@@ -4,10 +4,10 @@ import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import {
   Archive, ArchiveRestore, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Ban, Barcode, BellRing, CalendarClock, Camera, CalendarDays, CalendarPlus, Check, CircleCheck,
-  ChevronDown, ChevronsLeft, CircleMinus, CircleStop, CircleX, Copy, DoorClosed, DoorOpen, Download, Eye, EyeOff, Factory, FileCheck, FileX,
-  FilterX, Globe, History, Image, Images, Import, IndianRupee, KeyRound, LayoutList, Link, ListChecks, LogIn, LogOut, PackageCheck, Pencil,
+  ChevronDown, ChevronsLeft, CircleMinus, CircleStop, CircleX, Copy, DoorClosed, DoorOpen, Download, Eye, EyeOff, Factory, FileCheck, FileSearch, FileUp, FileX,
+  FilterX, Globe, History, Image, Images, Import, IndianRupee, KeyRound, LayoutList, Link, ListChecks, ListPlus, LogIn, LogOut, MailPlus, PackageCheck, Pencil,
   PlugZap, Plus, Power, PowerOff, Printer, RefreshCw, Replace, RotateCcw, Save, Search, SearchX, Send, SkipForward, SlidersHorizontal,
-  Smartphone, StarOff, Tag, Trash2, Truck, Undo2, Upload, UserCheck, UserCog, UserMinus, UserPlus, UserX, WandSparkles, X,
+  Smartphone, StarOff, Tag, Trash2, Truck, Undo2, Upload, UserCheck, UserCog, UserMinus, UserPlus, Users, UserX, WandSparkles, X,
   type LucideIcon,
 } from "lucide-react";
 
@@ -28,7 +28,7 @@ const ICONS: Record<string, LucideIcon> = {
   // Add, make and change
   add: Plus, adding: Plus, create: Plus, creating: Plus, "create invite": UserPlus, "plan a batch": CalendarPlus, "plan batch": CalendarPlus,
   edit: Pencil, change: Pencil, changing: Pencil, "change role": UserCog, "change password": KeyRound, "change the key": KeyRound,
-  replace: Replace, "make from name": WandSparkles, "make link": Link, making: Link, "make new codes": KeyRound, "make copy": Copy, "make in-house": Barcode, "give in-house": Barcode, giving: Barcode,
+  replace: Replace, "make from name": WandSparkles, "make link": Link, "make my calendar link": CalendarPlus, "make a new link": RefreshCw, making: Link, "make new codes": KeyRound, "make copy": Copy, "make in-house": Barcode, "give in-house": Barcode, giving: Barcode,
   copying: Copy, "set price": IndianRupee, "start sale": Tag, "set password": KeyRound, "save new password": KeyRound, adjust: SlidersHorizontal,
   tag: Tag, tagging: Tag, choose: Images, "use as cover": Image, "use the home text as sections": LayoutList,
   "use a recovery code instead": KeyRound, "use my authenticator app instead": Smartphone, "continue with my password": KeyRound,
@@ -60,6 +60,11 @@ const ICONS: Record<string, LucideIcon> = {
   "open that": ArrowUpRight, "open the one saved": ArrowUpRight, "back to the": ArrowLeft,
   // Recurring costs (11c) and input credit (11d)
   "end it": CircleStop, "mark seen": CircleCheck, "block it": Ban, "yes, cancel it": Ban, "save and order": Send, "close it short": CircleStop, "bring into stock": PackageCheck, "take them in anyway": PackageCheck,
+  // A campaign's people (15c)
+  "add from our lists": ListPlus, "add from a file": FileUp, "read the file": FileSearch, reading: FileSearch, "see who is on it": Users,
+  // A campaign's emails (15d)
+  "new email": MailPlus, preview: Eye, "send later": CalendarClock, "call back": Undo2, "calling back": Undo2,
+  "stop sending": CircleStop, stopping: CircleStop, "see who got it": ListChecks,
 };
 
 const KEYS = Object.keys(ICONS).sort((a, b) => b.length - a.length);

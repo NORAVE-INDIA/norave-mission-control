@@ -207,20 +207,22 @@ func (q *Queries) PeopleBatchDays(ctx context.Context, arg PeopleBatchDaysParams
 }
 
 const peopleBatchExport = `-- name: PeopleBatchExport :many
-SELECT COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.phone, '')::text AS phone,
+SELECT c.id::text AS id, COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.phone, '')::text AS phone,
        COALESCE(c.email::text, '')::text AS email, COALESCE(c.signup_at, c.contact_ok_at, c.created_at)::timestamptz AS joined_at
 FROM commerce.customers c
 WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL))
-ORDER BY 4, c.id
+ORDER BY 5, c.id
 `
 
 type PeopleBatchExportRow struct {
+	ID       string    `json:"id"`
 	FullName string    `json:"full_name"`
 	Phone    string    `json:"phone"`
 	Email    string    `json:"email"`
 	JoinedAt time.Time `json:"joined_at"`
 }
 
+// The id is for a campaign's import (15c); the download leaves it out.
 func (q *Queries) PeopleBatchExport(ctx context.Context) ([]PeopleBatchExportRow, error) {
 	rows, err := q.db.Query(ctx, peopleBatchExport)
 	if err != nil {
@@ -231,6 +233,7 @@ func (q *Queries) PeopleBatchExport(ctx context.Context) ([]PeopleBatchExportRow
 	for rows.Next() {
 		var i PeopleBatchExportRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.FullName,
 			&i.Phone,
 			&i.Email,
@@ -685,7 +688,7 @@ func (q *Queries) PeopleListDays(ctx context.Context, arg PeopleListDaysParams) 
 }
 
 const peopleListExport = `-- name: PeopleListExport :many
-SELECT COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.phone, '')::text AS phone,
+SELECT c.id::text AS id, COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.phone, '')::text AS phone,
        COALESCE(c.email::text, '')::text AS email, j.joined_at
 FROM commerce.list_joins j
 JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
@@ -699,6 +702,7 @@ type PeopleListExportParams struct {
 }
 
 type PeopleListExportRow struct {
+	ID       string             `json:"id"`
 	FullName string             `json:"full_name"`
 	Phone    string             `json:"phone"`
 	Email    string             `json:"email"`
@@ -706,6 +710,7 @@ type PeopleListExportRow struct {
 }
 
 // Only the people who agreed to be contacted, or said yes to being told about this list (S8b-3), oldest join first.
+// The id is for a campaign's import (15c); the download leaves it out.
 func (q *Queries) PeopleListExport(ctx context.Context, arg PeopleListExportParams) ([]PeopleListExportRow, error) {
 	rows, err := q.db.Query(ctx, peopleListExport, arg.Kind, arg.ID)
 	if err != nil {
@@ -716,6 +721,7 @@ func (q *Queries) PeopleListExport(ctx context.Context, arg PeopleListExportPara
 	for rows.Next() {
 		var i PeopleListExportRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.FullName,
 			&i.Phone,
 			&i.Email,

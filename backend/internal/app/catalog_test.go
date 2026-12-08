@@ -35,6 +35,7 @@ func TestCatalogHTTP(t *testing.T) {
 	t.Run("price_switch", func(t *testing.T) { c.testPriceSwitch(t) })
 	t.Run("outbox_edges", func(t *testing.T) { c.testOutboxEdges(t) })
 	t.Run("review_fixes", func(t *testing.T) { c.testReviewFixes(t) })
+	t.Run("campaigns", func(t *testing.T) { c.testCampaigns(t) })
 	t.Run("every_write_has_an_audit_row", func(t *testing.T) { c.checkAudit(t) })
 }
 

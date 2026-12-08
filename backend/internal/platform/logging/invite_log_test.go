@@ -58,7 +58,10 @@ func TestScrubRedactsInviteTokensInText(t *testing.T) {
 	if strings.Contains(out, inviteToken) || !strings.Contains(out, "/invites/[redacted]/accept") {
 		t.Fatalf("got %q", out)
 	}
-	for _, keep := range []string{"/v1/auth/invites/{token}", "/v1/auth/invites/short", "GET /v1/team/invites 201"} {
+	if out := Scrub(`Get "https://mc/v1/calendar/` + inviteToken + `.ics": refused`); strings.Contains(out, inviteToken) {
+		t.Fatalf("calendar link kept: %q", out)
+	}
+	for _, keep := range []string{"/v1/campaigns/calendar/link", "/v1/auth/invites/{token}", "/v1/auth/invites/short", "GET /v1/team/invites 201"} {
 		if Scrub(keep) != keep {
 			t.Errorf("changed harmless text %q -> %q", keep, Scrub(keep))
 		}
@@ -73,6 +76,9 @@ func TestSafePath(t *testing.T) {
 		"/invite/abc":               "/invite/[redacted]",
 		"/v1/team/invites":          "/v1/team/invites",
 		"/v1/auth/invites/%2e%2e/x": "/v1/auth/invites/[redacted]/x",
+		"/v1/calendar/abc.ics":      "/v1/calendar/[redacted]",
+		"/v1/calendar/abc.ics/x":    "/v1/calendar/[redacted]/x",
+		"/v1/campaigns/calendar":    "/v1/campaigns/calendar",
 	} {
 		if got := safePath(in); got != want {
 			t.Errorf("safePath(%q) = %q, want %q", in, got, want)

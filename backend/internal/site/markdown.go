@@ -198,3 +198,9 @@ func markdownField(v string, kind mdKind, label string, max int) string {
 	}
 	return ""
 }
+
+// CheckEmailMarkdown checks the body of an email written elsewhere (a campaign's, 15d) by the same rules as the
+// customer emails: bold, italic, links to store pages, https or mail, lists, at most max visible letters. "" is fine.
+func CheckEmailMarkdown(body string, max int) string {
+	return markdownField(body, mdText, "email", max)
+}
