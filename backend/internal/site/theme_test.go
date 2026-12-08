@@ -55,6 +55,17 @@ func TestRestoreKeepsTheme(t *testing.T) {
 	if got := themeOf(restoredPayload(base, nil, map[string]any{})); got.Greys != "cool" {
 		t.Errorf("a version from before greys keeps today's, got %s", got.Greys)
 	}
+	// A version from before the highlight keeps today's ink; one that had a highlight brings its own back.
+	inked := map[string]any{"theme": map[string]any{"greys": "cool", "accent": "ink"}}
+	if got := themeOf(restoredPayload(inked, nil, old)); got.Greys != "warm" || got.Accent != accentInk {
+		t.Errorf("restore before the highlight = %+v, want warm and ink", got)
+	}
+	if got := themeOf(restoredPayload(inked, nil, map[string]any{"theme": map[string]any{"greys": "warm", "accent": "red"}})); got.Accent != accentRed {
+		t.Errorf("restore of a red version = %+v", got)
+	}
+	if old["theme"].(map[string]any)["accent"] != nil {
+		t.Error("the old version's payload was changed")
+	}
 }
 
 func TestCheckPartsTheme(t *testing.T) {

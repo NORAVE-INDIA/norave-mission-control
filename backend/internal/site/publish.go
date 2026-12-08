@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -457,6 +458,12 @@ func restoredPayload(base, home, old map[string]any) map[string]any {
 		if v, ok := old[k]; ok {
 			out[k] = v
 		}
+	}
+	// A version from before the new store's highlight keeps today's, as a version from before the greys keeps those.
+	if t, ok := out["theme"].(map[string]any); ok {
+		theme := maps.Clone(t)
+		keepAccent(base, map[string]any{"theme": theme})
+		out["theme"] = theme
 	}
 	return out
 }
