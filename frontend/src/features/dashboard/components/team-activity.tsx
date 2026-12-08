@@ -77,7 +77,8 @@ export function changeHref(item: Pick<AuditItem, "entity" | "entity_id">): strin
 export function TeamActivity() {
   const { can } = useSession();
   const allowed = can("audit.view");
-  const log = useAuditLog(LATEST, allowed);
+  // A team change sends no live note (only orders, stock and batches do), so the list asks again each minute while in view.
+  const log = useAuditLog(LATEST, allowed, 60_000);
   const changes = useMemo(() => log.data?.items.filter((i) => !NOT_CHANGES.has(i.entity)).slice(0, SHOWN), [log.data]);
   if (!allowed) return null;
   return (

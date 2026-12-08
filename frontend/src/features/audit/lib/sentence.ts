@@ -90,9 +90,10 @@ function vaultName(item: AuditItem, fallback: string): string {
   return fallback;
 }
 
-/** ", Safari on iPhone" for the passkey an entry names, else nothing. Sign ins record it as "passkey", adds as "name". */
+/** ", Safari on iPhone" for the passkey an entry names, else nothing. Sign ins record the name as "passkey"; adds and
+ * removals record it as "name", with the passkey's id under "passkey", so "name" is read first. */
 function passkeyName(side: unknown): string {
-  const n = text(field(side, "passkey")) ?? text(field(side, "name"));
+  const n = text(field(side, "name")) ?? text(field(side, "passkey"));
   return n ? `, ${n}` : "";
 }
 

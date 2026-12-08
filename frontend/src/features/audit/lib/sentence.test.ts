@@ -101,8 +101,8 @@ describe("audit sentences", () => {
     expect(describeAudit(entry("auth.signed_in", null, { method: "password and code" }))).toBe("Signed in");
     expect(describeAudit(entry("auth.step_up", null, passkey))).toBe("Confirmed with a passkey, Safari on iPhone");
     expect(describeAudit(entry("auth.step_up", null, { method: "code" }))).toBe("Confirmed with a fresh code");
-    expect(describeAudit(entry("auth.passkey_added", null, { id: "k", name: "Chrome on Mac" }))).toBe("Added a passkey, Chrome on Mac");
-    expect(describeAudit(entry("auth.passkey_removed", { id: "k", name: "Chrome on Mac" }, null))).toBe("Removed a passkey, Chrome on Mac");
+    expect(describeAudit(entry("auth.passkey_added", null, { passkey: "01a252f5-8097-78ee-bc68-5ab994229633", name: "Chrome on Mac" }))).toBe("Added a passkey, Chrome on Mac");
+    expect(describeAudit(entry("auth.passkey_removed", { passkey: "01a252f5-8097-78ee-bc68-5ab994229633", name: "Chrome on Mac" }, null))).toBe("Removed a passkey, Chrome on Mac");
     expect(describeAudit(entry("auth.passkey_removed"))).toBe("Removed a passkey");
   });
   it("knows when there is nothing to expand", () => {
