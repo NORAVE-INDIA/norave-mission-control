@@ -10,7 +10,7 @@ import (
 
 // TestCampaignCalendarHTTP (15e): the Calendar tab's month for every role that sees campaigns; each member's own
 // private calendar link, answered once, read by a calendar app with no session, made again (the old one stops),
-// stopped when the member leaves campaigns or is disabled, and turned off. Every change of a link is audited.
+// stopped when the member leaves campaigns or is disabled, ended by a new password, and turned off. Every change of a link is audited.
 func TestCampaignCalendarHTTP(t *testing.T) {
 	e := newEnv(t)
 	owner, viewer, finance := e.join(auth.RoleOwner), e.join(auth.RoleViewer), e.join(auth.RoleFinance)
@@ -94,6 +94,17 @@ func TestCampaignCalendarHTTP(t *testing.T) {
 	e.exec(`UPDATE admin.staff_users SET status = 'active' WHERE id = $1::uuid`, viewer.id)
 	mustCode(t, "active again", anon.get(fresh), 200, "")
 
+	// A new password ends the link for good, as it ends connected apps; a new one works again.
+	e.exec(`UPDATE admin.staff_users SET password_changed_at = now() WHERE id = $1::uuid`, viewer.id)
+	mustCode(t, "after a new password", anon.get(fresh), 404, "NOT_FOUND")
+	if r := viewer.b.get("/v1/campaigns/calendar/link"); strings.Contains(string(r.body), `"on":true`) {
+		t.Fatalf("the link must be off after a new password: %s", r.body)
+	}
+	r = viewer.b.post("/v1/campaigns/calendar/link", nil)
+	mustCode(t, "make after the new password", r, 200, "")
+	fresh = strings.TrimPrefix(r.str("url"), e.baseURL)
+	mustCode(t, "the link after the new password", anon.get(fresh), 200, "")
+
 	// Each member has only their own link: turning one off leaves the others.
 	r = owner.b.post("/v1/campaigns/calendar/link", nil)
 	mustCode(t, "owner's own link", r, 200, "")
@@ -108,7 +119,7 @@ func TestCampaignCalendarHTTP(t *testing.T) {
 		count(*) FILTER (WHERE action = 'campaign.calendar_link_removed') FROM admin.audit_log WHERE actor_id = $1::uuid`, viewer.id).Scan(&made, &removed); err != nil {
 		t.Fatal(err)
 	}
-	if made != 2 || removed != 1 {
+	if made != 3 || removed != 1 {
 		t.Fatalf("audit: made %d, removed %d", made, removed)
 	}
 }
