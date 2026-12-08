@@ -6,13 +6,12 @@ import (
 	"unicode/utf8"
 )
 
-// icsEvent is one entry of the calendar file: whole days (At zero) or a moment (At set).
+// icsEvent is one entry of the calendar file: whole days (At zero) or half an hour from a moment (At set).
 type icsEvent struct {
 	UID       string
 	Stamp     time.Time // when it last changed
 	Day, Last time.Time // whole days, the last one included
 	At        time.Time
-	Minutes   int
 	Summary   string
 	Text      string
 	URL       string
@@ -42,7 +41,7 @@ func icsCalendar(name string, events []icsEvent) string {
 			line("TRANSP:TRANSPARENT")
 		} else {
 			line("DTSTART:" + e.At.UTC().Format("20060102T150405Z"))
-			line("DTEND:" + e.At.Add(time.Duration(e.Minutes)*time.Minute).UTC().Format("20060102T150405Z"))
+			line("DTEND:" + e.At.Add(30*time.Minute).UTC().Format("20060102T150405Z"))
 		}
 		line("SUMMARY:" + icsText(e.Summary))
 		if e.Text != "" {

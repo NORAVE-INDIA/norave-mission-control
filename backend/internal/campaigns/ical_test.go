@@ -59,7 +59,7 @@ func TestICSCalendarEvents(t *testing.T) {
 	day := func(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
 	out := icsCalendar("NORAVÉ campaigns", []icsEvent{
 		{UID: "campaign-a@norave", Stamp: stamp, Day: day(5), Last: day(7), Summary: "Winter, boots", Text: "Code winter", URL: "https://mc/campaigns/a"},
-		{UID: "email-b@norave", Stamp: stamp, At: time.Date(2026, 12, 6, 10, 30, 0, 0, gst.IST), Minutes: 30, Summary: "Email: Hi", Cancelled: true},
+		{UID: "email-b@norave", Stamp: stamp, At: time.Date(2026, 12, 6, 10, 30, 0, 0, gst.IST), Summary: "Email: Hi", Cancelled: true},
 	})
 	for _, want := range []string{
 		"BEGIN:VCALENDAR\r\n", "X-WR-CALNAME:NORAVÉ campaigns\r\n",

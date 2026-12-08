@@ -158,7 +158,7 @@ export const NAV: NavGroup[] = [
       { title: "People", icon: UserRound, href: "/people", permission: "people.view", keywords: ["customers", "shoppers", "accounts"] },
       { title: "Lists", icon: ListChecks, href: "/lists", permission: "people.view" },
       // Campaigns (Phase 15b): a sale, launch or season with its words, days, picture, pieces and photo prompt.
-      { title: "Campaigns", icon: Flag, href: "/campaigns", permission: "campaigns.view", keywords: ["campaign", "sale", "launch", "offer", "season", "promotion"] },
+      { title: "Campaigns", icon: Flag, href: "/campaigns", permission: "campaigns.view", keywords: ["campaign", "sale", "launch", "offer", "season", "promotion", "calendar", "google calendar"] },
     ],
   },
   {

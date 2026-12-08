@@ -253,7 +253,7 @@ func (s *Service) Feed(ctx context.Context, token string) (string, error) {
 		if subject == "" {
 			subject = "Campaign email"
 		}
-		events = append(events, icsEvent{UID: "email-" + r.ID + "@norave", Stamp: r.UpdatedAt, At: r.SendAt, Minutes: 30,
+		events = append(events, icsEvent{UID: "email-" + r.ID + "@norave", Stamp: r.UpdatedAt, At: r.SendAt,
 			Summary: "Email: " + subject, Text: "For " + r.CampaignTitle, URL: s.pageOf(r.CampaignID), Cancelled: r.State == "stopped"})
 	}
 	return icsCalendar(brand+" campaigns", events), nil
