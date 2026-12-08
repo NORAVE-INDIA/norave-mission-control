@@ -82,6 +82,8 @@ var Jobs = []Job{
 	{Name: "sign_in_prune", Title: "Clear old sign in tries", Every: EveryDay},
 	{Name: "job_runs_purge", Title: "Clear old job runs", Every: EveryDay},
 	{Name: "mcp_purge", Title: "Clear old app sign ins", Every: EveryDay},
+	// People a file brought onto a campaign who now shop become a link to them (15c), so forgetting reaches them.
+	{Name: "campaign_people_link", Title: "Link campaign people who now shop", Every: EveryDay},
 	// Campaign emails (Phase 15): the store sends what is due, a few per call, while this gives it up to 3 minutes
 	// (the day's share is about a minute of calls). After everything but Razorpay, so it holds up nothing else.
 	{Name: "store_messages", Title: "Send campaign emails", Every: EveryTick},

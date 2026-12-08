@@ -109,11 +109,12 @@ export function useDeleteCampaign() {
   });
 }
 
-/** The Campaign image bot writes the prompt and it is saved on the campaign; Groq can take up to a minute. */
+/** The Campaign image bot writes the prompt (from the person's own idea when given) and it is saved on the campaign; Groq can take up to a minute. */
 export function useWritePrompt() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, version }: { id: string; version: number }) => apiSend("POST", `/v1/campaigns/${enc(id)}/prompt`, { version }, promptResultSchema, { timeoutMs: 55_000 }),
+    mutationFn: ({ id, version, idea }: { id: string; version: number; idea: string }) =>
+      apiSend("POST", `/v1/campaigns/${enc(id)}/prompt`, { version, idea }, promptResultSchema, { timeoutMs: 55_000 }),
     onSuccess: (r) => keep(qc, r.campaign),
   });
 }

@@ -74,3 +74,161 @@ VALUES (sqlc.arg(campaign_id), sqlc.arg(product_id), sqlc.arg(position));
 -- name: LiveProductNames :many
 -- The products of the given ids that are not deleted, for checking a campaign's pieces.
 SELECT id, name FROM catalog.products WHERE id = ANY(sqlc.arg(ids)::uuid[]) AND deleted_at IS NULL;
+
+-- Import people (15c): content.campaign_people. A NORAVÉ person is a link to commerce.customers and shows their details
+-- as the store has them now; a forgotten (anonymised or deleted) shopper drops out of every count and list.
+
+-- name: CampaignPeopleGroups :many
+-- Who is on a campaign, by where they came from: how many, with an email, with a number only, NORAVÉ people.
+SELECT p.source, p.source_ref, max(p.source_label)::text AS source_label, count(*)::int AS people,
+       count(*) FILTER (WHERE COALESCE(c.email::text, p.email::text) IS NOT NULL)::int AS with_email,
+       count(*) FILTER (WHERE COALESCE(c.email::text, p.email::text) IS NULL)::int AS phone_only,
+       count(*) FILTER (WHERE p.customer_id IS NOT NULL)::int AS norave_people,
+       max(p.added_at)::timestamptz AS last_added_at
+  FROM content.campaign_people p
+  LEFT JOIN commerce.customers c ON c.id = p.customer_id AND c.anonymised_at IS NULL
+ WHERE p.campaign_id = $1 AND (p.customer_id IS NULL OR c.id IS NOT NULL)
+ GROUP BY p.source, p.source_ref
+ ORDER BY max(p.added_at) DESC;
+
+-- name: CampaignPeopleList :many
+-- One page of a campaign's people with their details, newest first. q matches a name, an email or a number.
+SELECT p.id::text AS id, (p.customer_id IS NOT NULL)::boolean AS is_person, COALESCE(p.customer_id::text, '')::text AS customer_id,
+       COALESCE(c.full_name, p.full_name, '')::text AS full_name, COALESCE(c.email::text, p.email::text, '')::text AS email,
+       COALESCE(c.phone, p.phone, '')::text AS phone, p.source, p.source_label, p.added_at,
+       count(*) OVER ()::bigint AS total_rows
+  FROM content.campaign_people p
+  LEFT JOIN commerce.customers c ON c.id = p.customer_id AND c.anonymised_at IS NULL
+ WHERE p.campaign_id = sqlc.arg(campaign_id) AND (p.customer_id IS NULL OR c.id IS NOT NULL)
+   AND (sqlc.narg(q)::text IS NULL
+        OR COALESCE(c.email::text, p.email::text) ILIKE '%' || sqlc.narg(q)::text || '%'
+        OR COALESCE(c.full_name, p.full_name) ILIKE '%' || sqlc.narg(q)::text || '%'
+        OR (sqlc.narg(digits)::text IS NOT NULL AND COALESCE(c.phone, p.phone) LIKE '%' || sqlc.narg(digits)::text || '%'))
+ ORDER BY p.added_at DESC, p.id
+ LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
+
+-- name: CampaignPeopleCount :one
+-- Everyone on a campaign, forgotten shoppers left out (the cap on how many a campaign holds).
+SELECT count(*)::int FROM content.campaign_people p
+  LEFT JOIN commerce.customers c ON c.id = p.customer_id AND c.anonymised_at IS NULL
+ WHERE p.campaign_id = $1 AND (p.customer_id IS NULL OR c.id IS NOT NULL);
+
+-- name: CampaignPeopleKeys :many
+-- The emails, numbers and NORAVÉ links already on a campaign, for the preview's "already here".
+SELECT COALESCE(p.customer_id::text, '')::text AS customer_id, COALESCE(lower(p.email::text), '')::text AS email, COALESCE(p.phone, '')::text AS phone
+  FROM content.campaign_people p WHERE p.campaign_id = $1;
+
+-- name: CustomersByContact :many
+-- The NORAVÉ people with any of these emails or numbers (not forgotten).
+SELECT c.id::text AS id, COALESCE(lower(c.email::text), '')::text AS email, COALESCE(c.phone, '')::text AS phone
+  FROM commerce.customers c
+ WHERE c.anonymised_at IS NULL
+   AND (c.email = ANY(sqlc.arg(emails)::public.citext[]) OR c.phone = ANY(sqlc.arg(phones)::text[]));
+
+-- name: CampaignAddPeopleLinks :execrows
+-- Adds NORAVÉ people to a campaign by their link. Someone already there (by link, or as a file line with their email or
+-- number) is left as they are.
+INSERT INTO content.campaign_people (campaign_id, customer_id, source, source_ref, source_label, added_by_name)
+SELECT sqlc.arg(campaign_id)::uuid, c.id, sqlc.arg(source), sqlc.arg(source_ref), sqlc.arg(source_label), sqlc.arg(by_name)
+  FROM commerce.customers c
+ WHERE c.id = ANY(sqlc.arg(ids)::uuid[]) AND c.anonymised_at IS NULL
+   AND NOT EXISTS (SELECT 1 FROM content.campaign_people f
+                    WHERE f.campaign_id = sqlc.arg(campaign_id)::uuid AND f.customer_id IS NULL
+                      AND (f.email = c.email OR f.phone = c.phone))
+ON CONFLICT DO NOTHING;
+
+-- name: CampaignAddPeopleRows :execrows
+-- Adds people from a file who are not NORAVÉ people: a JSON array of {email, phone, name}.
+INSERT INTO content.campaign_people (campaign_id, email, phone, full_name, source, source_ref, source_label, added_by_name)
+SELECT sqlc.arg(campaign_id)::uuid, NULLIF(r.email, '')::public.citext, NULLIF(r.phone, ''), NULLIF(r.name, ''),
+       'file', sqlc.arg(source_ref), sqlc.arg(source_label), sqlc.arg(by_name)
+  FROM jsonb_to_recordset(sqlc.arg(rows)::jsonb) AS r (email text, phone text, name text)
+ON CONFLICT DO NOTHING;
+
+-- name: CampaignCopyPeople :execrows
+-- Adds another campaign's people to this one, as they are there.
+INSERT INTO content.campaign_people (campaign_id, customer_id, email, phone, full_name, source, source_ref, source_label, added_by_name)
+SELECT sqlc.arg(campaign_id)::uuid, p.customer_id, p.email, p.phone, p.full_name, 'campaign', sqlc.arg(source_ref), sqlc.arg(source_label), sqlc.arg(by_name)
+  FROM content.campaign_people p
+ WHERE p.campaign_id = sqlc.arg(from_id)::uuid
+   -- A forgotten shopper is never carried to another campaign.
+   AND (p.customer_id IS NULL OR EXISTS (SELECT 1 FROM commerce.customers k WHERE k.id = p.customer_id AND k.anonymised_at IS NULL))
+   AND (p.customer_id IS NOT NULL OR NOT EXISTS (
+        SELECT 1 FROM content.campaign_people x JOIN commerce.customers c ON c.id = x.customer_id
+         WHERE x.campaign_id = sqlc.arg(campaign_id)::uuid AND (c.email = p.email OR c.phone = p.phone)))
+ON CONFLICT DO NOTHING;
+
+-- name: OfferPeopleIDs :many
+-- Everyone who said yes to offers.
+SELECT c.id::text FROM commerce.customers c WHERE c.anonymised_at IS NULL AND c.offers_ok ORDER BY c.offers_ok_at NULLS LAST, c.id;
+
+-- name: BuyerIDs :many
+-- Everyone with a real paid order that was not cancelled or refunded: on their account, or a guest order with their email.
+SELECT c.id::text FROM commerce.customers c
+ WHERE c.anonymised_at IS NULL AND EXISTS (
+       SELECT 1 FROM commerce.orders o
+        WHERE o.paid_at IS NOT NULL AND NOT o.is_test AND o.status NOT IN ('cancelled', 'refunded')
+          AND (o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email)))
+ ORDER BY c.created_at, c.id;
+
+-- name: CampaignPeopleSourceCounts :one
+-- How many are on the lists that have no list of their own: offers yes and past buyers.
+SELECT (SELECT count(*) FROM commerce.customers c WHERE c.anonymised_at IS NULL AND c.offers_ok)::int AS offers,
+       (SELECT count(*) FROM commerce.customers c WHERE c.anonymised_at IS NULL AND EXISTS (
+          SELECT 1 FROM commerce.orders o
+           WHERE o.paid_at IS NOT NULL AND NOT o.is_test AND o.status NOT IN ('cancelled', 'refunded')
+             AND (o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email))))::int AS buyers;
+
+-- name: CampaignsWithPeople :many
+-- Other campaigns that have people, for "another campaign's people".
+SELECT c.id::text AS id, c.title, count(*)::int AS people
+  FROM content.campaigns c JOIN content.campaign_people p ON p.campaign_id = c.id
+  LEFT JOIN commerce.customers k ON k.id = p.customer_id AND k.anonymised_at IS NULL
+ WHERE c.deleted_at IS NULL AND c.id <> $1 AND (p.customer_id IS NULL OR k.id IS NOT NULL)
+ GROUP BY c.id, c.title
+ ORDER BY max(c.created_at) DESC
+ LIMIT 50;
+
+-- name: CampaignRemovePeopleGroup :execrows
+DELETE FROM content.campaign_people WHERE campaign_id = $1 AND source = $2 AND source_ref = $3;
+
+-- name: CampaignRemovePerson :execrows
+DELETE FROM content.campaign_people WHERE campaign_id = $1 AND id = $2;
+
+-- name: CampaignRemoveAllPeople :exec
+DELETE FROM content.campaign_people WHERE campaign_id = $1;
+
+-- name: RemoveCustomerFromCampaigns :exec
+-- A person removed from People leaves every campaign too.
+DELETE FROM content.campaign_people WHERE customer_id = $1;
+
+-- name: MoveCustomerCampaigns :exec
+-- A merged person's campaign links move to the account kept, unless that account is on the campaign already.
+UPDATE content.campaign_people p SET customer_id = sqlc.arg(into_id)::uuid
+ WHERE p.customer_id = sqlc.arg(from_id)::uuid
+   AND NOT EXISTS (SELECT 1 FROM content.campaign_people x WHERE x.campaign_id = p.campaign_id AND x.customer_id = sqlc.arg(into_id)::uuid);
+
+-- People from a file who now shop with NORAVÉ become a link to them, so forgetting them on the store reaches them here
+-- too. A campaign id narrows it to one campaign; none means every campaign (the daily job). Run in order: drop, link
+-- by email, drop, link by number. Each step leaves at most one row a shopper on a campaign.
+
+-- name: DropKnownDuplicates :execrows
+-- File rows whose email or number belongs to a shopper already linked on that campaign.
+DELETE FROM content.campaign_people p USING commerce.customers c
+ WHERE p.customer_id IS NULL AND c.anonymised_at IS NULL AND (c.email = p.email OR c.phone = p.phone)
+   AND (sqlc.narg(campaign_id)::uuid IS NULL OR p.campaign_id = sqlc.narg(campaign_id)::uuid)
+   AND EXISTS (SELECT 1 FROM content.campaign_people x WHERE x.campaign_id = p.campaign_id AND x.customer_id = c.id);
+
+-- name: LinkKnownByEmail :execrows
+UPDATE content.campaign_people p SET customer_id = c.id, email = NULL, phone = NULL, full_name = NULL
+  FROM commerce.customers c
+ WHERE p.customer_id IS NULL AND p.email IS NOT NULL AND c.email = p.email AND c.anonymised_at IS NULL
+   AND (sqlc.narg(campaign_id)::uuid IS NULL OR p.campaign_id = sqlc.narg(campaign_id)::uuid)
+   AND NOT EXISTS (SELECT 1 FROM content.campaign_people x WHERE x.campaign_id = p.campaign_id AND x.customer_id = c.id);
+
+-- name: LinkKnownByPhone :execrows
+UPDATE content.campaign_people p SET customer_id = c.id, email = NULL, phone = NULL, full_name = NULL
+  FROM commerce.customers c
+ WHERE p.customer_id IS NULL AND p.phone IS NOT NULL AND c.phone = p.phone AND c.anonymised_at IS NULL
+   AND (sqlc.narg(campaign_id)::uuid IS NULL OR p.campaign_id = sqlc.narg(campaign_id)::uuid)
+   AND NOT EXISTS (SELECT 1 FROM content.campaign_people x WHERE x.campaign_id = p.campaign_id AND x.customer_id = c.id);

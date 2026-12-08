@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { ApiError, errorMessage } from "@/lib/api/client";
 
 import { type Campaign, type Piece, STATE_LABEL, datesText, useDeleteCampaign, useSaveCampaign } from "../api/campaigns";
+import { CampaignPeople } from "./campaign-people";
 import { CampaignPieces } from "./campaign-pieces";
 import { CampaignPrompt } from "./campaign-prompt";
 import { CampaignThumb } from "./campaign-thumb";
@@ -166,12 +167,17 @@ export function CampaignSheet({ campaign, editable, onOpenChange, onMade }: { ca
             <DateField id="campaign-ends" label="Last day" value={draft.ends_on} min={draft.starts_on || undefined} onChange={(v) => set("ends_on", v)} clearable disabled={locked} invalid={Boolean(fields.ends_on)} placeholder="Not set" />
           </FormField>
         </div>
-        <Group id="campaign-picture" label="Picture" hint={editable ? "Shown wide, like a video. Choose from the media library or upload there." : undefined}>
-          <CampaignThumb assetId={draft.thumb_asset_id} savedUrl={campaign?.thumb_url ?? null} disabled={locked} error={fields.thumb_asset_id} onChange={(v) => set("thumb_asset_id", v)} />
+        <Group id="campaign-picture" label="Picture" hint={editable ? "Shown wide, like a video. It is kept in the media library too." : undefined}>
+          <CampaignThumb assetId={draft.thumb_asset_id} savedUrl={campaign?.thumb_url ?? null} title={draft.title} disabled={locked} error={fields.thumb_asset_id} onChange={(v) => set("thumb_asset_id", v)} />
         </Group>
         <Group id="campaign-pieces" label="Pieces">
           <CampaignPieces pieces={draft.pieces} disabled={locked} error={fields.product_ids} onChange={(v) => set("pieces", v)} />
         </Group>
+        {campaign ? (
+          <Group id="campaign-people" label="People" hint="Who this campaign is for.">
+            <CampaignPeople campaignId={campaign.id} />
+          </Group>
+        ) : null}
         {campaign ? (
           <FormField id="campaign-prompt" label="Photo prompt">
             <CampaignPrompt campaign={campaign} version={base.version} editable={editable} dirty={dirty} onSaved={(c) => setBase((b) => ({ ...b, version: c.version }))} />
