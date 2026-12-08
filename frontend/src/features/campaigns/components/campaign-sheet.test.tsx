@@ -93,17 +93,18 @@ describe("a campaign", () => {
     expect(body(calls.find((c) => c.init.method === "PUT")!)).toMatchObject({ product_ids: [], version: 3, title: "Winter Barn" });
   });
 
-  it("writes the prompt, shows what to check, and saves the sheet over the version the prompt left", async () => {
+  it("writes the prompt from the typed idea, shows what to check, and saves the sheet over the version the prompt left", async () => {
     const user = userEvent.setup();
     const written = { ...saved, image_prompt: "A tan belt hung on a weathered barn door at first light.", version: 4 };
     const { calls } = show(<CampaignSheet campaign={saved} editable onOpenChange={vi.fn()} />, [
       (url, init) => (url.endsWith("/c1/prompt") && init.method === "POST" ? [200, { campaign: written, problems: ["It names a colour twice."] }] : undefined),
       (url, init) => (url.endsWith("/v1/campaigns/c1") && init.method === "PUT" ? [200, { ...written, title: "Winter Barn Two", version: 5 }] : undefined),
     ]);
+    await user.type(screen.getByLabelText("Your own idea"), "  a girl blowing out the candles, close up ");
     await user.click(screen.getByRole("button", { name: /Write the image prompt/ }));
     expect(await screen.findByDisplayValue(written.image_prompt)).toBeInTheDocument();
     expect(screen.getByText("It names a colour twice.")).toBeInTheDocument();
-    expect(body(calls.find((c) => c.init.method === "POST")!)).toEqual({ version: 3 });
+    expect(body(calls.find((c) => c.init.method === "POST")!)).toEqual({ version: 3, idea: "a girl blowing out the candles, close up" });
 
     await user.type(screen.getByLabelText("Title"), " Two");
     // Unsaved words: the bot would read the old ones, so it waits for the save.

@@ -309,11 +309,16 @@ type PromptResult struct {
 	Problems []string `json:"problems"`
 }
 
-// WritePrompt asks the Campaign image bot for the prompt and saves it on the campaign. The bot is called outside the
-// transaction; the answer is saved only if nobody changed the campaign meanwhile.
-func (s *Service) WritePrompt(ctx context.Context, a Actor, id string, version int) (PromptResult, error) {
+// WritePrompt asks the Campaign image bot for the prompt and saves it on the campaign. idea is the person's own picture
+// idea, or empty for a fresh close shot of the pieces. The bot is called outside the transaction; the answer is saved
+// only if nobody changed the campaign meanwhile.
+func (s *Service) WritePrompt(ctx context.Context, a Actor, id string, version int, idea string) (PromptResult, error) {
 	if !s.mayEdit(a) {
 		return PromptResult{}, forbidden(noEdit)
+	}
+	idea = strings.Join(strings.Fields(idea), " ")
+	if utf8.RuneCountInString(idea) > aiwrite.MaxIdea {
+		return PromptResult{}, invalid(map[string]string{"idea": fmt.Sprintf("Use at most %d letters.", aiwrite.MaxIdea)})
 	}
 	c, err := s.get(ctx, s.q, id, true)
 	if err != nil {
@@ -322,7 +327,7 @@ func (s *Service) WritePrompt(ctx context.Context, a Actor, id string, version i
 	if c.Version != version {
 		return PromptResult{}, errStale
 	}
-	f := aiwrite.CampaignFacts{Title: c.Title, Offer: c.Offer}
+	f := aiwrite.CampaignFacts{Title: c.Title, Offer: c.Offer, Idea: idea}
 	for _, p := range c.Pieces {
 		pf, err := s.facts(ctx, p.ProductID)
 		if err != nil {

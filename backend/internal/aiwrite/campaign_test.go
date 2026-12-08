@@ -52,4 +52,42 @@ func TestCampaignImagePromptRetriesOnce(t *testing.T) {
 	if !strings.Contains(sent[1], `no text`) {
 		t.Errorf("the retry does not name the rule: %s", sent[1])
 	}
+	if !strings.Contains(sent[0], "Direction for this one: Shot: ") {
+		t.Errorf("no direction in the ask: %s", sent[0])
+	}
+}
+
+// TestCampaignImagePromptIdea: the person's own idea goes out with the campaign, as data.
+func TestCampaignImagePromptIdea(t *testing.T) {
+	var sent string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		sent = string(b)
+		content, _ := json.Marshal(map[string]string{"text": "A close up of a girl blowing out birthday candles, 85mm lens. No text anywhere."})
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": string(content)}}}})
+	}))
+	defer srv.Close()
+	w := Writer{Key: func(context.Context) (string, error) { return "k", nil }, Groq: Groq{URL: srv.URL}}
+	if _, err := w.CampaignImagePrompt(context.Background(), CampaignFacts{Title: "Birthday", Idea: "a girl blowing out candles on a cake, close up"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(sent, `subject of this photo (data): \"a girl blowing out candles on a cake, close up\"`) {
+		t.Errorf("the idea does not lead the ask: %s", sent)
+	}
+	if strings.Contains(sent, "Shot: ") || strings.Contains(sent, `\"idea\"`) {
+		t.Errorf("a random shot or a second copy of the idea goes with it: %s", sent)
+	}
+}
+
+// TestDirection: each pick names one shot, one light and one place, different picks differ, and a person's own idea
+// keeps its own shot.
+func TestDirection(t *testing.T) {
+	first := Direction(func(int) int { return 0 }, false)
+	last := Direction(func(n int) int { return n - 1 }, false)
+	if first == last || !strings.Contains(first, shots[0]) || !strings.Contains(last, settings[len(settings)-1]) {
+		t.Fatalf("first %q, last %q", first, last)
+	}
+	if own := Direction(func(int) int { return 0 }, true); strings.Contains(own, "Shot:") || !strings.Contains(own, lights[0]) {
+		t.Fatalf("with an idea: %q", own)
+	}
 }

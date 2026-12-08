@@ -16,7 +16,7 @@ Open **Campaigns** under People. Each campaign is a card with its picture, title
 | Offer | One short Markdown line on what it gives shoppers, for the top of its emails. The AI menu by the label rewrites it (key `campaign.offer`) and never adds a price or promise that is not there |
 | Code | Small letters, digits and dashes, up to 60. Left empty, it is made from the title (`Winter Barn` gives `winter-barn`); if that is taken, `-2`, `-3` and so on. A typed code already in use is refused on the field. It names the campaign in its links, so visits and sales from it can be counted |
 | First day, Last day | IST days, both optional. A last day needs a first day and comes on or after it |
-| Picture | Chosen from the media library at 16:9. The crop is the image's own 16:9 crop, so the original stays whole; a picture of another shape opens the crop at once. It is recorded in the image's "Used in" list ("Campaign: <title>, thumbnail"), so it cannot be deleted while a campaign uses it |
+| Picture | Dropped onto the picture frame or found with **Browse** (it is uploaded into the media library, described as "Picture for the <title> campaign", which can be improved there), or chosen from the media library. Shown at 16:9. The crop is the image's own 16:9 crop, so the original stays whole; a picture of another shape opens the crop at once. It is recorded in the image's "Used in" list ("Campaign: <title>, thumbnail"), so it cannot be deleted while a campaign uses it |
 | Pieces | Up to 12 products, in the order added. A product not on the store yet says so; a deleted product drops out |
 | Photo prompt | Once the campaign is saved. See below |
 
@@ -28,7 +28,11 @@ Worked out from the days in IST, never stored: no first day is **Draft**; before
 
 ### The photo prompt
 
-**Write the image prompt** asks the built in **Campaign image** bot (AI bots page) to write a prompt for a 16:9 photo from the saved title, offer and pieces (name, sub brand, colours and details, never search words). The house rules: a real photo, one scene, the pieces as they really are, a place described but never named, and no text, letters, logos or watermarks anywhere, so the title and offer can go on top later. The answer is checked (`aiwrite.CheckImagePrompt`): one retry, then anything still off is listed under the prompt as "Read it once before using it".
+**Write the image prompt** asks the built in **Campaign image** bot (AI bots page) to write a detailed prompt (about 140 to 230 words) for an ultra realistic 16:9 photo from the saved title, offer and pieces (name, sub brand, colours and details, never search words). The house rules: a close shot that fills the frame, a real camera, lens, aperture and shutter, the light and the shadows it makes, real textures (skin pores, leather grain, stitching), the pieces as they really are, a place described but never named, and no text, letters, logos or watermarks anywhere, so the title and offer can go on top later.
+
+Every time it is written, the server picks a new shot (a close up of a piece, a face, hands, a detail, boots in step), light and place at random (`aiwrite.Direction`), so two prompts for the same campaign never look alike.
+
+**Your own idea** (up to 300 letters, for example "a girl blowing out the candles on a cake, close up") makes the bot write the prompt for exactly that idea: the idea is the subject, the random shot is left out, and only a light and a place are suggested where the idea does not say. Campaign pieces are added only when the campaign has some and a person in the idea could wear or hold them. The idea is not saved; only the prompt is. The answer is checked (`aiwrite.CheckImagePrompt`): one retry, then anything still off is listed under the prompt as "Read it once before using it".
 
 - It reads the saved campaign, so it waits while the sheet has unsaved changes.
 - Writing it again over a prompt asks first.
@@ -57,6 +61,6 @@ The server checks both permissions on the route and again in the service.
 ## Pieces
 
 - Server: `internal/campaigns` (service, save, handler), `db/queries/campaigns.sql`, migration `00095_campaigns.sql`, the bot in `internal/aiwrite/campaign.go`.
-- Routes: `GET /v1/campaigns?q=`, `GET /v1/campaigns/{id}` (view); `POST /v1/campaigns`, `PUT /v1/campaigns/{id}`, `DELETE /v1/campaigns/{id}?version=N`, `POST` and `PUT /v1/campaigns/{id}/prompt` (edit; the POST may take up to a minute).
+- Routes: `GET /v1/campaigns?q=`, `GET /v1/campaigns/{id}` (view); `POST /v1/campaigns`, `PUT /v1/campaigns/{id}`, `DELETE /v1/campaigns/{id}?version=N`, `POST /v1/campaigns/{id}/prompt` with `{version, idea}` and `PUT /v1/campaigns/{id}/prompt` (edit; the POST may take up to a minute).
 - Screens: `features/campaigns/` (`campaigns-view`, `campaign-sheet`, `campaign-thumb`, `campaign-pieces`, `campaign-prompt`), page `app/(dashboard)/campaigns`.
 - Search and MCP tools come in 15h.

@@ -13,8 +13,9 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 )
 
-type versionBody struct {
-	Version int `json:"version" validate:"min=1"`
+type writeBody struct {
+	Version int    `json:"version" validate:"min=1"`
+	Idea    string `json:"idea" validate:"max=2000"`
 }
 
 type promptBody struct {
@@ -74,13 +75,13 @@ func Routes(r chi.Router, s *Service) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	edit.With(aiwrite.Limit).Post("/campaigns/{id}/prompt", func(w http.ResponseWriter, r *http.Request) {
-		var in versionBody
+		var in writeBody
 		if !httpapi.Decode(w, r, &in) {
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 52*time.Second)
 		defer cancel()
-		out, err := s.WritePrompt(ctx, actorOf(r), chi.URLParam(r, "id"), in.Version)
+		out, err := s.WritePrompt(ctx, actorOf(r), chi.URLParam(r, "id"), in.Version, in.Idea)
 		reply(w, r, http.StatusOK, out, err)
 	})
 	edit.Put("/campaigns/{id}/prompt", func(w http.ResponseWriter, r *http.Request) {
