@@ -68,6 +68,17 @@ A saved campaign's sheet has an **Emails** part: who its emails reach now (its N
 - A campaign with an email waiting for its time or still going out cannot be deleted.
 - Not in 15d: a picture inside the email (15g, it needs the store's table to hold one) and a discount code (15h).
 
+### Calendar and Google Calendar (15e)
+
+Campaigns has two tabs: **Campaigns** (the cards) and **Calendar** (`/campaigns?tab=calendar&month=2026-12`, this month when no month is given).
+
+- **The month:** weeks start on Monday. Every day a campaign runs carries its title (solid when it is live, outlined otherwise); a campaign with no last day shows on its first day only. Every email that waits for its time, went out or was stopped shows at its time (IST) with its subject; a stopped one is struck through; drafts are left out. Every entry opens its campaign page, and Back returns to the same month. The arrows step any month back or forward; "This month" comes back. On a phone it is a list of only the days that have something, each entry a full finger high. An empty month says so under the grid, so nothing moves.
+- **Google Calendar:** each member who sees campaigns may make their own private link (`/v1/calendar/<secret>.ics` on Mission Control's own address). It is shown only once, when it is made (only its fingerprint is kept), with a Copy button and the three steps in Google Calendar (Other calendars, the plus, From URL). The card then says when it was made and when a calendar last read it (noted at most once an hour). **Make a new link** (asked first) stops the old one at once; **Turn off** (asked first) stops it for good.
+- **What the link gives:** a calendar file (RFC 5545) of every campaign's days as whole-day entries, and every email as a half hour at its time, from a year back to a year ahead, named "<brand> campaigns" from Brand and site. Each entry links to its campaign page. Calendars that ask again with the ETag they hold get "not changed".
+- **When it stops on its own:** the link ends for good when the member's role or status changes, or they set a new password or change their login code, as connected apps do (a trigger on `admin.staff_users`). Every read also checks that the member is active and their role still sees campaigns. A stopped, unknown or badly formed link answers 404, never which of these it was.
+- **Logs:** the secret in the address is hidden in the request log and in any error text (`logging.safePath` and `Scrub`). The hosting's own request log (Cloud Run, Cloudflare) may still keep full addresses, as it does for invite links.
+- **For the owner, on staging:** Google fetches the link from its own servers, so nothing in front of Mission Control (for example Cloudflare Access) may ask for a sign in on `/v1/calendar/`.
+
 ## Roles
 
 | Role | Sees | Changes |
@@ -80,6 +91,8 @@ A campaign's emails: everyone who sees campaigns reads them and their preview; o
 
 A campaign's people: everyone who sees campaigns sees the counts; only owners and admins (`people.manage`) add people, see who they are and take them off. Everyone else reads "Only owners and admins add people and see who they are."
 
+The calendar and the Google Calendar link: everyone who sees campaigns (owner, admin, editor, operations, viewer), each with only their own link. Finance does not see campaigns, so has neither.
+
 The server checks both permissions on the route and again in the service.
 
 ## Blinking Dot
@@ -88,7 +101,7 @@ The server checks both permissions on the route and again in the service.
 
 ## Audit
 
-`campaign.created`, `campaign.updated`, `campaign.deleted` (title, code as `campaign_code`, days, picture and piece ids), `campaign.prompt_written` and `campaign.prompt_edited` (the title and the prompt). `campaign.people_added` (the list or file name and how many; for a file also its rows and unread lines) and `campaign.people_removed` (the group and how many). `campaign.email_saved`, `campaign.email_deleted`, `campaign.email_test_sent` (the address partly hidden), `campaign.email_scheduled` (now or the time, and how many it reached), `campaign.email_called_back`, `campaign.email_stopped`, `campaign.people_exported` (how many, the format). Never an email or number in full.
+`campaign.created`, `campaign.updated`, `campaign.deleted` (title, code as `campaign_code`, days, picture and piece ids), `campaign.prompt_written` and `campaign.prompt_edited` (the title and the prompt). `campaign.people_added` (the list or file name and how many; for a file also its rows and unread lines) and `campaign.people_removed` (the group and how many). `campaign.email_saved`, `campaign.email_deleted`, `campaign.email_test_sent` (the address partly hidden), `campaign.email_scheduled` (now or the time, and how many it reached), `campaign.email_called_back`, `campaign.email_stopped`, `campaign.people_exported` (how many, the format). `campaign.calendar_link_made` (whether an old link was replaced) and `campaign.calendar_link_removed`, on the member's own row. Never an email or number in full, never a calendar link.
 
 `campaign_email_sent`, quiet: "The email <subject> of <title> started going out", for everyone with `campaigns.view`, once the store has it. Row: the campaign card.
 
@@ -96,9 +109,13 @@ The server checks both permissions on the route and again in the service.
 
 None: owners and admins add people themselves, so there is nothing new for anyone to notice.
 
+## Blinking Dot for the calendar
+
+None: the calendar only shows campaigns and emails that already have their own news, and a calendar link is the member's own.
+
 ## Pieces
 
-- Server: `internal/campaigns` (service, save, handler; `people.go` and `reader.go` for 15c), `db/queries/campaigns.sql`, migrations `00095_campaigns.sql`, `00096_campaign_people.sql` and `00097_campaign_emails.sql` (`emails.go`, `emails_send.go` and `people_export.go` for 15d), the bot in `internal/aiwrite/campaign.go`.
-- Routes: `GET /v1/campaigns?q=`, `GET /v1/campaigns/{id}` (view); `POST /v1/campaigns`, `PUT /v1/campaigns/{id}`, `DELETE /v1/campaigns/{id}?version=N`, `POST /v1/campaigns/{id}/prompt` with `{version, idea}` and `PUT /v1/campaigns/{id}/prompt` (edit; the POST may take up to a minute). People: `GET /v1/campaigns/{id}/people/summary` (view); `GET /v1/campaigns/{id}/people?q=&page=`, `GET .../people/sources`, `POST .../people/lists` with `{kind, ref}`, `POST .../people/file/preview` and `POST .../people/file` (multipart `file`), `DELETE .../people?source=&ref=` and `DELETE .../people/{personId}` (`people.manage`); `GET .../people/export?format=` (`people.manage`, fresh code). Emails: `GET .../emails` and `POST .../emails/preview` (view); `POST .../emails`, `PUT` and `DELETE .../emails/{emailId}`, `POST .../emails/test` (edit); `POST .../emails/{emailId}/send` with `{send_at}` or nothing, `.../call-back`, `.../stop` (`campaigns.send`); `GET .../emails/{emailId}/log?page=` (`people.manage`).
-- Screens: `features/campaigns/` (`campaigns-view`, `campaign-sheet`, `campaign-thumb`, `campaign-pieces`, `campaign-prompt`, `campaign-people`, `people-file-dialog`, `people-list-dialog`, `campaign-emails`, `campaign-email-editor`, `email-send-dialog`, `email-log-dialog`), page `app/(dashboard)/campaigns`.
-- Search and MCP tools come in 15h. Adding people stays on the screen on purpose (personal data): `how_to_in_mission_control` entries `campaign-people`, `campaign-emails` and `campaign-people-download`.
+- Server: `internal/campaigns` (service, save, handler; `people.go` and `reader.go` for 15c), `db/queries/campaigns.sql`, migrations `00095_campaigns.sql`, `00096_campaign_people.sql` and `00097_campaign_emails.sql` (`emails.go`, `emails_send.go` and `people_export.go` for 15d), `00098_calendar_feeds.sql` with `db/queries/campaign_calendar.sql`, `calendar.go` and `ical.go` for 15e, the bot in `internal/aiwrite/campaign.go`.
+- Routes: `GET /v1/campaigns?q=`, `GET /v1/campaigns/{id}` (view); `POST /v1/campaigns`, `PUT /v1/campaigns/{id}`, `DELETE /v1/campaigns/{id}?version=N`, `POST /v1/campaigns/{id}/prompt` with `{version, idea}` and `PUT /v1/campaigns/{id}/prompt` (edit; the POST may take up to a minute). People: `GET /v1/campaigns/{id}/people/summary` (view); `GET /v1/campaigns/{id}/people?q=&page=`, `GET .../people/sources`, `POST .../people/lists` with `{kind, ref}`, `POST .../people/file/preview` and `POST .../people/file` (multipart `file`), `DELETE .../people?source=&ref=` and `DELETE .../people/{personId}` (`people.manage`); `GET .../people/export?format=` (`people.manage`, fresh code). Emails: `GET .../emails` and `POST .../emails/preview` (view); `POST .../emails`, `PUT` and `DELETE .../emails/{emailId}`, `POST .../emails/test` (edit); `POST .../emails/{emailId}/send` with `{send_at}` or nothing, `.../call-back`, `.../stop` (`campaigns.send`); `GET .../emails/{emailId}/log?page=` (`people.manage`). Calendar: `GET /v1/campaigns/calendar?month=`, `GET`, `POST` and `DELETE /v1/campaigns/calendar/link` (view, each member's own); `GET /v1/calendar/<secret>.ics` with no session.
+- Screens: `features/campaigns/` (`campaigns-view`, `campaign-sheet`, `campaign-thumb`, `campaign-pieces`, `campaign-prompt`, `campaign-people`, `people-file-dialog`, `people-list-dialog`, `campaign-emails`, `campaign-email-editor`, `email-send-dialog`, `email-log-dialog`, `campaign-calendar`, `calendar-link`), page `app/(dashboard)/campaigns`.
+- Search and MCP tools come in 15h. Adding people stays on the screen on purpose (personal data): `how_to_in_mission_control` entries `campaign-people`, `campaign-emails`, `campaign-people-download` and `campaign-calendar` (the link is a private key, so it is made only on the screen).
