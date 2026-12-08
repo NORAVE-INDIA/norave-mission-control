@@ -1,7 +1,9 @@
 "use client";
 
 import { Flag, ImageOff, Plus } from "lucide-react";
-import { memo } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { memo, useEffect } from "react";
 
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -14,8 +16,9 @@ import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/n
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
-import { type Campaign, STATE_LABEL, datesText, useCampaign, useCampaigns } from "../api/campaigns";
-import { CampaignSheet, NO_EDIT } from "./campaign-sheet";
+import { type Campaign, STATE_LABEL, datesText, useCampaigns } from "../api/campaigns";
+import { NO_EDIT } from "./campaign-form";
+import { CampaignSheet } from "./campaign-sheet";
 
 const GRID = "grid gap-4 sm:grid-cols-2 xl:grid-cols-3";
 
@@ -23,15 +26,11 @@ function piecesText(n: number): string {
   return n === 0 ? "No pieces" : n === 1 ? "1 piece" : `${n} pieces`;
 }
 
-const CampaignCard = memo(function CampaignCard({ campaign, onOpen }: { campaign: Campaign; onOpen: (id: string) => void }) {
+const CampaignCard = memo(function CampaignCard({ campaign }: { campaign: Campaign }) {
   const on = campaign.state === "live" || campaign.state === "scheduled";
   return (
     <li>
-      <button
-        type="button"
-        onClick={() => onOpen(campaign.id)}
-        className="group grid w-full gap-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
+      <Link href={`/campaigns/${encodeURIComponent(campaign.id)}`} className="group grid w-full gap-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
         <span className="relative block aspect-video w-full overflow-hidden bg-surface-strong ring-1 ring-border">
           {campaign.thumb_url ? (
             // Served from the media bucket, already cut to 16:9.
@@ -55,7 +54,7 @@ const CampaignCard = memo(function CampaignCard({ campaign, onOpen }: { campaign
             {datesText(campaign)}, {piecesText(campaign.piece_count).toLowerCase()}
           </span>
         </span>
-      </button>
+      </Link>
     </li>
   );
 });
@@ -77,39 +76,25 @@ export function CampaignsSkeleton() {
   );
 }
 
-/** The open campaign, read whole (pieces and prompt) before its sheet shows. */
-function OpenCampaign({ id, editable, onClose, onMissing }: { id: string; editable: boolean; onClose: () => void; onMissing: () => void }) {
-  const one = useCampaign(id);
-  if (one.data) return <CampaignSheet key={one.data.id} campaign={one.data} editable={editable && one.data.can_edit} onOpenChange={(o) => !o && onClose()} />;
-  if (one.error) {
-    return (
-      <p role="alert" className="mt-4 text-sm text-danger">
-        {errorMessage(one.error)}{" "}
-        <Button type="button" variant="link" className="h-11 px-0 sm:h-9" onClick={onMissing}>
-          Back to the campaigns
-        </Button>
-      </p>
-    );
-  }
-  return null;
-}
-
 /**
  * Campaigns (Phase 15b): each with a title, what it offers, its days, a 16:9 picture, its pieces and a photo prompt
- * written by the Campaign image bot. The open campaign and a new one live in the address (?campaign=, ?new=1), so
- * search and other screens can open one straight away.
+ * written by the Campaign image bot. Each campaign has its own page (/campaigns/<id>); a new one is made in a sheet
+ * (?new=1) and then opens on its page. Old links with ?campaign= go to the page too.
  */
 export function CampaignsView() {
   const { can } = useSession();
   const editable = can("campaigns.edit");
+  const router = useRouter();
   const { params, go } = useListParams();
   const q = params.get("q") ?? "";
   const list = useCampaigns(q);
   const open = params.get("campaign");
   const making = params.get("new") === "1";
   const items = list.data?.items ?? [];
-  const close = () => go({ campaign: "", new: "" });
-  const openOne = (id: string) => go({ campaign: id, new: "" });
+  const openOne = (id: string) => router.push(`/campaigns/${encodeURIComponent(id)}`);
+  useEffect(() => {
+    if (open) router.replace(`/campaigns/${encodeURIComponent(open)}`);
+  }, [open, router]);
 
   return (
     <>
@@ -120,7 +105,7 @@ export function CampaignsView() {
           <span className="flex flex-wrap items-center gap-2">
             <MarkAllSeen tab="/campaigns" />
             {editable ? (
-              <Button type="button" className="h-11 gap-2 sm:h-9" onClick={() => go({ new: "1", campaign: "" })}>
+              <Button type="button" className="h-11 gap-2 sm:h-9" onClick={() => go({ new: "1" })}>
                 <Plus aria-hidden strokeWidth={1.5} />
                 New campaign
               </Button>
@@ -148,12 +133,20 @@ export function CampaignsView() {
       ) : (
         <ul aria-label="Campaigns" className={GRID}>
           {items.map((c) => (
-            <CampaignCard key={c.id} campaign={c} onOpen={openOne} />
+            <CampaignCard key={c.id} campaign={c} />
           ))}
         </ul>
       )}
-      {open ? <OpenCampaign id={open} editable={editable} onClose={close} onMissing={close} /> : null}
-      {making && editable && !open ? <CampaignSheet key="new" campaign={null} editable onOpenChange={(o) => !o && close()} onMade={openOne} /> : null}
+      {making && editable && !open ? (
+        <CampaignSheet
+          onOpenChange={(o) => !o && go({ new: "" })}
+          onMade={(id) => {
+            // The sheet leaves the address first, so Back from the new page returns to the list, not an empty form.
+            go({ new: "" });
+            openOne(id);
+          }}
+        />
+      ) : null}
     </>
   );
 }

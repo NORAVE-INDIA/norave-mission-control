@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubApi, type Reply } from "@/test/api-mock";
 
 import type { Campaign } from "../api/campaigns";
-import { CampaignSheet, codeFrom } from "./campaign-sheet";
+import { codeFrom } from "./campaign-form";
+import { CampaignSheet } from "./campaign-sheet";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -39,11 +40,11 @@ describe("codeFrom", () => {
   });
 });
 
-describe("a campaign", () => {
-  it("makes a campaign from its title and opens it on its own address", async () => {
+describe("a new campaign", () => {
+  it("makes a campaign from its title and hands its id on, so it opens on its own page", async () => {
     const user = userEvent.setup();
     const onMade = vi.fn();
-    const { calls } = show(<CampaignSheet campaign={null} editable onOpenChange={vi.fn()} onMade={onMade} />, [
+    const { calls } = show(<CampaignSheet onOpenChange={vi.fn()} onMade={onMade} />, [
       (url, init) => (url.endsWith("/v1/campaigns") && init.method === "POST" ? [201, { ...saved, id: "new1", version: 1 }] : undefined),
     ]);
     await user.type(screen.getByLabelText("Title"), "Winter Barn");
@@ -59,7 +60,7 @@ describe("a campaign", () => {
 
   it("names the field the server refused", async () => {
     const user = userEvent.setup();
-    show(<CampaignSheet campaign={null} editable onOpenChange={vi.fn()} />, [
+    show(<CampaignSheet onOpenChange={vi.fn()} onMade={vi.fn()} />, [
       () => [422, { error: { code: "VALIDATION", message: "Check the fields.", fields: { code: "Write a code of your own; the ones made from this title are taken." } } }],
     ]);
     await user.type(screen.getByLabelText("Title"), "Winter Barn");
@@ -68,69 +69,4 @@ describe("a campaign", () => {
     expect(screen.getByLabelText("Code")).toHaveAttribute("aria-invalid", "true");
   });
 
-  it("tells a role that cannot change campaigns why, with nothing to change", () => {
-    show(<CampaignSheet campaign={{ ...saved, image_prompt: "A tan belt on a barn door." }} editable={false} onOpenChange={vi.fn()} />);
-    expect(screen.getByText("Only owners, admins and editors change campaigns.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Title")).toBeDisabled();
-    expect(screen.queryByRole("button", { name: /Save campaign|Delete|Add pieces|Write it again|Save prompt/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Remove Tan belt/ })).not.toBeInTheDocument();
-    // The prompt can still be read and copied.
-    expect(screen.getByLabelText("Photo prompt")).toHaveValue("A tan belt on a barn door.");
-    expect(screen.getByRole("button", { name: /Copy prompt/ })).toBeInTheDocument();
-  });
-
-  it("saves only once something changed, over the version it read, and says when someone else saved first", async () => {
-    const user = userEvent.setup();
-    const { calls } = show(<CampaignSheet campaign={saved} editable onOpenChange={vi.fn()} />, [
-      () => [409, { error: { code: "STALE_VERSION", message: "Changed elsewhere." } }],
-    ]);
-    const save = screen.getByRole("button", { name: "Save campaign" });
-    expect(save).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Remove Tan belt" }));
-    expect(screen.getByText(/No pieces yet/)).toBeInTheDocument();
-    await user.click(save);
-    expect(await screen.findByText(/Someone changed this campaign since it opened/)).toBeInTheDocument();
-    expect(body(calls.find((c) => c.init.method === "PUT")!)).toMatchObject({ product_ids: [], version: 3, title: "Winter Barn" });
-  });
-
-  it("writes the prompt from the typed idea, shows what to check, and saves the sheet over the version the prompt left", async () => {
-    const user = userEvent.setup();
-    const written = { ...saved, image_prompt: "A tan belt hung on a weathered barn door at first light.", version: 4 };
-    const { calls } = show(<CampaignSheet campaign={saved} editable onOpenChange={vi.fn()} />, [
-      (url, init) => (url.endsWith("/c1/prompt") && init.method === "POST" ? [200, { campaign: written, problems: ["It names a colour twice."] }] : undefined),
-      (url, init) => (url.endsWith("/v1/campaigns/c1") && init.method === "PUT" ? [200, { ...written, title: "Winter Barn Two", version: 5 }] : undefined),
-    ]);
-    await user.type(screen.getByLabelText("Your own idea"), "  a girl blowing out the candles, close up ");
-    await user.click(screen.getByRole("button", { name: /Write the image prompt/ }));
-    expect(await screen.findByDisplayValue(written.image_prompt)).toBeInTheDocument();
-    expect(screen.getByText("It names a colour twice.")).toBeInTheDocument();
-    expect(body(calls.find((c) => c.init.method === "POST")!)).toEqual({ version: 3, idea: "a girl blowing out the candles, close up" });
-
-    await user.type(screen.getByLabelText("Title"), " Two");
-    // Unsaved words: the bot would read the old ones, so it waits for the save.
-    expect(screen.getByRole("button", { name: /Write it again/ })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Save campaign" }));
-    await waitFor(() => expect(calls.some((c) => c.init.method === "PUT")).toBe(true));
-    expect(body(calls.find((c) => c.init.method === "PUT")!)).toMatchObject({ title: "Winter Barn Two", version: 4 });
-  });
-
-  it("asks before writing over a prompt already there", async () => {
-    const user = userEvent.setup();
-    const { calls } = show(<CampaignSheet campaign={{ ...saved, image_prompt: "Mine." }} editable onOpenChange={vi.fn()} />);
-    await user.click(screen.getByRole("button", { name: /Write it again/ }));
-    expect(await screen.findByText("Write the prompt again?")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(calls.some((c) => c.url.includes("/prompt"))).toBe(false);
-    expect(screen.getByLabelText("Photo prompt")).toHaveValue("Mine.");
-  });
-
-  it("deletes over the version it read, after asking", async () => {
-    const user = userEvent.setup();
-    const onOpenChange = vi.fn();
-    const { calls } = show(<CampaignSheet campaign={saved} editable onOpenChange={onOpenChange} />, [(_, init) => (init.method === "DELETE" ? [204, null] : undefined)]);
-    await user.click(screen.getByRole("button", { name: "Delete" }));
-    await user.click(await screen.findByRole("button", { name: "Delete campaign" }));
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
-    expect(calls.find((c) => c.init.method === "DELETE")?.url).toMatch(/\/v1\/campaigns\/c1\?version=3$/);
-  });
 });

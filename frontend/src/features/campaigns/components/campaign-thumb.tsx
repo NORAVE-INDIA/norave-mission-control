@@ -216,7 +216,7 @@ export function CampaignThumb({ assetId, savedUrl, title, disabled, error, onCha
         {...dropProps}
         data-dragging={dragging || undefined}
         className={cn(
-          "relative aspect-video w-full overflow-hidden border bg-surface-strong transition-colors",
+          "relative aspect-video w-full max-w-xs overflow-hidden border bg-surface-strong transition-colors",
           open && !url && !assetId ? "border-dashed border-border-strong" : "border-border",
           "data-[dragging=true]:border-dashed data-[dragging=true]:border-foreground",
         )}
