@@ -103,10 +103,14 @@ export function CampaignEditor({ campaign }: { campaign: Campaign }) {
         description={`${STATE_LABEL[campaign.state]}, ${lowerFirst(datesText(campaign))}`}
         action={
           editable ? (
-            <Button type="button" variant="outline" className={cn(BUTTON, "gap-2")} disabled={locked} onClick={() => setDeleting(true)}>
-              <Trash2 aria-hidden strokeWidth={1.5} />
-              Delete
-            </Button>
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {/* Leaving with unsaved changes steps back through the guard's history entry, so a delete waits for them. */}
+              {dirty ? <span id="campaign-delete-note" className="text-xs text-muted-foreground">Save or discard your changes to delete it.</span> : null}
+              <Button type="button" variant="outline" className={cn(BUTTON, "gap-2")} disabled={locked || dirty} aria-describedby={dirty ? "campaign-delete-note" : undefined} onClick={() => setDeleting(true)}>
+                <Trash2 aria-hidden strokeWidth={1.5} />
+                Delete
+              </Button>
+            </span>
           ) : null
         }
       />

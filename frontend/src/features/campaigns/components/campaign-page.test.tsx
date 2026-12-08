@@ -95,6 +95,16 @@ describe("a campaign on its own page", () => {
     expect(screen.getByLabelText("Prompt")).toHaveValue("Mine.");
   });
 
+  it("waits with Delete until changes are saved or discarded, and says why", async () => {
+    const user = userEvent.setup();
+    show(<CampaignEditor campaign={saved} />);
+    await user.type(screen.getByLabelText("Title"), " Two");
+    expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
+    expect(screen.getByText("Save or discard your changes to delete it.")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Discard" }));
+    expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled();
+  });
+
   it("deletes over the version it read, after asking, and goes back to the campaigns", async () => {
     const user = userEvent.setup();
     const { calls } = show(<CampaignEditor campaign={saved} />, [(_, init) => (init.method === "DELETE" ? [204, null] : undefined)]);
