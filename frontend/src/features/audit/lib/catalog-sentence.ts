@@ -108,6 +108,8 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "campaign.email_scheduled", label: "Campaign email sent or set for later" },
   { value: "campaign.email_called_back", label: "Campaign email called back" },
   { value: "campaign.email_stopped", label: "Campaign email stopped" },
+  { value: "campaign.calendar_link_made", label: "Campaign calendar link made" },
+  { value: "campaign.calendar_link_removed", label: "Campaign calendar link turned off" },
   { value: "look.created", label: "Look added" },
   { value: "look.updated", label: "Look changed" },
   { value: "look.reordered", label: "Looks reordered" },
@@ -449,6 +451,10 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       return `Called back the email ${emailSubject(item)} of ${campaignName(item)}`;
     case "campaign.email_stopped":
       return `Stopped sending the email ${emailSubject(item)} of ${campaignName(item)}`;
+    case "campaign.calendar_link_made":
+      return (item.before as { on?: boolean } | null)?.on ? "Made a new campaign calendar link, the old one stopped" : "Made a campaign calendar link for their own calendar";
+    case "campaign.calendar_link_removed":
+      return "Turned off their campaign calendar link";
     case "size_chart.created":
       return `Added the size chart ${chartName(item)}`;
     case "size_chart.updated":
