@@ -145,7 +145,7 @@ function MonthAgenda({ month, days, today }: { month: string; days: Day[]; today
     <ol aria-label={monthLabel(month)} className="grid border-t border-border sm:hidden">
       {busy.map((d) => (
         <li key={d.day} className="grid grid-cols-[7rem_1fr] gap-3 border-b border-border py-3">
-          <span className={cn("text-xs whitespace-nowrap tracking-label uppercase", d.day === today ? "font-semibold text-foreground" : "text-muted-foreground")}>
+          <span className={cn("flex h-11 items-center text-xs whitespace-nowrap tracking-label uppercase", d.day === today ? "font-semibold text-foreground" : "text-muted-foreground")}>
             {shortDay.format(utcDate(d.day))}
             {d.day === today ? <span className="sr-only">, today</span> : null}
           </span>
