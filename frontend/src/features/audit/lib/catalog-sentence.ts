@@ -94,6 +94,11 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "share_link.created", label: "Share link made" },
   { value: "share_link.saved", label: "Share link changed" },
   { value: "share_link.switched", label: "Share link switched on or off" },
+  { value: "campaign.created", label: "Campaign made" },
+  { value: "campaign.updated", label: "Campaign changed" },
+  { value: "campaign.deleted", label: "Campaign deleted" },
+  { value: "campaign.prompt_written", label: "Campaign photo prompt written" },
+  { value: "campaign.prompt_edited", label: "Campaign photo prompt changed" },
   { value: "look.created", label: "Look added" },
   { value: "look.updated", label: "Look changed" },
   { value: "look.reordered", label: "Looks reordered" },
@@ -393,6 +398,16 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const a = item.after as { active?: boolean } | null;
       return `${a?.active ? "Switched on" : "Switched off"} the share link ${shareName(item)}`;
     }
+    case "campaign.created":
+      return `Made the campaign ${campaignName(item)}`;
+    case "campaign.updated":
+      return `Changed the campaign ${campaignName(item)}`;
+    case "campaign.deleted":
+      return `Deleted the campaign ${campaignName(item)}`;
+    case "campaign.prompt_written":
+      return `Had the photo prompt of ${campaignName(item)} written`;
+    case "campaign.prompt_edited":
+      return `Changed the photo prompt of ${campaignName(item)}`;
     case "size_chart.created":
       return `Added the size chart ${chartName(item)}`;
     case "size_chart.updated":
@@ -545,6 +560,13 @@ function shareName(item: AuditItem): string {
   const a = item.after as { name?: string } | null;
   const b = item.before as { name?: string } | null;
   return a?.name ?? b?.name ?? "";
+}
+
+/** A campaign's title from what the audit row kept (15b). */
+function campaignName(item: AuditItem): string {
+  const a = item.after as { title?: string } | null;
+  const b = item.before as { title?: string } | null;
+  return a?.title ?? b?.title ?? "";
 }
 
 /** A size chart's name from what the audit row kept (Phase 4). */

@@ -185,5 +185,16 @@
     "page": "/products",
     "steps": ["Open Products and open the product.", "In its photos, add, remove or drag pictures into order; the lookbook part works the same way.", "Save, then publish when ready."],
     "routes": ["PUT /products/{id}/images", "PUT /products/{id}/lookbook"]
+  },
+  {
+    "id": "campaigns",
+    "title": "Make or change a campaign, and its photo prompt",
+    "keywords": ["campaign", "campaigns", "sale", "launch", "photo prompt", "image prompt", "campaign picture"],
+    "why": "Campaign tools for apps come in a later step; until then campaigns are made and changed on their screen.",
+    "perms": ["campaigns.view"],
+    "fresh_code": false,
+    "page": "/campaigns",
+    "steps": ["Open Campaigns under People to see every campaign and open its card; owners, admins and editors make one with \"New campaign\".", "Fill in the title, offer, days, picture and pieces, then \"Make campaign\" or \"Save campaign\".", "Once it is saved, use \"Write the image prompt\" for the photo prompt, change it if needed and \"Save prompt\"."],
+    "routes": ["GET /campaigns", "GET /campaigns/{id}", "POST /campaigns", "PUT /campaigns/{id}", "DELETE /campaigns/{id}", "POST /campaigns/{id}/prompt", "PUT /campaigns/{id}/prompt"]
   }
 ]

@@ -3,6 +3,9 @@ package app_test
 import (
 	"fmt"
 	"testing"
+	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/gst"
 )
 
 // campaignUsage is how the media library names a picture's use as a campaign thumbnail, or "" when it is not.
@@ -107,6 +110,30 @@ func (c *catEnv) testCampaigns(t *testing.T) {
 		t.Errorf("prompt saved: %s", r.body)
 	}
 	mustCode(t, "prompt on an old version", c.editor.b.put("/v1/campaigns/"+id+"/prompt", map[string]any{"version": 3, "prompt": "x"}), 409, "STALE_VERSION")
+
+	// A campaign whose first day is today is quiet news for everyone who sees Campaigns; one starting later is not yet.
+	// News starts the day a person joined, so this test member "joined" a week ago, and is put back after.
+	c.e.exec(`UPDATE admin.staff_users SET created_at = now() - interval '7 days' WHERE id = $1::uuid`, c.ops.id)
+	defer c.e.exec(`UPDATE admin.staff_users SET created_at = now() WHERE id = $1::uuid`, c.ops.id)
+	today := time.Now().In(gst.IST)
+	r = c.editor.b.post("/v1/campaigns", map[string]any{"title": title + " Live", "starts_on": today.Format(time.DateOnly)})
+	mustCode(t, "make live", r, 201, "")
+	live := r.str("id")
+	r = c.editor.b.post("/v1/campaigns", map[string]any{"title": title + " Later", "starts_on": today.AddDate(0, 0, 7).Format(time.DateOnly)})
+	mustCode(t, "make later", r, 201, "")
+	later := r.str("id")
+	news := map[string]map[string]any{}
+	for _, it := range c.ops.b.get("/v1/news").arr("items") {
+		if m := it.(map[string]any); m["kind"] == "campaign_live" {
+			news[m["row"].(string)] = m
+		}
+	}
+	if m := news[live]; m == nil || m["tab"] != "/campaigns" || m["loud"] != false || m["line"] != "The campaign "+title+" Live went live" {
+		t.Errorf("live campaign news: %v", m)
+	}
+	if news[later] != nil {
+		t.Error("a campaign starting next week is already news")
+	}
 
 	// Delete asks for the version read; it frees the picture and the code.
 	mustCode(t, "viewer cannot delete", c.viewer.b.call("DELETE", fmt.Sprintf("/v1/campaigns/%s?version=4", id), nil), 403, "")

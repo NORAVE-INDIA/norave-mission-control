@@ -407,6 +407,61 @@ func (q *Queries) NewsBatchMilestones(ctx context.Context, arg NewsBatchMileston
 	return items, nil
 }
 
+const newsCampaignLive = `-- name: NewsCampaignLive :many
+SELECT (c.id::text || '-' || to_char(c.starts_on, 'YYYYMMDD'))::text AS item_key, c.id::text AS row_id, c.title,
+       (c.starts_on::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
+FROM content.campaigns c
+WHERE c.deleted_at IS NULL
+  AND c.starts_on <= ($1::timestamptz AT TIME ZONE 'Asia/Kolkata')::date
+  AND (c.ends_on IS NULL OR c.ends_on >= ($1::timestamptz AT TIME ZONE 'Asia/Kolkata')::date)
+  AND (c.starts_on::timestamp AT TIME ZONE 'Asia/Kolkata') >= $2::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'campaign_live'
+                    AND s.item_key = c.id::text || '-' || to_char(c.starts_on, 'YYYYMMDD'))
+ORDER BY c.starts_on DESC, c.id
+LIMIT 100
+`
+
+type NewsCampaignLiveParams struct {
+	Now     time.Time `json:"now"`
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsCampaignLiveRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Title   string    `json:"title"`
+	At      time.Time `json:"at"`
+}
+
+// A campaign that went live (15b): from its first day (IST) while it runs. The key holds the first day, so a campaign
+// moved to a new first day is news again.
+func (q *Queries) NewsCampaignLive(ctx context.Context, arg NewsCampaignLiveParams) ([]NewsCampaignLiveRow, error) {
+	rows, err := q.db.Query(ctx, newsCampaignLive, arg.Now, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsCampaignLiveRow{}
+	for rows.Next() {
+		var i NewsCampaignLiveRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Title,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsCancelRequests = `-- name: NewsCancelRequests :many
 SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r.requested_at::timestamptz AS at
 FROM commerce.cancel_requests r JOIN commerce.orders o ON o.id = r.order_id

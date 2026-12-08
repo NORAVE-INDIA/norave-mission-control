@@ -334,6 +334,15 @@ var kinds = []kind{
 	}},
 	// Phase 18: an app connected to a member's account by MCP, and one disconnected because its sign in was copied.
 	// Owners and admins, on the member's row in Team.
+	// A campaign went live (15b): quiet, for everyone who sees Campaigns, from its first day.
+	{name: "campaign_live", perm: auth.PermCampaignsView, tab: "/campaigns", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsCampaignLive(ctx, dbq.NewsCampaignLiveParams{Now: a.now, Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "The campaign " + r.Title + " went live", At: r.At})
+		}
+		return out, err
+	}},
 	{name: "app_connected", perm: auth.PermTeamView, tab: "/team", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsAppConnected(ctx, dbq.NewsAppConnectedParams{Since: a.since, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
