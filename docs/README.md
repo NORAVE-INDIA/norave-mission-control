@@ -3,6 +3,7 @@
 Notes on how Mission Control works: dashboards, data sources, sign in and deploy steps. One file per topic.
 
 - [Dashboard](DASHBOARD.md): the three parts (Needs you, These days, Right now), each card and who sees it, More panels, motion and search.
+- [Campaigns](CAMPAIGNS.md): campaigns with their words, days, 16:9 picture, pieces and the photo prompt (Phase 15).
 - [Default words](DEFAULTS.md): Restore default on every word and setting field, where each part's defaults live, and how a new field gets one.
 - [AI](AI.md): the AI jobs (writing, reading bills), choosing each job's Groq model with its default, and the AI bots.
 - [Expenses and partners](EXPENSES.md): partners and their shares, the split, and who may see what (Phase 9).

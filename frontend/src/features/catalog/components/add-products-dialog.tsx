@@ -22,13 +22,13 @@ import { ProductThumb } from "./product-row-parts";
 const SIZES = [20, 50] as const;
 export const MAX_PRODUCTS_IN_COLLECTION = 500;
 
-type RowProps = { product: ProductSummary; picked: boolean; already: boolean; alreadyText: string; onToggle: (id: string) => void };
+type RowProps = { product: ProductSummary; picked: boolean; already: boolean; alreadyText: string; onToggle: (product: ProductSummary) => void };
 
 const Row = memo(function Row({ product, picked, already, alreadyText, onToggle }: RowProps) {
   const id = `add-${product.id}`;
   return (
     <li className="flex min-h-14 items-center gap-3 border-b border-border px-4 py-2 last:border-b-0 sm:px-5">
-      <Checkbox id={id} checked={picked || already} disabled={already} onCheckedChange={() => onToggle(product.id)} />
+      <Checkbox id={id} checked={picked || already} disabled={already} onCheckedChange={() => onToggle(product)} />
       <label htmlFor={id} className={cn("flex min-w-0 flex-1 cursor-pointer items-center gap-3", already && "cursor-not-allowed opacity-60")}>
         <ProductThumb url={product.image_url} />
         <span className="min-w-0 flex-1">
@@ -46,7 +46,8 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   /** Products already in the collection (or the look). */
   exclude: readonly string[];
-  onPick: (ids: string[]) => void;
+  /** The ids in the order ticked, and the products themselves for a screen that shows them before saving. */
+  onPick: (ids: string[], products: ProductSummary[]) => void;
   /** Wording and limit. The defaults are for a collection. */
   title?: string;
   description?: string;
@@ -60,9 +61,9 @@ function Body({ exclude, onPick, onClose, alreadyText, max }: BodyProps) {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<(typeof SIZES)[number]>(20);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<ProductSummary[]>([]);
   const list = useProducts({ ...DEFAULT_FILTERS, q, page, size, sort: "name" }, true);
-  const toggle = useCallback((id: string) => setPicked((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id])), []);
+  const toggle = useCallback((p: ProductSummary) => setPicked((now) => (now.some((x) => x.id === p.id) ? now.filter((x) => x.id !== p.id) : [...now, p])), []);
   const have = new Set(exclude);
   const data = list.data;
   const room = max - exclude.length;
@@ -90,7 +91,7 @@ function Body({ exclude, onPick, onClose, alreadyText, max }: BodyProps) {
         ) : data ? (
           <ul aria-label="Products" aria-busy={list.isFetching} className={cn(list.isFetching && "opacity-60 transition-opacity")}>
             {data.items.map((p) => (
-              <Row key={p.id} product={p} picked={picked.includes(p.id)} already={have.has(p.id)} alreadyText={alreadyText} onToggle={toggle} />
+              <Row key={p.id} product={p} picked={picked.some((x) => x.id === p.id)} already={have.has(p.id)} alreadyText={alreadyText} onToggle={toggle} />
             ))}
           </ul>
         ) : null}
@@ -104,7 +105,7 @@ function Body({ exclude, onPick, onClose, alreadyText, max }: BodyProps) {
           <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="button" className="h-11 px-4 sm:h-9" disabled={picked.length === 0 || picked.length > room} onClick={() => { onPick(picked); onClose(); }}>
+          <Button type="button" className="h-11 px-4 sm:h-9" disabled={picked.length === 0 || picked.length > room} onClick={() => { onPick(picked.map((p) => p.id), picked); onClose(); }}>
             {picked.length > 1 ? `Add ${picked.length} products` : "Add product"}
           </Button>
         </div>

@@ -7,6 +7,7 @@ import {
   Bot,
   Boxes,
   Factory,
+  Flag,
   FileText,
   Filter,
   Footprints,
@@ -156,6 +157,8 @@ export const NAV: NavGroup[] = [
       // People is the customers screen (Phase 6c): the old "Customers, Soon" item is gone, and searching "customers" finds it.
       { title: "People", icon: UserRound, href: "/people", permission: "people.view", keywords: ["customers", "shoppers", "accounts"] },
       { title: "Lists", icon: ListChecks, href: "/lists", permission: "people.view" },
+      // Campaigns (Phase 15b): a sale, launch or season with its words, days, picture, pieces and photo prompt.
+      { title: "Campaigns", icon: Flag, href: "/campaigns", permission: "campaigns.view", keywords: ["campaign", "sale", "launch", "offer", "season", "promotion"] },
     ],
   },
   {

@@ -150,6 +150,12 @@ const (
 	ActionShareLinkCreated  = "share_link.created"
 	ActionShareLinkSaved    = "share_link.saved"
 	ActionShareLinkSwitched = "share_link.switched"
+	// Campaigns (Phase 15b): made, changed and deleted; the image prompt written by the bot or by hand.
+	ActionCampaignCreated       = "campaign.created"
+	ActionCampaignUpdated       = "campaign.updated"
+	ActionCampaignDeleted       = "campaign.deleted"
+	ActionCampaignPromptWritten = "campaign.prompt_written"
+	ActionCampaignPromptEdited  = "campaign.prompt_edited"
 )
 
 // ActionBarcodeGiven is a size getting its barcode: typed, scanned or made in-house (S17a).
@@ -320,6 +326,7 @@ const (
 	EntitySizeChart   = "size_chart"
 	EntityDiscount    = "discount_code"
 	EntityShareLink   = "share_link"
+	EntityCampaign    = "campaign"
 )
 
 // Entry is one thing that happened.

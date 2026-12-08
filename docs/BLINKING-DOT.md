@@ -50,6 +50,7 @@ The registry is `kinds` in `backend/internal/news/news.go` (the kinds worked out
 | `job_failed_quiet` | A clean up job did not finish (uploads, bills, Amazon checks, seen news, sign in tries, old job runs, the store's hourly clean up, delivered parcels, order alerts); one per job per day (Phase 13a1) | System, the job's row | audit.view | Quiet |
 | `scheduler_stopped` | No tick for over an hour where a scheduler runs the worker (staging and production, never localhost); worked out on read, as a stopped worker cannot say so; keyed by the last tick, so a new stop is news again (Phase 13a1) | System, the line above the jobs | audit.view | Loud |
 | `sign_in_locked` | An account locked everywhere after 20 wrong sign in tries from many addresses (opening check 2, S14b); five from one address lock only that address, which is not news | Team, the person's row | team.view | Loud |
+| `campaign_live` | A campaign reached its first day (IST) and is running (15b); the key holds the first day, so a campaign moved to a new first day is news again | Campaigns, the card | campaigns.view (owners, admins, editors, operations, viewers) | |
 | `app_connected` | An app such as Claude Code was connected to a member's account by MCP (Phase 18), with Look only or Look and change | Team, the member's row | team.view (owners and admins) | |
 | `app_blocked` | An app was disconnected because its sign in came back after it was used, a copied refresh token (Phase 18) | Team, the member's row | team.view | Loud |
 

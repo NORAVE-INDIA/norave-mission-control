@@ -61,6 +61,8 @@ export type Permission =
   | "analytics.manage"
   | "people.view"
   | "people.manage"
+  | "campaigns.view"
+  | "campaigns.edit"
   | "batches.view"
   | "batches.manage"
   | "orders.view"

@@ -1,10 +1,11 @@
 "use client";
 
-import { FlaskConical } from "lucide-react";
+import { FlaskConical, Flag } from "lucide-react";
+import Link from "next/link";
 import { useId, useState } from "react";
 
 import { PxSelect } from "@/components/shared/px-select";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -12,8 +13,29 @@ import { useCollections } from "@/features/catalog/api/collection-hooks";
 import { useProducts } from "@/features/catalog/api/hooks";
 import { DEFAULT_FILTERS } from "@/features/catalog/lib/product-filters";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
 
 import { type AiField, type Bot, type BotTest, useTestBot } from "../api/bots";
+
+/** The Campaign image bot (15b) writes from a whole campaign, so it is tried there, not here. */
+export const CAMPAIGN_BOT = "campaign_image";
+
+/** Where the Campaign image bot is tried: on a campaign, with Write the image prompt. */
+export function CampaignBotTest() {
+  return (
+    <section aria-labelledby="campaign-bot-test" className="grid content-start gap-3 border border-border bg-background p-4 sm:p-5">
+      <h2 id="campaign-bot-test" className="flex items-center gap-2 font-display text-lg text-foreground">
+        <FlaskConical aria-hidden strokeWidth={1.5} className="size-4 text-muted-foreground" />
+        Test
+      </h2>
+      <p className="text-sm text-muted-foreground">This bot writes from a whole campaign: its title, offer and pieces. Try it on one: open a campaign and press Write the image prompt. Save the words here first.</p>
+      <Link href="/campaigns" className={cn(buttonVariants({ variant: "outline" }), "h-11 w-fit gap-2 sm:h-9")}>
+        <Flag aria-hidden strokeWidth={1.5} />
+        Open Campaigns
+      </Link>
+    </section>
+  );
+}
 
 /** Whether a bot reworks a field's words (the word bots) or writes search words for a product or collection. */
 export const isWordBot = (key: string) => key.startsWith("words_");

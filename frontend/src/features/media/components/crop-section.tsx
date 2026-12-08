@@ -23,11 +23,15 @@ function cropProblem(e: unknown): string {
 
 type Drafts = Partial<Record<RatioId, CropRect>>;
 
-/** Square, portrait and wide crops. Edits are kept per shape and saved together. */
-export function CropSection({ asset }: { asset: MediaAsset }) {
+/**
+ * Square, portrait and wide crops. Edits are kept per shape and saved together. `only` shows one shape (a campaign's
+ * 16:9 thumbnail); `onSaved` hears when new crops are saved, so a screen showing the crop can read it again.
+ */
+export function CropSection({ asset, only, onSaved }: { asset: MediaAsset; only?: RatioId; onSaved?: () => void }) {
   const hintId = useId();
   const update = useUpdateMedia();
-  const [ratioId, setRatioId] = useState<RatioId>("1x1");
+  const [ratioId, setRatioId] = useState<RatioId>(only ?? "1x1");
+  const shapes = only ? RATIOS.filter((r) => r.id === only) : RATIOS;
   const [drafts, setDrafts] = useState<Drafts>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [savedNote, setSavedNote] = useState(false);
@@ -37,11 +41,11 @@ export function CropSection({ asset }: { asset: MediaAsset }) {
   const saved = asset.crops ?? {};
 
   const baseFor = (id: RatioId, size: Size): CropRect => startingCrop(saved[id], size, RATIOS.find((r) => r.id === id)?.ratio ?? 1);
-  const dirty = img ? RATIOS.filter((r) => drafts[r.id] && !sameCrop(drafts[r.id] as CropRect, baseFor(r.id, img))) : [];
+  const dirty = img ? shapes.filter((r) => drafts[r.id] && !sameCrop(drafts[r.id] as CropRect, baseFor(r.id, img))) : [];
 
   if (!img || !src) return null;
 
-  const current = RATIOS.find((r) => r.id === ratioId) ?? RATIOS[0];
+  const current = shapes.find((r) => r.id === ratioId) ?? shapes[0];
   const rect = drafts[current.id] ?? baseFor(current.id, img);
   const setRect = (next: CropRect) => {
     setSavedNote(false);
@@ -56,6 +60,7 @@ export function CropSection({ asset }: { asset: MediaAsset }) {
       await update.mutateAsync({ id: asset.id, crops });
       setDrafts({});
       setSavedNote(true);
+      onSaved?.();
     } catch (e) {
       setProblem(cropProblem(e));
     }
@@ -67,15 +72,15 @@ export function CropSection({ asset }: { asset: MediaAsset }) {
     <section aria-labelledby={`${hintId}-title`} className="flex flex-col gap-3 border-t border-border px-4 py-5 sm:px-5">
       <div>
         <h3 id={`${hintId}-title`} className="flex items-center gap-2 text-sm font-medium text-foreground"><TitleIcon icon={Crop} />
-          Crops
+          {only ? "Crop" : "Crops"}
         </h3>
         <p id={hintId} className="mt-0.5 text-xs text-muted-foreground">
-          Pick a shape and place the frame. The store uses these crops where a shape is needed. Arrow keys move the frame, plus and minus resize it.
+          {only ? "Place the frame over the part to show." : "Pick a shape and place the frame. The store uses these crops where a shape is needed."} Arrow keys move the frame, plus and minus resize it.
         </p>
       </div>
       <Tabs value={current.id} onValueChange={(v) => setRatioId(v as RatioId)}>
-        <TabsList aria-label="Crop shape" className="w-full justify-between sm:w-fit sm:justify-start">
-          {RATIOS.map((r) => (
+        <TabsList aria-label="Crop shape" className={only ? "sr-only" : "w-full justify-between sm:w-fit sm:justify-start"}>
+          {shapes.map((r) => (
             <TabsTab key={r.id} value={r.id} className="flex-1 sm:flex-none">
               {r.label}
               {drafts[r.id] && dirty.some((d) => d.id === r.id) ? (
@@ -87,7 +92,7 @@ export function CropSection({ asset }: { asset: MediaAsset }) {
             </TabsTab>
           ))}
         </TabsList>
-        {RATIOS.map((r) => (
+        {shapes.map((r) => (
           <TabsPanel key={r.id} value={r.id}>
             <CropFrame
               src={src}
@@ -114,7 +119,7 @@ export function CropSection({ asset }: { asset: MediaAsset }) {
           <Plus aria-hidden strokeWidth={1.5} />
         </Button>
         <Button type="button" className="ml-auto h-11 px-4 sm:h-9" disabled={saving || dirty.length === 0} onClick={() => void save()}>
-          {saving ? "Saving" : "Save crops"}
+          {saving ? "Saving" : only ? "Save crop" : "Save crops"}
         </Button>
       </div>
       <div aria-live="polite" className="min-h-4 text-xs">
@@ -124,7 +129,7 @@ export function CropSection({ asset }: { asset: MediaAsset }) {
             {problem}
           </p>
         ) : null}
-        {savedNote && !saving && !problem ? <p className="text-foreground">Crops saved.</p> : null}
+        {savedNote && !saving && !problem ? <p className="text-foreground">{only ? "Crop saved." : "Crops saved."}</p> : null}
       </div>
     </section>
   );

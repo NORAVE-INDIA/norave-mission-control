@@ -67,6 +67,7 @@ var Fields = map[string]Field{
 	"page.doc":              {"the body of a store page such as shipping, refunds, privacy or terms; never change a promise, a time limit, a fee or a legal statement, only how it is said", 30000, true, true, auth.PermContentEdit},
 	"support.reply":         {"a reply to a shopper's complaint, emailed to them; keep every fact, date and promise, warm and plain", 2000, false, true, auth.PermSupportReply},
 	"catalog.description":   {"a product's or collection's description on its store page; never add a material, size or feature that is not in the words", 5000, false, true, auth.PermCatalogManage},
+	"campaign.offer":        {"what a campaign offers, one short line at the top of its emails; never add a price, discount or promise that is not in the words", 300, true, false, auth.PermCampaignsEdit},
 }
 
 // TextDraft is the reworked words, and any house rule they still break after one retry.
