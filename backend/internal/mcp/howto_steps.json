@@ -196,5 +196,16 @@
     "page": "/campaigns",
     "steps": ["Open Campaigns under People to see every campaign and open its card; owners, admins and editors make one with \"New campaign\".", "Fill in the title, offer, days, picture and pieces, then \"Make campaign\" or \"Save campaign\".", "Once it is saved, use \"Write the image prompt\" for the photo prompt, change it if needed and \"Save prompt\"."],
     "routes": ["GET /campaigns", "GET /campaigns/{id}", "POST /campaigns", "PUT /campaigns/{id}", "DELETE /campaigns/{id}", "POST /campaigns/{id}/prompt", "PUT /campaigns/{id}/prompt"]
+  },
+  {
+    "id": "campaign-people",
+    "title": "Add people to a campaign from our lists or a file",
+    "keywords": ["campaign people", "audience", "import people", "import contacts", "add people to campaign", "csv", "contacts file", "who is on the campaign"],
+    "why": "Adding people and seeing who they are stays on the campaign's screen, where owners and admins check the preview before anything is saved.",
+    "perms": ["people.manage"],
+    "fresh_code": false,
+    "page": "/campaigns",
+    "steps": ["Open Campaigns under People and open a saved campaign; its People part shows how many it is for.", "Use \"Add from our lists\", choose a list and \"Add people\"; or \"Add from a file\", choose the file, \"Read the file\" to see what it adds, then import.", "\"See who is on it\" lists everyone with their email and number partly hidden; \"Remove\" takes a person or a group off the campaign only."],
+    "routes": ["GET /campaigns/{id}/people/summary", "GET /campaigns/{id}/people", "GET /campaigns/{id}/people/sources", "POST /campaigns/{id}/people/lists", "POST /campaigns/{id}/people/file/preview", "POST /campaigns/{id}/people/file", "DELETE /campaigns/{id}/people", "DELETE /campaigns/{id}/people/{personId}"]
   }
 ]

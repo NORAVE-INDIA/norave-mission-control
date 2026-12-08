@@ -17,7 +17,7 @@ The rule, in `backend/db/queries/people.sql`:
 c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL))
 ```
 
-It is written five times there: the People list filter, the counts, the days, the download and a person's Message choices (Phase 6a). Change all five together. `internal/people/batch_rule_test.go` fails if the copies stop matching, so the screen and the downloaded file never disagree.
+It is written five times there: the People list filter, the counts, the days, the download and a person's Message choices (Phase 6a). Change all five together. `internal/people/batch_rule_test.go` fails if the copies stop matching, so the screen and the downloaded file never disagree. A campaign's "Add from our lists" (15c) reads the download's query (`PeopleBatchExport`, and `PeopleListExport` for Notify me lists), which also returns each person's id for that, so it adds exactly the people the download holds and is not a sixth copy.
 
 The store's account page reads the same rule (`GetShopper` and `GetCustomerByID` in the store's `db/queries`), so the account box shows ticked exactly when the person is on this list. The store's `internal/account/batch_rule_test.go` holds the same string: change it in both repos together.
 

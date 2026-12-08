@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { ApiError, errorMessage } from "@/lib/api/client";
 
 import { type Campaign, type Piece, STATE_LABEL, datesText, useDeleteCampaign, useSaveCampaign } from "../api/campaigns";
+import { CampaignPeople } from "./campaign-people";
 import { CampaignPieces } from "./campaign-pieces";
 import { CampaignPrompt } from "./campaign-prompt";
 import { CampaignThumb } from "./campaign-thumb";
@@ -172,6 +173,11 @@ export function CampaignSheet({ campaign, editable, onOpenChange, onMade }: { ca
         <Group id="campaign-pieces" label="Pieces">
           <CampaignPieces pieces={draft.pieces} disabled={locked} error={fields.product_ids} onChange={(v) => set("pieces", v)} />
         </Group>
+        {campaign ? (
+          <Group id="campaign-people" label="People" hint="Who this campaign is for.">
+            <CampaignPeople campaignId={campaign.id} />
+          </Group>
+        ) : null}
         {campaign ? (
           <FormField id="campaign-prompt" label="Photo prompt">
             <CampaignPrompt campaign={campaign} version={base.version} editable={editable} dirty={dirty} onSaved={(c) => setBase((b) => ({ ...b, version: c.version }))} />

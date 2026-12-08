@@ -12,6 +12,104 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const buyerIDs = `-- name: BuyerIDs :many
+SELECT c.id::text FROM commerce.customers c
+ WHERE c.anonymised_at IS NULL AND EXISTS (
+       SELECT 1 FROM commerce.orders o
+        WHERE o.paid_at IS NOT NULL AND NOT o.is_test AND o.status NOT IN ('cancelled', 'refunded')
+          AND (o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email)))
+ ORDER BY c.created_at, c.id
+`
+
+// Everyone with a real paid order that was not cancelled or refunded: on their account, or a guest order with their email.
+func (q *Queries) BuyerIDs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, buyerIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var c_id string
+		if err := rows.Scan(&c_id); err != nil {
+			return nil, err
+		}
+		items = append(items, c_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const campaignAddPeopleLinks = `-- name: CampaignAddPeopleLinks :execrows
+INSERT INTO content.campaign_people (campaign_id, customer_id, source, source_ref, source_label, added_by_name)
+SELECT $1::uuid, c.id, $2, $3, $4, $5
+  FROM commerce.customers c
+ WHERE c.id = ANY($6::uuid[]) AND c.anonymised_at IS NULL
+   AND NOT EXISTS (SELECT 1 FROM content.campaign_people f
+                    WHERE f.campaign_id = $1::uuid AND f.customer_id IS NULL
+                      AND (f.email = c.email OR f.phone = c.phone))
+ON CONFLICT DO NOTHING
+`
+
+type CampaignAddPeopleLinksParams struct {
+	CampaignID  string   `json:"campaign_id"`
+	Source      string   `json:"source"`
+	SourceRef   string   `json:"source_ref"`
+	SourceLabel string   `json:"source_label"`
+	ByName      string   `json:"by_name"`
+	Ids         []string `json:"ids"`
+}
+
+// Adds NORAVÉ people to a campaign by their link. Someone already there (by link, or as a file line with their email or
+// number) is left as they are.
+func (q *Queries) CampaignAddPeopleLinks(ctx context.Context, arg CampaignAddPeopleLinksParams) (int64, error) {
+	result, err := q.db.Exec(ctx, campaignAddPeopleLinks,
+		arg.CampaignID,
+		arg.Source,
+		arg.SourceRef,
+		arg.SourceLabel,
+		arg.ByName,
+		arg.Ids,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const campaignAddPeopleRows = `-- name: CampaignAddPeopleRows :execrows
+INSERT INTO content.campaign_people (campaign_id, email, phone, full_name, source, source_ref, source_label, added_by_name)
+SELECT $1::uuid, NULLIF(r.email, '')::public.citext, NULLIF(r.phone, ''), NULLIF(r.name, ''),
+       'file', $2, $3, $4
+  FROM jsonb_to_recordset($5::jsonb) AS r (email text, phone text, name text)
+ON CONFLICT DO NOTHING
+`
+
+type CampaignAddPeopleRowsParams struct {
+	CampaignID  string `json:"campaign_id"`
+	SourceRef   string `json:"source_ref"`
+	SourceLabel string `json:"source_label"`
+	ByName      string `json:"by_name"`
+	Rows        []byte `json:"rows"`
+}
+
+// Adds people from a file who are not NORAVÉ people: a JSON array of {email, phone, name}.
+func (q *Queries) CampaignAddPeopleRows(ctx context.Context, arg CampaignAddPeopleRowsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, campaignAddPeopleRows,
+		arg.CampaignID,
+		arg.SourceRef,
+		arg.SourceLabel,
+		arg.ByName,
+		arg.Rows,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const campaignCodeTaken = `-- name: CampaignCodeTaken :one
 SELECT EXISTS (SELECT 1 FROM content.campaigns
                 WHERE code = $1 AND deleted_at IS NULL AND id IS DISTINCT FROM $2::uuid)::boolean
@@ -30,6 +128,361 @@ func (q *Queries) CampaignCodeTaken(ctx context.Context, arg CampaignCodeTakenPa
 	return column_1, err
 }
 
+const campaignCopyPeople = `-- name: CampaignCopyPeople :execrows
+INSERT INTO content.campaign_people (campaign_id, customer_id, email, phone, full_name, source, source_ref, source_label, added_by_name)
+SELECT $1::uuid, p.customer_id, p.email, p.phone, p.full_name, 'campaign', $2, $3, $4
+  FROM content.campaign_people p
+ WHERE p.campaign_id = $5::uuid
+   -- A forgotten shopper is never carried to another campaign.
+   AND (p.customer_id IS NULL OR EXISTS (SELECT 1 FROM commerce.customers k WHERE k.id = p.customer_id AND k.anonymised_at IS NULL))
+   AND (p.customer_id IS NOT NULL OR NOT EXISTS (
+        SELECT 1 FROM content.campaign_people x JOIN commerce.customers c ON c.id = x.customer_id
+         WHERE x.campaign_id = $1::uuid AND (c.email = p.email OR c.phone = p.phone)))
+ON CONFLICT DO NOTHING
+`
+
+type CampaignCopyPeopleParams struct {
+	CampaignID  string `json:"campaign_id"`
+	SourceRef   string `json:"source_ref"`
+	SourceLabel string `json:"source_label"`
+	ByName      string `json:"by_name"`
+	FromID      string `json:"from_id"`
+}
+
+// Adds another campaign's people to this one, as they are there.
+func (q *Queries) CampaignCopyPeople(ctx context.Context, arg CampaignCopyPeopleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, campaignCopyPeople,
+		arg.CampaignID,
+		arg.SourceRef,
+		arg.SourceLabel,
+		arg.ByName,
+		arg.FromID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const campaignPeopleCount = `-- name: CampaignPeopleCount :one
+SELECT count(*)::int FROM content.campaign_people p
+  LEFT JOIN commerce.customers c ON c.id = p.customer_id AND c.anonymised_at IS NULL
+ WHERE p.campaign_id = $1 AND (p.customer_id IS NULL OR c.id IS NOT NULL)
+`
+
+// Everyone on a campaign, forgotten shoppers left out (the cap on how many a campaign holds).
+func (q *Queries) CampaignPeopleCount(ctx context.Context, campaignID string) (int32, error) {
+	row := q.db.QueryRow(ctx, campaignPeopleCount, campaignID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const campaignPeopleGroups = `-- name: CampaignPeopleGroups :many
+
+SELECT p.source, p.source_ref, max(p.source_label)::text AS source_label, count(*)::int AS people,
+       count(*) FILTER (WHERE COALESCE(c.email::text, p.email::text) IS NOT NULL)::int AS with_email,
+       count(*) FILTER (WHERE COALESCE(c.email::text, p.email::text) IS NULL)::int AS phone_only,
+       count(*) FILTER (WHERE p.customer_id IS NOT NULL)::int AS norave_people,
+       max(p.added_at)::timestamptz AS last_added_at
+  FROM content.campaign_people p
+  LEFT JOIN commerce.customers c ON c.id = p.customer_id AND c.anonymised_at IS NULL
+ WHERE p.campaign_id = $1 AND (p.customer_id IS NULL OR c.id IS NOT NULL)
+ GROUP BY p.source, p.source_ref
+ ORDER BY max(p.added_at) DESC
+`
+
+type CampaignPeopleGroupsRow struct {
+	Source       string    `json:"source"`
+	SourceRef    string    `json:"source_ref"`
+	SourceLabel  string    `json:"source_label"`
+	People       int32     `json:"people"`
+	WithEmail    int32     `json:"with_email"`
+	PhoneOnly    int32     `json:"phone_only"`
+	NoravePeople int32     `json:"norave_people"`
+	LastAddedAt  time.Time `json:"last_added_at"`
+}
+
+// Import people (15c): content.campaign_people. A NORAVÉ person is a link to commerce.customers and shows their details
+// as the store has them now; a forgotten (anonymised or deleted) shopper drops out of every count and list.
+// Who is on a campaign, by where they came from: how many, with an email, with a number only, NORAVÉ people.
+func (q *Queries) CampaignPeopleGroups(ctx context.Context, campaignID string) ([]CampaignPeopleGroupsRow, error) {
+	rows, err := q.db.Query(ctx, campaignPeopleGroups, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CampaignPeopleGroupsRow{}
+	for rows.Next() {
+		var i CampaignPeopleGroupsRow
+		if err := rows.Scan(
+			&i.Source,
+			&i.SourceRef,
+			&i.SourceLabel,
+			&i.People,
+			&i.WithEmail,
+			&i.PhoneOnly,
+			&i.NoravePeople,
+			&i.LastAddedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const campaignPeopleKeys = `-- name: CampaignPeopleKeys :many
+SELECT COALESCE(p.customer_id::text, '')::text AS customer_id, COALESCE(lower(p.email::text), '')::text AS email, COALESCE(p.phone, '')::text AS phone
+  FROM content.campaign_people p WHERE p.campaign_id = $1
+`
+
+type CampaignPeopleKeysRow struct {
+	CustomerID string `json:"customer_id"`
+	Email      string `json:"email"`
+	Phone      string `json:"phone"`
+}
+
+// The emails, numbers and NORAVÉ links already on a campaign, for the preview's "already here".
+func (q *Queries) CampaignPeopleKeys(ctx context.Context, campaignID string) ([]CampaignPeopleKeysRow, error) {
+	rows, err := q.db.Query(ctx, campaignPeopleKeys, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CampaignPeopleKeysRow{}
+	for rows.Next() {
+		var i CampaignPeopleKeysRow
+		if err := rows.Scan(&i.CustomerID, &i.Email, &i.Phone); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const campaignPeopleList = `-- name: CampaignPeopleList :many
+SELECT p.id::text AS id, (p.customer_id IS NOT NULL)::boolean AS is_person, COALESCE(p.customer_id::text, '')::text AS customer_id,
+       COALESCE(c.full_name, p.full_name, '')::text AS full_name, COALESCE(c.email::text, p.email::text, '')::text AS email,
+       COALESCE(c.phone, p.phone, '')::text AS phone, p.source, p.source_label, p.added_at,
+       count(*) OVER ()::bigint AS total_rows
+  FROM content.campaign_people p
+  LEFT JOIN commerce.customers c ON c.id = p.customer_id AND c.anonymised_at IS NULL
+ WHERE p.campaign_id = $1 AND (p.customer_id IS NULL OR c.id IS NOT NULL)
+   AND ($2::text IS NULL
+        OR COALESCE(c.email::text, p.email::text) ILIKE '%' || $2::text || '%'
+        OR COALESCE(c.full_name, p.full_name) ILIKE '%' || $2::text || '%'
+        OR ($3::text IS NOT NULL AND COALESCE(c.phone, p.phone) LIKE '%' || $3::text || '%'))
+ ORDER BY p.added_at DESC, p.id
+ LIMIT $5::int OFFSET $4::int
+`
+
+type CampaignPeopleListParams struct {
+	CampaignID string  `json:"campaign_id"`
+	Q          *string `json:"q"`
+	Digits     *string `json:"digits"`
+	PageOffset int32   `json:"page_offset"`
+	PageSize   int32   `json:"page_size"`
+}
+
+type CampaignPeopleListRow struct {
+	ID          string    `json:"id"`
+	IsPerson    bool      `json:"is_person"`
+	CustomerID  string    `json:"customer_id"`
+	FullName    string    `json:"full_name"`
+	Email       string    `json:"email"`
+	Phone       string    `json:"phone"`
+	Source      string    `json:"source"`
+	SourceLabel string    `json:"source_label"`
+	AddedAt     time.Time `json:"added_at"`
+	TotalRows   int64     `json:"total_rows"`
+}
+
+// One page of a campaign's people with their details, newest first. q matches a name, an email or a number.
+func (q *Queries) CampaignPeopleList(ctx context.Context, arg CampaignPeopleListParams) ([]CampaignPeopleListRow, error) {
+	rows, err := q.db.Query(ctx, campaignPeopleList,
+		arg.CampaignID,
+		arg.Q,
+		arg.Digits,
+		arg.PageOffset,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CampaignPeopleListRow{}
+	for rows.Next() {
+		var i CampaignPeopleListRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IsPerson,
+			&i.CustomerID,
+			&i.FullName,
+			&i.Email,
+			&i.Phone,
+			&i.Source,
+			&i.SourceLabel,
+			&i.AddedAt,
+			&i.TotalRows,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const campaignPeopleSourceCounts = `-- name: CampaignPeopleSourceCounts :one
+SELECT (SELECT count(*) FROM commerce.customers c WHERE c.anonymised_at IS NULL AND c.offers_ok)::int AS offers,
+       (SELECT count(*) FROM commerce.customers c WHERE c.anonymised_at IS NULL AND EXISTS (
+          SELECT 1 FROM commerce.orders o
+           WHERE o.paid_at IS NOT NULL AND NOT o.is_test AND o.status NOT IN ('cancelled', 'refunded')
+             AND (o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email))))::int AS buyers
+`
+
+type CampaignPeopleSourceCountsRow struct {
+	Offers int32 `json:"offers"`
+	Buyers int32 `json:"buyers"`
+}
+
+// How many are on the lists that have no list of their own: offers yes and past buyers.
+func (q *Queries) CampaignPeopleSourceCounts(ctx context.Context) (CampaignPeopleSourceCountsRow, error) {
+	row := q.db.QueryRow(ctx, campaignPeopleSourceCounts)
+	var i CampaignPeopleSourceCountsRow
+	err := row.Scan(&i.Offers, &i.Buyers)
+	return i, err
+}
+
+const campaignRemoveAllPeople = `-- name: CampaignRemoveAllPeople :exec
+DELETE FROM content.campaign_people WHERE campaign_id = $1
+`
+
+func (q *Queries) CampaignRemoveAllPeople(ctx context.Context, campaignID string) error {
+	_, err := q.db.Exec(ctx, campaignRemoveAllPeople, campaignID)
+	return err
+}
+
+const campaignRemovePeopleGroup = `-- name: CampaignRemovePeopleGroup :execrows
+DELETE FROM content.campaign_people WHERE campaign_id = $1 AND source = $2 AND source_ref = $3
+`
+
+type CampaignRemovePeopleGroupParams struct {
+	CampaignID string `json:"campaign_id"`
+	Source     string `json:"source"`
+	SourceRef  string `json:"source_ref"`
+}
+
+func (q *Queries) CampaignRemovePeopleGroup(ctx context.Context, arg CampaignRemovePeopleGroupParams) (int64, error) {
+	result, err := q.db.Exec(ctx, campaignRemovePeopleGroup, arg.CampaignID, arg.Source, arg.SourceRef)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const campaignRemovePerson = `-- name: CampaignRemovePerson :execrows
+DELETE FROM content.campaign_people WHERE campaign_id = $1 AND id = $2
+`
+
+type CampaignRemovePersonParams struct {
+	CampaignID string `json:"campaign_id"`
+	ID         string `json:"id"`
+}
+
+func (q *Queries) CampaignRemovePerson(ctx context.Context, arg CampaignRemovePersonParams) (int64, error) {
+	result, err := q.db.Exec(ctx, campaignRemovePerson, arg.CampaignID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const campaignsWithPeople = `-- name: CampaignsWithPeople :many
+SELECT c.id::text AS id, c.title, count(*)::int AS people
+  FROM content.campaigns c JOIN content.campaign_people p ON p.campaign_id = c.id
+  LEFT JOIN commerce.customers k ON k.id = p.customer_id AND k.anonymised_at IS NULL
+ WHERE c.deleted_at IS NULL AND c.id <> $1 AND (p.customer_id IS NULL OR k.id IS NOT NULL)
+ GROUP BY c.id, c.title
+ ORDER BY max(c.created_at) DESC
+ LIMIT 50
+`
+
+type CampaignsWithPeopleRow struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	People int32  `json:"people"`
+}
+
+// Other campaigns that have people, for "another campaign's people".
+func (q *Queries) CampaignsWithPeople(ctx context.Context, id string) ([]CampaignsWithPeopleRow, error) {
+	rows, err := q.db.Query(ctx, campaignsWithPeople, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CampaignsWithPeopleRow{}
+	for rows.Next() {
+		var i CampaignsWithPeopleRow
+		if err := rows.Scan(&i.ID, &i.Title, &i.People); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const customersByContact = `-- name: CustomersByContact :many
+SELECT c.id::text AS id, COALESCE(lower(c.email::text), '')::text AS email, COALESCE(c.phone, '')::text AS phone
+  FROM commerce.customers c
+ WHERE c.anonymised_at IS NULL
+   AND (c.email = ANY($1::public.citext[]) OR c.phone = ANY($2::text[]))
+`
+
+type CustomersByContactParams struct {
+	Emails []string `json:"emails"`
+	Phones []string `json:"phones"`
+}
+
+type CustomersByContactRow struct {
+	ID    string `json:"id"`
+	Email string `json:"email"`
+	Phone string `json:"phone"`
+}
+
+// The NORAVÉ people with any of these emails or numbers (not forgotten).
+func (q *Queries) CustomersByContact(ctx context.Context, arg CustomersByContactParams) ([]CustomersByContactRow, error) {
+	rows, err := q.db.Query(ctx, customersByContact, arg.Emails, arg.Phones)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CustomersByContactRow{}
+	for rows.Next() {
+		var i CustomersByContactRow
+		if err := rows.Scan(&i.ID, &i.Email, &i.Phone); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteCampaignProducts = `-- name: DeleteCampaignProducts :exec
 DELETE FROM content.campaign_products WHERE campaign_id = $1
 `
@@ -37,6 +490,26 @@ DELETE FROM content.campaign_products WHERE campaign_id = $1
 func (q *Queries) DeleteCampaignProducts(ctx context.Context, campaignID string) error {
 	_, err := q.db.Exec(ctx, deleteCampaignProducts, campaignID)
 	return err
+}
+
+const dropKnownDuplicates = `-- name: DropKnownDuplicates :execrows
+
+DELETE FROM content.campaign_people p USING commerce.customers c
+ WHERE p.customer_id IS NULL AND c.anonymised_at IS NULL AND (c.email = p.email OR c.phone = p.phone)
+   AND ($1::uuid IS NULL OR p.campaign_id = $1::uuid)
+   AND EXISTS (SELECT 1 FROM content.campaign_people x WHERE x.campaign_id = p.campaign_id AND x.customer_id = c.id)
+`
+
+// People from a file who now shop with NORAVÉ become a link to them, so forgetting them on the store reaches them here
+// too. A campaign id narrows it to one campaign; none means every campaign (the daily job). Run in order: drop, link
+// by email, drop, link by number. Each step leaves at most one row a shopper on a campaign.
+// File rows whose email or number belongs to a shopper already linked on that campaign.
+func (q *Queries) DropKnownDuplicates(ctx context.Context, campaignID *string) (int64, error) {
+	result, err := q.db.Exec(ctx, dropKnownDuplicates, campaignID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getCampaign = `-- name: GetCampaign :one
@@ -135,6 +608,38 @@ type InsertCampaignProductParams struct {
 func (q *Queries) InsertCampaignProduct(ctx context.Context, arg InsertCampaignProductParams) error {
 	_, err := q.db.Exec(ctx, insertCampaignProduct, arg.CampaignID, arg.ProductID, arg.Position)
 	return err
+}
+
+const linkKnownByEmail = `-- name: LinkKnownByEmail :execrows
+UPDATE content.campaign_people p SET customer_id = c.id, email = NULL, phone = NULL, full_name = NULL
+  FROM commerce.customers c
+ WHERE p.customer_id IS NULL AND p.email IS NOT NULL AND c.email = p.email AND c.anonymised_at IS NULL
+   AND ($1::uuid IS NULL OR p.campaign_id = $1::uuid)
+   AND NOT EXISTS (SELECT 1 FROM content.campaign_people x WHERE x.campaign_id = p.campaign_id AND x.customer_id = c.id)
+`
+
+func (q *Queries) LinkKnownByEmail(ctx context.Context, campaignID *string) (int64, error) {
+	result, err := q.db.Exec(ctx, linkKnownByEmail, campaignID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const linkKnownByPhone = `-- name: LinkKnownByPhone :execrows
+UPDATE content.campaign_people p SET customer_id = c.id, email = NULL, phone = NULL, full_name = NULL
+  FROM commerce.customers c
+ WHERE p.customer_id IS NULL AND p.phone IS NOT NULL AND c.phone = p.phone AND c.anonymised_at IS NULL
+   AND ($1::uuid IS NULL OR p.campaign_id = $1::uuid)
+   AND NOT EXISTS (SELECT 1 FROM content.campaign_people x WHERE x.campaign_id = p.campaign_id AND x.customer_id = c.id)
+`
+
+func (q *Queries) LinkKnownByPhone(ctx context.Context, campaignID *string) (int64, error) {
+	result, err := q.db.Exec(ctx, linkKnownByPhone, campaignID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listCampaignProducts = `-- name: ListCampaignProducts :many
@@ -321,6 +826,58 @@ SELECT pg_advisory_xact_lock(hashtext('content.campaigns'))
 // Serialises the campaign codes, so two campaigns never take the same one at once.
 func (q *Queries) LockCampaigns(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockCampaigns)
+	return err
+}
+
+const moveCustomerCampaigns = `-- name: MoveCustomerCampaigns :exec
+UPDATE content.campaign_people p SET customer_id = $1::uuid
+ WHERE p.customer_id = $2::uuid
+   AND NOT EXISTS (SELECT 1 FROM content.campaign_people x WHERE x.campaign_id = p.campaign_id AND x.customer_id = $1::uuid)
+`
+
+type MoveCustomerCampaignsParams struct {
+	IntoID string `json:"into_id"`
+	FromID string `json:"from_id"`
+}
+
+// A merged person's campaign links move to the account kept, unless that account is on the campaign already.
+func (q *Queries) MoveCustomerCampaigns(ctx context.Context, arg MoveCustomerCampaignsParams) error {
+	_, err := q.db.Exec(ctx, moveCustomerCampaigns, arg.IntoID, arg.FromID)
+	return err
+}
+
+const offerPeopleIDs = `-- name: OfferPeopleIDs :many
+SELECT c.id::text FROM commerce.customers c WHERE c.anonymised_at IS NULL AND c.offers_ok ORDER BY c.offers_ok_at NULLS LAST, c.id
+`
+
+// Everyone who said yes to offers.
+func (q *Queries) OfferPeopleIDs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, offerPeopleIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var c_id string
+		if err := rows.Scan(&c_id); err != nil {
+			return nil, err
+		}
+		items = append(items, c_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const removeCustomerFromCampaigns = `-- name: RemoveCustomerFromCampaigns :exec
+DELETE FROM content.campaign_people WHERE customer_id = $1
+`
+
+// A person removed from People leaves every campaign too.
+func (q *Queries) RemoveCustomerFromCampaigns(ctx context.Context, customerID *string) error {
+	_, err := q.db.Exec(ctx, removeCustomerFromCampaigns, customerID)
 	return err
 }
 

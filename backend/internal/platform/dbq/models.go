@@ -1265,6 +1265,20 @@ type ContentCampaign struct {
 	DeletedAt     *time.Time  `json:"deleted_at"`
 }
 
+type ContentCampaignPerson struct {
+	ID          string    `json:"id"`
+	CampaignID  string    `json:"campaign_id"`
+	CustomerID  *string   `json:"customer_id"`
+	Email       string    `json:"email"`
+	Phone       *string   `json:"phone"`
+	FullName    *string   `json:"full_name"`
+	Source      string    `json:"source"`
+	SourceRef   string    `json:"source_ref"`
+	SourceLabel string    `json:"source_label"`
+	AddedByName string    `json:"added_by_name"`
+	AddedAt     time.Time `json:"added_at"`
+}
+
 type ContentCampaignProduct struct {
 	CampaignID string `json:"campaign_id"`
 	ProductID  string `json:"product_id"`

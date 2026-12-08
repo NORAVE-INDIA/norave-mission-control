@@ -99,6 +99,8 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "campaign.deleted", label: "Campaign deleted" },
   { value: "campaign.prompt_written", label: "Campaign photo prompt written" },
   { value: "campaign.prompt_edited", label: "Campaign photo prompt changed" },
+  { value: "campaign.people_added", label: "People added to a campaign" },
+  { value: "campaign.people_removed", label: "People taken off a campaign" },
   { value: "look.created", label: "Look added" },
   { value: "look.updated", label: "Look changed" },
   { value: "look.reordered", label: "Looks reordered" },
@@ -408,6 +410,16 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       return `Wrote the photo prompt of ${campaignName(item)} with the Campaign image bot`;
     case "campaign.prompt_edited":
       return `Changed the photo prompt of ${campaignName(item)}`;
+    case "campaign.people_added": {
+      const a = item.after as { added?: number; list?: string } | null;
+      return `Added ${peopleCount(a?.added)} to the campaign ${campaignName(item)}${a?.list ? ` from ${a.list}` : ""}`;
+    }
+    case "campaign.people_removed": {
+      const b = item.before as { removed?: number; list?: string } | null;
+      return b?.list
+        ? `Took ${peopleCount(b.removed)} from ${b.list} off the campaign ${campaignName(item)}`
+        : `Took ${peopleCount(b?.removed)} off the campaign ${campaignName(item)}`;
+    }
     case "size_chart.created":
       return `Added the size chart ${chartName(item)}`;
     case "size_chart.updated":
@@ -563,6 +575,12 @@ function shareName(item: AuditItem): string {
 }
 
 /** A campaign's title from what the audit row kept (15b). */
+/** "1 person" or "12 people"; no number reads "people". */
+function peopleCount(n: number | undefined): string {
+  if (typeof n !== "number") return "people";
+  return n === 1 ? "1 person" : `${n.toLocaleString("en-IN")} people`;
+}
+
 function campaignName(item: AuditItem): string {
   const a = item.after as { title?: string } | null;
   const b = item.before as { title?: string } | null;

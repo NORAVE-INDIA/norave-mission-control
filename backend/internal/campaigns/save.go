@@ -169,8 +169,8 @@ func mediaProblem(err error) error {
 	return err
 }
 
-// lock locks a live campaign at the version the page read.
-func lock(ctx context.Context, q *dbq.Queries, id string, version int) (dbq.LockCampaignRow, error) {
+// lockLive locks a campaign that is not deleted, at any version.
+func lockLive(ctx context.Context, q *dbq.Queries, id string) (dbq.LockCampaignRow, error) {
 	if !auth.IsUUID(id) {
 		return dbq.LockCampaignRow{}, errNotFound
 	}
@@ -178,6 +178,12 @@ func lock(ctx context.Context, q *dbq.Queries, id string, version int) (dbq.Lock
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && cur.DeletedAt != nil) {
 		return dbq.LockCampaignRow{}, errNotFound
 	}
+	return cur, err
+}
+
+// lock locks a live campaign at the version the page read.
+func lock(ctx context.Context, q *dbq.Queries, id string, version int) (dbq.LockCampaignRow, error) {
+	cur, err := lockLive(ctx, q, id)
 	if err != nil {
 		return dbq.LockCampaignRow{}, err
 	}
@@ -286,7 +292,15 @@ func (s *Service) Delete(ctx context.Context, a Actor, id string, version int) e
 			return err
 		}
 		title = cur.Title
+		people, err := q.CampaignPeopleCount(ctx, id)
+		if err != nil {
+			return err
+		}
 		if err := q.SoftDeleteCampaign(ctx, dbq.SoftDeleteCampaignParams{ByName: a.Name, ID: id}); err != nil {
+			return err
+		}
+		// Its people go with it: nobody is kept on a campaign that is gone.
+		if err := q.CampaignRemoveAllPeople(ctx, id); err != nil {
 			return err
 		}
 		if cur.ThumbAssetID != nil {
@@ -294,7 +308,7 @@ func (s *Service) Delete(ctx context.Context, a Actor, id string, version int) e
 				return err
 			}
 		}
-		return record(ctx, q, a, audit.ActionCampaignDeleted, id, map[string]any{"title": cur.Title, "campaign_code": cur.Code}, nil)
+		return record(ctx, q, a, audit.ActionCampaignDeleted, id, map[string]any{"title": cur.Title, "campaign_code": cur.Code, "people": people}, nil)
 	})
 	if err != nil {
 		return err

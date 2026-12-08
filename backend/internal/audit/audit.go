@@ -156,6 +156,8 @@ const (
 	ActionCampaignDeleted       = "campaign.deleted"
 	ActionCampaignPromptWritten = "campaign.prompt_written"
 	ActionCampaignPromptEdited  = "campaign.prompt_edited"
+	ActionCampaignPeopleAdded   = "campaign.people_added"
+	ActionCampaignPeopleRemoved = "campaign.people_removed"
 )
 
 // ActionBarcodeGiven is a size getting its barcode: typed, scanned or made in-house (S17a).

@@ -2,6 +2,8 @@ package campaigns
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -16,6 +18,11 @@ import (
 type writeBody struct {
 	Version int    `json:"version" validate:"min=1"`
 	Idea    string `json:"idea" validate:"max=2000"`
+}
+
+type listBody struct {
+	Kind string `json:"kind" validate:"max=20"`
+	Ref  string `json:"ref" validate:"max=40"`
 }
 
 type promptBody struct {
@@ -94,6 +101,93 @@ func Routes(r chi.Router, s *Service) {
 		out, err := s.SetPrompt(ctx, actorOf(r), chi.URLParam(r, "id"), in.Version, in.Prompt)
 		reply(w, r, http.StatusOK, out, err)
 	})
+	peopleRoutes(view, r.With(auth.Require(auth.PermPeopleManage)), s)
+}
+
+// peopleRoutes are a campaign's people (15c): the counts for everyone who sees campaigns, the rest people.manage.
+func peopleRoutes(view, manage chi.Router, s *Service) {
+	view.Get("/campaigns/{id}/people/summary", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.Audience(ctx, actorOf(r), chi.URLParam(r, "id"))
+		reply(w, r, http.StatusOK, out, err)
+	})
+	manage.Get("/campaigns/{id}/people", func(w http.ResponseWriter, r *http.Request) {
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.People(ctx, actorOf(r), chi.URLParam(r, "id"), r.URL.Query().Get("q"), page)
+		reply(w, r, http.StatusOK, out, err)
+	})
+	manage.Get("/campaigns/{id}/people/sources", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.Sources(ctx, actorOf(r), chi.URLParam(r, "id"))
+		reply(w, r, http.StatusOK, out, err)
+	})
+	manage.Post("/campaigns/{id}/people/lists", func(w http.ResponseWriter, r *http.Request) {
+		var in listBody
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		out, err := s.AddList(ctx, actorOf(r), chi.URLParam(r, "id"), in.Kind, in.Ref)
+		reply(w, r, http.StatusOK, out, err)
+	})
+	manage.Post("/campaigns/{id}/people/file/preview", func(w http.ResponseWriter, r *http.Request) {
+		name, b, ok := readFile(w, r)
+		if !ok {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		out, err := s.PreviewFile(ctx, actorOf(r), chi.URLParam(r, "id"), name, b)
+		reply(w, r, http.StatusOK, out, err)
+	})
+	manage.Post("/campaigns/{id}/people/file", func(w http.ResponseWriter, r *http.Request) {
+		name, b, ok := readFile(w, r)
+		if !ok {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		out, err := s.ImportFile(ctx, actorOf(r), chi.URLParam(r, "id"), name, b)
+		reply(w, r, http.StatusOK, out, err)
+	})
+	manage.Delete("/campaigns/{id}/people", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.RemoveGroup(ctx, actorOf(r), chi.URLParam(r, "id"), r.URL.Query().Get("source"), r.URL.Query().Get("ref"))
+		reply(w, r, http.StatusOK, out, err)
+	})
+	manage.Delete("/campaigns/{id}/people/{personId}", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.RemovePerson(ctx, actorOf(r), chi.URLParam(r, "id"), chi.URLParam(r, "personId"))
+		reply(w, r, http.StatusOK, out, err)
+	})
+}
+
+// readFile reads the uploaded "file" part whole. The body limit keeps it under 1 MB.
+func readFile(w http.ResponseWriter, r *http.Request) (string, []byte, bool) {
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		var big *http.MaxBytesError
+		if errors.As(err, &big) {
+			httpapi.Fail(w, r, problem(http.StatusRequestEntityTooLarge, "BODY_TOO_LARGE", "The file is too big. Split it and import the parts.", nil))
+			return "", nil, false
+		}
+		httpapi.Fail(w, r, problem(http.StatusBadRequest, "VALIDATION", "Choose the file to import.", map[string]string{"file": "Choose the file to import."}))
+		return "", nil, false
+	}
+	defer func() { _ = file.Close() }()
+	b, err := io.ReadAll(io.LimitReader(file, MaxFileBytes+1))
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return "", nil, false
+	}
+	return header.Filename, b, true
 }
 
 func actorOf(r *http.Request) Actor {
