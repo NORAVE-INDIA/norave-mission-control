@@ -6,9 +6,11 @@ Phase 15. The plan is `norave-workspace/08-strategy/tech/PHASE-15-CAMPAIGNS-PLAN
 
 A **campaign** is a sale, a launch or a season in one place: its title, one line on what it offers, a code, its first and last day, a wide picture and the pieces it is about. Later steps add who it goes to (15c), its emails (15d), a calendar (15e) and journeys (15f).
 
-Open **Campaigns** under People. Each campaign is a card with its picture, title, days, state and how many pieces. Tap one to open its sheet; **New campaign** makes one.
+Open **Campaigns** under People. Each campaign is a card with its picture, title, days, state and how many pieces. Tap one to open its own page (`/campaigns/<id>`). **New campaign** opens a short sheet; **Make campaign** saves it and opens its page. Old links with `?campaign=` go to the page.
 
-### The sheet
+### The campaign page
+
+The page has a way back to the list, the title with its state and days, and **Delete**. Left: **Details** (the thumbnail first, kept small, then the words, days and pieces) and **Photo** (the prompt). Right: **People** and **Emails**. Changes are saved from the save bar at the bottom, which also asks before leaving with unsaved changes.
 
 | Field | What it does |
 |---|---|
@@ -16,11 +18,11 @@ Open **Campaigns** under People. Each campaign is a card with its picture, title
 | Offer | One short Markdown line on what it gives shoppers, for the top of its emails. The AI menu by the label rewrites it (key `campaign.offer`) and never adds a price or promise that is not there |
 | Code | Small letters, digits and dashes, up to 60. Left empty, it is made from the title (`Winter Barn` gives `winter-barn`); if that is taken, `-2`, `-3` and so on. A typed code already in use is refused on the field. It names the campaign in its links, so visits and sales from it can be counted |
 | First day, Last day | IST days, both optional. A last day needs a first day and comes on or after it |
-| Picture | Dropped onto the picture frame or found with **Browse** (it is uploaded into the media library, described as "Picture for the <title> campaign", which can be improved there), or chosen from the media library. Shown at 16:9. The crop is the image's own 16:9 crop, so the original stays whole; a picture of another shape opens the crop at once. It is recorded in the image's "Used in" list ("Campaign: <title>, thumbnail"), so it cannot be deleted while a campaign uses it |
+| Thumbnail | Dropped onto the picture frame or found with **Browse** (it is uploaded into the media library, described as "Picture for the <title> campaign", which can be improved there), or chosen from the media library. Shown at 16:9. The crop is the image's own 16:9 crop, so the original stays whole; a picture of another shape opens the crop at once. It is recorded in the image's "Used in" list ("Campaign: <title>, thumbnail"), so it cannot be deleted while a campaign uses it |
 | Pieces | Up to 12 products, in the order added. A product not on the store yet says so; a deleted product drops out |
 | Photo prompt | Once the campaign is saved. See below |
 
-Save sends the whole sheet over the version it read: if someone saved in between, it says so and keeps the person's words on screen. Delete asks first; it frees the code and the picture. Deleted campaigns are soft deleted (`deleted_at`).
+Save sends the whole campaign over the version it read: if someone saved in between, it says so and keeps the person's words on screen. Delete asks first; it frees the code and the picture. Deleted campaigns are soft deleted (`deleted_at`).
 
 ### State
 
@@ -34,15 +36,15 @@ Every time it is written, the server picks a new shot (a close up of a piece, a 
 
 **Your own idea** (up to 300 letters, for example "a girl blowing out the candles on a cake, close up") makes the bot write the prompt for exactly that idea: the idea is the subject, the random shot is left out, and only a light and a place are suggested where the idea does not say. Campaign pieces are added only when the campaign has some and a person in the idea could wear or hold them. The idea is not saved; only the prompt is. The answer is checked (`aiwrite.CheckImagePrompt`): one retry, then anything still off is listed under the prompt as "Read it once before using it".
 
-- It reads the saved campaign, so it waits while the sheet has unsaved changes.
+- It reads the saved campaign, so it waits while the page has unsaved changes.
 - Writing it again over a prompt asks first.
 - The prompt can be edited and saved by hand, and copied by anyone who sees the campaign.
-- Saving the prompt moves the campaign's version on; the sheet keeps the new version, so a later Save campaign is not refused.
+- Saving the prompt moves the campaign's version on; the page keeps the new version, so a later Save is not refused.
 - The bot cannot be tried from the AI bots page (it needs a campaign); its panel links to Campaigns.
 
 ### People (15c)
 
-A saved campaign's sheet has a **People** part: how many it is for (with an email, with a number only, and how many shop with NORAVÉ), by group, each group with the day it was added.
+A campaign's page has a **People** part: how many it is for (with an email, with a number only, and how many shop with NORAVÉ), by group, each group with the day it was added.
 
 - **Add from our lists:** Every new batch, Said yes to offers, Past buyers (a paid order, not a test, not cancelled or refunded), each product's or collection's Notify me list (only the people who said yes to being told), or another campaign's people. Each list shows how many are on it now.
 - **Add from a file:** a sheet saved as CSV or TSV, a text or Markdown file, contacts saved from a phone (VCF) or JSON, up to 5,000 rows and just under 1 MB (the request limit is 1 MB; the plan's 2 MB does not fit). Read by plain code (`campaigns.ReadPeople`), no AI. Emails are lowercased; Indian mobiles become +91 and 10 digits; other numbers starting with + keep 8 to 15 digits. Names come from a name column (or first and last), a contact's FN line, or the one to four words left on a plain line. The same email or number seen twice is one person. An Excel file is asked to be saved as CSV first. **Read the file** shows what it holds: people found, new to the campaign, already on it, joined lines, NORAVÉ shoppers, and every line it could not read with its line number (the first 200). Nothing is saved until **Import**; the server reads the file again then. In a sheet, a filled row with no email or number is listed as unread.
