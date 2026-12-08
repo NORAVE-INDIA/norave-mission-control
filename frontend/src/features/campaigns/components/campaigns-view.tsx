@@ -126,11 +126,11 @@ export function CampaignsView() {
           <TabsTab value="calendar">Calendar</TabsTab>
         </TabsList>
       </Tabs>
-      {list.data ? <NewsElsewhere tab="/campaigns" shown={items.map((c) => c.id)} onOpen={openOne} /> : null}
       {calendar ? (
         <CampaignCalendar month={month} onMonth={(m) => go({ month: m === thisMonth() ? "" : m })} />
       ) : (
         <>
+          {list.data ? <NewsElsewhere tab="/campaigns" shown={items.map((c) => c.id)} onOpen={openOne} /> : null}
           {!editable ? <p className="mb-4 text-sm text-muted-foreground">{NO_EDIT}</p> : null}
           <div className="mb-5 max-w-sm">
             <DebouncedSearch value={q} onCommit={(v) => go({ q: v })} label="Search campaigns by title or code" placeholder="Search title or code" />

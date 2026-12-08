@@ -21,7 +21,7 @@ SELECT c.id, c.title, c.code, c.starts_on, c.ends_on, c.updated_at,
    AND c.starts_on <= $1::date
    AND COALESCE(c.ends_on, c.starts_on) >= $2::date
  ORDER BY c.starts_on, c.title, c.id
- LIMIT 500
+ LIMIT 2000
 `
 
 type CalendarCampaignsParams struct {
@@ -77,7 +77,7 @@ SELECT e.id, e.campaign_id, c.title AS campaign_title, e.subject, e.state, e.sen
   JOIN content.campaigns c ON c.id = e.campaign_id AND c.deleted_at IS NULL
  WHERE e.state <> 'draft' AND e.send_at >= $1::timestamptz AND e.send_at < $2::timestamptz
  ORDER BY e.send_at, e.id
- LIMIT 500
+ LIMIT 2000
 `
 
 type CalendarEmailsParams struct {
@@ -190,9 +190,10 @@ func (q *Queries) NoteCalendarFeedRead(ctx context.Context, staffID string) erro
 	return err
 }
 
-const saveCalendarFeed = `-- name: SaveCalendarFeed :exec
+const saveCalendarFeed = `-- name: SaveCalendarFeed :one
 INSERT INTO admin.calendar_feeds (staff_id, token_hash) VALUES ($1, $2)
 ON CONFLICT (staff_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, created_at = now(), read_at = NULL
+RETURNING created_at
 `
 
 type SaveCalendarFeedParams struct {
@@ -201,7 +202,9 @@ type SaveCalendarFeedParams struct {
 }
 
 // A new secret for the member, replacing the old one, which stops at once.
-func (q *Queries) SaveCalendarFeed(ctx context.Context, arg SaveCalendarFeedParams) error {
-	_, err := q.db.Exec(ctx, saveCalendarFeed, arg.StaffID, arg.TokenHash)
-	return err
+func (q *Queries) SaveCalendarFeed(ctx context.Context, arg SaveCalendarFeedParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, saveCalendarFeed, arg.StaffID, arg.TokenHash)
+	var created_at time.Time
+	err := row.Scan(&created_at)
+	return created_at, err
 }

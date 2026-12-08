@@ -89,6 +89,9 @@ func monthStart(month string, now time.Time) (time.Time, error) {
 	return t, nil
 }
 
+// calendarCap is the most campaigns, and the most emails, one read answers (LIMIT in campaign_calendar.sql).
+const calendarCap = 2000
+
 // span reads the campaigns with days from first up to (not including) end, and the emails timed in it.
 func (s *Service) span(ctx context.Context, first, end time.Time) ([]dbq.CalendarCampaignsRow, []dbq.CalendarEmailsRow, error) {
 	date := func(t time.Time) pgtype.Date {
@@ -101,6 +104,9 @@ func (s *Service) span(ctx context.Context, first, end time.Time) ([]dbq.Calenda
 	es, err := s.q.CalendarEmails(ctx, dbq.CalendarEmailsParams{FromAt: first, ToAt: end})
 	if err != nil {
 		return nil, nil, fmt.Errorf("read the calendar emails: %w", err)
+	}
+	if len(cs) >= calendarCap || len(es) >= calendarCap {
+		slog.WarnContext(ctx, "The campaign calendar reached its limit, so its latest entries are left out", "campaigns", len(cs), "emails", len(es))
 	}
 	return cs, es, nil
 }
@@ -159,13 +165,14 @@ func (s *Service) MakeCalendarLink(ctx context.Context, a Actor) (CalendarLink, 
 	if err != nil {
 		return CalendarLink{}, err
 	}
+	var made time.Time
 	err = s.inTx(ctx, func(q *dbq.Queries) error {
 		_, err := q.CalendarFeedOf(ctx, a.ID)
 		had := err == nil
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("read the calendar link: %w", err)
 		}
-		if err := q.SaveCalendarFeed(ctx, dbq.SaveCalendarFeedParams{StaffID: a.ID, TokenHash: auth.HashToken(token)}); err != nil {
+		if made, err = q.SaveCalendarFeed(ctx, dbq.SaveCalendarFeedParams{StaffID: a.ID, TokenHash: auth.HashToken(token)}); err != nil {
 			return fmt.Errorf("save the calendar link: %w", err)
 		}
 		return audit.Record(ctx, q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionCampaignCalendarLinkMade,
@@ -175,9 +182,7 @@ func (s *Service) MakeCalendarLink(ctx context.Context, a Actor) (CalendarLink, 
 		return CalendarLink{}, err
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("Campaign calendar link made by %s", a.Name))
-	out, err := s.CalendarLinkOf(ctx, a)
-	out.URL = s.appBase + "/v1/calendar/" + token + ".ics"
-	return out, err
+	return CalendarLink{On: true, MadeAt: &made, URL: s.appBase + "/v1/calendar/" + token + ".ics"}, nil
 }
 
 // RemoveCalendarLink turns the member's calendar link off; calendars that read it stop getting campaigns.

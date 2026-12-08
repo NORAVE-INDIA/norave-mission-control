@@ -2,6 +2,8 @@ package campaigns
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
@@ -339,10 +341,13 @@ func CalendarRoutes(r chi.Router, s *Service) {
 			httpapi.Fail(w, r, err)
 			return
 		}
+		// A calendar that asks again with the ETag it has gets "not changed" while nothing moved.
+		sum := sha256.Sum256([]byte(body))
 		w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
-		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:16])+`"`)
 		w.Header().Set("X-Robots-Tag", "noindex")
-		_, _ = w.Write([]byte(body))
+		http.ServeContent(w, r, "", time.Time{}, strings.NewReader(body))
 	})
 }
 

@@ -10,7 +10,7 @@ import (
 
 // TestCampaignCalendarHTTP (15e): the Calendar tab's month for every role that sees campaigns; each member's own
 // private calendar link, answered once, read by a calendar app with no session, made again (the old one stops),
-// stopped when the member leaves campaigns or is disabled, ended by a new password, and turned off. Every change of a link is audited.
+// ended for good by a change of role or status or a new password, and turned off. Every change of a link is audited.
 func TestCampaignCalendarHTTP(t *testing.T) {
 	e := newEnv(t)
 	owner, viewer, finance := e.join(auth.RoleOwner), e.join(auth.RoleViewer), e.join(auth.RoleFinance)
@@ -60,8 +60,12 @@ func TestCampaignCalendarHTTP(t *testing.T) {
 	if ct := r.header.Get("Content-Type"); ct != "text/calendar; charset=utf-8" {
 		t.Fatalf("content type %q", ct)
 	}
-	if !strings.Contains(r.header.Get("Cache-Control"), "no-store") {
-		t.Fatalf("cache %q", r.header.Get("Cache-Control"))
+	if r.header.Get("Cache-Control") != "private, no-cache" || r.header.Get("ETag") == "" {
+		t.Fatalf("cache %q, etag %q", r.header.Get("Cache-Control"), r.header.Get("ETag"))
+	}
+	// Asked again with its ETag while nothing changed: "not changed", no body.
+	if again := anon.call("GET", path, nil, withHeader("If-None-Match", r.header.Get("ETag"))); again.code != 304 || len(again.body) != 0 {
+		t.Fatalf("again: %d %q", again.code, again.body)
 	}
 	wantTitle := strings.ReplaceAll(title, ",", `\,`)
 	if !strings.Contains(body, "BEGIN:VCALENDAR\r\n") || !strings.Contains(strings.ReplaceAll(body, "\r\n ", ""), wantTitle) || !strings.Contains(body, "campaigns\r\n") {
@@ -86,24 +90,33 @@ func TestCampaignCalendarHTTP(t *testing.T) {
 	mustCode(t, "the old link", anon.get(path), 404, "NOT_FOUND")
 	mustCode(t, "the new link", anon.get(fresh), 200, "")
 
-	// The link follows the member: a role without campaigns, or a disabled member, gets nothing.
-	e.exec(`UPDATE admin.staff_users SET role = 'finance' WHERE id = $1::uuid`, viewer.id)
-	mustCode(t, "after the role changed", anon.get(fresh), 404, "NOT_FOUND")
-	e.exec(`UPDATE admin.staff_users SET role = 'viewer', status = 'disabled' WHERE id = $1::uuid`, viewer.id)
-	mustCode(t, "after the member was disabled", anon.get(fresh), 404, "NOT_FOUND")
-	e.exec(`UPDATE admin.staff_users SET status = 'active' WHERE id = $1::uuid`, viewer.id)
-	mustCode(t, "active again", anon.get(fresh), 200, "")
-
-	// A new password ends the link for good, as it ends connected apps; a new one works again.
-	e.exec(`UPDATE admin.staff_users SET password_changed_at = now() WHERE id = $1::uuid`, viewer.id)
-	mustCode(t, "after a new password", anon.get(fresh), 404, "NOT_FOUND")
-	if r := viewer.b.get("/v1/campaigns/calendar/link"); strings.Contains(string(r.body), `"on":true`) {
-		t.Fatalf("the link must be off after a new password: %s", r.body)
+	// The link follows the member: a change of role or status, or a new password, ends it for good (as it ends
+	// connected apps); a new one works again.
+	ends := func(label, change string) {
+		t.Helper()
+		e.exec(change, viewer.id)
+		mustCode(t, "after "+label, anon.get(fresh), 404, "NOT_FOUND")
+		if r := viewer.b.get("/v1/campaigns/calendar/link"); r.code == 200 && strings.Contains(string(r.body), `"on":true`) {
+			t.Fatalf("the link must be off after %s: %s", label, r.body)
+		}
 	}
-	r = viewer.b.post("/v1/campaigns/calendar/link", nil)
-	mustCode(t, "make after the new password", r, 200, "")
-	fresh = strings.TrimPrefix(r.str("url"), e.baseURL)
-	mustCode(t, "the link after the new password", anon.get(fresh), 200, "")
+	remake := func(label string) {
+		t.Helper()
+		r := viewer.b.post("/v1/campaigns/calendar/link", nil)
+		mustCode(t, "make after "+label, r, 200, "")
+		fresh = strings.TrimPrefix(r.str("url"), e.baseURL)
+		mustCode(t, "the link after "+label, anon.get(fresh), 200, "")
+	}
+	ends("the role changed", `UPDATE admin.staff_users SET role = 'finance' WHERE id = $1::uuid`)
+	e.exec(`UPDATE admin.staff_users SET role = 'viewer' WHERE id = $1::uuid`, viewer.id)
+	mustCode(t, "the role back is not enough", anon.get(fresh), 404, "NOT_FOUND")
+	remake("the role changed")
+	ends("the member was disabled", `UPDATE admin.staff_users SET status = 'disabled' WHERE id = $1::uuid`)
+	e.exec(`UPDATE admin.staff_users SET status = 'active' WHERE id = $1::uuid`, viewer.id)
+	mustCode(t, "active again is not enough", anon.get(fresh), 404, "NOT_FOUND")
+	remake("the member was disabled")
+	ends("a new password", `UPDATE admin.staff_users SET password_changed_at = now() WHERE id = $1::uuid`)
+	remake("a new password")
 
 	// Each member has only their own link: turning one off leaves the others.
 	r = owner.b.post("/v1/campaigns/calendar/link", nil)
@@ -119,7 +132,7 @@ func TestCampaignCalendarHTTP(t *testing.T) {
 		count(*) FILTER (WHERE action = 'campaign.calendar_link_removed') FROM admin.audit_log WHERE actor_id = $1::uuid`, viewer.id).Scan(&made, &removed); err != nil {
 		t.Fatal(err)
 	}
-	if made != 3 || removed != 1 {
+	if made != 5 || removed != 1 {
 		t.Fatalf("audit: made %d, removed %d", made, removed)
 	}
 }

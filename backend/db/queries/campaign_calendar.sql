@@ -11,7 +11,7 @@ SELECT c.id, c.title, c.code, c.starts_on, c.ends_on, c.updated_at,
    AND c.starts_on <= sqlc.arg(last_day)::date
    AND COALESCE(c.ends_on, c.starts_on) >= sqlc.arg(first_day)::date
  ORDER BY c.starts_on, c.title, c.id
- LIMIT 500;
+ LIMIT 2000;
 
 -- name: CalendarEmails :many
 -- Emails that wait for, went at or were set for a time in the span, earliest first.
@@ -20,15 +20,16 @@ SELECT e.id, e.campaign_id, c.title AS campaign_title, e.subject, e.state, e.sen
   JOIN content.campaigns c ON c.id = e.campaign_id AND c.deleted_at IS NULL
  WHERE e.state <> 'draft' AND e.send_at >= sqlc.arg(from_at)::timestamptz AND e.send_at < sqlc.arg(to_at)::timestamptz
  ORDER BY e.send_at, e.id
- LIMIT 500;
+ LIMIT 2000;
 
 -- name: CalendarFeedOf :one
 SELECT created_at, read_at FROM admin.calendar_feeds WHERE staff_id = $1;
 
--- name: SaveCalendarFeed :exec
+-- name: SaveCalendarFeed :one
 -- A new secret for the member, replacing the old one, which stops at once.
 INSERT INTO admin.calendar_feeds (staff_id, token_hash) VALUES (sqlc.arg(staff_id), sqlc.arg(token_hash))
-ON CONFLICT (staff_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, created_at = now(), read_at = NULL;
+ON CONFLICT (staff_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, created_at = now(), read_at = NULL
+RETURNING created_at;
 
 -- name: DeleteCalendarFeed :execrows
 DELETE FROM admin.calendar_feeds WHERE staff_id = $1;
