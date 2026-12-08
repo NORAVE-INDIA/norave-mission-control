@@ -47,6 +47,9 @@ var builtins = map[string]builtin{
 		"Cut these words to one short line that keeps only what matters most. At most {max} letters, and never more than about twelve words."},
 	"words_luxury": {"More luxurious words", "Makes the words of any field read more quietly luxurious.",
 		"Rewrite these words so they read more quietly luxurious, never louder: fewer words, calmer and more certain. Keep every fact. At most {max} letters."},
+	// Campaigns (Phase 15b): the photo prompt; the house photo rules are fixed in campaign.go.
+	CampaignBot: {"Campaign image", "Writes the prompt for a campaign's photo from its title, offer and pieces.",
+		"Write a detailed, ultra realistic prompt for this campaign's photo. Follow the direction for the shot, light and place, fit it to the title and offer, show the pieces up close as a person wears or holds them, and give it a quiet, confident mood."},
 }
 
 // botKeyOf is the bot an action uses (Write on a collection uses collection_seo).

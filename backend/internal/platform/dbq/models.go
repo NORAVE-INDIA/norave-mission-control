@@ -63,6 +63,13 @@ type AdminBoardCard struct {
 	MovedAt       time.Time   `json:"moved_at"`
 }
 
+type AdminCalendarFeed struct {
+	StaffID   string     `json:"staff_id"`
+	TokenHash []byte     `json:"token_hash"`
+	CreatedAt time.Time  `json:"created_at"`
+	ReadAt    *time.Time `json:"read_at"`
+}
+
 type AdminInvite struct {
 	ID        string     `json:"id"`
 	StaffID   string     `json:"staff_id"`
@@ -949,6 +956,22 @@ type CommerceBagLine struct {
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
 }
 
+type CommerceCampaignEmail struct {
+	ID          *string            `json:"id"`
+	CampaignID  *string            `json:"campaign_id"`
+	Channel     *string            `json:"channel"`
+	ListKind    *string            `json:"list_kind"`
+	ListID      *string            `json:"list_id"`
+	Subject     *string            `json:"subject"`
+	Body        *string            `json:"body"`
+	ButtonLabel *string            `json:"button_label"`
+	ButtonPath  *string            `json:"button_path"`
+	Code        *string            `json:"code"`
+	SendAfter   pgtype.Timestamptz `json:"send_after"`
+	CalledOffAt pgtype.Timestamptz `json:"called_off_at"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
 type CommerceCancelRequest struct {
 	ID          *string            `json:"id"`
 	OrderID     *string            `json:"order_id"`
@@ -1028,6 +1051,20 @@ type CommerceListJoin struct {
 	JoinedAt   pgtype.Timestamptz `json:"joined_at"`
 	ToldAt     pgtype.Timestamptz `json:"told_at"`
 	ToldOk     *bool              `json:"told_ok"`
+}
+
+type CommerceMessageSend struct {
+	ID         *string            `json:"id"`
+	EmailID    *string            `json:"email_id"`
+	CustomerID *string            `json:"customer_id"`
+	JoinedAt   pgtype.Timestamptz `json:"joined_at"`
+	Status     *string            `json:"status"`
+	Reason     *string            `json:"reason"`
+	QueuedAt   pgtype.Timestamptz `json:"queued_at"`
+	NotBefore  pgtype.Timestamptz `json:"not_before"`
+	ClaimedAt  pgtype.Timestamptz `json:"claimed_at"`
+	SentAt     pgtype.Timestamptz `json:"sent_at"`
+	UnsubAt    pgtype.Timestamptz `json:"unsub_at"`
 }
 
 type CommerceOrder struct {
@@ -1246,6 +1283,63 @@ type CommerceVoucherCounter struct {
 	Kind *string `json:"kind"`
 	Fy   *string `json:"fy"`
 	Last *int32  `json:"last"`
+}
+
+type ContentCampaign struct {
+	ID            string      `json:"id"`
+	Title         string      `json:"title"`
+	Offer         string      `json:"offer"`
+	Code          string      `json:"code"`
+	StartsOn      pgtype.Date `json:"starts_on"`
+	EndsOn        pgtype.Date `json:"ends_on"`
+	ThumbAssetID  *string     `json:"thumb_asset_id"`
+	ImagePrompt   string      `json:"image_prompt"`
+	Version       int32       `json:"version"`
+	CreatedByName string      `json:"created_by_name"`
+	UpdatedByName string      `json:"updated_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+	DeletedAt     *time.Time  `json:"deleted_at"`
+}
+
+type ContentCampaignEmail struct {
+	ID            string     `json:"id"`
+	CampaignID    string     `json:"campaign_id"`
+	Subject       string     `json:"subject"`
+	Body          string     `json:"body"`
+	ButtonLabel   string     `json:"button_label"`
+	ButtonPath    string     `json:"button_path"`
+	State         string     `json:"state"`
+	SendAt        *time.Time `json:"send_at"`
+	HandedAt      *time.Time `json:"handed_at"`
+	People        int32      `json:"people"`
+	StoppedAt     *time.Time `json:"stopped_at"`
+	StopToldAt    *time.Time `json:"stop_told_at"`
+	CreatedByName string     `json:"created_by_name"`
+	UpdatedByName string     `json:"updated_by_name"`
+	SentByName    *string    `json:"sent_by_name"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
+type ContentCampaignPerson struct {
+	ID          string    `json:"id"`
+	CampaignID  string    `json:"campaign_id"`
+	CustomerID  *string   `json:"customer_id"`
+	Email       string    `json:"email"`
+	Phone       *string   `json:"phone"`
+	FullName    *string   `json:"full_name"`
+	Source      string    `json:"source"`
+	SourceRef   string    `json:"source_ref"`
+	SourceLabel string    `json:"source_label"`
+	AddedByName string    `json:"added_by_name"`
+	AddedAt     time.Time `json:"added_at"`
+}
+
+type ContentCampaignProduct struct {
+	CampaignID string `json:"campaign_id"`
+	ProductID  string `json:"product_id"`
+	Position   int32  `json:"position"`
 }
 
 type ContentPublicDeliveryV1 struct {

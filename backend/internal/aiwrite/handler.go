@@ -30,7 +30,8 @@ func IsLongRoute(r *http.Request) bool {
 	switch r.Method {
 	case http.MethodPost:
 		return p == "/v1/ai/text" || (strings.HasPrefix(p, "/v1/ai/bots/") && strings.HasSuffix(p, "/test")) || ((strings.HasPrefix(p, "/v1/products/") || strings.HasPrefix(p, "/v1/collections/")) && strings.HasSuffix(p, "/seo-draft")) ||
-			(strings.HasPrefix(p, "/v1/expenses/bills/") && strings.HasSuffix(p, "/read"))
+			(strings.HasPrefix(p, "/v1/expenses/bills/") && strings.HasSuffix(p, "/read")) ||
+			(strings.HasPrefix(p, "/v1/campaigns/") && strings.HasSuffix(p, "/prompt"))
 	case http.MethodPut:
 		return strings.HasPrefix(p, "/v1/ai/models/")
 	}
@@ -58,6 +59,22 @@ func Routes(r chi.Router, w Writer, products, collections FactsOf) {
 // aiLimit is one count per person shared by every AI writing route (drafts and word help), so together they stay
 // within perMinute calls a minute.
 var aiLimit = perPerson("That is a lot of AI help in a minute. Please wait a moment.")
+
+// Limit is aiLimit for AI routes registered by other packages (a campaign's image prompt), so they share the count.
+var Limit = aiLimit
+
+// Problem turns a Groq failure into the answer a person reads; any other error comes back as it is.
+func Problem(err error) error {
+	switch {
+	case errors.Is(err, ErrNoKey), errors.Is(err, ErrRefusedKey):
+		return &httpapi.Problem{Status: http.StatusConflict, Code: "AI_NOT_READY", Message: sentence(err)}
+	case errors.Is(err, ErrBusy), errors.Is(err, context.DeadlineExceeded):
+		return &httpapi.Problem{Status: http.StatusServiceUnavailable, Code: "AI_BUSY", Message: sentence(ErrBusy)}
+	case errors.Is(err, ErrBadAnswer):
+		return &httpapi.Problem{Status: http.StatusBadGateway, Code: "AI_BAD_ANSWER", Message: sentence(err)}
+	}
+	return err
+}
 
 // perPerson keeps each person to perMinute calls a minute on the routes it guards, so Groq's free allowance lasts the
 // day; tooMany is what they read when they go over.

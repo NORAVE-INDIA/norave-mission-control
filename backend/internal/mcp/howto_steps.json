@@ -185,5 +185,60 @@
     "page": "/products",
     "steps": ["Open Products and open the product.", "In its photos, add, remove or drag pictures into order; the lookbook part works the same way.", "Save, then publish when ready."],
     "routes": ["PUT /products/{id}/images", "PUT /products/{id}/lookbook"]
+  },
+  {
+    "id": "campaigns",
+    "title": "Make or change a campaign, and its photo prompt",
+    "keywords": ["campaign", "campaigns", "sale", "launch", "photo prompt", "image prompt", "campaign picture", "campaign thumbnail"],
+    "why": "Campaign tools for apps come in a later step; until then campaigns are made and changed on their screen.",
+    "perms": ["campaigns.view"],
+    "fresh_code": false,
+    "page": "/campaigns",
+    "steps": ["Open Campaigns under People to see every campaign and open its card; owners, admins and editors make one with \"New campaign\".", "Fill in the thumbnail, title, offer, days and pieces, then \"Make campaign\": it opens on its own page, where later changes are kept with \"Save\" in the bar at the bottom.", "Once it is saved, use \"Write the image prompt\" for the photo prompt, change it if needed and \"Save prompt\"."],
+    "routes": ["GET /campaigns", "GET /campaigns/{id}", "POST /campaigns", "PUT /campaigns/{id}", "DELETE /campaigns/{id}", "POST /campaigns/{id}/prompt", "PUT /campaigns/{id}/prompt"]
+  },
+  {
+    "id": "campaign-people",
+    "title": "Add people to a campaign from our lists or a file",
+    "keywords": ["campaign people", "audience", "import people", "import contacts", "add people to campaign", "csv", "contacts file", "who is on the campaign"],
+    "why": "Adding people and seeing who they are stays on the campaign's screen, where owners and admins check the preview before anything is saved.",
+    "perms": ["people.manage"],
+    "fresh_code": false,
+    "page": "/campaigns",
+    "steps": ["Open Campaigns under People and open a saved campaign; its People part shows how many it is for.", "Use \"Add from our lists\", choose a list and \"Add people\"; or \"Add from a file\", choose the file, \"Read the file\" to see what it adds, then import.", "\"See who is on it\" lists everyone with their email and number partly hidden; \"Remove\" takes a person or a group off the campaign only."],
+    "routes": ["GET /campaigns/{id}/people/summary", "GET /campaigns/{id}/people", "GET /campaigns/{id}/people/sources", "POST /campaigns/{id}/people/lists", "POST /campaigns/{id}/people/file/preview", "POST /campaigns/{id}/people/file", "DELETE /campaigns/{id}/people", "DELETE /campaigns/{id}/people/{personId}"]
+  },
+  {
+    "id": "campaign-emails",
+    "title": "Write, test and send a campaign's emails",
+    "keywords": ["campaign email", "newsletter", "email shoppers", "send email", "schedule email", "test email", "stop email", "send log"],
+    "why": "Campaign tools for apps come in a later step; until then a campaign's emails are written, tested and sent on its screen, where the person sees who it goes to before it goes.",
+    "perms": ["campaigns.view"],
+    "fresh_code": false,
+    "page": "/campaigns",
+    "steps": ["Open Campaigns under People and open a saved campaign; its Emails part lists every email with what happened to it.", "Owners, admins and editors use \"New email\", write the subject, the words and the button, check the preview, use \"Send me a test\" and \"Save email\".", "Owners and admins use \"Send now\" or \"Send later\" with a day and time; it goes only to the campaign's people who said yes to offers, at most 60 a day.", "\"Call back\" turns an email that waits for its time back into a draft; \"Stop sending\" stops one that is going out; \"See who got it\" shows each person's line."],
+    "routes": ["GET /campaigns/{id}/emails", "POST /campaigns/{id}/emails/preview", "POST /campaigns/{id}/emails", "PUT /campaigns/{id}/emails/{emailId}", "DELETE /campaigns/{id}/emails/{emailId}", "POST /campaigns/{id}/emails/test", "POST /campaigns/{id}/emails/{emailId}/send", "POST /campaigns/{id}/emails/{emailId}/call-back", "POST /campaigns/{id}/emails/{emailId}/stop", "GET /campaigns/{id}/emails/{emailId}/log"]
+  },
+  {
+    "id": "campaign-people-download",
+    "title": "Download a campaign's people for WhatsApp",
+    "keywords": ["campaign download", "campaign numbers", "whatsapp list", "export campaign people"],
+    "why": "The full numbers and emails are a download that asks for a fresh code; apps never get it.",
+    "perms": ["people.manage"],
+    "fresh_code": true,
+    "page": "/campaigns",
+    "steps": ["Open Campaigns under People and open a saved campaign.", "In its People part use \"Download\", choose a spreadsheet, PDF or Markdown, and enter your code when asked."],
+    "routes": ["GET /campaigns/{id}/people/export"]
+  },
+  {
+    "id": "campaign-calendar",
+    "title": "See campaigns on a calendar, and in Google Calendar",
+    "keywords": ["campaign calendar", "calendar", "google calendar", "month view", "calendar link", "ical", "ics", "subscribe"],
+    "why": "The calendar link is a private key to your campaigns, so it is made and shown only on the screen, to you.",
+    "perms": ["campaigns.view"],
+    "fresh_code": false,
+    "page": "/campaigns",
+    "steps": ["Open Campaigns under People and choose the \"Calendar\" tab: each month shows the days of every campaign and when its emails go; tap one to open it.", "Under Google Calendar use \"Make my calendar link\", then \"Copy\" it; in Google Calendar choose Other calendars, the plus, From URL, and paste it.", "\"Make a new link\" stops the old one at once; \"Turn off\" stops it for good."],
+    "routes": ["GET /campaigns/calendar", "GET /campaigns/calendar/link", "POST /campaigns/calendar/link", "DELETE /campaigns/calendar/link"]
   }
 ]

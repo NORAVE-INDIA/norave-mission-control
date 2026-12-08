@@ -23,6 +23,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/board"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/campaigns"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/config"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/dashboard"
@@ -303,6 +304,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 	deps.MountPublic = func(r chi.Router) {
 		auth.PublicRoutes(r, authSvc)
 		integrations.PublicRoutes(r, secrets, cfg.TurnstileSiteKey)
+		// A member's private campaign calendar link (15e), read by Google Calendar without a session.
+		campaigns.CalendarRoutes(r, campaigns.NewService(p.Pool, mediaBase, p.Now, nil, nil).WithCalendar(cfg.PublicBaseURL))
 	}
 	// Live updates (S12g): after any successful change, open Mission Control screens are told to reload that part.
 	liveNotes := live.New(cfg.LiveNotifyURL, cfg.LiveSecret)
@@ -392,6 +395,26 @@ func Wire(deps *httpapi.Deps, p Params) {
 			words.Groq.URL = p.GroqURL + "/chat/completions"
 		}
 		aiwrite.TextRoutes(r, words)
+		// Campaigns (Phase 15b): the Campaign image bot reads each piece as the SEO bots do.
+		campaignSvc := campaigns.NewService(p.Pool, mediaBase, p.Now, words, func(ctx context.Context, id string) (aiwrite.Facts, error) {
+			pr, err := catalogSvc.GetProduct(ctx, id)
+			if err != nil {
+				return aiwrite.Facts{}, err
+			}
+			return productFacts(pr), nil
+		})
+		// Campaign emails (15d) are shown, tested and handed over through the store; tests go out like invoices. The
+		// store mails every shopper only on production, as its MARKETING_SEND says.
+		var storePost campaigns.StorePost
+		if store != nil {
+			storePost = store.Post
+		}
+		campaignSvc.WithEmails(storePost, func(ctx context.Context) (site.Mailer, error) {
+			m, err := invoiceMailer(ctx)
+			return site.Mailer{Sender: m.Sender, From: m.From}, err
+		}, cfg.Env == config.EnvProduction)
+		campaignSvc.WithCalendar(cfg.PublicBaseURL)
+		campaigns.Routes(r, campaignSvc, stepUp)
 		// Testing a bot reads a product or collection as it is, editable or not: nothing is saved.
 		aiwrite.BotTestRoutes(r, words, func(ctx context.Context, id string) (aiwrite.Facts, error) {
 			pr, err := catalogSvc.GetProduct(ctx, id)

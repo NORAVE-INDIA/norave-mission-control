@@ -111,7 +111,7 @@ export const choicesSchema = z.object({
         id: z.string(),
         channel: z.enum(["new_batches", "offers", "list"]),
         yes: z.boolean(),
-        place: z.enum(["account", "welcome", "notify", "signup"]),
+        place: z.enum(["account", "welcome", "notify", "signup", "email"]),
         words: z.string(),
         list_name: text,
         at: z.string(),

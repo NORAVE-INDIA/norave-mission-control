@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -16,9 +17,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { ApiError, hardNavigate, safeNext } from "@/lib/api/client";
 
-import { useLogin, usePasskeySignIn, useTurnstileSiteKey } from "../api/hooks";
+import { sessionQueryFn, useLogin, usePasskeySignIn, useTurnstileSiteKey } from "../api/hooks";
+import { authKeys } from "../api/keys";
 import { signInMessage } from "../lib/messages";
 import { usePasskeyDevice } from "../lib/passkey";
+import { AuthCardSkeleton } from "./auth-card-skeleton";
 
 const schema = z.object({
   email: z.string().trim().min(1, "Enter your email.").pipe(z.email("That does not look like an email address.")),
@@ -46,6 +49,13 @@ export function LoginForm() {
     setError,
     formState: { errors },
   } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: "", password: "" } });
+
+  // Someone still signed in who lands here (an old tab, Back, a bookmark) goes straight in: a sign in sent alongside a
+  // live session would be refused for its missing session check.
+  const session = useQuery({ queryKey: authKeys.session(), queryFn: sessionQueryFn, retry: false });
+  useEffect(() => {
+    if (session.isSuccess) hardNavigate(next);
+  }, [session.isSuccess, next]);
 
   const passkeyBusy = withPasskey.isPending || withPasskey.isSuccess;
   const pending = login.isPending || login.isSuccess || passkeyBusy;
@@ -76,6 +86,8 @@ export function LoginForm() {
       },
     );
   };
+
+  if (session.isPending || session.isSuccess) return <AuthCardSkeleton />;
 
   return (
     <div className="flex flex-col gap-6">

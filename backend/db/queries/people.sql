@@ -152,7 +152,8 @@ ORDER BY 1;
 
 -- name: PeopleListExport :many
 -- Only the people who agreed to be contacted, or said yes to being told about this list (S8b-3), oldest join first.
-SELECT COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.phone, '')::text AS phone,
+-- The id is for a campaign's import (15c); the download leaves it out.
+SELECT c.id::text AS id, COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.phone, '')::text AS phone,
        COALESCE(c.email::text, '')::text AS email, j.joined_at
 FROM commerce.list_joins j
 JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
@@ -280,11 +281,12 @@ GROUP BY 1
 ORDER BY 1;
 
 -- name: PeopleBatchExport :many
-SELECT COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.phone, '')::text AS phone,
+-- The id is for a campaign's import (15c); the download leaves it out.
+SELECT c.id::text AS id, COALESCE(c.full_name, '')::text AS full_name, COALESCE(c.phone, '')::text AS phone,
        COALESCE(c.email::text, '')::text AS email, COALESCE(c.signup_at, c.contact_ok_at, c.created_at)::timestamptz AS joined_at
 FROM commerce.customers c
 WHERE c.anonymised_at IS NULL AND c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL))
-ORDER BY 4, c.id;
+ORDER BY 5, c.id;
 
 -- name: PeopleOrders :many
 -- A person's paid orders (S9a-4e), newest first: on their account, or a guest order with the same email. The count

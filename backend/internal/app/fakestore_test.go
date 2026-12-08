@@ -40,6 +40,7 @@ type fakeStore struct {
 	badSig   int
 	nonces   map[string]bool
 	tickets  []string // the team's ticket steps, path then body
+	messages []string // campaign email calls, path then body
 }
 
 func newFakeStore(t *testing.T) *fakeStore {
@@ -62,7 +63,8 @@ func (f *fakeStore) serve(w http.ResponseWriter, r *http.Request) {
 	wantMAC, _ := hex.DecodeString(strings.TrimPrefix(want, "v1="))
 	nonce := r.Header.Get("X-Norave-Nonce")
 	ticket := strings.HasPrefix(r.URL.Path, "/internal/v1/tickets/")
-	if r.Method != http.MethodPost || (r.URL.Path != outbox.EventsPath && !ticket) || !hmac.Equal(gotMAC, wantMAC) || f.nonces[nonce] {
+	message := r.URL.Path == "/internal/v1/messages/email" || r.URL.Path == "/internal/v1/messages/preview"
+	if r.Method != http.MethodPost || (r.URL.Path != outbox.EventsPath && !ticket && !message) || !hmac.Equal(gotMAC, wantMAC) || f.nonces[nonce] {
 		f.badSig++
 		w.WriteHeader(http.StatusUnauthorized)
 		return
@@ -75,6 +77,15 @@ func (f *fakeStore) serve(w http.ResponseWriter, r *http.Request) {
 	if ticket { // the store writes the step down and emails the shopper; here it is only kept
 		f.tickets = append(f.tickets, r.URL.Path+" "+string(body))
 		_, _ = w.Write([]byte(`{"done":true}`))
+		return
+	}
+	if message { // the store queues the email or draws its letter; here the call is kept and answered
+		f.messages = append(f.messages, r.URL.Path+" "+string(body))
+		if strings.HasSuffix(r.URL.Path, "/preview") {
+			_, _ = w.Write([]byte(`{"subject":"Preview","html":"<p>Preview</p>","text":"Preview"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"queued":1}`))
 		return
 	}
 	var c storeCall
@@ -111,6 +122,13 @@ func (f *fakeStore) ticketSteps() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.tickets)
+}
+
+// messageCalls returns the campaign email calls the store took, each its path then its body.
+func (f *fakeStore) messageCalls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.messages)
 }
 
 func (f *fakeStore) badSignatures() int {

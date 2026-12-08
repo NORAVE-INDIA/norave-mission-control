@@ -65,6 +65,22 @@ CREATE TABLE commerce.bags (
   customer_id uuid
 );
 
+CREATE TABLE commerce.campaign_emails (
+  id uuid,
+  campaign_id uuid,
+  channel text,
+  list_kind text,
+  list_id uuid,
+  subject text,
+  body text,
+  button_label text,
+  button_path text,
+  code text,
+  send_after timestamp with time zone,
+  called_off_at timestamp with time zone,
+  created_at timestamp with time zone
+);
+
 CREATE TABLE commerce.cancel_requests (
   id uuid,
   order_id uuid,
@@ -144,6 +160,20 @@ CREATE TABLE commerce.list_joins (
   joined_at timestamp with time zone,
   told_at timestamp with time zone,
   told_ok boolean
+);
+
+CREATE TABLE commerce.message_sends (
+  id uuid,
+  email_id uuid,
+  customer_id uuid,
+  joined_at timestamp with time zone,
+  status text,
+  reason text,
+  queued_at timestamp with time zone,
+  not_before timestamp with time zone,
+  claimed_at timestamp with time zone,
+  sent_at timestamp with time zone,
+  unsub_at timestamp with time zone
 );
 
 CREATE TABLE commerce.order_emails (

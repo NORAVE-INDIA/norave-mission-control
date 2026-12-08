@@ -478,3 +478,30 @@ WHERE c.end_reason = 'refresh_reused' AND c.ended_at >= sqlc.arg(since)::timesta
                   WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'app_blocked' AND s.item_key = c.id::text)
 ORDER BY c.ended_at DESC
 LIMIT 100;
+
+-- name: NewsCampaignLive :many
+-- A campaign that went live (15b): from its first day (IST) while it runs. The key holds the first day, so a campaign
+-- moved to a new first day is news again.
+SELECT (c.id::text || '-' || to_char(c.starts_on, 'YYYYMMDD'))::text AS item_key, c.id::text AS row_id, c.title,
+       (c.starts_on::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
+FROM content.campaigns c
+WHERE c.deleted_at IS NULL
+  AND c.starts_on <= (sqlc.arg(now)::timestamptz AT TIME ZONE 'Asia/Kolkata')::date
+  AND (c.ends_on IS NULL OR c.ends_on >= (sqlc.arg(now)::timestamptz AT TIME ZONE 'Asia/Kolkata')::date)
+  AND (c.starts_on::timestamp AT TIME ZONE 'Asia/Kolkata') >= sqlc.arg(since)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'campaign_live'
+                    AND s.item_key = c.id::text || '-' || to_char(c.starts_on, 'YYYYMMDD'))
+ORDER BY c.starts_on DESC, c.id
+LIMIT 100;
+
+-- name: NewsCampaignEmailSent :many
+-- A campaign email the store took (15d): news from that moment, on the campaign's card.
+SELECT e.id::text AS item_key, e.campaign_id::text AS row_id, e.subject, c.title, e.handed_at::timestamptz AS at
+FROM content.campaign_emails e
+JOIN content.campaigns c ON c.id = e.campaign_id AND c.deleted_at IS NULL
+WHERE e.handed_at >= sqlc.arg(since)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'campaign_email_sent' AND s.item_key = e.id::text)
+ORDER BY e.handed_at DESC, e.id
+LIMIT 100;

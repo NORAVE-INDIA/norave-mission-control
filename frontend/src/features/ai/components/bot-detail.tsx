@@ -14,7 +14,7 @@ import { formatDateIst } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { type AiField, type Bot, useBots, useSaveBot } from "../api/bots";
-import { BotTestPanel } from "./bot-test-panel";
+import { BotTestPanel, CAMPAIGN_BOT, CampaignBotTest } from "./bot-test-panel";
 import { PromptEditor, unknownVars } from "./prompt-editor";
 
 /**
@@ -119,7 +119,7 @@ function BotWorkbench({ bot, fields }: { bot: Bot; fields: AiField[] }) {
             </div>
           ) : null}
         </section>
-        {bot.can_edit ? <BotTestPanel bot={bot} prompt={prompt} fields={fields} /> : null}
+        {bot.can_edit ? bot.key === CAMPAIGN_BOT ? <CampaignBotTest /> : <BotTestPanel bot={bot} prompt={prompt} fields={fields} /> : null}
       </div>
     </>
   );
