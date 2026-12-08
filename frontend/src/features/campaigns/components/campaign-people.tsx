@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { DownloadMenu } from "@/components/shared/download-menu";
 import { FormField } from "@/components/shared/form-field";
 import { FormModal } from "@/components/shared/form-modal";
 import { PxSelect } from "@/components/shared/px-select";
@@ -11,6 +12,7 @@ import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/client";
 import { formatDay } from "@/lib/format";
 
+import { useDownloadPeople } from "../api/emails";
 import { NO_MANAGE, addedText, type PeopleGroup, peopleText, useAddList, useAudience, usePeopleSources, useRemoveGroup } from "../api/people";
 import { PeopleFileDialog } from "./people-file-dialog";
 import { PeopleListDialog } from "./people-list-dialog";
@@ -46,6 +48,7 @@ export function CampaignPeopleSkeleton() {
 export function CampaignPeople({ campaignId }: { campaignId: string }) {
   const audience = useAudience(campaignId);
   const remove = useRemoveGroup(campaignId);
+  const download = useDownloadPeople(campaignId);
   const [open, setOpen] = useState<Open>(null);
   const [removing, setRemoving] = useState<PeopleGroup | null>(null);
   const [done, setDone] = useState("");
@@ -107,16 +110,22 @@ export function CampaignPeople({ campaignId }: { campaignId: string }) {
               See who is on it
             </Button>
           ) : null}
+          {a.total ? <DownloadMenu label="Download" pending={download.isPending} onPick={(format) => download.mutate(format)} /> : null}
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">{NO_MANAGE}</p>
       )}
+      {download.error ? (
+        <p role="alert" className="text-sm text-danger">
+          {errorMessage(download.error)}
+        </p>
+      ) : null}
       {done ? (
         <p role="status" className="text-sm">
           {done}
         </p>
       ) : null}
-      <p className="text-xs text-muted-foreground">Emails go only to people who said yes to them. Numbers are for WhatsApp, sent by hand.</p>
+      <p className="text-xs text-muted-foreground">Emails go only to people who said yes to them. Numbers are for WhatsApp, sent by hand: Download gives the list, after your code.</p>
 
       {a.can_manage ? (
         <>

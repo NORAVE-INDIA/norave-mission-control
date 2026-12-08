@@ -6,9 +6,11 @@ Phase 15. The plan is `norave-workspace/08-strategy/tech/PHASE-15-CAMPAIGNS-PLAN
 
 A **campaign** is a sale, a launch or a season in one place: its title, one line on what it offers, a code, its first and last day, a wide picture and the pieces it is about. Later steps add who it goes to (15c), its emails (15d), a calendar (15e) and journeys (15f).
 
-Open **Campaigns** under People. Each campaign is a card with its picture, title, days, state and how many pieces. Tap one to open its sheet; **New campaign** makes one.
+Open **Campaigns** under People. Each campaign is a card with its picture, title, days, state and how many pieces. Tap one to open its own page (`/campaigns/<id>`). **New campaign** opens a short sheet; **Make campaign** saves it and opens its page. Old links with `?campaign=` go to the page.
 
-### The sheet
+### The campaign page
+
+The page has a way back to the list, the title with its state and days, and **Delete**. Left: **Details** (the thumbnail first, kept small, then the words, days and pieces) and **Photo** (the prompt). Right: **People** and **Emails**. Changes are saved from the save bar at the bottom, which also asks before leaving with unsaved changes.
 
 | Field | What it does |
 |---|---|
@@ -16,11 +18,11 @@ Open **Campaigns** under People. Each campaign is a card with its picture, title
 | Offer | One short Markdown line on what it gives shoppers, for the top of its emails. The AI menu by the label rewrites it (key `campaign.offer`) and never adds a price or promise that is not there |
 | Code | Small letters, digits and dashes, up to 60. Left empty, it is made from the title (`Winter Barn` gives `winter-barn`); if that is taken, `-2`, `-3` and so on. A typed code already in use is refused on the field. It names the campaign in its links, so visits and sales from it can be counted |
 | First day, Last day | IST days, both optional. A last day needs a first day and comes on or after it |
-| Picture | Dropped onto the picture frame or found with **Browse** (it is uploaded into the media library, described as "Picture for the <title> campaign", which can be improved there), or chosen from the media library. Shown at 16:9. The crop is the image's own 16:9 crop, so the original stays whole; a picture of another shape opens the crop at once. It is recorded in the image's "Used in" list ("Campaign: <title>, thumbnail"), so it cannot be deleted while a campaign uses it |
+| Thumbnail | Dropped onto the picture frame or found with **Browse** (it is uploaded into the media library, described as "Picture for the <title> campaign", which can be improved there), or chosen from the media library. Shown at 16:9. The crop is the image's own 16:9 crop, so the original stays whole; a picture of another shape opens the crop at once. It is recorded in the image's "Used in" list ("Campaign: <title>, thumbnail"), so it cannot be deleted while a campaign uses it |
 | Pieces | Up to 12 products, in the order added. A product not on the store yet says so; a deleted product drops out |
 | Photo prompt | Once the campaign is saved. See below |
 
-Save sends the whole sheet over the version it read: if someone saved in between, it says so and keeps the person's words on screen. Delete asks first; it frees the code and the picture. Deleted campaigns are soft deleted (`deleted_at`).
+Save sends the whole campaign over the version it read: if someone saved in between, it says so and keeps the person's words on screen. Delete asks first; it frees the code and the picture. Deleted campaigns are soft deleted (`deleted_at`).
 
 ### State
 
@@ -34,15 +36,15 @@ Every time it is written, the server picks a new shot (a close up of a piece, a 
 
 **Your own idea** (up to 300 letters, for example "a girl blowing out the candles on a cake, close up") makes the bot write the prompt for exactly that idea: the idea is the subject, the random shot is left out, and only a light and a place are suggested where the idea does not say. Campaign pieces are added only when the campaign has some and a person in the idea could wear or hold them. The idea is not saved; only the prompt is. The answer is checked (`aiwrite.CheckImagePrompt`): one retry, then anything still off is listed under the prompt as "Read it once before using it".
 
-- It reads the saved campaign, so it waits while the sheet has unsaved changes.
+- It reads the saved campaign, so it waits while the page has unsaved changes.
 - Writing it again over a prompt asks first.
 - The prompt can be edited and saved by hand, and copied by anyone who sees the campaign.
-- Saving the prompt moves the campaign's version on; the sheet keeps the new version, so a later Save campaign is not refused.
+- Saving the prompt moves the campaign's version on; the page keeps the new version, so a later Save is not refused.
 - The bot cannot be tried from the AI bots page (it needs a campaign); its panel links to Campaigns.
 
 ### People (15c)
 
-A saved campaign's sheet has a **People** part: how many it is for (with an email, with a number only, and how many shop with NORAVÉ), by group, each group with the day it was added.
+A campaign's page has a **People** part: how many it is for (with an email, with a number only, and how many shop with NORAVÉ), by group, each group with the day it was added.
 
 - **Add from our lists:** Every new batch, Said yes to offers, Past buyers (a paid order, not a test, not cancelled or refunded), each product's or collection's Notify me list (only the people who said yes to being told), or another campaign's people. Each list shows how many are on it now.
 - **Add from a file:** a sheet saved as CSV or TSV, a text or Markdown file, contacts saved from a phone (VCF) or JSON, up to 5,000 rows and just under 1 MB (the request limit is 1 MB; the plan's 2 MB does not fit). Read by plain code (`campaigns.ReadPeople`), no AI. Emails are lowercased; Indian mobiles become +91 and 10 digits; other numbers starting with + keep 8 to 15 digits. Names come from a name column (or first and last), a contact's FN line, or the one to four words left on a plain line. The same email or number seen twice is one person. An Excel file is asked to be saved as CSV first. **Read the file** shows what it holds: people found, new to the campaign, already on it, joined lines, NORAVÉ shoppers, and every line it could not read with its line number (the first 200). Nothing is saved until **Import**; the server reads the file again then. In a sheet, a filled row with no email or number is listed as unread.
@@ -51,7 +53,20 @@ A saved campaign's sheet has a **People** part: how many it is for (with an emai
 
 **How people are kept** (`content.campaign_people`): a NORAVÉ shopper (from our lists, or a file line whose email or number is already theirs) is kept only as a link to them, never a copy of their details, so the list always shows what the store has now and a shopper who is forgotten (anonymised) or removed from People drops out of every campaign. Anyone else from a file keeps the email, number and name the file gave. Once such a person shops with NORAVÉ, their row becomes a link to them: each time people are added to that campaign, and for every campaign in the daily worker job `campaign_people_link` (System, "Link campaign people who now shop"). So forgetting a shopper also reaches people a file brought in before they shopped. One row a person a campaign: an email, number or shopper already there is skipped. Deleting a campaign removes its people; merging two people in People moves their campaign links to the account kept.
 
-Emails go only to people with a recorded yes (15d). Numbers are for WhatsApp, sent by hand. A full download for WhatsApp comes with 15d, behind the fresh code check.
+Emails go only to people with a recorded yes (15d). Numbers are for WhatsApp, sent by hand: **Download** (owners and admins, after a fresh code) gives the campaign's people as a PDF, spreadsheet or Markdown file with their mobile number, email, name and where they came from, audited as `campaign.people_exported` with only the count.
+
+### Emails (15d)
+
+A saved campaign's sheet has an **Emails** part: who its emails reach now (its NORAVÉ shoppers who said yes to offers, with an email that can get mail), how many shoppers it leaves out, the visits and paid orders that came through its links, and its emails (up to 20) with where each is.
+
+- **Write:** **New email** starts from the campaign's own words (subject: the title; the offer under `{first_name},`; a button to its one piece, or to the shop). Subject (150), the email in Markdown (5,000), one button (words up to 40) to a store page starting with one `/`. Only `{first_name}` is filled in; it cannot sit inside a link address. Every field has Restore default; subject and email have the AI menu (`campaign.email.subject`, `campaign.email.body`, told to keep `{first_name}`). **Save email** keeps a draft; drafts can be changed and deleted.
+- **Preview:** beside the words, the email as shoppers get it, drawn by the store itself (`POST /internal/v1/messages/preview`), with a sample first name and the unsubscribe line. **Send me a test** sends it to the member's own address only (never one from the request), five an hour, as "Test: subject", through Mission Control's own email key.
+- **Send:** now, or at a time from a minute to 90 days ahead. When the time comes (at once for now, else the worker job `campaign_emails_due`, every tick before the store's own send run) Mission Control hands the email and its people to the store (`POST /internal/v1/messages/email`, signed), holding the email's row lock through the call. The store then sends under its 15a rules: the yes checked again at the moment of sending, one email a person a day, never between 9 PM and 9 AM, at most 60 a day. Outside production only the team's addresses get mail.
+- **Call back:** an email set for a time goes back to a draft, until its time comes.
+- **Stop sending:** the store calls off everything not sent yet (`call_off`); what went stays sent. If the store cannot be reached, the worker tells it on its next run.
+- **See who got it** (owners and admins): each person, their email partly hidden, and what happened (sent, waiting, said no since, stopped, no address, refused by the mail service, unsubscribed), 20 a page, with a link to them in People.
+- A campaign with an email waiting for its time or still going out cannot be deleted.
+- Not in 15d: a picture inside the email (15g, it needs the store's table to hold one) and a discount code (15h).
 
 ## Roles
 
@@ -60,6 +75,8 @@ Emails go only to people with a recorded yes (15d). Numbers are for WhatsApp, se
 | Owner, admin, editor | Campaigns | Everything above (`campaigns.edit`) |
 | Operations, viewer | Campaigns, the prompt to copy | Nothing; the sheet says "Only owners, admins and editors change campaigns." |
 | Finance | Not shown | |
+
+A campaign's emails: everyone who sees campaigns reads them and their preview; owners, admins and editors write, delete drafts and send themselves a test (`campaigns.edit`); only owners and admins send, call back and stop (`campaigns.send`) and see who got it (`people.manage`). The others read "Only owners and admins send emails to shoppers."
 
 A campaign's people: everyone who sees campaigns sees the counts; only owners and admins (`people.manage`) add people, see who they are and take them off. Everyone else reads "Only owners and admins add people and see who they are."
 
@@ -71,7 +88,9 @@ The server checks both permissions on the route and again in the service.
 
 ## Audit
 
-`campaign.created`, `campaign.updated`, `campaign.deleted` (title, code as `campaign_code`, days, picture and piece ids), `campaign.prompt_written` and `campaign.prompt_edited` (the title and the prompt). `campaign.people_added` (the list or file name and how many; for a file also its rows and unread lines) and `campaign.people_removed` (the group and how many). Never an email or number.
+`campaign.created`, `campaign.updated`, `campaign.deleted` (title, code as `campaign_code`, days, picture and piece ids), `campaign.prompt_written` and `campaign.prompt_edited` (the title and the prompt). `campaign.people_added` (the list or file name and how many; for a file also its rows and unread lines) and `campaign.people_removed` (the group and how many). `campaign.email_saved`, `campaign.email_deleted`, `campaign.email_test_sent` (the address partly hidden), `campaign.email_scheduled` (now or the time, and how many it reached), `campaign.email_called_back`, `campaign.email_stopped`, `campaign.people_exported` (how many, the format). Never an email or number in full.
+
+`campaign_email_sent`, quiet: "The email <subject> of <title> started going out", for everyone with `campaigns.view`, once the store has it. Row: the campaign card.
 
 ## Blinking Dot for people
 
@@ -79,7 +98,7 @@ None: owners and admins add people themselves, so there is nothing new for anyon
 
 ## Pieces
 
-- Server: `internal/campaigns` (service, save, handler; `people.go` and `reader.go` for 15c), `db/queries/campaigns.sql`, migrations `00095_campaigns.sql` and `00096_campaign_people.sql`, the bot in `internal/aiwrite/campaign.go`.
-- Routes: `GET /v1/campaigns?q=`, `GET /v1/campaigns/{id}` (view); `POST /v1/campaigns`, `PUT /v1/campaigns/{id}`, `DELETE /v1/campaigns/{id}?version=N`, `POST /v1/campaigns/{id}/prompt` with `{version, idea}` and `PUT /v1/campaigns/{id}/prompt` (edit; the POST may take up to a minute). People: `GET /v1/campaigns/{id}/people/summary` (view); `GET /v1/campaigns/{id}/people?q=&page=`, `GET .../people/sources`, `POST .../people/lists` with `{kind, ref}`, `POST .../people/file/preview` and `POST .../people/file` (multipart `file`), `DELETE .../people?source=&ref=` and `DELETE .../people/{personId}` (`people.manage`).
-- Screens: `features/campaigns/` (`campaigns-view`, `campaign-sheet`, `campaign-thumb`, `campaign-pieces`, `campaign-prompt`, `campaign-people`, `people-file-dialog`, `people-list-dialog`), page `app/(dashboard)/campaigns`.
-- Search and MCP tools come in 15h. Adding people stays on the screen on purpose (personal data): `how_to_in_mission_control` entry `campaign-people`.
+- Server: `internal/campaigns` (service, save, handler; `people.go` and `reader.go` for 15c), `db/queries/campaigns.sql`, migrations `00095_campaigns.sql`, `00096_campaign_people.sql` and `00097_campaign_emails.sql` (`emails.go`, `emails_send.go` and `people_export.go` for 15d), the bot in `internal/aiwrite/campaign.go`.
+- Routes: `GET /v1/campaigns?q=`, `GET /v1/campaigns/{id}` (view); `POST /v1/campaigns`, `PUT /v1/campaigns/{id}`, `DELETE /v1/campaigns/{id}?version=N`, `POST /v1/campaigns/{id}/prompt` with `{version, idea}` and `PUT /v1/campaigns/{id}/prompt` (edit; the POST may take up to a minute). People: `GET /v1/campaigns/{id}/people/summary` (view); `GET /v1/campaigns/{id}/people?q=&page=`, `GET .../people/sources`, `POST .../people/lists` with `{kind, ref}`, `POST .../people/file/preview` and `POST .../people/file` (multipart `file`), `DELETE .../people?source=&ref=` and `DELETE .../people/{personId}` (`people.manage`); `GET .../people/export?format=` (`people.manage`, fresh code). Emails: `GET .../emails` and `POST .../emails/preview` (view); `POST .../emails`, `PUT` and `DELETE .../emails/{emailId}`, `POST .../emails/test` (edit); `POST .../emails/{emailId}/send` with `{send_at}` or nothing, `.../call-back`, `.../stop` (`campaigns.send`); `GET .../emails/{emailId}/log?page=` (`people.manage`).
+- Screens: `features/campaigns/` (`campaigns-view`, `campaign-sheet`, `campaign-thumb`, `campaign-pieces`, `campaign-prompt`, `campaign-people`, `people-file-dialog`, `people-list-dialog`, `campaign-emails`, `campaign-email-editor`, `email-send-dialog`, `email-log-dialog`), page `app/(dashboard)/campaigns`.
+- Search and MCP tools come in 15h. Adding people stays on the screen on purpose (personal data): `how_to_in_mission_control` entries `campaign-people`, `campaign-emails` and `campaign-people-download`.

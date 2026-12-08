@@ -158,6 +158,15 @@ const (
 	ActionCampaignPromptEdited  = "campaign.prompt_edited"
 	ActionCampaignPeopleAdded   = "campaign.people_added"
 	ActionCampaignPeopleRemoved = "campaign.people_removed"
+	// A campaign's emails (15d): a draft saved or deleted, sent now or at a time, called back, stopped, a test sent to
+	// oneself, and the people downloaded for WhatsApp. Counts only, never an address.
+	ActionCampaignEmailSaved      = "campaign.email_saved"
+	ActionCampaignEmailDeleted    = "campaign.email_deleted"
+	ActionCampaignEmailScheduled  = "campaign.email_scheduled"
+	ActionCampaignEmailCalledBack = "campaign.email_called_back"
+	ActionCampaignEmailStopped    = "campaign.email_stopped"
+	ActionCampaignEmailTestSent   = "campaign.email_test_sent"
+	ActionCampaignPeopleExported  = "campaign.people_exported"
 )
 
 // ActionBarcodeGiven is a size getting its barcode: typed, scanned or made in-house (S17a).

@@ -1,4 +1,4 @@
-import { formatDay } from "@/lib/format";
+import { formatDay, formatStamp } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { monthLabel } from "@/lib/month";
 
@@ -101,6 +101,13 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "campaign.prompt_edited", label: "Campaign photo prompt changed" },
   { value: "campaign.people_added", label: "People added to a campaign" },
   { value: "campaign.people_removed", label: "People taken off a campaign" },
+  { value: "campaign.people_exported", label: "Campaign people downloaded" },
+  { value: "campaign.email_saved", label: "Campaign email saved" },
+  { value: "campaign.email_deleted", label: "Campaign email deleted" },
+  { value: "campaign.email_test_sent", label: "Campaign email test sent" },
+  { value: "campaign.email_scheduled", label: "Campaign email sent or set for later" },
+  { value: "campaign.email_called_back", label: "Campaign email called back" },
+  { value: "campaign.email_stopped", label: "Campaign email stopped" },
   { value: "look.created", label: "Look added" },
   { value: "look.updated", label: "Look changed" },
   { value: "look.reordered", label: "Looks reordered" },
@@ -420,6 +427,28 @@ export function describeCatalogAudit(item: AuditItem): string | null {
         ? `Took ${peopleCount(b.removed)} from ${b.list} off the campaign ${campaignName(item)}`
         : `Took ${peopleCount(b?.removed)} off the campaign ${campaignName(item)}`;
     }
+    case "campaign.people_exported": {
+      const a = item.after as { people?: number } | null;
+      return `Downloaded ${peopleCount(a?.people)} of the campaign ${campaignName(item)}`;
+    }
+    case "campaign.email_saved":
+      return `Saved the email ${emailSubject(item)} of ${campaignName(item)}`;
+    case "campaign.email_deleted":
+      return `Deleted the email ${emailSubject(item)} of ${campaignName(item)}`;
+    case "campaign.email_test_sent": {
+      const a = item.after as { to?: string } | null;
+      return `Sent a test of the email ${emailSubject(item)} of ${campaignName(item)}${a?.to ? ` to ${a.to}` : ""}`;
+    }
+    case "campaign.email_scheduled": {
+      const a = item.after as { now?: boolean; send_at?: string; people?: number } | null;
+      return a?.now
+        ? `Sent the email ${emailSubject(item)} of ${campaignName(item)} to ${peopleCount(a.people)}`
+        : `Set the email ${emailSubject(item)} of ${campaignName(item)} to go ${a?.send_at ? `on ${formatStamp(a.send_at)}` : "later"}`;
+    }
+    case "campaign.email_called_back":
+      return `Called back the email ${emailSubject(item)} of ${campaignName(item)}`;
+    case "campaign.email_stopped":
+      return `Stopped sending the email ${emailSubject(item)} of ${campaignName(item)}`;
     case "size_chart.created":
       return `Added the size chart ${chartName(item)}`;
     case "size_chart.updated":
@@ -585,6 +614,14 @@ function campaignName(item: AuditItem): string {
   const a = item.after as { title?: string } | null;
   const b = item.before as { title?: string } | null;
   return a?.title ?? b?.title ?? "";
+}
+
+/** A campaign email's subject in quotes, from what the audit row kept (15d). */
+function emailSubject(item: AuditItem): string {
+  const a = item.after as { subject?: string } | null;
+  const b = item.before as { subject?: string } | null;
+  const s = a?.subject ?? b?.subject;
+  return s ? `"${s}"` : "";
 }
 
 /** A size chart's name from what the audit row kept (Phase 4). */

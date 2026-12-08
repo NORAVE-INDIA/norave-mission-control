@@ -25,6 +25,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/db"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
 )
 
 // Limits of a campaign.
@@ -48,6 +49,8 @@ type Actor struct {
 	ID   string
 	Name string
 	Role string
+	// Email is the member's own address, where a test email goes.
+	Email string
 }
 
 // Piece is a product the campaign is about.
@@ -112,6 +115,10 @@ type Service struct {
 	now       func() time.Time
 	writer    Writer
 	facts     aiwrite.FactsOf
+	// Emails (15d): the store's signed calls, the test sender, and whether the store sends to every shopper.
+	post     StorePost
+	mailer   func(context.Context) (site.Mailer, error)
+	everyone bool
 }
 
 // NewService builds the service. writer and facts write the image prompt; facts reads a piece as the bot may know it.
@@ -158,10 +165,13 @@ func day(d pgtype.Date) *string {
 	return &v
 }
 
-// stateOf is a campaign's state on the IST day today: no start is a draft; before the start, scheduled; after the
-// end, ended; otherwise live.
-func stateOf(starts, ends pgtype.Date, now time.Time) string {
+// stateOf is a campaign's state on the IST day today: no start is a draft (scheduled when one of its emails waits
+// for its time); before the start, scheduled; after the end, ended; otherwise live.
+func stateOf(starts, ends pgtype.Date, emailWaits bool, now time.Time) string {
 	if !starts.Valid {
+		if emailWaits {
+			return StateScheduled
+		}
 		return StateDraft
 	}
 	today := now.In(gst.IST).Format(time.DateOnly)
@@ -199,7 +209,7 @@ func (s *Service) List(ctx context.Context, a Actor, search string) (List, error
 	for _, r := range rows {
 		out.Items = append(out.Items, Campaign{
 			ID: r.ID, Title: r.Title, Offer: r.Offer, Code: r.Code, StartsOn: day(r.StartsOn), EndsOn: day(r.EndsOn),
-			State: stateOf(r.StartsOn, r.EndsOn, now), ThumbAssetID: r.ThumbAssetID, ThumbURL: s.url(r.ThumbVariants, "16x9", 640),
+			State: stateOf(r.StartsOn, r.EndsOn, r.HasScheduled, now), ThumbAssetID: r.ThumbAssetID, ThumbURL: s.url(r.ThumbVariants, "16x9", 640),
 			ThumbAlt: text(r.ThumbAlt), PieceCount: int(r.PieceCount), Pieces: []Piece{}, Version: int(r.Version),
 			UpdatedAt: r.UpdatedAt.UTC(), UpdatedBy: r.UpdatedByName, CanEdit: out.CanEdit,
 		})
@@ -237,7 +247,7 @@ func (s *Service) get(ctx context.Context, q *dbq.Queries, id string, canEdit bo
 	}
 	c := Campaign{
 		ID: r.ID, Title: r.Title, Offer: r.Offer, Code: r.Code, StartsOn: day(r.StartsOn), EndsOn: day(r.EndsOn),
-		State: stateOf(r.StartsOn, r.EndsOn, s.now()), ThumbAssetID: r.ThumbAssetID, ThumbURL: s.url(r.ThumbVariants, "16x9", 1280),
+		State: stateOf(r.StartsOn, r.EndsOn, r.HasScheduled, s.now()), ThumbAssetID: r.ThumbAssetID, ThumbURL: s.url(r.ThumbVariants, "16x9", 1280),
 		ThumbAlt: text(r.ThumbAlt), PieceCount: len(pieces), Pieces: make([]Piece, 0, len(pieces)), ImagePrompt: r.ImagePrompt,
 		Version: int(r.Version), UpdatedAt: r.UpdatedAt.UTC(), UpdatedBy: r.UpdatedByName, CanEdit: canEdit,
 	}

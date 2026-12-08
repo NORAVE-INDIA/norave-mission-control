@@ -5,7 +5,8 @@
 SELECT c.id, c.title, c.offer, c.code, c.starts_on, c.ends_on, c.thumb_asset_id, c.version, c.updated_at, c.updated_by_name,
        a.variants AS thumb_variants, a.alt_text AS thumb_alt,
        (SELECT count(*) FROM content.campaign_products cp JOIN catalog.products p ON p.id = cp.product_id
-         WHERE cp.campaign_id = c.id AND p.deleted_at IS NULL)::integer AS piece_count
+         WHERE cp.campaign_id = c.id AND p.deleted_at IS NULL)::integer AS piece_count,
+       EXISTS (SELECT 1 FROM content.campaign_emails e WHERE e.campaign_id = c.id AND e.state = 'scheduled')::boolean AS has_scheduled
   FROM content.campaigns c
   LEFT JOIN catalog.media_assets a ON a.id = c.thumb_asset_id AND a.deleted_at IS NULL
  WHERE c.deleted_at IS NULL
@@ -16,7 +17,8 @@ SELECT c.id, c.title, c.offer, c.code, c.starts_on, c.ends_on, c.thumb_asset_id,
 -- name: GetCampaign :one
 SELECT c.id, c.title, c.offer, c.code, c.starts_on, c.ends_on, c.thumb_asset_id, c.image_prompt, c.version,
        c.created_at, c.created_by_name, c.updated_at, c.updated_by_name,
-       a.variants AS thumb_variants, a.alt_text AS thumb_alt
+       a.variants AS thumb_variants, a.alt_text AS thumb_alt,
+       EXISTS (SELECT 1 FROM content.campaign_emails e WHERE e.campaign_id = c.id AND e.state = 'scheduled')::boolean AS has_scheduled
   FROM content.campaigns c
   LEFT JOIN catalog.media_assets a ON a.id = c.thumb_asset_id AND a.deleted_at IS NULL
  WHERE c.id = $1 AND c.deleted_at IS NULL;

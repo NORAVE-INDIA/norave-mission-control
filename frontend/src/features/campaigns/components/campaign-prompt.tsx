@@ -101,6 +101,9 @@ export function CampaignPrompt({ campaign, version, editable, dirty, onSaved }: 
           />
         </FormField>
       ) : null}
+      <label htmlFor="campaign-prompt" className={editable ? "mt-3 text-sm leading-none font-medium" : "text-sm leading-none font-medium"}>
+        Prompt
+      </label>
       <Textarea
         {...fieldProps("campaign-prompt", fieldError, true)}
         value={text}
@@ -151,7 +154,7 @@ export function CampaignPrompt({ campaign, version, editable, dirty, onSaved }: 
       ) : null}
       {failed && !fieldError && !ideaError ? (
         <p role="alert" className="text-sm text-danger">
-          {stale ? "Someone changed this campaign since it opened. Close it and open it again to see theirs." : errorMessage(failed)}
+          {stale ? "Someone changed this campaign since it opened. Reload the page to see theirs." : errorMessage(failed)}
         </p>
       ) : null}
       <ConfirmDialog

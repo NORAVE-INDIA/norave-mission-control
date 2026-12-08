@@ -30,9 +30,10 @@ type promptBody struct {
 	Prompt  string `json:"prompt" validate:"max=20000"`
 }
 
-// Routes registers the campaigns: campaigns.view reads them, campaigns.edit changes them. The service checks the same
-// again. Writing the image prompt waits on Groq, so it shares the AI routes' per person limit and long deadline.
-func Routes(r chi.Router, s *Service) {
+// Routes registers the campaigns: campaigns.view reads them, campaigns.edit changes them, campaigns.send sends their
+// emails. The service checks the same again. Writing the image prompt waits on Groq, so it shares the AI routes' per
+// person limit and long deadline. stepUp guards the download of a campaign's people.
+func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	view := r.With(auth.Require(auth.PermCampaignsView))
 	edit := r.With(auth.Require(auth.PermCampaignsEdit))
 	view.Get("/campaigns", func(w http.ResponseWriter, r *http.Request) {
@@ -101,7 +102,112 @@ func Routes(r chi.Router, s *Service) {
 		out, err := s.SetPrompt(ctx, actorOf(r), chi.URLParam(r, "id"), in.Version, in.Prompt)
 		reply(w, r, http.StatusOK, out, err)
 	})
-	peopleRoutes(view, r.With(auth.Require(auth.PermPeopleManage)), s)
+	manage := r.With(auth.Require(auth.PermPeopleManage))
+	peopleRoutes(view, manage, s)
+	emailRoutes(view, edit, r.With(auth.Require(auth.PermCampaignsSend)), manage, s)
+	// The people with their numbers in full stream through Mission Control behind sign in, never as a public link.
+	manage.With(stepUp).Get("/campaigns/{id}/people/export", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		f, err := s.ExportPeople(ctx, actorOf(r), chi.URLParam(r, "id"), r.URL.Query().Get("format"))
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		writeFile(w, f)
+	})
+}
+
+type sendBody struct {
+	// SendAt is when to send it; none means now.
+	SendAt *time.Time `json:"send_at"`
+}
+
+// emailRoutes are a campaign's emails (15d): read and previewed by everyone who sees campaigns, written and tested by
+// campaigns.edit, sent, called back and stopped by campaigns.send, the send log by people.manage. A call to the store
+// can take a few seconds, so those routes wait longer.
+func emailRoutes(view, edit, send, manage chi.Router, s *Service) {
+	view.Get("/campaigns/{id}/emails", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.Emails(ctx, actorOf(r), chi.URLParam(r, "id"))
+		reply(w, r, http.StatusOK, out, err)
+	})
+	view.Post("/campaigns/{id}/emails/preview", func(w http.ResponseWriter, r *http.Request) {
+		var in EmailInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		out, err := s.PreviewEmail(ctx, actorOf(r), chi.URLParam(r, "id"), in)
+		reply(w, r, http.StatusOK, out, err)
+	})
+	edit.Post("/campaigns/{id}/emails", func(w http.ResponseWriter, r *http.Request) {
+		var in EmailInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.SaveEmail(ctx, actorOf(r), chi.URLParam(r, "id"), "", in)
+		reply(w, r, http.StatusCreated, out, err)
+	})
+	edit.Put("/campaigns/{id}/emails/{emailId}", func(w http.ResponseWriter, r *http.Request) {
+		var in EmailInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.SaveEmail(ctx, actorOf(r), chi.URLParam(r, "id"), chi.URLParam(r, "emailId"), in)
+		reply(w, r, http.StatusOK, out, err)
+	})
+	edit.Delete("/campaigns/{id}/emails/{emailId}", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.DeleteEmail(ctx, actorOf(r), chi.URLParam(r, "id"), chi.URLParam(r, "emailId"))
+		reply(w, r, http.StatusOK, out, err)
+	})
+	edit.Post("/campaigns/{id}/emails/test", func(w http.ResponseWriter, r *http.Request) {
+		var in EmailInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		out, err := s.TestEmail(ctx, actorOf(r), chi.URLParam(r, "id"), in)
+		reply(w, r, http.StatusOK, out, err)
+	})
+	send.Post("/campaigns/{id}/emails/{emailId}/send", func(w http.ResponseWriter, r *http.Request) {
+		var in sendBody
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		out, err := s.SendEmail(ctx, actorOf(r), chi.URLParam(r, "id"), chi.URLParam(r, "emailId"), in.SendAt)
+		reply(w, r, http.StatusOK, out, err)
+	})
+	send.Post("/campaigns/{id}/emails/{emailId}/call-back", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.CallBack(ctx, actorOf(r), chi.URLParam(r, "id"), chi.URLParam(r, "emailId"))
+		reply(w, r, http.StatusOK, out, err)
+	})
+	send.Post("/campaigns/{id}/emails/{emailId}/stop", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		out, err := s.Stop(ctx, actorOf(r), chi.URLParam(r, "id"), chi.URLParam(r, "emailId"))
+		reply(w, r, http.StatusOK, out, err)
+	})
+	manage.Get("/campaigns/{id}/emails/{emailId}/log", func(w http.ResponseWriter, r *http.Request) {
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.SendLogOf(ctx, actorOf(r), chi.URLParam(r, "id"), chi.URLParam(r, "emailId"), page)
+		reply(w, r, http.StatusOK, out, err)
+	})
 }
 
 // peopleRoutes are a campaign's people (15c): the counts for everyone who sees campaigns, the rest people.manage.
@@ -195,7 +301,7 @@ func actorOf(r *http.Request) Actor {
 	if p == nil {
 		return Actor{}
 	}
-	return Actor{ID: p.StaffID, Name: p.FullName, Role: p.Role}
+	return Actor{ID: p.StaffID, Name: p.FullName, Role: p.Role, Email: p.Email}
 }
 
 func reply(w http.ResponseWriter, r *http.Request, status int, v any, err error) {

@@ -49,12 +49,19 @@ func TestStateOf(t *testing.T) {
 		{"ended yesterday", date("2026-12-01"), date("2026-12-08"), StateEnded},
 	}
 	for _, tt := range tests {
-		if got := stateOf(tt.starts, tt.ends, now); got != tt.want {
+		if got := stateOf(tt.starts, tt.ends, false, now); got != tt.want {
 			t.Errorf("%s: %s, want %s", tt.name, got, tt.want)
 		}
 	}
+	// An email waiting for its time makes a campaign with no dates scheduled; dates still decide the rest.
+	if got := stateOf(pgtype.Date{}, pgtype.Date{}, true, now); got != StateScheduled {
+		t.Errorf("no dates, an email waiting: %s, want scheduled", got)
+	}
+	if got := stateOf(date("2026-12-01"), pgtype.Date{}, true, now); got != StateLive {
+		t.Errorf("live, an email waiting: %s, want live", got)
+	}
 	// Half past midnight IST on 10 Dec is still 9 Dec in UTC: a campaign starting on the 10th is live.
-	if got := stateOf(date("2026-12-10"), pgtype.Date{}, time.Date(2026, 12, 9, 19, 0, 0, 0, time.UTC)); got != StateLive {
+	if got := stateOf(date("2026-12-10"), pgtype.Date{}, false, time.Date(2026, 12, 9, 19, 0, 0, 0, time.UTC)); got != StateLive {
 		t.Errorf("IST day: %s, want live", got)
 	}
 }

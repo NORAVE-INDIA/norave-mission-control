@@ -127,13 +127,13 @@ func TestPeoplePermissions(t *testing.T) {
 }
 
 func TestCampaignPermissions(t *testing.T) {
-	want := map[string][2]bool{ // view, edit
-		"owner": {true, true}, "admin": {true, true}, "editor": {true, true},
-		"operations": {true, false}, "finance": {false, false}, "viewer": {true, false},
+	want := map[string][3]bool{ // view, edit, send
+		"owner": {true, true, true}, "admin": {true, true, true}, "editor": {true, true, false},
+		"operations": {true, false, false}, "finance": {false, false, false}, "viewer": {true, false, false},
 	}
 	for role, w := range want {
-		if Can(role, PermCampaignsView) != w[0] || Can(role, PermCampaignsEdit) != w[1] {
-			t.Errorf("%s: view %v edit %v", role, Can(role, PermCampaignsView), Can(role, PermCampaignsEdit))
+		if Can(role, PermCampaignsView) != w[0] || Can(role, PermCampaignsEdit) != w[1] || Can(role, PermCampaignsSend) != w[2] {
+			t.Errorf("%s: view %v edit %v send %v", role, Can(role, PermCampaignsView), Can(role, PermCampaignsEdit), Can(role, PermCampaignsSend))
 		}
 	}
 }

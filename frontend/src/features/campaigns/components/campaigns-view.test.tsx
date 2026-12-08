@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sessionFor } from "@/features/catalog/test/fixtures";
@@ -10,7 +10,8 @@ import { CampaignsView } from "./campaigns-view";
 let granted: string[] = [];
 let search = "";
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/campaigns", useSearchParams: () => new URLSearchParams(search) }));
+const router = { push: vi.fn(), replace: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/campaigns", useSearchParams: () => new URLSearchParams(search) }));
 
 const campaign = (id: string, title: string, o: Record<string, unknown> = {}) => ({
   id, title, offer: "", code: id, starts_on: null, ends_on: null, state: "draft", thumb_asset_id: null, thumb_url: null, thumb_alt: "",
@@ -29,6 +30,7 @@ function show(routes: ((url: string, init: RequestInit) => Reply | undefined)[])
 }
 
 beforeEach(() => {
+  vi.clearAllMocks();
   granted = ["campaigns.view", "campaigns.edit"];
   search = "";
 });
@@ -65,20 +67,14 @@ describe("CampaignsView", () => {
     expect(screen.queryByRole("button", { name: /New campaign/ })).not.toBeInTheDocument();
   });
 
-  it("opens the campaign in the address, read whole", async () => {
-    search = "campaign=a";
-    show([
-      (url) => (url.endsWith("/v1/campaigns/a") ? [200, campaign("a", "Winter Barn", { pieces: [{ product_id: "p1", name: "Tan belt", slug: "tan-belt", status: "draft", image_url: null }] })] : undefined),
-      (url) => (url.includes("/v1/campaigns") ? [200, { items: [campaign("a", "Winter Barn")], can_edit: true }] : undefined),
-    ]);
-    expect(await screen.findByText("Tan belt")).toBeInTheDocument();
-    expect(screen.getByText("Not on the store yet")).toBeInTheDocument();
-    expect(screen.getByLabelText("Title")).toHaveValue("Winter Barn");
+  it("opens each campaign on its own page", async () => {
+    show([(url) => (url.includes("/v1/campaigns") ? [200, { items: [campaign("a b", "Winter Barn")], can_edit: true }] : undefined)]);
+    expect(await screen.findByRole("link", { name: /Winter Barn/ })).toHaveAttribute("href", "/campaigns/a%20b");
   });
 
-  it("says plainly when the campaign in the address is gone", async () => {
-    search = "campaign=gone";
-    show([(url) => (url.includes("/v1/campaigns") && !url.includes("gone") ? [200, { items: [], can_edit: true }] : undefined)]);
-    expect(await screen.findByRole("button", { name: "Back to the campaigns" })).toBeInTheDocument();
+  it("sends an old link with ?campaign= to the campaign's page", async () => {
+    search = "campaign=a";
+    show([(url) => (url.includes("/v1/campaigns") ? [200, { items: [], can_edit: true }] : undefined)]);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/campaigns/a"));
   });
 });
