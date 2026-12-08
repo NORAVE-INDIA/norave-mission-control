@@ -63,6 +63,13 @@ type AdminBoardCard struct {
 	MovedAt       time.Time   `json:"moved_at"`
 }
 
+type AdminCalendarFeed struct {
+	StaffID   string     `json:"staff_id"`
+	TokenHash []byte     `json:"token_hash"`
+	CreatedAt time.Time  `json:"created_at"`
+	ReadAt    *time.Time `json:"read_at"`
+}
+
 type AdminInvite struct {
 	ID        string     `json:"id"`
 	StaffID   string     `json:"staff_id"`

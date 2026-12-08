@@ -10,13 +10,16 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
 import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
 import { errorMessage } from "@/lib/api/client";
+import { thisMonth } from "@/lib/month";
 import { cn } from "@/lib/utils";
 
 import { type Campaign, STATE_LABEL, datesText, useCampaigns } from "../api/campaigns";
+import { CampaignCalendar } from "./campaign-calendar";
 import { NO_EDIT } from "./campaign-form";
 import { CampaignSheet } from "./campaign-sheet";
 
@@ -79,7 +82,8 @@ export function CampaignsSkeleton() {
 /**
  * Campaigns (Phase 15b): each with a title, what it offers, its days, a 16:9 picture, its pieces and a photo prompt
  * written by the Campaign image bot. Each campaign has its own page (/campaigns/<id>); a new one is made in a sheet
- * (?new=1) and then opens on its page. Old links with ?campaign= go to the page too.
+ * (?new=1) and then opens on its page. Old links with ?campaign= go to the page too. The Calendar tab (15e,
+ * ?tab=calendar&month=2026-12) shows each month's campaign days and emails, and the member's Google Calendar link.
  */
 export function CampaignsView() {
   const { can } = useSession();
@@ -91,6 +95,9 @@ export function CampaignsView() {
   const open = params.get("campaign");
   const making = params.get("new") === "1";
   const items = list.data?.items ?? [];
+  const calendar = params.get("tab") === "calendar";
+  const askedMonth = params.get("month") ?? "";
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(askedMonth) ? askedMonth : thisMonth();
   const openOne = (id: string) => router.push(`/campaigns/${encodeURIComponent(id)}`);
   useEffect(() => {
     if (open) router.replace(`/campaigns/${encodeURIComponent(open)}`);
@@ -113,29 +120,41 @@ export function CampaignsView() {
           </span>
         }
       />
-      {list.data ? <NewsElsewhere tab="/campaigns" shown={items.map((c) => c.id)} onOpen={openOne} /> : null}
-      {!editable ? <p className="mb-4 text-sm text-muted-foreground">{NO_EDIT}</p> : null}
-      <div className="mb-5 max-w-sm">
-        <DebouncedSearch value={q} onCommit={(v) => go({ q: v })} label="Search campaigns by title or code" placeholder="Search title or code" />
-      </div>
-      {list.isPending ? (
-        <CampaignsSkeleton />
-      ) : list.error ? (
-        <p role="alert" className="text-sm text-danger">{errorMessage(list.error)}</p>
-      ) : items.length === 0 ? (
-        <div className="border border-border">
-          {q ? (
-            <EmptyState icon={Flag} title="Nothing matches" text={`No campaign has "${q}" in its title or code.`} />
-          ) : (
-            <EmptyState icon={Flag} title="No campaigns yet" text={editable ? "Make the first with New campaign." : "Campaigns appear here once an owner, admin or editor makes one."} />
-          )}
-        </div>
+      <Tabs value={calendar ? "calendar" : "campaigns"} onValueChange={(v) => go({ tab: v === "calendar" ? "calendar" : "", month: "" })}>
+        <TabsList aria-label="Campaign views" className="mb-4">
+          <TabsTab value="campaigns">Campaigns</TabsTab>
+          <TabsTab value="calendar">Calendar</TabsTab>
+        </TabsList>
+      </Tabs>
+      {calendar ? (
+        <CampaignCalendar month={month} onMonth={(m) => go({ month: m === thisMonth() ? "" : m })} />
       ) : (
-        <ul aria-label="Campaigns" className={GRID}>
-          {items.map((c) => (
-            <CampaignCard key={c.id} campaign={c} />
-          ))}
-        </ul>
+        <>
+          {list.data ? <NewsElsewhere tab="/campaigns" shown={items.map((c) => c.id)} onOpen={openOne} /> : null}
+          {!editable ? <p className="mb-4 text-sm text-muted-foreground">{NO_EDIT}</p> : null}
+          <div className="mb-5 max-w-sm">
+            <DebouncedSearch value={q} onCommit={(v) => go({ q: v })} label="Search campaigns by title or code" placeholder="Search title or code" />
+          </div>
+          {list.isPending ? (
+            <CampaignsSkeleton />
+          ) : list.error ? (
+            <p role="alert" className="text-sm text-danger">{errorMessage(list.error)}</p>
+          ) : items.length === 0 ? (
+            <div className="border border-border">
+              {q ? (
+                <EmptyState icon={Flag} title="Nothing matches" text={`No campaign has "${q}" in its title or code.`} />
+              ) : (
+                <EmptyState icon={Flag} title="No campaigns yet" text={editable ? "Make the first with New campaign." : "Campaigns appear here once an owner, admin or editor makes one."} />
+              )}
+            </div>
+          ) : (
+            <ul aria-label="Campaigns" className={GRID}>
+              {items.map((c) => (
+                <CampaignCard key={c.id} campaign={c} />
+              ))}
+            </ul>
+          )}
+        </>
       )}
       {making && editable && !open ? (
         <CampaignSheet

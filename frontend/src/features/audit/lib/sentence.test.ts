@@ -73,6 +73,10 @@ describe("audit sentences", () => {
   it("describes the customer email test and lists it in the filter", () => {
     expect(describeAudit(entry("site.email_test_sent", null, { kind: "invoice", to: "o***@example.com" }))).toBe("Sent a test of a customer email to their own address");
     expect(ACTION_OPTIONS.map((o) => o.value)).toContain("site.email_test_sent");
+    expect(describeAudit(entry("campaign.calendar_link_made", { on: false }, { on: true }))).toBe("Made a campaign calendar link for their own calendar");
+    expect(describeAudit(entry("campaign.calendar_link_made", { on: true }, { on: true }))).toBe("Made a new campaign calendar link, the old one stopped");
+    expect(describeAudit(entry("campaign.calendar_link_removed", { on: true }, { on: false }))).toBe("Turned off their campaign calendar link");
+    expect(ACTION_OPTIONS.map((o) => o.value)).toContain("campaign.calendar_link_made");
   });
 
   it("lists every media action in the filter", () => {

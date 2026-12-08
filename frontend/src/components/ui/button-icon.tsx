@@ -28,7 +28,7 @@ const ICONS: Record<string, LucideIcon> = {
   // Add, make and change
   add: Plus, adding: Plus, create: Plus, creating: Plus, "create invite": UserPlus, "plan a batch": CalendarPlus, "plan batch": CalendarPlus,
   edit: Pencil, change: Pencil, changing: Pencil, "change role": UserCog, "change password": KeyRound, "change the key": KeyRound,
-  replace: Replace, "make from name": WandSparkles, "make link": Link, making: Link, "make new codes": KeyRound, "make copy": Copy, "make in-house": Barcode, "give in-house": Barcode, giving: Barcode,
+  replace: Replace, "make from name": WandSparkles, "make link": Link, "make my calendar link": CalendarPlus, "make a new link": RefreshCw, making: Link, "make new codes": KeyRound, "make copy": Copy, "make in-house": Barcode, "give in-house": Barcode, giving: Barcode,
   copying: Copy, "set price": IndianRupee, "start sale": Tag, "set password": KeyRound, "save new password": KeyRound, adjust: SlidersHorizontal,
   tag: Tag, tagging: Tag, choose: Images, "use as cover": Image, "use the home text as sections": LayoutList,
   "use a recovery code instead": KeyRound, "use my authenticator app instead": Smartphone, "continue with my password": KeyRound,

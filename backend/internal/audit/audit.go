@@ -167,6 +167,9 @@ const (
 	ActionCampaignEmailStopped    = "campaign.email_stopped"
 	ActionCampaignEmailTestSent   = "campaign.email_test_sent"
 	ActionCampaignPeopleExported  = "campaign.people_exported"
+	// The campaign calendar (15e): a member made (or made again) or turned off their private calendar link.
+	ActionCampaignCalendarLinkMade    = "campaign.calendar_link_made"
+	ActionCampaignCalendarLinkRemoved = "campaign.calendar_link_removed"
 )
 
 // ActionBarcodeGiven is a size getting its barcode: typed, scanned or made in-house (S17a).

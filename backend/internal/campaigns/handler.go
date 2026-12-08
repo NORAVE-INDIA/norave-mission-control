@@ -2,10 +2,13 @@ package campaigns
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -41,6 +44,32 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		defer cancel()
 		out, err := s.List(ctx, actorOf(r), r.URL.Query().Get("q"))
 		reply(w, r, http.StatusOK, out, err)
+	})
+	// The Calendar tab and the member's own calendar link (15e); everyone who sees campaigns has their own.
+	view.Get("/campaigns/calendar", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.Month(ctx, actorOf(r), r.URL.Query().Get("month"))
+		reply(w, r, http.StatusOK, out, err)
+	})
+	view.Get("/campaigns/calendar/link", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.CalendarLinkOf(ctx, actorOf(r))
+		reply(w, r, http.StatusOK, out, err)
+	})
+	view.Post("/campaigns/calendar/link", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.MakeCalendarLink(ctx, actorOf(r))
+		w.Header().Set("Cache-Control", "no-store")
+		reply(w, r, http.StatusOK, out, err)
+	})
+	view.Delete("/campaigns/calendar/link", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		err := s.RemoveCalendarLink(ctx, actorOf(r))
+		reply(w, r, http.StatusOK, map[string]bool{"ok": true}, err)
 	})
 	view.Get("/campaigns/{id}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
@@ -294,6 +323,32 @@ func readFile(w http.ResponseWriter, r *http.Request) (string, []byte, bool) {
 		return "", nil, false
 	}
 	return header.Filename, b, true
+}
+
+// CalendarRoutes is the one campaign route with no session: a calendar app reading a member's private link
+// (/v1/calendar/<secret>.ics). The secret is the key; the member must still be active and see campaigns.
+func CalendarRoutes(r chi.Router, s *Service) {
+	r.Get("/calendar/{file}", func(w http.ResponseWriter, r *http.Request) {
+		token, ok := strings.CutSuffix(chi.URLParam(r, "file"), ".ics")
+		if !ok {
+			httpapi.Fail(w, r, errNoFeed)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		body, err := s.Feed(ctx, token)
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		// A calendar that asks again with the ETag it has gets "not changed" while nothing moved.
+		sum := sha256.Sum256([]byte(body))
+		w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:16])+`"`)
+		w.Header().Set("X-Robots-Tag", "noindex")
+		http.ServeContent(w, r, "", time.Time{}, strings.NewReader(body))
+	})
 }
 
 func actorOf(r *http.Request) Actor {

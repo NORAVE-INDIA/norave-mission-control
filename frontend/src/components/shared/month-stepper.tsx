@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button";
 import { monthLabel, shiftMonth, thisMonth } from "@/lib/month";
 
 /**
- * A month at a time (Expenses, Razorpay payouts): the month before, the month shown, the month after (never past this
- * month, in IST), and "This month" when another is shown. onChange("") goes back to this month.
+ * A month at a time (Expenses, Razorpay payouts, the campaign calendar): the month before, the month shown, the month
+ * after (never past this month, in IST, unless future is set), and "This month" when another is shown. onChange("")
+ * goes back to this month.
  */
-export function MonthStepper({ month, onChange, className }: { month: string; onChange: (month: string) => void; className?: string }) {
+export function MonthStepper({ month, onChange, className, future = false }: { month: string; onChange: (month: string) => void; className?: string; future?: boolean }) {
   const now = thisMonth();
   return (
     <div className={className ?? "mb-4 flex items-center gap-2"}>
@@ -19,7 +20,7 @@ export function MonthStepper({ month, onChange, className }: { month: string; on
       <p className="min-w-40 text-center font-display text-lg" aria-live="polite">
         {monthLabel(month)}
       </p>
-      <Button type="button" variant="outline" className="size-11 sm:size-9" aria-label="The month after" disabled={month >= now} onClick={() => onChange(shiftMonth(month, 1))}>
+      <Button type="button" variant="outline" className="size-11 sm:size-9" aria-label="The month after" disabled={!future && month >= now} onClick={() => onChange(shiftMonth(month, 1))}>
         <ChevronRight aria-hidden strokeWidth={1.5} />
       </Button>
       {month !== now ? (
