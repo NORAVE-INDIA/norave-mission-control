@@ -494,3 +494,14 @@ WHERE c.deleted_at IS NULL
                     AND s.item_key = c.id::text || '-' || to_char(c.starts_on, 'YYYYMMDD'))
 ORDER BY c.starts_on DESC, c.id
 LIMIT 100;
+
+-- name: NewsCampaignEmailSent :many
+-- A campaign email the store took (15d): news from that moment, on the campaign's card.
+SELECT e.id::text AS item_key, e.campaign_id::text AS row_id, e.subject, c.title, e.handed_at::timestamptz AS at
+FROM content.campaign_emails e
+JOIN content.campaigns c ON c.id = e.campaign_id AND c.deleted_at IS NULL
+WHERE e.handed_at >= sqlc.arg(since)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'campaign_email_sent' AND s.item_key = e.id::text)
+ORDER BY e.handed_at DESC, e.id
+LIMIT 100;

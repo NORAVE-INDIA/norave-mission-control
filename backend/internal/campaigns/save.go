@@ -292,6 +292,12 @@ func (s *Service) Delete(ctx context.Context, a Actor, id string, version int) e
 			return err
 		}
 		title = cur.Title
+		// The store keeps sending an email that is going, so a campaign with one waiting or going is kept.
+		if busy, err := q.CampaignEmailsBusy(ctx, id); err != nil {
+			return err
+		} else if busy > 0 {
+			return problem(http.StatusConflict, "EMAILS_GOING", "An email of this campaign waits for its time or is going out. Call it back or stop it first.", nil)
+		}
 		people, err := q.CampaignPeopleCount(ctx, id)
 		if err != nil {
 			return err

@@ -112,6 +112,8 @@ const (
 	// make and change them. Finance does not see them.
 	PermCampaignsView Permission = "campaigns.view"
 	PermCampaignsEdit Permission = "campaigns.edit"
+	// Sending a campaign's emails to shoppers (15d): send now or at a time, call back and stop. Owners and admins.
+	PermCampaignsSend Permission = "campaigns.send"
 )
 
 // partnerPermissions is what being a partner adds to any role (Phase 9): their own money, nothing else.
@@ -139,7 +141,7 @@ var allPermissions = []Permission{
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
 	PermOrdersExport, PermSupportView, PermSupportReply, PermExpensesView, PermExpensesManage, PermPartnersManage,
 	PermVendorsView, PermVendorsManage, PermCostsView, PermCostsManage, PermPurchasesView, PermPurchasesManage,
-	PermBoardView, PermBoardUse, PermCampaignsView, PermCampaignsEdit,
+	PermBoardView, PermBoardUse, PermCampaignsView, PermCampaignsEdit, PermCampaignsSend,
 }
 
 // adminPermissions is everything except the Vault, changing integration keys and turning on real payments,
@@ -153,7 +155,7 @@ var adminPermissions = []Permission{
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
 	PermOrdersExport, PermSupportView, PermSupportReply, PermExpensesView, PermExpensesManage, PermVendorsView, PermVendorsManage, PermCostsView, PermCostsManage,
-	PermPurchasesView, PermPurchasesManage, PermBoardView, PermBoardUse, PermCampaignsView, PermCampaignsEdit,
+	PermPurchasesView, PermPurchasesManage, PermBoardView, PermBoardUse, PermCampaignsView, PermCampaignsEdit, PermCampaignsSend,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the

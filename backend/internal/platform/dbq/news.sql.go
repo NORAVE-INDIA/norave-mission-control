@@ -407,6 +407,57 @@ func (q *Queries) NewsBatchMilestones(ctx context.Context, arg NewsBatchMileston
 	return items, nil
 }
 
+const newsCampaignEmailSent = `-- name: NewsCampaignEmailSent :many
+SELECT e.id::text AS item_key, e.campaign_id::text AS row_id, e.subject, c.title, e.handed_at::timestamptz AS at
+FROM content.campaign_emails e
+JOIN content.campaigns c ON c.id = e.campaign_id AND c.deleted_at IS NULL
+WHERE e.handed_at >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'campaign_email_sent' AND s.item_key = e.id::text)
+ORDER BY e.handed_at DESC, e.id
+LIMIT 100
+`
+
+type NewsCampaignEmailSentParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsCampaignEmailSentRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Subject string    `json:"subject"`
+	Title   string    `json:"title"`
+	At      time.Time `json:"at"`
+}
+
+// A campaign email the store took (15d): news from that moment, on the campaign's card.
+func (q *Queries) NewsCampaignEmailSent(ctx context.Context, arg NewsCampaignEmailSentParams) ([]NewsCampaignEmailSentRow, error) {
+	rows, err := q.db.Query(ctx, newsCampaignEmailSent, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsCampaignEmailSentRow{}
+	for rows.Next() {
+		var i NewsCampaignEmailSentRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Subject,
+			&i.Title,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsCampaignLive = `-- name: NewsCampaignLive :many
 SELECT (c.id::text || '-' || to_char(c.starts_on, 'YYYYMMDD'))::text AS item_key, c.id::text AS row_id, c.title,
        (c.starts_on::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at

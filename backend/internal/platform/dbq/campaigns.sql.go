@@ -515,7 +515,8 @@ func (q *Queries) DropKnownDuplicates(ctx context.Context, campaignID *string) (
 const getCampaign = `-- name: GetCampaign :one
 SELECT c.id, c.title, c.offer, c.code, c.starts_on, c.ends_on, c.thumb_asset_id, c.image_prompt, c.version,
        c.created_at, c.created_by_name, c.updated_at, c.updated_by_name,
-       a.variants AS thumb_variants, a.alt_text AS thumb_alt
+       a.variants AS thumb_variants, a.alt_text AS thumb_alt,
+       EXISTS (SELECT 1 FROM content.campaign_emails e WHERE e.campaign_id = c.id AND e.state = 'scheduled')::boolean AS has_scheduled
   FROM content.campaigns c
   LEFT JOIN catalog.media_assets a ON a.id = c.thumb_asset_id AND a.deleted_at IS NULL
  WHERE c.id = $1 AND c.deleted_at IS NULL
@@ -537,6 +538,7 @@ type GetCampaignRow struct {
 	UpdatedByName string      `json:"updated_by_name"`
 	ThumbVariants []byte      `json:"thumb_variants"`
 	ThumbAlt      *string     `json:"thumb_alt"`
+	HasScheduled  bool        `json:"has_scheduled"`
 }
 
 func (q *Queries) GetCampaign(ctx context.Context, id string) (GetCampaignRow, error) {
@@ -558,6 +560,7 @@ func (q *Queries) GetCampaign(ctx context.Context, id string) (GetCampaignRow, e
 		&i.UpdatedByName,
 		&i.ThumbVariants,
 		&i.ThumbAlt,
+		&i.HasScheduled,
 	)
 	return i, err
 }
@@ -692,7 +695,8 @@ const listCampaigns = `-- name: ListCampaigns :many
 SELECT c.id, c.title, c.offer, c.code, c.starts_on, c.ends_on, c.thumb_asset_id, c.version, c.updated_at, c.updated_by_name,
        a.variants AS thumb_variants, a.alt_text AS thumb_alt,
        (SELECT count(*) FROM content.campaign_products cp JOIN catalog.products p ON p.id = cp.product_id
-         WHERE cp.campaign_id = c.id AND p.deleted_at IS NULL)::integer AS piece_count
+         WHERE cp.campaign_id = c.id AND p.deleted_at IS NULL)::integer AS piece_count,
+       EXISTS (SELECT 1 FROM content.campaign_emails e WHERE e.campaign_id = c.id AND e.state = 'scheduled')::boolean AS has_scheduled
   FROM content.campaigns c
   LEFT JOIN catalog.media_assets a ON a.id = c.thumb_asset_id AND a.deleted_at IS NULL
  WHERE c.deleted_at IS NULL
@@ -715,6 +719,7 @@ type ListCampaignsRow struct {
 	ThumbVariants []byte      `json:"thumb_variants"`
 	ThumbAlt      *string     `json:"thumb_alt"`
 	PieceCount    int32       `json:"piece_count"`
+	HasScheduled  bool        `json:"has_scheduled"`
 }
 
 // Campaigns (Phase 15b): content.campaigns and the pieces they are about.
@@ -742,6 +747,7 @@ func (q *Queries) ListCampaigns(ctx context.Context, search string) ([]ListCampa
 			&i.ThumbVariants,
 			&i.ThumbAlt,
 			&i.PieceCount,
+			&i.HasScheduled,
 		); err != nil {
 			return nil, err
 		}

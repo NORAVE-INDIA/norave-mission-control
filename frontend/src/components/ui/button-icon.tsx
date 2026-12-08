@@ -5,7 +5,7 @@ import { useState } from "react";
 import {
   Archive, ArchiveRestore, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Ban, Barcode, BellRing, CalendarClock, Camera, CalendarDays, CalendarPlus, Check, CircleCheck,
   ChevronDown, ChevronsLeft, CircleMinus, CircleStop, CircleX, Copy, DoorClosed, DoorOpen, Download, Eye, EyeOff, Factory, FileCheck, FileSearch, FileUp, FileX,
-  FilterX, Globe, History, Image, Images, Import, IndianRupee, KeyRound, LayoutList, Link, ListChecks, ListPlus, LogIn, LogOut, PackageCheck, Pencil,
+  FilterX, Globe, History, Image, Images, Import, IndianRupee, KeyRound, LayoutList, Link, ListChecks, ListPlus, LogIn, LogOut, MailPlus, PackageCheck, Pencil,
   PlugZap, Plus, Power, PowerOff, Printer, RefreshCw, Replace, RotateCcw, Save, Search, SearchX, Send, SkipForward, SlidersHorizontal,
   Smartphone, StarOff, Tag, Trash2, Truck, Undo2, Upload, UserCheck, UserCog, UserMinus, UserPlus, Users, UserX, WandSparkles, X,
   type LucideIcon,
@@ -62,6 +62,9 @@ const ICONS: Record<string, LucideIcon> = {
   "end it": CircleStop, "mark seen": CircleCheck, "block it": Ban, "yes, cancel it": Ban, "save and order": Send, "close it short": CircleStop, "bring into stock": PackageCheck, "take them in anyway": PackageCheck,
   // A campaign's people (15c)
   "add from our lists": ListPlus, "add from a file": FileUp, "read the file": FileSearch, reading: FileSearch, "see who is on it": Users,
+  // A campaign's emails (15d)
+  "new email": MailPlus, preview: Eye, "send later": CalendarClock, "call back": Undo2, "calling back": Undo2,
+  "stop sending": CircleStop, stopping: CircleStop, "see who got it": ListChecks,
 };
 
 const KEYS = Object.keys(ICONS).sort((a, b) => b.length - a.length);

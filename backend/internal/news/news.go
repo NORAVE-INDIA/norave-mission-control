@@ -343,6 +343,15 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// A campaign email the store took (15d): quiet, for everyone who sees Campaigns, on the campaign's card.
+	{name: "campaign_email_sent", perm: auth.PermCampaignsView, tab: "/campaigns", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsCampaignEmailSent(ctx, dbq.NewsCampaignEmailSentParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "The email " + r.Subject + " of " + r.Title + " started going out", At: r.At})
+		}
+		return out, err
+	}},
 	{name: "app_connected", perm: auth.PermTeamView, tab: "/team", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsAppConnected(ctx, dbq.NewsAppConnectedParams{Since: a.since, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))

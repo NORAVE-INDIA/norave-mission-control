@@ -207,5 +207,27 @@
     "page": "/campaigns",
     "steps": ["Open Campaigns under People and open a saved campaign; its People part shows how many it is for.", "Use \"Add from our lists\", choose a list and \"Add people\"; or \"Add from a file\", choose the file, \"Read the file\" to see what it adds, then import.", "\"See who is on it\" lists everyone with their email and number partly hidden; \"Remove\" takes a person or a group off the campaign only."],
     "routes": ["GET /campaigns/{id}/people/summary", "GET /campaigns/{id}/people", "GET /campaigns/{id}/people/sources", "POST /campaigns/{id}/people/lists", "POST /campaigns/{id}/people/file/preview", "POST /campaigns/{id}/people/file", "DELETE /campaigns/{id}/people", "DELETE /campaigns/{id}/people/{personId}"]
+  },
+  {
+    "id": "campaign-emails",
+    "title": "Write, test and send a campaign's emails",
+    "keywords": ["campaign email", "newsletter", "email shoppers", "send email", "schedule email", "test email", "stop email", "send log"],
+    "why": "Campaign tools for apps come in a later step; until then a campaign's emails are written, tested and sent on its screen, where the person sees who it goes to before it goes.",
+    "perms": ["campaigns.view"],
+    "fresh_code": false,
+    "page": "/campaigns",
+    "steps": ["Open Campaigns under People and open a saved campaign; its Emails part lists every email with what happened to it.", "Owners, admins and editors use \"New email\", write the subject, the words and the button, check the preview, use \"Send me a test\" and \"Save email\".", "Owners and admins use \"Send now\" or \"Send later\" with a day and time; it goes only to the campaign's people who said yes to offers, at most 60 a day.", "\"Call back\" turns an email that waits for its time back into a draft; \"Stop sending\" stops one that is going out; \"See who got it\" shows each person's line."],
+    "routes": ["GET /campaigns/{id}/emails", "POST /campaigns/{id}/emails/preview", "POST /campaigns/{id}/emails", "PUT /campaigns/{id}/emails/{emailId}", "DELETE /campaigns/{id}/emails/{emailId}", "POST /campaigns/{id}/emails/test", "POST /campaigns/{id}/emails/{emailId}/send", "POST /campaigns/{id}/emails/{emailId}/call-back", "POST /campaigns/{id}/emails/{emailId}/stop", "GET /campaigns/{id}/emails/{emailId}/log"]
+  },
+  {
+    "id": "campaign-people-download",
+    "title": "Download a campaign's people for WhatsApp",
+    "keywords": ["campaign download", "campaign numbers", "whatsapp list", "export campaign people"],
+    "why": "The full numbers and emails are a download that asks for a fresh code; apps never get it.",
+    "perms": ["people.manage"],
+    "fresh_code": true,
+    "page": "/campaigns",
+    "steps": ["Open Campaigns under People and open a saved campaign.", "In its People part use \"Download\", choose a spreadsheet, PDF or Markdown, and enter your code when asked."],
+    "routes": ["GET /campaigns/{id}/people/export"]
   }
 ]

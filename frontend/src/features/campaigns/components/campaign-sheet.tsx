@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { ApiError, errorMessage } from "@/lib/api/client";
 
 import { type Campaign, type Piece, STATE_LABEL, datesText, useDeleteCampaign, useSaveCampaign } from "../api/campaigns";
+import { CampaignEmails } from "./campaign-emails";
 import { CampaignPeople } from "./campaign-people";
 import { CampaignPieces } from "./campaign-pieces";
 import { CampaignPrompt } from "./campaign-prompt";
@@ -176,6 +177,11 @@ export function CampaignSheet({ campaign, editable, onOpenChange, onMade }: { ca
         {campaign ? (
           <Group id="campaign-people" label="People" hint="Who this campaign is for.">
             <CampaignPeople campaignId={campaign.id} />
+          </Group>
+        ) : null}
+        {campaign ? (
+          <Group id="campaign-emails" label="Emails" hint="Sent by the store to people who said yes to offers.">
+            <CampaignEmails campaignId={campaign.id} />
           </Group>
         ) : null}
         {campaign ? (
