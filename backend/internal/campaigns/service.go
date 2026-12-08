@@ -119,6 +119,8 @@ type Service struct {
 	post     StorePost
 	mailer   func(context.Context) (site.Mailer, error)
 	everyone bool
+	// appBase is Mission Control's own address, for calendar links (15e).
+	appBase string
 }
 
 // NewService builds the service. writer and facts write the image prompt; facts reads a piece as the bot may know it.

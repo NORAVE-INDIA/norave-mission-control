@@ -304,6 +304,8 @@ func Wire(deps *httpapi.Deps, p Params) {
 	deps.MountPublic = func(r chi.Router) {
 		auth.PublicRoutes(r, authSvc)
 		integrations.PublicRoutes(r, secrets, cfg.TurnstileSiteKey)
+		// A member's private campaign calendar link (15e), read by Google Calendar without a session.
+		campaigns.CalendarRoutes(r, campaigns.NewService(p.Pool, mediaBase, p.Now, nil, nil).WithCalendar(cfg.PublicBaseURL))
 	}
 	// Live updates (S12g): after any successful change, open Mission Control screens are told to reload that part.
 	liveNotes := live.New(cfg.LiveNotifyURL, cfg.LiveSecret)
@@ -411,6 +413,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 			m, err := invoiceMailer(ctx)
 			return site.Mailer{Sender: m.Sender, From: m.From}, err
 		}, cfg.Env == config.EnvProduction)
+		campaignSvc.WithCalendar(cfg.PublicBaseURL)
 		campaigns.Routes(r, campaignSvc, stepUp)
 		// Testing a bot reads a product or collection as it is, editable or not: nothing is saved.
 		aiwrite.BotTestRoutes(r, words, func(ctx context.Context, id string) (aiwrite.Facts, error) {
