@@ -166,8 +166,8 @@ export function CampaignSheet({ campaign, editable, onOpenChange, onMade }: { ca
             <DateField id="campaign-ends" label="Last day" value={draft.ends_on} min={draft.starts_on || undefined} onChange={(v) => set("ends_on", v)} clearable disabled={locked} invalid={Boolean(fields.ends_on)} placeholder="Not set" />
           </FormField>
         </div>
-        <Group id="campaign-picture" label="Picture" hint={editable ? "Shown wide, like a video. Choose from the media library or upload there." : undefined}>
-          <CampaignThumb assetId={draft.thumb_asset_id} savedUrl={campaign?.thumb_url ?? null} disabled={locked} error={fields.thumb_asset_id} onChange={(v) => set("thumb_asset_id", v)} />
+        <Group id="campaign-picture" label="Picture" hint={editable ? "Shown wide, like a video. It is kept in the media library too." : undefined}>
+          <CampaignThumb assetId={draft.thumb_asset_id} savedUrl={campaign?.thumb_url ?? null} title={draft.title} disabled={locked} error={fields.thumb_asset_id} onChange={(v) => set("thumb_asset_id", v)} />
         </Group>
         <Group id="campaign-pieces" label="Pieces">
           <CampaignPieces pieces={draft.pieces} disabled={locked} error={fields.product_ids} onChange={(v) => set("pieces", v)} />
