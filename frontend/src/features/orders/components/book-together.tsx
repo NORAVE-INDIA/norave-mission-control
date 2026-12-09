@@ -62,7 +62,7 @@ export function BookOutcome({ out, onOpen, onClose }: { out: Booked; onOpen: (id
     <BatchOutcome
       label="Booked together"
       icon={Truck}
-      title={`${ordersWord(booked.length)} booked${notBooked > 0 ? `, ${notBooked} not booked` : ""}`}
+      title={booked.length === 0 ? `${ordersWord(notBooked)} not booked` : `${ordersWord(booked.length)} booked${notBooked > 0 ? `, ${notBooked} not booked` : ""}`}
       refused={refused}
       refusedLabel="Not booked"
       number={number}

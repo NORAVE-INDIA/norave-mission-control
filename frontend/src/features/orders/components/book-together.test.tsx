@@ -70,4 +70,10 @@ describe("booking together (5a3)", () => {
     render(<BookOutcome out={{ orders, left: ["o2", "o3"], stopped: "", results: [{ id: "o1", booked: true }] }} onOpen={() => {}} onClose={() => {}} />);
     expect(screen.getByRole("alert")).toHaveTextContent("There was not time to book every order. 2 orders wait in Packed");
   });
+
+  it("says plainly when nothing was booked", () => {
+    render(<BookOutcome out={{ orders, left: [], stopped: "", results: [{ id: "o1", booked: false, message: "NRV-1001 is a test order." }] }} onOpen={() => {}} onClose={() => {}} />);
+    expect(screen.getByRole("heading")).toHaveTextContent(/^1 order not booked$/);
+    expect(screen.getByText("Nothing was booked.")).toBeInTheDocument();
+  });
 });

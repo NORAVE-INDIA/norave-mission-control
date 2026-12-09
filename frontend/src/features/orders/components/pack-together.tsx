@@ -222,7 +222,11 @@ export function PackOutcome({ results, orders, onOpen, onClose }: { results: Pac
     <BatchOutcome
       label="Packed together"
       icon={PackageCheck}
-      title={`${packed.length === 1 ? "1 order packed" : `${packed.length} orders packed`}${refused.length > 0 ? `, ${refused.length} not packed` : ""}`}
+      title={
+        packed.length === 0
+          ? `${refused.length === 1 ? "1 order" : `${refused.length} orders`} not packed`
+          : `${packed.length === 1 ? "1 order packed" : `${packed.length} orders packed`}${refused.length > 0 ? `, ${refused.length} not packed` : ""}`
+      }
       refused={refused}
       refusedLabel="Not packed"
       number={number}
