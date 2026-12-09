@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-// Branded is a NORAVE email in the house style: the diamond and serif wordmark, one card set like a printed
-// invitation, a square black button and a quiet footer. It renders the same in every mail app; Apple Mail
+// Branded is a NORAVE email in the house style: the diamond and serif wordmark, one rounded white sheet on warm
+// paper, the ink pill button and a quiet footer. It renders the same in every mail app; Apple Mail
 // also plays one gentle entrance, and nothing depends on it.
 type Branded struct {
 	Preheader string   // the preview line most mail apps show beside the subject; not shown in the email
@@ -19,8 +19,9 @@ type Branded struct {
 	Footer    string   // the closing line under the card
 }
 
-// The type system: Gelasio for the wordmark, headings and signature, Inter for everything read. Georgia is metric
-// compatible with Gelasio, so Gmail and Outlook, which do not load web fonts, keep the same measure and breaks.
+// The look is the new store's (store frontend src/v2/palette.ts), like the shopper emails: warm paper, Maison's ink,
+// a white sheet with round corners and the ink pill. The house serif (Cormorant Garamond, then Gelasio) for the
+// wordmark and title, Inter for everything read; Gmail and Outlook, which load no web fonts, show Georgia.
 var brandedTemplate = template.Must(template.New("branded").Parse(`<!doctype html>
 <html lang="en">
 <head>
@@ -30,7 +31,7 @@ var brandedTemplate = template.Must(template.New("branded").Parse(`<!doctype htm
 <meta name="color-scheme" content="light dark">
 <meta name="supported-color-schemes" content="light dark">
 <title>{{.Title}}</title>
-<link href="https://fonts.googleapis.com/css2?family=Gelasio:wght@400&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&family=Gelasio:wght@400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   table { border-collapse: collapse; }
@@ -43,14 +44,14 @@ var brandedTemplate = template.Must(template.New("branded").Parse(`<!doctype htm
     .nrv-shell { padding: 36px 16px 40px !important; }
   }
   @media (prefers-color-scheme: dark) {
-    .nrv-page { background: #0c0b0a !important; }
-    .nrv-card { background: #151412 !important; border-color: #2b2925 !important; }
-    .nrv-ink { color: #f2eee6 !important; }
+    .nrv-page { background: #0c0c0c !important; }
+    .nrv-card { background: #151514 !important; border-color: #2a2926 !important; }
+    .nrv-ink { color: #f0ebe1 !important; }
     .nrv-copy { color: #e4dfd5 !important; line-height: 1.76 !important; }
     .nrv-muted { color: #a29c91 !important; }
     .nrv-line { background: #3a3732 !important; }
-    .nrv-button { background: #f2eee6 !important; }
-    .nrv-button a { color: #0c0b0a !important; }
+    .nrv-button { background: #f0ebe1 !important; }
+    .nrv-button a { color: #151412 !important; }
     .nrv-link { color: #d8d2c7 !important; }
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -59,7 +60,7 @@ var brandedTemplate = template.Must(template.New("branded").Parse(`<!doctype htm
   }
   @keyframes nrv-mark {
     from { opacity: 0; letter-spacing: 0.62em; }
-    to   { opacity: 1; letter-spacing: 0.36em; }
+    to   { opacity: 1; letter-spacing: 0.42em; }
   }
   @keyframes nrv-rise {
     from { opacity: 0; transform: translateY(10px); filter: blur(4px); }
@@ -67,35 +68,35 @@ var brandedTemplate = template.Must(template.New("branded").Parse(`<!doctype htm
   }
 </style>
 </head>
-<body class="nrv-page" style="margin:0;padding:0;background:#f3f0ea;">
+<body class="nrv-page" style="margin:0;padding:0;background:#f4f3f0;">
 {{- if .Preheader}}
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">{{.Preheader}}</div>
 {{- end}}
-<table role="presentation" width="100%" class="nrv-page" style="background:#f3f0ea;">
+<table role="presentation" width="100%" class="nrv-page" style="background:#f4f3f0;">
 <tr><td align="center" class="nrv-shell" style="padding:56px 24px 56px;">
-  <table role="presentation" width="100%" style="max-width:560px;">
+  <table role="presentation" width="100%" style="max-width:560px;border-collapse:separate;border-spacing:0;">
     <tr><td align="center" style="padding:0 0 36px;">
-      <div class="nrv-ink" style="font-family:Gelasio, Georgia, 'Times New Roman', serif;font-size:11px;line-height:1;color:#0c0b0a;">&#9670;</div>
-      <div class="nrv-ink nrv-mark" style="font-family:Gelasio, Georgia, 'Times New Roman', serif;font-size:26px;line-height:1;font-weight:400;letter-spacing:0.36em;padding-left:0.36em;text-transform:uppercase;color:#0c0b0a;margin-top:14px;">NORAVÉ</div>
+      <div class="nrv-ink" style="font-family:'Cormorant Garamond', Gelasio, Georgia, 'Times New Roman', serif;font-size:11px;line-height:1;color:#151412;">&#9670;</div>
+      <div class="nrv-ink nrv-mark" style="font-family:'Cormorant Garamond', Gelasio, Georgia, 'Times New Roman', serif;font-size:26px;line-height:1;font-weight:500;letter-spacing:0.42em;padding-left:0.42em;text-transform:uppercase;color:#151412;margin-top:14px;">NORAVÉ</div>
       <div class="nrv-muted" style="font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:10px;line-height:1;font-weight:500;letter-spacing:0.32em;padding-left:0.32em;text-transform:uppercase;color:#6b665e;margin-top:12px;">Mission Control</div>
     </td></tr>
-    <tr><td class="nrv-card" style="background:#ffffff;border:1px solid #e6e1d8;padding:52px 52px 44px;">
+    <tr><td class="nrv-card" style="background:#ffffff;border:1px solid #e4e0d8;border-radius:22px;padding:52px 48px 44px;">
       <div class="nrv-rise">
-        <h1 class="nrv-ink nrv-title" style="margin:0;font-family:Gelasio, Georgia, 'Times New Roman', serif;font-size:30px;line-height:1.2;font-weight:400;letter-spacing:-0.01em;color:#0c0b0a;text-align:center;">{{.Title}}</h1>
+        <h1 class="nrv-ink nrv-title" style="margin:0;font-family:'Cormorant Garamond', Gelasio, Georgia, 'Times New Roman', serif;font-size:34px;line-height:1.15;font-weight:500;letter-spacing:-0.005em;color:#151412;text-align:center;">{{.Title}}</h1>
         <table role="presentation" align="center" style="margin:26px auto 30px;">
           <tr>
-            <td style="width:44px;vertical-align:middle;"><div class="nrv-line" style="height:1px;line-height:1px;font-size:1px;background:#d9d3c8;">&nbsp;</div></td>
-            <td class="nrv-ink" style="padding:0 12px;font-family:Gelasio, Georgia, 'Times New Roman', serif;font-size:9px;line-height:1;color:#0c0b0a;">&#9670;</td>
-            <td style="width:44px;vertical-align:middle;"><div class="nrv-line" style="height:1px;line-height:1px;font-size:1px;background:#d9d3c8;">&nbsp;</div></td>
+            <td style="width:44px;vertical-align:middle;"><div class="nrv-line" style="height:1px;line-height:1px;font-size:1px;background:#e4e0d8;">&nbsp;</div></td>
+            <td class="nrv-ink" style="padding:0 12px;font-family:'Cormorant Garamond', Gelasio, Georgia, 'Times New Roman', serif;font-size:9px;line-height:1;color:#151412;">&#9670;</td>
+            <td style="width:44px;vertical-align:middle;"><div class="nrv-line" style="height:1px;line-height:1px;font-size:1px;background:#e4e0d8;">&nbsp;</div></td>
           </tr>
         </table>
         {{- range .Lines}}
-        <p class="nrv-copy" style="margin:0 auto 18px;max-width:440px;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:16px;line-height:1.7;font-weight:400;color:#1c1b19;text-align:center;">{{.}}</p>
+        <p class="nrv-copy" style="margin:0 auto 18px;max-width:440px;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:16px;line-height:1.75;font-weight:400;color:#4a463f;text-align:center;">{{.}}</p>
         {{- end}}
         {{- if .URL}}
-        <table role="presentation" align="center" style="margin:34px auto 0;">
-          <tr><td class="nrv-button" style="background:#0c0b0a;">
-            <a href="{{.URL}}" style="display:inline-block;padding:17px 40px;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:12px;line-height:1;font-weight:500;letter-spacing:0.24em;text-transform:uppercase;color:#ffffff;text-decoration:none;">{{.Button}}</a>
+        <table role="presentation" align="center" style="margin:34px auto 0;border-collapse:separate;">
+          <tr><td class="nrv-button" style="background:#151412;border-radius:999px;">
+            <a href="{{.URL}}" style="display:inline-block;padding:15px 34px;border-radius:999px;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:14px;line-height:1;font-weight:600;color:#ffffff;text-decoration:none;">{{.Button}}</a>
           </td></tr>
         </table>
         {{- end}}
@@ -103,7 +104,7 @@ var brandedTemplate = template.Must(template.New("branded").Parse(`<!doctype htm
         <p class="nrv-muted" style="margin:22px auto 0;max-width:400px;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:13px;line-height:1.6;color:#6b665e;text-align:center;">{{.Note}}</p>
         {{- end}}
         {{- if .URL}}
-        <div class="nrv-line" style="height:1px;line-height:1px;font-size:1px;background:#ece7de;margin:36px 0 22px;">&nbsp;</div>
+        <div class="nrv-line" style="height:1px;line-height:1px;font-size:1px;background:#e4e0d8;margin:36px 0 22px;">&nbsp;</div>
         <p class="nrv-muted" style="margin:0;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:12px;line-height:1.6;color:#6b665e;text-align:center;">Button not working? Copy this link into your browser.</p>
         <p style="margin:8px 0 0;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:12px;line-height:1.6;text-align:center;word-break:break-all;"><a class="nrv-link" href="{{.URL}}" style="color:#3d3a35;">{{.URL}}</a></p>
         {{- end}}
@@ -113,7 +114,7 @@ var brandedTemplate = template.Must(template.New("branded").Parse(`<!doctype htm
       {{- if .Footer}}
       <p class="nrv-muted" style="margin:0 0 18px;max-width:420px;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:12px;line-height:1.6;color:#6b665e;text-align:center;">{{.Footer}}</p>
       {{- end}}
-      <p class="nrv-muted" style="margin:0;font-family:Gelasio, Georgia, 'Times New Roman', serif;font-size:11px;line-height:1;letter-spacing:0.32em;padding-left:0.32em;text-transform:uppercase;color:#6b665e;">NORAVÉ &nbsp;&#183;&nbsp; Estd 2026</p>
+      <p class="nrv-muted" style="margin:0;font-family:'Cormorant Garamond', Gelasio, Georgia, 'Times New Roman', serif;font-size:11px;line-height:1;letter-spacing:0.32em;padding-left:0.32em;text-transform:uppercase;font-variant-numeric:lining-nums;color:#6b665e;">NORAVÉ &nbsp;&#183;&nbsp; Estd 2026</p>
     </td></tr>
   </table>
 </td></tr>
