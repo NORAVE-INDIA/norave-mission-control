@@ -22,6 +22,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/mail"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
@@ -404,6 +405,17 @@ type previewBody struct {
 	ButtonPath  string `json:"button_path"`
 	Code        string `json:"code"`
 	FullName    string `json:"full_name"`
+	ImageKey    string `json:"image_key,omitempty"`
+	ImageAlt    string `json:"image_alt,omitempty"`
+}
+
+// picture is a campaign's 16:9 thumbnail as its emails carry it (step 15g): its key on the media host and its
+// description. The store shows it from its own media host; the zero value is no picture (journeys send none).
+type picture struct{ Key, Alt string }
+
+// thumbPicture is the campaign's thumbnail at the width an email shows it sharp (488 at twice the density).
+func thumbPicture(variants []byte, alt *string) picture {
+	return picture{Key: media.PickKey(variants, "16x9", 960), Alt: text(alt)}
 }
 
 // callStore makes one signed call to the store and reads its answer into out. Any failure is the store not answering:
@@ -432,10 +444,10 @@ func (s *Service) callStore(ctx context.Context, path string, in, out any) error
 }
 
 // preview asks the store for the email as it sends it, {first_name} filled with name.
-func (s *Service) preview(ctx context.Context, channel, code string, in EmailInput, name string) (EmailPreview, error) {
+func (s *Service) preview(ctx context.Context, channel, code string, in EmailInput, name string, pic picture) (EmailPreview, error) {
 	var out EmailPreview
 	err := s.callStore(ctx, "/internal/v1/messages/preview", previewBody{Channel: channel, Subject: in.Subject, Body: in.Body,
-		ButtonLabel: in.ButtonLabel, ButtonPath: in.ButtonPath, Code: code, FullName: name}, &out)
+		ButtonLabel: in.ButtonLabel, ButtonPath: in.ButtonPath, Code: code, FullName: name, ImageKey: pic.Key, ImageAlt: pic.Alt}, &out)
 	return out, err
 }
 
@@ -458,7 +470,7 @@ func (s *Service) PreviewEmail(ctx context.Context, a Actor, id string, in Email
 	if err != nil {
 		return EmailPreview{}, fmt.Errorf("read campaign: %w", err)
 	}
-	return s.preview(ctx, channelOffers, c.Code, clean, sampleName)
+	return s.preview(ctx, channelOffers, c.Code, clean, sampleName, thumbPicture(c.ThumbVariants, c.ThumbAlt))
 }
 
 // TestEmail sends the email, as shoppers get it, to the member's own address, never one from the request: at most five
@@ -478,12 +490,12 @@ func (s *Service) TestEmail(ctx context.Context, a Actor, id string, in EmailInp
 	if err != nil {
 		return TestResult{}, fmt.Errorf("read campaign: %w", err)
 	}
-	return s.sendTest(ctx, a, channelOffers, c.Code, clean, audit.EntityCampaign, id, c.Title)
+	return s.sendTest(ctx, a, channelOffers, c.Code, clean, thumbPicture(c.ThumbVariants, c.ThumbAlt), audit.EntityCampaign, id, c.Title)
 }
 
 // sendTest sends a checked email, as shoppers get it with the member's own name, to the member's own address: at most
 // five an hour per member, campaign and journey tests together, counted from the audit log.
-func (s *Service) sendTest(ctx context.Context, a Actor, channel, code string, clean EmailInput, entity, id, title string) (TestResult, error) {
+func (s *Service) sendTest(ctx context.Context, a Actor, channel, code string, clean EmailInput, pic picture, entity, id, title string) (TestResult, error) {
 	to := strings.TrimSpace(a.Email)
 	if to == "" {
 		return TestResult{}, problem(http.StatusConflict, "NO_ADDRESS", "Your account has no email address to send the test to.", nil)
@@ -505,7 +517,7 @@ func (s *Service) sendTest(ctx context.Context, a Actor, channel, code string, c
 	if n >= testsPerHour {
 		return TestResult{}, problem(http.StatusTooManyRequests, "TOO_MANY_EMAILS", fmt.Sprintf("You have sent %d test emails in the last hour. Try again later.", testsPerHour), nil)
 	}
-	letter, err := s.preview(ctx, channel, code, clean, a.Name)
+	letter, err := s.preview(ctx, channel, code, clean, a.Name, pic)
 	if err != nil {
 		return TestResult{}, err
 	}

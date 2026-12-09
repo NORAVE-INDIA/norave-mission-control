@@ -68,3 +68,22 @@ func TestDefaults(t *testing.T) {
 		t.Error("the default words hold an em dash")
 	}
 }
+
+// Step 15g: an email carries the campaign's 16:9 thumbnail at the width it shows sharp, never another shape; no
+// thumbnail, no picture.
+func TestThumbPicture(t *testing.T) {
+	alt := "Two belts on oak"
+	variants := []byte(`[{"ratio":"orig","width":960,"key":"media/a/v1/orig/960.webp"},
+		{"ratio":"16x9","width":640,"key":"media/a/v1/16x9/640.webp"},
+		{"ratio":"16x9","width":960,"key":"media/a/v1/16x9/960.webp"},
+		{"ratio":"16x9","width":1920,"key":"media/a/v1/16x9/1920.webp"}]`)
+	if got := thumbPicture(variants, &alt); got != (picture{Key: "media/a/v1/16x9/960.webp", Alt: alt}) {
+		t.Errorf("picture = %+v", got)
+	}
+	if got := thumbPicture(nil, nil); got != (picture{}) {
+		t.Errorf("no thumbnail = %+v", got)
+	}
+	if got := thumbPicture([]byte(`[{"ratio":"orig","width":960,"key":"media/a/v1/orig/960.webp"}]`), &alt); got.Key != "" {
+		t.Errorf("a picture of another shape was used: %+v", got)
+	}
+}

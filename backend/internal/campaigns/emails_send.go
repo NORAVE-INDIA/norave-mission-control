@@ -39,6 +39,8 @@ type storeEmail struct {
 	ButtonLabel string    `json:"button_label,omitempty"`
 	ButtonPath  string    `json:"button_path,omitempty"`
 	Code        string    `json:"code,omitempty"`
+	ImageKey    string    `json:"image_key,omitempty"`
+	ImageAlt    string    `json:"image_alt,omitempty"`
 	SendAfter   time.Time `json:"send_after,omitzero"`
 	People      []string  `json:"people,omitempty"`
 	CallOff     bool      `json:"call_off,omitempty"`
@@ -196,9 +198,10 @@ func (s *Service) handOver(ctx context.Context, id, emailID string) error {
 		if err != nil {
 			return err
 		}
+		pic := thumbPicture(c.ThumbVariants, c.ThumbAlt)
 		if err := s.callStore(ctx, "/internal/v1/messages/email", storeEmail{ID: e.ID, CampaignID: id, Channel: channelOffers,
 			Subject: e.Subject, Body: e.Body, ButtonLabel: e.ButtonLabel, ButtonPath: e.ButtonPath, Code: c.Code,
-			SendAfter: e.SendAt.UTC(), People: people}, nil); err != nil {
+			ImageKey: pic.Key, ImageAlt: pic.Alt, SendAfter: e.SendAt.UTC(), People: people}, nil); err != nil {
 			return err
 		}
 		if _, err := q.HandOverCampaignEmail(ctx, dbq.HandOverCampaignEmailParams{ID: e.ID, People: int32(len(people))}); err != nil { //nolint:gosec // a campaign holds at most MaxPeople
