@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, Flag, Mail, PenLine, Trash2, Users, type LucideIcon } from "lucide-react";
+import { Camera, Flag, Link2, Mail, PenLine, Trash2, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { type Campaign, STATE_LABEL, datesText, useCampaign, useDeleteCampaign } from "../api/campaigns";
 import { CampaignEmails } from "./campaign-emails";
 import { CampaignFields, NO_EDIT, useCampaignDraft } from "./campaign-form";
+import { CampaignLinks } from "./campaign-links";
 import { CampaignPeople } from "./campaign-people";
 import { CampaignPrompt } from "./campaign-prompt";
 
@@ -130,6 +131,9 @@ export function CampaignEditor({ campaign }: { campaign: Campaign }) {
           </Part>
           <Part id="campaign-emails" icon={Mail} title="Emails" hint="Sent by the store to people who said yes to offers.">
             <CampaignEmails campaignId={campaign.id} />
+          </Part>
+          <Part id="campaign-links" icon={Link2} title="Links" hint="A store link to share, so its visits and orders count on this campaign.">
+            <CampaignLinks campaign={campaign} />
           </Part>
         </div>
       </div>
