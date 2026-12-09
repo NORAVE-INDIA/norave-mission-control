@@ -35,6 +35,8 @@ var Statuses = map[string]bool{
 	"cancel_requested": true,
 	// Refunded in the last 7 days, real orders only (D1): the list behind the dashboard's Refunds tile.
 	"refunds": true,
+	// A return or exchange in progress (5b2): a list of its own, those waiting for an answer first.
+	"returns": true,
 }
 
 // Service reads the store's orders.
@@ -93,6 +95,10 @@ type Row struct {
 	LongOnRoad bool  `json:"long_on_road"`
 	// CameBack says the parcel is back with us, waiting to be sent again or refunded (13b-3c).
 	CameBack bool `json:"came_back"`
+	// ReturnState is the step of the return or exchange in progress, empty when none (5b2); ReturnExchange says a
+	// piece changes size.
+	ReturnState    string `json:"return_state"`
+	ReturnExchange bool   `json:"return_exchange"`
 }
 
 // Page is one page of orders and how many there are in all.
@@ -256,6 +262,8 @@ type Detail struct {
 	CancelRequests []CancelRequest `json:"cancel_requests"`
 	// Tickets are Help with this order on it, the newest first (S10a1-3).
 	Tickets []OrderTicket `json:"tickets"`
+	// Returns are the shopper's return and exchange requests, the newest first (5b2).
+	Returns []ReturnRequest `json:"returns"`
 }
 
 // Parcel is the parcel's progress for the team: our step, the expected day, when the store last heard, and every
@@ -354,6 +362,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 			LeaveBy: dayOf(r.LeaveBy), Waiting: r.Waiting, WaitingBatch: r.WaitingBatch, Courier: r.Courier, Tracking: r.Awb,
 			ShippedAt: atOrNil(r.ShippedAt), DeliveredAt: atOrNil(r.DeliveredAt), HoldReason: r.HoldReason,
 			CancelRequestedAt: atOrNil(r.CancelRequestedAt), RoadDays: r.RoadDays, LongOnRoad: r.LongOnRoad, CameBack: r.CameBack,
+			ReturnState: r.ReturnState, ReturnExchange: r.ReturnExchange,
 		})
 	}
 	return out, nil
@@ -506,6 +515,9 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		return Detail{}, err
 	}
 	if err := s.orderTickets(ctx, &d); err != nil {
+		return Detail{}, err
+	}
+	if err := s.returns(ctx, &d); err != nil {
 		return Detail{}, err
 	}
 	if err := s.boxOf(ctx, &d); err != nil {

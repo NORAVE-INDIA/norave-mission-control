@@ -1545,6 +1545,59 @@ func (q *Queries) NewsRefundsMade(ctx context.Context, arg NewsRefundsMadeParams
 	return items, nil
 }
 
+const newsReturnsAsked = `-- name: NewsReturnsAsked :many
+SELECT rr.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, rr.asked_at::timestamptz AS at,
+       (rr.exchange_order_id IS NOT NULL)::bool AS exchange
+FROM commerce.return_requests rr JOIN commerce.orders o ON o.id = rr.order_id
+WHERE rr.asked_at >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'return_asked' AND s.item_key = rr.id::text)
+ORDER BY rr.asked_at DESC
+LIMIT 100
+`
+
+type NewsReturnsAskedParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsReturnsAskedRow struct {
+	ItemKey  string    `json:"item_key"`
+	RowID    string    `json:"row_id"`
+	Number   string    `json:"number"`
+	At       time.Time `json:"at"`
+	Exchange bool      `json:"exchange"`
+}
+
+// A shopper asked to return or exchange pieces (5b2), whatever became of it, like a request to cancel.
+func (q *Queries) NewsReturnsAsked(ctx context.Context, arg NewsReturnsAskedParams) ([]NewsReturnsAskedRow, error) {
+	rows, err := q.db.Query(ctx, newsReturnsAsked, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsReturnsAskedRow{}
+	for rows.Next() {
+		var i NewsReturnsAskedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.At,
+			&i.Exchange,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsSeenOf = `-- name: NewsSeenOf :many
 SELECT item_key FROM admin.news_seen
 WHERE staff_id = $1::uuid AND kind = $2::text AND item_key = ANY ($3::text[])

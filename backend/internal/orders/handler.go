@@ -388,6 +388,36 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		_, _ = w.Write(jpg) //nolint:gosec // a JPEG the server encoded itself, sent as image/jpeg with nosniff
 	})
+	// Returns and exchanges (5b2): the people who pack and send approve or refuse; the shopper's photos are for the
+	// people who may see the shopper's details, like the packing photo.
+	fulfil.Post("/orders/{id}/returns/{number}", func(w http.ResponseWriter, r *http.Request) {
+		var in ReturnAnswer
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.AnswerReturn(ctx, actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "number"), in)
+		reply(w, r, out, err)
+	})
+	view.With(auth.Require(auth.PermOrdersViewContact)).Get("/orders/{id}/returns/{number}/photos/{n}", func(w http.ResponseWriter, r *http.Request) {
+		n, err := strconv.Atoi(chi.URLParam(r, "n"))
+		if err != nil {
+			httpapi.Fail(w, r, notFound())
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		jpg, err := s.ReturnPhoto(ctx, chi.URLParam(r, "id"), chi.URLParam(r, "number"), n)
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Cache-Control", "private, max-age=300")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(jpg) //nolint:gosec // a JPEG the store checked, sent as image/jpeg with nosniff
+	})
 	// Hold and team notes (13b-2a): the same people who pack and dispatch.
 	fulfil.Post("/orders/{id}/hold", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {

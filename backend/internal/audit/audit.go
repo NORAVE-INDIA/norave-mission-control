@@ -68,6 +68,8 @@ const (
 	ActionPinsChanged       = "account.pins_changed"
 	ActionOrdersExported    = "orders.exported"
 	ActionCancelRequestKept = "order.cancel_request_kept"
+	ActionReturnApproved    = "order.return_approved"
+	ActionReturnRefused     = "order.return_refused"
 	ActionPasswordChanged   = "auth.password_changed"
 	ActionSessionRevoked    = "session.revoked"
 	ActionAvatarChanged     = "account.avatar_changed"

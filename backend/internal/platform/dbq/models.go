@@ -1225,6 +1225,39 @@ type CommerceRefund struct {
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 }
 
+type CommerceReturnLine struct {
+	ID           *string `json:"id"`
+	RequestID    *string `json:"request_id"`
+	OrderLineID  *string `json:"order_line_id"`
+	Quantity     *int32  `json:"quantity"`
+	Reason       *string `json:"reason"`
+	NewVariantID *string `json:"new_variant_id"`
+	NewSize      *string `json:"new_size"`
+	HoldID       *string `json:"hold_id"`
+}
+
+type CommerceReturnPhoto struct {
+	ID        *int64             `json:"id"`
+	RequestID *string            `json:"request_id"`
+	Position  *int16             `json:"position"`
+	Image     []byte             `json:"image"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type CommerceReturnRequest struct {
+	ID              *string            `json:"id"`
+	Number          *string            `json:"number"`
+	OrderID         *string            `json:"order_id"`
+	State           *string            `json:"state"`
+	ExchangeOrderID *string            `json:"exchange_order_id"`
+	RefuseReason    *string            `json:"refuse_reason"`
+	AskedAt         pgtype.Timestamptz `json:"asked_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	ClosedAt        pgtype.Timestamptz `json:"closed_at"`
+	DecidedBy       *string            `json:"decided_by"`
+	DecidedAt       pgtype.Timestamptz `json:"decided_at"`
+}
+
 type CommerceSavedPiece struct {
 	CustomerID *string            `json:"customer_id"`
 	ProductID  *string            `json:"product_id"`

@@ -91,6 +91,19 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// A shopper asked to return or exchange pieces (5b2): for the people who answer it (owners, admins, operations).
+	{name: "return_asked", perm: auth.PermOrdersFulfil, tab: "/orders", part: "return-request", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsReturnsAsked(ctx, dbq.NewsReturnsAskedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			line := "Return asked on " + r.Number
+			if r.Exchange {
+				line = "Exchange asked on " + r.Number
+			}
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
+		}
+		return out, err
+	}},
 	{name: "ticket_opened", perm: auth.PermSupportView, tab: "/complaints", part: "messages", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsTicketsOpened(ctx, dbq.NewsTicketsOpenedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))

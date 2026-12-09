@@ -25,6 +25,18 @@ WHERE r.requested_at >= sqlc.arg(since)::timestamptz
 ORDER BY r.requested_at DESC
 LIMIT 100;
 
+-- name: NewsReturnsAsked :many
+-- A shopper asked to return or exchange pieces (5b2), whatever became of it, like a request to cancel.
+SELECT rr.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, rr.asked_at::timestamptz AS at,
+       (rr.exchange_order_id IS NOT NULL)::bool AS exchange
+FROM commerce.return_requests rr JOIN commerce.orders o ON o.id = rr.order_id
+WHERE rr.asked_at >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'return_asked' AND s.item_key = rr.id::text)
+ORDER BY rr.asked_at DESC
+LIMIT 100;
+
 -- name: NewsTicketsOpened :many
 -- Help with this order: a new ticket.
 SELECT t.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, o.number::text AS order_number, t.opened_at::timestamptz AS at

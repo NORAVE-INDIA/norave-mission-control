@@ -92,6 +92,7 @@ var (
 	customerNameDetail = emailDetail{Name: "customer_name", Label: "Customer name", Sample: "Harpreet Kaur"}
 	ticketNumberDetail = emailDetail{Name: "ticket_number", Label: "Ticket number", Sample: "T-1001"}
 	returnNumberDetail = emailDetail{Name: "return_number", Label: "Request number", Sample: "R-1001"}
+	refuseReasonDetail = emailDetail{Name: "reason", Label: "Why it was not accepted", Sample: "The photos show the piece has been worn, so it cannot be exchanged."}
 )
 
 var orderEmailKinds = []emailKind{
@@ -171,6 +172,13 @@ var orderEmailKinds = []emailKind{
 		Subject: "We have your request for order {order_number}",
 		Body:    "We have your request.\n\nYour request number is {return_number}. Our team looks at it within 48 hours and tells you the next step, by email and on your order page.",
 		Details: []emailDetail{orderNumberDetail, customerNameDetail, returnNumberDetail},
+	},
+	{
+		Key: "order_return_refused", Title: "Return or exchange not accepted email",
+		When:    "Sent when the team refuses a return or exchange in Orders, with the reason they wrote. Any size held for an exchange goes back on sale. The store sets the first paragraph as the email's title.",
+		Subject: "About your request for order {order_number}",
+		Body:    "We have looked at your request {return_number}.\n\n{reason}\n\nYour order stays as it is. If you would like to talk it through, choose Help with this order on your order page.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail, returnNumberDetail, refuseReasonDetail},
 	},
 	{
 		Key: "order_shipped", Title: "On its way email",
