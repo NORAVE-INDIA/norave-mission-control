@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -99,5 +100,29 @@ func TestCheckAcceptsASendingOnlyKey(t *testing.T) {
 		if err := r.Check(context.Background()); (err == nil) != c.ok {
 			t.Errorf("%d %s: err = %v", c.status, c.body, err)
 		}
+	}
+}
+
+// An address on a domain kept for tests (qa-owner@qa.invalid) can never get email: it is refused before anything is
+// sent, so a test account never bounces back into the shop's inbox.
+func TestNoMailboxOnTestDomains(t *testing.T) {
+	r := fake(t, func(w http.ResponseWriter, _ *http.Request) { t.Error("Resend was called for a test address") })
+	s := &SMTP{Host: "smtp.test", Port: 587, Dial: func(context.Context, string) (net.Conn, error) {
+		t.Error("SMTP was dialled for a test address")
+		return nil, errors.New("no")
+	}}
+	for _, to := range []string{"qa-owner@qa.invalid", "Test <test-ab12@example.invalid>", "a@shop.TEST", "a@x.example", "a@localhost"} {
+		for name, send := range map[string]Sender{"resend": r, "smtp": s} {
+			if _, err := send.Send(context.Background(), Message{From: TestSender, To: to, Subject: "Hi", Text: "Hi"}); !errors.Is(err, ErrNoMailbox) {
+				t.Errorf("%s to %s: %v", name, to, err)
+			}
+		}
+	}
+	var rej *RejectedError
+	if !errors.As(ErrNoMailbox, &rej) {
+		t.Error("screens that show a refusal must be able to read it")
+	}
+	if NoMailbox("buyer@example.com") || NoMailbox("akash@gmail.com") || NoMailbox("not an address") {
+		t.Error("a real or unreadable address is not a test address")
 	}
 }

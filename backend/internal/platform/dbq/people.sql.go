@@ -900,7 +900,10 @@ func (q *Queries) PeopleOrderTotals(ctx context.Context, id string) (PeopleOrder
 }
 
 const peopleOrders = `-- name: PeopleOrders :many
-SELECT o.id::text AS id, o.number, o.status, o.is_test, o.total_paise, o.paid_at
+SELECT o.id::text AS id, o.number, o.status, o.is_test, o.total_paise, o.paid_at,
+       -- A return or exchange in progress on it (5b2), empty when none; whether a piece changes size.
+       COALESCE((SELECT rr.state FROM commerce.return_requests rr WHERE rr.order_id = o.id AND rr.closed_at IS NULL LIMIT 1), '')::text AS return_state,
+       EXISTS (SELECT 1 FROM commerce.return_requests rr WHERE rr.order_id = o.id AND rr.closed_at IS NULL AND rr.exchange_order_id IS NOT NULL)::bool AS return_exchange
 FROM commerce.orders o
 JOIN commerce.customers c ON c.id = $1::uuid
 WHERE o.paid_at IS NOT NULL
@@ -910,12 +913,14 @@ LIMIT 10
 `
 
 type PeopleOrdersRow struct {
-	ID         string             `json:"id"`
-	Number     *string            `json:"number"`
-	Status     *string            `json:"status"`
-	IsTest     *bool              `json:"is_test"`
-	TotalPaise *int64             `json:"total_paise"`
-	PaidAt     pgtype.Timestamptz `json:"paid_at"`
+	ID             string             `json:"id"`
+	Number         *string            `json:"number"`
+	Status         *string            `json:"status"`
+	IsTest         *bool              `json:"is_test"`
+	TotalPaise     *int64             `json:"total_paise"`
+	PaidAt         pgtype.Timestamptz `json:"paid_at"`
+	ReturnState    string             `json:"return_state"`
+	ReturnExchange bool               `json:"return_exchange"`
 }
 
 // A person's paid orders (S9a-4e), newest first: on their account, or a guest order with the same email. The count
@@ -936,6 +941,8 @@ func (q *Queries) PeopleOrders(ctx context.Context, id string) ([]PeopleOrdersRo
 			&i.IsTest,
 			&i.TotalPaise,
 			&i.PaidAt,
+			&i.ReturnState,
+			&i.ReturnExchange,
 		); err != nil {
 			return nil, err
 		}

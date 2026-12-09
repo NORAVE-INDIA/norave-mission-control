@@ -196,6 +196,12 @@ func (n Names) action(e Event) (string, bool) {
 		return "signed in with a password", true
 	case "account_password_set":
 		return "set a password", true
+	// Return or exchange on a delivered order (5b2); the event carries no order or piece.
+	case "return_asked":
+		if b, _ := p["exchange"].(bool); b {
+			return "asked to exchange a size", true
+		}
+		return "asked to return a piece", true
 	case "notice":
 		switch str(p["choice"]) {
 		case "all":

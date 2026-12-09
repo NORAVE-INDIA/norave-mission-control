@@ -90,6 +90,12 @@ func (f *fakeShiprocket) url() string {
 				next++
 				pins[next], _ = in["billing_pincode"].(string)
 				out = map[string]any{"order_id": next, "shipment_id": next}
+			case "/orders/create/return": // a return (5b3), collected from the shopper's pin code
+				number, _ := in["order_id"].(string)
+				f.created[number]++
+				next++
+				pins[next], _ = in["pickup_pincode"].(string)
+				out = map[string]any{"order_id": next, "shipment_id": next}
 			case "/courier/assign/awb":
 				if pins[ship()] == walletLowPin {
 					w.WriteHeader(http.StatusBadRequest)

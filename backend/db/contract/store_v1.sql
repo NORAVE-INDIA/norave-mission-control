@@ -328,6 +328,46 @@ CREATE TABLE commerce.refunds (
   updated_at timestamp with time zone
 );
 
+CREATE TABLE commerce.return_lines (
+  id uuid,
+  request_id uuid,
+  order_line_id uuid,
+  quantity integer,
+  reason text,
+  new_variant_id uuid,
+  new_size text,
+  hold_id uuid
+);
+
+CREATE TABLE commerce.return_photos (
+  id bigint,
+  request_id uuid,
+  position smallint,
+  image bytea,
+  created_at timestamp with time zone
+);
+
+CREATE TABLE commerce.return_requests (
+  id uuid,
+  number text,
+  order_id uuid,
+  state text,
+  exchange_order_id uuid,
+  refuse_reason text,
+  asked_at timestamp with time zone,
+  updated_at timestamp with time zone,
+  closed_at timestamp with time zone,
+  decided_by text,
+  decided_at timestamp with time zone,
+  pickup_courier text,
+  pickup_awb text,
+  pickup_on date,
+  pickup_booked_at timestamp with time zone,
+  pickup_step text,
+  pickup_scan_at timestamp with time zone,
+  pickup_checked_at timestamp with time zone
+);
+
 CREATE TABLE commerce.saved_pieces (
   customer_id uuid,
   product_id uuid,

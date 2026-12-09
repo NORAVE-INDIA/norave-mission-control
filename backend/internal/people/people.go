@@ -156,6 +156,9 @@ type PersonOrder struct {
 	Test       bool      `json:"test"`
 	TotalPaise *int64    `json:"total_paise"`
 	PaidAt     time.Time `json:"paid_at"`
+	// ReturnState is the step of a return or exchange in progress, empty when none (5b2).
+	ReturnState    string `json:"return_state"`
+	ReturnExchange bool   `json:"return_exchange"`
 }
 
 // Filter is what the people list is asked for.
@@ -462,7 +465,8 @@ func (s *Service) ordersOf(ctx context.Context, id string, money bool) (PersonOr
 		out.SpentPaise = &tot.SpentPaise
 	}
 	for _, r := range rows {
-		o := PersonOrder{ID: r.ID, Number: deref(r.Number), Status: deref(r.Status), Test: deref(r.IsTest), PaidAt: r.PaidAt.Time.UTC()}
+		o := PersonOrder{ID: r.ID, Number: deref(r.Number), Status: deref(r.Status), Test: deref(r.IsTest), PaidAt: r.PaidAt.Time.UTC(),
+			ReturnState: r.ReturnState, ReturnExchange: r.ReturnExchange}
 		if money {
 			t := deref(r.TotalPaise)
 			o.TotalPaise = &t

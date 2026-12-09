@@ -79,7 +79,8 @@ func routes() http.Handler {
 	}
 	mux.HandleFunc("GET /settings/company/pickup", signedIn(func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, map[string]any{"data": map[string]any{"shipping_address": []map[string]any{
-			{"pickup_location": "Studio", "pin_code": 110001, "is_primary_location": 1}}}})
+			{"pickup_location": "Studio", "pin_code": 110001, "is_primary_location": 1, "name": "Studio desk", "address": "1 Studio Lane",
+				"city": "New Delhi", "state": "Delhi", "phone": "9000000000", "email": "studio@example.invalid"}}}})
 	}))
 	mux.HandleFunc("GET /courier/serviceability/", signedIn(func(w http.ResponseWriter, r *http.Request) {
 		to := r.URL.Query().Get("delivery_postcode")
@@ -105,6 +106,7 @@ type shipment struct {
 	awb            string
 	charged        int64
 	asked          int
+	isReturn       bool
 }
 
 var rates = map[int]struct {
@@ -137,14 +139,36 @@ func book(mux *http.ServeMux, signedIn func(http.HandlerFunc) http.HandlerFunc) 
 		slog.Info("Order made in the stand-in Shiprocket", "order", in.OrderID, "shipment", id)
 		reply(w, http.StatusOK, map[string]any{"order_id": id, "shipment_id": id, "status": "NEW"})
 	}))
+	// A return (5b3): picked up at the shopper's pin code, so a pin code ending in 7 fails its first pickup ask, as for orders.
+	mux.HandleFunc("POST /orders/create/return", signedIn(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			OrderID string `json:"order_id"`
+			Pincode string `json:"pickup_pincode"`
+		}
+		if !read(r, &in) || in.OrderID == "" {
+			reply(w, http.StatusUnprocessableEntity, map[string]string{"message": "Order id is required"})
+			return
+		}
+		mu.Lock()
+		next++
+		id := next
+		ships[id] = &shipment{order: in.OrderID, pincode: in.Pincode, isReturn: true}
+		mu.Unlock()
+		slog.Info("Return made in the stand-in Shiprocket", "return", in.OrderID, "shipment", id)
+		reply(w, http.StatusOK, map[string]any{"order_id": id, "shipment_id": id, "status": "RETURN PENDING"})
+	}))
 	mux.HandleFunc("POST /courier/assign/awb", signedIn(func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Shipment int64 `json:"shipment_id"`
 			Courier  int   `json:"courier_id"`
+			IsReturn int   `json:"is_return"`
 		}
 		_ = read(r, &in)
 		mu.Lock()
 		defer mu.Unlock()
+		if sh := ships[in.Shipment]; in.IsReturn == 1 && in.Courier == 0 && sh != nil && sh.isReturn {
+			in.Courier = 43 // Shiprocket's pick for a return
+		}
 		sh, rate := ships[in.Shipment], rates[in.Courier]
 		switch {
 		case sh == nil || rate.name == "":

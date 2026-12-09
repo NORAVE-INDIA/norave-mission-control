@@ -92,6 +92,11 @@ var (
 	customerNameDetail = emailDetail{Name: "customer_name", Label: "Customer name", Sample: "Harpreet Kaur"}
 	ticketNumberDetail = emailDetail{Name: "ticket_number", Label: "Ticket number", Sample: "T-1001"}
 	returnNumberDetail = emailDetail{Name: "return_number", Label: "Request number", Sample: "R-1001"}
+	refuseReasonDetail = emailDetail{Name: "reason", Label: "Why it was not accepted", Sample: "The photos show the piece has been worn, so it cannot be exchanged."}
+	// The return pickup (5b3): who collects it, when, and its tracking number.
+	pickupCourierDetail  = emailDetail{Name: "courier", Label: "Courier", Sample: "Delhivery"}
+	pickupWhenDetail     = emailDetail{Name: "pickup_when", Label: "When it is collected", Sample: "on Friday, 11 Dec"}
+	pickupTrackingDetail = emailDetail{Name: "pickup_tracking", Label: "Pickup tracking number", Sample: "1490811234567"}
 )
 
 var orderEmailKinds = []emailKind{
@@ -171,6 +176,20 @@ var orderEmailKinds = []emailKind{
 		Subject: "We have your request for order {order_number}",
 		Body:    "We have your request.\n\nYour request number is {return_number}. Our team looks at it within 48 hours and tells you the next step, by email and on your order page.",
 		Details: []emailDetail{orderNumberDetail, customerNameDetail, returnNumberDetail},
+	},
+	{
+		Key: "order_return_refused", Title: "Return or exchange not accepted email",
+		When:    "Sent when the team refuses a return or exchange in Orders, with the reason they wrote. Any size held for an exchange goes back on sale. The store sets the first paragraph as the email's title.",
+		Subject: "About your request for order {order_number}",
+		Body:    "We have looked at your request {return_number}.\n\n{reason}\n\nYour order stays as it is. If you would like to talk it through, choose Help with this order on your order page.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail, returnNumberDetail, refuseReasonDetail},
+	},
+	{
+		Key: "order_return_pickup", Title: "Return pickup booked email",
+		When:    "Sent when the team books the pickup of an approved return or exchange in Orders, with Shiprocket or by hand: who collects it, when and its tracking number. A new pickup day later sends nothing. The store sets the first paragraph as the email's title.",
+		Subject: "Your pickup for order {order_number} is booked",
+		Body:    "Your pickup is booked.\n\n{courier} comes for request {return_number} {pickup_when}. Its tracking number is {pickup_tracking}.\n\nPlease keep the piece ready in its box, with its tags.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail, returnNumberDetail, pickupCourierDetail, pickupWhenDetail, pickupTrackingDetail},
 	},
 	{
 		Key: "order_shipped", Title: "On its way email",
