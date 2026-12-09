@@ -195,6 +195,8 @@ func (s *Service) askReturnPickup(ctx context.Context, c *shiprocket.Client, req
 }
 
 // AskReturnPickupAgain asks Shiprocket again for a booked return's pickup; the store hears the day it gives.
+// shortcut: no claim, so two taps at once ask Shiprocket twice (the second hears "already" and is harmless); add a
+// claim like BookReturnPickup's if asking twice ever costs or confuses.
 func (s *Service) AskReturnPickupAgain(ctx context.Context, a Actor, id, number string) (ReturnPickup, error) {
 	r, number, err := s.returnForPickup(ctx, id, number)
 	if err != nil {
@@ -219,7 +221,7 @@ func (s *Service) AskReturnPickupAgain(ctx context.Context, a Actor, id, number 
 	order := v(r.OrderNumber)
 	if err := audit.Record(ctx, s.q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionReturnPickupAsked, Entity: "order", EntityID: id,
 		After: map[string]any{"number": order, "return": number, "pickup_on": out.PickupOn, "failed": out.PickupError != ""}}); err != nil {
-		return out, err
+		slog.ErrorContext(ctx, "Return pickup asked again but its audit row was not written", "return", number, "error", err)
 	}
 	if out.PickupError != "" {
 		return out, problem(http.StatusUnprocessableEntity, "PICKUP_FAILED", out.PickupError)
