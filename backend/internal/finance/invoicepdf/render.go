@@ -35,10 +35,11 @@ const (
 var fontsByFamily = map[string]string{
 	sans: "fonts/Inter-Regular.ttf", sansBold: "fonts/Inter-SemiBold.ttf",
 	serif: "fonts/Gelasio-Regular.ttf", serifBold: "fonts/Gelasio-SemiBold.ttf",
+	display: "fonts/CormorantGaramond-Medium.ttf",
 }
 
 // fontOrder fixes the order the fonts are added in, so the bytes never depend on map order.
-var fontOrder = []string{sans, sansBold, serif, serifBold}
+var fontOrder = []string{sans, sansBold, serif, serifBold, display}
 
 var ist = time.FixedZone("IST", 5*3600+1800)
 
@@ -152,9 +153,9 @@ func (p *page) font(family string, size, spacing float64, t tone) {
 	p.fail(p.pdf.SetCharSpacing(spacing))
 	p.size = size
 	if t == muted {
-		p.pdf.SetTextColor(0x6b, 0x6b, 0x6b)
+		p.textColor(mutedRGB)
 	} else {
-		p.pdf.SetTextColor(0, 0, 0)
+		p.textColor(inkRGB)
 	}
 }
 
@@ -204,9 +205,9 @@ func (p *page) block(x, y, w float64, s string, align int) float64 {
 func (p *page) rule(y, width float64, light bool) {
 	p.pdf.SetLineWidth(width)
 	if light {
-		p.pdf.SetStrokeColor(0xc8, 0xc8, 0xc8)
+		p.strokeColor(hairRGB)
 	} else {
-		p.pdf.SetStrokeColor(0, 0, 0)
+		p.strokeColor(inkRGB)
 	}
 	p.pdf.Line(margin, y, pageW-margin, y)
 }
@@ -250,7 +251,7 @@ func (p *page) spaced(x, y, w float64, s string, spacing float64, align int) {
 
 // diamond draws the brand's solid diamond centred on (cx, cy), r from the centre to each point.
 func (p *page) diamond(cx, cy, r float64) {
-	p.pdf.SetFillColor(0, 0, 0)
+	p.fillColor(inkRGB)
 	p.pdf.Polygon([]gopdf.Point{{X: cx, Y: cy - r}, {X: cx + r, Y: cy}, {X: cx, Y: cy + r}, {X: cx - r, Y: cy}}, "F")
 }
 
@@ -287,8 +288,8 @@ func (p *page) header() {
 func (p *page) facts() {
 	const factsW = 220.0
 	y := p.y
-	p.font(serif, 17, 0.3, ink)
-	p.text(margin, y, contentW-factsW, p.title(), gopdf.Left)
+	p.font(display, 22, 0, ink)
+	p.text(margin, y-3, contentW-factsW, p.title(), gopdf.Left)
 	copy := "Original for recipient"
 	if p.d.Specimen {
 		copy = "A specimen for a test order, outside the invoice series"
@@ -489,7 +490,7 @@ func (p *page) totals() {
 	wordsW := contentW - boxW - 40
 	p.font(serif, 9.5, 0, ink)
 	words := p.wrap(p.d.Words, wordsW)
-	h := max(14+float64(len(words))*p.lead(), float64(len(rows))*14+36) + 14
+	h := max(14+float64(len(words))*p.lead(), float64(len(rows))*14+40) + 14
 	p.room(h)
 	y := p.y
 	p.label(margin, y, wordsW, "Amount in words", gopdf.Left)
@@ -505,12 +506,13 @@ func (p *page) totals() {
 		p.text(x+boxW/2, y, boxW/2, r[1], gopdf.Right)
 		y += 14
 	}
-	y += 4
+	y += 6
+	// The total sits under one thin ink line across its column: no box, no fill.
 	p.pdf.SetLineWidth(0.6)
-	p.pdf.SetStrokeColor(0, 0, 0)
+	p.strokeColor(inkRGB)
 	p.pdf.Line(x, y, pageW-margin, y)
-	y += 9
-	p.label(x, y+5, boxW/2, totalLabel(p.d), gopdf.Left)
+	y += 10
+	p.label(x, y+6, boxW/2, totalLabel(p.d), gopdf.Left)
 	p.font(serif, 16, 0, ink)
 	p.text(x+boxW/2, y, boxW/2, catalog.FormatRupees(t.TotalPaise), gopdf.Right)
 	p.y += h + 6
@@ -624,7 +626,7 @@ func (p *page) footer() {
 	p.signature(x, p.y+12, sigW, 52)
 	ly := p.y + 12 + 52 + 4
 	p.pdf.SetLineWidth(0.5)
-	p.pdf.SetStrokeColor(0, 0, 0)
+	p.strokeColor(inkRGB)
 	p.pdf.Line(x+20, ly, x+sigW-20, ly)
 	p.font(sans, 8, 0, ink)
 	p.text(x, ly+4, sigW, firstOf(s.SignatoryName, "Authorised signatory"), gopdf.Center)

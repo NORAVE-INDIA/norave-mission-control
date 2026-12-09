@@ -1602,6 +1602,7 @@ WHERE ($1::text IS NULL
        OR (o.status = $1::text AND (h.order_id IS NULL OR $1::text NOT IN ('paid', 'packed'))
            AND (cr.order_id IS NULL OR $1::text <> 'paid')))
   AND ($2::text IS NULL OR o.number ILIKE '%' || $2::text || '%'
+       OR o.awb ILIKE '%' || $2::text || '%'
        OR ($3::bool AND (o.email::text ILIKE '%' || $2::text || '%'
                                         OR o.ship_name ILIKE '%' || $2::text || '%')))
 ORDER BY CASE WHEN $1::text = 'paid' THEN d.leave_by END ASC NULLS LAST,
@@ -1652,7 +1653,8 @@ type OrdersListRow struct {
 
 // Orders (S9a-3). The store writes commerce.orders and everything under it; Mission Control reads them here. The
 // address copy and phone are read only for people with orders.view_contact, the service leaves them out otherwise.
-// One page of orders, newest first. status is optional (NULL means all); q matches the order number, and the email
+// One page of orders, newest first. status is optional (NULL means all); q matches the order number or its tracking
+// number (5a5), and the email
 // or the name on the order only when contact is true (people who may see them), so a search never reveals them.
 // is back with us), and whether that reached the line in Sales, Delivery: the same rule as the tile and the dot.
 // A hold counts only while the order has not left us (13b-2a).

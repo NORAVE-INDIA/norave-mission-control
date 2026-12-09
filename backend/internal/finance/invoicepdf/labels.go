@@ -104,13 +104,13 @@ func RenderLabels(labels []PieceLabel, sheet, brand string, test bool) ([]byte, 
 func (p *page) cuts(x0, y0 float64, cols, rows int, marks bool) {
 	p.pdf.SetLineWidth(0.4)
 	if !marks {
-		p.pdf.SetStrokeColor(0xc8, 0xc8, 0xc8)
+		p.strokeColor(hairRGB)
 		p.pdf.SetLineType("dashed")
 		p.pdf.Line(x0+6, y0+labelH, x0+labelW-6, y0+labelH)
 		p.pdf.SetLineType("")
 		return
 	}
-	p.pdf.SetStrokeColor(0, 0, 0)
+	p.strokeColor(inkRGB)
 	const gap, mark, edge = 3.0, 8.0, 5.0 // edge keeps the row marks 5 to 8 mm in from the paper, where printers print
 	x1, y1 := x0+float64(cols)*labelW, y0+float64(rows)*labelH
 	for c := 0; c <= cols; c++ {
@@ -130,7 +130,7 @@ func (p *page) cuts(x0, y0 float64, cols, rows int, marks bool) {
 // hair is a hairline across one label.
 func (p *page) hair(x, y, w float64) {
 	p.pdf.SetLineWidth(0.4)
-	p.pdf.SetStrokeColor(0xc8, 0xc8, 0xc8)
+	p.strokeColor(hairRGB)
 	p.pdf.Line(x, y, x+w, y)
 }
 

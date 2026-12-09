@@ -28,14 +28,16 @@ ORDER BY (b.code = sqlc.arg(q)::text) DESC NULLS LAST, v.sku
 LIMIT sqlc.arg(lim)::int;
 
 -- name: SearchOrders :many
--- By number for everyone who sees orders; by the shopper's name or email only with contact (orders.view_contact).
+-- By number or tracking number (5a5) for everyone who sees orders; by the shopper's name or email only with contact
+-- (orders.view_contact).
 SELECT o.id::text AS id, o.number, o.status, o.total_paise, o.created_at,
        CASE WHEN sqlc.arg(contact)::bool THEN COALESCE(o.ship_name, '') ELSE '' END::text AS shopper,
-       greatest(word_similarity(sqlc.arg(q)::text, o.number),
+       greatest(word_similarity(sqlc.arg(q)::text, o.number), word_similarity(sqlc.arg(q)::text, COALESCE(o.awb, '')),
                 CASE WHEN sqlc.arg(contact)::bool THEN word_similarity(sqlc.arg(q)::text, COALESCE(o.ship_name, '')) ELSE 0 END)::float8 AS score
 FROM commerce.orders o
 WHERE o.status <> 'pending_payment'
   AND (o.number ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+       OR o.awb ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
        OR (sqlc.arg(contact)::bool AND (o.email::text ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
                                         OR word_similarity(sqlc.arg(q)::text, COALESCE(o.ship_name, '')) >= 0.5)))
 ORDER BY score DESC, o.created_at DESC

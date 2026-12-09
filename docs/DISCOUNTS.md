@@ -19,3 +19,16 @@ The first time a switched on code is kept for someone, Mission Control emails th
 - **What the team sees:** a note on the Discounts page, "HARPREET10 is emailed to Harpreet Kaur at h***@gmail.com", or "HARPREET10 is saved, but the email to Harpreet Kaur did not go. Let them know yourself." It stays until closed. The save answer carries `emailed_to` (masked) or `email_problem`; MCP's `save_discount` passes them on.
 - **Records:** a sent email is in the audit log as `discount_code.emailed` with the masked address; the log line never holds the full address.
 - **On this computer:** the email goes through the development Vault's Gmail or Resend. If those keys were saved under another master key, it does not go and the note says so; save the Gmail app password again in Integrations to fix it.
+
+## Who it is for, first (9 Dec 2026)
+
+New code asks **Who is it for?** before anything else: Anyone, One shopper (found in People) or Many people, one code each (a batch). The questions after it follow that answer, so a code for one shopper never asks for a limit in all or a shopper again, and its story starts as "A code for {first name}".
+
+## Code by product (9 Dec 2026)
+
+Discounts, **Code by product** (`/discounts/by-product`, owners and admins) shows every product as a card. A tap puts it on the code with its own saving, a percent off or rupees off each piece (owner: per piece), and one code carries them all, for example 10% off a hat and ₹300 off each belt. The panel beside it holds who it is for, the code, each product's new price and what one of each saves.
+
+- **Stored as** `applies_to = 'each'`, each row of `catalog.discount_code_targets` with its own `kind` and `value` (basis points or paise, migration 00104). The code's own kind and value are the first product's, so an older reader still sees a valid code.
+- **Opening a made one:** the code's sheet lists each product's saving and links to **Change on the product board** (`?code=`), where the savings are changed.
+- **Rules:** every product needs a saving; a product (or size) is on the code once; a piece never costs less than ₹1 on the store. MCP's `save_discount` takes `applies_to: each` with a kind and value on every target.
+- **Release order:** the store goes first. An older store reads only the code's own saving and would give the first product's saving to all of them.

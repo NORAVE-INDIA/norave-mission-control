@@ -1,13 +1,14 @@
 "use client";
 
-import { BadgePercent, Plus, Ticket, Users, X } from "lucide-react";
+import { BadgePercent, LayoutGrid, Plus, Ticket, Users, X } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { EmptyState } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
 import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
@@ -155,6 +156,12 @@ export function DiscountsView() {
                 <Plus aria-hidden strokeWidth={1.5} />
                 New code
               </Button>
+            ) : null}
+            {editable ? (
+              <Link href="/discounts/by-product" className={buttonVariants({ variant: "outline", className: "h-11 gap-2 sm:h-9" })}>
+                  <LayoutGrid aria-hidden strokeWidth={1.5} />
+                  Code by product
+                </Link>
             ) : null}
           </div>
         }

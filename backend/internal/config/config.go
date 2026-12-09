@@ -52,6 +52,9 @@ type Config struct {
 	// DevGroqKey (GROQ_API_KEY) is the AI writing key for a local run only. Staging and production read the key from
 	// Integrations alone, so a stray environment value never becomes the live key (Phase 2, SEO plan 3c).
 	DevGroqKey string
+	// DevShiprocketBase (SHIPROCKET_BASE) points a local run at the stand-in Shiprocket (cmd/devshiprocket), so
+	// booking is walked without spending the wallet (Phase 5a). Read only in development; elsewhere it is Shiprocket.
+	DevShiprocketBase string
 	// LooseSignInLimits gives local and staging 100 sign in tries instead of 10 (owner
 	// decision 2026-11-12). Always false in production.
 	LooseSignInLimits bool
@@ -298,6 +301,7 @@ func (c *Config) loadAuth(getenv func(string) string) []error {
 
 	if c.IsDev() {
 		c.DevGroqKey = strings.TrimSpace(getenv("GROQ_API_KEY"))
+		c.DevShiprocketBase = strings.TrimSpace(getenv("SHIPROCKET_BASE"))
 	}
 
 	c.SessionSecret = strings.TrimSpace(getenv("SESSION_SECRET"))

@@ -97,19 +97,8 @@ func (s *Service) ShiprocketFile(ctx context.Context, a Actor, list string) (nam
 			found[r.ID] = true
 			numbers = append(numbers, number)
 		}
-		if v(r.Status) != "packed" {
-			return "", nil, problem(http.StatusConflict, "NOT_PACKED", number+" is not waiting in Packed. Leave it out.")
-		}
-		// A test order never goes to the courier: uploading it would book a pickup for nothing.
-		if v(r.IsTest) {
-			return "", nil, problem(http.StatusConflict, "TEST_ORDER", number+" is a test order and never goes to Shiprocket. Leave it out.")
-		}
-		if mobile(r.ShipPhone) == "" || strings.TrimSpace(r.ShipName) == "" || strings.TrimSpace(r.ShipLine1) == "" || strings.TrimSpace(r.ShipCity) == "" ||
-			gst.StateName(r.ShipStateCode) == "" || len(digits(r.ShipPincode)) != 6 {
-			return "", nil, problem(http.StatusConflict, "ADDRESS_INCOMPLETE", number+"'s delivery address or phone is incomplete. Put it right on its page first.")
-		}
-		if r.WeightG == nil || r.LengthCm == nil || r.WidthCm == nil || r.HeightCm == nil || v(r.WeightG) <= 0 {
-			return "", nil, problem(http.StatusConflict, "NO_BOX", number+" was packed without its box. Record the box on its page first: Shiprocket needs the weight.")
+		if err := readyForShiprocket(r, " Leave it out."); err != nil {
+			return "", nil, err
 		}
 		out = append(out, shiprocketRow(r))
 	}
@@ -126,6 +115,27 @@ func (s *Service) ShiprocketFile(ctx context.Context, a Actor, list string) (nam
 		return "", nil, err
 	}
 	return fmt.Sprintf("Shiprocket-%d-orders.csv", len(ids)), buf.Bytes(), nil
+}
+
+// readyForShiprocket refuses, by the order's number, an order Shiprocket cannot take: not waiting in Packed, a test
+// order (it would book a pickup for nothing), an incomplete address or phone, or no box to weigh. leave is said after
+// the first two (the bulk file asks to leave the order out).
+func readyForShiprocket(r dbq.ShiprocketLinesRow, leave string) error {
+	number := v(r.Number)
+	if v(r.Status) != "packed" {
+		return problem(http.StatusConflict, "NOT_PACKED", number+" is not waiting in Packed."+leave)
+	}
+	if v(r.IsTest) {
+		return problem(http.StatusConflict, "TEST_ORDER", number+" is a test order and never goes to Shiprocket."+leave)
+	}
+	if mobile(r.ShipPhone) == "" || strings.TrimSpace(r.ShipName) == "" || strings.TrimSpace(r.ShipLine1) == "" || strings.TrimSpace(r.ShipCity) == "" ||
+		gst.StateName(r.ShipStateCode) == "" || len(digits(r.ShipPincode)) != 6 {
+		return problem(http.StatusConflict, "ADDRESS_INCOMPLETE", number+"'s delivery address or phone is incomplete. Put it right on its page first.")
+	}
+	if r.WeightG == nil || r.LengthCm == nil || r.WidthCm == nil || r.HeightCm == nil || v(r.WeightG) <= 0 {
+		return problem(http.StatusConflict, "NO_BOX", number+" was packed without its box. Record the box on its page first: Shiprocket needs the weight.")
+	}
+	return nil
 }
 
 // shiprocketRow is one line of an order as Shiprocket's columns want it.

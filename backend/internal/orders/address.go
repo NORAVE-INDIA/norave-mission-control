@@ -150,5 +150,6 @@ func (s *Service) ChangeAddress(ctx context.Context, a Actor, id string, in Addr
 	}
 	s.sendNow(ctx, notice)
 	slog.InfoContext(ctx, fmt.Sprintf("Address of order %s changed by %s", v(o.Number), a.Name))
+	s.recheckAddress(ctx, id) // the address check before dispatch (5a1), at once rather than at the next run
 	return Moved{Status: "paid", Version: int(version)}, nil
 }

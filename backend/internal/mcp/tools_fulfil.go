@@ -34,6 +34,17 @@ type orderHead struct {
 	} `json:"hold"`
 	CameBack       *struct{}      `json:"came_back"`
 	CancelRequests []cancelAskRow `json:"cancel_requests"`
+	// AddressCheck is what the address check before dispatch found (5a1); nil when nothing.
+	AddressCheck *struct {
+		Problems []string `json:"problems"`
+		FineAt   *string  `json:"fine_at"`
+	} `json:"address_check"`
+	// Booking is the Shiprocket booking (5a2); nil when none.
+	Booking *struct {
+		Courier     string `json:"courier"`
+		PickupError string `json:"pickup_error"`
+		Cancellable bool   `json:"cancellable"`
+	} `json:"booking"`
 }
 
 type cancelAskRow struct {

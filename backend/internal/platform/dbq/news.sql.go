@@ -62,6 +62,62 @@ func (q *Queries) MarkNewsSeen(ctx context.Context, arg MarkNewsSeenParams) erro
 	return err
 }
 
+const newsAddressChecks = `-- name: NewsAddressChecks :many
+SELECT (o.id::text || '-' || left(c.address_key, 8))::text AS item_key, o.id::text AS row_id, o.number::text AS number,
+       c.checked_at::timestamptz AS at
+FROM ops.order_address_checks c
+JOIN commerce.orders o ON o.id = c.order_id
+WHERE cardinality(c.problems) > 0 AND c.fine_at IS NULL AND o.status IN ('paid', 'packed')
+  AND c.address_key = ops.address_key(o.ship_phone, o.ship_line1, o.ship_line2, o.ship_landmark, o.ship_city, o.ship_state_code, o.ship_pincode)
+  AND c.checked_at >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'address_check'
+                    AND s.item_key = o.id::text || '-' || left(c.address_key, 8))
+ORDER BY c.checked_at DESC
+LIMIT 100
+`
+
+type NewsAddressChecksParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsAddressChecksRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Number  string    `json:"number"`
+	At      time.Time `json:"at"`
+}
+
+// Address needs a look before dispatch (Phase 5a1): a paid or packed order whose check of its current address found
+// something nobody marked right. Keyed by the order and the address checked, so a changed address flagged again is news.
+func (q *Queries) NewsAddressChecks(ctx context.Context, arg NewsAddressChecksParams) ([]NewsAddressChecksRow, error) {
+	rows, err := q.db.Query(ctx, newsAddressChecks, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsAddressChecksRow{}
+	for rows.Next() {
+		var i NewsAddressChecksRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsAmazonDifferences = `-- name: NewsAmazonDifferences :many
 WITH d AS (
   SELECT DISTINCT md5(c.id::text || i.product_id::text) AS item_key, i.product_id, c.created_at
@@ -1150,6 +1206,59 @@ func (q *Queries) NewsPeopleForgotten(ctx context.Context, arg NewsPeopleForgott
 			&i.ItemKey,
 			&i.RowID,
 			&i.Outcome,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsPickupsFailed = `-- name: NewsPickupsFailed :many
+SELECT (b.order_id::text || '-' || extract(epoch FROM b.pickup_asked_at)::bigint::text)::text AS item_key, o.id::text AS row_id,
+       o.number::text AS number, b.pickup_asked_at::timestamptz AS at
+FROM ops.order_bookings b JOIN commerce.orders o ON o.id = b.order_id
+WHERE b.pickup_error IS NOT NULL AND o.status = 'shipped' AND b.pickup_asked_at >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'pickup_failed'
+                    AND s.item_key = b.order_id::text || '-' || extract(epoch FROM b.pickup_asked_at)::bigint::text)
+ORDER BY b.pickup_asked_at DESC
+LIMIT 100
+`
+
+type NewsPickupsFailedParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsPickupsFailedRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Number  string    `json:"number"`
+	At      time.Time `json:"at"`
+}
+
+// A pickup Shiprocket did not book (Phase 5a2), until a later ask works. Keyed by the ask, so a failure again after one
+// was seen is news again.
+func (q *Queries) NewsPickupsFailed(ctx context.Context, arg NewsPickupsFailedParams) ([]NewsPickupsFailedRow, error) {
+	rows, err := q.db.Query(ctx, newsPickupsFailed, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsPickupsFailedRow{}
+	for rows.Next() {
+		var i NewsPickupsFailedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
 			&i.At,
 		); err != nil {
 			return nil, err

@@ -26,6 +26,8 @@ The registry is `kinds` in `backend/internal/news/news.go` (the kinds worked out
 | `parcel_problem` | The courier says a parcel needs a look | Orders, `parcel` | orders.view | Loud |
 | `parcel_long` | A parcel on its way past the Long on the road line in Sales, Delivery | Orders, `parcel` | orders.view | Loud |
 | `parcel_back` | A parcel someone else marked as come back to us, waiting to be sent again or refunded | Orders, `parcel` | orders.view | Loud |
+| `address_check` | The address check before dispatch (Phase 5a1) found something on a paid or packed order's current address (no courier reaches the pin code, no house number, very short, a made up phone) and nobody said "It is right"; keyed by the order and the address checked, so a changed address flagged again is news again | Orders, `address` (the Delivery part) | orders.fulfil (owners, admins, operations: the people who can put it right) | Loud |
+| `pickup_failed` | A Shiprocket booking (Phase 5a2) whose pickup Shiprocket did not book, on a dispatched order, until a later ask works; keyed by the order and the time of the ask, so failing again after it was seen is news again | Orders, `parcel` (Pack and dispatch) | orders.fulfil (owners, admins, operations: the people who can ask again) | Loud |
 | `stock_low` | A size falls to its low stock line, or sells out | Products, `sizes` | catalog.view | |
 | `batch_milestone` | A batch goes ahead, or is fully reserved | Batches, `reservations` | batches.view | |
 | `batch_clock` | A batch's dispatch clock turns red (3 days) | Batches, `reservations` | batches.view | Loud |

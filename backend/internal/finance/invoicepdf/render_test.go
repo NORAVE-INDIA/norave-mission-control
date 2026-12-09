@@ -155,7 +155,7 @@ func TestRenderRefusesAnIncompleteInvoice(t *testing.T) {
 	}
 }
 
-func TestFontsCarryTheRupeeSign(t *testing.T) {
+func TestFontsCarryWhatTheyPrint(t *testing.T) {
 	var buf sfnt.Buffer
 	for fam, path := range fontsByFamily {
 		data, err := fontFiles.ReadFile(path)
@@ -166,7 +166,12 @@ func TestFontsCarryTheRupeeSign(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", fam, err)
 		}
-		for _, r := range "₹0123456789,.·É" { // É: the brand is NORAVÉ
+		// The headline face prints only a paper's title, never an amount: it must carry those.
+		need := "₹0123456789,.·É" // É: the brand is NORAVÉ
+		if fam == display {
+			need = titleOf(Doc{Specimen: true}) + subjectOf(Doc{}) + subjectOf(Doc{Credit: &Credit{}})
+		}
+		for _, r := range need {
 			if g, err := f.GlyphIndex(&buf, r); err != nil || g == 0 {
 				t.Errorf("%s has no %q", fam, r)
 			}

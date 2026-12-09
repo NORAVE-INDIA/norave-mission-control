@@ -340,11 +340,12 @@ func (q *Queries) SearchInvoices(ctx context.Context, arg SearchInvoicesParams) 
 const searchOrders = `-- name: SearchOrders :many
 SELECT o.id::text AS id, o.number, o.status, o.total_paise, o.created_at,
        CASE WHEN $1::bool THEN COALESCE(o.ship_name, '') ELSE '' END::text AS shopper,
-       greatest(word_similarity($2::text, o.number),
+       greatest(word_similarity($2::text, o.number), word_similarity($2::text, COALESCE(o.awb, '')),
                 CASE WHEN $1::bool THEN word_similarity($2::text, COALESCE(o.ship_name, '')) ELSE 0 END)::float8 AS score
 FROM commerce.orders o
 WHERE o.status <> 'pending_payment'
   AND (o.number ILIKE '%' || $3::text || '%' ESCAPE '\'
+       OR o.awb ILIKE '%' || $3::text || '%' ESCAPE '\'
        OR ($1::bool AND (o.email::text ILIKE '%' || $3::text || '%' ESCAPE '\'
                                         OR word_similarity($2::text, COALESCE(o.ship_name, '')) >= 0.5)))
 ORDER BY score DESC, o.created_at DESC
@@ -368,7 +369,8 @@ type SearchOrdersRow struct {
 	Score      float64            `json:"score"`
 }
 
-// By number for everyone who sees orders; by the shopper's name or email only with contact (orders.view_contact).
+// By number or tracking number (5a5) for everyone who sees orders; by the shopper's name or email only with contact
+// (orders.view_contact).
 func (q *Queries) SearchOrders(ctx context.Context, arg SearchOrdersParams) ([]SearchOrdersRow, error) {
 	rows, err := q.db.Query(ctx, searchOrders,
 		arg.Contact,
