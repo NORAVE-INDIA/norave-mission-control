@@ -27,7 +27,7 @@ const DETAIL_LABEL: Record<string, string> = Object.fromEntries(BATCH_DETAILS.ma
 
 /** A subject as the team reads it: each detail the store fills in shows by its name, like the editor's chips. */
 function SubjectLine({ text }: { text: string }) {
-  return text.split(/(\{first_name\}|\{product\}|\{batch\})/).map((part, i) =>
+  return text.split(/(\{[a-z_]+\})/).map((part, i) =>
     DETAIL_LABEL[part] ? (
       <span key={i} className="mx-0.5 inline-flex rounded-md border border-border px-1.5 text-xs font-normal text-muted-foreground">
         {DETAIL_LABEL[part]}
