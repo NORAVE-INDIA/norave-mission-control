@@ -93,7 +93,26 @@ type AlertOrder struct {
 	TotalPaise int64
 	PaidAt     time.Time
 	LeaveBy    string // YYYY-MM-DD, "" when unknown
-	Pieces     []string
+	Pieces     []AlertPiece
+	// The sums, the code and how it was paid, and who it goes to: the first name and the town only.
+	SubtotalPaise, ShippingPaise, DiscountPaise int64
+	Code, PayMethod, Shopper, City              string
+}
+
+// AlertPiece is one line of the order in the alert.
+type AlertPiece struct {
+	Name, Size, Colour string
+	Quantity           int
+	TotalPaise         int64
+	Batch              int
+	PieceNos           []int32
+	Image              string // the photo's public address, "" when it has none
+}
+
+// WithMediaBase sets the public address of product photos, so the new order alert shows each piece's photo.
+func (s *Service) WithMediaBase(base string) *Service {
+	s.mediaBase = base
+	return s
 }
 
 // SendAlerts emails every paid order not alerted yet to everyone whose switch is on, one email each. An order is
@@ -121,7 +140,9 @@ func (s *Service) SendAlerts(ctx context.Context, sender mail.Sender, from, base
 		if ctx.Err() != nil {
 			break // out of time: the rest wait for the next run
 		}
-		o := AlertOrder{ID: r.ID, Number: v(r.Number), Test: v(r.IsTest), TotalPaise: v(r.TotalPaise), PaidAt: r.PaidAt.Time, LeaveBy: r.LeaveBy}
+		o := AlertOrder{ID: r.ID, Number: v(r.Number), Test: v(r.IsTest), TotalPaise: v(r.TotalPaise), PaidAt: r.PaidAt.Time, LeaveBy: r.LeaveBy,
+			SubtotalPaise: v(r.SubtotalPaise), ShippingPaise: v(r.ShippingPaise), DiscountPaise: v(r.DiscountPaise),
+			Code: r.Code, PayMethod: r.PayMethod, Shopper: firstName(r.ShipName), City: r.ShipCity}
 		if n, err := s.q.ClaimOrderAlert(ctx, o.ID); err != nil || n == 0 {
 			if err != nil {
 				errs = append(errs, fmt.Errorf("claim the alert of %s: %w", o.Number, err))
@@ -135,7 +156,8 @@ func (s *Service) SendAlerts(ctx context.Context, sender mail.Sender, from, base
 			continue
 		}
 		for _, l := range lines {
-			o.Pieces = append(o.Pieces, alertPiece(l))
+			o.Pieces = append(o.Pieces, AlertPiece{Name: v(l.ProductName), Size: v(l.Size), Colour: v(l.Colour), Quantity: int(v(l.Quantity)),
+				TotalPaise: v(l.LineTotalPaise), Batch: int(l.BatchNumber), PieceNos: l.PieceNos, Image: catalog.ImageURL(s.mediaBase, l.ImageVariants, alertPhotoWidth)})
 		}
 		ok := 0
 		for _, p := range people {
@@ -171,59 +193,132 @@ func (s *Service) release(ctx context.Context, o AlertOrder) {
 	}
 }
 
-// alertPiece is one line of the order: "2 of Classic Leather Belt in size 32, Brown".
-func alertPiece(l dbq.OrderAlertLinesRow) string {
-	out := v(l.ProductName)
-	if size := v(l.Size); size != "" {
-		out += " in size " + size
+// alertPhotoWidth is the photo width asked for: twice the 64 the email shows, for sharp screens.
+const alertPhotoWidth = 160
+
+// alertSteps are the store's order page steps (store frontend ORDER_STEPS), so the team sees what the shopper sees.
+var alertSteps = [...]string{"Confirmed", "Packed", "On its way", "Delivered"}
+
+func firstName(name string) string {
+	if f := strings.Fields(name); len(f) > 0 {
+		return f[0]
 	}
-	if colour := v(l.Colour); colour != "" {
-		out += ", " + colour
-	}
-	if q := v(l.Quantity); q > 1 {
-		out = fmt.Sprintf("%d of %s", q, out)
-	}
-	return out
+	return ""
 }
 
-// AlertMessage is the email of one paid order to one person, without From and To. The amount comes only with money.
-func AlertMessage(o AlertOrder, name string, money bool, base string) mail.Message {
-	kind := "New order"
-	if o.Test {
-		kind = "Test order"
+func twoDigit(n int) string { return fmt.Sprintf("%02d", n) }
+
+// alertItem is one piece as the email shows it: "Size 32 · Brown · Qty 2", the pre-order batch and pieces, the amount
+// only with money.
+func alertItem(p AlertPiece, money bool) mail.Item {
+	about := []string{}
+	if p.Size != "" {
+		about = append(about, "Size "+p.Size)
 	}
-	title := "A new order is paid."
-	if o.Test {
-		title = "A test order is paid."
+	if p.Colour != "" {
+		about = append(about, p.Colour)
 	}
-	paid := o.Number + " was paid at " + o.PaidAt.In(alertZone).Format("3:04 PM") + " IST on " + o.PaidAt.In(alertZone).Format("2 Jan 2006")
+	about = append(about, fmt.Sprintf("Qty %d", max(p.Quantity, 1)))
+	details := []string{strings.Join(about, " · ")}
+	if p.Batch > 0 {
+		line := "Pre-order, Batch " + twoDigit(p.Batch)
+		if len(p.PieceNos) > 0 {
+			nums := make([]string, 0, len(p.PieceNos))
+			for _, n := range p.PieceNos {
+				nums = append(nums, twoDigit(int(n)))
+			}
+			word := "piece "
+			if len(nums) > 1 {
+				word = "pieces "
+			}
+			line += ", " + word + strings.Join(nums, ", ")
+		}
+		details = append(details, line)
+	}
+	it := mail.Item{Image: p.Image, Name: p.Name, Details: details}
 	if money {
-		paid += ", " + catalog.FormatRupees(o.TotalPaise)
+		it.Amount = catalog.FormatRupees(p.TotalPaise)
 	}
-	lines := []string{paid + "."}
-	if len(o.Pieces) > 0 {
-		lines = append(lines, "In it: "+strings.Join(o.Pieces, "; ")+".")
-	}
-	if d, err := time.Parse(time.DateOnly, o.LeaveBy); err == nil {
-		lines = append(lines, "It should leave us by "+d.Format("2 Jan 2006")+".")
-	}
+	return it
+}
+
+// AlertMessage is the email of one paid order to one person, without From and To: where the order is, as on the
+// store's order page, each piece with its photo, size and quantity, then the facts. Amounts only with money.
+func AlertMessage(o AlertOrder, name string, money bool, base string) mail.Message {
+	kind, title := "New order", "A new order is paid."
 	if o.Test {
-		lines = append(lines, "This is a test order: no real money was taken, and nothing needs to be sent.")
+		kind, title = "Test order", "A test order is paid."
 	}
-	if first := strings.Fields(name); len(first) > 0 {
-		title = strings.TrimSuffix(title, ".") + ", " + first[0] + "."
+	if first := firstName(name); first != "" {
+		title = strings.TrimSuffix(title, ".") + ", " + first + "."
+	}
+	paidAt := o.PaidAt.In(alertZone)
+	lead := o.Number + " was paid at " + paidAt.Format("3:04 PM") + " IST on " + paidAt.Format("2 Jan 2006")
+	if money {
+		lead += ", " + catalog.FormatRupees(o.TotalPaise)
 	}
 	b := mail.Branded{
 		Preheader: kind + " " + o.Number + " is paid.",
 		Title:     title,
-		Lines:     lines,
+		Lines:     []string{lead + "."},
+		Steps:     make([]mail.Step, len(alertSteps)),
 		Button:    "Open the order",
 		URL:       strings.TrimRight(base, "/") + "/orders?open=" + o.ID,
 		Footer:    "You get these emails because order alerts are on in Your account in Mission Control. Switch them off there at any time.",
 	}
-	html, err := b.HTML()
-	if err != nil {
+	for i, l := range alertSteps {
+		b.Steps[i].Label = l
+	}
+	b.Steps[0].When = paidAt.Format("2 Jan") // the time is in the line above; a short day fits a phone
+	leaveBy, err := time.Parse(time.DateOnly, o.LeaveBy)
+	if err == nil {
+		b.Steps[1].When = "By " + leaveBy.Format("2 Jan")
+	}
+	for _, p := range o.Pieces {
+		b.Items = append(b.Items, alertItem(p, money))
+	}
+	if money && len(o.Pieces) > 0 {
+		b.Totals = append(b.Totals, mail.Fact{Label: "Pieces", Value: catalog.FormatRupees(o.SubtotalPaise)})
+		if o.DiscountPaise > 0 {
+			label := "Discount"
+			if o.Code != "" {
+				label = "Code " + o.Code
+			}
+			b.Totals = append(b.Totals, mail.Fact{Label: label, Value: "−" + catalog.FormatRupees(o.DiscountPaise)})
+		}
+		delivery := "Free"
+		if o.ShippingPaise > 0 {
+			delivery = catalog.FormatRupees(o.ShippingPaise)
+		}
+		b.Totals = append(b.Totals, mail.Fact{Label: "Delivery", Value: delivery}, mail.Fact{Label: "Total paid", Value: catalog.FormatRupees(o.TotalPaise)})
+	}
+	b.Facts = append(b.Facts, mail.Fact{Label: "Order", Value: o.Number})
+	if m := exportMethod[o.PayMethod]; m != "" {
+		b.Facts = append(b.Facts, mail.Fact{Label: "Paid by", Value: m})
+	}
+	if who := strings.Join(nonBlank(o.Shopper, o.City), ", "); who != "" {
+		b.Facts = append(b.Facts, mail.Fact{Label: "Goes to", Value: who})
+	}
+	if err == nil {
+		b.Facts = append(b.Facts, mail.Fact{Label: "Leaves us by", Value: leaveBy.Format("2 Jan 2006")})
+	}
+	if o.Test {
+		b.Badge = "Test order"
+		b.Note = "This is a test order: no real money was taken, and nothing needs to be sent."
+	}
+	html, herr := b.HTML()
+	if herr != nil {
 		html = ""
 	}
 	return mail.Message{Subject: kind + " " + o.Number, Text: b.Text(), HTML: html}
+}
+
+func nonBlank(vals ...string) []string {
+	out := vals[:0:0]
+	for _, s := range vals {
+		if strings.TrimSpace(s) != "" {
+			out = append(out, strings.TrimSpace(s))
+		}
+	}
+	return out
 }

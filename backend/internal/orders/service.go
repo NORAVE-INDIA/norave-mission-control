@@ -51,6 +51,8 @@ type Service struct {
 	ship ShiprocketNow
 	// bookReal lets bookings go to the real Shiprocket, which costs money: production only (5a2).
 	bookReal bool
+	// mediaBase is the public address of product photos, for the new order alert; empty leaves the photos out.
+	mediaBase string
 }
 
 // NewService builds the service.
