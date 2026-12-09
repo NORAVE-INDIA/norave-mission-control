@@ -42,7 +42,8 @@ describe("booking together (5a3)", () => {
       />,
     );
     expect(screen.getByRole("heading")).toHaveTextContent("2 orders booked, 1 not booked");
-    expect(screen.getByRole("list", { name: "Not booked" })).toHaveTextContent("packed without its box");
+    // The reason names the order, so the number is said once and is the link.
+    expect(screen.getByRole("list", { name: "Not booked" })).toHaveTextContent(/^NRV-1002 was packed without its box\.$/);
     await userEvent.click(screen.getByRole("button", { name: "NRV-1002" }));
     expect(onOpen).toHaveBeenCalledWith("o2");
     expect(screen.getByText(/each shopper is emailed the tracking/)).toBeInTheDocument();

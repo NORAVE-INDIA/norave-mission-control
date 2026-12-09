@@ -173,11 +173,8 @@ export function BatchOutcome({ label, icon, title, refused, refusedLabel, number
       {refused.length > 0 ? (
         <ul aria-label={refusedLabel} className="mb-3 grid gap-1">
           {refused.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-baseline gap-x-2 text-sm">
-              <button type="button" className="font-medium text-foreground tabular-nums underline-offset-4 hover:underline" onClick={() => onOpen(r.id)}>
-                {number(r.id)}
-              </button>
-              <span className="text-muted-foreground">{r.message}</span>
+            <li key={r.id} className="text-sm text-muted-foreground">
+              <Named number={number(r.id)} message={r.message ?? ""} onOpen={() => onOpen(r.id)} />
             </li>
           ))}
         </ul>
@@ -188,6 +185,31 @@ export function BatchOutcome({ label, icon, title, refused, refusedLabel, number
         Done
       </Button>
     </section>
+  );
+}
+
+/** A refused order and why. The server's reason usually names the order, so its number there becomes the link and
+ * is said once; otherwise the link comes first. */
+function Named({ number, message, onOpen }: { number: string; message: string; onOpen: () => void }) {
+  const link = (
+    <button type="button" className="font-medium text-foreground tabular-nums underline-offset-4 hover:underline" onClick={onOpen}>
+      {number}
+    </button>
+  );
+  const at = message.indexOf(number);
+  if (at < 0) {
+    return (
+      <>
+        {link} {message}
+      </>
+    );
+  }
+  return (
+    <>
+      {message.slice(0, at)}
+      {link}
+      {message.slice(at + number.length)}
+    </>
   );
 }
 
