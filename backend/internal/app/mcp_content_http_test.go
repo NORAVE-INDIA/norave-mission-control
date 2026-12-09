@@ -75,8 +75,8 @@ func TestMCPStoreContentHTTP(t *testing.T) {
 	}
 	declined := a.rpcCaps(a.access, "discard_site_draft", map[string]any{"requestState": state,
 		"inputResponses": map[string]any{"confirm": map[string]any{"action": "decline"}}})
-	if !strings.Contains(string(declined.body), "did not confirm") {
-		t.Fatalf("a decline changes nothing: %s", declined.body)
+	if !strings.Contains(string(declined.body), "confirm_key") || !strings.Contains(string(declined.body), "Nothing changed yet") {
+		t.Fatalf("a decline changes nothing and asks in the conversation: %s", declined.body)
 	}
 
 	// Look only: no change tool is listed, and the viewer has no change tools at all.
