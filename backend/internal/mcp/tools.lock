@@ -6,11 +6,14 @@ amazon_check: part
 analytics: view
 answer_complaint: action,id,text
 archive: id,kind,version
+ask_pickup_again: id
 assign_barcode: product_id
 batch_arrived: id,sizes,version
 batch_go_ahead: id,maker_name,version
 batch_new_date: dispatch_by,id,version
+book_shiprocket: courier_id,id,version
 campaign_image_prompt: id,version
+cancel_booking: id
 change_barcode: last4,reason,variant_id
 change_order_address: city,id,line1,name,phone,pincode,reason,state_code,version
 change_seller_details: changes
@@ -44,6 +47,7 @@ get_campaigns:
 get_collection: id
 get_complaints: 
 get_costs: product_id
+get_couriers: id
 get_delivery: 
 get_discounts: 
 get_expenses: 
