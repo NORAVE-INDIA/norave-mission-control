@@ -1,9 +1,12 @@
 -- Redeem codes (Phase 7, step 7a): made, changed and switched off by owners and admins; never deleted.
 
 -- name: ListDiscountCodes :many
--- Every code, those on first, newest first, with how many products and sizes a chosen code covers.
-SELECT c.*, (SELECT count(*) FROM catalog.discount_code_targets t WHERE t.code_id = c.id)::int AS targets
+-- Every code, those on first, newest first, with how many products and sizes a chosen code covers, and the shopper a
+-- code is kept for (named while they are still in People).
+SELECT c.*, (SELECT count(*) FROM catalog.discount_code_targets t WHERE t.code_id = c.id)::int AS targets,
+       COALESCE(p.full_name, '')::text AS for_name, COALESCE(p.email::text, '')::text AS for_email
 FROM catalog.discount_codes c
+LEFT JOIN commerce.customers p ON p.id = c.for_customer_id AND p.anonymised_at IS NULL
 ORDER BY c.active DESC, c.created_at DESC;
 
 -- name: GetDiscountCode :one
@@ -19,10 +22,10 @@ SELECT (EXISTS (SELECT 1 FROM catalog.discount_codes WHERE code = sqlc.arg(code)
 
 -- name: InsertDiscountCode :one
 INSERT INTO catalog.discount_codes (code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at,
-  first_order_only, creator, note, batch_size, created_by_name, updated_by_name)
+  first_order_only, creator, note, batch_size, for_customer_id, created_by_name, updated_by_name)
 VALUES (sqlc.arg(code), sqlc.arg(kind), sqlc.arg(value), sqlc.arg(applies_to), sqlc.arg(min_order_paise), sqlc.narg(max_uses),
   sqlc.arg(max_per_person), sqlc.narg(starts_at), sqlc.narg(ends_at), sqlc.arg(first_order_only), sqlc.narg(creator), sqlc.arg(note),
-  sqlc.narg(batch_size), sqlc.arg(by_name), sqlc.arg(by_name))
+  sqlc.narg(batch_size), sqlc.narg(for_customer_id)::uuid, sqlc.arg(by_name), sqlc.arg(by_name))
 RETURNING *;
 
 -- name: UpdateDiscountCode :one
@@ -31,7 +34,7 @@ UPDATE catalog.discount_codes
 SET code = sqlc.arg(code), kind = sqlc.arg(kind), value = sqlc.arg(value), applies_to = sqlc.arg(applies_to),
     min_order_paise = sqlc.arg(min_order_paise), max_uses = sqlc.narg(max_uses), max_per_person = sqlc.arg(max_per_person),
     starts_at = sqlc.narg(starts_at), ends_at = sqlc.narg(ends_at), first_order_only = sqlc.arg(first_order_only),
-    creator = sqlc.narg(creator), note = sqlc.arg(note), updated_by_name = sqlc.arg(by_name), version = version + 1
+    creator = sqlc.narg(creator), note = sqlc.arg(note), for_customer_id = sqlc.narg(for_customer_id)::uuid, updated_by_name = sqlc.arg(by_name), version = version + 1
 WHERE id = sqlc.arg(id)::uuid AND version = sqlc.arg(version)
 RETURNING *;
 
@@ -121,3 +124,33 @@ ORDER BY b.code;
 -- One writer at a time for a code's text, for the rest of the transaction: a single code and a batch code live in two
 -- tables, so this is what keeps one text from being both (7e2).
 SELECT pg_advisory_xact_lock(hashtextextended('code-text:' || sqlc.arg(code)::text, 0));
+
+-- name: DiscountShopper :one
+-- The shopper a code is kept for, while they are still in People (not forgotten or anonymised).
+SELECT c.id::text AS id, COALESCE(c.full_name, '')::text AS full_name, c.email::text AS email
+FROM commerce.customers c
+WHERE c.id = sqlc.arg(id)::uuid AND c.anonymised_at IS NULL;
+
+-- name: DiscountShoppers :many
+-- Shoppers with an account to keep a code for, found by name, email, phone or an address they had an order sent to
+-- (street, city or pincode; their saved address book stays the store's own); the newest first. q is escaped for LIKE
+-- by the caller; digits is q's digits for phones.
+SELECT c.id::text AS id, COALESCE(c.full_name, '')::text AS full_name, c.email::text AS email, COALESCE(c.phone, '')::text AS phone,
+       COALESCE((SELECT o.ship_city || ', ' || o.ship_pincode FROM commerce.orders o
+                 WHERE o.customer_id = c.id AND o.ship_city IS NOT NULL ORDER BY o.created_at DESC LIMIT 1), '')::text AS place
+FROM commerce.customers c
+WHERE c.anonymised_at IS NULL AND c.signed_up_at IS NOT NULL
+  AND (sqlc.arg(q)::text = ''
+       OR c.email::text ILIKE '%' || sqlc.arg(q)::text || '%'
+       OR c.full_name ILIKE '%' || sqlc.arg(q)::text || '%'
+       OR (sqlc.arg(digits)::text <> '' AND c.phone LIKE '%' || sqlc.arg(digits)::text || '%')
+       OR EXISTS (SELECT 1 FROM commerce.orders o WHERE o.customer_id = c.id
+                  AND (o.ship_line1 ILIKE '%' || sqlc.arg(q)::text || '%' OR o.ship_line2 ILIKE '%' || sqlc.arg(q)::text || '%'
+                       OR o.ship_city ILIKE '%' || sqlc.arg(q)::text || '%' OR o.ship_pincode = sqlc.arg(q)::text
+                       OR o.ship_name ILIKE '%' || sqlc.arg(q)::text || '%')))
+ORDER BY c.signed_up_at DESC, c.id DESC
+LIMIT 20;
+
+-- name: DiscountOnCampaign :one
+-- A campaign carries this code in its emails and links (15h), so it cannot be kept for one shopper.
+SELECT EXISTS (SELECT 1 FROM content.campaigns WHERE discount_id = sqlc.arg(id)::uuid AND deleted_at IS NULL)::bool AS sent;

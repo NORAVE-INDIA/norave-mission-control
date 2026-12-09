@@ -22,6 +22,7 @@ import { codeState, codeUses, exampleLine } from "../lib/discount";
 import { type Draft, MAX, codeText, draftBody, draftOf, shown, whole } from "../lib/discount-draft";
 import { NewCodeQuestions } from "./new-code-questions";
 import { PickSizesDialog } from "./pick-sizes-dialog";
+import { ShopperField } from "./shopper-choices";
 
 const KINDS = [
   { value: "percent", label: "Percent off", icon: Percent },
@@ -209,6 +210,12 @@ function CodeForm({ code, open, onOpenChange, editable }: Props) {
           First order only
           <Switch checked={draft.first_order_only} onCheckedChange={(v) => set("first_order_only", v)} />
         </label>
+        {batch ? null : (
+          <ShopperField person={draft.for_person} error={fields.for_customer_id} onChange={(p) => {
+            if (fields.for_customer_id) save.reset();
+            setDraft((d) => ({ ...d, for_person: p }));
+          }} />
+        )}
         <FormField id="code-creator" label="Creator" error={fields.creator} hint="Whose code it is, so their sales are counted. Leave empty for the house.">
           <Input {...fieldProps("code-creator", fields.creator, true)} value={draft.creator} maxLength={60} onChange={(e) => set("creator", e.target.value)} className="h-11 sm:h-9" />
         </FormField>

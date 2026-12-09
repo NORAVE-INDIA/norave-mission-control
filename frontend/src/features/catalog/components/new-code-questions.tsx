@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Boxes, Check, IndianRupee, ListChecks, Pencil, Percent, Ticket, Tickets, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Boxes, Check, IndianRupee, ListChecks, Pencil, Percent, Sparkles, Ticket, Tickets, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRef, useState } from "react";
 
@@ -12,15 +12,19 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
 import { duration, ease } from "@/lib/motion";
 
-import { useSaveDiscountCode } from "../api/discounts";
+import { useCodeIdeas, useSaveDiscountCode } from "../api/discounts";
 import { codeGives, exampleLine } from "../lib/discount";
 import { BLANK, type Draft, MAX, codeText, draftBody, rupees } from "../lib/discount-draft";
 import { CodeExtras, type Extra, OFF } from "./code-extras";
+import { CodeIdeaPicks, StoryQuestion } from "./code-ideas";
 import { PickSizesDialog } from "./pick-sizes-dialog";
 
-/** The seven questions, always the same: the extras open under their own rows on "Anything else?" (owner, 9 Dec 2026). */
-type Step = "gives" | "amount" | "make" | "code" | "covers" | "extras" | "check";
-const STEPS: readonly Step[] = ["gives", "amount", "make", "code", "covers", "extras", "check"];
+/**
+ * The eight questions, always the same: after the first three, what the code is for, so the AI can suggest codes
+ * (owner, 9 Dec 2026); the extras open under their own rows on "Anything else?".
+ */
+type Step = "gives" | "amount" | "make" | "story" | "code" | "covers" | "extras" | "check";
+const STEPS: readonly Step[] = ["gives", "amount", "make", "story", "code", "covers", "extras", "check"];
 
 const KINDS: readonly Answer<Draft["kind"]>[] = [
   { value: "percent", label: "Percent off", hint: "A share off each piece it covers, like 10% off.", icon: Percent },
@@ -56,6 +60,10 @@ export function NewCodeQuestions({ open, onOpenChange }: Props) {
   const [dir, setDir] = useState(1);
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [picking, setPicking] = useState(false);
+  // What the code is for, and the answers the shown ideas were asked from, to tell when they no longer fit.
+  const [story, setStory] = useState("");
+  const [askedFor, setAskedFor] = useState("");
+  const ideas = useCodeIdeas();
   const save = useSaveDiscountCode();
   // A double tap sends one save; a moved question takes the focus to its heading once it is drawn.
   const saving = useRef(false);
@@ -92,6 +100,7 @@ export function NewCodeQuestions({ open, onOpenChange }: Props) {
     gives: true,
     amount: draft.value > 0,
     make: !batch || (draft.batch_size ?? 0) > 0,
+    story: story.trim() !== "",
     code: draft.code.trim() !== "",
     covers: draft.applies_to === "all" || draft.targets.length > 0,
     extras: true,
@@ -122,12 +131,22 @@ export function NewCodeQuestions({ open, onOpenChange }: Props) {
     });
   };
 
-  const next = () => {
-    if (last) return submit();
-    if (answered[step]) go(at + 1);
+  const ask = { kind: draft.kind, value: draft.value, batch_size: draft.batch_size, story: story.trim() };
+  const askKey = JSON.stringify(ask);
+  const suggest = () => {
+    if (ideas.isPending || !ask.story) return;
+    setAskedFor(askKey);
+    ideas.mutate(ask);
   };
 
-  const q = question(step, draft, batch);
+  const next = () => {
+    if (last) return submit();
+    if (!answered[step]) return;
+    if (step === "story") suggest();
+    go(at + 1);
+  };
+
+  const q = question(step, draft, batch, Boolean(ideas.data?.ideas.length) || ideas.isPending);
   const bodyOf = (s: Step): React.ReactNode => {
     switch (s) {
       case "gives":
@@ -145,8 +164,9 @@ export function NewCodeQuestions({ open, onOpenChange }: Props) {
           <div className="grid gap-5">
             <Answers label={q.title} answers={MAKES} picked={[batch ? "batch" : "one"]}
               onPick={(v) => {
-                setExtras((list) => (v === "batch" ? list.filter((x) => x !== "uses") : list));
-                picked("make", v === "batch" ? { batch_size: 50, max_uses: 1 } : { batch_size: null, max_uses: null });
+                // A batch has no limit in all and is never kept for one shopper: those extras go.
+                setExtras((list) => (v === "batch" ? list.filter((x) => x !== "uses" && x !== "person") : list));
+                picked("make", v === "batch" ? { batch_size: 50, max_uses: 1, for_person: null } : { batch_size: null, max_uses: null });
               }} />
             {batch ? (
               <div className="grid gap-2">
@@ -158,9 +178,20 @@ export function NewCodeQuestions({ open, onOpenChange }: Props) {
             ) : null}
           </div>
         );
+      case "story":
+        return (
+          <StoryQuestion label={q.title} story={story} onStory={setStory}
+            onSelf={() => {
+              ideas.reset();
+              go(STEPS.indexOf("code"));
+            }} />
+        );
       case "code":
         return (
           <div className="grid gap-2">
+            <CodeIdeaPicks label={q.title} ideas={ideas.data?.ideas} pending={ideas.isPending} error={ideas.error} stale={askedFor !== askKey} code={draft.code}
+              onPick={(c) => set({ code: codeText(c).slice(0, batch ? 15 : 24) })} onAgain={suggest} />
+            {ideas.data?.ideas.length || ideas.isPending ? <p className="pt-2 text-sm text-foreground">Or type your own</p> : null}
             <Input aria-label={q.title} aria-invalid={Boolean(fields.code) || undefined} value={draft.code} autoComplete="off" spellCheck={false} maxLength={batch ? 15 : 24}
               placeholder={batch ? "DIWALI" : "WELCOME10"} onChange={(e) => set({ code: codeText(e.target.value) })} className="h-12 font-mono text-base tracking-wide" />
             {fields.code ? <p role="alert" className="text-xs text-danger">{fields.code}</p> : null}
@@ -200,7 +231,7 @@ export function NewCodeQuestions({ open, onOpenChange }: Props) {
           </div>
         );
       case "extras":
-        return <CodeExtras label={q.title} draft={draft} batch={batch} extras={extras} fields={fields} onSet={setExtra} onRemove={removeExtra} />;
+        return <CodeExtras label={q.title} draft={draft} batch={batch} extras={extras} fields={fields} onSet={setExtra} onRemove={removeExtra} heard={ideas.data?.name ?? ""} />;
       case "check":
         return <Review draft={draft} batch={batch} fields={fields} example={example(draft.value)} onChange={(s) => go(STEPS.indexOf(s))} />;
     }
@@ -228,9 +259,9 @@ export function NewCodeQuestions({ open, onOpenChange }: Props) {
           <div className="flex items-center gap-3">
             {!answered[step] ? <p className="text-xs text-muted-foreground">{q.need}</p> : null}
             <Button type="submit" form={FORM} className="h-11 gap-2 px-4 sm:h-9" disabled={save.isPending || !answered[step]}>
-              {last ? <Check aria-hidden strokeWidth={1.75} /> : null}
-              {save.isPending ? "Saving" : last ? (batch ? "Make codes" : "Make code") : "Next"}
-              {last ? null : <ArrowRight aria-hidden strokeWidth={1.75} />}
+              {last ? <Check aria-hidden strokeWidth={1.75} /> : step === "story" ? <Sparkles aria-hidden strokeWidth={1.5} /> : null}
+              {save.isPending ? "Saving" : last ? (batch ? "Make codes" : "Make code") : step === "story" ? "Suggest codes" : "Next"}
+              {last || step === "story" ? null : <ArrowRight aria-hidden strokeWidth={1.75} />}
             </Button>
           </div>
         </div>
@@ -293,7 +324,7 @@ export function NewCodeQuestions({ open, onOpenChange }: Props) {
 }
 
 /** Each question's words: what is asked, a line on how to answer, and what is still missing when Next waits. */
-function question(step: Step, draft: Draft, batch: boolean): { title: string; help: string; need: string } {
+function question(step: Step, draft: Draft, batch: boolean, ideas: boolean): { title: string; help: string; need: string } {
   switch (step) {
     case "gives":
       return { title: "What should the code give?", help: "Pick how the saving works. You choose how much next.", need: "" };
@@ -303,10 +334,16 @@ function question(step: Step, draft: Draft, batch: boolean): { title: string; he
         : { title: "How many rupees off the order?", help: "Taken once off the whole bag, in whole rupees.", need: "Pick or type how much." };
     case "make":
       return { title: "One code, or a batch?", help: "A batch makes many codes, each working once, to hand out one by one.", need: "Pick or type how many codes." };
+    case "story":
+      return {
+        title: "What is it for?",
+        help: "Say or type who or what it is for, like a friend's name and the occasion. The AI suggests codes from this and your answers so far.",
+        need: "Say or type what it is for, or set it up yourself.",
+      };
     case "code":
       return batch
-        ? { title: "How should the codes start?", help: "A short word shoppers will recognise, like DIWALI.", need: "Type how the codes start." }
-        : { title: "What will shoppers type?", help: "Short and easy to remember, like WELCOME10.", need: "Type the code." };
+        ? { title: "How should the codes start?", help: ideas ? "Pick an idea or type your own." : "A short word shoppers will recognise, like DIWALI.", need: "Type how the codes start." }
+        : { title: "What will shoppers type?", help: ideas ? "Pick an idea or type your own." : "Short and easy to remember, like WELCOME10.", need: "Type the code." };
     case "covers":
       return { title: "Which pieces does it work on?", help: "Every product, or only the ones you choose.", need: "Choose at least one product." };
     case "extras":
@@ -336,6 +373,7 @@ function Review({ draft, batch, fields, example, onChange }: ReviewProps) {
     { label: "Starts", value: draft.starts_at ? formatStamp(draft.starts_at) : "As soon as it is made", step: "extras" },
     { label: "Ends", value: draft.ends_at ? formatStamp(draft.ends_at) : "No end", step: "extras", error: fields.ends_at },
     { label: "Who", value: draft.first_order_only ? "First orders only" : "Anyone", step: "extras" },
+    ...(draft.for_person ? [{ label: "Only for", value: `${draft.for_person.name || draft.for_person.email}, ${draft.for_person.email}`, step: "extras" as Step, error: fields.for_customer_id }] : []),
     { label: "Creator", value: draft.creator.trim() || "The house", step: "extras", error: fields.creator },
     ...(draft.note.trim() ? [{ label: "Note", value: draft.note.trim(), step: "extras" as Step, error: fields.note }] : []),
   ];

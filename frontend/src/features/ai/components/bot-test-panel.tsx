@@ -1,6 +1,6 @@
 "use client";
 
-import { FlaskConical, Flag } from "lucide-react";
+import { FlaskConical, Flag, Ticket, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 
@@ -17,21 +17,41 @@ import { cn } from "@/lib/utils";
 
 import { type AiField, type Bot, type BotTest, useTestBot } from "../api/bots";
 
-/** The Campaign image bot (15b) writes from a whole campaign, so it is tried there, not here. */
-export const CAMPAIGN_BOT = "campaign_image";
+/** Bots that write from a whole record are tried where that record is, not here: their words and the page to open. */
+const TRIED_ELSEWHERE: Record<string, { words: string; href: string; page: string; icon: LucideIcon }> = {
+  // The Campaign image bot (15b) writes from a whole campaign.
+  campaign_image: {
+    words: "This bot writes from a whole campaign: its title, offer and pieces. Try it on one: open a campaign and press Write the image prompt. Save the words here first.",
+    href: "/campaigns",
+    page: "Open Campaigns",
+    icon: Flag,
+  },
+  // The Code ideas bot (7a) writes from the first answers of a new code and what it is for.
+  code_ideas: {
+    words: "This bot suggests codes from the first answers of a new code and what it is for. Try it there: start a new code, say what it is for and press Suggest codes. Save the words here first.",
+    href: "/discounts",
+    page: "Open Discounts",
+    icon: Ticket,
+  },
+};
 
-/** Where the Campaign image bot is tried: on a campaign, with Write the image prompt. */
-export function CampaignBotTest() {
+/** Whether a bot is tried on its own page instead of here. */
+export const triedElsewhere = (key: string) => key in TRIED_ELSEWHERE;
+
+/** Where a bot that writes from a whole record is tried. */
+export function ElsewhereBotTest({ botKey }: { botKey: string }) {
+  const at = TRIED_ELSEWHERE[botKey];
+  if (!at) return null;
   return (
-    <section aria-labelledby="campaign-bot-test" className="grid content-start gap-3 border border-border bg-background p-4 sm:p-5">
-      <h2 id="campaign-bot-test" className="flex items-center gap-2 font-display text-lg text-foreground">
+    <section aria-labelledby="elsewhere-bot-test" className="grid content-start gap-3 border border-border bg-background p-4 sm:p-5">
+      <h2 id="elsewhere-bot-test" className="flex items-center gap-2 font-display text-lg text-foreground">
         <FlaskConical aria-hidden strokeWidth={1.5} className="size-4 text-muted-foreground" />
         Test
       </h2>
-      <p className="text-sm text-muted-foreground">This bot writes from a whole campaign: its title, offer and pieces. Try it on one: open a campaign and press Write the image prompt. Save the words here first.</p>
-      <Link href="/campaigns" className={cn(buttonVariants({ variant: "outline" }), "h-11 w-fit gap-2 sm:h-9")}>
-        <Flag aria-hidden strokeWidth={1.5} />
-        Open Campaigns
+      <p className="text-sm text-muted-foreground">{at.words}</p>
+      <Link href={at.href} className={cn(buttonVariants({ variant: "outline" }), "h-11 w-fit gap-2 sm:h-9")}>
+        <at.icon aria-hidden strokeWidth={1.5} />
+        {at.page}
       </Link>
     </section>
   );

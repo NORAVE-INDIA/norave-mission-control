@@ -392,9 +392,12 @@ func Wire(deps *httpapi.Deps, p Params) {
 		aiwrite.BotRoutes(r, aiwrite.Bots{DB: p.Pool})
 		words := aiWriter(p.Pool, cfg)
 		if p.GroqURL != "" {
-			words.Groq.URL = p.GroqURL + "/chat/completions"
+			words.Groq.URL, words.Groq.SpeechURL = p.GroqURL+"/chat/completions", p.GroqURL+"/audio/transcriptions"
 		}
 		aiwrite.TextRoutes(r, words)
+		// New discount codes (owner, 9 Dec 2026): code ideas from what a code is for, said or typed.
+		aiwrite.CodeRoutes(r, words)
+		aiwrite.SpeechRoutes(r, words)
 		// Campaigns (Phase 15b): the Campaign image bot reads each piece as the SEO bots do.
 		campaignSvc := campaigns.NewService(p.Pool, mediaBase, p.Now, words, func(ctx context.Context, id string) (aiwrite.Facts, error) {
 			pr, err := catalogSvc.GetProduct(ctx, id)

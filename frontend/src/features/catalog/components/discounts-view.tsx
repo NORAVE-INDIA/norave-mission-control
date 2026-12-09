@@ -14,7 +14,7 @@ import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/n
 import { errorMessage } from "@/lib/api/client";
 
 import { type DiscountCode, useDiscountCode, useDiscountCodes } from "../api/discounts";
-import { codeCovers, codeGives, codeLimits, codeState, codeUses } from "../lib/discount";
+import { codeCovers, codeFor, codeGives, codeLimits, codeState, codeUses } from "../lib/discount";
 import { CreatorsView } from "./creators-view";
 import { DiscountSheet } from "./discount-sheet";
 
@@ -39,7 +39,16 @@ const COLUMNS: Column<DiscountCode>[] = [
       </span>
     ),
   },
-  { id: "gives", header: "Gives", cell: (c) => <span className="text-sm">{codeGives(c)}</span> },
+  {
+    id: "gives",
+    header: "Gives",
+    cell: (c) => (
+      <span className="grid text-sm">
+        {codeGives(c)}
+        {c.for_person ? <span className="text-xs text-muted-foreground">{codeFor(c)}</span> : null}
+      </span>
+    ),
+  },
   { id: "covers", header: "Covers", cell: (c) => <span className="text-sm">{codeCovers(c)}</span> },
   { id: "limits", header: "Limits", cell: (c) => <span className="text-sm">{codeLimits(c)}</span> },
   { id: "uses", header: "Used", cell: (c) => <span className="text-sm tabular-nums">{codeUses(c)}</span> },
@@ -59,7 +68,7 @@ function CodeCard({ code, onOpen }: { code: DiscountCode; onOpen: () => void }) 
         <StateCell code={code} />
       </span>
       <span className="text-sm text-foreground">{codeGives(code)}, {codeCovers(code).toLowerCase()}</span>
-      <span className="text-xs text-muted-foreground">{codeUses(code)}{code.creator ? `, ${code.creator}` : ""}</span>
+      <span className="text-xs text-muted-foreground">{codeUses(code)}{code.creator ? `, ${code.creator}` : ""}{code.for_person ? `. ${codeFor(code)}` : ""}</span>
     </button>
   );
 }

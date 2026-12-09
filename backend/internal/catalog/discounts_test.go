@@ -49,6 +49,14 @@ func TestCleanCode(t *testing.T) {
 		{"0 uses each", func(in *DiscountInput) { in.MaxPerPerson = 0 }, "max_per_person"},
 		{"ends before it starts", func(in *DiscountInput) { in.StartsAt, in.EndsAt = &start, &before }, "ends_at"},
 		{"a creator too long", func(in *DiscountInput) { in.Creator = strings.Repeat("a", MaxCodeCreator+1) }, "creator"},
+		{"kept for one shopper", func(in *DiscountInput) { in.ForCustomerID = strPtr(someProduct) }, ""},
+		{"left out keeps the shopper as it was", func(in *DiscountInput) { in.ForCustomerID = nil }, ""},
+		{"everyone again", func(in *DiscountInput) { in.ForCustomerID = strPtr("") }, ""},
+		{"kept for a broken id", func(in *DiscountInput) { in.ForCustomerID = strPtr("riya") }, "for_customer_id"},
+		{"a batch kept for one shopper", func(in *DiscountInput) {
+			n := 50
+			in.Code, in.BatchSize, in.MaxUses, in.ForCustomerID = "DIWALI", &n, &ten, strPtr(someProduct)
+		}, "for_customer_id"},
 	} {
 		in := goodCode()
 		tc.edit(&in)
@@ -140,3 +148,24 @@ func TestCleanBatch(t *testing.T) {
 }
 
 func ptrInt(n int) *int { return &n }
+
+// Who a code is kept for is said only to roles that see People; the rest learn only that it is kept for one shopper.
+func TestHidePerson(t *testing.T) {
+	for _, tc := range []struct {
+		role string
+		see  bool
+	}{{auth.RoleOwner, true}, {auth.RoleAdmin, true}, {auth.RoleOperations, true}, {auth.RoleEditor, false}, {auth.RoleFinance, false}, {auth.RoleViewer, false}} {
+		c := DiscountCode{ForPerson: &CodePerson{ID: someProduct, Name: "Riya Sharma", Email: "riya@example.com"}}
+		hidePerson(tc.role, &c)
+		if got := c.ForPerson.Email != "" && c.ForPerson.ID != ""; got != tc.see || c.ForPerson.Hidden == tc.see {
+			t.Errorf("%s: person %+v", tc.role, c.ForPerson)
+		}
+	}
+	everyone := DiscountCode{}
+	hidePerson(auth.RoleViewer, &everyone)
+	if everyone.ForPerson != nil {
+		t.Error("a code for everyone gained a person")
+	}
+}
+
+func strPtr(s string) *string { return &s }

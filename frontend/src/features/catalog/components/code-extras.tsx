@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, CalendarClock, CalendarX, Check, NotebookPen, Repeat, ShoppingBag, Sparkles, UserRound, X, type LucideIcon } from "lucide-react";
+import { BadgeCheck, CalendarClock, CalendarX, Check, NotebookPen, Repeat, ShoppingBag, Sparkles, UserCheck, UserRound, X, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useId, useState } from "react";
 
@@ -13,11 +13,13 @@ import { formatStamp } from "@/lib/format";
 import { duration, ease } from "@/lib/motion";
 
 import { type Draft, MAX, rupees } from "../lib/discount-draft";
+import { ShopperChoices } from "./shopper-choices";
 
 /** The extras a code may need. First order only is a tick; every other one opens its choices under it. */
-export type Extra = "min" | "uses" | "each" | "start" | "end" | "first" | "creator" | "note";
+export type Extra = "person" | "min" | "uses" | "each" | "start" | "end" | "first" | "creator" | "note";
 
 const EXTRAS: readonly (Answer<Extra> & { batch?: false })[] = [
+  { value: "person", label: "Only for one shopper", hint: "Only the shopper you choose can use it, signed in with their account.", icon: UserCheck, batch: false },
   { value: "min", label: "Needs a smallest bag", hint: "Works only when the bag comes to a set amount or more.", icon: ShoppingBag },
   { value: "uses", label: "A limit on uses in all", hint: "Stops working after it was used a set number of times.", icon: Repeat, batch: false },
   { value: "each", label: "More than one use for each person", hint: "Each person may use it once unless you change it here.", icon: UserRound },
@@ -30,12 +32,14 @@ const EXTRAS: readonly (Answer<Extra> & { batch?: false })[] = [
 
 /** What taking an extra off puts back, so nothing unticked is saved. */
 export const OFF: Record<Extra, Partial<Draft>> = {
+  person: { for_person: null },
   min: { min_order_rupees: 0 }, uses: { max_uses: null }, each: { max_per_person: 1 }, start: { starts_at: null }, end: { ends_at: null },
   first: { first_order_only: false }, creator: { creator: "" }, note: { note: "" },
 };
 
 /** The server field each extra is checked under, so a refusal shows on its own line. */
 const FIELD: Record<Extra, string> = {
+  person: "for_customer_id",
   min: "min_order_rupees", uses: "max_uses", each: "max_per_person", start: "starts_at", end: "ends_at", first: "first_order_only", creator: "creator", note: "note",
 };
 
@@ -44,6 +48,8 @@ const HOUR = 3600_000;
 /** An extra's line once it is set: the chosen value in place of "a set amount" (owner, 9 Dec 2026). */
 function said(e: Extra, d: Draft): string {
   switch (e) {
+    case "person":
+      return d.for_person ? `Only ${d.for_person.name || d.for_person.email} can use it, signed in as ${d.for_person.email}.` : "";
     case "min":
       return `Works only when the bag comes to ${rupees(d.min_order_rupees)} or more.`;
     case "uses":
@@ -71,6 +77,8 @@ type Props = {
   fields: Record<string, string>;
   onSet: (e: Extra, patch: Partial<Draft>) => void;
   onRemove: (e: Extra) => void;
+  /** A name heard in what the code is for, to start the shopper search with. */
+  heard?: string;
 };
 
 /**
@@ -78,7 +86,7 @@ type Props = {
  * and its line then says the value. Typed answers, dates and words close with Done or Enter. A set extra opens again
  * to change it, with Not needed to take it off.
  */
-export function CodeExtras({ label, draft, batch, extras, fields, onSet, onRemove }: Props) {
+export function CodeExtras({ label, draft, batch, extras, fields, onSet, onRemove, heard = "" }: Props) {
   const [open, setOpen] = useState<Extra | null>(null);
   const reduce = useReducedMotion();
   const base = useId();
@@ -91,7 +99,7 @@ export function CodeExtras({ label, draft, batch, extras, fields, onSet, onRemov
     <div role="group" aria-label={label} data-answers className="grid gap-2">
       {EXTRAS.filter((x) => !(batch && x.batch === false)).map((x) => {
         const on = extras.includes(x.value);
-        const answer = { ...x, hint: on ? said(x.value, draft) : x.hint };
+        const answer = { ...x, hint: on ? said(x.value, draft) : x.value === "person" && heard ? `Find ${heard} among your shoppers and keep the code for them alone.` : x.hint };
         const error = fields[FIELD[x.value]];
         if (x.value === "first") {
           return <AnswerRow key={x.value} answer={answer} on={on} multi onPick={() => (on ? onRemove("first") : onSet("first", { first_order_only: true }))} />;
@@ -115,6 +123,7 @@ export function CodeExtras({ label, draft, batch, extras, fields, onSet, onRemov
                     <Choices
                       extra={x.value}
                       draft={draft}
+                      heard={heard}
                       on={on}
                       onDone={(patch) => {
                         onSet(x.value, patch);
@@ -136,12 +145,19 @@ export function CodeExtras({ label, draft, batch, extras, fields, onSet, onRemov
   );
 }
 
-type ChoicesProps = { extra: Extra; draft: Draft; on: boolean; onDone: (patch: Partial<Draft>) => void; onRemove: () => void };
+type ChoicesProps = { extra: Extra; draft: Draft; heard: string; on: boolean; onDone: (patch: Partial<Draft>) => void; onRemove: () => void };
 
 /** The choices of one extra, opened under its row. */
-function Choices({ extra, draft, on, onDone, onRemove }: ChoicesProps) {
+function Choices({ extra, draft, heard, on, onDone, onRemove }: ChoicesProps) {
   const foot = { on, onRemove };
   switch (extra) {
+    case "person":
+      return (
+        <>
+          <ShopperChoices first={draft.for_person ? "" : heard} chosen={draft.for_person} onPick={(p) => onDone({ for_person: p })} />
+          <Foot {...foot} />
+        </>
+      );
     case "min":
       return <NumberChoices label="How big must the bag be?" picks={[1500, 2500, 5000]} icon={ShoppingBag} word={(n) => `${rupees(n)} or more`} value={on ? draft.min_order_rupees : null}
         max={MAX.min} before="₹" onDone={(n) => onDone({ min_order_rupees: n })} {...foot} />;

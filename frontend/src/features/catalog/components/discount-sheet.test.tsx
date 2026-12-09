@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals());
 const saved: DiscountCode = {
   id: "d1", code: "WELCOME10", kind: "percent", value: 10, applies_to: "all", target_count: 0, targets: [], min_order_rupees: 0,
   max_uses: null, max_per_person: 1, starts_at: null, ends_at: null, first_order_only: false, active: true, creator: "",
-  note: "", version: 1, updated_by_name: "QA Owner", updated_at: "2026-12-05T00:00:00Z", uses: 0, batch_size: null, codes_used: 0,
+  note: "", version: 1, updated_by_name: "QA Owner", updated_at: "2026-12-05T00:00:00Z", uses: 0, batch_size: null, codes_used: 0, for_person: null,
 };
 
 function show(ui: React.ReactNode, answer: (body: Record<string, unknown>) => [number, unknown] = () => [201, saved]) {
@@ -28,7 +28,79 @@ async function next(user: ReturnType<typeof userEvent.setup>, heading: string) {
   return screen.findByRole("heading", { name: heading });
 }
 
+/** Skips the AI ideas from "What is it for?" and waits for the code question. */
+async function mine(user: ReturnType<typeof userEvent.setup>, heading = "What will shoppers type?") {
+  await user.click(screen.getByRole("button", { name: "Set it up myself" }));
+  return screen.findByRole("heading", { name: heading });
+}
+
 describe("a new redeem code, one question at a time", () => {
+  it("keeps a code for one shopper found from the name heard, and sends who it is for", async () => {
+    const user = userEvent.setup();
+    const riya = { id: "c1", name: "Riya Sharma", email: "riya@example.com", phone: "+919876543210", place: "Pune, 411001" };
+    const searched: string[] = [];
+    const { calls } = stubApi([
+      (url, init) => {
+        if (url.includes("/v1/discounts/shoppers")) {
+          searched.push(new URL(url, "http://x").searchParams.get("q") ?? "");
+          return [200, { items: [riya] }];
+        }
+        if (url.includes("/v1/discounts/code-ideas")) return [200, { ideas: [{ code: "RIYA15", why: "" }], name: "Riya" }];
+        if (url.includes("/v1/discounts") && init.method === "POST") return [201, saved];
+        return undefined;
+      },
+    ]);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><DiscountSheet code={null} open editable onOpenChange={() => {}} /></QueryClientProvider>);
+    for (const h of ["How much off?", "One code, or a batch?", "What is it for?"]) await next(user, h);
+    await user.type(screen.getByLabelText("What is it for?"), "Riya's birthday");
+    await user.click(screen.getByRole("button", { name: "Suggest codes" }));
+    await user.click(await screen.findByRole("radio", { name: /RIYA15/ }));
+    for (const h of ["Which pieces does it work on?", "Anything else?"]) await next(user, h);
+    const row = screen.getByRole("button", { name: /Only for one shopper/ });
+    expect(row).toHaveTextContent("Find Riya among your shoppers");
+    await user.click(row);
+    await user.click(await screen.findByRole("radio", { name: /Riya Sharma/ }));
+    expect(searched[0]).toBe("Riya");
+    expect(await screen.findByText("Only Riya Sharma can use it, signed in as riya@example.com.")).toBeInTheDocument();
+    await next(user, "Ready to make it?");
+    expect(screen.getByText("Riya Sharma, riya@example.com")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Make code" }));
+    await waitFor(() => expect(calls.some((c) => c.init.method === "POST" && c.url.endsWith("/v1/discounts"))).toBe(true));
+    const body = JSON.parse(String(calls.find((c) => c.init.method === "POST" && c.url.endsWith("/v1/discounts"))?.init.body));
+    expect(body).toMatchObject({ code: "RIYA15", for_customer_id: "c1" });
+    expect(body).not.toHaveProperty("for_person");
+  });
+
+  it("suggests codes from what it is for and the first answers, and a picked idea becomes the code", async () => {
+    const user = userEvent.setup();
+    const asked: Record<string, unknown>[] = [];
+    show(<DiscountSheet code={null} open editable onOpenChange={() => {}} />, (body) => {
+      if (!("story" in body)) return [201, saved];
+      asked.push(body);
+      return [200, { ideas: [{ code: "RIYA15", why: "Her name and the saving." }, { code: "BDAY15", why: "" }], name: "Riya" }];
+    });
+    await next(user, "How much off?");
+    await user.click(screen.getByRole("radio", { name: /15% off/ }));
+    await next(user, "One code, or a batch?");
+    await next(user, "What is it for?");
+    await user.click(screen.getByRole("button", { name: "A friend's birthday" }));
+    await user.type(screen.getByLabelText("What is it for?"), " for Riya");
+    await user.click(screen.getByRole("button", { name: "Suggest codes" }));
+    expect(await screen.findByRole("heading", { name: "What will shoppers type?" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("radio", { name: /RIYA15/ }));
+    expect(screen.getByLabelText("What will shoppers type?")).toHaveValue("RIYA15");
+    expect(asked).toEqual([{ kind: "percent", value: 15, batch_size: null, story: "A friend's birthday for Riya" }]);
+    // Ideas made for 15% no longer fit once the amount changes.
+    await user.click(screen.getByRole("button", { name: "Question 2 of 8" }));
+    await user.click(await screen.findByRole("radio", { name: /20% off/ }));
+    await user.click(screen.getByRole("button", { name: "Question 5 of 8" }));
+    expect(await screen.findByText("Your answers changed since these ideas.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Suggest again" }));
+    await waitFor(() => expect(asked).toHaveLength(2));
+    expect(asked[1]).toMatchObject({ value: 20 });
+  });
+
+
   it("makes a code in upper case from quick picks, with the live example in whole rupees", async () => {
     const user = userEvent.setup();
     const onOpenChange = vi.fn();
@@ -41,7 +113,9 @@ describe("a new redeem code, one question at a time", () => {
     await user.clear(screen.getByLabelText("How much off?, your own"));
     await user.click(screen.getByRole("radio", { name: /15% off/ }));
     await next(user, "One code, or a batch?");
-    await next(user, "What will shoppers type?");
+    await next(user, "What is it for?");
+    expect(screen.getByRole("button", { name: "Suggest codes" })).toBeDisabled();
+    await mine(user);
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     expect(screen.getByText("Type the code.")).toBeInTheDocument();
     // A space never lands in a code.
@@ -69,7 +143,8 @@ describe("a new redeem code, one question at a time", () => {
     expect(screen.getByRole("radio", { name: "50 codes" })).toHaveAttribute("aria-checked", "true");
     await user.type(screen.getByLabelText("How many codes, your own"), "200");
     expect(screen.getByRole("radio", { name: "50 codes" })).toHaveAttribute("aria-checked", "false");
-    await next(user, "How should the codes start?");
+    await next(user, "What is it for?");
+    await mine(user, "How should the codes start?");
     await user.type(screen.getByLabelText("How should the codes start?"), "diwali");
     expect(screen.getByText("Each code is this, a dash and 8 letters and numbers, like DIWALI-7KQ3MZP2.")).toBeInTheDocument();
     await next(user, "Which pieces does it work on?");
@@ -89,7 +164,8 @@ describe("a new redeem code, one question at a time", () => {
       400,
       { error: { code: "VALIDATION", message: "Please check the highlighted fields.", fields: { code: "Another code is already WELCOME10." } } },
     ]);
-    for (const h of ["How much off?", "One code, or a batch?", "What will shoppers type?"]) await next(user, h);
+    for (const h of ["How much off?", "One code, or a batch?", "What is it for?"]) await next(user, h);
+    await mine(user);
     await user.type(screen.getByLabelText("What will shoppers type?"), "welcome10");
     for (const h of ["Which pieces does it work on?", "Anything else?"]) await next(user, h);
     const bag = screen.getByRole("button", { name: /Needs a smallest bag/ });
@@ -123,7 +199,8 @@ describe("a new redeem code, one question at a time", () => {
   it("puts back an extra taken off, so it is never saved", async () => {
     const user = userEvent.setup();
     const { calls } = show(<DiscountSheet code={null} open editable onOpenChange={() => {}} />);
-    for (const h of ["How much off?", "One code, or a batch?", "What will shoppers type?"]) await next(user, h);
+    for (const h of ["How much off?", "One code, or a batch?", "What is it for?"]) await next(user, h);
+    await mine(user);
     await user.type(screen.getByLabelText("What will shoppers type?"), "welcome10");
     for (const h of ["Which pieces does it work on?", "Anything else?"]) await next(user, h);
     await user.click(screen.getByRole("checkbox", { name: /First order only/ }));

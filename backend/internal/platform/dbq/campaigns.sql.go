@@ -494,19 +494,20 @@ func (q *Queries) DeleteCampaignProducts(ctx context.Context, campaignID string)
 
 const discountForCampaign = `-- name: DiscountForCampaign :one
 SELECT code, (NOT active)::boolean AS off, (ends_at IS NOT NULL AND ends_at <= now())::boolean AS ended,
-       (batch_size IS NOT NULL)::boolean AS batch
+       (batch_size IS NOT NULL)::boolean AS batch, (for_customer_id IS NOT NULL)::boolean AS for_one
   FROM catalog.discount_codes WHERE id = $1 FOR SHARE
 `
 
 type DiscountForCampaignRow struct {
-	Code  string `json:"code"`
-	Off   bool   `json:"off"`
-	Ended bool   `json:"ended"`
-	Batch bool   `json:"batch"`
+	Code   string `json:"code"`
+	Off    bool   `json:"off"`
+	Ended  bool   `json:"ended"`
+	Batch  bool   `json:"batch"`
+	ForOne bool   `json:"for_one"`
 }
 
 // A redeem code a campaign may name: its code, whether it is switched off or has ended, and whether it is a batch
-// offer (its own text is never a code a shopper can type). FOR SHARE holds a switch off until the campaign is saved.
+// offer (its own text is never a code a shopper can type) or kept for one shopper. FOR SHARE holds a switch off until the campaign is saved.
 func (q *Queries) DiscountForCampaign(ctx context.Context, id string) (DiscountForCampaignRow, error) {
 	row := q.db.QueryRow(ctx, discountForCampaign, id)
 	var i DiscountForCampaignRow
@@ -515,6 +516,7 @@ func (q *Queries) DiscountForCampaign(ctx context.Context, id string) (DiscountF
 		&i.Off,
 		&i.Ended,
 		&i.Batch,
+		&i.ForOne,
 	)
 	return i, err
 }

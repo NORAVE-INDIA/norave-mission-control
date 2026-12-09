@@ -1,16 +1,21 @@
 import { formatPaise } from "@/lib/money";
 
-import type { CodeTarget, DiscountCode, DiscountInput } from "../api/discounts";
+import type { CodePerson, CodeTarget, DiscountCode, DiscountInput } from "../api/discounts";
 
 /** Whole rupees as ₹1,500. */
 export const rupees = (n: number) => formatPaise(n * 100);
 
 /** A code being made or changed, as the code sheet and the new code questions hold it. */
-export type Draft = Omit<DiscountInput, "targets" | "version" | "batch_size"> & { targets: CodeTarget[]; batch_size: number | null };
+export type Draft = Omit<DiscountInput, "targets" | "version" | "batch_size" | "for_customer_id"> & {
+  targets: CodeTarget[];
+  batch_size: number | null;
+  /** The one shopper the code is kept for, null for everyone. */
+  for_person: CodePerson | null;
+};
 
 export const BLANK: Draft = {
   code: "", kind: "percent", value: 10, applies_to: "all", targets: [], min_order_rupees: 0, max_uses: null, max_per_person: 1,
-  starts_at: null, ends_at: null, first_order_only: false, creator: "", note: "", batch_size: null,
+  starts_at: null, ends_at: null, first_order_only: false, creator: "", note: "", batch_size: null, for_person: null,
 };
 
 export function draftOf(c: DiscountCode | null): Draft {
@@ -18,18 +23,19 @@ export function draftOf(c: DiscountCode | null): Draft {
   return {
     code: c.code, kind: c.kind, value: c.value, applies_to: c.applies_to, targets: c.targets, min_order_rupees: c.min_order_rupees,
     max_uses: c.max_uses, max_per_person: c.max_per_person, starts_at: c.starts_at, ends_at: c.ends_at,
-    first_order_only: c.first_order_only, creator: c.creator, note: c.note, batch_size: c.batch_size,
+    first_order_only: c.first_order_only, creator: c.creator, note: c.note, batch_size: c.batch_size, for_person: c.for_person,
   };
 }
 
 /** What is sent to save a draft: the code in capitals, targets only for chosen products, how many only for a new batch. */
 export function draftBody(draft: Draft, code: DiscountCode | null): DiscountInput & { id?: string } {
-  const { batch_size: size, ...rest } = draft;
+  const { batch_size: size, for_person: person, ...rest } = draft;
   return {
     ...rest,
     ...(code ? {} : { batch_size: size }),
     code: draft.code.trim().toUpperCase(),
     targets: draft.applies_to === "chosen" ? draft.targets.map((t) => ({ product_id: t.product_id, variant_id: t.variant_id })) : [],
+    for_customer_id: person?.id ?? "",
     version: code?.version ?? 0,
     id: code?.id,
   };

@@ -462,6 +462,7 @@ type CatalogDiscountCode struct {
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 	BatchSize      *int32     `json:"batch_size"`
+	ForCustomerID  *string    `json:"for_customer_id"`
 }
 
 type CatalogDiscountCodeTarget struct {
@@ -682,6 +683,7 @@ type CatalogPublicDiscountCodesV1 struct {
 	StartsAt       *time.Time `json:"starts_at"`
 	EndsAt         *time.Time `json:"ends_at"`
 	FirstOrderOnly bool       `json:"first_order_only"`
+	ForCustomerID  *string    `json:"for_customer_id"`
 }
 
 type CatalogPublicLooksV1 struct {
