@@ -101,25 +101,31 @@ func madeUpPhone(d string) bool {
 // addressRow is the address one check reads.
 type addressRow struct{ id, number, phone, line1, line2, landmark, pincode, key string }
 
-// checkAddress checks one order's address and keeps the result. Shiprocket not set up or not answering leaves the
-// couriers unasked, and the worker asks again within the hour.
-func (s *Service) checkAddress(ctx context.Context, r addressRow) (flagged bool, err error) {
+// shiprocketNow is the Shiprocket client for one run of checks, or nil when it is not set up or cannot be read.
+func (s *Service) shiprocketNow(ctx context.Context) *shiprocket.Client {
+	if s.ship == nil {
+		return nil
+	}
+	c, err := s.ship(ctx)
+	if err != nil && !errors.Is(err, shiprocket.ErrNotSetUp) {
+		slog.WarnContext(ctx, "The Shiprocket settings could not be read for the address check", "error", err)
+	}
+	return c
+}
+
+// checkAddress checks one order's address and keeps the result. With no client (Shiprocket not set up) or Shiprocket
+// not answering, the couriers stay unasked and the worker asks again within the hour.
+func (s *Service) checkAddress(ctx context.Context, c *shiprocket.Client, r addressRow) (flagged bool, err error) {
 	problems := localProblems(r.phone, r.line1, r.line2, r.landmark)
 	asked := false
-	if s.ship != nil {
-		switch c, err := s.ship(ctx); {
-		case errors.Is(err, shiprocket.ErrNotSetUp):
-		case err != nil:
-			slog.WarnContext(ctx, "The Shiprocket settings could not be read for the address check", "error", err)
-		default:
-			none, err := noCourier(ctx, c, r.pincode)
-			if err != nil {
-				slog.WarnContext(ctx, "Shiprocket could not say which couriers reach an order's pin code", "order", r.number, "error", err)
-			} else {
-				asked = true
-				if none {
-					problems = append([]string{probNoCourier}, problems...)
-				}
+	if c != nil {
+		none, err := noCourier(ctx, c, r.pincode)
+		if err != nil {
+			slog.WarnContext(ctx, "Shiprocket could not say which couriers reach an order's pin code", "order", r.number, "error", err)
+		} else {
+			asked = true
+			if none {
+				problems = append([]string{probNoCourier}, problems...)
 			}
 		}
 	}
@@ -154,11 +160,15 @@ func (s *Service) CheckAddresses(ctx context.Context) (checked, flagged int, err
 	if err != nil {
 		return 0, 0, fmt.Errorf("read the addresses to check: %w", err)
 	}
+	var c *shiprocket.Client
+	if len(rows) > 0 {
+		c = s.shiprocketNow(ctx) // once per run: it reads the Vault
+	}
 	for _, r := range rows {
 		if ctx.Err() != nil {
 			break
 		}
-		f, err := s.checkAddress(ctx, addressRow{r.ID, r.Number, r.Phone, r.Line1, r.Line2, r.Landmark, r.Pincode, r.AddressKey})
+		f, err := s.checkAddress(ctx, c, addressRow{r.ID, r.Number, r.Phone, r.Line1, r.Line2, r.Landmark, r.Pincode, r.AddressKey})
 		if err != nil {
 			return checked, flagged, err
 		}
@@ -180,7 +190,7 @@ func (s *Service) recheckAddress(ctx context.Context, id string) {
 		return
 	}
 	if err == nil {
-		_, err = s.checkAddress(ctx, addressRow{r.ID, r.Number, r.Phone, r.Line1, r.Line2, r.Landmark, r.Pincode, r.AddressKey})
+		_, err = s.checkAddress(ctx, s.shiprocketNow(ctx), addressRow{r.ID, r.Number, r.Phone, r.Line1, r.Line2, r.Landmark, r.Pincode, r.AddressKey})
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "A changed address was not checked at once; the next run checks it", "order_id", id, "error", err)

@@ -113,3 +113,19 @@ func TestCouriersShiprocketDownIsAnError(t *testing.T) {
 		t.Fatal("want an error when Shiprocket does not answer")
 	}
 }
+
+// A bare 404 is a wrong address (Shiprocket's own "404 Not Found"), never "no courier": that would flag every order.
+func TestCouriersBare404IsAnError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/auth/login" {
+			_, _ = w.Write([]byte(`{"token":"t1"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message":"404 Not Found","status_code":404}`))
+	}))
+	defer srv.Close()
+	if _, err := For(srv.URL, "a@b.c", "pw-bare").Couriers(context.Background(), "141001", "560001", 500); err == nil {
+		t.Fatal("a bare 404 must be an error")
+	}
+}

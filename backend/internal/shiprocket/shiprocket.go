@@ -57,6 +57,9 @@ var (
 )
 
 // For is the client of an API user at a base, kept between calls so its sign in is reused.
+//
+// shortcut: a changed API user leaves its old client in the map until the process restarts; fine for one account
+// changed a few times a year, make it an LRU if many users ever share a process.
 func For(base, email, password string) *Client {
 	if base == "" {
 		base = DefaultBase
@@ -71,9 +74,6 @@ func For(base, email, password string) *Client {
 	clients[key] = c
 	return c
 }
-
-// Real says the client talks to Shiprocket itself, not a stand-in.
-func (c *Client) Real() bool { return c.base == DefaultBase }
 
 func (c *Client) login(ctx context.Context) (string, error) {
 	c.mu.Lock()
@@ -240,8 +240,8 @@ func (c *Client) Couriers(ctx context.Context, from, to string, weightG int) (Co
 	}
 	err := c.call(ctx, http.MethodGet, "/courier/serviceability/?"+q.Encode(), nil, &out)
 	var refused *Error
-	if errors.As(err, &refused) && refused.Status == http.StatusNotFound {
-		return Couriers{}, nil // Shiprocket's word for a pin code no courier reaches
+	if errors.As(err, &refused) && refused.Status == http.StatusNotFound && refused.Message != "" && !strings.EqualFold(refused.Message, "404 Not Found") {
+		return Couriers{}, nil // Shiprocket's word for a pin code no courier reaches; a bare 404 is a wrong address, an error
 	}
 	if err != nil {
 		return Couriers{}, fmt.Errorf("shiprocket couriers: %w", err)
