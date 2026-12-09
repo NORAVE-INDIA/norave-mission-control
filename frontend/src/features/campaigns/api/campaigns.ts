@@ -19,6 +19,15 @@ export const pieceSchema = z.object({
 });
 export type Piece = z.infer<typeof pieceSchema>;
 
+/** The redeem code a campaign names (15h); its emails and links carry it only while it works. */
+export const campaignDiscountSchema = z.object({
+  id: z.string(),
+  code: z.string(),
+  state: z.enum(["on", "off", "ended", "not_started"]),
+  works: z.boolean(),
+});
+export type CampaignDiscount = z.infer<typeof campaignDiscountSchema>;
+
 export const campaignSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -33,6 +42,7 @@ export const campaignSchema = z.object({
   piece_count: z.number(),
   pieces: z.array(pieceSchema),
   image_prompt: z.string(),
+  discount: campaignDiscountSchema.nullable().default(null),
   version: z.number(),
   updated_at: z.string(),
   updated_by: z.string(),
@@ -52,6 +62,7 @@ export type CampaignInput = {
   ends_on: string;
   thumb_asset_id: string;
   product_ids: string[];
+  discount_id: string;
   version: number;
 };
 

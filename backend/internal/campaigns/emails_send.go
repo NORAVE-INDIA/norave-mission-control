@@ -200,7 +200,7 @@ func (s *Service) handOver(ctx context.Context, id, emailID string) error {
 		}
 		pic := thumbPicture(c.ThumbVariants, c.ThumbAlt, c.Title)
 		if err := s.callStore(ctx, "/internal/v1/messages/email", storeEmail{ID: e.ID, CampaignID: id, Channel: channelOffers,
-			Subject: e.Subject, Body: e.Body, ButtonLabel: e.ButtonLabel, ButtonPath: e.ButtonPath, Code: c.Code,
+			Subject: e.Subject, Body: e.Body, ButtonLabel: e.ButtonLabel, ButtonPath: withCode(e.ButtonPath, discountOf(c, s.now())), Code: c.Code,
 			ImageKey: pic.Key, ImageAlt: pic.Alt, SendAfter: e.SendAt.UTC(), People: people}, nil); err != nil {
 			return err
 		}

@@ -118,7 +118,7 @@ export function CampaignEditor({ campaign }: { campaign: Campaign }) {
       <div className={COLUMNS}>
         <div className="flex flex-col gap-10">
           <Part id="campaign-details" icon={PenLine} title="Details" hint="Its thumbnail, words, days and pieces, ready for emails and posts.">
-            <CampaignFields form={form} savedThumbUrl={campaign.thumb_url ?? null} locked={locked} editable={editable} />
+            <CampaignFields form={form} savedThumbUrl={campaign.thumb_url ?? null} savedDiscount={campaign.discount} locked={locked} editable={editable} />
           </Part>
           <Part id="campaign-photo" icon={Camera} title="Photo prompt" hint="A prompt for an image tool, written from this campaign.">
             <CampaignPrompt campaign={campaign} version={form.version} editable={editable} dirty={dirty} onSaved={(c) => form.moveVersion(c.version)} />

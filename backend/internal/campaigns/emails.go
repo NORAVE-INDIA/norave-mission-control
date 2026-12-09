@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -478,6 +479,7 @@ func (s *Service) PreviewEmail(ctx context.Context, a Actor, id string, in Email
 	if err != nil {
 		return EmailPreview{}, fmt.Errorf("read campaign: %w", err)
 	}
+	clean.ButtonPath = withCode(clean.ButtonPath, discountOf(c, s.now()))
 	return s.preview(ctx, channelOffers, c.Code, clean, sampleName, thumbPicture(c.ThumbVariants, c.ThumbAlt, c.Title))
 }
 
@@ -498,6 +500,7 @@ func (s *Service) TestEmail(ctx context.Context, a Actor, id string, in EmailInp
 	if err != nil {
 		return TestResult{}, fmt.Errorf("read campaign: %w", err)
 	}
+	clean.ButtonPath = withCode(clean.ButtonPath, discountOf(c, s.now()))
 	return s.sendTest(ctx, a, channelOffers, c.Code, clean, thumbPicture(c.ThumbVariants, c.ThumbAlt, c.Title), audit.EntityCampaign, id, c.Title)
 }
 
@@ -539,4 +542,23 @@ func (s *Service) sendTest(ctx context.Context, a Actor, channel, code string, c
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("Test of a campaign email sent by %s to %s", a.Name, masked), "campaign", title)
 	return TestResult{SentTo: masked}, nil
+}
+
+// withCode adds the campaign's discount to a button's store path (?code=), so a tap puts it in the shopper's bag, but
+// only while the code works; a path that would pass the store's limit stays as it is.
+func withCode(path string, d *Discount) string {
+	if path == "" || d == nil || !d.Works {
+		return path
+	}
+	u, err := url.Parse(path)
+	if err != nil {
+		return path
+	}
+	q := u.Query()
+	q.Set("code", d.Code)
+	u.RawQuery = q.Encode()
+	if out := u.String(); utf8.RuneCountInString(out) <= MaxButtonPath {
+		return out
+	}
+	return path
 }

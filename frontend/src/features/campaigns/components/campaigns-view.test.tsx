@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => 
 
 const campaign = (id: string, title: string, o: Record<string, unknown> = {}) => ({
   id, title, offer: "", code: id, starts_on: null, ends_on: null, state: "draft", thumb_asset_id: null, thumb_url: null, thumb_alt: "",
-  piece_count: 0, pieces: [], image_prompt: "", version: 1, updated_at: "2026-12-08T09:00:00Z", updated_by: "QA Owner", can_edit: true, ...o,
+  piece_count: 0, pieces: [], image_prompt: "", discount: null, version: 1, updated_at: "2026-12-08T09:00:00Z", updated_by: "QA Owner", can_edit: true, ...o,
 });
 const news: Reply = [200, { items: [], looked: {} }];
 
