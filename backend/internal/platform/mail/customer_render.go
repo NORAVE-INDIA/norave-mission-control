@@ -255,7 +255,7 @@ const (
 	ink       = "#151412"
 	cream     = "#f0ebe1"
 	soft      = "#4a463f" // body words, a step softer than the ink
-	muted     = "#7a756c"
+	muted     = "#6b665e"
 	hairline  = "#e4e0d8"
 	paraStyle = "margin:0 0 18px;"
 	// The greeting and the signature are the letter's serif lines.

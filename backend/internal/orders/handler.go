@@ -292,6 +292,12 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.Pack(ctx, actor(r), chi.URLParam(r, "id"), in.Version, in.Box)
 		reply(w, r, out, err)
 	})
+	// The address check before dispatch (5a1): "It is right" on an address it flagged.
+	fulfil.Post("/orders/{id}/address-check/fine", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		reply(w, r, map[string]bool{"ok": true}, s.MarkAddressFine(ctx, actor(r), chi.URLParam(r, "id")))
+	})
 	// Proof for a claim (13b-3b): correct the box of an order already packed.
 	fulfil.Put("/orders/{id}/box", func(w http.ResponseWriter, r *http.Request) {
 		var in Box

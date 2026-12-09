@@ -66,8 +66,9 @@ export function useAddBoxPhoto() {
   });
 }
 
-/** Hold, release or a team note on an order (13b-2a), and "the shopper kept the order" on a request to cancel (S10a1-2). */
-export function useOrderAction<B>(action: "hold" | "release" | "notes" | "keep" | "came-back") {
+/** Hold, release or a team note on an order (13b-2a), "the shopper kept the order" on a request to cancel (S10a1-2), and
+ * "It is right" on an address the check flagged (5a1). */
+export function useOrderAction<B>(action: "hold" | "release" | "notes" | "keep" | "came-back" | "address-check/fine") {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: B }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/${action}`, body, doneSchema),

@@ -22,6 +22,7 @@ import type { Address, Line, OrderDetail, OrderEmail, OrderEvent, Payment, Refun
 import { emailText, engineText, methodText, piecesText, refundToSend, statusText } from "../lib/orders";
 import { CancelOrderDialog } from "./cancel-order-dialog";
 import { AddressChange } from "./order-address";
+import { AddressCheckNote } from "./order-address-check";
 import { CameBackPart } from "./order-came-back";
 import { FulfilPart } from "./order-fulfil";
 import { InvoicePart } from "./order-invoice";
@@ -243,10 +244,13 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
                 <div className="flex justify-between font-medium"><dt>Total</dt><dd className="tabular-nums">{formatPaise(o.total_paise)}</dd></div>
               </dl>
             </Part>
-            <Part title="Delivery" icon={MapPin}>
-              {o.address ? <AddressPart address={o.address} /> : <p className="text-sm text-muted-foreground">{can("orders.view_contact") ? "No address on this order yet." : "Only owners, admins, operations and finance see who ordered, the address and phone."}</p>}
-              <AddressChange order={o} onDone={showDone} />
-            </Part>
+            <NewsPart row={o.id} part="address">
+              <Part title="Delivery" icon={MapPin}>
+                <AddressCheckNote order={o} onDone={showDone} />
+                {o.address ? <AddressPart address={o.address} /> : <p className="text-sm text-muted-foreground">{can("orders.view_contact") ? "No address on this order yet." : "Only owners, admins, operations and finance see who ordered, the address and phone."}</p>}
+                <AddressChange order={o} onDone={showDone} />
+              </Part>
+            </NewsPart>
             <Part title="Money received" icon={IndianRupee}>
               {o.payments.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No payment was started.</p>

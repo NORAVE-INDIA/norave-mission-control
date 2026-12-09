@@ -56,6 +56,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/mail"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/search"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/shiprocket"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/system"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/team"
@@ -396,6 +397,12 @@ func Wire(deps *httpapi.Deps, p Params) {
 		delivery.Routes(r, delivery.NewService(p.Pool))
 		people.Routes(r, people.NewService(p.Pool, p.Now), stepUp)
 		ordersSvc := orders.NewService(p.Pool).WithInvoices(invoiceSvc).WithOutbox(dispatcher)
+		// Shiprocket (Phase 5a): the API user from Integrations, the stand-in on a local run when SHIPROCKET_BASE is set.
+		if cfg.VaultConfigured() {
+			ordersSvc.WithShiprocket(func(ctx context.Context) (*shiprocket.Client, error) {
+				return integrations.ShiprocketNow(ctx, p.Pool, cfg.VaultMasterKey, cfg.DevShiprocketBase)
+			})
+		}
 		// Packing photos (13b-3b) go to the private bucket beside the printed invoices.
 		if p.Media != nil {
 			ordersSvc.WithFiles(p.Media.Private())

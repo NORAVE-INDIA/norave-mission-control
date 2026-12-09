@@ -80,6 +80,7 @@ list_orders:
 list_products: 
 list_site_versions: 
 look_fit: id
+mark_address_right: id
 mark_came_back: id,reason
 mark_delivered: delivered_on,id,version
 mark_input_credit: id,state

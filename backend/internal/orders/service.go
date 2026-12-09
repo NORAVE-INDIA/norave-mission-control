@@ -47,6 +47,8 @@ type Service struct {
 	// files and bucket keep packing photos in the private bucket (13b-3b); nil leaves photos off.
 	files  PhotoFiles
 	bucket string
+	// ship reads the Shiprocket API user (Phase 5a); nil leaves Shiprocket out.
+	ship ShiprocketNow
 }
 
 // NewService builds the service.
@@ -228,8 +230,10 @@ type Detail struct {
 	// CameBack is set while the parcel is back with us (13b-3c), waiting to be sent again or refunded.
 	CameBack *CameBack `json:"came_back"`
 	// Box is the box it went out in (13b-3b), once packed.
-	Box   *BoxInfo `json:"box"`
-	Notes []Note   `json:"notes"`
+	Box *BoxInfo `json:"box"`
+	// AddressCheck is what the address check before dispatch found on the current address (5a1); nil when nothing.
+	AddressCheck *AddressCheck `json:"address_check"`
+	Notes        []Note        `json:"notes"`
 	// States is the state list for the address form, only while the address can still be changed (13b-2b).
 	States []gst.State `json:"states,omitempty"`
 	// Invoice is the order's invoice, issued at packing (13c-1); only for people who pack or keep the invoices.
@@ -499,6 +503,9 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		return Detail{}, err
 	}
 	if err := s.boxOf(ctx, &d); err != nil {
+		return Detail{}, err
+	}
+	if err := s.addressCheckOf(ctx, &d); err != nil {
 		return Detail{}, err
 	}
 	if err := s.cameBackOf(ctx, &d); err != nil {

@@ -8,6 +8,9 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/shiprocket"
 )
 
 // ShiprocketKey is the registry key of the Shiprocket connection (tracking step T2). The store reads its settings
@@ -69,4 +72,18 @@ func (t ShiprocketTester) Test(ctx context.Context, values map[string]string) (O
 
 func shiprocketUnreachable() Outcome {
 	return Outcome{Message: "We could not get an answer from Shiprocket. Please try again in a moment."}
+}
+
+// ShiprocketNow is the Shiprocket client of the API user saved here, read on each use so a changed user takes effect
+// at once (Phase 5a). base is the stand-in's address on a local run, empty for Shiprocket itself.
+func ShiprocketNow(ctx context.Context, d dbq.DBTX, master []byte, base string) (*shiprocket.Client, error) {
+	in, _ := Find(ShiprocketKey)
+	vals, err := Values(ctx, d, master, in)
+	if err != nil {
+		return nil, err
+	}
+	if vals["email"] == "" || vals["password"] == "" {
+		return nil, shiprocket.ErrNotSetUp
+	}
+	return shiprocket.For(base, vals["email"], vals["password"]), nil
 }
