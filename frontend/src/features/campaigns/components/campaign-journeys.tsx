@@ -23,6 +23,21 @@ const BTN = "h-11 px-3 sm:h-9";
 const PLAIN_DETAILS = [FIRST_NAME] as const;
 const BATCH_DETAILS = [FIRST_NAME, { label: "Product", token: "{product}" }, { label: "Batch", token: "{batch}" }] as const;
 
+const DETAIL_LABEL: Record<string, string> = Object.fromEntries(BATCH_DETAILS.map((d) => [d.token, d.label]));
+
+/** A subject as the team reads it: each detail the store fills in shows by its name, like the editor's chips. */
+function SubjectLine({ text }: { text: string }) {
+  return text.split(/(\{first_name\}|\{product\}|\{batch\})/).map((part, i) =>
+    DETAIL_LABEL[part] ? (
+      <span key={i} className="mx-0.5 inline-flex rounded-md border border-border px-1.5 text-xs font-normal text-muted-foreground">
+        {DETAIL_LABEL[part]}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
 const count = (n: number) => n.toLocaleString("en-IN");
 
 /** What it did in the last 30 days, in a line. */
@@ -71,7 +86,9 @@ const JourneyCard = memo(function JourneyCard({ j, canEdit, canSwitch, busy, act
         </FlowStep>
         <FlowStep label="Only to">{j.who}</FlowStep>
         <FlowStep label="Email" last>
-          <span className="font-medium break-words">{j.words.subject}</span>
+          <span className="font-medium break-words">
+            <SubjectLine text={j.words.subject} />
+          </span>
         </FlowStep>
       </ol>
       <div className="grid gap-1 text-xs text-muted-foreground">
@@ -217,7 +234,11 @@ export function CampaignJourneys() {
               <JourneyEditor j={j} onClose={() => setEditing(null)} />
             </li>
           ) : (
-            <JourneyCard key={j.kind} j={j} canEdit={d.can_edit && editing === null} canSwitch={d.can_switch} busy={busy} acts={acts} />
+            <JourneyCard
+              key={j.kind}
+              // While a new wait saves, the card shows it at once instead of the old one.
+              j={wait.isPending && wait.variables.kind === j.kind ? { ...j, wait_hours: wait.variables.wait_hours } : j}
+              canEdit={d.can_edit && editing === null} canSwitch={d.can_switch} busy={busy} acts={acts} />
           ),
         )}
         <ReviewCard />

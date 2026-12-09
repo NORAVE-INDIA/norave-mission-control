@@ -44,6 +44,9 @@ describe("journeys", () => {
     expect(screen.getByText("At once")).toBeInTheDocument();
     expect(screen.getByText("Last 30 days: sent to 4. 1 waiting.")).toBeInTheDocument();
     expect(screen.getByText("Comes with reviews")).toBeInTheDocument();
+    // The subject names the details the store fills in, never the raw {product}.
+    expect(screen.getByRole("list", { name: "How Batch opening works" })).toHaveTextContent("Product: Batch is open");
+    expect(screen.queryByText(/\{(product|batch)\}/)).not.toBeInTheDocument();
     expect(screen.getByText("Only owners, admins and editors change journeys. Only owners and admins switch journeys on or off.")).toBeInTheDocument();
     for (const name of ["Turn on", "Turn off", "Change the email"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
   });
@@ -80,6 +83,21 @@ describe("journeys", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Save email" })).not.toBeInTheDocument());
     const sent = calls.find((c) => c.init.method === "PUT");
     expect(JSON.parse(String(sent?.init.body))).toEqual({ ...batch.words, wait_hours: 0, updated_at: batch.updated_at });
+  });
+
+  it("shows a new wait at once while it saves", async () => {
+    const user = userEvent.setup();
+    let answer: (r: [number, unknown]) => void = () => {};
+    const saved = new Promise<[number, unknown]>((r) => (answer = r));
+    show([list(data), news, (url, init) => (url.endsWith("/v1/campaigns/journeys/checkout_left") && init.method === "PUT" ? saved : undefined)]);
+    const select = await screen.findByRole("combobox", { name: "Wait before the Checkout left behind email" });
+    await user.click(select);
+    await user.click(await screen.findByRole("option", { name: "1 hour after" }));
+    await waitFor(() => expect(select).toHaveTextContent("1 hour after"));
+    expect(select).toBeDisabled();
+    answer([200, { ...data, items: [batch, { ...checkout, wait_hours: 1 }] }]);
+    await waitFor(() => expect(select).toBeEnabled());
+    expect(select).toHaveTextContent("1 hour after");
   });
 });
 
