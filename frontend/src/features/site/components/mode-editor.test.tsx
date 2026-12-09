@@ -45,6 +45,9 @@ describe("store mode", () => {
     show(site());
     const card = screen.getByRole("region", { name: "Store mode" });
     await user.click(within(card).getByRole("radio", { name: "Back shortly" }));
+    // A screen reader hears each field's formatting buttons by its name, said once.
+    expect(within(card).getByRole("group", { name: "Formatting for the closed page headline" })).toBeInTheDocument();
+    expect(within(card).getByRole("group", { name: "Formatting for the closed page message" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     expect(await within(card).findByText("Write the headline shoppers see while the store is closed.")).toBeInTheDocument();
     expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(false);
