@@ -18,12 +18,11 @@ export const orderKeys = {
   today: () => [...orderKeys.all, "today"] as const,
 };
 
-/** How many orders are in each state, for the tabs. */
-
 /** The server gives these routes up to 55 seconds (a refund, many orders, Shiprocket), so the browser waits longer
  * than its usual 10, never giving up while the work goes on. */
 const LONG = { timeoutMs: 60_000 };
 
+/** How many orders are in each state, for the tabs. */
 export function useOrderCounts() {
   return useQuery({ queryKey: orderKeys.counts(), queryFn: ({ signal }) => apiGet("/v1/orders/counts", countsSchema, signal) });
 }
