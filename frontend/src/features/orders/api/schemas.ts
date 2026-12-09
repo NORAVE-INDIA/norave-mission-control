@@ -261,6 +261,15 @@ export type TrackingMatch = z.infer<typeof trackingMatchSchema>["orders"][number
 /** Batch day (13b-4c): what happened to each order dispatched together. */
 export const dispatchManySchema = z.object({ orders: z.array(z.object({ id: z.string(), dispatched: z.boolean(), message: z.string().optional() })) });
 
+/** Batch day (5a3): one round of booking with Shiprocket: each order tried, those left for the next round, and why
+ * the round stopped when Shiprocket cannot book any more now. */
+export const bookManySchema = z.object({
+  orders: z.array(z.object({ id: z.string(), booked: z.boolean(), code: z.string().optional(), message: z.string().optional() })),
+  left: z.array(z.string()),
+  stopped: z.string().optional(),
+});
+export type BookManyResult = z.infer<typeof bookManySchema>["orders"][number];
+
 /** How many orders are in each state, for the tabs. */
 export const countsSchema = z.record(z.string(), z.number());
 

@@ -66,7 +66,7 @@ const ICONS: Record<string, LucideIcon> = {
   "new email": MailPlus, preview: Eye, "send later": CalendarClock, "call back": Undo2, "calling back": Undo2,
   "stop sending": CircleStop, stopping: CircleStop, "see who got it": ListChecks,
   // Book with Shiprocket (5a2)
-  "book with": Truck, booking: Truck, "ask for the pickup again": CalendarClock, asking: CalendarClock,
+  "book with": Truck, book: Truck, booking: Truck, "ask for the pickup again": CalendarClock, asking: CalendarClock,
 };
 
 const KEYS = Object.keys(ICONS).sort((a, b) => b.length - a.length);

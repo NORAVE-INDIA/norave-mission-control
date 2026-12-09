@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DownloadFormat } from "@/components/shared/download-menu";
 import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
-import { cancelledSchema, courierChoiceSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, trackingMatchSchema } from "./schemas";
+import { bookManySchema, type BookManyResult, cancelledSchema, courierChoiceSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, trackingMatchSchema } from "./schemas";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -171,6 +171,32 @@ export function useDispatchMany() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (orders: { id: string; version: number; tracking: string }[]) => apiSend("POST", "/v1/orders/dispatch-many", { orders }, dispatchManySchema),
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
+/** Batch day (5a3): books the chosen packed orders with Shiprocket's pick, round after round until none are left or
+ * Shiprocket can book no more now. `onProgress` hears how many were tried so far. */
+export function useBookMany() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ orders, onProgress }: { orders: { id: string; version: number }[]; onProgress?: (tried: number) => void }) => {
+      const results: BookManyResult[] = [];
+      let todo = orders;
+      let left: string[] = [];
+      let stopped = "";
+      while (todo.length > 0) {
+        const round = await apiSend("POST", "/v1/orders/book-many", { orders: todo }, bookManySchema, { timeoutMs: 60_000 });
+        results.push(...round.orders);
+        onProgress?.(results.length);
+        left = round.left;
+        stopped = round.stopped ?? "";
+        // A round that tried nothing would loop for ever; the server always tries one, so this only guards.
+        if (stopped || round.orders.length === 0) break;
+        todo = todo.filter((o) => left.includes(o.id));
+      }
+      return { results, left, stopped };
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
