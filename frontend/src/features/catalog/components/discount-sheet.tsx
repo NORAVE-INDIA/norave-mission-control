@@ -1,6 +1,6 @@
 "use client";
 
-import { Boxes, IndianRupee, ListChecks, Percent, Ticket, Tickets, X } from "lucide-react";
+import { Boxes, IndianRupee, ListChecks, Percent, X } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
@@ -14,24 +14,14 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/client";
 
-import { type CodeTarget, type DiscountCode, type DiscountInput, useDownloadBatchCodes, useSaveDiscountCode, useSetDiscountCodeActive } from "../api/discounts";
+import { type DiscountCode, useDownloadBatchCodes, useSaveDiscountCode, useSetDiscountCodeActive } from "../api/discounts";
 import { NewsPart } from "@/features/news/components/news-bits";
 import { formatPaise } from "@/lib/money";
 
 import { codeState, codeUses, exampleLine } from "../lib/discount";
+import { type Draft, MAX, codeText, draftBody, draftOf, shown, whole } from "../lib/discount-draft";
+import { NewCodeQuestions } from "./new-code-questions";
 import { PickSizesDialog } from "./pick-sizes-dialog";
-
-type Draft = Omit<DiscountInput, "targets" | "version" | "batch_size"> & { targets: CodeTarget[]; batch_size: number | null };
-
-const BLANK: Draft = {
-  code: "", kind: "percent", value: 10, applies_to: "all", targets: [], min_order_rupees: 0, max_uses: null, max_per_person: 1,
-  starts_at: null, ends_at: null, first_order_only: false, creator: "", note: "", batch_size: null,
-};
-
-const MAKES = [
-  { value: "one", label: "One code", icon: Ticket },
-  { value: "batch", label: "A batch of codes", icon: Tickets },
-] as const;
 
 const KINDS = [
   { value: "percent", label: "Percent off", icon: Percent },
@@ -45,23 +35,6 @@ const COVERS = [
 /** The example price for the live line: the first chosen size's price, else a typical piece. */
 const TYPICAL = 249900;
 
-function draftOf(c: DiscountCode | null): Draft {
-  if (!c) return BLANK;
-  return {
-    code: c.code, kind: c.kind, value: c.value, applies_to: c.applies_to, targets: c.targets, min_order_rupees: c.min_order_rupees,
-    max_uses: c.max_uses, max_per_person: c.max_per_person, starts_at: c.starts_at, ends_at: c.ends_at,
-    first_order_only: c.first_order_only, creator: c.creator, note: c.note, batch_size: c.batch_size,
-  };
-}
-
-/** A whole number box shows nothing for 0, so it can be cleared and typed again; the server says when 0 is not allowed. */
-const shown = (n: number) => (n === 0 ? "" : String(n));
-
-function whole(v: string): number {
-  const n = Number.parseInt(v.replace(/\D/g, ""), 10);
-  return Number.isFinite(n) ? n : 0;
-}
-
 type Props = {
   /** The code to edit, or null for a new one (open with a null code). */
   code: DiscountCode | null;
@@ -71,10 +44,19 @@ type Props = {
 };
 
 /**
- * One redeem code (Phase 7, step 7a): what it gives, what it covers, the smallest bag, the limits, when it runs, first
- * order only, the creator and a note, with a live example. Saved live; switched off at once; never deleted.
+ * One redeem code (Phase 7, step 7a). A new one is made by answering a few questions, one at a time (owner, 9 Dec
+ * 2026: the one long form was confusing); a made one opens as the whole form, so changing one thing stays one tap.
  */
-export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
+export function DiscountSheet(props: Props) {
+  if (!props.code && props.editable) return <NewCodeQuestions open={props.open} onOpenChange={props.onOpenChange} />;
+  return <CodeForm {...props} />;
+}
+
+/**
+ * A made code: what it gives, what it covers, the smallest bag, the limits, when it runs, first order only, the
+ * creator and a note, with a live example. Saved live; switched off at once; never deleted.
+ */
+function CodeForm({ code, open, onOpenChange, editable }: Props) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(code));
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [picking, setPicking] = useState(false);
@@ -101,17 +83,7 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
   const submit = () => {
     if (saving.current) return;
     saving.current = true;
-    const { batch_size: size, ...rest } = draft;
-    const body: DiscountInput & { id?: string } = {
-      ...rest,
-      // How many is read only when a batch is made.
-      ...(code ? {} : { batch_size: size }),
-      code: draft.code.trim().toUpperCase(),
-      targets: draft.applies_to === "chosen" ? draft.targets.map((t) => ({ product_id: t.product_id, variant_id: t.variant_id })) : [],
-      version: code?.version ?? 0,
-      id: code?.id,
-    };
-    save.mutate(body, {
+    save.mutate(draftBody(draft, code), {
       // A saved sheet closes, so it never saves again; after a refusal the next tap may.
       onSuccess: () => onOpenChange(false),
       onError: () => {
@@ -164,21 +136,6 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
             ) : null}
           </NewsPart>
         ) : null}
-        {!code && editable ? (
-          <div className="grid gap-2">
-            <ChoiceToggle
-              label="Make"
-              options={MAKES}
-              value={batch ? "batch" : "one"}
-              onChange={(v) => setDraft((d) => ({ ...d, batch_size: v === "batch" ? 50 : null, max_uses: v === "batch" ? 1 : null }))}
-            />
-            {batch ? (
-              <FormField id="code-batch" label="How many codes" error={fields.batch_size} hint="Up to 500 at a time. Give one code to one person.">
-                <Input {...fieldProps("code-batch", fields.batch_size)} inputMode="numeric" value={shown(draft.batch_size ?? 0)} onChange={(e) => set("batch_size", whole(e.target.value))} className="h-11 w-32 sm:h-9" />
-              </FormField>
-            ) : null}
-          </div>
-        ) : null}
         <FormField
           id="code-text"
           label={batch ? "Codes start with" : "Code"}
@@ -192,12 +149,16 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
           }
         >
           <Input {...fieldProps("code-text", fields.code, true)} value={draft.code} autoComplete="off" spellCheck={false} maxLength={batch ? 15 : 24}
-            readOnly={madeBatch} onChange={(e) => set("code", e.target.value.toUpperCase())} className="h-11 font-mono tracking-wide sm:h-9" />
+            readOnly={madeBatch} onChange={(e) => set("code", codeText(e.target.value))} className="h-11 font-mono tracking-wide sm:h-9" />
         </FormField>
         <div className="grid gap-2">
-          <ChoiceToggle label="What the code gives" options={KINDS} value={draft.kind} onChange={(k) => set("kind", k)} />
+          <ChoiceToggle label="What the code gives" options={KINDS} value={draft.kind} onChange={(k) => {
+            // A new kind starts at its usual amount, so ₹500 never reads as 500%.
+            set("kind", k);
+            set("value", k === "percent" ? 10 : 500);
+          }} />
           <FormField id="code-value" label={draft.kind === "percent" ? "Percent off" : "Rupees off the order"} error={fields.value}>
-            <Input {...fieldProps("code-value", fields.value)} inputMode="numeric" value={shown(draft.value)} onChange={(e) => set("value", whole(e.target.value))} className="h-11 w-32 sm:h-9" />
+            <Input {...fieldProps("code-value", fields.value)} inputMode="numeric" value={shown(draft.value)} onChange={(e) => set("value", whole(e.target.value, draft.kind === "percent" ? MAX.percent : MAX.flat))} className="h-11 w-32 sm:h-9" />
           </FormField>
           <p className="text-sm text-foreground">{exampleLine(draft, examplePrice, exampleTarget?.product_name ?? "piece")}</p>
         </div>
@@ -232,14 +193,14 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <FormField id="code-min" label="Smallest bag (₹)" error={fields.min_order_rupees} hint="0 for any bag.">
-            <Input {...fieldProps("code-min", fields.min_order_rupees, true)} inputMode="numeric" value={shown(draft.min_order_rupees)} placeholder="0" onChange={(e) => set("min_order_rupees", whole(e.target.value))} className="h-11 sm:h-9" />
+            <Input {...fieldProps("code-min", fields.min_order_rupees, true)} inputMode="numeric" value={shown(draft.min_order_rupees)} placeholder="0" onChange={(e) => set("min_order_rupees", whole(e.target.value, MAX.min))} className="h-11 sm:h-9" />
           </FormField>
           <FormField id="code-uses" label={batch ? "Uses for each code" : "Uses in all"} error={fields.max_uses} hint={batch ? "1 so each code is used once." : "Empty for no limit."}>
             <Input {...fieldProps("code-uses", fields.max_uses, true)} inputMode="numeric" value={draft.max_uses === null ? "" : String(draft.max_uses)}
-              onChange={(e) => set("max_uses", e.target.value.trim() === "" ? null : whole(e.target.value))} className="h-11 sm:h-9" />
+              onChange={(e) => set("max_uses", e.target.value.trim() === "" ? null : whole(e.target.value, MAX.uses))} className="h-11 sm:h-9" />
           </FormField>
           <FormField id="code-each" label="Uses for each person" error={fields.max_per_person}>
-            <Input {...fieldProps("code-each", fields.max_per_person)} inputMode="numeric" value={shown(draft.max_per_person)} onChange={(e) => set("max_per_person", whole(e.target.value))} className="h-11 sm:h-9" />
+            <Input {...fieldProps("code-each", fields.max_per_person)} inputMode="numeric" value={shown(draft.max_per_person)} onChange={(e) => set("max_per_person", whole(e.target.value, MAX.each))} className="h-11 sm:h-9" />
           </FormField>
         </div>
         <WhenField label="Starts later" value={draft.starts_at} onChange={(v) => set("starts_at", v)} />
@@ -260,11 +221,10 @@ export function DiscountSheet({ code, open, onOpenChange, editable }: Props) {
         open={picking}
         onOpenChange={setPicking}
         chosen={draft.targets}
-        onPick={(t, price) => {
-          // A whole product covers its sizes, so its single sizes go when it is added.
+        onChange={(targets, seen) => {
           if (fields.targets) save.reset();
-          setDraft((d) => ({ ...d, targets: [...d.targets.filter((x) => !(t.variant_id === "" && x.product_id === t.product_id)), t] }));
-          setPrices((p) => ({ ...p, [t.variant_id || t.product_id]: price }));
+          setDraft((d) => ({ ...d, targets }));
+          setPrices((p) => ({ ...p, ...seen }));
         }}
       />
     </DetailSheet>

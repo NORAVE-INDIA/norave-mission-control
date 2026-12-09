@@ -53,6 +53,7 @@ export const pickSizeSchema = z.object({
   variant_id: z.string(),
   label: z.string(),
   price_paise: z.number(),
+  thumb_url: z.string().nullable().default(null),
 });
 export type PickSize = z.infer<typeof pickSizeSchema>;
 

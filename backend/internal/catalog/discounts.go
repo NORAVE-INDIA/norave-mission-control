@@ -21,7 +21,7 @@ import (
 // Limits of a code, in the units the screen shows (whole percent, whole rupees).
 const (
 	MaxCodeTargets  = 200
-	MaxCodePercent  = 90 // a code never makes a piece free: the store also keeps ₹1 a piece
+	MaxCodePercent  = 100 // up to all of it (owner, 9 Dec 2026): the store still keeps ₹1 a piece, so payment works
 	MaxCodeFlat     = 100000
 	MaxCodeMinOrder = 10000000
 	MaxCodeUses     = 1000000
@@ -446,6 +446,8 @@ type PickSize struct {
 	VariantID   string `json:"variant_id"`
 	Label       string `json:"label"`
 	PricePaise  int64  `json:"price_paise"`
+	// ThumbURL is the product's main photo, nil when it has none.
+	ThumbURL *string `json:"thumb_url"`
 }
 
 // DiscountPickable finds sizes by product name or SKU for a code to cover (catalog.view).
@@ -460,7 +462,8 @@ func (s *Service) DiscountPickable(ctx context.Context, q string) ([]PickSize, e
 	}
 	out := make([]PickSize, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, PickSize{ProductID: r.ProductID, ProductName: r.ProductName, VariantID: r.VariantID, Label: r.Label, PricePaise: r.PricePaise})
+		out = append(out, PickSize{ProductID: r.ProductID, ProductName: r.ProductName, VariantID: r.VariantID, Label: r.Label, PricePaise: r.PricePaise,
+			ThumbURL: s.imageURLPtr(r.ThumbVariants, 320)})
 	}
 	return out, nil
 }

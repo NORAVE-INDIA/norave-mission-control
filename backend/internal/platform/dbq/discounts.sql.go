@@ -207,7 +207,10 @@ func (q *Queries) DiscountCodeUses(ctx context.Context, withTest bool) ([]Discou
 const discountPickable = `-- name: DiscountPickable :many
 SELECT p.id::text AS product_id, p.name::text AS product_name, v.id::text AS variant_id,
        COALESCE(NULLIF(concat_ws(', ', NULLIF(v.size, ''), NULLIF(v.colour, '')), ''), v.sku)::text AS label,
-       COALESCE(ep.price_paise, v.price_paise, 0)::bigint AS price_paise
+       COALESCE(ep.price_paise, v.price_paise, 0)::bigint AS price_paise,
+       -- The main photo, so the picker shows each piece (owner, 9 Dec 2026); finished and not deleted, as the store shows.
+       COALESCE((SELECT a.variants FROM catalog.product_images pi JOIN catalog.media_assets a ON a.id = pi.asset_id
+         WHERE pi.product_id = p.id AND pi.position = 0 AND a.status = 'ready' AND a.deleted_at IS NULL LIMIT 1), '[]'::jsonb)::jsonb AS thumb_variants
 FROM catalog.products p
 JOIN catalog.variants v ON v.product_id = p.id AND v.status = 'active'
 LEFT JOIN LATERAL catalog.effective_price(v.id, now()) AS ep(price_paise, mrp_paise, kind, starts_at, ends_at) ON true
@@ -224,11 +227,12 @@ ORDER BY lower(p.name), p.id, v.position
 `
 
 type DiscountPickableRow struct {
-	ProductID   string `json:"product_id"`
-	ProductName string `json:"product_name"`
-	VariantID   string `json:"variant_id"`
-	Label       string `json:"label"`
-	PricePaise  int64  `json:"price_paise"`
+	ProductID     string `json:"product_id"`
+	ProductName   string `json:"product_name"`
+	VariantID     string `json:"variant_id"`
+	Label         string `json:"label"`
+	PricePaise    int64  `json:"price_paise"`
+	ThumbVariants []byte `json:"thumb_variants"`
 }
 
 // Sizes to choose for a code: the product, its size or colour and today's price, found by name or SKU. Live and draft
@@ -248,6 +252,7 @@ func (q *Queries) DiscountPickable(ctx context.Context, pattern string) ([]Disco
 			&i.VariantID,
 			&i.Label,
 			&i.PricePaise,
+			&i.ThumbVariants,
 		); err != nil {
 			return nil, err
 		}
