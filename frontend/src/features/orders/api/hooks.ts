@@ -230,7 +230,7 @@ export function useRefundAfterLeft() {
   });
 }
 
-/** Where the piece labels print: six to an A4 sheet, or two to a 4 by 6 inch label. */
+/** Where the piece labels print: six to an A4 sheet, or one piece to a 4 by 6 inch label with its order tag below. */
 export type LabelSheet = "a4" | "4x6";
 
 /** Downloads the order's piece labels (13c-5). A refusal (a product without its legal details) comes back as the

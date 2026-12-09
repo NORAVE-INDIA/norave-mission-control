@@ -54,6 +54,9 @@ func (s *Service) orderLabels(ctx context.Context, id string) ([]invoicepdf.Piec
 		return nil, "", false, fmt.Errorf("read order lines: %w", err)
 	}
 	labels, err := pieceLabels(rows)
+	for i := range labels {
+		labels[i].Order, labels[i].PieceNo, labels[i].Pieces = v(o.Number), i+1, len(labels)
+	}
 	return labels, v(o.Number), v(o.IsTest), err
 }
 
