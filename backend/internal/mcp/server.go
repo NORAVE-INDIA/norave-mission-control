@@ -281,7 +281,12 @@ func answered(out any) *sdk.CallToolResult {
 	if err != nil {
 		return failed("The answer could not be written out.")
 	}
-	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: string(b)}}, StructuredContent: json.RawMessage(b)}
+	res := &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: string(b)}}}
+	// Structured content must be an object (an app refused get_site part design's bare "current"); the text carries the rest.
+	if len(b) > 0 && b[0] == '{' {
+		res.StructuredContent = json.RawMessage(b)
+	}
+	return res
 }
 
 // recordCall writes one audit row per call: who, which tool, through which app, done or refused. A change also has
