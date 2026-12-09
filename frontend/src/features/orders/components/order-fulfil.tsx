@@ -420,7 +420,7 @@ export function FulfilPart({ order, onDone }: { order: OrderDetail; onDone: Done
         {order.status === "paid" || order.status === "packed" ? <HoldBar order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "paid" && !order.hold ? <PackStep key={order.version} order={order} allowed={allowed} onDone={onDone} box={box} setBox={setBox} /> : null}
         {/* Book with Shiprocket (5a2) above dispatch by hand; a test order never goes to Shiprocket. */}
-        {order.status === "packed" && !order.hold && allowed && !order.is_test ? <BookShiprocket key={order.version} order={order} onDone={onDone} /> : null}
+        {order.status === "packed" && !order.hold && allowed && !order.is_test ? <BookShiprocket key={`book-${order.version}`} order={order} onDone={onDone} /> : null}
         {order.status === "packed" && !order.hold ? <ShipStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "shipped" ? <ShippedStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "delivered" ? <ParcelFacts order={order} /> : null}
