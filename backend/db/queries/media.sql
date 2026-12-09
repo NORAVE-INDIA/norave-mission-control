@@ -145,7 +145,12 @@ SELECT id, original_filename, alt_text, width, height, has_alpha, subject_box, m
 FROM catalog.media_assets
 WHERE id = $1 AND status = 'ready' AND deleted_at IS NULL;
 
--- name: KeysInCampaignEmails :many
--- Step 15g: of a picture's old files, those a campaign email on the store still shows (its image_key). A re-crop keeps
--- them, so an email already in inboxes never loses its picture. Campaign emails are few, so no index.
-SELECT DISTINCT e.image_key::text FROM commerce.campaign_emails e WHERE e.image_key = ANY (sqlc.arg(keys)::text[]);
+-- name: KeptPictureKeys :many
+-- Step 15g: of a picture's old files, those a re-crop keeps, so an email already in inboxes never loses its picture:
+-- each one a campaign email on the store shows (its image_key), and every 16:9 file while the picture is a campaign's
+-- thumbnail (an email being handed to the store right now may name one). Campaign emails are few, so no index.
+SELECT e.image_key::text AS key FROM commerce.campaign_emails e WHERE e.image_key = ANY (sqlc.arg(keys)::text[])
+UNION
+SELECT k::text AS key FROM unnest(sqlc.arg(keys)::text[]) AS k
+WHERE k LIKE '%/16x9/%' AND EXISTS (SELECT 1 FROM catalog.media_usages mu
+    WHERE mu.asset_id = sqlc.arg(asset_id)::uuid AND mu.entity = 'campaign' AND mu.field = 'thumbnail');

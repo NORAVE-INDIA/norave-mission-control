@@ -32,7 +32,11 @@ func TestReCropKeepsPicturesOfSentEmails(t *testing.T) {
 		t.Fatalf("connect as the store: %v", err)
 	}
 	t.Cleanup(func() { _ = store.Close(ctx) })
-	wipe := func() { _, _ = store.Exec(ctx, `DELETE FROM commerce.campaign_emails WHERE code = 'test-media-keep'`) }
+	wipe := func() {
+		_, _ = store.Exec(ctx, `DELETE FROM commerce.campaign_emails WHERE code = 'test-media-keep'`)
+		_, _ = pool.Exec(ctx, `DELETE FROM catalog.media_usages WHERE label = 'test-media-keep'`)
+		_, _ = pool.Exec(ctx, `DELETE FROM catalog.media_assets WHERE original_filename = 'test-media-keep.png'`)
+	}
 	wipe()
 	t.Cleanup(wipe)
 	const shown = "media/test-keep/v1-0a/16x9/960.webp"
@@ -40,13 +44,27 @@ func TestReCropKeepsPicturesOfSentEmails(t *testing.T) {
 		VALUES (gen_random_uuid(), gen_random_uuid(), 'offers', 'Kept', 'Body', 'test-media-keep', $1)`, shown); err != nil {
 		t.Fatal(err)
 	}
+	var asset string
+	if err := pool.QueryRow(ctx, `INSERT INTO catalog.media_assets (original_filename, declared_type, declared_bytes)
+		VALUES ('test-media-keep.png', 'image/png', 1) RETURNING id::text`).Scan(&asset); err != nil {
+		t.Fatal(err)
+	}
 	s := &Service{q: dbq.New(pool)}
 	old := []string{"media/test-keep/v1-0a/16x9/640.webp", shown, "media/test-keep/v1-0a/share.jpg"}
-	got := s.notInEmails(ctx, slices.Clone(old))
+	// Not a campaign's thumbnail: only the file an email shows stays.
+	got := s.notInEmails(ctx, asset, slices.Clone(old))
 	if slices.Contains(got, shown) || len(got) != 2 {
 		t.Errorf("deleted %q, want everything but %q", got, shown)
 	}
-	if got := s.notInEmails(ctx, nil); len(got) != 0 {
+	// A campaign's thumbnail now: every 16:9 file stays, since an email being handed over may name any of them.
+	if _, err := pool.Exec(ctx, `INSERT INTO catalog.media_usages (asset_id, entity, entity_id, field, label)
+		VALUES ($1::uuid, 'campaign', gen_random_uuid(), 'thumbnail', 'test-media-keep')`, asset); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.notInEmails(ctx, asset, slices.Clone(old)); len(got) != 1 || got[0] != "media/test-keep/v1-0a/share.jpg" {
+		t.Errorf("a campaign thumbnail deleted %q", got)
+	}
+	if got := s.notInEmails(ctx, asset, nil); len(got) != 0 {
 		t.Errorf("nothing to delete gave %q", got)
 	}
 }

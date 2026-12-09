@@ -246,25 +246,35 @@ func (q *Queries) GetMediaLookFit(ctx context.Context, id string) (GetMediaLookF
 	return i, err
 }
 
-const keysInCampaignEmails = `-- name: KeysInCampaignEmails :many
-SELECT DISTINCT e.image_key::text FROM commerce.campaign_emails e WHERE e.image_key = ANY ($1::text[])
+const keptPictureKeys = `-- name: KeptPictureKeys :many
+SELECT e.image_key::text AS key FROM commerce.campaign_emails e WHERE e.image_key = ANY ($1::text[])
+UNION
+SELECT k::text AS key FROM unnest($1::text[]) AS k
+WHERE k LIKE '%/16x9/%' AND EXISTS (SELECT 1 FROM catalog.media_usages mu
+    WHERE mu.asset_id = $2::uuid AND mu.entity = 'campaign' AND mu.field = 'thumbnail')
 `
 
-// Step 15g: of a picture's old files, those a campaign email on the store still shows (its image_key). A re-crop keeps
-// them, so an email already in inboxes never loses its picture. Campaign emails are few, so no index.
-func (q *Queries) KeysInCampaignEmails(ctx context.Context, keys []string) ([]string, error) {
-	rows, err := q.db.Query(ctx, keysInCampaignEmails, keys)
+type KeptPictureKeysParams struct {
+	Keys    []string `json:"keys"`
+	AssetID string   `json:"asset_id"`
+}
+
+// Step 15g: of a picture's old files, those a re-crop keeps, so an email already in inboxes never loses its picture:
+// each one a campaign email on the store shows (its image_key), and every 16:9 file while the picture is a campaign's
+// thumbnail (an email being handed to the store right now may name one). Campaign emails are few, so no index.
+func (q *Queries) KeptPictureKeys(ctx context.Context, arg KeptPictureKeysParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, keptPictureKeys, arg.Keys, arg.AssetID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	items := []string{}
 	for rows.Next() {
-		var e_image_key string
-		if err := rows.Scan(&e_image_key); err != nil {
+		var key string
+		if err := rows.Scan(&key); err != nil {
 			return nil, err
 		}
-		items = append(items, e_image_key)
+		items = append(items, key)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

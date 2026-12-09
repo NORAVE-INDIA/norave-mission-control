@@ -413,9 +413,17 @@ type previewBody struct {
 // description. The store shows it from its own media host; the zero value is no picture (journeys send none).
 type picture struct{ Key, Alt string }
 
-// thumbPicture is the campaign's thumbnail at the width an email shows it sharp (488 at twice the density).
-func thumbPicture(variants []byte, alt *string) picture {
-	return picture{Key: media.PickKey(variants, "16x9", 960), Alt: text(alt)}
+// thumbPicture is the campaign's thumbnail at the width an email shows it sharp (488 at twice the density). With no
+// description of its own, the campaign's title stands in, so a mail app that shows no picture still says something.
+func thumbPicture(variants []byte, alt *string, title string) picture {
+	key := media.PickKey(variants, "16x9", 960)
+	if key == "" {
+		return picture{}
+	}
+	if a := strings.TrimSpace(text(alt)); a != "" {
+		return picture{Key: key, Alt: a}
+	}
+	return picture{Key: key, Alt: title}
 }
 
 // callStore makes one signed call to the store and reads its answer into out. Any failure is the store not answering:
@@ -470,7 +478,7 @@ func (s *Service) PreviewEmail(ctx context.Context, a Actor, id string, in Email
 	if err != nil {
 		return EmailPreview{}, fmt.Errorf("read campaign: %w", err)
 	}
-	return s.preview(ctx, channelOffers, c.Code, clean, sampleName, thumbPicture(c.ThumbVariants, c.ThumbAlt))
+	return s.preview(ctx, channelOffers, c.Code, clean, sampleName, thumbPicture(c.ThumbVariants, c.ThumbAlt, c.Title))
 }
 
 // TestEmail sends the email, as shoppers get it, to the member's own address, never one from the request: at most five
@@ -490,7 +498,7 @@ func (s *Service) TestEmail(ctx context.Context, a Actor, id string, in EmailInp
 	if err != nil {
 		return TestResult{}, fmt.Errorf("read campaign: %w", err)
 	}
-	return s.sendTest(ctx, a, channelOffers, c.Code, clean, thumbPicture(c.ThumbVariants, c.ThumbAlt), audit.EntityCampaign, id, c.Title)
+	return s.sendTest(ctx, a, channelOffers, c.Code, clean, thumbPicture(c.ThumbVariants, c.ThumbAlt, c.Title), audit.EntityCampaign, id, c.Title)
 }
 
 // sendTest sends a checked email, as shoppers get it with the member's own name, to the member's own address: at most

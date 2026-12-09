@@ -77,13 +77,17 @@ func TestThumbPicture(t *testing.T) {
 		{"ratio":"16x9","width":640,"key":"media/a/v1/16x9/640.webp"},
 		{"ratio":"16x9","width":960,"key":"media/a/v1/16x9/960.webp"},
 		{"ratio":"16x9","width":1920,"key":"media/a/v1/16x9/1920.webp"}]`)
-	if got := thumbPicture(variants, &alt); got != (picture{Key: "media/a/v1/16x9/960.webp", Alt: alt}) {
+	if got := thumbPicture(variants, &alt, "Spring"); got != (picture{Key: "media/a/v1/16x9/960.webp", Alt: alt}) {
 		t.Errorf("picture = %+v", got)
 	}
-	if got := thumbPicture(nil, nil); got != (picture{}) {
+	blank := " "
+	if got := thumbPicture(variants, &blank, "Spring"); got.Alt != "Spring" {
+		t.Errorf("no description: %+v", got)
+	}
+	if got := thumbPicture(nil, nil, "Spring"); got != (picture{}) {
 		t.Errorf("no thumbnail = %+v", got)
 	}
-	if got := thumbPicture([]byte(`[{"ratio":"orig","width":960,"key":"media/a/v1/orig/960.webp"}]`), &alt); got.Key != "" {
+	if got := thumbPicture([]byte(`[{"ratio":"orig","width":960,"key":"media/a/v1/orig/960.webp"}]`), &alt, "Spring"); got.Key != "" {
 		t.Errorf("a picture of another shape was used: %+v", got)
 	}
 }
