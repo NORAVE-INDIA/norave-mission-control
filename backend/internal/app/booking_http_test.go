@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/joho/godotenv"
@@ -46,7 +47,8 @@ func (f *fakeShiprocket) url() string {
 	f.once.Do(func() {
 		f.created, f.asked = map[string]int{}, map[float64]int{}
 		pins := map[float64]string{}
-		next := 7000.0
+		// Tracking numbers are unique across runs, as Shiprocket's are: the store refuses one already on an order.
+		next := float64(time.Now().UnixMilli() % 1e10)
 		f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
@@ -179,8 +181,8 @@ func TestBookShiprocketHTTP(t *testing.T) {
 		if o.str("booking", "courier") != "Delhivery Surface" || o.str("booking", "pickup_error") == "" || o.str("booking", "label_url") == "" {
 			t.Errorf("booking on the order: %s", o.body)
 		}
-		if lab := viewer.b.get("/v1/orders/"+id).str("booking", "label_url"); lab != "" {
-			t.Errorf("a viewer gets the label, which carries the address: %q", lab)
+		if vo := viewer.b.get("/v1/orders/" + id); vo.str("booking", "label_url") != "" || !strings.Contains(string(vo.body), `"rate_paise":null`) {
+			t.Errorf("a viewer gets the label (it carries the address) or the price: %s", vo.body)
 		}
 		if !strings.Contains(string(owner.b.get("/v1/news").body), "A pickup was not booked, "+number) {
 			t.Error("no Blinking Dot for the failed pickup")

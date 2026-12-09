@@ -135,6 +135,9 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		// What a parcel cost is money: only people who pack and dispatch, or who keep the invoices, see it.
 		if p, _ := auth.FromContext(r.Context()); !auth.Can(p.Role, auth.PermOrdersFulfil) && !auth.Can(p.Role, auth.PermInvoicesView) {
 			out.ChargePaise = nil
+			if out.Booking != nil {
+				out.Booking.RatePaise = nil
+			}
 			out.Invoice = nil
 			out.Eway = nil
 			// The courier's own page and words are for the same people (TRACKING-PAGE-PLAN.md, every role); the
