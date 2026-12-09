@@ -59,7 +59,7 @@ connections with no live token left and clears codes and tokens a day past their
 | Help | `whoami`, `how_to_in_mission_control`, `check_words` |
 | Search | `search` (emails masked), `whats_new` |
 | Search | `mark_news_seen` |
-| Store content | `get_site`, `site_changes`, `list_site_versions`, `save_page` and `update_site` (drafts), `site_preview_link`, `preview_email`, `send_test_email`, `publish_site`, `discard_site_draft` and `restore_version` (ask first; site, product or collection) |
+| Store content | `get_site`, `site_changes`, `list_site_versions`, `save_page` and `update_site` (drafts), `site_preview_link`, `preview_email`, `send_test_email`, `publish_site`, `discard_site_draft` and `restore_version` (ask first; site, product or collection), `set_store_mode` (owners only, ask first: opens or closes the store and publishes it at once) |
 | Catalog (F2a) | `list_products`, `get_product` (with prices, versions, changes, looks), `get_discounts`, `get_size_charts`, `get_sub_brands`; drafts: `create_product`, `update_product`, `duplicate_product`, `update_sizes` (adds sizes, or changes a size's colour, SKU or low stock mark; never whether it is sold); ask first: `set_size_selling` (stop or start selling one size), `schedule_price`, `end_price` (with the product and size: ends a sale running now or removes a price not started, checked before asking), `save_discount`, `set_discount_active` (owners and admins), `save_size_chart`, `save_sub_brand` |
 | Amazon (F2a) | `amazon_check`; `run_amazon_check`, `set_amazon_sku` (audited, no shopper effect). The listings report file is uploaded on the screen |
 | Collections and rails (F2b) | `list_collections`, `get_collection` (with versions, changes), `get_rails`, `get_looks`, `get_share_links` (openings with emails masked); drafts: `save_collection`, `set_collection_products`; ask first, live at once: `update_trending`, `update_clothing_rail`, `save_look`, `set_look_pins`, `reorder` (collections, looks, both rails), `save_share_link`, `set_share_link_active`; `update_clothing_rail` action model sets or takes away a piece's 3D model (F2c) |
@@ -88,6 +88,22 @@ A Confirm tool's first call changes nothing. An app that can show a confirm box 
 Claude Code) gets an "input required" answer and the person's Accept runs it; any other app gets the preview and a
 one time `confirm_key` (`admin.mcp_confirms`: bound to the connection, the tool and a digest of the exact inputs,
 10 minutes, once; a repeat answers the first result).
+
+A No in the box ("decline") ends the call with nothing changed. A box the app closed without a Yes or a No
+("cancel", or Accept without the tick) falls back to the preview and its `confirm_key`, so the person can say yes in
+the conversation instead (some editors close the box on their own).
+
+## Opening and closing the store (owner, 9 Dec 2026)
+
+Only owners open or close the store from a connected app (permission `store.mode`, owners only; admins and editors
+still can on the Site content screen). `set_store_mode` takes `state` (open, coming_soon or maintenance) and, to
+close, the closed page's `title` and `body`: the instructions tell the agent to show the person the current words
+from `get_site` part mode and ask which to use, and the tool refuses a closure without both. It refuses while the
+draft holds any other unpublished change, so nothing else goes live with it, then saves the mode and publishes that
+revision in one confirmed step (a draft saved in between makes the publish out of date, never publishes it).
+Opening keeps the closed page's words for the next closure. `update_site` refuses part mode, and `publish_site`
+refuses a draft that changes the mode unless the caller is an owner. Blinking Dot: none, the version history and
+audit log record the publish, and the store itself shows the change.
 
 ## Approvals (F3a)
 

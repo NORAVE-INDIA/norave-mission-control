@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -75,6 +76,15 @@ func (s *Service) Publish(ctx context.Context, actor Actor, in PublishInput) (*V
 		}
 		pub, hasPub, err := tx.published(ctx)
 		if err != nil {
+			return err
+		}
+		// Publishing a moved store design switch is for owners and admins too, so a draft left at the new store is
+		// never put live by someone else's typo fix.
+		live := map[string]any{}
+		if hasPub {
+			live = pub.payload
+		}
+		if err := designAllowed(actor, live, map[string]any{"design": designOf(draft.payload)}); err != nil {
 			return err
 		}
 		if hasPub {
@@ -444,10 +454,16 @@ func restoredPayload(base, home, old map[string]any) map[string]any {
 	if a, ok := old["announcement"]; ok {
 		out["announcement"] = a
 	}
-	for _, k := range []string{"notice", "notify", "checkout", "nav", "brand", "contact", "fonts", "theme", "emails", "seo", "redirects", "pages"} {
+	for _, k := range []string{"notice", "notify", "checkout", "frame", "nav", "brand", "contact", "fonts", "theme", "emails", "seo", "redirects", "pages"} {
 		if v, ok := old[k]; ok {
 			out[k] = v
 		}
+	}
+	// A version from before the new store's highlight keeps today's, as a version from before the greys keeps those.
+	if t, ok := out["theme"].(map[string]any); ok {
+		theme := maps.Clone(t)
+		keepAccent(base, map[string]any{"theme": theme})
+		out["theme"] = theme
 	}
 	return out
 }

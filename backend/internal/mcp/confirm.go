@@ -53,14 +53,17 @@ func canShowForm(req *sdk.CallToolRequest) bool {
 	return caps != nil && caps.Elicitation != nil && caps.Elicitation.Form != nil
 }
 
-// accepted reports the person pressing accept, with the box ticked, in their app's confirm box.
-func accepted(req *sdk.CallToolRequest) bool {
+// boxAnswer reads the app's confirm box: "yes" for accept with the box ticked, "decline" when the person said no,
+// and otherwise what the app sent ("cancel" when it closed the box, "accept" without the tick, "" for nothing).
+func boxAnswer(req *sdk.CallToolRequest) string {
 	r, ok := req.Params.InputResponses["confirm"].(*sdk.ElicitResult)
-	if !ok || r.Action != "accept" {
-		return false
+	if !ok {
+		return ""
 	}
-	yes, _ := r.Content["confirm"].(bool)
-	return yes
+	if yes, _ := r.Content["confirm"].(bool); yes && r.Action == "accept" {
+		return "yes"
+	}
+	return r.Action
 }
 
 var errNotConfirmed = plainError("Not done: the person did not confirm. Nothing changed.")
@@ -79,11 +82,23 @@ func (s *Server) confirmed(ctx context.Context, card Card, req *sdk.CallToolRequ
 	if key == "" {
 		return s.preview(ctx, card, req, args, c, digest)
 	}
-	if fromBox && !accepted(req) {
-		return nil, errNotConfirmed
-	}
 	if len(key) > 128 {
 		return nil, errKeySpent
+	}
+	if fromBox {
+		switch answer := boxAnswer(req); answer {
+		case "yes":
+		case "decline":
+			return nil, errNotConfirmed
+		default:
+			// The app closed its box without a yes or a no: ask in the conversation instead, with the box's key.
+			slog.InfoContext(ctx, "confirm box closed without an answer, asking in the conversation", "tool", card.Name, "answer", answer)
+			words, err := card.Preview(ctx, s, args)
+			if err != nil {
+				return nil, err
+			}
+			return askInChat(words+" ("+s.environment()+")", key), nil
+		}
 	}
 	hash := auth.HashToken(key)
 	n, err := s.Q.UseMCPConfirm(ctx, dbq.UseMCPConfirmParams{KeyHash: hash, ConnectionID: c.ID, Tool: card.Name, ArgsDigest: digest, Now: s.Now()})
@@ -146,8 +161,13 @@ func (s *Server) preview(ctx context.Context, card Card, req *sdk.CallToolReques
 			RequestState: key,
 		}, nil
 	}
+	return askInChat(words, key), nil
+}
+
+// askInChat gives the agent the preview and its key, to send back once the person says yes in the conversation.
+func askInChat(words, key string) *sdk.CallToolResult {
 	return answered(map[string]any{
 		"preview": words, confirmKeyArg: key, "expires_in_minutes": int(confirmLife.Minutes()),
 		"next": "Nothing changed yet. Show the person this preview, then call again with the same inputs and confirm_key only after they say yes in this conversation.",
-	}), nil
+	})
 }

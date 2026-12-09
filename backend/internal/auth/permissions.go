@@ -33,12 +33,17 @@ const (
 	// PermAIManage changes how AI services treat the store: the training crawler switch now, the AI bots later
 	// (Phase 2). Owners and admins.
 	PermAIManage Permission = "ai.manage"
+	// PermStoreDesign moves the store design switch (Phase 19a): today's store, the new store for the team or for
+	// everyone. Owners and admins.
+	PermStoreDesign Permission = "store.design"
 
 	PermContentView    Permission = "content.view"
 	PermContentEdit    Permission = "content.edit"
 	PermPublishRun     Permission = "publish.run"
 	PermPublishRestore Permission = "publish.restore"
 	PermOutboxManage   Permission = "outbox.manage"
+	// PermStoreMode opens or closes the store through a connected app (MCP set_store_mode). Owners only (owner, 9 Dec 2026).
+	PermStoreMode Permission = "store.mode"
 
 	PermAmazonView  Permission = "amazon.view"
 	PermAmazonCheck Permission = "amazon.check"
@@ -134,14 +139,14 @@ var allPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
 	PermVaultView, PermVaultManage, PermVaultReveal, PermIntegrationsView, PermIntegrationsManage,
 	PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange, PermBarcodesAssign, PermBarcodesReplace,
-	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage, PermAIManage,
+	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage, PermAIManage, PermStoreDesign,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermSellerManage,
 	PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
 	PermOrdersExport, PermSupportView, PermSupportReply, PermExpensesView, PermExpensesManage, PermPartnersManage,
 	PermVendorsView, PermVendorsManage, PermCostsView, PermCostsManage, PermPurchasesView, PermPurchasesManage,
-	PermBoardView, PermBoardUse, PermCampaignsView, PermCampaignsEdit, PermCampaignsSend,
+	PermBoardView, PermBoardUse, PermCampaignsView, PermCampaignsEdit, PermCampaignsSend, PermStoreMode,
 }
 
 // adminPermissions is everything except the Vault, changing integration keys and turning on real payments,
@@ -150,7 +155,7 @@ var allPermissions = []Permission{
 var adminPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
 	PermIntegrationsView, PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange, PermBarcodesAssign, PermBarcodesReplace,
-	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage, PermAIManage,
+	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage, PermAIManage, PermStoreDesign,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
