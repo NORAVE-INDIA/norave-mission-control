@@ -10,6 +10,7 @@ assign_barcode: product_id
 batch_arrived: id,sizes,version
 batch_go_ahead: id,maker_name,version
 batch_new_date: dispatch_by,id,version
+campaign_image_prompt: id,version
 change_barcode: last4,reason,variant_id
 change_order_address: city,id,line1,name,phone,pincode,reason,state_code,version
 change_seller_details: changes
@@ -39,6 +40,7 @@ get_audit:
 get_barcodes: 
 get_batches: 
 get_board: 
+get_campaigns: 
 get_collection: id
 get_complaints: 
 get_costs: product_id
@@ -109,10 +111,13 @@ restore_deleted: id,kind
 restore_version: kind,version
 run_amazon_check: 
 save_board_card: fields
+save_campaign: 
+save_campaign_email: id
 save_collection: 
 save_discount: discount
 save_expense: fields
 save_invoice_draft: fields
+save_journey: kind,updated_at
 save_lead: 
 save_licence: fields,vendor_id
 save_look: 
@@ -128,6 +133,8 @@ schedule_price: kind,price_rupees,product_id,size_ids
 scrape_leads: action
 search: query
 send_again: courier,id,tracking,version
+send_campaign_email: action,email_id,id
+send_test_campaign_email: 
 send_test_email: body,kind,subject
 set_ai_bot: key
 set_ai_model: purpose
@@ -146,6 +153,7 @@ set_store_mode: state
 ship_orders: orders
 site_changes: 
 site_preview_link: 
+switch_journey: kind,on
 unarchive: id,kind,version
 undo_came_back: id
 unpublish: id,kind,version

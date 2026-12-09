@@ -39,6 +39,7 @@ func allCards() []Card {
 		getComplaintsCard, answerComplaintCard, addComplaintNoteCard,
 		dashboardCard, analyticsCard, getVisitCard,
 		getPeopleCard, personActionCard, getListsCard, markListToldCard,
+		getCampaignsCard, saveCampaignCard, campaignImagePromptCard, saveCampaignEmailCard, sendTestCampaignEmailCard, sendCampaignEmailCard, saveJourneyCard, switchJourneyCard,
 		getLeadsCard, findLeadsCard, scrapeLeadsCard, saveLeadCard, importLeadsCard, deleteLeadCard,
 		getInvoicesCard, saveInvoiceDraftCard, previewInvoiceCard, issueInvoiceCard, emailInvoiceCard, discardInvoiceDraftCard,
 		gstReturnsCard, getSellerCard, changeSellerDetailsCard,
