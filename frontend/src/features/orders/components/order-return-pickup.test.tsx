@@ -55,6 +55,14 @@ describe("the return pickup on a request", () => {
     expect(screen.queryByRole("button", { name: "Ask for the pickup again" })).toBeNull();
   });
 
+  it("offers a test order only the pickup booked by hand, and says why", () => {
+    granted = ["orders.fulfil"];
+    render(<ReturnPickupPart order={{ ...order, is_test: true }} request={request()} onDone={() => {}} />);
+    expect(screen.queryByRole("button", { name: "Book the return pickup" })).toBeNull();
+    expect(screen.getByText(/never goes to Shiprocket/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Booked by hand" })).toBeEnabled();
+  });
+
   it("finishes a Shiprocket booking the store never heard of instead of offering a second pickup by hand", () => {
     granted = ["orders.fulfil"];
     render(<ReturnPickupPart order={order} request={request({ pickup: pickup() })} onDone={() => {}} />);

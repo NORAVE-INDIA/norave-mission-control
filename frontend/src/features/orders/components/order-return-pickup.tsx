@@ -121,9 +121,13 @@ export function ReturnPickupPart({ order, request, onDone }: { order: OrderDetai
         <div className="flex flex-wrap gap-2">
           {waiting ? (
             <>
-              <Button type="button" className={BUTTON} disabled={busy || !!p?.busy} onClick={() => run(book, `The pickup of ${request.number} is booked. The shopper is emailed the day and tracking number.`)}>
-                {book.isPending ? "Booking" : "Book the return pickup"}
-              </Button>
+              {order.is_test ? (
+                <p className="w-full text-xs text-muted-foreground">A test order never goes to Shiprocket, so type its pickup booked by hand.</p>
+              ) : (
+                <Button type="button" className={BUTTON} disabled={busy || !!p?.busy} onClick={() => run(book, `The pickup of ${request.number} is booked. The shopper is emailed the day and tracking number.`)}>
+                  {book.isPending ? "Booking" : "Book the return pickup"}
+                </Button>
+              )}
               {p?.shiprocket && p.tracking ? null : (
                 <Button type="button" variant="outline" className={BUTTON} disabled={busy || !!p?.busy} onClick={() => setByHand(true)}>
                   Booked by hand

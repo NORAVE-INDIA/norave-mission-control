@@ -234,7 +234,7 @@ func (s *Service) ReturnPickupByHand(ctx context.Context, a Actor, id, number st
 	out := ReturnPickup{Courier: strings.TrimSpace(in.Courier), Tracking: cleanTracking(in.Tracking), PickupOn: strings.TrimSpace(in.PickupOn)}
 	bad := map[string]string{}
 	if out.Courier == "" || utf8.RuneCountInString(out.Courier) > 80 {
-		bad["courier"] = "Type the courier's name, up to 80 letters."
+		bad["courier"] = "Choose the courier who collects it."
 	}
 	if !trackingRe.MatchString(out.Tracking) {
 		bad["tracking"] = "Type the tracking number: 6 to 30 letters and numbers."
