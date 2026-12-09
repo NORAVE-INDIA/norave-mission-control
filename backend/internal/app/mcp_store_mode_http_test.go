@@ -25,7 +25,7 @@ func TestMCPStoreModeHTTP(t *testing.T) {
 		if out := string(pa.rpc(pa.access, "tools/call", "set_store_mode", map[string]any{"name": "set_store_mode", "arguments": map[string]any{"state": "open"}}).body); !strings.Contains(out, "unknown tool") {
 			t.Errorf("%s may call set_store_mode: %s", p.role, out)
 		}
-		if out, isErr := pa.call(pa.access, "update_site", map[string]any{"part": "mode", "value": map[string]any{"state": "maintenance", "title": "Closed", "body": "Soon."}}); !isErr || !strings.Contains(out, "owners only") {
+		if out, isErr := pa.call(pa.access, "update_site", map[string]any{"part": "mode", "value": map[string]any{"state": "maintenance", "title": "Closed", "body": "Soon."}}); !isErr || !strings.Contains(out, "only owners can use") {
 			t.Errorf("update_site part mode for %s: %s", p.role, out)
 		}
 	}

@@ -30,6 +30,8 @@ const (
 	maxShowCount = 24
 	// maxSignupWords is the line under a signup section's heading, on how the details are used.
 	maxSignupWords = 400
+	// maxOffersBox is the words beside a signup's offers box (the store keeps the same limit).
+	maxOffersBox = 120
 )
 
 // reservedSlugs are store addresses a page may not take. shipping-policy is allowed.
@@ -88,6 +90,10 @@ type Section struct {
 	ViewAll string `json:"view_all,omitempty"`
 	// ButtonLabel is the words of the button of a featured or signup section; empty leaves it to the store.
 	ButtonLabel string `json:"button_label,omitempty"`
+	// Offers asks for offers too on a signup section: the store shows a box the shopper ticks (step 15g). OffersLabel
+	// is the box's words; empty leaves the store's.
+	Offers      bool   `json:"offers,omitempty"`
+	OffersLabel string `json:"offers_label,omitempty"`
 	// Updated is the day a document section was last changed (YYYY-MM-DD), shown as "Last updated".
 	Updated string `json:"updated,omitempty"`
 }

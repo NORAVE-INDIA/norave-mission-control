@@ -186,7 +186,7 @@ var updateSiteCard = Card{
 			return nil, plainError("part must be one of: " + strings.Join(siteWordParts, ", ") + ".")
 		}
 		if part == "mode" {
-			return nil, errModeOwnersOnly
+			return nil, plainError("Opening or closing the store is set_store_mode, which only owners can use. Nothing changed.")
 		}
 		value, ok := args["value"]
 		if !ok || value == nil {

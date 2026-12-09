@@ -150,6 +150,8 @@ export const sectionSchema = z.object({
   count: z.number().int().nullish(),
   view_all: z.string().nullish(),
   button_label: z.string().nullish(),
+  offers: z.boolean().nullish(),
+  offers_label: z.string().nullish(),
   updated: z.string().nullish(),
 });
 export type SectionDoc = z.infer<typeof sectionSchema>;

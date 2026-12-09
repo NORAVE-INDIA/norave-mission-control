@@ -246,6 +246,42 @@ func (q *Queries) GetMediaLookFit(ctx context.Context, id string) (GetMediaLookF
 	return i, err
 }
 
+const keptPictureKeys = `-- name: KeptPictureKeys :many
+SELECT e.image_key::text AS key FROM commerce.campaign_emails e WHERE e.image_key = ANY ($1::text[])
+UNION
+SELECT k::text AS key FROM unnest($1::text[]) AS k
+WHERE k LIKE '%/16x9/%' AND EXISTS (SELECT 1 FROM catalog.media_usages mu
+    WHERE mu.asset_id = $2::uuid AND mu.entity = 'campaign' AND mu.field = 'thumbnail')
+`
+
+type KeptPictureKeysParams struct {
+	Keys    []string `json:"keys"`
+	AssetID string   `json:"asset_id"`
+}
+
+// Step 15g: of a picture's old files, those a re-crop keeps, so an email already in inboxes never loses its picture:
+// each one a campaign email on the store shows (its image_key), and every 16:9 file while the picture is a campaign's
+// thumbnail (an email being handed to the store right now may name one). Campaign emails are few, so no index.
+func (q *Queries) KeptPictureKeys(ctx context.Context, arg KeptPictureKeysParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, keptPictureKeys, arg.Keys, arg.AssetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		items = append(items, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMediaByName = `-- name: ListMediaByName :many
 SELECT a.id, a.alt_text, a.original_filename, a.width, a.height, a.bytes, a.content_type, a.created_at,
        COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.variants, a.deleted_at,

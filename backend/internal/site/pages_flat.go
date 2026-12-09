@@ -60,6 +60,9 @@ func sectionLine(s Section) string {
 	if s.ButtonLabel != "" {
 		fields = append(fields, "button "+s.ButtonLabel)
 	}
+	if s.Offers {
+		fields = append(fields, strings.TrimSpace("asks for offers "+s.OffersLabel))
+	}
 	if s.Updated != "" {
 		fields = append(fields, "updated "+s.Updated)
 	}

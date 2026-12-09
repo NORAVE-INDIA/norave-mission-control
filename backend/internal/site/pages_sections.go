@@ -131,11 +131,17 @@ func checkTilesSection(in Section, p string, bad map[string]string) Section {
 // checkSignupSection keeps the words of the Notify me form for every new batch. Left empty, the store uses its own
 // words about every new batch, so the line on how the details are used is always there.
 func checkSignupSection(in Section, p string, bad map[string]string) Section {
-	return Section{
+	out := Section{
 		Heading:     markdownValue(in.Heading, mdLine, "heading", maxSectionHead, p+".heading", bad),
 		Body:        markdownValue(in.Body, mdText, "text", maxSignupWords, p+".body", bad),
 		ButtonLabel: cleanLine(in.ButtonLabel, maxButtonLabel, p+".button_label", "button words", bad),
+		Offers:      in.Offers,
 	}
+	// The box's words matter only while the box is on; switched off, they are not kept.
+	if in.Offers {
+		out.OffersLabel = cleanLine(in.OffersLabel, maxOffersBox, p+".offers_label", "words beside the box", bad)
+	}
+	return out
 }
 
 func checkPhotoSection(in Section, p string, bad map[string]string) Section {
