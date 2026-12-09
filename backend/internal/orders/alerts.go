@@ -25,6 +25,12 @@ import (
 
 var alertZone = time.FixedZone("IST", 5*3600+30*60)
 
+// WithTestShopperAlerts sends the team's alerts for orders from test addresses too; only the alert tests use it.
+func (s *Service) WithTestShopperAlerts() *Service {
+	s.alertTests = true
+	return s
+}
+
 // alertsByDefault says whether a role gets order alerts before the person chooses. Keep in step with
 // OrderAlertRecipients in db/queries/order_alerts.sql.
 func alertsByDefault(role string) bool {
@@ -148,6 +154,13 @@ func (s *Service) SendAlerts(ctx context.Context, sender mail.Sender, from, base
 				errs = append(errs, fmt.Errorf("claim the alert of %s: %w", o.Number, err))
 			}
 			continue // another run has it, or the next run tries again
+		}
+		if mail.NoMailbox(r.ShopperEmail) && !s.alertTests {
+			// A test's order (its shopper's address can never get email): claimed, so it is never due again, and told to no one.
+			if err := s.q.SetOrderAlertSent(ctx, dbq.SetOrderAlertSentParams{OrderID: o.ID, SentTo: 0}); err != nil {
+				slog.WarnContext(ctx, "Order alert of a test order not set aside", "order", o.Number, "error", err)
+			}
+			continue
 		}
 		lines, err := s.q.OrderAlertLines(ctx, o.ID)
 		if err != nil {

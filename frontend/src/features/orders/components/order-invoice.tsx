@@ -71,18 +71,23 @@ export function InvoicePart({ order }: { order: OrderDetail }) {
         </p>
         <PrintButtons orderId={order.id} label="Download invoice" />
         {inv.eway_needed && inv.status === "issued" ? <EwayPart order={order} /> : null}
-        {inv.credit_note ? (
-          <div className="grid gap-1 border-l-2 border-border pl-3">
+        {/* Every credit note: the whole order refunded after it left us (13b-3d), or one per settled return (5b5). */}
+        {(inv.credit_notes.length > 0 ? inv.credit_notes : inv.credit_note ? [inv.credit_note] : []).map((cn) => (
+          <div key={cn.id} className="grid gap-1 border-l-2 border-border pl-3">
             <p className="text-sm text-foreground">
-              Credit note <span className="font-mono">{inv.credit_note.number}</span>, {formatDay(inv.credit_note.date)}
+              Credit note <span className="font-mono">{cn.number}</span>, {formatDay(cn.date)}
+              {cn.total_paise > 0 ? `, ${formatPaise(cn.total_paise)}` : ""}
             </p>
-            <p className="text-xs text-muted-foreground">{inv.credit_note.reason}</p>
-            <a href={apiUrl(`/v1/orders/${encodeURIComponent(order.id)}/credit-note`)} className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm text-foreground underline underline-offset-4 sm:min-h-9">
+            <p className="text-xs text-muted-foreground">{cn.reason}</p>
+            <a
+              href={apiUrl(`/v1/orders/${encodeURIComponent(order.id)}/credit-note?note=${encodeURIComponent(cn.id)}`)}
+              className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm text-foreground underline underline-offset-4 sm:min-h-9"
+            >
               <Download aria-hidden className="size-4" />
-              Download credit note
+              Download credit note {cn.number}
             </a>
           </div>
-        ) : null}
+        ))}
         {can("invoices.view") ? (
           <Link href={`/invoices/${inv.id}`} className="w-fit text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
             See it in Invoices

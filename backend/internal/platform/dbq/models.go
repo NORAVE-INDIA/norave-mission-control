@@ -1152,6 +1152,7 @@ type CommerceOrderLine struct {
 	DispatchBy     pgtype.Date        `json:"dispatch_by"`
 	PieceNos       []int32            `json:"piece_nos"`
 	DiscountPaise  *int64             `json:"discount_paise"`
+	SentBack       *bool              `json:"sent_back"`
 }
 
 type CommerceOrderTicket struct {
@@ -1223,6 +1224,7 @@ type CommerceRefund struct {
 	Actor            *string            `json:"actor"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	ReturnID         *string            `json:"return_id"`
 }
 
 type CommerceReturnLine struct {
@@ -1234,6 +1236,8 @@ type CommerceReturnLine struct {
 	NewVariantID *string `json:"new_variant_id"`
 	NewSize      *string `json:"new_size"`
 	HoldID       *string `json:"hold_id"`
+	Outcome      *string `json:"outcome"`
+	RefundPaise  *int64  `json:"refund_paise"`
 }
 
 type CommerceReturnPhoto struct {
@@ -1263,6 +1267,8 @@ type CommerceReturnRequest struct {
 	PickupStep      *string            `json:"pickup_step"`
 	PickupScanAt    pgtype.Timestamptz `json:"pickup_scan_at"`
 	PickupCheckedAt pgtype.Timestamptz `json:"pickup_checked_at"`
+	SettledBy       *string            `json:"settled_by"`
+	SendBackReason  *string            `json:"send_back_reason"`
 }
 
 type CommerceSavedPiece struct {
@@ -1495,6 +1501,19 @@ type FinanceCreditNote struct {
 	IssuedBy     *string     `json:"issued_by"`
 	IssuedByName string      `json:"issued_by_name"`
 	IssuedAt     time.Time   `json:"issued_at"`
+	ReturnNumber *string     `json:"return_number"`
+}
+
+type FinanceCreditNoteLine struct {
+	ID            string `json:"id"`
+	CreditNoteID  string `json:"credit_note_id"`
+	InvoiceLineID string `json:"invoice_line_id"`
+	Quantity      int32  `json:"quantity"`
+	TaxablePaise  int64  `json:"taxable_paise"`
+	CgstPaise     int64  `json:"cgst_paise"`
+	SgstPaise     int64  `json:"sgst_paise"`
+	IgstPaise     int64  `json:"igst_paise"`
+	TotalPaise    int64  `json:"total_paise"`
 }
 
 type FinanceEwaySetting struct {

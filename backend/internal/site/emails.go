@@ -192,6 +192,13 @@ var orderEmailKinds = []emailKind{
 		Details: []emailDetail{orderNumberDetail, customerNameDetail, returnNumberDetail, pickupCourierDetail, pickupWhenDetail, pickupTrackingDetail},
 	},
 	{
+		Key: "order_return_settled", Title: "Return or exchange settled email",
+		When:    "Sent when the team settles a return or exchange in Orders: what each piece became (a refund and how much, the new size and its order, or a piece sent back and why). The new size's tracking number follows in the On its way email. The store sets the first paragraph as the email's title.",
+		Subject: "Your request {return_number} for order {order_number} is settled",
+		Body:    "Your request is settled.\n\n{outcome}\n\nYou can follow it on your order page.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail, returnNumberDetail, {Name: "outcome", Label: "What happens", Sample: "₹1,499 for Ranch Boot, 9 goes back to the way you paid, within 5 to 7 working days. Your Ranch Boot in size 10 leaves us soon as order NRV-2080. Its tracking number follows by email.", Max: 2000, Required: true}},
+	},
+	{
 		Key: "order_shipped", Title: "On its way email",
 		When:    "Sent when an order is dispatched with its tracking number. The store sets the first paragraph as the email's title.",
 		Subject: "Your order {order_number} is on its way",

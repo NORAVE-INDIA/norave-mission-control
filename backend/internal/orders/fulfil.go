@@ -217,6 +217,9 @@ func (s *Service) Pack(ctx context.Context, a Actor, id string, version int, box
 			return nil
 		}
 		built, err := s.invoiceInput(ctx, id)
+		if errors.Is(err, errNothingToInvoice) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}

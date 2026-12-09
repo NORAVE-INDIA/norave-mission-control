@@ -80,6 +80,8 @@ export const lineSchema = z.object({
   barcode: z.string().nullish().transform((v) => v ?? ""),
   /** Every code the size ever had, so a piece still wearing a replaced label scans too. */
   barcodes: z.array(z.string()).nullish().transform((v) => v ?? []),
+  /** On an exchange order (5b5): the shopper's own piece going back to them, not a new one. */
+  sent_back: z.boolean().default(false),
 });
 export type Line = z.infer<typeof lineSchema>;
 
@@ -115,6 +117,16 @@ export type OrderEvent = z.infer<typeof eventSchema>;
 
 export const emailSchema = z.object({ kind: z.string(), status: z.string(), at: z.string() });
 export type OrderEmail = z.infer<typeof emailSchema>;
+
+/** A credit note on an order's invoice; return_number is the return it settles (5b5), "" for the whole order. */
+const creditNoteSchema = z.object({
+  id: z.string(),
+  number: z.string(),
+  date: z.string(),
+  reason: z.string(),
+  return_number: text,
+  total_paise: z.number().default(0),
+});
 
 export const orderDetailSchema = z.object({
   id: z.string(),
@@ -191,8 +203,10 @@ export const orderDetailSchema = z.object({
       id: z.string(),
       number: z.string(),
       status: z.string(),
-      // The credit note of an order refunded after it left us (13b-3d).
-      credit_note: z.object({ id: z.string(), number: z.string(), date: z.string(), reason: z.string() }).nullish().transform((v) => v ?? null),
+      // The latest credit note: the order refunded after it left us (13b-3d), or a settled return (5b5).
+      credit_note: creditNoteSchema.nullish().transform((v) => v ?? null),
+      // Every credit note of the invoice, in series order: one per settled return (5b5).
+      credit_notes: z.array(creditNoteSchema).nullish().transform((v) => v ?? []),
       eway_needed: z.boolean().default(false),
     })
     .nullish()
@@ -212,6 +226,9 @@ export const orderDetailSchema = z.object({
     .nullish()
     .transform((v) => v ?? null),
   track_key: z.string().default(""),
+  // An exchange order (5b5): the order whose return it settles, by id and number; "" for any other order.
+  exchange_of_id: text,
+  exchange_of: text,
   // Help with this order on it, the newest first (S10a1-3).
   tickets: z
     .array(z.object({ id: z.string(), number: z.string(), topic: z.string(), state: z.enum(["open", "answered", "closed"]), opened_at: z.string() }))
@@ -222,7 +239,7 @@ export const orderDetailSchema = z.object({
     .array(
       z.object({
         number: z.string(),
-        state: z.enum(["asked", "approved", "refused", "pickup_booked", "on_its_way", "arrived", "refunded", "exchanged", "called_off"]),
+        state: z.enum(["asked", "approved", "refused", "pickup_booked", "on_its_way", "arrived", "refunded", "exchanged", "settled", "called_off"]),
         exchange: z.boolean(),
         refuse_reason: text,
         asked_at: z.string(),
@@ -256,8 +273,18 @@ export const orderDetailSchema = z.object({
               )
               .nullish()
               .transform((v) => v ?? []),
+            // Once settled (5b5): refund, new_size or send_back, and what its refund gave back.
+            outcome: z.enum(["", "refund", "new_size", "send_back"]).catch(""),
+            refund_paise: z.number().default(0),
           }),
         ),
+        // Once settled (5b5): who settled it, why pieces were sent back, the exchange order and the request's refund.
+        settled_by: text,
+        send_back_reason: text,
+        exchange_order_id: text,
+        exchange_number: text,
+        refund: z.enum(["", "pending", "processed", "failed"]).catch(""),
+        refund_paise: z.number().default(0),
         // The pickup once one is booked or being booked (5b3): what the store keeps, and the Shiprocket booking.
         pickup: z
           .object({ courier: text, tracking: text, pickup_on: text, pickup_error: text, shiprocket: z.boolean(), by: text, busy: z.boolean() })
@@ -346,6 +373,9 @@ export const doneSchema = z.record(z.string(), z.boolean());
 
 /** A return or exchange answered (5b2): its new step. */
 export const answeredSchema = z.object({ state: z.string() });
+
+/** What settling a return says (5b5): the request's step, the refund, the exchange order and the credit note. */
+export const returnSettledSchema = z.object({ state: z.string(), refund_paise: z.number(), refund: text, exchange_number: text, credit_note: text });
 
 /** The couriers that take a packed order's parcel (5a2), Shiprocket's pick by id, the wallet when it could be read, and
  * why booking is refused here (a local run with the real Shiprocket). */

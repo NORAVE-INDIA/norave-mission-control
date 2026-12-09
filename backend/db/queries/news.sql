@@ -262,7 +262,9 @@ SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r
 FROM commerce.refunds r JOIN commerce.orders o ON o.id = r.order_id
 WHERE r.status = 'failed' AND COALESCE(r.updated_at, r.created_at) >= sqlc.arg(since)::timestamptz
   AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
-  AND NOT EXISTS (SELECT 1 FROM commerce.refunds d WHERE d.order_id = r.order_id AND d.status = 'processed')
+  -- A settled return's refund (5b5) is cleared only by a later one for the same return, not another return's.
+  AND NOT EXISTS (SELECT 1 FROM commerce.refunds d WHERE d.order_id = r.order_id AND d.status = 'processed'
+                  AND d.return_id IS NOT DISTINCT FROM r.return_id)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'refund_failed' AND s.item_key = r.id::text)
 ORDER BY at DESC

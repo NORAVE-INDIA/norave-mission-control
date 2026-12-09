@@ -213,7 +213,8 @@ CREATE TABLE commerce.order_lines (
   batch_id uuid,
   dispatch_by date,
   piece_nos integer[],
-  discount_paise bigint
+  discount_paise bigint,
+  sent_back boolean
 );
 
 CREATE TABLE commerce.order_tickets (
@@ -325,7 +326,8 @@ CREATE TABLE commerce.refunds (
   status text,
   actor text,
   created_at timestamp with time zone,
-  updated_at timestamp with time zone
+  updated_at timestamp with time zone,
+  return_id uuid
 );
 
 CREATE TABLE commerce.return_lines (
@@ -336,7 +338,9 @@ CREATE TABLE commerce.return_lines (
   reason text,
   new_variant_id uuid,
   new_size text,
-  hold_id uuid
+  hold_id uuid,
+  outcome text,
+  refund_paise bigint
 );
 
 CREATE TABLE commerce.return_photos (
@@ -365,7 +369,9 @@ CREATE TABLE commerce.return_requests (
   pickup_booked_at timestamp with time zone,
   pickup_step text,
   pickup_scan_at timestamp with time zone,
-  pickup_checked_at timestamp with time zone
+  pickup_checked_at timestamp with time zone,
+  settled_by text,
+  send_back_reason text
 );
 
 CREATE TABLE commerce.saved_pieces (

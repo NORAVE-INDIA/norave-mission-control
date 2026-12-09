@@ -3,7 +3,8 @@
 
 -- name: MarginLines :many
 -- Every line of the issued invoices dated in the range, with its order and the order line's batch (pre-orders), the
--- invoice's credit note (one per invoice, for the whole of it) and whether its parcel came back (a refunded return).
+-- line's credit: all of it when a credit note credits the whole invoice (13b-3d), else the pieces settled returns
+-- credited (5b5), and whether its parcel came back (a refunded return).
 SELECT i.id::text AS invoice_id, COALESCE(i.number, '')::text AS invoice_number, i.invoice_date::text AS day, i.source,
        i.taxable_paise AS invoice_taxable, i.total_paise AS invoice_total,
        l.id::text AS line_id, COALESCE(l.variant_id::text, '')::text AS variant_id, COALESCE(l.product_id::text, '')::text AS product_id,
@@ -11,13 +12,18 @@ SELECT i.id::text AS invoice_id, COALESCE(i.number, '')::text AS invoice_number,
        l.taxable_paise,
        COALESCE(o.id::text, '')::text AS order_id, COALESCE(o.number, '')::text AS order_number,
        COALESCE(ol.batch_id::text, '')::text AS batch_id,
-       COALESCE(cn.taxable_paise, 0)::bigint AS credit_taxable,
+       (CASE WHEN wn.whole THEN l.taxable_paise ELSE COALESCE(rc.taxable_paise, 0) END)::bigint AS credit_taxable,
+       COALESCE(wn.whole, false)::bool AS whole_credit,
+       (CASE WHEN wn.whole THEN 0 ELSE COALESCE(rc.quantity, 0) END)::int AS returned_pieces,
        (o.id IS NOT NULL AND EXISTS (SELECT 1 FROM ops.parcel_returns pr WHERE pr.order_id = o.id AND pr.settled_how = 'refunded'))::bool AS came_back
 FROM finance.invoices i
 JOIN finance.invoice_lines l ON l.invoice_id = i.id
 LEFT JOIN commerce.orders o ON i.source = 'order' AND o.number = i.reference
 LEFT JOIN commerce.order_lines ol ON ol.order_id = o.id AND ol.variant_id = l.variant_id
-LEFT JOIN finance.credit_notes cn ON cn.invoice_id = i.id
+LEFT JOIN LATERAL (SELECT true AS whole FROM finance.credit_notes wn
+                   WHERE wn.invoice_id = i.id AND wn.return_number IS NULL LIMIT 1) wn ON true
+LEFT JOIN LATERAL (SELECT sum(cl.quantity) AS quantity, sum(cl.taxable_paise) AS taxable_paise
+                   FROM finance.credit_note_lines cl WHERE cl.invoice_line_id = l.id) rc ON true
 LEFT JOIN catalog.products pr ON pr.id = l.product_id
 WHERE i.status = 'issued' AND i.invoice_date >= sqlc.arg(from_day)::date AND i.invoice_date <= sqlc.arg(to_day)::date
   AND (sqlc.arg(with_test)::bool OR o.id IS NULL OR NOT o.is_test)
@@ -32,10 +38,11 @@ WHERE p.order_id = ANY(sqlc.arg(order_ids)::uuid[])
 GROUP BY p.order_id;
 
 -- name: MarginRefunds :many
--- Money given back on each order (processed refunds, GST included).
+-- Money given back on each order (processed refunds, GST included). A settled return's refund (5b5) is left out: its
+-- credit note already takes the sale back.
 SELECT f.order_id::text AS order_id, sum(f.amount_paise)::bigint AS refund_paise
 FROM commerce.refunds f
-WHERE f.status = 'processed' AND f.order_id = ANY(sqlc.arg(order_ids)::uuid[])
+WHERE f.status = 'processed' AND f.return_id IS NULL AND f.order_id = ANY(sqlc.arg(order_ids)::uuid[])
 GROUP BY f.order_id;
 
 -- name: MarginBatchOrders :many

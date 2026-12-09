@@ -13,7 +13,7 @@ import (
 
 const cancelRequestAlertsDue = `-- name: CancelRequestAlertsDue :many
 
-SELECT c.id::text AS id, c.order_id::text AS order_id, o.number, o.is_test, c.reason, c.requested_at
+SELECT c.id::text AS id, c.order_id::text AS order_id, o.number, o.is_test, o.email AS shopper_email, c.reason, c.requested_at
 FROM commerce.cancel_requests c JOIN commerce.orders o ON o.id = c.order_id
 WHERE c.state = 'open' AND c.requested_at >= now() - interval '1 day'
   AND NOT EXISTS (SELECT 1 FROM ops.cancel_request_alerts a WHERE a.request_id = c.id)
@@ -25,12 +25,13 @@ LIMIT 50
 `
 
 type CancelRequestAlertsDueRow struct {
-	ID          string             `json:"id"`
-	OrderID     string             `json:"order_id"`
-	Number      *string            `json:"number"`
-	IsTest      *bool              `json:"is_test"`
-	Reason      *string            `json:"reason"`
-	RequestedAt pgtype.Timestamptz `json:"requested_at"`
+	ID           string             `json:"id"`
+	OrderID      string             `json:"order_id"`
+	Number       *string            `json:"number"`
+	IsTest       *bool              `json:"is_test"`
+	ShopperEmail string             `json:"shopper_email"`
+	Reason       *string            `json:"reason"`
+	RequestedAt  pgtype.Timestamptz `json:"requested_at"`
 }
 
 // Cancellation request alerts (S10a1-2): the team's email when a shopper asks to cancel, once per request.
@@ -49,6 +50,7 @@ func (q *Queries) CancelRequestAlertsDue(ctx context.Context) ([]CancelRequestAl
 			&i.OrderID,
 			&i.Number,
 			&i.IsTest,
+			&i.ShopperEmail,
 			&i.Reason,
 			&i.RequestedAt,
 		); err != nil {
@@ -182,7 +184,7 @@ func (q *Queries) OrderAlertRecipients(ctx context.Context) ([]OrderAlertRecipie
 
 const orderAlertsDue = `-- name: OrderAlertsDue :many
 
-SELECT o.id::text AS id, o.number, o.is_test, o.total_paise, o.paid_at,
+SELECT o.id::text AS id, o.number, o.is_test, o.email AS shopper_email, o.total_paise, o.paid_at,
        COALESCE((SELECT max(l.dispatch_by) FROM commerce.order_lines l WHERE l.order_id = o.id)::text, '')::text AS leave_by,
        o.subtotal_paise, o.shipping_paise, o.discount_paise, COALESCE(o.code, '')::text AS code,
        COALESCE(o.ship_name, '')::text AS ship_name, COALESCE(o.ship_city, '')::text AS ship_city,
@@ -199,6 +201,7 @@ type OrderAlertsDueRow struct {
 	ID            string             `json:"id"`
 	Number        *string            `json:"number"`
 	IsTest        *bool              `json:"is_test"`
+	ShopperEmail  string             `json:"shopper_email"`
 	TotalPaise    *int64             `json:"total_paise"`
 	PaidAt        pgtype.Timestamptz `json:"paid_at"`
 	LeaveBy       string             `json:"leave_by"`
@@ -227,6 +230,7 @@ func (q *Queries) OrderAlertsDue(ctx context.Context) ([]OrderAlertsDueRow, erro
 			&i.ID,
 			&i.Number,
 			&i.IsTest,
+			&i.ShopperEmail,
 			&i.TotalPaise,
 			&i.PaidAt,
 			&i.LeaveBy,

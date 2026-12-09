@@ -7,7 +7,7 @@ import { productKeys } from "@/features/catalog/api/keys";
 import { newsKeys } from "@/features/news/api/hooks";
 import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
-import { answeredSchema, bookManySchema, type BookManyResult, cancelledSchema, courierChoiceSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, returnCheckedSchema, returnPickupSchema, returnPiecesSchema, trackingMatchSchema } from "./schemas";
+import { answeredSchema, bookManySchema, type BookManyResult, cancelledSchema, courierChoiceSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, returnCheckedSchema, returnPickupSchema, returnSettledSchema, returnPiecesSchema, trackingMatchSchema } from "./schemas";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -134,6 +134,22 @@ export function useCheckReturnPiece() {
       void qc.invalidateQueries({ queryKey: orderKeys.all });
       void qc.invalidateQueries({ queryKey: newsKeys.all });
       void qc.invalidateQueries({ queryKey: productKeys.all });
+    },
+  });
+}
+
+/** Settles a return that is back and checked in (5b5). A refund goes to its own route, which asks for a fresh code
+ * (the dialog opens by itself); the store may refund, so it waits as long as a refund does. */
+export type SettleBody = { lines: { line: string; outcome: "refund" | "new_size" | "send_back" }[]; send_back_reason: string };
+export function useSettleReturn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, number, body, refund }: { id: string; number: string; body: SettleBody; refund: boolean }) =>
+      apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/returns/${encodeURIComponent(number)}/${refund ? "refund" : "settle"}`, body, returnSettledSchema, LONG),
+    // A new exchange order and a refund are news, and stock may change, so those lists are asked again too.
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: orderKeys.all });
+      void qc.invalidateQueries({ queryKey: newsKeys.all });
     },
   });
 }
