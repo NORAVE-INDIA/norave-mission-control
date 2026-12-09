@@ -23,9 +23,9 @@ type Props = {
 };
 
 /** One product and its sizes from the search, grouped. */
-type Group = { product_id: string; product_name: string; thumb_url: string | null; sizes: PickSize[] };
+export type Group = { product_id: string; product_name: string; thumb_url: string | null; sizes: PickSize[] };
 
-function groupOf(items: PickSize[]): Group[] {
+export function groupOf(items: PickSize[]): Group[] {
   const out: Group[] = [];
   for (const s of items) {
     const last = out.at(-1);

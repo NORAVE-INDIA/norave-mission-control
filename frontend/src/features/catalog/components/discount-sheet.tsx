@@ -1,6 +1,7 @@
 "use client";
 
-import { Boxes, IndianRupee, ListChecks, Percent, X } from "lucide-react";
+import { Boxes, IndianRupee, LayoutGrid, ListChecks, Percent, X } from "lucide-react";
+import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
@@ -8,7 +9,7 @@ import { DetailSheet } from "@/components/shared/detail-sheet";
 import { WhenField } from "@/components/shared/when-field";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { DownloadMenu } from "@/components/shared/download-menu";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,7 +19,7 @@ import { type DiscountCode, useDownloadBatchCodes, useSaveDiscountCode, useSetDi
 import { NewsPart } from "@/features/news/components/news-bits";
 import { formatPaise } from "@/lib/money";
 
-import { codeState, codeUses, exampleLine } from "../lib/discount";
+import { codeState, codeUses, exampleLine, savingWords } from "../lib/discount";
 import { type Draft, MAX, codeText, draftBody, draftOf, shown, whole } from "../lib/discount-draft";
 import { NewCodeQuestions } from "./new-code-questions";
 import { PickSizesDialog } from "./pick-sizes-dialog";
@@ -159,6 +160,27 @@ function CodeForm({ code, open, onOpenChange, editable, onSaved }: Props) {
           <Input {...fieldProps("code-text", fields.code, true)} value={draft.code} autoComplete="off" spellCheck={false} maxLength={batch ? 15 : 24}
             readOnly={madeBatch} onChange={(e) => set("code", codeText(e.target.value))} className="h-11 font-mono tracking-wide sm:h-9" />
         </FormField>
+        {draft.applies_to === "each" ? (
+          // A saving per product is set on the product board, where every product and its new price are in view.
+          <div className="grid gap-2">
+            <p className="text-sm font-medium text-foreground">Its own saving on each product</p>
+            <ul className="grid border-t border-border" aria-label="Savings on the code">
+              {draft.targets.map((t) => (
+                <li key={t.product_id} className="flex min-h-11 items-center justify-between gap-3 border-b border-border text-sm sm:min-h-9">
+                  <span>{t.product_name || "A product"}</span>
+                  <span className="text-muted-foreground">{savingWords(t)}</span>
+                </li>
+              ))}
+            </ul>
+            {editable && code ? (
+              <Link href={`/discounts/by-product?code=${code.id}`} className={buttonVariants({ variant: "outline", className: "h-11 w-fit gap-2 px-4 sm:h-9" })}>
+                <LayoutGrid aria-hidden strokeWidth={1.5} />
+                Change on the product board
+              </Link>
+            ) : null}
+          </div>
+        ) : (
+          <>
         <div className="grid gap-2">
           <ChoiceToggle label="What the code gives" options={KINDS} value={draft.kind} onChange={(k) => {
             // A new kind starts at its usual amount, so ₹500 never reads as 500%.
@@ -199,6 +221,8 @@ function CodeForm({ code, open, onOpenChange, editable, onSaved }: Props) {
             </div>
           ) : null}
         </div>
+          </>
+        )}
         <div className="grid gap-4 sm:grid-cols-3">
           <FormField id="code-min" label="Smallest bag (₹)" error={fields.min_order_rupees} hint="0 for any bag.">
             <Input {...fieldProps("code-min", fields.min_order_rupees, true)} inputMode="numeric" value={shown(draft.min_order_rupees)} placeholder="0" onChange={(e) => set("min_order_rupees", whole(e.target.value, MAX.min))} className="h-11 sm:h-9" />

@@ -75,3 +75,30 @@ export function whole(v: string, max = Number.POSITIVE_INFINITY): number {
   const n = Number.parseInt(v.replace(/\D/g, ""), 10);
   return Number.isFinite(n) ? Math.min(n, max) : 0;
 }
+
+/** One product's own saving on the product board: a percent off, or rupees off each piece (owner, 9 Dec 2026). */
+export type Saving = { kind: "percent" | "flat"; value: number };
+
+/** The saving a product starts with when tapped: the last one set, so a run of products takes the same at once. */
+export const FIRST_SAVING: Saving = { kind: "percent", value: 10 };
+
+/** Taps a product on the board: on with the given saving, or off when it is on. A product is every size of it. */
+export function toggleEach(targets: CodeTarget[], p: Pick<CodeTarget, "product_id" | "product_name">, s: Saving): CodeTarget[] {
+  if (targets.some((t) => t.product_id === p.product_id)) return targets.filter((t) => t.product_id !== p.product_id);
+  return [...targets, { product_id: p.product_id, variant_id: "", product_name: p.product_name, variant_label: "", kind: s.kind, value: s.value }];
+}
+
+/** Changes one product's saving; a new kind starts at its usual amount, so ₹500 never reads as 500%. */
+export function setEach(targets: CodeTarget[], productId: string, patch: Partial<Saving>): CodeTarget[] {
+  return targets.map((t) => {
+    if (t.product_id !== productId) return t;
+    const kind = patch.kind ?? t.kind ?? "percent";
+    const value = patch.value ?? (patch.kind && patch.kind !== t.kind ? (kind === "percent" ? 10 : 200) : (t.value ?? 0));
+    return { ...t, kind, value };
+  });
+}
+
+/** The same saving on every chosen product. */
+export function sameForAll(targets: CodeTarget[], s: Saving): CodeTarget[] {
+  return targets.map((t) => ({ ...t, kind: s.kind, value: s.value }));
+}
