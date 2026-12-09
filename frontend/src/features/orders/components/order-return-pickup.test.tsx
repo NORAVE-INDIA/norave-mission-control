@@ -44,11 +44,22 @@ describe("the return pickup on a request", () => {
 
   it("lets the people who pack book it with Shiprocket or type one booked by hand", () => {
     granted = ["orders.fulfil"];
-    render(<ReturnPickupPart order={order} request={request()} onDone={() => {}} />);
+    const onDone = vi.fn();
+    render(<ReturnPickupPart order={order} request={request()} onDone={onDone} />);
     fireEvent.click(screen.getByRole("button", { name: "Book the return pickup" }));
     expect(book).toHaveBeenCalledWith({ id: "o1", number: "R-1001" }, expect.anything());
+    // Booked, but Shiprocket did not book the pickup itself: the message says so instead of "booked".
+    book.mock.calls[0][1].onSuccess(pickup({ pickup_on: "", pickup_error: "No courier was free." }));
+    expect(onDone).toHaveBeenCalledWith(expect.stringContaining("the pickup itself was not"));
     expect(screen.getByRole("button", { name: "Booked by hand" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ask for the pickup again" })).toBeNull();
+  });
+
+  it("finishes a Shiprocket booking the store never heard of instead of offering a second pickup by hand", () => {
+    granted = ["orders.fulfil"];
+    render(<ReturnPickupPart order={order} request={request({ pickup: pickup() })} onDone={() => {}} />);
+    expect(screen.getByRole("button", { name: "Book the return pickup" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Booked by hand" })).toBeNull();
   });
 
   it("tells everyone else who books it, with no buttons", () => {

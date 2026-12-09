@@ -250,6 +250,12 @@ func (s *Service) ReturnPickupByHand(ctx context.Context, a Actor, id, number st
 	if s.post == nil {
 		return ReturnPickup{}, problem(http.StatusServiceUnavailable, "STORE_NOT_SET_UP", "Mission Control cannot reach the store yet, so the pickup cannot be saved here.")
 	}
+	// Shiprocket already gave this return a tracking number (paid for): finish that booking instead of a second pickup.
+	if b, err := s.q.ReturnBooking(ctx, r.RequestID); err == nil && b.Awb != nil {
+		return ReturnPickup{}, problem(http.StatusConflict, "BOOKED_WITH_SHIPROCKET", number+" already has a Shiprocket pickup, tracking number "+*b.Awb+". Book the return pickup again to finish it.")
+	} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return ReturnPickup{}, fmt.Errorf("read the return booking: %w", err)
+	}
 	order := v(r.OrderNumber)
 	if err := s.tellStorePickup(ctx, a, id, number, order, out); err != nil {
 		return ReturnPickup{}, err

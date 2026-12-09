@@ -120,6 +120,11 @@ func TestReturnPickupHTTP(t *testing.T) {
 		if n := e.queryInt(`SELECT count(*) FROM ops.return_bookings WHERE request_id = $1::uuid AND awb = $2 AND claimed_at IS NULL`, request, got.Tracking); n != 1 {
 			t.Errorf("the booking is kept and let go: %d", n)
 		}
+		// Shiprocket's number is paid for: a second pickup typed by hand is refused, and the store hears nothing.
+		asked = nil
+		if _, err := s.ReturnPickupByHand(ctx, a, order, number, orders.ReturnPickupInput{Courier: "Delhivery", Tracking: "1490811234567"}); codeOf(err) != "BOOKED_WITH_SHIPROCKET" || len(asked) != 0 {
+			t.Errorf("by hand after Shiprocket: %v, store told %v", err, asked)
+		}
 	})
 
 	t.Run("a pickup that was not booked is asked again", func(t *testing.T) {

@@ -7,6 +7,7 @@ import { FormModal } from "@/components/shared/form-modal";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useSession } from "@/features/auth/components/session-provider";
+import { ApiError } from "@/lib/api/client";
 import { formatDay } from "@/lib/format";
 
 import { useReturnPickup } from "../api/hooks";
@@ -84,7 +85,14 @@ export function ReturnPickupPart({ order, request, onDone }: { order: OrderDetai
   const busy = book.isPending || again.isPending;
   const run = (step: typeof book, said: string) => {
     setProblem("");
-    step.mutate({ id: order.id, number: request.number }, { onSuccess: () => onDone(said), onError: (e) => setProblem(errorsOf(e).form || "That did not go through. Try again.") });
+    step.mutate(
+      { id: order.id, number: request.number },
+      {
+        // A pickup Shiprocket did not book shows under the pickup once the order is read again, so it is not said twice.
+        onSuccess: (got) => onDone(got.pickup_error ? `${request.number} is booked with Shiprocket, but the pickup itself was not. Ask for it again on the order.` : said),
+        onError: (e) => (e instanceof ApiError && e.code === "PICKUP_FAILED" ? undefined : setProblem(errorsOf(e).form || "That did not go through. Try again.")),
+      },
+    );
   };
   return (
     <div className="grid gap-2 text-sm">
@@ -116,9 +124,11 @@ export function ReturnPickupPart({ order, request, onDone }: { order: OrderDetai
               <Button type="button" className={BUTTON} disabled={busy || !!p?.busy} onClick={() => run(book, `The pickup of ${request.number} is booked. The shopper is emailed the day and tracking number.`)}>
                 {book.isPending ? "Booking" : "Book the return pickup"}
               </Button>
-              <Button type="button" variant="outline" className={BUTTON} disabled={busy} onClick={() => setByHand(true)}>
-                Booked by hand
-              </Button>
+              {p?.shiprocket && p.tracking ? null : (
+                <Button type="button" variant="outline" className={BUTTON} disabled={busy || !!p?.busy} onClick={() => setByHand(true)}>
+                  Booked by hand
+                </Button>
+              )}
             </>
           ) : null}
           {failed && !waiting && p?.shiprocket ? (
