@@ -47,7 +47,7 @@ export function campaignLink(store: string, path: string, place: Place, code: st
 
 /** Campaign links (15h): a store page and where it is shared, then Copy. Links change nothing, so every role may make one. */
 export function CampaignLinks({ campaign }: { campaign: Campaign }) {
-  const [page, setPage] = useState("/shop");
+  const [picked, setPage] = useState("/shop");
   const [typed, setTyped] = useState("");
   const [place, setPlace] = useState<Place>("instagram");
   const pages: SelectOption[] = [
@@ -56,6 +56,8 @@ export function CampaignLinks({ campaign }: { campaign: Campaign }) {
     ...campaign.pieces.filter((p) => p.status === "active").map((p) => ({ value: `/products/${p.slug}`, label: p.name })),
     { value: TYPED, label: "Another page" },
   ];
+  // A piece taken off the campaign since it was picked falls back to the shop.
+  const page = pages.some((p) => p.value === picked) ? picked : "/shop";
   const path = page === TYPED ? typed.trim() : page;
   const link = path ? campaignLink(env.NEXT_PUBLIC_STORE_URL, path, place, campaign.code, campaign.discount) : null;
   const pathError = page === TYPED && path && !link ? BAD_PATH : undefined;
