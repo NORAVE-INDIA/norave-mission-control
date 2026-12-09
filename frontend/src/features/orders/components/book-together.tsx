@@ -16,6 +16,7 @@ import { BatchOutcome } from "./pack-together";
 export type Booked = { results: BookManyResult[]; left: string[]; stopped: string; orders: OrderRow[] };
 
 const ordersWord = (n: number) => (n === 1 ? "1 order" : `${n} orders`);
+const waiting = (n: number) => (n === 1 ? "1 order waits" : `${n} orders wait`);
 
 /** Says what booking costs and does, lists the orders, then books them, counting as it goes. */
 export function BookTogether({ orders, onClose, onDone }: { orders: OrderRow[]; onClose: () => void; onDone: (out: Booked) => void }) {
@@ -32,7 +33,7 @@ export function BookTogether({ orders, onClose, onDone }: { orders: OrderRow[]; 
       title={`Book ${ordersWord(orders.length)} with Shiprocket`}
       description="Each goes with Shiprocket's suggested courier for its pin code. The courier's price comes out of the Shiprocket wallet, the pickup is asked for, and each shopper is emailed the tracking."
       submitLabel={`Book ${ordersWord(orders.length)}`}
-      savingLabel={`Booking ${Math.min(tried + 1, orders.length)} of ${orders.length}`}
+      savingLabel={tried > 0 ? `Booking ${tried} of ${orders.length} done` : "Booking"}
       pending={book.isPending}
       error={book.error ? errorMessage(book.error) : null}
       onSubmit={submit}
@@ -70,7 +71,11 @@ export function BookOutcome({ out, onOpen, onClose }: { out: Booked; onOpen: (id
         <>
           {out.stopped ? (
             <p role="alert" className="text-danger">
-              {out.stopped} {notBooked - refused.length === 1 ? "1 order waits" : `${notBooked - refused.length} orders wait`} in Packed.
+              {out.stopped} {waiting(notBooked - refused.length)} in Packed.
+            </p>
+          ) : out.left.length > 0 ? (
+            <p role="alert" className="text-danger">
+              There was not time to book every order. {waiting(out.left.length)} in Packed: choose them and book again.
             </p>
           ) : null}
           <p>

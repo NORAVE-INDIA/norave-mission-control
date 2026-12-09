@@ -64,4 +64,9 @@ describe("booking together (5a3)", () => {
     expect(screen.queryByRole("list", { name: "Not booked" })).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent(`${stop} 2 orders wait in Packed.`);
   });
+
+  it("says when there was not time to reach every order", () => {
+    render(<BookOutcome out={{ orders, left: ["o2", "o3"], stopped: "", results: [{ id: "o1", booked: true }] }} onOpen={() => {}} onClose={() => {}} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("There was not time to book every order. 2 orders wait in Packed");
+  });
 });
