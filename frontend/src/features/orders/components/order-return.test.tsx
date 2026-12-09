@@ -11,7 +11,11 @@ let granted: string[] = [];
 const mutate = vi.fn();
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
 vi.mock("@/features/news/components/news-bits", () => ({ NewsPart: ({ children }: { children: ReactNode }) => children }));
-vi.mock("../api/hooks", () => ({ useAnswerReturn: () => ({ mutate, isPending: false }), useReturnPickup: () => ({ mutate, isPending: false }) }));
+vi.mock("../api/hooks", () => ({
+  useAnswerReturn: () => ({ mutate, isPending: false }),
+  useReturnPickup: () => ({ mutate, isPending: false }),
+  useSettleReturn: () => ({ mutate, isPending: false }),
+}));
 
 type Request = OrderDetail["returns"][number];
 const request = (over: Partial<Request> = {}): Request => ({
@@ -25,7 +29,13 @@ const request = (over: Partial<Request> = {}): Request => ({
   decided_by: "",
   photos: 2,
   pickup: null,
-  pieces: [{ line: "l1", name: "Ranch Belt", size: "M", colour: "Brown", quantity: 1, reason: "damaged", new_size: "", left: 1, checks: [] }],
+  pieces: [{ line: "l1", name: "Ranch Belt", size: "M", colour: "Brown", quantity: 1, reason: "damaged", new_size: "", left: 1, checks: [], outcome: "", refund_paise: 0 }],
+  settled_by: "",
+  send_back_reason: "",
+  exchange_order_id: "",
+  exchange_number: "",
+  refund: "",
+  refund_paise: 0,
   ...over,
 });
 const order = (returns: Request[]) => ({ id: "o1", number: "NRV-1001", status: "delivered", returns }) as unknown as OrderDetail;

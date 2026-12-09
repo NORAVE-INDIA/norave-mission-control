@@ -59,6 +59,10 @@ func (s *Service) RefundAfterLeft(ctx context.Context, a Actor, id string, in Re
 	if err != nil {
 		return Cancelled{}, fmt.Errorf("get order: %w", err)
 	}
+	if o.ExchangeOf != "" {
+		// Nothing was paid on an exchange order (5b5): its pieces are settled on the return of the first order.
+		return Cancelled{}, problem(http.StatusConflict, "EXCHANGE_ORDER", "This is an exchange for order "+o.ExchangeOf+", so nothing was paid on it to refund.")
+	}
 	if err := s.refundable(ctx, id); err != nil {
 		return Cancelled{}, err
 	}

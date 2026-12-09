@@ -49,7 +49,7 @@ ORDER BY opened_at DESC;
 -- name: TicketAlertsDue :many
 -- Open tickets whose shopper wrote in the last day after the team was last told: a new ticket, or the shopper
 -- answering again. Oldest first; the first run emails nothing older than a day.
-SELECT t.id::text AS id, t.number, t.topic, t.opened_at, o.id::text AS order_id, o.number AS order_number, o.is_test,
+SELECT t.id::text AS id, t.number, t.topic, t.opened_at, o.id::text AS order_id, o.number AS order_number, o.is_test, o.email AS shopper_email,
        lm.body AS last_message, lm.created_at AS last_at, a.sent_at AS alerted_at
 FROM commerce.order_tickets t
 JOIN commerce.orders o ON o.id = t.order_id

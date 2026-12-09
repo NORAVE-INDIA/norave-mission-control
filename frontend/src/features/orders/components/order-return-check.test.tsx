@@ -16,7 +16,7 @@ type Request = OrderDetail["returns"][number];
 type Piece = Request["pieces"][number];
 type Check = Piece["checks"][number];
 const piece = (over: Partial<Piece> = {}): Piece => ({
-  line: "l1", name: "Ranch Belt", size: "M", colour: "Brown", quantity: 2, reason: "damaged", new_size: "", left: 2, checks: [], ...over,
+  line: "l1", name: "Ranch Belt", size: "M", colour: "Brown", quantity: 2, reason: "damaged", new_size: "", left: 2, checks: [], outcome: "", refund_paise: 0, ...over,
 });
 const done = (over: Partial<Check> = {}): Check => ({
   id: "c1", quantity: 1, fine: true, why: "", note: "", photo: false, by: "Harman", at: "2026-12-10T08:30:00Z", ...over,

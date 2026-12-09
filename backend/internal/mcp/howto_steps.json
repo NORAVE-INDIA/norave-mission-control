@@ -187,6 +187,17 @@
     "routes": ["GET /orders/return-pieces", "POST /orders/{id}/returns/{number}/checks", "GET /orders/{id}/return-checks/{check}/photo"]
   },
   {
+    "id": "return_settle",
+    "title": "Settle a return: refund the pieces, send the new size, or send a piece back",
+    "keywords": ["settle return", "settle the return", "refund the return", "refund pieces", "exchange size", "send new size", "new size", "send it back", "send back", "exchange order", "partial refund"],
+    "why": "Settling refunds money and sends pieces out, so it is done on the order's screen, a refund with a fresh code.",
+    "perms": ["orders.fulfil", "orders.refund"],
+    "fresh_code": true,
+    "page": "/orders",
+    "steps": ["Open Orders, Return requests, and open the order once every piece is checked in.", "For each piece choose Refund, Send the new size (a piece that came back fine and asked for another size) or Send it back (a piece that did not come back fine). Say why a piece is sent back.", "Choose \"Settle the request\". A refund asks your code and is for owners and admins only.", "The shopper is emailed. A new size or a piece sent back goes out on an exchange order with nothing to pay, packed and sent like any order, and a credit note is made for the pieces refunded or exchanged."],
+    "routes": ["POST /orders/{id}/returns/{number}/settle", "POST /orders/{id}/returns/{number}/refund"]
+  },
+  {
     "id": "visiting_card",
     "title": "Make a visiting card",
     "keywords": ["visiting card", "business card"],

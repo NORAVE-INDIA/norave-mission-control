@@ -180,7 +180,7 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
 		open := r.URL.Query().Get("view") == "1"
-		p, err := s.CreditNotePDF(ctx, actor(r), chi.URLParam(r, "id"))
+		p, err := s.CreditNotePDF(ctx, actor(r), chi.URLParam(r, "id"), r.URL.Query().Get("note"))
 		if err != nil {
 			httpapi.Fail(w, r, err)
 			return
@@ -423,6 +423,28 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 		defer cancel()
 		out, err := s.AskReturnPickupAgain(ctx, actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "number"))
+		reply(w, r, out, err)
+	})
+	// Settle a return (5b5): the people who pack and send settle with a new size or a piece sent back; a refund of
+	// some pieces is for the people who refund, with a fresh code, like every refund (a long route, IsLongRoute).
+	fulfil.Post("/orders/{id}/returns/{number}/settle", func(w http.ResponseWriter, r *http.Request) {
+		var in SettleInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		out, err := s.SettleReturn(ctx, actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "number"), in, false)
+		reply(w, r, out, err)
+	})
+	view.With(auth.Require(auth.PermOrdersRefund), stepUp).Post("/orders/{id}/returns/{number}/refund", func(w http.ResponseWriter, r *http.Request) {
+		var in SettleInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		out, err := s.SettleReturn(ctx, actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "number"), in, true)
 		reply(w, r, out, err)
 	})
 	view.With(auth.Require(auth.PermOrdersViewContact)).Get("/orders/{id}/returns/{number}/photos/{n}", func(w http.ResponseWriter, r *http.Request) {
@@ -725,7 +747,9 @@ func IsLongRoute(r *http.Request) bool {
 			// Shiprocket's booking calls wait on Shiprocket several times over (5a2).
 			ship := tail == "shiprocket/book" || tail == "shiprocket/pickup" || tail == "shiprocket/cancel" ||
 				(strings.HasPrefix(tail, "returns/") && (strings.HasSuffix(tail, "/pickup") || strings.HasSuffix(tail, "/pickup/again"))) // 5b3
-			return id != "" && (p == "/v1/orders/" && (tail == "cancel" || tail == "refund-after-left" || ship) || p == "/v1/batches/" && tail == "refund-orders")
+			// Settling a return refunds some pieces through the payment engine (5b5).
+			settle := strings.HasPrefix(tail, "returns/") && (strings.HasSuffix(tail, "/settle") || strings.HasSuffix(tail, "/refund"))
+			return id != "" && (p == "/v1/orders/" && (tail == "cancel" || tail == "refund-after-left" || ship || settle) || p == "/v1/batches/" && tail == "refund-orders")
 		}
 	}
 	return false

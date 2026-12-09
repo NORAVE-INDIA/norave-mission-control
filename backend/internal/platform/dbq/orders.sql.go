@@ -681,8 +681,12 @@ SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.customer_i
        o.created_at, o.paid_at, o.cancelled_at, COALESCE(o.cancel_reason, '')::text AS cancel_reason,
        o.version, COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb,
        COALESCE(o.track_url, '')::text AS track_url, o.shipped_at, o.delivered_at,
-       (SELECT p.charge_paise FROM ops.order_parcels p WHERE p.order_id = o.id) AS charge_paise
+       (SELECT p.charge_paise FROM ops.order_parcels p WHERE p.order_id = o.id) AS charge_paise,
+       -- An exchange order (5b5): the order whose return it settles, by id and number; "" for any other order.
+       COALESCE(xf.id::text, '')::text AS exchange_of_id, COALESCE(xf.number, '')::text AS exchange_of
 FROM commerce.orders o
+LEFT JOIN LATERAL (SELECT f.id, f.number FROM commerce.return_requests rr JOIN commerce.orders f ON f.id = rr.order_id
+                   WHERE rr.exchange_order_id = o.id LIMIT 1) xf ON true
 WHERE o.id = $1::uuid
 `
 
@@ -721,6 +725,8 @@ type OrderGetRow struct {
 	ShippedAt     pgtype.Timestamptz `json:"shipped_at"`
 	DeliveredAt   pgtype.Timestamptz `json:"delivered_at"`
 	ChargePaise   *int64             `json:"charge_paise"`
+	ExchangeOfID  string             `json:"exchange_of_id"`
+	ExchangeOf    string             `json:"exchange_of"`
 }
 
 func (q *Queries) OrderGet(ctx context.Context, id string) (OrderGetRow, error) {
@@ -761,6 +767,8 @@ func (q *Queries) OrderGet(ctx context.Context, id string) (OrderGetRow, error) 
 		&i.ShippedAt,
 		&i.DeliveredAt,
 		&i.ChargePaise,
+		&i.ExchangeOfID,
+		&i.ExchangeOf,
 	)
 	return i, err
 }
@@ -792,7 +800,7 @@ FROM commerce.order_lines l
 LEFT JOIN catalog.batches b ON b.id = l.batch_id
 LEFT JOIN catalog.variants v ON v.id = l.variant_id
 LEFT JOIN catalog.products p ON p.id = v.product_id
-WHERE l.order_id = $1::uuid
+WHERE l.order_id = $1::uuid AND NOT COALESCE(l.sent_back, false)
 ORDER BY l.created_at, l.id
 `
 
@@ -817,6 +825,7 @@ type OrderInvoiceLinesRow struct {
 
 // What an order's invoice is made of (13c-1): each line as bought, with its product's HSN, GST rule and unit today.
 // The price is the one paid (kept on the line); the tax rule comes from the product, as on a hand made invoice.
+// A piece sent back to the shopper on an exchange order (5b5) is theirs already: it is not supplied again.
 func (q *Queries) OrderInvoiceLines(ctx context.Context, orderID string) ([]OrderInvoiceLinesRow, error) {
 	rows, err := q.db.Query(ctx, orderInvoiceLines, orderID)
 	if err != nil {
@@ -856,7 +865,7 @@ func (q *Queries) OrderInvoiceLines(ctx context.Context, orderID string) ([]Orde
 
 const orderLines = `-- name: OrderLines :many
 SELECT l.id::text AS id, l.product_name, l.sku, l.size, l.colour, l.unit_price_paise, l.quantity, l.line_total_paise, l.discount_paise,
-       COALESCE(l.batch_id::text, '')::text AS batch_id, COALESCE(b.number, 0)::int AS batch_number, l.dispatch_by,
+       COALESCE(l.sent_back, false)::bool AS sent_back, COALESCE(l.batch_id::text, '')::text AS batch_id, COALESCE(b.number, 0)::int AS batch_number, l.dispatch_by,
        COALESCE(l.piece_nos, '{}')::int[] AS piece_nos,
        -- A pre-order piece can be packed once its batch has arrived; a Ready to ship piece always can.
        (b.id IS NULL OR b.state IN ('ready', 'dispatched'))::bool AS arrived,
@@ -881,6 +890,7 @@ type OrderLinesRow struct {
 	Quantity       *int32      `json:"quantity"`
 	LineTotalPaise *int64      `json:"line_total_paise"`
 	DiscountPaise  *int64      `json:"discount_paise"`
+	SentBack       bool        `json:"sent_back"`
 	BatchID        string      `json:"batch_id"`
 	BatchNumber    int32       `json:"batch_number"`
 	DispatchBy     pgtype.Date `json:"dispatch_by"`
@@ -909,6 +919,7 @@ func (q *Queries) OrderLines(ctx context.Context, orderID string) ([]OrderLinesR
 			&i.Quantity,
 			&i.LineTotalPaise,
 			&i.DiscountPaise,
+			&i.SentBack,
 			&i.BatchID,
 			&i.BatchNumber,
 			&i.DispatchBy,

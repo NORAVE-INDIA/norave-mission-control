@@ -56,6 +56,10 @@ func (e *env) invoiceCleanup(counters ...counterSnap) {
 			`ALTER TABLE finance.invoice_lines DISABLE TRIGGER invoice_lines_guard`,
 			`ALTER TABLE finance.invoice_events DISABLE TRIGGER invoice_events_append_only`,
 			`ALTER TABLE finance.credit_notes DISABLE TRIGGER credit_notes_append_only`,
+			`ALTER TABLE finance.credit_note_lines DISABLE TRIGGER credit_note_lines_append_only`,
+			// A return's credit note lines (5b5) hold their note and its invoice's lines, so they go first.
+			`DELETE FROM finance.credit_note_lines WHERE credit_note_id IN (SELECT cn.id FROM finance.credit_notes cn JOIN finance.invoices i ON i.id = cn.invoice_id
+			   WHERE i.buyer_name LIKE $1 OR i.created_by_name LIKE $1)`,
 			// Credit notes of this run's invoices (13b-3d), first: they hold their invoice.
 			`DELETE FROM finance.credit_notes WHERE invoice_id IN (SELECT id FROM finance.invoices WHERE buyer_name LIKE $1 OR created_by_name LIKE $1)`,
 			`DELETE FROM finance.invoice_events WHERE invoice_id IN (SELECT id FROM finance.invoices WHERE buyer_name LIKE $1 OR created_by_name LIKE $1)`,
@@ -69,6 +73,7 @@ func (e *env) invoiceCleanup(counters ...counterSnap) {
 			`ALTER TABLE finance.invoice_lines ENABLE TRIGGER invoice_lines_guard`,
 			`ALTER TABLE finance.invoice_events ENABLE TRIGGER invoice_events_append_only`,
 			`ALTER TABLE finance.credit_notes ENABLE TRIGGER credit_notes_append_only`,
+			`ALTER TABLE finance.credit_note_lines ENABLE TRIGGER credit_note_lines_append_only`,
 		}
 		for _, s := range steps {
 			var args []any

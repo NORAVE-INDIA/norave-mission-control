@@ -36,7 +36,8 @@ var returnNumberRe = regexp.MustCompile(`^R-[0-9]{1,9}$`)
 // ReturnRequest is one return or exchange on an order, as the team sees it.
 type ReturnRequest struct {
 	Number string `json:"number"`
-	// State is asked, approved, refused, pickup_booked, on_its_way, arrived, refunded, exchanged or called_off.
+	// State is asked, approved, refused, pickup_booked, on_its_way, arrived, refunded, exchanged, settled (some pieces
+	// refunded or sent back, others exchanged) or called_off.
 	State string `json:"state"`
 	// Exchange says a piece changes size, so the store holds that size.
 	Exchange     bool       `json:"exchange"`
@@ -51,6 +52,14 @@ type ReturnRequest struct {
 	Pieces []ReturnPiece `json:"pieces"`
 	// Pickup is the return's pickup once one is booked or being booked (5b3), nil before.
 	Pickup *ReturnPickupView `json:"pickup"`
+	// Once settled (5b5): who settled it, why pieces were sent back, the exchange order (new sizes and pieces sent
+	// back go out on it) and the request's own refund (status "" when nothing was refunded).
+	SettledBy       string `json:"settled_by"`
+	SendBackReason  string `json:"send_back_reason"`
+	ExchangeOrderID string `json:"exchange_order_id"`
+	ExchangeNumber  string `json:"exchange_number"`
+	Refund          string `json:"refund"`
+	RefundPaise     int64  `json:"refund_paise"`
 }
 
 // ReturnPickupView is a return's pickup on its order: what the store keeps (the courier, its tracking number and the
@@ -76,6 +85,9 @@ type ReturnPiece struct {
 	// Left is how many are still to check in; Checks are the checks made, the oldest first.
 	Left   int32         `json:"left"`
 	Checks []ReturnCheck `json:"checks"`
+	// Outcome is refund, new_size or send_back once settled (5b5), "" before; RefundPaise is what its refund gave back.
+	Outcome     string `json:"outcome"`
+	RefundPaise int64  `json:"refund_paise"`
 }
 
 // returns adds the order's return and exchange requests, the newest first.
@@ -103,7 +115,9 @@ func (s *Service) returns(ctx context.Context, d *Detail) error {
 	for _, r := range rows {
 		req := ReturnRequest{Number: v(r.Number), State: v(r.State), Exchange: r.Exchange, RefuseReason: v(r.RefuseReason),
 			AskedAt: at(r.AskedAt), ClosedAt: atOrNil(r.ClosedAt), DecidedAt: atOrNil(r.DecidedAt),
-			DecidedBy: deciderName(v(r.DecidedBy), r.DecidedByName), Photos: r.Photos, Pieces: []ReturnPiece{}}
+			DecidedBy: deciderName(v(r.DecidedBy), r.DecidedByName), Photos: r.Photos, Pieces: []ReturnPiece{},
+			SettledBy: r.SettledByName, SendBackReason: v(r.SendBackReason), ExchangeOrderID: r.ExchangeOrderID, ExchangeNumber: r.ExchangeNumber,
+			Refund: r.RefundStatus, RefundPaise: r.RefundPaise}
 		for _, p := range pieces {
 			if v(p.Number) == req.Number {
 				req.Pieces = append(req.Pieces, piece(p, checks))
