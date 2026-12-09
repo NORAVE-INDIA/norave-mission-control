@@ -562,3 +562,20 @@ func TestInlineBytes(t *testing.T) {
 		t.Fatalf("bad base64: %v", err)
 	}
 }
+
+// Structured content is always an object, so apps take every answer; a bare word or a list goes as text only.
+func TestAnsweredStructuredOnlyForObjects(t *testing.T) {
+	for _, tc := range []struct {
+		out        any
+		structured bool
+	}{
+		{json.RawMessage(`"current"`), false},
+		{[]string{"a"}, false},
+		{map[string]any{"state": "open"}, true},
+	} {
+		res := answered(tc.out)
+		if (res.StructuredContent != nil) != tc.structured || len(res.Content) != 1 {
+			t.Errorf("%v: structured %v, want %v", tc.out, res.StructuredContent != nil, tc.structured)
+		}
+	}
+}
