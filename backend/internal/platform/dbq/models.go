@@ -1944,6 +1944,26 @@ type OpsOrderAlert struct {
 	SentAt  time.Time `json:"sent_at"`
 }
 
+type OpsOrderBooking struct {
+	OrderID       string      `json:"order_id"`
+	ClaimedAt     *time.Time  `json:"claimed_at"`
+	SrOrderID     *int64      `json:"sr_order_id"`
+	SrShipmentID  *int64      `json:"sr_shipment_id"`
+	CourierID     *int32      `json:"courier_id"`
+	CourierName   *string     `json:"courier_name"`
+	Awb           *string     `json:"awb"`
+	RatePaise     *int64      `json:"rate_paise"`
+	Days          *int32      `json:"days"`
+	PickupOn      pgtype.Date `json:"pickup_on"`
+	PickupError   *string     `json:"pickup_error"`
+	PickupAskedAt *time.Time  `json:"pickup_asked_at"`
+	LabelUrl      *string     `json:"label_url"`
+	BookedBy      *string     `json:"booked_by"`
+	BookedByName  string      `json:"booked_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+}
+
 type OpsOrderEway struct {
 	OrderID       string    `json:"order_id"`
 	Number        string    `json:"number"`

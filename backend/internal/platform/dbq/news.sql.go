@@ -1218,6 +1218,59 @@ func (q *Queries) NewsPeopleForgotten(ctx context.Context, arg NewsPeopleForgott
 	return items, nil
 }
 
+const newsPickupsFailed = `-- name: NewsPickupsFailed :many
+SELECT (b.order_id::text || '-' || extract(epoch FROM b.pickup_asked_at)::bigint::text)::text AS item_key, o.id::text AS row_id,
+       o.number::text AS number, b.pickup_asked_at::timestamptz AS at
+FROM ops.order_bookings b JOIN commerce.orders o ON o.id = b.order_id
+WHERE b.pickup_error IS NOT NULL AND o.status = 'shipped' AND b.pickup_asked_at >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'pickup_failed'
+                    AND s.item_key = b.order_id::text || '-' || extract(epoch FROM b.pickup_asked_at)::bigint::text)
+ORDER BY b.pickup_asked_at DESC
+LIMIT 100
+`
+
+type NewsPickupsFailedParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsPickupsFailedRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Number  string    `json:"number"`
+	At      time.Time `json:"at"`
+}
+
+// A pickup Shiprocket did not book (Phase 5a2), until a later ask works. Keyed by the ask, so a failure again after one
+// was seen is news again.
+func (q *Queries) NewsPickupsFailed(ctx context.Context, arg NewsPickupsFailedParams) ([]NewsPickupsFailedRow, error) {
+	rows, err := q.db.Query(ctx, newsPickupsFailed, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsPickupsFailedRow{}
+	for rows.Next() {
+		var i NewsPickupsFailedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsPurchaseOrdersLate = `-- name: NewsPurchaseOrdersLate :many
 SELECT (p.id::text || '-late-' || to_char(p.expected_on, 'YYYYMMDD'))::text AS item_key, p.id::text AS row_id, p.number::int AS number,
        v.name::text AS vendor_name, ((p.expected_on + 1)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at

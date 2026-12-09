@@ -140,6 +140,14 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	{name: "pickup_failed", perm: auth.PermOrdersFulfil, tab: "/orders", part: "parcel", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsPickupsFailed(ctx, dbq.NewsPickupsFailedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "A pickup was not booked, " + r.Number, At: r.At})
+		}
+		return out, err
+	}},
 	{name: "parcel_back", perm: auth.PermOrdersView, tab: "/orders", part: "parcel", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsParcelsBack(ctx, dbq.NewsParcelsBackParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))

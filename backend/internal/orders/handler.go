@@ -298,6 +298,34 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		defer cancel()
 		reply(w, r, map[string]bool{"ok": true}, s.MarkAddressFine(ctx, actor(r), chi.URLParam(r, "id")))
 	})
+	// Book with Shiprocket (5a2): the couriers for a packed order, book, ask for the pickup again, cancel a booking.
+	fulfil.Get("/orders/{id}/shiprocket/couriers", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		out, err := s.CourierChoice(ctx, chi.URLParam(r, "id"))
+		reply(w, r, out, err)
+	})
+	fulfil.Post("/orders/{id}/shiprocket/book", func(w http.ResponseWriter, r *http.Request) {
+		var in BookInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		// Up to six calls to Shiprocket, each with its own 10 second limit.
+		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+		defer cancel()
+		out, err := s.Book(ctx, actor(r), chi.URLParam(r, "id"), in)
+		reply(w, r, out, err)
+	})
+	fulfil.Post("/orders/{id}/shiprocket/pickup", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		reply(w, r, map[string]bool{"ok": true}, s.AskPickupAgain(ctx, actor(r), chi.URLParam(r, "id")))
+	})
+	fulfil.Post("/orders/{id}/shiprocket/cancel", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		reply(w, r, map[string]bool{"ok": true}, s.CancelBooking(ctx, actor(r), chi.URLParam(r, "id")))
+	})
 	// Proof for a claim (13b-3b): correct the box of an order already packed.
 	fulfil.Put("/orders/{id}/box", func(w http.ResponseWriter, r *http.Request) {
 		var in Box

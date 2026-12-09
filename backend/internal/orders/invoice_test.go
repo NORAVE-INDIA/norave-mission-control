@@ -13,8 +13,6 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
-func ptr[T any](x T) *T { return &x }
-
 func TestPieceText(t *testing.T) {
 	tests := []struct {
 		batch int32
