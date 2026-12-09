@@ -166,8 +166,8 @@ function CodeForm({ code, open, onOpenChange, editable, onSaved }: Props) {
             <p className="text-sm font-medium text-foreground">Its own saving on each product</p>
             <ul className="grid border-t border-border" aria-label="Savings on the code">
               {draft.targets.map((t) => (
-                <li key={t.product_id} className="flex min-h-11 items-center justify-between gap-3 border-b border-border text-sm sm:min-h-9">
-                  <span>{t.product_name || "A product"}</span>
+                <li key={`${t.product_id}:${t.variant_id}`} className="flex min-h-11 items-center justify-between gap-3 border-b border-border text-sm sm:min-h-9">
+                  <span>{t.product_name || "A product"}{t.variant_id ? `, ${t.variant_label}` : ""}</span>
                   <span className="text-muted-foreground">{savingWords(t)}</span>
                 </li>
               ))}

@@ -52,6 +52,8 @@ export function BoardSummary({ draft, who, made, prices, fields, locked, pending
     const p = prices[t.product_id] ?? 0;
     return sum + (p > 0 ? p - priceWithSaving(t, p) : 0);
   }, 0);
+  // One shopper is a choice to finish: without them the code would work for anyone.
+  const needPerson = who === "one" && !draft.for_person;
   const allSame = draft.targets.every((t) => t.kind === last.kind && t.value === last.value);
   return (
     <section aria-labelledby="board-code" className="grid gap-5 border border-border bg-surface p-4 sm:p-5">
@@ -104,9 +106,9 @@ export function BoardSummary({ draft, who, made, prices, fields, locked, pending
               {draft.targets.map((t) => {
                 const p = prices[t.product_id] ?? 0;
                 return (
-                  <li key={t.product_id} className="flex items-baseline justify-between gap-3 border-b border-border py-2 text-sm">
+                  <li key={`${t.product_id}:${t.variant_id}`} className="flex items-baseline justify-between gap-3 border-b border-border py-2 text-sm">
                     <span className="min-w-0">
-                      <span className="block truncate text-foreground">{t.product_name}</span>
+                      <span className="block truncate text-foreground">{t.product_name}{t.variant_id ? `, ${t.variant_label}` : ""}</span>
                       <span className="text-xs text-muted-foreground">{savingWords(t)}</span>
                     </span>
                     {p > 0 ? (
@@ -143,8 +145,9 @@ export function BoardSummary({ draft, who, made, prices, fields, locked, pending
           </label>
         </div>
       </fieldset>
+      {needPerson && !locked ? <p className="-mt-2 text-xs text-muted-foreground">Choose the shopper first.</p> : null}
       {locked && !pending ? null : (
-        <Button type="button" className="h-11 w-full gap-2" disabled={pending} onClick={onSubmit}>
+        <Button type="button" className="h-11 w-full gap-2" disabled={pending || needPerson} onClick={onSubmit}>
           <Check aria-hidden strokeWidth={1.75} />
           {pending ? "Saving" : made ? "Save code" : batch ? "Make codes" : "Make code"}
         </Button>

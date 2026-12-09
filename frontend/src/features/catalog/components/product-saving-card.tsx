@@ -50,7 +50,6 @@ export const ProductSavingCard = memo(function ProductSavingCard({ group: g, on,
       <button
         type="button"
         aria-pressed={Boolean(on)}
-        aria-label={`${g.product_name}${on ? ", on the code" : ""}`}
         disabled={locked}
         onClick={() => onToggle(g)}
         className="group grid gap-2 p-2 text-left outline-none transition-transform duration-150 ease-out active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed motion-reduce:active:scale-100"

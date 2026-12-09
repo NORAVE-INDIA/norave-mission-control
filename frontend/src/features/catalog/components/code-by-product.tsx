@@ -105,7 +105,8 @@ function Board({ code }: { code: DiscountCode | null }) {
   };
   const pickWho = (w: Who) => {
     setWho(w);
-    set(w === "batch" ? { batch_size: 50, max_uses: 1, for_person: null } : { batch_size: null, max_uses: null, for_person: null });
+    // Only a batch sets uses in all (once each); leaving one clears it, and a made code keeps its own limit otherwise.
+    set(w === "batch" ? { batch_size: 50, max_uses: 1, for_person: null } : { batch_size: null, for_person: null, ...(who === "batch" ? { max_uses: null } : {}) });
   };
 
   const submit = () => {
@@ -200,8 +201,8 @@ function Done({ code, again }: { code: DiscountCode; again: boolean }) {
         <h2 id="done-code" className="font-mono text-2xl tracking-wide">{code.batch_size ? `${code.code}-…` : code.code}</h2>
         <ul className="grid border-t border-border">
           {code.targets.map((t) => (
-            <li key={t.product_id} className="flex justify-between gap-3 border-b border-border py-2 text-sm">
-              <span>{t.product_name}</span>
+            <li key={`${t.product_id}:${t.variant_id}`} className="flex justify-between gap-3 border-b border-border py-2 text-sm">
+              <span>{t.product_name}{t.variant_id ? `, ${t.variant_label}` : ""}</span>
               <span className="text-muted-foreground">{savingWords(t)}</span>
             </li>
           ))}

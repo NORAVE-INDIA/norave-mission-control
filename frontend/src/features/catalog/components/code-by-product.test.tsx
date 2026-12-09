@@ -41,14 +41,14 @@ describe("code by product", () => {
       sent = body;
       return [201, { id: "d9", code: "EACH", kind: "flat", value: 300, applies_to: "each", target_count: 2, targets: [], min_order_rupees: 0, max_uses: null, max_per_person: 1, starts_at: null, ends_at: null, first_order_only: false, active: true, creator: "", note: "", version: 1, updated_by_name: "QA Owner", updated_at: "2026-12-09T00:00:00Z", uses: 0, batch_size: null, codes_used: 0, for_person: null, emailed_to: "", email_problem: "" }];
     });
-    await user.click(await screen.findByRole("button", { name: "Hat" }));
+    await user.click(await screen.findByRole("button", { name: /^Hat/ }));
     // A new product starts at 10% off; switch the hat to ₹300 off each piece.
     await user.click(screen.getByRole("radio", { name: /₹ off each/ }));
     const hatAmount = screen.getByLabelText("Rupees off each Hat");
     await user.clear(hatAmount);
     await user.type(hatAmount, "300");
     // The belt starts with the saving changed last.
-    await user.click(screen.getByRole("button", { name: "Belt" }));
+    await user.click(screen.getByRole("button", { name: /^Belt/ }));
     expect(screen.getByLabelText("Rupees off each Belt")).toHaveValue("300");
     await user.click(within(screen.getByRole("group", { name: "Quick amounts for Belt" })).getByRole("button", { name: "₹500" }));
     await user.type(screen.getByLabelText("Code"), "each");
@@ -67,16 +67,25 @@ describe("code by product", () => {
   it("shows a refusal for one product on that product's card", async () => {
     const user = userEvent.setup();
     show(() => error(422, "VALIDATION", "Check the code.", { "targets.0": "Give it a saving." }));
-    await user.click(await screen.findByRole("button", { name: "Hat" }));
+    await user.click(await screen.findByRole("button", { name: /^Hat/ }));
     await user.type(screen.getByLabelText("Code"), "each");
     await user.click(screen.getByRole("button", { name: "Make code" }));
     expect(await screen.findByText("Give it a saving.")).toBeInTheDocument();
+  });
+
+  it("waits for the shopper when the code is for one shopper, so it never goes out to anyone", async () => {
+    const user = userEvent.setup();
+    show(() => [500, {}]);
+    await user.click(await screen.findByRole("button", { name: /^Hat/ }));
+    await user.click(screen.getByRole("radio", { name: /One shopper/ }));
+    expect(screen.getByText("Choose the shopper first.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Make code" })).toBeDisabled();
   });
 
   it("tells a role that may not change prices why the board is read only", async () => {
     perms = ["catalog.view"];
     show(() => [500, {}]);
     expect(await screen.findByText("Only owners and admins change prices and codes.")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Hat" })).toBeDisabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Hat/ })).toBeDisabled());
   });
 });
