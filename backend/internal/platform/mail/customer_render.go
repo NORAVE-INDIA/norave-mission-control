@@ -58,12 +58,32 @@ func RenderCustomer(in CustomerInput) CustomerOutput {
 	doc := customerMD.Parser().Parse(text.NewReader(source))
 	c := converter{src: source, vals: vals, store: strings.TrimRight(in.StoreURL, "/")}
 	blocks := c.blocks(doc)
+	card := cleanCard(in.Card)
 	return CustomerOutput{
 		Subject: subject,
-		HTML:    customerHTML(subject, blocks, in.Brand, in.ContactEmail),
-		Text:    customerText(blocks, in.Brand, in.ContactEmail),
+		HTML:    customerHTML(subject, blocks, card, in.Brand, in.ContactEmail),
+		Text:    customerText(blocks, card, in.Brand, in.ContactEmail),
 	}
 }
+
+// cleanCard trusts nothing on the card either: its words are cleaned like details, and the button only stays
+// when its address is a plain web address.
+func cleanCard(in *CodeCard) *CodeCard {
+	if in == nil || strings.TrimSpace(in.Code) == "" {
+		return nil
+	}
+	c := CodeCard{
+		Label: CleanDetail(in.Label, 40), Code: CleanDetail(in.Code, 40), Offer: CleanDetail(in.Offer, 120),
+		Note: CleanDetail(in.Note, 200), Button: CleanDetail(in.Button, 40),
+	}
+	if u, err := url.Parse(in.Href); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.User == nil && c.Button != "" {
+		c.Href = u.String()
+	}
+	return &c
+}
+
+// cardAt is where the card sits among the paragraphs: after the greeting and the opening line, like a letter.
+const cardAt = 2
 
 type converter struct {
 	src   []byte
@@ -224,44 +244,103 @@ func (c converter) href(dest string) (string, bool) {
 
 // ---- HTML ----------------------------------------------------------------------------------------------
 
-// The house look is the one of branded.go (same page, card and ink colours, same serif wordmark and diamond),
-// written with inline styles only: no web fonts, no classes, no pictures, no scripts. Dark mode and the
-// entrance animation of the staff emails are left out on purpose, and the email asks mail apps to keep it light.
+// The house look is the new store's (store frontend src/v2/palette.ts): Reel's warm paper, Maison's ink words, a
+// white sheet with the store's round corners, the serif for the greeting, the signature and the code, spaced
+// capitals for labels, the ink pill for the button. Inline styles only: no web fonts, no classes, no pictures, no
+// scripts, and the email asks mail apps to keep it light. A mail app without the house serif shows Georgia.
 const (
-	fontSerif = "Gelasio, Georgia, 'Times New Roman', serif"
+	fontSerif = "'Cormorant Garamond', Gelasio, Georgia, 'Times New Roman', serif"
 	fontSans  = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
-	paraStyle = "margin:0 0 16px;"
+	paper     = "#f4f3f0"
+	ink       = "#151412"
+	cream     = "#f0ebe1"
+	soft      = "#4a463f" // body words, a step softer than the ink
+	muted     = "#7a756c"
+	hairline  = "#e4e0d8"
+	paraStyle = "margin:0 0 18px;"
+	// The greeting and the signature are the letter's serif lines.
+	greetStyle = "margin:0 0 22px;font-family:" + fontSerif + ";font-size:27px;line-height:1.25;color:" + ink + ";"
+	signStyle  = "margin:30px 0 0;font-family:" + fontSerif + ";font-size:20px;line-height:1.45;color:" + ink + ";"
+	labelStyle = "font-family:" + fontSans + ";font-size:10px;line-height:1;font-weight:600;letter-spacing:0.22em;text-transform:uppercase;"
 )
 
 func esc(s string) string { return html.EscapeString(s) }
 
-func customerHTML(subject string, blocks []block, brand, contact string) string {
+func customerHTML(subject string, blocks []block, card *CodeCard, brand, contact string) string {
 	var b strings.Builder
 	b.WriteString(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
 		`<meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>` + esc(subject) + `</title></head>` +
-		`<body style="margin:0;padding:0;background:#f3f0ea;">` +
-		`<table role="presentation" width="100%" style="border-collapse:collapse;background:#f3f0ea;"><tr><td align="center" style="padding:40px 16px;">` +
-		`<table role="presentation" width="100%" style="border-collapse:collapse;max-width:600px;">` +
-		`<tr><td align="center" style="padding:0 0 28px;"><div style="font-family:` + fontSerif + `;font-size:11px;line-height:1;color:#0c0b0a;">&#9670;</div>` +
-		`<div style="font-family:` + fontSerif + `;font-size:24px;line-height:1;font-weight:400;letter-spacing:0.36em;padding-left:0.36em;text-transform:uppercase;color:#0c0b0a;margin-top:12px;">NORAVÉ</div></td></tr>` +
-		`<tr><td style="background:#ffffff;border:1px solid #e6e1d8;padding:36px 32px 24px;font-family:` + fontSans + `;font-size:15px;line-height:1.7;color:#1c1b19;">`)
-	writeBlocks(&b, blocks)
-	b.WriteString(`</td></tr><tr><td align="center" style="padding:24px 12px 0;font-family:` + fontSans + `;font-size:12px;line-height:1.6;color:#6b665e;">`)
+		`<body style="margin:0;padding:0;background:` + paper + `;">` +
+		`<table role="presentation" width="100%" style="border-collapse:collapse;background:` + paper + `;"><tr><td align="center" style="padding:48px 14px;">` +
+		`<table role="presentation" width="100%" style="border-collapse:separate;border-spacing:0;max-width:560px;">` +
+		`<tr><td align="center" style="padding:0 0 32px;"><div style="font-family:` + fontSerif + `;font-size:12px;line-height:1;color:` + ink + `;">&#9670;</div>` +
+		`<div style="font-family:` + fontSerif + `;font-size:25px;line-height:1;font-weight:500;letter-spacing:0.42em;padding-left:0.42em;text-transform:uppercase;color:` + ink + `;margin-top:12px;">NORAVÉ</div></td></tr>` +
+		`<tr><td style="background:#ffffff;border:1px solid ` + hairline + `;border-radius:22px;padding:44px 34px 40px;font-family:` + fontSans + `;font-size:15px;line-height:1.75;color:` + soft + `;">`)
+	writeLetter(&b, blocks, card)
+	b.WriteString(`</td></tr><tr><td align="center" style="padding:28px 12px 0;">`)
 	if brand != "" {
-		b.WriteString(`<div>` + esc(brand) + `</div>`)
+		b.WriteString(`<div style="` + labelStyle + `color:` + muted + `;letter-spacing:0.32em;">` + esc(brand) + `</div>`)
 	}
 	if contact != "" {
-		b.WriteString(`<div>` + esc(contact) + `</div>`)
+		// A link in the house grey, so mail apps do not paint the address blue.
+		b.WriteString(`<div style="margin-top:10px;font-family:` + fontSans + `;font-size:12px;line-height:1.6;"><a href="mailto:` + esc(contact) + `" style="color:` + muted + `;text-decoration:none;">` + esc(contact) + `</a></div>`)
 	}
 	b.WriteString(`</td></tr></table></td></tr></table></body></html>`)
 	return b.String()
 }
 
-func writeBlocks(b *strings.Builder, blocks []block) {
+// writeLetter writes the paragraphs as a letter: the first is the greeting, the last the signature when there are
+// three or more, and the card sits after the opening line.
+func writeLetter(b *strings.Builder, blocks []block, card *CodeCard) {
+	for i, bl := range blocks {
+		if i == cardAt && card != nil {
+			writeCard(b, card)
+		}
+		style := paraStyle
+		switch {
+		case bl.kind != 'p':
+		case i == 0 && len(blocks) >= 2:
+			style = greetStyle
+		case i == len(blocks)-1 && len(blocks) >= 3:
+			style = signStyle
+		}
+		writeBlocks(b, []block{bl}, style)
+	}
+	if len(blocks) < cardAt+1 && card != nil {
+		writeCard(b, card)
+	}
+}
+
+// writeCard is the code on the store's ink card, a little ticket: a spaced label, the code in tracked capitals in
+// the sans (the serif's numbers drop below the line, and a code must read exactly; one tap selects all of it to
+// copy, where the mail app allows), a perforation, what it takes off, and the pill that carries the code to the
+// store. A mail app runs no scripts, so the button brings the code to the bag instead of copying it.
+func writeCard(b *strings.Builder, c *CodeCard) {
+	b.WriteString(`<table role="presentation" width="100%" style="border-collapse:separate;margin:10px 0 30px;"><tr>` +
+		`<td align="center" style="background:` + ink + `;border-radius:18px;padding:30px 22px 28px;">`)
+	if c.Label != "" {
+		b.WriteString(`<div style="` + labelStyle + `color:#a8a296;">` + esc(c.Label) + `</div>`)
+	}
+	b.WriteString(`<div style="margin:18px 0 0;font-family:` + fontSans + `;font-size:26px;line-height:1.25;font-weight:500;letter-spacing:0.24em;padding-left:0.24em;color:` + cream + `;word-break:break-all;-webkit-user-select:all;user-select:all;">` + esc(c.Code) + `</div>`)
+	b.WriteString(`<div style="margin:22px 0 20px;border-top:1px dashed #45423c;font-size:0;line-height:0;">&nbsp;</div>`)
+	if c.Offer != "" {
+		b.WriteString(`<div style="font-family:` + fontSerif + `;font-style:italic;font-size:21px;line-height:1.35;font-variant-numeric:lining-nums;font-feature-settings:'lnum' 1;color:` + cream + `;">` + esc(c.Offer) + `</div>`)
+	}
+	if c.Note != "" {
+		b.WriteString(`<div style="margin-top:8px;font-family:` + fontSans + `;font-size:12px;line-height:1.6;color:#a8a296;">` + esc(c.Note) + `</div>`)
+	}
+	if c.Href != "" {
+		b.WriteString(`<table role="presentation" align="center" style="border-collapse:separate;margin:24px auto 0;"><tr><td style="background:` + cream + `;border-radius:999px;">` +
+			`<a href="` + esc(c.Href) + `" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 28px;font-family:` + fontSans + `;font-size:14px;line-height:1;font-weight:600;color:` + ink + `;text-decoration:none;border-radius:999px;">` + esc(c.Button) + ` &rarr;</a></td></tr></table>`)
+	}
+	b.WriteString(`</td></tr></table>`)
+}
+
+func writeBlocks(b *strings.Builder, blocks []block, style string) {
 	for _, bl := range blocks {
 		switch bl.kind {
 		case 'p':
-			b.WriteString(`<p style="` + paraStyle + `">`)
+			b.WriteString(`<p style="` + style + `">`)
 			writeInlines(b, bl.inl)
 			b.WriteString(`</p>`)
 		case 'l':
@@ -278,7 +357,7 @@ func writeBlocks(b *strings.Builder, blocks []block) {
 				if len(item) == 1 && item[0].kind == 'p' {
 					writeInlines(b, item[0].inl)
 				} else {
-					writeBlocks(b, item)
+					writeBlocks(b, item, paraStyle)
 				}
 				b.WriteString(`</li>`)
 			}
@@ -295,7 +374,7 @@ func writeInlines(b *strings.Builder, in []inline) {
 		case 'b':
 			b.WriteString(`<br>`)
 		case 'a':
-			b.WriteString(`<a href="` + esc(i.href) + `" target="_blank" rel="noopener noreferrer" style="color:#0c0b0a;text-decoration:underline;">`)
+			b.WriteString(`<a href="` + esc(i.href) + `" target="_blank" rel="noopener noreferrer" style="color:` + ink + `;text-decoration:underline;text-underline-offset:3px;">`)
 			writeInlines(b, i.kids)
 			b.WriteString(`</a>`)
 		case 'g':
@@ -314,9 +393,25 @@ func writeInlines(b *strings.Builder, in []inline) {
 
 // ---- plain text ----------------------------------------------------------------------------------------
 
-func customerText(blocks []block, brand, contact string) string {
+func customerText(blocks []block, card *CodeCard, brand, contact string) string {
+	parts := textBlocks(blocks, "")
+	if card != nil {
+		// The card sits where it does in the HTML version, as plain lines.
+		lines := []string{strings.ToUpper(card.Label), card.Code, card.Offer, card.Note}
+		if card.Href != "" {
+			lines = append(lines, card.Button+": "+card.Href)
+		}
+		var kept []string
+		for _, l := range lines {
+			if strings.TrimSpace(l) != "" {
+				kept = append(kept, l)
+			}
+		}
+		at := min(cardAt, len(parts))
+		parts = append(parts[:at:at], append([]string{strings.Join(kept, "\n")}, parts[at:]...)...)
+	}
 	// The same diamond and wordmark that head the HTML version.
-	body := "◆\nNORAVÉ\n\n" + strings.Join(textBlocks(blocks, ""), "\n\n")
+	body := "◆\nNORAVÉ\n\n" + strings.Join(parts, "\n\n")
 	var foot []string
 	if brand != "" {
 		foot = append(foot, brand)

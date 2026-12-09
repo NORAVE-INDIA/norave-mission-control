@@ -206,3 +206,26 @@ func TestMaskEmail(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderCustomerCodeCard(t *testing.T) {
+	body := "Hello {customer_name},\n\nA code for you.\n\nMore words.\n\nWith care,\nNORAVÉ"
+	d := []Detail{{"customer_name", "Simran"}}
+	card := &CodeCard{Label: "Kept for you", Code: "GIFT10", Offer: "10% off", Note: "Until 12 Jan 2027.", Button: "Use my code", Href: "https://shop.example/?code=GIFT10"}
+	out := RenderCustomer(CustomerInput{Subject: "s", Body: body, Details: d, Card: card})
+	open, code, more := strings.Index(out.HTML, "A code for you."), strings.Index(out.HTML, ">GIFT10<"), strings.Index(out.HTML, "More words.")
+	if open < 0 || code < open || more < code {
+		t.Fatalf("the card must sit after the opening line and before the rest: %d %d %d", open, code, more)
+	}
+	if !strings.Contains(out.HTML, `href="https://shop.example/?code=GIFT10"`) || !strings.Contains(out.Text, "GIFT10\n10% off") {
+		t.Fatalf("card button or plain text missing:\n%s", out.Text)
+	}
+	// A button whose address is not a plain web address is dropped, the code stays.
+	for _, href := range []string{"javascript:alert(1)", "//evil.example", "https://u:p@evil.example"} {
+		bad := *card
+		bad.Href = href
+		out := RenderCustomer(CustomerInput{Subject: "s", Body: body, Details: d, Card: &bad})
+		if strings.Contains(out.HTML, "Use my code") || !strings.Contains(out.HTML, ">GIFT10<") {
+			t.Fatalf("%q: button must go, code must stay", href)
+		}
+	}
+}

@@ -28,6 +28,14 @@ type CustomerInput struct {
 	StoreURL     string   // the store's address, for links to a store page like /products
 	Brand        string   // the name in the footer
 	ContactEmail string   // shown in the footer when set
+	Card         *CodeCard
+}
+
+// CodeCard is a code on its own card in the letter, after the opening line, with a button that brings the code to
+// the store. Href is made by the caller from the store's address, never from the wording.
+type CodeCard struct {
+	Label, Code, Offer, Note string
+	Button, Href             string
 }
 
 // CustomerOutput is the finished email.
