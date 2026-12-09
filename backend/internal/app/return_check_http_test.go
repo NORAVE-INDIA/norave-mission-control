@@ -273,6 +273,26 @@ func TestReturnCheckHTTP(t *testing.T) {
 		}
 	})
 
+	t.Run("two taps at once with the same key count once, and both hear it worked", func(t *testing.T) {
+		order, number, line := coming(t, "arrived")
+		before, k := stock(), key()
+		errs := make(chan error, 2)
+		for range 2 {
+			go func() {
+				_, err := s.CheckReturnPiece(ctx, a, order, number, orders.ReturnCheckInput{Line: line, Outcome: "fine", Quantity: 2, Key: k}, nil)
+				errs <- err
+			}()
+		}
+		for range 2 {
+			if err := <-errs; err != nil {
+				t.Errorf("a tap: %v", err)
+			}
+		}
+		if n := stock(); n != before+2 {
+			t.Errorf("stock %d, want %d", n, before+2)
+		}
+	})
+
 	t.Run("only the people who pack and send check a returned piece", func(t *testing.T) {
 		order, number, _ := coming(t, "arrived")
 		for role, p := range map[string]*person{"finance": e.join(auth.RoleFinance), "editor": e.join(auth.RoleEditor), "viewer": e.join(auth.RoleViewer)} {

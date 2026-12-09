@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useSession } from "@/features/auth/components/session-provider";
+import { useRequestKey } from "@/features/catalog/lib/request-key";
 import { apiUrl } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
 
@@ -50,8 +51,8 @@ export function checkText(c: Check): string {
 function CheckForm({ order, request, piece, onClose, onDone }: { order: OrderDetail; request: Request; piece: Piece; onClose: () => void; onDone: Done }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  // One key per opened check, so a second tap or a retry counts nothing twice.
-  const [key] = useState(() => crypto.randomUUID());
+  // The same check sent again keeps its key, so a second tap or a retry counts nothing twice; a changed one gets a new key.
+  const keyFor = useRequestKey();
   const [outcome, setOutcome] = useState<Outcome>("fine");
   const [quantity, setQuantity] = useState(piece.left);
   const [why, setWhy] = useState("");
@@ -80,8 +81,11 @@ function CheckForm({ order, request, piece, onClose, onDone }: { order: OrderDet
       setErrors({ note: "Say what is wrong, in a few words." });
       return;
     }
+    const sent = { line: piece.line, outcome, quantity, why: fine ? "" : why, note: fine ? "" : note.trim() };
+    const shot = fine ? undefined : (photo ?? undefined);
+    const key = keyFor({ ...sent, photo: shot ? `${shot.size}:${shot.type}` : "" });
     save.mutate(
-      { id: order.id, number: request.number, body: { line: piece.line, outcome, quantity, why: fine ? "" : why, note: fine ? "" : note, key }, photo: fine ? undefined : (photo ?? undefined) },
+      { id: order.id, number: request.number, body: { ...sent, key }, photo: shot },
       {
         onSuccess: () => {
           onClose();

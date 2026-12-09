@@ -26,6 +26,7 @@ export function ReturnScan({ onOpen }: { onOpen: (orderId: string) => void }) {
   const [problem, setProblem] = useState("");
   // Only the latest look is shown: a slow answer to an earlier scan never replaces a newer one.
   const latest = useRef(0);
+  const box = useRef<HTMLInputElement>(null);
   const look = async (raw: string) => {
     const value = raw.trim();
     setFound(null);
@@ -39,9 +40,15 @@ export function ReturnScan({ onOpen }: { onOpen: (orderId: string) => void }) {
     try {
       const { items } = await findReturnPieces(value);
       if (mine !== latest.current) return;
-      if (items.length === 1) onOpen(items[0].order_id);
-      else if (items.length === 0) setProblem("No return waiting to be checked in has this piece.");
       setFound(items);
+      if (items.length === 0) {
+        setProblem("No return waiting to be checked in has this piece.");
+        // Kept to correct a typo, and chosen whole so a scanner gun's next read replaces it.
+        box.current?.select();
+        return;
+      }
+      setCode(""); // a scanner gun types here: the next piece must not be added to this number
+      if (items.length === 1) onOpen(items[0].order_id);
     } catch (err) {
       if (mine === latest.current) setProblem(errorMessage(err));
     } finally {
@@ -59,7 +66,7 @@ export function ReturnScan({ onOpen }: { onOpen: (orderId: string) => void }) {
       >
         <div className="grid min-w-0 flex-1 basis-56 gap-1.5">
           <Label htmlFor={`${id}-c`}>Barcode of the returned piece</Label>
-          <Input id={`${id}-c`} value={code} inputMode="numeric" autoComplete="off" aria-describedby={`${id}-s`} onChange={(e) => setCode(e.target.value)} className="h-11 sm:h-9" />
+          <Input ref={box} id={`${id}-c`} value={code} inputMode="numeric" autoComplete="off" aria-describedby={`${id}-s`} onChange={(e) => setCode(e.target.value)} className="h-11 sm:h-9" />
         </div>
         <Button type="submit" className={BUTTON} disabled={busy}>
           <Search aria-hidden />

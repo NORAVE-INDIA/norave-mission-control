@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sessionFor } from "@/features/catalog/test/fixtures";
@@ -43,8 +44,29 @@ describe("checking in a returned piece", () => {
     const sent = check.mock.calls[0][0];
     expect(sent).toMatchObject({ id: "o1", number: "R-1001", body: { line: "l1", outcome: "fine", quantity: 2, why: "", note: "" } });
     expect(sent.body.key).toMatch(/^[0-9a-f-]{36}$/);
+    // A lost answer, then the same check again: the same key, so the server counts it once.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save the check" }));
+    expect(check.mock.calls[1][0].body.key).toBe(sent.body.key);
+    // A changed choice is a new check, never answered with the first one's result.
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Not fine/ }));
     check.mock.calls[0][1].onSuccess({ state: "arrived", left: 0 });
     expect(onDone).toHaveBeenCalledWith("2 pieces of Ranch Belt are back in stock.");
+  });
+
+  it("gives a changed check a new key", async () => {
+    const user = userEvent.setup();
+    granted = ["orders.fulfil"];
+    render(<ReturnCheckPart order={order} request={request()} onDone={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Check this piece, Ranch Belt, M, Brown" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save the check" }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Not fine/ }));
+    await user.click(within(dialog).getByRole("combobox", { name: "What is wrong" }));
+    await user.click(await screen.findByRole("option", { name: "Worn" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save the check" }));
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(check.mock.calls[1][0].body).toMatchObject({ outcome: "not_fine", why: "worn" });
+    expect(check.mock.calls[1][0].body.key).not.toBe(check.mock.calls[0][0].body.key);
   });
 
   it("asks why a piece is not fine before it is saved", () => {

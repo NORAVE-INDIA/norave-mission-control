@@ -28,6 +28,8 @@ describe("scanning a returned piece", () => {
     type(" 2000001234567 ");
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith("o1"));
     expect(find).toHaveBeenCalledWith("2000001234567");
+    // A scanner gun types into this box: the next piece must not be added to the last one's number.
+    expect(screen.getByLabelText("Barcode of the returned piece")).toHaveValue("");
   });
 
   it("lists every request when several wait for that size, oldest first, each opening its order", async () => {
@@ -45,6 +47,10 @@ describe("scanning a returned piece", () => {
     render(<ReturnScan onOpen={() => {}} />);
     type("2000001234567");
     expect(await screen.findByText("No return waiting to be checked in has this piece.")).toBeInTheDocument();
+    // Kept to correct a typo, and chosen whole so the next scan replaces it.
+    const box = screen.getByLabelText<HTMLInputElement>("Barcode of the returned piece");
+    expect(box).toHaveValue("2000001234567");
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, 13]);
     find.mockRejectedValueOnce(new ApiError(422, "BAD_BARCODE", "This number has a typo. Check the label again."));
     type("2000001234568");
     expect(await screen.findByText("This number has a typo. Check the label again.")).toBeInTheDocument();
