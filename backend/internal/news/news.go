@@ -131,6 +131,15 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// The address check before dispatch (5a1): only the people who pack and dispatch can put it right.
+	{name: "address_check", perm: auth.PermOrdersFulfil, tab: "/orders", part: "address", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsAddressChecks(ctx, dbq.NewsAddressChecksParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Address needs a look before dispatch, " + r.Number, At: r.At})
+		}
+		return out, err
+	}},
 	{name: "parcel_back", perm: auth.PermOrdersView, tab: "/orders", part: "parcel", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsParcelsBack(ctx, dbq.NewsParcelsBackParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))

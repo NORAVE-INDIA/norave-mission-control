@@ -1927,6 +1927,17 @@ type OpsLead struct {
 	UpdatedAt     time.Time      `json:"updated_at"`
 }
 
+type OpsOrderAddressCheck struct {
+	OrderID         string     `json:"order_id"`
+	AddressKey      string     `json:"address_key"`
+	Problems        []string   `json:"problems"`
+	CouriersChecked bool       `json:"couriers_checked"`
+	CheckedAt       time.Time  `json:"checked_at"`
+	FineBy          *string    `json:"fine_by"`
+	FineByName      *string    `json:"fine_by_name"`
+	FineAt          *time.Time `json:"fine_at"`
+}
+
 type OpsOrderAlert struct {
 	OrderID string    `json:"order_id"`
 	SentTo  int32     `json:"sent_to"`

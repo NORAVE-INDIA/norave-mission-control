@@ -59,7 +59,7 @@ const ICONS: Record<string, LucideIcon> = {
   "use the default": RotateCcw, "restore default": RotateCcw, "put the default back": RotateCcw,
   "open that": ArrowUpRight, "open the one saved": ArrowUpRight, "back to the": ArrowLeft,
   // Recurring costs (11c) and input credit (11d)
-  "end it": CircleStop, "mark seen": CircleCheck, "block it": Ban, "yes, cancel it": Ban, "save and order": Send, "close it short": CircleStop, "bring into stock": PackageCheck, "take them in anyway": PackageCheck,
+  "end it": CircleStop, "mark seen": CircleCheck, "it is right": CircleCheck, "block it": Ban, "yes, cancel it": Ban, "save and order": Send, "close it short": CircleStop, "bring into stock": PackageCheck, "take them in anyway": PackageCheck,
   // A campaign's people (15c)
   "add from our lists": ListPlus, "add from a file": FileUp, "read the file": FileSearch, reading: FileSearch, "see who is on it": Users,
   // A campaign's emails (15d)

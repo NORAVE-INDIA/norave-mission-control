@@ -44,6 +44,7 @@ const (
 	ActionOrdersDispatchedTogether = "orders.dispatched_together"
 	ActionHandoverPrinted          = "orders.handover_printed"
 	ActionParcelRecorded           = "order.parcel_recorded"
+	ActionAddressFine              = "order.address_fine"
 	ActionBoxPhotoAdded            = "order.box_photo_added"
 	ActionParcelCameBack           = "order.came_back"
 	ActionParcelSentAgain          = "order.sent_again"
