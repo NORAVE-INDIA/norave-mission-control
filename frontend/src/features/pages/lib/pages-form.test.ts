@@ -104,6 +104,16 @@ describe("toPagesForm and toPagesBody", () => {
     const t = { ...blankSection("text"), heading: "  Hi  " };
     expect(toPagesBody({ home: [t], list: [] }).home.sections[0]).toMatchObject({ heading: "Hi", cta: null, align: "left" });
   });
+  it("sends a signup's offers box only while it is on (step 15g)", () => {
+    const off = { ...blankSection("signup"), offersLabel: "Offers too" };
+    expect(toPagesBody({ home: [off], list: [] }).home.sections[0]).not.toHaveProperty("offers");
+    const on = { ...off, offers: true, offersLabel: " Offers too " };
+    expect(toPagesBody({ home: [on], list: [] }).home.sections[0]).toMatchObject({ offers: true, offers_label: "Offers too" });
+    const back = toPagesForm(site({ home: { sections: [{ id: "s_sign0001", type: "signup", offers: true, offers_label: "Offers too" }] } }));
+    expect(back.home[0]).toMatchObject({ offers: true, offersLabel: "Offers too" });
+    expect(validateSection({ ...on, offersLabel: "a".repeat(LIMITS.offersBox + 1) }, 0)["sections.0.offers_label"]).toBeTruthy();
+    expect(validateSection({ ...off, offersLabel: "a".repeat(LIMITS.offersBox + 1) }, 0)).toEqual({});
+  });
   it("copes with a site that has no pages", () => {
     expect(toPagesForm(site())).toEqual({ home: [], list: [] });
   });

@@ -38,6 +38,9 @@ export type SectionValue = {
   viewAll: string;
   /** The words of the button of a featured or signup section; empty leaves it to the store. */
   buttonLabel: string;
+  /** A signup also asks for offers with a box the shopper ticks (step 15g); its words, empty for the store's. */
+  offers: boolean;
+  offersLabel: string;
   /** The day a document was last changed, YYYY-MM-DD, or empty. */
   updated: string;
 };
@@ -60,7 +63,7 @@ export function newId(prefix: "p" | "s"): string {
 }
 
 export function blankSection(type: string): SectionValue {
-  return { id: newId("s"), type, hidden: false, eyebrow: "", headline: "", heading: "", body: "", ctaLabel: "", ctaHref: "", hat: type === "hero", productSlug: "", assetId: "", image: "", alt: "", x: 50, y: 50, caption: "", align: "left", layout: "grid", count: 0, viewAll: "", buttonLabel: "", updated: "" };
+  return { id: newId("s"), type, hidden: false, eyebrow: "", headline: "", heading: "", body: "", ctaLabel: "", ctaHref: "", hat: type === "hero", productSlug: "", assetId: "", image: "", alt: "", x: 50, y: 50, caption: "", align: "left", layout: "grid", count: 0, viewAll: "", buttonLabel: "", offers: false, offersLabel: "", updated: "" };
 }
 
 export function blankPage(title: string, slug: string): PageValue {
@@ -91,6 +94,8 @@ function sectionFrom(s: PagesDoc["home"]["sections"][number]): SectionValue {
     count: s.count ?? 0,
     viewAll: s.view_all ?? "",
     buttonLabel: s.button_label ?? "",
+    offers: s.offers ?? false,
+    offersLabel: s.offers_label ?? "",
     updated: s.updated ?? "",
   };
 }
@@ -130,6 +135,10 @@ function sectionBody(s: SectionValue): SectionBody {
   if (has("count") && s.count > 0) out.count = s.count;
   if (has("view_all") && s.viewAll.trim()) out.view_all = s.viewAll.trim();
   if (has("button_label") && s.buttonLabel.trim()) out.button_label = s.buttonLabel.trim();
+  if (has("offers") && s.offers) {
+    out.offers = true;
+    if (s.offersLabel.trim()) out.offers_label = s.offersLabel.trim();
+  }
   if (has("updated") && s.updated.trim()) out.updated = s.updated.trim();
   return out;
 }
@@ -236,6 +245,11 @@ export function validateSection(s: SectionValue, i: number): PageErrors {
     const label = s.buttonLabel.trim();
     if (label.length > LIMITS.ctaLabel) e[`${at}.button_label`] = `The button text can be up to ${LIMITS.ctaLabel} characters.`;
     else if (CONTROL.test(label)) e[`${at}.button_label`] = `The button text ${PLAIN_TEXT}`;
+  }
+  if (has("offers") && s.offers) {
+    const words = s.offersLabel.trim();
+    if ([...words].length > LIMITS.offersBox) e[`${at}.offers_label`] = `The words beside the box can be up to ${LIMITS.offersBox} characters.`;
+    else if (CONTROL.test(words)) e[`${at}.offers_label`] = `The words beside the box ${PLAIN_TEXT}`;
   }
   if (has("caption")) md("caption", s.caption, "line", "caption", LIMITS.caption);
   if (has("cta")) {

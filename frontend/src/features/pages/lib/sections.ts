@@ -17,6 +17,8 @@ export const LIMITS = {
   lookbookHeading: 80,
   textBody: 2000,
   signupWords: 400,
+  /** The words beside a signup's offers box. */
+  offersBox: 120,
   docBody: 30000,
   personName: 80,
   personRole: 60,
@@ -35,7 +37,7 @@ export const SECTION_TYPES = ["hero", "band", "featured", "products", "trending"
 export type SectionType = (typeof SECTION_TYPES)[number];
 
 /** The fields a section can hold. A type keeps only its own when saved. */
-export type SectionField = "eyebrow" | "headline" | "heading" | "body" | "cta" | "hat" | "product_slug" | "photo" | "caption" | "align" | "layout" | "count" | "view_all" | "button_label" | "updated";
+export type SectionField = "eyebrow" | "headline" | "heading" | "body" | "cta" | "hat" | "product_slug" | "photo" | "caption" | "align" | "layout" | "count" | "view_all" | "button_label" | "offers" | "updated";
 
 export type SectionKind = {
   type: SectionType;
@@ -60,7 +62,7 @@ export const SECTION_KINDS: readonly SectionKind[] = [
   { type: "photo", label: "Photo", description: "A full width photograph with a caption.", icon: ImageIcon, fields: ["photo", "caption"], once: false },
   { type: "text", label: "Text", description: "A heading and words, with an optional button.", icon: Type, fields: ["eyebrow", "heading", "body", "cta", "align"], once: false },
   { type: "person", label: "Person", description: "One person with a portrait, a role and a few words, like the partners on About.", icon: UserRound, fields: ["heading", "eyebrow", "body", "photo"], once: false },
-  { type: "signup", label: "Signup", description: "The Notify me form for every new batch, not tied to one product.", icon: BellRing, fields: ["heading", "body", "button_label"], once: true },
+  { type: "signup", label: "Signup", description: "The Notify me form for every new batch, not tied to one product.", icon: BellRing, fields: ["heading", "body", "button_label", "offers"], once: true },
   { type: "document", label: "Document", description: "A long reading page in parts, like Privacy or Terms, with a contents list.", icon: FileText, fields: ["heading", "updated", "body"], once: true },
 ];
 

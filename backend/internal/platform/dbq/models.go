@@ -970,6 +970,8 @@ type CommerceCampaignEmail struct {
 	SendAfter   pgtype.Timestamptz `json:"send_after"`
 	CalledOffAt pgtype.Timestamptz `json:"called_off_at"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ImageKey    *string            `json:"image_key"`
+	ImageAlt    *string            `json:"image_alt"`
 }
 
 type CommerceCancelRequest struct {

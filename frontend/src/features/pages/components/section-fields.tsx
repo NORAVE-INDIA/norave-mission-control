@@ -83,10 +83,10 @@ function countOptions(count: number) {
 }
 
 /** Plain words on a link or button, like a button's text: never Markdown. Empty leaves the placeholder's words to the store. */
-function WordsField({ label, placeholder, value, error, disabled, onChange }: { label: string; placeholder: string; value: string; error?: string; disabled: boolean; onChange: (next: string) => void }) {
+function WordsField({ label, placeholder, value, error, disabled, onChange, max = LIMITS.ctaLabel }: { label: string; placeholder: string; value: string; error?: string; disabled: boolean; onChange: (next: string) => void; max?: number }) {
   const id = useId();
   return (
-    <FormField id={id} label={label} error={error} hint={<LetterCount n={value.length} max={LIMITS.ctaLabel} />}>
+    <FormField id={id} label={label} error={error} hint={<LetterCount n={[...value].length} max={max} />}>
       <Input {...fieldProps(id, error, true)} value={value} placeholder={placeholder} disabled={disabled} onChange={(e) => onChange(e.target.value)} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
     </FormField>
   );
@@ -96,6 +96,7 @@ function WordsField({ label, placeholder, value, error, disabled, onChange }: { 
 export function SectionFields({ section: s, errors: e, disabled, onChange }: Props) {
   const kind = kindOf(s.type);
   const hatId = useId();
+  const offersId = useId();
   if (!kind) return <p className="text-sm text-muted-foreground">This kind of section is not available here.</p>;
   if (s.type === "person") return <PersonFields section={s} errors={e} disabled={disabled} onChange={onChange} />;
   const has = (f: (typeof kind.fields)[number]) => kind.fields.includes(f);
@@ -145,6 +146,22 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
         <WordsField label="Button text" placeholder={s.type === "signup" ? "Notify me" : "View the piece"} value={s.buttonLabel} error={e.button_label} disabled={disabled} onChange={(buttonLabel) => onChange({ buttonLabel })} />
       ) : null}
       {s.type === "signup" ? <p className="text-xs text-muted-foreground">Left empty, the store uses its own words about every new batch, so the line on how the details are used is always there.</p> : null}
+      {has("offers") ? (
+        <div className="grid gap-3">
+          <div className="flex items-center gap-2">
+            <Switch id={offersId} checked={s.offers} disabled={disabled} onCheckedChange={(offers) => onChange({ offers })} />
+            <label htmlFor={offersId} className="text-sm text-foreground">
+              Also ask for offers and news
+            </label>
+          </div>
+          {s.offers ? (
+            <>
+              <WordsField label="Words beside the box" placeholder="Also send me offers and news" value={s.offersLabel} error={e.offers_label} disabled={disabled} max={LIMITS.offersBox} onChange={(offersLabel) => onChange({ offersLabel })} />
+              <p className="text-xs text-muted-foreground">The box is never ticked for the shopper. A tick shows in the person&apos;s choices in People, and they can get campaign emails.</p>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       {has("hat") ? (
         <div className="flex items-center gap-2">
           <Switch id={hatId} checked={s.hat} disabled={disabled} onCheckedChange={(hat) => onChange({ hat })} />
