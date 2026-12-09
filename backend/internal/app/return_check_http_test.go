@@ -182,6 +182,16 @@ func TestReturnCheckHTTP(t *testing.T) {
 		if _, err := s.ReturnCheckPhoto(ctx, order, checks[0].ID); codeOf(err) != "NOT_FOUND" {
 			t.Errorf("a check with no photo: %v", err)
 		}
+		// The photo may show the shopper's label: only the people who see the address open it.
+		shot := "/v1/orders/" + order + "/return-checks/" + checks[1].ID + "/photo"
+		for role, p := range map[string]*person{"editor": e.join(auth.RoleEditor), "viewer": e.join(auth.RoleViewer)} {
+			if r := p.b.get(shot); r.code != 403 {
+				t.Errorf("%s opens the photo: %d, want 403", role, r.code)
+			}
+		}
+		if r := ops.b.get(shot); r.code != 200 || !bytes.HasPrefix(r.body, []byte{0xFF, 0xD8, 0xFF}) {
+			t.Errorf("operations opens the photo: %d", r.code)
+		}
 		t.Cleanup(func() {
 			k := e.queryStr(`SELECT photo_key FROM ops.return_checks WHERE id = $1::uuid`, checks[1].ID)
 			_ = files.Delete(context.Background(), bucket, k)

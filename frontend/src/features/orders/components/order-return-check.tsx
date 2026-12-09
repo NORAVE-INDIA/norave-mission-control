@@ -162,7 +162,7 @@ function CheckForm({ order, request, piece, onClose, onDone }: { order: OrderDet
               }}
             />
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="outline" className={BUTTON} disabled={busy} onClick={() => input.current?.click()}>
+              <Button type="button" variant="outline" className={BUTTON} disabled={busy} aria-describedby={`${id}-pn`} onClick={() => input.current?.click()}>
                 <Camera aria-hidden />
                 {photo ? "Take it again" : "Add a photo"}
               </Button>
