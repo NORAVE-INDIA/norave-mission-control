@@ -46,7 +46,7 @@ func Routes(r chi.Router, s *Service) {
 
 func actorOf(r *http.Request) Actor {
 	p, _ := auth.FromContext(r.Context())
-	return Actor{ID: p.StaffID, Name: p.FullName}
+	return Actor{ID: p.StaffID, Name: p.FullName, Role: p.Role} // the role decides who may move the store design
 }
 
 func deadline(r *http.Request) (context.Context, context.CancelFunc) {
