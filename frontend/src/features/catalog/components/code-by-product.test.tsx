@@ -93,6 +93,19 @@ describe("code by product", () => {
     expect(scrolled).toHaveBeenCalled();
   });
 
+  it("asks before leaving with products chosen but no code made, and lets an untouched board go", async () => {
+    const user = userEvent.setup();
+    show(() => [500, {}]);
+    const back = await screen.findByRole("link", { name: "Back to the codes" });
+    await user.click(await screen.findByRole("button", { name: /^Hat/ }));
+    await user.click(back);
+    expect(await screen.findByText("Leave without saving?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: /^Hat/ }));
+    await user.click(back);
+    expect(screen.queryByText("Leave without saving?")).not.toBeInTheDocument();
+  });
+
   it("takes a product off the code from the list, even one the board no longer shows", async () => {
     const user = userEvent.setup();
     show(() => [500, {}]);

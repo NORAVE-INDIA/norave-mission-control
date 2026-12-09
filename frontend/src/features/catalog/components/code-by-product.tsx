@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { type CodePerson, type DiscountCode, type PickSize, discountKeys, useDiscountCode, useDiscountPickable, useSaveDiscountCode } from "../api/discounts";
 import { mailWords } from "../lib/discount";
+import { useUnsavedGuard } from "../lib/unsaved-guard";
 import { BLANK, type Draft, FIRST_SAVING, type Saving, type Who, draftBody, draftOf, sameForAll, setEach, toggleEach } from "../lib/discount-draft";
 import { BoardSummary } from "./board-summary";
 import { type Group, groupOf } from "./pick-sizes-dialog";
@@ -65,7 +67,7 @@ function Header({ title = "Code by product", description = ABOUT }: { title?: st
 function NotEach({ code }: { code: DiscountCode }) {
   return (
     <>
-      <Header title={`Change ${code.code}`} />
+      <Header title={`Change ${code.code}`} description="The board changes codes that give each product its own saving." />
       <section className="grid max-w-xl gap-4 border border-border bg-surface p-5">
         <p className="text-sm text-foreground">This code gives one saving to everything it covers, so it is changed in its own sheet.</p>
         <Link href={`/discounts?code=${code.id}`} className={buttonVariants({ className: "h-11 w-fit gap-2 sm:h-9" })}>
@@ -88,6 +90,8 @@ function Board({ code }: { code: DiscountCode | null }) {
   const { can } = useSession();
   const editable = can("price.change");
   const [draft, setDraft] = useState<Draft>(() => (code ? draftOf(code) : { ...BLANK, applies_to: "each", value: 0 }));
+  // Taps and savings not yet made into a code: leaving asks first, so a slip of Back never loses them.
+  const [opened] = useState(() => JSON.stringify(draft));
   const [who, setWho] = useState<Who>(() => whoOf(code));
   // The saving set last: a newly tapped product starts with it, and it is offered to every product at once. Kept
   // apart from the products, so it outlives taking that product off, and in a ref too, so tapping stays one callback.
@@ -103,6 +107,7 @@ function Board({ code }: { code: DiscountCode | null }) {
   const fields = save.error instanceof ApiError ? (save.error.fields ?? {}) : {};
   const stale = save.error instanceof ApiError && save.error.code === "STALE_VERSION";
   const reset = save.reset;
+  const guard = useUnsavedGuard(editable && !done && JSON.stringify(draft) !== opened);
 
   // Every price any search on this board has fetched, so a product found earlier keeps its new price in the panel.
   const client = useQueryClient();
@@ -216,6 +221,7 @@ function Board({ code }: { code: DiscountCode | null }) {
           />
         </div>
       </div>
+      <ConfirmDialog open={guard.leaving !== null} onOpenChange={(o) => !o && guard.stay()} title="Leave without saving?" description="The products and savings you chose are not a code yet. If you leave now they are lost." confirmLabel="Leave" onConfirm={guard.leave} destructive />
       {/* On a phone the code sits under the products, so a bar keeps the count and a way to it in reach. */}
       {editable ? (
         <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 border-t border-border bg-background/95 px-4 py-3 backdrop-blur-sm lg:hidden">
