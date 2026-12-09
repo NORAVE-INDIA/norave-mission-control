@@ -129,6 +129,9 @@ func (s *SMTP) Check(ctx context.Context) error {
 
 // Send implements Sender. The id is the Message-ID of the email.
 func (s *SMTP) Send(ctx context.Context, m Message) (string, error) {
+	if NoMailbox(m.To) {
+		return "", ErrNoMailbox
+	}
 	from, err := mail.ParseAddress(m.From)
 	if err != nil {
 		return "", fmt.Errorf("sender address: %w", err)
