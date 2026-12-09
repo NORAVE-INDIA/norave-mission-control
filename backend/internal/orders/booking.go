@@ -196,6 +196,22 @@ func (s *Service) Book(ctx context.Context, a Actor, id string, in BookInput) (M
 		}
 	}()
 	number := v(o.Number)
+	// The courier is checked again first, before Shiprocket gets the order: the list on the screen may be old, its
+	// price is what is kept, and a parcel no courier takes never becomes a stray order in Shiprocket.
+	var chosen *shiprocket.Courier
+	if b.Awb == nil {
+		list, err := couriersFor(ctx, c, rows[0])
+		if err != nil {
+			return Moved{}, shipErr(ctx, err)
+		}
+		chosen = courierOf(list, in.CourierID)
+		if chosen == nil && in.CourierID == 0 {
+			return Moved{}, problem(http.StatusUnprocessableEntity, "NO_COURIER", number+": no courier takes this parcel to its pin code. Put the address right or dispatch it by hand.")
+		}
+		if chosen == nil {
+			return Moved{}, problem(http.StatusUnprocessableEntity, "COURIER_GONE", "That courier no longer takes this parcel. Choose again.")
+		}
+	}
 	if b.SrShipmentID == nil {
 		pick, err := c.Pickup(ctx)
 		if err != nil {
@@ -212,18 +228,6 @@ func (s *Service) Book(ctx context.Context, a Actor, id string, in BookInput) (M
 		b.SrOrderID, b.SrShipmentID = &made.OrderID, &made.ShipmentID
 	}
 	if b.Awb == nil {
-		// The courier is checked again here: the list on the screen may be old, and its price is what is kept.
-		list, err := couriersFor(ctx, c, rows[0])
-		if err != nil {
-			return Moved{}, shipErr(ctx, err)
-		}
-		chosen := courierOf(list, in.CourierID)
-		if chosen == nil && in.CourierID == 0 {
-			return Moved{}, problem(http.StatusUnprocessableEntity, "NO_COURIER", number+": no courier takes this parcel to its pin code. Put the address right or dispatch it by hand.")
-		}
-		if chosen == nil {
-			return Moved{}, problem(http.StatusUnprocessableEntity, "COURIER_GONE", "That courier no longer takes this parcel. Choose again.")
-		}
 		awb, err := c.AssignAWB(ctx, *b.SrShipmentID, chosen.ID)
 		if err != nil {
 			return Moved{}, shipErr(ctx, err)
@@ -389,8 +393,12 @@ func (s *Service) bookingOf(ctx context.Context, d *Detail, withContact bool) er
 	if err != nil {
 		return fmt.Errorf("read the booking: %w", err)
 	}
+	busy := b.ClaimedAt != nil && time.Since(*b.ClaimedAt) < 2*time.Minute
+	if b.SrOrderID == nil && !busy {
+		return nil // refused before Shiprocket got anything: there is no booking to show
+	}
 	out := &Booking{Courier: v(b.CourierName), Tracking: v(b.Awb), RatePaise: b.RatePaise, Days: b.Days, PickupError: v(b.PickupError),
-		By: b.BookedByName, At: b.CreatedAt, Busy: b.ClaimedAt != nil && time.Since(*b.ClaimedAt) < 2*time.Minute}
+		By: b.BookedByName, At: b.CreatedAt, Busy: busy}
 	if b.PickupOn.Valid {
 		out.PickupOn = &b.PickupOn.Time
 	}

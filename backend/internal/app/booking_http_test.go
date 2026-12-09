@@ -19,7 +19,8 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/shiprocket"
 )
 
-// fakeShiprocket stands in for Shiprocket in every database test (5a2): three couriers for any pin code, a tracking
+// fakeShiprocket stands in for Shiprocket in every database test (5a2): two couriers for any pin code but one
+// starting with 9 (none), a tracking
 // number per shipment, and a first pickup ask that fails for a pin code ending in 7, like the local stand-in.
 type fakeShiprocket struct {
 	once sync.Once
@@ -73,6 +74,10 @@ func (f *fakeShiprocket) url() string {
 			case "/settings/company/pickup":
 				out = map[string]any{"data": map[string]any{"shipping_address": []any{map[string]any{"pickup_location": "Studio", "pin_code": "110001", "is_primary_location": 1}}}}
 			case "/courier/serviceability/":
+				if strings.HasPrefix(r.URL.Query().Get("delivery_postcode"), "9") {
+					out = map[string]any{"status": 200, "data": map[string]any{"available_courier_companies": []any{}}}
+					break
+				}
 				out = map[string]any{"status": 200, "data": map[string]any{"recommended_courier_company_id": 43, "available_courier_companies": []any{
 					map[string]any{"courier_company_id": 43, "courier_name": "Delhivery Surface", "estimated_delivery_days": "4", "rating": 4.6, "rate": 72},
 					map[string]any{"courier_company_id": 12, "courier_name": "Xpressbees Air", "estimated_delivery_days": "2", "rating": 4.2, "rate": 118.5},
@@ -174,7 +179,7 @@ func TestBookShiprocketHTTP(t *testing.T) {
 		}
 	})
 
-	t.Run("a courier no longer offered is refused, and booking goes on from Shiprocket's order", func(t *testing.T) {
+	t.Run("a courier no longer offered is refused before Shiprocket gets the order", func(t *testing.T) {
 		v := int(owner.b.get("/v1/orders/" + id).num("version"))
 		mustCode(t, "gone", owner.b.post(path+"book", map[string]any{"courier_id": 999, "version": v}), 422, "COURIER_GONE")
 		r := ops.b.post(path+"book", map[string]any{"courier_id": 43, "version": v})
@@ -236,6 +241,7 @@ func TestBookShiprocketHTTP(t *testing.T) {
 		a, _ := packed("110001")
 		b, _ := packed("110002")
 		noBox, noBoxNumber := packed("110003")
+		noCourier, noCourierNumber := packed("900001")
 		e.exec(`DELETE FROM ops.order_parcels WHERE order_id = $1::uuid`, noBox)
 		item := func(id string) map[string]any {
 			return map[string]any{"id": id, "version": int(owner.b.get("/v1/orders/" + id).num("version"))}
@@ -248,7 +254,7 @@ func TestBookShiprocketHTTP(t *testing.T) {
 			Left    []string
 			Stopped string
 		}
-		chosen := []any{item(a), item(noBox), item(b), item(a)}
+		chosen := []any{item(a), item(noBox), item(noCourier), item(b), item(a)}
 		mustCode(t, "viewer", viewer.b.post("/v1/orders/book-many", map[string]any{"orders": chosen}), 403, "")
 		r := ops.b.post("/v1/orders/book-many", map[string]any{"orders": chosen})
 		mustCode(t, "book together", r, 200, "")
@@ -256,14 +262,22 @@ func TestBookShiprocketHTTP(t *testing.T) {
 		if err := json.Unmarshal(r.body, &got); err != nil {
 			t.Fatal(err)
 		}
-		if len(got.Orders) != 3 || len(got.Left) != 0 || got.Stopped != "" {
+		if len(got.Orders) != 4 || len(got.Left) != 0 || got.Stopped != "" {
 			t.Fatalf("round = %s", r.body)
 		}
+		refusals := map[string][2]string{noBox: {"NO_BOX", noBoxNumber}, noCourier: {"NO_COURIER", noCourierNumber}}
 		for _, o := range got.Orders {
-			wantBooked := o.ID != noBox
-			if o.Booked != wantBooked || (!o.Booked && (o.Code != "NO_BOX" || !strings.Contains(o.Message, noBoxNumber))) {
+			want, refused := refusals[o.ID]
+			if o.Booked == refused || (refused && (o.Code != want[0] || !strings.Contains(o.Message, want[1]))) {
 				t.Errorf("order %s: %+v", o.ID, o)
 			}
+		}
+		// A parcel no courier takes never reaches Shiprocket, and its order shows no booking.
+		if n := srFake.creates(noCourierNumber); n != 0 {
+			t.Errorf("Shiprocket got %s %d times, want never", noCourierNumber, n)
+		}
+		if o := owner.b.get("/v1/orders/" + noCourier); !strings.Contains(string(o.body), `"booking":null`) {
+			t.Errorf("an order refused before Shiprocket shows a booking: %s", o.body)
 		}
 		for _, id := range []string{a, b} {
 			if o := owner.b.get("/v1/orders/" + id); o.str("status") != "shipped" || o.num("charge_paise") != 7200 || o.str("booking", "courier") != "Delhivery Surface" {
