@@ -90,9 +90,10 @@ Claude Code) gets an "input required" answer and the person's Accept runs it; an
 one time `confirm_key` (`admin.mcp_confirms`: bound to the connection, the tool and a digest of the exact inputs,
 10 minutes, once; a repeat answers the first result).
 
-A No in the box ("decline") ends the call with nothing changed. A box the app closed without a Yes or a No
-("cancel", or Accept without the tick) falls back to the preview and its `confirm_key`, so the person can say yes in
-the conversation instead (some editors close the box on their own).
+A box that comes back without a Yes ("decline", "cancel", or Accept without the tick) changes nothing and falls back
+to the preview and its `confirm_key`, so the person can say yes in the conversation instead (owner, 9 Dec 2026: a yes
+counts in the box or in the conversation). Reason: Claude Code in an editor cannot show the box and declines it on
+its own, so no change could ever be confirmed there.
 
 ## Opening and closing the store (owner, 9 Dec 2026)
 
