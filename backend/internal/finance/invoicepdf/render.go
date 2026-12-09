@@ -221,7 +221,7 @@ func (p *page) room(h float64) bool {
 	p.pdf.AddPage()
 	p.y = margin
 	p.diamond(margin+3, p.y+5, 3)
-	p.font(wordmarkFace(p.wordmark()), 11, 4, ink)
+	p.font(serif, 10, 4, ink)
 	p.spaced(margin+12, p.y, contentW/2, p.wordmark(), 4, gopdf.Left)
 	p.font(sans, 7.5, 0, muted)
 	p.text(margin+contentW/2, p.y+2, contentW/2, p.title()+" "+p.d.Number+", continued", gopdf.Right)
@@ -274,8 +274,8 @@ func (p *page) header() {
 	cx := pageW / 2
 	p.diamond(cx, p.y+5, 5)
 	p.y += 18
-	p.font(wordmarkFace(p.wordmark()), 25, 9, ink)
-	p.spaced(margin, p.y-1, contentW, p.wordmark(), 9, gopdf.Center)
+	p.font(serif, 22, 9, ink)
+	p.spaced(margin, p.y, contentW, p.wordmark(), 9, gopdf.Center)
 	p.y += 33
 	p.font(sans, 6, 3.2, muted)
 	p.spaced(margin, p.y, contentW, "ESTD 2026", 3.2, gopdf.Center)
