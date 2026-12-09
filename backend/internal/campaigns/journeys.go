@@ -348,7 +348,7 @@ func (s *Service) PreviewJourney(ctx context.Context, a Actor, kind string, in E
 	if len(bad) > 0 {
 		return EmailPreview{}, invalid(bad)
 	}
-	return s.preview(ctx, d.Channel, d.Code, d.fill(words, sampleProduct, sampleBatch, ""), sampleName)
+	return s.preview(ctx, d.Channel, d.Code, d.fill(words, sampleProduct, sampleBatch, ""), sampleName, picture{})
 }
 
 // TestJourney sends a journey's email to the member's own address, with their name and a sample product and batch,
@@ -365,5 +365,5 @@ func (s *Service) TestJourney(ctx context.Context, a Actor, kind string, in Emai
 	if len(bad) > 0 {
 		return TestResult{}, invalid(bad)
 	}
-	return s.sendTest(ctx, a, d.Channel, d.Code, d.fill(words, sampleProduct, sampleBatch, ""), audit.EntityJourney, kind, d.Title)
+	return s.sendTest(ctx, a, d.Channel, d.Code, d.fill(words, sampleProduct, sampleBatch, ""), picture{}, audit.EntityJourney, kind, d.Title)
 }

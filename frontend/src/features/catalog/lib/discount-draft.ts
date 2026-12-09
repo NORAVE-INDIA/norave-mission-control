@@ -1,0 +1,72 @@
+import { formatPaise } from "@/lib/money";
+
+import type { CodePerson, CodeTarget, DiscountCode, DiscountInput } from "../api/discounts";
+
+/** Whole rupees as ₹1,500. */
+export const rupees = (n: number) => formatPaise(n * 100);
+
+/** A code being made or changed, as the code sheet and the new code questions hold it. */
+export type Draft = Omit<DiscountInput, "targets" | "version" | "batch_size" | "for_customer_id"> & {
+  targets: CodeTarget[];
+  batch_size: number | null;
+  /** The one shopper the code is kept for, null for everyone. */
+  for_person: CodePerson | null;
+};
+
+export const BLANK: Draft = {
+  code: "", kind: "percent", value: 10, applies_to: "all", targets: [], min_order_rupees: 0, max_uses: null, max_per_person: 1,
+  starts_at: null, ends_at: null, first_order_only: false, creator: "", note: "", batch_size: null, for_person: null,
+};
+
+export function draftOf(c: DiscountCode | null): Draft {
+  if (!c) return BLANK;
+  return {
+    code: c.code, kind: c.kind, value: c.value, applies_to: c.applies_to, targets: c.targets, min_order_rupees: c.min_order_rupees,
+    max_uses: c.max_uses, max_per_person: c.max_per_person, starts_at: c.starts_at, ends_at: c.ends_at,
+    first_order_only: c.first_order_only, creator: c.creator, note: c.note, batch_size: c.batch_size, for_person: c.for_person,
+  };
+}
+
+/** What is sent to save a draft: the code in capitals, targets only for chosen products, how many only for a new batch. */
+export function draftBody(draft: Draft, code: DiscountCode | null): DiscountInput & { id?: string } {
+  const { batch_size: size, for_person: person, ...rest } = draft;
+  return {
+    ...rest,
+    ...(code ? {} : { batch_size: size }),
+    code: draft.code.trim().toUpperCase(),
+    targets: draft.applies_to === "chosen" ? draft.targets.map((t) => ({ product_id: t.product_id, variant_id: t.variant_id })) : [],
+    for_customer_id: person?.id ?? "",
+    version: code?.version ?? 0,
+    id: code?.id,
+  };
+}
+
+/**
+ * Ticks or unticks one thing a code covers (owner, 9 Dec 2026). The whole product (variant_id "") covers every size,
+ * now and later, so its single sizes go when it is ticked. A size ticked again is unticked; a size unticked from a
+ * whole product leaves every other size of it ticked. sizes are the product's sizes as the picker shows them.
+ */
+export function toggleTarget(targets: CodeTarget[], t: CodeTarget, sizes: CodeTarget[]): CodeTarget[] {
+  const same = (a: CodeTarget) => a.product_id === t.product_id && a.variant_id === t.variant_id;
+  const others = targets.filter((x) => x.product_id !== t.product_id);
+  const mine = targets.filter((x) => x.product_id === t.product_id);
+  const whole = mine.some((x) => x.variant_id === "");
+  if (t.variant_id === "") return whole ? others : [...others, t];
+  if (whole) return [...others, ...sizes.filter((s) => !same(s))];
+  return mine.some(same) ? [...others, ...mine.filter((x) => !same(x))] : [...others, ...mine, t];
+}
+
+/** A whole number box shows nothing for 0, so it can be cleared and typed again; the server says when 0 is not allowed. */
+export const shown = (n: number) => (n === 0 ? "" : String(n));
+
+/** A code as typed: capitals and no spaces, so "welcome 10" can never be saved (owner, 9 Dec 2026). */
+export const codeText = (v: string) => v.replace(/\s+/g, "").toUpperCase();
+
+/** The server's top values (internal/catalog/discounts.go), so a number box stops there while typing. */
+export const MAX = { percent: 100, flat: 100000, min: 10000000, uses: 1000000, each: 100, batch: 500 } as const;
+
+/** The digits typed as a whole number, never past max. */
+export function whole(v: string, max = Number.POSITIVE_INFINITY): number {
+  const n = Number.parseInt(v.replace(/\D/g, ""), 10);
+  return Number.isFinite(n) ? Math.min(n, max) : 0;
+}

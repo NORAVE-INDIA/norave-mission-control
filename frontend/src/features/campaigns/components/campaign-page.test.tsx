@@ -24,7 +24,7 @@ const saved: Campaign = {
   id: "c1", title: "Winter Barn", offer: "Belts for the cold", code: "winter-barn", starts_on: "2026-12-10", ends_on: "2026-12-20",
   state: "scheduled", thumb_asset_id: null, thumb_url: null, thumb_alt: "", piece_count: 1,
   pieces: [{ product_id: "p1", name: "Tan belt", slug: "tan-belt", status: "active", image_url: null }],
-  image_prompt: "", version: 3, updated_at: "2026-12-08T09:00:00Z", updated_by: "QA Owner", can_edit: true,
+  image_prompt: "", discount: null, version: 3, updated_at: "2026-12-08T09:00:00Z", updated_by: "QA Owner", can_edit: true,
 };
 
 type Handler = (url: string, init: RequestInit) => Reply | undefined;
@@ -83,6 +83,29 @@ describe("a campaign on its own page", () => {
     await user.click(await screen.findByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "PUT")).toBe(true));
     expect(body(calls.find((c) => c.init.method === "PUT")!)).toMatchObject({ title: "Winter Barn Two", version: 4 });
+  });
+
+  it("names a code switched off since, offers only codes everyone can use, and saves the one picked", async () => {
+    const user = userEvent.setup();
+    const code = (id: string, c: string, o: Record<string, unknown> = {}) => ({
+      id, code: c, kind: "percent", value: 10, applies_to: "all", min_order_rupees: 0, max_uses: null, max_per_person: 1, starts_at: null, ends_at: null,
+      first_order_only: false, active: true, creator: "", note: "", version: 1, updated_by_name: "QA", updated_at: "2026-12-01T00:00:00Z", ...o,
+    });
+    const { calls } = show(<CampaignEditor campaign={{ ...saved, discount: { id: "d-old", code: "OLD10", state: "off", works: false } }} />, [
+      (url) =>
+        url.endsWith("/v1/discounts")
+          ? [200, { items: [code("d-old", "OLD10", { active: false }), code("d-new", "WINTER10"), code("d-batch", "GIFT", { batch_size: 50 }), code("d-ended", "DIWALI", { ends_at: "2026-11-01T00:00:00Z" })] }]
+          : undefined,
+    ]);
+    expect(await screen.findByText("OLD10 is switched off in Discounts, so emails and links go without it.")).toBeInTheDocument();
+    await user.click(await screen.findByRole("combobox", { name: "Discount" }));
+    const options = (await screen.findAllByRole("option")).map((o) => o.textContent);
+    expect(options).toEqual([expect.stringContaining("No discount"), expect.stringContaining("OLD10"), expect.stringContaining("WINTER10")]);
+    await user.click(screen.getByRole("option", { name: /WINTER10/ }));
+    expect(screen.getByText(/a tap puts it in the shopper's bag/)).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.some((c) => c.init.method === "PUT")).toBe(true));
+    expect(body(calls.find((c) => c.init.method === "PUT")!)).toMatchObject({ discount_id: "d-new", version: 3 });
   });
 
   it("asks before writing over a prompt already there", async () => {

@@ -1,6 +1,6 @@
 # AI in Mission Control
 
-Groq does every AI job, with the one key saved in Integrations. Only words and facts a person could read on the store go to Groq: never a shopper, an order, a price or a key.
+Groq does every AI job, with the one key saved in Integrations. Only words and facts a person could read on the store go to Groq: never a shopper's record, an order, a price or a key. Two jobs send what a team member says or types themselves: Code ideas (what a new code is for, which may name the friend it is for) and voice typing (the recording). Neither is kept.
 
 ## The jobs
 
@@ -9,6 +9,8 @@ Groq does every AI job, with the one key saved in Integrations. Only words and f
 | Writing | Write with AI on a product's and a collection's search words | `openai/gpt-oss-120b` |
 | Reading bills | Scan a bill in Expenses | `qwen/qwen3.8-27b` (a preview model Groq may withdraw) |
 | Word help (uses the writing model) | The AI menu by every word field (Phase D, De) | as Writing |
+| Code ideas (uses the writing model) | New code, "What is it for?" in Discounts | as Writing |
+| Voice typing | The microphone on "What is it for?" | `whisper-large-v3-turbo`, fixed (`aiwrite.SpeechModel`) |
 
 The defaults are named once, next to each job: `aiwrite.Model` (`backend/internal/aiwrite/groq.go`) and `billread.Model` (`backend/internal/finance/billread/billread.go`).
 
@@ -40,3 +42,13 @@ A small **AI** button by a field's label offers Rephrase, Shorter, Brief (one li
 - **Checked before anyone sees it** (`CheckText`): the field's limit (Markdown fields count the words a shopper reads), one line where the field is one line, the same links as before (none added, none dropped, bare addresses included), and the house word rules. A broken answer is sent back once; if it still breaks a rule, it comes with "Check before saving" and the rules named.
 - **Bots:** Rephrase any words, Shorter words, Brief, More luxurious words on the AI bots page; `{max}` becomes the field's limit.
 - **Limits:** drafts and word help share one count of six a minute per person; the request body is capped at 32 KB and the words at 6,000 letters.
+
+## Code ideas and voice typing (Phase 7, 9 Dec 2026)
+
+New code asks **What is it for?** after the first three answers (what it gives, how much, one code or a batch). The person types or says who or what the code is for ("Riya's birthday", "a thank you"), and **Suggest codes** offers three codes with a line on each. Picking one fills in the code; **Set it up myself** skips the ideas.
+
+- **What goes to Groq:** what it is for (at most 300 letters), the kind and size of the saving, and whether it is a batch. Nothing about shoppers, orders or money. What the person said is not saved with the code.
+- **The bot:** Code ideas on the AI bots page (`code_ideas`, `backend/internal/aiwrite/codes.go`). The rules are always added: capital letters and digits only, within the code limits (24 letters, 15 for a batch's start), nothing rude or sad, no other brand. Every idea is checked again on the server; too few good ones are asked for once more.
+- **A name heard:** when the person names someone, the bot returns the name, and the Only for one shopper step searches People with it, so the code can be kept for them in one tap. The name is never invented.
+- **Voice typing:** the microphone records up to a minute and sends it to `POST /v1/ai/transcribe` (`speech.go`), which passes it to Groq's Whisper model in English and returns the words into the box to check. The recording is never kept. Mission Control asks for the microphone only when the button is pressed.
+- **Who:** Code ideas needs `price.change` (owners and admins), like making a code. Voice typing is allowed to anyone who may edit the catalog or prices. Both share the six a minute AI limit per person.

@@ -54,6 +54,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/people"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/mail"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/search"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/system"
@@ -271,6 +272,22 @@ func Wire(deps *httpapi.Deps, p Params) {
 		m, err := invoiceMailer(ctx)
 		return site.Mailer{Sender: m.Sender, From: m.From}, err
 	})
+	// A code kept for one shopper is emailed to them in the published wording, the way invoices go.
+	catalogSvc.WithCodeMailer(func(ctx context.Context, to string, vals map[string]string) error {
+		m, err := invoiceMailer(ctx)
+		if err != nil {
+			return err
+		}
+		if m.Sender == nil {
+			return errors.New("email is not set up in Integrations")
+		}
+		subject, html, text, err := siteSvc.ShopperEmail(ctx, "code_kept", vals)
+		if err != nil {
+			return err
+		}
+		_, err = m.Sender.Send(ctx, mail.Message{From: m.From, To: to, Subject: subject, HTML: html, Text: text})
+		return err
+	})
 	teamSvc := team.NewService(p.Pool, cfg.PublicBaseURL, cfg.IsDev(), p.Now)
 	teamSvc.WithPasswordReset(authSvc.SendResetFor, authSvc.SetPasswordFor)
 	if p.Media != nil {
@@ -392,9 +409,12 @@ func Wire(deps *httpapi.Deps, p Params) {
 		aiwrite.BotRoutes(r, aiwrite.Bots{DB: p.Pool})
 		words := aiWriter(p.Pool, cfg)
 		if p.GroqURL != "" {
-			words.Groq.URL = p.GroqURL + "/chat/completions"
+			words.Groq.URL, words.Groq.SpeechURL = p.GroqURL+"/chat/completions", p.GroqURL+"/audio/transcriptions"
 		}
 		aiwrite.TextRoutes(r, words)
+		// New discount codes (owner, 9 Dec 2026): code ideas from what a code is for, said or typed.
+		aiwrite.CodeRoutes(r, words)
+		aiwrite.SpeechRoutes(r, words)
 		// Campaigns (Phase 15b): the Campaign image bot reads each piece as the SEO bots do.
 		campaignSvc := campaigns.NewService(p.Pool, mediaBase, p.Now, words, func(ctx context.Context, id string) (aiwrite.Facts, error) {
 			pr, err := catalogSvc.GetProduct(ctx, id)

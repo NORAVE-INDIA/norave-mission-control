@@ -321,10 +321,10 @@ func TestMayLinesAreShort(t *testing.T) {
 	s := &Server{cards: allCards()}
 	owner := &auth.Principal{Role: auth.RoleOwner}
 	got := strings.Join(s.mayLines(owner, true), " | ")
-	if got != "Edits: Store content, Catalog, Photos, Stock, Orders, Complaints, People, Leads, Invoices, Money, Expenses, Team | Reads: Search, Store content, Catalog, Amazon, Photos, Stock, Orders, Complaints, Dashboard, Analytics, People, Leads, Invoices, Money, Expenses, Team" {
+	if got != "Edits: Store content, Catalog, Photos, Stock, Orders, Complaints, People, Campaigns, Leads, Invoices, Money, Expenses, Team | Reads: Search, Store content, Catalog, Amazon, Photos, Stock, Orders, Complaints, Dashboard, Analytics, People, Campaigns, Leads, Invoices, Money, Expenses, Team" {
 		t.Errorf("owner, look and change: %q", got)
 	}
-	if got := strings.Join(s.mayLines(owner, false), " | "); got != "Reads: Search, Store content, Catalog, Amazon, Photos, Stock, Orders, Complaints, Dashboard, Analytics, People, Leads, Invoices, Money, Expenses, Team" {
+	if got := strings.Join(s.mayLines(owner, false), " | "); got != "Reads: Search, Store content, Catalog, Amazon, Photos, Stock, Orders, Complaints, Dashboard, Analytics, People, Campaigns, Leads, Invoices, Money, Expenses, Team" {
 		t.Errorf("owner, look only: %q", got)
 	}
 }
@@ -560,6 +560,55 @@ func TestInlineBytes(t *testing.T) {
 	}
 	if _, err := inlineBytes("not base64!", "file"); err == nil || !strings.Contains(err.Error(), "not valid base64") {
 		t.Fatalf("bad base64: %v", err)
+	}
+}
+
+// save_campaign lays only the fields named over the campaign as read, so an empty discount_id clears it and the rest stays.
+func TestSaveCampaignKeepsWhatWasNotNamed(t *testing.T) {
+	raw := json.RawMessage(`{"title":"Winter","offer":"Boots","code":"winter","starts_on":"2027-01-02","ends_on":null,"thumb_asset_id":null,
+		"pieces":[{"product_id":"p1"},{"product_id":"p2"}],"discount":{"id":"d1","code":"WINTER10","works":true}}`)
+	body, err := savedCampaign(raw, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	overlay(body, map[string]any{"discount_id": "", "offer": "Belts", "id": "ignored"}, campaignFieldKeys...)
+	got, _ := json.Marshal(body)
+	want := `{"code":"winter","discount_id":"","ends_on":"","offer":"Belts","product_ids":["p1","p2"],"starts_on":"2027-01-02","thumb_asset_id":"","title":"Winter","version":4}`
+	if string(got) != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+// The send preview names how many, the code, and that only the team gets it off production.
+func TestSendWords(t *testing.T) {
+	list := campaignEmails{Reach: 42, TeamOnly: true}
+	got, err := sendWords("send", `"Hello" from Winter`, nil, list, discountLine(true, true, "WINTER10"), "Staging")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"now to 42 people", "WINTER10 in the shopper's bag", "This is Staging, so only the team's own addresses get it."} {
+		if !strings.Contains(got, w) {
+			t.Errorf("%q misses %q", got, w)
+		}
+	}
+	if got, _ := sendWords("send", "x", nil, campaignEmails{Reach: 3}, discountLine(true, false, "OLD"), "Production"); strings.Contains(got, "team") || !strings.Contains(got, "without the code OLD") {
+		t.Errorf("production send: %q", got)
+	}
+	if _, err := sendWords("delete", "x", nil, list, "", "Staging"); err == nil {
+		t.Error("an unknown action was not turned down")
+	}
+}
+
+// The save_journey preview names every part sent, and a journey that counts in days says days.
+func TestJourneyChangeWords(t *testing.T) {
+	winBack := campaignJourney{Title: "Win back", On: true, WaitDays: true}
+	got := journeyChangeWords(winBack, map[string]any{"subject": "Hello", "wait_hours": float64(90 * 24)})
+	if got != "Change the Win back journey: its email's words and its wait, to 90 days. It is on, so shoppers get the new version from now." {
+		t.Errorf("got %q", got)
+	}
+	got = journeyChangeWords(campaignJourney{Title: "Checkout left behind"}, map[string]any{"wait_hours": float64(5)})
+	if got != "Change the Checkout left behind journey: its wait, to 5 hours. It is off, so nobody gets it until it is turned on." {
+		t.Errorf("got %q", got)
 	}
 }
 

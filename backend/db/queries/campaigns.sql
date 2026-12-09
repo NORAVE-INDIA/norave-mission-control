@@ -18,9 +18,12 @@ SELECT c.id, c.title, c.offer, c.code, c.starts_on, c.ends_on, c.thumb_asset_id,
 SELECT c.id, c.title, c.offer, c.code, c.starts_on, c.ends_on, c.thumb_asset_id, c.image_prompt, c.version,
        c.created_at, c.created_by_name, c.updated_at, c.updated_by_name,
        a.variants AS thumb_variants, a.alt_text AS thumb_alt,
-       EXISTS (SELECT 1 FROM content.campaign_emails e WHERE e.campaign_id = c.id AND e.state = 'scheduled')::boolean AS has_scheduled
+       EXISTS (SELECT 1 FROM content.campaign_emails e WHERE e.campaign_id = c.id AND e.state = 'scheduled')::boolean AS has_scheduled,
+       -- The discount (15h): its code and whether a shopper can use it now; emails carry it only then.
+       c.discount_id, d.code AS discount_code, d.active AS discount_active, d.starts_at AS discount_starts_at, d.ends_at AS discount_ends_at
   FROM content.campaigns c
   LEFT JOIN catalog.media_assets a ON a.id = c.thumb_asset_id AND a.deleted_at IS NULL
+  LEFT JOIN catalog.discount_codes d ON d.id = c.discount_id
  WHERE c.id = $1 AND c.deleted_at IS NULL;
 
 -- name: LockCampaigns :exec
@@ -28,7 +31,7 @@ SELECT c.id, c.title, c.offer, c.code, c.starts_on, c.ends_on, c.thumb_asset_id,
 SELECT pg_advisory_xact_lock(hashtext('content.campaigns'));
 
 -- name: LockCampaign :one
-SELECT id, title, offer, code, starts_on, ends_on, thumb_asset_id, image_prompt, version, deleted_at
+SELECT id, title, offer, code, starts_on, ends_on, thumb_asset_id, image_prompt, version, deleted_at, discount_id
   FROM content.campaigns WHERE id = $1 FOR UPDATE;
 
 -- name: CampaignCodeTaken :one
@@ -37,17 +40,24 @@ SELECT EXISTS (SELECT 1 FROM content.campaigns
                 WHERE code = sqlc.arg(code) AND deleted_at IS NULL AND id IS DISTINCT FROM sqlc.narg(id)::uuid)::boolean;
 
 -- name: InsertCampaign :one
-INSERT INTO content.campaigns (title, offer, code, starts_on, ends_on, thumb_asset_id, created_by_name, updated_by_name)
+INSERT INTO content.campaigns (title, offer, code, starts_on, ends_on, thumb_asset_id, discount_id, created_by_name, updated_by_name)
 VALUES (sqlc.arg(title), sqlc.arg(offer), sqlc.arg(code), sqlc.narg(starts_on), sqlc.narg(ends_on), sqlc.narg(thumb_asset_id),
-        sqlc.arg(by_name), sqlc.arg(by_name))
+        sqlc.narg(discount_id), sqlc.arg(by_name), sqlc.arg(by_name))
 RETURNING id;
 
 -- name: UpdateCampaign :exec
 UPDATE content.campaigns
    SET title = sqlc.arg(title), offer = sqlc.arg(offer), code = sqlc.arg(code), starts_on = sqlc.narg(starts_on),
-       ends_on = sqlc.narg(ends_on), thumb_asset_id = sqlc.narg(thumb_asset_id), version = version + 1,
+       ends_on = sqlc.narg(ends_on), thumb_asset_id = sqlc.narg(thumb_asset_id), discount_id = sqlc.narg(discount_id), version = version + 1,
        updated_by_name = sqlc.arg(by_name)
  WHERE id = sqlc.arg(id);
+
+-- name: DiscountForCampaign :one
+-- A redeem code a campaign may name: its code, whether it is switched off or has ended, and whether it is a batch
+-- offer (its own text is never a code a shopper can type) or kept for one shopper. FOR SHARE holds a switch off until the campaign is saved.
+SELECT code, (NOT active)::boolean AS off, (ends_at IS NOT NULL AND ends_at <= now())::boolean AS ended,
+       (batch_size IS NOT NULL)::boolean AS batch, (for_customer_id IS NOT NULL)::boolean AS for_one
+  FROM catalog.discount_codes WHERE id = $1 FOR SHARE;
 
 -- name: SetCampaignPrompt :exec
 UPDATE content.campaigns SET image_prompt = sqlc.arg(image_prompt), version = version + 1, updated_by_name = sqlc.arg(by_name)

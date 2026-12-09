@@ -92,6 +92,7 @@ export const frameSchema = z.object({
   promise_1: z.string().default(""),
   promise_2: z.string().default(""),
   promise_3: z.string().default(""),
+  code_arrived: z.string().default(""),
 });
 export type Frame = z.infer<typeof frameSchema>;
 
@@ -150,6 +151,8 @@ export const sectionSchema = z.object({
   count: z.number().int().nullish(),
   view_all: z.string().nullish(),
   button_label: z.string().nullish(),
+  offers: z.boolean().nullish(),
+  offers_label: z.string().nullish(),
   updated: z.string().nullish(),
 });
 export type SectionDoc = z.infer<typeof sectionSchema>;

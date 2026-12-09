@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -22,6 +23,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/mail"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
@@ -327,6 +329,12 @@ func (s *Service) SaveEmail(ctx context.Context, a Actor, id, emailID string, in
 		if err != nil {
 			return err
 		}
+		// The button must still fit once the campaign's code is added, or the code would quietly go missing.
+		if d := discountOf(c, s.now()); d != nil && d.Works && clean.ButtonPath != "" {
+			if _, ok := codeOn(clean.ButtonPath, d); !ok {
+				return invalid(map[string]string{"button_path": "With the code " + d.Code + " added, this address is too long. Shorten it."})
+			}
+		}
 		if emailID == "" {
 			n, err := q.CampaignEmailCount(ctx, id)
 			if err != nil {
@@ -404,6 +412,25 @@ type previewBody struct {
 	ButtonPath  string `json:"button_path"`
 	Code        string `json:"code"`
 	FullName    string `json:"full_name"`
+	ImageKey    string `json:"image_key,omitempty"`
+	ImageAlt    string `json:"image_alt,omitempty"`
+}
+
+// picture is a campaign's 16:9 thumbnail as its emails carry it (step 15g): its key on the media host and its
+// description. The store shows it from its own media host; the zero value is no picture (journeys send none).
+type picture struct{ Key, Alt string }
+
+// thumbPicture is the campaign's thumbnail at the width an email shows it sharp (488 at twice the density). With no
+// description of its own, the campaign's title stands in, so a mail app that shows no picture still says something.
+func thumbPicture(variants []byte, alt *string, title string) picture {
+	key := media.PickKey(variants, "16x9", 960)
+	if key == "" {
+		return picture{}
+	}
+	if a := strings.TrimSpace(text(alt)); a != "" {
+		return picture{Key: key, Alt: a}
+	}
+	return picture{Key: key, Alt: title}
 }
 
 // callStore makes one signed call to the store and reads its answer into out. Any failure is the store not answering:
@@ -432,10 +459,10 @@ func (s *Service) callStore(ctx context.Context, path string, in, out any) error
 }
 
 // preview asks the store for the email as it sends it, {first_name} filled with name.
-func (s *Service) preview(ctx context.Context, channel, code string, in EmailInput, name string) (EmailPreview, error) {
+func (s *Service) preview(ctx context.Context, channel, code string, in EmailInput, name string, pic picture) (EmailPreview, error) {
 	var out EmailPreview
 	err := s.callStore(ctx, "/internal/v1/messages/preview", previewBody{Channel: channel, Subject: in.Subject, Body: in.Body,
-		ButtonLabel: in.ButtonLabel, ButtonPath: in.ButtonPath, Code: code, FullName: name}, &out)
+		ButtonLabel: in.ButtonLabel, ButtonPath: in.ButtonPath, Code: code, FullName: name, ImageKey: pic.Key, ImageAlt: pic.Alt}, &out)
 	return out, err
 }
 
@@ -458,7 +485,8 @@ func (s *Service) PreviewEmail(ctx context.Context, a Actor, id string, in Email
 	if err != nil {
 		return EmailPreview{}, fmt.Errorf("read campaign: %w", err)
 	}
-	return s.preview(ctx, channelOffers, c.Code, clean, sampleName)
+	clean.ButtonPath = withCode(clean.ButtonPath, discountOf(c, s.now()))
+	return s.preview(ctx, channelOffers, c.Code, clean, sampleName, thumbPicture(c.ThumbVariants, c.ThumbAlt, c.Title))
 }
 
 // TestEmail sends the email, as shoppers get it, to the member's own address, never one from the request: at most five
@@ -478,12 +506,13 @@ func (s *Service) TestEmail(ctx context.Context, a Actor, id string, in EmailInp
 	if err != nil {
 		return TestResult{}, fmt.Errorf("read campaign: %w", err)
 	}
-	return s.sendTest(ctx, a, channelOffers, c.Code, clean, audit.EntityCampaign, id, c.Title)
+	clean.ButtonPath = withCode(clean.ButtonPath, discountOf(c, s.now()))
+	return s.sendTest(ctx, a, channelOffers, c.Code, clean, thumbPicture(c.ThumbVariants, c.ThumbAlt, c.Title), audit.EntityCampaign, id, c.Title)
 }
 
 // sendTest sends a checked email, as shoppers get it with the member's own name, to the member's own address: at most
 // five an hour per member, campaign and journey tests together, counted from the audit log.
-func (s *Service) sendTest(ctx context.Context, a Actor, channel, code string, clean EmailInput, entity, id, title string) (TestResult, error) {
+func (s *Service) sendTest(ctx context.Context, a Actor, channel, code string, clean EmailInput, pic picture, entity, id, title string) (TestResult, error) {
 	to := strings.TrimSpace(a.Email)
 	if to == "" {
 		return TestResult{}, problem(http.StatusConflict, "NO_ADDRESS", "Your account has no email address to send the test to.", nil)
@@ -505,7 +534,7 @@ func (s *Service) sendTest(ctx context.Context, a Actor, channel, code string, c
 	if n >= testsPerHour {
 		return TestResult{}, problem(http.StatusTooManyRequests, "TOO_MANY_EMAILS", fmt.Sprintf("You have sent %d test emails in the last hour. Try again later.", testsPerHour), nil)
 	}
-	letter, err := s.preview(ctx, channel, code, clean, a.Name)
+	letter, err := s.preview(ctx, channel, code, clean, a.Name, pic)
 	if err != nil {
 		return TestResult{}, err
 	}
@@ -519,4 +548,30 @@ func (s *Service) sendTest(ctx context.Context, a Actor, channel, code string, c
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("Test of a campaign email sent by %s to %s", a.Name, masked), "campaign", title)
 	return TestResult{SentTo: masked}, nil
+}
+
+// withCode adds the campaign's discount to a button's store path (?code=), so a tap puts it in the shopper's bag, but
+// only while the code works; a path that would pass the store's limit stays as it is.
+func withCode(path string, d *Discount) string {
+	if out, ok := codeOn(path, d); ok {
+		return out
+	}
+	return path
+}
+
+// codeOn is the path with the working code added, and whether it fits: false when there is no working code to add or
+// the path would pass the store's limit.
+func codeOn(path string, d *Discount) (string, bool) {
+	if path == "" || d == nil || !d.Works {
+		return path, false
+	}
+	u, err := url.Parse(path)
+	if err != nil {
+		return path, false
+	}
+	q := u.Query()
+	q.Set("code", d.Code)
+	u.RawQuery = q.Encode()
+	out := u.String()
+	return out, utf8.RuneCountInString(out) <= MaxButtonPath
 }

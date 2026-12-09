@@ -462,6 +462,7 @@ type CatalogDiscountCode struct {
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 	BatchSize      *int32     `json:"batch_size"`
+	ForCustomerID  *string    `json:"for_customer_id"`
 }
 
 type CatalogDiscountCodeTarget struct {
@@ -682,6 +683,7 @@ type CatalogPublicDiscountCodesV1 struct {
 	StartsAt       *time.Time `json:"starts_at"`
 	EndsAt         *time.Time `json:"ends_at"`
 	FirstOrderOnly bool       `json:"first_order_only"`
+	ForCustomerID  *string    `json:"for_customer_id"`
 }
 
 type CatalogPublicLooksV1 struct {
@@ -970,6 +972,8 @@ type CommerceCampaignEmail struct {
 	SendAfter   pgtype.Timestamptz `json:"send_after"`
 	CalledOffAt pgtype.Timestamptz `json:"called_off_at"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ImageKey    *string            `json:"image_key"`
+	ImageAlt    *string            `json:"image_alt"`
 }
 
 type CommerceCancelRequest struct {
@@ -1300,6 +1304,7 @@ type ContentCampaign struct {
 	CreatedAt     time.Time   `json:"created_at"`
 	UpdatedAt     time.Time   `json:"updated_at"`
 	DeletedAt     *time.Time  `json:"deleted_at"`
+	DiscountID    *string     `json:"discount_id"`
 }
 
 type ContentCampaignEmail struct {

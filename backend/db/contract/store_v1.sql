@@ -78,7 +78,9 @@ CREATE TABLE commerce.campaign_emails (
   code text,
   send_after timestamp with time zone,
   called_off_at timestamp with time zone,
-  created_at timestamp with time zone
+  created_at timestamp with time zone,
+  image_key text,
+  image_alt text
 );
 
 CREATE TABLE commerce.cancel_requests (

@@ -87,8 +87,12 @@ func (s *SMTP) dial(ctx context.Context) (*smtp.Client, error) {
 	if err != nil {
 		return nil, errSMTPUnreachable
 	}
-	// One deadline for the whole conversation, so a stuck server cannot hold a request.
-	_ = conn.SetDeadline(time.Now().Add(timeout))
+	// One deadline for the whole conversation, so a stuck server cannot hold a request; a caller's sooner one wins.
+	end := time.Now().Add(timeout)
+	if d, ok := ctx.Deadline(); ok && d.Before(end) {
+		end = d
+	}
+	_ = conn.SetDeadline(end)
 	c, err := smtp.NewClient(conn, s.Host)
 	if err != nil {
 		_ = conn.Close()

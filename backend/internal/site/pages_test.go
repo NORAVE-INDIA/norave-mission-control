@@ -37,6 +37,9 @@ func TestCheckSectionTypes(t *testing.T) {
 		{"signup fine", Section{ID: "s_aaaa", Type: typeSignup, Heading: "Hear first", Body: "We email only when a **new batch** opens.", ButtonLabel: "Notify me"}, ""},
 		{"signup empty uses the store words", Section{ID: "s_aaaa", Type: typeSignup}, ""},
 		{"signup words too long", Section{ID: "s_aaaa", Type: typeSignup, Body: strings.Repeat("a", maxSignupWords+1)}, "body"},
+		{"signup asks for offers", Section{ID: "s_aaaa", Type: typeSignup, Offers: true, OffersLabel: "Also send me offers"}, ""},
+		{"signup offers words too long", Section{ID: "s_aaaa", Type: typeSignup, Offers: true, OffersLabel: strings.Repeat("a", maxOffersBox+1)}, "offers_label"},
+		{"signup offers off ignores its words", Section{ID: "s_aaaa", Type: typeSignup, OffersLabel: strings.Repeat("a", maxOffersBox+1)}, ""},
 		{"featured bad slug", Section{ID: "s_aaaa", Type: typeFeatured, ProductSlug: "Classic Belt"}, "product_slug"},
 		{"products", Section{ID: "s_aaaa", Type: typeProducts, Heading: "New in"}, ""},
 		{"trending", Section{ID: "s_aaaa", Type: typeTrending}, ""},
@@ -689,5 +692,15 @@ func TestTilesWarnWhileNoCategoryIsOnTheStore(t *testing.T) {
 	}
 	if items, err := sectionItems(ctx, fakePages(), tiles, "the home page"); err != nil || len(items) != 0 {
 		t.Errorf("a category on the store: %+v %v", items, err)
+	}
+}
+
+// Step 15g: switching a signup's offers box on, or changing its words, shows as a change.
+func TestSectionLineShowsTheOffersBox(t *testing.T) {
+	off := sectionLine(Section{Type: typeSignup})
+	on := sectionLine(Section{Type: typeSignup, Offers: true})
+	worded := sectionLine(Section{Type: typeSignup, Offers: true, OffersLabel: "Offers too"})
+	if off == on || on == worded || !strings.Contains(worded, "asks for offers Offers too") {
+		t.Errorf("lines: %q, %q, %q", off, on, worded)
 	}
 }
