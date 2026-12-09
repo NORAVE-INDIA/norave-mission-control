@@ -42,7 +42,11 @@ LIMIT 50;
 SELECT DISTINCT ON (c.id) o.id::text AS order_id, c.id::text AS customer_id
 FROM commerce.orders o
 JOIN commerce.customers c ON (c.id = o.customer_id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND c.email = o.email))
-WHERE NOT o.is_test AND o.paid_at IS NULL AND o.status IN ('pending_payment', 'cancelled')
+WHERE NOT o.is_test AND o.paid_at IS NULL
+  -- Still waiting, or let go by the store for not being paid (its own notes, checkout/service.go and refund.go), never
+  -- one the team cancelled. shortcut: matches the store's cancel notes, so a reworded note there needs this list too.
+  AND (o.status = 'pending_payment' OR (o.status = 'cancelled' AND o.cancel_reason IN
+       ('Payment not received in time', 'The checkout ran out of time', 'The payment could not be started')))
   AND o.created_at <= now() - make_interval(hours => sqlc.arg(wait_hours)::int)
   AND o.created_at > now() - make_interval(hours => sqlc.arg(wait_hours)::int) - interval '2 days'
   AND o.created_at >= sqlc.arg(on_since)::timestamptz
@@ -51,11 +55,19 @@ WHERE NOT o.is_test AND o.paid_at IS NULL AND o.status IN ('pending_payment', 'c
   AND NOT EXISTS (SELECT 1 FROM commerce.orders later
                   WHERE later.paid_at IS NOT NULL AND later.created_at > o.created_at
                     AND (later.customer_id = c.id OR (later.customer_id IS NULL AND later.email = c.email)))
+  -- Not while they have a newer checkout still waiting: they may be paying right now.
+  AND NOT EXISTS (SELECT 1 FROM commerce.orders newer
+                  WHERE newer.status = 'pending_payment' AND newer.created_at > o.created_at
+                    AND (newer.customer_id = c.id OR (newer.customer_id IS NULL AND newer.email = c.email)))
   AND NOT EXISTS (SELECT 1 FROM content.journey_emails j WHERE j.kind = 'checkout_left' AND j.ref_id = o.id)
   AND NOT EXISTS (SELECT 1 FROM content.journey_emails j
                   WHERE j.customer_id = c.id AND j.kind = 'checkout_left' AND j.handed_at > now() - interval '7 days')
 ORDER BY c.id, o.created_at DESC
 LIMIT 200;
+
+-- name: JourneyHanded :one
+-- Whether a journey's email for this batch, order or buyer was handed to the store.
+SELECT EXISTS (SELECT 1 FROM content.journey_emails WHERE kind = sqlc.arg(kind) AND ref_id = sqlc.arg(ref_id)::uuid)::bool;
 
 -- name: JourneyRemindersPaid :many
 -- Reminders handed in the last three days whose order has been paid since: they are called off at the store.

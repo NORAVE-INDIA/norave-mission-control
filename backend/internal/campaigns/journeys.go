@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -112,12 +113,21 @@ func (d journeyDef) fill(in EmailInput, product, batch, slug string) EmailInput 
 		return in
 	}
 	r := strings.NewReplacer("{product}", product, "{batch}", batch)
-	in.Subject, in.Body = r.Replace(in.Subject), r.Replace(in.Body)
+	// A long product name can carry words saved within the limits past them, and the store refuses those: cut to fit.
+	in.Subject, in.Body = fit(r.Replace(in.Subject), MaxSubject), fit(r.Replace(in.Body), MaxBody)
 	in.ButtonPath = "/shop"
 	if slug != "" {
 		in.ButtonPath = "/products/" + slug
 	}
 	return in
+}
+
+// fit cuts s to at most max letters, ending in "…" when cut.
+func fit(s string, limit int) string {
+	if utf8.RuneCountInString(s) <= limit {
+		return s
+	}
+	return strings.TrimSpace(string([]rune(s)[:limit-1])) + "…"
 }
 
 // check cleans a journey's words: the batch journeys' button opens the product's page, so its page is not typed.
@@ -172,6 +182,8 @@ type Journeys struct {
 type JourneyInput struct {
 	EmailInput
 	WaitHours int `json:"wait_hours" validate:"min=0,max=100000"`
+	// Seen is the journey's updated_at when the screen read it: a save over a newer change is turned down.
+	Seen time.Time `json:"updated_at" validate:"required"`
 }
 
 var errNoJourney = problem(http.StatusNotFound, "NOT_FOUND", "There is no such journey.", nil)
@@ -265,6 +277,9 @@ func nilIfSame(v, def string) *string {
 	return &v
 }
 
+// errJourneyStale turns down a save over a change someone made after the screen read the journey.
+var errJourneyStale = problem(http.StatusConflict, "STALE_VERSION", "Someone changed this journey since the page opened. Refresh to see their change.", nil)
+
 // SaveJourney saves a journey's words and wait.
 func (s *Service) SaveJourney(ctx context.Context, a Actor, kind string, in JourneyInput) (Journeys, error) {
 	if !s.mayEdit(a) {
@@ -290,6 +305,10 @@ func (s *Service) SaveJourney(ctx context.Context, a Actor, kind string, in Jour
 		_, r, err := lockJourney(ctx, q, kind)
 		if err != nil {
 			return err
+		}
+		// The database keeps microseconds; the screen sends back what it was given.
+		if !r.UpdatedAt.Round(time.Microsecond).Equal(in.Seen.Round(time.Microsecond)) {
+			return errJourneyStale
 		}
 		before := wordsOf(d, r)
 		p := dbq.SaveJourneyParams{WaitHours: int32(in.WaitHours), Subject: nilIfSame(words.Subject, d.Defaults.Subject), //nolint:gosec // checked above

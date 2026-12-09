@@ -3,6 +3,7 @@ package campaigns
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestJourneyWords(t *testing.T) {
@@ -61,5 +62,18 @@ func TestJourneyEmailID(t *testing.T) {
 	}
 	if a == journeyEmailID(JourneyWinBack, "0190f1e2-0000-7000-8000-000000000001") {
 		t.Error("two journeys must never share an email")
+	}
+}
+
+// A long product name never carries a batch email past the store's limits.
+func TestFillFitsTheLimits(t *testing.T) {
+	d, _ := defOf(JourneyBatchOpening)
+	long := strings.Repeat("Hand Tooled Heritage Boot ", 6)
+	out := d.fill(EmailInput{Subject: strings.Repeat("a", 140) + " {product}", Body: "{product}"}, long, "Batch 02", "boot")
+	if n := utf8.RuneCountInString(out.Subject); n != MaxSubject || !strings.HasSuffix(out.Subject, "…") {
+		t.Errorf("subject %d letters: %q", n, out.Subject)
+	}
+	if out.Body != long {
+		t.Errorf("a body within the limit changed: %q", out.Body)
 	}
 }

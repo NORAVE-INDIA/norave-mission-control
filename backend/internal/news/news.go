@@ -424,7 +424,7 @@ type Person struct {
 }
 
 // feedReaders is how many kinds the feed reads at once.
-const feedReaders = 4
+const feedReaders = 3
 
 // Feed answers the person's unseen news for every kind their role may open, newest first.
 func (s *Service) Feed(ctx context.Context, p Person) (Feed, error) {
@@ -435,7 +435,8 @@ func (s *Service) Feed(ctx context.Context, p Person) (Feed, error) {
 	out := Feed{Items: []Item{}, Looked: map[string]time.Time{}}
 	a := ask{staffID: p.StaffID, since: since, withTest: s.withTest, now: s.now(), allExpenses: auth.Can(p.Role, auth.PermExpensesManage), scheduled: s.scheduled, backups: s.backups}
 	// The kinds are read a few at a time: one after another they took up to ten seconds where the database is far
-	// away (a laptop against the cloud database). Four leaves the rest of the pool to other requests.
+	// away (a laptop against the cloud database). Three leaves most of the pool (ten) to other requests while two or
+	// three members' feeds refresh together.
 	found := make([][]Item, len(kinds))
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(feedReaders)

@@ -71,7 +71,8 @@ function useJourneysChange<V>(call: (v: V) => Promise<Journeys>) {
 
 /** A journey's words and wait, saved together. */
 export function useSaveJourney() {
-  return useJourneysChange(({ kind, ...body }: EmailInput & { kind: string; wait_hours: number }) => apiSend("PUT", base(kind), body, journeysSchema));
+  // updated_at is when the screen read the journey: the server turns down a save over a newer change.
+  return useJourneysChange(({ kind, ...body }: EmailInput & { kind: string; wait_hours: number; updated_at: string }) => apiSend("PUT", base(kind), body, journeysSchema));
 }
 
 export function useSwitchJourney() {

@@ -155,7 +155,7 @@ function JourneyEditor({ j, onClose }: { j: Journey; onClose: () => void }) {
         pending: save.isPending,
         error: save.error,
         reset: save.reset,
-        run: (draft, done, settled) => save.mutate({ ...draft, kind: j.kind, wait_hours: j.wait_hours }, { onSuccess: done, onSettled: settled }),
+        run: (draft, done, settled) => save.mutate({ ...draft, kind: j.kind, wait_hours: j.wait_hours, updated_at: j.updated_at }, { onSuccess: done, onSettled: settled }),
       }}
       saveLabel="Save email"
       test={{ pending: test.isPending, error: test.error, sentTo: test.isSuccess ? test.data.sent_to : null, tested: test.variables ?? null, reset: test.reset, run: test.mutate }}
@@ -178,7 +178,7 @@ export function CampaignJourneys() {
   const saveWait = wait.mutate;
   // Stable, so a card redraws only when its own journey changes.
   const acts = useMemo<Acts>(
-    () => ({ onSwitch: setSwitching, onEdit: (j) => setEditing(j.kind), onWait: (j, hours) => saveWait({ ...j.words, kind: j.kind, wait_hours: hours }) }),
+    () => ({ onSwitch: setSwitching, onEdit: (j) => setEditing(j.kind), onWait: (j, hours) => saveWait({ ...j.words, kind: j.kind, wait_hours: hours, updated_at: j.updated_at }) }),
     [saveWait],
   );
 

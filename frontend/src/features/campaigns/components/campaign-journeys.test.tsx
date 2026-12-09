@@ -79,7 +79,7 @@ describe("journeys", () => {
     await user.click(screen.getByRole("button", { name: "Save email" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Save email" })).not.toBeInTheDocument());
     const sent = calls.find((c) => c.init.method === "PUT");
-    expect(JSON.parse(String(sent?.init.body))).toEqual({ ...batch.words, wait_hours: 0 });
+    expect(JSON.parse(String(sent?.init.body))).toEqual({ ...batch.words, wait_hours: 0, updated_at: batch.updated_at });
   });
 });
 

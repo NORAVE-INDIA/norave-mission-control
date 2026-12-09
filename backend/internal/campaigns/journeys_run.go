@@ -41,8 +41,10 @@ func RunJourneys(ctx context.Context, d auth.DB, post StorePost) error {
 	}
 	// A paid order's reminder is called off whether or not the journey is still on.
 	failed := s.callOffPaid(ctx)
-	for _, r := range rows {
-		if _, ok := on[r.Kind]; !ok {
+	// Back for your size goes before Batch opening, which leaves out only the people Back for your size reached.
+	for _, kind := range []string{JourneyBackInSize, JourneyBatchOpening, JourneyCheckoutLeft, JourneyWinBack} {
+		r, ok := on[kind]
+		if !ok {
 			continue
 		}
 		d, _ := defOf(r.Kind)
@@ -91,8 +93,9 @@ func (s *Service) handJourney(ctx context.Context, d journeyDef, ref string, cus
 }
 
 // runBatches hands Batch opening or Back for your size for every batch opened since the journey was switched on. A
-// person on both lists gets only Back for your size, which is about the piece they asked for, but only for a batch
-// Back for your size covers (opened since it was switched on), so nobody is left with neither.
+// person on both lists gets only Back for your size, which is about the piece they asked for: Batch opening leaves
+// them out once Back for your size was handed for that batch, waits for it while it is due, and keeps them in for a
+// batch it does not cover (opened before it was switched on), so nobody is left with neither.
 func (s *Service) runBatches(ctx context.Context, d journeyDef, r dbq.ContentJourney, backSince *time.Time) error {
 	due, err := s.q.JourneyBatchesDue(ctx, dbq.JourneyBatchesDueParams{OnSince: *r.OnSince, Kind: d.Kind})
 	if err != nil {
@@ -121,6 +124,14 @@ func (s *Service) runBatches(ctx context.Context, d journeyDef, r dbq.ContentJou
 			}
 			skip := map[string]bool{}
 			if backSince != nil && !b.OpenedAt.Before(*backSince) {
+				handed, err := s.q.JourneyHanded(ctx, dbq.JourneyHandedParams{Kind: JourneyBackInSize, RefID: b.ID})
+				if err != nil {
+					failed = errors.Join(failed, err)
+					continue
+				}
+				if !handed {
+					continue // Back for your size has not gone yet (it failed this tick): try again next tick
+				}
 				for _, p := range listed {
 					skip[p.ID] = true
 				}
@@ -138,7 +149,9 @@ func (s *Service) runBatches(ctx context.Context, d journeyDef, r dbq.ContentJou
 		}
 		if d.Kind == JourneyBackInSize && len(people) > 0 {
 			// As Mark told on the list: the list was told about this batch.
-			if _, err := s.q.PeopleMarkTold(ctx, dbq.PeopleMarkToldParams{At: s.now(), Kind: "product", ID: b.ProductID}); err != nil {
+			// Only the joins it read: someone who joined a moment later was not told.
+			last := listed[len(listed)-1].JoinedAt.Time
+			if _, err := s.q.PeopleMarkTold(ctx, dbq.PeopleMarkToldParams{At: s.now(), Kind: "product", ID: b.ProductID, JoinedBy: &last}); err != nil {
 				failed = errors.Join(failed, fmt.Errorf("mark the list told: %w", err))
 			}
 		}

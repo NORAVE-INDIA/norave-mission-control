@@ -53,21 +53,25 @@ func TestCampaignJourneysHTTP(t *testing.T) {
 	}
 	mustCode(t, "finance reads", finance.b.get("/v1/campaigns/journeys"), 403, "")
 
-	// Editors change words and waits; only owners and admins switch.
-	words := map[string]any{"subject": "{product} is back for you", "body": "{first_name}, {batch} is open.", "button_label": "Reserve", "button_path": ""}
+	// Editors change words and waits; only owners and admins switch. Each save carries when the screen read it.
+	seen := func(kind string) string {
+		return journeyIn(t, owner.b.get("/v1/campaigns/journeys"), kind)["updated_at"].(string)
+	}
+	words := map[string]any{"subject": "{product} is back for you", "body": "{first_name}, {batch} is open.", "button_label": "Reserve", "button_path": "", "updated_at": seen("back_in_size")}
 	mustCode(t, "viewer saves", viewer.b.put("/v1/campaigns/journeys/back_in_size", words), 403, "FORBIDDEN")
 	mustCode(t, "editor saves", editor.b.put("/v1/campaigns/journeys/back_in_size", words), 200, "")
+	mustCode(t, "a save over a newer change", editor.b.put("/v1/campaigns/journeys/back_in_size", words), 409, "STALE_VERSION")
 	mustCode(t, "editor switches", editor.b.post("/v1/campaigns/journeys/back_in_size/switch", map[string]any{"on": true}), 403, "FORBIDDEN")
 	mustCode(t, "no such journey", editor.b.put("/v1/campaigns/journeys/nothing", words), 404, "")
-	r = editor.b.put("/v1/campaigns/journeys/checkout_left", map[string]any{"subject": "{product} waits", "body": "x", "button_label": "Go", "button_path": "/checkout", "wait_hours": 3})
+	r = editor.b.put("/v1/campaigns/journeys/checkout_left", map[string]any{"subject": "{product} waits", "body": "x", "button_label": "Go", "button_path": "/checkout", "wait_hours": 3, "updated_at": seen("checkout_left")})
 	if r.code != 422 || r.field("subject") == "" {
 		t.Errorf("{product} outside a batch journey: %d %s", r.code, r.body)
 	}
-	r = editor.b.put("/v1/campaigns/journeys/checkout_left", map[string]any{"subject": "x", "body": "y", "button_label": "Go", "button_path": "/checkout", "wait_hours": 200})
+	r = editor.b.put("/v1/campaigns/journeys/checkout_left", map[string]any{"subject": "x", "body": "y", "button_label": "Go", "button_path": "/checkout", "wait_hours": 200, "updated_at": seen("checkout_left")})
 	if r.code != 422 || r.field("wait_hours") == "" {
 		t.Errorf("wait too long: %d %s", r.code, r.body)
 	}
-	r = editor.b.put("/v1/campaigns/journeys/win_back", map[string]any{"subject": "x", "body": "y", "button_label": "Go", "button_path": "/shop", "wait_hours": 31*24 + 5})
+	r = editor.b.put("/v1/campaigns/journeys/win_back", map[string]any{"subject": "x", "body": "y", "button_label": "Go", "button_path": "/shop", "wait_hours": 31*24 + 5, "updated_at": seen("win_back")})
 	if r.code != 422 || r.field("wait_hours") == "" {
 		t.Errorf("wait not in days: %d %s", r.code, r.body)
 	}
@@ -75,6 +79,7 @@ func TestCampaignJourneysHTTP(t *testing.T) {
 	r = owner.b.get("/v1/campaigns/journeys")
 	def := journeyIn(t, r, "win_back")["defaults"].(map[string]any)
 	def["wait_hours"] = 30 * 24
+	def["updated_at"] = seen("win_back")
 	mustCode(t, "save the defaults", editor.b.put("/v1/campaigns/journeys/win_back", def), 200, "")
 	if n := p.count(`SELECT count(*)::int FROM content.journeys WHERE kind = 'win_back' AND subject IS NULL AND body IS NULL AND wait_hours = 720`); n != 1 {
 		t.Errorf("defaults kept as words")
@@ -130,6 +135,11 @@ func TestCampaignJourneysHTTP(t *testing.T) {
 		return id
 	}
 	unpaid := order(cart, "pending_payment", time.Now().Add(-4*time.Hour), nil)
+	// The team cancelled quiet's unpaid order (out of stock): no reminder, only the store's own let go ones count.
+	teamCancelled := order(quiet, "cancelled", time.Now().Add(-4*time.Hour), nil)
+	if _, err := store.Exec(ctx, `UPDATE commerce.orders SET cancel_reason = 'Out of stock' WHERE id = $1::uuid`, teamCancelled); err != nil {
+		t.Fatal(err)
+	}
 	long := time.Now().Add(-31 * 24 * time.Hour)
 	order(quiet, "delivered", long.Add(-time.Hour), &long)
 
@@ -177,6 +187,11 @@ func TestCampaignJourneysHTTP(t *testing.T) {
 	}
 	if c := handed("win-back", quiet); !strings.Contains(c, `"people":["`+quiet+`"]`) {
 		t.Errorf("win back: %s", c)
+	}
+	for _, c := range calls {
+		if strings.Contains(c, `"code":"checkout-reminder"`) && strings.Contains(c, quiet) {
+			t.Errorf("a reminder for an order the team cancelled: %s", c)
+		}
 	}
 	if n := p.count(`SELECT count(*)::int FROM commerce.list_joins WHERE customer_id = $1::uuid AND told_at IS NOT NULL`, listed); n != 1 {
 		t.Errorf("the list was not marked told")
