@@ -3,7 +3,7 @@ import { ShoppingBag } from "lucide-react";
 
 import { TitleIcon } from "@/components/shared/title-icon";
 import { TestMark } from "@/features/orders/components/order-parts";
-import { statusText } from "@/features/orders/lib/orders";
+import { returnRowText, statusText } from "@/features/orders/lib/orders";
 import { formatDateIst } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 
@@ -43,6 +43,7 @@ export function OrdersPart({ orders }: { orders: PersonOrders }) {
                 <span className="flex items-center gap-2 text-sm text-foreground">
                   {o.number}
                   {o.test ? <TestMark /> : null}
+                  {o.return_state ? <span className={o.return_state === "asked" ? "text-xs text-danger" : "text-xs text-muted-foreground"}>{returnRowText(o.return_state, o.return_exchange)}</span> : null}
                 </span>
                 <span className="text-xs tabular-nums text-muted-foreground">
                   {[statusText(o.status), formatDateIst(new Date(o.paid_at)), o.total_paise === null ? null : formatPaise(o.total_paise)].filter(Boolean).join(", ")}

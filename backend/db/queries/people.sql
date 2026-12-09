@@ -294,7 +294,10 @@ ORDER BY 5, c.id;
 -- name: PeopleOrders :many
 -- A person's paid orders (S9a-4e), newest first: on their account, or a guest order with the same email. The count
 -- and the total come from PeopleOrderTotals; this is only the last ten to open.
-SELECT o.id::text AS id, o.number, o.status, o.is_test, o.total_paise, o.paid_at
+SELECT o.id::text AS id, o.number, o.status, o.is_test, o.total_paise, o.paid_at,
+       -- A return or exchange in progress on it (5b2), empty when none; whether a piece changes size.
+       COALESCE((SELECT rr.state FROM commerce.return_requests rr WHERE rr.order_id = o.id AND rr.closed_at IS NULL LIMIT 1), '')::text AS return_state,
+       EXISTS (SELECT 1 FROM commerce.return_requests rr WHERE rr.order_id = o.id AND rr.closed_at IS NULL AND rr.exchange_order_id IS NOT NULL)::bool AS return_exchange
 FROM commerce.orders o
 JOIN commerce.customers c ON c.id = sqlc.arg(id)::uuid
 WHERE o.paid_at IS NOT NULL
