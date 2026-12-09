@@ -61,6 +61,61 @@ func (q *Queries) SearchBoardCards(ctx context.Context, arg SearchBoardCardsPara
 	return items, nil
 }
 
+const searchCampaigns = `-- name: SearchCampaigns :many
+SELECT c.id::text AS id, c.title, c.code, c.starts_on, c.ends_on,
+       EXISTS (SELECT 1 FROM content.campaign_emails e WHERE e.campaign_id = c.id AND e.state = 'scheduled')::boolean AS has_scheduled
+FROM content.campaigns c
+WHERE c.deleted_at IS NULL
+  AND (c.title ILIKE '%' || $1::text || '%' ESCAPE '\'
+       OR c.code ILIKE '%' || $1::text || '%' ESCAPE '\'
+       OR word_similarity($2::text, c.title) >= 0.45)
+ORDER BY (lower(c.title) = lower($2::text)) DESC, word_similarity($2::text, c.title) DESC, c.updated_at DESC
+LIMIT $3::int
+`
+
+type SearchCampaignsParams struct {
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchCampaignsRow struct {
+	ID           string      `json:"id"`
+	Title        string      `json:"title"`
+	Code         string      `json:"code"`
+	StartsOn     pgtype.Date `json:"starts_on"`
+	EndsOn       pgtype.Date `json:"ends_on"`
+	HasScheduled bool        `json:"has_scheduled"`
+}
+
+// Campaigns (Phase 15h) by title (close spellings too) or code, with their days and whether an email waits.
+func (q *Queries) SearchCampaigns(ctx context.Context, arg SearchCampaignsParams) ([]SearchCampaignsRow, error) {
+	rows, err := q.db.Query(ctx, searchCampaigns, arg.Pattern, arg.Q, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchCampaignsRow{}
+	for rows.Next() {
+		var i SearchCampaignsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Code,
+			&i.StartsOn,
+			&i.EndsOn,
+			&i.HasScheduled,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchCreators = `-- name: SearchCreators :many
 SELECT min(c.creator)::text AS name, count(*)::int AS codes
 FROM catalog.discount_codes c

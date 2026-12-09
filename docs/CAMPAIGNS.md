@@ -1,6 +1,6 @@
 # Campaigns
 
-Phase 15. The plan is `norave-workspace/08-strategy/tech/PHASE-15-CAMPAIGNS-PLAN.md` (section 10). This page grows with each step; 15b and 15c are built.
+Phase 15. The plan is `norave-workspace/08-strategy/tech/PHASE-15-CAMPAIGNS-PLAN.md` (section 10). Steps 15b to 15h are built.
 
 ## In plain words
 
@@ -10,7 +10,7 @@ Open **Campaigns** under People. Each campaign is a card with its picture, title
 
 ### The campaign page
 
-The page has a way back to the list, the title with its state and days, and **Delete**. Left: **Details** (the thumbnail first, kept small, then the words, days and pieces) and **Photo** (the prompt). Right: **People** and **Emails**. Changes are saved from the save bar at the bottom, which also asks before leaving with unsaved changes.
+The page has a way back to the list, the title with its state and days, and **Delete**. Left: **Details** (the thumbnail first, kept small, then the words, days and pieces) and **Photo** (the prompt). Right: **People**, **Emails** and **Links**. Changes are saved from the save bar at the bottom, which also asks before leaving with unsaved changes.
 
 | Field | What it does |
 |---|---|
@@ -20,6 +20,7 @@ The page has a way back to the list, the title with its state and days, and **De
 | First day, Last day | IST days, both optional. A last day needs a first day and comes on or after it |
 | Thumbnail | Dropped onto the picture frame or found with **Browse** (it is uploaded into the media library, described as "Picture for the <title> campaign", which can be improved there), or chosen from the media library. Shown at 16:9. The crop is the image's own 16:9 crop, so the original stays whole; a picture of another shape opens the crop at once. It is recorded in the image's "Used in" list ("Campaign: <title>, thumbnail"), so it cannot be deleted while a campaign uses it |
 | Pieces | Up to 12 products, in the order added. A product not on the store yet says so; a deleted product drops out |
+| Discount | One redeem code from Discounts that everyone can use (never made here), or none. See Discount (15h) below |
 | Photo prompt | Once the campaign is saved. See below |
 
 Save sends the whole campaign over the version it read: if someone saved in between, it says so and keeps the person's words on screen. Delete asks first; it frees the code and the picture. Deleted campaigns are soft deleted (`deleted_at`).
@@ -92,6 +93,14 @@ A third tab, **Journeys** (`/campaigns?tab=journeys`), holds the emails that go 
 - **Change the email** opens the same editor as campaign emails (Restore default, the AI menu as `campaign.journey.subject` and `.body`, a test to the member's own address, the preview). Words equal to the defaults are saved as no words, so a later change of the defaults reaches them. The wait is picked on the card and saves at once.
 - **Turn on** and **Turn off** ask first. Off stops new emails; those already handed to the store still go.
 
+### Discount (15h)
+
+A campaign may name one redeem code, picked under **Discount** on its sheet or page. The list offers codes that are on, not ended and not a batch of one-off codes (a batch's offer is never a code a shopper can type); codes are made in Discounts. While the code works, every email of the campaign carries it on its button (`?code=` added to the button's page, read when each email is handed to the store, the preview and the test the same) and so do its links, so a tap puts it in the shopper's bag; the store says in the bag whether it still applies. A code switched off, ended or not started yet stays named on the campaign with why ("WINTER10 is switched off in Discounts, so emails and links go without it.") and its emails and links go without it. Saving the campaign keeps such a code; picking a new one checks it again. Journeys carry no code.
+
+### Links (15h)
+
+**Links** on a saved campaign makes a store link to share: pick the page (the shop, one of its pieces, or another page typed as a path like `/collections/boots`) and where it is shared (Instagram, WhatsApp, an email sent by hand, anywhere else), then **Copy link**. The link is the store's address (`NEXT_PUBLIC_STORE_URL`) with `utm_source`, `utm_medium` (social, chat, email or link) and `utm_campaign` set to the campaign's code, plus `code` while its discount works. Visits from it count on the campaign by its code (its emails' results line), and the Visitors screen names the source. A typed address that is not a page of the store is refused on the field. Nothing is saved, so every role that sees campaigns may make links.
+
 ## Roles
 
 | Role | Sees | Changes |
@@ -108,6 +117,8 @@ The calendar and the Google Calendar link: everyone who sees campaigns (owner, a
 
 Journeys: everyone who sees campaigns reads them; owners, admins and editors change the words and the wait and send themselves a test (`campaigns.edit`); only owners and admins turn them on or off (`campaigns.send`). The others read "Only owners, admins and editors change journeys." and "Only owners and admins switch journeys on or off."
 
+The discount: owners, admins and editors pick or clear it (`campaigns.edit`, with the rest of the campaign); everyone else sees it. Links: everyone who sees campaigns.
+
 The server checks both permissions on the route and again in the service.
 
 ## Blinking Dot
@@ -116,7 +127,7 @@ The server checks both permissions on the route and again in the service.
 
 ## Audit
 
-`campaign.created`, `campaign.updated`, `campaign.deleted` (title, code as `campaign_code`, days, picture and piece ids), `campaign.prompt_written` and `campaign.prompt_edited` (the title and the prompt). `campaign.people_added` (the list or file name and how many; for a file also its rows and unread lines) and `campaign.people_removed` (the group and how many). `campaign.email_saved`, `campaign.email_deleted`, `campaign.email_test_sent` (the address partly hidden), `campaign.email_scheduled` (now or the time, and how many it reached), `campaign.email_called_back`, `campaign.email_stopped`, `campaign.people_exported` (how many, the format). `campaign.calendar_link_made` (whether an old link was replaced) and `campaign.calendar_link_removed`, on the member's own row. `campaign.journey_switched` (on or off) and `campaign.journey_saved` (the words and the wait, before and after), on the journey; a journey's test is `campaign.email_test_sent` on the journey. Never an email or number in full, never a calendar link.
+`campaign.created`, `campaign.updated`, `campaign.deleted` (title, code as `campaign_code`, days, picture and piece ids, and the discount's code as `discount_code` since 15h), `campaign.prompt_written` and `campaign.prompt_edited` (the title and the prompt). `campaign.people_added` (the list or file name and how many; for a file also its rows and unread lines) and `campaign.people_removed` (the group and how many). `campaign.email_saved`, `campaign.email_deleted`, `campaign.email_test_sent` (the address partly hidden), `campaign.email_scheduled` (now or the time, and how many it reached), `campaign.email_called_back`, `campaign.email_stopped`, `campaign.people_exported` (how many, the format). `campaign.calendar_link_made` (whether an old link was replaced) and `campaign.calendar_link_removed`, on the member's own row. `campaign.journey_switched` (on or off) and `campaign.journey_saved` (the words and the wait, before and after), on the journey; a journey's test is `campaign.email_test_sent` on the journey. Never an email or number in full, never a calendar link.
 
 `campaign_email_sent`, quiet: "The email <subject> of <title> started going out", for everyone with `campaigns.view`, once the store has it. Row: the campaign card.
 
@@ -132,7 +143,8 @@ None: the calendar only shows campaigns and emails that already have their own n
 
 ## Pieces
 
-- Server: `internal/campaigns` (service, save, handler; `people.go` and `reader.go` for 15c), `db/queries/campaigns.sql`, migrations `00095_campaigns.sql`, `00096_campaign_people.sql` and `00097_campaign_emails.sql` (`emails.go`, `emails_send.go` and `people_export.go` for 15d), `00098_calendar_feeds.sql` with `db/queries/campaign_calendar.sql`, `calendar.go` and `ical.go` for 15e, `00099_journeys.sql` with `db/queries/journeys.sql`, `journeys.go` and `journeys_run.go` for 15f (worker `campaign_journeys` in `cmd/worker/campaign_jobs.go`), the bot in `internal/aiwrite/campaign.go`.
-- Routes: `GET /v1/campaigns?q=`, `GET /v1/campaigns/{id}` (view); `POST /v1/campaigns`, `PUT /v1/campaigns/{id}`, `DELETE /v1/campaigns/{id}?version=N`, `POST /v1/campaigns/{id}/prompt` with `{version, idea}` and `PUT /v1/campaigns/{id}/prompt` (edit; the POST may take up to a minute). People: `GET /v1/campaigns/{id}/people/summary` (view); `GET /v1/campaigns/{id}/people?q=&page=`, `GET .../people/sources`, `POST .../people/lists` with `{kind, ref}`, `POST .../people/file/preview` and `POST .../people/file` (multipart `file`), `DELETE .../people?source=&ref=` and `DELETE .../people/{personId}` (`people.manage`); `GET .../people/export?format=` (`people.manage`, fresh code). Emails: `GET .../emails` and `POST .../emails/preview` (view); `POST .../emails`, `PUT` and `DELETE .../emails/{emailId}`, `POST .../emails/test` (edit); `POST .../emails/{emailId}/send` with `{send_at}` or nothing, `.../call-back`, `.../stop` (`campaigns.send`); `GET .../emails/{emailId}/log?page=` (`people.manage`). Calendar: `GET /v1/campaigns/calendar?month=`, `GET`, `POST` and `DELETE /v1/campaigns/calendar/link` (view, each member's own); `GET /v1/calendar/<secret>.ics` with no session. Journeys: `GET /v1/campaigns/journeys` and `POST .../journeys/{kind}/preview` (view); `PUT .../journeys/{kind}` with the words and `wait_hours`, `POST .../journeys/{kind}/test` (edit); `POST .../journeys/{kind}/switch` with `{on}` (`campaigns.send`).
-- Screens: `features/campaigns/` (`campaigns-view`, `campaign-sheet`, `campaign-thumb`, `campaign-pieces`, `campaign-prompt`, `campaign-people`, `people-file-dialog`, `people-list-dialog`, `campaign-emails`, `campaign-email-editor`, `email-send-dialog`, `email-log-dialog`, `campaign-calendar`, `calendar-link`, `campaign-journeys`), page `app/(dashboard)/campaigns`.
-- Search and MCP tools come in 15h. Adding people stays on the screen on purpose (personal data): `how_to_in_mission_control` entries `campaign-people`, `campaign-emails`, `campaign-people-download`, `campaign-journeys` and `campaign-calendar` (the link is a private key, so it is made only on the screen).
+- Server: `internal/campaigns` (service, save, handler; `people.go` and `reader.go` for 15c), `db/queries/campaigns.sql`, migrations `00095_campaigns.sql`, `00096_campaign_people.sql` and `00097_campaign_emails.sql` (`emails.go`, `emails_send.go` and `people_export.go` for 15d), `00098_calendar_feeds.sql` with `db/queries/campaign_calendar.sql`, `calendar.go` and `ical.go` for 15e, `00099_journeys.sql` with `db/queries/journeys.sql`, `journeys.go` and `journeys_run.go` for 15f (worker `campaign_journeys` in `cmd/worker/campaign_jobs.go`), `00100_campaign_discount.sql` (`content.campaigns.discount_id`, `ON DELETE RESTRICT`) for 15h with `withCode` in `emails.go`, the bot in `internal/aiwrite/campaign.go`.
+- Routes: `GET /v1/campaigns?q=`, `GET /v1/campaigns/{id}` (view); `POST /v1/campaigns`, `PUT /v1/campaigns/{id}` (the body takes `discount_id`, "" for none), `DELETE /v1/campaigns/{id}?version=N`, `POST /v1/campaigns/{id}/prompt` with `{version, idea}` and `PUT /v1/campaigns/{id}/prompt` (edit; the POST may take up to a minute). People: `GET /v1/campaigns/{id}/people/summary` (view); `GET /v1/campaigns/{id}/people?q=&page=`, `GET .../people/sources`, `POST .../people/lists` with `{kind, ref}`, `POST .../people/file/preview` and `POST .../people/file` (multipart `file`), `DELETE .../people?source=&ref=` and `DELETE .../people/{personId}` (`people.manage`); `GET .../people/export?format=` (`people.manage`, fresh code). Emails: `GET .../emails` and `POST .../emails/preview` (view); `POST .../emails`, `PUT` and `DELETE .../emails/{emailId}`, `POST .../emails/test` (edit); `POST .../emails/{emailId}/send` with `{send_at}` or nothing, `.../call-back`, `.../stop` (`campaigns.send`); `GET .../emails/{emailId}/log?page=` (`people.manage`). Calendar: `GET /v1/campaigns/calendar?month=`, `GET`, `POST` and `DELETE /v1/campaigns/calendar/link` (view, each member's own); `GET /v1/calendar/<secret>.ics` with no session. Journeys: `GET /v1/campaigns/journeys` and `POST .../journeys/{kind}/preview` (view); `PUT .../journeys/{kind}` with the words and `wait_hours`, `POST .../journeys/{kind}/test` (edit); `POST .../journeys/{kind}/switch` with `{on}` (`campaigns.send`).
+- Screens: `features/campaigns/` (`campaigns-view`, `campaign-sheet`, `campaign-thumb`, `campaign-pieces`, `campaign-prompt`, `campaign-people`, `people-file-dialog`, `people-list-dialog`, `campaign-emails`, `campaign-email-editor`, `email-send-dialog`, `email-log-dialog`, `campaign-calendar`, `calendar-link`, `campaign-journeys`, `campaign-discount`, `campaign-links`), page `app/(dashboard)/campaigns`.
+- Search (15h): campaigns by title or code (kind `campaigns`, `campaigns.view`), and the Calendar and Journeys tabs as cards of the Campaigns page.
+- MCP tools (15h, part Campaigns, `internal/mcp/tools_campaigns.go`): `get_campaigns`, `save_campaign`, `campaign_image_prompt`, `save_campaign_email`, `send_test_campaign_email`, `send_campaign_email`, `save_journey`, `switch_journey`. Stay on the screen on purpose (`how_to_in_mission_control`): people (personal data, `campaign-people`), the download (`campaign-people-download`), the send log, deleting a campaign or an email, the email pictures (`campaigns`, `campaign-emails`, `campaign-journeys`) and the calendar link, a private key (`campaign-calendar`).

@@ -9,12 +9,13 @@ import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
 
 import { type Campaign, type Piece, useSaveCampaign } from "../api/campaigns";
+import { CampaignDiscountField } from "./campaign-discount";
 import { CampaignPieces } from "./campaign-pieces";
 import { CampaignThumb } from "./campaign-thumb";
 
 export const NO_EDIT = "Only owners, admins and editors change campaigns.";
 
-type Draft = { title: string; offer: string; code: string; starts_on: string; ends_on: string; thumb_asset_id: string; pieces: Piece[] };
+type Draft = { title: string; offer: string; code: string; starts_on: string; ends_on: string; thumb_asset_id: string; discount_id: string; pieces: Piece[] };
 
 /** The code the server makes from a title when none is typed (mirrors CodeFrom in the campaigns package). */
 export function codeFrom(title: string): string {
@@ -42,13 +43,13 @@ function Group({ id, label, hint, children }: { id: string; label: string; hint?
 
 function draftOf(c: Campaign | null): Draft {
   return c
-    ? { title: c.title, offer: c.offer, code: c.code, starts_on: c.starts_on ?? "", ends_on: c.ends_on ?? "", thumb_asset_id: c.thumb_asset_id ?? "", pieces: c.pieces }
-    : { title: "", offer: "", code: "", starts_on: "", ends_on: "", thumb_asset_id: "", pieces: [] };
+    ? { title: c.title, offer: c.offer, code: c.code, starts_on: c.starts_on ?? "", ends_on: c.ends_on ?? "", thumb_asset_id: c.thumb_asset_id ?? "", discount_id: c.discount?.id ?? "", pieces: c.pieces }
+    : { title: "", offer: "", code: "", starts_on: "", ends_on: "", thumb_asset_id: "", discount_id: "", pieces: [] };
 }
 
 function sameDraft(a: Draft, b: Draft): boolean {
   const ids = (d: Draft) => d.pieces.map((p) => p.product_id).join(",");
-  return a.title === b.title && a.offer === b.offer && a.code === b.code && a.starts_on === b.starts_on && a.ends_on === b.ends_on && a.thumb_asset_id === b.thumb_asset_id && ids(a) === ids(b);
+  return a.title === b.title && a.offer === b.offer && a.code === b.code && a.starts_on === b.starts_on && a.ends_on === b.ends_on && a.thumb_asset_id === b.thumb_asset_id && a.discount_id === b.discount_id && ids(a) === ids(b);
 }
 
 /** The words, days, picture and pieces being typed, the version they save over, and the save itself. */
@@ -98,7 +99,19 @@ export function useCampaignDraft(campaign: Campaign | null) {
 export type CampaignDraft = ReturnType<typeof useCampaignDraft>;
 
 /** Picture first, then title, offer, code, days and pieces: the same fields when a campaign is made and on its own page. */
-export function CampaignFields({ form, savedThumbUrl, locked, editable }: { form: CampaignDraft; savedThumbUrl: string | null; locked: boolean; editable: boolean }) {
+export function CampaignFields({
+  form,
+  savedThumbUrl,
+  savedDiscount = null,
+  locked,
+  editable,
+}: {
+  form: CampaignDraft;
+  savedThumbUrl: string | null;
+  savedDiscount?: Campaign["discount"];
+  locked: boolean;
+  editable: boolean;
+}) {
   const { draft, set, fields } = form;
   return (
     <>
@@ -139,6 +152,7 @@ export function CampaignFields({ form, savedThumbUrl, locked, editable }: { form
       <Group id="campaign-pieces" label="Pieces">
         <CampaignPieces pieces={draft.pieces} disabled={locked} error={fields.product_ids} onChange={(v) => set("pieces", v)} />
       </Group>
+      <CampaignDiscountField value={draft.discount_id} saved={savedDiscount} disabled={locked} error={fields.discount_id} onChange={(v) => set("discount_id", v)} />
     </>
   );
 }

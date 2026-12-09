@@ -189,6 +189,34 @@ func TestSearchDatabase(t *testing.T) {
 		t.Errorf("a viewer who is not a partner found expenses: %+v", hits)
 	}
 
+	// Campaigns (Phase 15h): a misspelt title and a part of the code find it with its state and days, opening its page;
+	// finance (no campaigns.view) finds nothing.
+	var campaign string
+	if err := mc.QueryRow(ctx, `INSERT INTO content.campaigns (title, offer, code, starts_on, ends_on, created_by_name, updated_by_name)
+	  VALUES ($1, '', $2, '2020-01-01', '2020-01-31', 'Test', 'Test') RETURNING id::text`, word+" Saddle Week", "test-"+strings.ToLower(word)).Scan(&campaign); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = mig.Exec(context.Background(), `DELETE FROM content.campaigns WHERE id = $1::uuid`, campaign)
+	})
+	campaignHits := func(role, q string) []search.Hit {
+		for _, g := range svc.Find(ctx, role, q).Groups {
+			if g.Kind == "campaigns" {
+				return g.Hits
+			}
+		}
+		return nil
+	}
+	want := "Ended · 1 Jan 2020 to 31 Jan 2020 · test-" + strings.ToLower(word)
+	for _, q := range []string{misspelt[:len(misspelt)-6] + " sadle wek", "test-" + strings.ToLower(word)} {
+		if h := has(campaignHits("owner", q), campaign); h == nil || h.Href != "/campaigns/"+campaign || h.Subtitle != want {
+			t.Errorf("campaign by %q: %+v", q, h)
+		}
+	}
+	if hits := campaignHits("finance", "test-"+strings.ToLower(word)); len(hits) > 0 {
+		t.Errorf("finance found campaigns: %+v", hits)
+	}
+
 	// Size charts (Phase 4, step 4a): by name, opening the Size charts screen, for every role that sees the catalog.
 	var chart string
 	if err := mc.QueryRow(ctx, `INSERT INTO catalog.size_charts (name, kind, columns, created_by_name, updated_by_name)

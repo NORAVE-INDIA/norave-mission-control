@@ -100,10 +100,41 @@ func setPieces(ctx context.Context, q *dbq.Queries, id string, products []string
 	return nil
 }
 
-// snapshot is a campaign as the audit log keeps it: its words, dates, picture and pieces, never the prompt.
-func snapshot(c clean, names []string) map[string]any {
+// snapshot is a campaign as the audit log keeps it: its words, dates, picture, pieces and discount code, never the
+// prompt.
+func snapshot(c clean, names []string, discount string) map[string]any {
 	return map[string]any{"title": c.title, "offer": c.offer, "campaign_code": c.code, "starts_on": day(c.starts), "ends_on": day(c.ends),
-		"thumbnail": c.thumb, "pieces": names}
+		"thumbnail": c.thumb, "pieces": names, "discount_code": discount}
+}
+
+// checkDiscount makes sure a newly picked code is in Discounts and works, and answers it.
+func checkDiscount(ctx context.Context, q *dbq.Queries, id string) (string, error) {
+	r, err := q.DiscountForCampaign(ctx, id)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return "", invalid(map[string]string{"discount_id": "That code is not in Discounts. Choose another."})
+	case err != nil:
+		return "", err
+	case r.Off:
+		return "", invalid(map[string]string{"discount_id": "That code is switched off. Switch it on in Discounts, or choose another."})
+	case r.Ended:
+		return "", invalid(map[string]string{"discount_id": "That code has ended. Choose another."})
+	case r.Batch:
+		return "", invalid(map[string]string{"discount_id": "That is a batch of one-off codes. Choose a code everyone can use."})
+	}
+	return r.Code, nil
+}
+
+// discountName is a code's words for the audit log, "" for none.
+func discountName(ctx context.Context, q *dbq.Queries, id *string) (string, error) {
+	if id == nil {
+		return "", nil
+	}
+	r, err := q.DiscountForCampaign(ctx, *id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return r.Code, err
 }
 
 // Create makes a campaign. A code left empty is made from the title.
@@ -141,8 +172,14 @@ func (s *Service) Create(ctx context.Context, a Actor, in Input) (Campaign, erro
 		if err != nil {
 			return err
 		}
+		discount := ""
+		if c.discount != nil {
+			if discount, err = checkDiscount(ctx, q, *c.discount); err != nil {
+				return err
+			}
+		}
 		if id, err = q.InsertCampaign(ctx, dbq.InsertCampaignParams{Title: c.title, Offer: c.offer, Code: c.code, StartsOn: c.starts,
-			EndsOn: c.ends, ThumbAssetID: c.thumb, ByName: a.Name}); err != nil {
+			EndsOn: c.ends, ThumbAssetID: c.thumb, DiscountID: c.discount, ByName: a.Name}); err != nil {
 			return fmt.Errorf("save campaign: %w", err)
 		}
 		if err := setPieces(ctx, q, id, c.products); err != nil {
@@ -153,7 +190,7 @@ func (s *Service) Create(ctx context.Context, a Actor, in Input) (Campaign, erro
 				return mediaProblem(err)
 			}
 		}
-		return record(ctx, q, a, audit.ActionCampaignCreated, id, nil, snapshot(c, names))
+		return record(ctx, q, a, audit.ActionCampaignCreated, id, nil, snapshot(c, names, discount))
 	})
 	if err != nil {
 		return Campaign{}, err
@@ -223,7 +260,8 @@ func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Cam
 		for i, p := range oldPieces {
 			oldIDs[i], oldNames[i] = p.ProductID, p.Name
 		}
-		before := clean{title: cur.Title, offer: cur.Offer, code: cur.Code, starts: cur.StartsOn, ends: cur.EndsOn, thumb: cur.ThumbAssetID, products: oldIDs}
+		before := clean{title: cur.Title, offer: cur.Offer, code: cur.Code, starts: cur.StartsOn, ends: cur.EndsOn, thumb: cur.ThumbAssetID,
+			discount: cur.DiscountID, products: oldIDs}
 		samePieces := slices.Equal(oldIDs, c.products)
 		if same(before, c) && samePieces {
 			return nil
@@ -242,6 +280,20 @@ func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Cam
 				return err
 			}
 		}
+		oldDiscount, err := discountName(ctx, q, cur.DiscountID)
+		if err != nil {
+			return err
+		}
+		// Only a newly picked code is checked: one switched off since it was picked stays, shown as off.
+		discount := oldDiscount
+		if text(c.discount) != text(cur.DiscountID) {
+			discount = ""
+			if c.discount != nil {
+				if discount, err = checkDiscount(ctx, q, *c.discount); err != nil {
+					return err
+				}
+			}
+		}
 		names := oldNames
 		if !samePieces {
 			if names, err = pieceNames(ctx, q, c.products); err != nil {
@@ -252,7 +304,7 @@ func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Cam
 			}
 		}
 		if err := q.UpdateCampaign(ctx, dbq.UpdateCampaignParams{Title: c.title, Offer: c.offer, Code: c.code, StartsOn: c.starts, EndsOn: c.ends,
-			ThumbAssetID: c.thumb, ByName: a.Name, ID: id}); err != nil {
+			ThumbAssetID: c.thumb, DiscountID: c.discount, ByName: a.Name, ID: id}); err != nil {
 			return fmt.Errorf("save campaign: %w", err)
 		}
 		if newThumb && cur.ThumbAssetID != nil {
@@ -265,7 +317,7 @@ func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Cam
 				return mediaProblem(err)
 			}
 		}
-		return record(ctx, q, a, audit.ActionCampaignUpdated, id, snapshot(before, oldNames), snapshot(c, names))
+		return record(ctx, q, a, audit.ActionCampaignUpdated, id, snapshot(before, oldNames, oldDiscount), snapshot(c, names, discount))
 	})
 	if err != nil {
 		return Campaign{}, err
@@ -277,7 +329,7 @@ func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Cam
 // same says the words, dates and picture are unchanged (the pieces are compared apart).
 func same(a, b clean) bool {
 	return a.title == b.title && a.offer == b.offer && a.code == b.code && text(day(a.starts)) == text(day(b.starts)) &&
-		text(day(a.ends)) == text(day(b.ends)) && text(a.thumb) == text(b.thumb)
+		text(day(a.ends)) == text(day(b.ends)) && text(a.thumb) == text(b.thumb) && text(a.discount) == text(b.discount)
 }
 
 // Delete removes a campaign (soft) and frees its thumbnail and its code.

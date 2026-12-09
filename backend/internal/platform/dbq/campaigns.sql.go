@@ -492,6 +492,33 @@ func (q *Queries) DeleteCampaignProducts(ctx context.Context, campaignID string)
 	return err
 }
 
+const discountForCampaign = `-- name: DiscountForCampaign :one
+SELECT code, (NOT active)::boolean AS off, (ends_at IS NOT NULL AND ends_at <= now())::boolean AS ended,
+       (batch_size IS NOT NULL)::boolean AS batch
+  FROM catalog.discount_codes WHERE id = $1 FOR SHARE
+`
+
+type DiscountForCampaignRow struct {
+	Code  string `json:"code"`
+	Off   bool   `json:"off"`
+	Ended bool   `json:"ended"`
+	Batch bool   `json:"batch"`
+}
+
+// A redeem code a campaign may name: its code, whether it is switched off or has ended, and whether it is a batch
+// offer (its own text is never a code a shopper can type). FOR SHARE holds a switch off until the campaign is saved.
+func (q *Queries) DiscountForCampaign(ctx context.Context, id string) (DiscountForCampaignRow, error) {
+	row := q.db.QueryRow(ctx, discountForCampaign, id)
+	var i DiscountForCampaignRow
+	err := row.Scan(
+		&i.Code,
+		&i.Off,
+		&i.Ended,
+		&i.Batch,
+	)
+	return i, err
+}
+
 const dropKnownDuplicates = `-- name: DropKnownDuplicates :execrows
 
 DELETE FROM content.campaign_people p USING commerce.customers c
@@ -516,29 +543,37 @@ const getCampaign = `-- name: GetCampaign :one
 SELECT c.id, c.title, c.offer, c.code, c.starts_on, c.ends_on, c.thumb_asset_id, c.image_prompt, c.version,
        c.created_at, c.created_by_name, c.updated_at, c.updated_by_name,
        a.variants AS thumb_variants, a.alt_text AS thumb_alt,
-       EXISTS (SELECT 1 FROM content.campaign_emails e WHERE e.campaign_id = c.id AND e.state = 'scheduled')::boolean AS has_scheduled
+       EXISTS (SELECT 1 FROM content.campaign_emails e WHERE e.campaign_id = c.id AND e.state = 'scheduled')::boolean AS has_scheduled,
+       -- The discount (15h): its code and whether a shopper can use it now; emails carry it only then.
+       c.discount_id, d.code AS discount_code, d.active AS discount_active, d.starts_at AS discount_starts_at, d.ends_at AS discount_ends_at
   FROM content.campaigns c
   LEFT JOIN catalog.media_assets a ON a.id = c.thumb_asset_id AND a.deleted_at IS NULL
+  LEFT JOIN catalog.discount_codes d ON d.id = c.discount_id
  WHERE c.id = $1 AND c.deleted_at IS NULL
 `
 
 type GetCampaignRow struct {
-	ID            string      `json:"id"`
-	Title         string      `json:"title"`
-	Offer         string      `json:"offer"`
-	Code          string      `json:"code"`
-	StartsOn      pgtype.Date `json:"starts_on"`
-	EndsOn        pgtype.Date `json:"ends_on"`
-	ThumbAssetID  *string     `json:"thumb_asset_id"`
-	ImagePrompt   string      `json:"image_prompt"`
-	Version       int32       `json:"version"`
-	CreatedAt     time.Time   `json:"created_at"`
-	CreatedByName string      `json:"created_by_name"`
-	UpdatedAt     time.Time   `json:"updated_at"`
-	UpdatedByName string      `json:"updated_by_name"`
-	ThumbVariants []byte      `json:"thumb_variants"`
-	ThumbAlt      *string     `json:"thumb_alt"`
-	HasScheduled  bool        `json:"has_scheduled"`
+	ID               string      `json:"id"`
+	Title            string      `json:"title"`
+	Offer            string      `json:"offer"`
+	Code             string      `json:"code"`
+	StartsOn         pgtype.Date `json:"starts_on"`
+	EndsOn           pgtype.Date `json:"ends_on"`
+	ThumbAssetID     *string     `json:"thumb_asset_id"`
+	ImagePrompt      string      `json:"image_prompt"`
+	Version          int32       `json:"version"`
+	CreatedAt        time.Time   `json:"created_at"`
+	CreatedByName    string      `json:"created_by_name"`
+	UpdatedAt        time.Time   `json:"updated_at"`
+	UpdatedByName    string      `json:"updated_by_name"`
+	ThumbVariants    []byte      `json:"thumb_variants"`
+	ThumbAlt         *string     `json:"thumb_alt"`
+	HasScheduled     bool        `json:"has_scheduled"`
+	DiscountID       *string     `json:"discount_id"`
+	DiscountCode     *string     `json:"discount_code"`
+	DiscountActive   *bool       `json:"discount_active"`
+	DiscountStartsAt *time.Time  `json:"discount_starts_at"`
+	DiscountEndsAt   *time.Time  `json:"discount_ends_at"`
 }
 
 func (q *Queries) GetCampaign(ctx context.Context, id string) (GetCampaignRow, error) {
@@ -561,14 +596,19 @@ func (q *Queries) GetCampaign(ctx context.Context, id string) (GetCampaignRow, e
 		&i.ThumbVariants,
 		&i.ThumbAlt,
 		&i.HasScheduled,
+		&i.DiscountID,
+		&i.DiscountCode,
+		&i.DiscountActive,
+		&i.DiscountStartsAt,
+		&i.DiscountEndsAt,
 	)
 	return i, err
 }
 
 const insertCampaign = `-- name: InsertCampaign :one
-INSERT INTO content.campaigns (title, offer, code, starts_on, ends_on, thumb_asset_id, created_by_name, updated_by_name)
+INSERT INTO content.campaigns (title, offer, code, starts_on, ends_on, thumb_asset_id, discount_id, created_by_name, updated_by_name)
 VALUES ($1, $2, $3, $4, $5, $6,
-        $7, $7)
+        $7, $8, $8)
 RETURNING id
 `
 
@@ -579,6 +619,7 @@ type InsertCampaignParams struct {
 	StartsOn     pgtype.Date `json:"starts_on"`
 	EndsOn       pgtype.Date `json:"ends_on"`
 	ThumbAssetID *string     `json:"thumb_asset_id"`
+	DiscountID   *string     `json:"discount_id"`
 	ByName       string      `json:"by_name"`
 }
 
@@ -590,6 +631,7 @@ func (q *Queries) InsertCampaign(ctx context.Context, arg InsertCampaignParams) 
 		arg.StartsOn,
 		arg.EndsOn,
 		arg.ThumbAssetID,
+		arg.DiscountID,
 		arg.ByName,
 	)
 	var id string
@@ -790,7 +832,7 @@ func (q *Queries) LiveProductNames(ctx context.Context, ids []string) ([]LivePro
 }
 
 const lockCampaign = `-- name: LockCampaign :one
-SELECT id, title, offer, code, starts_on, ends_on, thumb_asset_id, image_prompt, version, deleted_at
+SELECT id, title, offer, code, starts_on, ends_on, thumb_asset_id, image_prompt, version, deleted_at, discount_id
   FROM content.campaigns WHERE id = $1 FOR UPDATE
 `
 
@@ -805,6 +847,7 @@ type LockCampaignRow struct {
 	ImagePrompt  string      `json:"image_prompt"`
 	Version      int32       `json:"version"`
 	DeletedAt    *time.Time  `json:"deleted_at"`
+	DiscountID   *string     `json:"discount_id"`
 }
 
 func (q *Queries) LockCampaign(ctx context.Context, id string) (LockCampaignRow, error) {
@@ -821,6 +864,7 @@ func (q *Queries) LockCampaign(ctx context.Context, id string) (LockCampaignRow,
 		&i.ImagePrompt,
 		&i.Version,
 		&i.DeletedAt,
+		&i.DiscountID,
 	)
 	return i, err
 }
@@ -920,9 +964,9 @@ func (q *Queries) SoftDeleteCampaign(ctx context.Context, arg SoftDeleteCampaign
 const updateCampaign = `-- name: UpdateCampaign :exec
 UPDATE content.campaigns
    SET title = $1, offer = $2, code = $3, starts_on = $4,
-       ends_on = $5, thumb_asset_id = $6, version = version + 1,
-       updated_by_name = $7
- WHERE id = $8
+       ends_on = $5, thumb_asset_id = $6, discount_id = $7, version = version + 1,
+       updated_by_name = $8
+ WHERE id = $9
 `
 
 type UpdateCampaignParams struct {
@@ -932,6 +976,7 @@ type UpdateCampaignParams struct {
 	StartsOn     pgtype.Date `json:"starts_on"`
 	EndsOn       pgtype.Date `json:"ends_on"`
 	ThumbAssetID *string     `json:"thumb_asset_id"`
+	DiscountID   *string     `json:"discount_id"`
 	ByName       string      `json:"by_name"`
 	ID           string      `json:"id"`
 }
@@ -944,6 +989,7 @@ func (q *Queries) UpdateCampaign(ctx context.Context, arg UpdateCampaignParams) 
 		arg.StartsOn,
 		arg.EndsOn,
 		arg.ThumbAssetID,
+		arg.DiscountID,
 		arg.ByName,
 		arg.ID,
 	)

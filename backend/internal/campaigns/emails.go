@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -328,6 +329,12 @@ func (s *Service) SaveEmail(ctx context.Context, a Actor, id, emailID string, in
 		if err != nil {
 			return err
 		}
+		// The button must still fit once the campaign's code is added, or the code would quietly go missing.
+		if d := discountOf(c, s.now()); d != nil && d.Works && clean.ButtonPath != "" {
+			if _, ok := codeOn(clean.ButtonPath, d); !ok {
+				return invalid(map[string]string{"button_path": "With the code " + d.Code + " added, this address is too long. Shorten it."})
+			}
+		}
 		if emailID == "" {
 			n, err := q.CampaignEmailCount(ctx, id)
 			if err != nil {
@@ -478,6 +485,7 @@ func (s *Service) PreviewEmail(ctx context.Context, a Actor, id string, in Email
 	if err != nil {
 		return EmailPreview{}, fmt.Errorf("read campaign: %w", err)
 	}
+	clean.ButtonPath = withCode(clean.ButtonPath, discountOf(c, s.now()))
 	return s.preview(ctx, channelOffers, c.Code, clean, sampleName, thumbPicture(c.ThumbVariants, c.ThumbAlt, c.Title))
 }
 
@@ -498,6 +506,7 @@ func (s *Service) TestEmail(ctx context.Context, a Actor, id string, in EmailInp
 	if err != nil {
 		return TestResult{}, fmt.Errorf("read campaign: %w", err)
 	}
+	clean.ButtonPath = withCode(clean.ButtonPath, discountOf(c, s.now()))
 	return s.sendTest(ctx, a, channelOffers, c.Code, clean, thumbPicture(c.ThumbVariants, c.ThumbAlt, c.Title), audit.EntityCampaign, id, c.Title)
 }
 
@@ -539,4 +548,30 @@ func (s *Service) sendTest(ctx context.Context, a Actor, channel, code string, c
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("Test of a campaign email sent by %s to %s", a.Name, masked), "campaign", title)
 	return TestResult{SentTo: masked}, nil
+}
+
+// withCode adds the campaign's discount to a button's store path (?code=), so a tap puts it in the shopper's bag, but
+// only while the code works; a path that would pass the store's limit stays as it is.
+func withCode(path string, d *Discount) string {
+	if out, ok := codeOn(path, d); ok {
+		return out
+	}
+	return path
+}
+
+// codeOn is the path with the working code added, and whether it fits: false when there is no working code to add or
+// the path would pass the store's limit.
+func codeOn(path string, d *Discount) (string, bool) {
+	if path == "" || d == nil || !d.Works {
+		return path, false
+	}
+	u, err := url.Parse(path)
+	if err != nil {
+		return path, false
+	}
+	q := u.Query()
+	q.Set("code", d.Code)
+	u.RawQuery = q.Encode()
+	out := u.String()
+	return out, utf8.RuneCountInString(out) <= MaxButtonPath
 }

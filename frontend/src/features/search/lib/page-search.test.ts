@@ -71,4 +71,9 @@ describe("searchPages", () => {
     const rows = searchPages("sizes and stock", NAV, all, { path: "/products", parts: [{ id: "stock", title: "Sizes and stock" }] });
     expect(rows.find((r) => r.title === "Products")?.children[0]?.href).toBe("/products#stock");
   });
+
+  it("opens a tab card at its own address", () => {
+    const rows = searchPages("journeys", NAV, all);
+    expect(rows.find((r) => r.title === "Campaigns")?.children[0]?.href).toBe("/campaigns?tab=journeys");
+  });
 });
