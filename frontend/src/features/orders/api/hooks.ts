@@ -19,6 +19,11 @@ export const orderKeys = {
 };
 
 /** How many orders are in each state, for the tabs. */
+
+/** The server gives these routes up to 55 seconds (a refund, many orders, Shiprocket), so the browser waits longer
+ * than its usual 10, never giving up while the work goes on. */
+const LONG = { timeoutMs: 60_000 };
+
 export function useOrderCounts() {
   return useQuery({ queryKey: orderKeys.counts(), queryFn: ({ signal }) => apiGet("/v1/orders/counts", countsSchema, signal) });
 }
@@ -60,7 +65,7 @@ export function useAddBoxPhoto() {
       const form = new FormData();
       form.append("file", photo, "box.jpg");
       // A photo over a slow phone connection needs longer than the usual 10 seconds.
-      return apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/box/photo`, form, doneSchema, { timeoutMs: 60_000 });
+      return apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/box/photo`, form, doneSchema, LONG);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
@@ -94,7 +99,7 @@ export function useBookingStep<B>(step: "book" | "pickup" | "cancel") {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: B }) =>
-      apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/shiprocket/${step}`, body, movedSchema.or(doneSchema), { timeoutMs: 60_000 }),
+      apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/shiprocket/${step}`, body, movedSchema.or(doneSchema), LONG),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
@@ -131,7 +136,7 @@ export function useOrder(id: string | null) {
 export function useCancelOrder() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason: string }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/cancel`, { reason }, cancelledSchema),
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/cancel`, { reason }, cancelledSchema, LONG),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
@@ -140,7 +145,7 @@ export function useCancelOrder() {
 export function usePackMany() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { orders: { id: string; version: number }[]; box: BoxBody }) => apiSend("POST", "/v1/orders/pack-many", body, packManySchema),
+    mutationFn: (body: { orders: { id: string; version: number }[]; box: BoxBody }) => apiSend("POST", "/v1/orders/pack-many", body, packManySchema, LONG),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
@@ -170,7 +175,7 @@ export function useMatchTracking() {
 export function useDispatchMany() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (orders: { id: string; version: number; tracking: string }[]) => apiSend("POST", "/v1/orders/dispatch-many", { orders }, dispatchManySchema),
+    mutationFn: (orders: { id: string; version: number; tracking: string }[]) => apiSend("POST", "/v1/orders/dispatch-many", { orders }, dispatchManySchema, LONG),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
@@ -186,7 +191,7 @@ export function useBookMany() {
       let left: string[] = [];
       let stopped = "";
       while (todo.length > 0) {
-        const round = await apiSend("POST", "/v1/orders/book-many", { orders: todo }, bookManySchema, { timeoutMs: 60_000 });
+        const round = await apiSend("POST", "/v1/orders/book-many", { orders: todo }, bookManySchema, LONG);
         results.push(...round.orders);
         onProgress?.(results.length);
         left = round.left;
@@ -206,7 +211,7 @@ export function useRefundAfterLeft() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, after, reason }: { id: string; after: "came_back" | "lost"; reason: string }) =>
-      apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/refund-after-left`, { after, reason }, cancelledSchema),
+      apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/refund-after-left`, { after, reason }, cancelledSchema, LONG),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
