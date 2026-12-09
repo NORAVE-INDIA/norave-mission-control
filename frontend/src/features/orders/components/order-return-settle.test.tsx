@@ -77,6 +77,13 @@ describe("settling a return", () => {
     expect(screen.getByText("Say why it is sent back, in words the shopper reads.")).toBeInTheDocument();
   });
 
+  it("tells operations when only a refund can settle a piece, instead of a form with nothing to choose", () => {
+    granted = ["orders.fulfil"];
+    render(<ReturnSettlePart order={order()} request={request({ pieces: [piece({ reason: "damaged", new_size: "" })] })} onDone={() => {}} />);
+    expect(screen.queryByRole("button", { name: "Settle" })).toBeNull();
+    expect(screen.getByText(/Only owners and admins settle this request/)).toBeInTheDocument();
+  });
+
   it("tells a viewer who settles, and nothing before every piece is checked in", () => {
     granted = [];
     render(<ReturnSettlePart order={order()} request={request()} onDone={() => {}} />);

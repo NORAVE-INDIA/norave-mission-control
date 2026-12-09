@@ -185,6 +185,10 @@ export function ReturnSettlePart({ order, request, onDone }: { order: OrderDetai
     );
   }
   if (ready) {
+    // A piece only a refund can settle (a damaged piece that came back fine) waits for the people who refund.
+    if (!can("orders.refund") && request.pieces.some((p) => !firstChoice(p, false))) {
+      return <p className="text-sm text-muted-foreground">Only owners and admins settle this request, because a piece of it can only be refunded.</p>;
+    }
     return (
       <>
         <div className="flex flex-wrap gap-2">
