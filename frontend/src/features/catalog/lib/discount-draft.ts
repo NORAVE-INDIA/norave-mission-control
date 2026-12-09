@@ -27,14 +27,19 @@ export function draftOf(c: DiscountCode | null): Draft {
   };
 }
 
-/** What is sent to save a draft: the code in capitals, targets only for chosen products, how many only for a new batch. */
+/** What is sent to save a draft: the code in capitals, targets only for chosen products (with each one's saving on a code with one on each), how many only for a new batch. */
 export function draftBody(draft: Draft, code: DiscountCode | null): DiscountInput & { id?: string } {
   const { batch_size: size, for_person: person, ...rest } = draft;
   return {
     ...rest,
     ...(code ? {} : { batch_size: size }),
     code: draft.code.trim().toUpperCase(),
-    targets: draft.applies_to === "chosen" ? draft.targets.map((t) => ({ product_id: t.product_id, variant_id: t.variant_id })) : [],
+    targets:
+      draft.applies_to === "each"
+        ? draft.targets.map((t) => ({ product_id: t.product_id, variant_id: t.variant_id, kind: t.kind, value: t.value }))
+        : draft.applies_to === "chosen"
+          ? draft.targets.map((t) => ({ product_id: t.product_id, variant_id: t.variant_id }))
+          : [],
     for_customer_id: person?.id ?? "",
     version: code?.version ?? 0,
     id: code?.id,
