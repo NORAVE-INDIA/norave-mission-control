@@ -60,6 +60,12 @@ function Header({ title = "Code by product", description = ABOUT }: { title?: st
   );
 }
 
+/** The saving of the product changed last, which a newly tapped product starts with. */
+function lastOf(targets: DiscountCode["targets"], id: string): Saving {
+  const t = targets.find((x) => x.product_id === id);
+  return t?.kind ? { kind: t.kind, value: t.value ?? 0 } : FIRST_SAVING;
+}
+
 const whoOf = (c: DiscountCode | null): Who => (c?.batch_size ? "batch" : c?.for_person ? "one" : "anyone");
 
 function Board({ code }: { code: DiscountCode | null }) {
@@ -79,8 +85,7 @@ function Board({ code }: { code: DiscountCode | null }) {
   const fields = save.error instanceof ApiError ? (save.error.fields ?? {}) : {};
   const stale = save.error instanceof ApiError && save.error.code === "STALE_VERSION";
   const reset = save.reset;
-  const lastOn = draft.targets.find((t) => t.product_id === lastId);
-  const last: Saving = lastOn?.kind ? { kind: lastOn.kind, value: lastOn.value ?? 0 } : FIRST_SAVING;
+  const last = lastOf(draft.targets, lastId);
 
   // Every price any search on this board has fetched, so a product found earlier keeps its new price in the panel.
   const client = useQueryClient();
@@ -92,9 +97,9 @@ function Board({ code }: { code: DiscountCode | null }) {
   const toggle = useCallback(
     (g: Group) => {
       reset();
-      setDraft((d) => ({ ...d, targets: toggleEach(d.targets, g, last) }));
+      setDraft((d) => ({ ...d, targets: toggleEach(d.targets, g, lastOf(d.targets, lastId)) }));
     },
-    [reset, last.kind, last.value], // eslint-disable-line react-hooks/exhaustive-deps -- last is rebuilt each render from these two
+    [reset, lastId],
   );
   const setOne = useCallback(
     (productId: string, patch: Partial<Saving>) => {
