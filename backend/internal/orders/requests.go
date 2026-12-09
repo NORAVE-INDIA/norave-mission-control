@@ -179,6 +179,9 @@ func (s *Service) SendCancelAlerts(ctx context.Context, sender mail.Sender, from
 			msg := CancelAlertMessage(r, p.FullName, base)
 			msg.From, msg.To = from, p.Email
 			if _, err := sender.Send(ctx, msg); err != nil {
+				if errors.Is(err, mail.ErrNoMailbox) {
+					continue // a test account (qa.invalid): nothing to tell, nothing to warn about
+				}
 				slog.WarnContext(ctx, "Cancel request alert not sent", "order", v(r.Number), "to", p.FullName, "error", err)
 				continue
 			}

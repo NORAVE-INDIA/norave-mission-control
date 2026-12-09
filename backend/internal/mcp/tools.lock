@@ -5,6 +5,7 @@ adjust_stock: mode,product_id,quantity,reason,variant_id
 amazon_check: part
 analytics: view
 answer_complaint: action,id,text
+answer_return: action,id,number
 archive: id,kind,version
 ask_pickup_again: id
 assign_barcode: product_id

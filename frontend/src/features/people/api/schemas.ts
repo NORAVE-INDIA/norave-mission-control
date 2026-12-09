@@ -94,7 +94,7 @@ export const personOrdersSchema = z.object({
   count: z.number().default(0),
   spent_paise: z.number().nullish().transform((v) => v ?? null),
   recent: z
-    .array(z.object({ id: z.string(), number: z.string(), status: z.string(), test: z.boolean().default(false), total_paise: z.number().nullish().transform((v) => v ?? null), paid_at: z.string() }))
+    .array(z.object({ id: z.string(), number: z.string(), status: z.string(), test: z.boolean().default(false), total_paise: z.number().nullish().transform((v) => v ?? null), paid_at: z.string(), return_state: z.string().default(""), return_exchange: z.boolean().default(false) }))
     .default([]),
 });
 export type PersonOrders = z.infer<typeof personOrdersSchema>;

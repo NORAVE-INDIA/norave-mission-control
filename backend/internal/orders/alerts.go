@@ -164,6 +164,9 @@ func (s *Service) SendAlerts(ctx context.Context, sender mail.Sender, from, base
 			msg := AlertMessage(o, p.FullName, auth.Can(p.Role, auth.PermMoneyView), base)
 			msg.From, msg.To = from, p.Email
 			if _, err := sender.Send(ctx, msg); err != nil {
+				if errors.Is(err, mail.ErrNoMailbox) {
+					continue // a test account (qa.invalid): nothing to tell, nothing to warn about
+				}
 				slog.WarnContext(ctx, "Order alert not sent", "order", o.Number, "to", p.FullName, "error", err)
 				continue
 			}

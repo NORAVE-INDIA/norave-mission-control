@@ -91,6 +91,19 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// A shopper asked to return or exchange pieces (5b2): for the people who answer it (owners, admins, operations).
+	{name: "return_asked", perm: auth.PermOrdersFulfil, tab: "/orders", part: "return-request", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsReturnsAsked(ctx, dbq.NewsReturnsAskedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			line := "Return asked on " + r.Number
+			if r.Exchange {
+				line = "Exchange asked on " + r.Number
+			}
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
+		}
+		return out, err
+	}},
 	{name: "ticket_opened", perm: auth.PermSupportView, tab: "/complaints", part: "messages", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsTicketsOpened(ctx, dbq.NewsTicketsOpenedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
@@ -140,11 +153,20 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// A return reached us and nobody checked a piece of it in yet (5b4): quiet, for the people who check it.
+	{name: "return_arrived", perm: auth.PermOrdersFulfil, tab: "/orders", part: "return-request", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsReturnsArrived(ctx, dbq.NewsReturnsArrivedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "A return reached us, " + r.Number, At: r.At})
+		}
+		return out, err
+	}},
 	{name: "pickup_failed", perm: auth.PermOrdersFulfil, tab: "/orders", part: "parcel", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsPickupsFailed(ctx, dbq.NewsPickupsFailedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
 		for _, r := range rows {
-			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "A pickup was not booked, " + r.Number, At: r.At})
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Part: r.Part, Line: "A pickup was not booked, " + r.Number, At: r.At})
 		}
 		return out, err
 	}},
@@ -476,7 +498,10 @@ func (s *Service) Feed(ctx context.Context, p Person) (Feed, error) {
 				return fmt.Errorf("read %s news: %w", k.name, err)
 			}
 			for j := range items {
-				items[j].Kind, items[j].Tab, items[j].Part, items[j].Loud = k.name, k.tab, k.part, k.loud
+				items[j].Kind, items[j].Tab, items[j].Loud = k.name, k.tab, k.loud
+				if items[j].Part == "" { // a kind may place one item elsewhere: a return's failed pickup sits on its return
+					items[j].Part = k.part
+				}
 			}
 			found[i] = items
 			return nil

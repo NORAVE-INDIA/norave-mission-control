@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { emailText, engineText, ordersQuery, paymentText, piecesText, refundToSend, statusText, waited } from "./orders";
+import { emailText, engineText, ordersQuery, paymentText, piecesText, refundToSend, returnRowText, statusText, waited } from "./orders";
 
 describe("order words", () => {
   it("says how the payment went", () => {
@@ -63,5 +63,13 @@ describe("refund to send", () => {
 describe("waited", () => {
   it("counts the wait in days", () => {
     expect([0, 1, 12].map(waited)).toEqual(["today", "yesterday", "12 days ago"]);
+  });
+});
+
+describe("a return on the orders list", () => {
+  it("says where it stands, and when it is back with us", () => {
+    expect(returnRowText("asked", true)).toBe("Asked to exchange");
+    expect(returnRowText("on_its_way", false)).toBe("Return in progress");
+    expect(returnRowText("arrived", false)).toBe("Back with us");
   });
 });

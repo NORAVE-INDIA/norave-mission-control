@@ -25,6 +25,31 @@ WHERE r.requested_at >= sqlc.arg(since)::timestamptz
 ORDER BY r.requested_at DESC
 LIMIT 100;
 
+-- name: NewsReturnsAsked :many
+-- A shopper asked to return or exchange pieces (5b2), whatever became of it, like a request to cancel.
+SELECT rr.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, rr.asked_at::timestamptz AS at,
+       (rr.exchange_order_id IS NOT NULL)::bool AS exchange
+FROM commerce.return_requests rr JOIN commerce.orders o ON o.id = rr.order_id
+WHERE rr.asked_at >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'return_asked' AND s.item_key = rr.id::text)
+ORDER BY rr.asked_at DESC
+LIMIT 100;
+
+-- name: NewsReturnsArrived :many
+-- A return reached us (5b4): the courier says so and nobody has checked a piece of it in yet. Quiet, keyed by the
+-- request; checking one piece settles it.
+SELECT rr.id::text AS item_key, o.id::text AS row_id, (o.number || ', return ' || rr.number)::text AS number, rr.updated_at::timestamptz AS at
+FROM commerce.return_requests rr JOIN commerce.orders o ON o.id = rr.order_id
+WHERE rr.state = 'arrived' AND rr.updated_at >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM ops.return_checks c WHERE c.request_id = rr.id)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'return_arrived' AND s.item_key = rr.id::text)
+ORDER BY rr.updated_at DESC
+LIMIT 100;
+
 -- name: NewsTicketsOpened :many
 -- Help with this order: a new ticket.
 SELECT t.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, o.number::text AS order_number, t.opened_at::timestamptz AS at
@@ -124,17 +149,28 @@ ORDER BY at DESC
 LIMIT 100;
 
 -- name: NewsPickupsFailed :many
--- A pickup Shiprocket did not book (Phase 5a2), until a later ask works. Keyed by the ask, so a failure again after one
--- was seen is news again.
-SELECT (b.order_id::text || '-' || extract(epoch FROM b.pickup_asked_at)::bigint::text)::text AS item_key, o.id::text AS row_id,
-       o.number::text AS number, b.pickup_asked_at::timestamptz AS at
-FROM ops.order_bookings b JOIN commerce.orders o ON o.id = b.order_id
-WHERE b.pickup_error IS NOT NULL AND o.status = 'shipped' AND b.pickup_asked_at >= sqlc.arg(since)::timestamptz
-  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
-  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
-                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'pickup_failed'
-                    AND s.item_key = b.order_id::text || '-' || extract(epoch FROM b.pickup_asked_at)::bigint::text)
-ORDER BY b.pickup_asked_at DESC
+-- A pickup Shiprocket did not book (Phase 5a2), until a later ask works: a parcel's, or a return's (5b3, on the order's
+-- return part, while the request waits for its pickup). Keyed by the ask, so a failure again after one was seen is
+-- news again.
+SELECT x.item_key::text AS item_key, x.row_id::text AS row_id, x.number::text AS number, x.part::text AS part, x.at::timestamptz AS at
+FROM (
+  SELECT b.order_id::text || '-' || extract(epoch FROM b.pickup_asked_at)::bigint::text AS item_key, o.id::text AS row_id,
+         o.number AS number, 'parcel' AS part, b.pickup_asked_at AS at
+  FROM ops.order_bookings b JOIN commerce.orders o ON o.id = b.order_id
+  WHERE b.pickup_error IS NOT NULL AND o.status = 'shipped' AND b.pickup_asked_at >= sqlc.arg(since)::timestamptz
+    AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  UNION ALL
+  SELECT rb.request_id::text || '-' || extract(epoch FROM rb.pickup_asked_at)::bigint::text, o.id::text,
+         o.number || ', return ' || rr.number, 'return-request', rb.pickup_asked_at
+  FROM ops.return_bookings rb
+  JOIN commerce.return_requests rr ON rr.id = rb.request_id
+  JOIN commerce.orders o ON o.id = rb.order_id
+  WHERE rb.pickup_error IS NOT NULL AND rr.state = 'pickup_booked' AND rb.pickup_asked_at >= sqlc.arg(since)::timestamptz
+    AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+) x
+WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'pickup_failed' AND s.item_key = x.item_key)
+ORDER BY x.at DESC
 LIMIT 100;
 
 -- name: NewsParcelsBack :many

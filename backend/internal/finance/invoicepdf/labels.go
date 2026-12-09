@@ -28,9 +28,14 @@ type PieceLabel struct {
 	Maker, MakerAddress string
 	CareName, CarePhone string
 	CareEmail           string
+	// Order is the order the piece belongs to ("NRV-1042"), and Piece n of Pieces its place in it; on the label
+	// printer they print as the order tag under the label, so no sticker is left half blank.
+	Order           string
+	PieceNo, Pieces int
 }
 
-// Sheets the labels print on: six to an A4 sheet with cut marks, or two to a 4 by 6 inch label.
+// Sheets the labels print on: six to an A4 sheet with cut marks, or on a 4 by 6 inch label the piece's label above
+// its order tag, cut apart along the line between them.
 const (
 	SheetA4    = "a4"
 	SheetLabel = "4x6"
@@ -68,7 +73,7 @@ func RenderLabels(labels []PieceLabel, sheet, brand string, test bool) ([]byte, 
 	}
 	size, cols, rows := *gopdf.PageSizeA4, 2, 3
 	if sheet == SheetLabel {
-		size, cols, rows = gopdf.Rect{W: labelW, H: 2 * labelH}, 1, 2
+		size, cols, rows = gopdf.Rect{W: labelW, H: 2 * labelH}, 1, 1
 	}
 	pdf, err := startPDF(size, "Piece labels")
 	if err != nil {
@@ -76,6 +81,9 @@ func RenderLabels(labels []PieceLabel, sheet, brand string, test bool) ([]byte, 
 	}
 	p := &page{pdf: pdf, d: Doc{Seller: Seller{BrandName: brand}}}
 	x0, y0 := (size.W-float64(cols)*labelW)/2, (size.H-float64(rows)*labelH)/2
+	if sheet == SheetLabel {
+		x0, y0 = 0, 0
+	}
 	per := cols * rows
 	for _, l := range labels {
 		if err := p.fits(l); err != nil {
@@ -89,6 +97,9 @@ func RenderLabels(labels []PieceLabel, sheet, brand string, test bool) ([]byte, 
 		}
 		at := i % per
 		p.pieceLabel(x0+float64(at%cols)*labelW, y0+float64(at/cols)*labelH, l, test)
+		if sheet == SheetLabel {
+			p.orderTag(0, labelH, l, test)
+		}
 	}
 	if p.err != nil {
 		return nil, fmt.Errorf("invoicepdf: %w", p.err)
@@ -100,7 +111,8 @@ func RenderLabels(labels []PieceLabel, sheet, brand string, test bool) ([]byte, 
 	return out, nil
 }
 
-// cuts marks where to cut: short marks outside the grid on A4, a light line between the two labels of a 4 by 6.
+// cuts marks where to cut: short marks outside the grid on A4, a light line between the label and its order tag on a
+// 4 by 6.
 func (p *page) cuts(x0, y0 float64, cols, rows int, marks bool) {
 	p.pdf.SetLineWidth(0.4)
 	if !marks {
@@ -199,6 +211,33 @@ func (p *page) pieceLabel(x, y float64, l PieceLabel, test bool) {
 	}
 }
 
+// orderTag draws the order a piece belongs to under its label on a 4 by 6, with the order number as a barcode that
+// Mission Control's search opens, so a packed box and its order are matched at a glance or a scan.
+func (p *page) orderTag(x, y float64, l PieceLabel, test bool) {
+	if l.Order == "" {
+		return
+	}
+	in, w := x+labelPad, labelW-2*labelPad
+	p.diamond(x+labelW/2, y+17, 3)
+	p.font(serif, 10, 4.5, ink)
+	p.spaced(in, y+23, w, p.wordmark(), 4.5, gopdf.Center)
+	if test {
+		p.label(in, y+12, w, "Test", gopdf.Right)
+	}
+	p.hair(in, y+43, w)
+	p.label(in, y+56, w, "Order", gopdf.Center)
+	p.font(serif, 22, 1.5, ink)
+	p.spaced(in, y+66, w, l.Order, 1.5, gopdf.Center)
+	p.barcode(in+(w-barW)/2, y+100, barW, 34, l.Order)
+	p.font(sans, 6.5, 0, muted)
+	what := oneLine(p, joinNonEmpty([]string{l.Product, l.Size}, ", "), w)
+	if l.Pieces > 0 {
+		what = fmt.Sprintf("Piece %d of %d", l.PieceNo, l.Pieces) + " · " + what
+		what = oneLine(p, what, w)
+	}
+	p.text(in, y+146, w, what, gopdf.Center)
+}
+
 // addressMaxLines is how many address lines fit between the maker's name and the foot of the label.
 const addressMaxLines = 5
 
@@ -219,6 +258,11 @@ func (p *page) addressLines(addr string, w float64) (lines []string, ok bool) {
 
 // fits refuses a label that would print a barcode no scanner reads or an address cut short.
 func (p *page) fits(l PieceLabel) error {
+	if l.Order != "" {
+		if code, err := code128.Encode(l.Order); err != nil || barW/float64(code.Bounds().Dx()) < minModule {
+			return &LabelProblem{Product: l.Product, What: "its order number " + l.Order + " does not fit a barcode that scans"}
+		}
+	}
 	if l.Barcode != "" {
 		if _, err := eanBars(l.Barcode); err != nil {
 			return &LabelProblem{Product: l.Product, What: "its barcode " + l.Barcode + " is not a valid EAN-13"}
