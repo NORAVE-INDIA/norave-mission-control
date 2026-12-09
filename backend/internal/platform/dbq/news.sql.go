@@ -1219,15 +1219,25 @@ func (q *Queries) NewsPeopleForgotten(ctx context.Context, arg NewsPeopleForgott
 }
 
 const newsPickupsFailed = `-- name: NewsPickupsFailed :many
-SELECT (b.order_id::text || '-' || extract(epoch FROM b.pickup_asked_at)::bigint::text)::text AS item_key, o.id::text AS row_id,
-       o.number::text AS number, b.pickup_asked_at::timestamptz AS at
-FROM ops.order_bookings b JOIN commerce.orders o ON o.id = b.order_id
-WHERE b.pickup_error IS NOT NULL AND o.status = 'shipped' AND b.pickup_asked_at >= $1::timestamptz
-  AND ($2::bool OR NOT o.is_test)
-  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
-                  WHERE s.staff_id = $3::uuid AND s.kind = 'pickup_failed'
-                    AND s.item_key = b.order_id::text || '-' || extract(epoch FROM b.pickup_asked_at)::bigint::text)
-ORDER BY b.pickup_asked_at DESC
+SELECT x.item_key::text AS item_key, x.row_id::text AS row_id, x.number::text AS number, x.part::text AS part, x.at::timestamptz AS at
+FROM (
+  SELECT b.order_id::text || '-' || extract(epoch FROM b.pickup_asked_at)::bigint::text AS item_key, o.id::text AS row_id,
+         o.number AS number, 'parcel' AS part, b.pickup_asked_at AS at
+  FROM ops.order_bookings b JOIN commerce.orders o ON o.id = b.order_id
+  WHERE b.pickup_error IS NOT NULL AND o.status = 'shipped' AND b.pickup_asked_at >= $1::timestamptz
+    AND ($2::bool OR NOT o.is_test)
+  UNION ALL
+  SELECT rb.request_id::text || '-' || extract(epoch FROM rb.pickup_asked_at)::bigint::text, o.id::text,
+         o.number || ', return ' || rr.number, 'return-request', rb.pickup_asked_at
+  FROM ops.return_bookings rb
+  JOIN commerce.return_requests rr ON rr.id = rb.request_id
+  JOIN commerce.orders o ON o.id = rb.order_id
+  WHERE rb.pickup_error IS NOT NULL AND rr.state = 'pickup_booked' AND rb.pickup_asked_at >= $1::timestamptz
+    AND ($2::bool OR NOT o.is_test)
+) x
+WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'pickup_failed' AND s.item_key = x.item_key)
+ORDER BY x.at DESC
 LIMIT 100
 `
 
@@ -1241,11 +1251,13 @@ type NewsPickupsFailedRow struct {
 	ItemKey string    `json:"item_key"`
 	RowID   string    `json:"row_id"`
 	Number  string    `json:"number"`
+	Part    string    `json:"part"`
 	At      time.Time `json:"at"`
 }
 
-// A pickup Shiprocket did not book (Phase 5a2), until a later ask works. Keyed by the ask, so a failure again after one
-// was seen is news again.
+// A pickup Shiprocket did not book (Phase 5a2), until a later ask works: a parcel's, or a return's (5b3, on the order's
+// return part, while the request waits for its pickup). Keyed by the ask, so a failure again after one was seen is
+// news again.
 func (q *Queries) NewsPickupsFailed(ctx context.Context, arg NewsPickupsFailedParams) ([]NewsPickupsFailedRow, error) {
 	rows, err := q.db.Query(ctx, newsPickupsFailed, arg.Since, arg.WithTest, arg.StaffID)
 	if err != nil {
@@ -1259,6 +1271,7 @@ func (q *Queries) NewsPickupsFailed(ctx context.Context, arg NewsPickupsFailedPa
 			&i.ItemKey,
 			&i.RowID,
 			&i.Number,
+			&i.Part,
 			&i.At,
 		); err != nil {
 			return nil, err

@@ -1256,6 +1256,13 @@ type CommerceReturnRequest struct {
 	ClosedAt        pgtype.Timestamptz `json:"closed_at"`
 	DecidedBy       *string            `json:"decided_by"`
 	DecidedAt       pgtype.Timestamptz `json:"decided_at"`
+	PickupCourier   *string            `json:"pickup_courier"`
+	PickupAwb       *string            `json:"pickup_awb"`
+	PickupOn        pgtype.Date        `json:"pickup_on"`
+	PickupBookedAt  pgtype.Timestamptz `json:"pickup_booked_at"`
+	PickupStep      *string            `json:"pickup_step"`
+	PickupScanAt    pgtype.Timestamptz `json:"pickup_scan_at"`
+	PickupCheckedAt pgtype.Timestamptz `json:"pickup_checked_at"`
 }
 
 type CommerceSavedPiece struct {
@@ -2076,6 +2083,23 @@ type OpsParcelReturn struct {
 	SettledAt     *time.Time `json:"settled_at"`
 	SettledHow    *string    `json:"settled_how"`
 	SettledByName *string    `json:"settled_by_name"`
+}
+
+type OpsReturnBooking struct {
+	RequestID     string      `json:"request_id"`
+	OrderID       string      `json:"order_id"`
+	ClaimedAt     *time.Time  `json:"claimed_at"`
+	SrOrderID     *int64      `json:"sr_order_id"`
+	SrShipmentID  *int64      `json:"sr_shipment_id"`
+	CourierName   *string     `json:"courier_name"`
+	Awb           *string     `json:"awb"`
+	PickupOn      pgtype.Date `json:"pickup_on"`
+	PickupError   *string     `json:"pickup_error"`
+	PickupAskedAt *time.Time  `json:"pickup_asked_at"`
+	BookedBy      *string     `json:"booked_by"`
+	BookedByName  string      `json:"booked_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
 }
 
 type OpsTicketAlert struct {

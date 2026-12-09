@@ -3,7 +3,8 @@
 
 -- name: OrderReturnRequests :many
 -- Every request on one order, the newest first, with who answered by name and how many photos came with it.
-SELECT rr.number, rr.state, rr.refuse_reason, rr.asked_at, rr.closed_at, rr.decided_at,
+SELECT rr.id::text AS request_id, rr.number, rr.state, rr.refuse_reason, rr.asked_at, rr.closed_at, rr.decided_at,
+       rr.pickup_courier, rr.pickup_awb, rr.pickup_on,
        COALESCE(u.full_name, '')::text AS decided_by_name, rr.decided_by,
        (rr.exchange_order_id IS NOT NULL)::bool AS exchange,
        (SELECT count(*) FROM commerce.return_photos p WHERE p.request_id = rr.id)::int AS photos

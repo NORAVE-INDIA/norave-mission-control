@@ -358,7 +358,14 @@ CREATE TABLE commerce.return_requests (
   updated_at timestamp with time zone,
   closed_at timestamp with time zone,
   decided_by text,
-  decided_at timestamp with time zone
+  decided_at timestamp with time zone,
+  pickup_courier text,
+  pickup_awb text,
+  pickup_on date,
+  pickup_booked_at timestamp with time zone,
+  pickup_step text,
+  pickup_scan_at timestamp with time zone,
+  pickup_checked_at timestamp with time zone
 );
 
 CREATE TABLE commerce.saved_pieces (

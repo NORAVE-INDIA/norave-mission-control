@@ -157,7 +157,7 @@ var kinds = []kind{
 		rows, err := q.NewsPickupsFailed(ctx, dbq.NewsPickupsFailedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
 		for _, r := range rows {
-			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "A pickup was not booked, " + r.Number, At: r.At})
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Part: r.Part, Line: "A pickup was not booked, " + r.Number, At: r.At})
 		}
 		return out, err
 	}},
@@ -489,7 +489,10 @@ func (s *Service) Feed(ctx context.Context, p Person) (Feed, error) {
 				return fmt.Errorf("read %s news: %w", k.name, err)
 			}
 			for j := range items {
-				items[j].Kind, items[j].Tab, items[j].Part, items[j].Loud = k.name, k.tab, k.part, k.loud
+				items[j].Kind, items[j].Tab, items[j].Loud = k.name, k.tab, k.loud
+				if items[j].Part == "" { // a kind may place one item elsewhere: a return's failed pickup sits on its return
+					items[j].Part = k.part
+				}
 			}
 			found[i] = items
 			return nil

@@ -233,6 +233,11 @@ export const orderDetailSchema = z.object({
         pieces: z.array(
           z.object({ name: z.string(), size: text, colour: text, quantity: z.number(), reason: z.enum(["damaged", "wrong", "size"]), new_size: text }),
         ),
+        // The pickup once one is booked or being booked (5b3): what the store keeps, and the Shiprocket booking.
+        pickup: z
+          .object({ courier: text, tracking: text, pickup_on: text, pickup_error: text, shiprocket: z.boolean(), by: text, busy: z.boolean() })
+          .nullish()
+          .transform((v) => v ?? null),
       }),
     )
     .nullish()
@@ -326,3 +331,6 @@ export const courierChoiceSchema = z.object({
   refused: z.string().default(""),
 });
 export type CourierChoice = z.infer<typeof courierChoiceSchema>;
+
+/** What a return pickup came to (5b3): the courier, its tracking number, the day and why the pickup was not booked. */
+export const returnPickupSchema = z.object({ courier: z.string(), tracking: z.string(), pickup_on: z.string(), pickup_error: z.string() });

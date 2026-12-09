@@ -82,6 +82,7 @@ const EMAIL_KINDS: Record<string, string> = {
   ticket_closed: "Help closed email",
   return_refused: "Return or exchange not accepted email",
   return_asked: "Return or exchange received email",
+  return_pickup: "Return pickup booked email",
 };
 
 /** Real orders refunded in the last 7 days (D1): no tab, the dashboard's Refunds tile opens it. */

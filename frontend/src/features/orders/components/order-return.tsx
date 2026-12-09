@@ -16,6 +16,7 @@ import { formatStamp } from "@/lib/format";
 import { useAnswerReturn } from "../api/hooks";
 import type { OrderDetail } from "../api/schemas";
 import { type Done, type Errors, errorsOf } from "./order-parts";
+import { ReturnPickupPart } from "./order-return-pickup";
 
 /** Returns and exchanges (5b2): what the shopper asked on a delivered order, and how the team answers it. */
 
@@ -41,13 +42,13 @@ export function returnStateText(r: Request): string {
     case "asked":
       return r.exchange ? "Waiting for an answer. The new size is held for the shopper until this is settled." : "Waiting for an answer.";
     case "approved":
-      return `Approved${by}${when}. The shopper sees it approved on their order page.`;
+      return `Approved${by}${when}. The pickup is next: the shopper sees it approved on their order page.`;
     case "refused":
       return `Not accepted${by}${when}${r.refuse_reason ? `: ${r.refuse_reason}` : "."}`;
     case "called_off":
       return "Called off by the shopper.";
     case "pickup_booked":
-      return "The pickup is booked.";
+      return "The pickup is booked. The shopper can no longer call it off.";
     case "on_its_way":
       return "On its way back to us.";
     case "arrived":
@@ -176,6 +177,7 @@ export function ReturnPart({ order, onDone }: { order: OrderDetail; onDone: Done
             </ul>
             <ReturnPhotos order={order} request={open} />
             <p className="text-sm text-muted-foreground">{returnStateText(open)}</p>
+            <ReturnPickupPart order={order} request={open} onDone={onDone} />
             {open.state === "asked" || open.state === "approved" ? (
               can("orders.fulfil") ? (
                 <div className="flex flex-wrap gap-2">
@@ -188,9 +190,9 @@ export function ReturnPart({ order, onDone }: { order: OrderDetail; onDone: Done
                     Refuse
                   </Button>
                 </div>
-              ) : (
+              ) : open.state === "asked" ? (
                 <p className="text-sm text-muted-foreground">Only owners, admins and operations answer a return or exchange.</p>
-              )
+              ) : null
             ) : null}
             {problem ? (
               <p role="alert" className="text-sm text-danger">

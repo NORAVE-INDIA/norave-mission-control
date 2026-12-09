@@ -49,6 +49,17 @@ type ReturnRequest struct {
 	// Photos is how many photos came with it; GET .../returns/{number}/photos/{n} shows each.
 	Photos int32         `json:"photos"`
 	Pieces []ReturnPiece `json:"pieces"`
+	// Pickup is the return's pickup once one is booked or being booked (5b3), nil before.
+	Pickup *ReturnPickupView `json:"pickup"`
+}
+
+// ReturnPickupView is a return's pickup on its order: what the store keeps (the courier, its tracking number and the
+// day it comes) and, when it was booked with Shiprocket, whether the pickup itself was booked and who booked it.
+type ReturnPickupView struct {
+	ReturnPickup
+	Shiprocket bool   `json:"shiprocket"`
+	By         string `json:"by"`
+	Busy       bool   `json:"busy"` // someone is booking it now
 }
 
 // ReturnPiece is one piece of a request: the piece as bought, how many, why, and the size asked for.
@@ -76,6 +87,10 @@ func (s *Service) returns(ctx context.Context, d *Detail) error {
 	if err != nil {
 		return fmt.Errorf("order return pieces: %w", err)
 	}
+	bookings, err := s.q.OrderReturnBookings(ctx, d.ID)
+	if err != nil {
+		return fmt.Errorf("order return bookings: %w", err)
+	}
 	for _, r := range rows {
 		req := ReturnRequest{Number: v(r.Number), State: v(r.State), Exchange: r.Exchange, RefuseReason: v(r.RefuseReason),
 			AskedAt: at(r.AskedAt), ClosedAt: atOrNil(r.ClosedAt), DecidedAt: atOrNil(r.DecidedAt),
@@ -86,6 +101,7 @@ func (s *Service) returns(ctx context.Context, d *Detail) error {
 					Quantity: v(p.Quantity), Reason: v(p.Reason), NewSize: v(p.NewSize)})
 			}
 		}
+		req.Pickup = pickupView(r, bookings)
 		d.Returns = append(d.Returns, req)
 	}
 	return nil
@@ -185,4 +201,38 @@ func (s *Service) AnswerReturn(ctx context.Context, a Actor, id, number string, 
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("Return %s on %s %s by %s", number, v(o.Number), state, a.Name))
 	return Answered{State: state}, nil
+}
+
+// pickupView is a request's pickup: the store's when it has one, else a Shiprocket booking the store has not heard of
+// yet (it stopped half way and is booked again to finish), nil when there is neither.
+func pickupView(r dbq.OrderReturnRequestsRow, bookings []dbq.OrderReturnBookingsRow) *ReturnPickupView {
+	var out *ReturnPickupView
+	for _, b := range bookings {
+		if b.RequestID != r.RequestID {
+			continue
+		}
+		busy := b.ClaimedAt != nil && time.Since(*b.ClaimedAt) < 2*time.Minute
+		if b.SrShipmentID == nil && !busy {
+			break // refused before Shiprocket got anything
+		}
+		out = &ReturnPickupView{ReturnPickup: ReturnPickup{Courier: v(b.CourierName), Tracking: v(b.Awb), PickupError: v(b.PickupError)},
+			Shiprocket: true, By: b.BookedByName, Busy: busy}
+		if b.PickupOn.Valid {
+			out.PickupOn = b.PickupOn.Time.Format(time.DateOnly)
+		}
+	}
+	if r.PickupAwb == nil {
+		return out
+	}
+	if out == nil || !strings.EqualFold(out.Tracking, *r.PickupAwb) {
+		out = &ReturnPickupView{} // booked by hand: the store's words only
+	}
+	out.Courier, out.Tracking = v(r.PickupCourier), *r.PickupAwb
+	if r.PickupOn.Valid {
+		out.PickupOn = r.PickupOn.Time.Format(time.DateOnly)
+	}
+	if v(r.State) != "pickup_booked" {
+		out.PickupError = "" // collected: a failed ask no longer matters
+	}
+	return out
 }

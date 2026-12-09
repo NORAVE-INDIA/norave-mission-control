@@ -165,6 +165,17 @@
     "routes": ["GET /orders/{id}/returns/{number}/photos/{n}"]
   },
   {
+    "id": "return_pickup",
+    "title": "Book the pickup of an approved return or exchange",
+    "keywords": ["return pickup", "exchange pickup", "reverse pickup", "book return", "return tracking", "pickup booked by hand"],
+    "why": "Booking a return pickup charges the Shiprocket wallet and emails the shopper, so it is done on the order's screen until its own tool arrives.",
+    "perms": ["orders.fulfil"],
+    "fresh_code": false,
+    "page": "/orders",
+    "steps": ["Open Orders, Return requests, and open the order.", "On an approved request, choose Book the return pickup: Shiprocket picks the courier and the shopper is emailed the day and tracking number.", "Booked it yourself? Choose Booked by hand and type the courier and tracking number.", "If the pickup was not booked, choose Ask for the pickup again."],
+    "routes": ["POST /orders/{id}/returns/{number}/pickup", "POST /orders/{id}/returns/{number}/pickup/by-hand", "POST /orders/{id}/returns/{number}/pickup/again"]
+  },
+  {
     "id": "visiting_card",
     "title": "Make a visiting card",
     "keywords": ["visiting card", "business card"],

@@ -400,6 +400,31 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.AnswerReturn(ctx, actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "number"), in)
 		reply(w, r, out, err)
 	})
+	// The return pickup (5b3): booked with Shiprocket, typed when booked by hand, and asked for again.
+	fulfil.Post("/orders/{id}/returns/{number}/pickup", func(w http.ResponseWriter, r *http.Request) {
+		// Up to five calls to Shiprocket and the store, each with its own 10 second limit.
+		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+		defer cancel()
+		out, err := s.BookReturnPickup(ctx, actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "number"))
+		reply(w, r, out, err)
+	})
+	fulfil.Post("/orders/{id}/returns/{number}/pickup/by-hand", func(w http.ResponseWriter, r *http.Request) {
+		var in ReturnPickupInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.ReturnPickupByHand(ctx, actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "number"), in)
+		reply(w, r, out, err)
+	})
+	fulfil.Post("/orders/{id}/returns/{number}/pickup/again", func(w http.ResponseWriter, r *http.Request) {
+		// Up to five calls to Shiprocket and the store, each with its own 10 second limit.
+		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+		defer cancel()
+		out, err := s.AskReturnPickupAgain(ctx, actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "number"))
+		reply(w, r, out, err)
+	})
 	view.With(auth.Require(auth.PermOrdersViewContact)).Get("/orders/{id}/returns/{number}/photos/{n}", func(w http.ResponseWriter, r *http.Request) {
 		n, err := strconv.Atoi(chi.URLParam(r, "n"))
 		if err != nil {
@@ -648,7 +673,8 @@ func IsLongRoute(r *http.Request) bool {
 		if rest, ok := strings.CutPrefix(r.URL.Path, p); ok {
 			id, tail, _ := strings.Cut(rest, "/")
 			// Shiprocket's booking calls wait on Shiprocket several times over (5a2).
-			ship := tail == "shiprocket/book" || tail == "shiprocket/pickup" || tail == "shiprocket/cancel"
+			ship := tail == "shiprocket/book" || tail == "shiprocket/pickup" || tail == "shiprocket/cancel" ||
+				(strings.HasPrefix(tail, "returns/") && (strings.HasSuffix(tail, "/pickup") || strings.HasSuffix(tail, "/pickup/again"))) // 5b3
 			return id != "" && (p == "/v1/orders/" && (tail == "cancel" || tail == "refund-after-left" || ship) || p == "/v1/batches/" && tail == "refund-orders")
 		}
 	}

@@ -86,7 +86,8 @@ func (q *Queries) OrderReturnPieces(ctx context.Context, orderID string) ([]Orde
 
 const orderReturnRequests = `-- name: OrderReturnRequests :many
 
-SELECT rr.number, rr.state, rr.refuse_reason, rr.asked_at, rr.closed_at, rr.decided_at,
+SELECT rr.id::text AS request_id, rr.number, rr.state, rr.refuse_reason, rr.asked_at, rr.closed_at, rr.decided_at,
+       rr.pickup_courier, rr.pickup_awb, rr.pickup_on,
        COALESCE(u.full_name, '')::text AS decided_by_name, rr.decided_by,
        (rr.exchange_order_id IS NOT NULL)::bool AS exchange,
        (SELECT count(*) FROM commerce.return_photos p WHERE p.request_id = rr.id)::int AS photos
@@ -97,12 +98,16 @@ ORDER BY rr.asked_at DESC
 `
 
 type OrderReturnRequestsRow struct {
+	RequestID     string             `json:"request_id"`
 	Number        *string            `json:"number"`
 	State         *string            `json:"state"`
 	RefuseReason  *string            `json:"refuse_reason"`
 	AskedAt       pgtype.Timestamptz `json:"asked_at"`
 	ClosedAt      pgtype.Timestamptz `json:"closed_at"`
 	DecidedAt     pgtype.Timestamptz `json:"decided_at"`
+	PickupCourier *string            `json:"pickup_courier"`
+	PickupAwb     *string            `json:"pickup_awb"`
+	PickupOn      pgtype.Date        `json:"pickup_on"`
 	DecidedByName string             `json:"decided_by_name"`
 	DecidedBy     *string            `json:"decided_by"`
 	Exchange      bool               `json:"exchange"`
@@ -122,12 +127,16 @@ func (q *Queries) OrderReturnRequests(ctx context.Context, orderID string) ([]Or
 	for rows.Next() {
 		var i OrderReturnRequestsRow
 		if err := rows.Scan(
+			&i.RequestID,
 			&i.Number,
 			&i.State,
 			&i.RefuseReason,
 			&i.AskedAt,
 			&i.ClosedAt,
 			&i.DecidedAt,
+			&i.PickupCourier,
+			&i.PickupAwb,
+			&i.PickupOn,
 			&i.DecidedByName,
 			&i.DecidedBy,
 			&i.Exchange,
