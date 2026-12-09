@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { DownloadFormat } from "@/components/shared/download-menu";
+import { newsKeys } from "@/features/news/api/hooks";
 import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
 import { answeredSchema, bookManySchema, type BookManyResult, cancelledSchema, courierChoiceSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, trackingMatchSchema } from "./schemas";
@@ -86,7 +87,11 @@ export function useAnswerReturn() {
   return useMutation({
     mutationFn: ({ id, number, body }: { id: string; number: string; body: { action: "approve" | "refuse"; reason?: string } }) =>
       apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/returns/${encodeURIComponent(number)}`, body, answeredSchema),
-    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+    // An answered request leaves the Blinking Dot, so the news list is asked again too.
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: orderKeys.all });
+      void qc.invalidateQueries({ queryKey: newsKeys.all });
+    },
   });
 }
 
