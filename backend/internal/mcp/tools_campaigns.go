@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
@@ -79,6 +80,7 @@ type campaignJourney struct {
 	Who       string         `json:"who"`
 	On        bool           `json:"on"`
 	WaitHours int            `json:"wait_hours"`
+	WaitDays  bool           `json:"wait_days"`
 	Words     map[string]any `json:"words"`
 }
 
@@ -464,14 +466,7 @@ var saveJourneyCard = Card{
 		if err != nil {
 			return "", err
 		}
-		out := "Change the " + j.Title + " journey's email."
-		if h, ok := intArg(args, "wait_hours"); ok {
-			out = fmt.Sprintf("Change the %s journey: it waits %d hours.", j.Title, h)
-		}
-		if j.On {
-			return out + " It is on, so shoppers get the new version from now.", nil
-		}
-		return out + " It is off, so nobody gets it until it is turned on.", nil
+		return journeyChangeWords(j, args), nil
 	},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
 		j, err := oneJourney(ctx, s, argString(args, "kind"))
@@ -516,4 +511,31 @@ var switchJourneyCard = Card{
 		on, _ := args["on"].(bool)
 		return s.call(ctx, http.MethodPost, "/campaigns/journeys/"+url.PathEscape(j.Kind)+"/switch", nil, map[string]any{"on": on})
 	},
+}
+
+// journeyChangeWords is the save_journey preview: every part the app sent (the words, the wait, in days for a journey
+// that counts in days), and whether shoppers get it at once.
+func journeyChangeWords(j campaignJourney, args map[string]any) string {
+	var parts []string
+	for _, k := range emailWordKeys {
+		if _, ok := args[k]; ok {
+			parts = append(parts, "its email's words")
+			break
+		}
+	}
+	if h, ok := intArg(args, "wait_hours"); ok {
+		wait := fmt.Sprintf("its wait, to %d hours", h)
+		if j.WaitDays {
+			wait = fmt.Sprintf("its wait, to %d days", h/24)
+		}
+		parts = append(parts, wait)
+	}
+	out := "Change the " + j.Title + " journey: nothing named, so nothing changes."
+	if len(parts) > 0 {
+		out = "Change the " + j.Title + " journey: " + strings.Join(parts, " and ") + "."
+	}
+	if j.On {
+		return out + " It is on, so shoppers get the new version from now."
+	}
+	return out + " It is off, so nobody gets it until it is turned on."
 }

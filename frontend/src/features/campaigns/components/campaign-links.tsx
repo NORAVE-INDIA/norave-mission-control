@@ -52,7 +52,8 @@ export function CampaignLinks({ campaign }: { campaign: Campaign }) {
   const [place, setPlace] = useState<Place>("instagram");
   const pages: SelectOption[] = [
     { value: "/shop", label: "The shop" },
-    ...campaign.pieces.map((p) => ({ value: `/products/${p.slug}`, label: p.name })),
+    // A piece not on the store yet would open a page shoppers cannot see.
+    ...campaign.pieces.filter((p) => p.status === "active").map((p) => ({ value: `/products/${p.slug}`, label: p.name })),
     { value: TYPED, label: "Another page" },
   ];
   const path = page === TYPED ? typed.trim() : page;

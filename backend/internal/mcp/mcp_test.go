@@ -598,3 +598,16 @@ func TestSendWords(t *testing.T) {
 		t.Error("an unknown action was not turned down")
 	}
 }
+
+// The save_journey preview names every part sent, and a journey that counts in days says days.
+func TestJourneyChangeWords(t *testing.T) {
+	winBack := campaignJourney{Title: "Win back", On: true, WaitDays: true}
+	got := journeyChangeWords(winBack, map[string]any{"subject": "Hello", "wait_hours": float64(90 * 24)})
+	if got != "Change the Win back journey: its email's words and its wait, to 90 days. It is on, so shoppers get the new version from now." {
+		t.Errorf("got %q", got)
+	}
+	got = journeyChangeWords(campaignJourney{Title: "Checkout left behind"}, map[string]any{"wait_hours": float64(5)})
+	if got != "Change the Checkout left behind journey: its wait, to 5 hours. It is off, so nobody gets it until it is turned on." {
+		t.Errorf("got %q", got)
+	}
+}
