@@ -16,6 +16,7 @@ import { formatStamp } from "@/lib/format";
 import { useAnswerReturn } from "../api/hooks";
 import type { OrderDetail } from "../api/schemas";
 import { type Done, type Errors, errorsOf } from "./order-parts";
+import { ReturnCheckPart } from "./order-return-check";
 import { ReturnPickupPart } from "./order-return-pickup";
 
 /** Returns and exchanges (5b2): what the shopper asked on a delivered order, and how the team answers it. */
@@ -27,7 +28,7 @@ type Request = OrderDetail["returns"][number];
 type Piece = Request["pieces"][number];
 
 /** One piece and why, in a line: "Ranch Belt, M, Brown, 1 piece: damaged". */
-export function pieceText(p: Piece): string {
+export function pieceText(p: Pick<Piece, "name" | "size" | "colour" | "quantity" | "reason" | "new_size">): string {
   const what = [p.name, p.size, p.colour].filter(Boolean).join(", ");
   const count = p.quantity === 1 ? "1 piece" : `${p.quantity} pieces`;
   const why = p.reason === "damaged" ? "damaged" : p.reason === "wrong" ? "the wrong piece" : `wants size ${p.new_size || "another size"}`;
@@ -52,7 +53,7 @@ export function returnStateText(r: Request): string {
     case "on_its_way":
       return "On its way back to us.";
     case "arrived":
-      return "Back with us.";
+      return "Back with us. Check each piece in: fine ones go back in stock.";
     case "refunded":
       return "Refunded.";
     case "exchanged":
@@ -178,6 +179,7 @@ export function ReturnPart({ order, onDone }: { order: OrderDetail; onDone: Done
             <ReturnPhotos order={order} request={open} />
             <p className="text-sm text-muted-foreground">{returnStateText(open)}</p>
             <ReturnPickupPart order={order} request={open} onDone={onDone} />
+            <ReturnCheckPart order={order} request={open} onDone={onDone} />
             {open.state === "asked" || open.state === "approved" ? (
               can("orders.fulfil") ? (
                 <div className="flex flex-wrap gap-2">
@@ -215,6 +217,7 @@ export function ReturnPart({ order, onDone }: { order: OrderDetail; onDone: Done
                 ))}
                 <ReturnPhotos order={order} request={r} />
                 <p className="text-muted-foreground">{returnStateText(r)}</p>
+                <ReturnCheckPart order={order} request={r} onDone={onDone} />
               </li>
             ))}
           </ul>

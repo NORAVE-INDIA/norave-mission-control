@@ -3,10 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { DownloadFormat } from "@/components/shared/download-menu";
+import { productKeys } from "@/features/catalog/api/keys";
 import { newsKeys } from "@/features/news/api/hooks";
 import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
-import { answeredSchema, bookManySchema, type BookManyResult, cancelledSchema, courierChoiceSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, returnPickupSchema, trackingMatchSchema } from "./schemas";
+import { answeredSchema, bookManySchema, type BookManyResult, cancelledSchema, courierChoiceSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, returnCheckedSchema, returnPickupSchema, returnPiecesSchema, trackingMatchSchema } from "./schemas";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -113,6 +114,33 @@ export function useReturnPickup(step: "book" | "by-hand" | "again") {
       void qc.invalidateQueries({ queryKey: newsKeys.all });
     },
   });
+}
+
+/** Check in pieces of a returned line (5b4): fine goes back in stock, not fine stays out with why, a note and a photo
+ * already made small. key is one per opened check, so a second tap or a retry counts nothing twice. */
+export type ReturnCheckBody = { line: string; outcome: "fine" | "not_fine"; quantity: number; why: string; note: string; key: string };
+export function useCheckReturnPiece() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, number, body, photo }: { id: string; number: string; body: ReturnCheckBody; photo?: Blob }) => {
+      const form = new FormData();
+      for (const [k, v] of Object.entries(body)) form.append(k, String(v));
+      if (photo) form.append("file", photo, "piece.jpg");
+      // A photo over a slow phone connection needs longer than the usual 10 seconds.
+      return apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/returns/${encodeURIComponent(number)}/checks`, form, returnCheckedSchema, LONG);
+    },
+    // A checked arrival leaves the Blinking Dot, and stock changed, so those lists are asked again too.
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: orderKeys.all });
+      void qc.invalidateQueries({ queryKey: newsKeys.all });
+      void qc.invalidateQueries({ queryKey: productKeys.all });
+    },
+  });
+}
+
+/** The pieces of a scanned barcode still to check in (5b4). */
+export function findReturnPieces(code: string, signal?: AbortSignal) {
+  return apiGet(`/v1/orders/return-pieces?code=${encodeURIComponent(code)}`, returnPiecesSchema, signal);
 }
 
 /** The couriers for a packed order (5a2), asked of Shiprocket each time the Book part opens; never retried on its own,

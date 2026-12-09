@@ -230,8 +230,33 @@ export const orderDetailSchema = z.object({
         decided_at: when,
         decided_by: text,
         photos: z.number(),
+        // Each piece, and once it is back how many are still to check and the checks made (5b4).
         pieces: z.array(
-          z.object({ name: z.string(), size: text, colour: text, quantity: z.number(), reason: z.enum(["damaged", "wrong", "size"]), new_size: text }),
+          z.object({
+            line: text,
+            name: z.string(),
+            size: text,
+            colour: text,
+            quantity: z.number(),
+            reason: z.enum(["damaged", "wrong", "size"]),
+            new_size: text,
+            left: z.number().default(0),
+            checks: z
+              .array(
+                z.object({
+                  id: z.string(),
+                  quantity: z.number(),
+                  fine: z.boolean(),
+                  why: z.enum(["", "worn", "tags_off", "damaged", "other"]),
+                  note: text,
+                  photo: z.boolean(),
+                  by: text,
+                  at: z.string(),
+                }),
+              )
+              .nullish()
+              .transform((v) => v ?? []),
+          }),
         ),
         // The pickup once one is booked or being booked (5b3): what the store keeps, and the Shiprocket booking.
         pickup: z
@@ -334,3 +359,26 @@ export type CourierChoice = z.infer<typeof courierChoiceSchema>;
 
 /** What a return pickup came to (5b3): the courier, its tracking number, the day and why the pickup was not booked. */
 export const returnPickupSchema = z.object({ courier: z.string(), tracking: z.string(), pickup_on: z.string(), pickup_error: z.string() });
+
+/** A returned piece checked in (5b4): the request's step and how many of the line are still to check. */
+export const returnCheckedSchema = z.object({ state: z.string(), left: z.number() });
+
+/** The pieces a scanned barcode found still to check, the oldest request first (5b4). */
+export const returnPiecesSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        order_id: z.string(),
+        order_number: z.string(),
+        number: z.string(),
+        line: z.string(),
+        name: z.string(),
+        size: text,
+        colour: text,
+        left: z.number(),
+      }),
+    )
+    .nullish()
+    .transform((v) => v ?? []),
+});
+export type ReturnPieceMatch = z.infer<typeof returnPiecesSchema>["items"][number];

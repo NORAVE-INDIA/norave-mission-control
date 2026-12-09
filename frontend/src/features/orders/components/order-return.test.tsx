@@ -25,7 +25,7 @@ const request = (over: Partial<Request> = {}): Request => ({
   decided_by: "",
   photos: 2,
   pickup: null,
-  pieces: [{ name: "Ranch Belt", size: "M", colour: "Brown", quantity: 1, reason: "damaged", new_size: "" }],
+  pieces: [{ line: "l1", name: "Ranch Belt", size: "M", colour: "Brown", quantity: 1, reason: "damaged", new_size: "", left: 1, checks: [] }],
   ...over,
 });
 const order = (returns: Request[]) => ({ id: "o1", number: "NRV-1001", status: "delivered", returns }) as unknown as OrderDetail;

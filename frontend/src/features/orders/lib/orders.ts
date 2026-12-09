@@ -110,6 +110,7 @@ export function returnRowText(state: string, exchange: boolean): string {
   const what = exchange ? "exchange" : "return";
   if (state === "asked") return `Asked to ${what}`;
   if (state === "approved") return exchange ? "Exchange approved" : "Return approved";
+  if (state === "arrived") return "Back with us";
   return exchange ? "Exchange in progress" : "Return in progress";
 }
 

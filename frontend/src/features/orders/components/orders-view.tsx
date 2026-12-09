@@ -26,6 +26,7 @@ import { OrdersExport } from "./orders-export";
 import { BookOutcome, BookTogether, type Booked } from "./book-together";
 import { ChosenBar, PackChosen, PackOutcome, PackTogether, ShipChosen } from "./pack-together";
 import { HandoverButton, TrackingBack } from "./tracking-back";
+import { ReturnScan } from "./return-scan";
 
 const NONE: Map<string, OrderRow> = new Map();
 
@@ -184,6 +185,13 @@ export function OrdersView() {
       {(status === "paid" || status === "packed") && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations pack and dispatch orders.</p> : null}
       {status === "shipped" && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations print the courier handover list.</p> : null}
       {status === "packed" && choosing ? <TrackingBack /> : null}
+      {status === "returns" ? (
+        session.can("orders.fulfil") ? (
+          <ReturnScan onOpen={setOpen} />
+        ) : (
+          <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations check a returned piece.</p>
+        )
+      ) : null}
       {choosing && picked.size > 0 ? (
         <ChosenBar
           count={picked.size}
