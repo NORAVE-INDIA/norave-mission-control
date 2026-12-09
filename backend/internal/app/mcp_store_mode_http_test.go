@@ -97,7 +97,8 @@ func TestMCPStoreModeHTTP(t *testing.T) {
 		t.Fatalf("open, words kept: %v", mode)
 	}
 
-	// A confirm box the app closed without a yes or a no asks in the conversation instead; a no stays a no.
+	// A confirm box that came back without a yes (declined, maybe by an app that cannot show it, or closed) asks in
+	// the conversation instead, and nothing changes until the key comes back.
 	soon := map[string]any{"state": "coming_soon", "title": "Soon.", "body": "Soon."}
 	box := a.rpcCaps(a.access, "set_store_mode", map[string]any{"arguments": soon})
 	result, _ := box.json["result"].(map[string]any)
@@ -109,8 +110,8 @@ func TestMCPStoreModeHTTP(t *testing.T) {
 		return string(a.rpcCaps(a.access, "set_store_mode", map[string]any{"arguments": soon, "requestState": state,
 			"inputResponses": map[string]any{"confirm": map[string]any{"action": action}}}).body)
 	}
-	if out := answer("decline"); !strings.Contains(out, "did not confirm") {
-		t.Fatalf("a no changes nothing: %s", out)
+	if out := answer("decline"); !strings.Contains(out, "confirm_key") || !strings.Contains(out, "opening soon page") {
+		t.Fatalf("a declined box asks in the conversation: %s", out)
 	}
 	if out := answer("cancel"); !strings.Contains(out, "confirm_key") || !strings.Contains(out, "opening soon page") {
 		t.Fatalf("a closed box asks in the conversation: %s", out)

@@ -53,8 +53,8 @@ func canShowForm(req *sdk.CallToolRequest) bool {
 	return caps != nil && caps.Elicitation != nil && caps.Elicitation.Form != nil
 }
 
-// boxAnswer reads the app's confirm box: "yes" for accept with the box ticked, "decline" when the person said no,
-// and otherwise what the app sent ("cancel" when it closed the box, "accept" without the tick, "" for nothing).
+// boxAnswer reads the app's confirm box: "yes" for accept with the box ticked, and otherwise what
+// the app sent ("decline", "cancel" when it closed the box, "accept" without the tick, "" for nothing).
 func boxAnswer(req *sdk.CallToolRequest) string {
 	r, ok := req.Params.InputResponses["confirm"].(*sdk.ElicitResult)
 	if !ok {
@@ -66,7 +66,6 @@ func boxAnswer(req *sdk.CallToolRequest) string {
 	return r.Action
 }
 
-var errNotConfirmed = plainError("Not done: the person did not confirm. Nothing changed.")
 var errKeySpent = plainError("This confirmation is not valid any more: it was used, ran out after 10 minutes, or the inputs changed. Call again without confirm_key for a new preview.")
 
 // confirmed runs a Confirm tool: the first call only previews and asks; the change runs once the person said yes,
@@ -86,13 +85,11 @@ func (s *Server) confirmed(ctx context.Context, card Card, req *sdk.CallToolRequ
 		return nil, errKeySpent
 	}
 	if fromBox {
-		switch answer := boxAnswer(req); answer {
-		case "yes":
-		case "decline":
-			return nil, errNotConfirmed
-		default:
-			// The app closed its box without a yes or a no: ask in the conversation instead, with the box's key.
-			slog.InfoContext(ctx, "confirm box closed without an answer, asking in the conversation", "tool", card.Name, "answer", answer)
+		if answer := boxAnswer(req); answer != "yes" {
+			// No yes in the box, a decline included: ask in the conversation instead, with the box's key. Some apps
+			// cannot show the box and decline on their own (Claude Code in an editor); the owner wants a yes in the box
+			// or in the conversation to count (9 Dec 2026). The key still runs only after that yes.
+			slog.InfoContext(ctx, "confirm box came back without a yes, asking in the conversation", "tool", card.Name, "answer", answer)
 			words, err := card.Preview(ctx, s, args)
 			if err != nil {
 				return nil, err
