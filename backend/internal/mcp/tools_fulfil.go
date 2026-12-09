@@ -466,7 +466,6 @@ var answerReturnCard = Card{
 	Does:    "Approves a shopper's request to return or exchange pieces of a delivered order, or refuses it with a reason the shopper reads and is emailed. A size held for an exchange goes back on sale when refused.",
 	When:    "get_order lists the order's returns with their number and state; list_orders with status returns lists the orders that have one. Approve one that is asked; refuse one that is asked or approved. Write the reason calmly, never blaming the shopper.",
 	Returns: "the request's new state.",
-	Next:    "The return pickup is booked from the order once it is approved.",
 	Screen:  "Orders, Return requests, open the order, Approve or Refuse.",
 	Input: object([]string{"id", "number", "action"}, map[string]any{
 		"id":     text("The order's id from list_orders.", 36),
