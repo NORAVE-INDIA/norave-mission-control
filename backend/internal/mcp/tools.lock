@@ -12,6 +12,7 @@ batch_arrived: id,sizes,version
 batch_go_ahead: id,maker_name,version
 batch_new_date: dispatch_by,id,version
 book_shiprocket: courier_id,id,version
+book_together: orders
 campaign_image_prompt: id,version
 cancel_booking: id
 change_barcode: last4,reason,variant_id

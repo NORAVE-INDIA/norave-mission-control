@@ -52,7 +52,7 @@ type CourierChoice struct {
 
 // BookInput is the courier picked and the order's version as the person saw it.
 type BookInput struct {
-	CourierID int `json:"courier_id" validate:"min=1"`
+	CourierID int `json:"courier_id" validate:"min=0"` // 0 is Shiprocket's pick
 	Version   int `json:"version" validate:"min=1"`
 }
 
@@ -217,11 +217,9 @@ func (s *Service) Book(ctx context.Context, a Actor, id string, in BookInput) (M
 		if err != nil {
 			return Moved{}, shipErr(ctx, err)
 		}
-		var chosen *shiprocket.Courier
-		for i := range list.List {
-			if list.List[i].ID == in.CourierID {
-				chosen = &list.List[i]
-			}
+		chosen := courierOf(list, in.CourierID)
+		if chosen == nil && in.CourierID == 0 {
+			return Moved{}, problem(http.StatusUnprocessableEntity, "NO_COURIER", number+": no courier takes this parcel to its pin code. Put the address right or dispatch it by hand.")
 		}
 		if chosen == nil {
 			return Moved{}, problem(http.StatusUnprocessableEntity, "COURIER_GONE", "That courier no longer takes this parcel. Choose again.")
@@ -249,6 +247,24 @@ func (s *Service) Book(ctx context.Context, a Actor, id string, in BookInput) (M
 	slog.InfoContext(ctx, fmt.Sprintf("Order %s booked with Shiprocket by %s, %s", number, a.Name, v(b.CourierName)), "tracking", *b.Awb)
 	return m, audit.Record(ctx, s.q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrderBooked, Entity: "order", EntityID: id,
 		After: map[string]any{"number": number, "courier": v(b.CourierName), "tracking": *b.Awb, "charge_paise": v(b.RatePaise), "pickup_on": day}})
+}
+
+// courierOf finds the courier with this id in the list; id 0 is Shiprocket's pick, or the first courier when it
+// named none (the same courier the order's page chooses first). nil when it is not there.
+func courierOf(list shiprocket.Couriers, id int) *shiprocket.Courier {
+	want := id
+	if id == 0 {
+		want = list.Recommended
+	}
+	for i := range list.List {
+		if list.List[i].ID == want {
+			return &list.List[i]
+		}
+	}
+	if id == 0 && len(list.List) > 0 {
+		return &list.List[0]
+	}
+	return nil
 }
 
 // askPickup asks for the pickup and keeps what happened; it answers the day, "" when none was given or it failed.

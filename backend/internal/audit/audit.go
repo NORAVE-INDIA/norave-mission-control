@@ -48,6 +48,7 @@ const (
 	ActionOrderBooked              = "order.booked"
 	ActionPickupAsked              = "order.pickup_asked"
 	ActionBookingCancelled         = "order.booking_cancelled"
+	ActionOrdersBookedTogether     = "orders.booked_together"
 	ActionBoxPhotoAdded            = "order.box_photo_added"
 	ActionParcelCameBack           = "order.came_back"
 	ActionParcelSentAgain          = "order.sent_again"

@@ -33,6 +33,9 @@ type fakeShiprocket struct {
 
 var srFake = &fakeShiprocket{}
 
+// walletLowPin is a pin code the fake answers "Insufficient wallet balance" for, as Shiprocket does with an empty wallet.
+const walletLowPin = "110099"
+
 func (f *fakeShiprocket) client(context.Context) (*shiprocket.Client, error) {
 	return shiprocket.For(f.url(), "api@example.invalid", "test"), nil
 }
@@ -83,6 +86,11 @@ func (f *fakeShiprocket) url() string {
 				pins[next], _ = in["billing_pincode"].(string)
 				out = map[string]any{"order_id": next, "shipment_id": next}
 			case "/courier/assign/awb":
+				if pins[ship()] == walletLowPin {
+					w.WriteHeader(http.StatusBadRequest)
+					out = map[string]any{"message": "Insufficient wallet balance"}
+					break
+				}
 				out = map[string]any{"awb_assign_status": 1, "response": map[string]any{"data": map[string]any{
 					"awb_code": "SRT" + strconv.Itoa(int(ship())), "courier_name": "Delhivery Surface"}}}
 			case "/courier/generate/pickup":
@@ -219,6 +227,66 @@ func TestBookShiprocketHTTP(t *testing.T) {
 		mustCode(t, "cancel", ops.b.post("/v1/orders/"+id2+"/shiprocket/cancel", map[string]any{}), 200, "")
 		if srFake.cancels() != before+1 || e.queryInt(`SELECT count(*) FROM ops.order_bookings WHERE order_id = $1::uuid`, id2) != 0 {
 			t.Error("the booking was not cancelled in Shiprocket and dropped")
+		}
+	})
+
+	// Book together on batch day (5a3): Shiprocket's pick for each, one refused never stops the rest, and a wallet
+	// too low ends the round with the rest left as they were.
+	t.Run("book together", func(t *testing.T) {
+		a, _ := packed("110001")
+		b, _ := packed("110002")
+		noBox, noBoxNumber := packed("110003")
+		e.exec(`DELETE FROM ops.order_parcels WHERE order_id = $1::uuid`, noBox)
+		item := func(id string) map[string]any {
+			return map[string]any{"id": id, "version": int(owner.b.get("/v1/orders/" + id).num("version"))}
+		}
+		type round struct {
+			Orders []struct {
+				ID, Code, Message string
+				Booked            bool
+			}
+			Left    []string
+			Stopped string
+		}
+		chosen := []any{item(a), item(noBox), item(b), item(a)}
+		mustCode(t, "viewer", viewer.b.post("/v1/orders/book-many", map[string]any{"orders": chosen}), 403, "")
+		r := ops.b.post("/v1/orders/book-many", map[string]any{"orders": chosen})
+		mustCode(t, "book together", r, 200, "")
+		var got round
+		if err := json.Unmarshal(r.body, &got); err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Orders) != 3 || len(got.Left) != 0 || got.Stopped != "" {
+			t.Fatalf("round = %s", r.body)
+		}
+		for _, o := range got.Orders {
+			wantBooked := o.ID != noBox
+			if o.Booked != wantBooked || (!o.Booked && (o.Code != "NO_BOX" || !strings.Contains(o.Message, noBoxNumber))) {
+				t.Errorf("order %s: %+v", o.ID, o)
+			}
+		}
+		for _, id := range []string{a, b} {
+			if o := owner.b.get("/v1/orders/" + id); o.str("status") != "shipped" || o.num("charge_paise") != 7200 || o.str("booking", "courier") != "Delhivery Surface" {
+				t.Errorf("not booked with Shiprocket's pick: %s", o.body)
+			}
+		}
+		if n := e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE action = 'orders.booked_together' AND after->'orders' ? $1`, a); n != 1 {
+			t.Errorf("%d booked together audit rows, want 1", n)
+		}
+
+		low, _ := packed(walletLowPin)
+		c, _ := packed("110004")
+		r = owner.b.post("/v1/orders/book-many", map[string]any{"orders": []any{item(low), item(c)}})
+		mustCode(t, "wallet low", r, 200, "")
+		got = round{}
+		if err := json.Unmarshal(r.body, &got); err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Orders) != 1 || got.Orders[0].Code != "WALLET_LOW" || len(got.Left) != 1 || got.Left[0] != c || !strings.Contains(got.Stopped, "wallet is too low") {
+			t.Errorf("round with a low wallet = %s", r.body)
+		}
+		if o := owner.b.get("/v1/orders/" + c); o.str("status") != "packed" {
+			t.Errorf("the order after the stop was touched: %s", o.body)
 		}
 	})
 }

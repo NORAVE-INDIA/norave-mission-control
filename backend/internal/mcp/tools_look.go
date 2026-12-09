@@ -34,7 +34,7 @@ func allCards() []Card {
 		getMediaCard, uploadPhotoCard, finishUploadCard, updateMediaCard, lookFitCard,
 		findBarcodeCard, getBarcodesCard, assignBarcodeCard, changeBarcodeCard, adjustStockCard, receiveStockCard, countStockCard, getBatchesCard, planBatchCard, updateBatchCard, openBatchCard, closeBatchCard, goAheadCard, batchNewDateCard, batchArrivedCard, dispatchBatchCard, getDeliveryCard, updateDeliveryCard,
 		listOrdersCard, ordersTodayCard, getOrderCard, paperLinkCard, getOrderAlertsCard, setOrderAlertsCard,
-		packOrdersCard, shipOrdersCard, holdOrderCard, releaseOrderCard, changeAddressCard, markAddressRightCard, getCouriersCard, bookShiprocketCard, askPickupAgainCard, cancelBookingCard, correctTrackingCard, markDeliveredCard,
+		packOrdersCard, shipOrdersCard, holdOrderCard, releaseOrderCard, changeAddressCard, markAddressRightCard, getCouriersCard, bookShiprocketCard, bookTogetherCard, askPickupAgainCard, cancelBookingCard, correctTrackingCard, markDeliveredCard,
 		markCameBackCard, undoCameBackCard, sendAgainCard, keepOrderCard, addOrderNoteCard, setBoxCard,
 		getComplaintsCard, answerComplaintCard, addComplaintNoteCard,
 		dashboardCard, analyticsCard, getVisitCard,

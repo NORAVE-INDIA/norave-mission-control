@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
@@ -149,3 +150,50 @@ var cancelBookingCard = orderCard(Card{
 	words: func(o orderHead, _ map[string]any) string {
 		return "Cancel the Shiprocket booking of " + o.Number + ". The wallet gets the courier's price back."
 	}}, nil)
+
+var bookTogetherCard = Card{
+	Name: "book_together", Title: "Book many packed orders with Shiprocket", Part: "Orders", Kind: Confirm, Perm: auth.PermOrdersFulfil,
+	Does: "Books packed orders with Shiprocket on batch day, each with Shiprocket's pick of courier for its pin code, and dispatches them. " +
+		"Each courier's price comes out of the Shiprocket wallet, each pickup is asked for, and each shopper gets the On its way email.",
+	When: "Each order with the version from list_orders or get_order. To choose a courier for one order, use get_couriers and book_shiprocket instead.",
+	Returns: "orders: each order booked or why not, a refused one never stops the rest; left: orders not reached in this call, send them again; " +
+		"stopped: why no more can be booked now (the wallet, the pickup address, Shiprocket not answering).",
+	Rules:  "Booking costs money and the shoppers' emails cannot be called back, so book only what is packed and ready to leave.",
+	Next:   "get_order for each booking's pickup day; ask_pickup_again where a pickup failed.",
+	Screen: "Orders, Packed, tick the orders, Book with Shiprocket.",
+	Input:  object([]string{"orders"}, map[string]any{"orders": orderItems("The packed orders to book.", nil)}),
+	Covers: []string{"GET /orders/{id}", "POST /orders/book-many"},
+	Preview: func(ctx context.Context, s *Server, args map[string]any) (string, error) {
+		_, heads, err := chosenOrders(ctx, s, args)
+		if err != nil {
+			return "", err
+		}
+		var ok, not []string
+		for _, o := range heads {
+			if why := bookShiprocketStep.ready(o); why != "" {
+				not = append(not, why)
+				continue
+			}
+			ok = append(ok, o.Number)
+		}
+		if len(ok) == 0 {
+			return "", plainError("None of these can be booked. " + strings.Join(not, " "))
+		}
+		out := "Book " + andList(ok) + " with Shiprocket, each with Shiprocket's pick of courier, and dispatch them. " +
+			"Each courier's price comes out of the Shiprocket wallet and each shopper is emailed the tracking."
+		if len(not) > 0 {
+			out += " Left as they are: " + strings.Join(not, " ")
+		}
+		return out, nil
+	},
+	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
+		items, _, err := chosenOrders(ctx, s, args)
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range items {
+			delete(it, "tracking")
+		}
+		return s.call(ctx, http.MethodPost, "/orders/book-many", nil, map[string]any{"orders": items})
+	},
+}

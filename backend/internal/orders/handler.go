@@ -267,6 +267,19 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.DispatchMany(ctx, actor(r), in.Orders)
 		reply(w, r, map[string]any{"orders": out}, err)
 	})
+	// Batch day (5a3): the chosen packed orders booked with Shiprocket's pick, one round at a time (BookMany).
+	fulfil.Post("/orders/book-many", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Orders []PackItem `json:"orders" validate:"max=50,dive"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 50*time.Second)
+		defer cancel()
+		out, err := s.BookMany(ctx, actor(r), in.Orders)
+		reply(w, r, out, err)
+	})
 	// Batch day (13b-4): many orders packed at once into the same kind of box; each one's outcome comes back.
 	fulfil.Post("/orders/pack-many", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -303,7 +316,8 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 	})
 	// Book with Shiprocket (5a2): the couriers for a packed order, book, ask for the pickup again, cancel a booking.
 	fulfil.Get("/orders/{id}/shiprocket/couriers", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		// A GET has the short request limit (15 seconds), whatever is set here.
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 		defer cancel()
 		out, err := s.CourierChoice(ctx, chi.URLParam(r, "id"))
 		reply(w, r, out, err)
@@ -597,13 +611,15 @@ func IsLongRoute(r *http.Request) bool {
 	if r.Method != http.MethodPost {
 		return false
 	}
-	if r.URL.Path == "/v1/orders/pack-many" || r.URL.Path == "/v1/orders/dispatch-many" {
+	if r.URL.Path == "/v1/orders/pack-many" || r.URL.Path == "/v1/orders/dispatch-many" || r.URL.Path == "/v1/orders/book-many" {
 		return true
 	}
 	for _, p := range []string{"/v1/orders/", "/v1/batches/"} {
 		if rest, ok := strings.CutPrefix(r.URL.Path, p); ok {
 			id, tail, _ := strings.Cut(rest, "/")
-			return id != "" && (p == "/v1/orders/" && (tail == "cancel" || tail == "refund-after-left") || p == "/v1/batches/" && tail == "refund-orders")
+			// Shiprocket's booking calls wait on Shiprocket several times over (5a2).
+			ship := tail == "shiprocket/book" || tail == "shiprocket/pickup" || tail == "shiprocket/cancel"
+			return id != "" && (p == "/v1/orders/" && (tail == "cancel" || tail == "refund-after-left" || ship) || p == "/v1/batches/" && tail == "refund-orders")
 		}
 	}
 	return false
