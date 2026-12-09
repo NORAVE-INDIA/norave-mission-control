@@ -160,7 +160,7 @@
     "why": "Photos are shown on the screen, and only to the people who may see the shopper's details.",
     "perms": ["orders.view_contact"],
     "fresh_code": false,
-    "page": "/orders?status=returns",
+    "page": "/orders",
     "steps": ["Open Orders, Return requests.", "Open the order: the request shows each piece, why, and the shopper's photos.", "Tap a photo to see it full size."],
     "routes": ["GET /orders/{id}/returns/{number}/photos/{n}"]
   },
