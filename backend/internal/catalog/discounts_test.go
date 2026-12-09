@@ -54,6 +54,9 @@ func TestCleanCode(t *testing.T) {
 		{"each with a product without a saving", func(in *DiscountInput) {
 			in.AppliesTo, in.Targets = "each", []CodeTarget{{ProductID: someProduct}}
 		}, "targets.0"},
+		{"each with one size", func(in *DiscountInput) {
+			in.AppliesTo, in.Targets = "each", []CodeTarget{{ProductID: someProduct, VariantID: otherProduct, Kind: "percent", Value: 10}}
+		}, "targets.0"},
 		{"each with a percent above 100", func(in *DiscountInput) {
 			in.AppliesTo, in.Targets = "each", []CodeTarget{{ProductID: someProduct, Kind: "percent", Value: 101}}
 		}, "targets.0"},

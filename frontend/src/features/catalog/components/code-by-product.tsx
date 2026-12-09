@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft, Check, LayoutGrid } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
@@ -13,12 +14,13 @@ import { useSession } from "@/features/auth/components/session-provider";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
-import { type CodePerson, type DiscountCode, useDiscountCode, useDiscountPickable, useSaveDiscountCode } from "../api/discounts";
-import { mailWords, savingWords } from "../lib/discount";
+import { type CodePerson, type DiscountCode, type PickSize, discountKeys, useDiscountCode, useDiscountPickable, useSaveDiscountCode } from "../api/discounts";
+import { mailWords } from "../lib/discount";
 import { BLANK, type Draft, FIRST_SAVING, type Saving, draftBody, draftOf, sameForAll, setEach, toggleEach } from "../lib/discount-draft";
 import { BoardSummary, type Who } from "./board-summary";
 import { type Group, groupOf } from "./pick-sizes-dialog";
 import { ProductSavingCard, fromPrice } from "./product-saving-card";
+import { SavingsList } from "./savings-list";
 
 /**
  * Code by product (owner, 9 Dec 2026: "create discount codes for each product on one screen"): every product as a
@@ -67,8 +69,6 @@ function Board({ code }: { code: DiscountCode | null }) {
   const [who, setWho] = useState<Who>(() => whoOf(code));
   // The product changed last: its saving is the one a newly tapped product starts with.
   const [lastId, setLastId] = useState(code?.targets[0]?.product_id ?? "");
-  // Prices of products put on the code from an earlier search, so the summary still shows their new price.
-  const [seen, setSeen] = useState<Record<string, number>>({});
   const [q, setQ] = useState("");
   const [done, setDone] = useState<DiscountCode | null>(null);
   const found = useDiscountPickable(q, true);
@@ -82,13 +82,16 @@ function Board({ code }: { code: DiscountCode | null }) {
   const lastOn = draft.targets.find((t) => t.product_id === lastId);
   const last: Saving = lastOn?.kind ? { kind: lastOn.kind, value: lastOn.value ?? 0 } : FIRST_SAVING;
 
-  const prices: Record<string, number> = { ...seen };
-  for (const g of groups) prices[g.product_id] = fromPrice(g);
+  // Every price any search on this board has fetched, so a product found earlier keeps its new price in the panel.
+  const client = useQueryClient();
+  const prices: Record<string, number> = {};
+  for (const [, data] of client.getQueriesData<{ items: PickSize[] }>({ queryKey: discountKeys.pickables() })) {
+    for (const g of groupOf(data?.items ?? [])) prices[g.product_id] = fromPrice(g);
+  }
 
   const toggle = useCallback(
     (g: Group) => {
       reset();
-      setSeen((p) => ({ ...p, [g.product_id]: fromPrice(g) }));
       setDraft((d) => ({ ...d, targets: toggleEach(d.targets, g, last) }));
     },
     [reset, last.kind, last.value], // eslint-disable-line react-hooks/exhaustive-deps -- last is rebuilt each render from these two
@@ -141,7 +144,7 @@ function Board({ code }: { code: DiscountCode | null }) {
         </p>
       ) : null}
       <div className="grid gap-6 pb-24 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:pb-0">
-        <section aria-label="Products" className="grid gap-3">
+        <section id="board-products" aria-label="Products" className="grid scroll-mt-4 gap-3">
           <DebouncedSearch value={q} onCommit={setQ} label="Search products by name or SKU" placeholder="Search name or SKU" />
           <div aria-live="polite" aria-busy={found.isFetching || undefined}>
             {found.isPending ? (
@@ -175,6 +178,10 @@ function Board({ code }: { code: DiscountCode | null }) {
             onSet={set}
             onSameForAll={() => setDraft((d) => ({ ...d, targets: sameForAll(d.targets, last) }))}
             onSubmit={submit}
+            onFind={(t) => {
+              setQ(t.product_name);
+              document.getElementById("board-products")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
           />
         </div>
       </div>
@@ -201,14 +208,7 @@ function Done({ code, again }: { code: DiscountCode; again: boolean }) {
       <Header title={again ? "Code made" : "Code saved"} description="It works in the bag right away, each product with its own saving." />
       <section aria-labelledby="done-code" className="grid max-w-xl gap-4 border border-border bg-surface p-5">
         <h2 id="done-code" className="font-mono text-2xl tracking-wide">{code.batch_size ? `${code.code}-…` : code.code}</h2>
-        <ul className="grid border-t border-border">
-          {code.targets.map((t) => (
-            <li key={`${t.product_id}:${t.variant_id}`} className="flex justify-between gap-3 border-b border-border py-2 text-sm">
-              <span>{t.product_name}{t.variant_id ? `, ${t.variant_label}` : ""}</span>
-              <span className="text-muted-foreground">{savingWords(t)}</span>
-            </li>
-          ))}
-        </ul>
+        <SavingsList targets={code.targets} label="Savings on the code" />
         {code.emailed_to || code.email_problem ? <p className={cn("text-sm", code.email_problem ? "text-danger" : "text-foreground")}>{mailWords(code)}</p> : null}
         <div className="flex flex-wrap gap-2">
           <Link href={`/discounts?code=${code.id}`} className={buttonVariants({ className: "h-11 gap-2 sm:h-9" })}>

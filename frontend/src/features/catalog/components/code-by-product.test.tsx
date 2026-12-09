@@ -64,6 +64,15 @@ describe("code by product", () => {
     });
   });
 
+  it("finds a product on the code from the panel, so one from an earlier search can still be changed", async () => {
+    const user = userEvent.setup();
+    const { calls } = show(() => [500, {}]);
+    await user.click(await screen.findByRole("button", { name: /^Hat/ }));
+    await user.click(screen.getByRole("button", { name: "Show Hat on the board" }));
+    expect(screen.getByRole("searchbox", { name: "Search products by name or SKU" })).toHaveValue("Hat");
+    await waitFor(() => expect(calls.some((c) => c.url.includes("/v1/discounts/pickable?q=Hat"))).toBe(true));
+  });
+
   it("shows a refusal for one product on that product's card", async () => {
     const user = userEvent.setup();
     show(() => error(422, "VALIDATION", "Check the code.", { "targets.0": "Give it a saving." }));
