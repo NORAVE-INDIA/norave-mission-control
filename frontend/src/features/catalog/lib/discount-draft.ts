@@ -1,4 +1,9 @@
+import { formatPaise } from "@/lib/money";
+
 import type { CodeTarget, DiscountCode, DiscountInput } from "../api/discounts";
+
+/** Whole rupees as ₹1,500. */
+export const rupees = (n: number) => formatPaise(n * 100);
 
 /** A code being made or changed, as the code sheet and the new code questions hold it. */
 export type Draft = Omit<DiscountInput, "targets" | "version" | "batch_size"> & { targets: CodeTarget[]; batch_size: number | null };

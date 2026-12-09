@@ -1,48 +1,26 @@
 "use client";
 
-import {
-  ArrowLeft, ArrowRight, BadgeCheck, Boxes, CalendarClock, CalendarX, Check, IndianRupee, ListChecks, NotebookPen, Pencil, Percent, Repeat,
-  ShoppingBag, Sparkles, Ticket, Tickets, UserRound, X, type LucideIcon,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Boxes, Check, IndianRupee, ListChecks, Pencil, Percent, Ticket, Tickets, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRef, useState } from "react";
 
-import { DateTimeField } from "@/components/shared/date-time-field";
 import { DetailSheet } from "@/components/shared/detail-sheet";
-import { type Answer, Answers, OwnAnswer, StepDots } from "@/components/shared/question-steps";
+import { type Answer, Answers, NumberQuestion, StepDots } from "@/components/shared/question-steps";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
 import { duration, ease } from "@/lib/motion";
-import { formatPaise } from "@/lib/money";
 
 import { useSaveDiscountCode } from "../api/discounts";
 import { codeGives, exampleLine } from "../lib/discount";
-import { BLANK, type Draft, MAX, codeText, draftBody, whole } from "../lib/discount-draft";
+import { BLANK, type Draft, MAX, codeText, draftBody, rupees } from "../lib/discount-draft";
+import { CodeExtras, type Extra, OFF } from "./code-extras";
 import { PickSizesDialog } from "./pick-sizes-dialog";
 
-/** The extras a code may need, asked only when ticked. First order only is a tick, so it has no question of its own. */
-type Extra = "min" | "uses" | "each" | "start" | "end" | "first" | "creator" | "note";
-type Step = "gives" | "amount" | "make" | "code" | "covers" | "extras" | Exclude<Extra, "first"> | "check";
-
-const EXTRAS: readonly (Answer<Extra> & { batch?: false })[] = [
-  { value: "min", label: "Needs a smallest bag", hint: "Works only when the bag comes to a set amount or more.", icon: ShoppingBag },
-  { value: "uses", label: "A limit on uses in all", hint: "Stops working after it was used a set number of times.", icon: Repeat, batch: false },
-  { value: "each", label: "More than one use for each person", hint: "Each person may use it once unless you change it here.", icon: UserRound },
-  { value: "start", label: "Starts later", hint: "Works from a date and time you choose, not right away.", icon: CalendarClock },
-  { value: "end", label: "Ends on a date", hint: "Stops working at a date and time you choose.", icon: CalendarX },
-  { value: "first", label: "First order only", hint: "Only for someone placing their first order.", icon: Sparkles },
-  { value: "creator", label: "A creator's code", hint: "Counts the sales it brings for the person who shares it.", icon: BadgeCheck },
-  { value: "note", label: "A note for the team", hint: "Something the team should know. Shoppers never see it.", icon: NotebookPen },
-];
-
-/** What turning an extra off puts back, so nothing unticked is saved. */
-const OFF: Record<Extra, Partial<Draft>> = {
-  min: { min_order_rupees: 0 }, uses: { max_uses: null }, each: { max_per_person: 1 }, start: { starts_at: null }, end: { ends_at: null },
-  first: { first_order_only: false }, creator: { creator: "" }, note: { note: "" },
-};
+/** The seven questions, always the same: the extras open under their own rows on "Anything else?" (owner, 9 Dec 2026). */
+type Step = "gives" | "amount" | "make" | "code" | "covers" | "extras" | "check";
+const STEPS: readonly Step[] = ["gives", "amount", "make", "code", "covers", "extras", "check"];
 
 const KINDS: readonly Answer<Draft["kind"]>[] = [
   { value: "percent", label: "Percent off", hint: "A share off each piece it covers, like 10% off.", icon: Percent },
@@ -59,47 +37,14 @@ const COVERS: readonly Answer<Draft["applies_to"]>[] = [
 
 /** The example price for the live line: the first chosen size's price, else a typical piece. */
 const TYPICAL = 249900;
-const HOUR = 3600_000;
 const FORM = "new-code-question";
-
-const rupees = (n: number) => formatPaise(n * 100);
-
-type NumberQuestionProps = {
-  label: string;
-  picks: readonly number[];
-  icon: LucideIcon;
-  word: (n: number) => string;
-  hint?: (n: number) => string;
-  value: number | null;
-  own: string;
-  /** The highest number the server takes; typing past it stays at it. */
-  max: number;
-  onPick: (n: number) => void;
-  onOwn: (n: number) => void;
-  before?: string;
-  after?: string;
-  error?: string;
-};
-
-/** Quick picks for a number, and "Type your own" under them. */
-function NumberQuestion({ label, picks, icon, word, hint, value, own, max, onPick, onOwn, before, after, error }: NumberQuestionProps) {
-  const answers = picks.map((n) => ({ value: String(n), label: word(n), hint: hint?.(n), icon }));
-  return (
-    <div className="grid gap-2">
-      <Answers label={label} answers={answers} picked={own === "" && value !== null ? [String(value)] : []} onPick={(v) => onPick(Number(v))} />
-      <OwnAnswer aria-label={`${label}, your own`} placeholder="Type your own" inputMode="numeric" value={own} on={own !== ""} invalid={Boolean(error)}
-        before={before} after={after} onChange={(e) => onOwn(whole(e.target.value, max))} />
-      {error ? <p role="alert" className="text-xs text-danger">{error}</p> : null}
-    </div>
-  );
-}
 
 type Props = { open: boolean; onOpenChange: (open: boolean) => void };
 
 /**
  * A new redeem code, one question at a time (owner, 9 Dec 2026, after the Approval Card): what it gives, how much, one
- * code or a batch, the code, what it covers, then only the extras ticked, and a last look at every answer before it is
- * made. Saved live, like the form it replaces.
+ * code or a batch, the code, what it covers, anything else (each extra opens its choices under it), and a last look
+ * at every answer before it is made. Saved live, like the form it replaces.
  */
 export function NewCodeQuestions({ open, onOpenChange }: Props) {
   const [draft, setDraft] = useState<Draft>(BLANK);
@@ -119,8 +64,7 @@ export function NewCodeQuestions({ open, onOpenChange }: Props) {
   const batch = draft.batch_size !== null;
   const fields = save.error instanceof ApiError ? (save.error.fields ?? {}) : {};
 
-  const steps: Step[] = ["gives", "amount", "make", "code", "covers", "extras", ...EXTRAS.flatMap((e) => (e.value !== "first" && extras.includes(e.value) ? [e.value] : [])), "check"];
-  const step = steps[Math.min(at, steps.length - 1)];
+  const step = STEPS[at];
   const last = step === "check";
 
   const set = (patch: Partial<Draft>) => {
@@ -137,7 +81,7 @@ export function NewCodeQuestions({ open, onOpenChange }: Props) {
     set(patch);
   };
   const go = (i: number) => {
-    const to = Math.max(0, Math.min(i, steps.length - 1));
+    const to = Math.max(0, Math.min(i, STEPS.length - 1));
     moved.current = true;
     setDir(to >= at ? 1 : -1);
     setAt(to);
@@ -151,23 +95,16 @@ export function NewCodeQuestions({ open, onOpenChange }: Props) {
     code: draft.code.trim() !== "",
     covers: draft.applies_to === "all" || draft.targets.length > 0,
     extras: true,
-    min: draft.min_order_rupees > 0,
-    uses: (draft.max_uses ?? 0) > 0,
-    each: draft.max_per_person > 1,
-    start: draft.starts_at !== null,
-    end: draft.ends_at !== null,
-    creator: draft.creator.trim() !== "",
-    note: draft.note.trim() !== "",
     check: true,
   };
 
-  const toggleExtra = (e: Extra) => {
-    const on = !extras.includes(e);
-    setExtras((list) => (on ? [...list, e] : list.filter((x) => x !== e)));
-    if (!on) return set(OFF[e]);
-    if (e === "first") set({ first_order_only: true });
-    if (e === "start") set({ starts_at: new Date(Date.now() + HOUR).toISOString() });
-    if (e === "end") set({ ends_at: new Date(new Date(draft.starts_at ?? Date.now()).getTime() + 7 * 24 * HOUR).toISOString() });
+  const setExtra = (e: Extra, patch: Partial<Draft>) => {
+    setExtras((list) => (list.includes(e) ? list : [...list, e]));
+    set(patch);
+  };
+  const removeExtra = (e: Extra) => {
+    setExtras((list) => list.filter((x) => x !== e));
+    set(OFF[e]);
   };
 
   const exampleTarget = draft.targets.find((t) => prices[t.variant_id || t.product_id]);
@@ -263,43 +200,9 @@ export function NewCodeQuestions({ open, onOpenChange }: Props) {
           </div>
         );
       case "extras":
-        return <Answers multi label={q.title} answers={EXTRAS.filter((e) => !(batch && e.batch === false))} picked={extras} onPick={toggleExtra} />;
-      case "min":
-        return (
-          <NumberQuestion label={q.title} picks={[1500, 2500, 5000]} icon={ShoppingBag} word={(n) => `${rupees(n)} or more`} value={draft.min_order_rupees} own={own.min ?? ""}
-            onPick={(n) => picked("min", { min_order_rupees: n })} max={MAX.min} onOwn={(n) => typed("min", n, { min_order_rupees: n })} before="₹" error={fields.min_order_rupees} />
-        );
-      case "uses":
-        return (
-          <NumberQuestion label={q.title} picks={[50, 100, 500]} icon={Repeat} word={(n) => `${n} times`} value={draft.max_uses} own={own.uses ?? ""}
-            onPick={(n) => picked("uses", { max_uses: n })} max={MAX.uses} onOwn={(n) => typed("uses", n, { max_uses: n })} error={fields.max_uses} />
-        );
-      case "each":
-        return (
-          <NumberQuestion label={q.title} picks={[2, 3, 5]} icon={UserRound} word={(n) => `${n} times`} value={draft.max_per_person} own={own.each ?? ""}
-            onPick={(n) => picked("each", { max_per_person: n })} max={MAX.each} onOwn={(n) => typed("each", n, { max_per_person: n })} error={fields.max_per_person} />
-        );
-      case "start":
-        return <DateTimeField label="Starts" value={draft.starts_at ?? ""} onChange={(v) => set({ starts_at: v })} />;
-      case "end":
-        return (
-          <div className="grid gap-2">
-            <DateTimeField label="Ends" value={draft.ends_at ?? ""} onChange={(v) => set({ ends_at: v })} invalid={Boolean(fields.ends_at)} />
-            {fields.ends_at ? <p role="alert" className="text-xs text-danger">{fields.ends_at}</p> : null}
-          </div>
-        );
-      case "creator":
-        return (
-          <div className="grid gap-2">
-            <Input aria-label={q.title} aria-invalid={Boolean(fields.creator) || undefined} value={draft.creator} maxLength={60} placeholder="Their name"
-              onChange={(e) => set({ creator: e.target.value })} className="h-12" />
-            {fields.creator ? <p role="alert" className="text-xs text-danger">{fields.creator}</p> : null}
-          </div>
-        );
-      case "note":
-        return <Textarea aria-label={q.title} value={draft.note} maxLength={400} rows={3} onChange={(e) => set({ note: e.target.value })} />;
+        return <CodeExtras label={q.title} draft={draft} batch={batch} extras={extras} fields={fields} onSet={setExtra} onRemove={removeExtra} />;
       case "check":
-        return <Review draft={draft} batch={batch} extras={extras} steps={steps} fields={fields} example={example(draft.value)} onChange={go} />;
+        return <Review draft={draft} batch={batch} fields={fields} example={example(draft.value)} onChange={(s) => go(STEPS.indexOf(s))} />;
     }
   };
 
@@ -336,9 +239,9 @@ export function NewCodeQuestions({ open, onOpenChange }: Props) {
       <fieldset disabled={save.isPending} className="grid gap-4 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
-            Question {at + 1} of {steps.length}
+            Question {at + 1} of {STEPS.length}
           </p>
-          <StepDots count={steps.length} at={at} reached={reached} onGo={go} />
+          <StepDots count={STEPS.length} at={at} reached={reached} onGo={go} />
         </div>
         {loose ? <p role="alert" className="text-sm text-danger">{errorMessage(save.error)}</p> : null}
         <AnimatePresence mode="wait" initial={false} custom={dir}>
@@ -407,21 +310,7 @@ function question(step: Step, draft: Draft, batch: boolean): { title: string; he
     case "covers":
       return { title: "Which pieces does it work on?", help: "Every product, or only the ones you choose.", need: "Choose at least one product." };
     case "extras":
-      return { title: "Anything else?", help: "Tick only what this code needs. Leave them all and it is ready to make.", need: "" };
-    case "min":
-      return { title: "How big must the bag be?", help: "The code works only when the bag comes to at least this.", need: "Pick or type an amount." };
-    case "uses":
-      return { title: "How many times can it be used in all?", help: "It stops working after this many paid orders.", need: "Pick or type a number." };
-    case "each":
-      return { title: "How many times can one person use it?", help: "Pick more than once, or type your own.", need: "Pick or type 2 or more." };
-    case "start":
-      return { title: "When does it start?", help: "It works from this date and time.", need: "" };
-    case "end":
-      return { title: "When does it end?", help: "It stops working at this date and time.", need: "" };
-    case "creator":
-      return { title: "Whose code is it?", help: "Their name, so the sales it brings are counted for them.", need: "Type their name." };
-    case "note":
-      return { title: "A note for the team", help: "Only the team sees it.", need: "Write the note." };
+      return { title: "Anything else?", help: "Tap what this code needs and choose under it. Leave them all and it is ready to make.", need: "" };
     case "check":
       return { title: "Ready to make it?", help: "Check each answer, and tap Change to fix one.", need: "" };
   }
@@ -430,28 +319,25 @@ function question(step: Step, draft: Draft, batch: boolean): { title: string; he
 type ReviewProps = {
   draft: Draft;
   batch: boolean;
-  extras: Extra[];
-  steps: Step[];
   fields: Record<string, string>;
   example: string;
-  onChange: (i: number) => void;
+  onChange: (step: Step) => void;
 };
 
 /** The last look: every answer in a line, its server refusal under it, and Change back to its question. */
-function Review({ draft, batch, extras, steps, fields, example, onChange }: ReviewProps) {
-  const extra = (e: Exclude<Extra, "first">): Step => (extras.includes(e) ? e : "extras");
+function Review({ draft, batch, fields, example, onChange }: ReviewProps) {
   const rows: { label: string; value: string; step: Step; error?: string }[] = [
     { label: "Gives", value: codeGives(draft), step: "amount", error: fields.value ?? fields.kind },
     { label: batch ? "Codes" : "Code", value: batch ? `${draft.batch_size} codes like ${draft.code}-7KQ3MZP2, each used once` : draft.code, step: batch ? "make" : "code", error: fields.code ?? fields.batch_size },
     { label: "Works on", value: draft.applies_to === "all" ? "Every product" : `${draft.targets.length} chosen`, step: "covers", error: fields.targets ?? fields.applies_to },
-    { label: "Smallest bag", value: draft.min_order_rupees > 0 ? `${rupees(draft.min_order_rupees)} or more` : "Any bag", step: extra("min"), error: fields.min_order_rupees },
-    { label: "Uses in all", value: batch ? "Once for each code" : draft.max_uses === null ? "No limit" : `Up to ${draft.max_uses}`, step: batch ? "make" : extra("uses"), error: fields.max_uses },
-    { label: "Each person", value: draft.max_per_person === 1 ? "Once" : `Up to ${draft.max_per_person} times`, step: extra("each"), error: fields.max_per_person },
-    { label: "Starts", value: draft.starts_at ? formatStamp(draft.starts_at) : "As soon as it is made", step: extra("start") },
-    { label: "Ends", value: draft.ends_at ? formatStamp(draft.ends_at) : "No end", step: extra("end"), error: fields.ends_at },
+    { label: "Smallest bag", value: draft.min_order_rupees > 0 ? `${rupees(draft.min_order_rupees)} or more` : "Any bag", step: "extras", error: fields.min_order_rupees },
+    { label: "Uses in all", value: batch ? "Once for each code" : draft.max_uses === null ? "No limit" : `Up to ${draft.max_uses}`, step: batch ? "make" : "extras", error: fields.max_uses },
+    { label: "Each person", value: draft.max_per_person === 1 ? "Once" : `Up to ${draft.max_per_person} times`, step: "extras", error: fields.max_per_person },
+    { label: "Starts", value: draft.starts_at ? formatStamp(draft.starts_at) : "As soon as it is made", step: "extras" },
+    { label: "Ends", value: draft.ends_at ? formatStamp(draft.ends_at) : "No end", step: "extras", error: fields.ends_at },
     { label: "Who", value: draft.first_order_only ? "First orders only" : "Anyone", step: "extras" },
-    { label: "Creator", value: draft.creator.trim() || "The house", step: extra("creator"), error: fields.creator },
-    ...(draft.note.trim() ? [{ label: "Note", value: draft.note.trim(), step: "note" as Step, error: fields.note }] : []),
+    { label: "Creator", value: draft.creator.trim() || "The house", step: "extras", error: fields.creator },
+    ...(draft.note.trim() ? [{ label: "Note", value: draft.note.trim(), step: "extras" as Step, error: fields.note }] : []),
   ];
   return (
     <div className="grid gap-3">
@@ -464,7 +350,7 @@ function Review({ draft, batch, extras, steps, fields, example, onChange }: Revi
               {r.value}
               {r.error ? <span role="alert" className="block text-xs text-danger">{r.error}</span> : null}
             </dd>
-            <Button type="button" variant="ghost" className="h-11 gap-1.5 px-2 text-xs sm:h-8" aria-label={`Change ${r.label.toLowerCase()}`} onClick={() => onChange(steps.indexOf(r.step))}>
+            <Button type="button" variant="ghost" className="h-11 gap-1.5 px-2 text-xs sm:h-8" aria-label={`Change ${r.label.toLowerCase()}`} onClick={() => onChange(r.step)}>
               <Pencil aria-hidden strokeWidth={1.5} className="size-3.5" />
               Change
             </Button>

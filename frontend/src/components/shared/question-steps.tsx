@@ -17,16 +17,30 @@ function walk(e: React.KeyboardEvent<HTMLButtonElement>) {
   rows[(i + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length]?.focus();
 }
 
-type AnswerRowProps = { answer: Answer<string>; on: boolean; multi: boolean; onPick: () => void };
+type AnswerRowProps = {
+  answer: Answer<string>;
+  on: boolean;
+  multi: boolean;
+  onPick: () => void;
+  /** Set when the row opens its choices under it instead of being a tick: a plain button that says it is open. */
+  expanded?: boolean;
+  /** The id of what it opens. */
+  controls?: string;
+  id?: string;
+};
 
 /** One answer: its icon, its words and what it does, and a round mark (or a tick box when several may be picked). */
-function AnswerRow({ answer, on, multi, onPick }: AnswerRowProps) {
+export function AnswerRow({ answer, on, multi, onPick, expanded, controls, id }: AnswerRowProps) {
   const Icon = answer.icon;
+  const opens = expanded !== undefined;
   return (
     <button
       type="button"
-      role={multi ? "checkbox" : "radio"}
-      aria-checked={on}
+      id={id}
+      role={opens ? undefined : multi ? "checkbox" : "radio"}
+      aria-checked={opens ? undefined : on}
+      aria-expanded={expanded}
+      aria-controls={controls}
       data-answer
       onClick={onPick}
       onKeyDown={walk}
@@ -97,6 +111,53 @@ export const OwnAnswer = forwardRef<HTMLInputElement, OwnAnswerProps>(function O
     </label>
   );
 });
+
+type NumberQuestionProps = {
+  label: string;
+  picks: readonly number[];
+  icon: LucideIcon;
+  word: (n: number) => string;
+  hint?: (n: number) => string;
+  value: number | null;
+  own: string;
+  /** The highest number taken; typing past it stays at it. */
+  max: number;
+  onPick: (n: number) => void;
+  onOwn: (n: number) => void;
+  /** Enter in "Type your own", in place of sending the form round it. */
+  onEnter?: () => void;
+  before?: string;
+  after?: string;
+  error?: string;
+};
+
+/** Quick picks for a number, and "Type your own" under them. A cleared box gives 0. */
+export function NumberQuestion({ label, picks, icon, word, hint, value, own, max, onPick, onOwn, onEnter, before, after, error }: NumberQuestionProps) {
+  const answers = picks.map((n) => ({ value: String(n), label: word(n), hint: hint?.(n), icon }));
+  return (
+    <div className="grid gap-2">
+      <Answers label={label} answers={answers} picked={own === "" && value !== null ? [String(value)] : []} onPick={(v) => onPick(Number(v))} />
+      <OwnAnswer
+        aria-label={`${label}, your own`}
+        placeholder="Type your own"
+        inputMode="numeric"
+        value={own}
+        on={own !== ""}
+        invalid={Boolean(error)}
+        before={before}
+        after={after}
+        onChange={(e) => onOwn(Math.min(Number(e.target.value.replace(/\D/g, "")) || 0, max))}
+        onKeyDown={(e) => {
+          if (onEnter && e.key === "Enter") {
+            e.preventDefault();
+            onEnter();
+          }
+        }}
+      />
+      {error ? <p role="alert" className="text-xs text-danger">{error}</p> : null}
+    </div>
+  );
+}
 
 type StepDotsProps = {
   count: number;

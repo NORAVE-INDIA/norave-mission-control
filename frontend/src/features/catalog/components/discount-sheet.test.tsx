@@ -74,7 +74,7 @@ describe("a new redeem code, one question at a time", () => {
     expect(screen.getByText("Each code is this, a dash and 8 letters and numbers, like DIWALI-7KQ3MZP2.")).toBeInTheDocument();
     await next(user, "Which pieces does it work on?");
     await next(user, "Anything else?");
-    expect(screen.queryByRole("checkbox", { name: /A limit on uses in all/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /A limit on uses in all/ })).toBeNull();
     await next(user, "Ready to make it?");
     await user.click(screen.getByRole("button", { name: "Make codes" }));
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
@@ -82,7 +82,7 @@ describe("a new redeem code, one question at a time", () => {
     expect(body).toMatchObject({ code: "DIWALI", batch_size: 200, max_uses: 1 });
   });
 
-  it("asks only the extras ticked, lets each answer be changed, and shows a refusal on its line", async () => {
+  it("opens an extra's choices under it, saves a pick with its value in the line, and shows a refusal on its line", async () => {
     const user = userEvent.setup();
     const onOpenChange = vi.fn();
     show(<DiscountSheet code={null} open editable onOpenChange={onOpenChange} />, () => [
@@ -92,23 +92,35 @@ describe("a new redeem code, one question at a time", () => {
     for (const h of ["How much off?", "One code, or a batch?", "What will shoppers type?"]) await next(user, h);
     await user.type(screen.getByLabelText("What will shoppers type?"), "welcome10");
     for (const h of ["Which pieces does it work on?", "Anything else?"]) await next(user, h);
-    await user.click(screen.getByRole("checkbox", { name: /Needs a smallest bag/ }));
-    await user.click(screen.getByRole("checkbox", { name: /First order only/ }));
-    await next(user, "How big must the bag be?");
-    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    const bag = screen.getByRole("button", { name: /Needs a smallest bag/ });
+    expect(bag).toHaveAttribute("aria-expanded", "false");
+    await user.click(bag);
+    expect(bag).toHaveAttribute("aria-expanded", "true");
+    // A quick pick saves, closes the choices, gives the focus back to the row and says the value in its line.
     await user.click(screen.getByRole("radio", { name: "₹2,500 or more" }));
+    await waitFor(() => expect(screen.queryByRole("radio", { name: "₹2,500 or more" })).toBeNull());
+    expect(bag).toHaveAttribute("aria-expanded", "false");
+    expect(bag).toHaveFocus();
+    expect(screen.getByText("Works only when the bag comes to ₹2,500 or more.")).toBeInTheDocument();
+    // A typed number saves with Enter, and never sends the question on.
+    await user.click(screen.getByRole("button", { name: /More than one use for each person/ }));
+    await user.type(screen.getByLabelText("How many times for each person?, your own"), "4{Enter}");
+    expect(await screen.findByText("Each person may use it up to 4 times.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Anything else?" })).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: /First order only/ }));
     await next(user, "Ready to make it?");
     expect(screen.getByText("₹2,500 or more")).toBeInTheDocument();
+    expect(screen.getByText("Up to 4 times")).toBeInTheDocument();
     expect(screen.getByText("First orders only")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Change smallest bag" }));
-    expect(await screen.findByRole("heading", { name: "How big must the bag be?" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Anything else?" })).toBeInTheDocument();
     await next(user, "Ready to make it?");
     await user.click(screen.getByRole("button", { name: "Make code" }));
     expect(await screen.findByText("Another code is already WELCOME10.")).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
-  it("puts back an extra that is unticked, so it is never saved", async () => {
+  it("puts back an extra taken off, so it is never saved", async () => {
     const user = userEvent.setup();
     const { calls } = show(<DiscountSheet code={null} open editable onOpenChange={() => {}} />);
     for (const h of ["How much off?", "One code, or a batch?", "What will shoppers type?"]) await next(user, h);
@@ -116,11 +128,17 @@ describe("a new redeem code, one question at a time", () => {
     for (const h of ["Which pieces does it work on?", "Anything else?"]) await next(user, h);
     await user.click(screen.getByRole("checkbox", { name: /First order only/ }));
     await user.click(screen.getByRole("checkbox", { name: /First order only/ }));
+    // A set extra opens again with Not needed, which takes it off.
+    await user.click(screen.getByRole("button", { name: /Needs a smallest bag/ }));
+    await user.click(screen.getByRole("radio", { name: "₹1,500 or more" }));
+    await user.click(screen.getByRole("button", { name: /Needs a smallest bag/ }));
+    await user.click(screen.getByRole("button", { name: "Not needed" }));
+    expect(await screen.findByText("Works only when the bag comes to a set amount or more.")).toBeInTheDocument();
     await next(user, "Ready to make it?");
     await user.click(screen.getByRole("button", { name: "Make code" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "POST")).toBe(true));
     const body = JSON.parse(String(calls.find((c) => c.init.method === "POST")?.init.body));
-    expect(body.first_order_only).toBe(false);
+    expect(body).toMatchObject({ first_order_only: false, min_order_rupees: 0 });
   });
 });
 
