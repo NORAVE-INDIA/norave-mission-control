@@ -43,7 +43,7 @@ describe("code by product", () => {
     });
     await user.click(await screen.findByRole("button", { name: /^Hat/ }));
     // A new product starts at 10% off; switch the hat to ₹300 off each piece.
-    await user.click(screen.getByRole("radio", { name: /₹ off each/ }));
+    await user.click(screen.getByRole("radio", { name: /Rupees/ }));
     const hatAmount = screen.getByLabelText("Rupees off each Hat");
     await user.clear(hatAmount);
     await user.type(hatAmount, "300");

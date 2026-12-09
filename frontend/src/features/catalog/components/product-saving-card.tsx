@@ -14,8 +14,8 @@ import { MAX, type Saving, shown, whole } from "../lib/discount-draft";
 import type { Group } from "./pick-sizes-dialog";
 
 const KINDS = [
-  { value: "percent", label: "% off", icon: Percent },
-  { value: "flat", label: "₹ off each", icon: IndianRupee },
+  { value: "percent", label: "Percent", icon: Percent },
+  { value: "flat", label: "Rupees", icon: IndianRupee },
 ] as const;
 const PICKS: Record<Saving["kind"], number[]> = { percent: [10, 15, 20], flat: [200, 500, 1000] };
 
@@ -67,7 +67,7 @@ export const ProductSavingCard = memo(function ProductSavingCard({ group: g, on,
           </span>
         </span>
         <span className="grid gap-0.5 px-1">
-          <span className="truncate text-sm font-medium text-foreground">{g.product_name}</span>
+          <span className="line-clamp-2 text-sm font-medium break-words text-foreground">{g.product_name}</span>
           <span className="text-xs text-muted-foreground tabular-nums">
             {price > 0 ? (
               on && after < price ? (
@@ -85,8 +85,8 @@ export const ProductSavingCard = memo(function ProductSavingCard({ group: g, on,
         </span>
       </button>
       {on ? (
-        <div className="grid gap-2 border-t border-border p-2">
-          <ChoiceToggle label={`What ${g.product_name} gets`} options={KINDS} value={saving.kind} disabled={locked} onChange={(k) => onSet(g.product_id, { kind: k })} itemClassName="min-h-9 px-2 py-1 text-xs" />
+        <div className="@container grid gap-2 border-t border-border p-2">
+          <ChoiceToggle label={`What ${g.product_name} gets`} options={KINDS} value={saving.kind} disabled={locked} onChange={(k) => onSet(g.product_id, { kind: k })} className="grid-cols-1 @[15rem]:grid-cols-2" itemClassName="min-h-11 px-2 py-1 sm:min-h-9" />
           <div className="flex items-center gap-1.5">
             <label htmlFor={`${id}-v`} className="sr-only">
               {saving.kind === "percent" ? `Percent off ${g.product_name}` : `Rupees off each ${g.product_name}`}

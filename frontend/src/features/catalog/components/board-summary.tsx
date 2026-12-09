@@ -20,7 +20,7 @@ export type Who = "anyone" | "one" | "batch";
 const WHOS = [
   { value: "anyone", label: "Anyone", icon: Users },
   { value: "one", label: "One shopper", icon: UserCheck },
-  { value: "batch", label: "One each", icon: Tickets },
+  { value: "batch", label: "Many people, one code each", icon: Tickets },
 ] as const;
 
 type Props = {
@@ -68,7 +68,7 @@ export function BoardSummary({ draft, who, made, prices, fields, locked, pending
           <p className="text-sm text-foreground">A batch of codes, one for each person.</p>
         ) : (
           <div className="grid gap-2">
-            <ChoiceToggle label="Who is it for?" options={made ? WHOS.filter((w) => w.value !== "batch") : WHOS} value={who} disabled={locked} onChange={onWho} className={made ? "grid-cols-2" : "grid-cols-3"} itemClassName="px-2 text-sm" />
+            <ChoiceToggle label="Who is it for?" options={made ? WHOS.filter((w) => w.value !== "batch") : WHOS} value={who} disabled={locked} onChange={onWho} className="grid-cols-1" />
             {who === "one" ? <ShopperChoices first="" chosen={draft.for_person} onPick={onPerson} /> : null}
             {fields.for_customer_id ? <p role="alert" className="text-xs text-danger">{fields.for_customer_id}</p> : null}
             {batch && !made ? (
@@ -82,7 +82,7 @@ export function BoardSummary({ draft, who, made, prices, fields, locked, pending
           id="board-code-text"
           label={batch ? "Codes start with" : "Code"}
           error={fields.code}
-          hint={batch ? `Each code is this, a dash and 8 letters and numbers, like ${draft.code || "DIWALI"}-7KQ3MZP2.` : "What shoppers type, like SIMRAN. Letters, numbers and dashes."}
+          hint={batch ? `Each code is this, a dash and 8 letters and numbers, like ${draft.code || "DIWALI"}-7KQ3MZP2.` : "What shoppers type, like WELCOME10. Letters, numbers and dashes."}
         >
           <Input {...fieldProps("board-code-text", fields.code, true)} value={draft.code} autoComplete="off" spellCheck={false} maxLength={batch ? 15 : 24} readOnly={made?.batch}
             onChange={(e) => onSet({ code: codeText(e.target.value) })} className="h-11 font-mono tracking-wide sm:h-9" />

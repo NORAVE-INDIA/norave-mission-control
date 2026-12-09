@@ -41,11 +41,13 @@ export function CodeByProduct() {
   return <Board key={made.data.id} code={made.data} />;
 }
 
-function Header({ title = "Code by product" }: { title?: string }) {
+const ABOUT = "Tap a product and give it its own saving, a percent or rupees off each piece. One code carries them all.";
+
+function Header({ title = "Code by product", description = ABOUT }: { title?: string; description?: string }) {
   return (
     <PageHeader
       title={title}
-      description="Tap a product and give it its own saving, a percent or rupees off each piece. One code carries them all."
+      description={description}
       action={
         <Link href="/discounts" className={buttonVariants({ variant: "outline", className: "h-11 gap-2 sm:h-9" })}>
             <ArrowLeft aria-hidden strokeWidth={1.5} />
@@ -149,7 +151,7 @@ function Board({ code }: { code: DiscountCode | null }) {
             ) : groups.length === 0 ? (
               <p className="py-6 text-sm text-muted-foreground">{q ? "No product matches." : "No products yet."}</p>
             ) : (
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              <ul className="grid grid-cols-2 items-start gap-3 sm:grid-cols-3">
                 {groups.map((g) => (
                   <ProductSavingCard key={g.product_id} group={g} on={draft.targets.find((t) => t.product_id === g.product_id)} locked={locked} error={errorOf(g.product_id)} onToggle={toggle} onSet={setOne} />
                 ))}
@@ -196,7 +198,7 @@ function Board({ code }: { code: DiscountCode | null }) {
 function Done({ code, again }: { code: DiscountCode; again: boolean }) {
   return (
     <>
-      <Header title={again ? "Code made" : "Code saved"} />
+      <Header title={again ? "Code made" : "Code saved"} description="It works in the bag right away, each product with its own saving." />
       <section aria-labelledby="done-code" className="grid max-w-xl gap-4 border border-border bg-surface p-5">
         <h2 id="done-code" className="font-mono text-2xl tracking-wide">{code.batch_size ? `${code.code}-…` : code.code}</h2>
         <ul className="grid border-t border-border">
@@ -231,8 +233,8 @@ function Done({ code, again }: { code: DiscountCode; again: boolean }) {
 /** Product cards while they come: a photo, a name and a price each. */
 function CardsSkeleton() {
   return (
-    <ul aria-label="Loading products" className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-      {Array.from({ length: 8 }, (_, i) => (
+    <ul aria-label="Loading products" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {Array.from({ length: 6 }, (_, i) => (
         <li key={i} className="grid gap-2 border border-border p-2">
           <Skeleton className="aspect-square w-full" />
           <Skeleton className={cn("h-4", skeletonWidth(i))} />
