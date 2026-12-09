@@ -15,7 +15,15 @@ How Mission Control talks to Shiprocket with the API user saved in Integrations.
 - A pickup that fails shows its reason with "Ask for the pickup again" (also makes a missing label). Blinking Dot `pickup_failed`.
 - A booking the order did not leave with (the dispatch was refused, for example the shopper asked to cancel in that moment) shows "Cancel the booking", which cancels it in Shiprocket and gives the wallet back.
 - Roles: `orders.fulfil` books, asks and cancels. The price shows only to people who see parcel charges, the label (it carries the address) only to people with `orders.view_contact`.
-- MCP: `get_couriers`, `book_shiprocket` (its preview names the courier and price), `ask_pickup_again`, `cancel_booking`, `mark_address_right`.
+- MCP: `get_couriers`, `book_shiprocket` (its preview names the courier and price), `book_together`, `ask_pickup_again`, `cancel_booking`, `mark_address_right`.
+
+## Book together on batch day (5a3)
+
+- In Orders, Packed, tick the orders and choose Book with Shiprocket. Each order is booked exactly as Book on its page, with Shiprocket's pick for its pin code (or the first courier when Shiprocket names none), one by one, so a refused order says why and never stops the rest.
+- `POST /v1/orders/book-many` books in rounds of about 10 seconds and answers each order tried, the ones `left`, and `stopped` when no order can be booked now (the wallet too low, no pickup address, Shiprocket not set up or not answering, not live). The screen asks again with the left ones until none are, counting "Booking 8 of 12 done", then names each refused order with why.
+- One audit row `orders.booked_together` per round, beside each order's own `order.booked`.
+- Download for Shiprocket (the bulk file) and Match tracking stay beside it as the fallback.
+- MCP: `book_together` does one round; the app sends `left` again.
 
 ## Money and safety
 
