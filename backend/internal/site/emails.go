@@ -37,6 +37,7 @@ type emailKind struct {
 	Subject string
 	Body    string
 	Details []emailDetail
+	Card    bool // the email shows its {code}, {offer} and {dates_line} on the code card, with a button to the store
 }
 
 const (
@@ -68,10 +69,13 @@ var emailKinds = append([]emailKind{
 		Title:   "Code kept for a shopper email",
 		When:    "Sent when a code is kept for one shopper in Discounts, so they know it is there. Only that shopper can use it.",
 		Subject: "A code kept for you at {brand}",
-		Body:    "Hello {customer_name},\n\nWe have kept the code {code} for you: {offer}. {dates_line}\n\nIt is waiting in [your account](/account), and it comes off at checkout when you enter it.\n\nWith care,\n{brand}",
+		// The code itself, what it takes off and its dates are on the card after the opening line (Card below).
+		Body: "Hello {customer_name},\n\nWe have kept a code for you, and only you can use it.\n\nTap Use my code and it waits in your bag, ready for checkout. It is also kept in [your account](/account).\n\nWith care,\n{brand}",
+		Card: true,
 		Details: []emailDetail{
 			customerNameDetail,
-			{Name: "code", Label: "Code", Sample: "HARPREET10", Required: true},
+			// Not required in the wording: the card always shows it.
+			{Name: "code", Label: "Code", Sample: "HARPREET10"},
 			{Name: "offer", Label: "What it takes off", Sample: "10% off a bag of ₹2,000 or more", Max: 120},
 			{Name: "brand", Label: "Brand name", Sample: "NORAVÉ"},
 			// Empty when the code has no dates, so the sentence only appears when it has some.

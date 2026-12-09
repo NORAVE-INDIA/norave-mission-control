@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -66,8 +67,23 @@ func (k emailKind) render(t EmailTemplate, vals map[string]string, storeURL, bra
 		}
 		details[i] = mail.Detail{Name: d.Name, Value: mail.CleanDetail(vals[d.Name], max)}
 	}
-	out := mail.RenderCustomer(mail.CustomerInput{Subject: t.Subject, Body: t.Body, Details: details, StoreURL: storeURL, Brand: brand, ContactEmail: contact})
+	in := mail.CustomerInput{Subject: t.Subject, Body: t.Body, Details: details, StoreURL: storeURL, Brand: brand, ContactEmail: contact}
+	if k.Card {
+		in.Card = codeCard(vals, storeURL)
+	}
+	out := mail.RenderCustomer(in)
 	return EmailPreview{Subject: out.Subject, HTML: out.HTML, Text: out.Text}
+}
+
+// codeCard is the kept code's card. Its button opens the store with ?code=, which keeps the code for the bag and
+// checkout (store proxy.ts), so the shopper never has to copy it.
+func codeCard(vals map[string]string, storeURL string) *mail.CodeCard {
+	code := mail.CleanDetail(vals["code"], defaultMaxValue)
+	c := &mail.CodeCard{Label: "Kept for you", Code: code, Offer: vals["offer"], Note: vals["dates_line"], Button: "Use my code"}
+	if base := strings.TrimRight(storeURL, "/"); base != "" && code != "" {
+		c.Href = base + "/?code=" + url.QueryEscape(code)
+	}
+	return c
 }
 
 func (k emailKind) samples() map[string]string {
