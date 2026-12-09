@@ -38,6 +38,8 @@ describe("the return pickup on a request", () => {
 
   it("says who collects it and when, and asks to go on when Shiprocket gave no number yet", () => {
     expect(pickupText(pickup())).toBe("Delhivery collects it on 12 Dec 2026.");
+    expect(pickupText(pickup(), "on_its_way")).toBe("Delhivery picked it up.");
+    expect(pickupText(pickup({ courier: "" }), "arrived")).toBe("The courier picked it up.");
     expect(pickupText(pickup({ courier: "", pickup_on: "" }))).toBe("The courier collects it on a day not known yet.");
     expect(pickupText(pickup({ tracking: "" }))).toContain("Book again to go on.");
   });

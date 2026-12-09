@@ -21,9 +21,10 @@ import { type Done, type Errors, errorsOf, FieldNote } from "./order-parts";
 const BUTTON = "h-11 px-4 sm:h-9";
 type Request = OrderDetail["returns"][number];
 
-/** The pickup in a sentence for the team: who collects it and when. */
-export function pickupText(p: NonNullable<Request["pickup"]>): string {
+/** The pickup in a sentence for the team: who collects it and when, or who picked it up once it left the shopper. */
+export function pickupText(p: NonNullable<Request["pickup"]>, state: Request["state"] = "pickup_booked"): string {
   if (!p.tracking) return "A Shiprocket booking was started but has no tracking number yet. Book again to go on.";
+  if (state !== "approved" && state !== "pickup_booked") return `${p.courier || "The courier"} picked it up.`;
   const when = p.pickup_on ? `on ${formatDay(p.pickup_on)}` : "on a day not known yet";
   return `${p.courier || "The courier"} collects it ${when}.`;
 }
@@ -98,7 +99,7 @@ export function ReturnPickupPart({ order, request, onDone }: { order: OrderDetai
     <div className="grid gap-2 text-sm">
       {p ? (
         <>
-          <p className="text-foreground">{pickupText(p)}</p>
+          <p className="text-foreground">{pickupText(p, request.state)}</p>
           {p.tracking ? (
             <p className="text-muted-foreground">
               Tracking number <span className="font-mono text-foreground">{p.tracking}</span>, {p.shiprocket ? `booked with Shiprocket${p.by ? ` by ${p.by}` : ""}` : "booked by hand"}.

@@ -41,6 +41,9 @@ describe("returns and exchanges on an order", () => {
     expect(returnStateText(request({ exchange: true }))).toContain("new size is held");
     expect(returnStateText(request({ state: "refused", decided_by: "Simran", decided_at: "2026-12-09T10:00:00Z", refuse_reason: "The piece was worn." }))).toMatch(/^Not accepted by Simran .*: The piece was worn\.$/);
     expect(returnStateText(request({ state: "called_off" }))).toBe("Called off by the shopper.");
+    expect(returnStateText(request({ state: "arrived" }))).toBe("Back with us. Check each piece in: fine ones go back in stock.");
+    const done = { ...request().pieces[0], left: 0 };
+    expect(returnStateText(request({ state: "arrived", pieces: [done] }))).toBe("Back with us. Every piece is checked in.");
   });
 
   it("shows nothing on an order with no request", () => {

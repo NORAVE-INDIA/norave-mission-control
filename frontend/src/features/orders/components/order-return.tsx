@@ -53,7 +53,7 @@ export function returnStateText(r: Request): string {
     case "on_its_way":
       return "On its way back to us.";
     case "arrived":
-      return "Back with us. Check each piece in: fine ones go back in stock.";
+      return r.pieces.some((p) => p.left > 0) ? "Back with us. Check each piece in: fine ones go back in stock." : "Back with us. Every piece is checked in.";
     case "refunded":
       return "Refunded.";
     case "exchanged":

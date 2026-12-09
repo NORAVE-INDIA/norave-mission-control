@@ -45,7 +45,7 @@ const pieceName = (p: Piece) => [p.name, p.size, p.colour].filter(Boolean).join(
 export function checkText(c: Check): string {
   const when = `${c.by || "the team"} ${formatStamp(c.at)}`;
   if (c.fine) return `${pieces(c.quantity)} back in stock, by ${when}`;
-  return `${pieces(c.quantity)} kept out of stock: ${whyWord(c.why)}.${c.note ? ` ${c.note}` : ""} By ${when}`;
+  return `${pieces(c.quantity)} kept out of stock: ${whyWord(c.why)}.${c.note ? ` ${c.note}${/[.!?]$/.test(c.note) ? "" : "."}` : ""} By ${when}`;
 }
 
 function CheckForm({ order, request, piece, onClose, onDone }: { order: OrderDetail; request: Request; piece: Piece; onClose: () => void; onDone: Done }) {
@@ -138,12 +138,19 @@ function CheckForm({ order, request, piece, onClose, onDone }: { order: OrderDet
         <>
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-w`}>What is wrong</Label>
-            <PxSelect id={`${id}-w`} label="What is wrong" value={why} items={WHYS} placeholder="Choose why" onChange={setWhy} disabled={busy} invalid={!!errors.why} describedBy={`${id}-wn`} className="h-11 sm:h-9" />
+            <PxSelect id={`${id}-w`} label="What is wrong" value={why} items={WHYS} placeholder="Choose why" onChange={(v) => {
+                setWhy(v);
+                setErrors((e) => ({ ...e, why: "" }));
+              }}
+              disabled={busy} invalid={!!errors.why} describedBy={`${id}-wn`} className="h-11 sm:h-9" />
             <FieldNote id={`${id}-wn`} error={errors.why} />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-n`}>Note</Label>
-            <Input id={`${id}-n`} value={note} maxLength={300} disabled={busy} aria-invalid={!!errors.note} aria-describedby={`${id}-nn`} onChange={(e) => setNote(e.target.value)} className="h-11 sm:h-9" />
+            <Input id={`${id}-n`} value={note} maxLength={300} disabled={busy} aria-invalid={!!errors.note} aria-describedby={`${id}-nn`} onChange={(e) => {
+                setNote(e.target.value);
+                setErrors((x) => ({ ...x, note: "" }));
+              }} className="h-11 sm:h-9" />
             <FieldNote id={`${id}-nn`} error={errors.note} hint={why === "other" ? "Say what is wrong." : "Optional, for the team."} />
           </div>
           <div className="grid gap-1.5">

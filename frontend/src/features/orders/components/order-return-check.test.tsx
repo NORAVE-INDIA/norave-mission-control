@@ -30,6 +30,7 @@ describe("checking in a returned piece", () => {
   it("says what each check found, in a line", () => {
     expect(checkText(done())).toMatch(/^1 piece back in stock, by Harman /);
     expect(checkText(done({ quantity: 2, fine: false, why: "tags_off", note: "Both tags cut." }))).toMatch(/^2 pieces kept out of stock: tags taken off\. Both tags cut\. By Harman /);
+    expect(checkText(done({ fine: false, why: "damaged", note: "Buckle scratched" }))).toMatch(/: damaged\. Buckle scratched\. By Harman /);
   });
 
   it("lets the people who pack check a fine piece back into stock, once per opened check", () => {
@@ -69,7 +70,8 @@ describe("checking in a returned piece", () => {
     expect(check.mock.calls[1][0].body.key).not.toBe(check.mock.calls[0][0].body.key);
   });
 
-  it("asks why a piece is not fine before it is saved", () => {
+  it("asks why a piece is not fine before it is saved, and the ask goes once it is chosen", async () => {
+    const user = userEvent.setup();
     granted = ["orders.fulfil"];
     render(<ReturnCheckPart order={order} request={request()} onDone={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Check this piece, Ranch Belt, M, Brown" }));
@@ -78,6 +80,9 @@ describe("checking in a returned piece", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Save the check" }));
     expect(check).not.toHaveBeenCalled();
     expect(within(dialog).getByText("Choose what is wrong with it.")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("combobox", { name: "What is wrong" }));
+    await user.click(await screen.findByRole("option", { name: "Damaged" }));
+    expect(within(dialog).queryByText("Choose what is wrong with it.")).toBeNull();
   });
 
   it("shows the checks made, the photo only to people who see the address, and says who may check", () => {

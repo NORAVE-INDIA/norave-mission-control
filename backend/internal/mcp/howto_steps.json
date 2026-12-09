@@ -182,8 +182,8 @@
     "why": "Checking a piece in puts it back in stock and is done with the piece in hand, by its barcode, so it is done on the screen until its own tool arrives.",
     "perms": ["orders.fulfil"],
     "fresh_code": false,
-    "page": "/orders?status=returns",
-    "steps": ["Open Orders, Return requests, and choose Scan a returned piece.", "Scan the barcode on its tag, or type the number under the stripes, and open the request it finds. Or open the order and choose Check this piece.", "Fine? Choose Fine: it goes back in stock.", "Not fine? Choose why (worn, tags taken off, damaged, something else), add a note and a photo. It stays out of stock.", "Got it wrong? Put the stock right with Adjust stock on the product."],
+    "page": "/orders",
+    "steps": ["Open Orders, Return requests.", "Under Barcode of the returned piece, choose Scan with the camera, or type the number under the stripes and choose Find. The request it finds opens. Or open the order and choose Check this piece.", "Fine? Choose Fine: it goes back in stock.", "Not fine? Choose why (worn, tags taken off, damaged, something else), add a note and a photo. It stays out of stock.", "Got it wrong? Put the stock right with Adjust stock on the product."],
     "routes": ["GET /orders/return-pieces", "POST /orders/{id}/returns/{number}/checks", "GET /orders/{id}/return-checks/{check}/photo"]
   },
   {
