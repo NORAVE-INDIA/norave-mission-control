@@ -25,7 +25,7 @@ func TestMCPStoreModeHTTP(t *testing.T) {
 		if out := string(pa.rpc(pa.access, "tools/call", "set_store_mode", map[string]any{"name": "set_store_mode", "arguments": map[string]any{"state": "open"}}).body); !strings.Contains(out, "unknown tool") {
 			t.Errorf("%s may call set_store_mode: %s", p.role, out)
 		}
-		if out, isErr := pa.call(pa.access, "update_site", map[string]any{"part": "mode", "value": map[string]any{"state": "maintenance", "title": "Closed", "body": "Soon."}}); !isErr || !strings.Contains(out, "owners only") {
+		if out, isErr := pa.call(pa.access, "update_site", map[string]any{"part": "mode", "value": map[string]any{"state": "maintenance", "title": "Closed", "body": "Soon."}}); !isErr || !strings.Contains(out, "only owners can use") {
 			t.Errorf("update_site part mode for %s: %s", p.role, out)
 		}
 	}
@@ -97,7 +97,8 @@ func TestMCPStoreModeHTTP(t *testing.T) {
 		t.Fatalf("open, words kept: %v", mode)
 	}
 
-	// A confirm box the app closed without a yes or a no asks in the conversation instead; a no stays a no.
+	// A confirm box that came back without a yes (declined, maybe by an app that cannot show it, or closed) asks in
+	// the conversation instead, and nothing changes until the key comes back.
 	soon := map[string]any{"state": "coming_soon", "title": "Soon.", "body": "Soon."}
 	box := a.rpcCaps(a.access, "set_store_mode", map[string]any{"arguments": soon})
 	result, _ := box.json["result"].(map[string]any)
@@ -109,8 +110,8 @@ func TestMCPStoreModeHTTP(t *testing.T) {
 		return string(a.rpcCaps(a.access, "set_store_mode", map[string]any{"arguments": soon, "requestState": state,
 			"inputResponses": map[string]any{"confirm": map[string]any{"action": action}}}).body)
 	}
-	if out := answer("decline"); !strings.Contains(out, "did not confirm") {
-		t.Fatalf("a no changes nothing: %s", out)
+	if out := answer("decline"); !strings.Contains(out, "confirm_key") || !strings.Contains(out, "opening soon page") {
+		t.Fatalf("a declined box asks in the conversation: %s", out)
 	}
 	if out := answer("cancel"); !strings.Contains(out, "confirm_key") || !strings.Contains(out, "opening soon page") {
 		t.Fatalf("a closed box asks in the conversation: %s", out)
