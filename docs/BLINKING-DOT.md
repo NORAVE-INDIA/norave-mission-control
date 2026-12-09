@@ -56,6 +56,7 @@ The registry is `kinds` in `backend/internal/news/news.go` (the kinds worked out
 | `campaigns_stopped` | The store's send run stopped because the email service refused the key or is not set up (15f); one per IST day | Campaigns, the Journeys tab's sending line | campaigns.send (owners and admins) | Loud |
 | `app_connected` | An app such as Claude Code was connected to a member's account by MCP (Phase 18), with Look only or Look and change | Team, the member's row | team.view (owners and admins) | |
 | `app_blocked` | An app was disconnected because its sign in came back after it was used, a copied refresh token (Phase 18) | Team, the member's row | team.view | Loud |
+| `store_design` | The store design switch moved in a published site version (Phase 19a): team devices or everyone now see the new store, or everyone sees today's store again; not for the person who published it. Read from the published versions, with anything but team or everyone counted as today's store, as the store reads it | Site content, `design` (the Store design card; Mark all seen in the page header) | content.view (every role) | |
 
 Test orders count everywhere but production, so the dots can be tried before a real order. A role gets only the kinds whose screen it may open (a partner also those `auth.Allowed` adds, expenses); the server checks it on every read and every mark (`TestEveryRoleGetsItsKinds` pins the table).
 

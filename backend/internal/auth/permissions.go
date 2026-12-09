@@ -33,6 +33,9 @@ const (
 	// PermAIManage changes how AI services treat the store: the training crawler switch now, the AI bots later
 	// (Phase 2). Owners and admins.
 	PermAIManage Permission = "ai.manage"
+	// PermStoreDesign moves the store design switch (Phase 19a): today's store, the new store for the team or for
+	// everyone. Owners and admins.
+	PermStoreDesign Permission = "store.design"
 
 	PermContentView    Permission = "content.view"
 	PermContentEdit    Permission = "content.edit"
@@ -136,7 +139,7 @@ var allPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
 	PermVaultView, PermVaultManage, PermVaultReveal, PermIntegrationsView, PermIntegrationsManage,
 	PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange, PermBarcodesAssign, PermBarcodesReplace,
-	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage, PermAIManage,
+	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage, PermAIManage, PermStoreDesign,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermSellerManage,
 	PermInvoicesView, PermInvoicesIssue, PermInvoicesCancel,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
@@ -152,7 +155,7 @@ var allPermissions = []Permission{
 var adminPermissions = []Permission{
 	PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
 	PermIntegrationsView, PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange, PermBarcodesAssign, PermBarcodesReplace,
-	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage, PermAIManage,
+	PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage, PermAIManage, PermStoreDesign,
 	PermAmazonView, PermAmazonCheck, PermLeadsView, PermLeadsManage, PermSellerView, PermInvoicesView, PermInvoicesIssue,
 	PermAnalyticsView, PermAnalyticsManage, PermPeopleView, PermPeopleManage, PermBatchesView, PermBatchesManage,
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,

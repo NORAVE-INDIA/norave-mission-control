@@ -165,11 +165,11 @@ func saveDraft(ctx context.Context, s *Server, view map[string]json.RawMessage, 
 }
 
 // siteWordParts are the parts update_site saves whole, in the same shape get_site reads them.
-var siteWordParts = []string{"footer", "announcement", "notice", "notify", "checkout", "nav", "brand", "contact", "fonts", "theme", "emails", "seo", "mode", "redirects"}
+var siteWordParts = []string{"footer", "announcement", "notice", "notify", "checkout", "nav", "brand", "contact", "fonts", "theme", "emails", "seo", "mode", "design", "frame", "redirects"}
 
 var updateSiteCard = Card{
 	Name: "update_site", Title: "Change site words and settings", Part: "Store content", Kind: Draft, Perm: auth.PermContentEdit,
-	Does:    "Saves one part of the site into its draft: footer, announcement, notice, notify, checkout, nav (the menu), brand, contact, fonts, theme, emails, seo or redirects. Opening or closing the store is set_store_mode, for owners only.",
+	Does:    "Saves one part of the site into its draft, from footer to redirects (the list in part). Theme holds the greys and the new store's highlight (red or ink); design is which store people see (current, team or everyone), moved only by owners and admins; frame is the new store's dock and search words. Opening or closing the store is set_store_mode, for owners only.",
 	When:    "Read the part with get_site first, change only what was asked, and send the whole part back. Pages and the home page use save_page. Use publish_site to make it live.",
 	Returns: "the saved draft's revision and whether the site has unpublished changes.",
 	Rules:   "Store text is Markdown with links only to store paths or https. Run check_words on every text first.",

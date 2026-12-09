@@ -4,6 +4,7 @@ import { PanelsTopLeft } from "lucide-react";
 
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
+import { MarkAllSeen } from "@/features/news/components/news-bits";
 import { PublishStatus } from "@/components/shared/publish-status";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api/client";
@@ -22,7 +23,14 @@ export function SiteView() {
       <PageHeader
         title="Site content"
         description={live && site.data ? `Version ${site.data.published_version} is on the store since ${formatStamp(site.data.published_at)}.` : "The words and photograph at the top of the store's home page."}
-        action={site.data ? <PublishStatus status={live ? "active" : "draft"} hasChanges={site.data.draft_revision != null} /> : undefined}
+        action={
+          site.data ? (
+            <div className="flex items-center gap-2">
+              <MarkAllSeen tab="/site" />
+              <PublishStatus status={live ? "active" : "draft"} hasChanges={site.data.draft_revision != null} />
+            </div>
+          ) : undefined
+        }
       />
       {site.isPending ? (
         <SiteSkeleton />
