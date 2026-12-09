@@ -23,12 +23,12 @@ export function searchPages(q: string, nav: readonly NavGroup[], can: (p: Permis
       if (!item.href || (item.permission && !can(item.permission))) continue;
       const path = item.href.split("#")[0];
       const listed = (item.parts ?? []).filter((p) => !p.permission || can(p.permission)).map((p) => ({ ...p, keywords: p.keywords ?? [] }));
-      const live = here && here.path === path ? here.parts.filter((p) => !listed.some((l) => l.id === p.id)).map((p) => ({ ...p, keywords: [] as string[] })) : [];
+      const live = here && here.path === path ? here.parts.filter((p) => !listed.some((l) => l.id === p.id)).map((p) => ({ ...p, keywords: [] as string[], href: undefined as string | undefined })) : [];
       const children = [...listed, ...live]
         .map((p) => ({ p, score: fuzzyScore(q, [p.title, ...p.keywords]) }))
         .filter((x) => x.score >= MIN_SCORE)
         .sort((a, b) => b.score - a.score)
-        .map(({ p }) => ({ id: `${item.href}#${p.id}`, title: p.title, subtitle: item.title, href: `${path}#${p.id}`, children: [] }));
+        .map(({ p }) => ({ id: `${item.href}#${p.id}`, title: p.title, subtitle: item.title, href: p.href ?? `${path}#${p.id}`, children: [] }));
       const own = fuzzyScore(q, [item.title, ...(item.keywords ?? [])]);
       if (own < MIN_SCORE && children.length === 0) continue;
       scored.push({

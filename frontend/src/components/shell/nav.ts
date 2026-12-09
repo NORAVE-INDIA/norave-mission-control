@@ -65,7 +65,14 @@ export type NavItem = {
 };
 
 /** One card inside a page: its heading and the id of its section (the page scrolls to #id), and the permission its card needs. */
-export type NavPart = { title: string; id: string; keywords?: string[]; permission?: Permission };
+export type NavPart = {
+  title: string;
+  id: string;
+  keywords?: string[];
+  permission?: Permission;
+  /** Where the card opens when it is not a #part of the page, such as a tab ("/campaigns?tab=calendar"). */
+  href?: string;
+};
 
 export type NavGroup = { label: string; items: NavItem[] };
 
@@ -160,7 +167,18 @@ export const NAV: NavGroup[] = [
       { title: "People", icon: UserRound, href: "/people", permission: "people.view", keywords: ["customers", "shoppers", "accounts"] },
       { title: "Lists", icon: ListChecks, href: "/lists", permission: "people.view" },
       // Campaigns (Phase 15b): a sale, launch or season with its words, days, picture, pieces and photo prompt.
-      { title: "Campaigns", icon: Flag, href: "/campaigns", permission: "campaigns.view", keywords: ["campaign", "sale", "launch", "offer", "season", "promotion", "calendar", "google calendar"] },
+      {
+        title: "Campaigns",
+        icon: Flag,
+        href: "/campaigns",
+        permission: "campaigns.view",
+        keywords: ["campaign", "sale", "launch", "offer", "season", "promotion", "calendar", "google calendar"],
+        // The tabs (15e, 15f), so the search bar opens straight at them (15h).
+        parts: [
+          { title: "Calendar", id: "calendar", href: "/campaigns?tab=calendar", keywords: ["campaign calendar", "google calendar", "month"] },
+          { title: "Journeys", id: "journeys", href: "/campaigns?tab=journeys", keywords: ["automatic emails", "abandoned checkout", "win back", "back in size", "batch opening"] },
+        ],
+      },
     ],
   },
   {

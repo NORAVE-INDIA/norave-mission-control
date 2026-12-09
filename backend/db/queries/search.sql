@@ -163,3 +163,15 @@ WHERE c.title ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
    OR word_similarity(sqlc.arg(q)::text, c.title) >= 0.45
 ORDER BY (c.lane = 'done'), c.moved_at DESC
 LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchCampaigns :many
+-- Campaigns (Phase 15h) by title (close spellings too) or code, with their days and whether an email waits.
+SELECT c.id::text AS id, c.title, c.code, c.starts_on, c.ends_on,
+       EXISTS (SELECT 1 FROM content.campaign_emails e WHERE e.campaign_id = c.id AND e.state = 'scheduled')::boolean AS has_scheduled
+FROM content.campaigns c
+WHERE c.deleted_at IS NULL
+  AND (c.title ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+       OR c.code ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+       OR word_similarity(sqlc.arg(q)::text, c.title) >= 0.45)
+ORDER BY (lower(c.title) = lower(sqlc.arg(q)::text)) DESC, word_similarity(sqlc.arg(q)::text, c.title) DESC, c.updated_at DESC
+LIMIT sqlc.arg(lim)::int;

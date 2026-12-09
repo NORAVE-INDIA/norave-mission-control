@@ -179,9 +179,9 @@ func day(d pgtype.Date) *string {
 	return &v
 }
 
-// stateOf is a campaign's state on the IST day today: no start is a draft (scheduled when one of its emails waits
+// StateOf is a campaign's state on the IST day today: no start is a draft (scheduled when one of its emails waits
 // for its time); before the start, scheduled; after the end, ended; otherwise live.
-func stateOf(starts, ends pgtype.Date, emailWaits bool, now time.Time) string {
+func StateOf(starts, ends pgtype.Date, emailWaits bool, now time.Time) string {
 	if !starts.Valid {
 		if emailWaits {
 			return StateScheduled
@@ -223,7 +223,7 @@ func (s *Service) List(ctx context.Context, a Actor, search string) (List, error
 	for _, r := range rows {
 		out.Items = append(out.Items, Campaign{
 			ID: r.ID, Title: r.Title, Offer: r.Offer, Code: r.Code, StartsOn: day(r.StartsOn), EndsOn: day(r.EndsOn),
-			State: stateOf(r.StartsOn, r.EndsOn, r.HasScheduled, now), ThumbAssetID: r.ThumbAssetID, ThumbURL: s.url(r.ThumbVariants, "16x9", 640),
+			State: StateOf(r.StartsOn, r.EndsOn, r.HasScheduled, now), ThumbAssetID: r.ThumbAssetID, ThumbURL: s.url(r.ThumbVariants, "16x9", 640),
 			ThumbAlt: text(r.ThumbAlt), PieceCount: int(r.PieceCount), Pieces: []Piece{}, Version: int(r.Version),
 			UpdatedAt: r.UpdatedAt.UTC(), UpdatedBy: r.UpdatedByName, CanEdit: out.CanEdit,
 		})
@@ -261,7 +261,7 @@ func (s *Service) get(ctx context.Context, q *dbq.Queries, id string, canEdit bo
 	}
 	c := Campaign{
 		ID: r.ID, Title: r.Title, Offer: r.Offer, Code: r.Code, StartsOn: day(r.StartsOn), EndsOn: day(r.EndsOn),
-		State: stateOf(r.StartsOn, r.EndsOn, r.HasScheduled, s.now()), ThumbAssetID: r.ThumbAssetID, ThumbURL: s.url(r.ThumbVariants, "16x9", 1280),
+		State: StateOf(r.StartsOn, r.EndsOn, r.HasScheduled, s.now()), ThumbAssetID: r.ThumbAssetID, ThumbURL: s.url(r.ThumbVariants, "16x9", 1280),
 		ThumbAlt: text(r.ThumbAlt), PieceCount: len(pieces), Pieces: make([]Piece, 0, len(pieces)), ImagePrompt: r.ImagePrompt,
 		Discount: discountOf(r, s.now()), Version: int(r.Version), UpdatedAt: r.UpdatedAt.UTC(), UpdatedBy: r.UpdatedByName, CanEdit: canEdit,
 	}
