@@ -234,7 +234,8 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
                 <Link href={`/orders?open=${encodeURIComponent(o.exchange_of_id)}`} className="underline underline-offset-4">
                   {o.exchange_of}
                 </Link>
-                , with nothing to pay: the pieces given back paid for it. Pack and send it like any order.
+                , with nothing to pay:{" "}
+                {o.lines.every((l) => l.sent_back) ? "the shopper's own pieces go back to them." : "the pieces given back paid for it."} Pack and send it like any order.
               </p>
             ) : null}
             <RequestPart order={o} onAccept={() => setAsking(true)} onDone={showDone} />
