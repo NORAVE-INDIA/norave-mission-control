@@ -120,10 +120,10 @@ func cardBack(p cardPen, c Card) {
 	}
 }
 
-// cardFonts are the faces whose letters are checked before printing (the card's two, and the headline face), read once.
+// cardFonts are the two faces the card prints in, read once.
 var cardFonts = sync.OnceValues(func() (map[string]*opentype.Font, error) {
 	out := map[string]*opentype.Font{}
-	for _, fam := range []string{sans, serif, display} {
+	for _, fam := range []string{sans, serif} {
 		data, err := fontFiles.ReadFile(fontsByFamily[fam])
 		if err != nil {
 			return nil, fmt.Errorf("invoicepdf: read font %s: %w", fam, err)
