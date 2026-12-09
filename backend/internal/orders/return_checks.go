@@ -252,7 +252,8 @@ func (s *Service) CheckReturnPiece(ctx context.Context, a Actor, id, number stri
 		if _, err := q.InsertReturnCheck(ctx, dbq.InsertReturnCheckParams{OrderID: id, RequestID: line.RequestID, LineID: in.Line,
 			VariantID: line.VariantID, Quantity: int32(in.Quantity), Fine: in.Outcome == "fine", Why: why, Note: in.Note, //nolint:gosec // 1 to 10
 			PhotoKey: key, RequestKey: in.Key, CheckedBy: by, CheckedByName: nameOf(a)}); errors.Is(err, pgx.ErrNoRows) {
-			return errKeptAlready // the key was used on another line: nothing is written twice
+			// The key was used on another line: nothing is saved, so the tap must not hear it worked.
+			return problem(http.StatusConflict, "KEY_USED", "Open the check again, then save.")
 		} else if err != nil {
 			return err
 		}

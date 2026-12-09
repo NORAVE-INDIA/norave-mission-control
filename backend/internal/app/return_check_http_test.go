@@ -222,6 +222,15 @@ func TestReturnCheckHTTP(t *testing.T) {
 		if n := e.queryInt(`SELECT count(*) FROM ops.return_checks WHERE order_id = $1::uuid`, order); n != 0 {
 			t.Errorf("refused checks kept %d rows", n)
 		}
+		// A tap's key already kept on another line is refused, never answered "worked" with nothing saved.
+		other, otherNumber, otherLine := coming(t, "on_its_way")
+		used := key()
+		if _, err := s.CheckReturnPiece(ctx, a, other, otherNumber, orders.ReturnCheckInput{Line: otherLine, Outcome: "fine", Quantity: 1, Key: used}, nil); err != nil {
+			t.Fatalf("first use of the key: %v", err)
+		}
+		if _, err := s.CheckReturnPiece(ctx, a, order, number, orders.ReturnCheckInput{Line: line, Outcome: "fine", Quantity: 1, Key: used}, nil); codeOf(err) != "KEY_USED" {
+			t.Errorf("a key from another line: %v", err)
+		}
 	})
 
 	t.Run("only a request coming back is checked, and a store that moved on changes nothing", func(t *testing.T) {
