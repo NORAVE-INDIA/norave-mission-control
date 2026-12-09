@@ -77,6 +77,8 @@ var Jobs = []Job{
 	{Name: "outbox_dispatch", Title: "Send changes to the store", Every: EveryTick, Loud: true},
 	// New order alerts to the team (S9a-4d), once per paid order.
 	{Name: "order_alerts", Title: "Send new order alerts", Every: EveryTick},
+	// The address check before dispatch (5a1): each new paid order's address, and whether a courier reaches it.
+	{Name: "address_checks", Title: "Check delivery addresses", Every: EveryTick},
 	{Name: "amazon_purge", Title: "Clear old Amazon checks", Every: EveryDay},
 	{Name: "news_purge", Title: "Clear old seen news", Every: EveryDay},
 	{Name: "sign_in_prune", Title: "Clear old sign in tries", Every: EveryDay},

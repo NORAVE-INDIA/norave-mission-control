@@ -547,3 +547,20 @@ WHERE m.before IS NOT NULL AND m.design <> m.before
                   WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'store_design' AND s.item_key = m.version::text)
 ORDER BY m.published_at DESC
 LIMIT 100;
+
+-- name: NewsAddressChecks :many
+-- Address needs a look before dispatch (Phase 5a1): a paid or packed order whose check of its current address found
+-- something nobody marked right. Keyed by the order and the address checked, so a changed address flagged again is news.
+SELECT (o.id::text || '-' || left(c.address_key, 8))::text AS item_key, o.id::text AS row_id, o.number::text AS number,
+       c.checked_at::timestamptz AS at
+FROM ops.order_address_checks c
+JOIN commerce.orders o ON o.id = c.order_id
+WHERE cardinality(c.problems) > 0 AND c.fine_at IS NULL AND o.status IN ('paid', 'packed')
+  AND c.address_key = ops.address_key(o.ship_phone, o.ship_line1, o.ship_line2, o.ship_landmark, o.ship_city, o.ship_state_code, o.ship_pincode)
+  AND c.checked_at >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'address_check'
+                    AND s.item_key = o.id::text || '-' || left(c.address_key, 8))
+ORDER BY c.checked_at DESC
+LIMIT 100;
