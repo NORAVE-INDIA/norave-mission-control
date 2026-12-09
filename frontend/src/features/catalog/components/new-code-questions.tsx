@@ -12,7 +12,7 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
 import { duration, ease } from "@/lib/motion";
 
-import { useCodeIdeas, useSaveDiscountCode } from "../api/discounts";
+import { type DiscountCode, useCodeIdeas, useSaveDiscountCode } from "../api/discounts";
 import { codeGives, exampleLine } from "../lib/discount";
 import { BLANK, type Draft, MAX, codeText, draftBody, rupees } from "../lib/discount-draft";
 import { CodeExtras, type Extra, OFF } from "./code-extras";
@@ -43,14 +43,14 @@ const COVERS: readonly Answer<Draft["applies_to"]>[] = [
 const TYPICAL = 249900;
 const FORM = "new-code-question";
 
-type Props = { open: boolean; onOpenChange: (open: boolean) => void };
+type Props = { open: boolean; onOpenChange: (open: boolean) => void; onSaved?: (saved: DiscountCode) => void };
 
 /**
  * A new redeem code, one question at a time (owner, 9 Dec 2026, after the Approval Card): what it gives, how much, one
  * code or a batch, the code, what it covers, anything else (each extra opens its choices under it), and a last look
  * at every answer before it is made. Saved live, like the form it replaces.
  */
-export function NewCodeQuestions({ open, onOpenChange }: Props) {
+export function NewCodeQuestions({ open, onOpenChange, onSaved }: Props) {
   const [draft, setDraft] = useState<Draft>(BLANK);
   const [extras, setExtras] = useState<Extra[]>([]);
   // What was typed in each "Type your own" box; empty while a quick pick is used.
@@ -124,7 +124,10 @@ export function NewCodeQuestions({ open, onOpenChange }: Props) {
     if (saving.current) return;
     saving.current = true;
     save.mutate(draftBody(draft, null), {
-      onSuccess: () => onOpenChange(false),
+      onSuccess: (saved) => {
+        onSaved?.(saved);
+        onOpenChange(false);
+      },
       onError: () => {
         saving.current = false;
       },

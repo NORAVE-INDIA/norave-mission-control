@@ -79,3 +79,10 @@ export function priceWithCode(c: CodeBits, pricePaise: number): number {
 export function exampleLine(c: CodeBits, pricePaise: number, name = "piece"): string {
   return `A ${formatPaise(pricePaise)} ${name} becomes ${formatPaise(priceWithCode(c, pricePaise))}.`;
 }
+
+/** The Discounts page's note after a save that kept a code for a shopper, naming the code and the shopper so it reads on its own. */
+export function mailWords(c: Pick<DiscountCode, "code" | "for_person" | "emailed_to" | "email_problem">): string {
+  const who = c.for_person?.name || c.for_person?.email || "them";
+  if (c.email_problem) return `${c.code} is saved, but the email to ${who} did not go. Let them know yourself.`;
+  return `${c.code} is emailed to ${who} at ${c.emailed_to}, so they know it is waiting for them.`;
+}

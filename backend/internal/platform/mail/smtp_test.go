@@ -325,6 +325,24 @@ func TestSMTPUnreachable(t *testing.T) {
 	}
 }
 
+// A mail server that answers the door and then says nothing must not hold a
+// save longer than its caller allows, even when the sender's own wait is longer.
+func TestSMTPStuckServerEndsAtTheCallersDeadline(t *testing.T) {
+	a, b := net.Pipe()
+	t.Cleanup(func() { _ = a.Close(); _ = b.Close() })
+	s := &SMTP{Host: "smtp.test", Port: 587, Username: "u", Password: "p", Timeout: 20 * time.Second,
+		Dial: func(context.Context, string) (net.Conn, error) { return a, nil }}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := s.Send(ctx, testMessage()); err == nil {
+		t.Fatal("a silent server must fail the send")
+	}
+	if took := time.Since(start); took > 3*time.Second {
+		t.Fatalf("send waited %v, past the caller's 200ms", took)
+	}
+}
+
 func TestNewGmailDropsSpacesFromTheAppPassword(t *testing.T) {
 	s := NewGmail(" norave.india@gmail.com ", " abcd efgh ijkl mnop ")
 	if s.Username != "norave.india@gmail.com" || s.Password != "abcdefghijklmnop" || s.Host != GmailHost || s.Port != GmailPort {

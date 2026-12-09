@@ -42,6 +42,8 @@ type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editable: boolean;
+  /** Told of every save, so the page can say whether the shopper a code was kept for was emailed. */
+  onSaved?: (saved: DiscountCode) => void;
 };
 
 /**
@@ -49,7 +51,7 @@ type Props = {
  * 2026: the one long form was confusing); a made one opens as the whole form, so changing one thing stays one tap.
  */
 export function DiscountSheet(props: Props) {
-  if (!props.code && props.editable) return <NewCodeQuestions open={props.open} onOpenChange={props.onOpenChange} />;
+  if (!props.code && props.editable) return <NewCodeQuestions open={props.open} onOpenChange={props.onOpenChange} onSaved={props.onSaved} />;
   return <CodeForm {...props} />;
 }
 
@@ -57,7 +59,7 @@ export function DiscountSheet(props: Props) {
  * A made code: what it gives, what it covers, the smallest bag, the limits, when it runs, first order only, the
  * creator and a note, with a live example. Saved live; switched off at once; never deleted.
  */
-function CodeForm({ code, open, onOpenChange, editable }: Props) {
+function CodeForm({ code, open, onOpenChange, editable, onSaved }: Props) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(code));
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [picking, setPicking] = useState(false);
@@ -88,7 +90,10 @@ function CodeForm({ code, open, onOpenChange, editable }: Props) {
     saving.current = true;
     save.mutate(draftBody(draft, code), {
       // A saved sheet closes, so it never saves again; after a refusal the next tap may.
-      onSuccess: () => onOpenChange(false),
+      onSuccess: (saved) => {
+        onSaved?.(saved);
+        onOpenChange(false);
+      },
       onError: () => {
         saving.current = false;
       },

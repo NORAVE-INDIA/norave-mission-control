@@ -54,6 +54,10 @@ export const discountCodeSchema = z.object({
   codes_used: z.number().default(0),
   // The one shopper the code is kept for, null for everyone.
   for_person: codePersonSchema.nullable().default(null),
+  // Only on the answer to a save that just kept the code for a shopper: the masked address it was emailed to, or why
+  // the email did not go.
+  emailed_to: z.string().default(""),
+  email_problem: z.string().default(""),
 });
 export type DiscountCode = z.infer<typeof discountCodeSchema>;
 

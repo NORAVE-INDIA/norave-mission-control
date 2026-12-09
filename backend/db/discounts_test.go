@@ -30,6 +30,11 @@ func TestDiscountCodesDatabase(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 	svc := catalog.NewService(pool, "", nil)
+	var mailed []string // who a kept code was emailed to, by a stand in for the real sender
+	svc.WithCodeMailer(func(_ context.Context, to string, vals map[string]string) error {
+		mailed = append(mailed, to+" "+vals["code"])
+		return nil
+	})
 	owner := catalog.Actor{Name: "Test owner", Role: "owner"}
 	code := "TEST-" + strings.ToUpper(randHex(4))
 
@@ -130,6 +135,14 @@ func TestDiscountCodesDatabase(t *testing.T) {
 		if c, err = svc.SaveDiscountCode(ctx, owner, c.ID, in); err != nil || c.ForPerson == nil || c.ForPerson.Email != email {
 			t.Fatalf("kept for one = %+v, %v", c, err)
 		}
+		// They hear of it once, by email; the screen gets the address masked.
+		if len(mailed) != 1 || mailed[0] != email+" "+code || c.EmailedTo == "" || c.EmailedTo == email {
+			t.Errorf("kept code email: sent %v, screen says %q", mailed, c.EmailedTo)
+		}
+		var told int
+		if err := mc.QueryRow(ctx, `SELECT count(*)::int FROM admin.audit_log WHERE action = 'discount_code.emailed' AND entity_id = $1`, c.ID).Scan(&told); err != nil || told != 1 {
+			t.Errorf("the email is in the audit log %d times, %v", told, err)
+		}
 		var kept string
 		if err := mc.QueryRow(ctx, `SELECT for_customer_id::text FROM catalog_public.discount_codes_v1 WHERE id = $1::uuid`, c.ID).Scan(&kept); err != nil || kept != shopper {
 			t.Errorf("the store sees it kept for %q, %v", kept, err)
@@ -146,6 +159,9 @@ func TestDiscountCodesDatabase(t *testing.T) {
 		in.Version, in.ForCustomerID = c.Version, nil
 		if c, err = svc.SaveDiscountCode(ctx, owner, c.ID, in); err != nil || c.ForPerson == nil || c.ForPerson.ID != shopper {
 			t.Fatalf("an edit without the field = %+v, %v", c, err)
+		}
+		if len(mailed) != 1 || c.EmailedTo != "" {
+			t.Errorf("an edit of a code already kept for them emailed again: %v", mailed)
 		}
 		everyone := ""
 		in.Version, in.ForCustomerID = c.Version, &everyone

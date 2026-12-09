@@ -14,6 +14,7 @@ const saved: DiscountCode = {
   id: "d1", code: "WELCOME10", kind: "percent", value: 10, applies_to: "all", target_count: 0, targets: [], min_order_rupees: 0,
   max_uses: null, max_per_person: 1, starts_at: null, ends_at: null, first_order_only: false, active: true, creator: "",
   note: "", version: 1, updated_by_name: "QA Owner", updated_at: "2026-12-05T00:00:00Z", uses: 0, batch_size: null, codes_used: 0, for_person: null,
+  emailed_to: "", email_problem: "",
 };
 
 function show(ui: React.ReactNode, answer: (body: Record<string, unknown>) => [number, unknown] = () => [201, saved]) {
@@ -46,11 +47,12 @@ describe("a new redeem code, one question at a time", () => {
           return [200, { items: [riya] }];
         }
         if (url.includes("/v1/discounts/code-ideas")) return [200, { ideas: [{ code: "RIYA15", why: "" }], name: "Riya" }];
-        if (url.includes("/v1/discounts") && init.method === "POST") return [201, saved];
+        if (url.includes("/v1/discounts") && init.method === "POST") return [201, { ...saved, emailed_to: "r***@example.com" }];
         return undefined;
       },
     ]);
-    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><DiscountSheet code={null} open editable onOpenChange={() => {}} /></QueryClientProvider>);
+    const onSaved = vi.fn();
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><DiscountSheet code={null} open editable onOpenChange={() => {}} onSaved={onSaved} /></QueryClientProvider>);
     for (const h of ["How much off?", "One code, or a batch?", "What is it for?"]) await next(user, h);
     await user.type(screen.getByLabelText("What is it for?"), "Riya's birthday");
     await user.click(screen.getByRole("button", { name: "Suggest codes" }));
@@ -70,6 +72,8 @@ describe("a new redeem code, one question at a time", () => {
     const body = JSON.parse(String(calls.find((c) => c.init.method === "POST" && c.url.endsWith("/v1/discounts"))?.init.body));
     expect(body).toMatchObject({ code: "RIYA15", for_customer_id: "c1" });
     expect(body).not.toHaveProperty("for_person");
+    // The page is told the shopper was emailed, to say so.
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ emailed_to: "r***@example.com" })));
   });
 
   it("suggests codes from what it is for and the first answers, and a picked idea becomes the code", async () => {

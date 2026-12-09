@@ -54,6 +54,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/people"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/mail"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/search"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/system"
@@ -270,6 +271,22 @@ func Wire(deps *httpapi.Deps, p Params) {
 	siteSvc.WithMailer(func(ctx context.Context) (site.Mailer, error) {
 		m, err := invoiceMailer(ctx)
 		return site.Mailer{Sender: m.Sender, From: m.From}, err
+	})
+	// A code kept for one shopper is emailed to them in the published wording, the way invoices go.
+	catalogSvc.WithCodeMailer(func(ctx context.Context, to string, vals map[string]string) error {
+		m, err := invoiceMailer(ctx)
+		if err != nil {
+			return err
+		}
+		if m.Sender == nil {
+			return errors.New("email is not set up in Integrations")
+		}
+		subject, html, text, err := siteSvc.ShopperEmail(ctx, "code_kept", vals)
+		if err != nil {
+			return err
+		}
+		_, err = m.Sender.Send(ctx, mail.Message{From: m.From, To: to, Subject: subject, HTML: html, Text: text})
+		return err
 	})
 	teamSvc := team.NewService(p.Pool, cfg.PublicBaseURL, cfg.IsDev(), p.Now)
 	teamSvc.WithPasswordReset(authSvc.SendResetFor, authSvc.SetPasswordFor)

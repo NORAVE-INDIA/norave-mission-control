@@ -144,6 +144,8 @@ const (
 	ActionDiscountCodeCreated  = "discount_code.created"
 	ActionDiscountCodeUpdated  = "discount_code.updated"
 	ActionDiscountCodeSwitched = "discount_code.switched"
+	// ActionDiscountCodeEmailed is the shopper a code was kept for told of it by email, their address masked.
+	ActionDiscountCodeEmailed = "discount_code.emailed"
 	// ActionDiscountBatchDownloaded is a batch's codes downloaded (7e2): they are money, so who took them is kept.
 	ActionDiscountBatchDownloaded = "discount_code.batch_downloaded"
 	// Share links (Phase 17a): made, saved and switched; never deleted, and their key is never written here.

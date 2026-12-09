@@ -82,6 +82,9 @@ type DiscountCode struct {
 	// ForPerson is the one shopper the code is kept for (owner, 9 Dec 2026), nil for everyone. Gone is set when they
 	// were forgotten from People since: the code then works for nobody.
 	ForPerson *CodePerson `json:"for_person"`
+	// EmailedTo is the masked address a save just told of the code; EmailProblem says the email did not go.
+	EmailedTo    string `json:"emailed_to,omitempty"`
+	EmailProblem string `json:"email_problem,omitempty"`
 }
 
 // CodePerson is a shopper a code is kept for, or one to choose.
@@ -386,6 +389,7 @@ func (s *Service) SaveDiscountCode(ctx context.Context, actor Actor, id string, 
 		forOne = &id
 	}
 	var out DiscountCode
+	var wasFor string // who the code was kept for before this save, so only a newly kept shopper is emailed
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
 		self := id
 		if self == "" {
@@ -452,6 +456,9 @@ func (s *Service) SaveDiscountCode(ctx context.Context, actor Actor, id string, 
 			if old.BatchSize != nil && maxUses == nil {
 				return fieldProblem("max_uses", "Give how many times each code may be used, like 1.")
 			}
+			if old.ForCustomerID != nil {
+				wasFor = *old.ForCustomerID
+			}
 			if in.ForCustomerID == nil {
 				forOne = old.ForCustomerID
 			}
@@ -503,6 +510,9 @@ func (s *Service) SaveDiscountCode(ctx context.Context, actor Actor, id string, 
 		}
 		return record(ctx, q, actor, action, audit.EntityDiscount, row.ID, before, codeAudit(out))
 	})
+	if err == nil {
+		s.mailKeptCode(ctx, actor, &out, wasFor)
+	}
 	return out, err
 }
 

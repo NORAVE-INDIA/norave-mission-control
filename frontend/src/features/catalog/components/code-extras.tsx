@@ -19,7 +19,7 @@ import { ShopperChoices } from "./shopper-choices";
 export type Extra = "person" | "min" | "uses" | "each" | "start" | "end" | "first" | "creator" | "note";
 
 const EXTRAS: readonly (Answer<Extra> & { batch?: false })[] = [
-  { value: "person", label: "Only for one shopper", hint: "Only the shopper you choose can use it, signed in with their account.", icon: UserCheck, batch: false },
+  { value: "person", label: "Only for one shopper", hint: "Only the shopper you choose can use it, signed in with their account. We email them the code.", icon: UserCheck, batch: false },
   { value: "min", label: "Needs a smallest bag", hint: "Works only when the bag comes to a set amount or more.", icon: ShoppingBag },
   { value: "uses", label: "A limit on uses in all", hint: "Stops working after it was used a set number of times.", icon: Repeat, batch: false },
   { value: "each", label: "More than one use for each person", hint: "Each person may use it once unless you change it here.", icon: UserRound },
