@@ -47,6 +47,7 @@ import { CheckoutFields } from "./checkout-fields";
 import { PreviewButton } from "./preview-button";
 import { RedirectFields } from "./redirect-fields";
 import { ModeFields } from "./mode-fields";
+import { FrameCard, StoreDesignCard } from "./new-store-cards";
 import { SeoFields } from "./seo-fields";
 import { SiteBar } from "./site-bar";
 import { TopPreview } from "./top-preview";
@@ -82,7 +83,7 @@ function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: Ann
     else if (k === "nav" || k.startsWith("nav.")) menu[k] = String(v);
     else if (k.startsWith("redirects")) redirects[k] = String(v);
     else if (k.startsWith("emails")) emails[k] = String(v);
-    else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts") || k.startsWith("theme") || k.startsWith("seo") || k.startsWith("mode")) brand[k] = String(v);
+    else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts") || k.startsWith("theme") || k.startsWith("seo") || k.startsWith("mode") || k.startsWith("design") || k.startsWith("frame")) brand[k] = String(v);
   }
   return { footer, announcement, notice, menu, brand, redirects, emails };
 }
@@ -238,7 +239,7 @@ export function SiteEditor({ site }: { site: Site }) {
       return;
     }
     save.mutate(
-      { ...toDraftBody(values, base.revision), footer: toFooterBody(footer), announcement: toAnnouncementBody(ann), notice: toNoticeBody(visitNote), notify: toNotifyBody(notifyWords), checkout: toCheckoutBody(checkoutWords), nav: toMenuBody(menu), redirects: toRedirectBody(redirects), ...toBrandBody(brand), ...emails.body() },
+      { ...toDraftBody(values, base.revision), footer: toFooterBody(footer), announcement: toAnnouncementBody(ann), notice: toNoticeBody(visitNote), notify: toNotifyBody(notifyWords), checkout: toCheckoutBody(checkoutWords), nav: toMenuBody(menu), redirects: toRedirectBody(redirects), ...toBrandBody(brand, base.brand.design), ...emails.body() },
       {
         onSuccess: (s) => {
           reset(s);
@@ -331,6 +332,7 @@ export function SiteEditor({ site }: { site: Site }) {
               <ModeFields defaults={site.defaults?.mode} canRestore={canEdit} values={brand.mode} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(mode) => changeBrand({ ...brand, mode })} />
             </div>
           </section>
+          <StoreDesignCard values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
           <section id="brand" aria-labelledby="brand-title" className="mb-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
               <h2 id="brand-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Gem} />Brand</h2>
@@ -376,6 +378,7 @@ export function SiteEditor({ site }: { site: Site }) {
               <CheckoutFields defaults={site.defaults?.checkout} canRestore={canEdit} values={checkoutWords} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeCheckout} />
             </div>
           </section>
+          <FrameCard defaults={site.defaults?.frame} canRestore={canEdit} values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
           <section id="menu" aria-labelledby="menu-title" className="mb-6 scroll-mt-20 border border-border bg-background">
             <header className="border-b border-border px-4 py-3 sm:px-5">
               {/* A menu link that leads nowhere jumps here: the card names the link in its message. */}

@@ -1735,6 +1735,67 @@ func (q *Queries) NewsStoreCallsFailed(ctx context.Context, arg NewsStoreCallsFa
 	return items, nil
 }
 
+const newsStoreDesign = `-- name: NewsStoreDesign :many
+WITH v AS (
+  SELECT version, published_at, published_by,
+         CASE WHEN payload->>'design' IN ('team', 'everyone') THEN payload->>'design' ELSE 'current' END AS design
+  FROM content.site_versions
+  WHERE status <> 'draft' AND published_at IS NOT NULL
+), moved AS (
+  SELECT version, published_at, published_by, design, lag(design) OVER (ORDER BY version) AS before FROM v
+)
+SELECT m.version::text AS item_key, m.design::text AS design, coalesce(u.full_name, '')::text AS full_name,
+       m.published_at::timestamptz AS at
+FROM moved m LEFT JOIN admin.staff_users u ON u.id = m.published_by
+WHERE m.before IS NOT NULL AND m.design <> m.before
+  AND m.published_at >= $1::timestamptz
+  AND m.published_by IS DISTINCT FROM $2::uuid
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'store_design' AND s.item_key = m.version::text)
+ORDER BY m.published_at DESC
+LIMIT 100
+`
+
+type NewsStoreDesignParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsStoreDesignRow struct {
+	ItemKey  string    `json:"item_key"`
+	Design   string    `json:"design"`
+	FullName string    `json:"full_name"`
+	At       time.Time `json:"at"`
+}
+
+// The store design switch moved in a published version (Phase 19a): news to every role, as the whole team should know
+// the store looks different. Not for the person who published it. Anything but team or everyone is today's store, as
+// the store reads it; the first version ever published is not a move.
+func (q *Queries) NewsStoreDesign(ctx context.Context, arg NewsStoreDesignParams) ([]NewsStoreDesignRow, error) {
+	rows, err := q.db.Query(ctx, newsStoreDesign, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsStoreDesignRow{}
+	for rows.Next() {
+		var i NewsStoreDesignRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.Design,
+			&i.FullName,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsTaskAssigned = `-- name: NewsTaskAssigned :many
 SELECT (c.id::text || '-' || floor(extract(epoch FROM c.assigned_at))::bigint::text)::text AS item_key, c.id::text AS row_id,
        c.title::text AS title, COALESCE(g.full_name, c.updated_by_name)::text AS by_name, c.assigned_at::timestamptz AS at

@@ -1,4 +1,4 @@
-import type { Site } from "../api/schemas";
+import type { Design, Frame, Site } from "../api/schemas";
 import { toModeState, validateMode, type ModeValues } from "./mode-form";
 
 /**
@@ -6,6 +6,10 @@ import { toModeState, validateMode, type ModeValues } from "./mode-form";
  * and description in search results, customer care, and the grievance officer. The same rules as the server (backend internal/site/brand.go), so mistakes show while typing. Errors are
  * keyed by the server's field names, so a refusal from the server lands on the same field.
  */
+
+/** The longest new store frame word, as the server and the store keep it (backend internal/site/frame.go). */
+export const FRAME_MAX = 40;
+export const FRAME_KEYS = ["dock_home", "dock_offers", "dock_bag", "search_label", "search_placeholder", "promise_1", "promise_2", "promise_3"] as const;
 
 export const BRAND_MAX = { name: 30, tagline: 40, hours: 80, person: 60, designation: 60, seoTitle: 60, seoTemplate: 70, seoDescription: 160 } as const;
 
@@ -20,7 +24,11 @@ export type BrandValues = {
   hours: string;
   officer: { name: string; designation: string; email: string; phone: string };
   fonts: { heading: string; body: string };
-  theme: { greys: string };
+  theme: { greys: string; accent: "red" | "ink" };
+  /** Which store people see (Phase 19a); moved only by owners and admins. */
+  design: Design;
+  /** The new store's dock and search words (Phase 19c); empty means the store's own. */
+  frame: Frame;
   seo: { title: string; template: string; description: string; aiTrainingOff: boolean; feedOff: boolean };
   mode: ModeValues;
 };
@@ -28,7 +36,7 @@ export type BrandErrors = Record<string, string>;
 
 export function toBrandForm(site: Site): BrandValues {
   const c = site.contact;
-  return { name: site.brand.name, tagline: site.brand.tagline, email: c.email, phone: c.phone, hours: c.hours, officer: { ...c.grievance }, fonts: { ...site.fonts }, theme: { greys: site.theme.greys }, seo: { title: site.seo.title, template: site.seo.title_template, description: site.seo.description, aiTrainingOff: site.seo.ai_training_off, feedOff: site.seo.feed_off }, mode: { state: toModeState(site.mode.state), title: site.mode.title, body: site.mode.body } };
+  return { name: site.brand.name, tagline: site.brand.tagline, email: c.email, phone: c.phone, hours: c.hours, officer: { ...c.grievance }, fonts: { ...site.fonts }, theme: { greys: site.theme.greys, accent: site.theme.accent }, design: site.design, frame: { ...site.frame }, seo: { title: site.seo.title, template: site.seo.title_template, description: site.seo.description, aiTrainingOff: site.seo.ai_training_off, feedOff: site.seo.feed_off }, mode: { state: toModeState(site.mode.state), title: site.mode.title, body: site.mode.body } };
 }
 
 const trimmed = (v: BrandValues): BrandValues => ({
@@ -39,7 +47,9 @@ const trimmed = (v: BrandValues): BrandValues => ({
   hours: v.hours.trim(),
   officer: { name: v.officer.name.trim(), designation: v.officer.designation.trim(), email: v.officer.email.trim(), phone: v.officer.phone.trim() },
   fonts: { ...v.fonts },
-  theme: { greys: v.theme.greys },
+  theme: { greys: v.theme.greys, accent: v.theme.accent },
+  design: v.design,
+  frame: Object.fromEntries(FRAME_KEYS.map((k) => [k, v.frame[k].trim()])) as Frame,
   seo: { title: v.seo.title.trim(), template: v.seo.template.trim(), description: v.seo.description.trim(), aiTrainingOff: v.seo.aiTrainingOff, feedOff: v.seo.feedOff },
   mode: { state: v.mode.state, title: v.mode.title.trim(), body: v.mode.body.trim() },
 });
@@ -104,18 +114,23 @@ export function validateBrand(v: BrandValues): BrandErrors {
   else if (!e["seo.title_template"] && tmpl.split("%").length !== 2) e["seo.title_template"] = "Use the % sign only in %s.";
   line(e, "seo.description", v.seo.description, BRAND_MAX.seoDescription, "description");
   Object.assign(e, validateMode(v.mode));
+  for (const k of FRAME_KEYS) line(e, `frame.${k}`, v.frame[k], FRAME_MAX, "words");
   return e;
 }
 
-/** The site settings parts of the draft save: brand, fonts, greys, search results, store mode and contact. */
-export function toBrandBody(v: BrandValues) {
+/** The site settings parts of the draft save: brand, fonts, greys and highlight, search results, store mode, store design, the new store's words and contact. */
+export function toBrandBody(v: BrandValues, loadedDesign?: Design) {
   const t = trimmed(v);
+  // The store design goes only when someone moved it, so an older open page never sends a stale switch.
+  const design = loadedDesign === undefined || t.design !== loadedDesign ? { design: t.design } : {};
   return {
     brand: { name: t.name, tagline: t.tagline },
     fonts: t.fonts,
     theme: t.theme,
     seo: { title: t.seo.title, title_template: t.seo.template, description: t.seo.description, ai_training_off: t.seo.aiTrainingOff, feed_off: t.seo.feedOff },
     mode: t.mode,
+    ...design,
+    frame: t.frame,
     contact: { email: t.email, phone: t.phone.replace(/\s+/g, " "), hours: t.hours, grievance: t.officer },
   };
 }

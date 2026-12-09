@@ -6,7 +6,8 @@ package site
 // empty says whether a save carries nothing at all.
 func (in DraftInput) empty() bool {
 	return in.Home == nil && in.Footer == nil && in.Announcement == nil && in.Notice == nil && in.Notify == nil && in.Checkout == nil && in.Nav == nil && in.Brand == nil &&
-		in.Contact == nil && in.Fonts == nil && in.SEO == nil && in.Mode == nil && in.Redirects == nil && in.Pages == nil && in.Theme == nil && in.Emails == nil
+		in.Contact == nil && in.Fonts == nil && in.SEO == nil && in.Mode == nil && in.Redirects == nil && in.Pages == nil && in.Theme == nil && in.Emails == nil &&
+		in.Design == nil && in.Frame == nil
 }
 
 // checkParts validates every part sent with a save, except the home text, and returns each as the payload stores
@@ -69,6 +70,14 @@ func checkParts(in DraftInput) (map[string]any, map[string]string) {
 	if in.Mode != nil {
 		v, more := checkMode(*in.Mode)
 		add("mode", v, more)
+	}
+	if in.Design != nil {
+		v, more := checkDesign(*in.Design)
+		add("design", v, more) // moved only by owners and admins (designAllowed)
+	}
+	if in.Frame != nil {
+		v, more := checkFrame(*in.Frame)
+		add("frame", v, more) // nil when nothing is written: the store then uses its own words
 	}
 	if in.Redirects != nil {
 		v, more := checkRedirects(*in.Redirects)

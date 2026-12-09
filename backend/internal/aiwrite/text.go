@@ -72,6 +72,16 @@ var Fields = map[string]Field{
 	"campaign.email.body":      {"the words of a campaign email to shoppers who said yes to offers; keep {first_name} exactly as written, keep every link, never add a price, discount, date or promise that is not in the words", 5000, true, true, auth.PermCampaignsEdit},
 	"campaign.journey.subject": {"the subject of an automatic email to shoppers (a batch opening, a product back, a checkout left unpaid, or a quiet buyer); keep {first_name}, {product} and {batch} exactly as written if they are there, never add a price, discount or promise", 150, false, false, auth.PermCampaignsEdit},
 	"campaign.journey.body":    {"the words of an automatic email to shoppers (a batch opening, a product back, a checkout left unpaid, or a quiet buyer); keep {first_name}, {product} and {batch} exactly as written, keep every link, never add a price, discount, date or promise that is not in the words", 5000, true, true, auth.PermCampaignsEdit},
+
+	// The new store's dock and search words (Phase 19c).
+	"site.frame.dock_home":          {"the spoken name of the Home button in the new store's dock on phones", 40, false, false, auth.PermContentEdit},
+	"site.frame.dock_offers":        {"the spoken name of the Offers button in the new store's dock on phones", 40, false, false, auth.PermContentEdit},
+	"site.frame.dock_bag":           {"the spoken name of the shopping bag button in the new store's dock on phones", 40, false, false, auth.PermContentEdit},
+	"site.frame.search_label":       {"the spoken name of the new store's search button", 40, false, false, auth.PermContentEdit},
+	"site.frame.search_placeholder": {"the faint words inside the new store's search bar before a shopper types", 40, false, false, auth.PermContentEdit},
+	"site.frame.promise_1":          {"the first of three short promises under the new store's opening, about delivery", 40, false, false, auth.PermContentEdit},
+	"site.frame.promise_2":          {"the second of three short promises under the new store's opening, about the size exchange", 40, false, false, auth.PermContentEdit},
+	"site.frame.promise_3":          {"the third of three short promises under the new store's opening, about refunds before dispatch", 40, false, false, auth.PermContentEdit},
 }
 
 // TextDraft is the reworked words, and any house rule they still break after one retry.

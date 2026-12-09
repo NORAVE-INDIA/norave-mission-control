@@ -142,6 +142,7 @@ set_purchase_order_state: action,id,version
 set_recurring_state: action,id,version
 set_share_link_active: active,id
 set_size_selling: id,sell,size_id
+set_store_mode: state
 ship_orders: orders
 site_changes: 
 site_preview_link: 

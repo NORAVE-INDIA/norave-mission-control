@@ -6,19 +6,19 @@ func TestPermissionMatrix(t *testing.T) {
 	all := []Permission{PermDashboardView, PermSystemView, PermTeamView, PermTeamManage, PermAuditView, PermMediaView, PermMediaManage,
 		PermVaultView, PermVaultManage, PermVaultReveal, PermIntegrationsView, PermIntegrationsManage,
 		PermCatalogView, PermCatalogManage, PermStockAdjust, PermPriceChange, PermBarcodesAssign, PermBarcodesReplace,
-		PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage, PermAIManage}
+		PermContentView, PermContentEdit, PermPublishRun, PermPublishRestore, PermOutboxManage, PermAIManage, PermStoreDesign}
 	want := map[string]map[Permission]bool{
 		"owner": {PermDashboardView: true, PermSystemView: true, PermTeamView: true, PermTeamManage: true, PermAuditView: true,
 			PermMediaView: true, PermMediaManage: true, PermVaultView: true, PermVaultManage: true, PermVaultReveal: true,
 			PermIntegrationsView: true, PermIntegrationsManage: true,
 			PermCatalogView: true, PermCatalogManage: true, PermStockAdjust: true, PermPriceChange: true, PermBarcodesAssign: true, PermBarcodesReplace: true,
-			PermContentView: true, PermContentEdit: true, PermPublishRun: true, PermPublishRestore: true, PermOutboxManage: true, PermAIManage: true},
+			PermContentView: true, PermContentEdit: true, PermPublishRun: true, PermPublishRestore: true, PermOutboxManage: true, PermAIManage: true, PermStoreDesign: true},
 		// Admins see the Integrations screen but never the Vault and cannot save keys.
 		"admin": {PermDashboardView: true, PermSystemView: true, PermTeamView: true, PermTeamManage: true, PermAuditView: true,
 			PermMediaView: true, PermMediaManage: true, PermIntegrationsView: true,
 			PermCatalogView: true, PermCatalogManage: true, PermStockAdjust: true, PermPriceChange: true, PermBarcodesAssign: true, PermBarcodesReplace: true,
-			PermContentView: true, PermContentEdit: true, PermPublishRun: true, PermPublishRestore: true, PermOutboxManage: true, PermAIManage: true},
-		// Only owners and admins change how AI services treat the store (Phase 2).
+			PermContentView: true, PermContentEdit: true, PermPublishRun: true, PermPublishRestore: true, PermOutboxManage: true, PermAIManage: true, PermStoreDesign: true},
+		// Only owners and admins change how AI services treat the store (Phase 2) and move the store design (Phase 19a).
 		// Editors edit the catalog but never prices or stock, operations adjust stock but cannot edit products.
 		// Editors publish but never restore a version, operations, finance and viewer only look.
 		// Editors and operations give a barcode to a size with none (S17a); finance and viewer only read barcodes. Only owners
@@ -54,6 +54,15 @@ func TestPermissionsDefaultDeny(t *testing.T) {
 	}
 	if got := PermissionsFor("viewer"); len(got) != 11 || got[0] != "dashboard.view" || got[2] != "media.view" || got[3] != "catalog.view" || got[4] != "content.view" || got[5] != "amazon.view" || got[6] != "analytics.view" || got[7] != "batches.view" || got[8] != "orders.view" || got[9] != "board.view" || got[10] != "campaigns.view" {
 		t.Errorf("viewer permissions = %v", got)
+	}
+}
+
+// Only owners open or close the store through a connected app; being a partner adds nothing.
+func TestStoreModeOwnersOnly(t *testing.T) {
+	for role, want := range map[string]bool{"owner": true, "admin": false, "editor": false, "operations": false, "finance": false, "viewer": false} {
+		if Allowed(role, true, PermStoreMode) != want {
+			t.Errorf("%s (partner) opening or closing the store = %v, want %v", role, !want, want)
+		}
 	}
 }
 
