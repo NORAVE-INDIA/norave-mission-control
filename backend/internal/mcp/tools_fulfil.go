@@ -433,6 +433,94 @@ var keepOrderCard = orderCard(Card{
 	}},
 	map[string]any{"note": text("What was agreed with the shopper.", 300)})
 
+// returnHead is the part of an order answer_return reads: its number and its return and exchange requests (5b2).
+type returnHead struct {
+	Number  string `json:"number"`
+	IsTest  bool   `json:"is_test"`
+	Returns []struct {
+		Number   string `json:"number"`
+		State    string `json:"state"`
+		Exchange bool   `json:"exchange"`
+	} `json:"returns"`
+}
+
+// answerReturnArgs checks the call: the order, the request's number, approve or refuse, and a reason to refuse.
+func answerReturnArgs(args map[string]any) (id, number, action string, err error) {
+	if id, err = idArg(args, "id", "order"); err != nil {
+		return "", "", "", err
+	}
+	number, action = strings.ToUpper(trimmed(args, "number")), trimmed(args, "action")
+	if action != "approve" && action != "refuse" {
+		return "", "", "", plainError("action is approve or refuse.")
+	}
+	if n := len([]rune(trimmed(args, "reason"))); action == "refuse" && (n == 0 || n > orders.MaxRefuseReason) {
+		return "", "", "", plainError(fmt.Sprintf("reason says why it is refused, in words the shopper reads, up to %d letters.", orders.MaxRefuseReason))
+	}
+	return id, number, action, nil
+}
+
+var answerReturnCard = Card{
+	Name: "answer_return", Title: "Answer a return or exchange", Part: "Orders", Kind: Confirm, Perm: auth.PermOrdersFulfil,
+	Does:    "Approves a shopper's request to return or exchange pieces of a delivered order, or refuses it with a reason the shopper reads and is emailed. A size held for an exchange goes back on sale when refused.",
+	When:    "get_order lists the order's returns with their number and state; list_orders with status returns lists the orders that have one. Approve one that is asked; refuse one that is asked or approved. Write the reason calmly, never blaming the shopper.",
+	Returns: "the request's new state.",
+	Next:    "The return pickup is booked from the order once it is approved.",
+	Screen:  "Orders, Return requests, open the order, Approve or Refuse.",
+	Input: object([]string{"id", "number", "action"}, map[string]any{
+		"id":     text("The order's id from list_orders.", 36),
+		"number": text("The request's number from get_order, like R-1001.", 12),
+		"action": map[string]any{"type": "string", "enum": []string{"approve", "refuse"}, "description": "approve, or refuse with a reason."},
+		"reason": text("Why it is refused, in words the shopper reads. Needed to refuse.", orders.MaxRefuseReason),
+	}),
+	Covers: []string{"GET /orders/{id}", "POST /orders/{id}/returns/{number}"},
+	Preview: func(ctx context.Context, s *Server, args map[string]any) (string, error) {
+		id, number, action, err := answerReturnArgs(args)
+		if err != nil {
+			return "", err
+		}
+		raw, err := s.get(ctx, "/orders/"+id, url.Values{"contact": {"0"}})
+		if err != nil {
+			return "", err
+		}
+		var o returnHead
+		if err := json.Unmarshal(raw, &o); err != nil {
+			return "", err
+		}
+		i := slices.IndexFunc(o.Returns, func(r struct {
+			Number   string `json:"number"`
+			State    string `json:"state"`
+			Exchange bool   `json:"exchange"`
+		}) bool {
+			return r.Number == number
+		})
+		if i < 0 {
+			return "", plainError(o.Number + " has no request " + number + ". get_order lists its returns.")
+		}
+		r := o.Returns[i]
+		if (action == "approve" && r.State != "asked") || (action == "refuse" && r.State != "asked" && r.State != "approved") {
+			return "", plainError(number + " is " + strings.ReplaceAll(r.State, "_", " ") + ", so it cannot be " + map[string]string{"approve": "approved", "refuse": "refused"}[action] + " now.")
+		}
+		words := "Approve " + number + " on " + o.Number + ". The shopper sees it approved on their order page."
+		if action == "refuse" {
+			words = "Refuse " + number + " on " + o.Number + ". The shopper is emailed this reason: \"" + trimmed(args, "reason") + "\""
+			if r.Exchange {
+				words += " The size held for the exchange goes back on sale."
+			}
+		}
+		if o.IsTest {
+			words += " This is a test order."
+		}
+		return words, nil
+	},
+	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
+		id, number, action, err := answerReturnArgs(args)
+		if err != nil {
+			return nil, err
+		}
+		return s.call(ctx, http.MethodPost, "/orders/"+id+"/returns/"+url.PathEscape(number), nil, map[string]any{"action": action, "reason": trimmed(args, "reason")})
+	},
+}
+
 var addOrderNoteCard = Card{
 	Name: "add_order_note", Title: "Add a team note", Part: "Orders", Kind: Direct, Perm: auth.PermOrdersFulfil,
 	Does:    "Adds a note for the team on an order. Shoppers never see it.",

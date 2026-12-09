@@ -154,6 +154,17 @@
     "routes": ["POST /barcodes/import", "POST /orders/tracking-match", "POST /orders/{id}/box/photo", "POST /amazon/checks/report", "POST /products/{id}/labels", "POST /leads/import"]
   },
   {
+    "id": "return_photos",
+    "title": "See the shopper's photos on a return or exchange",
+    "keywords": ["return photos", "exchange photos", "damaged photo", "shopper photo", "return request"],
+    "why": "Photos are shown on the screen, and only to the people who may see the shopper's details.",
+    "perms": ["orders.view_contact"],
+    "fresh_code": false,
+    "page": "/orders?status=returns",
+    "steps": ["Open Orders, Return requests.", "Open the order: the request shows each piece, why, and the shopper's photos.", "Tap a photo to see it full size."],
+    "routes": ["GET /orders/{id}/returns/{number}/photos/{n}"]
+  },
+  {
     "id": "visiting_card",
     "title": "Make a visiting card",
     "keywords": ["visiting card", "business card"],

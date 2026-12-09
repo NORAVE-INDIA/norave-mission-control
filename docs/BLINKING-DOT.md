@@ -20,6 +20,7 @@ The registry is `kinds` in `backend/internal/news/news.go` (the kinds worked out
 |---|---|---|---|---|
 | `order_paid` | An order is paid ("New reservation" when it holds a batch piece) | Orders, the sheet itself | orders.view | |
 | `cancel_requested` | A shopper asks to cancel | Orders, `cancel-request` | orders.view | Loud |
+| `return_asked` | A shopper asks to return or exchange pieces (5b2) | Orders, `return-request` | orders.fulfil | Loud |
 | `ticket_opened` | Help with an order | Complaints, `messages` | support.view | Loud |
 | `shopper_wrote` | A shopper writes again on a ticket | Complaints, `messages` | support.view | Loud |
 | `ticket_clock` | An open ticket passes 3 weeks, then 4 | Complaints, `clock` | support.view | Loud |
