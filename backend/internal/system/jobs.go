@@ -84,6 +84,9 @@ var Jobs = []Job{
 	{Name: "mcp_purge", Title: "Clear old app sign ins", Every: EveryDay},
 	// People a file brought onto a campaign who now shop become a link to them (15c), so forgetting reaches them.
 	{Name: "campaign_people_link", Title: "Link campaign people who now shop", Every: EveryDay},
+	// Journeys (15f): the emails each journey that is on owes (a batch opened, an order left unpaid, a quiet buyer) go
+	// to the store, and a reminder whose order was paid is called off, just before campaign emails and the send run.
+	{Name: "campaign_journeys", Title: "Hand journey emails to the store", Every: EveryTick},
 	// Campaign emails whose time has come go to the store with their people (15d), just before it sends.
 	{Name: "campaign_emails_due", Title: "Hand campaign emails to the store", Every: EveryTick},
 	// Campaign emails (Phase 15): the store sends what is due, a few per call, while this gives it up to 3 minutes

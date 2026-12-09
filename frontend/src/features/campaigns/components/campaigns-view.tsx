@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 
 import { type Campaign, STATE_LABEL, datesText, useCampaigns } from "../api/campaigns";
 import { CampaignCalendar } from "./campaign-calendar";
+import { CampaignJourneys, SENDING_ROW } from "./campaign-journeys";
 import { NO_EDIT } from "./campaign-form";
 import { CampaignSheet } from "./campaign-sheet";
 
@@ -83,7 +84,8 @@ export function CampaignsSkeleton() {
  * Campaigns (Phase 15b): each with a title, what it offers, its days, a 16:9 picture, its pieces and a photo prompt
  * written by the Campaign image bot. Each campaign has its own page (/campaigns/<id>); a new one is made in a sheet
  * (?new=1) and then opens on its page. Old links with ?campaign= go to the page too. The Calendar tab (15e,
- * ?tab=calendar&month=2026-12) shows each month's campaign days and emails, and the member's Google Calendar link.
+ * ?tab=calendar&month=2026-12) shows each month's campaign days and emails, and the member's Google Calendar link. The
+ * Journeys tab (15f, ?tab=journeys) holds the emails that go on their own.
  */
 export function CampaignsView() {
   const { can } = useSession();
@@ -95,10 +97,14 @@ export function CampaignsView() {
   const open = params.get("campaign");
   const making = params.get("new") === "1";
   const items = list.data?.items ?? [];
-  const calendar = params.get("tab") === "calendar";
+  const asked = params.get("tab");
+  const tab = asked === "calendar" || asked === "journeys" ? asked : "campaigns";
+  const calendar = tab === "calendar";
   const askedMonth = params.get("month") ?? "";
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(askedMonth) ? askedMonth : thisMonth();
   const openOne = (id: string) => router.push(`/campaigns/${encodeURIComponent(id)}`);
+  // News of emails held or stopped is not a campaign: it opens the Journeys tab's sending line.
+  const openNews = (row: string) => (row === SENDING_ROW ? go({ tab: "journeys" }) : openOne(row));
   useEffect(() => {
     if (open) router.replace(`/campaigns/${encodeURIComponent(open)}`);
   }, [open, router]);
@@ -120,17 +126,20 @@ export function CampaignsView() {
           </span>
         }
       />
-      <Tabs value={calendar ? "calendar" : "campaigns"} onValueChange={(v) => go({ tab: v === "calendar" ? "calendar" : "", month: "" })}>
+      <Tabs value={tab} onValueChange={(v) => go({ tab: v === "campaigns" ? "" : String(v), month: "" })}>
         <TabsList aria-label="Campaign views" className="mb-4">
           <TabsTab value="campaigns">Campaigns</TabsTab>
           <TabsTab value="calendar">Calendar</TabsTab>
+          <TabsTab value="journeys">Journeys</TabsTab>
         </TabsList>
       </Tabs>
       {calendar ? (
         <CampaignCalendar month={month} onMonth={(m) => go({ month: m === thisMonth() ? "" : m })} />
+      ) : tab === "journeys" ? (
+        <CampaignJourneys />
       ) : (
         <>
-          {list.data ? <NewsElsewhere tab="/campaigns" shown={items.map((c) => c.id)} onOpen={openOne} /> : null}
+          {list.data ? <NewsElsewhere tab="/campaigns" shown={items.map((c) => c.id)} onOpen={openNews} /> : null}
           {!editable ? <p className="mb-4 text-sm text-muted-foreground">{NO_EDIT}</p> : null}
           <div className="mb-5 max-w-sm">
             <DebouncedSearch value={q} onCommit={(v) => go({ q: v })} label="Search campaigns by title or code" placeholder="Search title or code" />

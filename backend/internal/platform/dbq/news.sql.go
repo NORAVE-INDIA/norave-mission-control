@@ -513,6 +513,65 @@ func (q *Queries) NewsCampaignLive(ctx context.Context, arg NewsCampaignLivePara
 	return items, nil
 }
 
+const newsCampaignsHeld = `-- name: NewsCampaignsHeld :many
+SELECT g.item_key::text AS item_key, g.at::timestamptz AS at
+FROM (
+  SELECT replace($1::text, '_', '-') || '-' || to_char(r.started_at AT TIME ZONE 'Asia/Kolkata', 'YYYYMMDD') AS item_key,
+    min(r.started_at) AS at
+  FROM admin.job_runs r
+  WHERE r.job = 'store_messages' AND r.outcome = 'done' AND r.started_at >= $2::timestamptz
+    AND r.reason = ANY($3::text[])
+  GROUP BY 1
+) g
+WHERE (NOT $4::bool OR EXISTS (SELECT 1 FROM commerce.message_sends s WHERE s.status = 'queued'))
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $5::uuid AND s.kind = $1::text AND s.item_key = g.item_key)
+ORDER BY g.at DESC
+LIMIT 100
+`
+
+type NewsCampaignsHeldParams struct {
+	Kind        string    `json:"kind"`
+	Since       time.Time `json:"since"`
+	Reasons     []string  `json:"reasons"`
+	WaitingOnly bool      `json:"waiting_only"`
+	StaffID     string    `json:"staff_id"`
+}
+
+type NewsCampaignsHeldRow struct {
+	ItemKey string    `json:"item_key"`
+	At      time.Time `json:"at"`
+}
+
+// The store's send run held for one of reasons (15f), recorded on the store_messages run as "held: <why>"; one item
+// per IST day. waiting_only keeps a day only while an email still waits to go, so a share used with nothing left to
+// send is not news.
+func (q *Queries) NewsCampaignsHeld(ctx context.Context, arg NewsCampaignsHeldParams) ([]NewsCampaignsHeldRow, error) {
+	rows, err := q.db.Query(ctx, newsCampaignsHeld,
+		arg.Kind,
+		arg.Since,
+		arg.Reasons,
+		arg.WaitingOnly,
+		arg.StaffID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsCampaignsHeldRow{}
+	for rows.Next() {
+		var i NewsCampaignsHeldRow
+		if err := rows.Scan(&i.ItemKey, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsCancelRequests = `-- name: NewsCancelRequests :many
 SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r.requested_at::timestamptz AS at
 FROM commerce.cancel_requests r JOIN commerce.orders o ON o.id = r.order_id

@@ -33,6 +33,8 @@ func outcomeOf(err error) (outcome, reason string) {
 	switch {
 	case err == nil:
 		return "done", ""
+	case errors.Is(err, errHeld):
+		outcome = "done"
 	case errors.Is(err, errNotSetUp):
 		outcome = "skipped"
 	default:

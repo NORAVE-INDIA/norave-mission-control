@@ -505,3 +505,22 @@ WHERE e.handed_at >= sqlc.arg(since)::timestamptz
                   WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'campaign_email_sent' AND s.item_key = e.id::text)
 ORDER BY e.handed_at DESC, e.id
 LIMIT 100;
+
+-- name: NewsCampaignsHeld :many
+-- The store's send run held for one of reasons (15f), recorded on the store_messages run as "held: <why>"; one item
+-- per IST day. waiting_only keeps a day only while an email still waits to go, so a share used with nothing left to
+-- send is not news.
+SELECT g.item_key::text AS item_key, g.at::timestamptz AS at
+FROM (
+  SELECT replace(sqlc.arg(kind)::text, '_', '-') || '-' || to_char(r.started_at AT TIME ZONE 'Asia/Kolkata', 'YYYYMMDD') AS item_key,
+    min(r.started_at) AS at
+  FROM admin.job_runs r
+  WHERE r.job = 'store_messages' AND r.outcome = 'done' AND r.started_at >= sqlc.arg(since)::timestamptz
+    AND r.reason = ANY(sqlc.arg(reasons)::text[])
+  GROUP BY 1
+) g
+WHERE (NOT sqlc.arg(waiting_only)::bool OR EXISTS (SELECT 1 FROM commerce.message_sends s WHERE s.status = 'queued'))
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = sqlc.arg(kind)::text AND s.item_key = g.item_key)
+ORDER BY g.at DESC
+LIMIT 100;

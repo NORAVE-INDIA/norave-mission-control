@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 )
@@ -43,7 +44,7 @@ func TestRunStoreMessages(t *testing.T) {
 		calls++
 		return 200, []byte(answers[calls-1]), nil
 	}
-	if err := runStoreMessages(context.Background(), post); err != nil || calls != 3 {
+	if err := runStoreMessages(context.Background(), post); !errors.Is(err, errHeld) || calls != 3 {
 		t.Fatalf("calls %d, %v", calls, err)
 	}
 	refused := func(context.Context, string, []byte) (int, []byte, error) { return 401, nil, nil }
@@ -64,6 +65,23 @@ func TestRunStoreMessages(t *testing.T) {
 	}
 	if err := runStoreMessages(context.Background(), stuck); err != nil || calls != 1 {
 		t.Fatalf("no progress: calls %d, %v", calls, err)
+	}
+	// Held for the day's share: recorded as done with its reason, for the campaign news.
+	share := func(context.Context, string, []byte) (int, []byte, error) {
+		return 200, []byte(`{"sent":2,"skipped":0,"more":false,"held":"daily_share"}`), nil
+	}
+	err := runStoreMessages(context.Background(), share)
+	if !errors.Is(err, errHeld) {
+		t.Fatalf("held for the share gave %v", err)
+	}
+	if outcome, reason := outcomeOf(err); outcome != "done" || reason != "held: daily_share" {
+		t.Fatalf("held run recorded as %q %q", outcome, reason)
+	}
+	quietHours := func(context.Context, string, []byte) (int, []byte, error) {
+		return 200, []byte(`{"sent":0,"skipped":0,"more":false,"held":"quiet_hours"}`), nil
+	}
+	if err := runStoreMessages(context.Background(), quietHours); err != nil {
+		t.Fatalf("quiet hours gave %v", err)
 	}
 	if _, ok := jobs["store_messages"]; !ok {
 		t.Fatal("store_messages is not a registered job, so the tick cannot run it")
