@@ -14,8 +14,9 @@ WHERE rr.order_id = sqlc.arg(order_id)::uuid
 ORDER BY rr.asked_at DESC;
 
 -- name: OrderReturnPieces :many
--- The pieces of every request on one order: the piece as bought, how many, why, and the size asked for.
-SELECT rr.number, ol.product_name, ol.size, COALESCE(ol.colour, '')::text AS colour, rl.quantity, rl.reason, rl.new_size
+-- The pieces of every request on one order: the line (5b4 checks it in), the piece as bought, how many, why, and the
+-- size asked for.
+SELECT rr.number, rl.id::text AS line_id, ol.product_name, ol.size, COALESCE(ol.colour, '')::text AS colour, rl.quantity, rl.reason, rl.new_size
 FROM commerce.return_lines rl
 JOIN commerce.return_requests rr ON rr.id = rl.request_id
 JOIN commerce.order_lines ol ON ol.id = rl.order_line_id

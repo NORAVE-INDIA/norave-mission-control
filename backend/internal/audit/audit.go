@@ -73,6 +73,8 @@ const (
 	// 5b3: a return pickup booked (with Shiprocket, or typed when booked by hand) and asked for again.
 	ActionReturnPickupBooked = "order.return_pickup_booked"
 	ActionReturnPickupAsked  = "order.return_pickup_asked"
+	// 5b4: a returned piece checked in, fine (back in stock) or not.
+	ActionReturnPieceChecked = "order.return_piece_checked"
 	ActionPasswordChanged    = "auth.password_changed"
 	ActionSessionRevoked     = "session.revoked"
 	ActionAvatarChanged      = "account.avatar_changed"

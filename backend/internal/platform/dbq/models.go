@@ -2102,6 +2102,23 @@ type OpsReturnBooking struct {
 	UpdatedAt     time.Time   `json:"updated_at"`
 }
 
+type OpsReturnCheck struct {
+	ID            string    `json:"id"`
+	OrderID       string    `json:"order_id"`
+	RequestID     string    `json:"request_id"`
+	ReturnLineID  string    `json:"return_line_id"`
+	VariantID     string    `json:"variant_id"`
+	Quantity      int32     `json:"quantity"`
+	Fine          bool      `json:"fine"`
+	Why           *string   `json:"why"`
+	Note          string    `json:"note"`
+	PhotoKey      *string   `json:"photo_key"`
+	RequestKey    string    `json:"request_key"`
+	CheckedBy     *string   `json:"checked_by"`
+	CheckedByName string    `json:"checked_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
 type OpsTicketAlert struct {
 	TicketID string    `json:"ticket_id"`
 	SentTo   int32     `json:"sent_to"`

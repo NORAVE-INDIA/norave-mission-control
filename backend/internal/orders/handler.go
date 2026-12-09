@@ -443,6 +443,56 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		_, _ = w.Write(jpg) //nolint:gosec // a JPEG the store checked, sent as image/jpeg with nosniff
 	})
+	// The piece arrives (5b4): the people who pack and send scan a returned piece and check it in; the photo of a
+	// piece that is not fine is for the people who may see the shopper's details, like the packing photo.
+	fulfil.Get("/orders/return-pieces", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		out, err := s.FindReturnPieces(ctx, r.URL.Query().Get("code"))
+		reply(w, r, map[string]any{"items": out}, err)
+	})
+	fulfil.Post("/orders/{id}/returns/{number}/checks", func(w http.ResponseWriter, r *http.Request) {
+		var photo []byte
+		file, _, err := r.FormFile("file")
+		switch {
+		case err == nil:
+			defer func() { _ = file.Close() }()
+			if photo, err = io.ReadAll(io.LimitReader(file, httpapi.MaxBodyBytes)); err != nil {
+				httpapi.Fail(w, r, err)
+				return
+			}
+		case errors.Is(err, http.ErrMissingFile):
+		default:
+			var big *http.MaxBytesError
+			if errors.As(err, &big) {
+				httpapi.Error(w, r, http.StatusRequestEntityTooLarge, "BODY_TOO_LARGE", "That photo is too large to send. Try again, it is made smaller first.", nil)
+				return
+			}
+			httpapi.Error(w, r, http.StatusUnprocessableEntity, "VALIDATION", "Fill in the check again, then save.", nil)
+			return
+		}
+		qty, _ := strconv.Atoi(r.FormValue("quantity"))
+		in := ReturnCheckInput{Line: r.FormValue("line"), Outcome: r.FormValue("outcome"), Quantity: qty, Why: r.FormValue("why"),
+			Note: r.FormValue("note"), Key: r.FormValue("key")}
+		// A photo to keep and a call to the store, like the packing photo's time.
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		out, err := s.CheckReturnPiece(ctx, actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "number"), in, photo)
+		reply(w, r, out, err)
+	})
+	view.With(auth.Require(auth.PermOrdersViewContact)).Get("/orders/{id}/return-checks/{check}/photo", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		jpg, err := s.ReturnCheckPhoto(ctx, chi.URLParam(r, "id"), chi.URLParam(r, "check"))
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(jpg) //nolint:gosec // a JPEG the server encoded itself, sent as image/jpeg with nosniff
+	})
 	// Hold and team notes (13b-2a): the same people who pack and dispatch.
 	fulfil.Post("/orders/{id}/hold", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {

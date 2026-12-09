@@ -153,6 +153,15 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// A return reached us and nobody checked a piece of it in yet (5b4): quiet, for the people who check it.
+	{name: "return_arrived", perm: auth.PermOrdersFulfil, tab: "/orders", part: "return-request", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsReturnsArrived(ctx, dbq.NewsReturnsArrivedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "A return reached us, " + r.Number, At: r.At})
+		}
+		return out, err
+	}},
 	{name: "pickup_failed", perm: auth.PermOrdersFulfil, tab: "/orders", part: "parcel", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsPickupsFailed(ctx, dbq.NewsPickupsFailedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))

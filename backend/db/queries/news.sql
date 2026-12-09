@@ -37,6 +37,19 @@ WHERE rr.asked_at >= sqlc.arg(since)::timestamptz
 ORDER BY rr.asked_at DESC
 LIMIT 100;
 
+-- name: NewsReturnsArrived :many
+-- A return reached us (5b4): the courier says so and nobody has checked a piece of it in yet. Quiet, keyed by the
+-- request; checking one piece settles it.
+SELECT rr.id::text AS item_key, o.id::text AS row_id, (o.number || ', return ' || rr.number)::text AS number, rr.updated_at::timestamptz AS at
+FROM commerce.return_requests rr JOIN commerce.orders o ON o.id = rr.order_id
+WHERE rr.state = 'arrived' AND rr.updated_at >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM ops.return_checks c WHERE c.request_id = rr.id)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'return_arrived' AND s.item_key = rr.id::text)
+ORDER BY rr.updated_at DESC
+LIMIT 100;
+
 -- name: NewsTicketsOpened :many
 -- Help with this order: a new ticket.
 SELECT t.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, o.number::text AS order_number, t.opened_at::timestamptz AS at

@@ -37,7 +37,7 @@ func (q *Queries) OrderReturnNumber(ctx context.Context, arg OrderReturnNumberPa
 }
 
 const orderReturnPieces = `-- name: OrderReturnPieces :many
-SELECT rr.number, ol.product_name, ol.size, COALESCE(ol.colour, '')::text AS colour, rl.quantity, rl.reason, rl.new_size
+SELECT rr.number, rl.id::text AS line_id, ol.product_name, ol.size, COALESCE(ol.colour, '')::text AS colour, rl.quantity, rl.reason, rl.new_size
 FROM commerce.return_lines rl
 JOIN commerce.return_requests rr ON rr.id = rl.request_id
 JOIN commerce.order_lines ol ON ol.id = rl.order_line_id
@@ -47,6 +47,7 @@ ORDER BY rl.id
 
 type OrderReturnPiecesRow struct {
 	Number      *string `json:"number"`
+	LineID      string  `json:"line_id"`
 	ProductName *string `json:"product_name"`
 	Size        *string `json:"size"`
 	Colour      string  `json:"colour"`
@@ -55,7 +56,8 @@ type OrderReturnPiecesRow struct {
 	NewSize     *string `json:"new_size"`
 }
 
-// The pieces of every request on one order: the piece as bought, how many, why, and the size asked for.
+// The pieces of every request on one order: the line (5b4 checks it in), the piece as bought, how many, why, and the
+// size asked for.
 func (q *Queries) OrderReturnPieces(ctx context.Context, orderID string) ([]OrderReturnPiecesRow, error) {
 	rows, err := q.db.Query(ctx, orderReturnPieces, orderID)
 	if err != nil {
@@ -67,6 +69,7 @@ func (q *Queries) OrderReturnPieces(ctx context.Context, orderID string) ([]Orde
 		var i OrderReturnPiecesRow
 		if err := rows.Scan(
 			&i.Number,
+			&i.LineID,
 			&i.ProductName,
 			&i.Size,
 			&i.Colour,

@@ -144,11 +144,11 @@ func (s *Service) SetBoxPhoto(ctx context.Context, a Actor, id string, data []by
 	return nil
 }
 
-// dropPhoto removes a photo no longer linked to its order. A failure is logged, not shown: the photo is already
-// replaced or never saved, and the file waits in the private bucket.
+// dropPhoto removes a photo no longer linked to its order (a packing photo, or a returned piece's). A failure is
+// logged, not shown: the photo is already replaced or never saved, and the file waits in the private bucket.
 func (s *Service) dropPhoto(ctx context.Context, key string) {
 	if err := s.files.Delete(context.WithoutCancel(ctx), s.bucket, key); err != nil {
-		slog.WarnContext(ctx, "A packing photo no longer used was not removed", "key", key, "error", err)
+		slog.WarnContext(ctx, "A photo no longer used was not removed", "key", key, "error", err)
 	}
 }
 

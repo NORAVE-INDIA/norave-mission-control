@@ -62,8 +62,10 @@ type ReturnPickupView struct {
 	Busy       bool   `json:"busy"` // someone is booking it now
 }
 
-// ReturnPiece is one piece of a request: the piece as bought, how many, why, and the size asked for.
+// ReturnPiece is one piece of a request: the piece as bought, how many, why, and the size asked for; once it is
+// back, how many are still to check and the checks made (5b4).
 type ReturnPiece struct {
+	Line     string `json:"line"`
 	Name     string `json:"name"`
 	Size     string `json:"size"`
 	Colour   string `json:"colour"`
@@ -71,6 +73,9 @@ type ReturnPiece struct {
 	// Reason is damaged, wrong or size.
 	Reason  string `json:"reason"`
 	NewSize string `json:"new_size"`
+	// Left is how many are still to check in; Checks are the checks made, the oldest first.
+	Left   int32         `json:"left"`
+	Checks []ReturnCheck `json:"checks"`
 }
 
 // returns adds the order's return and exchange requests, the newest first.
@@ -91,14 +96,17 @@ func (s *Service) returns(ctx context.Context, d *Detail) error {
 	if err != nil {
 		return fmt.Errorf("order return bookings: %w", err)
 	}
+	checks, err := s.q.OrderReturnChecks(ctx, d.ID)
+	if err != nil {
+		return fmt.Errorf("order return checks: %w", err)
+	}
 	for _, r := range rows {
 		req := ReturnRequest{Number: v(r.Number), State: v(r.State), Exchange: r.Exchange, RefuseReason: v(r.RefuseReason),
 			AskedAt: at(r.AskedAt), ClosedAt: atOrNil(r.ClosedAt), DecidedAt: atOrNil(r.DecidedAt),
 			DecidedBy: deciderName(v(r.DecidedBy), r.DecidedByName), Photos: r.Photos, Pieces: []ReturnPiece{}}
 		for _, p := range pieces {
 			if v(p.Number) == req.Number {
-				req.Pieces = append(req.Pieces, ReturnPiece{Name: v(p.ProductName), Size: v(p.Size), Colour: p.Colour,
-					Quantity: v(p.Quantity), Reason: v(p.Reason), NewSize: v(p.NewSize)})
+				req.Pieces = append(req.Pieces, piece(p, checks))
 			}
 		}
 		req.Pickup = pickupView(r, bookings)

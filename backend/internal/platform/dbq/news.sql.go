@@ -1558,6 +1558,58 @@ func (q *Queries) NewsRefundsMade(ctx context.Context, arg NewsRefundsMadeParams
 	return items, nil
 }
 
+const newsReturnsArrived = `-- name: NewsReturnsArrived :many
+SELECT rr.id::text AS item_key, o.id::text AS row_id, (o.number || ', return ' || rr.number)::text AS number, rr.updated_at::timestamptz AS at
+FROM commerce.return_requests rr JOIN commerce.orders o ON o.id = rr.order_id
+WHERE rr.state = 'arrived' AND rr.updated_at >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM ops.return_checks c WHERE c.request_id = rr.id)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'return_arrived' AND s.item_key = rr.id::text)
+ORDER BY rr.updated_at DESC
+LIMIT 100
+`
+
+type NewsReturnsArrivedParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsReturnsArrivedRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Number  string    `json:"number"`
+	At      time.Time `json:"at"`
+}
+
+// A return reached us (5b4): the courier says so and nobody has checked a piece of it in yet. Quiet, keyed by the
+// request; checking one piece settles it.
+func (q *Queries) NewsReturnsArrived(ctx context.Context, arg NewsReturnsArrivedParams) ([]NewsReturnsArrivedRow, error) {
+	rows, err := q.db.Query(ctx, newsReturnsArrived, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsReturnsArrivedRow{}
+	for rows.Next() {
+		var i NewsReturnsArrivedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsReturnsAsked = `-- name: NewsReturnsAsked :many
 SELECT rr.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, rr.asked_at::timestamptz AS at,
        (rr.exchange_order_id IS NOT NULL)::bool AS exchange
