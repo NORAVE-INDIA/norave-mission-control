@@ -104,6 +104,34 @@ func TestCampaignsStoppedNews(t *testing.T) {
 	if stopped(c.owner) != nil {
 		t.Error("seen, the stopped dot is gone")
 	}
+
+	// Held for the day's share: a quiet dot for everyone who sees campaigns, but only while an email still waits.
+	var held int64
+	if err := c.e.mig.QueryRow(context.Background(), `INSERT INTO admin.job_runs (job, started_at, ms, outcome, reason)
+		VALUES ('store_messages', now(), 40, 'done', 'held: daily_share') RETURNING id`).Scan(&held); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := c.e.mig.Exec(context.Background(), `DELETE FROM admin.job_runs WHERE id = $1`, held); err != nil {
+			t.Errorf("cleanup: %v", err)
+		}
+	})
+	var waiting bool
+	if err := c.e.pool.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM commerce.message_sends WHERE status = 'queued')`).Scan(&waiting); err != nil {
+		t.Fatal(err)
+	}
+	var quiet map[string]any
+	for _, it := range c.editor.b.get("/v1/news").arr("items") {
+		if m := it.(map[string]any); m["kind"] == "campaigns_held" {
+			quiet = m
+		}
+	}
+	if waiting && (quiet == nil || quiet["loud"] != false || quiet["row"] != "journeys") {
+		t.Errorf("emails wait, so the editor gets the quiet dot: %v", quiet)
+	}
+	if !waiting && quiet != nil {
+		t.Errorf("nothing waits, so the share used is not news: %v", quiet)
+	}
 }
 
 // Phase 13a2: every role reads the six services, each with a known state; only those who may open Integrations get

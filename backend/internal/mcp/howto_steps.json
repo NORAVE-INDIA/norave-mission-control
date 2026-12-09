@@ -248,7 +248,7 @@
     "why": "A journey emails shoppers on its own for as long as it is on, so it is switched and written on the screen.",
     "perms": ["campaigns.view"],
     "fresh_code": false,
-    "page": "/campaigns?tab=journeys",
+    "page": "/campaigns",
     "steps": ["Open Campaigns under People and choose the \"Journeys\" tab: each card shows when it goes, how long it waits, who gets it and what it sent in the last 30 days.", "Owners and admins use \"Turn on\" or \"Turn off\" on a card.", "Owners, admins and editors use \"Change the email\" to write its words, send a test to themselves and see it as shoppers get it, or pick a new wait on the card."],
     "routes": ["GET /campaigns/journeys", "POST /campaigns/journeys/{kind}/preview", "PUT /campaigns/journeys/{kind}", "POST /campaigns/journeys/{kind}/test", "POST /campaigns/journeys/{kind}/switch"]
   }

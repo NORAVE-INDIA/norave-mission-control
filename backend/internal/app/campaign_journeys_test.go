@@ -103,7 +103,7 @@ func TestCampaignJourneysHTTP(t *testing.T) {
 		t.Skip("the store's .env is needed to make test orders")
 	}
 	// A run stopped half way leaves its people and orders: clear only those, so they are not owed emails now.
-	leftover := `SELECT id FROM commerce.customers WHERE email ~ '^test-[0-9a-f]+-(listed|batch|cart|quiet)@example\.com$'`
+	leftover := `SELECT id FROM commerce.customers WHERE email ~ '^test-[0-9a-f]+-(listed|batch|cart|quiet|late)@example\.com$'`
 	if _, err := store.Exec(ctx, `UPDATE commerce.orders SET is_test = true, customer_id = NULL WHERE customer_id IN (`+leftover+`)`); err != nil {
 		t.Fatalf("clear leftover orders: %v", err)
 	}
@@ -207,6 +207,24 @@ func TestCampaignJourneysHTTP(t *testing.T) {
 	}
 	if n := p.count(`SELECT count(*)::int FROM content.journey_emails WHERE id = $1::uuid AND called_off_at IS NOT NULL`, reminder); n != 1 {
 		t.Errorf("reminder not marked called off")
+	}
+
+	// Back for your size switched on after a batch opened does not cover that batch, so Batch opening still reaches the
+	// people on its Notify me list: nobody is left with neither.
+	late := person("late", false)
+	p.join(late, "product", p.product, time.Now())
+	e.exec(`UPDATE content.journeys SET on_since = now() + interval '1 minute' WHERE kind = 'back_in_size'`)
+	e.exec(`UPDATE catalog.batches SET state = 'closed' WHERE id = $1::uuid`, opened) // one open batch a product
+	second := e.queryStr(`INSERT INTO catalog.batches (product_id, number, pieces, go_ahead, opens_at, closes_at, dispatch_by, state, opened_at)
+	  VALUES ($1::uuid, 2, 5, 1, now(), now() + interval '10 days', current_date + 30, 'open', now()) RETURNING id::text`, p.product)
+	t.Cleanup(func() { e.exec(`DELETE FROM catalog.batches WHERE id = $1::uuid`, second) })
+	before = len(e.fake.messageCalls())
+	if err := campaigns.RunJourneys(ctx, e.pool, client.Post); err != nil {
+		t.Fatalf("run for the second batch: %v", err)
+	}
+	calls = e.fake.messageCalls()[before:]
+	if c := handed("batch-opening", late); !strings.Contains(c, "Batch 02") {
+		t.Errorf("batch opening for a batch Back for your size does not cover: %s", c)
 	}
 
 	// Audit: every real switch and save, never an address. Switching off one that is off changes nothing, so it is not

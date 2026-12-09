@@ -49,8 +49,11 @@ func RunJourneys(ctx context.Context, d auth.DB, post StorePost) error {
 		var err error
 		switch {
 		case d.Batch:
-			_, backOn := on[JourneyBackInSize]
-			err = s.runBatches(ctx, d, r, backOn)
+			var backSince *time.Time // when Back for your size was switched on, nil while it is off
+			if back, ok := on[JourneyBackInSize]; ok {
+				backSince = back.OnSince
+			}
+			err = s.runBatches(ctx, d, r, backSince)
 		case d.Kind == JourneyCheckoutLeft:
 			err = s.runCheckouts(ctx, d, r)
 		case d.Kind == JourneyWinBack:
@@ -88,8 +91,9 @@ func (s *Service) handJourney(ctx context.Context, d journeyDef, ref string, cus
 }
 
 // runBatches hands Batch opening or Back for your size for every batch opened since the journey was switched on. A
-// person on both lists gets only Back for your size, which is about the piece they asked for.
-func (s *Service) runBatches(ctx context.Context, d journeyDef, r dbq.ContentJourney, backOn bool) error {
+// person on both lists gets only Back for your size, which is about the piece they asked for, but only for a batch
+// Back for your size covers (opened since it was switched on), so nobody is left with neither.
+func (s *Service) runBatches(ctx context.Context, d journeyDef, r dbq.ContentJourney, backSince *time.Time) error {
 	due, err := s.q.JourneyBatchesDue(ctx, dbq.JourneyBatchesDueParams{OnSince: *r.OnSince, Kind: d.Kind})
 	if err != nil {
 		return fmt.Errorf("read opened batches: %w", err)
@@ -116,7 +120,7 @@ func (s *Service) runBatches(ctx context.Context, d journeyDef, r dbq.ContentJou
 				}
 			}
 			skip := map[string]bool{}
-			if backOn {
+			if backSince != nil && !b.OpenedAt.Before(*backSince) {
 				for _, p := range listed {
 					skip[p.ID] = true
 				}

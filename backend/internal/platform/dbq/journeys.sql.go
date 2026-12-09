@@ -48,7 +48,8 @@ func (q *Queries) InsertJourneyEmail(ctx context.Context, arg InsertJourneyEmail
 }
 
 const journeyBatchesDue = `-- name: JourneyBatchesDue :many
-SELECT b.id::text AS id, b.number, b.product_id::text AS product_id, p.name AS product_name, p.slug AS product_slug
+SELECT b.id::text AS id, b.number, b.product_id::text AS product_id, p.name AS product_name, p.slug AS product_slug,
+       b.opened_at::timestamptz AS opened_at
 FROM catalog.batches b
 JOIN catalog.products p ON p.id = b.product_id
 WHERE b.opened_at IS NOT NULL AND b.opened_at >= $1::timestamptz AND b.opened_at > now() - interval '2 days'
@@ -64,11 +65,12 @@ type JourneyBatchesDueParams struct {
 }
 
 type JourneyBatchesDueRow struct {
-	ID          string `json:"id"`
-	Number      int32  `json:"number"`
-	ProductID   string `json:"product_id"`
-	ProductName string `json:"product_name"`
-	ProductSlug string `json:"product_slug"`
+	ID          string    `json:"id"`
+	Number      int32     `json:"number"`
+	ProductID   string    `json:"product_id"`
+	ProductName string    `json:"product_name"`
+	ProductSlug string    `json:"product_slug"`
+	OpenedAt    time.Time `json:"opened_at"`
 }
 
 // Batches opened since the journey was switched on, in the last two days, not called off, whose email this journey has
@@ -88,6 +90,7 @@ func (q *Queries) JourneyBatchesDue(ctx context.Context, arg JourneyBatchesDuePa
 			&i.ProductID,
 			&i.ProductName,
 			&i.ProductSlug,
+			&i.OpenedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -227,18 +230,18 @@ func (q *Queries) JourneyRemindersPaid(ctx context.Context) ([]string, error) {
 }
 
 const journeyWinBacksDue = `-- name: JourneyWinBacksDue :many
-SELECT c.id::text AS customer_id, last.id::text AS order_id
-FROM commerce.customers c
-CROSS JOIN LATERAL (
-  SELECT o.id, o.paid_at FROM commerce.orders o
-  WHERE o.paid_at IS NOT NULL AND NOT o.is_test AND o.status NOT IN ('cancelled', 'refunded')
-    AND (o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email))
-  ORDER BY o.paid_at DESC LIMIT 1) last
-WHERE c.anonymised_at IS NULL AND c.offers_ok
-  AND last.paid_at <= now() - make_interval(hours => $1::int)
-  AND last.paid_at > now() - make_interval(hours => $1::int) - interval '30 days'
-  AND NOT EXISTS (SELECT 1 FROM content.journey_emails j WHERE j.kind = 'win_back' AND j.ref_id = last.id)
-ORDER BY last.paid_at, c.id
+SELECT DISTINCT ON (c.id) c.id::text AS customer_id, o.id::text AS order_id
+FROM commerce.orders o
+JOIN commerce.customers c ON (c.id = o.customer_id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email))
+WHERE o.paid_at IS NOT NULL AND NOT o.is_test AND o.status NOT IN ('cancelled', 'refunded')
+  AND o.paid_at <= now() - make_interval(hours => $1::int)
+  AND o.paid_at > now() - make_interval(hours => $1::int) - interval '30 days'
+  AND c.anonymised_at IS NULL AND c.offers_ok
+  AND NOT EXISTS (SELECT 1 FROM commerce.orders later
+                  WHERE later.paid_at > o.paid_at AND NOT later.is_test AND later.status NOT IN ('cancelled', 'refunded')
+                    AND (later.customer_id = c.id OR (later.customer_id IS NULL AND later.email = c.email)))
+  AND NOT EXISTS (SELECT 1 FROM content.journey_emails j WHERE j.kind = 'win_back' AND j.ref_id = o.id)
+ORDER BY c.id, o.paid_at DESC
 LIMIT 200
 `
 
@@ -248,7 +251,7 @@ type JourneyWinBacksDueRow struct {
 }
 
 // People who said yes to offers whose last real paid order is older than the wait and not more than 30 days past it,
-// and who have not had this email for that order.
+// and who have not had this email for that order. It starts from that month of paid orders, not from every customer.
 func (q *Queries) JourneyWinBacksDue(ctx context.Context, waitHours int32) ([]JourneyWinBacksDueRow, error) {
 	rows, err := q.db.Query(ctx, journeyWinBacksDue, waitHours)
 	if err != nil {
