@@ -9,7 +9,7 @@ import { toModeState, validateMode, type ModeValues } from "./mode-form";
 
 /** The longest new store frame word, as the server and the store keep it (backend internal/site/frame.go). */
 export const FRAME_MAX = 40;
-export const FRAME_KEYS = ["dock_home", "dock_offers", "dock_bag", "search_label", "search_placeholder", "promise_1", "promise_2", "promise_3"] as const;
+export const FRAME_KEYS = ["dock_home", "dock_offers", "dock_bag", "search_label", "search_placeholder", "promise_1", "promise_2", "promise_3", "code_arrived"] as const;
 
 export const BRAND_MAX = { name: 30, tagline: 40, hours: 80, person: 60, designation: 60, seoTitle: 60, seoTemplate: 70, seoDescription: 160 } as const;
 

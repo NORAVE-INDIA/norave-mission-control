@@ -31,7 +31,7 @@ func (h *handler) getDiscountCode(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := deadline(r)
 	defer cancel()
-	c, err := h.s.GetDiscountCode(ctx, id)
+	c, err := h.s.GetDiscountCode(ctx, actorOf(r).Role, id)
 	if err != nil {
 		httpapi.Fail(w, r, err)
 		return
@@ -95,6 +95,17 @@ func (h *handler) discountPickable(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := deadline(r)
 	defer cancel()
 	items, err := h.s.DiscountPickable(ctx, r.URL.Query().Get("q"))
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *handler) discountShoppers(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := deadline(r)
+	defer cancel()
+	items, err := h.s.DiscountShoppers(ctx, actorOf(r), r.URL.Query().Get("q"))
 	if err != nil {
 		httpapi.Fail(w, r, err)
 		return

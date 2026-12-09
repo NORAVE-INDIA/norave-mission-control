@@ -216,16 +216,20 @@ func priceToEnd(ctx context.Context, s *Server, args map[string]any) (string, er
 
 var getDiscountsCard = Card{
 	Name: "get_discounts", Title: "Read discount codes", Part: "Catalog", Kind: Read, Perm: auth.PermCatalogView,
-	Does:    "Reads the redeem codes shoppers type at checkout: all of them, one with its uses, or the products and sizes a code can cover.",
-	When:    "Read a code before save_discount and send back its version. products_for finds product and size ids by name.",
-	Returns: "the codes, one code, or the products and sizes matching products_for.",
+	Does:    "Reads the redeem codes shoppers type at checkout: all of them, one with its uses, the products and sizes a code can cover, or the shoppers a code can be kept for.",
+	When:    "Read a code before save_discount and send back its version. products_for finds product and size ids by name; shoppers_for finds a shopper's id by name, email, phone or an address they had an order sent to.",
+	Returns: "the codes, one code, the products and sizes matching products_for, or the shoppers matching shoppers_for.",
 	Screen:  "Discounts.",
 	Input: object(nil, map[string]any{
 		"id":           text("One code's id, for its full details.", 36),
 		"products_for": text("Words to find products and sizes a code can cover.", 100),
+		"shoppers_for": text("A name, email, phone or address to find the shopper a code is kept for (owners and admins).", 100),
 	}),
-	Covers: []string{"GET /discounts", "GET /discounts/{id}", "GET /discounts/pickable"},
+	Covers: []string{"GET /discounts", "GET /discounts/{id}", "GET /discounts/pickable", "GET /discounts/shoppers"},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
+		if q := argString(args, "shoppers_for"); q != "" {
+			return s.get(ctx, "/discounts/shoppers", url.Values{"q": {q}})
+		}
 		if q := argString(args, "products_for"); q != "" {
 			return s.get(ctx, "/discounts/pickable", url.Values{"q": {q}})
 		}
@@ -253,15 +257,19 @@ func discountWords(d map[string]any) string {
 		what = fmt.Sprintf("%d chosen products and sizes", len(t))
 	}
 	code, _ := d["code"].(string)
-	return strings.ToUpper(strings.TrimSpace(code)) + ", " + off + " " + what
+	words := strings.ToUpper(strings.TrimSpace(code)) + ", " + off + " " + what
+	if id, _ := d["for_customer_id"].(string); id != "" {
+		words += ", kept for one shopper"
+	}
+	return words
 }
 
 var saveDiscountCard = Card{
 	Name: "save_discount", Title: "Make or change a discount code", Part: "Catalog", Kind: Confirm, Perm: auth.PermPriceChange,
-	Does:    "Makes a new redeem code, or changes one: percent or rupees off, every product or chosen ones, minimum order, uses, dates, first order only.",
+	Does:    "Makes a new redeem code, or changes one: percent or rupees off, every product or chosen ones, minimum order, uses, dates, first order only, or kept for one shopper.",
 	When:    "For a change, read the code with get_discounts id first and send it back whole with its version and the change made. set_discount_active switches a code on or off.",
 	Returns: "the code as saved.",
-	Rules:   "discount takes the fields get_discounts returns: code, kind (percent or flat, flat in whole rupees), value, applies_to (all or chosen), targets, min_order_rupees, max_uses, max_per_person, starts_at, ends_at, first_order_only, creator, note, version.",
+	Rules:   "discount takes the fields get_discounts returns: code, kind (percent or flat, flat in whole rupees), value, applies_to (all or chosen), targets, min_order_rupees, max_uses, max_per_person, starts_at, ends_at, first_order_only, creator, note, version, and for_customer_id: a shopper's id from get_discounts shoppers_for keeps a single code for them alone (the store takes it only from their account), empty gives it to everyone, left out keeps it as it is. The shopper gets an email the first time a code is kept for them while it is on; the answer's emailed_to or email_problem says whether it went, so tell the person. A code a campaign carries is never kept for one shopper, nor is a batch.",
 	Next:    "Say the code and when shoppers can use it.",
 	Screen:  "Discounts, New code, or open the code and Save.",
 	Input: object([]string{"discount"}, map[string]any{

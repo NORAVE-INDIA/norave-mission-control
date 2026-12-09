@@ -82,6 +82,7 @@ var Fields = map[string]Field{
 	"site.frame.promise_1":          {"the first of three short promises under the new store's opening, about delivery", 40, false, false, auth.PermContentEdit},
 	"site.frame.promise_2":          {"the second of three short promises under the new store's opening, about the size exchange", 40, false, false, auth.PermContentEdit},
 	"site.frame.promise_3":          {"the third of three short promises under the new store's opening, about refunds before dispatch", 40, false, false, auth.PermContentEdit},
+	"site.frame.code_arrived":       {"the words after a redeem code, like WALK10, when a shopper arrives through a link that carries it, saying it is kept and comes off at checkout", 40, false, false, auth.PermContentEdit},
 }
 
 // TextDraft is the reworked words, and any house rule they still break after one retry.

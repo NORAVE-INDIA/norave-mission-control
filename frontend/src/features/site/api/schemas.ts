@@ -92,6 +92,7 @@ export const frameSchema = z.object({
   promise_1: z.string().default(""),
   promise_2: z.string().default(""),
   promise_3: z.string().default(""),
+  code_arrived: z.string().default(""),
 });
 export type Frame = z.infer<typeof frameSchema>;
 

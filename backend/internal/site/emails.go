@@ -63,6 +63,21 @@ var emailKinds = append([]emailKind{
 			{Name: "reply_line", Label: "Reply note", Sample: "If anything on it looks wrong, reply to this email.", Max: 200},
 		},
 	},
+	{
+		Key:     "code_kept",
+		Title:   "Code kept for a shopper email",
+		When:    "Sent when a code is kept for one shopper in Discounts, so they know it is there. Only that shopper can use it.",
+		Subject: "A code kept for you at {brand}",
+		Body:    "Hello {customer_name},\n\nWe have kept the code {code} for you: {offer}. {dates_line}\n\nIt is waiting in [your account](/account), and it comes off at checkout when you enter it.\n\nWith care,\n{brand}",
+		Details: []emailDetail{
+			customerNameDetail,
+			{Name: "code", Label: "Code", Sample: "HARPREET10", Required: true},
+			{Name: "offer", Label: "What it takes off", Sample: "10% off a bag of ₹2,000 or more", Max: 120},
+			{Name: "brand", Label: "Brand name", Sample: "NORAVÉ"},
+			// Empty when the code has no dates, so the sentence only appears when it has some.
+			{Name: "dates_line", Label: "Dates note", Sample: "It works until 12 Jan 2027.", Max: 200},
+		},
+	},
 }, orderEmailKinds...)
 
 // The order emails (13b-2d) are sent by the store, which fills the details in and keeps these same words as its

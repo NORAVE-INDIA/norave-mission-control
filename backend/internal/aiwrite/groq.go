@@ -28,8 +28,9 @@ var (
 
 // Groq talks to Groq's OpenAI compatible chat API, asking for an answer in a fixed JSON shape.
 type Groq struct {
-	URL    string // empty uses Groq's address; tests point it at a fake
-	Client *http.Client
+	URL       string // empty uses Groq's address; tests point it at a fake
+	SpeechURL string // the same for speech to text
+	Client    *http.Client
 }
 
 type message struct {

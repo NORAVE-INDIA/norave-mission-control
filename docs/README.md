@@ -5,7 +5,8 @@ Notes on how Mission Control works: dashboards, data sources, sign in and deploy
 - [Dashboard](DASHBOARD.md): the three parts (Needs you, These days, Right now), each card and who sees it, More panels, motion and search.
 - [Campaigns](CAMPAIGNS.md): campaigns with their words, days, 16:9 picture, pieces and the photo prompt (Phase 15).
 - [Default words](DEFAULTS.md): Restore default on every word and setting field, where each part's defaults live, and how a new field gets one.
-- [AI](AI.md): the AI jobs (writing, reading bills), choosing each job's Groq model with its default, and the AI bots.
+- [AI](AI.md): the AI jobs (writing, reading bills, code ideas, voice typing), choosing each job's Groq model with its default, and the AI bots.
+- [Discounts](DISCOUNTS.md): codes kept for one shopper and the email that tells them.
 - [Expenses and partners](EXPENSES.md): partners and their shares, the split, and who may see what (Phase 9).
 - [Razorpay payouts](RAZORPAY-PAYOUTS.md): Razorpay's payouts matched to orders and refunds, what needs a look, and the sync (Phase 10).
 - [Costs](COSTS.md): vendors (made by hand or from a lead, picked on an expense), and later purchase costs, recurring costs and input credit (Phase 11).

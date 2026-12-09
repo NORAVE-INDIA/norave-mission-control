@@ -50,6 +50,9 @@ var builtins = map[string]builtin{
 	// Campaigns (Phase 15b): the photo prompt; the house photo rules are fixed in campaign.go.
 	CampaignBot: {"Campaign image", "Writes the prompt for a campaign's photo from its title, offer and pieces.",
 		"Write a detailed, ultra realistic prompt for this campaign's photo. Follow the direction for the shot, light and place, fit it to the title and offer, show the pieces up close as a person wears or holds them, and give it a quiet, confident mood."},
+	// New discount codes (owner, 9 Dec 2026): {gives}, {codes} and {max} are the first three answers of New code.
+	CodeBot: {"Code ideas", "Suggests discount codes from what a code is for and the first answers of New code.",
+		"Suggest codes for a discount that gives {gives}, made as {codes}. Each code has at most {max} letters. Build each from what the person said the code is for: a first name, an occasion or a season, with the saving as a number when it fits, like RIYA15 or ANNIV20. Make them different from each other: one with the name, one with the occasion, one a little playful. Keep them warm and quietly elegant, never loud."},
 }
 
 // botKeyOf is the bot an action uses (Write on a collection uses collection_seo).

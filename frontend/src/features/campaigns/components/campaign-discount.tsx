@@ -40,7 +40,7 @@ export function CampaignDiscountField({
   const now = codes.dataUpdatedAt;
   const items: SelectOption[] = [{ value: "", label: "No discount" }];
   for (const c of codes.data?.items ?? []) {
-    const usable = c.active && !c.batch_size && (!c.ends_at || Date.parse(c.ends_at) > now);
+    const usable = c.active && !c.batch_size && !c.for_person && (!c.ends_at || Date.parse(c.ends_at) > now);
     if (usable || c.id === saved?.id) items.push({ value: c.id, label: c.code, description: codeGives(c) });
   }
   if (saved && !items.some((i) => i.value === saved.id)) items.push({ value: saved.id, label: saved.code });

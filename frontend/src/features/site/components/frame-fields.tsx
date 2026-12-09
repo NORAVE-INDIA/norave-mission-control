@@ -21,6 +21,7 @@ const LABELS: Record<Key, { label: string; hint: string }> = {
   promise_1: { label: "First promise", hint: "The first line of the promise row under the home page's opening." },
   promise_2: { label: "Second promise", hint: "The second line of the promise row." },
   promise_3: { label: "Third promise", hint: "The third line of the promise row." },
+  code_arrived: { label: "A code that came with a link", hint: "Shown after the code, like WALK10, when a shopper arrives through a link that carries one." },
 };
 
 type Props = { values: Frame; errors: BrandErrors; disabled: boolean; onChange: (next: Frame) => void; defaults?: Frame; canRestore?: boolean };

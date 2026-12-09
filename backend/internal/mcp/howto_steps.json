@@ -176,6 +176,17 @@
     "routes": ["POST /ai/text", "POST /products/{id}/seo-draft", "POST /collections/{id}/seo-draft", "POST /ai/bots/{key}/test"]
   },
   {
+    "id": "discount_code_ideas",
+    "title": "Get code ideas from AI, by voice or typing",
+    "keywords": ["code ideas", "suggest a code", "ai code", "voice typing", "speak", "microphone", "what is it for"],
+    "why": "The app can suggest codes itself and save one with save_discount; the screen's ideas and voice typing stay on the screen.",
+    "perms": ["price.change"],
+    "fresh_code": false,
+    "page": "/discounts",
+    "steps": ["Open Discounts and press New code.", "Answer the first three questions, then say or type what the code is for, like a friend's birthday.", "Pick one of the suggested codes, or press Set it up myself and type your own."],
+    "routes": ["POST /discounts/code-ideas", "POST /ai/transcribe"]
+  },
+  {
     "id": "product_photos",
     "title": "Choose a product's photos and lookbook pictures",
     "keywords": ["product photos", "choose photos", "photo order", "lookbook", "main photo", "reorder photos"],

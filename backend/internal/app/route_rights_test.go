@@ -101,6 +101,7 @@ var signedInOnly = map[string]string{
 	"POST /news/forget":            "a person's own Blinking Dots",
 	"GET /search":                  "every kind of result checks its own right (internal/search/sources.go)",
 	"POST /ai/text":                "each field names its right and the handler checks it; a per person limit",
+	"POST /ai/transcribe":          "voice typing for catalog.manage or price.change, checked in the handler; a per person limit",
 }
 
 func TestEveryRouteNamesItsRight(t *testing.T) {
