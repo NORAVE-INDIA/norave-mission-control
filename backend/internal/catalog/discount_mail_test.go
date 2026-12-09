@@ -26,6 +26,12 @@ func TestCodeMailVals(t *testing.T) {
 		{"starts later", DiscountCode{Code: "HK", Kind: "percent", Value: 5, StartsAt: &later}, "A", "5% off", "It works from 12 Jan 2027.", "A"},
 		{"starts later and ends", DiscountCode{Code: "HK", Kind: "percent", Value: 5, StartsAt: &later, EndsAt: &end}, "A", "5% off", "It works from 12 Jan 2027 until 9 Feb 2027.", "A"},
 		{"started already", DiscountCode{Code: "HK", Kind: "percent", Value: 5, StartsAt: &now}, "A", "5% off", "", "A"},
+		{"its own saving on each", DiscountCode{Code: "HK", Kind: "flat", Value: 300, AppliesTo: "each", Targets: []CodeTarget{
+			{ProductName: "Hat", Kind: "flat", Value: 300}, {ProductName: "Belt", Kind: "percent", Value: 10}}}, "A", "₹300 off each Hat and 10% off Belt", "", "A"},
+		{"a saving on many", DiscountCode{Code: "HK", AppliesTo: "each", Targets: []CodeTarget{
+			{ProductName: "Hat", Kind: "percent", Value: 5}, {ProductName: "Belt", Kind: "percent", Value: 5}, {ProductName: "Boots", Kind: "percent", Value: 5},
+			{ProductName: "Wallet", Kind: "percent", Value: 5}, {ProductName: "Jacket", Kind: "percent", Value: 5}}}, "A",
+			"5% off Hat, 5% off Belt, 5% off Boots and 5% off Wallet, and a saving on 1 more", "", "A"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

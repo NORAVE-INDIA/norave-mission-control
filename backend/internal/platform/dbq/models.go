@@ -469,6 +469,8 @@ type CatalogDiscountCodeTarget struct {
 	CodeID    string  `json:"code_id"`
 	ProductID string  `json:"product_id"`
 	VariantID *string `json:"variant_id"`
+	Kind      *string `json:"kind"`
+	Value     *int32  `json:"value"`
 }
 
 type CatalogEntityDraft struct {
@@ -669,6 +671,8 @@ type CatalogPublicDiscountCodeTargetsV1 struct {
 	CodeID    string  `json:"code_id"`
 	ProductID string  `json:"product_id"`
 	VariantID *string `json:"variant_id"`
+	Kind      *string `json:"kind"`
+	Value     *int32  `json:"value"`
 }
 
 type CatalogPublicDiscountCodesV1 struct {

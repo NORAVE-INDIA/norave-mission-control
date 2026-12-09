@@ -9,7 +9,10 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
-const someProduct = "11111111-1111-4111-8111-111111111111"
+const (
+	someProduct  = "11111111-1111-4111-8111-111111111111"
+	otherProduct = "22222222-2222-4222-8222-222222222222"
+)
 
 func goodCode() DiscountInput {
 	return DiscountInput{Code: " welcome10 ", Kind: "percent", Value: 10, AppliesTo: "all", MaxPerPerson: 1}
@@ -43,6 +46,21 @@ func TestCleanCode(t *testing.T) {
 			in.AppliesTo, in.Targets = "chosen", []CodeTarget{{ProductID: "x"}}
 		}, "targets.0"},
 		{"neither all nor chosen", func(in *DiscountInput) { in.AppliesTo = "some" }, "applies_to"},
+		{"a saving on each product", func(in *DiscountInput) {
+			in.AppliesTo, in.Kind, in.Value = "each", "", 0
+			in.Targets = []CodeTarget{{ProductID: someProduct, Kind: "flat", Value: 300}, {ProductID: otherProduct, Kind: "percent", Value: 15}}
+		}, ""},
+		{"each with nothing chosen", func(in *DiscountInput) { in.AppliesTo = "each" }, "targets"},
+		{"each with a product without a saving", func(in *DiscountInput) {
+			in.AppliesTo, in.Targets = "each", []CodeTarget{{ProductID: someProduct}}
+		}, "targets.0"},
+		{"each with a percent above 100", func(in *DiscountInput) {
+			in.AppliesTo, in.Targets = "each", []CodeTarget{{ProductID: someProduct, Kind: "percent", Value: 101}}
+		}, "targets.0"},
+		{"one product twice", func(in *DiscountInput) {
+			in.AppliesTo = "each"
+			in.Targets = []CodeTarget{{ProductID: someProduct, Kind: "percent", Value: 10}, {ProductID: someProduct, Kind: "flat", Value: 100}}
+		}, "targets.1"},
 		{"a negative minimum", func(in *DiscountInput) { in.MinOrderRupees = -1 }, "min_order_rupees"},
 		{"a limit of 0 uses", func(in *DiscountInput) { in.MaxUses = &zero }, "max_uses"},
 		{"a limit of 10 uses", func(in *DiscountInput) { in.MaxUses = &ten }, ""},
@@ -70,6 +88,19 @@ func TestCleanCode(t *testing.T) {
 		if tc.field == "" && out.Code != "WELCOME10" {
 			t.Errorf("%s: code kept as %q", tc.name, out.Code)
 		}
+	}
+	// A code with a saving on each product takes the first one's as its own, so older readers see a valid code, and a
+	// chosen code drops any saving sent with a product: it gives the code's one saving.
+	each := goodCode()
+	each.AppliesTo, each.Kind, each.Value = "each", "", 0
+	each.Targets = []CodeTarget{{ProductID: someProduct, Kind: "flat", Value: 300}, {ProductID: otherProduct, Kind: "percent", Value: 15}}
+	if out, _ := cleanCode(each); out.Kind != "flat" || out.Value != 300 || out.Targets[1].Value != 15 {
+		t.Errorf("a code with a saving on each kept %s %d, targets %v", out.Kind, out.Value, out.Targets)
+	}
+	chosen := goodCode()
+	chosen.AppliesTo, chosen.Targets = "chosen", []CodeTarget{{ProductID: someProduct, Kind: "flat", Value: 300}}
+	if out, _ := cleanCode(chosen); out.Targets[0].Kind != "" || out.Targets[0].Value != 0 || out.Kind != "percent" {
+		t.Errorf("a chosen code kept a saving on its product: %v", out.Targets)
 	}
 	// A code for every product forgets any products sent with it, so it can never cover only a few by mistake.
 	in := goodCode()

@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -37,6 +38,9 @@ func codeMailVals(c DiscountCode, name string, now time.Time) map[string]string 
 	if c.Kind == "percent" {
 		offer = strconv.FormatInt(c.Value, 10) + "% off"
 	}
+	if c.AppliesTo == "each" {
+		offer = eachOffer(c.Targets)
+	}
 	if c.MinOrderRupees > 0 {
 		offer += " a bag of " + FormatRupees(c.MinOrderRupees*100) + " or more"
 	}
@@ -61,6 +65,27 @@ func codeMailVals(c DiscountCode, name string, now time.Time) map[string]string 
 		first = "there"
 	}
 	return map[string]string{"customer_name": first, "code": c.Code, "offer": offer, "dates_line": dates}
+}
+
+// eachOffer is a code with its own saving on each product, as the shopper reads it: "₹300 off each Hat and 10% off
+// Belt". Past four products it says how many more, so the line stays short.
+func eachOffer(targets []CodeTarget) string {
+	parts := make([]string, 0, min(len(targets), 4))
+	for i, t := range targets {
+		if i == 4 {
+			parts[len(parts)-1] += fmt.Sprintf(", and a saving on %d more", len(targets)-4)
+			break
+		}
+		if t.Kind == "percent" {
+			parts = append(parts, strconv.FormatInt(t.Value, 10)+"% off "+t.ProductName)
+		} else {
+			parts = append(parts, FormatRupees(t.Value*100)+" off each "+t.ProductName)
+		}
+	}
+	if len(parts) > 1 {
+		return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
+	}
+	return strings.Join(parts, "")
 }
 
 // mailKeptCode emails the shopper a code was just kept for, after the save committed, and says on the code whether
