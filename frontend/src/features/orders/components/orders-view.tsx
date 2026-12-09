@@ -19,7 +19,7 @@ import { formatPaise } from "@/lib/money";
 
 import { useOrderCounts, useOrders } from "../api/hooks";
 import type { OrderRow, PackManyResult } from "../api/schemas";
-import { REFUNDS_LIST, TABS, isLate, ordersQuery, paymentText } from "../lib/orders";
+import { REFUNDS_LIST, TABS, isLate, ordersQuery, paymentText, returnRowText } from "../lib/orders";
 import { OrderSheet } from "./order-sheet";
 import { OrderStatus, ShopperText, TestMark } from "./order-parts";
 import { OrdersExport } from "./orders-export";
@@ -92,6 +92,9 @@ function Next({ order }: { order: OrderRow }) {
         )}
       </span>
     );
+  }
+  if (order.return_state) {
+    return <span className={order.return_state === "asked" ? "text-sm whitespace-nowrap text-danger" : "text-sm whitespace-nowrap"}>{returnRowText(order.return_state, order.return_exchange)}</span>;
   }
   if (order.status === "delivered" && order.delivered_at) return <span className="text-sm whitespace-nowrap">Delivered {formatDateIst(new Date(order.delivered_at))}</span>;
   return null;

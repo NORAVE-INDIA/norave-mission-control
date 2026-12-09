@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DownloadFormat } from "@/components/shared/download-menu";
 import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
-import { bookManySchema, type BookManyResult, cancelledSchema, courierChoiceSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, trackingMatchSchema } from "./schemas";
+import { answeredSchema, bookManySchema, type BookManyResult, cancelledSchema, courierChoiceSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, trackingMatchSchema } from "./schemas";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -76,6 +76,16 @@ export function useOrderAction<B>(action: "hold" | "release" | "notes" | "keep" 
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: B }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/${action}`, body, doneSchema),
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
+/** Approve a return or exchange, or refuse it with words the shopper reads (5b2). */
+export function useAnswerReturn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, number, body }: { id: string; number: string; body: { action: "approve" | "refuse"; reason?: string } }) =>
+      apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/returns/${encodeURIComponent(number)}`, body, answeredSchema),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }

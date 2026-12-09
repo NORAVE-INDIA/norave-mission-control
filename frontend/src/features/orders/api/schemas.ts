@@ -36,6 +36,9 @@ export const orderRowSchema = z.object({
   road_days: z.number(),
   long_on_road: z.boolean(),
   came_back: z.boolean(),
+  // A return or exchange in progress (5b2): its step, empty when none, and whether a piece changes size.
+  return_state: text,
+  return_exchange: z.boolean().default(false),
 });
 export type OrderRow = z.infer<typeof orderRowSchema>;
 
@@ -214,6 +217,26 @@ export const orderDetailSchema = z.object({
     .array(z.object({ id: z.string(), number: z.string(), topic: z.string(), state: z.enum(["open", "answered", "closed"]), opened_at: z.string() }))
     .nullish()
     .transform((v) => v ?? []),
+  // The shopper's return and exchange requests, the newest first (5b2). photos is how many came with it.
+  returns: z
+    .array(
+      z.object({
+        number: z.string(),
+        state: z.enum(["asked", "approved", "refused", "pickup_booked", "on_its_way", "arrived", "refunded", "exchanged", "called_off"]),
+        exchange: z.boolean(),
+        refuse_reason: text,
+        asked_at: z.string(),
+        closed_at: when,
+        decided_at: when,
+        decided_by: text,
+        photos: z.number(),
+        pieces: z.array(
+          z.object({ name: z.string(), size: text, colour: text, quantity: z.number(), reason: z.enum(["damaged", "wrong", "size"]), new_size: text }),
+        ),
+      }),
+    )
+    .nullish()
+    .transform((v) => v ?? []),
   // The shopper's requests to cancel, the newest first (S10a1-2). accept_by is set while one is open.
   cancel_requests: z
     .array(
@@ -290,6 +313,9 @@ export type OrdersToday = z.infer<typeof todaySchema>;
 
 /** What hold, release and a note answer. */
 export const doneSchema = z.record(z.string(), z.boolean());
+
+/** A return or exchange answered (5b2): its new step. */
+export const answeredSchema = z.object({ state: z.string() });
 
 /** The couriers that take a packed order's parcel (5a2), Shiprocket's pick by id, the wallet when it could be read, and
  * why booking is refused here (a local run with the real Shiprocket). */
