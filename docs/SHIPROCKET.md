@@ -25,8 +25,17 @@ How Mission Control talks to Shiprocket with the API user saved in Integrations.
 - Download for Shiprocket (the bulk file) and Match tracking stay beside it as the fallback.
 - MCP: `book_together` does one round; the app sends `left` again.
 
+## Arrives by on the product page (5a4)
+
+- On the store, a ready piece's page asks for the shopper's pin code (kept on that device). With one known, the store asks Shiprocket's couriers itself, with the API user saved in Integrations, and shows "Arrives by Fri 18 Dec": the last leave-by day from Delivery (Ready to ship, To) plus the days of Shiprocket's pick of courier, Sundays skipped. Nothing is booked and it costs nothing.
+- A pin code no courier reaches reads "Our team arranges delivery to this pin code personally and will confirm the day with you."; checkout still takes the order and the address check (5a1) flags it here.
+- Shiprocket not set up, slow (over 6 seconds), down, or a courier with no days: the page keeps the general "Arrives between" days.
+- Changing the To days in Delivery moves the day on the store at once. Each pin code's courier days are kept 6 hours by the store.
+- No Mission Control screen or MCP tool is added: the days come from Delivery and the Shiprocket sign in, which already have both.
+
 ## Money and safety
 
 - Shiprocket has no test mode. Outside production, booking with the real Shiprocket is refused ("works only on the live Mission Control"); reading couriers and the wallet works everywhere.
 - On this Mac, `SHIPROCKET_BASE=http://127.0.0.1:8193` in `backend/.env` points Mission Control at the stand-in (`go run ./cmd/devshiprocket`, started by `npm run mc` when the line is there). The stand-in: pin codes starting with 9 have no courier; a pretend wallet of ₹2,500; the first pickup ask for a pin code ending in 7 fails.
+- The store on this Mac asks the same stand-in when `DEV_SHIPROCKET_ADDR=127.0.0.1:8193` is in the store's `backend/.env` (start the stand-in yourself; any sign in works there).
 - Database tests use a fake Shiprocket through `app.Params.Shiprocket`.
