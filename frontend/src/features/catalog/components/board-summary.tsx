@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, Tickets, UserCheck, Users } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { FormField, fieldProps } from "@/components/shared/form-field";
@@ -13,16 +13,10 @@ import { formatPaise } from "@/lib/money";
 
 import type { CodePerson, CodeTarget } from "../api/discounts";
 import { priceWithSaving, savingWords } from "../lib/discount";
-import { type Draft, MAX, type Saving, codeText, shown, whole } from "../lib/discount-draft";
+import { type Draft, MAX, type Saving, WHOS, type Who, codeText, shown, whole } from "../lib/discount-draft";
 import { SavingsList } from "./savings-list";
 import { ShopperChoices } from "./shopper-choices";
 
-export type Who = "anyone" | "one" | "batch";
-const WHOS = [
-  { value: "anyone", label: "Anyone", icon: Users },
-  { value: "one", label: "One shopper", icon: UserCheck },
-  { value: "batch", label: "Many people, one code each", icon: Tickets },
-] as const;
 
 type Props = {
   draft: Draft;
@@ -43,13 +37,15 @@ type Props = {
   onSubmit: () => void;
   /** Brings a product on the code into view on the board, so one from an earlier search can still be changed. */
   onFind: (t: CodeTarget) => void;
+  /** Takes a product off the code from the panel, such as one gone from Products that the board no longer shows. */
+  onRemove: (t: CodeTarget) => void;
 };
 
 /**
  * The code itself, beside the board (owner, 9 Dec 2026): who it is for, what shoppers type, when it ends, and each
  * chosen product with its saving and new price, with what one of each saves in all. Make code saves it, live.
  */
-export function BoardSummary({ draft, who, made, prices, fields, locked, pending, last, onWho, onPerson, onSet, onSameForAll, onSubmit, onFind }: Props) {
+export function BoardSummary({ draft, who, made, prices, fields, locked, pending, last, onWho, onPerson, onSet, onSameForAll, onSubmit, onFind, onRemove }: Props) {
   const batch = who === "batch";
   // Only a total that counts every product: one found in an earlier search may have no price here yet.
   const priced = draft.targets.every((t) => t.product_id in prices);
@@ -111,6 +107,8 @@ export function BoardSummary({ draft, who, made, prices, fields, locked, pending
               targets={draft.targets}
               label="Products on the code"
               onFind={onFind}
+              onRemove={onRemove}
+              errors={fields}
               end={(t) => {
                 const p = prices[t.product_id] ?? 0;
                 return p > 0 ? (

@@ -165,7 +165,8 @@ function CodeForm({ code, open, onOpenChange, editable, onSaved }: Props) {
           // A saving per product is set on the product board, where every product and its new price are in view.
           <div className="grid gap-2">
             <p className="text-sm font-medium text-foreground">Its own saving on each product</p>
-            <SavingsList targets={draft.targets} label="Savings on the code" />
+            {fields.targets ? <p role="alert" className="text-xs text-danger">{fields.targets}</p> : null}
+            <SavingsList targets={draft.targets} label="Savings on the code" errors={fields} />
             {editable && code ? (
               <Link href={`/discounts/by-product?code=${code.id}`} className={buttonVariants({ variant: "outline", className: "h-11 w-fit gap-2 px-4 sm:h-9" })}>
                 <LayoutGrid aria-hidden strokeWidth={1.5} />

@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 import type { CodeTarget } from "../api/discounts";
 import { priceWithSaving } from "../lib/discount";
-import { MAX, type Saving, shown, whole } from "../lib/discount-draft";
+import { MAX, type Saving, nextSaving, shown, whole } from "../lib/discount-draft";
 import type { Group } from "./pick-sizes-dialog";
 
 const KINDS = [
@@ -32,7 +32,8 @@ type Props = {
   locked: boolean;
   error?: string;
   onToggle: (g: Group) => void;
-  onSet: (productId: string, patch: Partial<Saving>) => void;
+  /** The product's whole saving after a change. */
+  onSet: (productId: string, s: Saving) => void;
 };
 
 /**
@@ -86,7 +87,7 @@ export const ProductSavingCard = memo(function ProductSavingCard({ group: g, on,
       </button>
       {on ? (
         <div className="@container grid gap-2 border-t border-border p-2">
-          <ChoiceToggle label={`What ${g.product_name} gets`} options={KINDS} value={saving.kind} disabled={locked} onChange={(k) => onSet(g.product_id, { kind: k })} className="grid-cols-1 @[15rem]:grid-cols-2" itemClassName="min-h-11 px-2 py-1 sm:min-h-9" />
+          <ChoiceToggle label={`What ${g.product_name} gets`} options={KINDS} value={saving.kind} disabled={locked} onChange={(k) => onSet(g.product_id, nextSaving(saving, { kind: k }))} className="grid-cols-1 @[15rem]:grid-cols-2" itemClassName="min-h-11 px-2 py-1 sm:min-h-9" />
           <div className="flex items-center gap-1.5">
             <label htmlFor={`${id}-v`} className="sr-only">
               {saving.kind === "percent" ? `Percent off ${g.product_name}` : `Rupees off each ${g.product_name}`}
@@ -100,7 +101,7 @@ export const ProductSavingCard = memo(function ProductSavingCard({ group: g, on,
                 disabled={locked}
                 aria-invalid={Boolean(error) || undefined}
                 value={shown(saving.value)}
-                onChange={(e) => onSet(g.product_id, { value: whole(e.target.value, saving.kind === "percent" ? MAX.percent : MAX.flat) })}
+                onChange={(e) => onSet(g.product_id, { ...saving, value: whole(e.target.value, saving.kind === "percent" ? MAX.percent : MAX.flat) })}
                 className={cn("h-11 tabular-nums sm:h-9", saving.kind === "flat" ? "pl-6" : "pr-7")}
               />
               {saving.kind === "percent" ? <span aria-hidden className="pointer-events-none absolute inset-y-0 right-2.5 grid place-items-center text-sm text-muted-foreground">%</span> : null}
@@ -113,7 +114,7 @@ export const ProductSavingCard = memo(function ProductSavingCard({ group: g, on,
                 type="button"
                 disabled={locked}
                 aria-pressed={saving.value === n}
-                onClick={() => onSet(g.product_id, { value: n })}
+                onClick={() => onSet(g.product_id, { ...saving, value: n })}
                 className={cn(
                   "min-h-11 flex-1 border px-1 text-xs tabular-nums outline-none transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 motion-reduce:active:scale-100",
                   saving.value === n ? "border-foreground bg-foreground text-background" : "border-border hover:bg-surface",

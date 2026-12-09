@@ -16,8 +16,8 @@ import { cn } from "@/lib/utils";
 
 import { type CodePerson, type DiscountCode, type PickSize, discountKeys, useDiscountCode, useDiscountPickable, useSaveDiscountCode } from "../api/discounts";
 import { mailWords } from "../lib/discount";
-import { BLANK, type Draft, FIRST_SAVING, type Saving, draftBody, draftOf, sameForAll, setEach, toggleEach } from "../lib/discount-draft";
-import { BoardSummary, type Who } from "./board-summary";
+import { BLANK, type Draft, FIRST_SAVING, type Saving, type Who, draftBody, draftOf, sameForAll, setEach, toggleEach } from "../lib/discount-draft";
+import { BoardSummary } from "./board-summary";
 import { type Group, groupOf } from "./pick-sizes-dialog";
 import { ProductSavingCard, fromPrice } from "./product-saving-card";
 import { SavingsList } from "./savings-list";
@@ -40,6 +40,7 @@ export function CodeByProduct() {
     );
   }
   if (!made.data) return <BoardSkeleton />;
+  if (made.data.applies_to !== "each") return <NotEach code={made.data} />;
   return <Board key={made.data.id} code={made.data} />;
 }
 
@@ -60,9 +61,24 @@ function Header({ title = "Code by product", description = ABOUT }: { title?: st
   );
 }
 
-/** The saving of the product changed last, which a newly tapped product starts with. */
-function lastOf(targets: DiscountCode["targets"], id: string): Saving {
-  const t = targets.find((x) => x.product_id === id);
+/** A code with one saving for what it covers is changed in its own sheet, so the board never turns it into another kind. */
+function NotEach({ code }: { code: DiscountCode }) {
+  return (
+    <>
+      <Header title={`Change ${code.code}`} />
+      <section className="grid max-w-xl gap-4 border border-border bg-surface p-5">
+        <p className="text-sm text-foreground">This code gives one saving to everything it covers, so it is changed in its own sheet.</p>
+        <Link href={`/discounts?code=${code.id}`} className={buttonVariants({ className: "h-11 w-fit gap-2 sm:h-9" })}>
+          Open the code
+        </Link>
+      </section>
+    </>
+  );
+}
+
+/** The saving a made code's first product has, which a newly tapped product starts with. */
+function firstOf(code: DiscountCode | null): Saving {
+  const t = code?.targets[0];
   return t?.kind ? { kind: t.kind, value: t.value ?? 0 } : FIRST_SAVING;
 }
 
@@ -73,8 +89,10 @@ function Board({ code }: { code: DiscountCode | null }) {
   const editable = can("price.change");
   const [draft, setDraft] = useState<Draft>(() => (code ? draftOf(code) : { ...BLANK, applies_to: "each", value: 0 }));
   const [who, setWho] = useState<Who>(() => whoOf(code));
-  // The product changed last: its saving is the one a newly tapped product starts with.
-  const [lastId, setLastId] = useState(code?.targets[0]?.product_id ?? "");
+  // The saving set last: a newly tapped product starts with it, and it is offered to every product at once. Kept
+  // apart from the products, so it outlives taking that product off, and in a ref too, so tapping stays one callback.
+  const [last, setLast] = useState<Saving>(() => firstOf(code));
+  const lastRef = useRef(last);
   const [q, setQ] = useState("");
   const [done, setDone] = useState<DiscountCode | null>(null);
   const found = useDiscountPickable(q, true);
@@ -85,7 +103,6 @@ function Board({ code }: { code: DiscountCode | null }) {
   const fields = save.error instanceof ApiError ? (save.error.fields ?? {}) : {};
   const stale = save.error instanceof ApiError && save.error.code === "STALE_VERSION";
   const reset = save.reset;
-  const last = lastOf(draft.targets, lastId);
 
   // Every price any search on this board has fetched, so a product found earlier keeps its new price in the panel.
   const client = useQueryClient();
@@ -97,15 +114,16 @@ function Board({ code }: { code: DiscountCode | null }) {
   const toggle = useCallback(
     (g: Group) => {
       reset();
-      setDraft((d) => ({ ...d, targets: toggleEach(d.targets, g, lastOf(d.targets, lastId)) }));
+      setDraft((d) => ({ ...d, targets: toggleEach(d.targets, g, lastRef.current) }));
     },
-    [reset, lastId],
+    [reset],
   );
   const setOne = useCallback(
-    (productId: string, patch: Partial<Saving>) => {
+    (productId: string, s: Saving) => {
       reset();
-      setLastId(productId);
-      setDraft((d) => ({ ...d, targets: setEach(d.targets, productId, patch) }));
+      lastRef.current = s;
+      setLast(s);
+      setDraft((d) => ({ ...d, targets: setEach(d.targets, productId, s) }));
     },
     [reset],
   );
@@ -124,8 +142,12 @@ function Board({ code }: { code: DiscountCode | null }) {
     saving.current = true;
     save.mutate(draftBody({ ...draft, applies_to: "each" }, code), {
       onSuccess: (c) => setDone(c),
-      onError: () => {
+      onError: (e) => {
         saving.current = false;
+        // A refused product is named in the code's list, which sits under the products on a phone.
+        if (e instanceof ApiError && Object.keys(e.fields ?? {}).some((f) => f.startsWith("targets"))) {
+          document.getElementById("board-summary")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
       },
     });
   };
@@ -183,6 +205,10 @@ function Board({ code }: { code: DiscountCode | null }) {
             onSet={set}
             onSameForAll={() => setDraft((d) => ({ ...d, targets: sameForAll(d.targets, last) }))}
             onSubmit={submit}
+            onRemove={(t) => {
+              reset();
+              setDraft((d) => ({ ...d, targets: d.targets.filter((x) => x.product_id !== t.product_id || x.variant_id !== t.variant_id) }));
+            }}
             onFind={(t) => {
               setQ(t.product_name);
               document.getElementById("board-products")?.scrollIntoView({ behavior: "smooth", block: "start" });

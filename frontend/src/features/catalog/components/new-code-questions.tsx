@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Boxes, Check, IndianRupee, ListChecks, Pencil, Percent, Sparkles, Tickets, UserCheck, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Boxes, Check, IndianRupee, ListChecks, Pencil, Percent, Sparkles, Tickets, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRef, useState } from "react";
 
@@ -14,7 +14,7 @@ import { duration, ease } from "@/lib/motion";
 
 import { type CodePerson, type DiscountCode, useCodeIdeas, useSaveDiscountCode } from "../api/discounts";
 import { codeGives, exampleLine } from "../lib/discount";
-import { BLANK, type Draft, MAX, codeText, draftBody, rupees } from "../lib/discount-draft";
+import { BLANK, type Draft, MAX, WHOS, type Who, codeText, draftBody, rupees } from "../lib/discount-draft";
 import { CodeExtras, type Extra, OFF } from "./code-extras";
 import { CodeIdeaPicks, StoryQuestion } from "./code-ideas";
 import { PickSizesDialog } from "./pick-sizes-dialog";
@@ -27,16 +27,10 @@ import { ShopperChoices } from "./shopper-choices";
  */
 type Step = "who" | "gives" | "amount" | "story" | "code" | "covers" | "extras" | "check";
 const STEPS: readonly Step[] = ["who", "gives", "amount", "story", "code", "covers", "extras", "check"];
-type Who = "anyone" | "one" | "batch";
 
 const KINDS: readonly Answer<Draft["kind"]>[] = [
   { value: "percent", label: "Percent off", hint: "A share off each piece it covers, like 10% off.", icon: Percent },
   { value: "flat", label: "Amount off", hint: "A set number of rupees off the whole order, like ₹500 off.", icon: IndianRupee },
-];
-const WHOS: readonly Answer<Who>[] = [
-  { value: "anyone", label: "Anyone", hint: "One code everyone can use, like WELCOME10. Good for posts and stories.", icon: Users },
-  { value: "one", label: "One shopper", hint: "Only the shopper you choose can use it, signed in to their account. We email them the code.", icon: UserCheck },
-  { value: "batch", label: "Many people, one code each", hint: "Many codes that work once each, to give one to each person.", icon: Tickets },
 ];
 const COVERS: readonly Answer<Draft["applies_to"]>[] = [
   { value: "all", label: "Every product", hint: "Works on anything in the bag.", icon: Boxes },
@@ -408,7 +402,8 @@ function Review({ draft, batch, fields, example, onChange }: ReviewProps) {
     { label: batch ? "Codes" : "Code", value: batch ? `${draft.batch_size} codes like ${draft.code}-7KQ3MZP2, each used once` : draft.code, step: batch ? "who" : "code", error: fields.code ?? fields.batch_size },
     { label: "Works on", value: draft.applies_to === "all" ? "Every product" : `${draft.targets.length} chosen`, step: "covers", error: fields.targets ?? fields.applies_to },
     { label: "Smallest bag", value: draft.min_order_rupees > 0 ? `${rupees(draft.min_order_rupees)} or more` : "Any bag", step: "extras", error: fields.min_order_rupees },
-    { label: "Uses in all", value: batch ? "Once for each code" : draft.max_uses === null ? "No limit" : `Up to ${draft.max_uses}`, step: batch ? "who" : "extras", error: fields.max_uses },
+    // A code for one shopper has no limit in all: their own uses are its limit.
+    ...(draft.for_person ? [] : [{ label: "Uses in all", value: batch ? "Once for each code" : draft.max_uses === null ? "No limit" : `Up to ${draft.max_uses}`, step: (batch ? "who" : "extras") as Step, error: fields.max_uses }]),
     { label: "Each person", value: draft.max_per_person === 1 ? "Once" : `Up to ${draft.max_per_person} times`, step: "extras", error: fields.max_per_person },
     { label: "Starts", value: draft.starts_at ? formatStamp(draft.starts_at) : "As soon as it is made", step: "extras" },
     { label: "Ends", value: draft.ends_at ? formatStamp(draft.ends_at) : "No end", step: "extras", error: fields.ends_at },
