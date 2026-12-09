@@ -250,14 +250,16 @@ func (c converter) href(dest string) (string, bool) {
 // scripts, and the email asks mail apps to keep it light. A mail app without the house serif shows Georgia.
 const (
 	fontSerif = "'Cormorant Garamond', Gelasio, Georgia, 'Times New Roman', serif"
-	fontSans  = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
-	paper     = "#f4f3f0"
-	ink       = "#151412"
-	cream     = "#f0ebe1"
-	soft      = "#4a463f" // body words, a step softer than the ink
-	muted     = "#6b665e"
-	hairline  = "#e4e0d8"
-	paraStyle = "margin:0 0 18px;"
+	// fontWordmark is the logo's face, Gelasio, as the store's Wordmark; never the headline face.
+	fontWordmark = "Gelasio, Georgia, 'Times New Roman', serif"
+	fontSans     = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+	paper        = "#f4f3f0"
+	ink          = "#151412"
+	cream        = "#f0ebe1"
+	soft         = "#4a463f" // body words, a step softer than the ink
+	muted        = "#6b665e"
+	hairline     = "#e4e0d8"
+	paraStyle    = "margin:0 0 18px;"
 	// The greeting and the signature are the letter's serif lines.
 	greetStyle = "margin:0 0 22px;font-family:" + fontSerif + ";font-size:27px;line-height:1.25;color:" + ink + ";"
 	signStyle  = "margin:30px 0 0;font-family:" + fontSerif + ";font-size:20px;line-height:1.45;color:" + ink + ";"
@@ -274,7 +276,7 @@ func customerHTML(subject string, blocks []block, card *CodeCard, brand, contact
 		`<table role="presentation" width="100%" style="border-collapse:collapse;background:` + paper + `;"><tr><td align="center" style="padding:48px 14px;">` +
 		`<table role="presentation" width="100%" style="border-collapse:separate;border-spacing:0;max-width:560px;">` +
 		`<tr><td align="center" style="padding:0 0 32px;"><div style="font-family:` + fontSerif + `;font-size:12px;line-height:1;color:` + ink + `;">&#9670;</div>` +
-		`<div style="font-family:` + fontSerif + `;font-size:25px;line-height:1;font-weight:500;letter-spacing:0.42em;padding-left:0.42em;text-transform:uppercase;color:` + ink + `;margin-top:12px;">NORAVÉ</div></td></tr>` +
+		`<div style="font-family:` + fontWordmark + `;font-size:25px;line-height:1;font-weight:400;letter-spacing:0.42em;padding-left:0.42em;text-transform:uppercase;color:` + ink + `;margin-top:12px;">NORAVÉ</div></td></tr>` +
 		`<tr><td style="background:#ffffff;border:1px solid ` + hairline + `;border-radius:22px;padding:44px 34px 40px;font-family:` + fontSans + `;font-size:15px;line-height:1.75;color:` + soft + `;">`)
 	writeLetter(&b, blocks, card)
 	b.WriteString(`</td></tr><tr><td align="center" style="padding:28px 12px 0;">`)

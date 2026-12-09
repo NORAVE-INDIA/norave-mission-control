@@ -20,8 +20,8 @@ type Branded struct {
 }
 
 // The look is the new store's (store frontend src/v2/palette.ts), like the shopper emails: warm paper, Maison's ink,
-// a white sheet with round corners and the ink pill. The house serif (Cormorant Garamond, then Gelasio) for the
-// wordmark and title, Inter for everything read; Gmail and Outlook, which load no web fonts, show Georgia.
+// a white sheet with round corners and the ink pill. The wordmark is the logo in Gelasio, as on the store; the
+// title is in the headline face (Cormorant Garamond), Inter for everything read; Gmail and Outlook, which load no web fonts, show Georgia.
 var brandedTemplate = template.Must(template.New("branded").Parse(`<!doctype html>
 <html lang="en">
 <head>
@@ -77,7 +77,7 @@ var brandedTemplate = template.Must(template.New("branded").Parse(`<!doctype htm
   <table role="presentation" width="100%" style="max-width:560px;border-collapse:separate;border-spacing:0;">
     <tr><td align="center" style="padding:0 0 36px;">
       <div class="nrv-ink" style="font-family:'Cormorant Garamond', Gelasio, Georgia, 'Times New Roman', serif;font-size:11px;line-height:1;color:#151412;">&#9670;</div>
-      <div class="nrv-ink nrv-mark" style="font-family:'Cormorant Garamond', Gelasio, Georgia, 'Times New Roman', serif;font-size:26px;line-height:1;font-weight:500;letter-spacing:0.42em;padding-left:0.42em;text-transform:uppercase;color:#151412;margin-top:14px;">NORAVÉ</div>
+      <div class="nrv-ink nrv-mark" style="font-family:Gelasio, Georgia, 'Times New Roman', serif;font-size:26px;line-height:1;font-weight:400;letter-spacing:0.42em;padding-left:0.42em;text-transform:uppercase;color:#151412;margin-top:14px;">NORAVÉ</div>
       <div class="nrv-muted" style="font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:10px;line-height:1;font-weight:500;letter-spacing:0.32em;padding-left:0.32em;text-transform:uppercase;color:#6b665e;margin-top:12px;">Mission Control</div>
     </td></tr>
     <tr><td class="nrv-card" style="background:#ffffff;border:1px solid #e4e0d8;border-radius:22px;padding:52px 48px 44px;">
@@ -114,7 +114,7 @@ var brandedTemplate = template.Must(template.New("branded").Parse(`<!doctype htm
       {{- if .Footer}}
       <p class="nrv-muted" style="margin:0 0 18px;max-width:420px;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:12px;line-height:1.6;color:#6b665e;text-align:center;">{{.Footer}}</p>
       {{- end}}
-      <p class="nrv-muted" style="margin:0;font-family:'Cormorant Garamond', Gelasio, Georgia, 'Times New Roman', serif;font-size:11px;line-height:1;letter-spacing:0.32em;padding-left:0.32em;text-transform:uppercase;font-variant-numeric:lining-nums;color:#6b665e;">NORAVÉ &nbsp;&#183;&nbsp; Estd 2026</p>
+      <p class="nrv-muted" style="margin:0;font-family:Gelasio, Georgia, 'Times New Roman', serif;font-size:11px;line-height:1;letter-spacing:0.32em;padding-left:0.32em;text-transform:uppercase;font-variant-numeric:lining-nums;color:#6b665e;">NORAVÉ &nbsp;&#183;&nbsp; Estd 2026</p>
     </td></tr>
   </table>
 </td></tr>

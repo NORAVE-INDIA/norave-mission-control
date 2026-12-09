@@ -139,8 +139,8 @@ func (p *page) pieceLabel(x, y float64, l PieceLabel, test bool) {
 	in, w := x+labelPad, labelW-2*labelPad
 	// The lockup, as on the invoice and the store's header.
 	p.diamond(x+labelW/2, y+17, 3)
-	p.font(wordmarkFace(p.wordmark()), 11.5, 4.5, ink)
-	p.spaced(in, y+22, w, p.wordmark(), 4.5, gopdf.Center)
+	p.font(serif, 10, 4.5, ink)
+	p.spaced(in, y+23, w, p.wordmark(), 4.5, gopdf.Center)
 	if test {
 		p.label(in, y+12, w, "Test", gopdf.Right)
 	}
