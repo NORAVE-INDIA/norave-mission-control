@@ -361,6 +361,13 @@ type ReviewProps = {
   onChange: (step: Step) => void;
 };
 
+/** Who may use the code, in one line: "Anyone", "First orders only", or "Only Riya Sharma, signed in as riya@…". */
+function whoWords(draft: Draft): string {
+  const p = draft.for_person;
+  const who = p ? `Only ${p.name ? `${p.name}, signed in as ${p.email}` : p.email}` : draft.first_order_only ? "First orders only" : "Anyone";
+  return p && draft.first_order_only ? `${who}, on a first order` : who;
+}
+
 /** The last look: every answer in a line, its server refusal under it, and Change back to its question. */
 function Review({ draft, batch, fields, example, onChange }: ReviewProps) {
   const rows: { label: string; value: string; step: Step; error?: string }[] = [
@@ -372,8 +379,7 @@ function Review({ draft, batch, fields, example, onChange }: ReviewProps) {
     { label: "Each person", value: draft.max_per_person === 1 ? "Once" : `Up to ${draft.max_per_person} times`, step: "extras", error: fields.max_per_person },
     { label: "Starts", value: draft.starts_at ? formatStamp(draft.starts_at) : "As soon as it is made", step: "extras" },
     { label: "Ends", value: draft.ends_at ? formatStamp(draft.ends_at) : "No end", step: "extras", error: fields.ends_at },
-    { label: "Who", value: draft.first_order_only ? "First orders only" : "Anyone", step: "extras" },
-    ...(draft.for_person ? [{ label: "Only for", value: `${draft.for_person.name || draft.for_person.email}, ${draft.for_person.email}`, step: "extras" as Step, error: fields.for_customer_id }] : []),
+    { label: "Who", value: whoWords(draft), step: "extras", error: fields.for_customer_id },
     { label: "Creator", value: draft.creator.trim() || "The house", step: "extras", error: fields.creator },
     ...(draft.note.trim() ? [{ label: "Note", value: draft.note.trim(), step: "extras" as Step, error: fields.note }] : []),
   ];

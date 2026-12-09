@@ -63,7 +63,8 @@ describe("a new redeem code, one question at a time", () => {
     expect(searched[0]).toBe("Riya");
     expect(await screen.findByText("Only Riya Sharma can use it, signed in as riya@example.com.")).toBeInTheDocument();
     await next(user, "Ready to make it?");
-    expect(screen.getByText("Riya Sharma, riya@example.com")).toBeInTheDocument();
+    expect(screen.getByText("Only Riya Sharma, signed in as riya@example.com")).toBeInTheDocument();
+    expect(screen.queryByText("Anyone")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Make code" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "POST" && c.url.endsWith("/v1/discounts"))).toBe(true));
     const body = JSON.parse(String(calls.find((c) => c.init.method === "POST" && c.url.endsWith("/v1/discounts"))?.init.body));
@@ -249,5 +250,7 @@ describe("a made redeem code", () => {
     expect(screen.getByLabelText("Code")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Save code" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Switch off" })).toBeNull();
+    // The switches too, which the locked form alone does not reach.
+    for (const s of screen.getAllByRole("switch")) expect(s).toHaveAttribute("aria-disabled", "true");
   });
 });

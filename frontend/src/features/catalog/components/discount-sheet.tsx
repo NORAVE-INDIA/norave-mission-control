@@ -62,6 +62,8 @@ function CodeForm({ code, open, onOpenChange, editable }: Props) {
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [picking, setPicking] = useState(false);
   const save = useSaveDiscountCode();
+  // The switches are not native buttons, so the fieldset alone does not lock them.
+  const locked = !editable || save.isPending;
   // A double click sends one save: the second click lands before the button turns to Saving.
   const saving = useRef(false);
   const toggle = useSetDiscountCodeActive();
@@ -116,7 +118,7 @@ function CodeForm({ code, open, onOpenChange, editable }: Props) {
         )
       }
     >
-      <fieldset disabled={!editable || save.isPending} className="grid gap-5 p-4 sm:p-5">
+      <fieldset disabled={locked} className="grid gap-5 p-4 sm:p-5">
         {save.error && (stale || !(save.error instanceof ApiError && save.error.fields)) ? (
           <p role="alert" className="text-sm text-danger">{stale ? "Someone else changed this code. Close it and open it again to see their changes." : errorMessage(save.error)}</p>
         ) : null}
@@ -204,11 +206,11 @@ function CodeForm({ code, open, onOpenChange, editable }: Props) {
             <Input {...fieldProps("code-each", fields.max_per_person)} inputMode="numeric" value={shown(draft.max_per_person)} onChange={(e) => set("max_per_person", whole(e.target.value, MAX.each))} className="h-11 sm:h-9" />
           </FormField>
         </div>
-        <WhenField label="Starts later" value={draft.starts_at} onChange={(v) => set("starts_at", v)} />
-        <WhenField label="Ends" value={draft.ends_at} onChange={(v) => set("ends_at", v)} error={fields.ends_at} />
+        <WhenField label="Starts later" value={draft.starts_at} onChange={(v) => set("starts_at", v)} disabled={locked} />
+        <WhenField label="Ends" value={draft.ends_at} onChange={(v) => set("ends_at", v)} error={fields.ends_at} disabled={locked} />
         <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
           First order only
-          <Switch checked={draft.first_order_only} onCheckedChange={(v) => set("first_order_only", v)} />
+          <Switch checked={draft.first_order_only} disabled={locked} onCheckedChange={(v) => set("first_order_only", v)} />
         </label>
         {batch ? null : (
           <ShopperField person={draft.for_person} error={fields.for_customer_id} onChange={(p) => {
