@@ -75,8 +75,12 @@ func shiprocketUnreachable() Outcome {
 }
 
 // ShiprocketNow is the Shiprocket client of the API user saved here, read on each use so a changed user takes effect
-// at once (Phase 5a). base is the stand-in's address on a local run, empty for Shiprocket itself.
+// at once (Phase 5a). base is the stand-in's address on a local run (development only), empty for Shiprocket itself;
+// the stand-in takes any API user, so a local run needs nothing saved.
 func ShiprocketNow(ctx context.Context, d dbq.DBTX, master []byte, base string) (*shiprocket.Client, error) {
+	if base != "" {
+		return shiprocket.For(base, "stand-in@example.invalid", "stand-in"), nil
+	}
 	in, _ := Find(ShiprocketKey)
 	vals, err := Values(ctx, d, master, in)
 	if err != nil {
