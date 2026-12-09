@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -143,15 +144,18 @@ type TestResult struct {
 
 // checkEmail cleans an email and answers what is wrong with it, by field, in plain words. The limits are the store's,
 // counted as typed: the store refuses anything longer.
-func checkEmail(in EmailInput) (EmailInput, map[string]string) {
+func checkEmail(in EmailInput) (EmailInput, map[string]string) { return checkEmailWith(in, firstName) }
+
+// checkEmailWith is checkEmail with the details that may be filled in (a journey's {product} and {batch} too).
+func checkEmailWith(in EmailInput, details []string) (EmailInput, map[string]string) {
 	bad := map[string]string{}
 	var out EmailInput
 	subject, ok := catalog.CleanText(in.Subject, false)
 	switch {
 	case !ok || mail.HasPrivate(subject) || mail.HasBidi(subject):
 		bad["subject"] = "Keep the subject on one line, without special characters."
-	case unknownDetail(subject) != "":
-		bad["subject"] = onlyFirstName(unknownDetail(subject))
+	case unknownDetail(subject, details) != "":
+		bad["subject"] = onlyDetails(unknownDetail(subject, details), details)
 	case subject == "":
 		bad["subject"] = "Write a subject."
 	case utf8.RuneCountInString(subject) > MaxSubject:
@@ -159,18 +163,18 @@ func checkEmail(in EmailInput) (EmailInput, map[string]string) {
 	}
 	out.Subject = subject
 	body, ok := catalog.CleanText(in.Body, true)
-	protected := mail.Protect(body, firstName)
+	protected := mail.Protect(body, details)
 	switch {
 	case !ok || mail.HasPrivate(body) || mail.HasBidi(body):
 		bad["body"] = "Remove the special characters."
-	case unknownDetail(body) != "":
-		bad["body"] = onlyFirstName(unknownDetail(body))
+	case unknownDetail(body, details) != "":
+		bad["body"] = onlyDetails(unknownDetail(body, details), details)
 	case strings.TrimSpace(body) == "":
 		bad["body"] = "Write the email."
 	case utf8.RuneCountInString(body) > MaxBody:
 		bad["body"] = fmt.Sprintf("Keep the email to %d letters or fewer. This is %d.", MaxBody, utf8.RuneCountInString(body))
 	case mail.DetailInAddress(protected):
-		bad["body"] = "A link address cannot hold {first_name}. Use it in the words of the link instead."
+		bad["body"] = "A link address cannot hold a detail like {first_name}. Use it in the words of the link instead."
 	default:
 		if msg := site.CheckEmailMarkdown(protected, MaxBody); msg != "" {
 			bad["body"] = msg
@@ -197,18 +201,25 @@ func checkEmail(in EmailInput) (EmailInput, map[string]string) {
 	return out, bad
 }
 
-// unknownDetail is the first {name} other than {first_name}, or "".
-func unknownDetail(s string) string {
+// unknownDetail is the first {name} that may not be filled in, or "".
+func unknownDetail(s string, details []string) string {
 	for _, n := range mail.FindDetails(s) {
-		if n != firstName[0] {
+		if !slices.Contains(details, n) {
 			return n
 		}
 	}
 	return ""
 }
 
-func onlyFirstName(name string) string {
-	return fmt.Sprintf("Only {first_name} can be filled in. Remove {%s}.", name)
+func onlyDetails(name string, details []string) string {
+	if len(details) == 1 {
+		return fmt.Sprintf("Only {%s} can be filled in. Remove {%s}.", details[0], name)
+	}
+	names := make([]string, len(details))
+	for i, d := range details {
+		names[i] = "{" + d + "}"
+	}
+	return fmt.Sprintf("Only %s and %s can be filled in. Remove {%s}.", strings.Join(names[:len(names)-1], ", "), names[len(names)-1], name)
 }
 
 // defaults are the words a new email starts with, from the campaign: its title, its offer, and a button to its one
@@ -421,9 +432,9 @@ func (s *Service) callStore(ctx context.Context, path string, in, out any) error
 }
 
 // preview asks the store for the email as it sends it, {first_name} filled with name.
-func (s *Service) preview(ctx context.Context, code string, in EmailInput, name string) (EmailPreview, error) {
+func (s *Service) preview(ctx context.Context, channel, code string, in EmailInput, name string) (EmailPreview, error) {
 	var out EmailPreview
-	err := s.callStore(ctx, "/internal/v1/messages/preview", previewBody{Channel: channelOffers, Subject: in.Subject, Body: in.Body,
+	err := s.callStore(ctx, "/internal/v1/messages/preview", previewBody{Channel: channel, Subject: in.Subject, Body: in.Body,
 		ButtonLabel: in.ButtonLabel, ButtonPath: in.ButtonPath, Code: code, FullName: name}, &out)
 	return out, err
 }
@@ -447,7 +458,7 @@ func (s *Service) PreviewEmail(ctx context.Context, a Actor, id string, in Email
 	if err != nil {
 		return EmailPreview{}, fmt.Errorf("read campaign: %w", err)
 	}
-	return s.preview(ctx, c.Code, clean, sampleName)
+	return s.preview(ctx, channelOffers, c.Code, clean, sampleName)
 }
 
 // TestEmail sends the email, as shoppers get it, to the member's own address, never one from the request: at most five
@@ -460,10 +471,6 @@ func (s *Service) TestEmail(ctx context.Context, a Actor, id string, in EmailInp
 	if len(bad) > 0 {
 		return TestResult{}, invalid(bad)
 	}
-	to := strings.TrimSpace(a.Email)
-	if to == "" {
-		return TestResult{}, problem(http.StatusConflict, "NO_ADDRESS", "Your account has no email address to send the test to.", nil)
-	}
 	if err := s.exists(ctx, id); err != nil {
 		return TestResult{}, err
 	}
@@ -471,8 +478,19 @@ func (s *Service) TestEmail(ctx context.Context, a Actor, id string, in EmailInp
 	if err != nil {
 		return TestResult{}, fmt.Errorf("read campaign: %w", err)
 	}
+	return s.sendTest(ctx, a, channelOffers, c.Code, clean, audit.EntityCampaign, id, c.Title)
+}
+
+// sendTest sends a checked email, as shoppers get it with the member's own name, to the member's own address: at most
+// five an hour per member, campaign and journey tests together, counted from the audit log.
+func (s *Service) sendTest(ctx context.Context, a Actor, channel, code string, clean EmailInput, entity, id, title string) (TestResult, error) {
+	to := strings.TrimSpace(a.Email)
+	if to == "" {
+		return TestResult{}, problem(http.StatusConflict, "NO_ADDRESS", "Your account has no email address to send the test to.", nil)
+	}
 	var m site.Mailer
 	if s.mailer != nil {
+		var err error
 		if m, err = s.mailer(ctx); err != nil {
 			return TestResult{}, fmt.Errorf("read email settings: %w", err)
 		}
@@ -487,7 +505,7 @@ func (s *Service) TestEmail(ctx context.Context, a Actor, id string, in EmailInp
 	if n >= testsPerHour {
 		return TestResult{}, problem(http.StatusTooManyRequests, "TOO_MANY_EMAILS", fmt.Sprintf("You have sent %d test emails in the last hour. Try again later.", testsPerHour), nil)
 	}
-	letter, err := s.preview(ctx, c.Code, clean, a.Name)
+	letter, err := s.preview(ctx, channel, code, clean, a.Name)
 	if err != nil {
 		return TestResult{}, err
 	}
@@ -495,9 +513,10 @@ func (s *Service) TestEmail(ctx context.Context, a Actor, id string, in EmailInp
 		return TestResult{}, site.SendProblem(ctx, err)
 	}
 	masked := mail.MaskEmail(to)
-	if err := record(ctx, s.q, a, audit.ActionCampaignEmailTestSent, id, nil, map[string]any{"title": c.Title, "subject": clean.Subject, "to": masked}); err != nil {
+	if err := audit.Record(ctx, s.q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionCampaignEmailTestSent, Entity: entity, EntityID: id,
+		After: map[string]any{"title": title, "subject": clean.Subject, "to": masked}}); err != nil {
 		return TestResult{}, err
 	}
-	slog.InfoContext(ctx, fmt.Sprintf("Test of a campaign email sent by %s to %s", a.Name, masked), "campaign", c.Title)
+	slog.InfoContext(ctx, fmt.Sprintf("Test of a campaign email sent by %s to %s", a.Name, masked), "campaign", title)
 	return TestResult{SentTo: masked}, nil
 }

@@ -71,6 +71,7 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		err := s.RemoveCalendarLink(ctx, actorOf(r))
 		reply(w, r, http.StatusOK, map[string]bool{"ok": true}, err)
 	})
+	journeyRoutes(view, edit, r.With(auth.Require(auth.PermCampaignsSend)), s)
 	view.Get("/campaigns/{id}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
@@ -155,6 +156,59 @@ type sendBody struct {
 // emailRoutes are a campaign's emails (15d): read and previewed by everyone who sees campaigns, written and tested by
 // campaigns.edit, sent, called back and stopped by campaigns.send, the send log by people.manage. A call to the store
 // can take a few seconds, so those routes wait longer.
+// journeyRoutes are the Journeys tab (15f): everyone who sees campaigns reads and previews them, editors change their
+// words and wait, owners and admins switch them on or off.
+func journeyRoutes(view, edit, send chi.Router, s *Service) {
+	view.Get("/campaigns/journeys", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.Journeys(ctx, actorOf(r))
+		reply(w, r, http.StatusOK, out, err)
+	})
+	view.Post("/campaigns/journeys/{kind}/preview", func(w http.ResponseWriter, r *http.Request) {
+		var in EmailInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		out, err := s.PreviewJourney(ctx, actorOf(r), chi.URLParam(r, "kind"), in)
+		reply(w, r, http.StatusOK, out, err)
+	})
+	edit.Put("/campaigns/journeys/{kind}", func(w http.ResponseWriter, r *http.Request) {
+		var in JourneyInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.SaveJourney(ctx, actorOf(r), chi.URLParam(r, "kind"), in)
+		reply(w, r, http.StatusOK, out, err)
+	})
+	edit.Post("/campaigns/journeys/{kind}/test", func(w http.ResponseWriter, r *http.Request) {
+		var in EmailInput
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		out, err := s.TestJourney(ctx, actorOf(r), chi.URLParam(r, "kind"), in)
+		reply(w, r, http.StatusOK, out, err)
+	})
+	send.Post("/campaigns/journeys/{kind}/switch", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			On bool `json:"on"`
+		}
+		if !httpapi.Decode(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.SwitchJourney(ctx, actorOf(r), chi.URLParam(r, "kind"), in.On)
+		reply(w, r, http.StatusOK, out, err)
+	})
+}
+
 func emailRoutes(view, edit, send, manage chi.Router, s *Service) {
 	view.Get("/campaigns/{id}/emails", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)

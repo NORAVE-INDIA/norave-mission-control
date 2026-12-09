@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -70,7 +71,7 @@ func main() {
 	jobErr := runOne(name, fn)
 	rec(name, start, time.Since(start), jobErr)
 	closeRec()
-	if jobErr != nil {
+	if jobErr != nil && !errors.Is(jobErr, errHeld) {
 		slog.Error("job failed", "job_name", name, "error", jobErr)
 		os.Exit(1)
 	}

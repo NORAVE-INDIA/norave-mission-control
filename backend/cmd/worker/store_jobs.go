@@ -89,5 +89,14 @@ func runStoreMessages(ctx context.Context, post func(context.Context, string, []
 	if total.Sent+total.Skipped > 0 || total.Held != "" {
 		slog.InfoContext(ctx, "Campaign emails sent by the store", "sent", total.Sent, "skipped", total.Skipped, "held", total.Held)
 	}
+	if newsHolds[total.Held] {
+		// Recorded on the run as "held: <why>", which the campaigns_held and campaigns_stopped news read (15f).
+		return fmt.Errorf("%w: %s", errHeld, total.Held)
+	}
 	return nil
 }
+
+// newsHolds are the store's reasons for stopping that the team hears about: the day's share used, Resend's day used
+// up, the key or domain refused (or Resend down), and no email set up. Quiet hours, slowing down and a lost answer
+// sort themselves out.
+var newsHolds = map[string]bool{"daily_share": true, "day_used_up": true, "sender_down": true, "not_set_up": true}

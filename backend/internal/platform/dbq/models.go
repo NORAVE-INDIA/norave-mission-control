@@ -1342,6 +1342,29 @@ type ContentCampaignProduct struct {
 	Position   int32  `json:"position"`
 }
 
+type ContentJourney struct {
+	Kind          string     `json:"kind"`
+	IsOn          bool       `json:"is_on"`
+	OnSince       *time.Time `json:"on_since"`
+	WaitHours     int32      `json:"wait_hours"`
+	Subject       *string    `json:"subject"`
+	Body          *string    `json:"body"`
+	ButtonLabel   *string    `json:"button_label"`
+	ButtonPath    *string    `json:"button_path"`
+	UpdatedByName *string    `json:"updated_by_name"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
+type ContentJourneyEmail struct {
+	ID          string     `json:"id"`
+	Kind        string     `json:"kind"`
+	RefID       string     `json:"ref_id"`
+	CustomerID  *string    `json:"customer_id"`
+	People      int32      `json:"people"`
+	HandedAt    time.Time  `json:"handed_at"`
+	CalledOffAt *time.Time `json:"called_off_at"`
+}
+
 type ContentPublicDeliveryV1 struct {
 	Version      int32 `json:"version"`
 	ReadyMinDays int32 `json:"ready_min_days"`

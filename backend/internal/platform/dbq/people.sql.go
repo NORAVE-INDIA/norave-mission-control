@@ -833,16 +833,25 @@ func (q *Queries) PeopleLists(ctx context.Context, arg PeopleListsParams) ([]Peo
 const peopleMarkTold = `-- name: PeopleMarkTold :execrows
 UPDATE commerce.list_joins SET told_at = $1::timestamptz
 WHERE list_kind = $2::text AND list_id = $3::uuid AND told_at IS NULL
+  AND ($4::timestamptz IS NULL OR joined_at <= $4::timestamptz)
 `
 
 type PeopleMarkToldParams struct {
-	At   time.Time `json:"at"`
-	Kind string    `json:"kind"`
-	ID   string    `json:"id"`
+	At       time.Time  `json:"at"`
+	Kind     string     `json:"kind"`
+	ID       string     `json:"id"`
+	JoinedBy *time.Time `json:"joined_by"`
 }
 
+// joined_by, when given, keeps it to joins up to then: a journey marks only the people it read, not someone who
+// joined a moment later. Mark told on the screen gives none.
 func (q *Queries) PeopleMarkTold(ctx context.Context, arg PeopleMarkToldParams) (int64, error) {
-	result, err := q.db.Exec(ctx, peopleMarkTold, arg.At, arg.Kind, arg.ID)
+	result, err := q.db.Exec(ctx, peopleMarkTold,
+		arg.At,
+		arg.Kind,
+		arg.ID,
+		arg.JoinedBy,
+	)
 	if err != nil {
 		return 0, err
 	}

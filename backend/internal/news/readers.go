@@ -176,3 +176,21 @@ func settlementMismatch(ctx context.Context, q *dbq.Queries, a ask) ([]Item, err
 	}
 	return out, nil
 }
+
+// SendingRow and SendingPart are where the campaign sending news lands: the Journeys tab's line on how the store sends.
+const (
+	SendingRow  = "journeys"
+	SendingPart = "sending"
+)
+
+// campaignsHeld reads the days the store's send run held for one of reasons, one item per IST day.
+func campaignsHeld(name string, reasons []string, waitingOnly bool, line string) func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+	return func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsCampaignsHeld(ctx, dbq.NewsCampaignsHeldParams{Kind: name, Since: a.since, Reasons: reasons, WaitingOnly: waitingOnly, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: SendingRow, Line: line, At: r.At})
+		}
+		return out, err
+	}
+}
