@@ -48,6 +48,7 @@ export type Permission =
   | "publish.run"
   | "publish.restore"
   | "outbox.manage"
+  | "store.mode"
   | "amazon.view"
   | "amazon.check"
   | "leads.view"

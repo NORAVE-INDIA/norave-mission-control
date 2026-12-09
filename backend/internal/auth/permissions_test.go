@@ -57,6 +57,15 @@ func TestPermissionsDefaultDeny(t *testing.T) {
 	}
 }
 
+// Only owners open or close the store through a connected app; being a partner adds nothing.
+func TestStoreModeOwnersOnly(t *testing.T) {
+	for role, want := range map[string]bool{"owner": true, "admin": false, "editor": false, "operations": false, "finance": false, "viewer": false} {
+		if Allowed(role, true, PermStoreMode) != want {
+			t.Errorf("%s (partner) opening or closing the store = %v, want %v", role, !want, want)
+		}
+	}
+}
+
 func TestValidRole(t *testing.T) {
 	for _, r := range []string{"owner", "admin", "editor", "operations", "finance", "viewer"} {
 		if !ValidRole(r) {

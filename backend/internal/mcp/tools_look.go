@@ -23,7 +23,7 @@ func allCards() []Card {
 	return []Card{
 		whoamiCard, howtoCard, searchCard, whatsNewCard, markNewsSeenCard, checkWordsCard,
 		getSiteCard, siteChangesCard, siteVersionsCard, savePageCard, updateSiteCard, previewLinkCard, previewEmailCard, testEmailCard,
-		publishSiteCard, discardDraftCard, restoreVersionCard,
+		publishSiteCard, setStoreModeCard, discardDraftCard, restoreVersionCard,
 		listProductsCard, getProductCard, createProductCard, updateProductCard, duplicateProductCard, updateSizesCard, setSizeSellingCard,
 		schedulePriceCard, endPriceCard, getDiscountsCard, saveDiscountCard, setDiscountActiveCard,
 		getSizeChartsCard, saveSizeChartCard, getSubBrandsCard, saveSubBrandCard,

@@ -39,6 +39,8 @@ const (
 	PermPublishRun     Permission = "publish.run"
 	PermPublishRestore Permission = "publish.restore"
 	PermOutboxManage   Permission = "outbox.manage"
+	// PermStoreMode opens or closes the store through a connected app (MCP set_store_mode). Owners only (owner, 9 Dec 2026).
+	PermStoreMode Permission = "store.mode"
 
 	PermAmazonView  Permission = "amazon.view"
 	PermAmazonCheck Permission = "amazon.check"
@@ -141,7 +143,7 @@ var allPermissions = []Permission{
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
 	PermOrdersExport, PermSupportView, PermSupportReply, PermExpensesView, PermExpensesManage, PermPartnersManage,
 	PermVendorsView, PermVendorsManage, PermCostsView, PermCostsManage, PermPurchasesView, PermPurchasesManage,
-	PermBoardView, PermBoardUse, PermCampaignsView, PermCampaignsEdit, PermCampaignsSend,
+	PermBoardView, PermBoardUse, PermCampaignsView, PermCampaignsEdit, PermCampaignsSend, PermStoreMode,
 }
 
 // adminPermissions is everything except the Vault, changing integration keys and turning on real payments,
