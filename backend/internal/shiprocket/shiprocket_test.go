@@ -2,8 +2,10 @@ package shiprocket
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -17,7 +19,7 @@ func fake(t *testing.T, bodies map[string]string, refuseFirst bool) (*httptest.S
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/auth/login" {
 			n := logins.Add(1)
-			_, _ = w.Write([]byte(`{"token":"t` + string(rune('0'+n)) + `"}`))
+			_, _ = w.Write([]byte(`{"token":"t` + strconv.Itoa(int(n)) + `"}`))
 			return
 		}
 		if refuseFirst && !refused.Swap(true) {
@@ -57,7 +59,7 @@ func TestPickupTakesThePrimaryAddressAndSignsInOnce(t *testing.T) {
 
 func TestPickupWithNoAddress(t *testing.T) {
 	srv, _ := fake(t, map[string]string{"/settings/company/pickup": `{"data":{"shipping_address":[]}}`}, false)
-	if _, err := For(srv.URL, "a@b.c", "pw-none").Pickup(context.Background()); err != ErrNoPickup {
+	if _, err := For(srv.URL, "a@b.c", "pw-none").Pickup(context.Background()); !errors.Is(err, ErrNoPickup) {
 		t.Fatalf("err = %v, want ErrNoPickup", err)
 	}
 }

@@ -38,7 +38,9 @@ func TestAddressCheckHTTP(t *testing.T) {
 	  VALUES ($1::uuid, uuidv7(), 'Test Belt', 'TEST-BELT', 'M', 149900, 1, 149900, current_date + 3)`, id); err != nil {
 		t.Fatalf("make its line: %v", err)
 	}
-	t.Cleanup(func() { _, _ = e.mig.Exec(context.Background(), `DELETE FROM ops.order_address_checks WHERE order_id = $1::uuid`, id) })
+	t.Cleanup(func() {
+		_, _ = e.mig.Exec(context.Background(), `DELETE FROM ops.order_address_checks WHERE order_id = $1::uuid`, id)
+	})
 	// The fingerprint as ops.address_key makes it, read through the store's login (Mission Control's migrator cannot read orders).
 	var key string
 	if err := store.QueryRow(ctx, `SELECT md5(concat_ws('|', coalesce(ship_phone, ''), coalesce(ship_line1, ''), coalesce(ship_line2, ''),
