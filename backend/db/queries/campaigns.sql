@@ -54,10 +54,10 @@ UPDATE content.campaigns
 
 -- name: DiscountForCampaign :one
 -- A redeem code a campaign may name: its code, whether it is switched off or has ended, and whether it is a batch
--- offer (its own text is never a code a shopper can type).
+-- offer (its own text is never a code a shopper can type). FOR SHARE holds a switch off until the campaign is saved.
 SELECT code, (NOT active)::boolean AS off, (ends_at IS NOT NULL AND ends_at <= now())::boolean AS ended,
        (batch_size IS NOT NULL)::boolean AS batch
-  FROM catalog.discount_codes WHERE id = $1;
+  FROM catalog.discount_codes WHERE id = $1 FOR SHARE;
 
 -- name: SetCampaignPrompt :exec
 UPDATE content.campaigns SET image_prompt = sqlc.arg(image_prompt), version = version + 1, updated_by_name = sqlc.arg(by_name)

@@ -60,6 +60,13 @@ func TestCampaignDiscountHTTP(t *testing.T) {
 	}
 	preview("/shop?code=TEST-ON-" + run)
 
+	// An email whose button would pass the store's limit once the code is added is turned down on its address.
+	r = editor.b.post("/v1/campaigns/"+id+"/emails", map[string]any{"subject": "Hi", "body": "Hello", "button_label": "See", "button_path": "/" + strings.Repeat("a", 290)})
+	mustCode(t, "too long with the code", r, 422, "VALIDATION")
+	if !strings.Contains(string(r.body), "too long") {
+		t.Errorf("the address was not named: %s", r.body)
+	}
+
 	// Switched off in Discounts: the campaign still names it, as off, and a save keeps it; the button goes without.
 	e.exec(`UPDATE catalog.discount_codes SET active = false WHERE id = $1::uuid`, on)
 	r = editor.b.get("/v1/campaigns/" + id)
