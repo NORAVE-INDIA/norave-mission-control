@@ -435,13 +435,15 @@ var keepOrderCard = orderCard(Card{
 
 // returnHead is the part of an order answer_return reads: its number and its return and exchange requests (5b2).
 type returnHead struct {
-	Number  string `json:"number"`
-	IsTest  bool   `json:"is_test"`
-	Returns []struct {
-		Number   string `json:"number"`
-		State    string `json:"state"`
-		Exchange bool   `json:"exchange"`
-	} `json:"returns"`
+	Number  string      `json:"number"`
+	IsTest  bool        `json:"is_test"`
+	Returns []returnRow `json:"returns"`
+}
+
+type returnRow struct {
+	Number   string `json:"number"`
+	State    string `json:"state"`
+	Exchange bool   `json:"exchange"`
 }
 
 // answerReturnArgs checks the call: the order, the request's number, approve or refuse, and a reason to refuse.
@@ -486,13 +488,7 @@ var answerReturnCard = Card{
 		if err := json.Unmarshal(raw, &o); err != nil {
 			return "", err
 		}
-		i := slices.IndexFunc(o.Returns, func(r struct {
-			Number   string `json:"number"`
-			State    string `json:"state"`
-			Exchange bool   `json:"exchange"`
-		}) bool {
-			return r.Number == number
-		})
+		i := slices.IndexFunc(o.Returns, func(r returnRow) bool { return r.Number == number })
 		if i < 0 {
 			return "", plainError(o.Number + " has no request " + number + ". get_order lists its returns.")
 		}
