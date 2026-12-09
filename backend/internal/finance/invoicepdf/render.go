@@ -507,12 +507,14 @@ func (p *page) totals() {
 		y += 14
 	}
 	y += 6
-	// The total on a rounded paper panel, the store's card corner, inside the margin like every other line.
-	p.panel(x-12, y, pageW-margin, y+34, 10)
-	y += 7
+	// The total sits under one thin ink line across its column: no box, no fill.
+	p.pdf.SetLineWidth(0.6)
+	p.strokeColor(inkRGB)
+	p.pdf.Line(x, y, pageW-margin, y)
+	y += 10
 	p.label(x, y+6, boxW/2, totalLabel(p.d), gopdf.Left)
 	p.font(serif, 16, 0, ink)
-	p.text(x+boxW/2-12, y, boxW/2, catalog.FormatRupees(t.TotalPaise), gopdf.Right)
+	p.text(x+boxW/2, y, boxW/2, catalog.FormatRupees(t.TotalPaise), gopdf.Right)
 	p.y += h + 6
 }
 
