@@ -248,7 +248,7 @@ func findCodes(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
 	}
 	out := make([]Hit, 0, len(rows))
 	for _, r := range rows {
-		line := []string{codeGives(r.Kind, int64(r.Value))}
+		line := []string{codeGives(r.Kind, r.AppliesTo, int64(r.Value))}
 		if r.BatchSize > 0 {
 			line = append(line, "A batch of "+strconv.Itoa(int(r.BatchSize))+" codes")
 		}
@@ -263,8 +263,12 @@ func findCodes(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
 	return out, nil
 }
 
-// codeGives is what a code takes off, as Discounts says it: "10% off" or "₹200 off".
-func codeGives(kind string, value int64) string {
+// codeGives is what a code takes off, as Discounts says it: "10% off", "₹200 off", or for a saving on each product
+// (whose own kind and value are only its first product's) "Its own saving on each product".
+func codeGives(kind, appliesTo string, value int64) string {
+	if appliesTo == "each" {
+		return "Its own saving on each product"
+	}
 	if kind == "percent" {
 		return strconv.FormatInt(value/100, 10) + "% off"
 	}
