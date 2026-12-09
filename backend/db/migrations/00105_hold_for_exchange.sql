@@ -74,6 +74,11 @@ $fn$;
 REVOKE ALL ON FUNCTION catalog.hold_for_exchange(uuid, uuid, integer, integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION catalog.hold_for_exchange(uuid, uuid, integer, integer) TO order_owner;
 ALTER FUNCTION catalog.hold_for_exchange(uuid, uuid, integer, integer) OWNER TO stock_owner;
+-- The store's return step checks the new size is the same piece in the same colour, as the store sees it.
+GRANT USAGE ON SCHEMA catalog_public TO order_owner;
+GRANT SELECT ON catalog_public.variants_v1 TO order_owner;
 
 -- +goose Down
+REVOKE SELECT ON catalog_public.variants_v1 FROM order_owner;
+REVOKE USAGE ON SCHEMA catalog_public FROM order_owner;
 DROP FUNCTION catalog.hold_for_exchange(uuid, uuid, integer, integer);
