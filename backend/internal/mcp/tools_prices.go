@@ -274,17 +274,21 @@ func eachWords(targets []any) string {
 	for _, raw := range targets {
 		t, _ := raw.(map[string]any)
 		v, _ := t["value"].(float64)
-		name, _ := t["product_name"].(string)
-		if name == "" {
-			name = "a product"
-		}
 		off := fmt.Sprintf("%d%% off", int(v))
 		if t["kind"] == "flat" {
 			off = rupees(int64(v)*100) + " off each piece"
 		}
-		parts = append(parts, name+" "+off)
+		// A code read back from get_discounts names its products; a new one sent by an app may only carry ids.
+		if name, _ := t["product_name"].(string); name != "" {
+			off = name + " " + off
+		}
+		parts = append(parts, off)
 	}
-	return fmt.Sprintf("%d products: %s", len(targets), strings.Join(parts, ", "))
+	what := "products"
+	if len(targets) == 1 {
+		what = "product"
+	}
+	return fmt.Sprintf("%d %s: %s", len(targets), what, strings.Join(parts, ", "))
 }
 
 var saveDiscountCard = Card{
