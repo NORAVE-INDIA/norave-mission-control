@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"log/slog"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -279,8 +281,22 @@ func (s *Service) recut(ctx context.Context, actor Actor, row dbq.GetMediaAssetR
 		s.deleteKeys(fctx, keysOf(infos, shareKey))
 		return err
 	}
-	s.deleteKeys(fctx, oldKeys)
+	s.deleteKeys(fctx, s.notInEmails(fctx, oldKeys))
 	return nil
+}
+
+// notInEmails drops the old files a campaign email still shows (step 15g): an email cannot be changed once sent, so
+// its picture stays. If the store's emails cannot be read, nothing is deleted (a few spare files are harmless).
+func (s *Service) notInEmails(ctx context.Context, keys []string) []string {
+	if len(keys) == 0 {
+		return keys
+	}
+	used, err := s.q.KeysInCampaignEmails(ctx, keys)
+	if err != nil {
+		slog.WarnContext(ctx, "Old picture files kept: campaign emails could not be read", "error", err)
+		return nil
+	}
+	return slices.DeleteFunc(keys, func(k string) bool { return slices.Contains(used, k) })
 }
 
 // savedBy reports whether the image row points at the share picture of one

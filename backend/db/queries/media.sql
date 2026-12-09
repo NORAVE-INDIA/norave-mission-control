@@ -144,3 +144,8 @@ ORDER BY created_at LIMIT sqlc.arg(max_rows)::int;
 SELECT id, original_filename, alt_text, width, height, has_alpha, subject_box, master_key, variants
 FROM catalog.media_assets
 WHERE id = $1 AND status = 'ready' AND deleted_at IS NULL;
+
+-- name: KeysInCampaignEmails :many
+-- Step 15g: of a picture's old files, those a campaign email on the store still shows (its image_key). A re-crop keeps
+-- them, so an email already in inboxes never loses its picture. Campaign emails are few, so no index.
+SELECT DISTINCT e.image_key::text FROM commerce.campaign_emails e WHERE e.image_key = ANY (sqlc.arg(keys)::text[]);

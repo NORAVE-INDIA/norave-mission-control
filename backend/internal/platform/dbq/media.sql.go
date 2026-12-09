@@ -246,6 +246,32 @@ func (q *Queries) GetMediaLookFit(ctx context.Context, id string) (GetMediaLookF
 	return i, err
 }
 
+const keysInCampaignEmails = `-- name: KeysInCampaignEmails :many
+SELECT DISTINCT e.image_key::text FROM commerce.campaign_emails e WHERE e.image_key = ANY ($1::text[])
+`
+
+// Step 15g: of a picture's old files, those a campaign email on the store still shows (its image_key). A re-crop keeps
+// them, so an email already in inboxes never loses its picture. Campaign emails are few, so no index.
+func (q *Queries) KeysInCampaignEmails(ctx context.Context, keys []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, keysInCampaignEmails, keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var e_image_key string
+		if err := rows.Scan(&e_image_key); err != nil {
+			return nil, err
+		}
+		items = append(items, e_image_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMediaByName = `-- name: ListMediaByName :many
 SELECT a.id, a.alt_text, a.original_filename, a.width, a.height, a.bytes, a.content_type, a.created_at,
        COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
