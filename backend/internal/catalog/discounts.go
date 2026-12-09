@@ -48,6 +48,10 @@ type CodeTarget struct {
 	VariantID    string `json:"variant_id"`
 	ProductName  string `json:"product_name,omitempty"`
 	VariantLabel string `json:"variant_label,omitempty"`
+	// Kind and Value are this product's own saving on a code with one on each product (applies_to each): whole
+	// percent, or whole rupees off each piece. Empty and 0 on every other code.
+	Kind  string `json:"kind,omitempty"`
+	Value int64  `json:"value,omitempty"`
 }
 
 // DiscountCode is a code as the screen shows it. Value is whole percent for percent, whole rupees for flat.
@@ -132,34 +136,17 @@ func cleanCode(in DiscountInput) (DiscountInput, map[string]string) {
 	if !codeRe.MatchString(out.Code) {
 		bad["code"] = "Use 4 to 24 letters, numbers or dashes, like WELCOME10."
 	}
-	switch out.Kind {
-	case "percent":
-		if out.Value < 1 || out.Value > MaxCodePercent {
-			bad["value"] = fmt.Sprintf("Give 1 to %d percent.", MaxCodePercent)
-		}
-	case "flat":
-		if out.Value < 1 || out.Value > MaxCodeFlat {
-			bad["value"] = "Give an amount in whole rupees, like 200."
-		}
-	default:
-		bad["kind"] = "Choose percent off or an amount off."
+	out.Targets = cleanTargets(out, bad)
+	if out.AppliesTo == "each" && len(out.Targets) > 0 {
+		// The code's own saving is the first product's, so every older reader still sees a valid code.
+		out.Kind, out.Value = out.Targets[0].Kind, out.Targets[0].Value
 	}
-	switch out.AppliesTo {
-	case "all":
-		out.Targets = nil
-	case "chosen":
-		if len(out.Targets) == 0 {
-			bad["targets"] = "Pick at least one product, or let the code cover every product."
-		} else if len(out.Targets) > MaxCodeTargets {
-			bad["targets"] = fmt.Sprintf("Keep to %d products and sizes.", MaxCodeTargets)
+	if why := savingProblem(out.Kind, out.Value); why != "" && out.AppliesTo != "each" {
+		if out.Kind == "percent" || out.Kind == "flat" {
+			bad["value"] = why
+		} else {
+			bad["kind"] = why
 		}
-		for i, t := range out.Targets {
-			if !auth.IsUUID(t.ProductID) || (t.VariantID != "" && !auth.IsUUID(t.VariantID)) {
-				bad[fmt.Sprintf("targets.%d", i)] = "Pick the product again from the list."
-			}
-		}
-	default:
-		bad["applies_to"] = "Choose every product or chosen ones."
 	}
 	if out.MinOrderRupees < 0 || out.MinOrderRupees > MaxCodeMinOrder {
 		bad["min_order_rupees"] = "Give the smallest bag in whole rupees, or 0 for none."
@@ -194,6 +181,61 @@ func cleanCode(in DiscountInput) (DiscountInput, map[string]string) {
 	out.Creator = storyLine(in.Creator, MaxCodeCreator, false, "creator", bad)
 	out.Note = storyLine(in.Note, MaxCodeNote, true, "note", bad)
 	return out, bad
+}
+
+// cleanTargets checks what a code covers: none for every product; for chosen ones at least one, each a product or
+// one of its sizes; for its own saving on each product, each also with a percent or an amount off each piece.
+func cleanTargets(in DiscountInput, bad map[string]string) []CodeTarget {
+	switch in.AppliesTo {
+	case "all":
+		return nil
+	case "chosen", "each":
+	default:
+		bad["applies_to"] = "Choose every product, chosen ones, or a saving on each."
+		return in.Targets
+	}
+	if len(in.Targets) == 0 {
+		bad["targets"] = "Pick at least one product, or let the code cover every product."
+	} else if len(in.Targets) > MaxCodeTargets {
+		bad["targets"] = fmt.Sprintf("Keep to %d products and sizes.", MaxCodeTargets)
+	}
+	out := make([]CodeTarget, len(in.Targets))
+	seen := make(map[string]bool, len(in.Targets))
+	for i, t := range in.Targets {
+		f := fmt.Sprintf("targets.%d", i)
+		if !auth.IsUUID(t.ProductID) || (t.VariantID != "" && !auth.IsUUID(t.VariantID)) {
+			bad[f] = "Pick the product again from the list."
+		}
+		if key := t.ProductID + "/" + t.VariantID; seen[key] {
+			bad[f] = "This product is on the code twice. Keep one."
+		} else {
+			seen[key] = true
+		}
+		if in.AppliesTo == "chosen" {
+			t.Kind, t.Value = "", 0
+		} else if why := savingProblem(t.Kind, t.Value); why != "" {
+			bad[f] = why
+		}
+		out[i] = t
+	}
+	return out
+}
+
+// savingProblem says what is wrong with a percent or an amount off, "" when it is fine.
+func savingProblem(kind string, value int64) string {
+	switch kind {
+	case "percent":
+		if value < 1 || value > MaxCodePercent {
+			return fmt.Sprintf("Give 1 to %d percent.", MaxCodePercent)
+		}
+	case "flat":
+		if value < 1 || value > MaxCodeFlat {
+			return "Give an amount in whole rupees, like 200."
+		}
+	default:
+		return "Choose percent off or an amount off."
+	}
+	return ""
 }
 
 // keptFor is the shopper a typed code is kept for, "" for everyone or when left out.
@@ -329,7 +371,8 @@ func withTargets(ctx context.Context, q *dbq.Queries, c dbq.CatalogDiscountCode)
 	out := codeView(c, len(rows))
 	out.Targets = make([]CodeTarget, 0, len(rows))
 	for _, r := range rows {
-		out.Targets = append(out.Targets, CodeTarget{ProductID: r.ProductID, VariantID: r.VariantID, ProductName: r.ProductName, VariantLabel: r.VariantLabel})
+		out.Targets = append(out.Targets, CodeTarget{ProductID: r.ProductID, VariantID: r.VariantID, ProductName: r.ProductName, VariantLabel: r.VariantLabel,
+			Kind: r.Kind, Value: int64(r.Value) / 100})
 	}
 	if out.ForPerson != nil {
 		p, err := q.DiscountShopper(ctx, out.ForPerson.ID)
@@ -496,7 +539,13 @@ func (s *Service) SaveDiscountCode(ctx context.Context, actor Actor, id string, 
 			if t.VariantID != "" {
 				v = &t.VariantID
 			}
-			if err := q.AddDiscountCodeTarget(ctx, dbq.AddDiscountCodeTargetParams{CodeID: row.ID, ProductID: t.ProductID, VariantID: v}); err != nil {
+			var kind *string
+			var value *int32
+			if t.Kind != "" {
+				units := codeUnits(t.Value)
+				kind, value = &t.Kind, &units
+			}
+			if err := q.AddDiscountCodeTarget(ctx, dbq.AddDiscountCodeTargetParams{CodeID: row.ID, ProductID: t.ProductID, VariantID: v, Kind: kind, Value: value}); err != nil {
 				return fmt.Errorf("save what the code covers: %w", err)
 			}
 		}

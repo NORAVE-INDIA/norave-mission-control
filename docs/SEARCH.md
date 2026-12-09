@@ -5,7 +5,7 @@ Mission Control's search bar (Phase 1, built 3 Dec 2026). Ask for it by name: "a
 ## What a team member sees
 
 - **Open it** with Ctrl K (⌘ K on a Mac), the Search box in the top bar, or a handheld scanner. Scan in the top bar opens the camera straight away.
-- **Type** a name, an order number, an invoice number, a SKU, an email, a phone or a barcode. Close spellings are found too ("chelsae", "anouncement").
+- **Type** a name, an order number or its tracking number (Phase 5a5), an invoice number, a SKU, an email, a phone or a barcode. Close spellings are found too ("chelsae", "anouncement").
 - **Results** come in groups: Pages, then each kind of record. A row can have rows nested under it on a thin line: a product with the sizes that matched its SKU or barcode, a page with the cards inside it.
 - **Keyboard:** up and down move, Enter opens, Esc closes. On a phone each row is a full finger wide.
 - **Roles:** a person sees only the kinds and pages their role may open. The server checks each kind's permission before it searches; order shoppers' names and emails only for roles with `orders.view_contact`.

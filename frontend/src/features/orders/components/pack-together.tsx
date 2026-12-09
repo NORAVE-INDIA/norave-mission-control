@@ -1,6 +1,6 @@
 "use client";
 
-import { PackageCheck } from "lucide-react";
+import { type LucideIcon, PackageCheck } from "lucide-react";
 import { useId, useState } from "react";
 
 import { FormModal } from "@/components/shared/form-modal";
@@ -52,13 +52,17 @@ export function PackChosen({ onPack }: { onPack: () => void }) {
   );
 }
 
-/** Packed's actions: Shiprocket's bulk order file for the chosen orders, and their papers printed again. */
-export function ShipChosen({ ids, canContact }: { ids: string[]; canContact: boolean }) {
+/** Packed's actions: book the chosen orders with Shiprocket (5a3), or Shiprocket's bulk order file for them, and
+ * their papers printed again. */
+export function ShipChosen({ ids, canContact, onBook }: { ids: string[]; canContact: boolean; onBook: () => void }) {
   const file = useShiprocketFile();
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" className="h-11 px-4 sm:h-9" disabled={!canContact || file.isPending} onClick={() => file.mutate(ids)}>
+        <Button type="button" className="h-11 px-4 sm:h-9" onClick={onBook}>
+          Book with Shiprocket
+        </Button>
+        <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={!canContact || file.isPending} onClick={() => file.mutate(ids)}>
           {file.isPending ? "Preparing" : "Download for Shiprocket"}
         </Button>
       </div>
@@ -146,39 +150,91 @@ function PrintTogether({ ids }: { ids: string[] }) {
   );
 }
 
+/** After a batch action (packing or booking together): what happened, each refused order with why (a tap opens it),
+ * what follows, the papers when there are any, and Done. */
+export function BatchOutcome({ label, icon, title, refused, refusedLabel, number, onOpen, note, onClose, children }: {
+  label: string;
+  icon: LucideIcon;
+  title: string;
+  refused: { id: string; message?: string }[];
+  refusedLabel: string;
+  number: (id: string) => string;
+  onOpen: (id: string) => void;
+  note: React.ReactNode;
+  onClose: () => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <section aria-label={label} role="status" className="mb-4 border border-border p-4">
+      <h2 className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
+        <TitleIcon icon={icon} />
+        {title}
+      </h2>
+      {refused.length > 0 ? (
+        <ul aria-label={refusedLabel} className="mb-3 grid gap-1">
+          {refused.map((r) => (
+            <li key={r.id} className="text-sm text-muted-foreground">
+              <Named number={number(r.id)} message={r.message ?? ""} onOpen={() => onOpen(r.id)} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="mb-3 grid gap-1 text-sm text-muted-foreground">{note}</div>
+      {children ? <div className="mb-3">{children}</div> : null}
+      <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" onClick={onClose}>
+        Done
+      </Button>
+    </section>
+  );
+}
+
+/** A refused order and why. The server's reason usually names the order, so its number there becomes the link and
+ * is said once; otherwise the link comes first. */
+function Named({ number, message, onOpen }: { number: string; message: string; onOpen: () => void }) {
+  const link = (
+    <button type="button" className="font-medium text-foreground tabular-nums underline-offset-4 hover:underline" onClick={onOpen}>
+      {number}
+    </button>
+  );
+  const at = message.indexOf(number);
+  if (at < 0) {
+    return (
+      <>
+        {link} {message}
+      </>
+    );
+  }
+  return (
+    <>
+      {message.slice(0, at)}
+      {link}
+      {message.slice(at + number.length)}
+    </>
+  );
+}
+
 /** After packing together: how many were packed, and each refused order with why, to open and put right. */
 export function PackOutcome({ results, orders, onOpen, onClose }: { results: PackManyResult[]; orders: OrderRow[]; onOpen: (id: string) => void; onClose: () => void }) {
   const number = (oid: string) => orders.find((o) => o.id === oid)?.number ?? "An order";
   const packed = results.filter((r) => r.packed);
   const refused = results.filter((r) => !r.packed);
   return (
-    <section aria-label="Packed together" role="status" className="mb-4 border border-border p-4">
-      <h2 className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
-        <TitleIcon icon={PackageCheck} />
-        {packed.length === 1 ? "1 order packed" : `${packed.length} orders packed`}
-        {refused.length > 0 ? `, ${refused.length} not packed` : ""}
-      </h2>
-      {refused.length > 0 ? (
-        <ul aria-label="Not packed" className="mb-3 grid gap-1">
-          {refused.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-baseline gap-x-2 text-sm">
-              <button type="button" className="font-medium text-foreground tabular-nums underline-offset-4 hover:underline" onClick={() => onOpen(r.id)}>
-                {number(r.id)}
-              </button>
-              <span className="text-muted-foreground">{r.message}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <p className="mb-3 text-sm text-muted-foreground">{packed.length > 0 ? "They wait in Packed to be dispatched. Their invoices are issued: print them and the box labels here." : "Nothing was packed."}</p>
-      {packed.length > 0 ? (
-        <div className="mb-3">
-          <PrintTogether ids={packed.map((r) => r.id)} />
-        </div>
-      ) : null}
-      <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" onClick={onClose}>
-        Done
-      </Button>
-    </section>
+    <BatchOutcome
+      label="Packed together"
+      icon={PackageCheck}
+      title={
+        packed.length === 0
+          ? `${refused.length === 1 ? "1 order" : `${refused.length} orders`} not packed`
+          : `${packed.length === 1 ? "1 order packed" : `${packed.length} orders packed`}${refused.length > 0 ? `, ${refused.length} not packed` : ""}`
+      }
+      refused={refused}
+      refusedLabel="Not packed"
+      number={number}
+      onOpen={onOpen}
+      note={<p>{packed.length > 0 ? "They wait in Packed to be dispatched. Their invoices are issued: print them and the box labels here." : "Nothing was packed."}</p>}
+      onClose={onClose}
+    >
+      {packed.length > 0 ? <PrintTogether ids={packed.map((r) => r.id)} /> : null}
+    </BatchOutcome>
   );
 }

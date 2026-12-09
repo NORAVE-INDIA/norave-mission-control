@@ -26,7 +26,7 @@ func addressChecksJob(ctx context.Context) error {
 	if err := loadVaultMasterKey(&cfg, os.Getenv); err == nil {
 		s.WithShiprocket(func(ctx context.Context) (*shiprocket.Client, error) {
 			return integrations.ShiprocketNow(ctx, pool, cfg.VaultMasterKey, cfg.DevShiprocketBase)
-		})
+		}, false) // the check only reads couriers; it never books
 	} else {
 		slog.WarnContext(ctx, "Addresses are checked without asking Shiprocket: the Vault key is not there", "error", err)
 	}

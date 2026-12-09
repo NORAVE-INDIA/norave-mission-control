@@ -23,6 +23,7 @@ import { REFUNDS_LIST, TABS, isLate, ordersQuery, paymentText } from "../lib/ord
 import { OrderSheet } from "./order-sheet";
 import { OrderStatus, ShopperText, TestMark } from "./order-parts";
 import { OrdersExport } from "./orders-export";
+import { BookOutcome, BookTogether, type Booked } from "./book-together";
 import { ChosenBar, PackChosen, PackOutcome, PackTogether, ShipChosen } from "./pack-together";
 import { HandoverButton, TrackingBack } from "./tracking-back";
 
@@ -135,6 +136,8 @@ export function OrdersView() {
   const setChosen = (next: (cur: Map<string, OrderRow>) => Map<string, OrderRow>) => setChoice((cur) => ({ list: status, rows: next(cur.list === status ? cur.rows : new Map()) }));
   const [packing, setPacking] = useState(false);
   const [outcome, setOutcome] = useState<{ results: PackManyResult[]; orders: OrderRow[] } | null>(null);
+  const [booking, setBooking] = useState(false);
+  const [booked, setBooked] = useState<Booked | null>(null);
   const choose = (o: OrderRow, on: boolean) =>
     setChosen((cur) => {
       const next = new Map(cur);
@@ -168,11 +171,12 @@ export function OrdersView() {
     <>
       <PageHeader title="Orders" description="Every order placed on the store, newest first. Open an order to see what was bought, where it goes and how it was paid." action={<span className="flex flex-wrap items-center gap-2"><MarkAllSeen tab="/orders" /><OrdersExport /></span>} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <DebouncedSearch label={contact ? "Search by order number, name or email" : "Search by order number"} placeholder={contact ? "Order number, name or email" : "Order number"} value={q} onCommit={(v) => go({ q: v, page: "" })} className="w-full sm:w-72" />
+        <DebouncedSearch label={contact ? "Search by order number, tracking number, name or email" : "Search by order number or tracking number"} placeholder={contact ? "Order, tracking, name or email" : "Order or tracking number"} value={q} onCommit={(v) => go({ q: v, page: "" })} className="w-full sm:w-72" />
         <PillGroup label="Orders by where they are" options={tabs} value={status} onChange={(v) => go({ status: v, page: "" })} />
       </div>
       {orders.data ? <NewsElsewhere tab="/orders" shown={orders.data.items.map((o) => o.id)} onOpen={setOpen} /> : null}
       {outcome ? <PackOutcome results={outcome.results} orders={outcome.orders} onOpen={setOpen} onClose={() => setOutcome(null)} /> : null}
+      {booked ? <BookOutcome out={booked} onOpen={setOpen} onClose={() => setBooked(null)} /> : null}
       {status === REFUNDS_LIST ? <p className="mb-3 text-sm text-muted-foreground">Orders refunded in the last 7 days, test orders left out. Choose All to see every order.</p> : null}
       {(status === "paid" || status === "packed") && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations pack and dispatch orders.</p> : null}
       {status === "shipped" && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations print the courier handover list.</p> : null}
@@ -186,7 +190,7 @@ export function OrdersView() {
           {status === "paid" ? (
             <PackChosen onPack={() => setPacking(true)} />
           ) : status === "packed" ? (
-            <ShipChosen ids={[...picked.keys()]} canContact={contact} />
+            <ShipChosen ids={[...picked.keys()]} canContact={contact} onBook={() => setBooking(true)} />
           ) : (
             <div className="flex justify-end">
               <HandoverButton ids={[...picked.keys()]} />
@@ -240,6 +244,17 @@ export function OrdersView() {
             setOutcome({ results, orders: [...picked.values()] });
             setChosen(() => new Map());
             setPacking(false);
+          }}
+        />
+      ) : null}
+      {booking ? (
+        <BookTogether
+          orders={[...picked.values()]}
+          onClose={() => setBooking(false)}
+          onDone={(out) => {
+            setBooked(out);
+            setChosen(() => new Map());
+            setBooking(false);
           }}
         />
       ) : null}

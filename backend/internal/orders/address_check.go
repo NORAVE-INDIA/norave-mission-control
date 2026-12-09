@@ -26,10 +26,10 @@ import (
 // ShiprocketNow is the Shiprocket client of the API user saved in Integrations, or shiprocket.ErrNotSetUp.
 type ShiprocketNow func(ctx context.Context) (*shiprocket.Client, error)
 
-// WithShiprocket lets the service ask Shiprocket (5a1 the couriers for a pin code); without it only the address's own
-// checks run.
-func (s *Service) WithShiprocket(f ShiprocketNow) *Service {
-	s.ship = f
+// WithShiprocket lets the service ask Shiprocket (5a1 the couriers for a pin code, 5a2 booking); without it only the
+// address's own checks run and nothing is booked. bookReal allows bookings with the real Shiprocket (production).
+func (s *Service) WithShiprocket(f ShiprocketNow, bookReal bool) *Service {
+	s.ship, s.bookReal = f, bookReal
 	return s
 }
 

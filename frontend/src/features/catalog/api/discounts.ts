@@ -10,6 +10,9 @@ export const codeTargetSchema = z.object({
   variant_id: z.string().default(""),
   product_name: z.string().default(""),
   variant_label: z.string().default(""),
+  // A code with its own saving on each product (owner, 9 Dec 2026): this product's percent, or rupees off each piece.
+  kind: z.enum(["percent", "flat"]).optional(),
+  value: z.number().optional(),
 });
 export type CodeTarget = z.infer<typeof codeTargetSchema>;
 
@@ -31,7 +34,7 @@ export const discountCodeSchema = z.object({
   code: z.string(),
   kind: z.enum(["percent", "flat"]),
   value: z.number(),
-  applies_to: z.enum(["all", "chosen"]),
+  applies_to: z.enum(["all", "chosen", "each"]),
   target_count: z.number().default(0),
   targets: z.array(codeTargetSchema).default([]),
   min_order_rupees: z.number(),
@@ -64,7 +67,7 @@ export type DiscountCode = z.infer<typeof discountCodeSchema>;
 export type DiscountInput = Pick<
   DiscountCode,
   "code" | "kind" | "value" | "applies_to" | "min_order_rupees" | "max_uses" | "max_per_person" | "starts_at" | "ends_at" | "first_order_only" | "creator" | "note"
-> & { targets: Pick<CodeTarget, "product_id" | "variant_id">[]; version: number; batch_size?: number | null; for_customer_id: string };
+> & { targets: (Pick<CodeTarget, "product_id" | "variant_id"> & Partial<Pick<CodeTarget, "kind" | "value">>)[]; version: number; batch_size?: number | null; for_customer_id: string };
 
 export const pickSizeSchema = z.object({
   product_id: z.string(),

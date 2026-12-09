@@ -27,14 +27,19 @@ export function draftOf(c: DiscountCode | null): Draft {
   };
 }
 
-/** What is sent to save a draft: the code in capitals, targets only for chosen products, how many only for a new batch. */
+/** What is sent to save a draft: the code in capitals, targets only for chosen products (with each one's saving on a code with one on each), how many only for a new batch. */
 export function draftBody(draft: Draft, code: DiscountCode | null): DiscountInput & { id?: string } {
   const { batch_size: size, for_person: person, ...rest } = draft;
   return {
     ...rest,
     ...(code ? {} : { batch_size: size }),
     code: draft.code.trim().toUpperCase(),
-    targets: draft.applies_to === "chosen" ? draft.targets.map((t) => ({ product_id: t.product_id, variant_id: t.variant_id })) : [],
+    targets:
+      draft.applies_to === "each"
+        ? draft.targets.map((t) => ({ product_id: t.product_id, variant_id: t.variant_id, kind: t.kind, value: t.value }))
+        : draft.applies_to === "chosen"
+          ? draft.targets.map((t) => ({ product_id: t.product_id, variant_id: t.variant_id }))
+          : [],
     for_customer_id: person?.id ?? "",
     version: code?.version ?? 0,
     id: code?.id,
@@ -69,4 +74,31 @@ export const MAX = { percent: 100, flat: 100000, min: 10000000, uses: 1000000, e
 export function whole(v: string, max = Number.POSITIVE_INFINITY): number {
   const n = Number.parseInt(v.replace(/\D/g, ""), 10);
   return Number.isFinite(n) ? Math.min(n, max) : 0;
+}
+
+/** One product's own saving on the product board: a percent off, or rupees off each piece (owner, 9 Dec 2026). */
+export type Saving = { kind: "percent" | "flat"; value: number };
+
+/** The saving a product starts with when tapped: the last one set, so a run of products takes the same at once. */
+export const FIRST_SAVING: Saving = { kind: "percent", value: 10 };
+
+/** Taps a product on the board: on with the given saving, or off when it is on. A product is every size of it. */
+export function toggleEach(targets: CodeTarget[], p: Pick<CodeTarget, "product_id" | "product_name">, s: Saving): CodeTarget[] {
+  if (targets.some((t) => t.product_id === p.product_id)) return targets.filter((t) => t.product_id !== p.product_id);
+  return [...targets, { product_id: p.product_id, variant_id: "", product_name: p.product_name, variant_label: "", kind: s.kind, value: s.value }];
+}
+
+/** Changes one product's saving; a new kind starts at its usual amount, so ₹500 never reads as 500%. */
+export function setEach(targets: CodeTarget[], productId: string, patch: Partial<Saving>): CodeTarget[] {
+  return targets.map((t) => {
+    if (t.product_id !== productId) return t;
+    const kind = patch.kind ?? t.kind ?? "percent";
+    const value = patch.value ?? (patch.kind && patch.kind !== t.kind ? (kind === "percent" ? 10 : 200) : (t.value ?? 0));
+    return { ...t, kind, value };
+  });
+}
+
+/** The same saving on every chosen product. */
+export function sameForAll(targets: CodeTarget[], s: Saving): CodeTarget[] {
+  return targets.map((t) => ({ ...t, kind: s.kind, value: s.value }));
 }

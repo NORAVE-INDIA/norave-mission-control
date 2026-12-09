@@ -49,6 +49,8 @@ type Service struct {
 	bucket string
 	// ship reads the Shiprocket API user (Phase 5a); nil leaves Shiprocket out.
 	ship ShiprocketNow
+	// bookReal lets bookings go to the real Shiprocket, which costs money: production only (5a2).
+	bookReal bool
 }
 
 // NewService builds the service.
@@ -233,7 +235,9 @@ type Detail struct {
 	Box *BoxInfo `json:"box"`
 	// AddressCheck is what the address check before dispatch found on the current address (5a1); nil when nothing.
 	AddressCheck *AddressCheck `json:"address_check"`
-	Notes        []Note        `json:"notes"`
+	// Booking is the Shiprocket booking (5a2), nil when none was made.
+	Booking *Booking `json:"booking"`
+	Notes   []Note   `json:"notes"`
 	// States is the state list for the address form, only while the address can still be changed (13b-2b).
 	States []gst.State `json:"states,omitempty"`
 	// Invoice is the order's invoice, issued at packing (13c-1); only for people who pack or keep the invoices.
@@ -504,6 +508,9 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 	}
 	if err := s.boxOf(ctx, &d); err != nil {
 		return Detail{}, err
+	}
+	if err := s.bookingOf(ctx, &d, withContact); err != nil {
+		return d, err
 	}
 	if err := s.addressCheckOf(ctx, &d); err != nil {
 		return Detail{}, err

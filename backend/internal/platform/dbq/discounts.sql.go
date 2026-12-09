@@ -32,8 +32,8 @@ func (q *Queries) AddBatchCode(ctx context.Context, arg AddBatchCodeParams) (int
 }
 
 const addDiscountCodeTarget = `-- name: AddDiscountCodeTarget :exec
-INSERT INTO catalog.discount_code_targets (code_id, product_id, variant_id)
-VALUES ($1::uuid, $2::uuid, $3::uuid)
+INSERT INTO catalog.discount_code_targets (code_id, product_id, variant_id, kind, value)
+VALUES ($1::uuid, $2::uuid, $3::uuid, $4::text, $5::int)
 ON CONFLICT DO NOTHING
 `
 
@@ -41,10 +41,18 @@ type AddDiscountCodeTargetParams struct {
 	CodeID    string  `json:"code_id"`
 	ProductID string  `json:"product_id"`
 	VariantID *string `json:"variant_id"`
+	Kind      *string `json:"kind"`
+	Value     *int32  `json:"value"`
 }
 
 func (q *Queries) AddDiscountCodeTarget(ctx context.Context, arg AddDiscountCodeTargetParams) error {
-	_, err := q.db.Exec(ctx, addDiscountCodeTarget, arg.CodeID, arg.ProductID, arg.VariantID)
+	_, err := q.db.Exec(ctx, addDiscountCodeTarget,
+		arg.CodeID,
+		arg.ProductID,
+		arg.VariantID,
+		arg.Kind,
+		arg.Value,
+	)
 	return err
 }
 
@@ -118,7 +126,8 @@ func (q *Queries) DiscountCodeTaken(ctx context.Context, arg DiscountCodeTakenPa
 
 const discountCodeTargets = `-- name: DiscountCodeTargets :many
 SELECT t.product_id::text AS product_id, COALESCE(t.variant_id::text, '')::text AS variant_id, p.name::text AS product_name,
-       COALESCE(NULLIF(concat_ws(', ', NULLIF(v.size, ''), NULLIF(v.colour, '')), ''), v.sku, '')::text AS variant_label
+       COALESCE(NULLIF(concat_ws(', ', NULLIF(v.size, ''), NULLIF(v.colour, '')), ''), v.sku, '')::text AS variant_label,
+       COALESCE(t.kind, '')::text AS kind, COALESCE(t.value, 0)::int AS value
 FROM catalog.discount_code_targets t
 JOIN catalog.products p ON p.id = t.product_id
 LEFT JOIN catalog.variants v ON v.id = t.variant_id
@@ -131,9 +140,12 @@ type DiscountCodeTargetsRow struct {
 	VariantID    string `json:"variant_id"`
 	ProductName  string `json:"product_name"`
 	VariantLabel string `json:"variant_label"`
+	Kind         string `json:"kind"`
+	Value        int32  `json:"value"`
 }
 
-// What a chosen code covers, named: the product, and the size or colour when it is one of them.
+// What a chosen code covers, named: the product, and the size or colour when it is one of them, with its own saving
+// for a code with one on each product (” and 0 otherwise).
 func (q *Queries) DiscountCodeTargets(ctx context.Context, codeID string) ([]DiscountCodeTargetsRow, error) {
 	rows, err := q.db.Query(ctx, discountCodeTargets, codeID)
 	if err != nil {
@@ -148,6 +160,8 @@ func (q *Queries) DiscountCodeTargets(ctx context.Context, codeID string) ([]Dis
 			&i.VariantID,
 			&i.ProductName,
 			&i.VariantLabel,
+			&i.Kind,
+			&i.Value,
 		); err != nil {
 			return nil, err
 		}

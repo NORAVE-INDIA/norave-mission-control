@@ -123,6 +123,20 @@ WHERE o.status = 'shipped' AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - ops.
 ORDER BY at DESC
 LIMIT 100;
 
+-- name: NewsPickupsFailed :many
+-- A pickup Shiprocket did not book (Phase 5a2), until a later ask works. Keyed by the ask, so a failure again after one
+-- was seen is news again.
+SELECT (b.order_id::text || '-' || extract(epoch FROM b.pickup_asked_at)::bigint::text)::text AS item_key, o.id::text AS row_id,
+       o.number::text AS number, b.pickup_asked_at::timestamptz AS at
+FROM ops.order_bookings b JOIN commerce.orders o ON o.id = b.order_id
+WHERE b.pickup_error IS NOT NULL AND o.status = 'shipped' AND b.pickup_asked_at >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'pickup_failed'
+                    AND s.item_key = b.order_id::text || '-' || extract(epoch FROM b.pickup_asked_at)::bigint::text)
+ORDER BY b.pickup_asked_at DESC
+LIMIT 100;
+
 -- name: NewsParcelsBack :many
 -- A parcel marked as come back to us (13b-3c) by someone else: it waits for Send again or a refund.
 SELECT pr.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, pr.created_by_name::text AS by_name,

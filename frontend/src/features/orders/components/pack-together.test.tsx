@@ -88,10 +88,13 @@ describe("packing together (13b-4)", () => {
 
   // 13b-4b: in Packed, the chosen orders download as Shiprocket's file, only for people who may see addresses.
   it("downloads the chosen packed orders for Shiprocket, and tells those who may not see addresses why", async () => {
-    const { rerender } = render(<ShipChosen ids={["o1", "o2"]} canContact />);
+    const onBook = vi.fn();
+    const { rerender } = render(<ShipChosen ids={["o1", "o2"]} canContact onBook={onBook} />);
     await userEvent.click(screen.getByRole("button", { name: "Download for Shiprocket" }));
     expect(ship).toHaveBeenCalledWith(["o1", "o2"]);
-    rerender(<ShipChosen ids={["o1"]} canContact={false} />);
+    await userEvent.click(screen.getByRole("button", { name: "Book with Shiprocket" }));
+    expect(onBook).toHaveBeenCalledOnce();
+    rerender(<ShipChosen ids={["o1"]} canContact={false} onBook={onBook} />);
     expect(screen.getByRole("button", { name: "Download for Shiprocket" })).toBeDisabled();
     expect(screen.getByText(/only people who may see them download it/)).toBeInTheDocument();
   });

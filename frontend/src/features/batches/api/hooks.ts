@@ -87,7 +87,7 @@ export function useBatchAction(id: string, version: number) {
 /** One round of cancelling and refunding the paid orders holding pieces of a batch being called off. Asks for a fresh
  * code or password first; asking again never refunds an order twice. */
 export function refundBatchOrders(id: string, reason: string) {
-  return apiSend("POST", `/v1/batches/${encodeURIComponent(id)}/refund-orders`, { reason }, batchRefundsSchema);
+  return apiSend("POST", `/v1/batches/${encodeURIComponent(id)}/refund-orders`, { reason }, batchRefundsSchema, { timeoutMs: 60_000 });
 }
 
 /** The batch as it is now, outside the cache, for a step that needs its latest version. */

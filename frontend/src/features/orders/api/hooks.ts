@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DownloadFormat } from "@/components/shared/download-menu";
 import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
-import { cancelledSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, trackingMatchSchema } from "./schemas";
+import { bookManySchema, type BookManyResult, cancelledSchema, courierChoiceSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, trackingMatchSchema } from "./schemas";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -17,6 +17,10 @@ export const orderKeys = {
   counts: () => [...orderKeys.all, "counts"] as const,
   today: () => [...orderKeys.all, "today"] as const,
 };
+
+/** The server gives these routes up to 55 seconds (a refund, many orders, Shiprocket), so the browser waits longer
+ * than its usual 10, never giving up while the work goes on. */
+const LONG = { timeoutMs: 60_000 };
 
 /** How many orders are in each state, for the tabs. */
 export function useOrderCounts() {
@@ -60,7 +64,7 @@ export function useAddBoxPhoto() {
       const form = new FormData();
       form.append("file", photo, "box.jpg");
       // A photo over a slow phone connection needs longer than the usual 10 seconds.
-      return apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/box/photo`, form, doneSchema, { timeoutMs: 60_000 });
+      return apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/box/photo`, form, doneSchema, LONG);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
@@ -72,6 +76,29 @@ export function useOrderAction<B>(action: "hold" | "release" | "notes" | "keep" 
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: B }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/${action}`, body, doneSchema),
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
+/** The couriers for a packed order (5a2), asked of Shiprocket each time the Book part opens; never retried on its own,
+ * so a Shiprocket that is down answers once with why. */
+export function useCourierChoice(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...orderKeys.detail(id), "couriers"] as const,
+    queryFn: ({ signal }) => apiGet(`/v1/orders/${encodeURIComponent(id)}/shiprocket/couriers`, courierChoiceSchema, signal, { timeoutMs: 30_000 }),
+    enabled,
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+/** Book with Shiprocket (5a2), ask for its pickup again, or cancel a booking the order did not leave with. Booking
+ * makes up to six calls to Shiprocket, so it may take longer than the usual 10 seconds. */
+export function useBookingStep<B>(step: "book" | "pickup" | "cancel") {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: B }) =>
+      apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/shiprocket/${step}`, body, movedSchema.or(doneSchema), LONG),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
@@ -108,7 +135,7 @@ export function useOrder(id: string | null) {
 export function useCancelOrder() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason: string }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/cancel`, { reason }, cancelledSchema),
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/cancel`, { reason }, cancelledSchema, LONG),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
@@ -117,7 +144,7 @@ export function useCancelOrder() {
 export function usePackMany() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { orders: { id: string; version: number }[]; box: BoxBody }) => apiSend("POST", "/v1/orders/pack-many", body, packManySchema),
+    mutationFn: (body: { orders: { id: string; version: number }[]; box: BoxBody }) => apiSend("POST", "/v1/orders/pack-many", body, packManySchema, LONG),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
@@ -147,7 +174,33 @@ export function useMatchTracking() {
 export function useDispatchMany() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (orders: { id: string; version: number; tracking: string }[]) => apiSend("POST", "/v1/orders/dispatch-many", { orders }, dispatchManySchema),
+    mutationFn: (orders: { id: string; version: number; tracking: string }[]) => apiSend("POST", "/v1/orders/dispatch-many", { orders }, dispatchManySchema, LONG),
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
+/** Batch day (5a3): books the chosen packed orders with Shiprocket's pick, round after round until none are left or
+ * Shiprocket can book no more now. `onProgress` hears how many were tried so far. */
+export function useBookMany() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ orders, onProgress }: { orders: { id: string; version: number }[]; onProgress?: (tried: number) => void }) => {
+      const results: BookManyResult[] = [];
+      let todo = orders;
+      let left: string[] = [];
+      let stopped = "";
+      while (todo.length > 0) {
+        const round = await apiSend("POST", "/v1/orders/book-many", { orders: todo }, bookManySchema, LONG);
+        results.push(...round.orders);
+        onProgress?.(results.length);
+        left = round.left;
+        stopped = round.stopped ?? "";
+        // A round that tried nothing would loop for ever; the server always tries one, so this only guards.
+        if (stopped || round.orders.length === 0) break;
+        todo = todo.filter((o) => left.includes(o.id));
+      }
+      return { results, left, stopped };
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
@@ -157,7 +210,7 @@ export function useRefundAfterLeft() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, after, reason }: { id: string; after: "came_back" | "lost"; reason: string }) =>
-      apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/refund-after-left`, { after, reason }, cancelledSchema),
+      apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/refund-after-left`, { after, reason }, cancelledSchema, LONG),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }

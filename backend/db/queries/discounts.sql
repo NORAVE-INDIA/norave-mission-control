@@ -44,9 +44,11 @@ WHERE id = sqlc.arg(id)::uuid
 RETURNING *;
 
 -- name: DiscountCodeTargets :many
--- What a chosen code covers, named: the product, and the size or colour when it is one of them.
+-- What a chosen code covers, named: the product, and the size or colour when it is one of them, with its own saving
+-- for a code with one on each product ('' and 0 otherwise).
 SELECT t.product_id::text AS product_id, COALESCE(t.variant_id::text, '')::text AS variant_id, p.name::text AS product_name,
-       COALESCE(NULLIF(concat_ws(', ', NULLIF(v.size, ''), NULLIF(v.colour, '')), ''), v.sku, '')::text AS variant_label
+       COALESCE(NULLIF(concat_ws(', ', NULLIF(v.size, ''), NULLIF(v.colour, '')), ''), v.sku, '')::text AS variant_label,
+       COALESCE(t.kind, '')::text AS kind, COALESCE(t.value, 0)::int AS value
 FROM catalog.discount_code_targets t
 JOIN catalog.products p ON p.id = t.product_id
 LEFT JOIN catalog.variants v ON v.id = t.variant_id
@@ -57,8 +59,8 @@ ORDER BY lower(p.name), v.size NULLS FIRST, v.colour;
 DELETE FROM catalog.discount_code_targets WHERE code_id = sqlc.arg(code_id)::uuid;
 
 -- name: AddDiscountCodeTarget :exec
-INSERT INTO catalog.discount_code_targets (code_id, product_id, variant_id)
-VALUES (sqlc.arg(code_id)::uuid, sqlc.arg(product_id)::uuid, sqlc.narg(variant_id)::uuid)
+INSERT INTO catalog.discount_code_targets (code_id, product_id, variant_id, kind, value)
+VALUES (sqlc.arg(code_id)::uuid, sqlc.arg(product_id)::uuid, sqlc.narg(variant_id)::uuid, sqlc.narg(kind)::text, sqlc.narg(value)::int)
 ON CONFLICT DO NOTHING;
 
 -- name: VariantOfProduct :one

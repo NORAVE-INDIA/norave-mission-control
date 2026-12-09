@@ -39,6 +39,12 @@ type orderHead struct {
 		Problems []string `json:"problems"`
 		FineAt   *string  `json:"fine_at"`
 	} `json:"address_check"`
+	// Booking is the Shiprocket booking (5a2); nil when none.
+	Booking *struct {
+		Courier     string `json:"courier"`
+		PickupError string `json:"pickup_error"`
+		Cancellable bool   `json:"cancellable"`
+	} `json:"booking"`
 }
 
 type cancelAskRow struct {
