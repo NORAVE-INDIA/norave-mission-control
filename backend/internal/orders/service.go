@@ -154,6 +154,8 @@ type Line struct {
 	Barcode string `json:"barcode"`
 	// Barcodes is every code the size ever had, the replaced ones included, for scanning older labels.
 	Barcodes []string `json:"barcodes"`
+	// SentBack: on an exchange order (5b5), the shopper's own piece going back to them, not a new one.
+	SentBack bool `json:"sent_back"`
 }
 
 // Payment is one attempt to pay.
@@ -230,6 +232,9 @@ type Detail struct {
 	DeliveredAt  *time.Time `json:"delivered_at"`
 	// ChargePaise is what the courier charged for the parcel, typed at dispatch; nil when not typed or not shown.
 	ChargePaise *int64    `json:"charge_paise"`
+	// ExchangeOf is the order whose return this exchange order settles (5b5), by id and number; "" otherwise.
+	ExchangeOfID string `json:"exchange_of_id"`
+	ExchangeOf   string `json:"exchange_of"`
 	Lines       []Line    `json:"lines"`
 	Payments    []Payment `json:"payments"`
 	Refunds     []Refund  `json:"refunds"`
@@ -446,6 +451,7 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		IsTest: v(o.IsTest), CreatedAt: at(o.CreatedAt), PaidAt: atOrNil(o.PaidAt), CancelledAt: atOrNil(o.CancelledAt),
 		CancelReason: o.CancelReason, Version: v(o.Version), Courier: o.Courier, Tracking: o.Awb, TrackURL: o.TrackUrl,
 		ShippedAt: atOrNil(o.ShippedAt), DeliveredAt: atOrNil(o.DeliveredAt), ChargePaise: o.ChargePaise,
+		ExchangeOfID: o.ExchangeOfID, ExchangeOf: o.ExchangeOf,
 	}
 	if withContact && o.ShipLine1 != "" {
 		d.Address = &Address{
@@ -470,6 +476,7 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 			ID: l.ID, ProductName: v(l.ProductName), SKU: v(l.Sku), Size: v(l.Size), Colour: v(l.Colour),
 			UnitPricePaise: v(l.UnitPricePaise), Quantity: v(l.Quantity), LineTotalPaise: v(l.LineTotalPaise), DiscountPaise: v(l.DiscountPaise),
 			BatchID: l.BatchID, BatchNumber: l.BatchNumber, DispatchBy: day, PieceNos: l.PieceNos, Arrived: l.Arrived, Barcode: l.Barcode, Barcodes: l.Barcodes,
+			SentBack: l.SentBack,
 		})
 	}
 	pays, err := s.q.OrderPayments(ctx, id)

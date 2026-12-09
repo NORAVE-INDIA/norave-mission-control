@@ -116,13 +116,17 @@ SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.customer_i
        o.created_at, o.paid_at, o.cancelled_at, COALESCE(o.cancel_reason, '')::text AS cancel_reason,
        o.version, COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb,
        COALESCE(o.track_url, '')::text AS track_url, o.shipped_at, o.delivered_at,
-       (SELECT p.charge_paise FROM ops.order_parcels p WHERE p.order_id = o.id) AS charge_paise
+       (SELECT p.charge_paise FROM ops.order_parcels p WHERE p.order_id = o.id) AS charge_paise,
+       -- An exchange order (5b5): the order whose return it settles, by id and number; "" for any other order.
+       COALESCE(xf.id::text, '')::text AS exchange_of_id, COALESCE(xf.number, '')::text AS exchange_of
 FROM commerce.orders o
+LEFT JOIN LATERAL (SELECT f.id, f.number FROM commerce.return_requests rr JOIN commerce.orders f ON f.id = rr.order_id
+                   WHERE rr.exchange_order_id = o.id LIMIT 1) xf ON true
 WHERE o.id = sqlc.arg(id)::uuid;
 
 -- name: OrderLines :many
 SELECT l.id::text AS id, l.product_name, l.sku, l.size, l.colour, l.unit_price_paise, l.quantity, l.line_total_paise, l.discount_paise,
-       COALESCE(l.batch_id::text, '')::text AS batch_id, COALESCE(b.number, 0)::int AS batch_number, l.dispatch_by,
+       COALESCE(l.sent_back, false)::bool AS sent_back, COALESCE(l.batch_id::text, '')::text AS batch_id, COALESCE(b.number, 0)::int AS batch_number, l.dispatch_by,
        COALESCE(l.piece_nos, '{}')::int[] AS piece_nos,
        -- A pre-order piece can be packed once its batch has arrived; a Ready to ship piece always can.
        (b.id IS NULL OR b.state IN ('ready', 'dispatched'))::bool AS arrived,
@@ -273,7 +277,8 @@ FROM commerce.order_lines l
 LEFT JOIN catalog.batches b ON b.id = l.batch_id
 LEFT JOIN catalog.variants v ON v.id = l.variant_id
 LEFT JOIN catalog.products p ON p.id = v.product_id
-WHERE l.order_id = sqlc.arg(order_id)::uuid
+-- A piece sent back to the shopper on an exchange order (5b5) is theirs already: it is not supplied again.
+WHERE l.order_id = sqlc.arg(order_id)::uuid AND NOT COALESCE(l.sent_back, false)
 ORDER BY l.created_at, l.id;
 
 -- name: OrderPieceLabels :many

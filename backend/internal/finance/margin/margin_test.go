@@ -76,14 +76,20 @@ func TestLineMargin(t *testing.T) {
 	}
 
 	// Credited in full and the parcel came back: no sale, and the piece is back in stock.
-	back := line(row(func(r *dbq.MarginLinesRow) { r.CreditTaxable = 100000; r.CameBack = true }), f, sale)
+	back := line(row(func(r *dbq.MarginLinesRow) { r.CreditTaxable = 100000; r.WholeCredit = true; r.CameBack = true }), f, sale)
 	if back.CreditPaise != 100000 || val(back.CostPaise) != 0 || back.CostFrom != "returned" || val(back.CM1Paise) != 0 {
 		t.Errorf("came back: %+v", back)
 	}
 	// Credited but lost on the way: the piece's cost is a loss.
-	lost := line(row(func(r *dbq.MarginLinesRow) { r.CreditTaxable = 100000 }), f, sale)
+	lost := line(row(func(r *dbq.MarginLinesRow) { r.CreditTaxable = 100000; r.WholeCredit = true }), f, sale)
 	if val(lost.CM1Paise) != -40000 {
 		t.Errorf("lost parcel: cm1 %d, want -40000", val(lost.CM1Paise))
+	}
+
+	// A return gave back one of two pieces (5b5): its credit comes off the sale and its cost is back in stock.
+	two := line(row(func(r *dbq.MarginLinesRow) { r.Quantity = 2; r.TaxablePaise = 200000; r.CreditTaxable = 100000; r.ReturnedPieces = 1 }), f, sale)
+	if two.CreditPaise != 100000 || val(two.CostPaise) != 40000 || val(two.CM1Paise) != 60000 {
+		t.Errorf("one of two returned: credit %d cost %d cm1 %d", two.CreditPaise, val(two.CostPaise), val(two.CM1Paise))
 	}
 
 	// A part refund with no credit note comes off CM2 before its GST; with a credit note it is never taken twice.
@@ -92,7 +98,7 @@ func TestLineMargin(t *testing.T) {
 	if part.RefundPaise != 10000 || val(part.CM2Paise) != 48000 {
 		t.Errorf("part refund: refund %d cm2 %d", part.RefundPaise, val(part.CM2Paise))
 	}
-	if twice := line(row(func(r *dbq.MarginLinesRow) { r.CreditTaxable = 100000; r.CameBack = true }), f, sale); twice.RefundPaise != 0 {
+	if twice := line(row(func(r *dbq.MarginLinesRow) { r.CreditTaxable = 100000; r.WholeCredit = true; r.CameBack = true }), f, sale); twice.RefundPaise != 0 {
 		t.Errorf("credit note and refund both taken: %d", twice.RefundPaise)
 	}
 	delete(f.refunds, "o1")

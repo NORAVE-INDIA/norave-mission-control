@@ -83,7 +83,7 @@ type ReturnPieceMatch struct {
 // piece is one piece of a request with its checks.
 func piece(p dbq.OrderReturnPiecesRow, checks []dbq.OrderReturnChecksRow) ReturnPiece {
 	out := ReturnPiece{Line: p.LineID, Name: v(p.ProductName), Size: v(p.Size), Colour: p.Colour, Quantity: v(p.Quantity),
-		Reason: v(p.Reason), NewSize: v(p.NewSize), Left: v(p.Quantity), Checks: []ReturnCheck{}}
+		Reason: v(p.Reason), NewSize: v(p.NewSize), Left: v(p.Quantity), Checks: []ReturnCheck{}, Outcome: v(p.Outcome), RefundPaise: v(p.RefundPaise)}
 	for _, c := range checks {
 		if c.LineID == p.LineID {
 			out.Checks = append(out.Checks, ReturnCheck{ID: c.ID, Quantity: c.Quantity, Fine: c.Fine, Why: c.Why, Note: c.Note,

@@ -270,3 +270,34 @@ func TestClosingLine(t *testing.T) {
 		}
 	}
 }
+
+// A return's credit note (5b5) takes each piece's share of its invoice line; the last pieces take what is left, so a
+// line's notes add up to it to the paisa, and the tax parts always add up to the credited total.
+func TestLineCredit(t *testing.T) {
+	// 3 pieces at ₹999 less ₹1 off, inside the home state: total 299600, taxable 285334, CGST 7133, SGST 7133.
+	home := dbq.FinanceInvoiceLine{Quantity: 3, TotalPaise: 299600, TaxablePaise: 285334, CgstPaise: 7133, SgstPaise: 7133}
+	away := dbq.FinanceInvoiceLine{Quantity: 3, TotalPaise: 299600, TaxablePaise: 285334, IgstPaise: 14266}
+	none := dbq.CreditedOfInvoiceLineRow{}
+	cases := []struct {
+		name  string
+		l     dbq.FinanceInvoiceLine
+		q     int32
+		prior dbq.CreditedOfInvoiceLineRow
+		want  lineAmounts
+	}{
+		{"one of three, home", home, 1, none, lineAmounts{Quantity: 1, Total: 99866, Taxable: 95111, CGST: 2377, SGST: 2378}},
+		{"one of three, away", away, 1, none, lineAmounts{Quantity: 1, Total: 99866, Taxable: 95111, IGST: 4755}},
+		{"all three", home, 3, none, lineAmounts{Quantity: 3, Total: 299600, Taxable: 285334, CGST: 7133, SGST: 7133}},
+		{"last two after one", home, 2, dbq.CreditedOfInvoiceLineRow{Quantity: 1, TotalPaise: 99866, TaxablePaise: 95111, CgstPaise: 2377, SgstPaise: 2378},
+			lineAmounts{Quantity: 2, Total: 199734, Taxable: 190223, CGST: 4756, SGST: 4755}},
+	}
+	for _, c := range cases {
+		got := lineCredit(c.l, c.q, c.prior)
+		if got != c.want {
+			t.Errorf("%s: got %+v; want %+v", c.name, got, c.want)
+		}
+		if got.Taxable+got.CGST+got.SGST+got.IGST != got.Total {
+			t.Errorf("%s: parts %+v do not add up to the total", c.name, got)
+		}
+	}
+}

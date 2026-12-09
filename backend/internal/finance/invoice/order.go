@@ -27,8 +27,10 @@ type OrderInvoice struct {
 	ID     string `json:"id"`
 	Number string `json:"number"`
 	Status string `json:"status"` // issued or cancelled
-	// CreditNote is set once the order was refunded after it left us (13b-3d).
+	// CreditNote is the latest credit note: the order refunded after it left us (13b-3d), or a settled return (5b5).
 	CreditNote *CreditNote `json:"credit_note"`
+	// CreditNotes is every credit note of the invoice, in series order (one per settled return).
+	CreditNotes []CreditNote `json:"credit_notes"`
 	// EwayNeeded: over its e-way bill limit, so the parcel needs one before it ships (13e).
 	EwayNeeded bool `json:"eway_needed"`
 }
@@ -118,15 +120,19 @@ func (s *Service) OfOrder(ctx context.Context, reference string) (*OrderInvoice,
 	if err != nil {
 		return nil, fmt.Errorf("find the order's invoice: %w", err)
 	}
-	cn, err := s.creditOf(ctx, r.ID)
+	notes, err := s.creditsOf(ctx, r.ID)
 	if err != nil {
 		return nil, err
+	}
+	var cn *CreditNote
+	if len(notes) > 0 {
+		cn = &notes[len(notes)-1]
 	}
 	limits, err := eway.Limits(ctx, s.q)
 	if err != nil {
 		return nil, err
 	}
-	return &OrderInvoice{ID: r.ID, Number: deref(r.Number), Status: r.Status, CreditNote: cn,
+	return &OrderInvoice{ID: r.ID, Number: deref(r.Number), Status: r.Status, CreditNote: cn, CreditNotes: notes,
 		EwayNeeded: r.Status == "issued" && eway.Needed(r.TotalPaise, r.Interstate, limits)}, nil
 }
 

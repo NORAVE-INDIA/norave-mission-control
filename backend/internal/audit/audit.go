@@ -75,6 +75,8 @@ const (
 	ActionReturnPickupAsked  = "order.return_pickup_asked"
 	// 5b4: a returned piece checked in, fine (back in stock) or not.
 	ActionReturnPieceChecked = "order.return_piece_checked"
+	// 5b5: a return settled, its pieces refunded, sent in another size or sent back.
+	ActionReturnSettled = "order.return_settled"
 	ActionPasswordChanged    = "auth.password_changed"
 	ActionSessionRevoked     = "session.revoked"
 	ActionAvatarChanged      = "account.avatar_changed"

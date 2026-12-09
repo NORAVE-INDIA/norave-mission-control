@@ -37,7 +37,8 @@ func (q *Queries) OrderReturnNumber(ctx context.Context, arg OrderReturnNumberPa
 }
 
 const orderReturnPieces = `-- name: OrderReturnPieces :many
-SELECT rr.number, rl.id::text AS line_id, ol.product_name, ol.size, COALESCE(ol.colour, '')::text AS colour, rl.quantity, rl.reason, rl.new_size
+SELECT rr.number, rl.id::text AS line_id, ol.product_name, ol.size, COALESCE(ol.colour, '')::text AS colour, rl.quantity, rl.reason, rl.new_size,
+       rl.outcome, rl.refund_paise
 FROM commerce.return_lines rl
 JOIN commerce.return_requests rr ON rr.id = rl.request_id
 JOIN commerce.order_lines ol ON ol.id = rl.order_line_id
@@ -54,6 +55,8 @@ type OrderReturnPiecesRow struct {
 	Quantity    *int32  `json:"quantity"`
 	Reason      *string `json:"reason"`
 	NewSize     *string `json:"new_size"`
+	Outcome     *string `json:"outcome"`
+	RefundPaise *int64  `json:"refund_paise"`
 }
 
 // The pieces of every request on one order: the line (5b4 checks it in), the piece as bought, how many, why, and the
@@ -76,6 +79,8 @@ func (q *Queries) OrderReturnPieces(ctx context.Context, orderID string) ([]Orde
 			&i.Quantity,
 			&i.Reason,
 			&i.NewSize,
+			&i.Outcome,
+			&i.RefundPaise,
 		); err != nil {
 			return nil, err
 		}
@@ -92,34 +97,48 @@ const orderReturnRequests = `-- name: OrderReturnRequests :many
 SELECT rr.id::text AS request_id, rr.number, rr.state, rr.refuse_reason, rr.asked_at, rr.closed_at, rr.decided_at,
        rr.pickup_courier, rr.pickup_awb, rr.pickup_on,
        COALESCE(u.full_name, '')::text AS decided_by_name, rr.decided_by,
-       (rr.exchange_order_id IS NOT NULL)::bool AS exchange,
-       (SELECT count(*) FROM commerce.return_photos p WHERE p.request_id = rr.id)::int AS photos
+       EXISTS (SELECT 1 FROM commerce.return_lines x WHERE x.request_id = rr.id AND x.reason = 'size')::bool AS exchange,
+       (SELECT count(*) FROM commerce.return_photos p WHERE p.request_id = rr.id)::int AS photos,
+       COALESCE(su.full_name, '')::text AS settled_by_name, rr.send_back_reason,
+       COALESCE(xo.id::text, '')::text AS exchange_order_id, COALESCE(xo.number, '')::text AS exchange_number,
+       COALESCE(rf.status, '')::text AS refund_status, COALESCE(rf.amount_paise, 0)::bigint AS refund_paise
 FROM commerce.return_requests rr
 LEFT JOIN admin.staff_users u ON rr.decided_by = 'mc:' || u.id::text
+LEFT JOIN admin.staff_users su ON rr.settled_by = 'mc:' || su.id::text
+LEFT JOIN commerce.orders xo ON xo.id = rr.exchange_order_id
+LEFT JOIN LATERAL (SELECT f.status, f.amount_paise FROM commerce.refunds f WHERE f.return_id = rr.id
+                   ORDER BY f.created_at DESC LIMIT 1) rf ON true
 WHERE rr.order_id = $1::uuid
 ORDER BY rr.asked_at DESC
 `
 
 type OrderReturnRequestsRow struct {
-	RequestID     string             `json:"request_id"`
-	Number        *string            `json:"number"`
-	State         *string            `json:"state"`
-	RefuseReason  *string            `json:"refuse_reason"`
-	AskedAt       pgtype.Timestamptz `json:"asked_at"`
-	ClosedAt      pgtype.Timestamptz `json:"closed_at"`
-	DecidedAt     pgtype.Timestamptz `json:"decided_at"`
-	PickupCourier *string            `json:"pickup_courier"`
-	PickupAwb     *string            `json:"pickup_awb"`
-	PickupOn      pgtype.Date        `json:"pickup_on"`
-	DecidedByName string             `json:"decided_by_name"`
-	DecidedBy     *string            `json:"decided_by"`
-	Exchange      bool               `json:"exchange"`
-	Photos        int32              `json:"photos"`
+	RequestID       string             `json:"request_id"`
+	Number          *string            `json:"number"`
+	State           *string            `json:"state"`
+	RefuseReason    *string            `json:"refuse_reason"`
+	AskedAt         pgtype.Timestamptz `json:"asked_at"`
+	ClosedAt        pgtype.Timestamptz `json:"closed_at"`
+	DecidedAt       pgtype.Timestamptz `json:"decided_at"`
+	PickupCourier   *string            `json:"pickup_courier"`
+	PickupAwb       *string            `json:"pickup_awb"`
+	PickupOn        pgtype.Date        `json:"pickup_on"`
+	DecidedByName   string             `json:"decided_by_name"`
+	DecidedBy       *string            `json:"decided_by"`
+	Exchange        bool               `json:"exchange"`
+	Photos          int32              `json:"photos"`
+	SettledByName   string             `json:"settled_by_name"`
+	SendBackReason  *string            `json:"send_back_reason"`
+	ExchangeOrderID string             `json:"exchange_order_id"`
+	ExchangeNumber  string             `json:"exchange_number"`
+	RefundStatus    string             `json:"refund_status"`
+	RefundPaise     int64              `json:"refund_paise"`
 }
 
 // Returns and exchanges (Phase 5b2, PHASE-5B-RETURNS-PLAN.md). The store writes the shopper's request, its pieces and
 // photos; Mission Control reads them here and asks the store to approve or refuse (checkout's signed internal call).
-// Every request on one order, the newest first, with who answered by name and how many photos came with it.
+// Every request on one order, the newest first, with who answered by name and how many photos came with it; once
+// settled (5b5), who settled it, why pieces were sent back, the exchange order and the request's own refund.
 func (q *Queries) OrderReturnRequests(ctx context.Context, orderID string) ([]OrderReturnRequestsRow, error) {
 	rows, err := q.db.Query(ctx, orderReturnRequests, orderID)
 	if err != nil {
@@ -144,6 +163,12 @@ func (q *Queries) OrderReturnRequests(ctx context.Context, orderID string) ([]Or
 			&i.DecidedBy,
 			&i.Exchange,
 			&i.Photos,
+			&i.SettledByName,
+			&i.SendBackReason,
+			&i.ExchangeOrderID,
+			&i.ExchangeNumber,
+			&i.RefundStatus,
+			&i.RefundPaise,
 		); err != nil {
 			return nil, err
 		}
@@ -173,4 +198,77 @@ func (q *Queries) ReturnPhoto(ctx context.Context, arg ReturnPhotoParams) ([]byt
 	var image []byte
 	err := row.Scan(&image)
 	return image, err
+}
+
+const returnToSettle = `-- name: ReturnToSettle :many
+SELECT o.number AS order_number, o.is_test, rr.state, rl.id::text AS line_id, COALESCE(ol.variant_id::text, '')::text AS variant_id,
+       ol.product_name, ol.size, rl.quantity, rl.reason, COALESCE(rl.new_size, '')::text AS new_size, rl.outcome,
+       (SELECT COALESCE(sum(c.quantity), 0) FROM ops.return_checks c WHERE c.return_line_id = rl.id)::int AS checked,
+       (SELECT COALESCE(sum(c.quantity), 0) FROM ops.return_checks c WHERE c.return_line_id = rl.id AND c.fine)::int AS fine,
+       COALESCE((SELECT f.status FROM commerce.refunds f WHERE f.return_id = rr.id ORDER BY f.created_at DESC LIMIT 1), '')::text AS refund_status
+FROM commerce.return_requests rr
+JOIN commerce.orders o ON o.id = rr.order_id
+JOIN commerce.return_lines rl ON rl.request_id = rr.id
+JOIN commerce.order_lines ol ON ol.id = rl.order_line_id
+WHERE rr.order_id = $1::uuid AND rr.number = $2::text
+ORDER BY rl.id
+`
+
+type ReturnToSettleParams struct {
+	OrderID string `json:"order_id"`
+	Number  string `json:"number"`
+}
+
+type ReturnToSettleRow struct {
+	OrderNumber  *string `json:"order_number"`
+	IsTest       *bool   `json:"is_test"`
+	State        *string `json:"state"`
+	LineID       string  `json:"line_id"`
+	VariantID    string  `json:"variant_id"`
+	ProductName  *string `json:"product_name"`
+	Size         *string `json:"size"`
+	Quantity     *int32  `json:"quantity"`
+	Reason       *string `json:"reason"`
+	NewSize      string  `json:"new_size"`
+	Outcome      *string `json:"outcome"`
+	Checked      int32   `json:"checked"`
+	Fine         int32   `json:"fine"`
+	RefundStatus string  `json:"refund_status"`
+}
+
+// A request's pieces as settling it needs them (5b5): the order, the request's step, each piece's size as bought, why
+// it came back, the size asked for, and how many of it were checked in and how many of those were fine.
+func (q *Queries) ReturnToSettle(ctx context.Context, arg ReturnToSettleParams) ([]ReturnToSettleRow, error) {
+	rows, err := q.db.Query(ctx, returnToSettle, arg.OrderID, arg.Number)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReturnToSettleRow{}
+	for rows.Next() {
+		var i ReturnToSettleRow
+		if err := rows.Scan(
+			&i.OrderNumber,
+			&i.IsTest,
+			&i.State,
+			&i.LineID,
+			&i.VariantID,
+			&i.ProductName,
+			&i.Size,
+			&i.Quantity,
+			&i.Reason,
+			&i.NewSize,
+			&i.Outcome,
+			&i.Checked,
+			&i.Fine,
+			&i.RefundStatus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -103,6 +103,10 @@ func (s *Service) Cancel(ctx context.Context, a Actor, id, reason string) (Cance
 	if err != nil {
 		return Cancelled{}, fmt.Errorf("get order: %w", err)
 	}
+	if o.ExchangeOf != "" {
+		// Nothing was paid on an exchange order (5b5): its pieces are settled on the return of the first order.
+		return Cancelled{}, problem(http.StatusConflict, "EXCHANGE_ORDER", "This is an exchange for order "+o.ExchangeOf+", so nothing was paid on it to refund.")
+	}
 	rows, err := s.q.OrderRefunds(ctx, id)
 	if err != nil {
 		return Cancelled{}, fmt.Errorf("order refunds: %w", err)

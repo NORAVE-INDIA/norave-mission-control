@@ -1,6 +1,7 @@
 "use client";
 
 import { RotateCcw } from "lucide-react";
+import Link from "next/link";
 import { useId, useState } from "react";
 
 import { FormModal } from "@/components/shared/form-modal";
@@ -12,12 +13,14 @@ import { useSession } from "@/features/auth/components/session-provider";
 import { NewsPart } from "@/features/news/components/news-bits";
 import { apiUrl } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
+import { formatPaise } from "@/lib/money";
 
 import { useAnswerReturn } from "../api/hooks";
 import type { OrderDetail } from "../api/schemas";
 import { type Done, type Errors, errorsOf } from "./order-parts";
 import { ReturnCheckPart } from "./order-return-check";
 import { ReturnPickupPart } from "./order-return-pickup";
+import { ReturnSettlePart } from "./order-return-settle";
 
 /** Returns and exchanges (5b2): what the shopper asked on a delivered order, and how the team answers it. */
 
@@ -33,6 +36,28 @@ export function pieceText(p: Pick<Piece, "name" | "size" | "colour" | "quantity"
   const count = p.quantity === 1 ? "1 piece" : `${p.quantity} pieces`;
   const why = p.reason === "damaged" ? "damaged" : p.reason === "wrong" ? "the wrong piece" : `wants size ${p.new_size || "another size"}`;
   return `${what}, ${count}: ${why}`;
+}
+
+/** What became of a settled piece (5b5), or "" before it is settled. */
+export function outcomeText(p: Pick<Piece, "outcome" | "refund_paise" | "new_size">): string {
+  switch (p.outcome) {
+    case "refund":
+      return `Refunded, ${formatPaise(p.refund_paise)}.`;
+    case "new_size":
+      return `Size ${p.new_size || "asked for"} sent.`;
+    case "send_back":
+      return "Sent back to the shopper.";
+    default:
+      return "";
+  }
+}
+
+/** A settled request's refund, in words: "₹1,499 refunded", or where it is. */
+function refundText(r: Request): string {
+  const amount = formatPaise(r.refund_paise);
+  if (r.refund === "processed") return `${amount} refunded`;
+  if (r.refund === "failed") return `the refund of ${amount} did not go through`;
+  return `the refund of ${amount} is on its way`;
 }
 
 /** Where a request stands, in a sentence for the team. */
@@ -55,10 +80,24 @@ export function returnStateText(r: Request): string {
     case "arrived":
       return r.pieces.some((p) => p.left > 0) ? "Back with us. Check each piece in: fine ones go back in stock." : "Back with us. Every piece is checked in.";
     case "refunded":
-      return "Refunded.";
     case "exchanged":
-      return "The new size was sent.";
+    case "settled": {
+      const bits = [r.refund_paise > 0 ? refundText(r) : "", r.exchange_number ? `its pieces go out on exchange order ${r.exchange_number}` : ""].filter(Boolean);
+      const by = r.settled_by ? ` by ${r.settled_by}` : "";
+      const when = r.closed_at ? ` ${formatStamp(r.closed_at)}` : "";
+      return `Settled${by}${when}${bits.length > 0 ? `: ${bits.join(", and ")}.` : "."}${r.send_back_reason ? ` Sent back because: ${r.send_back_reason}` : ""}`;
+    }
   }
+}
+
+/** A settled request's exchange order, linked: its pieces are packed and sent from there. */
+function ExchangeLink({ request }: { request: Request }) {
+  if (!request.exchange_order_id) return null;
+  return (
+    <Link href={`/orders?open=${encodeURIComponent(request.exchange_order_id)}`} className="w-fit text-sm text-foreground underline underline-offset-4">
+      Open exchange order {request.exchange_number}
+    </Link>
+  );
 }
 
 function RefuseForm({ order, request, onClose, onDone }: { order: OrderDetail; request: Request; onClose: () => void; onDone: Done }) {
@@ -180,6 +219,7 @@ export function ReturnPart({ order, onDone }: { order: OrderDetail; onDone: Done
             <p className="text-sm text-muted-foreground">{returnStateText(open)}</p>
             <ReturnPickupPart order={order} request={open} onDone={onDone} />
             <ReturnCheckPart order={order} request={open} onDone={onDone} />
+            <ReturnSettlePart order={order} request={open} onDone={onDone} />
             {open.state === "asked" || open.state === "approved" ? (
               can("orders.fulfil") ? (
                 <div className="flex flex-wrap gap-2">
@@ -213,11 +253,14 @@ export function ReturnPart({ order, onDone }: { order: OrderDetail; onDone: Done
                 {r.pieces.map((p, i) => (
                   <p key={i} className="text-muted-foreground">
                     {pieceText(p)}
+                    {p.outcome ? ` ${outcomeText(p)}` : ""}
                   </p>
                 ))}
                 <ReturnPhotos order={order} request={r} />
                 <p className="text-muted-foreground">{returnStateText(r)}</p>
+                <ExchangeLink request={r} />
                 <ReturnCheckPart order={order} request={r} onDone={onDone} />
+                <ReturnSettlePart order={order} request={r} onDone={onDone} />
               </li>
             ))}
           </ul>

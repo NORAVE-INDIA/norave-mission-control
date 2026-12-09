@@ -19,16 +19,20 @@ import (
 // Credit notes (13b-3d, CGST Act section 34, Rule 53(1A)): an order refunded after it left us (it came back, or the
 // courier lost it) had its supply invoiced at packing, so the invoice is reduced by a credit note. A whole order
 // comes back, so the credit note credits the invoice in full: it keeps the invoice's totals and prints its lines.
+// A settled return (5b5) credits only the pieces it gives back: CreditLines, one note per return, with its own lines.
 
 // CreditPrefix is the credit notes' own series, CN/26-27/00001, consecutive in each financial year.
 const CreditPrefix = "CN"
 
-// CreditNote is the credit note an order's page shows.
+// CreditNote is a credit note an order's page shows.
 type CreditNote struct {
 	ID     string `json:"id"`
 	Number string `json:"number"`
 	Date   string `json:"date"` // YYYY-MM-DD
 	Reason string `json:"reason"`
+	// ReturnNumber is the return it settles (5b5); "" for a whole invoice credited.
+	ReturnNumber string `json:"return_number"`
+	TotalPaise   int64  `json:"total_paise"`
 }
 
 // creditReason tidies the reason printed on the credit note to one line of at most 300 letters; a credit note is a
@@ -63,21 +67,20 @@ func (s *Service) CreditForOrder(ctx context.Context, q *dbq.Queries, actor Acto
 		return "", nil
 	}
 	if cn, err := q.CreditNoteForInvoice(ctx, row.ID); err == nil {
+		if !cn.Whole {
+			// Some pieces were credited on a return (5b5): crediting the whole invoice now would credit them twice.
+			return "", problem(http.StatusConflict, "PART_CREDITED", "Credit note "+cn.Number+" already credits pieces of this order given back on a return, so the whole order cannot be credited. Settle the rest as a return.", nil)
+		}
 		return cn.Number, nil
 	} else if !noRows(err) {
 		return "", err
 	}
-	now := s.now()
-	fy := gst.FinancialYear(now)
-	if err := q.EnsureInvoiceCounter(ctx, dbq.EnsureInvoiceCounterParams{Prefix: CreditPrefix, Fy: fy}); err != nil {
-		return "", err
-	}
-	seq, err := q.TakeInvoiceNumber(ctx, dbq.TakeInvoiceNumberParams{Prefix: CreditPrefix, Fy: fy})
-	if err != nil {
-		return "", err
-	}
-	number := gst.InvoiceNumber(CreditPrefix, fy, int(seq))
 	if reason, err = creditReason(reason); err != nil {
+		return "", err
+	}
+	now := s.now()
+	number, fy, seq, err := nextCreditNumber(ctx, q, now)
+	if err != nil {
 		return "", err
 	}
 	date := day(now)
@@ -105,16 +108,29 @@ func actorName(a Actor) string {
 	return n
 }
 
-// creditOf is the credit note of an invoice, or nil.
-func (s *Service) creditOf(ctx context.Context, invoiceID string) (*CreditNote, error) {
-	cn, err := s.q.CreditNoteForInvoice(ctx, invoiceID)
-	if noRows(err) {
-		return nil, nil
+// nextCreditNumber takes the next number of the credit notes' series, gapless within the caller's transaction.
+func nextCreditNumber(ctx context.Context, q *dbq.Queries, now time.Time) (number, fy string, seq int32, err error) {
+	fy = gst.FinancialYear(now)
+	if err = q.EnsureInvoiceCounter(ctx, dbq.EnsureInvoiceCounterParams{Prefix: CreditPrefix, Fy: fy}); err != nil {
+		return "", "", 0, err
 	}
+	if seq, err = q.TakeInvoiceNumber(ctx, dbq.TakeInvoiceNumberParams{Prefix: CreditPrefix, Fy: fy}); err != nil {
+		return "", "", 0, err
+	}
+	return gst.InvoiceNumber(CreditPrefix, fy, int(seq)), fy, seq, nil
+}
+
+// creditsOf is every credit note of an invoice, in series order.
+func (s *Service) creditsOf(ctx context.Context, invoiceID string) ([]CreditNote, error) {
+	rows, err := s.q.CreditNotesForInvoice(ctx, invoiceID)
 	if err != nil {
-		return nil, fmt.Errorf("read the credit note: %w", err)
+		return nil, fmt.Errorf("read the credit notes: %w", err)
 	}
-	return &CreditNote{ID: cn.ID, Number: cn.Number, Date: dateText(cn.NoteDate), Reason: cn.Reason}, nil
+	out := make([]CreditNote, 0, len(rows))
+	for _, cn := range rows {
+		out = append(out, CreditNote{ID: cn.ID, Number: cn.Number, Date: dateText(cn.NoteDate), Reason: cn.Reason, ReturnNumber: cn.ReturnNumber, TotalPaise: cn.TotalPaise})
+	}
+	return out, nil
 }
 
 // CreditNotePDF prints a credit note: its invoice's lines and totals, titled Credit note, with the invoice it
@@ -134,9 +150,20 @@ func (s *Service) CreditNotePDF(ctx context.Context, actor Actor, id string) (PD
 	if err != nil {
 		return PDF{}, fmt.Errorf("read its invoice: %w", err)
 	}
-	lines, err := s.q.ListInvoiceLines(ctx, cn.InvoiceID)
-	if err != nil {
-		return PDF{}, fmt.Errorf("read its invoice lines: %w", err)
+	var lines []dbq.FinanceInvoiceLine
+	if cn.Whole {
+		if lines, err = s.q.ListInvoiceLines(ctx, cn.InvoiceID); err != nil {
+			return PDF{}, fmt.Errorf("read its invoice lines: %w", err)
+		}
+	} else {
+		// A return's note (5b5) prints only the pieces it credits, with its own totals.
+		own, err := s.q.CreditNoteLines(ctx, cn.ID)
+		if err != nil {
+			return PDF{}, fmt.Errorf("read the credit note's lines: %w", err)
+		}
+		lines = creditedLines(own)
+		row.TaxablePaise, row.CgstPaise, row.SgstPaise, row.IgstPaise, row.TotalPaise = cn.TaxablePaise, cn.CgstPaise, cn.SgstPaise, cn.IgstPaise, cn.TotalPaise
+		row.AmountWords = cn.AmountWords
 	}
 	d, err := s.docOf(ctx, row, lines)
 	if err != nil {

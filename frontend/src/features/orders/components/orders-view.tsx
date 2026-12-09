@@ -129,7 +129,14 @@ export function OrdersView() {
   });
   // An order can be opened from the address (a link from a batch), then from a click.
   const [clicked, setOpen] = useState<string | null>(null);
-  const open = clicked ?? params.get("open");
+  const urlOpen = params.get("open");
+  // A link to another order from inside the panel (an exchange order and its first order, 5b5) opens that one.
+  const [seenOpen, setSeenOpen] = useState(urlOpen);
+  if (seenOpen !== urlOpen) {
+    setSeenOpen(urlOpen);
+    setOpen(null);
+  }
+  const open = clicked ?? urlOpen;
   // Batch day (13b-4): orders chosen in To pack (to pack together) or Packed (Shiprocket's file, papers again), by id
   // with the row as seen, for the people who pack. Changing list starts the choice again.
   // On its way (13b-4d): the chosen ones' courier handover list, printed again.
