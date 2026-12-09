@@ -11,6 +11,8 @@ import { SiteEditor } from "./site-editor";
 
 let granted: string[] = [];
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
+// The Blinking Dot on the design card reads the news feed; these tests count calls to the server, so it stays quiet.
+vi.mock("@/features/news/api/hooks", () => ({ useNews: () => ({ data: undefined }), useMarkSeen: () => ({ mutate: vi.fn() }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/site", useSearchParams: () => new URLSearchParams() }));
 
 function site(over: Record<string, unknown> = {}): Site {
@@ -55,7 +57,7 @@ describe("greys", () => {
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(true));
     const sent = JSON.parse(String(calls.find((c) => c.url.endsWith("/v1/site/draft"))?.init.body));
-    expect(sent.theme).toEqual({ greys: "warm" });
+    expect(sent.theme).toEqual({ greys: "warm", accent: "red" });
   });
 
   it("goes back to neutral with Reset to default", async () => {

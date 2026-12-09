@@ -47,7 +47,8 @@ const JobItem = memo(function JobItem({ job }: { job: JobRow }) {
             {job.failed_day > (failed ? 1 : 0) ? (
               <p className="mt-0.5 text-xs text-danger">{job.failed_day === 1 ? "1 run did not finish in the last day" : `${job.failed_day} runs did not finish in the last day`}</p>
             ) : null}
-            {job.last_reason ? (
+            {/* A run that finished may carry a note (the store held campaign emails); its news says so in plain words. */}
+            {job.last_reason && job.last_outcome !== "done" ? (
               <>
                 <button
                   type="button"

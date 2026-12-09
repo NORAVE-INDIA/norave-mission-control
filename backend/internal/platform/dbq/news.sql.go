@@ -513,6 +513,65 @@ func (q *Queries) NewsCampaignLive(ctx context.Context, arg NewsCampaignLivePara
 	return items, nil
 }
 
+const newsCampaignsHeld = `-- name: NewsCampaignsHeld :many
+SELECT g.item_key::text AS item_key, g.at::timestamptz AS at
+FROM (
+  SELECT replace($1::text, '_', '-') || '-' || to_char(r.started_at AT TIME ZONE 'Asia/Kolkata', 'YYYYMMDD') AS item_key,
+    min(r.started_at) AS at
+  FROM admin.job_runs r
+  WHERE r.job = 'store_messages' AND r.outcome = 'done' AND r.started_at >= $2::timestamptz
+    AND r.reason = ANY($3::text[])
+  GROUP BY 1
+) g
+WHERE (NOT $4::bool OR EXISTS (SELECT 1 FROM commerce.message_sends s WHERE s.status = 'queued'))
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $5::uuid AND s.kind = $1::text AND s.item_key = g.item_key)
+ORDER BY g.at DESC
+LIMIT 100
+`
+
+type NewsCampaignsHeldParams struct {
+	Kind        string    `json:"kind"`
+	Since       time.Time `json:"since"`
+	Reasons     []string  `json:"reasons"`
+	WaitingOnly bool      `json:"waiting_only"`
+	StaffID     string    `json:"staff_id"`
+}
+
+type NewsCampaignsHeldRow struct {
+	ItemKey string    `json:"item_key"`
+	At      time.Time `json:"at"`
+}
+
+// The store's send run held for one of reasons (15f), recorded on the store_messages run as "held: <why>"; one item
+// per IST day. waiting_only keeps a day only while an email still waits to go, so a share used with nothing left to
+// send is not news.
+func (q *Queries) NewsCampaignsHeld(ctx context.Context, arg NewsCampaignsHeldParams) ([]NewsCampaignsHeldRow, error) {
+	rows, err := q.db.Query(ctx, newsCampaignsHeld,
+		arg.Kind,
+		arg.Since,
+		arg.Reasons,
+		arg.WaitingOnly,
+		arg.StaffID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsCampaignsHeldRow{}
+	for rows.Next() {
+		var i NewsCampaignsHeldRow
+		if err := rows.Scan(&i.ItemKey, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsCancelRequests = `-- name: NewsCancelRequests :many
 SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r.requested_at::timestamptz AS at
 FROM commerce.cancel_requests r JOIN commerce.orders o ON o.id = r.order_id
@@ -1666,6 +1725,67 @@ func (q *Queries) NewsStoreCallsFailed(ctx context.Context, arg NewsStoreCallsFa
 	for rows.Next() {
 		var i NewsStoreCallsFailedRow
 		if err := rows.Scan(&i.ItemKey, &i.RowID, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsStoreDesign = `-- name: NewsStoreDesign :many
+WITH v AS (
+  SELECT version, published_at, published_by,
+         CASE WHEN payload->>'design' IN ('team', 'everyone') THEN payload->>'design' ELSE 'current' END AS design
+  FROM content.site_versions
+  WHERE status <> 'draft' AND published_at IS NOT NULL
+), moved AS (
+  SELECT version, published_at, published_by, design, lag(design) OVER (ORDER BY version) AS before FROM v
+)
+SELECT m.version::text AS item_key, m.design::text AS design, coalesce(u.full_name, '')::text AS full_name,
+       m.published_at::timestamptz AS at
+FROM moved m LEFT JOIN admin.staff_users u ON u.id = m.published_by
+WHERE m.before IS NOT NULL AND m.design <> m.before
+  AND m.published_at >= $1::timestamptz
+  AND m.published_by IS DISTINCT FROM $2::uuid
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'store_design' AND s.item_key = m.version::text)
+ORDER BY m.published_at DESC
+LIMIT 100
+`
+
+type NewsStoreDesignParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsStoreDesignRow struct {
+	ItemKey  string    `json:"item_key"`
+	Design   string    `json:"design"`
+	FullName string    `json:"full_name"`
+	At       time.Time `json:"at"`
+}
+
+// The store design switch moved in a published version (Phase 19a): news to every role, as the whole team should know
+// the store looks different. Not for the person who published it. Anything but team or everyone is today's store, as
+// the store reads it; the first version ever published is not a move.
+func (q *Queries) NewsStoreDesign(ctx context.Context, arg NewsStoreDesignParams) ([]NewsStoreDesignRow, error) {
+	rows, err := q.db.Query(ctx, newsStoreDesign, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsStoreDesignRow{}
+	for rows.Next() {
+		var i NewsStoreDesignRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.Design,
+			&i.FullName,
+			&i.At,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

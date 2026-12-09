@@ -32,6 +32,8 @@ type storeEmail struct {
 	ID          string    `json:"id"`
 	CampaignID  string    `json:"campaign_id,omitempty"`
 	Channel     string    `json:"channel,omitempty"`
+	ListKind    string    `json:"list_kind,omitempty"`
+	ListID      string    `json:"list_id,omitempty"`
 	Subject     string    `json:"subject,omitempty"`
 	Body        string    `json:"body,omitempty"`
 	ButtonLabel string    `json:"button_label,omitempty"`

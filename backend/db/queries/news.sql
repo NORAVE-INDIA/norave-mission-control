@@ -505,3 +505,45 @@ WHERE e.handed_at >= sqlc.arg(since)::timestamptz
                   WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'campaign_email_sent' AND s.item_key = e.id::text)
 ORDER BY e.handed_at DESC, e.id
 LIMIT 100;
+
+-- name: NewsCampaignsHeld :many
+-- The store's send run held for one of reasons (15f), recorded on the store_messages run as "held: <why>"; one item
+-- per IST day. waiting_only keeps a day only while an email still waits to go, so a share used with nothing left to
+-- send is not news.
+SELECT g.item_key::text AS item_key, g.at::timestamptz AS at
+FROM (
+  SELECT replace(sqlc.arg(kind)::text, '_', '-') || '-' || to_char(r.started_at AT TIME ZONE 'Asia/Kolkata', 'YYYYMMDD') AS item_key,
+    min(r.started_at) AS at
+  FROM admin.job_runs r
+  WHERE r.job = 'store_messages' AND r.outcome = 'done' AND r.started_at >= sqlc.arg(since)::timestamptz
+    AND r.reason = ANY(sqlc.arg(reasons)::text[])
+  GROUP BY 1
+) g
+WHERE (NOT sqlc.arg(waiting_only)::bool OR EXISTS (SELECT 1 FROM commerce.message_sends s WHERE s.status = 'queued'))
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = sqlc.arg(kind)::text AND s.item_key = g.item_key)
+ORDER BY g.at DESC
+LIMIT 100;
+
+-- name: NewsStoreDesign :many
+-- The store design switch moved in a published version (Phase 19a): news to every role, as the whole team should know
+-- the store looks different. Not for the person who published it. Anything but team or everyone is today's store, as
+-- the store reads it; the first version ever published is not a move.
+WITH v AS (
+  SELECT version, published_at, published_by,
+         CASE WHEN payload->>'design' IN ('team', 'everyone') THEN payload->>'design' ELSE 'current' END AS design
+  FROM content.site_versions
+  WHERE status <> 'draft' AND published_at IS NOT NULL
+), moved AS (
+  SELECT version, published_at, published_by, design, lag(design) OVER (ORDER BY version) AS before FROM v
+)
+SELECT m.version::text AS item_key, m.design::text AS design, coalesce(u.full_name, '')::text AS full_name,
+       m.published_at::timestamptz AS at
+FROM moved m LEFT JOIN admin.staff_users u ON u.id = m.published_by
+WHERE m.before IS NOT NULL AND m.design <> m.before
+  AND m.published_at >= sqlc.arg(since)::timestamptz
+  AND m.published_by IS DISTINCT FROM sqlc.arg(staff_id)::uuid
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'store_design' AND s.item_key = m.version::text)
+ORDER BY m.published_at DESC
+LIMIT 100;

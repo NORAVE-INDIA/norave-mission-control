@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -164,11 +165,11 @@ func saveDraft(ctx context.Context, s *Server, view map[string]json.RawMessage, 
 }
 
 // siteWordParts are the parts update_site saves whole, in the same shape get_site reads them.
-var siteWordParts = []string{"footer", "announcement", "notice", "notify", "checkout", "nav", "brand", "contact", "fonts", "theme", "emails", "seo", "mode", "redirects"}
+var siteWordParts = []string{"footer", "announcement", "notice", "notify", "checkout", "nav", "brand", "contact", "fonts", "theme", "emails", "seo", "mode", "design", "frame", "redirects"}
 
 var updateSiteCard = Card{
 	Name: "update_site", Title: "Change site words and settings", Part: "Store content", Kind: Draft, Perm: auth.PermContentEdit,
-	Does:    "Saves one part of the site into its draft: footer, announcement, notice, notify, checkout, nav (the menu), brand, contact, fonts, theme, emails, seo, mode (open, coming soon or paused) or redirects.",
+	Does:    "Saves one part of the site into its draft, from footer to redirects (the list in part). Theme holds the greys and the new store's highlight (red or ink); design is which store people see (current, team or everyone), moved only by owners and admins; frame is the new store's dock and search words. Opening or closing the store is set_store_mode, for owners only.",
 	When:    "Read the part with get_site first, change only what was asked, and send the whole part back. Pages and the home page use save_page. Use publish_site to make it live.",
 	Returns: "the saved draft's revision and whether the site has unpublished changes.",
 	Rules:   "Store text is Markdown with links only to store paths or https. Run check_words on every text first.",
@@ -184,6 +185,9 @@ var updateSiteCard = Card{
 		if !contains(siteWordParts, part) {
 			return nil, plainError("part must be one of: " + strings.Join(siteWordParts, ", ") + ".")
 		}
+		if part == "mode" {
+			return nil, errModeOwnersOnly
+		}
 		value, ok := args["value"]
 		if !ok || value == nil {
 			return nil, plainError("Send the whole part as value.")
@@ -196,31 +200,64 @@ var updateSiteCard = Card{
 	},
 }
 
-// changesWords sums up the draft's changes against the live site, for a preview.
-func changesWords(ctx context.Context, s *Server) (string, error) {
+type siteChange struct {
+	Field string `json:"field"`
+	Label string `json:"label"`
+}
+
+// siteDiff lists the draft's changes against the live site.
+func siteDiff(ctx context.Context, s *Server) ([]siteChange, error) {
 	raw, err := s.get(ctx, "/site/diff", nil)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	var d struct {
-		Changes []struct {
-			Label string `json:"label"`
-		} `json:"changes"`
+		Changes []siteChange `json:"changes"`
 	}
-	if err := json.Unmarshal(raw, &d); err != nil {
-		return "", err
-	}
-	if len(d.Changes) == 0 {
-		return "nothing differs from the live site", nil
-	}
-	labels := make([]string, 0, len(d.Changes))
-	for _, c := range d.Changes {
+	return d.Changes, json.Unmarshal(raw, &d)
+}
+
+// isModeChange reports a change to the store's mode or its closed page (fields mode_state, mode_title, mode_body).
+func isModeChange(c siteChange) bool { return strings.HasPrefix(c.Field, "mode_") }
+
+// labelsWords joins change labels for a preview, eight at most.
+func labelsWords(changes []siteChange) string {
+	labels := make([]string, 0, len(changes))
+	for _, c := range changes {
 		labels = append(labels, c.Label)
 	}
 	if len(labels) > 8 {
 		labels = append(labels[:8], fmt.Sprintf("and %d more", len(labels)-8))
 	}
-	return strings.Join(labels, ", ") + " changed", nil
+	return strings.Join(labels, ", ")
+}
+
+// changesWords sums up the draft's changes against the live site, for a preview.
+func changesWords(ctx context.Context, s *Server) (string, error) {
+	changes, err := siteDiff(ctx, s)
+	return changesText(changes), err
+}
+
+func changesText(changes []siteChange) string {
+	if len(changes) == 0 {
+		return "nothing differs from the live site"
+	}
+	return labelsWords(changes) + " changed"
+}
+
+var errModeOwnersOnly = plainError("Opening or closing the store from a connected app is for owners only. Ask an owner, who can use set_store_mode. Nothing changed.")
+
+// publishableChanges reads the draft's changes and refuses them when they would open or close the store and the
+// person is not an owner.
+func publishableChanges(ctx context.Context, s *Server) ([]siteChange, error) {
+	changes, err := siteDiff(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	if p, ok := auth.FromContext(ctx); slices.ContainsFunc(changes, isModeChange) && (!ok || !p.May(auth.PermStoreMode)) {
+		return nil, errModeOwnersOnly
+	}
+	return changes, nil
 }
 
 var publishSiteCard = Card{
@@ -233,12 +270,19 @@ var publishSiteCard = Card{
 	Input:   object(nil, map[string]any{"note": text("A short note for the version history, for example \"New shipping words\".", 200)}),
 	Covers:  []string{"GET /site/diff", "POST /site/publish"},
 	Preview: func(ctx context.Context, s *Server, _ map[string]any) (string, error) {
-		w, err := changesWords(ctx, s)
-		return "Publish the site: " + w + ".", err
+		changes, err := publishableChanges(ctx, s)
+		if err != nil {
+			return "", err
+		}
+		return "Publish the site: " + changesText(changes) + ".", nil
 	},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
 		view, err := siteView(ctx, s)
 		if err != nil {
+			return nil, err
+		}
+		// Checked again after reading the revision: a draft saved since is refused by the publish as out of date.
+		if _, err := publishableChanges(ctx, s); err != nil {
 			return nil, err
 		}
 		rev := draftRevision(view)

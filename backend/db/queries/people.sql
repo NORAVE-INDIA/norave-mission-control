@@ -161,8 +161,11 @@ WHERE j.list_kind = sqlc.arg(kind)::text AND j.list_id = sqlc.arg(id)::uuid AND 
 ORDER BY j.joined_at, j.id;
 
 -- name: PeopleMarkTold :execrows
+-- joined_by, when given, keeps it to joins up to then: a journey marks only the people it read, not someone who
+-- joined a moment later. Mark told on the screen gives none.
 UPDATE commerce.list_joins SET told_at = sqlc.arg(at)::timestamptz
-WHERE list_kind = sqlc.arg(kind)::text AND list_id = sqlc.arg(id)::uuid AND told_at IS NULL;
+WHERE list_kind = sqlc.arg(kind)::text AND list_id = sqlc.arg(id)::uuid AND told_at IS NULL
+  AND (sqlc.narg(joined_by)::timestamptz IS NULL OR joined_at <= sqlc.narg(joined_by)::timestamptz);
 
 -- name: PeopleRemove :execrows
 DELETE FROM commerce.customers WHERE id = sqlc.arg(id)::uuid;

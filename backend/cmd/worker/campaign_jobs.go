@@ -12,6 +12,20 @@ import (
 func init() {
 	jobs["campaign_people_link"] = campaignPeopleLinkJob
 	jobs["campaign_emails_due"] = campaignEmailsDueJob
+	jobs["campaign_journeys"] = campaignJourneysJob
+}
+
+// campaignJourneysJob hands the store what each journey that is on owes (15f), and calls off reminders whose order was
+// paid. One the store does not take is tried again next tick.
+func campaignJourneysJob(ctx context.Context) error {
+	_, pool, client, err := publishJobSetup("campaign-journeys", true)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	return campaigns.RunJourneys(ctx, pool, client.Post)
 }
 
 // campaignEmailsDueJob hands the store every campaign email whose time has come, and every stop it has not heard

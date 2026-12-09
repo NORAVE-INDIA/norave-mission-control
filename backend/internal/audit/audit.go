@@ -170,6 +170,9 @@ const (
 	// The campaign calendar (15e): a member made (or made again) or turned off their private calendar link.
 	ActionCampaignCalendarLinkMade    = "campaign.calendar_link_made"
 	ActionCampaignCalendarLinkRemoved = "campaign.calendar_link_removed"
+	// Journeys (15f): switched on or off, their words and wait saved.
+	ActionCampaignJourneySwitched = "campaign.journey_switched"
+	ActionCampaignJourneySaved    = "campaign.journey_saved"
 )
 
 // ActionBarcodeGiven is a size getting its barcode: typed, scanned or made in-house (S17a).
@@ -341,6 +344,7 @@ const (
 	EntityDiscount    = "discount_code"
 	EntityShareLink   = "share_link"
 	EntityCampaign    = "campaign"
+	EntityJourney     = "journey"
 )
 
 // Entry is one thing that happened.

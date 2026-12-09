@@ -77,6 +77,13 @@ describe("audit sentences", () => {
     expect(describeAudit(entry("campaign.calendar_link_made", { on: true }, { on: true }))).toBe("Made a new campaign calendar link, the old one stopped");
     expect(describeAudit(entry("campaign.calendar_link_removed", { on: true }, { on: false }))).toBe("Turned off their campaign calendar link");
     expect(ACTION_OPTIONS.map((o) => o.value)).toContain("campaign.calendar_link_made");
+    expect(describeAudit(entry("campaign.journey_switched", { title: "Win back", on: false }, { title: "Win back", on: true }))).toBe("Switched on the journey Win back");
+    expect(describeAudit(entry("campaign.journey_switched", { title: "Win back", on: true }, { title: "Win back", on: false }))).toBe("Switched off the journey Win back");
+    const words = { title: "Checkout left behind", subject: "Still yours", body: "b", button_label: "Finish" };
+    expect(describeAudit(entry("campaign.journey_saved", { ...words, wait_hours: 3 }, { ...words, wait_hours: 6 }))).toBe("Changed how long the journey Checkout left behind waits");
+    expect(describeAudit(entry("campaign.journey_saved", { ...words, wait_hours: 3 }, { ...words, subject: "Kept", wait_hours: 3 }))).toBe("Changed the email of the journey Checkout left behind");
+    expect(describeAudit(entry("campaign.journey_saved", { ...words, wait_hours: 3 }, { ...words, subject: "Kept", wait_hours: 6 }))).toBe("Changed the email of the journey Checkout left behind and how long it waits");
+    expect(ACTION_OPTIONS.map((o) => o.value)).toContain("campaign.journey_saved");
   });
 
   it("lists every media action in the filter", () => {

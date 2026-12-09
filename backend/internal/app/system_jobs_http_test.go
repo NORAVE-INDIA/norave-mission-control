@@ -70,6 +70,70 @@ func TestSystemJobsHTTP(t *testing.T) {
 	}
 }
 
+// 15f: the store's send run held for a refused key. Owners get a loud dot on the Journeys tab's sending line, editors
+// none (they cannot fix the key); marked seen, it is gone for that person.
+func TestCampaignsStoppedNews(t *testing.T) {
+	c := newCatEnv(t)
+	var id int64
+	if err := c.e.mig.QueryRow(context.Background(), `INSERT INTO admin.job_runs (job, started_at, ms, outcome, reason)
+		VALUES ('store_messages', now(), 40, 'done', 'held: sender_down') RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := c.e.mig.Exec(context.Background(), `DELETE FROM admin.job_runs WHERE id = $1`, id); err != nil {
+			t.Errorf("cleanup: %v", err)
+		}
+	})
+	c.e.exec(`UPDATE admin.staff_users SET created_at = now() - interval '10 days' WHERE id = ANY($1::uuid[])`, []string{c.owner.id, c.editor.id})
+	stopped := func(p *person) map[string]any {
+		for _, it := range p.b.get("/v1/news").arr("items") {
+			if m := it.(map[string]any); m["kind"] == "campaigns_stopped" {
+				return m
+			}
+		}
+		return nil
+	}
+	got := stopped(c.owner)
+	if got == nil || got["row"] != "journeys" || got["part"] != "sending" || got["loud"] != true || got["tab"] != "/campaigns" {
+		t.Fatalf("the owner's dot for stopped emails: %v", got)
+	}
+	if e := stopped(c.editor); e != nil {
+		t.Errorf("an editor gets no stopped dot: %v", e)
+	}
+	mustCode(t, "the owner marks it seen", c.owner.b.post("/v1/news/seen", map[string]any{"kind": "campaigns_stopped", "keys": []string{got["key"].(string)}}), 200, "")
+	if stopped(c.owner) != nil {
+		t.Error("seen, the stopped dot is gone")
+	}
+
+	// Held for the day's share: a quiet dot for everyone who sees campaigns, but only while an email still waits.
+	var held int64
+	if err := c.e.mig.QueryRow(context.Background(), `INSERT INTO admin.job_runs (job, started_at, ms, outcome, reason)
+		VALUES ('store_messages', now(), 40, 'done', 'held: daily_share') RETURNING id`).Scan(&held); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := c.e.mig.Exec(context.Background(), `DELETE FROM admin.job_runs WHERE id = $1`, held); err != nil {
+			t.Errorf("cleanup: %v", err)
+		}
+	})
+	var waiting bool
+	if err := c.e.pool.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM commerce.message_sends WHERE status = 'queued')`).Scan(&waiting); err != nil {
+		t.Fatal(err)
+	}
+	var quiet map[string]any
+	for _, it := range c.editor.b.get("/v1/news").arr("items") {
+		if m := it.(map[string]any); m["kind"] == "campaigns_held" {
+			quiet = m
+		}
+	}
+	if waiting && (quiet == nil || quiet["loud"] != false || quiet["row"] != "journeys") {
+		t.Errorf("emails wait, so the editor gets the quiet dot: %v", quiet)
+	}
+	if !waiting && quiet != nil {
+		t.Errorf("nothing waits, so the share used is not news: %v", quiet)
+	}
+}
+
 // Phase 13a2: every role reads the six services, each with a known state; only those who may open Integrations get
 // the way there.
 func TestSystemServicesHTTP(t *testing.T) {

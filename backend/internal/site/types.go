@@ -60,6 +60,8 @@ type View struct {
 	EmailKinds       []EmailKindInfo `json:"email_kinds"`
 	SEO              SEO             `json:"seo"`
 	Mode             Mode            `json:"mode"`
+	Design           string          `json:"design"`
+	Frame            Frame           `json:"frame"`
 	Redirects        []Redirect      `json:"redirects"`
 	Pages            PagesDoc        `json:"pages"`
 	DraftRevision    *int            `json:"draft_revision"`
@@ -90,6 +92,8 @@ type DraftInput struct {
 	Emails       *map[string]EmailTemplate `json:"emails"`
 	SEO          *SEO                      `json:"seo"`
 	Mode         *Mode                     `json:"mode"`
+	Design       *string                   `json:"design"`
+	Frame        *Frame                    `json:"frame"`
 	Redirects    *[]Redirect               `json:"redirects"`
 	Pages        *PagesDoc                 `json:"pages"`
 }

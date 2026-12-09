@@ -240,5 +240,16 @@
     "page": "/campaigns",
     "steps": ["Open Campaigns under People and choose the \"Calendar\" tab: each month shows the days of every campaign and when its emails go; tap one to open it.", "Under Google Calendar use \"Make my calendar link\", then \"Copy\" it; in Google Calendar choose Other calendars, the plus, From URL, and paste it.", "\"Make a new link\" stops the old one at once; \"Turn off\" stops it for good."],
     "routes": ["GET /campaigns/calendar", "GET /campaigns/calendar/link", "POST /campaigns/calendar/link", "DELETE /campaigns/calendar/link"]
+  },
+  {
+    "id": "campaign-journeys",
+    "title": "Emails that go on their own: batch opening, back for your size, checkout left behind, win back",
+    "keywords": ["journeys", "journey", "automatic email", "abandoned cart", "checkout reminder", "win back", "back in size", "batch opening email", "automation"],
+    "why": "A journey emails shoppers on its own for as long as it is on, so it is switched and written on the screen.",
+    "perms": ["campaigns.view"],
+    "fresh_code": false,
+    "page": "/campaigns",
+    "steps": ["Open Campaigns under People and choose the \"Journeys\" tab: each card shows when it goes, how long it waits, who gets it and what it sent in the last 30 days.", "Owners and admins use \"Turn on\" or \"Turn off\" on a card.", "Owners, admins and editors use \"Change the email\" to write its words, send a test to themselves and see it as shoppers get it, or pick a new wait on the card."],
+    "routes": ["GET /campaigns/journeys", "POST /campaigns/journeys/{kind}/preview", "PUT /campaigns/journeys/{kind}", "POST /campaigns/journeys/{kind}/test", "POST /campaigns/journeys/{kind}/switch"]
   }
 ]

@@ -53,10 +53,10 @@ export function ModeFields({ values, errors, disabled, onChange, defaults, canRe
       <div className="grid gap-5 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="grid content-start gap-5">
           <FormField id={ids.title} restore={r("title")} ai={a("title", "site.mode.title")} label="Closed page headline" error={errors["mode.title"]} hint={<LetterCount n={checkMarkdown(values.title, "line").visible} max={MODE_MAX.title} />}>
-            <MarkdownEditor kind="line" name="the closed page headline" field={fieldProps(ids.title, errors["mode.title"], true)} dataField="modeTitle" value={values.title} disabled={disabled} placeholder="We are getting everything ready." onChange={(title) => onChange({ ...values, title })} />
+            <MarkdownEditor kind="line" name="closed page headline" field={fieldProps(ids.title, errors["mode.title"], true)} dataField="modeTitle" value={values.title} disabled={disabled} placeholder="We are getting everything ready." onChange={(title) => onChange({ ...values, title })} />
           </FormField>
           <FormField id={ids.body} restore={r("body")} ai={a("body", "site.mode.body")} label="Closed page message" error={errors["mode.body"]} hint={<>Optional. <LetterCount n={checkMarkdown(values.body, "text").visible} max={MODE_MAX.body} /></>}>
-            <MarkdownEditor kind="text" name="the closed page message" field={fieldProps(ids.body, errors["mode.body"], true)} dataField="modeBody" value={values.body} disabled={disabled} rows={3} placeholder="The store opens here soon. Please check back shortly." onChange={(body) => onChange({ ...values, body })} />
+            <MarkdownEditor kind="text" name="closed page message" field={fieldProps(ids.body, errors["mode.body"], true)} dataField="modeBody" value={values.body} disabled={disabled} rows={3} placeholder="The store opens here soon. Please check back shortly." onChange={(body) => onChange({ ...values, body })} />
           </FormField>
         </div>
         <section aria-label="Closed page preview" data-testid="mode-preview" className="grid min-h-48 content-center justify-items-center gap-3 border border-border bg-background p-6 text-center">

@@ -18,6 +18,10 @@ import (
 // tick it is skipped quietly so the schedule does not fail every run.
 var errNotSetUp = errors.New("not set up yet")
 
+// errHeld marks a job that ran but was held by its outside service's answer (the store's send run stopping for the
+// day's share or a refused key). It is recorded as done with the reason, so the campaign news can read it (15f).
+var errHeld = errors.New("held")
+
 // loadVaultMasterKey reads the Vault master key for a job that reads the Vault (the jobs loader leaves it out). Only the
 // master key matters: a missing store secrets key is not these jobs' problem. Not set: errNotSetUp; set but unreadable:
 // the reason.
@@ -84,6 +88,8 @@ func runTick(ctx context.Context, now time.Time, entries []tickEntry, registry m
 		case err == nil:
 		case errors.Is(err, errNotSetUp):
 			slog.InfoContext(ctx, "Job skipped, its settings are not there yet", "job_name", e.name, "reason", err.Error())
+		case errors.Is(err, errHeld):
+			// Already logged by the job; not a failure.
 		default:
 			failed = append(failed, e.name)
 			slog.ErrorContext(ctx, "job failed", "job_name", e.name, "error", err)
