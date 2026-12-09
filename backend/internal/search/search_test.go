@@ -105,3 +105,20 @@ func TestMergeProducts(t *testing.T) {
 		t.Errorf("a scanned barcode's product is not first: %+v", got)
 	}
 }
+
+func TestCodeGives(t *testing.T) {
+	for _, c := range []struct {
+		kind, appliesTo string
+		value           int64
+		want            string
+	}{
+		{"percent", "all", 1000, "10% off"},
+		{"flat", "chosen", 20000, "₹200 off"},
+		// A saving on each product keeps the first product's kind and value; the search bar never shows them as the code's.
+		{"flat", "each", 30000, "Its own saving on each product"},
+	} {
+		if got := codeGives(c.kind, c.appliesTo, c.value); got != c.want {
+			t.Errorf("codeGives(%q, %q, %d) = %q, want %q", c.kind, c.appliesTo, c.value, got, c.want)
+		}
+	}
+}

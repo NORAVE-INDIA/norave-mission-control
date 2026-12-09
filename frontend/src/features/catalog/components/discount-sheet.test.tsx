@@ -70,6 +70,8 @@ describe("a new redeem code, one question at a time", () => {
     await next(user, "Ready to make it?");
     expect(screen.getByText("Only Riya Sharma, signed in as riya@example.com")).toBeInTheDocument();
     expect(screen.queryByText("Anyone")).not.toBeInTheDocument();
+    // Her own uses are the code's limit, so the last look has no "Uses in all" row whose Change leads nowhere.
+    expect(screen.queryByText("Uses in all")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Make code" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "POST" && c.url.endsWith("/v1/discounts"))).toBe(true));
     const body = JSON.parse(String(calls.find((c) => c.init.method === "POST" && c.url.endsWith("/v1/discounts"))?.init.body));

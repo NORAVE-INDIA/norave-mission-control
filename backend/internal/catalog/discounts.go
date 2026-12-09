@@ -211,10 +211,16 @@ func cleanTargets(in DiscountInput, bad map[string]string) []CodeTarget {
 		} else {
 			seen[key] = true
 		}
-		if in.AppliesTo == "chosen" {
+		switch {
+		case in.AppliesTo == "chosen":
 			t.Kind, t.Value = "", 0
-		} else if why := savingProblem(t.Kind, t.Value); why != "" {
-			bad[f] = why
+		case t.VariantID != "":
+			// One saving per whole product, so a shopper never reads two savings for one piece.
+			bad[f] = "A saving is for the whole product. Choose the product, not one size."
+		default:
+			if why := savingProblem(t.Kind, t.Value); why != "" {
+				bad[f] = why
+			}
 		}
 		out[i] = t
 	}

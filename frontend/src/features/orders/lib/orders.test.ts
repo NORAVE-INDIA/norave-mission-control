@@ -31,6 +31,8 @@ describe("order words", () => {
   it("says how each order email went", () => {
     expect(emailText("cancelled", "sent")).toBe("Cancelled and refunded email sent");
     expect(emailText("paid", "not_set_up")).toBe("Order confirmed email not sent, email is not set up on the store");
+    expect(emailText("return_asked", "sent")).toBe("Return or exchange received email sent");
+    expect(emailText("ticket_reply", "failed")).toBe("Help reply email could not be sent");
     expect(emailText("unfilled", "failed")).toBe("Could not be filled email could not be sent");
   });
 });

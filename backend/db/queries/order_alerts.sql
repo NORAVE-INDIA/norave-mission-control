@@ -4,7 +4,11 @@
 -- Paid orders not alerted yet, from the last two hours only: the first run emails nothing older, and a run that
 -- failed is tried again by the next ones. Oldest first.
 SELECT o.id::text AS id, o.number, o.is_test, o.total_paise, o.paid_at,
-       COALESCE((SELECT max(l.dispatch_by) FROM commerce.order_lines l WHERE l.order_id = o.id)::text, '')::text AS leave_by
+       COALESCE((SELECT max(l.dispatch_by) FROM commerce.order_lines l WHERE l.order_id = o.id)::text, '')::text AS leave_by,
+       o.subtotal_paise, o.shipping_paise, o.discount_paise, COALESCE(o.code, '')::text AS code,
+       COALESCE(o.ship_name, '')::text AS ship_name, COALESCE(o.ship_city, '')::text AS ship_city,
+       COALESCE((SELECT p.method FROM commerce.payments p WHERE p.order_id = o.id AND p.status = 'captured'
+                 ORDER BY p.created_at DESC, p.id DESC LIMIT 1), '')::text AS pay_method
 FROM commerce.orders o
 WHERE o.paid_at >= now() - interval '2 hours'
   AND NOT EXISTS (SELECT 1 FROM ops.order_alerts a WHERE a.order_id = o.id)
@@ -12,7 +16,14 @@ ORDER BY o.paid_at, o.id
 LIMIT 50;
 
 -- name: OrderAlertLines :many
-SELECT l.product_name, l.size, l.colour, l.quantity FROM commerce.order_lines l
+-- Each piece with its price, its batch when it is a pre-order, and the product's main photo as the store shows it.
+SELECT l.product_name, l.size, l.colour, l.quantity, l.line_total_paise,
+       COALESCE(b.number, 0)::int AS batch_number, COALESCE(l.piece_nos, '{}')::int[] AS piece_nos,
+       COALESCE((SELECT a.variants FROM catalog.product_images pi JOIN catalog.media_assets a ON a.id = pi.asset_id
+         WHERE pi.product_id = v.product_id AND pi.position = 0 AND a.status = 'ready' AND a.deleted_at IS NULL LIMIT 1), '[]'::jsonb)::jsonb AS image_variants
+FROM commerce.order_lines l
+LEFT JOIN catalog.batches b ON b.id = l.batch_id
+LEFT JOIN catalog.variants v ON v.id = l.variant_id
 WHERE l.order_id = sqlc.arg(order_id)::uuid
 ORDER BY l.created_at, l.id;
 

@@ -37,6 +37,8 @@ SELECT b.id, t.product_id, t.variant_id
   JOIN catalog.discount_code_targets t ON t.code_id = c.id;
 GRANT SELECT ON catalog_public.discount_code_targets_v1 TO store_api, mc_api, backup_reader;
 
+-- A code with a saving on each product goes back to covering its chosen products with its own (the first) saving.
+UPDATE catalog.discount_codes SET applies_to = 'chosen' WHERE applies_to = 'each';
 ALTER TABLE catalog.discount_code_targets DROP CONSTRAINT discount_code_targets_saving, DROP COLUMN value, DROP COLUMN kind;
 ALTER TABLE catalog.discount_codes DROP CONSTRAINT discount_codes_applies_to_check;
 ALTER TABLE catalog.discount_codes ADD CONSTRAINT discount_codes_applies_to_check CHECK (applies_to IN ('all', 'chosen'));

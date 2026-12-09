@@ -83,7 +83,8 @@ export const discountKeys = {
   all: ["catalog", "discounts"] as const,
   list: () => [...discountKeys.all, "list"] as const,
   detail: (id: string) => [...discountKeys.all, "detail", id] as const,
-  pickable: (q: string) => [...discountKeys.all, "pickable", q] as const,
+  pickables: () => [...discountKeys.all, "pickable"] as const,
+  pickable: (q: string) => [...discountKeys.pickables(), q] as const,
   shoppers: (q: string) => [...discountKeys.all, "shoppers", q] as const,
 };
 

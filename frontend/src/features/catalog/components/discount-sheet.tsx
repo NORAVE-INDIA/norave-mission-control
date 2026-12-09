@@ -19,10 +19,11 @@ import { type DiscountCode, useDownloadBatchCodes, useSaveDiscountCode, useSetDi
 import { NewsPart } from "@/features/news/components/news-bits";
 import { formatPaise } from "@/lib/money";
 
-import { codeState, codeUses, exampleLine, savingWords } from "../lib/discount";
+import { codeState, codeUses, exampleLine } from "../lib/discount";
 import { type Draft, MAX, codeText, draftBody, draftOf, shown, whole } from "../lib/discount-draft";
 import { NewCodeQuestions } from "./new-code-questions";
 import { PickSizesDialog } from "./pick-sizes-dialog";
+import { SavingsList } from "./savings-list";
 import { ShopperField } from "./shopper-choices";
 
 const KINDS = [
@@ -164,14 +165,8 @@ function CodeForm({ code, open, onOpenChange, editable, onSaved }: Props) {
           // A saving per product is set on the product board, where every product and its new price are in view.
           <div className="grid gap-2">
             <p className="text-sm font-medium text-foreground">Its own saving on each product</p>
-            <ul className="grid border-t border-border" aria-label="Savings on the code">
-              {draft.targets.map((t) => (
-                <li key={`${t.product_id}:${t.variant_id}`} className="flex min-h-11 items-center justify-between gap-3 border-b border-border text-sm sm:min-h-9">
-                  <span>{t.product_name || "A product"}{t.variant_id ? `, ${t.variant_label}` : ""}</span>
-                  <span className="text-muted-foreground">{savingWords(t)}</span>
-                </li>
-              ))}
-            </ul>
+            {fields.targets ? <p role="alert" className="text-xs text-danger">{fields.targets}</p> : null}
+            <SavingsList targets={draft.targets} label="Savings on the code" errors={fields} />
             {editable && code ? (
               <Link href={`/discounts/by-product?code=${code.id}`} className={buttonVariants({ variant: "outline", className: "h-11 w-fit gap-2 px-4 sm:h-9" })}>
                 <LayoutGrid aria-hidden strokeWidth={1.5} />
