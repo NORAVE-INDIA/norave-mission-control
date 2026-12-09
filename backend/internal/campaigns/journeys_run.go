@@ -21,7 +21,9 @@ import (
 // journeyNS makes a journey email's id from its journey and its batch or order.
 var journeyNS = uuid.MustParse("6f8d2a4c-15f0-4b1e-9c3a-7e5b0d2f1a90")
 
-func journeyEmailID(kind, ref string) string { return uuid.NewSHA1(journeyNS, []byte(kind+":"+ref)).String() }
+func journeyEmailID(kind, ref string) string {
+	return uuid.NewSHA1(journeyNS, []byte(kind+":"+ref)).String()
+}
 
 // RunJourneys is the worker's tick job campaign_journeys. A journey that fails is tried again next tick; the others
 // still run.
@@ -63,7 +65,7 @@ func RunJourneys(ctx context.Context, d auth.DB, post StorePost) error {
 
 // handJourney hands one journey email to the store and keeps it; nobody to send to keeps it without a call, so the
 // moment is not looked at again.
-func (s *Service) handJourney(ctx context.Context, d journeyDef, r dbq.ContentJourney, ref string, customer *string, words EmailInput, listID string, people []string) error {
+func (s *Service) handJourney(ctx context.Context, d journeyDef, ref string, customer *string, words EmailInput, listID string, people []string) error {
 	id := journeyEmailID(d.Kind, ref)
 	if len(people) > 0 {
 		e := storeEmail{ID: id, CampaignID: d.CampaignID, Channel: d.Channel, Subject: words.Subject, Body: words.Body,
@@ -94,6 +96,7 @@ func (s *Service) runBatches(ctx context.Context, d journeyDef, r dbq.ContentJou
 	}
 	words := wordsOf(d, r)
 	var failed error
+	var all []dbq.PeopleBatchExportRow // the Every new batch list, read once a run when a batch needs it
 	for _, b := range due {
 		listed, err := s.q.PeopleListExport(ctx, dbq.PeopleListExportParams{Kind: "product", ID: b.ProductID})
 		if err != nil {
@@ -106,10 +109,11 @@ func (s *Service) runBatches(ctx context.Context, d journeyDef, r dbq.ContentJou
 				people = append(people, p.ID)
 			}
 		} else {
-			all, err := s.q.PeopleBatchExport(ctx)
-			if err != nil {
-				failed = errors.Join(failed, err)
-				continue
+			if all == nil {
+				if all, err = s.q.PeopleBatchExport(ctx); err != nil {
+					failed = errors.Join(failed, err)
+					continue
+				}
 			}
 			skip := map[string]bool{}
 			if backOn {
@@ -124,7 +128,7 @@ func (s *Service) runBatches(ctx context.Context, d journeyDef, r dbq.ContentJou
 			}
 		}
 		filled := d.fill(words, b.ProductName, batchLabel(b.Number), b.ProductSlug)
-		if err := s.handJourney(ctx, d, r, b.ID, nil, filled, b.ProductID, people); err != nil {
+		if err := s.handJourney(ctx, d, b.ID, nil, filled, b.ProductID, people); err != nil {
 			failed = errors.Join(failed, err)
 			continue
 		}
@@ -148,7 +152,7 @@ func (s *Service) runCheckouts(ctx context.Context, d journeyDef, r dbq.ContentJ
 	var failed error
 	for _, o := range due {
 		who := o.CustomerID
-		failed = errors.Join(failed, s.handJourney(ctx, d, r, o.OrderID, &who, words, "", []string{who}))
+		failed = errors.Join(failed, s.handJourney(ctx, d, o.OrderID, &who, words, "", []string{who}))
 	}
 	return failed
 }
@@ -163,7 +167,7 @@ func (s *Service) runWinBacks(ctx context.Context, d journeyDef, r dbq.ContentJo
 	var failed error
 	for _, w := range due {
 		who := w.CustomerID
-		failed = errors.Join(failed, s.handJourney(ctx, d, r, w.OrderID, &who, words, "", []string{who}))
+		failed = errors.Join(failed, s.handJourney(ctx, d, w.OrderID, &who, words, "", []string{who}))
 	}
 	return failed
 }

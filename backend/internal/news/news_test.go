@@ -98,12 +98,12 @@ func status(err error) int {
 // Each role gets the BD-3 kinds of the screens it may open, and nothing it cannot act on or see.
 func TestEveryRoleGetsItsKinds(t *testing.T) {
 	want := map[string][]string{
-		auth.RoleOperations: {"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "list_joins", "po_late", "task_assigned", "campaign_live", "campaign_email_sent"},
+		auth.RoleOperations: {"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "list_joins", "po_late", "task_assigned", "campaign_live", "campaign_email_sent", "campaigns_held"},
 		auth.RoleFinance:    {"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "amazon_difference", "gst_due", "settlement_mismatch", "po_late", "bis_expiry", "task_assigned"},
-		auth.RoleEditor:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "task_assigned", "share_opened", "campaign_live", "campaign_email_sent"},
-		auth.RoleViewer:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "task_assigned", "campaign_live", "campaign_email_sent"},
+		auth.RoleEditor:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "task_assigned", "share_opened", "campaign_live", "campaign_email_sent", "campaigns_held"},
+		auth.RoleViewer:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "task_assigned", "campaign_live", "campaign_email_sent", "campaigns_held"},
 	}
-	bd3 := []string{"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "store_call_failed", "amazon_difference", "list_joins", "gst_due", "sign_in_locked", "people_forgotten", "code_nearly_used", "creator_code_used", "settlement_mismatch", "po_late", "bis_expiry", "task_assigned", "job_failed", "job_failed_quiet", "scheduler_stopped", "share_opened", "app_connected", "app_blocked", "campaign_live", "campaign_email_sent"}
+	bd3 := []string{"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "store_call_failed", "amazon_difference", "list_joins", "gst_due", "sign_in_locked", "people_forgotten", "code_nearly_used", "creator_code_used", "settlement_mismatch", "po_late", "bis_expiry", "task_assigned", "job_failed", "job_failed_quiet", "scheduler_stopped", "share_opened", "app_connected", "app_blocked", "campaign_live", "campaign_email_sent", "campaigns_held", "campaigns_stopped"}
 	for role, kindsWanted := range want {
 		for _, name := range bd3 {
 			_, err := kindFor(name, role, false)
@@ -142,6 +142,10 @@ func TestEveryRoleGetsItsKinds(t *testing.T) {
 	// A shared link opened is for the people who make links: owners, admins and editors (Phase 17c).
 	if _, err := kindFor("share_opened", auth.RoleAdmin, false); err != nil {
 		t.Errorf("admin cannot get share_opened: %v", err)
+	}
+	// Campaign emails stopped (a refused key) is for the people who send them: owners and admins (15f).
+	if _, err := kindFor("campaigns_stopped", auth.RoleAdmin, false); err != nil {
+		t.Errorf("admin cannot get campaigns_stopped: %v", err)
 	}
 	// A customer asked to be forgotten is for owners and admins only (Phase 6c): operations sees People, not this.
 	if _, err := kindFor("people_forgotten", auth.RoleAdmin, false); err != nil {

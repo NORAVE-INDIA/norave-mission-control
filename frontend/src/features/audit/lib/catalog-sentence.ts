@@ -110,6 +110,8 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "campaign.email_stopped", label: "Campaign email stopped" },
   { value: "campaign.calendar_link_made", label: "Campaign calendar link made" },
   { value: "campaign.calendar_link_removed", label: "Campaign calendar link turned off" },
+  { value: "campaign.journey_switched", label: "Journey switched on or off" },
+  { value: "campaign.journey_saved", label: "Journey email or wait changed" },
   { value: "look.created", label: "Look added" },
   { value: "look.updated", label: "Look changed" },
   { value: "look.reordered", label: "Looks reordered" },
@@ -455,6 +457,16 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       return (item.before as { on?: boolean } | null)?.on ? "Made a new campaign calendar link, the old one stopped" : "Made a campaign calendar link for their own calendar";
     case "campaign.calendar_link_removed":
       return "Turned off their campaign calendar link";
+    case "campaign.journey_switched":
+      return `${(item.after as { on?: boolean } | null)?.on ? "Switched on" : "Switched off"} the journey ${campaignName(item)}`;
+    case "campaign.journey_saved": {
+      const b = item.before as { wait_hours?: number; subject?: string; body?: string; button_label?: string } | null;
+      const a = item.after as { wait_hours?: number; subject?: string; body?: string; button_label?: string } | null;
+      const wordsChanged = a?.subject !== b?.subject || a?.body !== b?.body || a?.button_label !== b?.button_label;
+      const waitChanged = a?.wait_hours !== b?.wait_hours;
+      if (waitChanged && !wordsChanged) return `Changed how long the journey ${campaignName(item)} waits`;
+      return `Changed the email of the journey ${campaignName(item)}${waitChanged ? " and how long it waits" : ""}`;
+    }
     case "size_chart.created":
       return `Added the size chart ${chartName(item)}`;
     case "size_chart.updated":
