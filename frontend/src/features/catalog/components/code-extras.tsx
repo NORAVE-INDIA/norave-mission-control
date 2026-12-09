@@ -79,6 +79,8 @@ type Props = {
   onRemove: (e: Extra) => void;
   /** A name heard in what the code is for, to start the shopper search with. */
   heard?: string;
+  /** Extras an earlier answer already settled (who the code is for), left off the list. */
+  hide?: readonly Extra[];
 };
 
 /**
@@ -86,7 +88,7 @@ type Props = {
  * and its line then says the value. Typed answers, dates and words close with Done or Enter. A set extra opens again
  * to change it, with Not needed to take it off.
  */
-export function CodeExtras({ label, draft, batch, extras, fields, onSet, onRemove, heard = "" }: Props) {
+export function CodeExtras({ label, draft, batch, extras, fields, onSet, onRemove, heard = "", hide = [] }: Props) {
   const [open, setOpen] = useState<Extra | null>(null);
   const reduce = useReducedMotion();
   const base = useId();
@@ -97,7 +99,7 @@ export function CodeExtras({ label, draft, batch, extras, fields, onSet, onRemov
   };
   return (
     <div role="group" aria-label={label} data-answers className="grid gap-2">
-      {EXTRAS.filter((x) => !(batch && x.batch === false)).map((x) => {
+      {EXTRAS.filter((x) => !(batch && x.batch === false) && !hide.includes(x.value)).map((x) => {
         const on = extras.includes(x.value);
         const answer = { ...x, hint: on ? said(x.value, draft) : x.value === "person" && heard ? `Find ${heard} among your shoppers and keep the code for them alone.` : x.hint };
         const error = fields[FIELD[x.value]];

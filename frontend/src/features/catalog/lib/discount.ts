@@ -1,13 +1,24 @@
 import { formatDateIst } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 
-import type { DiscountCode } from "../api/discounts";
+import type { CodeTarget, DiscountCode } from "../api/discounts";
 
 type CodeBits = Pick<DiscountCode, "kind" | "value">;
 
-/** "15% off" or "₹200 off". */
-export function codeGives(c: CodeBits): string {
+/** "15% off" or "₹200 off"; a code with its own saving on each product says so. */
+export function codeGives(c: CodeBits & Partial<Pick<DiscountCode, "applies_to">>): string {
+  if (c.applies_to === "each") return "Its own saving on each";
   return c.kind === "percent" ? `${c.value}% off` : `${formatPaise(c.value * 100)} off`;
+}
+
+/** One product's own saving: "10% off" or "₹300 off each piece". */
+export function savingWords(t: Pick<CodeTarget, "kind" | "value">): string {
+  return t.kind === "percent" ? `${t.value ?? 0}% off` : `${formatPaise((t.value ?? 0) * 100)} off each piece`;
+}
+
+/** What one piece costs with its own saving: whole rupees off, never below ₹1, as the store works it out. */
+export function priceWithSaving(t: Pick<CodeTarget, "kind" | "value">, pricePaise: number): number {
+  return priceWithCode({ kind: t.kind ?? "percent", value: t.value ?? 0 }, pricePaise);
 }
 
 /** Who a code is kept for, in words: "" for everyone. A role that may not see People reads only that it is kept. */
@@ -19,9 +30,10 @@ export function codeFor(c: Pick<DiscountCode, "for_person">): string {
   return `Only for ${p.name || p.email}`;
 }
 
-/** "Every product" or "3 products and sizes". */
+/** "Every product", "3 products and sizes", or "4 products" for a code with its own saving on each. */
 export function codeCovers(c: Pick<DiscountCode, "applies_to" | "target_count">): string {
   if (c.applies_to === "all") return "Every product";
+  if (c.applies_to === "each") return c.target_count === 1 ? "1 product" : `${c.target_count} products`;
   return c.target_count === 1 ? "1 product or size" : `${c.target_count} products and sizes`;
 }
 

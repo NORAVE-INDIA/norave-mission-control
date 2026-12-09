@@ -256,6 +256,10 @@ func discountWords(d map[string]any) string {
 		t, _ := d["targets"].([]any)
 		what = fmt.Sprintf("%d chosen products and sizes", len(t))
 	}
+	if d["applies_to"] == "each" {
+		t, _ := d["targets"].([]any)
+		off, what = "its own saving on each of", eachWords(t)
+	}
 	code, _ := d["code"].(string)
 	words := strings.ToUpper(strings.TrimSpace(code)) + ", " + off + " " + what
 	if id, _ := d["for_customer_id"].(string); id != "" {
@@ -264,12 +268,31 @@ func discountWords(d map[string]any) string {
 	return words
 }
 
+// eachWords names each product of a code with its own saving: "2 products: Hat ₹300 off each piece, Belt 10% off".
+func eachWords(targets []any) string {
+	parts := make([]string, 0, len(targets))
+	for _, raw := range targets {
+		t, _ := raw.(map[string]any)
+		v, _ := t["value"].(float64)
+		name, _ := t["product_name"].(string)
+		if name == "" {
+			name = "a product"
+		}
+		off := fmt.Sprintf("%d%% off", int(v))
+		if t["kind"] == "flat" {
+			off = rupees(int64(v)*100) + " off each piece"
+		}
+		parts = append(parts, name+" "+off)
+	}
+	return fmt.Sprintf("%d products: %s", len(targets), strings.Join(parts, ", "))
+}
+
 var saveDiscountCard = Card{
 	Name: "save_discount", Title: "Make or change a discount code", Part: "Catalog", Kind: Confirm, Perm: auth.PermPriceChange,
-	Does:    "Makes a new redeem code, or changes one: percent or rupees off, every product or chosen ones, minimum order, uses, dates, first order only, or kept for one shopper.",
+	Does:    "Makes a new redeem code, or changes one: percent or rupees off, every product or chosen ones or its own saving on each product, minimum order, uses, dates, first order only, or kept for one shopper.",
 	When:    "For a change, read the code with get_discounts id first and send it back whole with its version and the change made. set_discount_active switches a code on or off.",
 	Returns: "the code as saved.",
-	Rules:   "discount takes the fields get_discounts returns: code, kind (percent or flat, flat in whole rupees), value, applies_to (all or chosen), targets, min_order_rupees, max_uses, max_per_person, starts_at, ends_at, first_order_only, creator, note, version, and for_customer_id: a shopper's id from get_discounts shoppers_for keeps a single code for them alone (the store takes it only from their account), empty gives it to everyone, left out keeps it as it is. The shopper gets an email the first time a code is kept for them while it is on; the answer's emailed_to or email_problem says whether it went, so tell the person. A code a campaign carries is never kept for one shopper, nor is a batch.",
+	Rules:   "discount takes the fields get_discounts returns: code, kind (percent or flat, flat in whole rupees), value, applies_to (all, chosen, or each: every target with its own kind and value, flat being rupees off each piece), targets, min_order_rupees, max_uses, max_per_person, starts_at, ends_at, first_order_only, creator, note, version, and for_customer_id: a shopper's id from get_discounts shoppers_for keeps a single code for them alone (the store takes it only from their account), empty gives it to everyone, left out keeps it as it is. The shopper gets an email the first time a code is kept for them while it is on; the answer's emailed_to or email_problem says whether it went, so tell the person. A code a campaign carries is never kept for one shopper, nor is a batch.",
 	Next:    "Say the code and when shoppers can use it.",
 	Screen:  "Discounts, New code, or open the code and Save.",
 	Input: object([]string{"discount"}, map[string]any{

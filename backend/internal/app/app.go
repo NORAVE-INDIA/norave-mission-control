@@ -87,6 +87,8 @@ type Params struct {
 	// AmazonLister and AmazonCreds replace the Selling Partner API reader and the saved keys (tests only).
 	AmazonLister func(amazon.Credentials) amazon.Lister
 	AmazonCreds  func(context.Context) (amazon.Credentials, error)
+	// Shiprocket replaces the saved Shiprocket API user with a fake one for orders (tests only).
+	Shiprocket orders.ShiprocketNow
 	// LeadsSearcher and LeadsKey replace the Google Places client and the saved key (tests only).
 	LeadsSearcher func(key string) leads.Searcher
 	LeadsKey      func(context.Context) (string, error)
@@ -398,10 +400,13 @@ func Wire(deps *httpapi.Deps, p Params) {
 		people.Routes(r, people.NewService(p.Pool, p.Now), stepUp)
 		ordersSvc := orders.NewService(p.Pool).WithInvoices(invoiceSvc).WithOutbox(dispatcher)
 		// Shiprocket (Phase 5a): the API user from Integrations, the stand-in on a local run when SHIPROCKET_BASE is set.
-		if cfg.VaultConfigured() {
+		switch {
+		case p.Shiprocket != nil:
+			ordersSvc.WithShiprocket(p.Shiprocket, false)
+		case cfg.VaultConfigured():
 			ordersSvc.WithShiprocket(func(ctx context.Context) (*shiprocket.Client, error) {
 				return integrations.ShiprocketNow(ctx, p.Pool, cfg.VaultMasterKey, cfg.DevShiprocketBase)
-			})
+			}, cfg.Env == config.EnvProduction)
 		}
 		// Packing photos (13b-3b) go to the private bucket beside the printed invoices.
 		if p.Media != nil {

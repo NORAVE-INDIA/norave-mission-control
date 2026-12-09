@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Boxes, Check, IndianRupee, ListChecks, Pencil, Percent, Sparkles, Ticket, Tickets, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Boxes, Check, IndianRupee, ListChecks, Pencil, Percent, Sparkles, Tickets, UserCheck, Users, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRef, useState } from "react";
 
@@ -12,27 +12,31 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
 import { duration, ease } from "@/lib/motion";
 
-import { type DiscountCode, useCodeIdeas, useSaveDiscountCode } from "../api/discounts";
+import { type CodePerson, type DiscountCode, useCodeIdeas, useSaveDiscountCode } from "../api/discounts";
 import { codeGives, exampleLine } from "../lib/discount";
 import { BLANK, type Draft, MAX, codeText, draftBody, rupees } from "../lib/discount-draft";
 import { CodeExtras, type Extra, OFF } from "./code-extras";
 import { CodeIdeaPicks, StoryQuestion } from "./code-ideas";
 import { PickSizesDialog } from "./pick-sizes-dialog";
+import { ShopperChoices } from "./shopper-choices";
 
 /**
- * The eight questions, always the same: after the first three, what the code is for, so the AI can suggest codes
- * (owner, 9 Dec 2026); the extras open under their own rows on "Anything else?".
+ * The eight questions, always the same: who it is for first, so the rest follow from it (owner, 9 Dec 2026: "that
+ * step should be in the first steps"), then what it gives, what it is for (so the AI can suggest codes), the code,
+ * what it covers, and the extras, each opening under its own row on "Anything else?".
  */
-type Step = "gives" | "amount" | "make" | "story" | "code" | "covers" | "extras" | "check";
-const STEPS: readonly Step[] = ["gives", "amount", "make", "story", "code", "covers", "extras", "check"];
+type Step = "who" | "gives" | "amount" | "story" | "code" | "covers" | "extras" | "check";
+const STEPS: readonly Step[] = ["who", "gives", "amount", "story", "code", "covers", "extras", "check"];
+type Who = "anyone" | "one" | "batch";
 
 const KINDS: readonly Answer<Draft["kind"]>[] = [
   { value: "percent", label: "Percent off", hint: "A share off each piece it covers, like 10% off.", icon: Percent },
   { value: "flat", label: "Amount off", hint: "A set number of rupees off the whole order, like ₹500 off.", icon: IndianRupee },
 ];
-const MAKES: readonly Answer<"one" | "batch">[] = [
-  { value: "one", label: "One code", hint: "The same code for everyone, like WELCOME10. Good for posts and stories.", icon: Ticket },
-  { value: "batch", label: "A batch of codes", hint: "Many codes that work once each, to give one to each person.", icon: Tickets },
+const WHOS: readonly Answer<Who>[] = [
+  { value: "anyone", label: "Anyone", hint: "One code everyone can use, like WELCOME10. Good for posts and stories.", icon: Users },
+  { value: "one", label: "One shopper", hint: "Only the shopper you choose can use it, signed in to their account. We email them the code.", icon: UserCheck },
+  { value: "batch", label: "Many people, one code each", hint: "Many codes that work once each, to give one to each person.", icon: Tickets },
 ];
 const COVERS: readonly Answer<Draft["applies_to"]>[] = [
   { value: "all", label: "Every product", hint: "Works on anything in the bag.", icon: Boxes },
@@ -52,6 +56,7 @@ type Props = { open: boolean; onOpenChange: (open: boolean) => void; onSaved?: (
  */
 export function NewCodeQuestions({ open, onOpenChange, onSaved }: Props) {
   const [draft, setDraft] = useState<Draft>(BLANK);
+  const [who, setWho] = useState<Who>("anyone");
   const [extras, setExtras] = useState<Extra[]>([]);
   // What was typed in each "Type your own" box; empty while a quick pick is used.
   const [own, setOwn] = useState<Record<string, string>>({});
@@ -97,9 +102,9 @@ export function NewCodeQuestions({ open, onOpenChange, onSaved }: Props) {
   };
 
   const answered: Record<Step, boolean> = {
+    who: who === "anyone" || (who === "one" && draft.for_person !== null) || (who === "batch" && (draft.batch_size ?? 0) > 0),
     gives: true,
     amount: draft.value > 0,
-    make: !batch || (draft.batch_size ?? 0) > 0,
     story: story.trim() !== "",
     code: draft.code.trim() !== "",
     covers: draft.applies_to === "all" || draft.targets.length > 0,
@@ -149,9 +154,45 @@ export function NewCodeQuestions({ open, onOpenChange, onSaved }: Props) {
     go(at + 1);
   };
 
-  const q = question(step, draft, batch, Boolean(ideas.data?.ideas.length) || ideas.isPending);
+  // Who it is for decides the rest: a batch has no limit in all and is never kept for one shopper; a code for one
+  // shopper is theirs alone, so a limit in all says nothing more than the uses for each person.
+  const pickWho = (w: Who) => {
+    if (w === who) return;
+    setWho(w);
+    setExtras((list) => list.filter((x) => x !== "person" && !(w !== "anyone" && x === "uses")));
+    picked("make", w === "batch" ? { batch_size: 50, max_uses: 1, for_person: null } : { batch_size: null, max_uses: null, for_person: null });
+  };
+  const pickPerson = (p: CodePerson) => {
+    set({ for_person: p });
+    // What the code is for starts with their first name, so the AI's ideas use it.
+    const first = (p.name || "").trim().split(/\s+/)[0];
+    if (first && !story.trim()) setStory(`A code for ${first}`);
+  };
+
+  const q = question(step, draft, who, Boolean(ideas.data?.ideas.length) || ideas.isPending);
   const bodyOf = (s: Step): React.ReactNode => {
     switch (s) {
+      case "who":
+        return (
+          <div className="grid gap-5">
+            <Answers label={q.title} answers={WHOS} picked={[who]} onPick={pickWho} />
+            {who === "one" ? (
+              <div className="grid gap-2">
+                <p className="text-sm text-foreground">Which shopper?</p>
+                <ShopperChoices first="" chosen={draft.for_person} onPick={pickPerson} />
+                {fields.for_customer_id ? <p role="alert" className="text-xs text-danger">{fields.for_customer_id}</p> : null}
+              </div>
+            ) : null}
+            {who === "batch" ? (
+              <div className="grid gap-2">
+                <p className="text-sm text-foreground">How many codes?</p>
+                <NumberQuestion label="How many codes" picks={[25, 50, 100]} icon={Tickets} word={(n) => `${n} codes`} value={draft.batch_size} own={own.make ?? ""}
+                  onPick={(n) => picked("make", { batch_size: n })} max={MAX.batch} onOwn={(n) => typed("make", n, { batch_size: n })} error={fields.batch_size} />
+                <p className="text-xs text-muted-foreground">Up to 500 at a time. Each code works once.</p>
+              </div>
+            ) : null}
+          </div>
+        );
       case "gives":
         return <Answers label={q.title} answers={KINDS} picked={[draft.kind]} onPick={(k) => k !== draft.kind && picked("amount", { kind: k, value: k === "percent" ? 10 : 500 })} />;
       case "amount":
@@ -161,25 +202,6 @@ export function NewCodeQuestions({ open, onOpenChange, onSaved }: Props) {
         ) : (
           <NumberQuestion label={q.title} picks={[200, 500, 1000]} icon={IndianRupee} word={(n) => `${rupees(n)} off`} hint={example} value={draft.value} own={own.amount ?? ""}
             onPick={(n) => picked("amount", { value: n })} max={MAX.flat} onOwn={(n) => typed("amount", n, { value: n })} before="₹" error={fields.value} />
-        );
-      case "make":
-        return (
-          <div className="grid gap-5">
-            <Answers label={q.title} answers={MAKES} picked={[batch ? "batch" : "one"]}
-              onPick={(v) => {
-                // A batch has no limit in all and is never kept for one shopper: those extras go.
-                setExtras((list) => (v === "batch" ? list.filter((x) => x !== "uses" && x !== "person") : list));
-                picked("make", v === "batch" ? { batch_size: 50, max_uses: 1, for_person: null } : { batch_size: null, max_uses: null });
-              }} />
-            {batch ? (
-              <div className="grid gap-2">
-                <p className="text-sm text-foreground">How many codes?</p>
-                <NumberQuestion label="How many codes" picks={[25, 50, 100]} icon={Tickets} word={(n) => `${n} codes`} value={draft.batch_size} own={own.make ?? ""}
-                  onPick={(n) => picked("make", { batch_size: n })} max={MAX.batch} onOwn={(n) => typed("make", n, { batch_size: n })} error={fields.batch_size} />
-                <p className="text-xs text-muted-foreground">Up to 500 at a time. Each code works once.</p>
-              </div>
-            ) : null}
-          </div>
         );
       case "story":
         return (
@@ -234,7 +256,10 @@ export function NewCodeQuestions({ open, onOpenChange, onSaved }: Props) {
           </div>
         );
       case "extras":
-        return <CodeExtras label={q.title} draft={draft} batch={batch} extras={extras} fields={fields} onSet={setExtra} onRemove={removeExtra} heard={ideas.data?.name ?? ""} />;
+        return (
+          <CodeExtras label={q.title} draft={draft} batch={batch} extras={extras} fields={fields} onSet={setExtra} onRemove={removeExtra} heard={ideas.data?.name ?? ""}
+            hide={who === "one" ? ["person", "uses"] : ["person"]} />
+        );
       case "check":
         return <Review draft={draft} batch={batch} fields={fields} example={example(draft.value)} onChange={(s) => go(STEPS.indexOf(s))} />;
     }
@@ -327,16 +352,21 @@ export function NewCodeQuestions({ open, onOpenChange, onSaved }: Props) {
 }
 
 /** Each question's words: what is asked, a line on how to answer, and what is still missing when Next waits. */
-function question(step: Step, draft: Draft, batch: boolean, ideas: boolean): { title: string; help: string; need: string } {
+function question(step: Step, draft: Draft, who: Who, ideas: boolean): { title: string; help: string; need: string } {
+  const batch = who === "batch";
   switch (step) {
+    case "who":
+      return {
+        title: "Who is it for?",
+        help: "Everyone, one shopper, or many people with a code each. The next questions follow from this.",
+        need: who === "one" ? "Choose the shopper." : "Pick or type how many codes.",
+      };
     case "gives":
       return { title: "What should the code give?", help: "Pick how the saving works. You choose how much next.", need: "" };
     case "amount":
       return draft.kind === "percent"
         ? { title: "How much off?", help: "Pick one or type your own, from 1% to 100%. A piece never goes below ₹1.", need: "Pick or type how much." }
         : { title: "How many rupees off the order?", help: "Taken once off the whole bag, in whole rupees.", need: "Pick or type how much." };
-    case "make":
-      return { title: "One code, or a batch?", help: "A batch makes many codes, each working once, to hand out one by one.", need: "Pick or type how many codes." };
     case "story":
       return {
         title: "What is it for?",
@@ -375,14 +405,14 @@ function whoWords(draft: Draft): string {
 function Review({ draft, batch, fields, example, onChange }: ReviewProps) {
   const rows: { label: string; value: string; step: Step; error?: string }[] = [
     { label: "Gives", value: codeGives(draft), step: "amount", error: fields.value ?? fields.kind },
-    { label: batch ? "Codes" : "Code", value: batch ? `${draft.batch_size} codes like ${draft.code}-7KQ3MZP2, each used once` : draft.code, step: batch ? "make" : "code", error: fields.code ?? fields.batch_size },
+    { label: batch ? "Codes" : "Code", value: batch ? `${draft.batch_size} codes like ${draft.code}-7KQ3MZP2, each used once` : draft.code, step: batch ? "who" : "code", error: fields.code ?? fields.batch_size },
     { label: "Works on", value: draft.applies_to === "all" ? "Every product" : `${draft.targets.length} chosen`, step: "covers", error: fields.targets ?? fields.applies_to },
     { label: "Smallest bag", value: draft.min_order_rupees > 0 ? `${rupees(draft.min_order_rupees)} or more` : "Any bag", step: "extras", error: fields.min_order_rupees },
-    { label: "Uses in all", value: batch ? "Once for each code" : draft.max_uses === null ? "No limit" : `Up to ${draft.max_uses}`, step: batch ? "make" : "extras", error: fields.max_uses },
+    { label: "Uses in all", value: batch ? "Once for each code" : draft.max_uses === null ? "No limit" : `Up to ${draft.max_uses}`, step: batch ? "who" : "extras", error: fields.max_uses },
     { label: "Each person", value: draft.max_per_person === 1 ? "Once" : `Up to ${draft.max_per_person} times`, step: "extras", error: fields.max_per_person },
     { label: "Starts", value: draft.starts_at ? formatStamp(draft.starts_at) : "As soon as it is made", step: "extras" },
     { label: "Ends", value: draft.ends_at ? formatStamp(draft.ends_at) : "No end", step: "extras", error: fields.ends_at },
-    { label: "Who", value: whoWords(draft), step: "extras", error: fields.for_customer_id },
+    { label: "Who", value: whoWords(draft), step: "who", error: fields.for_customer_id },
     { label: "Creator", value: draft.creator.trim() || "The house", step: "extras", error: fields.creator },
     ...(draft.note.trim() ? [{ label: "Note", value: draft.note.trim(), step: "extras" as Step, error: fields.note }] : []),
   ];
