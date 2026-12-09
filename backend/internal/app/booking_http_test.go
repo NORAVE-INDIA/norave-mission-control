@@ -202,6 +202,25 @@ func TestBookShiprocketHTTP(t *testing.T) {
 		}
 	})
 
+	t.Run("the tracking number finds its order, in the list and the search bar, even for a viewer", func(t *testing.T) {
+		awb := owner.b.get("/v1/orders/" + id).str("tracking")
+		inList := false
+		for _, it := range viewer.b.get("/v1/orders?q=" + strings.ToLower(awb)).arr("items") {
+			inList = inList || it.(map[string]any)["id"] == id
+		}
+		inSearch := false
+		for _, g := range viewer.b.get("/v1/search?q=" + awb).json["groups"].([]any) {
+			if m := g.(map[string]any); m["kind"] == "orders" {
+				for _, h := range m["hits"].([]any) {
+					inSearch = inSearch || h.(map[string]any)["id"] == id
+				}
+			}
+		}
+		if awb == "" || !inList || !inSearch {
+			t.Errorf("tracking %q: in the list %v, in the search bar %v", awb, inList, inSearch)
+		}
+	})
+
 	t.Run("ask for the pickup again; a dispatched booking is neither booked again nor cancelled", func(t *testing.T) {
 		mustCode(t, "viewer asks", viewer.b.post(path+"pickup", map[string]any{}), 403, "")
 		mustCode(t, "ask again", ops.b.post(path+"pickup", map[string]any{}), 200, "")

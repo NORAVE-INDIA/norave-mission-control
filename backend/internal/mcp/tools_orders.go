@@ -72,12 +72,12 @@ var statusInput = map[string]any{"type": "string", "enum": slices.Sorted(maps.Ke
 var listOrdersCard = Card{
 	Name: "list_orders", Title: "List orders", Part: "Orders", Kind: Read, Perm: auth.PermOrdersView,
 	Does:    "Lists orders by tab (to pack, packed, shipped, on hold and more) or by a search, with how many each tab holds.",
-	When:    "q finds an order number, and with contact a shopper's name or email. Read one order with get_order.",
+	When:    "q finds an order number or tracking number, and with contact a shopper's name or email. Read one order with get_order.",
 	Returns: "a page of orders, newest first, and the counts per tab; shoppers' names and emails only with contact.",
 	Screen:  "Orders.",
 	Input: object(nil, map[string]any{
 		"status":  statusInput,
-		"q":       text("An order number, or with contact a shopper's name or email.", 100),
+		"q":       text("An order number or tracking number, or with contact a shopper's name or email.", 100),
 		"page":    map[string]any{"type": "integer", "minimum": 1, "description": "Which page, from 1."},
 		"size":    map[string]any{"type": "integer", "enum": []int{10, 20, 50, 100}, "description": "Orders per page."},
 		"contact": contactInput,
