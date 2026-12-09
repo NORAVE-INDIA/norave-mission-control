@@ -253,7 +253,7 @@ export function ReturnPart({ order, onDone }: { order: OrderDetail; onDone: Done
                 {r.pieces.map((p, i) => (
                   <p key={i} className="text-muted-foreground">
                     {pieceText(p)}
-                    {p.outcome ? ` ${outcomeText(p)}` : ""}
+                    {p.outcome ? `. ${outcomeText(p)}` : ""}
                   </p>
                 ))}
                 <ReturnPhotos order={order} request={r} />
