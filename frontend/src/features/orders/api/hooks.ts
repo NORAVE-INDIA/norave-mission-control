@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DownloadFormat } from "@/components/shared/download-menu";
 import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
-import { cancelledSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, trackingMatchSchema } from "./schemas";
+import { cancelledSchema, courierChoiceSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, trackingMatchSchema } from "./schemas";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -72,6 +72,29 @@ export function useOrderAction<B>(action: "hold" | "release" | "notes" | "keep" 
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: B }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/${action}`, body, doneSchema),
+    onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
+/** The couriers for a packed order (5a2), asked of Shiprocket each time the Book part opens; never retried on its own,
+ * so a Shiprocket that is down answers once with why. */
+export function useCourierChoice(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...orderKeys.detail(id), "couriers"] as const,
+    queryFn: ({ signal }) => apiGet(`/v1/orders/${encodeURIComponent(id)}/shiprocket/couriers`, courierChoiceSchema, signal, { timeoutMs: 30_000 }),
+    enabled,
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+/** Book with Shiprocket (5a2), ask for its pickup again, or cancel a booking the order did not leave with. Booking
+ * makes up to six calls to Shiprocket, so it may take longer than the usual 10 seconds. */
+export function useBookingStep<B>(step: "book" | "pickup" | "cancel") {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: B }) =>
+      apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/shiprocket/${step}`, body, movedSchema.or(doneSchema), { timeoutMs: 60_000 }),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }

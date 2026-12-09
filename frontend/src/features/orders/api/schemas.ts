@@ -161,6 +161,24 @@ export const orderDetailSchema = z.object({
     .object({ problems: z.array(z.string()), checked_at: z.string(), fine_by: z.string().default(""), fine_at: z.string().nullish().transform((v) => v ?? null) })
     .nullish()
     .transform((v) => v ?? null),
+  // The Shiprocket booking (5a2): courier and tracking once taken; the price only for people who see parcel charges,
+  // the label only for people who see the address. cancellable: a booking the order did not leave with.
+  booking: z
+    .object({
+      courier: z.string(),
+      tracking: z.string(),
+      rate_paise: z.number().nullish().transform((v) => v ?? null),
+      days: z.number().nullish().transform((v) => v ?? null),
+      pickup_on: z.string().nullish().transform((v) => v ?? null),
+      pickup_error: z.string().default(""),
+      label_url: z.string().default(""),
+      by: z.string(),
+      at: z.string(),
+      busy: z.boolean(),
+      cancellable: z.boolean(),
+    })
+    .nullish()
+    .transform((v) => v ?? null),
   notes: z.array(z.object({ body: z.string(), by: text, at: z.string() })).nullish().transform((v) => v ?? []),
   // The address form's states, sent only while the address can still be changed (13b-2b).
   states: z.array(z.object({ code: z.string(), name: z.string() })).nullish().transform((v) => v ?? []),
@@ -263,3 +281,13 @@ export type OrdersToday = z.infer<typeof todaySchema>;
 
 /** What hold, release and a note answer. */
 export const doneSchema = z.record(z.string(), z.boolean());
+
+/** The couriers that take a packed order's parcel (5a2), Shiprocket's pick by id, the wallet when it could be read, and
+ * why booking is refused here (a local run with the real Shiprocket). */
+export const courierChoiceSchema = z.object({
+  list: z.array(z.object({ id: z.number(), name: z.string(), days: z.number(), rating: z.number(), rate_paise: z.number() })).nullish().transform((v) => v ?? []),
+  recommended: z.number(),
+  wallet_paise: z.number().nullish().transform((v) => v ?? null),
+  refused: z.string().default(""),
+});
+export type CourierChoice = z.infer<typeof courierChoiceSchema>;

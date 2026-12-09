@@ -26,6 +26,7 @@ import { type BoxBody, type ShipBody, type TrackingBody, useOrderStep } from "..
 import type { Line, OrderDetail } from "../api/schemas";
 import { piecesText, todayIst } from "../lib/orders";
 import { type Counts, lineDone, scanIntoBox } from "../lib/pack-scan";
+import { BookingFacts, BookShiprocket } from "./order-booking";
 import { type BoxDraft, BoxFields, BoxLine, boxBody, EMPTY_BOX } from "./order-box";
 import { HoldBar } from "./order-hold";
 import { type Done, type Errors, errorsOf, FieldNote } from "./order-parts";
@@ -418,9 +419,12 @@ export function FulfilPart({ order, onDone }: { order: OrderDetail; onDone: Done
         {!allowed && order.status !== "delivered" && order.status !== "returned" ? <Note>Only owners, admins and operations pack and dispatch orders.</Note> : null}
         {order.status === "paid" || order.status === "packed" ? <HoldBar order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "paid" && !order.hold ? <PackStep key={order.version} order={order} allowed={allowed} onDone={onDone} box={box} setBox={setBox} /> : null}
+        {/* Book with Shiprocket (5a2) above dispatch by hand; a test order never goes to Shiprocket. */}
+        {order.status === "packed" && !order.hold && allowed && !order.is_test ? <BookShiprocket key={order.version} order={order} onDone={onDone} /> : null}
         {order.status === "packed" && !order.hold ? <ShipStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "shipped" ? <ShippedStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "delivered" ? <ParcelFacts order={order} /> : null}
+        <BookingFacts order={order} allowed={allowed} onDone={onDone} />
         {order.status !== "paid" ? <BoxLine order={order} allowed={allowed} onDone={onDone} /> : null}
       </div>
     </section>
