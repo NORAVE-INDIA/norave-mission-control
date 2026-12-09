@@ -87,7 +87,12 @@ func TestLineMargin(t *testing.T) {
 	}
 
 	// A return gave back one of two pieces (5b5): its credit comes off the sale and its cost is back in stock.
-	two := line(row(func(r *dbq.MarginLinesRow) { r.Quantity = 2; r.TaxablePaise = 200000; r.CreditTaxable = 100000; r.ReturnedPieces = 1 }), f, sale)
+	two := line(row(func(r *dbq.MarginLinesRow) {
+		r.Quantity = 2
+		r.TaxablePaise = 200000
+		r.CreditTaxable = 100000
+		r.ReturnedPieces = 1
+	}), f, sale)
 	if two.CreditPaise != 100000 || val(two.CostPaise) != 40000 || val(two.CM1Paise) != 60000 {
 		t.Errorf("one of two returned: credit %d cost %d cm1 %d", two.CreditPaise, val(two.CostPaise), val(two.CM1Paise))
 	}

@@ -55,6 +55,9 @@ type Service struct {
 	bookReal bool
 	// mediaBase is the public address of product photos, for the new order alert; empty leaves the photos out.
 	mediaBase string
+	// alertTests lets the team's alerts go out for an order whose shopper's address can never get email: only the
+	// alert tests turn it on, so the database tests' orders never fill the team's inbox.
+	alertTests bool
 }
 
 // NewService builds the service.
@@ -231,15 +234,15 @@ type Detail struct {
 	ShippedAt    *time.Time `json:"shipped_at"`
 	DeliveredAt  *time.Time `json:"delivered_at"`
 	// ChargePaise is what the courier charged for the parcel, typed at dispatch; nil when not typed or not shown.
-	ChargePaise *int64    `json:"charge_paise"`
+	ChargePaise *int64 `json:"charge_paise"`
 	// ExchangeOf is the order whose return this exchange order settles (5b5), by id and number; "" otherwise.
-	ExchangeOfID string `json:"exchange_of_id"`
-	ExchangeOf   string `json:"exchange_of"`
-	Lines       []Line    `json:"lines"`
-	Payments    []Payment `json:"payments"`
-	Refunds     []Refund  `json:"refunds"`
-	Timeline    []Event   `json:"timeline"`
-	Emails      []Email   `json:"emails"`
+	ExchangeOfID string    `json:"exchange_of_id"`
+	ExchangeOf   string    `json:"exchange_of"`
+	Lines        []Line    `json:"lines"`
+	Payments     []Payment `json:"payments"`
+	Refunds      []Refund  `json:"refunds"`
+	Timeline     []Event   `json:"timeline"`
+	Emails       []Email   `json:"emails"`
 	// Hold is set while the order is held (13b-2a). Notes are the team's own, only for people who see contact details.
 	Hold *Hold `json:"hold"`
 	// CameBack is set while the parcel is back with us (13b-3c), waiting to be sent again or refunded.

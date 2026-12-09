@@ -3,7 +3,7 @@
 -- name: OrderAlertsDue :many
 -- Paid orders not alerted yet, from the last two hours only: the first run emails nothing older, and a run that
 -- failed is tried again by the next ones. Oldest first.
-SELECT o.id::text AS id, o.number, o.is_test, o.total_paise, o.paid_at,
+SELECT o.id::text AS id, o.number, o.is_test, o.email AS shopper_email, o.total_paise, o.paid_at,
        COALESCE((SELECT max(l.dispatch_by) FROM commerce.order_lines l WHERE l.order_id = o.id)::text, '')::text AS leave_by,
        o.subtotal_paise, o.shipping_paise, o.discount_paise, COALESCE(o.code, '')::text AS code,
        COALESCE(o.ship_name, '')::text AS ship_name, COALESCE(o.ship_city, '')::text AS ship_city,
@@ -55,7 +55,7 @@ UPDATE admin.staff_users SET order_alerts = sqlc.arg(order_alerts)::boolean WHER
 
 -- name: CancelRequestAlertsDue :many
 -- Open requests from the last day not alerted yet, oldest first: the first run emails nothing older.
-SELECT c.id::text AS id, c.order_id::text AS order_id, o.number, o.is_test, c.reason, c.requested_at
+SELECT c.id::text AS id, c.order_id::text AS order_id, o.number, o.is_test, o.email AS shopper_email, c.reason, c.requested_at
 FROM commerce.cancel_requests c JOIN commerce.orders o ON o.id = c.order_id
 WHERE c.state = 'open' AND c.requested_at >= now() - interval '1 day'
   AND NOT EXISTS (SELECT 1 FROM ops.cancel_request_alerts a WHERE a.request_id = c.id)

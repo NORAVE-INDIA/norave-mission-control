@@ -112,7 +112,7 @@ func (q *Queries) SetTicketAlertSent(ctx context.Context, arg SetTicketAlertSent
 }
 
 const ticketAlertsDue = `-- name: TicketAlertsDue :many
-SELECT t.id::text AS id, t.number, t.topic, t.opened_at, o.id::text AS order_id, o.number AS order_number, o.is_test,
+SELECT t.id::text AS id, t.number, t.topic, t.opened_at, o.id::text AS order_id, o.number AS order_number, o.is_test, o.email AS shopper_email,
        lm.body AS last_message, lm.created_at AS last_at, a.sent_at AS alerted_at
 FROM commerce.order_tickets t
 JOIN commerce.orders o ON o.id = t.order_id
@@ -126,16 +126,17 @@ LIMIT 50
 `
 
 type TicketAlertsDueRow struct {
-	ID          string             `json:"id"`
-	Number      *string            `json:"number"`
-	Topic       *string            `json:"topic"`
-	OpenedAt    pgtype.Timestamptz `json:"opened_at"`
-	OrderID     string             `json:"order_id"`
-	OrderNumber *string            `json:"order_number"`
-	IsTest      *bool              `json:"is_test"`
-	LastMessage *string            `json:"last_message"`
-	LastAt      pgtype.Timestamptz `json:"last_at"`
-	AlertedAt   *time.Time         `json:"alerted_at"`
+	ID           string             `json:"id"`
+	Number       *string            `json:"number"`
+	Topic        *string            `json:"topic"`
+	OpenedAt     pgtype.Timestamptz `json:"opened_at"`
+	OrderID      string             `json:"order_id"`
+	OrderNumber  *string            `json:"order_number"`
+	IsTest       *bool              `json:"is_test"`
+	ShopperEmail string             `json:"shopper_email"`
+	LastMessage  *string            `json:"last_message"`
+	LastAt       pgtype.Timestamptz `json:"last_at"`
+	AlertedAt    *time.Time         `json:"alerted_at"`
 }
 
 // Open tickets whose shopper wrote in the last day after the team was last told: a new ticket, or the shopper
@@ -157,6 +158,7 @@ func (q *Queries) TicketAlertsDue(ctx context.Context) ([]TicketAlertsDueRow, er
 			&i.OrderID,
 			&i.OrderNumber,
 			&i.IsTest,
+			&i.ShopperEmail,
 			&i.LastMessage,
 			&i.LastAt,
 			&i.AlertedAt,
