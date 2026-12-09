@@ -20,7 +20,7 @@ import (
 // CreditPick is some pieces of one product size a return gives back.
 type CreditPick struct {
 	VariantID string
-	Quantity  int
+	Quantity  int32
 }
 
 var returnNumberRe = regexp.MustCompile(`^R-[0-9]{1,9}$`)
@@ -61,7 +61,7 @@ func (s *Service) CreditLines(ctx context.Context, q *dbq.Queries, actor Actor, 
 	want := map[string]int32{}
 	for _, p := range picks {
 		if p.Quantity > 0 {
-			want[p.VariantID] += int32(p.Quantity)
+			want[p.VariantID] += p.Quantity
 		}
 	}
 	if len(want) == 0 {

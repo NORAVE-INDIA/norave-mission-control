@@ -163,7 +163,7 @@ func (s *Service) SettleReturn(ctx context.Context, a Actor, id, number string, 
 	var picks []invoice.CreditPick
 	for _, l := range out.Lines {
 		if r, ok := byLine[l.Line]; ok && (l.Outcome == "refund" || l.Outcome == "new_size") && r.VariantID != "" {
-			picks = append(picks, invoice.CreditPick{VariantID: r.VariantID, Quantity: int(v(r.Quantity))})
+			picks = append(picks, invoice.CreditPick{VariantID: r.VariantID, Quantity: v(r.Quantity)})
 		}
 	}
 	res := ReturnSettled{State: out.State, RefundPaise: out.RefundPaise, Refund: out.Refund, ExchangeNumber: out.ExchangeNumber}
