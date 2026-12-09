@@ -136,8 +136,8 @@ func (p *page) sizeSticker(x, y, w, h float64, l catalog.SizeLabel, show string)
 	}
 	// The lockup sits a little higher with clear space under it, so it never crowds the product name.
 	p.diamond(x+w/2, y+3.4*s, 1.2*s)
-	p.font(serif, 4*s, 1.8*s, ink)
-	p.spaced(in, y+5*s, iw, p.wordmark(), 1.8*s, gopdf.Center)
+	p.font(wordmarkFace(p.wordmark()), 4.4*s, 1.8*s, ink)
+	p.spaced(in, y+4.8*s, iw, p.wordmark(), 1.8*s, gopdf.Center)
 
 	mrpW := 30 * s
 	name, _ := p.fitText(ink, l.Product, iw-mrpW-2*s, []fitStep{{4.8 * s, 0}, {4.3 * s, 0}, {3.8 * s, 0}})
