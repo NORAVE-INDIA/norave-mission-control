@@ -419,12 +419,13 @@ export function FulfilPart({ order, onDone }: { order: OrderDetail; onDone: Done
         {!allowed && order.status !== "delivered" && order.status !== "returned" ? <Note>Only owners, admins and operations pack and dispatch orders.</Note> : null}
         {order.status === "paid" || order.status === "packed" ? <HoldBar order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "paid" && !order.hold ? <PackStep key={order.version} order={order} allowed={allowed} onDone={onDone} box={box} setBox={setBox} /> : null}
+        {/* A Shiprocket booking first, so a failed pickup or a booking to cancel is seen before anything else. */}
+        <BookingFacts order={order} allowed={allowed} onDone={onDone} />
         {/* Book with Shiprocket (5a2) above dispatch by hand; a test order never goes to Shiprocket. */}
         {order.status === "packed" && !order.hold && allowed && !order.is_test ? <BookShiprocket key={`book-${order.version}`} order={order} onDone={onDone} /> : null}
         {order.status === "packed" && !order.hold ? <ShipStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "shipped" ? <ShippedStep key={order.version} order={order} allowed={allowed} onDone={onDone} /> : null}
         {order.status === "delivered" ? <ParcelFacts order={order} /> : null}
-        <BookingFacts order={order} allowed={allowed} onDone={onDone} />
         {order.status !== "paid" ? <BoxLine order={order} allowed={allowed} onDone={onDone} /> : null}
       </div>
     </section>
