@@ -244,16 +244,16 @@ func (s *Service) Book(ctx context.Context, a Actor, id string, in BookInput) (M
 	if err != nil {
 		return m, err
 	}
-	day := s.askPickup(ctx, id, number, *b.SrShipmentID)
-	s.makeLabel(ctx, id, number, *b.SrShipmentID)
+	day := s.askPickup(ctx, c, id, number, *b.SrShipmentID)
+	s.makeLabel(ctx, c, id, number, *b.SrShipmentID)
 	slog.InfoContext(ctx, fmt.Sprintf("Order %s booked with Shiprocket by %s, %s", number, a.Name, v(b.CourierName)), "tracking", *b.Awb)
 	return m, audit.Record(ctx, s.q, audit.Entry{ActorID: a.ID, ActorLabel: a.Name, Action: audit.ActionOrderBooked, Entity: "order", EntityID: id,
 		After: map[string]any{"number": number, "courier": v(b.CourierName), "tracking": *b.Awb, "charge_paise": v(b.RatePaise), "pickup_on": day}})
 }
 
 // askPickup asks for the pickup and keeps what happened; it answers the day, "" when none was given or it failed.
-func (s *Service) askPickup(ctx context.Context, id, number string, shipment int64) string {
-	day, err := s.pickupFrom(ctx, shipment)
+func (s *Service) askPickup(ctx context.Context, c *shiprocket.Client, id, number string, shipment int64) string {
+	day, err := c.AskPickup(ctx, shipment)
 	p := dbq.SaveBookingPickupParams{OrderID: id}
 	if err != nil {
 		words := "Shiprocket did not book the pickup."
@@ -272,22 +272,11 @@ func (s *Service) askPickup(ctx context.Context, id, number string, shipment int
 	return day
 }
 
-func (s *Service) pickupFrom(ctx context.Context, shipment int64) (string, error) {
-	c, err := s.shiprocketClient(ctx)
-	if err != nil {
-		return "", err
-	}
-	return c.AskPickup(ctx, shipment)
-}
-
 // makeLabel makes the label when it can; a missing one is made again with Ask for the pickup again.
-func (s *Service) makeLabel(ctx context.Context, id, number string, shipment int64) {
-	c, err := s.shiprocketClient(ctx)
+func (s *Service) makeLabel(ctx context.Context, c *shiprocket.Client, id, number string, shipment int64) {
+	u, err := c.Label(ctx, shipment)
 	if err == nil {
-		var u string
-		if u, err = c.Label(ctx, shipment); err == nil {
-			err = s.q.SaveBookingLabel(ctx, dbq.SaveBookingLabelParams{OrderID: id, LabelUrl: &u})
-		}
+		err = s.q.SaveBookingLabel(ctx, dbq.SaveBookingLabelParams{OrderID: id, LabelUrl: &u})
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "The Shiprocket label was not made", "order", number, "error", err)
@@ -303,13 +292,14 @@ func (s *Service) AskPickupAgain(ctx context.Context, a Actor, id string) error 
 	if b.Awb == nil || !strings.EqualFold(o.Awb, v(b.Awb)) || v(o.Status) != "shipped" {
 		return problem(http.StatusConflict, "NOT_BOOKED", "This order was not dispatched with a Shiprocket booking, so there is no pickup to ask for.")
 	}
-	if _, err := s.shiprocketClient(ctx); err != nil {
+	c, err := s.shiprocketClient(ctx)
+	if err != nil {
 		return shipErr(ctx, err)
 	}
 	number := v(o.Number)
-	day := s.askPickup(ctx, id, number, v(b.SrShipmentID))
+	day := s.askPickup(ctx, c, id, number, v(b.SrShipmentID))
 	if b.LabelUrl == nil {
-		s.makeLabel(ctx, id, number, v(b.SrShipmentID))
+		s.makeLabel(ctx, c, id, number, v(b.SrShipmentID))
 	}
 	after, err := s.q.OrderBooking(ctx, id)
 	if err != nil {

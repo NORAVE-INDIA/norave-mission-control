@@ -133,8 +133,10 @@ export function BookingFacts({ order, allowed, onDone }: { order: OrderDetail; a
       <p className="text-foreground">
         {b.courier ? `Booked with Shiprocket: ${b.courier}${b.days ? `, about ${days(b.days)} on the road` : ""}.` : "A Shiprocket booking was started but has no tracking number yet."}
       </p>
-      {b.cancellable ? (
+      {b.cancellable && b.courier ? (
         <p className="text-muted-foreground">This order did not leave with this booking. Cancel it to give the courier&apos;s price back to the Shiprocket wallet.</p>
+      ) : b.cancellable ? (
+        <p className="text-muted-foreground">Nothing was charged yet. Book again to go on, or cancel it.</p>
       ) : b.pickup_error ? (
         <p role="alert" className="text-danger">{b.pickup_error}</p>
       ) : b.pickup_on ? (
