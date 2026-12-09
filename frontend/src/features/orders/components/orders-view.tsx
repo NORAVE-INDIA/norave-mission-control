@@ -171,7 +171,7 @@ export function OrdersView() {
     <>
       <PageHeader title="Orders" description="Every order placed on the store, newest first. Open an order to see what was bought, where it goes and how it was paid." action={<span className="flex flex-wrap items-center gap-2"><MarkAllSeen tab="/orders" /><OrdersExport /></span>} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <DebouncedSearch label={contact ? "Search by order number, name or email" : "Search by order number"} placeholder={contact ? "Order number, name or email" : "Order number"} value={q} onCommit={(v) => go({ q: v, page: "" })} className="w-full sm:w-72" />
+        <DebouncedSearch label={contact ? "Search by order number, tracking number, name or email" : "Search by order number or tracking number"} placeholder={contact ? "Order, tracking, name or email" : "Order or tracking number"} value={q} onCommit={(v) => go({ q: v, page: "" })} className="w-full sm:w-72" />
         <PillGroup label="Orders by where they are" options={tabs} value={status} onChange={(v) => go({ status: v, page: "" })} />
       </div>
       {orders.data ? <NewsElsewhere tab="/orders" shown={orders.data.items.map((o) => o.id)} onOpen={setOpen} /> : null}
