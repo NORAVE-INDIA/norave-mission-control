@@ -88,10 +88,15 @@ describe("returns and exchanges on an order", () => {
     granted = ["orders.fulfil"];
     render(
       <ReturnPart
-        order={order([request({ number: "R-1002", state: "approved", decided_by: "Harman" }), request({ state: "refused", closed_at: "2026-12-08T10:00:00Z", refuse_reason: "Worn." })])}
+        order={order([
+          request({ number: "R-1002", state: "approved", decided_by: "Harman" }),
+          request({ state: "refused", closed_at: "2026-12-08T10:00:00Z", refuse_reason: "Worn." }),
+          request({ number: "R-1003", state: "settled", closed_at: "2026-12-09T10:00:00Z", pieces: [{ ...request().pieces[0], left: 0, outcome: "send_back" }] }),
+        ])}
         onDone={() => {}}
       />,
     );
+    expect(screen.getByText("Ranch Belt, M, Brown, 1 piece: damaged. Sent back to the shopper.")).toBeInTheDocument();
     expect(screen.getByText("Returns and exchanges")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
     expect(screen.getByRole("button", { name: "Refuse" })).toBeInTheDocument();
