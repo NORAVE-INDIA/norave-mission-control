@@ -91,6 +91,7 @@ var (
 	orderNumberDetail  = emailDetail{Name: "order_number", Label: "Order number", Sample: "NRV-1042"}
 	customerNameDetail = emailDetail{Name: "customer_name", Label: "Customer name", Sample: "Harpreet Kaur"}
 	ticketNumberDetail = emailDetail{Name: "ticket_number", Label: "Ticket number", Sample: "T-1001"}
+	returnNumberDetail = emailDetail{Name: "return_number", Label: "Request number", Sample: "R-1001"}
 )
 
 var orderEmailKinds = []emailKind{
@@ -163,6 +164,13 @@ var orderEmailKinds = []emailKind{
 		Subject: "Ticket {ticket_number} for order {order_number} is closed",
 		Body:    "Your ticket is closed.\n\n{outcome}\n\nIf you need anything more, choose Help with this order on your order page.",
 		Details: []emailDetail{orderNumberDetail, customerNameDetail, ticketNumberDetail, {Name: "outcome", Label: "Outcome", Sample: "A new belt was sent and arrived on 9 Dec 2026.", Max: 500, Required: true}},
+	},
+	{
+		Key: "order_return_asked", Title: "Return or exchange received email",
+		When:    "Sent at once when a shopper asks to return or exchange pieces of a delivered order: the request number and when the team replies. The store sets the first paragraph as the email's title.",
+		Subject: "We have your request for order {order_number}",
+		Body:    "We have your request.\n\nYour request number is {return_number}. Our team looks at it within 48 hours and tells you the next step, by email and on your order page.",
+		Details: []emailDetail{orderNumberDetail, customerNameDetail, returnNumberDetail},
 	},
 	{
 		Key: "order_shipped", Title: "On its way email",

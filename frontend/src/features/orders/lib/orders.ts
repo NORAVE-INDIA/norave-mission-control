@@ -77,6 +77,10 @@ const EMAIL_KINDS: Record<string, string> = {
   kept: "Order goes ahead email",
   came_back: "Came back to us email",
   lost: "Lost on the way email",
+  ticket_opened: "Help request received email",
+  ticket_reply: "Help reply email",
+  ticket_closed: "Help closed email",
+  return_asked: "Return or exchange received email",
 };
 
 /** Real orders refunded in the last 7 days (D1): no tab, the dashboard's Refunds tile opens it. */

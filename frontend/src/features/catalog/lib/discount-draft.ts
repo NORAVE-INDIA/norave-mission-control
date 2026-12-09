@@ -1,6 +1,17 @@
+import { Tickets, UserCheck, Users } from "lucide-react";
+
+import type { Answer } from "@/components/shared/question-steps";
 import { formatPaise } from "@/lib/money";
 
 import type { CodePerson, CodeTarget, DiscountCode, DiscountInput } from "../api/discounts";
+
+/** Who a code is for: the first question of New code and the top of the product board, worded once for both. */
+export type Who = "anyone" | "one" | "batch";
+export const WHOS: readonly Answer<Who>[] = [
+  { value: "anyone", label: "Anyone", hint: "One code everyone can use, like WELCOME10. Good for posts and stories.", icon: Users },
+  { value: "one", label: "One shopper", hint: "Only the shopper you choose can use it, signed in to their account. We email them the code.", icon: UserCheck },
+  { value: "batch", label: "Many people, one code each", hint: "Many codes that work once each, to give one to each person.", icon: Tickets },
+];
 
 /** Whole rupees as ₹1,500. */
 export const rupees = (n: number) => formatPaise(n * 100);
@@ -90,12 +101,14 @@ export function toggleEach(targets: CodeTarget[], p: Pick<CodeTarget, "product_i
 
 /** Changes one product's saving; a new kind starts at its usual amount, so ₹500 never reads as 500%. */
 export function setEach(targets: CodeTarget[], productId: string, patch: Partial<Saving>): CodeTarget[] {
-  return targets.map((t) => {
-    if (t.product_id !== productId) return t;
-    const kind = patch.kind ?? t.kind ?? "percent";
-    const value = patch.value ?? (patch.kind && patch.kind !== t.kind ? (kind === "percent" ? 10 : 200) : (t.value ?? 0));
-    return { ...t, kind, value };
-  });
+  return targets.map((t) => (t.product_id === productId ? { ...t, ...nextSaving(t, patch) } : t));
+}
+
+/** A product's saving after a change; a new kind starts at its usual amount, so ₹500 never reads as 500%. */
+export function nextSaving(t: Partial<Saving>, patch: Partial<Saving>): Saving {
+  const kind = patch.kind ?? t.kind ?? "percent";
+  const value = patch.value ?? (patch.kind && patch.kind !== t.kind ? (kind === "percent" ? 10 : 200) : (t.value ?? 0));
+  return { kind, value };
 }
 
 /** The same saving on every chosen product. */
