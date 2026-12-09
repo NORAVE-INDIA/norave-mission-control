@@ -52,7 +52,9 @@ func TestReturnCheckHTTP(t *testing.T) {
 	}
 	code := string(digits) + string(catalog.CheckDigit(string(digits)))
 	e.exec(`INSERT INTO catalog.barcodes (variant_id, code, kind, set_by_label) VALUES ($1::uuid, $2::text, 'inhouse', 'Test')`, variant, code)
-	stock := func() int { return e.queryInt(`SELECT stock_on_hand FROM catalog.variants WHERE id = $1::uuid`, variant) }
+	stock := func() int {
+		return e.queryInt(`SELECT stock_on_hand FROM catalog.variants WHERE id = $1::uuid`, variant)
+	}
 
 	// coming makes a delivered order with two of the size in a request in the given step.
 	coming := func(t *testing.T, state string) (order, number, line string) {
@@ -209,12 +211,12 @@ func TestReturnCheckHTTP(t *testing.T) {
 	t.Run("a check is refused when it does not add up", func(t *testing.T) {
 		order, number, line := coming(t, "on_its_way")
 		for name, in := range map[string]orders.ReturnCheckInput{
-			"no outcome":            {Line: line, Quantity: 1, Key: key()},
-			"none":                  {Line: line, Outcome: "fine", Quantity: 0, Key: key()},
-			"not fine without why":  {Line: line, Outcome: "not_fine", Quantity: 1, Key: key()},
-			"something else, bare":  {Line: line, Outcome: "not_fine", Why: "other", Quantity: 1, Key: key()},
-			"no key":                {Line: line, Outcome: "fine", Quantity: 1},
-			"a long note":           {Line: line, Outcome: "not_fine", Why: "damaged", Note: strings.Repeat("a", 301), Quantity: 1, Key: key()},
+			"no outcome":           {Line: line, Quantity: 1, Key: key()},
+			"none":                 {Line: line, Outcome: "fine", Quantity: 0, Key: key()},
+			"not fine without why": {Line: line, Outcome: "not_fine", Quantity: 1, Key: key()},
+			"something else, bare": {Line: line, Outcome: "not_fine", Why: "other", Quantity: 1, Key: key()},
+			"no key":               {Line: line, Outcome: "fine", Quantity: 1},
+			"a long note":          {Line: line, Outcome: "not_fine", Why: "damaged", Note: strings.Repeat("a", 301), Quantity: 1, Key: key()},
 		} {
 			if _, err := s.CheckReturnPiece(ctx, a, order, number, in, nil); codeOf(err) != "VALIDATION" {
 				t.Errorf("%s: %v", name, err)
