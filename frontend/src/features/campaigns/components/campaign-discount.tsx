@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { FormField } from "@/components/shared/form-field";
 import { PxSelect, type SelectOption } from "@/components/shared/px-select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -36,7 +38,7 @@ export function CampaignDiscountField({
   onChange: (id: string) => void;
 }) {
   const codes = useDiscountCodes();
-  const now = Date.now();
+  const [now] = useState(() => Date.now());
   const items: SelectOption[] = [{ value: "", label: "No discount" }];
   for (const c of codes.data?.items ?? []) {
     const usable = c.active && !c.batch_size && (!c.ends_at || Date.parse(c.ends_at) > now);
