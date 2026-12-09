@@ -40,6 +40,7 @@ func Routes(r chi.Router, s *Service) {
 	// Redeem codes (Phase 7): every role sees them, owners and admins change them.
 	view.Get("/discounts", h.listDiscountCodes)
 	view.Get("/discounts/pickable", h.discountPickable)
+	price.Get("/discounts/shoppers", h.discountShoppers)
 	view.Get("/discounts/{id}", h.getDiscountCode)
 	price.Post("/discounts", h.createDiscountCode)
 	price.Put("/discounts/{id}", h.updateDiscountCode)

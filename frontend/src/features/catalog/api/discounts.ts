@@ -13,6 +13,19 @@ export const codeTargetSchema = z.object({
 });
 export type CodeTarget = z.infer<typeof codeTargetSchema>;
 
+/** A shopper a code is kept for, or one to choose (owner, 9 Dec 2026). gone: forgotten from People since. */
+export const codePersonSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: z.string(),
+  phone: z.string().default(""),
+  place: z.string().default(""),
+  gone: z.boolean().default(false),
+  // Set for a role that may not see People: kept for one shopper, never who.
+  hidden: z.boolean().default(false),
+});
+export type CodePerson = z.infer<typeof codePersonSchema>;
+
 export const discountCodeSchema = z.object({
   id: z.string(),
   code: z.string(),
@@ -39,13 +52,19 @@ export const discountCodeSchema = z.object({
   // A batch of one-off codes (7e2): how many it holds, and how many of them were used.
   batch_size: z.number().nullable().default(null),
   codes_used: z.number().default(0),
+  // The one shopper the code is kept for, null for everyone.
+  for_person: codePersonSchema.nullable().default(null),
+  // Only on the answer to a save that just kept the code for a shopper: the masked address it was emailed to, or why
+  // the email did not go.
+  emailed_to: z.string().default(""),
+  email_problem: z.string().default(""),
 });
 export type DiscountCode = z.infer<typeof discountCodeSchema>;
 
 export type DiscountInput = Pick<
   DiscountCode,
   "code" | "kind" | "value" | "applies_to" | "min_order_rupees" | "max_uses" | "max_per_person" | "starts_at" | "ends_at" | "first_order_only" | "creator" | "note"
-> & { targets: Pick<CodeTarget, "product_id" | "variant_id">[]; version: number; batch_size?: number | null };
+> & { targets: Pick<CodeTarget, "product_id" | "variant_id">[]; version: number; batch_size?: number | null; for_customer_id: string };
 
 export const pickSizeSchema = z.object({
   product_id: z.string(),
@@ -53,6 +72,7 @@ export const pickSizeSchema = z.object({
   variant_id: z.string(),
   label: z.string(),
   price_paise: z.number(),
+  thumb_url: z.string().nullable().default(null),
 });
 export type PickSize = z.infer<typeof pickSizeSchema>;
 
@@ -61,6 +81,7 @@ export const discountKeys = {
   list: () => [...discountKeys.all, "list"] as const,
   detail: (id: string) => [...discountKeys.all, "detail", id] as const,
   pickable: (q: string) => [...discountKeys.all, "pickable", q] as const,
+  shoppers: (q: string) => [...discountKeys.all, "shoppers", q] as const,
 };
 
 export function useDiscountCodes() {
@@ -90,6 +111,15 @@ export function useDiscountPickable(q: string, enabled: boolean) {
   });
 }
 
+/** Shoppers with an account to keep a code for, by name, email, phone or an address they had an order sent to. */
+export function useDiscountShoppers(q: string) {
+  return useQuery({
+    queryKey: discountKeys.shoppers(q),
+    queryFn: ({ signal }) => apiGet(`/v1/discounts/shoppers?q=${encodeURIComponent(q)}`, z.object({ items: z.array(codePersonSchema) }), signal),
+    placeholderData: keepPreviousData,
+  });
+}
+
 function keep(qc: ReturnType<typeof useQueryClient>, saved: DiscountCode) {
   qc.setQueryData(discountKeys.detail(saved.id), saved);
   qc.setQueryData<{ items: DiscountCode[] }>(discountKeys.list(), (old) =>
@@ -105,6 +135,19 @@ export function useSaveDiscountCode() {
     mutationFn: ({ id, ...body }: DiscountInput & { id?: string }) =>
       id ? apiSend("PUT", `/v1/discounts/${encodeURIComponent(id)}`, body, discountCodeSchema) : apiSend("POST", "/v1/discounts", body, discountCodeSchema),
     onSuccess: (saved) => keep(qc, saved),
+  });
+}
+
+export const codeIdeaSchema = z.object({ code: z.string(), why: z.string() });
+export type CodeIdea = z.infer<typeof codeIdeaSchema>;
+/** What code ideas are asked from: the first three answers of New code and what the code is for. */
+export type CodeAsk = { kind: "percent" | "flat"; value: number; batch_size: number | null; story: string };
+
+/** Code ideas from the Code ideas bot (owner, 9 Dec 2026). Nothing is saved. */
+export function useCodeIdeas() {
+  return useMutation({
+    mutationFn: (ask: CodeAsk) =>
+      apiSend("POST", "/v1/discounts/code-ideas", ask, z.object({ ideas: z.array(codeIdeaSchema), name: z.string().default("") }), { timeoutMs: 55_000 }),
   });
 }
 

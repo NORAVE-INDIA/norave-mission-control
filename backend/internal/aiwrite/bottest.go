@@ -36,13 +36,21 @@ var (
 		{"title_max", "The most letters a search title may have before the store adds its name", "51"},
 		{"description_max", "The most letters a search description may have", fmt.Sprint(MaxDescription)},
 	}
-	wordVars = []BotVar{{"max", "The most letters the field being written may have", "300"}}
+	wordVars    = []BotVar{{"max", "The most letters the field being written may have", "300"}}
+	codeBotVars = []BotVar{
+		{"gives", "What the code gives, from question 1 and 2 of New code", "15% off each piece it covers"},
+		{"codes", "One code or a batch, from question 3 of New code", "one code that everyone types"},
+		{"max", "The most letters a code may have: 24, or 15 for how a batch starts", "24"},
+	}
 )
 
 // varsOf are a bot's variables.
 func varsOf(key string) []BotVar {
 	if key == CampaignBot {
 		return []BotVar{}
+	}
+	if key == CodeBot {
+		return codeBotVars
 	}
 	if strings.HasPrefix(key, "words_") {
 		return wordVars
@@ -84,6 +92,10 @@ func BotTestRoutes(r chi.Router, w Writer, products, collections FactsOf) {
 		}
 		if key == CampaignBot {
 			httpapi.Error(rw, r, http.StatusBadRequest, "TRY_FROM_CAMPAIGN", "Try this bot from a campaign: open Campaigns and press Write the image prompt.", nil)
+			return
+		}
+		if key == CodeBot {
+			httpapi.Error(rw, r, http.StatusBadRequest, "TRY_FROM_DISCOUNTS", "Try this bot from Discounts: start a new code and say what it is for.", nil)
 			return
 		}
 		var in struct {

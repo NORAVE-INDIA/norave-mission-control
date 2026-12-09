@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -110,6 +111,22 @@ func (s *Service) CustomerEmail(ctx context.Context, kind string, vals map[strin
 	}
 	out := k.render(t, vals, s.storeBase, brand, contact)
 	return out.Subject, out.HTML, out.Text, nil
+}
+
+// ShopperEmail writes an email Mission Control sends a shopper itself (a code kept for them), with the brand and
+// the care email of the published site (the starter's brand before anything is published).
+func (s *Service) ShopperEmail(ctx context.Context, kind string, vals map[string]string) (subject, html, text string, err error) {
+	doc, _, err := s.publishedDoc(ctx)
+	if err != nil {
+		return "", "", "", fmt.Errorf("read the brand name: %w", err)
+	}
+	brand := strings.TrimSpace(brandOf(doc).Name)
+	if brand == "" {
+		brand = brandOf(Starter()).Name
+	}
+	vals = maps.Clone(vals) // the caller's map stays as it was
+	vals["brand"] = brand
+	return s.CustomerEmail(ctx, kind, vals, brand, contactOf(doc).Email)
 }
 
 // checkDraft validates a draft of one email, as a 422 with the fields when it is refused.

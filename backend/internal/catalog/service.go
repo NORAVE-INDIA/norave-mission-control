@@ -46,6 +46,8 @@ type Service struct {
 	lists ListPrinter
 	// withTest counts test orders in a code's uses and sales, everywhere but production (Phase 7e), as the dots do.
 	withTest bool
+	// codeMail tells a shopper of a code just kept for them; nil until app.go hands it in.
+	codeMail CodeMailer
 }
 
 // WithTestOrders counts test orders in a code's uses and sales; app.go sets it everywhere but production.

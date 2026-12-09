@@ -121,6 +121,8 @@ func checkDiscount(ctx context.Context, q *dbq.Queries, id string) (string, erro
 		return "", invalid(map[string]string{"discount_id": "That code has ended. Choose another."})
 	case r.Batch:
 		return "", invalid(map[string]string{"discount_id": "That is a batch of one-off codes. Choose a code everyone can use."})
+	case r.ForOne:
+		return "", invalid(map[string]string{"discount_id": "That code is kept for one shopper. Choose a code everyone can use."})
 	}
 	return r.Code, nil
 }

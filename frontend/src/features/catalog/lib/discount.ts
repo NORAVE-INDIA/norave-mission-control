@@ -10,6 +10,15 @@ export function codeGives(c: CodeBits): string {
   return c.kind === "percent" ? `${c.value}% off` : `${formatPaise(c.value * 100)} off`;
 }
 
+/** Who a code is kept for, in words: "" for everyone. A role that may not see People reads only that it is kept. */
+export function codeFor(c: Pick<DiscountCode, "for_person">): string {
+  const p = c.for_person;
+  if (!p) return "";
+  if (p.hidden) return "Kept for one shopper";
+  if (p.gone) return "Kept for a shopper no longer in People";
+  return `Only for ${p.name || p.email}`;
+}
+
 /** "Every product" or "3 products and sizes". */
 export function codeCovers(c: Pick<DiscountCode, "applies_to" | "target_count">): string {
   if (c.applies_to === "all") return "Every product";
@@ -69,4 +78,11 @@ export function priceWithCode(c: CodeBits, pricePaise: number): number {
 /** "A ₹2,499 piece becomes ₹2,125." */
 export function exampleLine(c: CodeBits, pricePaise: number, name = "piece"): string {
   return `A ${formatPaise(pricePaise)} ${name} becomes ${formatPaise(priceWithCode(c, pricePaise))}.`;
+}
+
+/** The Discounts page's note after a save that kept a code for a shopper, naming the code and the shopper so it reads on its own. */
+export function mailWords(c: Pick<DiscountCode, "code" | "for_person" | "emailed_to" | "email_problem">): string {
+  const who = c.for_person?.name || c.for_person?.email || "them";
+  if (c.email_problem) return `${c.code} is saved, but the email to ${who} did not go. Let them know yourself.`;
+  return `${c.code} is emailed to ${who} at ${c.emailed_to}, so they know it is waiting for them.`;
 }

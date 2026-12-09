@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { codeCovers, codeGives, codeLimits, codeState, exampleLine, priceWithCode } from "./discount";
+import { codeCovers, codeGives, codeLimits, codeState, exampleLine, mailWords, priceWithCode } from "./discount";
 
 describe("code words", () => {
   it("says what a code gives, covers and allows", () => {
@@ -24,5 +24,19 @@ describe("code words", () => {
     expect(priceWithCode({ kind: "percent", value: 15 }, 249900)).toBe(212500);
     expect(exampleLine({ kind: "percent", value: 15 }, 249900, "hat")).toBe("A ₹2,499 hat becomes ₹2,125.");
     expect(priceWithCode({ kind: "flat", value: 500 }, 29900)).toBe(100);
+  });
+});
+
+describe("the note after a code is kept for a shopper", () => {
+  const riya = { id: "c1", name: "Riya Sharma", email: "riya@example.com", phone: "", place: "", gone: false, hidden: false };
+  it("names the code, the shopper and the masked address it went to", () => {
+    expect(mailWords({ code: "RIYA15", for_person: riya, emailed_to: "r***@example.com", email_problem: "" })).toBe(
+      "RIYA15 is emailed to Riya Sharma at r***@example.com, so they know it is waiting for them.",
+    );
+  });
+  it("says plainly when the email did not go, falling back to the email for a nameless shopper", () => {
+    expect(mailWords({ code: "RIYA15", for_person: { ...riya, name: "" }, emailed_to: "", email_problem: "x" })).toBe(
+      "RIYA15 is saved, but the email to riya@example.com did not go. Let them know yourself.",
+    );
   });
 });
