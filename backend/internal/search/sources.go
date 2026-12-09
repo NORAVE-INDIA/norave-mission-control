@@ -6,8 +6,10 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/campaigns"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/expenses"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/orders"
@@ -33,6 +35,7 @@ func Sources() []Source {
 		// Purchase orders (Phase 12a): owners, admins, finance and operations; no amounts in the row.
 		{Kind: "purchase_orders", Label: "Purchase orders", Permission: auth.PermPurchasesView, Find: findPurchaseOrders},
 		{Kind: "board_cards", Label: "Board", Permission: auth.PermBoardView, Find: findBoardCards},
+		{Kind: "campaigns", Label: "Campaigns", Permission: auth.PermCampaignsView, Find: findCampaigns},
 	}
 }
 
@@ -364,3 +367,27 @@ func findBoardCards(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
 var boardLane = map[string]string{"todo": "To do", "doing": "Doing", "done": "Done"}
 
 var purchaseState = map[string]string{"draft": "Draft", "ordered": "Ordered", "received": "Received", "closed_short": "Closed short", "cancelled": "Cancelled"}
+
+// findCampaigns finds campaigns (15h) by title or code, with their state and days, opening the campaign's page.
+func findCampaigns(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchCampaigns(ctx, dbq.SearchCampaignsParams{Q: a.Q, Pattern: a.Pattern, Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		line := []string{campaignState[campaigns.StateOf(r.StartsOn, r.EndsOn, r.HasScheduled, now)]}
+		switch {
+		case r.StartsOn.Valid && r.EndsOn.Valid:
+			line = append(line, r.StartsOn.Time.Format("2 Jan 2006")+" to "+r.EndsOn.Time.Format("2 Jan 2006"))
+		case r.StartsOn.Valid:
+			line = append(line, "from "+r.StartsOn.Time.Format("2 Jan 2006"))
+		}
+		line = append(line, r.Code)
+		out = append(out, Hit{ID: r.ID, Title: r.Title, Subtitle: strings.Join(line, " · "), Href: "/campaigns/" + r.ID, Children: []Hit{}})
+	}
+	return out, nil
+}
+
+var campaignState = map[string]string{campaigns.StateDraft: "Draft", campaigns.StateScheduled: "Scheduled", campaigns.StateLive: "Live", campaigns.StateEnded: "Ended"}

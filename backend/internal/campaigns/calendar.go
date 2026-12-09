@@ -128,7 +128,7 @@ func (s *Service) Month(ctx context.Context, a Actor, month string) (CalendarMon
 	out := CalendarMonth{Month: first.Format("2006-01"), Campaigns: make([]CalendarCampaign, 0, len(crows)), Emails: make([]CalendarEmail, 0, len(erows))}
 	for _, r := range crows {
 		out.Campaigns = append(out.Campaigns, CalendarCampaign{ID: r.ID, Title: r.Title, Code: r.Code,
-			State: stateOf(r.StartsOn, r.EndsOn, r.HasScheduled, now), StartsOn: text(day(r.StartsOn)), EndsOn: day(r.EndsOn)})
+			State: StateOf(r.StartsOn, r.EndsOn, r.HasScheduled, now), StartsOn: text(day(r.StartsOn)), EndsOn: day(r.EndsOn)})
 	}
 	for _, r := range erows {
 		out.Emails = append(out.Emails, CalendarEmail{ID: r.ID, CampaignID: r.CampaignID, CampaignTitle: r.CampaignTitle,

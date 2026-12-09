@@ -62,6 +62,15 @@ type Piece struct {
 	ImageURL  *string `json:"image_url"`
 }
 
+// Discount is the redeem code a campaign names (15h). Its emails and links carry it only while Works: switched on,
+// started and not ended. State says which: on, off, ended or not_started.
+type Discount struct {
+	ID    string `json:"id"`
+	Code  string `json:"code"`
+	State string `json:"state"`
+	Works bool   `json:"works"`
+}
+
 // Campaign is a campaign on its card and, with Pieces and the prompt filled, in its sheet.
 type Campaign struct {
 	ID           string    `json:"id"`
@@ -77,6 +86,7 @@ type Campaign struct {
 	PieceCount   int       `json:"piece_count"`
 	Pieces       []Piece   `json:"pieces"`
 	ImagePrompt  string    `json:"image_prompt"`
+	Discount     *Discount `json:"discount"`
 	Version      int       `json:"version"`
 	UpdatedAt    time.Time `json:"updated_at"`
 	UpdatedBy    string    `json:"updated_by"`
@@ -100,6 +110,8 @@ type Input struct {
 	EndsOn       string   `json:"ends_on" validate:"max=20"`
 	ThumbAssetID string   `json:"thumb_asset_id" validate:"max=40"`
 	ProductIDs   []string `json:"product_ids" validate:"max=50,dive,max=40"`
+	// DiscountID is a redeem code from Discounts, "" for none (15h).
+	DiscountID string `json:"discount_id" validate:"max=40"`
 }
 
 // Writer writes a campaign's image prompt (aiwrite.Writer).
@@ -167,9 +179,9 @@ func day(d pgtype.Date) *string {
 	return &v
 }
 
-// stateOf is a campaign's state on the IST day today: no start is a draft (scheduled when one of its emails waits
+// StateOf is a campaign's state on the IST day today: no start is a draft (scheduled when one of its emails waits
 // for its time); before the start, scheduled; after the end, ended; otherwise live.
-func stateOf(starts, ends pgtype.Date, emailWaits bool, now time.Time) string {
+func StateOf(starts, ends pgtype.Date, emailWaits bool, now time.Time) string {
 	if !starts.Valid {
 		if emailWaits {
 			return StateScheduled
@@ -211,7 +223,7 @@ func (s *Service) List(ctx context.Context, a Actor, search string) (List, error
 	for _, r := range rows {
 		out.Items = append(out.Items, Campaign{
 			ID: r.ID, Title: r.Title, Offer: r.Offer, Code: r.Code, StartsOn: day(r.StartsOn), EndsOn: day(r.EndsOn),
-			State: stateOf(r.StartsOn, r.EndsOn, r.HasScheduled, now), ThumbAssetID: r.ThumbAssetID, ThumbURL: s.url(r.ThumbVariants, "16x9", 640),
+			State: StateOf(r.StartsOn, r.EndsOn, r.HasScheduled, now), ThumbAssetID: r.ThumbAssetID, ThumbURL: s.url(r.ThumbVariants, "16x9", 640),
 			ThumbAlt: text(r.ThumbAlt), PieceCount: int(r.PieceCount), Pieces: []Piece{}, Version: int(r.Version),
 			UpdatedAt: r.UpdatedAt.UTC(), UpdatedBy: r.UpdatedByName, CanEdit: out.CanEdit,
 		})
@@ -249,9 +261,9 @@ func (s *Service) get(ctx context.Context, q *dbq.Queries, id string, canEdit bo
 	}
 	c := Campaign{
 		ID: r.ID, Title: r.Title, Offer: r.Offer, Code: r.Code, StartsOn: day(r.StartsOn), EndsOn: day(r.EndsOn),
-		State: stateOf(r.StartsOn, r.EndsOn, r.HasScheduled, s.now()), ThumbAssetID: r.ThumbAssetID, ThumbURL: s.url(r.ThumbVariants, "16x9", 1280),
+		State: StateOf(r.StartsOn, r.EndsOn, r.HasScheduled, s.now()), ThumbAssetID: r.ThumbAssetID, ThumbURL: s.url(r.ThumbVariants, "16x9", 1280),
 		ThumbAlt: text(r.ThumbAlt), PieceCount: len(pieces), Pieces: make([]Piece, 0, len(pieces)), ImagePrompt: r.ImagePrompt,
-		Version: int(r.Version), UpdatedAt: r.UpdatedAt.UTC(), UpdatedBy: r.UpdatedByName, CanEdit: canEdit,
+		Discount: discountOf(r, s.now()), Version: int(r.Version), UpdatedAt: r.UpdatedAt.UTC(), UpdatedBy: r.UpdatedByName, CanEdit: canEdit,
 	}
 	for _, p := range pieces {
 		c.Pieces = append(c.Pieces, Piece{ProductID: p.ProductID, Name: p.Name, Slug: p.Slug, Status: p.Status, ImageURL: s.url(p.ImageVariants, "orig", 320)})
@@ -286,6 +298,7 @@ type clean struct {
 	title, offer, code string
 	starts, ends       pgtype.Date
 	thumb              *string
+	discount           *string
 	products           []string
 }
 
@@ -336,6 +349,13 @@ func check(in Input) (clean, map[string]string) {
 			bad["thumb_asset_id"] = "Choose the picture again from the media library."
 		}
 	}
+	if d := strings.ToLower(strings.TrimSpace(in.DiscountID)); d != "" {
+		if auth.IsUUID(d) {
+			c.discount = &d
+		} else {
+			bad["discount_id"] = "Choose the code again from Discounts."
+		}
+	}
 	seen := map[string]bool{}
 	for _, id := range in.ProductIDs {
 		id = strings.ToLower(strings.TrimSpace(id))
@@ -352,4 +372,22 @@ func check(in Input) (clean, map[string]string) {
 		bad["product_ids"] = fmt.Sprintf("Choose at most %d pieces.", MaxPieces)
 	}
 	return c, bad
+}
+
+// discountOf is the campaign's discount as it stands at now, or nil for none.
+func discountOf(r dbq.GetCampaignRow, now time.Time) *Discount {
+	if r.DiscountID == nil || r.DiscountCode == nil {
+		return nil
+	}
+	d := Discount{ID: *r.DiscountID, Code: *r.DiscountCode, State: "on"}
+	switch {
+	case r.DiscountActive == nil || !*r.DiscountActive:
+		d.State = "off"
+	case r.DiscountEndsAt != nil && !r.DiscountEndsAt.After(now):
+		d.State = "ended"
+	case r.DiscountStartsAt != nil && r.DiscountStartsAt.After(now):
+		d.State = "not_started"
+	}
+	d.Works = d.State == "on"
+	return &d
 }

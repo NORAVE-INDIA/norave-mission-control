@@ -15,7 +15,7 @@ const saved: Campaign = {
   id: "c1", title: "Winter Barn", offer: "Belts for the cold", code: "winter-barn", starts_on: "2026-12-10", ends_on: "2026-12-20",
   state: "scheduled", thumb_asset_id: null, thumb_url: null, thumb_alt: "", piece_count: 1,
   pieces: [{ product_id: "p1", name: "Tan belt", slug: "tan-belt", status: "active", image_url: null }],
-  image_prompt: "", version: 3, updated_at: "2026-12-08T09:00:00Z", updated_by: "QA Owner", can_edit: true,
+  image_prompt: "", discount: null, version: 3, updated_at: "2026-12-08T09:00:00Z", updated_by: "QA Owner", can_edit: true,
 };
 
 type Handler = (url: string, init: RequestInit) => Reply | undefined;
@@ -54,7 +54,7 @@ describe("a new campaign", () => {
     await user.click(screen.getByRole("button", { name: "Make campaign" }));
     await waitFor(() => expect(onMade).toHaveBeenCalledWith("new1"));
     expect(body(calls.find((c) => c.init.method === "POST")!)).toEqual({
-      title: "Winter Barn", offer: "", code: "", starts_on: "", ends_on: "", thumb_asset_id: "", product_ids: [], version: 0,
+      title: "Winter Barn", offer: "", code: "", starts_on: "", ends_on: "", thumb_asset_id: "", discount_id: "", product_ids: [], version: 0,
     });
   });
 
