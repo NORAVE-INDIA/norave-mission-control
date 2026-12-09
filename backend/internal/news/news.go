@@ -11,6 +11,8 @@ import (
 	"sort"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
@@ -352,6 +354,11 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// The store's send run held (15f), on the Journeys tab's sending line: quiet for everyone who sees Campaigns when
+	// the day's share is used and emails still wait; loud for owners and admins when the email service refused the key
+	// or is not set up, as nothing goes until someone fixes it.
+	{name: "campaigns_held", perm: auth.PermCampaignsView, tab: "/campaigns", part: SendingPart, read: campaignsHeld("campaigns_held", []string{"held: daily_share", "held: day_used_up"}, true, "Campaign emails wait for tomorrow: today's share is used")},
+	{name: "campaigns_stopped", perm: auth.PermCampaignsSend, tab: "/campaigns", part: SendingPart, loud: true, read: campaignsHeld("campaigns_stopped", []string{"held: sender_down", "held: not_set_up"}, false, "Campaign emails stopped: the email service refused the key or is not set up")},
 	{name: "app_connected", perm: auth.PermTeamView, tab: "/team", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsAppConnected(ctx, dbq.NewsAppConnectedParams{Since: a.since, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
@@ -416,6 +423,9 @@ type Person struct {
 	Partner bool
 }
 
+// feedReaders is how many kinds the feed reads at once.
+const feedReaders = 4
+
 // Feed answers the person's unseen news for every kind their role may open, newest first.
 func (s *Service) Feed(ctx context.Context, p Person) (Feed, error) {
 	since, err := s.since(ctx, p.StaffID)
@@ -424,18 +434,32 @@ func (s *Service) Feed(ctx context.Context, p Person) (Feed, error) {
 	}
 	out := Feed{Items: []Item{}, Looked: map[string]time.Time{}}
 	a := ask{staffID: p.StaffID, since: since, withTest: s.withTest, now: s.now(), allExpenses: auth.Can(p.Role, auth.PermExpensesManage), scheduled: s.scheduled, backups: s.backups}
-	for _, k := range kinds {
+	// The kinds are read a few at a time: one after another they took up to ten seconds where the database is far
+	// away (a laptop against the cloud database). Four leaves the rest of the pool to other requests.
+	found := make([][]Item, len(kinds))
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(feedReaders)
+	for i, k := range kinds {
 		if !auth.Allowed(p.Role, p.Partner, k.perm) {
 			continue
 		}
-		items, err := k.read(ctx, s.q, a)
-		if err != nil {
-			return Feed{}, fmt.Errorf("read %s news: %w", k.name, err)
-		}
-		for _, it := range items {
-			it.Kind, it.Tab, it.Part, it.Loud = k.name, k.tab, k.part, k.loud
-			out.Items = append(out.Items, it)
-		}
+		g.Go(func() error {
+			items, err := k.read(gctx, s.q, a)
+			if err != nil {
+				return fmt.Errorf("read %s news: %w", k.name, err)
+			}
+			for j := range items {
+				items[j].Kind, items[j].Tab, items[j].Part, items[j].Loud = k.name, k.tab, k.part, k.loud
+			}
+			found[i] = items
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return Feed{}, err
+	}
+	for _, items := range found {
+		out.Items = append(out.Items, items...)
 	}
 	sort.SliceStable(out.Items, func(i, j int) bool { return out.Items[i].At.After(out.Items[j].At) })
 	looked, err := s.q.NewsLooked(ctx, p.StaffID)
