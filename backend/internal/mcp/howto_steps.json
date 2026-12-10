@@ -165,26 +165,15 @@
     "routes": ["GET /orders/{id}/returns/{number}/photos/{n}"]
   },
   {
-    "id": "return_pickup",
-    "title": "Book the pickup of an approved return or exchange",
-    "keywords": ["return pickup", "exchange pickup", "reverse pickup", "book return", "return tracking", "pickup booked by hand"],
-    "why": "Booking a return pickup charges the Shiprocket wallet and emails the shopper, so it is done on the order's screen until its own tool arrives.",
-    "perms": ["orders.fulfil"],
-    "fresh_code": false,
-    "page": "/orders",
-    "steps": ["Open Orders, Return requests, and open the order.", "On an approved request, choose Book the return pickup: Shiprocket picks the courier and the shopper is emailed the day and tracking number.", "Booked it yourself? Choose Booked by hand and type the courier and tracking number.", "If the pickup was not booked, choose Ask for the pickup again."],
-    "routes": ["POST /orders/{id}/returns/{number}/pickup", "POST /orders/{id}/returns/{number}/pickup/by-hand", "POST /orders/{id}/returns/{number}/pickup/again"]
-  },
-  {
     "id": "return_check",
     "title": "Check in a returned piece",
     "keywords": ["returned piece", "check return", "return arrived", "piece came back", "scan return", "back in stock", "worn piece", "tags off"],
-    "why": "Checking a piece in puts it back in stock and is done with the piece in hand, by its barcode, so it is done on the screen until its own tool arrives.",
+    "why": "Finding a returned piece by its barcode and taking a photo of one that is not fine are done on the screen with the piece in hand. check_return_piece checks in a piece whose order and line you already know.",
     "perms": ["orders.fulfil"],
     "fresh_code": false,
     "page": "/orders",
     "steps": ["Open Orders, Return requests.", "Under Barcode of the returned piece, choose Scan with the camera, or type the number under the stripes and choose Find. The request it finds opens. Or open the order and choose Check this piece.", "Fine? Choose Fine: it goes back in stock.", "Not fine? Choose why (worn, tags taken off, damaged, something else), add a note and a photo. It stays out of stock.", "Got it wrong? Put the stock right with Adjust stock on the product."],
-    "routes": ["GET /orders/return-pieces", "POST /orders/{id}/returns/{number}/checks", "GET /orders/{id}/return-checks/{check}/photo"]
+    "routes": ["GET /orders/return-pieces", "GET /orders/{id}/return-checks/{check}/photo"]
   },
   {
     "id": "return_settle",

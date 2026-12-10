@@ -39,6 +39,9 @@ var ReturnCheckWhys = map[string]string{
 // pickup), the pickup booked, on its way, or already with us.
 var comingBack = map[string]bool{"approved": true, "pickup_booked": true, "on_its_way": true, "arrived": true}
 
+// ReturnComingBack reports whether a request's pieces may be checked in now, for a connected app's preview.
+func ReturnComingBack(state string) bool { return comingBack[state] }
+
 // ReturnCheckInput is one check: the line, fine or not, how many, and for a piece that is not fine why and a note.
 // Key is the screen's key for this one tap, so a second tap or a retry records nothing twice.
 type ReturnCheckInput struct {

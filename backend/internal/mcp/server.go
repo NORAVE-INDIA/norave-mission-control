@@ -385,13 +385,21 @@ func (s *Server) call(ctx context.Context, method, path string, q url.Values, bo
 // callOnce is call for the routes that take an Idempotency-Key (stock in, stock count), as the screens send it. A
 // fresh key is right: the confirm key already lets each confirmed change run once.
 func (s *Server) callOnce(ctx context.Context, method, path string, body any) (json.RawMessage, error) {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
+	key, err := newKey()
+	if err != nil {
 		return nil, err
 	}
-	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
-	key := fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 	return s.send(ctx, method, path, nil, body, key)
+}
+
+// newKey is a fresh random id in the form of a UUID, for a route that keys one tap.
+func newKey() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
 }
 
 func (s *Server) send(ctx context.Context, method, path string, q url.Values, body any, key string) (json.RawMessage, error) {
