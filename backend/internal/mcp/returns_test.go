@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -27,7 +28,7 @@ func TestReturnToolArgs(t *testing.T) {
 		if (err == nil) != c.ok {
 			t.Errorf("pickup %s: err %v", name, err)
 		}
-		if _, plain := err.(plainError); err != nil && !plain {
+		if pe := plainError(""); err != nil && !errors.As(err, &pe) {
 			t.Errorf("pickup %s: %T is not in words an app passes on", name, err)
 		}
 		if err == nil && number != "R-1001" {
