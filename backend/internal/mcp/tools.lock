@@ -5,12 +5,15 @@ adjust_stock: mode,product_id,quantity,reason,variant_id
 amazon_check: part
 analytics: view
 answer_complaint: action,id,text
+answer_return: action,id,number
+answer_review: action,id
 archive: id,kind,version
 ask_pickup_again: id
 assign_barcode: product_id
 batch_arrived: id,sizes,version
 batch_go_ahead: id,maker_name,version
 batch_new_date: dispatch_by,id,version
+book_return_pickup: how,id,number
 book_shiprocket: courier_id,id,version
 book_together: orders
 campaign_image_prompt: id,version
@@ -19,6 +22,7 @@ change_barcode: last4,reason,variant_id
 change_order_address: city,id,line1,name,phone,pincode,reason,state_code,version
 change_seller_details: changes
 check_payouts: 
+check_return_piece: id,line,number,outcome,quantity
 check_words: text
 close_batch: id,version
 correct_tracking: courier,id,reason,tracking,version
@@ -66,6 +70,7 @@ get_people:
 get_product: id
 get_purchase_orders: 
 get_rails: 
+get_reviews: 
 get_seller: 
 get_share_links: 
 get_site: part

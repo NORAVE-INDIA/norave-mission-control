@@ -291,11 +291,21 @@ func (s *Service) SendTicketAlerts(ctx context.Context, sender mail.Sender, from
 			}
 			continue
 		}
+		if mail.NoMailbox(r.ShopperEmail) && !s.alertTests {
+			// A test's order (its shopper's address can never get email): claimed and told to no one.
+			if err := s.q.SetTicketAlertSent(ctx, dbq.SetTicketAlertSentParams{TicketID: r.ID, SentTo: 0}); err != nil {
+				slog.WarnContext(ctx, "Ticket alert of a test order not set aside", "ticket", v(r.Number), "error", err)
+			}
+			continue
+		}
 		ok := 0
 		for _, p := range people {
 			msg := TicketAlertMessage(r, p.FullName, base)
 			msg.From, msg.To = from, p.Email
 			if _, err := sender.Send(ctx, msg); err != nil {
+				if errors.Is(err, mail.ErrNoMailbox) {
+					continue // a test account (qa.invalid): nothing to tell, nothing to warn about
+				}
 				slog.WarnContext(ctx, "Ticket alert not sent", "ticket", v(r.Number), "to", p.FullName, "error", err)
 				continue
 			}

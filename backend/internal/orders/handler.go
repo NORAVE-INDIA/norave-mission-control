@@ -180,7 +180,7 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
 		open := r.URL.Query().Get("view") == "1"
-		p, err := s.CreditNotePDF(ctx, actor(r), chi.URLParam(r, "id"))
+		p, err := s.CreditNotePDF(ctx, actor(r), chi.URLParam(r, "id"), r.URL.Query().Get("note"))
 		if err != nil {
 			httpapi.Fail(w, r, err)
 			return
@@ -388,6 +388,7 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		_, _ = w.Write(jpg) //nolint:gosec // a JPEG the server encoded itself, sent as image/jpeg with nosniff
 	})
+	returnRoutes(view, fulfil, s, stepUp)
 	// Hold and team notes (13b-2a): the same people who pack and dispatch.
 	fulfil.Post("/orders/{id}/hold", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -618,8 +619,11 @@ func IsLongRoute(r *http.Request) bool {
 		if rest, ok := strings.CutPrefix(r.URL.Path, p); ok {
 			id, tail, _ := strings.Cut(rest, "/")
 			// Shiprocket's booking calls wait on Shiprocket several times over (5a2).
-			ship := tail == "shiprocket/book" || tail == "shiprocket/pickup" || tail == "shiprocket/cancel"
-			return id != "" && (p == "/v1/orders/" && (tail == "cancel" || tail == "refund-after-left" || ship) || p == "/v1/batches/" && tail == "refund-orders")
+			ship := tail == "shiprocket/book" || tail == "shiprocket/pickup" || tail == "shiprocket/cancel" ||
+				(strings.HasPrefix(tail, "returns/") && (strings.HasSuffix(tail, "/pickup") || strings.HasSuffix(tail, "/pickup/again"))) // 5b3
+			// Settling a return refunds some pieces through the payment engine (5b5).
+			settle := strings.HasPrefix(tail, "returns/") && (strings.HasSuffix(tail, "/settle") || strings.HasSuffix(tail, "/refund"))
+			return id != "" && (p == "/v1/orders/" && (tail == "cancel" || tail == "refund-after-left" || ship || settle) || p == "/v1/batches/" && tail == "refund-orders")
 		}
 	}
 	return false

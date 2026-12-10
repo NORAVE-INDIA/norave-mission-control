@@ -3,6 +3,7 @@ package analytics
 import (
 	"context"
 	"fmt"
+	"math"
 	"strconv"
 	"time"
 
@@ -56,6 +57,10 @@ type DemandProduct struct {
 	Paid int `json:"paid"`
 	// Saved is how many shoppers have it saved with the heart right now (Phase 4, step 4c).
 	Saved int `json:"saved"`
+	// Reviews is how many reviews the store shows on it right now (Phase 8c), and Stars their average to one decimal,
+	// null when it shows none.
+	Reviews int      `json:"reviews"`
+	Stars   *float64 `json:"stars"`
 	// ThumbURL is the main photo, "" when it has none.
 	ThumbURL string `json:"thumb_url"`
 }
@@ -182,7 +187,7 @@ func (s *Service) Demand(ctx context.Context, from, to string) (Demand, error) {
 		out.Products = append(out.Products, DemandProduct{
 			ID: p.ID, Slug: p.Slug, Name: p.Name, SellState: p.SellState, Visits: int(p.Visits),
 			Seconds: avgSeconds(p.Ms, p.Visits), Sizes: int(p.Sizes), Joins: int(p.Joins), BagAdds: int(p.BagAdds), Wanted: int(p.Wanted), Reserved: int(p.Reserved), Paid: int(p.Paid), Saved: int(p.Saved),
-			ThumbURL: thumb,
+			Reviews: int(p.Reviews), Stars: averageStars(p.Reviews, p.Stars), ThumbURL: thumb,
 		})
 	}
 	for _, o := range opts {
@@ -317,4 +322,13 @@ func (s *Service) Today(ctx context.Context) (Today, error) {
 		out.TopProduct = &TopProduct{Slug: top[0].Slug, Name: top[0].Name, Visits: int(top[0].Visits)}
 	}
 	return out, nil
+}
+
+// averageStars is the average to one decimal, or nil when there are no reviews to average.
+func averageStars(n int64, avg float64) *float64 {
+	if n == 0 {
+		return nil
+	}
+	v := math.Round(avg*10) / 10
+	return &v
 }

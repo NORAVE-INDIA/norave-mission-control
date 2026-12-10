@@ -54,9 +54,11 @@ SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email:
        COALESCE((SELECT s.method FROM commerce.sign_ins s WHERE s.customer_id = c.id ORDER BY s.at DESC, s.id DESC LIMIT 1), '')::text AS last_method,
        COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city,
        COALESCE(c.signup_page, '')::text AS signup_page,
-       -- Phase 6a: the yes to every new batch by the one rule of the Every new batch list, and the offers choice.
+       -- Phase 6a: the yes to every new batch by the one rule of the Every new batch list, the offers choice, and the
+       -- review requests choice (8d, on until they say no).
        (c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL)))::boolean AS new_batches,
-       COALESCE(c.signup_at, c.contact_ok_at) AS new_batches_at, c.offers_ok::boolean AS offers_ok, c.offers_ok_at
+       COALESCE(c.signup_at, c.contact_ok_at) AS new_batches_at, c.offers_ok::boolean AS offers_ok, c.offers_ok_at,
+       c.reviews_ok::boolean AS reviews_ok, c.reviews_ok_at
 FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
 WHERE c.id = sqlc.arg(id)::uuid AND c.anonymised_at IS NULL;
@@ -294,7 +296,10 @@ ORDER BY 5, c.id;
 -- name: PeopleOrders :many
 -- A person's paid orders (S9a-4e), newest first: on their account, or a guest order with the same email. The count
 -- and the total come from PeopleOrderTotals; this is only the last ten to open.
-SELECT o.id::text AS id, o.number, o.status, o.is_test, o.total_paise, o.paid_at
+SELECT o.id::text AS id, o.number, o.status, o.is_test, o.total_paise, o.paid_at,
+       -- A return or exchange in progress on it (5b2), empty when none; whether a piece changes size.
+       COALESCE((SELECT rr.state FROM commerce.return_requests rr WHERE rr.order_id = o.id AND rr.closed_at IS NULL LIMIT 1), '')::text AS return_state,
+       EXISTS (SELECT 1 FROM commerce.return_requests rr WHERE rr.order_id = o.id AND rr.closed_at IS NULL AND rr.exchange_order_id IS NOT NULL)::bool AS return_exchange
 FROM commerce.orders o
 JOIN commerce.customers c ON c.id = sqlc.arg(id)::uuid
 WHERE o.paid_at IS NOT NULL

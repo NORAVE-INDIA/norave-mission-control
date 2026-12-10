@@ -147,6 +147,19 @@ func TestCampaignPermissions(t *testing.T) {
 	}
 }
 
+func TestReviewPermissions(t *testing.T) {
+	// Reviews (Phase 8b): every role reads them; owners, admins and editors approve, hide and reply.
+	want := map[string][2]bool{ // view, manage
+		"owner": {true, true}, "admin": {true, true}, "editor": {true, true},
+		"operations": {true, false}, "finance": {true, false}, "viewer": {true, false},
+	}
+	for role, w := range want {
+		if Can(role, PermCatalogView) != w[0] || Can(role, PermReviewsManage) != w[1] {
+			t.Errorf("%s: view %v manage %v", role, Can(role, PermCatalogView), Can(role, PermReviewsManage))
+		}
+	}
+}
+
 func TestBatchPermissions(t *testing.T) {
 	want := map[string][2]bool{ // view, manage
 		"owner": {true, true}, "admin": {true, true}, "operations": {true, false},

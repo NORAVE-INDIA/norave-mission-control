@@ -1023,6 +1023,8 @@ type CommerceCustomer struct {
 	SignupAt        pgtype.Timestamptz `json:"signup_at"`
 	OffersOk        *bool              `json:"offers_ok"`
 	OffersOkAt      pgtype.Timestamptz `json:"offers_ok_at"`
+	ReviewsOk       *bool              `json:"reviews_ok"`
+	ReviewsOkAt     pgtype.Timestamptz `json:"reviews_ok_at"`
 }
 
 type CommerceCustomerIdentity struct {
@@ -1152,6 +1154,7 @@ type CommerceOrderLine struct {
 	DispatchBy     pgtype.Date        `json:"dispatch_by"`
 	PieceNos       []int32            `json:"piece_nos"`
 	DiscountPaise  *int64             `json:"discount_paise"`
+	SentBack       *bool              `json:"sent_back"`
 }
 
 type CommerceOrderTicket struct {
@@ -1223,6 +1226,84 @@ type CommerceRefund struct {
 	Actor            *string            `json:"actor"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	ReturnID         *string            `json:"return_id"`
+}
+
+type CommerceReturnLine struct {
+	ID           *string `json:"id"`
+	RequestID    *string `json:"request_id"`
+	OrderLineID  *string `json:"order_line_id"`
+	Quantity     *int32  `json:"quantity"`
+	Reason       *string `json:"reason"`
+	NewVariantID *string `json:"new_variant_id"`
+	NewSize      *string `json:"new_size"`
+	HoldID       *string `json:"hold_id"`
+	Outcome      *string `json:"outcome"`
+	RefundPaise  *int64  `json:"refund_paise"`
+}
+
+type CommerceReturnPhoto struct {
+	ID        *int64             `json:"id"`
+	RequestID *string            `json:"request_id"`
+	Position  *int16             `json:"position"`
+	Image     []byte             `json:"image"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type CommerceReturnRequest struct {
+	ID              *string            `json:"id"`
+	Number          *string            `json:"number"`
+	OrderID         *string            `json:"order_id"`
+	State           *string            `json:"state"`
+	ExchangeOrderID *string            `json:"exchange_order_id"`
+	RefuseReason    *string            `json:"refuse_reason"`
+	AskedAt         pgtype.Timestamptz `json:"asked_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	ClosedAt        pgtype.Timestamptz `json:"closed_at"`
+	DecidedBy       *string            `json:"decided_by"`
+	DecidedAt       pgtype.Timestamptz `json:"decided_at"`
+	PickupCourier   *string            `json:"pickup_courier"`
+	PickupAwb       *string            `json:"pickup_awb"`
+	PickupOn        pgtype.Date        `json:"pickup_on"`
+	PickupBookedAt  pgtype.Timestamptz `json:"pickup_booked_at"`
+	PickupStep      *string            `json:"pickup_step"`
+	PickupScanAt    pgtype.Timestamptz `json:"pickup_scan_at"`
+	PickupCheckedAt pgtype.Timestamptz `json:"pickup_checked_at"`
+	SettledBy       *string            `json:"settled_by"`
+	SendBackReason  *string            `json:"send_back_reason"`
+}
+
+type CommerceReview struct {
+	ID          *string            `json:"id"`
+	OrderLineID *string            `json:"order_line_id"`
+	OrderID     *string            `json:"order_id"`
+	CustomerID  *string            `json:"customer_id"`
+	ProductID   *string            `json:"product_id"`
+	Stars       *int16             `json:"stars"`
+	Body        *string            `json:"body"`
+	State       *string            `json:"state"`
+	HideReason  *string            `json:"hide_reason"`
+	PhotosShown *bool              `json:"photos_shown"`
+	Reply       *string            `json:"reply"`
+	RepliedAt   pgtype.Timestamptz `json:"replied_at"`
+	WrittenAt   pgtype.Timestamptz `json:"written_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	DecidedAt   pgtype.Timestamptz `json:"decided_at"`
+	DecidedBy   *string            `json:"decided_by"`
+}
+
+type CommerceReviewPhoto struct {
+	ID        *int64             `json:"id"`
+	ReviewID  *string            `json:"review_id"`
+	Position  *int16             `json:"position"`
+	Image     []byte             `json:"image"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type CommerceReviewWrite struct {
+	ID         *int64             `json:"id"`
+	CustomerID *string            `json:"customer_id"`
+	WrittenAt  pgtype.Timestamptz `json:"written_at"`
 }
 
 type CommerceSavedPiece struct {
@@ -1455,6 +1536,19 @@ type FinanceCreditNote struct {
 	IssuedBy     *string     `json:"issued_by"`
 	IssuedByName string      `json:"issued_by_name"`
 	IssuedAt     time.Time   `json:"issued_at"`
+	ReturnNumber *string     `json:"return_number"`
+}
+
+type FinanceCreditNoteLine struct {
+	ID            string `json:"id"`
+	CreditNoteID  string `json:"credit_note_id"`
+	InvoiceLineID string `json:"invoice_line_id"`
+	Quantity      int32  `json:"quantity"`
+	TaxablePaise  int64  `json:"taxable_paise"`
+	CgstPaise     int64  `json:"cgst_paise"`
+	SgstPaise     int64  `json:"sgst_paise"`
+	IgstPaise     int64  `json:"igst_paise"`
+	TotalPaise    int64  `json:"total_paise"`
 }
 
 type FinanceEwaySetting struct {
@@ -2043,6 +2137,40 @@ type OpsParcelReturn struct {
 	SettledAt     *time.Time `json:"settled_at"`
 	SettledHow    *string    `json:"settled_how"`
 	SettledByName *string    `json:"settled_by_name"`
+}
+
+type OpsReturnBooking struct {
+	RequestID     string      `json:"request_id"`
+	OrderID       string      `json:"order_id"`
+	ClaimedAt     *time.Time  `json:"claimed_at"`
+	SrOrderID     *int64      `json:"sr_order_id"`
+	SrShipmentID  *int64      `json:"sr_shipment_id"`
+	CourierName   *string     `json:"courier_name"`
+	Awb           *string     `json:"awb"`
+	PickupOn      pgtype.Date `json:"pickup_on"`
+	PickupError   *string     `json:"pickup_error"`
+	PickupAskedAt *time.Time  `json:"pickup_asked_at"`
+	BookedBy      *string     `json:"booked_by"`
+	BookedByName  string      `json:"booked_by_name"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+}
+
+type OpsReturnCheck struct {
+	ID            string    `json:"id"`
+	OrderID       string    `json:"order_id"`
+	RequestID     string    `json:"request_id"`
+	ReturnLineID  string    `json:"return_line_id"`
+	VariantID     string    `json:"variant_id"`
+	Quantity      int32     `json:"quantity"`
+	Fine          bool      `json:"fine"`
+	Why           *string   `json:"why"`
+	Note          string    `json:"note"`
+	PhotoKey      *string   `json:"photo_key"`
+	RequestKey    string    `json:"request_key"`
+	CheckedBy     *string   `json:"checked_by"`
+	CheckedByName string    `json:"checked_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 type OpsTicketAlert struct {

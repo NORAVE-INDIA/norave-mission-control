@@ -10,7 +10,6 @@ import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shar
 import { PageHeader } from "@/components/shared/page-header";
 import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
 import { Pagination } from "@/components/shared/pagination";
-import { PillGroup } from "@/components/shared/pill-group";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
 import { errorMessage } from "@/lib/api/client";
@@ -19,13 +18,15 @@ import { formatPaise } from "@/lib/money";
 
 import { useOrderCounts, useOrders } from "../api/hooks";
 import type { OrderRow, PackManyResult } from "../api/schemas";
-import { REFUNDS_LIST, TABS, isLate, ordersQuery, paymentText } from "../lib/orders";
+import { REFUNDS_LIST, isLate, ordersQuery, paymentText, returnRowText } from "../lib/orders";
 import { OrderSheet } from "./order-sheet";
 import { OrderStatus, ShopperText, TestMark } from "./order-parts";
+import { OrderTabs } from "./order-tabs";
 import { OrdersExport } from "./orders-export";
 import { BookOutcome, BookTogether, type Booked } from "./book-together";
 import { ChosenBar, PackChosen, PackOutcome, PackTogether, ShipChosen } from "./pack-together";
 import { HandoverButton, TrackingBack } from "./tracking-back";
+import { ReturnScan } from "./return-scan";
 
 const NONE: Map<string, OrderRow> = new Map();
 
@@ -93,6 +94,9 @@ function Next({ order }: { order: OrderRow }) {
       </span>
     );
   }
+  if (order.return_state) {
+    return <span className={order.return_state === "asked" ? "text-sm whitespace-nowrap text-danger" : "text-sm whitespace-nowrap"}>{returnRowText(order.return_state, order.return_exchange)}</span>;
+  }
   if (order.status === "delivered" && order.delivered_at) return <span className="text-sm whitespace-nowrap">Delivered {formatDateIst(new Date(order.delivered_at))}</span>;
   return null;
 }
@@ -119,13 +123,16 @@ export function OrdersView() {
   const status = params.get("status") ?? "";
   const orders = useOrders(ordersQuery({ q, status, page, size }));
   const counts = useOrderCounts().data;
-  const tabs = TABS.map((t) => {
-    const n = t.value ? counts?.[t.value] : undefined;
-    return { value: t.value, label: n ? `${t.label} ${n}` : t.label };
-  });
   // An order can be opened from the address (a link from a batch), then from a click.
   const [clicked, setOpen] = useState<string | null>(null);
-  const open = clicked ?? params.get("open");
+  const urlOpen = params.get("open");
+  // A link to another order from inside the panel (an exchange order and its first order, 5b5) opens that one.
+  const [seenOpen, setSeenOpen] = useState(urlOpen);
+  if (seenOpen !== urlOpen) {
+    setSeenOpen(urlOpen);
+    setOpen(null);
+  }
+  const open = clicked ?? urlOpen;
   // Batch day (13b-4): orders chosen in To pack (to pack together) or Packed (Shiprocket's file, papers again), by id
   // with the row as seen, for the people who pack. Changing list starts the choice again.
   // On its way (13b-4d): the chosen ones' courier handover list, printed again.
@@ -170,9 +177,9 @@ export function OrdersView() {
   return (
     <>
       <PageHeader title="Orders" description="Every order placed on the store, newest first. Open an order to see what was bought, where it goes and how it was paid." action={<span className="flex flex-wrap items-center gap-2"><MarkAllSeen tab="/orders" /><OrdersExport /></span>} />
-      <div className="mb-4 flex flex-wrap items-end gap-3">
+      <div className="mb-4 grid min-w-0 gap-3">
         <DebouncedSearch label={contact ? "Search by order number, tracking number, name or email" : "Search by order number or tracking number"} placeholder={contact ? "Order, tracking, name or email" : "Order or tracking number"} value={q} onCommit={(v) => go({ q: v, page: "" })} className="w-full sm:w-72" />
-        <PillGroup label="Orders by where they are" options={tabs} value={status} onChange={(v) => go({ status: v, page: "" })} />
+        <OrderTabs value={status} counts={counts} onChange={(v) => go({ status: v, page: "" })} />
       </div>
       {orders.data ? <NewsElsewhere tab="/orders" shown={orders.data.items.map((o) => o.id)} onOpen={setOpen} /> : null}
       {outcome ? <PackOutcome results={outcome.results} orders={outcome.orders} onOpen={setOpen} onClose={() => setOutcome(null)} /> : null}
@@ -181,6 +188,13 @@ export function OrdersView() {
       {(status === "paid" || status === "packed") && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations pack and dispatch orders.</p> : null}
       {status === "shipped" && !choosing ? <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations print the courier handover list.</p> : null}
       {status === "packed" && choosing ? <TrackingBack /> : null}
+      {status === "returns" ? (
+        session.can("orders.fulfil") ? (
+          <ReturnScan onOpen={setOpen} />
+        ) : (
+          <p className="mb-3 text-sm text-muted-foreground">Only owners, admins and operations check a returned piece.</p>
+        )
+      ) : null}
       {choosing && picked.size > 0 ? (
         <ChosenBar
           count={picked.size}

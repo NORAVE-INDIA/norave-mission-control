@@ -13,7 +13,7 @@ func sampleLabel() PieceLabel {
 		Product: "Chelsea Boot", Size: "UK 8", Colour: "Black", Piece: "No. 07 of Batch 01", SKU: "NRV-CB-42-BLK",
 		MRPPaise: 1_299_900, Net: "1 pair", MadeKind: "Manufactured", Made: "Nov 2026", Country: "India",
 		Maker: "NORAVE", MakerAddress: "Workshop, Street 1, City 100001", CareName: "NORAVÉ care",
-		CarePhone: "+91 90000 00000", CareEmail: "care@norave.in",
+		CarePhone: "+91 90000 00000", CareEmail: "care@norave.in", Order: "NRV-1042", PieceNo: 1, Pieces: 2,
 	}
 }
 
@@ -26,7 +26,7 @@ func TestRenderLabelsSheets(t *testing.T) {
 	for _, tt := range []struct {
 		sheet string
 		pages int
-	}{{SheetA4, 2}, {SheetLabel, 4}} {
+	}{{SheetA4, 2}, {SheetLabel, 7}} {
 		out, err := RenderLabels(seven, tt.sheet, "NORAVÉ", false)
 		if err != nil {
 			t.Fatal(err)
@@ -51,6 +51,13 @@ func TestRenderLabelsSheets(t *testing.T) {
 		if !errors.As(err, &lp) || lp.Product != "Chelsea Boot" {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	// An order number no scanner reads is refused before its tag prints under the label.
+	bad := sampleLabel()
+	bad.Order = "NRV-Ä"
+	var lp *LabelProblem
+	if _, err := RenderLabels([]PieceLabel{bad}, SheetLabel, "NORAVÉ", false); !errors.As(err, &lp) || !strings.Contains(lp.What, "order number") {
+		t.Errorf("order number with a letter a barcode cannot carry: %v", err)
 	}
 	// A longer address that still fits once its letters are a little smaller prints whole.
 	fits := sampleLabel()

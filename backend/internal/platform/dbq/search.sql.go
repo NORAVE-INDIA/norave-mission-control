@@ -590,6 +590,149 @@ func (q *Queries) SearchPurchaseOrders(ctx context.Context, arg SearchPurchaseOr
 	return items, nil
 }
 
+const searchReturns = `-- name: SearchReturns :many
+SELECT rr.id::text AS id, rr.number, rr.state, o.id::text AS order_id, COALESCE(o.number, '')::text AS order_number,
+       EXISTS (SELECT 1 FROM commerce.return_lines x WHERE x.request_id = rr.id AND x.reason = 'size')::bool AS exchange,
+       CASE WHEN $1::bool THEN COALESCE(o.ship_name, '') ELSE '' END::text AS shopper,
+       COALESCE((SELECT string_agg(DISTINCT ol.product_name, ', ') FROM commerce.return_lines rl
+                 JOIN commerce.order_lines ol ON ol.id = rl.order_line_id WHERE rl.request_id = rr.id), '')::text AS pieces
+FROM commerce.return_requests rr
+JOIN commerce.orders o ON o.id = rr.order_id
+WHERE rr.number ILIKE '%' || $2::text || '%' ESCAPE '\'
+   OR o.number ILIKE '%' || $2::text || '%' ESCAPE '\'
+   OR EXISTS (SELECT 1 FROM commerce.return_lines rl JOIN commerce.order_lines ol ON ol.id = rl.order_line_id
+              WHERE rl.request_id = rr.id
+                AND (ol.product_name ILIKE '%' || $2::text || '%' ESCAPE '\'
+                     OR word_similarity($3::text, ol.product_name) >= 0.45))
+   OR ($1::bool AND (o.email::text ILIKE '%' || $2::text || '%' ESCAPE '\'
+                                    OR word_similarity($3::text, COALESCE(o.ship_name, '')) >= 0.5))
+ORDER BY (lower(rr.number) = lower($3::text)) DESC, (rr.closed_at IS NULL) DESC, rr.asked_at DESC
+LIMIT $4::int
+`
+
+type SearchReturnsParams struct {
+	Contact bool   `json:"contact"`
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchReturnsRow struct {
+	ID          string  `json:"id"`
+	Number      *string `json:"number"`
+	State       *string `json:"state"`
+	OrderID     string  `json:"order_id"`
+	OrderNumber string  `json:"order_number"`
+	Exchange    bool    `json:"exchange"`
+	Shopper     string  `json:"shopper"`
+	Pieces      string  `json:"pieces"`
+}
+
+// Returns and exchanges (5b6) by their number (R-1026), the order's number or a piece's name (close spellings too); by
+// the shopper's name or email only with contact (orders.view_contact). The number typed exactly first, then open ones, then newest.
+func (q *Queries) SearchReturns(ctx context.Context, arg SearchReturnsParams) ([]SearchReturnsRow, error) {
+	rows, err := q.db.Query(ctx, searchReturns,
+		arg.Contact,
+		arg.Pattern,
+		arg.Q,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchReturnsRow{}
+	for rows.Next() {
+		var i SearchReturnsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.State,
+			&i.OrderID,
+			&i.OrderNumber,
+			&i.Exchange,
+			&i.Shopper,
+			&i.Pieces,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchReviews = `-- name: SearchReviews :many
+SELECT r.id::text AS id, r.stars::int AS stars, r.state,
+       o.id::text AS order_id, COALESCE(o.number, '')::text AS order_number, l.product_name,
+       split_part(btrim(coalesce(c.full_name, '')), ' ', 1)::text AS first_name,
+       (o.status <> 'delivered' OR commerce.line_went_back(r.order_line_id))::boolean AS went_back
+FROM commerce.reviews r
+JOIN commerce.orders o ON o.id = r.order_id
+JOIN commerce.order_lines l ON l.id = r.order_line_id
+LEFT JOIN commerce.customers c ON c.id = r.customer_id
+WHERE l.product_name ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR word_similarity($2::text, l.product_name) >= 0.45
+   OR o.number ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR r.body ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR split_part(btrim(coalesce(c.full_name, '')), ' ', 1) ILIKE $1::text || '%' ESCAPE '\'
+ORDER BY (r.state = 'waiting') DESC, r.updated_at DESC
+LIMIT $3::int
+`
+
+type SearchReviewsParams struct {
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchReviewsRow struct {
+	ID          string  `json:"id"`
+	Stars       int32   `json:"stars"`
+	State       *string `json:"state"`
+	OrderID     string  `json:"order_id"`
+	OrderNumber string  `json:"order_number"`
+	ProductName *string `json:"product_name"`
+	FirstName   string  `json:"first_name"`
+	WentBack    bool    `json:"went_back"`
+}
+
+// Reviews (8e) by the piece's name (close spellings too), the buyer's first name, the words or the order's number,
+// each opening the Reviews page on its order. Only the first name, as the Reviews page shows it to every role.
+// The words are matched but never returned: every role that searches reads them on Reviews and through get_reviews
+// anyway, where an app gets them as outside_words. went_back as on Reviews. Waiting ones first (the queue), then newest.
+// shortcut: no trigram index on the store's order_lines or reviews (it owns them); add one there past a few thousand reviews.
+func (q *Queries) SearchReviews(ctx context.Context, arg SearchReviewsParams) ([]SearchReviewsRow, error) {
+	rows, err := q.db.Query(ctx, searchReviews, arg.Pattern, arg.Q, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchReviewsRow{}
+	for rows.Next() {
+		var i SearchReviewsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Stars,
+			&i.State,
+			&i.OrderID,
+			&i.OrderNumber,
+			&i.ProductName,
+			&i.FirstName,
+			&i.WentBack,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchShareLinks = `-- name: SearchShareLinks :many
 SELECT s.id::text AS id, s.name, s.kind, COALESCE(c.name, '')::text AS collection_name, s.active,
        (s.active AND (s.ends_at IS NULL OR s.ends_at > now()))::bool AS live

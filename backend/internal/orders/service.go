@@ -35,6 +35,8 @@ var Statuses = map[string]bool{
 	"cancel_requested": true,
 	// Refunded in the last 7 days, real orders only (D1): the list behind the dashboard's Refunds tile.
 	"refunds": true,
+	// A return or exchange in progress (5b2): a list of its own, those waiting for an answer first.
+	"returns": true,
 }
 
 // Service reads the store's orders.
@@ -53,6 +55,9 @@ type Service struct {
 	bookReal bool
 	// mediaBase is the public address of product photos, for the new order alert; empty leaves the photos out.
 	mediaBase string
+	// alertTests lets the team's alerts go out for an order whose shopper's address can never get email: only the
+	// alert tests turn it on, so the database tests' orders never fill the team's inbox.
+	alertTests bool
 }
 
 // NewService builds the service.
@@ -93,6 +98,10 @@ type Row struct {
 	LongOnRoad bool  `json:"long_on_road"`
 	// CameBack says the parcel is back with us, waiting to be sent again or refunded (13b-3c).
 	CameBack bool `json:"came_back"`
+	// ReturnState is the step of the return or exchange in progress, empty when none (5b2); ReturnExchange says a
+	// piece changes size.
+	ReturnState    string `json:"return_state"`
+	ReturnExchange bool   `json:"return_exchange"`
 }
 
 // Page is one page of orders and how many there are in all.
@@ -148,6 +157,8 @@ type Line struct {
 	Barcode string `json:"barcode"`
 	// Barcodes is every code the size ever had, the replaced ones included, for scanning older labels.
 	Barcodes []string `json:"barcodes"`
+	// SentBack: on an exchange order (5b5), the shopper's own piece going back to them, not a new one.
+	SentBack bool `json:"sent_back"`
 }
 
 // Payment is one attempt to pay.
@@ -223,12 +234,15 @@ type Detail struct {
 	ShippedAt    *time.Time `json:"shipped_at"`
 	DeliveredAt  *time.Time `json:"delivered_at"`
 	// ChargePaise is what the courier charged for the parcel, typed at dispatch; nil when not typed or not shown.
-	ChargePaise *int64    `json:"charge_paise"`
-	Lines       []Line    `json:"lines"`
-	Payments    []Payment `json:"payments"`
-	Refunds     []Refund  `json:"refunds"`
-	Timeline    []Event   `json:"timeline"`
-	Emails      []Email   `json:"emails"`
+	ChargePaise *int64 `json:"charge_paise"`
+	// ExchangeOf is the order whose return this exchange order settles (5b5), by id and number; "" otherwise.
+	ExchangeOfID string    `json:"exchange_of_id"`
+	ExchangeOf   string    `json:"exchange_of"`
+	Lines        []Line    `json:"lines"`
+	Payments     []Payment `json:"payments"`
+	Refunds      []Refund  `json:"refunds"`
+	Timeline     []Event   `json:"timeline"`
+	Emails       []Email   `json:"emails"`
 	// Hold is set while the order is held (13b-2a). Notes are the team's own, only for people who see contact details.
 	Hold *Hold `json:"hold"`
 	// CameBack is set while the parcel is back with us (13b-3c), waiting to be sent again or refunded.
@@ -256,6 +270,8 @@ type Detail struct {
 	CancelRequests []CancelRequest `json:"cancel_requests"`
 	// Tickets are Help with this order on it, the newest first (S10a1-3).
 	Tickets []OrderTicket `json:"tickets"`
+	// Returns are the shopper's return and exchange requests, the newest first (5b2).
+	Returns []ReturnRequest `json:"returns"`
 }
 
 // Parcel is the parcel's progress for the team: our step, the expected day, when the store last heard, and every
@@ -354,6 +370,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 			LeaveBy: dayOf(r.LeaveBy), Waiting: r.Waiting, WaitingBatch: r.WaitingBatch, Courier: r.Courier, Tracking: r.Awb,
 			ShippedAt: atOrNil(r.ShippedAt), DeliveredAt: atOrNil(r.DeliveredAt), HoldReason: r.HoldReason,
 			CancelRequestedAt: atOrNil(r.CancelRequestedAt), RoadDays: r.RoadDays, LongOnRoad: r.LongOnRoad, CameBack: r.CameBack,
+			ReturnState: r.ReturnState, ReturnExchange: r.ReturnExchange,
 		})
 	}
 	return out, nil
@@ -437,6 +454,7 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		IsTest: v(o.IsTest), CreatedAt: at(o.CreatedAt), PaidAt: atOrNil(o.PaidAt), CancelledAt: atOrNil(o.CancelledAt),
 		CancelReason: o.CancelReason, Version: v(o.Version), Courier: o.Courier, Tracking: o.Awb, TrackURL: o.TrackUrl,
 		ShippedAt: atOrNil(o.ShippedAt), DeliveredAt: atOrNil(o.DeliveredAt), ChargePaise: o.ChargePaise,
+		ExchangeOfID: o.ExchangeOfID, ExchangeOf: o.ExchangeOf,
 	}
 	if withContact && o.ShipLine1 != "" {
 		d.Address = &Address{
@@ -461,6 +479,7 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 			ID: l.ID, ProductName: v(l.ProductName), SKU: v(l.Sku), Size: v(l.Size), Colour: v(l.Colour),
 			UnitPricePaise: v(l.UnitPricePaise), Quantity: v(l.Quantity), LineTotalPaise: v(l.LineTotalPaise), DiscountPaise: v(l.DiscountPaise),
 			BatchID: l.BatchID, BatchNumber: l.BatchNumber, DispatchBy: day, PieceNos: l.PieceNos, Arrived: l.Arrived, Barcode: l.Barcode, Barcodes: l.Barcodes,
+			SentBack: l.SentBack,
 		})
 	}
 	pays, err := s.q.OrderPayments(ctx, id)
@@ -506,6 +525,9 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		return Detail{}, err
 	}
 	if err := s.orderTickets(ctx, &d); err != nil {
+		return Detail{}, err
+	}
+	if err := s.returns(ctx, &d); err != nil {
 		return Detail{}, err
 	}
 	if err := s.boxOf(ctx, &d); err != nil {

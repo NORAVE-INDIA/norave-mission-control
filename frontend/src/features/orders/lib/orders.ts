@@ -80,26 +80,47 @@ const EMAIL_KINDS: Record<string, string> = {
   ticket_opened: "Help request received email",
   ticket_reply: "Help reply email",
   ticket_closed: "Help closed email",
+  return_refused: "Return or exchange not accepted email",
   return_asked: "Return or exchange received email",
+  return_pickup: "Return pickup booked email",
+  return_settled: "Return or exchange settled email",
 };
 
 /** Real orders refunded in the last 7 days (D1): no tab, the dashboard's Refunds tile opens it. */
 export const REFUNDS_LIST = "refunds";
 
-/** The tabs of the orders list, in the order the work flows. "" is every order. */
+/** The tabs of the orders list, in the order the work flows, in two groups: on the way out, then delivered or closed.
+ * "" is every order. */
 export const TABS = [
-  { value: "paid", label: "To pack" },
+  { value: "paid", label: "To pack", group: "sending" },
   // The shopper asked to cancel (S10a1-2): left out of To pack until an owner or admin settles it.
-  { value: "cancel_requested", label: "Asked to cancel" },
-  { value: "packed", label: "Packed" },
-  { value: "held", label: "On hold" },
-  { value: "shipped", label: "On its way" },
-  { value: "delivered", label: "Delivered" },
-  { value: "cancelled", label: "Cancelled" },
-  { value: "returned", label: "Returned" },
-  { value: "refunded", label: "Refunded" },
-  { value: "", label: "All" },
+  { value: "cancel_requested", label: "Asked to cancel", group: "sending" },
+  { value: "packed", label: "Packed", group: "sending" },
+  { value: "held", label: "On hold", group: "sending" },
+  { value: "shipped", label: "On its way", group: "sending" },
+  { value: "delivered", label: "Delivered", group: "closed" },
+  // A return or exchange in progress (5b2), those waiting for an answer first; the orders stay under Delivered too.
+  { value: "returns", label: "Return requests", group: "closed" },
+  { value: "cancelled", label: "Cancelled", group: "closed" },
+  { value: "returned", label: "Returned", group: "closed" },
+  { value: "refunded", label: "Refunded", group: "closed" },
+  { value: "", label: "All", group: "closed" },
 ] as const;
+
+/** The two groups of tabs, named on wider screens. */
+export const TAB_GROUPS = [
+  { group: "sending", label: "Sending" },
+  { group: "closed", label: "Delivered and closed" },
+] as const;
+
+/** A return or exchange in progress on a row, in a few words: waiting for an answer, approved, or on its way back. */
+export function returnRowText(state: string, exchange: boolean): string {
+  const what = exchange ? "exchange" : "return";
+  if (state === "asked") return `Asked to ${what}`;
+  if (state === "approved") return exchange ? "Exchange approved" : "Return approved";
+  if (state === "arrived") return "Back with us";
+  return exchange ? "Exchange in progress" : "Return in progress";
+}
 
 /** Today in IST as YYYY-MM-DD. */
 export function todayIst(now = new Date()): string {

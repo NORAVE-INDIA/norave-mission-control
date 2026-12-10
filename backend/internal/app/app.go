@@ -55,6 +55,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/logging"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/mail"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/reviews"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/search"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/shiprocket"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
@@ -416,6 +417,12 @@ func Wire(deps *httpapi.Deps, p Params) {
 			ordersSvc.WithStore(store.Post)
 		}
 		orders.Routes(r, ordersSvc, stepUp)
+		// Reviews (Phase 8b): read from the store's tables, answered through the store's signed call.
+		reviewsSvc := reviews.NewService(p.Pool)
+		if store != nil {
+			reviewsSvc.WithStore(store.Post)
+		}
+		reviews.Routes(r, reviewsSvc)
 		// The search bar (Phase 1): every kind the person may see, close spellings included.
 		search.Routes(r, search.NewService(p.Pool))
 		aiwrite.BotRoutes(r, aiwrite.Bots{DB: p.Pool})

@@ -3,9 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { DownloadFormat } from "@/components/shared/download-menu";
+import { productKeys } from "@/features/catalog/api/keys";
+import { newsKeys } from "@/features/news/api/hooks";
 import { apiDownload, apiGet, apiSend, saveDownload } from "@/lib/api/client";
 
-import { bookManySchema, type BookManyResult, cancelledSchema, courierChoiceSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, trackingMatchSchema } from "./schemas";
+import { answeredSchema, bookManySchema, type BookManyResult, cancelledSchema, courierChoiceSchema, countsSchema, todaySchema, dispatchManySchema, doneSchema, movedSchema, orderDetailSchema, orderPageSchema, packManySchema, returnCheckedSchema, returnPickupSchema, returnSettledSchema, returnPiecesSchema, trackingMatchSchema } from "./schemas";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -78,6 +80,83 @@ export function useOrderAction<B>(action: "hold" | "release" | "notes" | "keep" 
     mutationFn: ({ id, body }: { id: string; body: B }) => apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/${action}`, body, doneSchema),
     onSettled: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
+}
+
+/** Approve a return or exchange, or refuse it with words the shopper reads (5b2). */
+export function useAnswerReturn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, number, body }: { id: string; number: string; body: { action: "approve" | "refuse"; reason?: string } }) =>
+      apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/returns/${encodeURIComponent(number)}`, body, answeredSchema),
+    // An answered request leaves the Blinking Dot, so the news list is asked again too.
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: orderKeys.all });
+      void qc.invalidateQueries({ queryKey: newsKeys.all });
+    },
+  });
+}
+
+/** The return pickup (5b3): book it with Shiprocket, type one booked by hand, or ask Shiprocket again. */
+export function useReturnPickup(step: "book" | "by-hand" | "again") {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, number, body }: { id: string; number: string; body?: { courier: string; tracking: string; pickup_on: string } }) =>
+      apiSend(
+        "POST",
+        `/v1/orders/${encodeURIComponent(id)}/returns/${encodeURIComponent(number)}/pickup${step === "book" ? "" : `/${step}`}`,
+        body ?? {},
+        returnPickupSchema,
+        LONG,
+      ),
+    // A booked or asked again pickup leaves the Blinking Dot, so the news list is asked again too.
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: orderKeys.all });
+      void qc.invalidateQueries({ queryKey: newsKeys.all });
+    },
+  });
+}
+
+/** Check in pieces of a returned line (5b4): fine goes back in stock, not fine stays out with why, a note and a photo
+ * already made small. key is one per opened check, so a second tap or a retry counts nothing twice. */
+export type ReturnCheckBody = { line: string; outcome: "fine" | "not_fine"; quantity: number; why: string; note: string; key: string };
+export function useCheckReturnPiece() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, number, body, photo }: { id: string; number: string; body: ReturnCheckBody; photo?: Blob }) => {
+      const form = new FormData();
+      for (const [k, v] of Object.entries(body)) form.append(k, String(v));
+      if (photo) form.append("file", photo, "piece.jpg");
+      // A photo over a slow phone connection needs longer than the usual 10 seconds.
+      return apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/returns/${encodeURIComponent(number)}/checks`, form, returnCheckedSchema, LONG);
+    },
+    // A checked arrival leaves the Blinking Dot, and stock changed, so those lists are asked again too.
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: orderKeys.all });
+      void qc.invalidateQueries({ queryKey: newsKeys.all });
+      void qc.invalidateQueries({ queryKey: productKeys.all });
+    },
+  });
+}
+
+/** Settles a return that is back and checked in (5b5). A refund goes to its own route, which asks for a fresh code
+ * (the dialog opens by itself); the store may refund, so it waits as long as a refund does. */
+export type SettleBody = { lines: { line: string; outcome: "refund" | "new_size" | "send_back" }[]; send_back_reason: string };
+export function useSettleReturn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, number, body, refund }: { id: string; number: string; body: SettleBody; refund: boolean }) =>
+      apiSend("POST", `/v1/orders/${encodeURIComponent(id)}/returns/${encodeURIComponent(number)}/${refund ? "refund" : "settle"}`, body, returnSettledSchema, LONG),
+    // A new exchange order and a refund are news, and stock may change, so those lists are asked again too.
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: orderKeys.all });
+      void qc.invalidateQueries({ queryKey: newsKeys.all });
+    },
+  });
+}
+
+/** The pieces of a scanned barcode still to check in (5b4). */
+export function findReturnPieces(code: string, signal?: AbortSignal) {
+  return apiGet(`/v1/orders/return-pieces?code=${encodeURIComponent(code)}`, returnPiecesSchema, signal);
 }
 
 /** The couriers for a packed order (5a2), asked of Shiprocket each time the Book part opens; never retried on its own,
@@ -215,7 +294,7 @@ export function useRefundAfterLeft() {
   });
 }
 
-/** Where the piece labels print: six to an A4 sheet, or two to a 4 by 6 inch label. */
+/** Where the piece labels print: six to an A4 sheet, or one piece to a 4 by 6 inch label with its order tag below. */
 export type LabelSheet = "a4" | "4x6";
 
 /** Downloads the order's piece labels (13c-5). A refusal (a product without its legal details) comes back as the

@@ -46,16 +46,29 @@ func notReady(msg string) error {
 	return problem(http.StatusUnprocessableEntity, "INVOICE_NOT_READY", msg)
 }
 
+// errNothingToInvoice: an exchange order that only sends pieces back to the shopper (5b5) supplies nothing, so it is
+// packed without an invoice.
+var errNothingToInvoice = problem(http.StatusNotFound, "NO_INVOICE", "This exchange order only sends pieces back to the shopper, so it has no invoice.")
+
 // orderInvoice is the invoice an order gets, or what to fix first, in plain words. Delivery is free at checkout,
 // so the invoice holds the pieces only; the address is the delivery address, which is also the billing address.
+// An exchange order (5b5) is invoiced at the price of the pieces it supplies, which the returned pieces paid for
+// (their credit note takes the first sale back), so its total of nothing paid is not checked against its lines.
 func orderInvoice(o dbq.OrderGetRow, lines []dbq.OrderInvoiceLinesRow) (invoice.Input, error) {
 	in := invoice.Input{
 		Source: invoice.SourceOrder, Reference: v(o.Number), BuyerName: o.ShipName, BuyerGSTIN: o.Gstin, BuyerPhone: o.ShipPhone,
 		BuyerEmail: o.Email, BillLine1: o.ShipLine1, BillLine2: o.ShipLine2, BillCity: o.ShipCity, BillPincode: o.ShipPincode,
 		BillState: o.ShipStateCode, ShipSame: true,
 	}
-	if o.PaidAt.Valid {
+	exchange := o.ExchangeOf != ""
+	switch {
+	case exchange:
+		in.Notes = "Exchange for pieces returned from order " + o.ExchangeOf + ", paid for by them."
+	case o.PaidAt.Valid:
 		in.Notes = "Paid in full on " + o.PaidAt.Time.In(gst.IST).Format("2 Jan 2006") + "."
+	}
+	if len(lines) == 0 && exchange {
+		return in, errNothingToInvoice
 	}
 	if len(lines) == 0 {
 		return in, notReady("This order has no pieces to put on an invoice.")
@@ -97,7 +110,7 @@ func orderInvoice(o dbq.OrderGetRow, lines []dbq.OrderInvoiceLinesRow) (invoice.
 		sum += li.PricePaise*int64(li.Quantity) - li.DiscountPaise
 	}
 	// What was paid, to the paisa: the lines less their savings are the order's total.
-	if sum != v(o.TotalPaise) {
+	if sum != v(o.TotalPaise) && !exchange {
 		return in, notReady("The pieces of this order do not add up to what the shopper paid, so no invoice is made.")
 	}
 	return in, nil
@@ -151,8 +164,9 @@ func (s *Service) InvoicePDF(ctx context.Context, a Actor, id string, view bool)
 	return s.inv.Download(ctx, invoiceActor(a), ref.ID, view)
 }
 
-// CreditNotePDF answers the credit note of an order refunded after it left us (13b-3d).
-func (s *Service) CreditNotePDF(ctx context.Context, a Actor, id string) (invoice.PDF, error) {
+// CreditNotePDF answers a credit note of the order: the one named by note (its id, as the order page lists them),
+// else the latest. An order refunded after it left us has one (13b-3d); each settled return adds one (5b5).
+func (s *Service) CreditNotePDF(ctx context.Context, a Actor, id, note string) (invoice.PDF, error) {
 	if !uuidRe.MatchString(id) || s.inv == nil {
 		return invoice.PDF{}, notFound()
 	}
@@ -168,7 +182,16 @@ func (s *Service) CreditNotePDF(ctx context.Context, a Actor, id string) (invoic
 		return invoice.PDF{}, err
 	}
 	if ref == nil || ref.CreditNote == nil {
-		return invoice.PDF{}, problem(http.StatusNotFound, "NO_CREDIT_NOTE", "This order has no credit note. One is made when it is refunded after it left us.")
+		return invoice.PDF{}, problem(http.StatusNotFound, "NO_CREDIT_NOTE", "This order has no credit note. One is made when it is refunded after it left us, or when a return is settled.")
 	}
-	return s.inv.CreditNotePDF(ctx, invoiceActor(a), ref.CreditNote.ID)
+	if note == "" {
+		return s.inv.CreditNotePDF(ctx, invoiceActor(a), ref.CreditNote.ID)
+	}
+	// Only a note of this order's own invoice, so an order's page never prints another order's note.
+	for _, cn := range ref.CreditNotes {
+		if cn.ID == note {
+			return s.inv.CreditNotePDF(ctx, invoiceActor(a), cn.ID)
+		}
+	}
+	return invoice.PDF{}, problem(http.StatusNotFound, "NO_CREDIT_NOTE", "This order has no such credit note.")
 }

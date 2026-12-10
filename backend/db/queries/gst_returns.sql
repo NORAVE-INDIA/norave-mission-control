@@ -34,14 +34,20 @@ GROUP BY v.kind, v.fy
 ORDER BY v.kind, v.fy;
 
 -- name: GstReturnCreditLines :many
--- Credit notes dated in the month (13b-3d), each with the lines of the invoice it credits in full, in series order.
+-- Credit notes dated in the month, each with the lines it credits, in series order: every line of its invoice for a
+-- note crediting the whole invoice (13b-3d), only its own pieces for a settled return's note (5b5).
 SELECT cn.number AS note_number, cn.note_date, cn.total_paise AS note_paise,
        i.number, i.invoice_date, i.buyer_name, i.buyer_gstin, i.place_of_supply, i.interstate, i.total_paise AS invoice_paise,
-       l.hsn, l.description, l.unit, l.quantity, l.rate_bp, l.taxable_paise, l.cgst_paise, l.sgst_paise, l.igst_paise, l.total_paise
+       l.hsn, l.description, l.unit, COALESCE(cl.quantity, l.quantity)::int AS quantity, l.rate_bp,
+       COALESCE(cl.taxable_paise, l.taxable_paise)::bigint AS taxable_paise, COALESCE(cl.cgst_paise, l.cgst_paise)::bigint AS cgst_paise,
+       COALESCE(cl.sgst_paise, l.sgst_paise)::bigint AS sgst_paise, COALESCE(cl.igst_paise, l.igst_paise)::bigint AS igst_paise,
+       COALESCE(cl.total_paise, l.total_paise)::bigint AS total_paise
 FROM finance.credit_notes cn
 JOIN finance.invoices i ON i.id = cn.invoice_id
 JOIN finance.invoice_lines l ON l.invoice_id = i.id
+LEFT JOIN finance.credit_note_lines cl ON cl.credit_note_id = cn.id AND cl.invoice_line_id = l.id
 WHERE cn.note_date >= sqlc.arg(from_day)::date AND cn.note_date < sqlc.arg(to_day)::date
+  AND (cn.return_number IS NULL OR cl.id IS NOT NULL)
 ORDER BY cn.prefix, cn.fy, cn.seq, l.position;
 
 -- name: GstReturnCreditSeries :many

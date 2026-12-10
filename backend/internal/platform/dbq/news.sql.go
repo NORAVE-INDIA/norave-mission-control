@@ -1219,15 +1219,25 @@ func (q *Queries) NewsPeopleForgotten(ctx context.Context, arg NewsPeopleForgott
 }
 
 const newsPickupsFailed = `-- name: NewsPickupsFailed :many
-SELECT (b.order_id::text || '-' || extract(epoch FROM b.pickup_asked_at)::bigint::text)::text AS item_key, o.id::text AS row_id,
-       o.number::text AS number, b.pickup_asked_at::timestamptz AS at
-FROM ops.order_bookings b JOIN commerce.orders o ON o.id = b.order_id
-WHERE b.pickup_error IS NOT NULL AND o.status = 'shipped' AND b.pickup_asked_at >= $1::timestamptz
-  AND ($2::bool OR NOT o.is_test)
-  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
-                  WHERE s.staff_id = $3::uuid AND s.kind = 'pickup_failed'
-                    AND s.item_key = b.order_id::text || '-' || extract(epoch FROM b.pickup_asked_at)::bigint::text)
-ORDER BY b.pickup_asked_at DESC
+SELECT x.item_key::text AS item_key, x.row_id::text AS row_id, x.number::text AS number, x.part::text AS part, x.at::timestamptz AS at
+FROM (
+  SELECT b.order_id::text || '-' || extract(epoch FROM b.pickup_asked_at)::bigint::text AS item_key, o.id::text AS row_id,
+         o.number AS number, 'parcel' AS part, b.pickup_asked_at AS at
+  FROM ops.order_bookings b JOIN commerce.orders o ON o.id = b.order_id
+  WHERE b.pickup_error IS NOT NULL AND o.status = 'shipped' AND b.pickup_asked_at >= $1::timestamptz
+    AND ($2::bool OR NOT o.is_test)
+  UNION ALL
+  SELECT rb.request_id::text || '-' || extract(epoch FROM rb.pickup_asked_at)::bigint::text, o.id::text,
+         o.number || ', return ' || rr.number, 'return-request', rb.pickup_asked_at
+  FROM ops.return_bookings rb
+  JOIN commerce.return_requests rr ON rr.id = rb.request_id
+  JOIN commerce.orders o ON o.id = rb.order_id
+  WHERE rb.pickup_error IS NOT NULL AND rr.state = 'pickup_booked' AND rb.pickup_asked_at >= $1::timestamptz
+    AND ($2::bool OR NOT o.is_test)
+) x
+WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'pickup_failed' AND s.item_key = x.item_key)
+ORDER BY x.at DESC
 LIMIT 100
 `
 
@@ -1241,11 +1251,13 @@ type NewsPickupsFailedRow struct {
 	ItemKey string    `json:"item_key"`
 	RowID   string    `json:"row_id"`
 	Number  string    `json:"number"`
+	Part    string    `json:"part"`
 	At      time.Time `json:"at"`
 }
 
-// A pickup Shiprocket did not book (Phase 5a2), until a later ask works. Keyed by the ask, so a failure again after one
-// was seen is news again.
+// A pickup Shiprocket did not book (Phase 5a2), until a later ask works: a parcel's, or a return's (5b3, on the order's
+// return part, while the request waits for its pickup). Keyed by the ask, so a failure again after one was seen is
+// news again.
 func (q *Queries) NewsPickupsFailed(ctx context.Context, arg NewsPickupsFailedParams) ([]NewsPickupsFailedRow, error) {
 	rows, err := q.db.Query(ctx, newsPickupsFailed, arg.Since, arg.WithTest, arg.StaffID)
 	if err != nil {
@@ -1259,6 +1271,7 @@ func (q *Queries) NewsPickupsFailed(ctx context.Context, arg NewsPickupsFailedPa
 			&i.ItemKey,
 			&i.RowID,
 			&i.Number,
+			&i.Part,
 			&i.At,
 		); err != nil {
 			return nil, err
@@ -1442,7 +1455,9 @@ SELECT r.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, r
 FROM commerce.refunds r JOIN commerce.orders o ON o.id = r.order_id
 WHERE r.status = 'failed' AND COALESCE(r.updated_at, r.created_at) >= $1::timestamptz
   AND ($2::bool OR NOT o.is_test)
-  AND NOT EXISTS (SELECT 1 FROM commerce.refunds d WHERE d.order_id = r.order_id AND d.status = 'processed')
+  -- A settled return's refund (5b5) is cleared only by a later one for the same return, not another return's.
+  AND NOT EXISTS (SELECT 1 FROM commerce.refunds d WHERE d.order_id = r.order_id AND d.status = 'processed'
+                  AND d.return_id IS NOT DISTINCT FROM r.return_id)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = $3::uuid AND s.kind = 'refund_failed' AND s.item_key = r.id::text)
 ORDER BY at DESC
@@ -1533,6 +1548,166 @@ func (q *Queries) NewsRefundsMade(ctx context.Context, arg NewsRefundsMadeParams
 			&i.RowID,
 			&i.Number,
 			&i.AmountPaise,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsReturnsArrived = `-- name: NewsReturnsArrived :many
+SELECT rr.id::text AS item_key, o.id::text AS row_id, (o.number || ', return ' || rr.number)::text AS number, rr.updated_at::timestamptz AS at
+FROM commerce.return_requests rr JOIN commerce.orders o ON o.id = rr.order_id
+WHERE rr.state = 'arrived' AND rr.updated_at >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM ops.return_checks c WHERE c.request_id = rr.id)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'return_arrived' AND s.item_key = rr.id::text)
+ORDER BY rr.updated_at DESC
+LIMIT 100
+`
+
+type NewsReturnsArrivedParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsReturnsArrivedRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Number  string    `json:"number"`
+	At      time.Time `json:"at"`
+}
+
+// A return reached us (5b4): the courier says so and nobody has checked a piece of it in yet. Quiet, keyed by the
+// request; checking one piece settles it.
+func (q *Queries) NewsReturnsArrived(ctx context.Context, arg NewsReturnsArrivedParams) ([]NewsReturnsArrivedRow, error) {
+	rows, err := q.db.Query(ctx, newsReturnsArrived, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsReturnsArrivedRow{}
+	for rows.Next() {
+		var i NewsReturnsArrivedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsReturnsAsked = `-- name: NewsReturnsAsked :many
+SELECT rr.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, rr.asked_at::timestamptz AS at,
+       (rr.exchange_order_id IS NOT NULL)::bool AS exchange
+FROM commerce.return_requests rr JOIN commerce.orders o ON o.id = rr.order_id
+WHERE rr.asked_at >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'return_asked' AND s.item_key = rr.id::text)
+ORDER BY rr.asked_at DESC
+LIMIT 100
+`
+
+type NewsReturnsAskedParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsReturnsAskedRow struct {
+	ItemKey  string    `json:"item_key"`
+	RowID    string    `json:"row_id"`
+	Number   string    `json:"number"`
+	At       time.Time `json:"at"`
+	Exchange bool      `json:"exchange"`
+}
+
+// A shopper asked to return or exchange pieces (5b2), whatever became of it, like a request to cancel.
+func (q *Queries) NewsReturnsAsked(ctx context.Context, arg NewsReturnsAskedParams) ([]NewsReturnsAskedRow, error) {
+	rows, err := q.db.Query(ctx, newsReturnsAsked, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsReturnsAskedRow{}
+	for rows.Next() {
+		var i NewsReturnsAskedRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.At,
+			&i.Exchange,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsReviewsWaiting = `-- name: NewsReviewsWaiting :many
+SELECT (r.id::text || '-' || floor(extract(epoch FROM r.updated_at))::bigint::text)::text AS item_key, r.id::text AS row_id,
+       (l.product_name || ', ' || o.number)::text AS number, r.updated_at::timestamptz AS at
+FROM commerce.reviews r
+JOIN commerce.orders o ON o.id = r.order_id
+JOIN commerce.order_lines l ON l.id = r.order_line_id
+WHERE r.state = 'waiting' AND r.updated_at >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'review_new'
+                    AND s.item_key = r.id::text || '-' || floor(extract(epoch FROM r.updated_at))::bigint::text)
+ORDER BY r.updated_at DESC
+LIMIT 100
+`
+
+type NewsReviewsWaitingParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsReviewsWaitingRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Number  string    `json:"number"`
+	At      time.Time `json:"at"`
+}
+
+// A review written or changed that waits for the team (Phase 8b). Quiet, keyed by the review and when the buyer last
+// wrote it, so a change is news again; approving or hiding it settles it.
+func (q *Queries) NewsReviewsWaiting(ctx context.Context, arg NewsReviewsWaitingParams) ([]NewsReviewsWaitingRow, error) {
+	rows, err := q.db.Query(ctx, newsReviewsWaiting, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsReviewsWaitingRow{}
+	for rows.Next() {
+		var i NewsReviewsWaitingRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
 			&i.At,
 		); err != nil {
 			return nil, err

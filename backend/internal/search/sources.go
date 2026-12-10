@@ -22,6 +22,10 @@ func Sources() []Source {
 	return []Source{
 		{Kind: "products", Label: "Products", Permission: auth.PermCatalogView, Find: findProducts},
 		{Kind: "orders", Label: "Orders", Permission: auth.PermOrdersView, Find: findOrders},
+		// Returns and exchanges (5b6): every role that sees orders; the shopper only with contact, like orders.
+		{Kind: "returns", Label: "Returns", Permission: auth.PermOrdersView, Find: findReturns},
+		// Reviews (8e): every role reads the Reviews page, the buyer by first name only, as there.
+		{Kind: "reviews", Label: "Reviews", Permission: auth.PermCatalogView, Find: findReviews},
 		{Kind: "people", Label: "People", Permission: auth.PermPeopleView, Find: findPeople},
 		{Kind: "invoices", Label: "Invoices", Permission: auth.PermInvoicesView, Find: findInvoices},
 		{Kind: "size_charts", Label: "Size charts", Permission: auth.PermCatalogView, Find: findSizeCharts},
@@ -188,9 +192,95 @@ func findOrders(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
 		if o.TotalPaise != nil {
 			line = append(line, catalog.FormatRupees(*o.TotalPaise))
 		}
-		out = append(out, Hit{ID: o.ID, Title: val(o.Number), Subtitle: strings.Join(line, " · "), Href: "/orders/" + o.ID, Children: []Hit{}})
+		out = append(out, Hit{ID: o.ID, Title: val(o.Number), Subtitle: strings.Join(line, " · "), Href: "/orders?open=" + o.ID, Children: []Hit{}})
 	}
 	return out, nil
+}
+
+// findReturns answers returns and exchanges (5b6) by their number, the order's number or a piece, each opening its
+// order, where the request is.
+func findReturns(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchReturns(ctx, dbq.SearchReturnsParams{Q: a.Q, Pattern: a.Pattern, Contact: auth.Can(a.Role, auth.PermOrdersViewContact), Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		line := []string{returnState(val(r.State), r.Exchange), r.OrderNumber}
+		if r.Shopper != "" {
+			line = append(line, r.Shopper)
+		}
+		if r.Pieces != "" {
+			line = append(line, r.Pieces)
+		}
+		out = append(out, Hit{ID: r.ID, Title: val(r.Number), Subtitle: strings.Join(line, " · "), Href: "/orders?open=" + r.OrderID, Children: []Hit{}})
+	}
+	return out, nil
+}
+
+// returnState is where a request stands in a few words, as the Orders list says it.
+func returnState(state string, exchange bool) string {
+	what := "return"
+	if exchange {
+		what = "exchange"
+	}
+	switch state {
+	case "asked":
+		return "Asked to " + what
+	case "approved":
+		return strings.ToUpper(what[:1]) + what[1:] + " approved"
+	case "pickup_booked":
+		return "Pickup booked"
+	case "on_its_way":
+		return "On its way back"
+	case "arrived":
+		return "Back with us"
+	case "refused":
+		return "Not accepted"
+	case "called_off":
+		return "Called off by the shopper"
+	}
+	return "Settled"
+}
+
+// findReviews answers reviews (8e) by piece, buyer's first name, words or order number, each opening the Reviews page
+// on its order, where the review and its answers are.
+func findReviews(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchReviews(ctx, dbq.SearchReviewsParams{Q: a.Q, Pattern: a.Pattern, Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		line := reviewLine(r.Stars, val(r.State), r.OrderNumber, r.FirstName, r.WentBack)
+		out = append(out, Hit{ID: r.ID, Title: val(r.ProductName), Subtitle: line, Href: "/reviews?tab=all&order=" + r.OrderID, Children: []Hit{}})
+	}
+	return out, nil
+}
+
+// reviewLine is a review in one line: its stars, where it stands (a piece that went back is never shown, whatever was
+// chosen), the order and the buyer. Never its words: the search
+// row also reaches connected apps, where a buyer's words travel only as outside_words (get_reviews).
+func reviewLine(stars int32, state, order, first string, wentBack bool) string {
+	line := []string{fmt.Sprintf("%d stars", stars)}
+	if stars == 1 {
+		line[0] = "1 star"
+	}
+	switch {
+	case wentBack:
+		line = append(line, "Not shown, the piece went back")
+	case state == "waiting":
+		line = append(line, "Waiting")
+	case state == "shown":
+		line = append(line, "Shown on the store")
+	default:
+		line = append(line, "Hidden")
+	}
+	line = append(line, order)
+	if first != "" {
+		line = append(line, first)
+	}
+	return strings.Join(line, " · ")
 }
 
 func findPeople(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
@@ -204,7 +294,7 @@ func findPeople(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
 		if title == "" {
 			title = "Name not given"
 		}
-		out = append(out, Hit{ID: p.ID, Title: title, Subtitle: p.Email, Href: "/people/" + p.ID, Children: []Hit{}})
+		out = append(out, Hit{ID: p.ID, Title: title, Subtitle: p.Email, Href: "/people?open=" + p.ID, Children: []Hit{}})
 	}
 	return out, nil
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { History, IndianRupee, Mail, MapPin, RotateCcw, ShoppingBag, type LucideIcon } from "lucide-react";
 
@@ -29,6 +30,8 @@ import { InvoicePart } from "./order-invoice";
 import { LabelsPart } from "./order-labels";
 import { NotesPart } from "./order-hold";
 import { RequestPart, TicketsPart } from "./order-request";
+import { ReturnPart } from "./order-return";
+import { ReviewsLink } from "@/features/reviews/components/reviews-link";
 import { OrderStatus, STATUS_ICONS, TestMark } from "./order-parts";
 
 function Part({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: React.ReactNode }) {
@@ -66,6 +69,7 @@ function LineRow({ line }: { line: Line }) {
         <span className="text-sm text-foreground">{line.product_name}</span>
         <span className="text-xs text-muted-foreground">{[what, `${line.quantity} × ${formatPaise(line.unit_price_paise)}`].filter(Boolean).join(", ")}</span>
         {batch ? <span className="text-xs text-muted-foreground">{batch}</span> : null}
+        {line.sent_back ? <span className="text-xs text-foreground">The shopper&apos;s own piece, sent back to them. It is not on the invoice.</span> : null}
       </span>
       <span className="grid justify-items-end gap-0.5 text-right">
         {line.discount_paise ? (
@@ -177,6 +181,8 @@ export function OrderSkeleton() {
 /** What Cancel and refund can do now: "cancel" an order that has not left us (paid or packed), "retry" a cancelled
  * one whose refund still has to be sent (not while one is on its way), or nothing. The server checks the same. */
 export function refundAction(o: OrderDetail): "cancel" | "retry" | null {
+  // Nothing was paid on an exchange order (5b5): its pieces are paid for by the return of its first order.
+  if (o.exchange_of_id) return null;
   if (o.status === "paid" || o.status === "packed") return "cancel";
   if (o.status === "cancelled" && refundToSend(o)) return "retry";
   return null;
@@ -223,14 +229,27 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
                 <span className="text-sm text-muted-foreground">{[o.shopper, o.email].filter(Boolean).join(", ")}</span>
               </div>
             </NewsPart>
+            {o.exchange_of_id ? (
+              <p className="border-b border-border px-4 py-3 text-sm text-foreground sm:px-5">
+                An exchange for order{" "}
+                <Link href={`/orders?open=${encodeURIComponent(o.exchange_of_id)}`} className="underline underline-offset-4">
+                  {o.exchange_of}
+                </Link>
+                , with nothing to pay:{" "}
+                {o.lines.every((l) => l.sent_back) ? "the shopper's own pieces go back to them." : "the pieces given back paid for it."} Pack and send it like any order.
+              </p>
+            ) : null}
             <RequestPart order={o} onAccept={() => setAsking(true)} onDone={showDone} />
+            <ReturnPart order={o} onDone={showDone} />
             <TicketsPart order={o} />
             <NewsPart row={o.id} part="parcel">
               <FulfilPart key={o.id} order={o} onDone={showDone} />
-              <CameBackPart order={o} allowed={can("orders.fulfil")} canRefund={can("orders.refund")} onDone={showDone} />
+              <CameBackPart order={o} allowed={can("orders.fulfil")} canRefund={can("orders.refund") && !o.exchange_of_id} onDone={showDone} />
             </NewsPart>
             <InvoicePart order={o} />
             <LabelsPart order={o} />
+            {/* Reviews are written once a piece is delivered (Phase 8). */}
+            {o.delivered_at ? <ReviewsLink of="order" id={o.id} /> : null}
             <NotesPart order={o} onDone={showDone} />
             <Part title="What was bought" icon={ShoppingBag}>
               <ul aria-label="Pieces in this order">

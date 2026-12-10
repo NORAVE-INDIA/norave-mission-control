@@ -1,6 +1,5 @@
 "use client";
 
-import { Star } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -21,7 +20,9 @@ const GRID = "grid gap-4 lg:grid-cols-2";
 export const SENDING_ROW = "journeys";
 const BTN = "h-11 px-3 sm:h-9";
 const PLAIN_DETAILS = [FIRST_NAME] as const;
-const BATCH_DETAILS = [FIRST_NAME, { label: "Product", token: "{product}" }, { label: "Batch", token: "{batch}" }] as const;
+const PRODUCT = { label: "Product", token: "{product}" } as const;
+const BATCH_DETAILS = [FIRST_NAME, PRODUCT, { label: "Batch", token: "{batch}" }] as const;
+const REVIEW_DETAILS = [FIRST_NAME, PRODUCT] as const;
 
 const DETAIL_LABEL: Record<string, string> = Object.fromEntries(BATCH_DETAILS.map((d) => [d.token, d.label]));
 
@@ -114,27 +115,11 @@ const JourneyCard = memo(function JourneyCard({ j, canEdit, canSwitch, busy, act
   );
 });
 
-/** The review request needs reviews (Phase 8) before it can go. */
-function ReviewCard() {
-  return (
-    <li className="flex flex-col gap-3 border border-dashed border-border p-4 text-muted-foreground">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="font-display text-base leading-snug text-foreground">Asks for a review</h3>
-        <span className="shrink-0 text-xs tracking-label uppercase">Comes with reviews</span>
-      </div>
-      <p className="flex items-start gap-2 text-sm">
-        <Star aria-hidden strokeWidth={1.25} className="mt-0.5 size-4 shrink-0" />
-        After a piece is delivered, its buyer is asked how it fits and feels. It arrives once the store shows reviews.
-      </p>
-    </li>
-  );
-}
-
 /** Loading cards that mirror the real ones. */
 export function JourneysSkeleton() {
   return (
     <ul aria-busy aria-label="Loading" className={GRID}>
-      {Array.from({ length: 4 }, (_, i) => (
+      {Array.from({ length: 5 }, (_, i) => (
         <li key={i} className="grid gap-3 border border-border p-4">
           <Skeleton className={cn("h-5", skeletonWidth(i))} />
           {[0, 1, 2, 3].map((k) => (
@@ -158,13 +143,15 @@ function JourneyEditor({ j, onClose }: { j: Journey; onClose: () => void }) {
       heading={`${j.title} email`}
       initial={j.words}
       defaults={j.defaults}
-      details={j.batch ? BATCH_DETAILS : PLAIN_DETAILS}
-      productPage={j.batch}
+      details={j.batch ? BATCH_DETAILS : j.review ? REVIEW_DETAILS : PLAIN_DETAILS}
+      opens={j.batch ? "the product's page" : j.review ? "the buyer's order, where they write the review" : ""}
       ai="campaign.journey"
       bodyHint={
         j.batch
           ? "Bold, italic, links and lists work. Each shopper sees their own first name, the product and its batch. The button opens the product's page."
-          : "Bold, italic, links and lists work. Each shopper sees their own first name."
+          : j.review
+            ? "Bold, italic, links and lists work. Each buyer sees their own first name and the first piece of their order they have not reviewed. The button opens their order."
+            : "Bold, italic, links and lists work. Each shopper sees their own first name."
       }
       previewTitle={`${j.title} email`}
       fetcher={fetcher}
@@ -182,7 +169,8 @@ function JourneyEditor({ j, onClose }: { j: Journey; onClose: () => void }) {
 }
 
 /**
- * Journeys (15f): emails that go on their own when a batch opens, a checkout is left unpaid or a buyer has been away.
+ * Journeys (15f, the review request 8d): emails that go on their own when a batch opens, a checkout is left unpaid, a
+ * buyer has been away or an order was delivered.
  * Each card shows its flow (When, Wait, Only to, Email) and what it sent in the last 30 days. Editors change the words
  * and the wait; owners and admins switch a journey on or off.
  */
@@ -219,7 +207,7 @@ export function CampaignJourneys() {
   return (
     <div className="flex flex-col gap-4">
       <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-        These emails go on their own once switched on. A person gets each one at most once for each batch, each unpaid order or each time away.
+        These emails go on their own once switched on. A person gets each one at most once for each batch, each unpaid order, each time away or each delivered order.
       </p>
       {limits ? <p className="text-sm text-muted-foreground">{limits}</p> : null}
       {wait.error ? (
@@ -241,7 +229,6 @@ export function CampaignJourneys() {
               canEdit={d.can_edit && editing === null} canSwitch={d.can_switch} busy={busy} acts={acts} />
           ),
         )}
-        <ReviewCard />
       </ul>
       <NewsPart row={SENDING_ROW} part="sending" className="grid gap-1">
         <p className="text-xs text-pretty text-muted-foreground">{pacingText(d.daily_share)}</p>

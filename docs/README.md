@@ -14,6 +14,8 @@ Notes on how Mission Control works: dashboards, data sources, sign in and deploy
 - [Pinned pages](PINNED-PAGES.md): pinning menu pages to the top, saved with each person's account.
 - [Face ID and passkeys](PASSKEYS.md): signing in and confirming steps with Face ID, Touch ID or another passkey.
 - [People lists](PEOPLE-LISTS.md): who is on Every new batch, why the rule is written four times, and the release order.
+- [Returns and exchanges](RETURNS.md): the Return requests steps (answer, pickup, checking a piece in, settling), who may do each, search and the app tools (Phase 5b).
+- [Reviews](REVIEWS.md): the Reviews page (approve, hide, reply), who may do each, where reviews show elsewhere, search and the app tools (Phase 8).
 - [Search](SEARCH.md): the search bar, what it finds by itself, and how a new kind of record is added in one source.
 - [System](SYSTEM.md): the System page, the worker's jobs and their runs, and the dots when a job fails or the scheduler stops (Phase 13a).
 - [Team](TEAM.md): deleting a disabled member for good, with your password.

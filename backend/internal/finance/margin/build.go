@@ -66,12 +66,13 @@ func unitCost(r dbq.MarginLinesRow, f facts) (int64, string) {
 func line(r dbq.MarginLinesRow, f facts, orderSale map[string]int64) Line {
 	l := Line{InvoiceID: r.InvoiceID, Invoice: r.InvoiceNumber, Day: r.Day, Source: r.Source, OrderID: r.OrderID, OrderNumber: r.OrderNumber,
 		BatchID: r.BatchID, VariantID: r.VariantID, ProductID: r.ProductID, Description: r.Description, SKU: r.Sku, Pieces: int(r.Quantity), SalePaise: r.TaxablePaise}
-	// A credit note credits the whole invoice: each line takes its share by value.
-	l.CreditPaise = share(r.CreditTaxable, r.TaxablePaise, r.InvoiceTaxable)
+	// What credit notes took back of this line: all of it (a whole invoice credited), or the pieces returns gave back.
+	l.CreditPaise = r.CreditTaxable
 	if unit, from := unitCost(r, f); from != "" {
-		cost := unit * int64(r.Quantity)
-		// Credited and the parcel came back: the piece is back in stock, so its cost is too. Lost on the way, it stays.
-		if r.CreditTaxable > 0 && r.CameBack {
+		// Pieces a settled return credited came back to us (5b5), so their cost is back in stock too.
+		cost := unit * int64(r.Quantity-r.ReturnedPieces)
+		// Credited in full and the parcel came back: the pieces are back in stock. Lost on the way, the cost stays.
+		if (r.WholeCredit && r.CameBack) || (r.ReturnedPieces > 0 && r.ReturnedPieces >= r.Quantity) {
 			cost, from = 0, "returned"
 		}
 		cm1 := l.SalePaise - l.CreditPaise - cost

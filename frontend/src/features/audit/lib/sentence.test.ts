@@ -190,4 +190,11 @@ describe("People sentences", () => {
     );
     expect(describeAudit(entry("ai_model.changed", {}, { job: "Writing", model: "openai/gpt-oss-120b", default: true }))).toBe("Put the writing model back to its default");
   });
+  it("reads review answers with the piece and the reason", () => {
+    const piece = { piece: "The Ranger, NRV-1983", stars: 4 };
+    expect(describeAudit(entry("review.approved", piece, { ...piece, state: "shown", photos_shown: false }))).toBe("Approved the review of The Ranger, NRV-1983, without its photos");
+    expect(describeAudit(entry("review.hidden", piece, { ...piece, state: "hidden", hide_reason: "personal" }))).toBe("Hid the review of The Ranger, NRV-1983: personal details");
+    expect(describeAudit(entry("review.replied", piece, { ...piece, reply: "" }))).toBe("Removed the reply to the review of The Ranger, NRV-1983");
+    expect(ACTION_OPTIONS.some((o) => o.value === "review.hidden")).toBe(true);
+  });
 });

@@ -13,7 +13,9 @@ import (
 )
 
 const creditNoteForInvoice = `-- name: CreditNoteForInvoice :one
-SELECT id::text AS id, number, note_date, reason FROM finance.credit_notes WHERE invoice_id = $1::uuid
+SELECT id::text AS id, number, note_date, reason, (return_number IS NULL)::bool AS whole
+FROM finance.credit_notes WHERE invoice_id = $1::uuid
+ORDER BY prefix, fy, seq LIMIT 1
 `
 
 type CreditNoteForInvoiceRow struct {
@@ -21,8 +23,10 @@ type CreditNoteForInvoiceRow struct {
 	Number   string      `json:"number"`
 	NoteDate pgtype.Date `json:"note_date"`
 	Reason   string      `json:"reason"`
+	Whole    bool        `json:"whole"`
 }
 
+// An invoice's first credit note: any note means the invoice can no longer be cancelled.
 func (q *Queries) CreditNoteForInvoice(ctx context.Context, invoiceID string) (CreditNoteForInvoiceRow, error) {
 	row := q.db.QueryRow(ctx, creditNoteForInvoice, invoiceID)
 	var i CreditNoteForInvoiceRow
@@ -31,21 +35,43 @@ func (q *Queries) CreditNoteForInvoice(ctx context.Context, invoiceID string) (C
 		&i.Number,
 		&i.NoteDate,
 		&i.Reason,
+		&i.Whole,
 	)
 	return i, err
 }
 
+const creditNoteForReturn = `-- name: CreditNoteForReturn :one
+SELECT number FROM finance.credit_notes WHERE return_number = $1::text
+`
+
+// A return's credit note (5b5): asked again, the same note is answered.
+func (q *Queries) CreditNoteForReturn(ctx context.Context, returnNumber string) (string, error) {
+	row := q.db.QueryRow(ctx, creditNoteForReturn, returnNumber)
+	var number string
+	err := row.Scan(&number)
+	return number, err
+}
+
 const creditNoteGet = `-- name: CreditNoteGet :one
-SELECT id::text AS id, invoice_id::text AS invoice_id, number, note_date, reason, issued_at FROM finance.credit_notes WHERE id = $1::uuid
+SELECT id::text AS id, invoice_id::text AS invoice_id, number, note_date, reason, issued_at, (return_number IS NULL)::bool AS whole,
+       taxable_paise, cgst_paise, sgst_paise, igst_paise, total_paise, amount_words
+FROM finance.credit_notes WHERE id = $1::uuid
 `
 
 type CreditNoteGetRow struct {
-	ID        string      `json:"id"`
-	InvoiceID string      `json:"invoice_id"`
-	Number    string      `json:"number"`
-	NoteDate  pgtype.Date `json:"note_date"`
-	Reason    string      `json:"reason"`
-	IssuedAt  time.Time   `json:"issued_at"`
+	ID           string      `json:"id"`
+	InvoiceID    string      `json:"invoice_id"`
+	Number       string      `json:"number"`
+	NoteDate     pgtype.Date `json:"note_date"`
+	Reason       string      `json:"reason"`
+	IssuedAt     time.Time   `json:"issued_at"`
+	Whole        bool        `json:"whole"`
+	TaxablePaise int64       `json:"taxable_paise"`
+	CgstPaise    int64       `json:"cgst_paise"`
+	SgstPaise    int64       `json:"sgst_paise"`
+	IgstPaise    int64       `json:"igst_paise"`
+	TotalPaise   int64       `json:"total_paise"`
+	AmountWords  string      `json:"amount_words"`
 }
 
 func (q *Queries) CreditNoteGet(ctx context.Context, id string) (CreditNoteGetRow, error) {
@@ -58,6 +84,176 @@ func (q *Queries) CreditNoteGet(ctx context.Context, id string) (CreditNoteGetRo
 		&i.NoteDate,
 		&i.Reason,
 		&i.IssuedAt,
+		&i.Whole,
+		&i.TaxablePaise,
+		&i.CgstPaise,
+		&i.SgstPaise,
+		&i.IgstPaise,
+		&i.TotalPaise,
+		&i.AmountWords,
+	)
+	return i, err
+}
+
+const creditNoteLines = `-- name: CreditNoteLines :many
+SELECT l.id, l.invoice_id, l.position, l.product_id, l.variant_id, l.sku, l.description, l.hsn, l.quantity, l.unit, l.price_paise, l.discount_paise, l.base_rate_bp, l.over_rate_bp, l.band_limit_paise, l.rate_bp, l.taxable_paise, l.cgst_paise, l.sgst_paise, l.igst_paise, l.total_paise, l.barcode, cl.quantity AS credit_quantity, cl.taxable_paise AS credit_taxable, cl.cgst_paise AS credit_cgst,
+       cl.sgst_paise AS credit_sgst, cl.igst_paise AS credit_igst, cl.total_paise AS credit_total
+FROM finance.credit_note_lines cl JOIN finance.invoice_lines l ON l.id = cl.invoice_line_id
+WHERE cl.credit_note_id = $1::uuid
+ORDER BY l.position
+`
+
+type CreditNoteLinesRow struct {
+	ID             string  `json:"id"`
+	InvoiceID      string  `json:"invoice_id"`
+	Position       int32   `json:"position"`
+	ProductID      *string `json:"product_id"`
+	VariantID      *string `json:"variant_id"`
+	Sku            string  `json:"sku"`
+	Description    string  `json:"description"`
+	Hsn            string  `json:"hsn"`
+	Quantity       int32   `json:"quantity"`
+	Unit           string  `json:"unit"`
+	PricePaise     int64   `json:"price_paise"`
+	DiscountPaise  int64   `json:"discount_paise"`
+	BaseRateBp     int32   `json:"base_rate_bp"`
+	OverRateBp     *int32  `json:"over_rate_bp"`
+	BandLimitPaise *int64  `json:"band_limit_paise"`
+	RateBp         int32   `json:"rate_bp"`
+	TaxablePaise   int64   `json:"taxable_paise"`
+	CgstPaise      int64   `json:"cgst_paise"`
+	SgstPaise      int64   `json:"sgst_paise"`
+	IgstPaise      int64   `json:"igst_paise"`
+	TotalPaise     int64   `json:"total_paise"`
+	Barcode        string  `json:"barcode"`
+	CreditQuantity int32   `json:"credit_quantity"`
+	CreditTaxable  int64   `json:"credit_taxable"`
+	CreditCgst     int64   `json:"credit_cgst"`
+	CreditSgst     int64   `json:"credit_sgst"`
+	CreditIgst     int64   `json:"credit_igst"`
+	CreditTotal    int64   `json:"credit_total"`
+}
+
+// A note's own lines (5b5) with what its invoice line says of the piece, for printing.
+func (q *Queries) CreditNoteLines(ctx context.Context, creditNoteID string) ([]CreditNoteLinesRow, error) {
+	rows, err := q.db.Query(ctx, creditNoteLines, creditNoteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CreditNoteLinesRow{}
+	for rows.Next() {
+		var i CreditNoteLinesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.InvoiceID,
+			&i.Position,
+			&i.ProductID,
+			&i.VariantID,
+			&i.Sku,
+			&i.Description,
+			&i.Hsn,
+			&i.Quantity,
+			&i.Unit,
+			&i.PricePaise,
+			&i.DiscountPaise,
+			&i.BaseRateBp,
+			&i.OverRateBp,
+			&i.BandLimitPaise,
+			&i.RateBp,
+			&i.TaxablePaise,
+			&i.CgstPaise,
+			&i.SgstPaise,
+			&i.IgstPaise,
+			&i.TotalPaise,
+			&i.Barcode,
+			&i.CreditQuantity,
+			&i.CreditTaxable,
+			&i.CreditCgst,
+			&i.CreditSgst,
+			&i.CreditIgst,
+			&i.CreditTotal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const creditNotesForInvoice = `-- name: CreditNotesForInvoice :many
+SELECT id::text AS id, number, note_date, reason, COALESCE(return_number, '')::text AS return_number, total_paise
+FROM finance.credit_notes WHERE invoice_id = $1::uuid
+ORDER BY prefix, fy, seq
+`
+
+type CreditNotesForInvoiceRow struct {
+	ID           string      `json:"id"`
+	Number       string      `json:"number"`
+	NoteDate     pgtype.Date `json:"note_date"`
+	Reason       string      `json:"reason"`
+	ReturnNumber string      `json:"return_number"`
+	TotalPaise   int64       `json:"total_paise"`
+}
+
+// Every credit note of an invoice, in series order, for the order's page.
+func (q *Queries) CreditNotesForInvoice(ctx context.Context, invoiceID string) ([]CreditNotesForInvoiceRow, error) {
+	rows, err := q.db.Query(ctx, creditNotesForInvoice, invoiceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CreditNotesForInvoiceRow{}
+	for rows.Next() {
+		var i CreditNotesForInvoiceRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.NoteDate,
+			&i.Reason,
+			&i.ReturnNumber,
+			&i.TotalPaise,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const creditedOfInvoiceLine = `-- name: CreditedOfInvoiceLine :one
+SELECT COALESCE(sum(quantity), 0)::int AS quantity, COALESCE(sum(taxable_paise), 0)::bigint AS taxable_paise,
+       COALESCE(sum(cgst_paise), 0)::bigint AS cgst_paise, COALESCE(sum(sgst_paise), 0)::bigint AS sgst_paise,
+       COALESCE(sum(igst_paise), 0)::bigint AS igst_paise, COALESCE(sum(total_paise), 0)::bigint AS total_paise
+FROM finance.credit_note_lines WHERE invoice_line_id = $1::uuid
+`
+
+type CreditedOfInvoiceLineRow struct {
+	Quantity     int32 `json:"quantity"`
+	TaxablePaise int64 `json:"taxable_paise"`
+	CgstPaise    int64 `json:"cgst_paise"`
+	SgstPaise    int64 `json:"sgst_paise"`
+	IgstPaise    int64 `json:"igst_paise"`
+	TotalPaise   int64 `json:"total_paise"`
+}
+
+// What earlier notes credited of one invoice line: the next note's last pieces take what is left.
+func (q *Queries) CreditedOfInvoiceLine(ctx context.Context, invoiceLineID string) (CreditedOfInvoiceLineRow, error) {
+	row := q.db.QueryRow(ctx, creditedOfInvoiceLine, invoiceLineID)
+	var i CreditedOfInvoiceLineRow
+	err := row.Scan(
+		&i.Quantity,
+		&i.TaxablePaise,
+		&i.CgstPaise,
+		&i.SgstPaise,
+		&i.IgstPaise,
+		&i.TotalPaise,
 	)
 	return i, err
 }
@@ -65,11 +261,11 @@ func (q *Queries) CreditNoteGet(ctx context.Context, id string) (CreditNoteGetRo
 const insertCreditNote = `-- name: InsertCreditNote :one
 
 INSERT INTO finance.credit_notes (invoice_id, number, prefix, fy, seq, note_date, reason, taxable_paise, cgst_paise, sgst_paise,
-  igst_paise, total_paise, amount_words, issued_by, issued_by_name)
+  igst_paise, total_paise, amount_words, issued_by, issued_by_name, return_number)
 VALUES ($1::uuid, $2::text, $3::text, $4::text, $5::int,
   $6::date, $7::text, $8::bigint, $9::bigint,
   $10::bigint, $11::bigint, $12::bigint, $13::text,
-  $14::uuid, $15::text)
+  $14::uuid, $15::text, $16::text)
 RETURNING id::text
 `
 
@@ -89,9 +285,11 @@ type InsertCreditNoteParams struct {
 	AmountWords  string      `json:"amount_words"`
 	IssuedBy     *string     `json:"issued_by"`
 	IssuedByName string      `json:"issued_by_name"`
+	ReturnNumber *string     `json:"return_number"`
 }
 
-// Credit notes (13b-3d): a whole invoice credited when its order is refunded after it left us.
+// Credit notes: a whole invoice credited when its order is refunded after it left us (13b-3d), or some of its lines
+// when a return settles some pieces (5b5).
 func (q *Queries) InsertCreditNote(ctx context.Context, arg InsertCreditNoteParams) (string, error) {
 	row := q.db.QueryRow(ctx, insertCreditNote,
 		arg.InvoiceID,
@@ -109,8 +307,40 @@ func (q *Queries) InsertCreditNote(ctx context.Context, arg InsertCreditNotePara
 		arg.AmountWords,
 		arg.IssuedBy,
 		arg.IssuedByName,
+		arg.ReturnNumber,
 	)
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const insertCreditNoteLine = `-- name: InsertCreditNoteLine :exec
+INSERT INTO finance.credit_note_lines (credit_note_id, invoice_line_id, quantity, taxable_paise, cgst_paise, sgst_paise, igst_paise, total_paise)
+VALUES ($1::uuid, $2::uuid, $3::int, $4::bigint,
+  $5::bigint, $6::bigint, $7::bigint, $8::bigint)
+`
+
+type InsertCreditNoteLineParams struct {
+	CreditNoteID  string `json:"credit_note_id"`
+	InvoiceLineID string `json:"invoice_line_id"`
+	Quantity      int32  `json:"quantity"`
+	TaxablePaise  int64  `json:"taxable_paise"`
+	CgstPaise     int64  `json:"cgst_paise"`
+	SgstPaise     int64  `json:"sgst_paise"`
+	IgstPaise     int64  `json:"igst_paise"`
+	TotalPaise    int64  `json:"total_paise"`
+}
+
+func (q *Queries) InsertCreditNoteLine(ctx context.Context, arg InsertCreditNoteLineParams) error {
+	_, err := q.db.Exec(ctx, insertCreditNoteLine,
+		arg.CreditNoteID,
+		arg.InvoiceLineID,
+		arg.Quantity,
+		arg.TaxablePaise,
+		arg.CgstPaise,
+		arg.SgstPaise,
+		arg.IgstPaise,
+		arg.TotalPaise,
+	)
+	return err
 }

@@ -28,9 +28,10 @@ function stateText(on: boolean, at: string | null): string {
   return at ? `Yes, since ${formatDateIst(new Date(at))}` : "Yes";
 }
 
-/** "Yes to new batches", "No to offers", "Yes to Ranch Hat" (a Notify me yes for that piece only). */
+/** "Yes to new batches", "No to offers", "No to review requests", "Yes to Ranch Hat" (a Notify me yes for that piece only). */
 export function choiceTitle(e: Entry): string {
-  const what = e.channel === "new_batches" ? "new batches" : e.channel === "offers" ? "offers" : e.list_name || "a list that is gone";
+  const what =
+    e.channel === "new_batches" ? "new batches" : e.channel === "offers" ? "offers" : e.channel === "reviews" ? "review requests" : e.list_name || "a list that is gone";
   return `${e.yes ? "Yes" : "No"} to ${what}`;
 }
 
@@ -49,7 +50,7 @@ function ChoiceLine({ entry }: { entry: Entry }) {
 }
 
 /**
- * What a person chose to hear about (Phase 6a): new batches and offers as they stand, then their choice record with
+ * What a person chose to hear about (Phase 6a): new batches, offers and review requests (8d) as they stand, then their choice record with
  * the words they were shown each time. Read only: only the shopper changes a choice, from their account. Order
  * updates are always sent, so they are not a choice.
  */
@@ -65,6 +66,7 @@ export function ChoicesPart({ choices }: { choices: Choices }) {
       <dl className="grid grid-cols-2 gap-x-4 gap-y-4">
         <Fact label="New batches" value={stateText(choices.new_batches, choices.new_batches_at)} />
         <Fact label="Offers" value={stateText(choices.offers, choices.offers_at)} />
+        <Fact label="Review requests" value={stateText(choices.reviews, choices.reviews_at)} />
       </dl>
       <p className="mt-2 text-xs text-muted-foreground">Only the shopper changes these, from their account. Order updates are always sent.</p>
       {choices.history.length === 0 ? (

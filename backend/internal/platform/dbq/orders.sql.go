@@ -681,8 +681,12 @@ SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.customer_i
        o.created_at, o.paid_at, o.cancelled_at, COALESCE(o.cancel_reason, '')::text AS cancel_reason,
        o.version, COALESCE(o.courier, '')::text AS courier, COALESCE(o.awb, '')::text AS awb,
        COALESCE(o.track_url, '')::text AS track_url, o.shipped_at, o.delivered_at,
-       (SELECT p.charge_paise FROM ops.order_parcels p WHERE p.order_id = o.id) AS charge_paise
+       (SELECT p.charge_paise FROM ops.order_parcels p WHERE p.order_id = o.id) AS charge_paise,
+       -- An exchange order (5b5): the order whose return it settles, by id and number; "" for any other order.
+       COALESCE(xf.id::text, '')::text AS exchange_of_id, COALESCE(xf.number, '')::text AS exchange_of
 FROM commerce.orders o
+LEFT JOIN LATERAL (SELECT f.id, f.number FROM commerce.return_requests rr JOIN commerce.orders f ON f.id = rr.order_id
+                   WHERE rr.exchange_order_id = o.id LIMIT 1) xf ON true
 WHERE o.id = $1::uuid
 `
 
@@ -721,6 +725,8 @@ type OrderGetRow struct {
 	ShippedAt     pgtype.Timestamptz `json:"shipped_at"`
 	DeliveredAt   pgtype.Timestamptz `json:"delivered_at"`
 	ChargePaise   *int64             `json:"charge_paise"`
+	ExchangeOfID  string             `json:"exchange_of_id"`
+	ExchangeOf    string             `json:"exchange_of"`
 }
 
 func (q *Queries) OrderGet(ctx context.Context, id string) (OrderGetRow, error) {
@@ -761,6 +767,8 @@ func (q *Queries) OrderGet(ctx context.Context, id string) (OrderGetRow, error) 
 		&i.ShippedAt,
 		&i.DeliveredAt,
 		&i.ChargePaise,
+		&i.ExchangeOfID,
+		&i.ExchangeOf,
 	)
 	return i, err
 }
@@ -792,7 +800,7 @@ FROM commerce.order_lines l
 LEFT JOIN catalog.batches b ON b.id = l.batch_id
 LEFT JOIN catalog.variants v ON v.id = l.variant_id
 LEFT JOIN catalog.products p ON p.id = v.product_id
-WHERE l.order_id = $1::uuid
+WHERE l.order_id = $1::uuid AND NOT COALESCE(l.sent_back, false)
 ORDER BY l.created_at, l.id
 `
 
@@ -817,6 +825,7 @@ type OrderInvoiceLinesRow struct {
 
 // What an order's invoice is made of (13c-1): each line as bought, with its product's HSN, GST rule and unit today.
 // The price is the one paid (kept on the line); the tax rule comes from the product, as on a hand made invoice.
+// A piece sent back to the shopper on an exchange order (5b5) is theirs already: it is not supplied again.
 func (q *Queries) OrderInvoiceLines(ctx context.Context, orderID string) ([]OrderInvoiceLinesRow, error) {
 	rows, err := q.db.Query(ctx, orderInvoiceLines, orderID)
 	if err != nil {
@@ -856,7 +865,7 @@ func (q *Queries) OrderInvoiceLines(ctx context.Context, orderID string) ([]Orde
 
 const orderLines = `-- name: OrderLines :many
 SELECT l.id::text AS id, l.product_name, l.sku, l.size, l.colour, l.unit_price_paise, l.quantity, l.line_total_paise, l.discount_paise,
-       COALESCE(l.batch_id::text, '')::text AS batch_id, COALESCE(b.number, 0)::int AS batch_number, l.dispatch_by,
+       COALESCE(l.sent_back, false)::bool AS sent_back, COALESCE(l.batch_id::text, '')::text AS batch_id, COALESCE(b.number, 0)::int AS batch_number, l.dispatch_by,
        COALESCE(l.piece_nos, '{}')::int[] AS piece_nos,
        -- A pre-order piece can be packed once its batch has arrived; a Ready to ship piece always can.
        (b.id IS NULL OR b.state IN ('ready', 'dispatched'))::bool AS arrived,
@@ -881,6 +890,7 @@ type OrderLinesRow struct {
 	Quantity       *int32      `json:"quantity"`
 	LineTotalPaise *int64      `json:"line_total_paise"`
 	DiscountPaise  *int64      `json:"discount_paise"`
+	SentBack       bool        `json:"sent_back"`
 	BatchID        string      `json:"batch_id"`
 	BatchNumber    int32       `json:"batch_number"`
 	DispatchBy     pgtype.Date `json:"dispatch_by"`
@@ -909,6 +919,7 @@ func (q *Queries) OrderLines(ctx context.Context, orderID string) ([]OrderLinesR
 			&i.Quantity,
 			&i.LineTotalPaise,
 			&i.DiscountPaise,
+			&i.SentBack,
 			&i.BatchID,
 			&i.BatchNumber,
 			&i.DispatchBy,
@@ -1215,6 +1226,8 @@ LEFT JOIN ops.order_holds h ON h.order_id = o.id AND o.status IN ('paid', 'packe
 LEFT JOIN commerce.cancel_requests cr ON cr.order_id = o.id AND cr.state = 'open'
 WHERE o.status <> 'pending_payment'
 GROUP BY 1
+UNION ALL
+SELECT 'returns'::text, count(*)::int FROM commerce.return_requests WHERE closed_at IS NULL
 `
 
 type OrderStatusCountsRow struct {
@@ -1225,6 +1238,8 @@ type OrderStatusCountsRow struct {
 // How many orders are in each state, for the tabs. Orders still waiting for payment are not counted.
 // A held order counts under held, not under To pack or Packed.
 // An order the shopper asked to cancel counts under cancel_requested, first: it waits for a decision.
+// A return in progress is counted again under returns, which the tab shows on its own.
+// Returns (5b2) is a list of its own across states: the orders stay counted under Delivered too.
 func (q *Queries) OrderStatusCounts(ctx context.Context) ([]OrderStatusCountsRow, error) {
 	rows, err := q.db.Query(ctx, orderStatusCounts)
 	if err != nil {
@@ -1578,11 +1593,18 @@ SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name,
        COALESCE(o.status = 'shipped' AND ((now() AT TIME ZONE 'Asia/Kolkata')::date - ops.road_start(o.id, o.shipped_at)) >= COALESCE(rd.days, 7), false)::bool AS long_on_road,
        -- Came back to us (13b-3c): back with us and waiting to be sent again or refunded.
        EXISTS (SELECT 1 FROM ops.parcel_returns pr WHERE pr.order_id = o.id AND pr.settled_at IS NULL)::bool AS came_back,
+       -- A return or exchange in progress (5b2): its step, and whether a piece changes size.
+       COALESCE(rq.state, '')::text AS return_state, COALESCE(rq.exchange, false)::bool AS return_exchange,
        count(*) OVER ()::bigint AS total_rows
 FROM commerce.orders o
 LEFT JOIN (SELECT road_days AS days FROM ops.delivery_settings ORDER BY version DESC LIMIT 1) rd ON true
 LEFT JOIN ops.order_holds h ON h.order_id = o.id AND o.status IN ('paid', 'packed')
 LEFT JOIN commerce.cancel_requests cr ON cr.order_id = o.id AND cr.state = 'open'
+LEFT JOIN LATERAL (
+    SELECT rr.state, rr.asked_at, rr.exchange_order_id IS NOT NULL AS exchange
+    FROM commerce.return_requests rr WHERE rr.order_id = o.id AND rr.closed_at IS NULL
+    ORDER BY rr.asked_at DESC LIMIT 1
+) rq ON true
 LEFT JOIN LATERAL (
     SELECT p.method, p.status FROM commerce.payments p WHERE p.order_id = o.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1
 ) lp ON true
@@ -1596,6 +1618,8 @@ LEFT JOIN LATERAL (
 WHERE ($1::text IS NULL
        OR ($1::text = 'held' AND h.order_id IS NOT NULL AND cr.order_id IS NULL)
        OR ($1::text = 'cancel_requested' AND cr.order_id IS NOT NULL)
+       -- Returns (5b2): every order with a return or exchange in progress, whatever its step.
+       OR ($1::text = 'returns' AND rq.state IS NOT NULL)
        -- Refunded lately (D1): the dashboard's Refunds tile, so the same rule as OrdersToday's refunded count.
        OR ($1::text = 'refunds' AND NOT o.is_test AND EXISTS (
            SELECT 1 FROM commerce.refunds r WHERE r.order_id = o.id AND r.status = 'processed' AND r.created_at >= now() - interval '7 days'))
@@ -1605,7 +1629,9 @@ WHERE ($1::text IS NULL
        OR o.awb ILIKE '%' || $2::text || '%'
        OR ($3::bool AND (o.email::text ILIKE '%' || $2::text || '%'
                                         OR o.ship_name ILIKE '%' || $2::text || '%')))
-ORDER BY CASE WHEN $1::text = 'paid' THEN d.leave_by END ASC NULLS LAST,
+ORDER BY CASE WHEN $1::text = 'returns' THEN rq.state <> 'asked' END ASC,
+         CASE WHEN $1::text = 'returns' THEN rq.asked_at END ASC,
+         CASE WHEN $1::text = 'paid' THEN d.leave_by END ASC NULLS LAST,
          CASE WHEN $1::text = 'paid' THEN o.created_at END ASC,
          -- Back with us (no road start) first, they wait on us; then the longest on the road (13b-3c).
          CASE WHEN $1::text = 'shipped' THEN ops.road_start(o.id, o.shipped_at) END ASC NULLS FIRST,
@@ -1648,6 +1674,8 @@ type OrdersListRow struct {
 	RoadDays          int32              `json:"road_days"`
 	LongOnRoad        bool               `json:"long_on_road"`
 	CameBack          bool               `json:"came_back"`
+	ReturnState       string             `json:"return_state"`
+	ReturnExchange    bool               `json:"return_exchange"`
 	TotalRows         int64              `json:"total_rows"`
 }
 
@@ -1659,10 +1687,12 @@ type OrdersListRow struct {
 // is back with us), and whether that reached the line in Sales, Delivery: the same rule as the tile and the dot.
 // A hold counts only while the order has not left us (13b-2a).
 // The shopper's open request to cancel (S10a1-2): its own list, and To pack leaves those orders out.
+// The one return or exchange in progress on the order, if any (the store allows one at a time).
 // When the order should leave us (its latest line date), and whether a pre-order piece waits for its batch to arrive.
 // On hold is its own list, so To pack and Packed leave held orders out.
 // To pack (paid) is a queue: the earliest leave-by date first, then the oldest order. On its way (shipped) shows the
 // longest on the road first. Every other list is newest first.
+// Returns waiting for an answer first, then the oldest request: the queue the team works through.
 func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]OrdersListRow, error) {
 	rows, err := q.db.Query(ctx, ordersList,
 		arg.Status,
@@ -1704,6 +1734,8 @@ func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]Order
 			&i.RoadDays,
 			&i.LongOnRoad,
 			&i.CameBack,
+			&i.ReturnState,
+			&i.ReturnExchange,
 			&i.TotalRows,
 		); err != nil {
 			return nil, err

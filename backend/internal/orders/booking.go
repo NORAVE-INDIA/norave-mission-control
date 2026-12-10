@@ -276,12 +276,7 @@ func (s *Service) askPickup(ctx context.Context, c *shiprocket.Client, id, numbe
 	day, err := c.AskPickup(ctx, shipment)
 	p := dbq.SaveBookingPickupParams{OrderID: id}
 	if err != nil {
-		words := "Shiprocket did not book the pickup."
-		var refused *shiprocket.Error
-		if errors.As(err, &refused) && refused.Message != "" {
-			words = "Shiprocket did not book the pickup: " + strings.TrimSuffix(refused.Message, ".") + "."
-		}
-		p.PickupError = ptr(clipWords(words, 300))
+		p.PickupError = ptr(pickupWords(err))
 		slog.WarnContext(ctx, "A pickup was not booked", "order", number, "error", err)
 	} else if t, perr := time.Parse("2006-01-02", day); perr == nil {
 		p.PickupOn = pgtype.Date{Time: t, Valid: true}
@@ -290,6 +285,16 @@ func (s *Service) askPickup(ctx context.Context, c *shiprocket.Client, id, numbe
 		slog.ErrorContext(ctx, "The pickup could not be saved", "order", number, "error", serr)
 	}
 	return day
+}
+
+// pickupWords is why Shiprocket did not book a pickup, in Shiprocket's own words when it gave some.
+func pickupWords(err error) string {
+	words := "Shiprocket did not book the pickup."
+	var refused *shiprocket.Error
+	if errors.As(err, &refused) && refused.Message != "" {
+		words = "Shiprocket did not book the pickup: " + strings.TrimSuffix(refused.Message, ".") + "."
+	}
+	return clipWords(words, 300)
 }
 
 // makeLabel makes the label when it can; a missing one is made again with Ask for the pickup again.

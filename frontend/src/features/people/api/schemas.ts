@@ -94,7 +94,7 @@ export const personOrdersSchema = z.object({
   count: z.number().default(0),
   spent_paise: z.number().nullish().transform((v) => v ?? null),
   recent: z
-    .array(z.object({ id: z.string(), number: z.string(), status: z.string(), test: z.boolean().default(false), total_paise: z.number().nullish().transform((v) => v ?? null), paid_at: z.string() }))
+    .array(z.object({ id: z.string(), number: z.string(), status: z.string(), test: z.boolean().default(false), total_paise: z.number().nullish().transform((v) => v ?? null), paid_at: z.string(), return_state: z.string().default(""), return_exchange: z.boolean().default(false) }))
     .default([]),
 });
 export type PersonOrders = z.infer<typeof personOrdersSchema>;
@@ -105,11 +105,14 @@ export const choicesSchema = z.object({
   new_batches_at: when,
   offers: z.boolean().default(false),
   offers_at: when,
+  // Review requests (8d): on until the shopper says no.
+  reviews: z.boolean().default(true),
+  reviews_at: when,
   history: z
     .array(
       z.object({
         id: z.string(),
-        channel: z.enum(["new_batches", "offers", "list"]),
+        channel: z.enum(["new_batches", "offers", "list", "reviews"]),
         yes: z.boolean(),
         place: z.enum(["account", "welcome", "notify", "signup", "email"]),
         words: z.string(),
@@ -139,7 +142,7 @@ export const personDetailSchema = z.object({
   activity: activitySchema.default({ visits: 0, last_seen_at: null, pages: 0, products: [] }),
   visits: z.array(personVisitSchema).default([]),
   orders: personOrdersSchema.default({ count: 0, spent_paise: null, recent: [] }),
-  choices: choicesSchema.default({ new_batches: false, new_batches_at: null, offers: false, offers_at: null, history: [] }),
+  choices: choicesSchema.default({ new_batches: false, new_batches_at: null, offers: false, offers_at: null, reviews: true, reviews_at: null, history: [] }),
   complaints: z.array(personTicketSchema).nullish().transform((v) => v ?? null),
 });
 

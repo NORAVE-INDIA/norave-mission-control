@@ -83,7 +83,11 @@ type AWB struct {
 
 // AssignAWB takes a tracking number with a courier. This is the call that charges the Shiprocket wallet.
 func (c *Client) AssignAWB(ctx context.Context, shipmentID int64, courierID int) (AWB, error) {
-	body, _ := json.Marshal(map[string]any{"shipment_id": shipmentID, "courier_id": courierID})
+	return c.assignAWB(ctx, map[string]any{"shipment_id": shipmentID, "courier_id": courierID})
+}
+
+func (c *Client) assignAWB(ctx context.Context, req map[string]any) (AWB, error) {
+	body, _ := json.Marshal(req)
 	var out struct {
 		Status   int `json:"awb_assign_status"`
 		Response struct {

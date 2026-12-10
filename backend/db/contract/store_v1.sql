@@ -144,7 +144,9 @@ CREATE TABLE commerce.customers (
   signup_page text,
   signup_at timestamp with time zone,
   offers_ok boolean,
-  offers_ok_at timestamp with time zone
+  offers_ok_at timestamp with time zone,
+  reviews_ok boolean,
+  reviews_ok_at timestamp with time zone
 );
 
 CREATE TABLE commerce.forget_requests (
@@ -213,7 +215,8 @@ CREATE TABLE commerce.order_lines (
   batch_id uuid,
   dispatch_by date,
   piece_nos integer[],
-  discount_paise bigint
+  discount_paise bigint,
+  sent_back boolean
 );
 
 CREATE TABLE commerce.order_tickets (
@@ -325,7 +328,85 @@ CREATE TABLE commerce.refunds (
   status text,
   actor text,
   created_at timestamp with time zone,
-  updated_at timestamp with time zone
+  updated_at timestamp with time zone,
+  return_id uuid
+);
+
+CREATE TABLE commerce.return_lines (
+  id uuid,
+  request_id uuid,
+  order_line_id uuid,
+  quantity integer,
+  reason text,
+  new_variant_id uuid,
+  new_size text,
+  hold_id uuid,
+  outcome text,
+  refund_paise bigint
+);
+
+CREATE TABLE commerce.return_photos (
+  id bigint,
+  request_id uuid,
+  position smallint,
+  image bytea,
+  created_at timestamp with time zone
+);
+
+CREATE TABLE commerce.return_requests (
+  id uuid,
+  number text,
+  order_id uuid,
+  state text,
+  exchange_order_id uuid,
+  refuse_reason text,
+  asked_at timestamp with time zone,
+  updated_at timestamp with time zone,
+  closed_at timestamp with time zone,
+  decided_by text,
+  decided_at timestamp with time zone,
+  pickup_courier text,
+  pickup_awb text,
+  pickup_on date,
+  pickup_booked_at timestamp with time zone,
+  pickup_step text,
+  pickup_scan_at timestamp with time zone,
+  pickup_checked_at timestamp with time zone,
+  settled_by text,
+  send_back_reason text
+);
+
+CREATE TABLE commerce.review_photos (
+  id bigint,
+  review_id uuid,
+  position smallint,
+  image bytea,
+  created_at timestamp with time zone
+);
+
+CREATE TABLE commerce.review_writes (
+  id bigint,
+  customer_id uuid,
+  written_at timestamp with time zone
+);
+
+CREATE TABLE commerce.reviews (
+  id uuid,
+  order_line_id uuid,
+  order_id uuid,
+  customer_id uuid,
+  product_id uuid,
+  stars smallint,
+  body text,
+  state text,
+  hide_reason text,
+  photos_shown boolean,
+  reply text,
+  replied_at timestamp with time zone,
+  written_at timestamp with time zone,
+  updated_at timestamp with time zone,
+  decided_at timestamp with time zone,
+  decided_by text
 );
 
 CREATE TABLE commerce.saved_pieces (

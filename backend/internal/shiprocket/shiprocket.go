@@ -153,10 +153,13 @@ func (c *Client) send(ctx context.Context, method, path, token string, body []by
 	return json.Unmarshal(raw, out)
 }
 
-// Pickup is the address Shiprocket picks parcels up from: its name in Shiprocket and its pin code.
+// Pickup is the address Shiprocket picks parcels up from: its name in Shiprocket and its pin code, and the address
+// itself, where a return pickup is delivered (5b3).
 type Pickup struct {
 	Name    string
 	Pincode string
+
+	Contact, Line1, Line2, City, State, Phone, Email string
 }
 
 // Pickup is the primary pickup address (the first when none is marked), read once an hour.
@@ -174,6 +177,13 @@ func (c *Client) Pickup(ctx context.Context) (Pickup, error) {
 				Name    string `json:"pickup_location"`
 				Pincode any    `json:"pin_code"`
 				Primary int    `json:"is_primary_location"`
+				Contact string `json:"name"`
+				Line1   string `json:"address"`
+				Line2   string `json:"address_2"`
+				City    string `json:"city"`
+				State   string `json:"state"`
+				Phone   any    `json:"phone"`
+				Email   string `json:"email"`
 			} `json:"shipping_address"`
 		} `json:"data"`
 	}
@@ -186,7 +196,8 @@ func (c *Client) Pickup(ctx context.Context) (Pickup, error) {
 			continue
 		}
 		if p == nil || a.Primary == 1 {
-			p = &Pickup{Name: a.Name, Pincode: numberText(a.Pincode)}
+			p = &Pickup{Name: a.Name, Pincode: numberText(a.Pincode), Contact: a.Contact, Line1: a.Line1, Line2: a.Line2, City: a.City,
+				State: a.State, Phone: numberText(a.Phone), Email: a.Email}
 		}
 		if a.Primary == 1 {
 			break

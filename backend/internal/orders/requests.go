@@ -174,11 +174,21 @@ func (s *Service) SendCancelAlerts(ctx context.Context, sender mail.Sender, from
 			}
 			continue
 		}
+		if mail.NoMailbox(r.ShopperEmail) && !s.alertTests {
+			// A test's order (its shopper's address can never get email): claimed and told to no one.
+			if err := s.q.SetCancelRequestAlertSent(ctx, dbq.SetCancelRequestAlertSentParams{RequestID: r.ID, SentTo: 0}); err != nil {
+				slog.WarnContext(ctx, "Cancel request alert of a test order not set aside", "order", v(r.Number), "error", err)
+			}
+			continue
+		}
 		ok := 0
 		for _, p := range people {
 			msg := CancelAlertMessage(r, p.FullName, base)
 			msg.From, msg.To = from, p.Email
 			if _, err := sender.Send(ctx, msg); err != nil {
+				if errors.Is(err, mail.ErrNoMailbox) {
+					continue // a test account (qa.invalid): nothing to tell, nothing to warn about
+				}
 				slog.WarnContext(ctx, "Cancel request alert not sent", "order", v(r.Number), "to", p.FullName, "error", err)
 				continue
 			}

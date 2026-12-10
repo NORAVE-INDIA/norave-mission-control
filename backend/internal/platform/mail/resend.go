@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/mail"
 	"strings"
 	"time"
 )
@@ -36,6 +37,21 @@ type RejectedError struct{ Reason string }
 // Error ends without a full stop, so callers can add one (Resend's own reasons often end with one).
 func (e *RejectedError) Error() string {
 	return "Resend refused the email: " + strings.TrimRight(e.Reason, ". ")
+}
+
+// ErrNoMailbox is an address on a domain kept for tests (RFC 6761: .invalid, .test, .example, .localhost). It can
+// never receive email, so it is refused before anything is sent: a test account never bounces into the shop's inbox.
+var ErrNoMailbox = &RejectedError{Reason: "this is a test address, which can never receive email"}
+
+// NoMailbox reports whether an address is on a domain kept for tests. An address that cannot be read is not.
+func NoMailbox(addr string) bool {
+	a, err := mail.ParseAddress(addr)
+	if err != nil {
+		return false
+	}
+	domain := strings.ToLower(a.Address[strings.LastIndex(a.Address, "@")+1:])
+	tld := domain[strings.LastIndex(domain, ".")+1:]
+	return tld == "invalid" || tld == "test" || tld == "example" || tld == "localhost"
 }
 
 // Attachment is a file sent with the email.
@@ -94,6 +110,9 @@ type errorJSON struct {
 
 // Send implements Sender.
 func (r *Resend) Send(ctx context.Context, m Message) (string, error) {
+	if NoMailbox(m.To) {
+		return "", ErrNoMailbox
+	}
 	body := sendJSON{From: m.From, To: []string{m.To}, Subject: m.Subject, Text: m.Text, HTML: m.HTML}
 	if m.ReplyTo != "" {
 		body.ReplyTo = []string{m.ReplyTo}

@@ -1,9 +1,9 @@
-import { BadgePercent, FileText, Flag, Link2, Package, Ruler, Search, ShoppingBag, Sparkles, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { BadgePercent, FileText, Flag, Link2, MessageSquareQuote, Package, RotateCcw, Ruler, Search, ShoppingBag, Sparkles, UserRound, Wallet, type LucideIcon } from "lucide-react";
 
 import { NAV } from "@/components/shell/nav";
 
 /** The icon for each kind of record. A kind not listed here still shows, with the search icon. */
-export const KIND_ICON: Record<string, LucideIcon> = { products: Package, orders: ShoppingBag, people: UserRound, invoices: FileText, size_charts: Ruler, barcode: Package, codes: BadgePercent, creators: Sparkles, expenses: Wallet, share_links: Link2, campaigns: Flag };
+export const KIND_ICON: Record<string, LucideIcon> = { products: Package, orders: ShoppingBag, returns: RotateCcw, reviews: MessageSquareQuote, people: UserRound, invoices: FileText, size_charts: Ruler, barcode: Package, codes: BadgePercent, creators: Sparkles, expenses: Wallet, share_links: Link2, campaigns: Flag };
 
 const byHref = new Map(NAV.flatMap((g) => g.items).flatMap((i) => (i.href ? [[i.href, i.icon] as const] : [])));
 
