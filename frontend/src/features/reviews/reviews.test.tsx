@@ -39,7 +39,12 @@ const review = (over: Partial<Review> = {}): Review => ({
   ...over,
 });
 
-beforeEach(() => mutate.mockReset());
+// The answer comes back at once, unless a test holds it.
+type Opts = { onSettled?: () => void };
+beforeEach(() => {
+  mutate.mockReset();
+  mutate.mockImplementation((_: unknown, opts?: Opts) => opts?.onSettled?.());
+});
 
 describe("reviews in words", () => {
   it("names the buyer the way the store does", () => {
@@ -76,6 +81,15 @@ describe("a review card", () => {
     expect(mutate.mock.calls[1][0]).toMatchObject({ action: "approve_words" });
     expect(screen.getByRole("link", { name: "order NRV-2141" })).toHaveAttribute("href", "/orders?open=o1");
     expect(screen.getByRole("img", { name: "4 of 5 stars" })).toBeInTheDocument();
+  });
+
+  it("sends a second tap only once the first answer is back", () => {
+    granted = ["reviews.manage"];
+    mutate.mockImplementation(() => {});
+    render(<ReviewCard review={review()} onDone={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(mutate).toHaveBeenCalledTimes(1);
   });
 
   it("offers no photo choice on a review without photos", () => {
