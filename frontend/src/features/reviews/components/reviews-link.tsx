@@ -3,15 +3,17 @@ import Link from "next/link";
 
 import { TitleIcon } from "@/components/shared/title-icon";
 
+import type { ReviewTab } from "../api/schemas";
+
 const WORDS = {
   order: { text: "See the reviews of this order's pieces", query: "order" },
   product: { text: "See the reviews of this piece", query: "product" },
   person: { text: "See the reviews this person wrote", query: "person" },
 } as const;
 
-/** The Reviews page narrowed to an order's pieces, a product or a person, every state at once (Phase 8b). */
-export function reviewsHref(of: keyof typeof WORDS, id: string): string {
-  return `/reviews?tab=all&${WORDS[of].query}=${encodeURIComponent(id)}`;
+/** The Reviews page narrowed to an order's pieces, a product or a person, every state at once (Phase 8b) or one tab. */
+export function reviewsHref(of: keyof typeof WORDS, id: string, tab: ReviewTab = "all"): string {
+  return `/reviews?tab=${tab}&${WORDS[of].query}=${encodeURIComponent(id)}`;
 }
 
 /** A part of an order, product or person that opens their reviews. */

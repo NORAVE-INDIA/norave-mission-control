@@ -61,9 +61,20 @@ SELECT p.id::text AS id, p.slug::text AS slug, p.name::text AS name, p.sell_stat
          WHERE cv.product_id = p.id AND NOT o.is_test
            AND o.paid_at >= sqlc.arg(from_at)::timestamptz AND o.paid_at < sqlc.arg(to_at)::timestamptz)::bigint AS paid,
        -- Pieces saved with the heart right now (Phase 4, step 4c), whatever the range: a save is kept until let go.
-       (SELECT count(*) FROM commerce.saved_pieces sp WHERE sp.product_id = p.id)::bigint AS saved
+       (SELECT count(*) FROM commerce.saved_pieces sp WHERE sp.product_id = p.id)::bigint AS saved,
+       -- Reviews the store shows on it right now (Phase 8c), whatever the range, and their average stars: shown by the
+       -- team, the order delivered and the piece never sent back, the store's own rule (its db/queries/reviews.sql).
+       COALESCE(rv.n, 0)::bigint AS reviews, COALESCE(rv.stars, 0)::float8 AS stars
 FROM catalog.products p
 LEFT JOIN st ON st.slug = p.slug
+LEFT JOIN LATERAL (
+  SELECT count(*) AS n, avg(r.stars) AS stars
+  FROM commerce.reviews r
+  JOIN commerce.orders o ON o.id = r.order_id AND o.status = 'delivered'
+  WHERE r.product_id = p.id AND r.state = 'shown'
+    AND NOT EXISTS (SELECT 1 FROM commerce.return_lines rl JOIN commerce.return_requests rr ON rr.id = rl.request_id
+                    WHERE rl.order_line_id = r.order_line_id AND rr.state NOT IN ('refused', 'called_off'))
+) rv ON true
 WHERE p.status = 'active' AND p.deleted_at IS NULL
 ORDER BY COALESCE(st.visits, 0) DESC, p.name, p.slug;
 
