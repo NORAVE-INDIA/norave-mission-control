@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { type AiField, type Bot, useBots, useSaveBot } from "../api/bots";
 import { BotTestPanel, ElsewhereBotTest, triedElsewhere } from "./bot-test-panel";
 import { PromptEditor, unknownVars } from "./prompt-editor";
+import { SearchLog } from "./search-log";
 
 /**
  * One AI bot (Phase D, Df, after Ardoise's bot page): its instructions on the left (coloured variables, a Variables
@@ -121,6 +122,8 @@ function BotWorkbench({ bot, fields }: { bot: Bot; fields: AiField[] }) {
         </section>
         {bot.can_edit ? triedElsewhere(bot.key) ? <ElsewhereBotTest botKey={bot.key} /> : <BotTestPanel bot={bot} prompt={prompt} fields={fields} /> : null}
       </div>
+      {/* The Shop search bot shows how the store read the searches shoppers sent (owner, 11 Dec 2026). */}
+      {bot.key === "shop_search" ? <SearchLog /> : null}
     </>
   );
 }
