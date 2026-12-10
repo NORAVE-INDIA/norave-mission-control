@@ -26,6 +26,7 @@ import {
   MapPinned,
   Megaphone,
   Menu,
+  MessageSquareQuote,
   Package,
   Palette,
   PanelsTopLeft,
@@ -112,6 +113,8 @@ export const NAV: NavGroup[] = [
       { title: "Collections", icon: Layers, href: "/collections", permission: "catalog.view" },
       { title: "Trending", icon: Star, href: "/trending", permission: "catalog.view" },
       { title: "Lookbook", icon: Aperture, href: "/looks", permission: "catalog.view" },
+      // Reviews (Phase 8b): what buyers wrote; every role reads, owners, admins and editors answer.
+      { title: "Reviews", icon: MessageSquareQuote, href: "/reviews", permission: "catalog.view", keywords: ["ratings", "stars", "feedback", "buyers", "approve"] },
       // Share links (Phase 17a): the lookbook or a collection at a private address.
       { title: "Share links", icon: Link2, href: "/share-links", permission: "catalog.view", keywords: ["share", "private link", "buyer", "press", "wholesale"] },
       {

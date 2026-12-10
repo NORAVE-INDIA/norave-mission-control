@@ -26,6 +26,7 @@ import { ComplaintsPart } from "./complaints-part";
 import { MergeDialog, mergedText } from "./merge-dialog";
 import { OrdersPart } from "./orders-part";
 import { Fact } from "./fact";
+import { ReviewsLink } from "@/features/reviews/components/reviews-link";
 
 /** "Agreed to be contacted, changed 18 Nov 2026", with the day only when the shopper changed it from their account. */
 function contactText(ok: boolean, at: string | null): string {
@@ -124,6 +125,7 @@ export function PersonSheet({ id, onClose, onOpen }: { id: string | null; onClos
             {detail.data?.account ? <AccountPart personId={person.id} name={person.name || person.email} account={detail.data.account} /> : null}
             {detail.data ? <OrdersPart orders={detail.data.orders} /> : null}
             {detail.data?.complaints ? <ComplaintsPart complaints={detail.data.complaints} /> : null}
+            {detail.data && detail.data.orders.count > 0 ? <ReviewsLink of="person" id={person.id} /> : null}
             {detail.data ? <ActivityPart activity={detail.data.activity} /> : null}
             {detail.data ? <ChoicesPart choices={detail.data.choices} /> : null}
             <div className="border-b border-border p-4 sm:p-5">

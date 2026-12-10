@@ -70,6 +70,11 @@ const (
 	ActionCancelRequestKept = "order.cancel_request_kept"
 	ActionReturnApproved    = "order.return_approved"
 	ActionReturnRefused     = "order.return_refused"
+	// Phase 8b: a review approved (with or without its photos, or shown again), hidden for a reason, or its reply
+	// written, changed or removed.
+	ActionReviewApproved = "review.approved"
+	ActionReviewHidden   = "review.hidden"
+	ActionReviewReplied  = "review.replied"
 	// 5b3: a return pickup booked (with Shiprocket, or typed when booked by hand) and asked for again.
 	ActionReturnPickupBooked = "order.return_pickup_booked"
 	ActionReturnPickupAsked  = "order.return_pickup_asked"

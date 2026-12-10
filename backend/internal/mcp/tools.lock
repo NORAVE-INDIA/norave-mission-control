@@ -6,6 +6,7 @@ amazon_check: part
 analytics: view
 answer_complaint: action,id,text
 answer_return: action,id,number
+answer_review: action,id
 archive: id,kind,version
 ask_pickup_again: id
 assign_barcode: product_id
@@ -69,6 +70,7 @@ get_people:
 get_product: id
 get_purchase_orders: 
 get_rails: 
+get_reviews: 
 get_seller: 
 get_share_links: 
 get_site: part

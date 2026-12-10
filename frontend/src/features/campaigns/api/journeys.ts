@@ -28,6 +28,7 @@ const journeySchema = z.object({
   max_wait: z.number(),
   wait_days: z.boolean(),
   batch: z.boolean(),
+  review: z.boolean().catch(false),
   words: inputSchema,
   defaults: inputSchema,
   sent: z.number(),
@@ -95,7 +96,7 @@ export function waitText(j: Pick<Journey, "wait_hours" | "wait_days" | "max_wait
 
 /** The waits a journey offers, within its bounds, always with the one it has now. */
 export function waitChoices(j: Pick<Journey, "min_wait" | "max_wait" | "wait_days" | "wait_hours">): number[] {
-  const steps = j.wait_days ? [30, 45, 60, 90, 120, 180, 270, 365].map((d) => d * 24) : [1, 2, 3, 6, 12, 24, 48, 72];
+  const steps = j.wait_days ? [3, 5, 7, 10, 14, 21, 30, 45, 60, 90, 120, 180, 270, 365].map((d) => d * 24) : [1, 2, 3, 6, 12, 24, 48, 72];
   const inRange = steps.filter((h) => h >= j.min_wait && h <= j.max_wait);
   return inRange.includes(j.wait_hours) ? inRange : [...inRange, j.wait_hours].sort((a, b) => a - b);
 }

@@ -162,6 +162,15 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// A review written or changed waits for the team (Phase 8b): quiet, for the people who approve, hide and reply.
+	{name: "review_new", perm: auth.PermReviewsManage, tab: "/reviews", part: "review", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsReviewsWaiting(ctx, dbq.NewsReviewsWaitingParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "A review waits to be read, " + r.Number, At: r.At})
+		}
+		return out, err
+	}},
 	{name: "pickup_failed", perm: auth.PermOrdersFulfil, tab: "/orders", part: "parcel", loud: true, read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsPickupsFailed(ctx, dbq.NewsPickupsFailedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))

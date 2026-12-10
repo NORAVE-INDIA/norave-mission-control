@@ -144,7 +144,9 @@ CREATE TABLE commerce.customers (
   signup_page text,
   signup_at timestamp with time zone,
   offers_ok boolean,
-  offers_ok_at timestamp with time zone
+  offers_ok_at timestamp with time zone,
+  reviews_ok boolean,
+  reviews_ok_at timestamp with time zone
 );
 
 CREATE TABLE commerce.forget_requests (
@@ -372,6 +374,39 @@ CREATE TABLE commerce.return_requests (
   pickup_checked_at timestamp with time zone,
   settled_by text,
   send_back_reason text
+);
+
+CREATE TABLE commerce.review_photos (
+  id bigint,
+  review_id uuid,
+  position smallint,
+  image bytea,
+  created_at timestamp with time zone
+);
+
+CREATE TABLE commerce.review_writes (
+  id bigint,
+  customer_id uuid,
+  written_at timestamp with time zone
+);
+
+CREATE TABLE commerce.reviews (
+  id uuid,
+  order_line_id uuid,
+  order_id uuid,
+  customer_id uuid,
+  product_id uuid,
+  stars smallint,
+  body text,
+  state text,
+  hide_reason text,
+  photos_shown boolean,
+  reply text,
+  replied_at timestamp with time zone,
+  written_at timestamp with time zone,
+  updated_at timestamp with time zone,
+  decided_at timestamp with time zone,
+  decided_by text
 );
 
 CREATE TABLE commerce.saved_pieces (
