@@ -29,15 +29,15 @@ function trimmed(d: EmailInput): EmailInput {
 }
 
 /** What can be told before asking the server, by field; the server checks everything again. */
-export function checkDraft(d: EmailInput, productPage = false): Record<string, string> {
-  const t = trimmed(productPage ? { ...d, button_path: "" } : d);
+export function checkDraft(d: EmailInput, opens = ""): Record<string, string> {
+  const t = trimmed(opens ? { ...d, button_path: "" } : d);
   const bad: Record<string, string> = {};
   if (!t.subject) bad.subject = "Write a subject.";
   else if ([...t.subject].length > EMAIL_LIMITS.subject) bad.subject = `Keep the subject to ${EMAIL_LIMITS.subject} letters or fewer.`;
   if (!t.body) bad.body = "Write the email.";
   else if ([...t.body].length > EMAIL_LIMITS.body) bad.body = `Keep the email to ${EMAIL_LIMITS.body} letters or fewer.`;
-  if (productPage) {
-    if (!t.button_label) bad.button_label = "Name the button. It opens the product's page.";
+  if (opens) {
+    if (!t.button_label) bad.button_label = `Name the button. It opens ${opens}.`;
     return bad;
   }
   if (t.button_label && !t.button_path) bad.button_path = "Add the store page the button opens, like /shop.";
@@ -66,8 +66,8 @@ type EditorProps = {
   defaults: EmailInput;
   /** The details the store fills in, offered as chips. */
   details: readonly Detail[];
-  /** The button opens the product's page, so only its words are written. */
-  productPage?: boolean;
+  /** The page the button opens when it is not typed ("the product's page"), so only its words are written. */
+  opens?: string;
   /** The AI menu's server key, like "campaign.email" (".subject" and ".body" are added). */
   ai: string;
   bodyHint: string;
@@ -83,13 +83,13 @@ type EditorProps = {
  * Writing one email to shoppers (15d, 15f): its subject, its words with the details the store fills in, one button, the
  * default words to start from or go back to, AI help, a test to the member's own address and the email as shoppers get it.
  */
-export function EmailEditor({ id, heading, initial, defaults, details, productPage = false, ai: aiKey, bodyHint, previewTitle, fetcher, save, saveLabel, test, onClose }: EditorProps) {
+export function EmailEditor({ id, heading, initial, defaults, details, opens = "", ai: aiKey, bodyHint, previewTitle, fetcher, save, saveLabel, test, onClose }: EditorProps) {
   const [draft, setDraft] = useState<EmailInput>(initial);
   const subjectRef = useRef<HTMLInputElement | null>(null);
   const bodyInsert = useRef<((text: string) => void) | null>(null);
   const last = useRef<"subject" | "body">("body");
   const saving = useRef(false);
-  const local = checkDraft(draft, productPage);
+  const local = checkDraft(draft, opens);
   const server = save.error instanceof ApiError ? (save.error.fields ?? {}) : test.error instanceof ApiError ? (test.error.fields ?? {}) : {};
   const fields = { ...server, ...local };
   const ready = Object.keys(local).length === 0;
@@ -184,11 +184,11 @@ export function EmailEditor({ id, heading, initial, defaults, details, productPa
           label="Button"
           error={fields.button_label}
           restore={restore("button_label")}
-          hint={productPage ? "It opens the product's page." : "Leave both empty for an email with no button."}
+          hint={opens ? `It opens ${opens}.` : "Leave both empty for an email with no button."}
         >
           <Input {...fieldProps(ids.label, fields.button_label, true)} value={draft.button_label} maxLength={EMAIL_LIMITS.buttonLabel} disabled={locked} onChange={(e) => set("button_label", e.target.value)} className="h-11 sm:h-9" />
         </FormField>
-        {productPage ? null : (
+        {opens ? null : (
           <FormField id={ids.path} label="Opens" error={fields.button_path} restore={restore("button_path")} hint="A store page, like /shop.">
             <Input {...fieldProps(ids.path, fields.button_path, true)} value={draft.button_path} maxLength={EMAIL_LIMITS.buttonPath} disabled={locked} placeholder="/shop" onChange={(e) => set("button_path", e.target.value)} className="h-11 font-mono sm:h-9" />
           </FormField>

@@ -37,6 +37,7 @@ func allCards() []Card {
 		packOrdersCard, shipOrdersCard, holdOrderCard, releaseOrderCard, changeAddressCard, markAddressRightCard, getCouriersCard, bookShiprocketCard, bookTogetherCard, askPickupAgainCard, cancelBookingCard, correctTrackingCard, markDeliveredCard,
 		markCameBackCard, undoCameBackCard, sendAgainCard, keepOrderCard, answerReturnCard, bookReturnPickupCard, checkReturnPieceCard, addOrderNoteCard, setBoxCard,
 		getComplaintsCard, answerComplaintCard, addComplaintNoteCard,
+		getReviewsCard, answerReviewCard,
 		dashboardCard, analyticsCard, getVisitCard,
 		getPeopleCard, personActionCard, getListsCard, markListToldCard,
 		getCampaignsCard, saveCampaignCard, campaignImagePromptCard, saveCampaignEmailCard, sendTestCampaignEmailCard, sendCampaignEmailCard, saveJourneyCard, switchJourneyCard,

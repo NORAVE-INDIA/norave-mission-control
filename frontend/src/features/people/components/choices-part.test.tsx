@@ -38,6 +38,20 @@ describe("Message choices on a person", () => {
     expect(screen.getByText(/^by the link in an email,/)).toBeInTheDocument();
   });
 
+  it("shows review requests on by default, and a no to them in the record", () => {
+    const fresh = render(<ChoicesPart choices={choicesSchema.parse({})} />);
+    expect(screen.getByText("Review requests").nextElementSibling).toHaveTextContent(/^Yes$/);
+    fresh.unmount();
+    const choices = choicesSchema.parse({
+      reviews: false,
+      reviews_at: "2026-12-10T10:00:00Z",
+      history: [line(1, { channel: "reviews", yes: false, place: "email", words: "Unsubscribed from review requests by the link in an email." })],
+    });
+    render(<ChoicesPart choices={choices} />);
+    expect(screen.getByText("Review requests").nextElementSibling).toHaveTextContent(/^No$/);
+    expect(screen.getByText("No to review requests")).toBeInTheDocument();
+  });
+
   it("shows the newest three, then all on asking", async () => {
     render(<ChoicesPart choices={choicesSchema.parse({ history: [0, 1, 2, 3, 4].map((i) => line(i)) })} />);
     expect(screen.getAllByRole("listitem")).toHaveLength(3);

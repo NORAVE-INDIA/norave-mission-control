@@ -449,7 +449,7 @@ var saveJourneyCard = Card{
 	Does:    "Changes the words of a journey's email (the email that goes on its own) or how long it waits; only the parts named change.",
 	When:    "Read it with get_campaigns journeys and send back its kind and updated_at; a newer change by someone else is turned down.",
 	Returns: "the journey as saved.",
-	Rules:   "Run check_words on the words first. A batch journey's words may use {product} and {batch}. wait_hours stays between the journey's min_wait and max_wait.",
+	Rules:   "Run check_words on the words first. A batch journey's words may use {product} and {batch}; the review request's (review_request) may use {product}, and its button opens the buyer's order. wait_hours stays between the journey's min_wait and max_wait.",
 	Screen:  "Campaigns, Journeys, the card's Change the email, or its wait.",
 	Input: object([]string{"kind", "updated_at"}, map[string]any{
 		"kind":         text("The journey's kind from get_campaigns journeys.", 40),

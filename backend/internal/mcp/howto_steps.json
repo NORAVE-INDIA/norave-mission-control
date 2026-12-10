@@ -165,6 +165,17 @@
     "routes": ["GET /orders/{id}/returns/{number}/photos/{n}"]
   },
   {
+    "id": "review_photos",
+    "title": "See a buyer's photos on a review",
+    "keywords": ["review photos", "buyer photos", "review pictures", "photos on a review"],
+    "why": "Photos are pictures, so they are shown on the screen; get_reviews says how many each review has and whether the store shows them.",
+    "perms": ["catalog.view"],
+    "fresh_code": false,
+    "page": "/reviews",
+    "steps": ["Open Reviews, under Products.", "Each review shows its photos under the buyer's words.", "Tap a photo to see it full size."],
+    "routes": ["GET /reviews/{id}/photos/{n}"]
+  },
+  {
     "id": "return_check",
     "title": "Check in a returned piece",
     "keywords": ["returned piece", "check return", "return arrived", "piece came back", "scan return", "back in stock", "worn piece", "tags off"],

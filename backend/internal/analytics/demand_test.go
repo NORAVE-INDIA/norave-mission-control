@@ -125,3 +125,18 @@ func TestFillHeat(t *testing.T) {
 		t.Fatalf("Saturday 7 PM: %+v", c)
 	}
 }
+
+func TestAverageStars(t *testing.T) {
+	if got := averageStars(0, 0); got != nil {
+		t.Errorf("no reviews = %v, want nil", *got)
+	}
+	for _, c := range []struct {
+		n    int64
+		avg  float64
+		want float64
+	}{{1, 5, 5}, {3, 4.666, 4.7}, {7, 4.4286, 4.4}, {2, 1.05, 1.1}} {
+		if got := averageStars(c.n, c.avg); got == nil || *got != c.want {
+			t.Errorf("averageStars(%d, %v) = %v, want %v", c.n, c.avg, got, c.want)
+		}
+	}
+}

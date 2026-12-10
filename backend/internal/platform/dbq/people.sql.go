@@ -402,9 +402,11 @@ SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email:
        COALESCE((SELECT s.method FROM commerce.sign_ins s WHERE s.customer_id = c.id ORDER BY s.at DESC, s.id DESC LIMIT 1), '')::text AS last_method,
        COALESCE(v.source, '')::text AS source, COALESCE(v.campaign, '')::text AS campaign, COALESCE(v.city, '')::text AS city,
        COALESCE(c.signup_page, '')::text AS signup_page,
-       -- Phase 6a: the yes to every new batch by the one rule of the Every new batch list, and the offers choice.
+       -- Phase 6a: the yes to every new batch by the one rule of the Every new batch list, the offers choice, and the
+       -- review requests choice (8d, on until they say no).
        (c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL)))::boolean AS new_batches,
-       COALESCE(c.signup_at, c.contact_ok_at) AS new_batches_at, c.offers_ok::boolean AS offers_ok, c.offers_ok_at
+       COALESCE(c.signup_at, c.contact_ok_at) AS new_batches_at, c.offers_ok::boolean AS offers_ok, c.offers_ok_at,
+       c.reviews_ok::boolean AS reviews_ok, c.reviews_ok_at
 FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
 WHERE c.id = $1::uuid AND c.anonymised_at IS NULL
@@ -434,6 +436,8 @@ type PeopleGetRow struct {
 	NewBatchesAt    pgtype.Timestamptz `json:"new_batches_at"`
 	OffersOk        bool               `json:"offers_ok"`
 	OffersOkAt      pgtype.Timestamptz `json:"offers_ok_at"`
+	ReviewsOk       bool               `json:"reviews_ok"`
+	ReviewsOkAt     pgtype.Timestamptz `json:"reviews_ok_at"`
 }
 
 // One person with their account (S8b-4): never a token, a password or Google's account number.
@@ -464,6 +468,8 @@ func (q *Queries) PeopleGet(ctx context.Context, id string) (PeopleGetRow, error
 		&i.NewBatchesAt,
 		&i.OffersOk,
 		&i.OffersOkAt,
+		&i.ReviewsOk,
+		&i.ReviewsOkAt,
 	)
 	return i, err
 }

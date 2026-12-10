@@ -30,7 +30,7 @@ import {
 import { Mosaic, MosaicSkeleton } from "./charts/mosaic";
 import { Race } from "./charts/race";
 import { SizeGrid, SizeGridSkeleton } from "./charts/size-grid";
-import { NameCell, Num, ThinNote } from "./demand-parts";
+import { NameCell, Num, ReviewsCell, starsText, ThinNote } from "./demand-parts";
 
 type Props<T> = { rows: T[] | undefined; threshold: number };
 
@@ -172,6 +172,8 @@ export function ProductsPanel({ rows, threshold }: Props<DemandProduct>) {
       // Saves are counted as they stand now, whatever the range: a save is kept until it is let go.
       { id: "saved", header: "Saved now", cell: (p) => <Num value={p.saved} thin={thin(p)} /> },
       { id: "joins", header: "List joins", cell: (p) => <Num value={p.joins} thin={thin(p)} /> },
+      // Reviews are counted as the store shows them now, whatever the range.
+      { id: "reviews", header: "Reviews", cell: (p) => <ReviewsCell id={p.id} reviews={p.reviews} stars={p.stars} thin={thin(p)} /> },
       { id: "bag_adds", header: "Bag adds", cell: (p) => <Num value={p.bag_adds} thin={thin(p)} /> },
       { id: "reserved", header: "Reserved", cell: (p) => <Num value={p.reserved} thin={thin(p)} /> },
       { id: "paid", header: "Paid", cell: (p) => <Num value={p.paid} thin={thin(p)} /> },
@@ -231,6 +233,10 @@ export function ProductsPanel({ rows, threshold }: Props<DemandProduct>) {
                     <span>{countOf(p.bag_adds, "bag add", "bag adds")}</span>
                     <span>{countOf(p.reserved, "reserved", "reserved")}</span>
                     <span>{countText(p.paid)} paid</span>
+                    <span>
+                      {countOf(p.reviews, "review", "reviews")}
+                      {p.stars !== null ? `, ${starsText(p.stars)}` : ""}
+                    </span>
                   </span>
                 </div>
               )}

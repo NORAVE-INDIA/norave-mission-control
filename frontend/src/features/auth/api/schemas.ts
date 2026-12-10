@@ -66,6 +66,7 @@ export type Permission =
   | "campaigns.view"
   | "campaigns.edit"
   | "campaigns.send"
+  | "reviews.manage"
   | "batches.view"
   | "batches.manage"
   | "orders.view"

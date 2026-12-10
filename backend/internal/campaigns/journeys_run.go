@@ -42,7 +42,7 @@ func RunJourneys(ctx context.Context, d auth.DB, post StorePost) error {
 	// A paid order's reminder is called off whether or not the journey is still on.
 	failed := s.callOffPaid(ctx)
 	// Back for your size goes before Batch opening, which leaves out only the people Back for your size reached.
-	for _, kind := range []string{JourneyBackInSize, JourneyBatchOpening, JourneyCheckoutLeft, JourneyWinBack} {
+	for _, kind := range []string{JourneyBackInSize, JourneyBatchOpening, JourneyCheckoutLeft, JourneyWinBack, JourneyReviewRequest} {
 		r, ok := on[kind]
 		if !ok {
 			continue
@@ -60,6 +60,8 @@ func RunJourneys(ctx context.Context, d auth.DB, post StorePost) error {
 			err = s.runCheckouts(ctx, d, r)
 		case d.Kind == JourneyWinBack:
 			err = s.runWinBacks(ctx, d, r)
+		case d.Review:
+			err = s.runReviews(ctx, d, r)
 		}
 		if err != nil {
 			failed = errors.Join(failed, fmt.Errorf("%s: %w", d.Title, err))
@@ -185,6 +187,25 @@ func (s *Service) runWinBacks(ctx context.Context, d journeyDef, r dbq.ContentJo
 	for _, w := range due {
 		who := w.CustomerID
 		failed = errors.Join(failed, s.handJourney(ctx, d, w.OrderID, &who, words, "", []string{who}))
+	}
+	return failed
+}
+
+// runReviews hands one review request per delivered order with a piece left to review, to its buyer, naming the
+// first such piece and opening the order's page.
+// shortcut: a return opened between the hand over and the store's send (quiet hours, the daily share) does not call
+// the email off; call it off like callOffPaid if buyers ever mind.
+func (s *Service) runReviews(ctx context.Context, d journeyDef, r dbq.ContentJourney) error {
+	due, err := s.q.JourneyReviewsDue(ctx, dbq.JourneyReviewsDueParams{WaitHours: r.WaitHours, OnSince: *r.OnSince})
+	if err != nil {
+		return fmt.Errorf("read delivered orders: %w", err)
+	}
+	words := wordsOf(d, r)
+	var failed error
+	for _, o := range due {
+		who := o.CustomerID
+		filled := d.fill(words, o.ProductName, "", "/orders/"+o.Number)
+		failed = errors.Join(failed, s.handJourney(ctx, d, o.OrderID, &who, filled, "", []string{who}))
 	}
 	return failed
 }

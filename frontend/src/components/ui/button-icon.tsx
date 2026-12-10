@@ -5,8 +5,8 @@ import { useState } from "react";
 import {
   Archive, ArchiveRestore, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Ban, Barcode, BellRing, CalendarClock, Camera, CalendarDays, CalendarPlus, Check, CircleCheck,
   ChevronDown, ChevronsLeft, CircleMinus, CircleStop, CircleX, Copy, DoorClosed, DoorOpen, Download, Eye, EyeOff, Factory, FileCheck, FileSearch, FileUp, FileX,
-  FilterX, Globe, History, Image, Images, Import, IndianRupee, KeyRound, LayoutList, Link, ListChecks, ListPlus, LogIn, LogOut, MailPlus, PackageCheck, Pencil,
-  PlugZap, Plus, Power, PowerOff, Printer, RefreshCw, Replace, RotateCcw, Save, Search, SearchX, Send, SkipForward, SlidersHorizontal,
+  FilterX, Globe, History, Image, ImageOff, Images, Import, IndianRupee, KeyRound, LayoutList, Link, ListChecks, ListPlus, LogIn, LogOut, MailPlus, PackageCheck, Pencil,
+  PlugZap, Plus, Power, PowerOff, Printer, RefreshCw, Replace, Reply, RotateCcw, Save, Search, SearchX, Send, SkipForward, SlidersHorizontal,
   Smartphone, StarOff, Tag, Trash2, Truck, Undo2, Upload, UserCheck, UserCog, UserMinus, UserPlus, Users, UserX, WandSparkles, X,
   type LucideIcon,
 } from "lucide-react";
@@ -67,6 +67,9 @@ const ICONS: Record<string, LucideIcon> = {
   "stop sending": CircleStop, stopping: CircleStop, "see who got it": ListChecks,
   // Book with Shiprocket (5a2)
   "book with": Truck, book: Truck, booking: Truck, "ask for the pickup again": CalendarClock, asking: CalendarClock,
+  // Reviews (8b)
+  approve: CircleCheck, approving: CircleCheck, "approve without photos": ImageOff, hide: EyeOff, hiding: EyeOff, "show again": Eye,
+  showing: Eye, "show the photos too": Images, "show words only": ImageOff, reply: Reply, "save reply": Reply,
 };
 
 const KEYS = Object.keys(ICONS).sort((a, b) => b.length - a.length);

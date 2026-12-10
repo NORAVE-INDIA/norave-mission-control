@@ -1665,6 +1665,61 @@ func (q *Queries) NewsReturnsAsked(ctx context.Context, arg NewsReturnsAskedPara
 	return items, nil
 }
 
+const newsReviewsWaiting = `-- name: NewsReviewsWaiting :many
+SELECT (r.id::text || '-' || floor(extract(epoch FROM r.updated_at))::bigint::text)::text AS item_key, r.id::text AS row_id,
+       (l.product_name || ', ' || o.number)::text AS number, r.updated_at::timestamptz AS at
+FROM commerce.reviews r
+JOIN commerce.orders o ON o.id = r.order_id
+JOIN commerce.order_lines l ON l.id = r.order_line_id
+WHERE r.state = 'waiting' AND r.updated_at >= $1::timestamptz
+  AND ($2::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $3::uuid AND s.kind = 'review_new'
+                    AND s.item_key = r.id::text || '-' || floor(extract(epoch FROM r.updated_at))::bigint::text)
+ORDER BY r.updated_at DESC
+LIMIT 100
+`
+
+type NewsReviewsWaitingParams struct {
+	Since    time.Time `json:"since"`
+	WithTest bool      `json:"with_test"`
+	StaffID  string    `json:"staff_id"`
+}
+
+type NewsReviewsWaitingRow struct {
+	ItemKey string    `json:"item_key"`
+	RowID   string    `json:"row_id"`
+	Number  string    `json:"number"`
+	At      time.Time `json:"at"`
+}
+
+// A review written or changed that waits for the team (Phase 8b). Quiet, keyed by the review and when the buyer last
+// wrote it, so a change is news again; approving or hiding it settles it.
+func (q *Queries) NewsReviewsWaiting(ctx context.Context, arg NewsReviewsWaitingParams) ([]NewsReviewsWaitingRow, error) {
+	rows, err := q.db.Query(ctx, newsReviewsWaiting, arg.Since, arg.WithTest, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsReviewsWaitingRow{}
+	for rows.Next() {
+		var i NewsReviewsWaitingRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.RowID,
+			&i.Number,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsSeenOf = `-- name: NewsSeenOf :many
 SELECT item_key FROM admin.news_seen
 WHERE staff_id = $1::uuid AND kind = $2::text AND item_key = ANY ($3::text[])
