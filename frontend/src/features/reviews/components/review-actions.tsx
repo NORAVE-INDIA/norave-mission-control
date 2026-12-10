@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { FormModal } from "@/components/shared/form-modal";
@@ -132,11 +132,18 @@ export function ReviewActions({ review: r, onDone }: { review: Review; onDone: D
   const answer = useAnswerReview();
   const [open, setOpen] = useState<"hide" | "reply" | "remove" | null>(null);
   const [problem, setProblem] = useState("");
+  // A double tap lands before the buttons turn off, so the second one is dropped here, not sent and audited twice.
+  const sending = useRef(false);
   const send = (body: Omit<ReviewAnswer, "id" | "seen">, done: string) => {
+    if (sending.current) return;
+    sending.current = true;
     setProblem("");
     answer.mutate(
       { id: r.id, seen: r.updated_at, ...body },
       {
+        onSettled: () => {
+          sending.current = false;
+        },
         onSuccess: () => {
           setOpen(null);
           onDone(done);

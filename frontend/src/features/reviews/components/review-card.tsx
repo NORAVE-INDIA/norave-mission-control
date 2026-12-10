@@ -94,7 +94,7 @@ export const ReviewCard = memo(function ReviewCard({ review: r, onDone }: { revi
         {r.went_back ? <p className="border-l-2 border-border pl-3 text-xs text-muted-foreground">This piece went back to us, so the store does not show this review whatever is chosen here.</p> : null}
         {r.reply ? (
           <div className="grid gap-1 border-l-2 border-foreground pl-3">
-            <p className="tracking-label text-[0.6rem] text-muted-foreground uppercase">Your reply</p>
+            <p className="tracking-label text-[0.6rem] text-muted-foreground uppercase">Our reply</p>
             <p className="text-sm whitespace-pre-line text-foreground">{r.reply}</p>
           </div>
         ) : null}
