@@ -254,6 +254,71 @@ func (q *Queries) JourneyRemindersPaid(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const journeyReviewsDue = `-- name: JourneyReviewsDue :many
+SELECT o.id::text AS order_id, o.number::text AS number, c.id::text AS customer_id, coalesce(first.product_name, '')::text AS product_name
+FROM commerce.orders o
+JOIN commerce.customers c ON c.id = o.customer_id
+CROSS JOIN LATERAL (
+    SELECT ol.product_name FROM commerce.order_lines ol
+    WHERE ol.order_id = o.id
+      AND NOT EXISTS (SELECT 1 FROM commerce.reviews r WHERE r.order_line_id = ol.id)
+      AND NOT EXISTS (SELECT 1 FROM commerce.return_lines rl JOIN commerce.return_requests rr ON rr.id = rl.request_id
+                      WHERE rl.order_line_id = ol.id AND rr.state NOT IN ('refused', 'called_off'))
+    ORDER BY ol.created_at, ol.id
+    LIMIT 1
+) first
+WHERE o.status = 'delivered' AND NOT o.is_test
+  AND o.delivered_at <= now() - make_interval(hours => $1::int)
+  AND o.delivered_at > now() - make_interval(hours => $1::int) - interval '2 days'
+  AND o.delivered_at >= $2::timestamptz
+  AND c.anonymised_at IS NULL AND c.reviews_ok
+  AND NOT EXISTS (SELECT 1 FROM commerce.return_requests rr WHERE rr.order_id = o.id AND rr.closed_at IS NULL)
+  AND NOT EXISTS (SELECT 1 FROM content.journey_emails j WHERE j.kind = 'review_request' AND j.ref_id = o.id)
+ORDER BY o.delivered_at, o.id
+LIMIT 200
+`
+
+type JourneyReviewsDueParams struct {
+	WaitHours int32     `json:"wait_hours"`
+	OnSince   time.Time `json:"on_since"`
+}
+
+type JourneyReviewsDueRow struct {
+	OrderID     string `json:"order_id"`
+	Number      string `json:"number"`
+	CustomerID  string `json:"customer_id"`
+	ProductName string `json:"product_name"`
+}
+
+// Orders delivered at least the wait ago (and not more than two days past it), since the journey was switched on, that
+// have a piece left to review: kept (the store's rule, store reviews.sql: never in a return that was not refused or
+// called off) and with no review yet. Never while a return on the order is open, never a test order, only to a buyer
+// who has not said no to review requests, and once per order. The product is the first such piece's name.
+func (q *Queries) JourneyReviewsDue(ctx context.Context, arg JourneyReviewsDueParams) ([]JourneyReviewsDueRow, error) {
+	rows, err := q.db.Query(ctx, journeyReviewsDue, arg.WaitHours, arg.OnSince)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []JourneyReviewsDueRow{}
+	for rows.Next() {
+		var i JourneyReviewsDueRow
+		if err := rows.Scan(
+			&i.OrderID,
+			&i.Number,
+			&i.CustomerID,
+			&i.ProductName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const journeyWinBacksDue = `-- name: JourneyWinBacksDue :many
 SELECT DISTINCT ON (c.id) c.id::text AS customer_id, o.id::text AS order_id
 FROM commerce.orders o
@@ -301,7 +366,7 @@ const journeys = `-- name: Journeys :many
 
 SELECT kind, is_on, on_since, wait_hours, subject, body, button_label, button_path, updated_by_name, updated_at
 FROM content.journeys
-ORDER BY array_position(ARRAY['batch_opening', 'back_in_size', 'checkout_left', 'win_back'], kind)
+ORDER BY array_position(ARRAY['batch_opening', 'back_in_size', 'checkout_left', 'win_back', 'review_request'], kind)
 `
 
 // Journeys (15f): emails that go on their own. Plan: PHASE-15-CAMPAIGNS-PLAN.md 10.11.

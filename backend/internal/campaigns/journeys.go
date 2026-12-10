@@ -26,12 +26,15 @@ const (
 	JourneyBackInSize   = "back_in_size"
 	JourneyCheckoutLeft = "checkout_left"
 	JourneyWinBack      = "win_back"
+	// JourneyReviewRequest asks a buyer for a review some days after delivery (Phase 8d).
+	JourneyReviewRequest = "review_request"
 )
 
 // The store's channels a journey email goes out on: who may get it is checked against that yes when it is sent.
 const (
 	channelNewBatches = "new_batches"
 	channelList       = "list"
+	channelReviews    = "reviews"
 )
 
 // noSwitch is what a person who may not switch a journey reads, next to the switch and from the server.
@@ -51,6 +54,8 @@ type journeyDef struct {
 	CampaignID string
 	// Batch journeys start when a product's batch opens: they fill in {product} and {batch} and open the product's page.
 	Batch bool
+	// Review is the review request: it fills in {product} (the first piece left to review) and opens the buyer's order.
+	Review bool
 	// MinWait and MaxWait bound the wait in hours; both 0 means the email goes at once.
 	MinWait, MaxWait int
 	// Days says the wait is shown and typed in days.
@@ -79,6 +84,12 @@ var journeyDefs = []journeyDef{
 		Defaults: EmailInput{Subject: "Something new at NORAVÉ",
 			Body:        "{first_name},\n\nIt has been a while. New pieces have come in since your last order, each made in a small batch and finished by hand.\n\nWe would be glad to see you again.",
 			ButtonLabel: "See what is new", ButtonPath: "/shop"}},
+	{Kind: JourneyReviewRequest, Title: "Asks for a review", When: "An order was delivered", Who: "That buyer, unless they said no to review requests",
+		Channel: channelReviews, Code: "review-request", CampaignID: "0f1a7c2e-15f0-4a00-8000-000000000005", Review: true,
+		MinWait: 3 * 24, MaxWait: 30 * 24, Days: true,
+		Defaults: EmailInput{Subject: "How is your {product}?",
+			Body:        "{first_name},\n\nYour {product} has been with you a few days now. We would like to know how it fits and feels.\n\nA few words from you help the next person choose their size, and they help us make the next batch better.",
+			ButtonLabel: "Write a review"}},
 }
 
 func defOf(kind string) (journeyDef, bool) {
@@ -92,23 +103,39 @@ func defOf(kind string) (journeyDef, bool) {
 
 // details are what a journey's words may fill in.
 func (d journeyDef) details() []string {
-	if d.Batch {
+	switch {
+	case d.Batch:
 		return []string{"first_name", "product", "batch"}
+	case d.Review:
+		return []string{"first_name", "product"}
 	}
 	return firstName
 }
 
-// Samples fill a batch journey's details in a preview and a test.
+// Samples fill a batch journey's or the review request's details in a preview and a test; the review request's
+// button opens the buyer's orders there, as no order is named.
 const (
 	sampleProduct = "The Ranger"
 	sampleBatch   = "Batch 02"
+	sampleOrders  = "/account/orders"
 )
 
 // batchLabel is how a batch is named in an email.
 func batchLabel(n int32) string { return fmt.Sprintf("Batch %02d", n) }
 
-// fill puts a product and batch into a batch journey's words; other words are returned as they are.
-func (d journeyDef) fill(in EmailInput, product, batch, slug string) EmailInput {
+// fill puts a product and batch into a batch journey's words, and the product and the order's page into the review
+// request's (page is the product's slug for a batch journey, the order's page for the review request); other words
+// are returned as they are.
+func (d journeyDef) fill(in EmailInput, product, batch, page string) EmailInput {
+	if d.Review {
+		r := strings.NewReplacer("{product}", product)
+		in.Subject, in.Body = fit(r.Replace(in.Subject), MaxSubject), fit(r.Replace(in.Body), MaxBody)
+		in.ButtonPath = sampleOrders
+		if page != "" {
+			in.ButtonPath = page
+		}
+		return in
+	}
 	if !d.Batch {
 		return in
 	}
@@ -116,8 +143,8 @@ func (d journeyDef) fill(in EmailInput, product, batch, slug string) EmailInput 
 	// A long product name can carry words saved within the limits past them, and the store refuses those: cut to fit.
 	in.Subject, in.Body = fit(r.Replace(in.Subject), MaxSubject), fit(r.Replace(in.Body), MaxBody)
 	in.ButtonPath = "/shop"
-	if slug != "" {
-		in.ButtonPath = "/products/" + slug
+	if page != "" {
+		in.ButtonPath = "/products/" + page
 	}
 	return in
 }
@@ -130,20 +157,30 @@ func fit(s string, limit int) string {
 	return strings.TrimSpace(string([]rune(s)[:limit-1])) + "…"
 }
 
-// check cleans a journey's words: the batch journeys' button opens the product's page, so its page is not typed.
+// check cleans a journey's words: the batch journeys' button opens the product's page and the review request's the
+// buyer's order, so their page is not typed.
 func (d journeyDef) check(in EmailInput) (EmailInput, map[string]string) {
-	if d.Batch {
+	fixed := d.Batch || d.Review
+	if fixed {
 		in.ButtonPath = "/shop"
 	}
 	out, bad := checkEmailWith(in, d.details())
-	if d.Batch {
+	if fixed {
 		out.ButtonPath = ""
 		if out.ButtonLabel == "" && bad["button_label"] == "" {
-			bad["button_label"] = "Name the button. It opens the product's page."
+			bad["button_label"] = "Name the button. It opens " + d.opens() + "."
 		}
 		delete(bad, "button_path")
 	}
 	return out, bad
+}
+
+// opens is the page a journey's button opens when it is not typed.
+func (d journeyDef) opens() string {
+	if d.Review {
+		return "the buyer's order, where they write the review"
+	}
+	return "the product's page"
 }
 
 // Journey is one journey as the screen shows it.
@@ -159,7 +196,9 @@ type Journey struct {
 	MaxWait   int        `json:"max_wait"`
 	WaitDays  bool       `json:"wait_days"`
 	// Batch says the words may use {product} and {batch} and the button opens the product's page.
-	Batch     bool       `json:"batch"`
+	Batch bool `json:"batch"`
+	// Review says the words may use {product} and the button opens the buyer's order (the review request).
+	Review    bool       `json:"review"`
 	Words     EmailInput `json:"words"`
 	Defaults  EmailInput `json:"defaults"`
 	Sent      int        `json:"sent"`
@@ -221,7 +260,7 @@ func (s *Service) Journeys(ctx context.Context, a Actor) (Journeys, error) {
 			continue
 		}
 		j := Journey{Kind: d.Kind, Title: d.Title, When: d.When, Who: d.Who, On: r.IsOn, OnSince: r.OnSince, WaitHours: int(r.WaitHours),
-			MinWait: d.MinWait, MaxWait: d.MaxWait, WaitDays: d.Days, Batch: d.Batch, Words: wordsOf(d, r), Defaults: d.Defaults,
+			MinWait: d.MinWait, MaxWait: d.MaxWait, WaitDays: d.Days, Batch: d.Batch, Review: d.Review, Words: wordsOf(d, r), Defaults: d.Defaults,
 			UpdatedBy: str(r.UpdatedByName, ""), UpdatedAt: r.UpdatedAt.UTC()}
 		for _, c := range counts {
 			if c.Kind == r.Kind {

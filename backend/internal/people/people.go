@@ -125,11 +125,14 @@ type Choices struct {
 	NewBatchesAt *time.Time `json:"new_batches_at"`
 	Offers       bool       `json:"offers"`
 	OffersAt     *time.Time `json:"offers_at"`
-	History      []Choice   `json:"history"`
+	// Reviews is the yes to review requests (8d): on until the shopper says no; ReviewsAt is its last change.
+	Reviews   bool       `json:"reviews"`
+	ReviewsAt *time.Time `json:"reviews_at"`
+	History   []Choice   `json:"history"`
 }
 
-// Choice is one yes or no. Channel is new_batches, offers or list (a Notify me yes for ListName only); place is
-// account, welcome, notify or signup.
+// Choice is one yes or no. Channel is new_batches, offers, reviews or list (a Notify me yes for ListName only); place
+// is account, welcome, notify, signup or email.
 type Choice struct {
 	ID       string    `json:"id"`
 	Channel  string    `json:"channel"`
@@ -439,7 +442,8 @@ func (s *Service) choicesOf(ctx context.Context, r dbq.PeopleGetRow) (Choices, e
 	if err != nil {
 		return Choices{}, fmt.Errorf("read the choices of the person: %w", err)
 	}
-	out := Choices{NewBatches: r.NewBatches, Offers: r.OffersOk, OffersAt: timeOrNil(r.OffersOkAt), History: make([]Choice, 0, len(rows))}
+	out := Choices{NewBatches: r.NewBatches, Offers: r.OffersOk, OffersAt: timeOrNil(r.OffersOkAt),
+		Reviews: r.ReviewsOk, ReviewsAt: timeOrNil(r.ReviewsOkAt), History: make([]Choice, 0, len(rows))}
 	if r.NewBatches {
 		out.NewBatchesAt = timeOrNil(r.NewBatchesAt)
 	}

@@ -9,6 +9,7 @@ import (
 func TestJourneyWords(t *testing.T) {
 	batch, _ := defOf(JourneyBatchOpening)
 	checkout, _ := defOf(JourneyCheckoutLeft)
+	review, _ := defOf(JourneyReviewRequest)
 	cases := []struct {
 		name  string
 		d     journeyDef
@@ -21,6 +22,10 @@ func TestJourneyWords(t *testing.T) {
 		{"product outside a batch journey", checkout, EmailInput{Subject: "{product}", Body: "y", ButtonLabel: "Go", ButtonPath: "/checkout"}, "subject"},
 		{"an unknown detail", batch, EmailInput{Subject: "x", Body: "{price}", ButtonLabel: "Go"}, "body"},
 		{"every default is fine", checkout, checkout.Defaults, ""},
+		{"product in the review request", review, EmailInput{Subject: "How is your {product}?", Body: "{first_name}, tell us.", ButtonLabel: "Write a review"}, ""},
+		{"no batch in the review request", review, EmailInput{Subject: "{batch}", Body: "y", ButtonLabel: "Go"}, "subject"},
+		{"the review request's button needs words", review, EmailInput{Subject: "x", Body: "y"}, "button_label"},
+		{"the review request's typed page is ignored", review, EmailInput{Subject: "x", Body: "y", ButtonLabel: "Go", ButtonPath: "//evil.example"}, ""},
 	}
 	for _, c := range cases {
 		out, bad := c.d.check(c.in)
@@ -29,7 +34,7 @@ func TestJourneyWords(t *testing.T) {
 			t.Errorf("%s: refused %v", c.name, bad)
 		case c.field != "" && bad[c.field] == "":
 			t.Errorf("%s: %s not refused (%v)", c.name, c.field, bad)
-		case c.d.Batch && out.ButtonPath != "":
+		case (c.d.Batch || c.d.Review) && out.ButtonPath != "":
 			t.Errorf("%s: kept a page %q", c.name, out.ButtonPath)
 		}
 	}
@@ -48,6 +53,18 @@ func TestJourneyFill(t *testing.T) {
 	got := batch.fill(EmailInput{Subject: "{product} is back", Body: "{first_name}, {batch} is open."}, "The Ranger", batchLabel(2), "the-ranger")
 	if got.Subject != "The Ranger is back" || !strings.Contains(got.Body, "{first_name}, Batch 02 is open.") || got.ButtonPath != "/products/the-ranger" {
 		t.Errorf("fill: %+v", got)
+	}
+	review, _ := defOf(JourneyReviewRequest)
+	got = review.fill(review.Defaults, "Classic Leather Belt", "", "/orders/NRV-1042")
+	if got.Subject != "How is your Classic Leather Belt?" || !strings.HasPrefix(got.Body, "{first_name},") ||
+		strings.Contains(got.Body, "{product}") || got.ButtonPath != "/orders/NRV-1042" || got.ButtonLabel != "Write a review" {
+		t.Errorf("review fill: %+v", got)
+	}
+	if got := review.fill(review.Defaults, "The Ranger", "", ""); got.ButtonPath != sampleOrders {
+		t.Errorf("a preview opens %q", got.ButtonPath)
+	}
+	if review.MinWait != 72 || review.MaxWait != 720 || !review.Days || review.Channel != "reviews" {
+		t.Errorf("review wait or channel: %+v", review)
 	}
 	win, _ := defOf(JourneyWinBack)
 	if got := win.fill(win.Defaults, "x", "y", "z"); got != win.Defaults {

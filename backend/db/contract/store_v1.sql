@@ -144,7 +144,9 @@ CREATE TABLE commerce.customers (
   signup_page text,
   signup_at timestamp with time zone,
   offers_ok boolean,
-  offers_ok_at timestamp with time zone
+  offers_ok_at timestamp with time zone,
+  reviews_ok boolean,
+  reviews_ok_at timestamp with time zone
 );
 
 CREATE TABLE commerce.forget_requests (

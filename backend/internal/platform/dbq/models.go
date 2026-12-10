@@ -1023,6 +1023,8 @@ type CommerceCustomer struct {
 	SignupAt        pgtype.Timestamptz `json:"signup_at"`
 	OffersOk        *bool              `json:"offers_ok"`
 	OffersOkAt      pgtype.Timestamptz `json:"offers_ok_at"`
+	ReviewsOk       *bool              `json:"reviews_ok"`
+	ReviewsOkAt     pgtype.Timestamptz `json:"reviews_ok_at"`
 }
 
 type CommerceCustomerIdentity struct {
