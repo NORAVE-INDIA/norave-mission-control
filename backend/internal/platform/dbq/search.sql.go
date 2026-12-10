@@ -590,6 +590,80 @@ func (q *Queries) SearchPurchaseOrders(ctx context.Context, arg SearchPurchaseOr
 	return items, nil
 }
 
+const searchReturns = `-- name: SearchReturns :many
+SELECT rr.id::text AS id, rr.number, rr.state, o.id::text AS order_id, COALESCE(o.number, '')::text AS order_number,
+       EXISTS (SELECT 1 FROM commerce.return_lines x WHERE x.request_id = rr.id AND x.reason = 'size')::bool AS exchange,
+       CASE WHEN $1::bool THEN COALESCE(o.ship_name, '') ELSE '' END::text AS shopper,
+       COALESCE((SELECT string_agg(DISTINCT ol.product_name, ', ') FROM commerce.return_lines rl
+                 JOIN commerce.order_lines ol ON ol.id = rl.order_line_id WHERE rl.request_id = rr.id), '')::text AS pieces
+FROM commerce.return_requests rr
+JOIN commerce.orders o ON o.id = rr.order_id
+WHERE rr.number ILIKE '%' || $2::text || '%' ESCAPE '\'
+   OR o.number ILIKE '%' || $2::text || '%' ESCAPE '\'
+   OR EXISTS (SELECT 1 FROM commerce.return_lines rl JOIN commerce.order_lines ol ON ol.id = rl.order_line_id
+              WHERE rl.request_id = rr.id
+                AND (ol.product_name ILIKE '%' || $2::text || '%' ESCAPE '\'
+                     OR word_similarity($3::text, ol.product_name) >= 0.45))
+   OR ($1::bool AND (o.email::text ILIKE '%' || $2::text || '%' ESCAPE '\'
+                                    OR word_similarity($3::text, COALESCE(o.ship_name, '')) >= 0.5))
+ORDER BY (rr.closed_at IS NULL) DESC, (lower(rr.number) = lower($3::text)) DESC, rr.asked_at DESC
+LIMIT $4::int
+`
+
+type SearchReturnsParams struct {
+	Contact bool   `json:"contact"`
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchReturnsRow struct {
+	ID          string  `json:"id"`
+	Number      *string `json:"number"`
+	State       *string `json:"state"`
+	OrderID     string  `json:"order_id"`
+	OrderNumber string  `json:"order_number"`
+	Exchange    bool    `json:"exchange"`
+	Shopper     string  `json:"shopper"`
+	Pieces      string  `json:"pieces"`
+}
+
+// Returns and exchanges (5b6) by their number (R-1026), the order's number or a piece's name (close spellings too); by
+// the shopper's name or email only with contact (orders.view_contact). Open ones first, then the closest, then newest.
+func (q *Queries) SearchReturns(ctx context.Context, arg SearchReturnsParams) ([]SearchReturnsRow, error) {
+	rows, err := q.db.Query(ctx, searchReturns,
+		arg.Contact,
+		arg.Pattern,
+		arg.Q,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchReturnsRow{}
+	for rows.Next() {
+		var i SearchReturnsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.State,
+			&i.OrderID,
+			&i.OrderNumber,
+			&i.Exchange,
+			&i.Shopper,
+			&i.Pieces,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchShareLinks = `-- name: SearchShareLinks :many
 SELECT s.id::text AS id, s.name, s.kind, COALESCE(c.name, '')::text AS collection_name, s.active,
        (s.active AND (s.ends_at IS NULL OR s.ends_at > now()))::bool AS live

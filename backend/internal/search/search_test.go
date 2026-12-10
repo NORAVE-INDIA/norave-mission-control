@@ -122,3 +122,27 @@ func TestCodeGives(t *testing.T) {
 		}
 	}
 }
+
+func TestReturnState(t *testing.T) {
+	for _, c := range []struct {
+		state    string
+		exchange bool
+		want     string
+	}{
+		{"asked", false, "Asked to return"},
+		{"asked", true, "Asked to exchange"},
+		{"approved", true, "Exchange approved"},
+		{"approved", false, "Return approved"},
+		{"pickup_booked", false, "Pickup booked"},
+		{"on_its_way", false, "On its way back"},
+		{"arrived", true, "Back with us"},
+		{"refused", false, "Not accepted"},
+		{"called_off", false, "Called off by the shopper"},
+		{"settled", true, "Settled"},
+		{"refunded", false, "Settled"},
+	} {
+		if got := returnState(c.state, c.exchange); got != c.want {
+			t.Errorf("returnState(%q, %v) = %q, want %q", c.state, c.exchange, got, c.want)
+		}
+	}
+}
