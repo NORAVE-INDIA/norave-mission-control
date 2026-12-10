@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { MarkAllSeen, NewsElsewhere } from "@/features/news/components/news-bits";
-import { errorMessage } from "@/lib/api/client";
+import { ApiError, errorMessage } from "@/lib/api/client";
 
 import { useReviews } from "../api/hooks";
 import { type ReviewTab, reviewsQuery, TABS } from "../api/schemas";
@@ -95,7 +95,8 @@ export function ReviewsView() {
         <ReviewsSkeleton />
       ) : reviews.error ? (
         <p role="alert" className="text-sm text-danger">
-          {errorMessage(reviews.error)}
+          {/* A broken link's own words ("That link is not right…"), not the general line. */}
+          {reviews.error instanceof ApiError && reviews.error.fields ? Object.values(reviews.error.fields)[0] : errorMessage(reviews.error)}
         </p>
       ) : reviews.data.reviews.length === 0 ? (
         <div className="border border-border">

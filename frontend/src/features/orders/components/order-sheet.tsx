@@ -242,14 +242,14 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
             <RequestPart order={o} onAccept={() => setAsking(true)} onDone={showDone} />
             <ReturnPart order={o} onDone={showDone} />
             <TicketsPart order={o} />
-            {/* Reviews are written once a piece is delivered (Phase 8). */}
-            {o.delivered_at ? <ReviewsLink of="order" id={o.id} /> : null}
             <NewsPart row={o.id} part="parcel">
               <FulfilPart key={o.id} order={o} onDone={showDone} />
               <CameBackPart order={o} allowed={can("orders.fulfil")} canRefund={can("orders.refund") && !o.exchange_of_id} onDone={showDone} />
             </NewsPart>
             <InvoicePart order={o} />
             <LabelsPart order={o} />
+            {/* Reviews are written once a piece is delivered (Phase 8). */}
+            {o.delivered_at ? <ReviewsLink of="order" id={o.id} /> : null}
             <NotesPart order={o} onDone={showDone} />
             <Part title="What was bought" icon={ShoppingBag}>
               <ul aria-label="Pieces in this order">
