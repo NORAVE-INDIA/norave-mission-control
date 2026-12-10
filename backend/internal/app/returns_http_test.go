@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -140,6 +141,51 @@ func TestReturnsHTTP(t *testing.T) {
 		}
 		if got := returnsFound(viewer, "Test Shopper"); got != "" {
 			t.Errorf("viewer found the request by the shopper's name: %q", got)
+		}
+		// Close spellings (SEARCH.md step 4; the db package's search test cannot write store orders, so it is here).
+		for _, q := range []string{"test blet", "test shoper"} {
+			if got := returnsFound(owner, q); got != want {
+				t.Errorf("owner searching the misspelt %q: %q, want %q", q, got, want)
+			}
+		}
+		if got := returnsFound(viewer, "test shoper"); got != "" {
+			t.Errorf("viewer found the request by the shopper's misspelt name: %q", got)
+		}
+
+		// The number typed exactly comes first, even settled, ahead of an open request whose number holds it (an order
+		// NRV-1167's request matches R-1167 too). The open one is named test- so no store number can ever be it.
+		if _, err := store.Exec(ctx, `UPDATE commerce.return_requests SET state = 'called_off', closed_at = now() WHERE id = $1::uuid`, request); err != nil {
+			t.Fatal(err)
+		}
+		var other string
+		if err := store.QueryRow(ctx, `INSERT INTO commerce.return_requests (order_id, number) VALUES ($1::uuid, 'TEST-' || $2) RETURNING id::text`, order, number).Scan(&other); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			_, _ = store.Exec(context.Background(), `DELETE FROM commerce.return_requests WHERE id = $1::uuid`, other)
+			_, _ = store.Exec(context.Background(), `UPDATE commerce.return_requests SET state = 'asked', closed_at = NULL WHERE id = $1::uuid`, request)
+		}()
+		r := owner.b.get("/v1/search?q=" + url.QueryEscape(number))
+		mustCode(t, "search "+number, r, 200, "")
+		var res struct {
+			Groups []struct {
+				Kind string                `json:"kind"`
+				Hits []struct{ ID string } `json:"hits"`
+			} `json:"groups"`
+		}
+		if err := json.Unmarshal(r.body, &res); err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, g := range res.Groups {
+			for _, h := range g.Hits {
+				if g.Kind == "returns" {
+					ids = append(ids, h.ID)
+				}
+			}
+		}
+		if len(ids) < 2 || ids[0] != request || !slices.Contains(ids, other) {
+			t.Errorf("searching %s found returns %v, want the settled %s first and the open %s after it", number, ids, request, other)
 		}
 	})
 
