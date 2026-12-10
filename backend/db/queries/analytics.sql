@@ -150,7 +150,8 @@ SELECT
   count(*) FILTER (WHERE fell_back = 'minute_full')::int AS minute_full,
   count(*) FILTER (WHERE fell_back = 'failed')::int AS failed,
   count(*) FILTER (WHERE fell_back = 'empty')::int AS empty,
-  COALESCE(avg(duration_ms) FILTER (WHERE groq_called), 0)::int AS avg_ms
+  -- Only the calls Groq answered, so a timeout never reads as a slow answer.
+  COALESCE(avg(duration_ms) FILTER (WHERE groq_called AND fell_back = ''), 0)::int AS avg_ms
 FROM analytics.search_readings
 WHERE read_at >= sqlc.arg(from_at)::timestamptz AND read_at < sqlc.arg(to_at)::timestamptz;
 

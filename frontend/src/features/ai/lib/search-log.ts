@@ -91,5 +91,6 @@ export function partsText(parts: readonly string[] | null | undefined): string {
 
 /** The store's search for the same words, to see what the shopper saw. */
 export function storeSearchHref(storeUrl: string, words: string): string {
-  return `${storeUrl.replace(/\/+$/, "")}/search?${new URLSearchParams({ q: words })}`;
+  // shortcut: only the new store (/v2) reads searches with AI; back to /search when it replaces the old store.
+  return `${storeUrl.replace(/\/+$/, "")}/v2/search?${new URLSearchParams({ q: words })}`;
 }
