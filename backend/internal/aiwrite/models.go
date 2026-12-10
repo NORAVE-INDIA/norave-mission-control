@@ -26,6 +26,10 @@ import (
 const (
 	PurposeWriting     = "writing"
 	PurposeBillReading = "bill_reading"
+	// PurposeShopSearch is read by the store (content_public.search_bot_v1), never called here.
+	PurposeShopSearch = "shop_search"
+	// ShopSearchModel answers fast and keeps to a JSON answer; the store holds the same default.
+	ShopSearchModel = "openai/gpt-oss-20b"
 )
 
 type purpose struct{ label, what, fallback string }
@@ -37,6 +41,7 @@ var purposes = []struct {
 }{
 	{PurposeWriting, purpose{"Writing", "Every Write with AI button.", Model}},
 	{PurposeBillReading, purpose{"Reading bills", "Scan a bill in Expenses. The model must read pictures.", billread.Model}},
+	{PurposeShopSearch, purpose{"Shop search", "Reads a long search in the store, typed or spoken. Pick a fast model.", ShopSearchModel}},
 }
 
 func purposeOf(key string) (purpose, bool) {
@@ -247,7 +252,11 @@ func (m Models) try(ctx context.Context, job, key, model string) error {
 		err = m.Reader.Try(ctx, key, model)
 		cant = "This model could not read a picture. Choose another."
 	} else {
+		// Shop search's answer is a JSON object too, so the writing try proves a model can do it.
 		err = m.Writer.Try(ctx, key, model)
+		if job == PurposeShopSearch {
+			cant = "This model could not answer in the shape the store's search needs. Choose another."
+		}
 	}
 	var refused *groq.Refused
 	switch {

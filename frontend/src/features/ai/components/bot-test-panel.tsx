@@ -1,6 +1,6 @@
 "use client";
 
-import { FlaskConical, Flag, Ticket, type LucideIcon } from "lucide-react";
+import { FlaskConical, Flag, Search, Ticket, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 
@@ -13,6 +13,7 @@ import { useCollections } from "@/features/catalog/api/collection-hooks";
 import { useProducts } from "@/features/catalog/api/hooks";
 import { DEFAULT_FILTERS } from "@/features/catalog/lib/product-filters";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import { env } from "@/lib/env";
 import { cn } from "@/lib/utils";
 
 import { type AiField, type Bot, type BotTest, useTestBot } from "../api/bots";
@@ -32,6 +33,13 @@ const TRIED_ELSEWHERE: Record<string, { words: string; href: string; page: strin
     href: "/discounts",
     page: "Open Discounts",
     icon: Ticket,
+  },
+  // The Shop search bot (owner, 10 Dec 2026) reads what shoppers type or say in the store's search.
+  shop_search: {
+    words: "This bot reads a long search in the store, typed or spoken, like black boots for a wedding in size 9. Try it there: save the words here first, then search in the store. The store takes new words within five minutes.",
+    href: `${env.NEXT_PUBLIC_STORE_URL}/search`,
+    page: "Open the store's search",
+    icon: Search,
   },
 };
 
