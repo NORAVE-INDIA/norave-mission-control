@@ -193,6 +193,8 @@ func (s *Service) runWinBacks(ctx context.Context, d journeyDef, r dbq.ContentJo
 
 // runReviews hands one review request per delivered order with a piece left to review, to its buyer, naming the
 // first such piece and opening the order's page.
+// shortcut: a return opened between the hand over and the store's send (quiet hours, the daily share) does not call
+// the email off; call it off like callOffPaid if buyers ever mind.
 func (s *Service) runReviews(ctx context.Context, d journeyDef, r dbq.ContentJourney) error {
 	due, err := s.q.JourneyReviewsDue(ctx, dbq.JourneyReviewsDueParams{WaitHours: r.WaitHours, OnSince: *r.OnSince})
 	if err != nil {
