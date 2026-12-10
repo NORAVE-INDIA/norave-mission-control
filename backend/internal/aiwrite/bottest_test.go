@@ -19,8 +19,8 @@ func TestFillUsesTheTrialThenTheUsualValues(t *testing.T) {
 
 func TestEveryBotHasAnActionAndVariables(t *testing.T) {
 	for key := range builtins {
-		if key == CampaignBot {
-			continue // tried from a campaign, never on the test panel: it has no variables
+		if key == CampaignBot || key == ShopSearchBot {
+			continue // tried from a campaign or the store's search, never on the test panel: no variables
 		}
 		if len(varsOf(key)) == 0 || actionOf(key) == "" {
 			t.Errorf("%s: no variables or action", key)
