@@ -61,6 +61,9 @@ export function ReviewsView() {
   const narrowed = Boolean(product || order || person);
   const options = TABS.map((t) => ({ value: t, label: TAB_WORDS[t], icon: TAB_ICONS[t], count: counts?.[t] }));
 
+  // News is a waiting review, and waiting ones run oldest first, so a new one sits on the last page of Waiting.
+  const lastWaiting = Math.max(1, Math.ceil((counts?.waiting ?? 0) / size));
+  const openNews = () => go({ tab: "", product: "", order: "", person: "", page: narrowed || lastWaiting === 1 ? "" : String(lastWaiting) });
   const pastEnd = Boolean(reviews.data) && !reviews.isPlaceholderData && reviews.data?.reviews.length === 0 && page > 1;
   useEffect(() => {
     if (pastEnd) go({ page: "" });
@@ -87,7 +90,7 @@ export function ReviewsView() {
       <p role="status" className={done ? "mb-4 border-l-2 border-foreground pl-3 text-sm text-foreground" : "sr-only"}>
         {done}
       </p>
-      {reviews.data ? <NewsElsewhere tab="/reviews" shown={reviews.data.reviews.map((r) => r.id)} onOpen={() => go({ tab: "", page: "", product: "", order: "", person: "" })} /> : null}
+      {reviews.data ? <NewsElsewhere tab="/reviews" shown={reviews.data.reviews.map((r) => r.id)} onOpen={openNews} /> : null}
       {reviews.isPending || pastEnd ? (
         <ReviewsSkeleton />
       ) : reviews.error ? (
