@@ -89,8 +89,8 @@ export function partsText(parts: readonly string[] | null | undefined): string {
   return (parts ?? []).map((p) => PART[p] ?? p).join(", ");
 }
 
-/** The store's search for the same words, to see what the shopper saw. */
+/** The store's search for the same words, to see what the shopper saw. The store serves its new design (which reads
+ * searches with AI) at this same address to the devices Mission Control's design switch allows; /v2 itself is closed. */
 export function storeSearchHref(storeUrl: string, words: string): string {
-  // shortcut: only the new store (/v2) reads searches with AI; back to /search when it replaces the old store.
-  return `${storeUrl.replace(/\/+$/, "")}/v2/search?${new URLSearchParams({ q: words })}`;
+  return `${storeUrl.replace(/\/+$/, "")}/search?${new URLSearchParams({ q: words })}`;
 }

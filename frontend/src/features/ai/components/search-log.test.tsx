@@ -45,7 +45,7 @@ describe("Shop search log", () => {
     expect(readerText(reading({ by: "words", fell_back: "minute_full", groq_called: false }))).toBe("Store's rules, the minute's share was used");
     expect(rulesLine(totals)).toBe("The store's own rules read 3 searches: 1 because the minute's share was used, 2 because Groq failed or was slow.");
     expect(rulesLine({ ...totals, by_ai: 10, minute_full: 0, failed: 0 })).toBe("");
-    expect(storeSearchHref("https://norave.test/", "kaala hat & belt")).toBe("https://norave.test/v2/search?q=kaala+hat+%26+belt");
+    expect(storeSearchHref("https://norave.test/", "kaala hat & belt")).toBe("https://norave.test/search?q=kaala+hat+%26+belt");
   });
 
   it("shows the counts, the searches that went wrong and each search, and a bar opens its own list", async () => {
@@ -53,7 +53,7 @@ describe("Shop search log", () => {
       totals,
       items: [reading(), reading({ id: 2, words: "", by: "words", fell_back: "failed", groq_called: true, results: 0, closed: ["price"], understood: { dropped: ["sizes"] } })],
     });
-    expect(await screen.findByText("“black boots for a wedding”")).toHaveAttribute("href", expect.stringContaining("/v2/search?q=black+boots+for+a+wedding"));
+    expect(await screen.findByText("“black boots for a wedding”")).toHaveAttribute("href", expect.stringContaining("/search?q=black+boots+for+a+wedding"));
     expect(screen.getByText("Words not kept, they held a phone number or an email")).toBeInTheDocument();
     // A row whose words held a phone number says nothing of what was read either.
     expect(screen.getByText("Store's rules, Groq failed or was slow. Nothing found.")).toBeInTheDocument();
