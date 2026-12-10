@@ -202,6 +202,16 @@ func (n Names) action(e Event) (string, bool) {
 			return "asked to exchange a size", true
 		}
 		return "asked to return a piece", true
+	// A review written or changed on a delivered piece (Phase 8a).
+	case "review_written":
+		stars, _ := p["stars"].(float64)
+		if stars < 1 || stars > 5 {
+			return "reviewed " + n.product(str(p["slug"])), true
+		}
+		if stars == 1 {
+			return "reviewed " + n.product(str(p["slug"])) + ", 1 star", true
+		}
+		return fmt.Sprintf("reviewed %s, %d stars", n.product(str(p["slug"])), int(stars)), true
 	case "notice":
 		switch str(p["choice"]) {
 		case "all":
