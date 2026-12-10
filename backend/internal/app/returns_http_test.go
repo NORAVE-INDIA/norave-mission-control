@@ -142,6 +142,15 @@ func TestReturnsHTTP(t *testing.T) {
 		if got := returnsFound(viewer, "Test Shopper"); got != "" {
 			t.Errorf("viewer found the request by the shopper's name: %q", got)
 		}
+		// Close spellings (SEARCH.md step 4; the db package's search test cannot write store orders, so it is here).
+		for _, q := range []string{"test blet", "test shoper"} {
+			if got := returnsFound(owner, q); got != want {
+				t.Errorf("owner searching the misspelt %q: %q, want %q", q, got, want)
+			}
+		}
+		if got := returnsFound(viewer, "test shoper"); got != "" {
+			t.Errorf("viewer found the request by the shopper's misspelt name: %q", got)
+		}
 
 		// The number typed exactly comes first, even settled, ahead of an open request whose number holds it (an order
 		// NRV-1167's request matches R-1167 too). The open one is named test- so no store number can ever be it.

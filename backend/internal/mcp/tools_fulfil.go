@@ -433,19 +433,6 @@ var keepOrderCard = orderCard(Card{
 	}},
 	map[string]any{"note": text("What was agreed with the shopper.", 300)})
 
-// returnHead is the part of an order answer_return reads: its number and its return and exchange requests (5b2).
-type returnHead struct {
-	Number  string      `json:"number"`
-	IsTest  bool        `json:"is_test"`
-	Returns []returnRow `json:"returns"`
-}
-
-type returnRow struct {
-	Number   string `json:"number"`
-	State    string `json:"state"`
-	Exchange bool   `json:"exchange"`
-}
-
 // answerReturnArgs checks the call: the order, the request's number, approve or refuse, and a reason to refuse.
 func answerReturnArgs(args map[string]any) (id, number, action string, err error) {
 	if id, err = idArg(args, "id", "order"); err != nil {
@@ -479,21 +466,12 @@ var answerReturnCard = Card{
 		if err != nil {
 			return "", err
 		}
-		raw, err := s.get(ctx, "/orders/"+id, url.Values{"contact": {"0"}})
+		o, r, err := readReturn(ctx, s, id, number) // tools_returns.go
 		if err != nil {
 			return "", err
 		}
-		var o returnHead
-		if err := json.Unmarshal(raw, &o); err != nil {
-			return "", err
-		}
-		i := slices.IndexFunc(o.Returns, func(r returnRow) bool { return r.Number == number })
-		if i < 0 {
-			return "", plainError(o.Number + " has no request " + number + ". get_order lists its returns.")
-		}
-		r := o.Returns[i]
 		if (action == "approve" && r.State != "asked") || (action == "refuse" && r.State != "asked" && r.State != "approved") {
-			return "", plainError(number + " is " + strings.ReplaceAll(r.State, "_", " ") + ", so it cannot be " + map[string]string{"approve": "approved", "refuse": "refused"}[action] + " now.")
+			return "", plainError(number + " is " + stateWords(r.State) + ", so it cannot be " + map[string]string{"approve": "approved", "refuse": "refused"}[action] + " now.")
 		}
 		words := "Approve " + number + " on " + o.Number + ". The shopper sees it approved on their order page."
 		if action == "refuse" {

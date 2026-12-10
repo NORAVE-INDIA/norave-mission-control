@@ -74,23 +74,32 @@ func piecesWords(r orders.ReturnRequest) string {
 
 func stateWords(state string) string { return strings.ReplaceAll(state, "_", " ") }
 
+// shortWords keeps outside words (a courier's answer) to n letters, so a preview quotes them, never carries a page.
+func shortWords(w string, n int) string {
+	if r := []rune(w); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return w
+}
+
 var returnPickupPaths = map[string]string{"shiprocket": "pickup", "by_hand": "pickup/by-hand", "again": "pickup/again"}
 
-// bookReturnArgs checks the call: the request, how it is booked, and for one booked by hand its courier and tracking.
-func bookReturnArgs(args map[string]any) (id, number, how string, err error) {
+// bookReturnArgs checks the call: the request, how it is booked, and for one booked by hand its courier and tracking,
+// cleaned as the route saves them.
+func bookReturnArgs(args map[string]any) (id, number, how string, hand orders.ReturnPickup, err error) {
 	if id, number, err = returnRef(args); err != nil {
-		return "", "", "", err
+		return "", "", "", hand, err
 	}
 	how = trimmed(args, "how")
 	if _, ok := returnPickupPaths[how]; !ok {
-		return "", "", "", plainError("how is shiprocket, by_hand or again.")
+		return "", "", "", hand, plainError("how is shiprocket, by_hand or again.")
 	}
 	if how == "by_hand" {
 		// The route's own check, so the person never says yes to a pickup it then refuses; its field words, in order.
-		if _, err := byHand(args).Clean(); err != nil {
+		if hand, err = byHand(args).Clean(); err != nil {
 			var p *httpapi.Problem
 			if !errors.As(err, &p) {
-				return "", "", "", err
+				return "", "", "", hand, err
 			}
 			var words []string
 			for _, k := range []string{"courier", "tracking", "pickup_on"} {
@@ -98,10 +107,10 @@ func bookReturnArgs(args map[string]any) (id, number, how string, err error) {
 					words = append(words, k+": "+w)
 				}
 			}
-			return "", "", "", plainError(strings.Join(words, " "))
+			return "", "", "", hand, plainError(strings.Join(words, " "))
 		}
 	}
-	return id, number, how, nil
+	return id, number, how, hand, nil
 }
 
 func byHand(args map[string]any) orders.ReturnPickupInput {
@@ -128,7 +137,7 @@ var bookReturnPickupCard = Card{
 	}),
 	Covers: []string{"GET /orders/{id}", "POST /orders/{id}/returns/{number}/pickup", "POST /orders/{id}/returns/{number}/pickup/by-hand", "POST /orders/{id}/returns/{number}/pickup/again"},
 	Preview: func(ctx context.Context, s *Server, args map[string]any) (string, error) {
-		id, number, how, err := bookReturnArgs(args)
+		id, number, how, hand, err := bookReturnArgs(args)
 		if err != nil {
 			return "", err
 		}
@@ -147,7 +156,7 @@ var bookReturnPickupCard = Card{
 			if !shiprocketTracking || r.Pickup.PickupError == "" {
 				return "", plainError(number + " has no failed Shiprocket pickup to ask for again.")
 			}
-			words = "Ask Shiprocket again to collect " + number + " on " + o.Number + " (" + r.Pickup.Courier + "). Last time Shiprocket said: " + r.Pickup.PickupError +
+			words = "Ask Shiprocket again to collect " + number + " on " + o.Number + " (" + r.Pickup.Courier + "). Shiprocket's last answer, quoted: \"" + shortWords(r.Pickup.PickupError, 200) + "\"." +
 				" Once Shiprocket books it, the shopper is emailed the pickup day."
 		case r.State != "approved":
 			return "", plainError(number + " is " + stateWords(r.State) + ", so its pickup is not booked now. Only an approved request is booked.")
@@ -166,9 +175,9 @@ var bookReturnPickupCard = Card{
 		case shiprocketTracking:
 			return "", plainError(number + " already has a Shiprocket pickup, tracking number " + r.Pickup.Tracking + ". Use how shiprocket to finish that booking.")
 		default:
-			words = "Save the pickup of " + number + " on " + o.Number + " as booked by hand: " + trimmed(args, "courier") + ", tracking " + trimmed(args, "tracking")
-			if day := trimmed(args, "pickup_on"); day != "" {
-				words += ", coming " + day
+			words = "Save the pickup of " + number + " on " + o.Number + " as booked by hand: " + hand.Courier + ", tracking " + hand.Tracking
+			if hand.PickupOn != "" {
+				words += ", coming " + hand.PickupOn
 			}
 			words += ". The shopper is emailed it and can no longer call it off."
 		}
@@ -178,7 +187,7 @@ var bookReturnPickupCard = Card{
 		return words, nil
 	},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
-		id, number, how, err := bookReturnArgs(args)
+		id, number, how, _, err := bookReturnArgs(args)
 		if err != nil {
 			return nil, err
 		}
