@@ -170,9 +170,10 @@ func Registry() []Integration {
 		},
 		{
 			Key: GroqKey, Name: "Groq",
-			Description: "Writes search titles and descriptions from a product's own facts with the AI button. Free tier. Only product and brand facts are sent, never a shopper's details or a price.",
+			Description: "Writes search titles and descriptions from a product's own facts with the AI button, and turns a shopper's spoken search on the store into words. Free tier. For writing, only product and brand facts are sent, never a shopper's details or a price; for voice search, only the few seconds the shopper speaks, which the store never keeps.",
 			Fields: []Field{
-				{Key: "api_key", Label: "API key", Secret: true},
+				// Store: the store reads it as groq_api_key for voice search (owner, 10 Dec 2026).
+				{Key: "api_key", Label: "API key", Secret: true, Store: true},
 			},
 			Tester: GroqTester{},
 		},
