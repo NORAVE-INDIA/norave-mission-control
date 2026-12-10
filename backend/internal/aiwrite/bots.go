@@ -53,7 +53,14 @@ var builtins = map[string]builtin{
 	// New discount codes (owner, 9 Dec 2026): {gives}, {codes} and {max} are the first three answers of New code.
 	CodeBot: {"Code ideas", "Suggests discount codes from what a code is for and the first answers of New code.",
 		"Suggest codes for a discount that gives {gives}, made as {codes}. Each code has at most {max} letters. Build each from what the person said the code is for: a first name, an occasion or a season, with the saving as a number when it fits, like RIYA15 or ANNIV20. Make them different from each other: one with the name, one with the occasion, one a little playful. Keep them warm and quietly elegant, never loud."},
+	// The store's search (owner, 10 Dec 2026): the store reads these words through content_public.search_bot_v1 and
+	// keeps its own house rules (answer shape, the store's lists, shopper words never obeyed) in its code.
+	ShopSearchBot: {"Shop search", "Reads a long search in the store, typed or spoken, and turns it into the piece, colour, size, price and occasion.",
+		"Read what the shopper wants and fill in the search. Choose the kind of piece from the store's collections: shoes, joote or jutti point to the closest footwear collection. Take the colour and the size they asked for, and any price they named in rupees: 5k is 5,000, under 3000 is the most they will pay, between 2000 and 4000 is a range. Keep an occasion, such as a wedding, a party, the office or a festival, as the occasion. Hindi and Hinglish count: kaala or kala is black, safed is white, bhura is brown, laal is red, shaadi is a wedding, sasta means the lowest price first. When the shopper names a colour that is not listed, use the nearest listed colour only when it is clearly the same colour, like dark brown for Brown; otherwise keep their word. Mend spelling mistakes. Leave out words that are not about a piece, a colour, a size, a price or an occasion."},
 }
+
+// ShopSearchBot is the store search's bot; it is tried in the store's own search, not here.
+const ShopSearchBot = "shop_search"
 
 // botKeyOf is the bot an action uses (Write on a collection uses collection_seo).
 var botKeyOf = map[string]string{ActionWrite: "product_seo", ActionRephrase: "rephrase", ActionShorter: "shorter", ActionLuxury: "luxury"}
