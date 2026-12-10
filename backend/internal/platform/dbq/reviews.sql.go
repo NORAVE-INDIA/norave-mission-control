@@ -111,9 +111,7 @@ SELECT r.id, r.stars, r.body, r.state, r.hide_reason, r.photos_shown, r.reply, r
        split_part(btrim(coalesce(c.full_name, '')), ' ', 1)::text AS first_name,
        l.product_name, l.size, l.colour, l.image_key,
        (SELECT count(*) FROM commerce.review_photos p WHERE p.review_id = r.id)::integer AS photos,
-       (o.status <> 'delivered' OR EXISTS (
-           SELECT 1 FROM commerce.return_lines rl JOIN commerce.return_requests rq ON rq.id = rl.request_id
-           WHERE rl.order_line_id = r.order_line_id AND rq.state NOT IN ('refused', 'called_off')))::boolean AS went_back
+       (o.status <> 'delivered' OR commerce.line_went_back(r.order_line_id))::boolean AS went_back
 FROM commerce.reviews r
 JOIN commerce.orders o ON o.id = r.order_id
 JOIN commerce.order_lines l ON l.id = r.order_line_id

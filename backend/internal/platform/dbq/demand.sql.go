@@ -473,8 +473,7 @@ LEFT JOIN LATERAL (
   FROM commerce.reviews r
   JOIN commerce.orders o ON o.id = r.order_id AND o.status = 'delivered'
   WHERE r.product_id = p.id AND r.state = 'shown'
-    AND NOT EXISTS (SELECT 1 FROM commerce.return_lines rl JOIN commerce.return_requests rr ON rr.id = rl.request_id
-                    WHERE rl.order_line_id = r.order_line_id AND rr.state NOT IN ('refused', 'called_off'))
+    AND NOT commerce.line_went_back(r.order_line_id)
 ) rv ON true
 WHERE p.status = 'active' AND p.deleted_at IS NULL
 ORDER BY COALESCE(st.visits, 0) DESC, p.name, p.slug

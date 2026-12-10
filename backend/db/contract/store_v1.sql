@@ -384,6 +384,12 @@ CREATE TABLE commerce.review_photos (
   created_at timestamp with time zone
 );
 
+CREATE TABLE commerce.review_writes (
+  id bigint,
+  customer_id uuid,
+  written_at timestamp with time zone
+);
+
 CREATE TABLE commerce.reviews (
   id uuid,
   order_line_id uuid,

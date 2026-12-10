@@ -100,18 +100,18 @@ LIMIT 200;
 
 -- name: JourneyReviewsDue :many
 -- Orders delivered at least the wait ago (and not more than two days past it), since the journey was switched on, that
--- have a piece left to review: kept (the store's rule, store reviews.sql: never in a return that was not refused or
--- called off) and with no review yet. Never while a return on the order is open, never a test order, only to a buyer
+-- have a piece left to review: kept (the store's rule, commerce.line_went_back), still sold on the store (a piece no
+-- longer sold cannot be reviewed) and with no review yet. Never while a return on the order is open, never a test order, only to a buyer
 -- who has not said no to review requests, and once per order. The product is the first such piece's name.
 SELECT o.id::text AS order_id, o.number::text AS number, c.id::text AS customer_id, coalesce(first.product_name, '')::text AS product_name
 FROM commerce.orders o
 JOIN commerce.customers c ON c.id = o.customer_id
 CROSS JOIN LATERAL (
     SELECT ol.product_name FROM commerce.order_lines ol
+    JOIN catalog_public.variants_v2 v ON v.id = ol.variant_id
     WHERE ol.order_id = o.id
       AND NOT EXISTS (SELECT 1 FROM commerce.reviews r WHERE r.order_line_id = ol.id)
-      AND NOT EXISTS (SELECT 1 FROM commerce.return_lines rl JOIN commerce.return_requests rr ON rr.id = rl.request_id
-                      WHERE rl.order_line_id = ol.id AND rr.state NOT IN ('refused', 'called_off'))
+      AND NOT commerce.line_went_back(ol.id)
     ORDER BY ol.created_at, ol.id
     LIMIT 1
 ) first
