@@ -22,14 +22,16 @@ type OrderTabsProps = {
  * groups: Sending, then Delivered and closed. */
 export function OrderTabs({ value, counts, onChange }: OrderTabsProps) {
   const row = useRef<HTMLDivElement>(null);
+  // The counts widen the pills when they arrive, so the row slides again then; never on a later refresh of them.
+  const counted = counts !== undefined;
   useEffect(() => {
     // Opened on a list far along the row (a link, the dashboard's Refunds tile), the row slides to it. Only the row
-    // moves, never the page.
+    // moves, never the page. All, the list the page opens on, leaves the row at its start, so To pack shows first.
     const strip = row.current;
     const on = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!strip || !on || strip.scrollWidth <= strip.clientWidth) return;
+    if (!value || !strip || !on || strip.scrollWidth <= strip.clientWidth) return;
     strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
-  }, [value]);
+  }, [value, counted]);
   return (
     <div ref={row} className="relative flex min-w-0 gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] md:flex-wrap md:gap-x-6 md:gap-y-3 md:overflow-visible">
       {TAB_GROUPS.map((g) => (
