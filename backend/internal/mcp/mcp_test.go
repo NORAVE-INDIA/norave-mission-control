@@ -667,6 +667,9 @@ func TestReviewWordsAreQuoted(t *testing.T) {
 }
 
 func TestAnswerReviewArgsNeedTheVersionRead(t *testing.T) {
+	if _, _, err := answerReviewArgs(map[string]any{"id": "r1", "action": "delete", "updated_at": "2026-12-10T09:00:00Z"}); err == nil {
+		t.Error("an unknown action was let through, so its preview would read as a reply")
+	}
 	for _, action := range []string{"approve", "approve_words", "hide", "reply"} {
 		if _, _, err := answerReviewArgs(map[string]any{"id": "r1", "action": action, "reason": "personal", "reply": "Thank you."}); err == nil {
 			t.Errorf("%s without updated_at was let through", action)

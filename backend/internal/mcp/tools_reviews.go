@@ -60,6 +60,11 @@ func answerReviewArgs(args map[string]any) (string, map[string]any, error) {
 	if id == "" {
 		return "", nil, plainError("id is the review's id from get_reviews.")
 	}
+	switch action {
+	case "approve", "approve_words", "hide", "reply":
+	default:
+		return "", nil, plainError("action is approve, approve_words, hide or reply.")
+	}
 	body := map[string]any{"action": action, "reason": trimmed(args, "reason"), "reply": trimmed(args, "reply")}
 	seen, err := time.Parse(time.RFC3339Nano, trimmed(args, "updated_at"))
 	if err != nil {
@@ -93,9 +98,9 @@ var answerReviewCard = Card{
 		}
 		switch body["action"] {
 		case "approve":
-			return "Approve this review with its photos. It shows on the piece's page at once.", nil
+			return "Approve this review with its photos. It shows on the piece's page at once, unless its piece went back (went_back), when it is never shown.", nil
 		case "approve_words":
-			return "Approve this review without its photos. Its words show on the piece's page at once.", nil
+			return "Approve this review without its photos. Its words show on the piece's page at once, unless its piece went back (went_back), when it is never shown.", nil
 		case "hide":
 			return "Hide this review for: " + reviews.HideReasons[trimmed(args, "reason")] + ". It leaves the store at once and the buyer reads why.", nil
 		}

@@ -258,13 +258,13 @@ func (s *Service) Decide(ctx context.Context, a Actor, id string, in Decision) (
 		slog.WarnContext(ctx, "The store did not answer a review decision", "review", name, "error", err)
 		return Decided{}, problem(http.StatusServiceUnavailable, "STORE_UNREACHABLE", "The store did not answer. Try again.")
 	}
-	switch code {
-	case http.StatusOK:
-	case http.StatusConflict:
+	switch {
+	case code == http.StatusOK:
+	case code == http.StatusConflict:
 		return Decided{}, problem(http.StatusConflict, "REVIEW_CHANGED", "The buyer changed this review a moment ago. Read it again, then answer it.")
-	case http.StatusNotFound:
+	case code == http.StatusNotFound:
 		return Decided{}, notFound()
-	case http.StatusUnauthorized, http.StatusBadRequest:
+	case code >= 400 && code < 500 && code != http.StatusTooManyRequests:
 		// A setup fault, not a passing one: trying again will not help.
 		slog.ErrorContext(ctx, "The store refused a review decision", "review", name, "status", code)
 		return Decided{}, problem(http.StatusBadGateway, "STORE_REFUSED", "The store refused this. Check the store connection in Integrations, then try again.")

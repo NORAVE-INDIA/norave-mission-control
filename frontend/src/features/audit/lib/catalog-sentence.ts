@@ -2,6 +2,8 @@ import { formatDay, formatStamp } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { monthLabel } from "@/lib/month";
 
+import { HIDE_REASONS } from "@/features/reviews/api/schemas";
+
 import type { AuditItem } from "../api/schemas";
 
 /** The catalog actions the audit log knows, with plain names for the filter. */
@@ -81,6 +83,9 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "purchase_order.changed", label: "Purchase order changed" },
   { value: "purchase_order.ordered", label: "Purchase order sent" },
   { value: "purchase_order.cancelled", label: "Purchase order cancelled" },
+  { value: "review.approved", label: "Review approved" },
+  { value: "review.hidden", label: "Review hidden" },
+  { value: "review.replied", label: "Review answered" },
   { value: "purchase_order.received", label: "Purchase order pieces received" },
   { value: "purchase_order.closed_short", label: "Purchase order closed short" },
   { value: "recurring.added", label: "Recurring cost added" },
@@ -609,6 +614,14 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       return `Changed ${named("sub brand", pick(item, ["name"], "a sub brand"))}`;
     case "subbrand.deleted":
       return `Deleted ${named("sub brand", pick(item, ["name"], "a sub brand"))}`;
+    case "review.approved":
+      return `Approved the review of ${pick(item, ["piece"], "a piece")}${field(item.after, "photos_shown") === false ? ", without its photos" : ""}`;
+    case "review.hidden":
+      return `Hid the review of ${pick(item, ["piece"], "a piece")}: ${HIDE_REASONS.find((h) => h.value === field(item.after, "hide_reason"))?.label.toLowerCase() ?? "a review rule"}`;
+    case "review.replied":
+      return text(field(item.after, "reply"))
+        ? `Replied to the review of ${pick(item, ["piece"], "a piece")}`
+        : `Removed the reply to the review of ${pick(item, ["piece"], "a piece")}`;
     default:
       return null;
   }

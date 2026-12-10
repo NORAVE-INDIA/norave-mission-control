@@ -159,5 +159,9 @@ func TestReviewsHTTP(t *testing.T) {
 		if _, err = s.Decide(ctx, a, review, reviews.Decision{Action: "approve", Seen: seen}); err == nil || !strings.Contains(err.Error(), "changed this review") {
 			t.Errorf("a changed review: %v", err)
 		}
+		code = http.StatusUnprocessableEntity // the store refused it: trying again will not help, so no "try again"
+		if _, err = s.Decide(ctx, a, review, reviews.Decision{Action: "approve", Seen: seen}); err == nil || !strings.Contains(err.Error(), "STORE_REFUSED") {
+			t.Errorf("a refused answer: %v", err)
+		}
 	})
 }
