@@ -27,10 +27,10 @@ export function Stars({ n }: { n: number }) {
   );
 }
 
-/** The buyer's photos, each opening full size. Dimmed when the review shows on the store without them. */
+/** The buyer's photos, each opening full size. Dimmed when the review shows (or, shown again, would show) without them. */
 function Photos({ review: r }: { review: Review }) {
   if (r.photos === 0) return null;
-  const off = r.state === "shown" && !r.photos_shown;
+  const off = r.state !== "waiting" && !r.photos_shown;
   return (
     <div className="grid gap-1.5">
       <ul aria-label="The buyer's photos" className="flex flex-wrap gap-2">
@@ -46,7 +46,11 @@ function Photos({ review: r }: { review: Review }) {
           );
         })}
       </ul>
-      {off ? <p className="text-xs text-muted-foreground">The store shows the words only, not these photos.</p> : null}
+      {off ? (
+        <p className="text-xs text-muted-foreground">
+          {r.state === "hidden" ? "Shown again, the store shows the words only, not these photos." : "The store shows the words only, not these photos."}
+        </p>
+      ) : null}
     </div>
   );
 }

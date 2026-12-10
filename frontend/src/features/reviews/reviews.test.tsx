@@ -107,6 +107,12 @@ describe("a review card", () => {
     expect(screen.queryByRole("button", { name: "Hide" })).toBeNull();
   });
 
+  it("says a hidden review whose photos were held back comes back with the words only", () => {
+    granted = ["reviews.manage"];
+    render(<ReviewCard review={review({ state: "hidden", hide_reason: "personal", photos_shown: false })} onDone={vi.fn()} />);
+    expect(screen.getByText("Shown again, the store shows the words only, not these photos.")).toBeInTheDocument();
+  });
+
   it("asks why before hiding, from the review rules only", () => {
     granted = ["reviews.manage"];
     render(<ReviewCard review={review({ state: "shown" })} onDone={vi.fn()} />);
