@@ -20,6 +20,7 @@ export const understoodSchema = z.object({
 export type Understood = z.infer<typeof understoodSchema>;
 
 export const searchReadingSchema = z.object({
+  id: z.number(),
   at: z.string(),
   words: z.string(),
   by: z.string(),

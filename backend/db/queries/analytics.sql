@@ -157,7 +157,7 @@ WHERE read_at >= sqlc.arg(from_at)::timestamptz AND read_at < sqlc.arg(to_at)::t
 -- name: SearchReadings :many
 -- The newest 50 searches in a range, all of them or only one kind that went wrong: nothing found, a wish let go, a
 -- chip the shopper closed, or read by the store's own rules.
-SELECT id, read_at, COALESCE(words, '')::text AS words, COALESCE(read_by, '')::text AS read_by, COALESCE(groq_called, false)::bool AS groq_called,
+SELECT COALESCE(id, 0)::bigint AS id, read_at, COALESCE(words, '')::text AS words, COALESCE(read_by, '')::text AS read_by, COALESCE(groq_called, false)::bool AS groq_called,
   COALESCE(fell_back, '')::text AS fell_back, COALESCE(model, '')::text AS model, COALESCE(duration_ms, 0)::int AS duration_ms,
   COALESCE(results, 0)::int AS results, COALESCE(understood, '{}')::jsonb AS understood, COALESCE(closed, '{}')::text[] AS closed
 FROM analytics.search_readings

@@ -15,7 +15,7 @@ import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { type SearchReading, useSearchLog } from "../api/search-log";
-import { partsText, readerText, readText, rulesLine, SHOWS, storeSearchHref, wrongBars } from "../lib/search-log";
+import { groqLine, partsText, readerText, readText, rulesLine, SHOWS, storeSearchHref, wrongBars } from "../lib/search-log";
 
 const LABEL = "tracking-label text-[0.65rem] uppercase text-muted-foreground";
 
@@ -41,6 +41,7 @@ export function SearchLog() {
   const t = log.data?.totals;
   const items = log.data?.items;
   const rules = t ? rulesLine(t) : "";
+  const groq = t ? groqLine(t) : "";
   // Opened from the search bar (/ai-bots/shop_search#search-log): the card shows only once the bot has loaded, so the
   // browser's own jump has already passed.
   useEffect(() => {
@@ -54,7 +55,7 @@ export function SearchLog() {
           <History aria-hidden strokeWidth={1.5} className="size-4 text-muted-foreground" />
           Searches shoppers sent
         </h2>
-        <p className="text-sm text-muted-foreground">How the store read each search a shopper sent, typed or spoken. Kept for six months, never with a phone number, an email or who searched.</p>
+        <p className="text-sm text-muted-foreground">How the store read each search of three words or more a shopper sent, typed or spoken. Kept for six months, never with a phone number, an email or who searched.</p>
       </header>
       <DateRangeField value={range} onChange={(r) => go({ from: r.from, to: r.to })} />
       {log.error ? (
@@ -70,7 +71,7 @@ export function SearchLog() {
               { label: "Asked Groq", value: t?.groq_calls },
             ]}
           />
-          {rules ? <p className="text-sm text-muted-foreground">{rules}</p> : null}
+          {groq || rules ? <p className="text-sm text-muted-foreground">{[groq, rules].filter(Boolean).join(" ")}</p> : null}
           <div className="grid gap-2">
             <p className={LABEL}>What went wrong</p>
             {t ? (
@@ -95,8 +96,8 @@ export function SearchLog() {
               <p className="border-t border-border py-4 text-sm text-muted-foreground">{show === "all" ? "No searches sent on these days." : "None on these days."}</p>
             ) : (
               <ul aria-busy={log.isPlaceholderData} className={cn(log.isPlaceholderData && "opacity-60")}>
-                {items.map((r, i) => (
-                  <SearchRow key={`${r.at}-${i}`} r={r} />
+                {items.map((r) => (
+                  <SearchRow key={r.id} r={r} />
                 ))}
               </ul>
             )}

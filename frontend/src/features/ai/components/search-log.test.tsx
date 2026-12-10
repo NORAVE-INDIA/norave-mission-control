@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { stubApi } from "@/test/api-mock";
 
-import { readerText, readText, rulesLine, storeSearchHref } from "../lib/search-log";
+import { groqLine, readerText, readText, rulesLine, storeSearchHref } from "../lib/search-log";
 import { SearchLog } from "./search-log";
 
 let search = new URLSearchParams();
@@ -18,7 +18,7 @@ afterEach(() => {
 
 const totals = { searches: 10, by_ai: 7, groq_calls: 5, nothing_found: 2, let_go: 1, closed: 1, no_key: 0, resting: 0, minute_full: 1, failed: 2, empty: 0, avg_ms: 900 };
 const reading = (over: Record<string, unknown> = {}) => ({
-  at: "2026-12-11T09:30:00Z", words: "black boots for a wedding", by: "ai", groq_called: true, fell_back: "", model: "m", ms: 1240, results: 3,
+  id: 1, at: "2026-12-11T09:30:00Z", words: "black boots for a wedding", by: "ai", groq_called: true, fell_back: "", model: "m", ms: 1240, results: 3,
   understood: { by: "ai", words: [], collections: [{ slug: "boots", name: "Boots" }], colours: ["Black"], sizes: ["9"], min_price_paise: null, max_price_paise: 500000, offers: false, ready: false, occasion: "wedding", sort: "", dropped: null },
   closed: [], ...over,
 });
@@ -37,8 +37,11 @@ describe("Shop search log", () => {
   it("says what was read and who read it in plain words", () => {
     const r = reading();
     expect(readText(r.understood)).toBe("Boots, Black, size 9, under ₹5,000, for wedding");
-    expect(readerText(r)).toBe("AI, 1.2 s");
-    expect(readerText(reading({ groq_called: false }))).toBe("AI, remembered");
+    expect(readerText(r)).toBe("AI in 1.2 seconds");
+    expect(readerText(reading({ groq_called: false }))).toBe("AI, remembered from earlier");
+    // 7 read by AI, 5 Groq calls of which 2 failed: 3 answered, so 4 were remembered.
+    expect(groqLine(totals)).toBe("Groq answered in 0.9 seconds on average. 4 searches were read from memory, so Groq was not asked again.");
+    expect(groqLine({ ...totals, by_ai: 0, groq_calls: 0, failed: 0 })).toBe("");
     expect(readerText(reading({ by: "words", fell_back: "minute_full", groq_called: false }))).toBe("Store's rules, the minute's share was used");
     expect(rulesLine(totals)).toBe("The store's own rules read 3 searches: 1 because the minute's share was used, 2 because Groq failed or was slow.");
     expect(rulesLine({ ...totals, by_ai: 10, minute_full: 0, failed: 0 })).toBe("");
@@ -48,7 +51,7 @@ describe("Shop search log", () => {
   it("shows the counts, the searches that went wrong and each search, and a bar opens its own list", async () => {
     const api = show({
       totals,
-      items: [reading(), reading({ words: "", by: "words", fell_back: "failed", groq_called: true, results: 0, closed: ["price"], understood: { dropped: ["sizes"] } })],
+      items: [reading(), reading({ id: 2, words: "", by: "words", fell_back: "failed", groq_called: true, results: 0, closed: ["price"], understood: { dropped: ["sizes"] } })],
     });
     expect(await screen.findByText("“black boots for a wedding”")).toHaveAttribute("href", expect.stringContaining("/search?q=black+boots+for+a+wedding"));
     expect(screen.getByText("Words not kept, they held a phone number or an email")).toBeInTheDocument();

@@ -48,9 +48,19 @@ export function rulesLine(t: SearchLogData["totals"]): string {
   return parts.length ? `The store's own rules read ${plural(t.searches - t.by_ai, "search", "searches")}: ${parts.join(", ")}.` : "";
 }
 
+/** How Groq did: its usual time, and the searches read from memory so Groq was not asked again. "" with no AI reading. */
+export function groqLine(t: SearchLogData["totals"]): string {
+  // Groq was asked for every AI reading it did not remember, and for the ones that failed or came back empty.
+  const remembered = Math.max(0, t.by_ai - (t.groq_calls - t.failed - t.empty));
+  const parts = [];
+  if (t.groq_calls) parts.push(`Groq answered in ${(t.avg_ms / 1000).toFixed(1)} seconds on average.`);
+  if (remembered) parts.push(`${plural(remembered, "search was", "searches were")} read from memory, so Groq was not asked again.`);
+  return parts.join(" ");
+}
+
 /** Who read one search: AI, or the store's rules and why. */
 export function readerText(r: SearchReading): string {
-  if (r.by === "ai") return r.groq_called ? `AI, ${(r.ms / 1000).toFixed(1)} s` : "AI, remembered";
+  if (r.by === "ai") return r.groq_called ? `AI in ${(r.ms / 1000).toFixed(1)} seconds` : "AI, remembered from earlier";
   return FELL_BACK[r.fell_back] ? `Store's rules, ${FELL_BACK[r.fell_back]}` : "Store's rules";
 }
 

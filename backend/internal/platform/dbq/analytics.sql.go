@@ -692,7 +692,7 @@ func (q *Queries) SearchReadingTotals(ctx context.Context, arg SearchReadingTota
 }
 
 const searchReadings = `-- name: SearchReadings :many
-SELECT id, read_at, COALESCE(words, '')::text AS words, COALESCE(read_by, '')::text AS read_by, COALESCE(groq_called, false)::bool AS groq_called,
+SELECT COALESCE(id, 0)::bigint AS id, read_at, COALESCE(words, '')::text AS words, COALESCE(read_by, '')::text AS read_by, COALESCE(groq_called, false)::bool AS groq_called,
   COALESCE(fell_back, '')::text AS fell_back, COALESCE(model, '')::text AS model, COALESCE(duration_ms, 0)::int AS duration_ms,
   COALESCE(results, 0)::int AS results, COALESCE(understood, '{}')::jsonb AS understood, COALESCE(closed, '{}')::text[] AS closed
 FROM analytics.search_readings
@@ -714,7 +714,7 @@ type SearchReadingsParams struct {
 }
 
 type SearchReadingsRow struct {
-	ID         *int64             `json:"id"`
+	ID         int64              `json:"id"`
 	ReadAt     pgtype.Timestamptz `json:"read_at"`
 	Words      string             `json:"words"`
 	ReadBy     string             `json:"read_by"`

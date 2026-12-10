@@ -21,6 +21,7 @@ var SearchShows = []string{"all", "nothing", "let_go", "closed", "rules"}
 // SearchReading is one search sent: the words, who read them and how long Groq took, how many pieces came back,
 // what was read (the store's chips, with "dropped" for the wishes let go) and the chips the shopper closed.
 type SearchReading struct {
+	ID         int64           `json:"id"`
 	At         time.Time       `json:"at"`
 	Words      string          `json:"words"`
 	By         string          `json:"by"`
@@ -61,7 +62,7 @@ func (s *Service) Searches(ctx context.Context, from, to, show string) (Searches
 	}
 	out := Searches{Totals: tot, Items: make([]SearchReading, 0, len(rows))}
 	for _, r := range rows {
-		out.Items = append(out.Items, SearchReading{At: r.ReadAt.Time, Words: r.Words, By: r.ReadBy, GroqCalled: r.GroqCalled, FellBack: r.FellBack,
+		out.Items = append(out.Items, SearchReading{ID: r.ID, At: r.ReadAt.Time, Words: r.Words, By: r.ReadBy, GroqCalled: r.GroqCalled, FellBack: r.FellBack,
 			Model: r.Model, Ms: int(r.DurationMs), Results: int(r.Results), Understood: r.Understood, Closed: r.Closed})
 	}
 	return out, nil
