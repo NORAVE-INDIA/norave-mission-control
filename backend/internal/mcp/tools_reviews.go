@@ -61,13 +61,11 @@ func answerReviewArgs(args map[string]any) (string, map[string]any, error) {
 		return "", nil, plainError("id is the review's id from get_reviews.")
 	}
 	body := map[string]any{"action": action, "reason": trimmed(args, "reason"), "reply": trimmed(args, "reply")}
-	if action != "reply" {
-		seen, err := time.Parse(time.RFC3339Nano, trimmed(args, "updated_at"))
-		if err != nil {
-			return "", nil, plainError("updated_at is the review's updated_at from get_reviews, so only the words read are answered.")
-		}
-		body["seen"] = seen
+	seen, err := time.Parse(time.RFC3339Nano, trimmed(args, "updated_at"))
+	if err != nil {
+		return "", nil, plainError("updated_at is the review's updated_at from get_reviews, so only the words read are answered.")
 	}
+	body["seen"] = seen
 	if _, ok := reviews.HideReasons[trimmed(args, "reason")]; action == "hide" && !ok {
 		return "", nil, plainError("reason is one of abuse, personal, off_topic or advertising.")
 	}
@@ -76,14 +74,14 @@ func answerReviewArgs(args map[string]any) (string, map[string]any, error) {
 
 var answerReviewCard = Card{
 	Name: "answer_review", Title: "Answer a review", Part: "Catalog", Kind: Confirm, Perm: auth.PermReviewsManage,
-	Does:    "Approves a review so it shows on the piece's page, with or without its photos, or hides it for a reason the buyer reads. Approve shows a hidden one again; reply writes, changes or removes NORAVÉ's one reply.",
+	Does:    "Approves a review so it shows on the piece's page, with or without its photos, or hides it for a reason the buyer reads. Approve shows a hidden one again (approve_words when its photos were held back, as get_reviews says); reply writes, changes or removes NORAVÉ's one reply.",
 	When:    "After get_reviews. Approve honest reviews whether glowing or not; hide only for abuse, personal details, words not about the piece, or advertising. Never edit what the buyer wrote.",
 	Returns: "the review's state after the answer.",
 	Screen:  "Reviews, open the review, Approve, Approve without photos, Hide or Reply.",
 	Input: object([]string{"id", "action"}, map[string]any{
 		"id":         text("The review's id from get_reviews.", 36),
 		"action":     map[string]any{"type": "string", "enum": []string{"approve", "approve_words", "hide", "reply"}, "description": "approve (with photos), approve_words (without photos), hide with a reason, or reply."},
-		"updated_at": text("The review's updated_at from get_reviews. Needed for every action but reply.", 40),
+		"updated_at": text("The review's updated_at from get_reviews, so only the words read are answered.", 40),
 		"reason":     map[string]any{"type": "string", "enum": []string{"abuse", "personal", "off_topic", "advertising"}, "description": "Why it is hidden. Needed to hide."},
 		"reply":      text("NORAVÉ's reply, shown under the review while it is shown; empty removes it.", reviews.MaxReply),
 	}),

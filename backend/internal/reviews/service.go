@@ -189,7 +189,7 @@ func (s *Service) Photo(ctx context.Context, id string, n int) ([]byte, error) {
 }
 
 // Decision is the team's answer: approve (with the photos), approve_words (without them), hide with a reason, or
-// reply (empty words remove the reply). Seen is the version read (the review's updated_at); every action but reply
+// reply (empty words remove the reply). Seen is the version read (the review's updated_at); every action
 // sends it, so the team never approves words a buyer changed after they were read.
 type Decision struct {
 	Action string    `json:"action" validate:"required,oneof=approve approve_words hide reply"`
@@ -204,9 +204,12 @@ type Decided struct {
 }
 
 // checkDecision checks an answer before the review is read: a listed reason to hide, a reply within its letters, and
-// the version read for every action but a reply.
+// the version read for every action, so the team never answers words it has not read.
 func checkDecision(in Decision) (string, error) {
 	reply := strings.TrimSpace(in.Reply)
+	if in.Seen.IsZero() {
+		return "", fieldProblem("seen", "Open the review again, then answer it.")
+	}
 	switch in.Action {
 	case "approve", "approve_words":
 	case "hide":
@@ -220,9 +223,6 @@ func checkDecision(in Decision) (string, error) {
 		return reply, nil
 	default:
 		return "", fieldProblem("action", "Choose approve, hide or reply.")
-	}
-	if in.Seen.IsZero() {
-		return "", fieldProblem("seen", "Open the review again, then answer it.")
 	}
 	return "", nil
 }

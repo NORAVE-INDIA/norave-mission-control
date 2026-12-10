@@ -181,8 +181,13 @@ export function ReviewActions({ review: r, onDone }: { review: Review; onDone: D
           )
         ) : null}
         {r.state === "hidden" ? (
-          <Button type="button" className={BUTTON} disabled={busy} onClick={() => send({ action: "approve" }, "The review shows on the store again.")}>
-            {busy && working === "approve" ? "Showing" : "Show again"}
+          <Button
+            type="button"
+            className={BUTTON}
+            disabled={busy}
+            onClick={() => send({ action: r.photos_shown ? "approve" : "approve_words" }, "The review shows on the store again.")}
+          >
+            {busy && (working === "approve" || working === "approve_words") ? "Showing" : "Show again"}
           </Button>
         ) : null}
         {r.state !== "hidden" ? (

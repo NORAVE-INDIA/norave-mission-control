@@ -25,9 +25,10 @@ func TestCheckDecision(t *testing.T) {
 		{"hide with a listed reason", Decision{Action: "hide", Reason: "off_topic", Seen: seen}, "", ""},
 		{"hide with no reason", Decision{Action: "hide", Seen: seen}, "reason", ""},
 		{"hide with an unlisted reason", Decision{Action: "hide", Reason: "rude", Seen: seen}, "reason", ""},
-		{"reply needs no version", Decision{Action: "reply", Reply: "  Thank you, Aarav. "}, "", "Thank you, Aarav."},
-		{"reply of 600 letters", Decision{Action: "reply", Reply: strings.Repeat("é", 600)}, "", strings.Repeat("é", 600)},
-		{"reply too long", Decision{Action: "reply", Reply: strings.Repeat("a", 601)}, "reply", ""},
+		{"reply tidied", Decision{Action: "reply", Reply: "  Thank you, Aarav. ", Seen: seen}, "", "Thank you, Aarav."},
+		{"reply without the version read", Decision{Action: "reply", Reply: "Thank you."}, "seen", ""},
+		{"reply of 600 letters", Decision{Action: "reply", Reply: strings.Repeat("é", 600), Seen: seen}, "", strings.Repeat("é", 600)},
+		{"reply too long", Decision{Action: "reply", Reply: strings.Repeat("a", 601), Seen: seen}, "reply", ""},
 		{"an unknown action", Decision{Action: "delete", Seen: seen}, "action", ""},
 	}
 	for _, c := range cases {

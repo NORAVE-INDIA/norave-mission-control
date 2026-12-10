@@ -665,3 +665,15 @@ func TestReviewWordsAreQuoted(t *testing.T) {
 		t.Errorf("got %s", b)
 	}
 }
+
+func TestAnswerReviewArgsNeedTheVersionRead(t *testing.T) {
+	for _, action := range []string{"approve", "approve_words", "hide", "reply"} {
+		if _, _, err := answerReviewArgs(map[string]any{"id": "r1", "action": action, "reason": "personal", "reply": "Thank you."}); err == nil {
+			t.Errorf("%s without updated_at was let through", action)
+		}
+	}
+	_, body, err := answerReviewArgs(map[string]any{"id": "r1", "action": "reply", "reply": "Thank you.", "updated_at": "2026-12-10T09:00:00.123456Z"})
+	if err != nil || body["seen"] == nil {
+		t.Fatalf("reply with updated_at: %v %v", body, err)
+	}
+}
