@@ -180,7 +180,7 @@ LIMIT sqlc.arg(lim)::int;
 
 -- name: SearchReturns :many
 -- Returns and exchanges (5b6) by their number (R-1026), the order's number or a piece's name (close spellings too); by
--- the shopper's name or email only with contact (orders.view_contact). Open ones first, then the closest, then newest.
+-- the shopper's name or email only with contact (orders.view_contact). The number typed exactly first, then open ones, then newest.
 SELECT rr.id::text AS id, rr.number, rr.state, o.id::text AS order_id, COALESCE(o.number, '')::text AS order_number,
        EXISTS (SELECT 1 FROM commerce.return_lines x WHERE x.request_id = rr.id AND x.reason = 'size')::bool AS exchange,
        CASE WHEN sqlc.arg(contact)::bool THEN COALESCE(o.ship_name, '') ELSE '' END::text AS shopper,
@@ -196,5 +196,5 @@ WHERE rr.number ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
                      OR word_similarity(sqlc.arg(q)::text, ol.product_name) >= 0.45))
    OR (sqlc.arg(contact)::bool AND (o.email::text ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
                                     OR word_similarity(sqlc.arg(q)::text, COALESCE(o.ship_name, '')) >= 0.5))
-ORDER BY (rr.closed_at IS NULL) DESC, (lower(rr.number) = lower(sqlc.arg(q)::text)) DESC, rr.asked_at DESC
+ORDER BY (lower(rr.number) = lower(sqlc.arg(q)::text)) DESC, (rr.closed_at IS NULL) DESC, rr.asked_at DESC
 LIMIT sqlc.arg(lim)::int;
