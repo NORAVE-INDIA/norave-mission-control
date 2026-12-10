@@ -134,3 +134,39 @@ JOIN commerce.orders o ON o.id = p.order_id
 WHERE p.status = 'failed' AND p.updated_at >= sqlc.arg(since)::timestamptz
 ORDER BY p.updated_at DESC, p.id DESC
 LIMIT 20;
+
+-- name: SearchReadingTotals :one
+-- How the store read the searches shoppers sent in a range (Shop search bot page): how many, how many Groq read and
+-- called, why the store's own rules answered the rest, and the ones that went wrong. "dropped" may be JSON null.
+SELECT
+  count(*)::int AS searches,
+  count(*) FILTER (WHERE read_by = 'ai')::int AS by_ai,
+  count(*) FILTER (WHERE groq_called)::int AS groq_calls,
+  count(*) FILTER (WHERE results = 0)::int AS nothing_found,
+  count(*) FILTER (WHERE CASE WHEN jsonb_typeof(understood->'dropped') = 'array' THEN jsonb_array_length(understood->'dropped') > 0 ELSE false END)::int AS let_go,
+  count(*) FILTER (WHERE cardinality(closed) > 0)::int AS closed,
+  count(*) FILTER (WHERE fell_back = 'no_key')::int AS no_key,
+  count(*) FILTER (WHERE fell_back = 'resting')::int AS resting,
+  count(*) FILTER (WHERE fell_back = 'minute_full')::int AS minute_full,
+  count(*) FILTER (WHERE fell_back = 'failed')::int AS failed,
+  count(*) FILTER (WHERE fell_back = 'empty')::int AS empty,
+  COALESCE(avg(duration_ms) FILTER (WHERE groq_called), 0)::int AS avg_ms
+FROM analytics.search_readings
+WHERE read_at >= sqlc.arg(from_at)::timestamptz AND read_at < sqlc.arg(to_at)::timestamptz;
+
+-- name: SearchReadings :many
+-- The newest 50 searches in a range, all of them or only one kind that went wrong: nothing found, a wish let go, a
+-- chip the shopper closed, or read by the store's own rules.
+SELECT id, read_at, COALESCE(words, '')::text AS words, COALESCE(read_by, '')::text AS read_by, COALESCE(groq_called, false)::bool AS groq_called,
+  COALESCE(fell_back, '')::text AS fell_back, COALESCE(model, '')::text AS model, COALESCE(duration_ms, 0)::int AS duration_ms,
+  COALESCE(results, 0)::int AS results, COALESCE(understood, '{}')::jsonb AS understood, COALESCE(closed, '{}')::text[] AS closed
+FROM analytics.search_readings
+WHERE read_at >= sqlc.arg(from_at)::timestamptz AND read_at < sqlc.arg(to_at)::timestamptz
+  AND CASE sqlc.arg(show)::text
+    WHEN 'nothing' THEN results = 0
+    WHEN 'let_go' THEN CASE WHEN jsonb_typeof(understood->'dropped') = 'array' THEN jsonb_array_length(understood->'dropped') > 0 ELSE false END
+    WHEN 'closed' THEN cardinality(closed) > 0
+    WHEN 'rules' THEN read_by = 'words'
+    ELSE true END
+ORDER BY read_at DESC, id DESC
+LIMIT 50;

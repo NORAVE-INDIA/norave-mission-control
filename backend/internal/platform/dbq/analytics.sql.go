@@ -630,3 +630,133 @@ func (q *Queries) AnalyticsVisitEvents(ctx context.Context, id string) ([]Analyt
 	}
 	return items, nil
 }
+
+const searchReadingTotals = `-- name: SearchReadingTotals :one
+SELECT
+  count(*)::int AS searches,
+  count(*) FILTER (WHERE read_by = 'ai')::int AS by_ai,
+  count(*) FILTER (WHERE groq_called)::int AS groq_calls,
+  count(*) FILTER (WHERE results = 0)::int AS nothing_found,
+  count(*) FILTER (WHERE CASE WHEN jsonb_typeof(understood->'dropped') = 'array' THEN jsonb_array_length(understood->'dropped') > 0 ELSE false END)::int AS let_go,
+  count(*) FILTER (WHERE cardinality(closed) > 0)::int AS closed,
+  count(*) FILTER (WHERE fell_back = 'no_key')::int AS no_key,
+  count(*) FILTER (WHERE fell_back = 'resting')::int AS resting,
+  count(*) FILTER (WHERE fell_back = 'minute_full')::int AS minute_full,
+  count(*) FILTER (WHERE fell_back = 'failed')::int AS failed,
+  count(*) FILTER (WHERE fell_back = 'empty')::int AS empty,
+  COALESCE(avg(duration_ms) FILTER (WHERE groq_called), 0)::int AS avg_ms
+FROM analytics.search_readings
+WHERE read_at >= $1::timestamptz AND read_at < $2::timestamptz
+`
+
+type SearchReadingTotalsParams struct {
+	FromAt time.Time `json:"from_at"`
+	ToAt   time.Time `json:"to_at"`
+}
+
+type SearchReadingTotalsRow struct {
+	Searches     int32 `json:"searches"`
+	ByAi         int32 `json:"by_ai"`
+	GroqCalls    int32 `json:"groq_calls"`
+	NothingFound int32 `json:"nothing_found"`
+	LetGo        int32 `json:"let_go"`
+	Closed       int32 `json:"closed"`
+	NoKey        int32 `json:"no_key"`
+	Resting      int32 `json:"resting"`
+	MinuteFull   int32 `json:"minute_full"`
+	Failed       int32 `json:"failed"`
+	Empty        int32 `json:"empty"`
+	AvgMs        int32 `json:"avg_ms"`
+}
+
+// How the store read the searches shoppers sent in a range (Shop search bot page): how many, how many Groq read and
+// called, why the store's own rules answered the rest, and the ones that went wrong. "dropped" may be JSON null.
+func (q *Queries) SearchReadingTotals(ctx context.Context, arg SearchReadingTotalsParams) (SearchReadingTotalsRow, error) {
+	row := q.db.QueryRow(ctx, searchReadingTotals, arg.FromAt, arg.ToAt)
+	var i SearchReadingTotalsRow
+	err := row.Scan(
+		&i.Searches,
+		&i.ByAi,
+		&i.GroqCalls,
+		&i.NothingFound,
+		&i.LetGo,
+		&i.Closed,
+		&i.NoKey,
+		&i.Resting,
+		&i.MinuteFull,
+		&i.Failed,
+		&i.Empty,
+		&i.AvgMs,
+	)
+	return i, err
+}
+
+const searchReadings = `-- name: SearchReadings :many
+SELECT id, read_at, COALESCE(words, '')::text AS words, COALESCE(read_by, '')::text AS read_by, COALESCE(groq_called, false)::bool AS groq_called,
+  COALESCE(fell_back, '')::text AS fell_back, COALESCE(model, '')::text AS model, COALESCE(duration_ms, 0)::int AS duration_ms,
+  COALESCE(results, 0)::int AS results, COALESCE(understood, '{}')::jsonb AS understood, COALESCE(closed, '{}')::text[] AS closed
+FROM analytics.search_readings
+WHERE read_at >= $1::timestamptz AND read_at < $2::timestamptz
+  AND CASE $3::text
+    WHEN 'nothing' THEN results = 0
+    WHEN 'let_go' THEN CASE WHEN jsonb_typeof(understood->'dropped') = 'array' THEN jsonb_array_length(understood->'dropped') > 0 ELSE false END
+    WHEN 'closed' THEN cardinality(closed) > 0
+    WHEN 'rules' THEN read_by = 'words'
+    ELSE true END
+ORDER BY read_at DESC, id DESC
+LIMIT 50
+`
+
+type SearchReadingsParams struct {
+	FromAt time.Time `json:"from_at"`
+	ToAt   time.Time `json:"to_at"`
+	Show   string    `json:"show"`
+}
+
+type SearchReadingsRow struct {
+	ID         *int64             `json:"id"`
+	ReadAt     pgtype.Timestamptz `json:"read_at"`
+	Words      string             `json:"words"`
+	ReadBy     string             `json:"read_by"`
+	GroqCalled bool               `json:"groq_called"`
+	FellBack   string             `json:"fell_back"`
+	Model      string             `json:"model"`
+	DurationMs int32              `json:"duration_ms"`
+	Results    int32              `json:"results"`
+	Understood []byte             `json:"understood"`
+	Closed     []string           `json:"closed"`
+}
+
+// The newest 50 searches in a range, all of them or only one kind that went wrong: nothing found, a wish let go, a
+// chip the shopper closed, or read by the store's own rules.
+func (q *Queries) SearchReadings(ctx context.Context, arg SearchReadingsParams) ([]SearchReadingsRow, error) {
+	rows, err := q.db.Query(ctx, searchReadings, arg.FromAt, arg.ToAt, arg.Show)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchReadingsRow{}
+	for rows.Next() {
+		var i SearchReadingsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ReadAt,
+			&i.Words,
+			&i.ReadBy,
+			&i.GroqCalled,
+			&i.FellBack,
+			&i.Model,
+			&i.DurationMs,
+			&i.Results,
+			&i.Understood,
+			&i.Closed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

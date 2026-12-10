@@ -59,6 +59,14 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.Demand(ctx, q.Get("from"), q.Get("to"))
 		reply(w, r, out, err)
 	})
+	// The Shop search log: how the store read the searches shoppers sent (Shop search bot page, MCP analytics).
+	view.Get("/analytics/searches", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.Searches(ctx, q.Get("from"), q.Get("to"), q.Get("show"))
+		reply(w, r, out, err)
+	})
 	view.Get("/analytics/demand/audience", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		by := q.Get("by")

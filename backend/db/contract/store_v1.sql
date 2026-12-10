@@ -22,6 +22,20 @@ CREATE TABLE analytics.events (
   visit_id uuid
 );
 
+CREATE TABLE analytics.search_readings (
+  id bigint,
+  read_at timestamp with time zone,
+  words text,
+  read_by text,
+  groq_called boolean,
+  fell_back text,
+  model text,
+  duration_ms integer,
+  results integer,
+  understood jsonb,
+  closed text[]
+);
+
 CREATE TABLE analytics.visits (
   id uuid,
   visitor_id text,
