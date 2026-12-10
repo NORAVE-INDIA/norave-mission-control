@@ -1271,6 +1271,33 @@ type CommerceReturnRequest struct {
 	SendBackReason  *string            `json:"send_back_reason"`
 }
 
+type CommerceReview struct {
+	ID          *string            `json:"id"`
+	OrderLineID *string            `json:"order_line_id"`
+	OrderID     *string            `json:"order_id"`
+	CustomerID  *string            `json:"customer_id"`
+	ProductID   *string            `json:"product_id"`
+	Stars       *int16             `json:"stars"`
+	Body        *string            `json:"body"`
+	State       *string            `json:"state"`
+	HideReason  *string            `json:"hide_reason"`
+	PhotosShown *bool              `json:"photos_shown"`
+	Reply       *string            `json:"reply"`
+	RepliedAt   pgtype.Timestamptz `json:"replied_at"`
+	WrittenAt   pgtype.Timestamptz `json:"written_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	DecidedAt   pgtype.Timestamptz `json:"decided_at"`
+	DecidedBy   *string            `json:"decided_by"`
+}
+
+type CommerceReviewPhoto struct {
+	ID        *int64             `json:"id"`
+	ReviewID  *string            `json:"review_id"`
+	Position  *int16             `json:"position"`
+	Image     []byte             `json:"image"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type CommerceSavedPiece struct {
 	CustomerID *string            `json:"customer_id"`
 	ProductID  *string            `json:"product_id"`

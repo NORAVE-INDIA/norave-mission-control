@@ -50,6 +50,22 @@ WHERE rr.state = 'arrived' AND rr.updated_at >= sqlc.arg(since)::timestamptz
 ORDER BY rr.updated_at DESC
 LIMIT 100;
 
+-- name: NewsReviewsWaiting :many
+-- A review written or changed that waits for the team (Phase 8b). Quiet, keyed by the review and when the buyer last
+-- wrote it, so a change is news again; approving or hiding it settles it.
+SELECT (r.id::text || '-' || floor(extract(epoch FROM r.updated_at))::bigint::text)::text AS item_key, r.id::text AS row_id,
+       (l.product_name || ', ' || o.number)::text AS number, r.updated_at::timestamptz AS at
+FROM commerce.reviews r
+JOIN commerce.orders o ON o.id = r.order_id
+JOIN commerce.order_lines l ON l.id = r.order_line_id
+WHERE r.state = 'waiting' AND r.updated_at >= sqlc.arg(since)::timestamptz
+  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'review_new'
+                    AND s.item_key = r.id::text || '-' || floor(extract(epoch FROM r.updated_at))::bigint::text)
+ORDER BY r.updated_at DESC
+LIMIT 100;
+
 -- name: NewsTicketsOpened :many
 -- Help with this order: a new ticket.
 SELECT t.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, o.number::text AS order_number, t.opened_at::timestamptz AS at

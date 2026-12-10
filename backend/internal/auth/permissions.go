@@ -119,6 +119,8 @@ const (
 	PermCampaignsEdit Permission = "campaigns.edit"
 	// Sending a campaign's emails to shoppers (15d): send now or at a time, call back and stop. Owners and admins.
 	PermCampaignsSend Permission = "campaigns.send"
+	// Reviews (Phase 8b): every role reads them (catalog.view); owners, admins and editors approve, hide and reply.
+	PermReviewsManage Permission = "reviews.manage"
 )
 
 // partnerPermissions is what being a partner adds to any role (Phase 9): their own money, nothing else.
@@ -146,7 +148,7 @@ var allPermissions = []Permission{
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermPaymentsLive, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
 	PermOrdersExport, PermSupportView, PermSupportReply, PermExpensesView, PermExpensesManage, PermPartnersManage,
 	PermVendorsView, PermVendorsManage, PermCostsView, PermCostsManage, PermPurchasesView, PermPurchasesManage,
-	PermBoardView, PermBoardUse, PermCampaignsView, PermCampaignsEdit, PermCampaignsSend, PermStoreMode,
+	PermBoardView, PermBoardUse, PermCampaignsView, PermCampaignsEdit, PermCampaignsSend, PermStoreMode, PermReviewsManage,
 }
 
 // adminPermissions is everything except the Vault, changing integration keys and turning on real payments,
@@ -161,6 +163,7 @@ var adminPermissions = []Permission{
 	PermOrdersView, PermOrdersViewContact, PermOrdersRefund, PermPaymentsSwitch, PermDeliveryManage, PermOrdersFulfil, PermMoneyView,
 	PermOrdersExport, PermSupportView, PermSupportReply, PermExpensesView, PermExpensesManage, PermVendorsView, PermVendorsManage, PermCostsView, PermCostsManage,
 	PermPurchasesView, PermPurchasesManage, PermBoardView, PermBoardUse, PermCampaignsView, PermCampaignsEdit, PermCampaignsSend,
+	PermReviewsManage,
 }
 
 // staffPermissions is what every role has: the dashboard, system health and a look at the media library, the
@@ -172,7 +175,7 @@ var staffPermissions = []Permission{PermDashboardView, PermSystemView, PermMedia
 // site and the catalog, and running the Amazon check. Editors never change prices and never restore a version.
 var editorPermissions = []Permission{PermDashboardView, PermSystemView, PermMediaView, PermMediaManage, PermCatalogView, PermCatalogManage, PermBarcodesAssign,
 	PermContentView, PermContentEdit, PermPublishRun, PermAmazonView, PermAmazonCheck, PermAnalyticsView, PermBatchesView, PermOrdersView,
-	PermBoardView, PermBoardUse, PermCampaignsView, PermCampaignsEdit}
+	PermBoardView, PermBoardUse, PermCampaignsView, PermCampaignsEdit, PermReviewsManage}
 
 // operationsPermissions adds adjusting stock and giving barcodes (they handle the pieces) to the staff basics.
 // Operations cannot edit products.

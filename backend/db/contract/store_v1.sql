@@ -374,6 +374,33 @@ CREATE TABLE commerce.return_requests (
   send_back_reason text
 );
 
+CREATE TABLE commerce.review_photos (
+  id bigint,
+  review_id uuid,
+  position smallint,
+  image bytea,
+  created_at timestamp with time zone
+);
+
+CREATE TABLE commerce.reviews (
+  id uuid,
+  order_line_id uuid,
+  order_id uuid,
+  customer_id uuid,
+  product_id uuid,
+  stars smallint,
+  body text,
+  state text,
+  hide_reason text,
+  photos_shown boolean,
+  reply text,
+  replied_at timestamp with time zone,
+  written_at timestamp with time zone,
+  updated_at timestamp with time zone,
+  decided_at timestamp with time zone,
+  decided_by text
+);
+
 CREATE TABLE commerce.saved_pieces (
   customer_id uuid,
   product_id uuid,
