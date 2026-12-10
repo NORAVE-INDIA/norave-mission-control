@@ -56,7 +56,7 @@ func TestJourneyFill(t *testing.T) {
 	}
 	review, _ := defOf(JourneyReviewRequest)
 	got = review.fill(review.Defaults, "Classic Leather Belt", "", "/orders/NRV-1042")
-	if got.Subject != "How is your Classic Leather Belt?" || !strings.HasPrefix(got.Body, "{first_name},") ||
+	if got.Subject != "Your thoughts on Classic Leather Belt" || !strings.HasPrefix(got.Body, "{first_name},") ||
 		strings.Contains(got.Body, "{product}") || got.ButtonPath != "/orders/NRV-1042" || got.ButtonLabel != "Write a review" {
 		t.Errorf("review fill: %+v", got)
 	}

@@ -87,8 +87,8 @@ var journeyDefs = []journeyDef{
 	{Kind: JourneyReviewRequest, Title: "Asks for a review", When: "An order was delivered", Who: "That buyer, unless they said no to review requests",
 		Channel: channelReviews, Code: "review-request", CampaignID: "0f1a7c2e-15f0-4a00-8000-000000000005", Review: true,
 		MinWait: 3 * 24, MaxWait: 30 * 24, Days: true,
-		Defaults: EmailInput{Subject: "How is your {product}?",
-			Body:        "{first_name},\n\nYour {product} has been with you a few days now. We would like to know how it fits and feels.\n\nA few words from you help the next person choose their size, and they help us make the next batch better.",
+		Defaults: EmailInput{Subject: "Your thoughts on {product}",
+			Body:        "{first_name},\n\n{product} has been with you a few days now. We would like to know how it fits and feels.\n\nA few words from you help the next person choose their size, and they help us make the next batch better.",
 			ButtonLabel: "Write a review"}},
 }
 
