@@ -24,7 +24,7 @@ func TestReturnToolArgs(t *testing.T) {
 		"no number":            {map[string]any{"id": id, "how": "shiprocket"}, false},
 		"not an order's id":    {map[string]any{"id": "NRV-1001", "number": "R-1001", "how": "shiprocket"}, false},
 	} {
-		_, number, _, err := bookReturnArgs(c.args)
+		_, number, _, hand, err := bookReturnArgs(c.args)
 		if (err == nil) != c.ok {
 			t.Errorf("pickup %s: err %v", name, err)
 		}
@@ -33,6 +33,9 @@ func TestReturnToolArgs(t *testing.T) {
 		}
 		if err == nil && number != "R-1001" {
 			t.Errorf("pickup %s: number %q", name, number)
+		}
+		if strings.Contains(hand.Tracking, " ") {
+			t.Errorf("pickup %s: the preview would show tracking %q, not as it is saved", name, hand.Tracking)
 		}
 	}
 	for name, c := range map[string]struct {
