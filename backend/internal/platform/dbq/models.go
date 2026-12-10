@@ -281,6 +281,20 @@ type AnalyticsEvent struct {
 	VisitID    *string            `json:"visit_id"`
 }
 
+type AnalyticsSearchReading struct {
+	ID         *int64             `json:"id"`
+	ReadAt     pgtype.Timestamptz `json:"read_at"`
+	Words      *string            `json:"words"`
+	ReadBy     *string            `json:"read_by"`
+	GroqCalled *bool              `json:"groq_called"`
+	FellBack   *string            `json:"fell_back"`
+	Model      *string            `json:"model"`
+	DurationMs *int32             `json:"duration_ms"`
+	Results    *int32             `json:"results"`
+	Understood []byte             `json:"understood"`
+	Closed     []string           `json:"closed"`
+}
+
 type AnalyticsVisit struct {
 	ID               *string            `json:"id"`
 	VisitorID        *string            `json:"visitor_id"`
@@ -1465,6 +1479,12 @@ type ContentPublicOrderInvoicesV1 struct {
 	OrderNumber string  `json:"order_number"`
 	Number      *string `json:"number"`
 	Pdf         []byte  `json:"pdf"`
+}
+
+type ContentPublicSearchBotV1 struct {
+	Prompt  string  `json:"prompt"`
+	Enabled bool    `json:"enabled"`
+	Model   *string `json:"model"`
 }
 
 type ContentPublicSellerV1 struct {

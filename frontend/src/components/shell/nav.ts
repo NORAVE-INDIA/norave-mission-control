@@ -236,7 +236,15 @@ export const NAV: NavGroup[] = [
         href: "/ai-bots",
         permission: "catalog.view",
         keywords: ["ai", "groq", "prompt", "seo writing"],
-        parts: [{ title: "AI models", id: "models", keywords: ["model", "groq", "llm", "bill reading"] }],
+        parts: [
+          { title: "AI models", id: "models", keywords: ["model", "groq", "llm", "bill reading"] },
+          {
+            title: "Searches shoppers sent",
+            id: "search-log",
+            href: "/ai-bots/shop_search#search-log",
+            keywords: ["search log", "shop search", "ai searches", "wrong answers", "nothing found", "what shoppers searched"],
+          },
+        ],
       },
       { title: "Tools", icon: Wrench, href: "/tools", permission: "catalog.view", keywords: ["qr", "qr code", "visiting card", "business card"] },
       { title: "System", icon: Activity, href: "/system", permission: "system.view" },
