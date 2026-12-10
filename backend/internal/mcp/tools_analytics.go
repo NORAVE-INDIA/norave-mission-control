@@ -223,8 +223,18 @@ func quoteKeys(v any, keys []string) {
 	switch t := v.(type) {
 	case map[string]any:
 		for k, x := range t {
+			if !slices.Contains(keys, k) {
+				quoteKeys(x, keys)
+				continue
+			}
 			// A text, or a whole reading built from a shopper's words (the search log's understood), is quoted as one.
-			if x != nil && x != "" && slices.Contains(keys, k) {
+			switch x.(type) {
+			case string:
+				if x != "" {
+					t[k] = map[string]any{"outside_words": x}
+					continue
+				}
+			case map[string]any:
 				t[k] = map[string]any{"outside_words": x}
 				continue
 			}

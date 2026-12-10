@@ -55,7 +55,7 @@ export function SearchLog() {
           <History aria-hidden strokeWidth={1.5} className="size-4 text-muted-foreground" />
           Searches shoppers sent
         </h2>
-        <p className="text-sm text-muted-foreground">How the store read each search of three words or more a shopper sent, typed or spoken. Kept for six months, never with a phone number, an email or who searched.</p>
+        <p className="text-sm text-muted-foreground">How the store read each search of three words or more a shopper sent, typed or spoken. Closing a chip sends the search again, so it counts again. Kept for six months, never with a phone number, an email or who searched.</p>
       </header>
       <DateRangeField value={range} onChange={(r) => go({ from: r.from, to: r.to })} />
       {log.error ? (
@@ -128,7 +128,8 @@ const SearchRow = memo(function SearchRow({ r }: { r: SearchReading }) {
         <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatDateTime(new Date(r.at))}</span>
       </div>
       <p className="text-xs text-muted-foreground">
-        {read ? `Read as ${read}` : "Read nothing to search for"}. {readerText(r)}. {found}.
+        {r.words ? (read ? `Read as ${read}. ` : "Read nothing to search for. ") : ""}
+        {readerText(r)}. {found}.
       </p>
       {letGo || closed ? (
         <p className="text-xs text-muted-foreground">{[letGo && `Let go of ${letGo} to find pieces.`, closed && `The shopper closed ${closed}.`].filter(Boolean).join(" ")}</p>

@@ -55,7 +55,9 @@ describe("Shop search log", () => {
     });
     expect(await screen.findByText("“black boots for a wedding”")).toHaveAttribute("href", expect.stringContaining("/v2/search?q=black+boots+for+a+wedding"));
     expect(screen.getByText("Words not kept, they held a phone number or an email")).toBeInTheDocument();
-    expect(screen.getByText(/Read nothing to search for\. Store's rules, Groq failed or was slow\. Nothing found\./)).toBeInTheDocument();
+    // A row whose words held a phone number says nothing of what was read either.
+    expect(screen.getByText("Store's rules, Groq failed or was slow. Nothing found.")).toBeInTheDocument();
+    expect(screen.getByText(/Read as Boots, Black, size 9, under ₹5,000, for wedding\. AI in 1\.2 seconds\. 3 pieces\./)).toBeInTheDocument();
     expect(screen.getByText("Let go of size to find pieces. The shopper closed price.")).toBeInTheDocument();
     expect(screen.getByText(/The store's own rules read 3 searches/)).toBeInTheDocument();
     expect(api.calls[0].url).toContain("show=all");
