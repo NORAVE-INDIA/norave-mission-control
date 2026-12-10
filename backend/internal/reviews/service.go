@@ -142,7 +142,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 		return Page{}, err
 	}
 	rows, err := s.q.ReviewsList(ctx, dbq.ReviewsListParams{State: state, ProductID: product, OrderID: order, CustomerID: customer,
-		PageSize: int32(f.Size), PageOffset: int32((f.Page - 1) * f.Size)})
+		PageSize: int32(f.Size), PageOffset: int32((f.Page - 1) * f.Size)}) //nolint:gosec // page and size are checked by the handler
 	if err != nil {
 		return Page{}, fmt.Errorf("list reviews: %w", err)
 	}

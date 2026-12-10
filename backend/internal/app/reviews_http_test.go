@@ -44,7 +44,9 @@ func TestReviewsHTTP(t *testing.T) {
 		t.Fatalf("the buyer: %v", err)
 	}
 	// The buyer goes at the end and takes the review and its photo with them; the test order stays, as orders do.
-	t.Cleanup(func() { _, _ = store.Exec(context.Background(), `DELETE FROM commerce.customers WHERE id = $1::uuid`, customer) })
+	t.Cleanup(func() {
+		_, _ = store.Exec(context.Background(), `DELETE FROM commerce.customers WHERE id = $1::uuid`, customer)
+	})
 	if err := store.QueryRow(ctx, `INSERT INTO commerce.orders (email, customer_id, status, subtotal_paise, total_paise, is_test, paid_at, delivered_at, pay_engine, pay_mode,
 	    ship_name, ship_phone, ship_line1, ship_city, ship_state_code, ship_pincode)
 	  VALUES ($1, $2::uuid, 'delivered', 149900, 149900, true, now() - interval '5 days', now() - interval '1 day', 'simulator', 'test', 'Test Shopper', '+919876543210', '1 Test Road', 'Test City', '07', '110001')
