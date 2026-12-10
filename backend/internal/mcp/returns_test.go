@@ -16,7 +16,7 @@ func TestReturnToolArgs(t *testing.T) {
 	}{
 		"shiprocket":           {map[string]any{"id": id, "number": "r-1001", "how": "shiprocket"}, true},
 		"again":                {map[string]any{"id": id, "number": "R-1001", "how": "again"}, true},
-		"by hand":              {map[string]any{"id": id, "number": "R-1001", "how": "by_hand", "courier": "Delhivery", "tracking": "DL123", "pickup_on": "2026-12-14"}, true},
+		"by hand":              {map[string]any{"id": id, "number": "R-1001", "how": "by_hand", "courier": "Delhivery", "tracking": "DL 1234 56", "pickup_on": "2026-12-14"}, true},
 		"by hand, no tracking": {map[string]any{"id": id, "number": "R-1001", "how": "by_hand", "courier": "Delhivery"}, false},
 		"by hand, odd day":     {map[string]any{"id": id, "number": "R-1001", "how": "by_hand", "courier": "Delhivery", "tracking": "DL123", "pickup_on": "14 Dec"}, false},
 		"another way":          {map[string]any{"id": id, "number": "R-1001", "how": "courier"}, false},
@@ -26,6 +26,9 @@ func TestReturnToolArgs(t *testing.T) {
 		_, number, _, err := bookReturnArgs(c.args)
 		if (err == nil) != c.ok {
 			t.Errorf("pickup %s: err %v", name, err)
+		}
+		if _, plain := err.(plainError); err != nil && !plain {
+			t.Errorf("pickup %s: %T is not in words an app passes on", name, err)
 		}
 		if err == nil && number != "R-1001" {
 			t.Errorf("pickup %s: number %q", name, number)

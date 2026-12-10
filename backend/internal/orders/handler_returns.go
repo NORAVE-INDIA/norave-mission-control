@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -109,7 +109,7 @@ func returnRoutes(view, fulfil chi.Router, s *Service, stepUp func(http.Handler)
 	fulfil.Post("/orders/{id}/returns/{number}/checks", func(w http.ResponseWriter, r *http.Request) {
 		var in ReturnCheckInput
 		var photo []byte
-		if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt == "application/json" {
 			// An app's check (5b6, check_return_piece): the same fields, never a photo.
 			if !httpapi.Decode(w, r, &in) {
 				return

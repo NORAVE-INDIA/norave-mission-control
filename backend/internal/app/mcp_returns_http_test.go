@@ -24,7 +24,10 @@ func TestMCPReturnsHTTP(t *testing.T) {
 	    '+919876543210', '1 Test Road', 'Test City', '07', '110001') RETURNING id::text`, e.testEmail()).Scan(&order); err != nil {
 		t.Fatalf("make a delivered test order: %v", err)
 	}
-	var orderLine string
+	var orderNo, orderLine string
+	if err := store.QueryRow(ctx, `SELECT number FROM commerce.orders WHERE id = $1::uuid`, order).Scan(&orderNo); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.QueryRow(ctx, `INSERT INTO commerce.order_lines (order_id, variant_id, product_name, sku, size, unit_price_paise, quantity, line_total_paise, dispatch_by)
 	  VALUES ($1::uuid, uuidv7(), 'Test Belt', 'TEST-BELT', 'M', 149900, 2, 299800, current_date) RETURNING id::text`, order).Scan(&orderLine); err != nil {
 		t.Fatalf("its line: %v", err)
@@ -79,8 +82,9 @@ func TestMCPReturnsHTTP(t *testing.T) {
 
 	// The pickup: a test order never goes to Shiprocket, there is no failed pickup to ask again, by hand is asked first.
 	refused("book_return_pickup", ref(map[string]any{"how": "shiprocket"}), "never goes to Shiprocket")
-	refused("book_return_pickup", ref(map[string]any{"how": "again"}), "no failed pickup")
-	refused("book_return_pickup", ref(map[string]any{"how": "by_hand", "courier": "Delhivery"}), "tracking")
+	refused("book_return_pickup", ref(map[string]any{"how": "again"}), "no failed Shiprocket pickup")
+	refused("book_return_pickup", ref(map[string]any{"how": "by_hand", "courier": "Delhivery"}), "tracking: Type the tracking number: 6 to 30 letters and numbers.")
+	refused("book_return_pickup", ref(map[string]any{"how": "by_hand", "courier": "Delhivery", "tracking": "DLTEST12345", "pickup_on": "2026-02-30"}), "pickup_on: Choose the day")
 	yes("book_return_pickup", ref(map[string]any{"how": "by_hand", "courier": "Delhivery", "tracking": "DLTEST12345", "pickup_on": "2026-12-14"}),
 		"as booked by hand: Delhivery, tracking DLTEST12345, coming 2026-12-14")
 	steps := strings.Join(e.fake.returnSteps(), "\n")
@@ -92,7 +96,7 @@ func TestMCPReturnsHTTP(t *testing.T) {
 	refused("check_return_piece", ref(map[string]any{"line": line, "outcome": "fine", "quantity": float64(3)}), "Only 2 of Test Belt, M on "+number)
 	refused("check_return_piece", ref(map[string]any{"line": line, "outcome": "not_fine", "quantity": float64(1)}), "why is worn")
 	yes("check_return_piece", ref(map[string]any{"line": line, "outcome": "not_fine", "quantity": float64(1), "why": "worn", "note": "Creased at the buckle"}),
-		`as not fine (Worn): they stay out of stock with the note \"Creased at the buckle\". The store is told the request is with us.`)
+		`2 of Test Belt, M on `+number+` (`+orderNo+`) are still to check. Check in 1 of them as not fine (Worn): they stay out of stock with the note \"Creased at the buckle\". The store is told the request is with us.`)
 	if n := e.queryInt(`SELECT count(*) FROM ops.return_checks WHERE order_id = $1::uuid AND NOT fine`, order); n != 1 {
 		t.Errorf("checks kept = %d, want 1", n)
 	}
