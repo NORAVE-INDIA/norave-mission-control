@@ -25,15 +25,22 @@ export function OrderTabs({ value, counts, onChange }: OrderTabsProps) {
   // The counts widen the pills when they arrive, so the row slides again then; never on a later refresh of them.
   const counted = counts !== undefined;
   useEffect(() => {
-    // Opened on a list far along the row (a link, the dashboard's Refunds tile), the row slides to it. Only the row
-    // moves, never the page. All, the list the page opens on, leaves the row at its start, so To pack shows first.
+    // Opened on a list far along the row (a link to Refunded or Returned), the row slides to it; a list already in
+    // full view never moves the row under the finger. Only the row moves, never the page. All, the list the page
+    // opens on, leaves the row at its start, so To pack shows first.
     const strip = row.current;
     const on = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (!value || !strip || !on || strip.scrollWidth <= strip.clientWidth) return;
-    strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
+    const seen = on.offsetLeft >= strip.scrollLeft && on.offsetLeft + on.offsetWidth <= strip.scrollLeft + strip.clientWidth;
+    if (!seen) strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
   }, [value, counted]);
   return (
-    <div ref={row} className="relative flex min-w-0 gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] md:flex-wrap md:gap-x-6 md:gap-y-3 md:overflow-visible">
+    // On a phone the right edge fades, so more lists always show past it, and the end padding lets the last one
+    // slide clear of the fade.
+    <div
+      ref={row}
+      className="relative flex min-w-0 gap-1.5 overflow-x-auto overscroll-x-contain pr-8 [mask-image:linear-gradient(to_left,transparent,black_2rem)] [scrollbar-width:none] md:flex-wrap md:gap-x-6 md:gap-y-3 md:overflow-visible md:pr-0 md:[mask-image:none]"
+    >
       {TAB_GROUPS.map((g) => (
         <div key={g.group} className="flex shrink-0 flex-col gap-1.5 md:shrink">
           <span aria-hidden className="tracking-label hidden text-[0.62rem] uppercase text-muted-foreground md:block">
@@ -44,7 +51,7 @@ export function OrderTabs({ value, counts, onChange }: OrderTabsProps) {
             options={TABS.filter((t) => t.group === g.group).map((t) => ({ value: t.value, label: t.label, icon: ICONS[t.value], count: t.value ? counts?.[t.value] : undefined }))}
             value={value}
             onChange={onChange}
-            className="flex-nowrap md:flex-wrap"
+            className="flex-nowrap md:flex-wrap [&>button]:shrink-0"
           />
         </div>
       ))}

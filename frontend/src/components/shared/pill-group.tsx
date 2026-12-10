@@ -30,13 +30,18 @@ export function PillGroup({ label, options, value, onChange, className }: PillGr
             aria-pressed={on}
             onClick={() => !on && onChange(o.value)}
             className={cn(
-              "inline-flex h-11 shrink-0 items-center gap-1.5 border px-3 text-xs whitespace-nowrap transition-colors duration-150 sm:h-8",
+              "inline-flex h-11 items-center gap-1.5 border px-3 text-xs transition-colors duration-150 sm:h-8",
               on ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:border-foreground hover:text-foreground",
             )}
           >
             {Icon ? <Icon aria-hidden className="size-3.5 shrink-0" strokeWidth={1.5} /> : null}
             {o.label}
-            {o.count ? <span className="text-[0.7rem] tabular-nums opacity-60">{o.count.toLocaleString("en-IN")}</span> : null}
+            {o.count ? (
+              <span className="text-[0.7rem] tabular-nums opacity-60">
+                <span className="sr-only">, </span>
+                {o.count.toLocaleString("en-IN")}
+              </span>
+            ) : null}
           </button>
         );
       })}
