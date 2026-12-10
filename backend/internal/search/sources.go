@@ -252,23 +252,26 @@ func findReviews(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
 	}
 	out := make([]Hit, 0, len(rows))
 	for _, r := range rows {
-		line := reviewLine(r.Stars, val(r.State), r.OrderNumber, r.FirstName)
+		line := reviewLine(r.Stars, val(r.State), r.OrderNumber, r.FirstName, r.WentBack)
 		out = append(out, Hit{ID: r.ID, Title: val(r.ProductName), Subtitle: line, Href: "/reviews?tab=all&order=" + r.OrderID, Children: []Hit{}})
 	}
 	return out, nil
 }
 
-// reviewLine is a review in one line: its stars, where it stands, the order and the buyer. Never its words: the search
+// reviewLine is a review in one line: its stars, where it stands (a piece that went back is never shown, whatever was
+// chosen), the order and the buyer. Never its words: the search
 // row also reaches connected apps, where a buyer's words travel only as outside_words (get_reviews).
-func reviewLine(stars int32, state, order, first string) string {
+func reviewLine(stars int32, state, order, first string, wentBack bool) string {
 	line := []string{fmt.Sprintf("%d stars", stars)}
 	if stars == 1 {
 		line[0] = "1 star"
 	}
-	switch state {
-	case "waiting":
+	switch {
+	case wentBack:
+		line = append(line, "Not shown, the piece went back")
+	case state == "waiting":
 		line = append(line, "Waiting")
-	case "shown":
+	case state == "shown":
 		line = append(line, "Shown on the store")
 	default:
 		line = append(line, "Hidden")

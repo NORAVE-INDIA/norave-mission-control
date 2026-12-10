@@ -3,9 +3,11 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"image"
 	"image/jpeg"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -98,6 +100,39 @@ func TestReviewsHTTP(t *testing.T) {
 		mustCode(t, "a place that cannot be", owner.b.get(answer+"/photos/9"), 404, "")
 	})
 
+	t.Run("the search bar finds it by a misspelt piece, the first name and the words, for every role, never showing the words", func(t *testing.T) {
+		var number string
+		if err := store.QueryRow(ctx, `SELECT number FROM commerce.orders WHERE id = $1::uuid`, order).Scan(&number); err != nil {
+			t.Fatal(err)
+		}
+		want := "Test Belt | 4 stars · Waiting · " + number + " · Aarav | /reviews?tab=all&order=" + order
+		for role, p := range map[string]*person{"finance": finance, "viewer": viewer} {
+			for _, q := range []string{"Test Blet", "Aarav", "buckle sits flat"} {
+				r := p.b.get("/v1/search?q=" + url.QueryEscape(q))
+				mustCode(t, role+" searches "+q, r, 200, "")
+				var out struct {
+					Groups []struct {
+						Kind string                                       `json:"kind"`
+						Hits []struct{ ID, Title, Subtitle, Href string } `json:"hits"`
+					} `json:"groups"`
+				}
+				if err := json.Unmarshal(r.body, &out); err != nil {
+					t.Fatal(err)
+				}
+				got := ""
+				for _, g := range out.Groups {
+					for _, h := range g.Hits {
+						if g.Kind == "reviews" && h.ID == review {
+							got = h.Title + " | " + h.Subtitle + " | " + h.Href
+						}
+					}
+				}
+				if got != want {
+					t.Errorf("%s searching %q found %q, want %q", role, q, got, want)
+				}
+			}
+		}
+	})
 	t.Run("it is news for the people who answer reviews", func(t *testing.T) {
 		hasNews := func(p *person) bool {
 			for _, it := range p.b.get("/v1/news").arr("items") {

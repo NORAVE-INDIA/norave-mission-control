@@ -202,10 +202,13 @@ LIMIT sqlc.arg(lim)::int;
 -- name: SearchReviews :many
 -- Reviews (8e) by the piece's name (close spellings too), the buyer's first name, the words or the order's number,
 -- each opening the Reviews page on its order. Only the first name, as the Reviews page shows it to every role.
--- Waiting ones first (the queue), then newest.
+-- The words are matched but never returned: every role that searches reads them on Reviews and through get_reviews
+-- anyway, where an app gets them as outside_words. went_back as on Reviews. Waiting ones first (the queue), then newest.
+-- shortcut: no trigram index on the store's order_lines or reviews (it owns them); add one there past a few thousand reviews.
 SELECT r.id::text AS id, r.stars::int AS stars, r.state,
        o.id::text AS order_id, COALESCE(o.number, '')::text AS order_number, l.product_name,
-       split_part(btrim(coalesce(c.full_name, '')), ' ', 1)::text AS first_name
+       split_part(btrim(coalesce(c.full_name, '')), ' ', 1)::text AS first_name,
+       (o.status <> 'delivered' OR commerce.line_went_back(r.order_line_id))::boolean AS went_back
 FROM commerce.reviews r
 JOIN commerce.orders o ON o.id = r.order_id
 JOIN commerce.order_lines l ON l.id = r.order_line_id
