@@ -3,9 +3,11 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"image"
 	"image/jpeg"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -93,6 +95,51 @@ func TestReturnsHTTP(t *testing.T) {
 		}
 		if p, _ := pieces[0].(map[string]any); p["name"] != "Test Belt" || p["reason"] != "damaged" || p["colour"] != "Brown" {
 			t.Errorf("the piece: %v", p)
+		}
+	})
+
+	t.Run("the search bar finds the request by its number, the order and the piece, the shopper only with contact", func(t *testing.T) {
+		returnsFound := func(p *person, q string) string {
+			r := p.b.get("/v1/search?q=" + url.QueryEscape(q))
+			mustCode(t, "search "+q, r, 200, "")
+			var out struct {
+				Groups []struct {
+					Kind string `json:"kind"`
+					Hits []struct {
+						ID, Title, Subtitle, Href string
+					} `json:"hits"`
+				} `json:"groups"`
+			}
+			if err := json.Unmarshal(r.body, &out); err != nil {
+				t.Fatal(err)
+			}
+			for _, g := range out.Groups {
+				for _, h := range g.Hits {
+					if g.Kind == "returns" && h.ID == request {
+						return h.Title + " | " + h.Subtitle + " | " + h.Href
+					}
+					if g.Kind == "orders" && h.ID == order && h.Href != "/orders?open="+order {
+						t.Errorf("the order found by search opens %q, a page that is not there", h.Href)
+					}
+				}
+			}
+			return ""
+		}
+		var orderNumber string
+		if err := store.QueryRow(ctx, `SELECT number FROM commerce.orders WHERE id = $1::uuid`, order).Scan(&orderNumber); err != nil {
+			t.Fatal(err)
+		}
+		want := number + " | Asked to return · " + orderNumber + " · Test Shopper · Test Belt | /orders?open=" + order
+		for _, q := range []string{number, strings.ToLower(number), orderNumber} {
+			if got := returnsFound(owner, q); got != want {
+				t.Errorf("owner searching %q: %q, want %q", q, got, want)
+			}
+		}
+		if got := returnsFound(viewer, number); got != number+" | Asked to return · "+orderNumber+" · Test Belt | /orders?open="+order {
+			t.Errorf("viewer sees the request without the shopper: %q", got)
+		}
+		if got := returnsFound(viewer, "Test Shopper"); got != "" {
+			t.Errorf("viewer found the request by the shopper's name: %q", got)
 		}
 	})
 

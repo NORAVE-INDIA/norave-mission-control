@@ -22,6 +22,8 @@ func Sources() []Source {
 	return []Source{
 		{Kind: "products", Label: "Products", Permission: auth.PermCatalogView, Find: findProducts},
 		{Kind: "orders", Label: "Orders", Permission: auth.PermOrdersView, Find: findOrders},
+		// Returns and exchanges (5b6): every role that sees orders; the shopper only with contact, like orders.
+		{Kind: "returns", Label: "Returns", Permission: auth.PermOrdersView, Find: findReturns},
 		{Kind: "people", Label: "People", Permission: auth.PermPeopleView, Find: findPeople},
 		{Kind: "invoices", Label: "Invoices", Permission: auth.PermInvoicesView, Find: findInvoices},
 		{Kind: "size_charts", Label: "Size charts", Permission: auth.PermCatalogView, Find: findSizeCharts},
@@ -188,9 +190,55 @@ func findOrders(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
 		if o.TotalPaise != nil {
 			line = append(line, catalog.FormatRupees(*o.TotalPaise))
 		}
-		out = append(out, Hit{ID: o.ID, Title: val(o.Number), Subtitle: strings.Join(line, " · "), Href: "/orders/" + o.ID, Children: []Hit{}})
+		out = append(out, Hit{ID: o.ID, Title: val(o.Number), Subtitle: strings.Join(line, " · "), Href: "/orders?open=" + o.ID, Children: []Hit{}})
 	}
 	return out, nil
+}
+
+// findReturns answers returns and exchanges (5b6) by their number, the order's number or a piece, each opening its
+// order, where the request is.
+func findReturns(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
+	rows, err := q.SearchReturns(ctx, dbq.SearchReturnsParams{Q: a.Q, Pattern: a.Pattern, Contact: auth.Can(a.Role, auth.PermOrdersViewContact), Lim: a.Limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		line := []string{returnState(val(r.State), r.Exchange), r.OrderNumber}
+		if r.Shopper != "" {
+			line = append(line, r.Shopper)
+		}
+		if r.Pieces != "" {
+			line = append(line, r.Pieces)
+		}
+		out = append(out, Hit{ID: r.ID, Title: val(r.Number), Subtitle: strings.Join(line, " · "), Href: "/orders?open=" + r.OrderID, Children: []Hit{}})
+	}
+	return out, nil
+}
+
+// returnState is where a request stands in a few words, as the Orders list says it.
+func returnState(state string, exchange bool) string {
+	what := "return"
+	if exchange {
+		what = "exchange"
+	}
+	switch state {
+	case "asked":
+		return "Asked to " + what
+	case "approved":
+		return strings.ToUpper(what[:1]) + what[1:] + " approved"
+	case "pickup_booked":
+		return "Pickup booked"
+	case "on_its_way":
+		return "On its way back"
+	case "arrived":
+		return "Back with us"
+	case "refused":
+		return "Not accepted"
+	case "called_off":
+		return "Called off by the shopper"
+	}
+	return "Settled"
 }
 
 func findPeople(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
@@ -204,7 +252,7 @@ func findPeople(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
 		if title == "" {
 			title = "Name not given"
 		}
-		out = append(out, Hit{ID: p.ID, Title: title, Subtitle: p.Email, Href: "/people/" + p.ID, Children: []Hit{}})
+		out = append(out, Hit{ID: p.ID, Title: title, Subtitle: p.Email, Href: "/people?open=" + p.ID, Children: []Hit{}})
 	}
 	return out, nil
 }

@@ -229,8 +229,9 @@ func (s *Service) AskReturnPickupAgain(ctx context.Context, a Actor, id, number 
 	return out, s.tellStorePickup(ctx, a, id, number, order, out)
 }
 
-// ReturnPickupByHand tells the store of a pickup booked outside Mission Control, as typed. Who may: orders.fulfil.
-func (s *Service) ReturnPickupByHand(ctx context.Context, a Actor, id, number string, in ReturnPickupInput) (ReturnPickup, error) {
+// Clean checks a pickup typed by hand as the route does, so a connected app's preview refuses what the route would:
+// the courier (up to 80 letters), a tracking number of 6 to 30 letters and numbers, and a real day or none.
+func (in ReturnPickupInput) Clean() (ReturnPickup, error) {
 	out := ReturnPickup{Courier: strings.TrimSpace(in.Courier), Tracking: cleanTracking(in.Tracking), PickupOn: strings.TrimSpace(in.PickupOn)}
 	bad := map[string]string{}
 	if out.Courier == "" || utf8.RuneCountInString(out.Courier) > 80 {
@@ -244,6 +245,15 @@ func (s *Service) ReturnPickupByHand(ctx context.Context, a Actor, id, number st
 	}
 	if len(bad) > 0 {
 		return ReturnPickup{}, fieldProblem(bad)
+	}
+	return out, nil
+}
+
+// ReturnPickupByHand tells the store of a pickup booked outside Mission Control, as typed. Who may: orders.fulfil.
+func (s *Service) ReturnPickupByHand(ctx context.Context, a Actor, id, number string, in ReturnPickupInput) (ReturnPickup, error) {
+	out, err := in.Clean()
+	if err != nil {
+		return ReturnPickup{}, err
 	}
 	r, number, err := s.returnForPickup(ctx, id, number)
 	if err != nil {

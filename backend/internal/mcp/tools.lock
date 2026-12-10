@@ -12,6 +12,7 @@ assign_barcode: product_id
 batch_arrived: id,sizes,version
 batch_go_ahead: id,maker_name,version
 batch_new_date: dispatch_by,id,version
+book_return_pickup: how,id,number
 book_shiprocket: courier_id,id,version
 book_together: orders
 campaign_image_prompt: id,version
@@ -20,6 +21,7 @@ change_barcode: last4,reason,variant_id
 change_order_address: city,id,line1,name,phone,pincode,reason,state_code,version
 change_seller_details: changes
 check_payouts: 
+check_return_piece: id,line,number,outcome,quantity
 check_words: text
 close_batch: id,version
 correct_tracking: courier,id,reason,tracking,version
