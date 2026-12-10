@@ -4,7 +4,7 @@ import { useSession } from "@/features/auth/components/session-provider";
 import { reviewsHref } from "@/features/reviews/components/reviews-link";
 import { cn } from "@/lib/utils";
 
-import { countText, isThin, thinNote } from "../lib/demand";
+import { countOf, countText, isThin, thinNote } from "../lib/demand";
 
 /** A number in a table cell. Greyed when the row has too few visits to say anything. */
 export function Num({ value, thin }: { value: number; thin: boolean }) {
@@ -30,7 +30,7 @@ export function ReviewsCell({ id, reviews, stars, thin }: { id: string; reviews:
   );
   if (reviews === 0 || !can("catalog.view")) return body;
   return (
-    <Link href={reviewsHref("product", id, "shown")} aria-label={`${countText(reviews)} shown, open them`} className="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+    <Link href={reviewsHref("product", id, "shown")} aria-label={`Open the ${countOf(reviews, "shown review", "shown reviews")}${stars !== null ? `, ${starsText(stars)}` : ""}`} className="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
       {body}
     </Link>
   );

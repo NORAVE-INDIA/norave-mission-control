@@ -15,7 +15,7 @@ describe("the Reviews column on Demand", () => {
   it("opens the piece's shown reviews for someone who may see them", () => {
     catalog = true;
     render(<ReviewsCell id="p1" reviews={3} stars={4.7} thin={false} />);
-    expect(screen.getByRole("link", { name: "3 shown, open them" })).toHaveAttribute("href", "/reviews?tab=shown&product=p1");
+    expect(screen.getByRole("link", { name: "Open the 3 shown reviews, 4.7 on average" })).toHaveAttribute("href", "/reviews?tab=shown&product=p1");
     expect(screen.getByText("4.7 on average")).toBeInTheDocument();
   });
 
