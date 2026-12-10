@@ -198,3 +198,22 @@ WHERE rr.number ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
                                     OR word_similarity(sqlc.arg(q)::text, COALESCE(o.ship_name, '')) >= 0.5))
 ORDER BY (lower(rr.number) = lower(sqlc.arg(q)::text)) DESC, (rr.closed_at IS NULL) DESC, rr.asked_at DESC
 LIMIT sqlc.arg(lim)::int;
+
+-- name: SearchReviews :many
+-- Reviews (8e) by the piece's name (close spellings too), the buyer's first name, the words or the order's number,
+-- each opening the Reviews page on its order. Only the first name, as the Reviews page shows it to every role.
+-- Waiting ones first (the queue), then newest.
+SELECT r.id::text AS id, r.stars::int AS stars, r.state,
+       o.id::text AS order_id, COALESCE(o.number, '')::text AS order_number, l.product_name,
+       split_part(btrim(coalesce(c.full_name, '')), ' ', 1)::text AS first_name
+FROM commerce.reviews r
+JOIN commerce.orders o ON o.id = r.order_id
+JOIN commerce.order_lines l ON l.id = r.order_line_id
+LEFT JOIN commerce.customers c ON c.id = r.customer_id
+WHERE l.product_name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+   OR word_similarity(sqlc.arg(q)::text, l.product_name) >= 0.45
+   OR o.number ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+   OR r.body ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+   OR split_part(btrim(coalesce(c.full_name, '')), ' ', 1) ILIKE sqlc.arg(pattern)::text || '%' ESCAPE '\'
+ORDER BY (r.state = 'waiting') DESC, r.updated_at DESC
+LIMIT sqlc.arg(lim)::int;

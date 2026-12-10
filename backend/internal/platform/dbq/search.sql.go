@@ -664,6 +664,70 @@ func (q *Queries) SearchReturns(ctx context.Context, arg SearchReturnsParams) ([
 	return items, nil
 }
 
+const searchReviews = `-- name: SearchReviews :many
+SELECT r.id::text AS id, r.stars::int AS stars, r.state,
+       o.id::text AS order_id, COALESCE(o.number, '')::text AS order_number, l.product_name,
+       split_part(btrim(coalesce(c.full_name, '')), ' ', 1)::text AS first_name
+FROM commerce.reviews r
+JOIN commerce.orders o ON o.id = r.order_id
+JOIN commerce.order_lines l ON l.id = r.order_line_id
+LEFT JOIN commerce.customers c ON c.id = r.customer_id
+WHERE l.product_name ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR word_similarity($2::text, l.product_name) >= 0.45
+   OR o.number ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR r.body ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR split_part(btrim(coalesce(c.full_name, '')), ' ', 1) ILIKE $1::text || '%' ESCAPE '\'
+ORDER BY (r.state = 'waiting') DESC, r.updated_at DESC
+LIMIT $3::int
+`
+
+type SearchReviewsParams struct {
+	Pattern string `json:"pattern"`
+	Q       string `json:"q"`
+	Lim     int32  `json:"lim"`
+}
+
+type SearchReviewsRow struct {
+	ID          string  `json:"id"`
+	Stars       int32   `json:"stars"`
+	State       *string `json:"state"`
+	OrderID     string  `json:"order_id"`
+	OrderNumber string  `json:"order_number"`
+	ProductName *string `json:"product_name"`
+	FirstName   string  `json:"first_name"`
+}
+
+// Reviews (8e) by the piece's name (close spellings too), the buyer's first name, the words or the order's number,
+// each opening the Reviews page on its order. Only the first name, as the Reviews page shows it to every role.
+// Waiting ones first (the queue), then newest.
+func (q *Queries) SearchReviews(ctx context.Context, arg SearchReviewsParams) ([]SearchReviewsRow, error) {
+	rows, err := q.db.Query(ctx, searchReviews, arg.Pattern, arg.Q, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchReviewsRow{}
+	for rows.Next() {
+		var i SearchReviewsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Stars,
+			&i.State,
+			&i.OrderID,
+			&i.OrderNumber,
+			&i.ProductName,
+			&i.FirstName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchShareLinks = `-- name: SearchShareLinks :many
 SELECT s.id::text AS id, s.name, s.kind, COALESCE(c.name, '')::text AS collection_name, s.active,
        (s.active AND (s.ends_at IS NULL OR s.ends_at > now()))::bool AS live

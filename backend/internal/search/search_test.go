@@ -146,3 +146,20 @@ func TestReturnState(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewLine(t *testing.T) {
+	for _, c := range []struct {
+		name                string
+		stars               int32
+		state, order, first string
+		want                string
+	}{
+		{"waiting", 5, "waiting", "NRV-1042", "Asha", "5 stars · Waiting · NRV-1042 · Asha"},
+		{"one star, shown", 1, "shown", "NRV-1", "Ravi", "1 star · Shown on the store · NRV-1 · Ravi"},
+		{"hidden, no name", 3, "hidden", "NRV-2", "", "3 stars · Hidden · NRV-2"},
+	} {
+		if got := reviewLine(c.stars, c.state, c.order, c.first); got != c.want {
+			t.Errorf("%s: reviewLine = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
