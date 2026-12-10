@@ -41,6 +41,7 @@ type fakeStore struct {
 	nonces   map[string]bool
 	tickets  []string // the team's ticket steps, path then body
 	messages []string // campaign email calls, path then body
+	returns  []string // the team's return steps (5b), path then body
 }
 
 func newFakeStore(t *testing.T) *fakeStore {
@@ -64,7 +65,8 @@ func (f *fakeStore) serve(w http.ResponseWriter, r *http.Request) {
 	nonce := r.Header.Get("X-Norave-Nonce")
 	ticket := strings.HasPrefix(r.URL.Path, "/internal/v1/tickets/")
 	message := r.URL.Path == "/internal/v1/messages/email" || r.URL.Path == "/internal/v1/messages/preview"
-	if r.Method != http.MethodPost || (r.URL.Path != outbox.EventsPath && !ticket && !message) || !hmac.Equal(gotMAC, wantMAC) || f.nonces[nonce] {
+	ret := strings.HasPrefix(r.URL.Path, "/internal/v1/orders/") && strings.Contains(r.URL.Path, "/returns/")
+	if r.Method != http.MethodPost || (r.URL.Path != outbox.EventsPath && !ticket && !message && !ret) || !hmac.Equal(gotMAC, wantMAC) || f.nonces[nonce] {
 		f.badSig++
 		w.WriteHeader(http.StatusUnauthorized)
 		return
@@ -76,6 +78,11 @@ func (f *fakeStore) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if ticket { // the store writes the step down and emails the shopper; here it is only kept
 		f.tickets = append(f.tickets, r.URL.Path+" "+string(body))
+		_, _ = w.Write([]byte(`{"done":true}`))
+		return
+	}
+	if ret { // the store moves the request and emails the shopper; here the step is only kept
+		f.returns = append(f.returns, r.URL.Path+" "+string(body))
 		_, _ = w.Write([]byte(`{"done":true}`))
 		return
 	}
@@ -115,6 +122,13 @@ func (f *fakeStore) told(entityID string) []storeCall {
 		}
 	}
 	return out
+}
+
+// returnSteps returns the team's return steps the store took, each its path then its body.
+func (f *fakeStore) returnSteps() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.returns...)
 }
 
 // ticketSteps returns the team's ticket steps the store took, each its path then its body.
