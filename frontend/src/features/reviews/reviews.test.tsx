@@ -28,6 +28,7 @@ const review = (over: Partial<Review> = {}): Review => ({
   decided_at: null,
   decided_by: "",
   first_name: "Aarav",
+  verified: true,
   product_id: "p1",
   piece: "Ranch Belt",
   size: "34",
@@ -48,8 +49,9 @@ beforeEach(() => {
 
 describe("reviews in words", () => {
   it("names the buyer the way the store does", () => {
-    expect(buyerText({ first_name: "Aarav" })).toBe("Verified buyer, Aarav");
-    expect(buyerText({ first_name: "" })).toBe("Verified buyer");
+    expect(buyerText({ first_name: "Aarav", verified: true })).toBe("Verified buyer, Aarav");
+    expect(buyerText({ first_name: "", verified: true })).toBe("Verified buyer");
+    expect(buyerText({ first_name: "Aarav", verified: false })).toBe("Not a buyer, Aarav");
   });
 
   it("says where a review stands, with the hide reason and photos kept off", () => {

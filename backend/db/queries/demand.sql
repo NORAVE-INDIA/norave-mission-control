@@ -70,9 +70,9 @@ LEFT JOIN st ON st.slug = p.slug
 LEFT JOIN LATERAL (
   SELECT count(*) AS n, avg(r.stars) AS stars
   FROM commerce.reviews r
-  JOIN commerce.orders o ON o.id = r.order_id AND o.status = 'delivered'
+  LEFT JOIN commerce.orders o ON o.id = r.order_id
   WHERE r.product_id = p.id AND r.state = 'shown'
-    AND NOT commerce.line_went_back(r.order_line_id)
+    AND (r.order_id IS NULL OR (o.status = 'delivered' AND NOT commerce.line_went_back(r.order_line_id)))
 ) rv ON true
 WHERE p.status = 'active' AND p.deleted_at IS NULL
 ORDER BY COALESCE(st.visits, 0) DESC, p.name, p.slug;

@@ -19,6 +19,8 @@ export const reviewSchema = z.object({
   decided_at: z.string().nullish().transform((v) => v ?? null),
   decided_by: text,
   first_name: text,
+  // A buyer's review, written from an order. False: written from the piece's page by someone who has not bought it.
+  verified: z.boolean().catch(true),
   product_id: text,
   piece: text,
   size: text,
@@ -63,9 +65,10 @@ export function reviewsQuery(f: { tab: ReviewTab; page: number; size: number; pr
   return q.toString();
 }
 
-/** Who wrote it, as the store shows it: "Verified buyer, Aarav". */
-export function buyerText(r: Pick<Review, "first_name">): string {
-  return r.first_name ? `Verified buyer, ${r.first_name}` : "Verified buyer";
+/** Who wrote it, as the store marks it: "Verified buyer, Aarav", or "Not a buyer, Aarav" for one written without an order. */
+export function buyerText(r: Pick<Review, "first_name" | "verified">): string {
+  const who = r.verified ? "Verified buyer" : "Not a buyer";
+  return r.first_name ? `${who}, ${r.first_name}` : who;
 }
 
 /** Where a review stands, in words. */
