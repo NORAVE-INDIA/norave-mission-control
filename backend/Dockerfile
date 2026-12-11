@@ -1,9 +1,9 @@
-# syntax=docker/dockerfile:1.7
+# Base images come from Google's Docker Hub mirror and the builder's built in Dockerfile syntax, so a release never waits on Docker Hub (its sign in timed out a staging deploy on 12 Dec 2026).
 # API image: static Go binaries on distroless, running as a non root user.
 
 # The build stage runs on the builder's own chip and cross compiles for the target (CGO is off, so Go
 # needs no emulation): on the team Mac this compiles at full speed instead of through Rosetta.
-FROM --platform=$BUILDPLATFORM golang:1.26-bookworm AS build
+FROM --platform=$BUILDPLATFORM mirror.gcr.io/library/golang:1.26-bookworm AS build
 ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
