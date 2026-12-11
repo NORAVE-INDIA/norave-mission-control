@@ -205,8 +205,8 @@
     "perms": [],
     "fresh_code": false,
     "page": "/tools/visiting-card",
-    "steps": ["Open Tools, Visiting card.", "Fill in the card and download it."],
-    "routes": ["GET /tools/card", "POST /tools/card"]
+    "steps": ["Open Tools, Visiting card. Shared defaults load with your own account name.", "Edit the fields, preview the card and download it. Owners, admins and editors can use Save defaults to update the team template; the name is only for this print.", "Reset to defaults refills the form from the brand and production shop address. Save applies that reset to the team. Changes appear in Audit log for people who can read it."],
+    "routes": ["GET /tools/card", "POST /tools/card", "PUT /tools/card/defaults"]
   },
   {
     "id": "write_with_ai",

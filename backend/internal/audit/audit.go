@@ -66,6 +66,7 @@ const (
 	ActionOrderAlertsChanged       = "account.order_alerts_changed"
 	// ActionPinsChanged is a person pinning or unpinning pages in their own menu (Pinned pages).
 	ActionPinsChanged       = "account.pins_changed"
+	ActionVisitingCardSaved = "visiting_card.defaults_saved"
 	ActionOrdersExported    = "orders.exported"
 	ActionCancelRequestKept = "order.cancel_request_kept"
 	ActionReturnApproved    = "order.return_approved"
@@ -367,6 +368,9 @@ const (
 	EntityCampaign    = "campaign"
 	EntityJourney     = "journey"
 )
+
+// EntityVisitingCard identifies the team's shared print defaults in the audit log.
+const EntityVisitingCard = "visiting_card"
 
 // Entry is one thing that happened.
 type Entry struct {

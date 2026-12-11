@@ -45,6 +45,39 @@ their server endpoints are reused.
 
 ## Review and verification
 
+## Visiting card shared defaults, 12 Dec 2026
+
+Save updates shared defaults for the team, excluding the name. Name always starts
+from the signed-in account and can still be changed for an individual print.
+Reset refills the form from the brand, production shop address and signed-in
+account; Save is required to make that reset the shared default.
+
+Impact map: the Tools API gains a versioned shared template, stored in the
+content schema, with each save and its audit entry committed in one transaction.
+Owners, admins and editors (content.edit) can save. Operations, finance and viewers
+can read, reset their form, preview and download, but cannot change team defaults.
+The production shop address defaults to norave.in without a scheme, independent
+of local preview URLs; every printable field has a source in the initial defaults.
+The phone falls back to the existing visiting-card number, +91 78885 97199,
+approved by the owner for this purpose. Audit records old and new template
+fields and the actor; existing audit.view permissions still govern history.
+Connected-app instructions cover the new route. Blinking Dot: none, because this
+changes a shared print template without creating an operational event. Store
+content, publishing, stock, orders, finance, emails and the print design are not
+changed. An outdated tab is refused instead of overwriting another person's save.
+
+Verification: production build, frontend type checking and lint passed. Frontend
+tests cover shared save without the name, Reset, viewer access, stale saves,
+previews, validation and the audit sentence. Backend race tests cover the tools,
+config, site, audit and MCP packages. A development database test verifies saving,
+personal names, before/after audit data, stale versions, no-op saves and rollback
+when audit recording fails; all its mutations are rolled back. Route tests refuse
+restricted roles, missing versions and shared names. MCP route coverage passed.
+The new migration was applied to development. No browser test was run for this
+change, as requested. The visiting-card work remains uncommitted.
+
+## Directory verification
+
 Code review and Ponytail review covered routes, role checks, search, the shared
 scraper and its query lifecycle, external links and UI states for the private
 team's normal use. The review found and fixed three issues in the new Maps entry:

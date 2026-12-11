@@ -1538,6 +1538,12 @@ type ContentSiteVersion struct {
 	RequestKey      *string    `json:"request_key"`
 }
 
+type ContentVisitingCardDefault struct {
+	Singleton bool   `json:"singleton"`
+	Payload   []byte `json:"payload"`
+	Version   int32  `json:"version"`
+}
+
 type FinanceCreditNote struct {
 	ID           string      `json:"id"`
 	InvoiceID    string      `json:"invoice_id"`
