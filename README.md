@@ -231,7 +231,7 @@ Mission Control holds money, tax records and customer data, so the rules are str
 - Everything is defined in `.github/workflows/ci.yml`. It deploys only when a push to `dev` passes all three check jobs.
 - Google login is keyless (Workload Identity Federation), so no key files live in GitHub.
 - Both services scale to zero. The keep warm job pings every 5 minutes during development and never touches the database, so Neon can sleep and save its free hours.
-- The Worker is deployed by hand from `edge/` with `npm run deploy:staging`. Its secret is set with Wrangler and never written to a file.
+- The live and edge Workers deploy with every release (the `deploy-edge` job, on `stage` and `main`), using the `CLOUDFLARE_API_TOKEN` Actions secret, then the job checks the app connection address answers in JSON. `npm run deploy:staging` in `edge/` or `live/` still works by hand. Secrets are set with Wrangler and never written to a file.
 - The Google Cloud setup script and the Neon bootstrap live in `norave-workspace/08-strategy/tech/infra/`.
 
 <p align="center"><img src="docs/images/divider.svg" alt="" width="100%"></p>

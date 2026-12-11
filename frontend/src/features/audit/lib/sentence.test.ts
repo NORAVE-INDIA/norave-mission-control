@@ -8,6 +8,13 @@ function entry(action: string, before: unknown = null, after: unknown = null): A
 }
 
 describe("audit sentences", () => {
+  it("names shared visiting-card edits and exposes their before and after values", () => {
+    const e = entry("visiting_card.defaults_saved", { shop: "norave.in" }, { shop: "shop.example.com" });
+    expect(describeAudit(e)).toBe("Changed the shared visiting card defaults");
+    expect(hasDetails(e)).toBe(true);
+    expect(ACTION_OPTIONS).toContainEqual({ value: "visiting_card.defaults_saved", label: "Visiting card defaults saved" });
+  });
+
   it("reads a role change like the spec example", () => {
     const e = entry("team.role_changed", { role: "viewer" }, { full_name: "Akash Boparai", role: "admin" });
     expect(describeAudit(e)).toBe("Changed Akash Boparai's role to admin");

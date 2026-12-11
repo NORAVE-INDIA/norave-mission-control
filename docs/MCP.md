@@ -131,7 +131,7 @@ connection never run.
 2. Claude Code's update stream (`subscriptions/listen`) is held by the edge Worker (`edge/src/listen.js`) on the live
    room `mcp`; the API sends one `tools` note on its first start after a release whose tools changed
    (`admin.mcp_announced`, one row per environment, since local runs and staging share the development database), and the stream turns it into `notifications/tools/list_changed`. Deploy the edge and live
-   Workers when they change (`npm run deploy:staging` in `edge/` and `live/`).
+   Workers when they change (the release does it: the `deploy-edge` job in `ci.yml`).
 3. Every list carries `ttlMs` 10 minutes, `cacheScope` private.
 4. An app still on an older list gets one note per answer telling the person how to refresh, in Claude Code, Claude
    and ChatGPT.

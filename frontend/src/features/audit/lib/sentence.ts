@@ -5,6 +5,7 @@ import { CATALOG_ACTION_OPTIONS, describeCatalogAudit } from "./catalog-sentence
 
 /** The actions the audit log knows, with plain names for the filter. */
 export const ACTION_OPTIONS: { value: string; label: string }[] = [
+  { value: "visiting_card.defaults_saved", label: "Visiting card defaults saved" },
   { value: "auth.signed_in", label: "Signed in" },
   { value: "auth.sign_in_failed", label: "Failed sign in" },
   { value: "auth.signed_out", label: "Signed out" },
@@ -115,6 +116,8 @@ function humanise(action: string): string {
 export function describeAudit(item: AuditItem): string {
   const who = target(item);
   switch (item.action) {
+    case "visiting_card.defaults_saved":
+      return "Changed the shared visiting card defaults";
     case "auth.signed_in":
       return field(item.after, "method") === "passkey" ? `Signed in with a passkey${passkeyName(item.after)}` : "Signed in";
     case "auth.sign_in_failed": {

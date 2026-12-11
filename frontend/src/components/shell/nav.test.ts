@@ -5,6 +5,12 @@ import { NAV, activeHref, pinnedItems, placeItems, togglePin } from "./nav";
 const HREFS = ["/", "/products", "/site", "/media", "/site#menu", "/site#brand", "/invoices", "/invoices/seller", "/invoices/gst-returns"];
 
 describe("activeHref", () => {
+  it("keeps Tools lit on either maker page", () => {
+    const hrefs = NAV.flatMap((group) => group.items.flatMap((item) => item.href ? [item.href] : []));
+    expect(activeHref(hrefs, "/tools/qr-code", "")).toBe("/tools");
+    expect(activeHref(hrefs, "/tools/visiting-card", "")).toBe("/tools");
+  });
+
   it("lights the part of Site content the person opened, not Site content itself", () => {
     expect(activeHref(HREFS, "/site", "#menu")).toBe("/site#menu");
     expect(activeHref(HREFS, "/site", "#brand")).toBe("/site#brand");

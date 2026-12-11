@@ -247,7 +247,16 @@ export const NAV: NavGroup[] = [
           },
         ],
       },
-      { title: "Tools", icon: Wrench, href: "/tools", permission: "catalog.view", keywords: ["qr", "qr code", "visiting card", "business card"] },
+      {
+        title: "Tools", icon: Wrench, href: "/tools", permission: "catalog.view",
+        keywords: ["qr", "qr code", "visiting card", "business card", "barcode scanner"],
+        parts: [
+          { title: "QR code", id: "qr-code", href: "/tools/qr-code", keywords: ["qr", "store code"] },
+          { title: "Visiting card", id: "visiting-card", href: "/tools/visiting-card", keywords: ["business card", "print card"] },
+          { title: "Barcode scanner", id: "barcode-scanner", keywords: ["scan", "camera", "find a piece"] },
+          { title: "Google Maps scraper", id: "google-maps", permission: "leads.manage", keywords: ["scrape", "shops", "suppliers", "places"] },
+        ],
+      },
       // Every member connects their own apps, so no permission (Phase 18).
       { title: "Connected apps", icon: PlugZap, href: "/connected-apps", keywords: ["mcp", "claude", "claude code", "chatgpt", "connector", "app address", "ai apps"] },
       { title: "System", icon: Activity, href: "/system", permission: "system.view" },
