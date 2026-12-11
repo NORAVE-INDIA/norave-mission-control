@@ -12,7 +12,7 @@ member's role. Plan and every decision: `norave-workspace/08-strategy/tech/S12F-
 | ChatGPT | Its Apps settings, the same address |
 
 The app opens the NORAVÉ Connect page (`/connect`): sign in if needed, pick **Look only** or **Look and change**, enter a
-fresh code from the authenticator app (or the password, for a member without a login code), and the app is connected. Account, Connected apps lists each app and disconnects it; owners see everyone's.
+fresh code from the authenticator app (or the password, for a member without a login code), and the app is connected. The Connected apps page (under Settings, `/connected-apps`) shows the address and the Claude Code command to copy, lists each app and disconnects it; owners see everyone's.
 
 An app stops at once when the member disconnects it, changes their password, switches or resets the login code,
 changes role, becomes or stops being a partner, or leaves (a database trigger, `admin.end_mcp_connections`), and when
