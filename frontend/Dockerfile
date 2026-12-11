@@ -1,12 +1,12 @@
-# syntax=docker/dockerfile:1.7
+# Base images come from Google's Docker Hub mirror and the builder's built in Dockerfile syntax, so a release never waits on Docker Hub (its sign in timed out a staging deploy on 12 Dec 2026).
 # Website image: Next.js standalone server on distroless Node, non root.
 
-FROM node:24-bookworm-slim AS deps
+FROM mirror.gcr.io/library/node:24-bookworm-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 
-FROM node:24-bookworm-slim AS build
+FROM mirror.gcr.io/library/node:24-bookworm-slim AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
