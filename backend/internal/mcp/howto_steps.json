@@ -204,7 +204,7 @@
     "why": "It is visual work on a canvas.",
     "perms": [],
     "fresh_code": false,
-    "page": "/tools",
+    "page": "/tools/visiting-card",
     "steps": ["Open Tools, Visiting card.", "Fill in the card and download it."],
     "routes": ["GET /tools/card", "POST /tools/card"]
   },

@@ -26,6 +26,13 @@ describe("fuzzyScore", () => {
 });
 
 describe("searchPages", () => {
+  it("opens each maker directly and restricts the Maps shortcut to lead managers", () => {
+    expect(searchPages("QR code", NAV, all).find((r) => r.title === "Tools")?.children[0]?.href).toBe("/tools/qr-code");
+    expect(searchPages("business card", NAV, all).find((r) => r.title === "Tools")?.children[0]?.href).toBe("/tools/visiting-card");
+    expect(searchPages("Google Maps scraper", NAV, all).find((r) => r.title === "Tools")?.children[0]?.href).toBe("/tools#google-maps");
+    expect(searchPages("Google Maps scraper", NAV, (p) => p !== "leads.manage").flatMap((r) => r.children).some((r) => r.href === "/tools#google-maps")).toBe(false);
+  });
+
   it("finds a menu page by name, with a typo", () => {
     expect(titles(searchPages("invoces", NAV, all))).toContain("Invoices");
   });
