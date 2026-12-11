@@ -142,7 +142,7 @@ func (s *Server) connectDeny(w http.ResponseWriter, r *http.Request) {
 	httpapi.JSON(w, http.StatusOK, map[string]string{"redirect": s.backTo(in, url.Values{"error": {"access_denied"}})})
 }
 
-// appItem is one connected app on Account, Connected apps.
+// appItem is one connected app on the Connected apps page.
 type appItem struct {
 	ID         string     `json:"id"`
 	App        string     `json:"app"`

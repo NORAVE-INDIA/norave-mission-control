@@ -106,7 +106,7 @@
     "perms": [],
     "fresh_code": false,
     "page": "/account",
-    "steps": ["Open Account, Connected apps.", "Disconnect the app. Owners also see everyone's apps there."],
+    "steps": ["Open Connected apps, under Settings in the menu.", "Disconnect the app. Owners also see everyone's apps there."],
     "routes": ["GET /mcp/connections", "DELETE /mcp/connections/{id}"]
   },
   {
