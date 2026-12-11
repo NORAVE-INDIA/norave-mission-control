@@ -253,7 +253,11 @@ func findReviews(ctx context.Context, q *dbq.Queries, a Ask) ([]Hit, error) {
 	out := make([]Hit, 0, len(rows))
 	for _, r := range rows {
 		line := reviewLine(r.Stars, val(r.State), r.OrderNumber, r.FirstName, r.WentBack)
-		out = append(out, Hit{ID: r.ID, Title: val(r.ProductName), Subtitle: line, Href: "/reviews?tab=all&order=" + r.OrderID, Children: []Hit{}})
+		href := "/reviews?tab=all&order=" + r.OrderID
+		if r.OrderID == "" { // written from the piece's page without buying it
+			href = "/reviews?tab=all&product=" + r.ProductID
+		}
+		out = append(out, Hit{ID: r.ID, Title: r.ProductName, Subtitle: line, Href: href, Children: []Hit{}})
 	}
 	return out, nil
 }
@@ -276,7 +280,11 @@ func reviewLine(stars int32, state, order, first string, wentBack bool) string {
 	default:
 		line = append(line, "Hidden")
 	}
-	line = append(line, order)
+	if order != "" {
+		line = append(line, order)
+	} else {
+		line = append(line, "Not a buyer")
+	}
 	if first != "" {
 		line = append(line, first)
 	}

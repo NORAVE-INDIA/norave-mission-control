@@ -159,6 +159,7 @@ func TestReviewLine(t *testing.T) {
 		{"one star, shown", 1, "shown", "NRV-1", "Ravi", false, "1 star · Shown on the store · NRV-1 · Ravi"},
 		{"hidden, no name", 3, "hidden", "NRV-2", "", false, "3 stars · Hidden · NRV-2"},
 		{"approved but the piece went back", 4, "shown", "NRV-3", "Asha", true, "4 stars · Not shown, the piece went back · NRV-3 · Asha"},
+		{"written without buying it", 4, "waiting", "", "Meera", false, "4 stars · Waiting · Not a buyer · Meera"},
 	} {
 		if got := reviewLine(c.stars, c.state, c.order, c.first, c.wentBack); got != c.want {
 			t.Errorf("%s: reviewLine = %q, want %q", c.name, got, c.want)
