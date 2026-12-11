@@ -84,6 +84,8 @@ type Config struct {
 	StoreInternalURL string
 	// StorePublicURL (STORE_PUBLIC_URL) is the address shoppers use for the store. Preview links open on it.
 	StorePublicURL string
+	// StoreProductionURL is the permanent address printed on cards, independent of preview environments.
+	StoreProductionURL string
 	// LiveNotifyURL (LIVE_NOTIFY_URL) is norave-live's /notify address and LiveSecret (LIVE_SECRET) its secret (S12g).
 	// Both empty: no live notes, screens load as before.
 	LiveNotifyURL string
@@ -216,6 +218,7 @@ func load(getenv func(string) string, mode loadMode) (Config, error) {
 		errs = append(errs, c.loadAuth(getenv)...)
 		errs = append(errs, c.loadVault(getenv)...)
 		errs = append(errs, c.loadStorePublic(getenv)...)
+		errs = append(errs, c.loadStoreProduction(getenv)...)
 	}
 	if c.DatabaseURL != "" {
 		if u, err := url.Parse(c.DatabaseURL); err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
@@ -463,6 +466,18 @@ func (c *Config) loadStorePublic(getenv func(string) string) []error {
 		return []error{fmt.Errorf("STORE_PUBLIC_URL must be an origin like https://host[:port]")}
 	case !c.IsDev() && u.Scheme != "https":
 		return []error{fmt.Errorf("STORE_PUBLIC_URL must use https outside development")}
+	}
+	return nil
+}
+
+func (c *Config) loadStoreProduction(getenv func(string) string) []error {
+	c.StoreProductionURL = strings.TrimRight(strings.TrimSpace(getenv("STORE_PRODUCTION_URL")), "/")
+	if c.StoreProductionURL == "" {
+		c.StoreProductionURL = "https://norave.in"
+	}
+	u, err := url.Parse(c.StoreProductionURL)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil || u.Port() != "" || u.Hostname() == "localhost" {
+		return []error{fmt.Errorf("STORE_PRODUCTION_URL must be the production https origin without a path or port")}
 	}
 	return nil
 }

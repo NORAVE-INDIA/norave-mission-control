@@ -13,7 +13,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
 )
 
-// The visiting card (Phase 17d2): the person's lines, made into a print PDF or a PNG of a side, kept nowhere. The
+// The visiting card (Phase 17d2): the person's lines, made into a print PDF or a PNG of a side. The
 // brand comes from Brand and site (NORAVÉ), never typed. The portal's card also had a city and "Available on
 // Amazon.in"; the no location rule keeps the city off, and the store's address takes Amazon's place.
 
@@ -100,11 +100,16 @@ func CardDefaults(f site.CardFacts, name, store string) CardInput {
 	if subtext == "" {
 		subtext = "ESTD 2026" // the decided lockup's line (2026-11-09) when Brand and site leaves it empty
 	}
+	phone := f.Phone
+	if phone == "" {
+		// The existing visiting-card number, approved as the fallback by the owner on 12 Dec 2026.
+		phone = "+91 78885 97199"
+	}
 	shop := ""
 	if u, err := url.Parse(store); err == nil {
 		shop = strings.TrimPrefix(u.Host, "www.")
 	}
-	return CardInput{Name: name, Subtext: subtext, Tagline: "Western Couture", Phone: f.Phone, Email: f.Email, Shop: shop, Instagram: f.Instagram}
+	return CardInput{Name: name, Title: "Team member", Subtext: subtext, Tagline: "Western Couture", Phone: phone, Email: f.Email, Shop: shop, Instagram: f.Instagram}
 }
 
 // CardFile makes the card: "pdf" both sides for the print shop, "front" or "back" one side as a PNG.

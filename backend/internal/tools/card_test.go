@@ -53,6 +53,10 @@ func TestCleanCard(t *testing.T) {
 }
 
 func TestCardDefaults(t *testing.T) {
+	fallback := CardDefaults(site.CardFacts{}, "Akash", "https://norave.in")
+	if fallback.Phone != "+91 78885 97199" || fallback.Title != "Team member" || fallback.Shop != "norave.in" {
+		t.Fatalf("original card defaults: %+v", fallback)
+	}
 	c := CardDefaults(site.CardFacts{Brand: "NORAVÉ", Email: "a@b.co", Phone: "+91 98765 43210", Instagram: "@norave.india"}, "Harman", "https://www.norave.in")
 	if c.Name != "Harman" || c.Subtext != "ESTD 2026" || c.Shop != "norave.in" || c.Email != "a@b.co" || c.Instagram != "@norave.india" {
 		t.Errorf("defaults: %+v", c)
