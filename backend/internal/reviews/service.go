@@ -176,9 +176,9 @@ func reviewOf(r dbq.ReviewsListRow) Review {
 	return out
 }
 
-// Photo is one of a review's photos (1 to 3), a JPEG the store saved again from its pixels.
+// Photo is one of a review's photos (1 to 5, store 00054), a JPEG the store saved again from its pixels.
 func (s *Service) Photo(ctx context.Context, id string, n int) ([]byte, error) {
-	if !uuidRe.MatchString(id) || n < 1 || n > 3 {
+	if !uuidRe.MatchString(id) || n < 1 || n > 5 {
 		return nil, notFound()
 	}
 	img, err := s.q.ReviewPhoto(ctx, dbq.ReviewPhotoParams{ReviewID: strings.ToLower(id), Position: int16(n)})
