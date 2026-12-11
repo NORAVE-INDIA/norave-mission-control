@@ -48,6 +48,7 @@ import {
   UserRound,
   Wallet,
   Wrench,
+  PlugZap,
 } from "lucide-react";
 
 import type { Permission } from "@/features/auth/api/schemas";
@@ -247,6 +248,8 @@ export const NAV: NavGroup[] = [
         ],
       },
       { title: "Tools", icon: Wrench, href: "/tools", permission: "catalog.view", keywords: ["qr", "qr code", "visiting card", "business card"] },
+      // Every member connects their own apps, so no permission (Phase 18).
+      { title: "Connected apps", icon: PlugZap, href: "/connected-apps", keywords: ["mcp", "claude", "claude code", "chatgpt", "connector", "app address", "ai apps"] },
       { title: "System", icon: Activity, href: "/system", permission: "system.view" },
       // Local only: the GitHub builds page exists only under `next dev` on the owner's Mac. No permission on
       // purpose: it shows no business data, and every role signed in on that Mac may watch the builds.
