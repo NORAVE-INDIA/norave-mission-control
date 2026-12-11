@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { useRenewRecoveryCodes } from "@/features/auth/api/hooks";
 import { ROLE_HINT, ROLE_LABEL } from "@/features/auth/api/schemas";
 import { useSession } from "@/features/auth/components/session-provider";
-import { ConnectedApps } from "@/features/mcp/components/connected-apps";
 import { errorMessage } from "@/lib/api/client";
 
 import { AvatarField } from "./avatar-field";
@@ -94,9 +93,6 @@ export function AccountView() {
         <DeviceSessions />
       </div>
 
-      <div className="mt-4">
-        <ConnectedApps />
-      </div>
 
       <ConfirmDialog
         open={confirm}
