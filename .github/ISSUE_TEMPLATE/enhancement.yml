@@ -1,0 +1,30 @@
+name: Enhancement
+description: Make something that exists better
+title: "[Frontend] "
+type: Enhancement
+projects: ["NORAVE-INDIA/1"]
+assignees: [simranxdhindsa]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Frontend, Backend, Both]
+    validations: {required: true}
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options: ["P0 Urgent", "P1 High", "P2 Normal", "P3 Low"]
+      default: 2
+    validations: {required: true}
+  - type: textarea
+    id: what
+    attributes:
+      label: What should be better
+    validations: {required: true}
+  - type: textarea
+    id: shot
+    attributes:
+      label: Screenshot
+      description: Paste or drag an image here

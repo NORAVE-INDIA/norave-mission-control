@@ -83,8 +83,11 @@ type Review struct {
 	DecidedAt *time.Time `json:"decided_at"`
 	// DecidedBy is who last approved or hid it, as the store keeps it.
 	DecidedBy string `json:"decided_by"`
-	// FirstName is the buyer's first name ("Verified buyer, Aarav").
+	// FirstName is the writer's first name ("Verified buyer, Aarav").
 	FirstName string `json:"first_name"`
+	// Verified is a buyer's review, written from an order. Without it the review was written from the piece's page by
+	// someone who has not bought it (store 00053): no order, size or photo, and the store shows only the name.
+	Verified  bool   `json:"verified"`
 	ProductID string `json:"product_id"`
 	Piece     string `json:"piece"`
 	Size      string `json:"size"`
@@ -161,8 +164,8 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 func reviewOf(r dbq.ReviewsListRow) Review {
 	out := Review{ID: v(r.ID), Body: v(r.Body), State: v(r.State), HideReason: v(r.HideReason), PhotosShown: r.PhotosShown == nil || *r.PhotosShown,
 		Photos: int(r.Photos), Reply: v(r.Reply), WrittenAt: r.WrittenAt.Time, UpdatedAt: r.UpdatedAt.Time, DecidedBy: v(r.DecidedBy),
-		FirstName: r.FirstName, ProductID: v(r.ProductID), Piece: v(r.ProductName), Size: v(r.Size), Colour: v(r.Colour), ImageKey: v(r.ImageKey),
-		OrderID: v(r.OrderID), Number: v(r.Number), Test: r.IsTest != nil && *r.IsTest, WentBack: r.WentBack}
+		FirstName: r.FirstName, ProductID: v(r.ProductID), Piece: r.ProductName, Size: v(r.Size), Colour: v(r.Colour), ImageKey: v(r.ImageKey),
+		OrderID: v(r.OrderID), Number: v(r.Number), Test: r.IsTest != nil && *r.IsTest, Verified: r.Verified, WentBack: r.WentBack}
 	if r.Stars != nil {
 		out.Stars = int(*r.Stars)
 	}
@@ -173,9 +176,9 @@ func reviewOf(r dbq.ReviewsListRow) Review {
 	return out
 }
 
-// Photo is one of a review's photos (1 to 3), a JPEG the store saved again from its pixels.
+// Photo is one of a review's photos (1 to 5, store 00054), a JPEG the store saved again from its pixels.
 func (s *Service) Photo(ctx context.Context, id string, n int) ([]byte, error) {
-	if !uuidRe.MatchString(id) || n < 1 || n > 3 {
+	if !uuidRe.MatchString(id) || n < 1 || n > 5 {
 		return nil, notFound()
 	}
 	img, err := s.q.ReviewPhoto(ctx, dbq.ReviewPhotoParams{ReviewID: strings.ToLower(id), Position: int16(n)})
@@ -252,7 +255,10 @@ func (s *Service) Decide(ctx context.Context, a Actor, id string, in Decision) (
 	if err != nil {
 		return Decided{}, err
 	}
-	name := v(r.ProductName) + ", " + v(r.Number)
+	name := r.ProductName
+	if n := v(r.Number); n != "" {
+		name += ", " + n
+	}
 	code, _, err := s.post(ctx, "/internal/v1/reviews/"+id+"/"+in.Action, body)
 	if err != nil && code == 0 {
 		slog.WarnContext(ctx, "The store did not answer a review decision", "review", name, "error", err)

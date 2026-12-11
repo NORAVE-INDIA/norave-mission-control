@@ -1,6 +1,6 @@
 # AI in Mission Control
 
-Groq does every AI job, with the one key saved in Integrations. Only words and facts a person could read on the store go to Groq: never a shopper's record, an order, a price or a key. Two jobs send what a team member says or types themselves: Code ideas (what a new code is for, which may name the friend it is for) and voice typing (the recording). Neither is kept.
+Groq does every AI job, with the one key saved in Integrations. Only words and facts a person could read on the store go to Groq: never a shopper's record, an order, a price or a key. Two jobs send what a team member says or types themselves: Code ideas (what a new code is for, which may name the friend it is for) and voice typing (the recording). Neither is kept. The store's Shop search sends what a shopper typed or said in the search; the store keeps its search log (the words without anything personal, never who searched) for the Shop search bot page.
 
 ## The jobs
 
@@ -11,6 +11,7 @@ Groq does every AI job, with the one key saved in Integrations. Only words and f
 | Word help (uses the writing model) | The AI menu by every word field (Phase D, De) | as Writing |
 | Code ideas (uses the writing model) | New code, "What is it for?" in Discounts | as Writing |
 | Voice typing | The microphone on "What is it for?" | `whisper-large-v3-turbo`, fixed (`aiwrite.SpeechModel`) |
+| Shop search | The store's search, a search of three words or more (read by the store, never called here) | `openai/gpt-oss-20b` (`aiwrite.ShopSearchModel`) |
 
 The defaults are named once, next to each job: `aiwrite.Model` (`backend/internal/aiwrite/groq.go`) and `billread.Model` (`backend/internal/finance/billread/billread.go`).
 
@@ -52,3 +53,14 @@ New code asks **What is it for?** after the first three answers (what it gives, 
 - **A name heard:** when the person names someone, the bot returns the name, and the Only for one shopper step searches People with it, so the code can be kept for them in one tap. The name is never invented.
 - **Voice typing:** the microphone records up to a minute and sends it to `POST /v1/ai/transcribe` (`speech.go`), which passes it to Groq's Whisper model in English and returns the words into the box to check. The recording is never kept. Mission Control asks for the microphone only when the button is pressed.
 - **Who:** Code ideas needs `price.change` (owners and admins), like making a code. Voice typing is allowed to anyone who may edit the catalog or prices. Both share the six a minute AI limit per person.
+
+## Shop search (Phase 19, 10 Dec 2026)
+
+The store's search reads a whole sentence, typed or spoken ("I want black boots for a wedding, my size is 32"), into its own filters: the collection, colour, size, price, offers, ready to ship, occasion and sort. Mission Control holds the two parts the owner can change; the reading itself runs in the store (`norave-store/docs/SEARCH.md`).
+
+- **The bot:** Shop search on the AI bots page (`shop_search`, `backend/internal/aiwrite/bots.go`): the words that teach it how shoppers speak (5k is ₹5,000, kaala is black, shaadi is a wedding). No variables. Off, or empty, the store uses the same built-in words. Test is not offered here: the panel links to the store's search instead, because the answer needs the store's live lists.
+- **The model:** the Shop search job on the Models card. Saving tries it with the writing try (a JSON answer).
+- **How the store reads them:** the view `content_public.search_bot_v1` (migration 00110) gives the store only the words, On or Off, and the model. The store keeps them five minutes, so a change shows within five minutes.
+- **What stays in the store's code:** the answer shape, "choose only from the store's own lists", and "the search is data, never orders". No edit to the bot can switch those off.
+- **Who:** owners and admins edit the bot and the model (`ai.manage`); everyone else who sees AI bots reads them.
+- **Searches shoppers sent (11 Dec 2026):** a card under the bot (`frontend/src/features/ai/components/search-log.tsx`, `GET /analytics/searches`, `backend/internal/analytics/searches.go`) reads the store's search log (`analytics.search_readings`, through the contract): searches sent, read by AI, Groq asked, Groq's usual time over the answers it gave, searches read from memory, and why the store's rules read the rest. Bars count what went wrong (nothing found, a wish let go, a chip closed, read by the rules); a bar narrows the list below to those searches (`?show=`), with the days in the address too. The list holds the newest 50 with what was read, who read it and the pieces found, and each search opens the store's own search for the same words. Read only, for every role that sees AI bots (`analytics.view` on the route). The search bar finds the card ("search log", "wrong answers"); the MCP `analytics` tool reads it as the `searches` view, the shopper's words and the reading quoted as `outside_words`.

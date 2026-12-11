@@ -666,15 +666,17 @@ func (q *Queries) SearchReturns(ctx context.Context, arg SearchReturnsParams) ([
 
 const searchReviews = `-- name: SearchReviews :many
 SELECT r.id::text AS id, r.stars::int AS stars, r.state,
-       o.id::text AS order_id, COALESCE(o.number, '')::text AS order_number, l.product_name,
+       COALESCE(o.id::text, '')::text AS order_id, COALESCE(o.number, '')::text AS order_number,
+       COALESCE(r.product_id::text, '')::text AS product_id, coalesce(l.product_name, pr.name, '')::text AS product_name,
        split_part(btrim(coalesce(c.full_name, '')), ' ', 1)::text AS first_name,
-       (o.status <> 'delivered' OR commerce.line_went_back(r.order_line_id))::boolean AS went_back
+       (r.order_line_id IS NOT NULL AND (o.status <> 'delivered' OR commerce.line_went_back(r.order_line_id)))::boolean AS went_back
 FROM commerce.reviews r
-JOIN commerce.orders o ON o.id = r.order_id
-JOIN commerce.order_lines l ON l.id = r.order_line_id
+LEFT JOIN commerce.orders o ON o.id = r.order_id
+LEFT JOIN commerce.order_lines l ON l.id = r.order_line_id
+LEFT JOIN catalog.products pr ON pr.id = r.product_id
 LEFT JOIN commerce.customers c ON c.id = r.customer_id
-WHERE l.product_name ILIKE '%' || $1::text || '%' ESCAPE '\'
-   OR word_similarity($2::text, l.product_name) >= 0.45
+WHERE coalesce(l.product_name, pr.name) ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR word_similarity($2::text, coalesce(l.product_name, pr.name)) >= 0.45
    OR o.number ILIKE '%' || $1::text || '%' ESCAPE '\'
    OR r.body ILIKE '%' || $1::text || '%' ESCAPE '\'
    OR split_part(btrim(coalesce(c.full_name, '')), ' ', 1) ILIKE $1::text || '%' ESCAPE '\'
@@ -694,13 +696,14 @@ type SearchReviewsRow struct {
 	State       *string `json:"state"`
 	OrderID     string  `json:"order_id"`
 	OrderNumber string  `json:"order_number"`
-	ProductName *string `json:"product_name"`
+	ProductID   string  `json:"product_id"`
+	ProductName string  `json:"product_name"`
 	FirstName   string  `json:"first_name"`
 	WentBack    bool    `json:"went_back"`
 }
 
 // Reviews (8e) by the piece's name (close spellings too), the buyer's first name, the words or the order's number,
-// each opening the Reviews page on its order. Only the first name, as the Reviews page shows it to every role.
+// each opening the Reviews page on its order (on its piece when written without one). Only the first name, as the Reviews page shows it to every role.
 // The words are matched but never returned: every role that searches reads them on Reviews and through get_reviews
 // anyway, where an app gets them as outside_words. went_back as on Reviews. Waiting ones first (the queue), then newest.
 // shortcut: no trigram index on the store's order_lines or reviews (it owns them); add one there past a few thousand reviews.
@@ -719,6 +722,7 @@ func (q *Queries) SearchReviews(ctx context.Context, arg SearchReviewsParams) ([
 			&i.State,
 			&i.OrderID,
 			&i.OrderNumber,
+			&i.ProductID,
 			&i.ProductName,
 			&i.FirstName,
 			&i.WentBack,

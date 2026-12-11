@@ -9,7 +9,7 @@ import { ReviewActions } from "./review-actions";
 
 const hidden: Review = {
   id: "r1", stars: 4, body: "Soft leather and the buckle sits flat.", state: "hidden", hide_reason: "personal", photos_shown: false, photos: 2,
-  reply: "", written_at: "2026-12-10T09:00:00Z", updated_at: "2026-12-10T09:00:00.123456Z", decided_at: null, decided_by: "", first_name: "Aarav",
+  reply: "", written_at: "2026-12-10T09:00:00Z", updated_at: "2026-12-10T09:00:00.123456Z", decided_at: null, decided_by: "", first_name: "Aarav", verified: true,
   product_id: "p1", piece: "The Ranger", size: "M", colour: "", order_id: "o1", number: "NRV-1983", test: false, went_back: false,
 };
 
