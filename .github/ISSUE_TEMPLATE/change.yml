@@ -1,0 +1,29 @@
+name: Change
+description: A new thing or an improvement
+title: "[Frontend] "
+type: Feature
+assignees: [simranxdhindsa]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Frontend, Backend, Both]
+    validations: {required: true}
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options: ["P0 Urgent", "P1 High", "P2 Normal", "P3 Low"]
+      default: 2
+    validations: {required: true}
+  - type: textarea
+    id: what
+    attributes:
+      label: What should change
+    validations: {required: true}
+  - type: textarea
+    id: shot
+    attributes:
+      label: Screenshot
+      description: Paste or drag an image here
