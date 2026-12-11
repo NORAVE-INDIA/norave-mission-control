@@ -2,6 +2,7 @@ name: Bug
 description: Something is broken
 title: "[Frontend] "
 type: Bug
+projects: ["NORAVE-INDIA/1"]
 assignees: [simranxdhindsa]
 body:
   - type: dropdown

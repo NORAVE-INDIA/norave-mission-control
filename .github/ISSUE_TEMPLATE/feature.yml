@@ -2,6 +2,7 @@ name: Feature
 description: A new thing
 title: "[Frontend] "
 type: Feature
+projects: ["NORAVE-INDIA/1"]
 assignees: [simranxdhindsa]
 body:
   - type: dropdown

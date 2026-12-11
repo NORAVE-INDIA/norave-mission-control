@@ -2,6 +2,7 @@ name: Enhancement
 description: Make something that exists better
 title: "[Frontend] "
 type: Enhancement
+projects: ["NORAVE-INDIA/1"]
 assignees: [simranxdhindsa]
 body:
   - type: dropdown
