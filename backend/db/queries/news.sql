@@ -51,15 +51,17 @@ ORDER BY rr.updated_at DESC
 LIMIT 100;
 
 -- name: NewsReviewsWaiting :many
--- A review written or changed that waits for the team (Phase 8b). Quiet, keyed by the review and when the buyer last
+-- A review written or changed that waits for the team (Phase 8b), a buyer's or one written from the piece's page
+-- without an order (then only the piece's name). Quiet, keyed by the review and when the buyer last
 -- wrote it, so a change is news again; approving or hiding it settles it.
 SELECT (r.id::text || '-' || floor(extract(epoch FROM r.updated_at))::bigint::text)::text AS item_key, r.id::text AS row_id,
-       (l.product_name || ', ' || o.number)::text AS number, r.updated_at::timestamptz AS at
+       (coalesce(l.product_name, pr.name, '') || coalesce(', ' || o.number, ''))::text AS number, r.updated_at::timestamptz AS at
 FROM commerce.reviews r
-JOIN commerce.orders o ON o.id = r.order_id
-JOIN commerce.order_lines l ON l.id = r.order_line_id
+LEFT JOIN commerce.orders o ON o.id = r.order_id
+LEFT JOIN commerce.order_lines l ON l.id = r.order_line_id
+LEFT JOIN catalog.products pr ON pr.id = r.product_id
 WHERE r.state = 'waiting' AND r.updated_at >= sqlc.arg(since)::timestamptz
-  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND (sqlc.arg(with_test)::bool OR NOT coalesce(o.is_test, false))
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'review_new'
                     AND s.item_key = r.id::text || '-' || floor(extract(epoch FROM r.updated_at))::bigint::text)

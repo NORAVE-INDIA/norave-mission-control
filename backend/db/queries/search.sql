@@ -201,20 +201,22 @@ LIMIT sqlc.arg(lim)::int;
 
 -- name: SearchReviews :many
 -- Reviews (8e) by the piece's name (close spellings too), the buyer's first name, the words or the order's number,
--- each opening the Reviews page on its order. Only the first name, as the Reviews page shows it to every role.
+-- each opening the Reviews page on its order (on its piece when written without one). Only the first name, as the Reviews page shows it to every role.
 -- The words are matched but never returned: every role that searches reads them on Reviews and through get_reviews
 -- anyway, where an app gets them as outside_words. went_back as on Reviews. Waiting ones first (the queue), then newest.
 -- shortcut: no trigram index on the store's order_lines or reviews (it owns them); add one there past a few thousand reviews.
 SELECT r.id::text AS id, r.stars::int AS stars, r.state,
-       o.id::text AS order_id, COALESCE(o.number, '')::text AS order_number, l.product_name,
+       COALESCE(o.id::text, '')::text AS order_id, COALESCE(o.number, '')::text AS order_number,
+       COALESCE(r.product_id::text, '')::text AS product_id, coalesce(l.product_name, pr.name, '')::text AS product_name,
        split_part(btrim(coalesce(c.full_name, '')), ' ', 1)::text AS first_name,
-       (o.status <> 'delivered' OR commerce.line_went_back(r.order_line_id))::boolean AS went_back
+       (r.order_line_id IS NOT NULL AND (o.status <> 'delivered' OR commerce.line_went_back(r.order_line_id)))::boolean AS went_back
 FROM commerce.reviews r
-JOIN commerce.orders o ON o.id = r.order_id
-JOIN commerce.order_lines l ON l.id = r.order_line_id
+LEFT JOIN commerce.orders o ON o.id = r.order_id
+LEFT JOIN commerce.order_lines l ON l.id = r.order_line_id
+LEFT JOIN catalog.products pr ON pr.id = r.product_id
 LEFT JOIN commerce.customers c ON c.id = r.customer_id
-WHERE l.product_name ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
-   OR word_similarity(sqlc.arg(q)::text, l.product_name) >= 0.45
+WHERE coalesce(l.product_name, pr.name) ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
+   OR word_similarity(sqlc.arg(q)::text, coalesce(l.product_name, pr.name)) >= 0.45
    OR o.number ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
    OR r.body ILIKE '%' || sqlc.arg(pattern)::text || '%' ESCAPE '\'
    OR split_part(btrim(coalesce(c.full_name, '')), ' ', 1) ILIKE sqlc.arg(pattern)::text || '%' ESCAPE '\'
