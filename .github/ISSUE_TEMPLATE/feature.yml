@@ -1,5 +1,5 @@
-name: Change
-description: A new thing or an improvement
+name: Feature
+description: A new thing
 title: "[Frontend] "
 type: Feature
 assignees: [simranxdhindsa]
@@ -20,7 +20,7 @@ body:
   - type: textarea
     id: what
     attributes:
-      label: What should change
+      label: What should be built
     validations: {required: true}
   - type: textarea
     id: shot
