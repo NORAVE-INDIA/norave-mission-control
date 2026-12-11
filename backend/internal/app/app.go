@@ -381,7 +381,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 		costs.Routes(r, costs.NewService(p.Pool, p.Now))
 		purchases.Routes(r, purchases.NewService(p.Pool, p.Now))
 		// Tools (Phase 17d): makers that keep nothing, the QR code and the visiting card.
-		tools.Routes(r, cfg.StorePublicURL, dbq.New(p.Pool))
+		tools.Routes(r, cfg.StorePublicURL, cfg.StoreProductionURL, p.Pool)
 		// The team board (12e): every role reads it, every role but viewer adds and moves cards.
 		board.Routes(r, board.NewService(p.Pool, p.Now))
 		// Razorpay payouts (Phase 10): its record of money paid into the bank, read with the saved live keys.
