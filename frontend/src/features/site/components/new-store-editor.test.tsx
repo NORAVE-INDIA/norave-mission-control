@@ -42,9 +42,11 @@ describe("store design (Phase 19a)", () => {
     const { calls } = stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? [200, site({ design: "team" })] : undefined)]);
     show(site());
     const card = screen.getByRole("region", { name: "Store design" });
-    expect(within(card).getByRole("radio", { name: "Current store" })).toBeChecked();
-    await user.click(within(card).getByRole("radio", { name: "Team only" }));
-    expect(within(card).getByText(/Shoppers still see today's store/)).toBeInTheDocument();
+    expect(within(card).getByRole("radio", { name: "Old store" })).toBeChecked();
+    expect(within(card).queryByRole("radio", { name: "Team only" })).not.toBeInTheDocument();
+    await user.click(within(card).getByRole("radio", { name: "New store" }));
+    expect(within(card).getByRole("radio", { name: "Team only" })).toBeChecked();
+    expect(within(card).getByText(/Shoppers still see the old store/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(true));
     expect(saved(calls).design).toBe("team");
@@ -57,6 +59,7 @@ describe("store design (Phase 19a)", () => {
     show(site({ design: "everyone" }));
     const card = screen.getByRole("region", { name: "Store design" });
     for (const r of within(card).getAllByRole("radio")) expect(r).toBeDisabled();
+    expect(within(card).getByRole("radio", { name: "New store" })).toBeChecked();
     expect(within(card).getByRole("radio", { name: "Everyone" })).toBeChecked();
     expect(within(card).getByText("Only owners and admins change the store design.")).toBeInTheDocument();
     await user.type(within(screen.getByRole("region", { name: "New store words" })).getByRole("textbox", { name: /Bag button/ }), "Basket");
@@ -70,6 +73,7 @@ describe("store design (Phase 19a)", () => {
     const user = userEvent.setup();
     stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? [403, { error: { code: "FORBIDDEN", message: "Only owners and admins change the store design.", fields: { design: "Only owners and admins change the store design." } } }] : undefined)]);
     show(site());
+    await user.click(within(screen.getByRole("region", { name: "Store design" })).getByRole("radio", { name: "New store" }));
     await user.click(within(screen.getByRole("region", { name: "Store design" })).getByRole("radio", { name: "Everyone" }));
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     expect(await within(screen.getByRole("region", { name: "Store design" })).findByText("Only owners and admins change the store design.")).toBeInTheDocument();
