@@ -144,8 +144,10 @@ func (s *Scraper) Start(queries []string, depth int, by string, done func(contex
 	s.job = ScrapeJob{Running: true, Queries: qs, Depth: depth, StartedAt: &now, Places: []Place{}, By: by}
 	s.mu.Unlock()
 
+	// The answer is the job as it starts: read after the search began, a quick search could already be finished.
+	started := s.Job()
 	go s.work(ctx, cancel, qs, depth, done)
-	return s.Job(), nil
+	return started, nil
 }
 
 func (s *Scraper) work(ctx context.Context, cancel context.CancelFunc, qs []string, depth int, done func(context.Context, []Place) []Place) {
